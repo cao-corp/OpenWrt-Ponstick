@@ -137,7 +137,10 @@ const ONU_MODE = {
 	"tvlan": {},
 	"_tvlan_status": {},
 	"mgmt_vlan": {},
+	"mgmt_mac": {},
 	"_mgmt_status": {},
+	"host_vlans": {},
+	"_host_vlans_status": {},
 	"lct_vlan": {},
 	"lct_vlan_mode": { "def": [ null, "extra" ] },
 	"lct_vlan_proto": { "def": [ null, "dhcp" ] },
@@ -994,11 +997,21 @@ return view.extend({
 
 		/* #604: the live state of the managed mgmt interface (data[4]) — so "enabled but no IP" (the operator may then
 		 * withhold internet) is visible where the VLAN is set, not a silent dead link. Shown only when a VID is set. */
+		o = s.taboption('vlan', form.Value, 'mgmt_mac', _('Management Interface MAC'),
+			_('Custom MAC address for the module\'s PON-side host/mgmt interface (xx:xx:xx:xx:xx:xx). Leave empty to keep the default host MAC.'));
+		o.depends({ mgmt_vlan: /[0-9]/ });
+		o.depends({ host_vlans: /[0-9]/ });
+		o.placeholder = 'aa:bb:cc:dd:ee:ff';
+		o.validate = gpon.vKey('gpon.onu.mgmt_mac');
+		T(o, _('Sets the MAC address used by the module\'s PON-side host interface (and host.<vid> virtual NICs) as well as OMCI IP Host ME 134 without altering U-Boot ethaddr.\nApplied at once on Save & Apply.'));
+
 		o = s.taboption('vlan', form.DummyValue, '_mgmt_status', _('Management VLAN status'));
 		o.depends({ mgmt_vlan: /[0-9]/ });
 		o.renderWidget = function(section_id) {
 			const net = data[4];
 			const addr = net ? net.getIPAddr() : null;
+			const dev = (net && net.getDevice) ? net.getDevice() : null;
+			const devMac = (dev && dev.getMAC) ? dev.getMAC() : null;
 			const kids = [];
 			/* W1010: in force or not (local.mgmt_placed / mgmt_why), then the DHCP address on it */
 			if (svcLocal && svcLocal.mgmt_placed === false)
@@ -1006,7 +1019,45 @@ return view.extend({
 					: stLine('err', _('Not in force.'), svcLocal.mgmt_why));
 			kids.push(addr ? stLine('ok', _('Has address %s — the management VLAN is up.').format(addr.split('/')[0]))
 				: stLine('err', _('No address yet. The operator may withhold internet until this VLAN gets one. Check the line is up and the VLAN is correct.')));
+			if (devMac)
+				kids.push(stLine('ok', _('Active MAC address: %s').format(devMac)));
 			return E('div', { 'id': this.cbid(section_id) }, kids.concat(refusedLines('mgmt_vlan')));
+		};
+
+		o = s.taboption('vlan', form.Value, 'host_vlans', _('PON Virtual NIC VLANs (host.<vid>)'),
+			_('Comma-separated PON VLAN IDs (1-4094, up to 8, e.g. 41,45) exposed as 802.1Q virtual NICs host.<vid> on the module for local PPPoE / DHCP / IPTV / TR-069.'));
+		o.placeholder = '41,45';
+		o.validate = function(section_id, value) {
+			const sVal = String(value == null ? '' : value).trim();
+			if (sVal === '') return true;
+			const parts = sVal.split(',');
+			if (parts.length > 8)
+				return _('At most 8 VLAN IDs allowed.');
+			for (let i = 0; i < parts.length; i++) {
+				const t = parts[i].trim();
+				if (!/^[0-9]+$/.test(t))
+					return _('Invalid VLAN ID "%s". Use comma-separated numbers from 1 to 4094, e.g. 41,45.').format(t);
+				const v = parseInt(t, 10);
+				if (v < 1 || v > 4094)
+					return _('VLAN ID %d is out of range (1-4094).').format(v);
+			}
+			return true;
+		};
+		T(o, _('Bridges the specified PON VLANs to the module\'s CPU host port (ME 134 0) with 802.1Q tags preserved and creates host.<vid> devices in Network → Interfaces → Devices.\nYou can then attach PPPoE, DHCP, or static interfaces to host.<vid> on the module while keeping native GPE hardware forwarding to the router unaffected.\nApplied at once on Save & Apply.'));
+
+		o = s.taboption('vlan', form.DummyValue, '_host_vlans_status', _('PON Virtual NIC Status'));
+		o.depends({ host_vlans: /[0-9]/ });
+		o.renderWidget = function(section_id) {
+			const saved = String(uci.get('gpon', section_id, 'host_vlans') || '').trim();
+			const kids = [];
+			if (!saved) {
+				kids.push(stLine('wait', _('Not saved yet. Click Save & Apply to create host.<vid> virtual NIC devices.')));
+				return E('div', { 'id': this.cbid(section_id) }, kids);
+			}
+			const devs = saved.split(',').map(function(x) { return x.trim(); }).filter(function(x) { return /^[0-9]+$/.test(x); }).map(function(x) { return 'host.' + x; });
+			if (devs.length)
+				kids.push(stLine('ok', _('Configured virtual NIC devices: %s — bind them in Network → Interfaces.').format(devs.join(', '))));
+			return E('div', { 'id': this.cbid(section_id) }, kids.concat(refusedLines('host_vlans')));
 		};
 
 		o = s.taboption('vlan', form.Value, 'lct_vlan', _('LCT Management VLAN (Router SFP Port)'),

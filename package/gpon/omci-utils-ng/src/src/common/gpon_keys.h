@@ -128,6 +128,8 @@ static const struct gpon_key GPON_KEYS[] = {
 	 *  rules engine) */
 	/* TASKS #604 (W779): config_onu reconciles network.mgmt on every apply + at boot; netifd applies it */
 	{ "gpon.onu.mgmt_vlan", "change", "live", "config_onu", GK_CO, GK_DECL | GK_LUCI },
+	{ "gpon.onu.mgmt_mac", "change", "live", "config_onu", GK_CO, GK_DECL | GK_LUCI },
+	{ "gpon.onu.host_vlans", "change", "live", "omcid", GK_OMC, GK_DECL | GK_LUCI },
 	/* LCT VLAN management (extra: 802.1Q lct.<vid> on lct0 in lan zone; replace: hardware tagged-only on lct0) */
 	{ "gpon.onu.lct_vlan", "change", "live", "config_onu", GK_CO, GK_DECL | GK_LUCI },
 	{ "gpon.onu.lct_vlan_mode", "change", "live", "config_onu", GK_CO, GK_DECL | GK_LUCI },
@@ -434,6 +436,10 @@ static const struct gpon_key_form GPON_KEY_FORM[] = {
 	  "Keep the recent OMCI messages in memory (on by default); 0, no, off, false or disabled = off", NULL },
 	{ "gpon.onu.mgmt_vlan", GKF_MGMT, 0u, 0u, NULL,
 	  "The management VLAN the module terminates itself (1-4094, an interface with a DHCP client); empty = none", NULL },
+	{ "gpon.onu.mgmt_mac", GKF_MAC, 0u, 0u, NULL,
+	  "Custom MAC address for the module's PON-side host/mgmt interface (six hex pairs) without altering U-Boot ethaddr; empty = keep default host MAC", NULL },
+	{ "gpon.onu.host_vlans", GKF_TEXT, 0u, 64u, NULL,
+	  "Comma-separated PON VLAN IDs (1-4094, up to 8, e.g. 41,45) exposed as 802.1Q virtual NICs host.<vid> on the module for local PPPoE/DHCP/TR-069; empty = none", NULL },
 	{ "gpon.onu.lct_vlan", GKF_MGMT, 0u, 0u, NULL,
 	  "Local management (LCT) VLAN ID on the router-side SFP port (1-4094); empty = untagged only", NULL },
 	{ "gpon.onu.lct_vlan_mode", GKF_ENUM, 0u, 0u, "extra|replace",

@@ -480,12 +480,15 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	(void)uget(io, "gpon.onu.uvlan", c->uvlan, sizeof c->uvlan);
 	(void)uget(io, "gpon.onu.tvlan", c->tvlan, sizeof c->tvlan);
 	(void)uget(io, "gpon.onu.mgmt_vlan", c->mgmt_vlan, sizeof c->mgmt_vlan);
+	(void)uget(io, "gpon.onu.host_vlans", c->host_vlans, sizeof c->host_vlans);
 	(void)uget(io, "gpon.onu.mc_vlan", c->mc_vlan, sizeof c->mc_vlan);   /* TASKS #740: the TV's delivery */
 	(void)uget(io, "gpon.onu.mcast_vlan", c->mcast_vlan, sizeof c->mcast_vlan);   /* user 2026-11-11: 19.07's mvlan */
 	c->intent_rc = omcid_svc_intent_parse(c->uvlan, c->tvlan, c->mgmt_vlan, &c->intent);
 	if (omcid_svc_intent_parse_mc(c->mc_vlan, &c->intent) < 0)
 		c->intent_rc = -1;
 	if (omcid_intent_mcast_parse(c->mcast_vlan, &c->intent) < 0)
+		c->intent_rc = -1;
+	if (omcid_intent_host_vlans_parse(c->host_vlans, &c->intent) < 0)
 		c->intent_rc = -1;
 	/* W1153 / W1189 (TASKS #734): the owner's choice of the profile (the base, the stack) and the changes over it — read
 	 * here, resolved by omcid_profile_resolve below */

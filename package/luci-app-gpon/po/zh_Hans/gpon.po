@@ -18867,3 +18867,39 @@ msgstr "接口 %s 已启用，暂未获取到 IPv4 地址（无标签 LCT 仍保
 
 msgid "Waiting for interface %s to come up (untagged LCT remains active)."
 msgstr "正在等待接口 %s 启动（无标签 LCT 仍保持可用）。"
+
+msgid "Management Interface MAC"
+msgstr "管理接口 MAC 地址"
+
+msgid "Custom MAC address for the module's PON-side host/mgmt interface (xx:xx:xx:xx:xx:xx). Leave empty to keep the default host MAC."
+msgstr "自定义模块 PON 侧 host/mgmt 接口的 MAC 地址（xx:xx:xx:xx:xx:xx）。留空则保持默认 host MAC。"
+
+msgid "Sets the MAC address used by the module's PON-side host interface (and host.<vid> virtual NICs) as well as OMCI IP Host ME 134 without altering U-Boot ethaddr.\nApplied at once on Save & Apply."
+msgstr "设置模块 PON 侧 host 接口（及 host.<vid> 虚拟网卡）与 OMCI IP Host ME 134 使用的 MAC 地址，不修改 U-Boot ethaddr。\n点击「保存并应用」后立即生效。"
+
+msgid "PON Virtual NIC VLANs (host.<vid>)"
+msgstr "PON 侧虚拟网卡 VLAN（host.<vid>）"
+
+msgid "Comma-separated PON VLAN IDs (1-4094, up to 8, e.g. 41,45) exposed as 802.1Q virtual NICs host.<vid> on the module for local PPPoE / DHCP / IPTV / TR-069."
+msgstr "以逗号分隔的 PON VLAN ID（1-4094，最多 8 个，例如 41,45），在模块本地创建 802.1Q 虚拟网卡 host.<vid>，用于本地 PPPoE / DHCP / IPTV / TR-069。"
+
+msgid "At most 8 VLAN IDs allowed."
+msgstr "最多允许配置 8 个 VLAN ID。"
+
+msgid "Invalid VLAN ID \"%s\". Use comma-separated numbers from 1 to 4094, e.g. 41,45."
+msgstr "无效的 VLAN ID「%s」。请输入以逗号分隔的 1-4094 数字，例如 41,45。"
+
+msgid "VLAN ID %d is out of range (1-4094)."
+msgstr "VLAN ID %d 超出范围（1-4094）。"
+
+msgid "Bridges the specified PON VLANs to the module's CPU host port (ME 134 0) with 802.1Q tags preserved and creates host.<vid> devices in Network → Interfaces → Devices.\nYou can then attach PPPoE, DHCP, or static interfaces to host.<vid> on the module while keeping native GPE hardware forwarding to the router unaffected.\nApplied at once on Save & Apply."
+msgstr "将指定的 PON VLAN 保留 802.1Q 标签桥接到模块 CPU host 端口（ME 134 0），并在「网络 → 接口 → 设备」中创建 host.<vid> 虚拟网卡设备。\n随后可在模块上为 host.<vid> 绑定 PPPoE、DHCP 或静态接口，同时不影响 GPE 对路由器的原生硬件线速转发。\n点击「保存并应用」后立即生效。"
+
+msgid "PON Virtual NIC Status"
+msgstr "PON 侧虚拟网卡状态"
+
+msgid "Not saved yet. Click Save & Apply to create host.<vid> virtual NIC devices."
+msgstr "尚未保存。点击「保存并应用」以创建 host.<vid> 虚拟网卡设备。"
+
+msgid "Configured virtual NIC devices: %s — bind them in Network → Interfaces."
+msgstr "已配置虚拟网卡设备：%s — 可在「网络 → 接口」中直接绑定使用。"

@@ -209,3 +209,40 @@ int omcid_intent_mcast_parse(const char *mcast_vlan, struct omcid_intent *out)
 	out->mc_olt_vid = (u16)m;
 	return 0;
 }
+
+int omcid_intent_host_vlans_parse(const char *host_vlans, struct omcid_intent *out)
+{
+	char buf[128], *save = NULL, *g;
+	int rc = 0;
+	if (!out)
+		return -1;
+	out->n_host_vids = 0;
+	if (!host_vlans || !*host_vlans)
+		return 0;
+	snprintf(buf, sizeof buf, "%s", host_vlans);
+	for (g = strtok_r(buf, ",", &save); g; g = strtok_r(NULL, ",", &save)) {
+		u32 v = 0;
+		bool dup = false;
+		trim(g);
+		if (!*g)
+			continue;
+		if (!num(g, OMCID_INTENT_VID_MAX, &v) || v < OMCID_INTENT_MGMT_MIN) {
+			rc = -1;
+			refused(out, "host_vlans", g, "not a VLAN 1-4094: this VLAN is not used");
+			continue;
+		}
+		if (out->mgmt_vid && (u16)v == out->mgmt_vid)
+			continue; /* already terminated untagged on host via mgmt_vlan */
+		for (u8 i = 0; i < out->n_host_vids; i++)
+			if (out->host_vids[i] == (u16)v) dup = true;
+		if (dup)
+			continue;
+		if (out->n_host_vids >= OMCID_INTENT_HOST_MAX) {
+			rc = -1;
+			refused(out, "host_vlans", g, "more than 8 VLANs: this VLAN and later ones are not used");
+			break;
+		}
+		out->host_vids[out->n_host_vids++] = (u16)v;
+	}
+	return rc;
+}

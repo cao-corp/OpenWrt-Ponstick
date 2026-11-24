@@ -320,7 +320,11 @@ static int iphost_mac_cmd_read(char out[65])
 	if (!h || !h->uci_get)
 		return -1;
 	memset(val, 0, sizeof val);
-	n = h->uci_get(h->user, iphost_mac_cmd + 8, val, sizeof val);   /* "network.host.macaddr" */
+	n = h->uci_get(h->user, "gpon.onu.mgmt_mac", val, sizeof val);
+	if (n <= 0 || val[0] == 0) {
+		memset(val, 0, sizeof val);
+		n = h->uci_get(h->user, iphost_mac_cmd + 8, val, sizeof val);   /* "network.host.macaddr" */
+	}
 	if (n < 0)
 		return -1;
 	if (n > (long)sizeof tmp - 1)

@@ -1503,16 +1503,17 @@ static void place_host(void)
 	want_attr(8, 84, M.lan_me, 3, &cnt, 1, note);
 }
 
-/* R7: mgmt_vlan — the IP-host port on P's bridge (vi_core.c ip_host_port, every write in its order) */
+/* R7: mgmt_vlan + host_vlans — the IP-host port on P's bridge (vi_core.c ip_host_port, every write in its order) */
 static void place_mgmt(const struct omcid_intent *in)
 {
 	u16 port, ev;
-	u8 pn, list[24], v1 = 1, op = 0x16, n1 = 1, row[16];
+	u8 pn, list[24], v1 = 1, op = 0x16, n_ent = 0, row[16];
 	struct omcid_ov *e;
 	static const u8 tpid[2] = { 0x81, 0x00 }, zero2[2] = { 0, 0 }, ds0 = 0, assoc3 = 3;
 	static const u8 f79[] = { 1, 2, 4, 5, 6, 7, 8, 10 };
+	static const u8 f79_host[] = { 1, 4, 5, 6, 7, 8 }; /* keep IPv6 NDP (2) and PPPoE (10) open for host.<vid> */
 	struct omcid_vid_map m;
-	if (!in->mgmt_vid)
+	if (!in->mgmt_vid && !in->n_host_vids)
 		return;
 	for (u32 i = 0; i < M.nport; i++)
 		if (M.port[i].tp == 4 && !omcid_overlay_is_local(47, M.port[i].me)) {
@@ -1544,15 +1545,24 @@ static void place_mgmt(const struct omcid_intent *in)
 	e = want_local(7, 47, port, 4u << 16 | M.lan_bridge, "mgmt_vlan: the IP host's bridge port (TP type 4 -> ME 134 0)");
 	img_port(e, M.lan_bridge, pn, 4, 0, span_of(M.lan_bridge));
 	memset(list, 0, sizeof list);
-	list[0] = (u8)((in->mgmt_vid & 0x0fffu) >> 8);
-	list[1] = (u8)in->mgmt_vid;
+	if (in->mgmt_vid) {
+		list[2u * n_ent] = (u8)((in->mgmt_vid & 0x0fffu) >> 8);
+		list[2u * n_ent + 1u] = (u8)in->mgmt_vid;
+		n_ent++;
+	}
+	for (u8 i = 0; i < in->n_host_vids && n_ent < 12u; i++) {
+		u16 hv = in->host_vids[i];
+		list[2u * n_ent] = (u8)((hv & 0x0fffu) >> 8);
+		list[2u * n_ent + 1u] = (u8)hv;
+		n_ent++;
+	}
 	e = want_local(7, 84, port, 0, "mgmt_vlan: the IP host port admits the VID on egress (forward operation 0x16)");
 	img_bytes(e, 1, list, sizeof list);
 	img_set(e, 2, op);
-	img_set(e, 3, n1);
+	img_set(e, 3, n_ent);
 	want_attr(7, 84, port, 1, list, 24, "mgmt_vlan: the filter list");
 	want_attr(7, 84, port, 2, &op, 1, "mgmt_vlan: forward operation 0x16");
-	want_attr(7, 84, port, 3, &n1, 1, "mgmt_vlan: one entry");
+	want_attr(7, 84, port, 3, &n_ent, 1, "mgmt_vlan: entry count");
 	e = want_local(7, 171, ev, 3u << 16, "mgmt_vlan: the IP host's ext-VLAN (association 3 -> ME 134 0)");
 	img_set(e, 1, 3);
 	img_set(e, 7, 0);
@@ -1563,13 +1573,29 @@ static void place_mgmt(const struct omcid_intent *in)
 	want_row(7, ev, row, "untagged frames discarded (vi_core.c's template)");
 	want_attr(7, 171, ev, 1, &assoc3, 1, "association type 3 (IP host)");
 	want_attr(7, 171, ev, 7, zero2, 2, "associated ME: IP host config data 0");
-	memset(&m, 0, sizeof m);
-	m.to_vid = in->mgmt_vid;
-	(void)omcid_place_row_untag(&m, row);
-	want_row(7, ev, row, "mgmt_vlan: the VID added upstream, removed downstream");
-	for (u32 i = 0; i < sizeof f79; i++)
-		want_attr(7, 79, port, f79[i], &v1, 1, "mgmt_vlan: IPv4 broadcast and ARP forwarded, the rest filtered");
-	g_map.mgmt_placed = true;
+	if (in->mgmt_vid) {
+		memset(&m, 0, sizeof m);
+		m.to_vid = in->mgmt_vid;
+		(void)omcid_place_row_untag(&m, row);
+		want_row(7, ev, row, "mgmt_vlan: the VID added upstream, removed downstream");
+	}
+	for (u8 i = 0; i < in->n_host_vids; i++) {
+		memset(&m, 0, sizeof m);
+		m.from_vid = in->host_vids[i];
+		m.to_vid = in->host_vids[i];
+		m.from_pcp = -1;
+		m.to_pcp = 8; /* copy PCP, keep 802.1Q tag for host.<vid> */
+		if (omcid_place_row_tvlan(&m, row))
+			want_row(7, ev, row, "host_vlans: tagged passthrough for host.<vid>");
+	}
+	if (in->n_host_vids) {
+		for (u32 i = 0; i < sizeof f79_host; i++)
+			want_attr(7, 79, port, f79_host[i], &v1, 1, "host_vlans: IPv4/IPv6/ARP/PPPoE forwarded, the rest filtered");
+	} else {
+		for (u32 i = 0; i < sizeof f79; i++)
+			want_attr(7, 79, port, f79[i], &v1, 1, "mgmt_vlan: IPv4 broadcast and ARP forwarded, the rest filtered");
+	}
+	g_map.mgmt_placed = (in->mgmt_vid != 0);
 	M.mgmt_port = port;
 	M.mgmt_ev = ev;
 	if (M.nport < PL_PORTS) {

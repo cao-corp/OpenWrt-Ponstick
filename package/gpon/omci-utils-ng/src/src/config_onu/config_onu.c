@@ -48,6 +48,7 @@
 #include "../common/omng_loid.h"
 #include "../common/omng_gpio.h"
 #include "../common/omng_mac.h"
+#include "../common/omng_intent.h"
 #include "../common/omng_cmdline.h"
 #include "../common/omng_env.h"
 #include "../common/omng_status.h"
@@ -690,6 +691,100 @@ static void apply_lct_vlan(bool live_reload)
 		if (access("/var/run/fw4.state", F_OK) == 0) {
 			const char *fr[] = { "/etc/init.d/firewall", "reload", NULL };
 			(void)co_run(fr, 15000);
+		}
+	}
+}
+
+static void apply_mgmt_mac(void)
+{
+	char v[CO_V], raw[18], cur[32];
+	u8 m[6];
+	int rc;
+	if (co_uci_pkg_err("gpon"))
+		return;
+	co_uci_get("gpon.onu.mgmt_mac", v, sizeof v);
+	if (!v[0])
+		return;
+	rc = omng_mac_check(v, m);
+	if (rc != OMNG_MAC_OK) {
+		co_log("Management MAC not applied: gpon.onu.mgmt_mac is %s.", omng_mac_why(rc));
+		return;
+	}
+	omng_mac_fmt(m, raw, false);
+	long n = io_read_file("/sys/class/net/host/address", cur, sizeof cur - 1);
+	if (n < 0)
+		return;
+	cur[n] = 0;
+	while (n > 0 && (cur[n - 1] == '\n' || cur[n - 1] == '\r')) cur[--n] = 0;
+	if (!str_eq(cur, raw)) {
+		const char *argv[] = { "/sbin/ip", "link", "set", "dev", "host", "address", raw, NULL };
+		if (co_run(argv, 10000) == 0)
+			co_log("Management MAC: set host netdev MAC to %s.", raw);
+		else
+			co_log("Management MAC: failed to set host netdev MAC to %s.", raw);
+	}
+}
+
+static void apply_host_vlans(bool live_reload)
+{
+	char hv[CO_V], mv[CO_V], sec[48], key[96], vid_s[16], devname[32];
+	struct omcid_intent in;
+	bool net_changed = false;
+
+	if (co_uci_pkg_err("gpon"))
+		return;
+	co_uci_get("gpon.onu.mgmt_vlan", mv, sizeof mv);
+	co_uci_get("gpon.onu.host_vlans", hv, sizeof hv);
+	(void)omcid_svc_intent_parse(NULL, NULL, mv, &in);
+	(void)omcid_intent_host_vlans_parse(hv, &in);
+
+	/* remove stale network.host_vlan_<vid> device sections no longer in gpon.onu.host_vlans */
+	struct ucf_big bn = { 0 };
+	struct arena an;
+	ucf_pkg net;
+	if (co_uci_load_own("network", &net, &an, &bn) == 0) {
+		for (const ucf_sec *s = net.secs; s; s = s->next) {
+			if (!str_eq(s->type, "device") || !str_startswith(s->name, "host_vlan_"))
+				continue;
+			u32 svid = 0;
+			bool keep = false;
+			if (parse_u32_full(s->name + 10, 10, &svid) == 0) {
+				for (u8 i = 0; i < in.n_host_vids; i++)
+					if (in.host_vids[i] == (u16)svid) keep = true;
+			}
+			if (!keep) {
+				snprintf(key, sizeof key, "network.%s", s->name);
+				co_uci_delete(key);
+				net_changed = true;
+			}
+		}
+	}
+	ucf_big_free(&bn);
+
+	/* reconcile 802.1Q virtual NIC device host.<vid> for each configured VID */
+	for (u8 i = 0; i < in.n_host_vids; i++) {
+		u16 vid = in.host_vids[i];
+		snprintf(sec, sizeof sec, "network.host_vlan_%u", (unsigned)vid);
+		snprintf(vid_s, sizeof vid_s, "%u", (unsigned)vid);
+		snprintf(devname, sizeof devname, "host.%u", (unsigned)vid);
+		if (uci_set_if_diff(sec, "device")) net_changed = true;
+		snprintf(key, sizeof key, "%s.type", sec);
+		if (uci_set_if_diff(key, "8021q")) net_changed = true;
+		snprintf(key, sizeof key, "%s.ifname", sec);
+		if (uci_set_if_diff(key, "host")) net_changed = true;
+		snprintf(key, sizeof key, "%s.vid", sec);
+		if (uci_set_if_diff(key, vid_s)) net_changed = true;
+		snprintf(key, sizeof key, "%s.name", sec);
+		if (uci_set_if_diff(key, devname)) net_changed = true;
+	}
+
+	if (net_changed) {
+		if (co_uci_commit("network") < 0) return;
+		co_log("PON host virtual NICs reconciled (%u VLAN%s).", (unsigned)in.n_host_vids,
+		       in.n_host_vids == 1 ? "" : "s");
+		if (live_reload) {
+			const char *nr[] = { "/bin/ubus", "-t", "5", "call", "network", "reload", NULL };
+			(void)co_run(nr, 10000);
 		}
 	}
 }
@@ -2138,6 +2233,8 @@ static void cmd_reload(void)
 		/* #604: reconcile network.mgmt against gpon.onu.mgmt_vlan (it also self-heals a user edit/delete). Inside gpon_ok: a
 		 * GPON read failure must not tear it down (apply_mgmt_vlan re-checks too). */
 		apply_mgmt_vlan();
+		apply_mgmt_mac();
+		apply_host_vlans(true);
 		apply_lct_vlan(true);
 		if (goi_import_pending()) cmd_update_goi();     /* D39: the calibration import, at the Save & Apply that committed it */
 	}
@@ -2384,6 +2481,8 @@ static void cmd_init(void)
 	co_pins(CO_PINS_LOS, NULL);                     /* the LOS half (co_knobs.c, F9: by name), as at every boot */
 	cmd_init_asc();
 	apply_mgmt_vlan();      /* #604: reconcile network.mgmt at boot so a preset mgmt_vlan (or a lost interface) is restored */
+	apply_mgmt_mac();       /* apply custom gpon.onu.mgmt_mac to host netdev if configured */
+	apply_host_vlans(false);/* reconcile PON-side 802.1Q host.<vid> virtual NIC devices */
 	apply_lct_vlan(false);  /* reconcile network.lct_vlan / lct_vlan_dev at boot before netifd brings up interfaces */
 	intent_save();          /* TASKS #621 Step 4: the starting point of this boot's Save & Applies (credential clears, Reboot Once) */
 }
