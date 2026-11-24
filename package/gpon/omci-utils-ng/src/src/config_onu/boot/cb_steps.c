@@ -28,6 +28,9 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#ifndef CONFIG_ONU_SANDBOX
+#include <sys/ioctl.h>
+#endif
 
 #define V_CAP 1024
 static struct cb_cmd g_c;
@@ -699,6 +702,43 @@ static void lct_mac_cfg_set(void)
 	if (!co_lct_mac_apply(&t, false)) cb_fail();
 }
 
+/* Decouple LCT management punt from omcid: arm GPE exception profile 1 (0x10488000) and bind the LCT LAN port
+ * during S21 boot so lct0 / lct.<vid> receives SSH/LuCI/ICMP even before omcid starts or when omcid is stopped. */
+static void lct_exc_punt_setup(void)
+{
+#ifndef CONFIG_ONU_SANDBOX
+	struct { u32 exception_profile, ingress_exception_mask, egress_exception_mask; } ep;
+	struct { u32 lan_port_index, exception_profile, uni_except_meter_id, uni_except_meter_enable; } le;
+	struct co_lct_mac_target t;
+	u32 lport = 0;
+	int fd;
+
+	if (co_lct_mac_target(&t, true) && t.port[0] >= '0' && t.port[0] <= '3' && t.port[1] == 0)
+		lport = (u32)(t.port[0] - '0');
+
+	fd = open("/dev/onu0", O_RDWR);
+	if (fd < 0)
+		return;
+
+	memset(&ep, 0, sizeof ep);
+	ep.exception_profile = 1u;
+	if (ioctl(fd, 0xc00c054au, &ep) == 0) {
+		ep.exception_profile = 1u;
+		ep.ingress_exception_mask |= 0x10488000u;
+		(void)ioctl(fd, 0x800c0549u, &ep);
+	}
+
+	memset(&le, 0, sizeof le);
+	le.lan_port_index = lport;
+	if (ioctl(fd, 0xc0100548u, &le) == 0) {
+		le.lan_port_index = lport;
+		le.exception_profile = 1u;
+		(void)ioctl(fd, 0x80100547u, &le);
+	}
+	close(fd);
+#endif
+}
+
 
 /* gpon_lct_setup: the dm9000 probe, "Setup lct", lct_mac_cfg_set, `ip=` (W880's reset file wins) -> network.lct.{ipaddr,
  * gateway, netmask} (#418's CIDR keep, W861's gateway rule = `config_onu lct_gw`), `uci commit network` when any came from
@@ -723,6 +763,7 @@ static void gpon_lct_setup(void)
 	}
 	cb_out("Setup lct\n");
 	lct_mac_cfg_set();
+	lct_exc_punt_setup();
 	if (cb_read("/proc/cmdline", cmdline, sizeof cmdline) < 0) cmdline[0] = 0;
 	(void)omng_cmdline_get(cmdline, "ip", ip, sizeof ip);
 	bool from_reset = false;

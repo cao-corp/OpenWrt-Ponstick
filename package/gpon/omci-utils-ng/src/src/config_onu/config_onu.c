@@ -573,6 +573,127 @@ static void apply_mgmt_vlan(void)
 	co_fw_zones("mgmt", true);
 }
 
+static bool uci_set_if_diff(const char *key, const char *want)
+{
+	char cur[CO_V];
+	if (co_uci_get(key, cur, sizeof cur) == 0 && str_eq(cur, want))
+		return false;
+	co_uci_set(key, want);
+	return true;
+}
+
+static bool uci_del_if_set(const char *key)
+{
+	char cur[CO_V];
+	if (co_uci_get(key, cur, sizeof cur) != 0)
+		return false;
+	co_uci_delete(key);
+	return true;
+}
+
+static void apply_lct_vlan(bool live_reload)
+{
+	char v[CO_V], mode[CO_V], proto[CO_V], ipaddr[CO_V], gw[CO_V], parent[CO_V];
+	char devname[32], vid_s[16], ip_cidr[CO_V + 8];
+	u32 vid = 0;
+	bool net_changed = false;
+
+	if (co_uci_pkg_err("gpon")) {
+		co_log("LCT VLAN not reconciled: /etc/config/gpon cannot be read.");
+		return;
+	}
+	co_uci_get("gpon.onu.lct_vlan", v, sizeof v);
+	bool want = v[0] && co_digits(v) && parse_u32_full(v, 10, &vid) == 0 && vid >= 1 && vid <= 4094;
+	if (v[0] && !want) {
+		co_log("LCT VLAN not applied: \"%s\" is not a VLAN ID (1-4094); interface lct_vlan left unchanged.", v);
+		return;
+	}
+
+	co_uci_get("gpon.onu.lct_vlan_mode", mode, sizeof mode);
+	bool replace = str_eq(mode, "replace");
+
+	if (!want || replace) {
+		if (uci_del_if_set("network.lct_vlan")) net_changed = true;
+		if (uci_del_if_set("network.lct_vlan_dev")) net_changed = true;
+		if (net_changed) {
+			if (co_uci_commit("network") < 0) return;
+			co_log("LCT VLAN: removed extra interface lct_vlan%s.",
+			       replace ? " (replace mode enforces tagged VLAN on lct0)" : "");
+		}
+		co_fw_zones("lct_vlan", true);
+		if (live_reload && net_changed) {
+			const char *nr[] = { "/bin/ubus", "-t", "5", "call", "network", "reload", NULL };
+			(void)co_run(nr, 10000);
+			if (access("/var/run/fw4.state", F_OK) == 0) {
+				const char *fr[] = { "/etc/init.d/firewall", "reload", NULL };
+				(void)co_run(fr, 15000);
+			}
+		}
+		return;
+	}
+
+	/* extra mode: 802.1Q subinterface lct.<vid> on lct0 (or network.lct.device) in lan firewall zone */
+	co_uci_get("network.lct.device", parent, sizeof parent);
+	if (!str_startswith(parent, "lct")) strlcpy(parent, "lct0", sizeof parent);
+	snprintf(devname, sizeof devname, "lct.%u", vid);
+	snprintf(vid_s, sizeof vid_s, "%u", vid);
+
+	if (uci_set_if_diff("network.lct_vlan_dev", "device")) net_changed = true;
+	if (uci_set_if_diff("network.lct_vlan_dev.type", "8021q")) net_changed = true;
+	if (uci_set_if_diff("network.lct_vlan_dev.ifname", parent)) net_changed = true;
+	if (uci_set_if_diff("network.lct_vlan_dev.vid", vid_s)) net_changed = true;
+	if (uci_set_if_diff("network.lct_vlan_dev.name", devname)) net_changed = true;
+
+	if (uci_set_if_diff("network.lct_vlan", "interface")) net_changed = true;
+	if (uci_set_if_diff("network.lct_vlan.device", devname)) net_changed = true;
+
+	co_uci_get("gpon.onu.lct_vlan_proto", proto, sizeof proto);
+	if (str_eq(proto, "static")) {
+		co_uci_get("gpon.onu.lct_vlan_ipaddr", ipaddr, sizeof ipaddr);
+		co_uci_get("gpon.onu.lct_vlan_gateway", gw, sizeof gw);
+		if (ipaddr[0]) {
+			if (strchr(ipaddr, '/'))
+				strlcpy(ip_cidr, ipaddr, sizeof ip_cidr);
+			else
+				snprintf(ip_cidr, sizeof ip_cidr, "%s/24", ipaddr);
+			if (uci_set_if_diff("network.lct_vlan.proto", "static")) net_changed = true;
+			if (uci_set_if_diff("network.lct_vlan.ipaddr", ip_cidr)) net_changed = true;
+			if (uci_del_if_set("network.lct_vlan.netmask")) net_changed = true;
+			if (uci_del_if_set("network.lct_vlan.defaultroute")) net_changed = true;
+			if (uci_set_if_diff("network.lct_vlan.metric", "50")) net_changed = true;
+			if (gw[0]) {
+				if (uci_set_if_diff("network.lct_vlan.gateway", gw)) net_changed = true;
+			} else {
+				if (uci_del_if_set("network.lct_vlan.gateway")) net_changed = true;
+			}
+		} else {
+			co_log("LCT VLAN %u: static proto selected without lct_vlan_ipaddr; addressing left unchanged.", vid);
+		}
+	} else {
+		if (uci_set_if_diff("network.lct_vlan.proto", "dhcp")) net_changed = true;
+		if (uci_set_if_diff("network.lct_vlan.defaultroute", "1")) net_changed = true;
+		if (uci_set_if_diff("network.lct_vlan.metric", "50")) net_changed = true;
+		if (uci_del_if_set("network.lct_vlan.ipaddr")) net_changed = true;
+		if (uci_del_if_set("network.lct_vlan.netmask")) net_changed = true;
+		if (uci_del_if_set("network.lct_vlan.gateway")) net_changed = true;
+	}
+
+	if (net_changed) {
+		if (co_uci_commit("network") < 0) return;
+		co_log("LCT VLAN %u: reconciled interface lct_vlan (device %s on %s, firewall zone lan).",
+		       vid, devname, parent);
+	}
+	co_fw_zones("lct_vlan", true);
+	if (live_reload && net_changed) {
+		const char *nr[] = { "/bin/ubus", "-t", "5", "call", "network", "reload", NULL };
+		(void)co_run(nr, 10000);
+		if (access("/var/run/fw4.state", F_OK) == 0) {
+			const char *fr[] = { "/etc/init.d/firewall", "reload", NULL };
+			(void)co_run(fr, 15000);
+		}
+	}
+}
+
 /* ========================================================================== update / switch / asc / mod */
 static struct co_goi g_goi_cur, g_goi_new;
 static u8 g_goi_arena[64 * 1024] __attribute__((aligned(8)));
@@ -2017,6 +2138,7 @@ static void cmd_reload(void)
 		/* #604: reconcile network.mgmt against gpon.onu.mgmt_vlan (it also self-heals a user edit/delete). Inside gpon_ok: a
 		 * GPON read failure must not tear it down (apply_mgmt_vlan re-checks too). */
 		apply_mgmt_vlan();
+		apply_lct_vlan(true);
 		if (goi_import_pending()) cmd_update_goi();     /* D39: the calibration import, at the Save & Apply that committed it */
 	}
 	/* #418 / W1036: the LCT address / netmask / gateway -> the env, always (network.lct is the ONE source: apply_lct_net); the
@@ -2262,6 +2384,7 @@ static void cmd_init(void)
 	co_pins(CO_PINS_LOS, NULL);                     /* the LOS half (co_knobs.c, F9: by name), as at every boot */
 	cmd_init_asc();
 	apply_mgmt_vlan();      /* #604: reconcile network.mgmt at boot so a preset mgmt_vlan (or a lost interface) is restored */
+	apply_lct_vlan(false);  /* reconcile network.lct_vlan / lct_vlan_dev at boot before netifd brings up interfaces */
 	intent_save();          /* TASKS #621 Step 4: the starting point of this boot's Save & Applies (credential clears, Reboot Once) */
 }
 

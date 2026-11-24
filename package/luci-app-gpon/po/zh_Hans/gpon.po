@@ -18774,3 +18774,96 @@ msgstr "▼ 标记模块自身的门限，▲ 标记路由器的门限。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1037
 msgid "On Alcatel and Nokia modules with a physical EEPROM chip, SFP A0h parameters are read directly from the hardware chip and cannot be modified by software."
 msgstr "在带有实体 EEPROM 芯片的 Alcatel 与 Nokia 模块上，SFP A0h 参数直接由硬件芯片读取，无法通过软件修改。"
+
+msgid "Enter an IPv4 address with optional prefix length, such as 192.168.100.2/24 (no leading zeros)."
+msgstr "请输入 IPv4 地址，可附带前缀长度，例如 192.168.100.2/24（不要包含前导零）。"
+
+msgid "LCT Management VLAN (Router SFP Port)"
+msgstr "LCT 管理 VLAN（路由器 SFP 口）"
+
+msgid "Dedicated VLAN ID (1-4094) on lct0 to access this module's Web UI / SSH from the router's SFP trunk port. Leave empty for untagged LCT only."
+msgstr "在 lct0 上划分专用 VLAN（1-4094），便于模块插入路由器 SFP Trunk 口后通过指定 VLAN 访问 Web 管理界面或 SSH。留空则仅使用不带标签的 LCT。"
+
+msgid "Creates a router-side management VLAN subinterface lct.<vid> on lct0 so you can reach LuCI / SSH over a dedicated VLAN while keeping GPON data traffic isolated on other VLANs.\nThis is local LAN management on lct0 (different from the operator TR-069 Management VLAN above). Do not reuse a PON service VLAN ID.\nApplied at once on Save & Apply without interrupting internet services."
+msgstr "在连接上级路由器 SFP 口的 lct0 上创建管理 VLAN 子接口 lct.<vid>，可在独立 VLAN 中访问模块的 LuCI / SSH，与其他上网业务 VLAN 隔离。\n此项为 lct0 上的本地管理通道（不同于上方运营商 TR-069 管理 VLAN），请勿与任何 PON 业务 VLAN 冲突。\n点击「保存并应用」后立即生效，不会中断上网业务。"
+
+msgid "LCT VLAN Mode"
+msgstr "LCT VLAN 模式"
+
+msgid "Choose whether to add a separate VLAN management interface or enforce tagged-only VLAN on lct0."
+msgstr "选择新增独立的 VLAN 管理接口，或在 lct0 上仅允许带标签 VLAN。"
+
+msgid "Additional interface (keep untagged LCT)"
+msgstr "新增独立接口（保留无标签 LCT）"
+
+msgid "Replace LCT port (tagged VLAN only)"
+msgstr "替换 LCT 端口（仅允许带标签 VLAN）"
+
+msgid "Additional interface (default): adds an independent \"lct_vlan\" interface on lct.<vid> (lct0) in the LAN firewall zone while keeping untagged lct0 (fallback IP) reachable.\nReplace LCT port: enforces tagged-only VLAN <vid> in hardware on lct0, disabling untagged management access immediately on Save & Apply (configure the router's matching VLAN first so you do not lose access)."
+msgstr "新增独立接口（默认）：在 LAN 防火墙区域新建基于 lct.<vid>（底层 lct0）的 \"lct_vlan\" 接口，同时保留无标签 lct0 的管理访问作为兜底。\n替换 LCT 端口：在 lct0 硬件侧强制仅放行带标签 VLAN <vid>，保存后将立即关闭无标签管理入口（请先在路由器侧配置好对应 VLAN，以免失联）。"
+
+msgid "LCT VLAN Protocol"
+msgstr "LCT VLAN 协议"
+
+msgid "IP addressing mode for the additional lct_vlan interface."
+msgstr "新增 lct_vlan 接口的 IP 地址获取方式。"
+
+msgid "DHCP client"
+msgstr "DHCP 客户端"
+
+msgid "Static address"
+msgstr "静态地址"
+
+msgid "DHCP client (default): requests an IPv4 address from the host router on the LCT management VLAN.\nStatic address: assigns a fixed management IPv4 address configured below."
+msgstr "DHCP 客户端（默认）：通过 LCT 管理 VLAN 向上级路由器请求 IPv4 地址。\n静态地址：为 lct_vlan 接口指定下方配置的固定 IPv4 地址。"
+
+msgid "LCT VLAN IPv4 Address"
+msgstr "LCT VLAN IPv4 地址"
+
+msgid "Static IPv4 address with prefix length, e.g. 192.168.100.2/24 (defaults to /24 if omitted)."
+msgstr "静态 IPv4 地址及前缀长度，例如 192.168.100.2/24（省略前缀长度时默认 /24）。"
+
+msgid "Enter a static IPv4 address for the LCT VLAN interface, e.g. 192.168.100.2/24."
+msgstr "请输入 LCT VLAN 接口的静态 IPv4 地址，例如 192.168.100.2/24。"
+
+msgid "Static IPv4 address assigned to the lct_vlan interface (lct.<vid> on lct0). Use a subnet different from the untagged LCT interface (lct0) to avoid routing conflicts."
+msgstr "分配给 lct_vlan 接口（lct.<vid>，底层 lct0）的静态 IPv4 地址。建议使用与无标签 LCT（lct0）不同的网段，以避免路由冲突。"
+
+msgid "LCT VLAN IPv4 Gateway"
+msgstr "LCT VLAN IPv4 网关"
+
+msgid "Optional IPv4 gateway for the static lct_vlan interface, e.g. 192.168.100.1."
+msgstr "静态 lct_vlan 接口的可选 IPv4 网关，例如 192.168.100.1。"
+
+msgid "Optional default gateway IPv4 address for the static lct_vlan interface. Leave empty if accessing the module from the same VLAN subnet only."
+msgstr "静态 lct_vlan 接口的可选默认网关 IPv4 地址。若仅在同一 VLAN 网段内访问模块，可留空。"
+
+msgid "LCT VLAN Status"
+msgstr "LCT VLAN 状态"
+
+msgid "Not saved yet. Click Save & Apply to activate the LCT VLAN interface."
+msgstr "尚未保存。点击「保存并应用」以启用 LCT VLAN 接口。"
+
+msgid "Conflicts with PON service VLAN %d — GPE will forward VLAN %d frames to PON instead of LCT. Choose an unused VLAN ID."
+msgstr "与 PON 业务 VLAN %d 冲突 — GPE 会将 VLAN %d 数据帧导向 PON 业务而非 LCT，请更换未占用的 VLAN ID。"
+
+msgid "LCT hardware VLAN filter is active for VLAN %d on lct0 (untagged LCT disabled)."
+msgstr "lct0 硬件 VLAN 过滤已生效，仅放行 VLAN %d（无标签 LCT 已停用）。"
+
+msgid "Waiting for LCT interface on lct0 to come up with VLAN %d."
+msgstr "正在等待 lct0 接口在 VLAN %d 上启动。"
+
+msgid "Active IPv4 address on LCT: %s"
+msgstr "LCT 当前生效 IPv4 地址：%s"
+
+msgid "Active MAC address: %s"
+msgstr "当前生效 MAC 地址：%s"
+
+msgid "Interface %s is up with IPv4 address %s (untagged LCT remains active)."
+msgstr "接口 %s 已启用，IPv4 地址：%s（无标签 LCT 仍保持可用）。"
+
+msgid "Interface %s is up, no IPv4 address assigned yet (untagged LCT remains active)."
+msgstr "接口 %s 已启用，暂未获取到 IPv4 地址（无标签 LCT 仍保持可用）。"
+
+msgid "Waiting for interface %s to come up (untagged LCT remains active)."
+msgstr "正在等待接口 %s 启动（无标签 LCT 仍保持可用）。"

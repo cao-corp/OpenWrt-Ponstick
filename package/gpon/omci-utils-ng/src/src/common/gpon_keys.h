@@ -128,6 +128,12 @@ static const struct gpon_key GPON_KEYS[] = {
 	 *  rules engine) */
 	/* TASKS #604 (W779): config_onu reconciles network.mgmt on every apply + at boot; netifd applies it */
 	{ "gpon.onu.mgmt_vlan", "change", "live", "config_onu", GK_CO, GK_DECL | GK_LUCI },
+	/* LCT VLAN management (extra: 802.1Q lct.<vid> on lct0 in lan zone; replace: hardware tagged-only on lct0) */
+	{ "gpon.onu.lct_vlan", "change", "live", "config_onu", GK_CO, GK_DECL | GK_LUCI },
+	{ "gpon.onu.lct_vlan_mode", "change", "live", "config_onu", GK_CO, GK_DECL | GK_LUCI },
+	{ "gpon.onu.lct_vlan_proto", "change", "live", "config_onu", GK_CO, GK_DECL | GK_LUCI },
+	{ "gpon.onu.lct_vlan_ipaddr", "change", "live", "config_onu", GK_CO, GK_DECL | GK_LUCI },
+	{ "gpon.onu.lct_vlan_gateway", "change", "live", "config_onu", GK_CO, GK_DECL | GK_LUCI },
 	/* the EEPROM monitor (a module of omci_ngd since TASKS #657 C6, W933) re-reads these on an sfp_eeprom commit: omci_ngd's
 	 * procd trigger runs `/etc/init.d/omci_ngd sfp_reload` (its old SIGHUP; /etc/init.d/gpon's reload until C6, sfp_eeprom.sh's
 	 * until TASKS #657 step B) */
@@ -428,6 +434,16 @@ static const struct gpon_key_form GPON_KEY_FORM[] = {
 	  "Keep the recent OMCI messages in memory (on by default); 0, no, off, false or disabled = off", NULL },
 	{ "gpon.onu.mgmt_vlan", GKF_MGMT, 0u, 0u, NULL,
 	  "The management VLAN the module terminates itself (1-4094, an interface with a DHCP client); empty = none", NULL },
+	{ "gpon.onu.lct_vlan", GKF_MGMT, 0u, 0u, NULL,
+	  "Local management (LCT) VLAN ID on the router-side SFP port (1-4094); empty = untagged only", NULL },
+	{ "gpon.onu.lct_vlan_mode", GKF_ENUM, 0u, 0u, "extra|replace",
+	  "How LCT VLAN is attached: extra = add a separate lct_vlan interface on lct.<vid> and keep untagged lct0; replace = enforce tagged-only VLAN on lct0", NULL },
+	{ "gpon.onu.lct_vlan_proto", GKF_ENUM, 0u, 0u, "dhcp|static",
+	  "Addressing protocol for the additional lct_vlan interface: dhcp (default) or static", NULL },
+	{ "gpon.onu.lct_vlan_ipaddr", GKF_IPV4, 1u, 0u, NULL,
+	  "Static IPv4 address (with optional /prefix, e.g. 192.168.100.2/24) for the additional lct_vlan interface", NULL },
+	{ "gpon.onu.lct_vlan_gateway", GKF_IPV4, 0u, 0u, NULL,
+	  "Optional IPv4 gateway address for the additional static lct_vlan interface", NULL },
 	{ "sfp_eeprom.default.allow_host_boot_env", GKF_ENUM, 0u, 0u, "0|1",
 	  "1 = the router may change the module's boot settings through the EEPROM", NULL },
 	{ "sfp_eeprom.default.a0_vendor_name", GKF_A0, 0u, 0u, NULL,

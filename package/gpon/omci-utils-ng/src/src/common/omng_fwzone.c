@@ -10,6 +10,7 @@
 
 const struct omng_fw_home omng_fw_homes[] = {
 	{ "lct", "lan" },        /* device lct0: the link to the host router — the only interface in an input-ACCEPT zone */
+	{ "lct_vlan", "lan" },   /* device lct.<vid>: optional router-side LCT management VLAN in extra mode */
 	{ "host", "wan" },       /* device host: the OMCI IP host on the PON side (omcid configures it) */
 	{ "host6", "wan" },      /* @host: its IPv6 alias (omcid's IPv6 host ME) */
 	{ "mgmt", "wan" },       /* @host: the operator management VLAN's DHCP client, while config_onu has it */

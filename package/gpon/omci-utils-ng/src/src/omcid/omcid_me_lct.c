@@ -104,17 +104,19 @@ int omci_api_pptp_lct_uni_create(struct omci_ctx *ctx, u16 me_id)
 	return omci_api_lan_exception_meter_setup(ctx, lport, meter, 1);
 }
 
-/* 0x43fcb8: uni2lan; exception setup on profile 1 — unlocked (admin 0): ingress |= 0x10488000, locked: ingress &=
- * ~0x10488000 (@0x43fd06-0x43fd24: a3 = set, the 5th word = clear); "lan lct exception setup failed" -> returned. */
+/* 0x43fcb8: uni2lan; exception setup on profile 1.
+ * OMCID-FIX(lct decoupled): LCT is the module's local management port, decoupled from OLT ME 83 lock state.
+ * Always keep OMCID_LCT_EXC_MASK set even when the OLT sets Administrative state = 1 (LOCK) so the OLT cannot
+ * sever local SSH/LuCI management. */
 int omci_api_pptp_lct_uni_update(struct omci_ctx *ctx, u16 me_id, u8 admin_state)
 {
 	u8 lport = 0;
 	int rc = omci_api_uni2lan(ctx, me_id, &lport);
+	(void)admin_state;
 	if (rc != 0)
 		return rc;
 	return omci_api_lan_exception_setup(ctx, lport, OMCID_LCT_EXC_PROFILE,
-					    admin_state == 0 ? OMCID_LCT_EXC_MASK : 0u,
-					    admin_state == 0 ? 0u : OMCID_LCT_EXC_MASK, 0, 0);
+					    OMCID_LCT_EXC_MASK, 0u, 0, 0);
 }
 
 /* 0x43fd84: map 28 (miss -> returned); map 29 hit: the exception meter disabled ("... setup failed" -> returned), the meter

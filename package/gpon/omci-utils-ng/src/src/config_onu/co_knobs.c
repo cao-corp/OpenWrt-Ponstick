@@ -716,11 +716,33 @@ void co_knobs_onu_boot(void)
  * difference. */
 void co_knob_lct_vlan(void)
 {
-	char vlan[CO_V], vid[CO_V], dbg[128], cmd[64];
-	co_uci_get("network.lct.vlan", vlan, sizeof vlan);
-	co_uci_get("network.lct.vlan_id", vid, sizeof vid);
-	int te = str_eq(vlan, "1") ? 1 : 0;
-	int tv = (te && vid[0]) ? co_atoi(vid) : 0;
+	char gv[CO_V], gmode[CO_V], vlan[CO_V], vid[CO_V], dbg[128], cmd[64];
+	int te = 0, tv = 0;
+
+	gv[0] = 0;
+	if (!co_uci_pkg_err("gpon"))
+		co_uci_get("gpon.onu.lct_vlan", gv, sizeof gv);
+
+	if (gv[0]) {
+		u32 gvid = 0;
+		if (!co_digits(gv) || parse_u32_full(gv, 10, &gvid) != 0 || gvid < 1 || gvid > 4094)
+			return; /* invalid gpon.onu.lct_vlan: leave hardware filter untouched */
+		co_uci_get("gpon.onu.lct_vlan_mode", gmode, sizeof gmode);
+		if (str_eq(gmode, "replace")) {
+			/* replace mode: hardware tagged-only on lct0 (drops untagged, strips/inserts VLAN tag in driver) */
+			te = 1;
+			tv = (int)gvid;
+		} else {
+			/* extra mode: transparent 802.1Q passthrough on lct0 so untagged lct0 and lct.<vid> coexist */
+			te = 0;
+			tv = 0;
+		}
+	} else {
+		co_uci_get("network.lct.vlan", vlan, sizeof vlan);
+		co_uci_get("network.lct.vlan_id", vid, sizeof vid);
+		te = str_eq(vlan, "1") ? 1 : 0;
+		tv = (te && vid[0]) ? co_atoi(vid) : 0;
+	}
 	int ce = -1, cv = -1;
 	co_dbg_exec(ONU_BIN " lanplvcg 0 2>/dev/null");
 	int st = co_onu_cli("lanplvcg 0 ", g_kr, sizeof g_kr);
