@@ -400,24 +400,49 @@ static void t_place_intent_parse(void)
 	       "intent: nothing set = the empty intent");
 	/* gpon.onu.mcast_vlan (user 2026-11-11: the 19.07 firmware's mvlan / mvlansource in tvlan's form, router side first) */
 	(void)omcid_svc_intent_parse(NULL, NULL, NULL, &in);
-	expect(omcid_intent_mcast_parse("45", &in) == 0 && in.mc_router_vid == 45 && !in.mc_olt_vid,
+	expect(omcid_intent_mcast_parse("45", &in) == 0 && in.mc_router_vid == 45 && in.mc_router_pcp == -1 && !in.mc_olt_vid,
 	       "intent: mcast_vlan 45 = every multicast VID as 45");
-	expect(omcid_intent_mcast_parse(" 45 : 4000 ", &in) == 0 && in.mc_router_vid == 45 && in.mc_olt_vid == 4000,
-	       "intent: mcast_vlan ' 45 : 4000 ' = the operator's 4000 as 45");
+	expect(omcid_intent_mcast_parse(" 45 : 4000 ", &in) == 0 && in.mc_router_vid == 45 && in.mc_router_pcp == -1 &&
+	       in.mc_olt_vid == 4000, "intent: mcast_vlan ' 45 : 4000 ' = the operator's 4000 as 45");
 	expect(omcid_intent_mcast_parse("4094:1", &in) == 0 && in.mc_router_vid == 4094 && in.mc_olt_vid == 1,
 	       "intent: mcast_vlan 4094:1 (the bounds)");
+	expect(omcid_intent_mcast_parse("43@5", &in) == 0 && in.mc_router_vid == 43 && in.mc_router_pcp == 5 && !in.mc_olt_vid,
+	       "intent: mcast_vlan 43@5 = router VID 43 with PCP 5");
+	expect(omcid_intent_mcast_parse("43@7:40", &in) == 0 && in.mc_router_vid == 43 && in.mc_router_pcp == 7 &&
+	       in.mc_olt_vid == 40, "intent: mcast_vlan 43@7:40 = router VID 43 PCP 7 from operator VID 40");
+	expect(omcid_intent_mcast_parse("45@0:4000", &in) == 0 && in.mc_router_vid == 45 && in.mc_router_pcp == 0 &&
+	       in.mc_olt_vid == 4000, "intent: mcast_vlan 45@0:4000 = PCP 0 bound");
 	{
-		static const char *const bad[] = { "0", "4095", "45:0", "45:4095", "abc", "45:", ":45", "45:40:1", "u", "45@3", "-1" };
+		static const char *const bad[] = {
+			"0", "4095", "45:0", "45:4095", "abc", "45:", ":45", "45:40:1", "u",
+			"45@8", "45@", "45@a", "45:40@3", "43@5:0", "45@3@4", "-1"
+		};
 		for (u32 i = 0; i < sizeof bad / sizeof bad[0]; i++) {
 			char what[64];
 			(void)omcid_svc_intent_parse(NULL, NULL, NULL, &in);
 			snprintf(what, sizeof what, "intent: mcast_vlan '%s' refused, said", bad[i]);
-			expect(omcid_intent_mcast_parse(bad[i], &in) < 0 && !in.mc_router_vid && !in.mc_olt_vid && in.n_ref == 1 &&
+			expect(omcid_intent_mcast_parse(bad[i], &in) < 0 && !in.mc_router_vid &&
+			       in.mc_router_pcp == -1 && !in.mc_olt_vid && in.n_ref == 1 &&
 			       !strcmp(in.ref[0].opt, "mcast_vlan"), what);
 		}
 	}
-	expect(omcid_intent_mcast_parse("", &in) == 0 && !in.mc_router_vid && omcid_intent_mcast_parse(NULL, &in) == 0 &&
-	       !in.mc_router_vid, "intent: mcast_vlan unset = the OLT's multicast VLAN");
+	expect(omcid_intent_mcast_parse("", &in) == 0 && !in.mc_router_vid && in.mc_router_pcp == -1 &&
+	       omcid_intent_mcast_parse(NULL, &in) == 0 && !in.mc_router_vid && in.mc_router_pcp == -1,
+	       "intent: mcast_vlan unset = the OLT's multicast VLAN");
+	expect(omcid_intent_igmp_parse("", &in) == 0 && in.mc_igmp_ver == 0 &&
+	       omcid_intent_igmp_parse(NULL, &in) == 0 && in.mc_igmp_ver == 0 &&
+	       omcid_intent_igmp_parse("1", &in) == 0 && in.mc_igmp_ver == 1 &&
+	       omcid_intent_igmp_parse("2", &in) == 0 && in.mc_igmp_ver == 2 &&
+	       omcid_intent_igmp_parse("3", &in) == 0 && in.mc_igmp_ver == 3,
+	       "intent: igmp_version accepts empty or 1..3");
+	{
+		static const char *const bad_igmp[] = { "0", "4", "12", "v2" };
+		for (u32 i = 0; i < sizeof bad_igmp / sizeof bad_igmp[0]; i++) {
+			(void)omcid_svc_intent_parse(NULL, NULL, NULL, &in);
+			expect(omcid_intent_igmp_parse(bad_igmp[i], &in) < 0 && !in.mc_igmp_ver && in.n_ref == 1 &&
+			       !strcmp(in.ref[0].opt, "igmp_version"), "intent: bad igmp_version refused");
+		}
+	}
 	expect(omcid_svc_intent_parse("2007", "6:47", "4015", &in) == 0 && omcid_intent_mcast_parse("45:4000", &in) == 0 &&
 	       in.has_untag && in.n_tr == 1 && in.mgmt_vid == 4015 && in.mc_router_vid == 45,
 	       "intent: mcast_vlan beside the other three, each kept");

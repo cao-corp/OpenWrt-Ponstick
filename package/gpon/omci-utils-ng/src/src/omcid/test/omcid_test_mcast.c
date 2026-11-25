@@ -966,7 +966,7 @@ static void t_mc_owner_vlan(void)
 	expect(mk_msc(&ctx, &mib, 0x0102, 0x0001, 0, 0, 0) == OMCI_MR_OK && rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 4, 27, 1) == 0,
 	       "owner mc: the OLT's DS control 0 -> no DS rules, the egress pair off");
 	/* "45": every multicast VID as 45 = an OLT's DS control 4 (replace the VID) with VID 45 */
-	omci_mcast_owner_vlan_set(&ctx, &mib, 45, 0);
+	omci_mcast_owner_vlan_set(&ctx, &mib, 45, -1, 0);
 	expect(omci_api_ext_vlan_idx_get(&ctx, 0x01350102u, 1, &ds) == 0 && ev_num(ds) == 3 &&
 	       rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 4, 27, 1) == 1 && rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 2, 19, 0x7f) == ds,
 	       "owner mc 45: the DS rules programmed, the egress pair on them");
@@ -974,10 +974,10 @@ static void t_mc_owner_vlan(void)
 	       ref != ds && ev_same(ds, ref), "owner mc 45: the rules of DS control 4, VID 45");
 	/* the same value again: nothing issued */
 	M.n = 0;
-	omci_mcast_owner_vlan_set(&ctx, &mib, 45, 0);
+	omci_mcast_owner_vlan_set(&ctx, &mib, 45, -1, 0);
 	expect(M.n == 0, "owner mc 45 again: nothing issued");
 	/* "45:4000" before any multicast GEM TP: the rules of "45", no DACL row (vlan.sh found no "Multicast GEM TP" either) */
-	omci_mcast_owner_vlan_set(&ctx, &mib, 45, 4000);
+	omci_mcast_owner_vlan_set(&ctx, &mib, 45, -1, 4000);
 	mi = omci_mcast_mop(0x0001);
 	expect(mi && mi->nd == 0 && omci_api_ext_vlan_idx_get(&ctx, 0x01350102u, 1, &d2) == 0 && ev_same(d2, ref),
 	       "owner mc 45:4000, no ME 281: the DS control 4 rules of VID 45, no DACL row");
@@ -986,24 +986,33 @@ static void t_mc_owner_vlan(void)
 	set_be16(ctp->data, 0x0fa1);
 	mgi = mib_me_create(&mib, 281, 0x0501, NULL);
 	set_be16(mgi->data + MGI_D_CTP, 0x0201);
-	omci_mcast_owner_vlan_set(&ctx, &mib, 45, 0);
-	omci_mcast_owner_vlan_set(&ctx, &mib, 45, 4000);
+	omci_mcast_owner_vlan_set(&ctx, &mib, 45, -1, 0);
+	omci_mcast_owner_vlan_set(&ctx, &mib, 45, -1, 4000);
 	mi = omci_mcast_mop(0x0001);
 	expect(mi && mi->nd == 1 && mi->d[0].have[0] && !memcmp(mi->d[0].part[0], want, sizeof want),
 	       "owner mc 45:4000: DACL row 0 = {GEM port 4001, VID 4000, any source, 224.0.1.0-239.255.255.255}");
 	expect(omci_api_ext_vlan_idx_get(&ctx, 0x01350102u, 1, &d2) == 0 && ev_same(d2, ref) &&
 	       rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 4, 27, 1) == 1, "owner mc 45:4000: the DS control 4 rules of VID 45 as well");
+	/* "43@5": DS control 3 with full TCI ((5 << 13) | 43) */
+	omci_mcast_owner_vlan_set(&ctx, &mib, 43, 5, 0);
+	expect(omci_api_mcast_ext_vlan_set(&ctx, 0x0778, 1, 0, 0, 3, (u16)((5u << 13) | 43u)) == 0 &&
+	       omci_api_ext_vlan_idx_get(&ctx, 0x01350778u, 1, &ref) == 0 &&
+	       omci_api_ext_vlan_idx_get(&ctx, 0x01350102u, 1, &d2) == 0 && ev_same(d2, ref),
+	       "owner mc 43@5: the rules of DS control 3 with PCP 5 and VID 43");
 	/* unset: the OLT's DS control 0 again (the egress pair off); the row stays, as vlan.sh's did */
-	omci_mcast_owner_vlan_set(&ctx, &mib, 0, 0);
+	omci_mcast_owner_vlan_set(&ctx, &mib, 0, -1, 0);
 	expect(rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 4, 27, 1) == 0 && omci_mcast_mop(0x0001)->nd == 1,
 	       "owner mc unset: the egress pair off again, the DACL row kept");
 	/* kept for an ME 310 to come: a subscriber created after the setting gets it at once */
-	omci_mcast_owner_vlan_set(&ctx, NULL, 45, 0);
+	omci_mcast_owner_vlan_set(&ctx, NULL, 45, -1, 0);
 	expect(act(&ctx, &mib, OMCI_ACT_DELETE, 310, 0x0102, NULL, 0) == OMCI_MR_OK &&
 	       mk_msc(&ctx, &mib, 0x0102, 0x0001, 0, 0, 0) == OMCI_MR_OK &&
 	       omci_api_ext_vlan_idx_get(&ctx, 0x01350102u, 1, &ds) == 0 && ev_num(ds) == 3 &&
 	       rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 2, 19, 0x7f) == ds, "owner mc: a 310 created later gets the setting");
-	omci_mcast_owner_vlan_set(&ctx, &mib, 0, 0);
+	omci_mcast_owner_vlan_set(&ctx, &mib, 0, -1, 0);
+	omci_mcast_owner_igmp_ver_set(2);
+	expect(omci_mcast_owner_igmp_ver_get() == 2, "owner igmp_version set/get");
+	omci_mcast_owner_igmp_ver_set(0);
 }
 OMCID_UTEST(t_mc_owner_vlan);
 

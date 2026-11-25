@@ -628,13 +628,21 @@ function kIntent(kind, a, s) {
 		const v = s === '' ? 0 : kNum(s, +a[1]);
 		return (s === '' || (v !== null && v >= +a[0])) ? null : { code: 'mgmt' };
 	}
-	/* gpon.onu.mcast_vlan (omng_intent.c omcid_intent_mcast_parse): "A" or "A:M", each a VLAN a[0]..a[1] */
+	/* gpon.onu.mcast_vlan (omng_intent.c omcid_intent_mcast_parse): "A[@P]" or "A[@P]:M", A/M a VLAN a[0]..a[1], optional P 0..7 */
 	if (kind === 'mcast') {
 		s = kTrim(s);
 		if (s === '')
 			return null;
-		const c = s.indexOf(':'), vid = function(t) { const v = kNum(kTrim(t), +a[1]); return v !== null && v >= +a[0]; };
-		return (c < 0 ? vid(s) : (vid(s.slice(0, c)) && vid(s.slice(c + 1)))) ? null : { code: 'mcast' };
+		const c = s.indexOf(':');
+		const vid = function(t) { const v = kNum(kTrim(t), +a[1]); return v !== null && v >= +a[0]; };
+		const routerSide = function(t) {
+			const at = t.indexOf('@');
+			if (at < 0)
+				return vid(t);
+			const p = kNum(kTrim(t.slice(at + 1)), 7);
+			return p !== null && vid(t.slice(0, at));
+		};
+		return (c < 0 ? routerSide(s) : (routerSide(s.slice(0, c)) && vid(s.slice(c + 1)))) ? null : { code: 'mcast' };
 	}
 	const vmax = +a[1], pmax = +a[2], most = +a[3];
 	const groups = s.split(',').filter(function(g) { return g !== ''; });   /* strtok_r: no empty group */
@@ -924,7 +932,7 @@ function keyRefusal(spec, r) {
 	case 'tvlan_many': return _('At most 16 pairs (%d given).').format(r.n);
 	case 'tvlan_pair': return _('Invalid entry "%s". Use pairs such as 2:41,3:43,4:u,5:44@5 (VLAN 0-4094, "u" = untagged, "@0-8" = priority).').format(r.text);
 	case 'mgmt': return _('Enter a VLAN ID from 1 to 4094.');
-	case 'mcast': return _('Enter a VLAN ID from 1 to 4094, or router:operator such as 45:4000.');
+	case 'mcast': return _('Enter a VLAN ID from 1 to 4094 (optionally @0-7 priority), or router[@0-7]:operator such as 43@5:40.');
 	case 'ipv4': return (a[0] === 'prefix')
 		? _('Enter an IPv4 address with optional prefix length, such as 192.168.100.2/24 (no leading zeros).')
 		: _('Enter an IPv4 address such as 192.168.1.1 (no leading zeros, no prefix length).');

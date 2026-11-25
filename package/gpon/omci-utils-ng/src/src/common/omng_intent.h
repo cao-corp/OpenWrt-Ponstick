@@ -22,14 +22,14 @@ struct omcid_vid_map { u16 from_vid, to_vid; s8 from_pcp, to_pcp; };
 /* W1010: a part of the option texts the parse did not use (the Service Map's local.refused[]): the option, the text (cut to fit)
  * and why. At most OMCID_INTENT_REF_MAX are kept (the first ones) */
 #define OMCID_INTENT_REF_MAX 4u
-struct omcid_intent_ref { char opt[12], text[28], why[72]; };
+struct omcid_intent_ref { char opt[16], text[28], why[80]; };
 /* the local intent: gpon.onu.uvlan (one untagged <-> N row), gpon.onu.tvlan (a[@p]:b[@q],… — one row each), gpon.onu.mgmt_vlan
  * (the management VID, 0 = off), gpon.onu.mc_vlan (has_mc: mc_untag = untagged, else VID mc_vid), gpon.onu.mcast_vlan
- * (the VID the router gets the operator's multicast on, 0 = as the OLT set it up; mc_olt_vid the operator's multicast VID it
- * applies to, 0 = every one) */
+ * (the VID the router gets the operator's multicast on, 0 = as the OLT set it up; mc_router_pcp -1 = keep / 0..7 = set PCP;
+ * mc_olt_vid the operator's multicast VID it applies to, 0 = every one), gpon.onu.igmp_version (mc_igmp_ver 0 = follow OLT, 1..3) */
 struct omcid_intent { u8 has_untag; struct omcid_vid_map untag; u8 n_tr; struct omcid_vid_map tr[OMCID_INTENT_TR_MAX];
 		      u16 mgmt_vid; u8 n_host_vids; u16 host_vids[OMCID_INTENT_HOST_MAX];
-		      u8 has_mc, mc_untag; u16 mc_vid; u16 mc_router_vid, mc_olt_vid;
+		      u8 has_mc, mc_untag; u16 mc_vid; u16 mc_router_vid, mc_olt_vid; s8 mc_router_pcp; u8 mc_igmp_ver;
 		      u8 n_ref; struct omcid_intent_ref ref[OMCID_INTENT_REF_MAX]; };
 
 /* the three option texts as read (NULL or "" = unset) -> *out (always written). The grammar is vi_core.c's (the recipe's
@@ -47,6 +47,7 @@ int  omcid_svc_intent_parse_mc(const char *mc_vlan, struct omcid_intent *out);
  * operator's as VID A; "A:M" = the same, and the operator's multicast VID M in the profile's dynamic ACL row 0 (19.07: mvlan and mvlansource; router side first, as tvlan); A and M
  * 1..4094. NULL or "" = unset (mc_* 0). 0 = parsed; < 0 = a text it refuses (mc_* left 0). */
 int  omcid_intent_mcast_parse(const char *mcast_vlan, struct omcid_intent *out);
+int  omcid_intent_igmp_parse(const char *igmp_ver, struct omcid_intent *out);
 int  omcid_intent_host_vlans_parse(const char *host_vlans, struct omcid_intent *out);
 
 #endif

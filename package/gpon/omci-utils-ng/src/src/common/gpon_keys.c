@@ -329,7 +329,7 @@ void gk_format_text(const struct gpon_key_form *f, char *out, size_t cap)
 	case GKF_UVLAN: case GKF_MCVLAN: snprintf(out, cap, "a VLAN from 0 to 4094, or u"); break;
 	case GKF_TVLAN: snprintf(out, cap, "pairs router:operator[@priority], comma separated, at most 16"); break;
 	case GKF_MGMT: snprintf(out, cap, "a VLAN from 1 to 4094"); break;
-	case GKF_MCAST: snprintf(out, cap, "a VLAN from 1 to 4094, or router:operator (two of them)"); break;
+	case GKF_MCAST: snprintf(out, cap, "a VLAN from 1 to 4094, or router[@0-7]:operator (e.g. 43@5:40)"); break;
 	case GKF_IPV4: snprintf(out, cap, f->lo ? "an IPv4 address, optionally /prefix" : "an IPv4 address"); break;
 	case GKF_MAC: snprintf(out, cap, "a MAC address (six hex pairs, colon separated)"); break;
 	case GKF_A0: snprintf(out, cap, f->lo == SFP_A0V_OUI ? "three hex bytes xx:xx:xx" : f->lo == SFP_A0V_DATE ?

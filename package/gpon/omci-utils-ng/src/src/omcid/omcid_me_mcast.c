@@ -1162,6 +1162,8 @@ static int msc_pkg_set(struct omci_msc_inst *in, const u8 *row_in)
  * rows; M (mvlansource) besides: the profile's dynamic ACL row 0 as vlan.sh wrote it (mop_owner_dacl). The US leg (the joins)
  * stays the OLT's. */
 static u16 mc_own_router, mc_own_olt;   /* gpon.onu.mcast_vlan: A, M (0 = none) */
+static s8 mc_own_pcp = -1;              /* gpon.onu.mcast_vlan: @P (-1 = unset, 0..7 = replace TCI) */
+static u8 mc_own_igmp_ver = 0;          /* gpon.onu.igmp_version: 0 = follow OLT, 1..3 = force */
 
 /* vlan.sh's `omci meads 309 $me309 7 40 00 $muti_port $sb309 00 00 00 00 e0 00 01 00 ef ff ff ff 00 00 00 00 00 00`: a Set of
  * the dynamic ACL's row 0 (it replaces the OLT's row 0, as there) = the GEM port of the first multicast GEM IW TP (ME 281 ->
@@ -1235,8 +1237,13 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 	in->ds_tci = ds_tci;
 	if (mc_own_router) {
 		in->owner = true;
-		in->ds_ctrl = ds_ctrl = 4;
-		in->ds_tci = ds_tci = mc_own_router;
+		if (mc_own_pcp >= 0 && mc_own_pcp <= 7) {
+			in->ds_ctrl = ds_ctrl = 3;
+			in->ds_tci = ds_tci = (u16)(((u16)(mc_own_pcp & 7) << 13) | (mc_own_router & 0x0fffu));
+		} else {
+			in->ds_ctrl = ds_ctrl = 4;
+			in->ds_tci = ds_tci = mc_own_router;
+		}
 	}
 	in->rc = omci_api_mcast_ext_vlan_set(ctx, me->instance, (u16)in->lan, us_ctrl, us_tci, ds_ctrl, ds_tci);
 	if (in->rc != 0)
@@ -1254,13 +1261,18 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 	return 0;
 }
 
-void omci_mcast_owner_vlan_set(struct omci_ctx *ctx, struct mib *mib, u16 router_vid, u16 olt_vid)
+void omci_mcast_owner_vlan_set(struct omci_ctx *ctx, struct mib *mib, u16 router_vid, s8 router_pcp, u16 olt_vid)
 {
-	if (!router_vid)
+	if (router_pcp < 0 || router_pcp > 7)
+		router_pcp = -1;
+	if (!router_vid) {
 		olt_vid = 0;
-	if (router_vid == mc_own_router && olt_vid == mc_own_olt)
+		router_pcp = -1;
+	}
+	if (router_vid == mc_own_router && router_pcp == mc_own_pcp && olt_vid == mc_own_olt)
 		return;
 	mc_own_router = router_vid;
+	mc_own_pcp = router_pcp;
 	mc_own_olt = olt_vid;
 	if (!mib)
 		return;
@@ -1268,6 +1280,16 @@ void omci_mcast_owner_vlan_set(struct omci_ctx *ctx, struct mib *mib, u16 router
 	 * brings it back) */
 	for (struct me *m = mib_me_next(mib, 310, NULL); m; m = mib_me_next(mib, 310, m))
 		(void)msc_update(ctx, mib, m, m->data, 0);
+}
+
+void omci_mcast_owner_igmp_ver_set(u8 ver)
+{
+	mc_own_igmp_ver = (ver >= 1u && ver <= 3u) ? ver : 0u;
+}
+
+u8 omci_mcast_owner_igmp_ver_get(void)
+{
+	return mc_own_igmp_ver;
 }
 
 int omci_mcast_msc_retag(struct omci_ctx *ctx, struct mib *mib, u16 inst)

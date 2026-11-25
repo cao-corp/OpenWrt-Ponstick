@@ -2480,7 +2480,7 @@ static void mc_prof_read(const struct me *prof, struct omcid_pl_igmp *g)
 {
 	bool ext = prof->class_id != 309;
 	const u8 *pd = prof->data, *t = pd + (ext ? EMOP_D_DS_TCI : MOP_D_DS_TCI);
-	g->version = pd[MOP_D_VERSION];
+	g->version = g_map.intent.mc_igmp_ver ? g_map.intent.mc_igmp_ver : pd[MOP_D_VERSION];
 	g->us_ctrl = pd[MOP_D_US_CTRL];
 	g->us_tci = get_be16(pd + MOP_D_US_TCI);
 	g->zte = mib_me_find(M.mib, 65282, prof->instance) != NULL;
@@ -2988,8 +2988,11 @@ static void mc_describe(struct omcid_pl_svc *s, const struct pl_port *p)
 	 * subscriber): the owner's VID A replaces every VID the profile gives, "A" and "A:M" alike (DS control 4); M is a DACL row
 	 * there (mop_owner_dacl), so it is one of the rows above already. The owner's choice, as an R7 row's (bit 6) */
 	if (sub && prof && g_map.intent.mc_router_vid) {
-		for (u8 i = 0; i < s->nds; i++)
+		for (u8 i = 0; i < s->nds; i++) {
 			s->ds[i].router_vid = g_map.intent.mc_router_vid;
+			if (g_map.intent.mc_router_pcp >= 0)
+				s->ds[i].pcp = g_map.intent.mc_router_pcp;
+		}
 		s->rules |= 1u << 6;
 		g_map.mc_owner_placed = true;
 	}
@@ -3594,7 +3597,8 @@ static void svc_columns(const struct omcid_intent *in)
 		} else if (host && s->host.kept == host_kept[HK_MGMT]) {
 			s->purpose = "management";
 			s->purpose_src = "mgmt_vlan";
-		} else if (in->mgmt_vid && g_map.mgmt_placed && p && p->bridge == M.lan_bridge && port_takes(p->me, in->mgmt_vid)) {
+		} else if (in->mgmt_vid && g_map.mgmt_placed && p && p->bridge == M.lan_bridge &&
+			   !s->plan.any && s->plan.nvids == 1 && port_takes(p->me, in->mgmt_vid)) {
 			s->purpose = "management";
 			s->purpose_src = "mgmt_vlan";
 		}

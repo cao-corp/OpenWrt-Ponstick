@@ -18903,3 +18903,24 @@ msgstr "尚未保存。点击「保存并应用」以创建 host.<vid> 虚拟网
 
 msgid "Configured virtual NIC devices: %s — bind them in Network → Interfaces."
 msgstr "已配置虚拟网卡设备：%s — 可在「网络 → 接口」中直接绑定使用。"
+
+msgid "Enter a VLAN ID from 1 to 4094 (optionally @0-7 priority), or router[@0-7]:operator such as 43@5:40."
+msgstr "请输入 1 到 4094 的 VLAN ID（可选 @0-7 优先级），或 路由器[@0-7]:运营商 形式，例如 43@5:40。"
+
+msgid "The VLAN the router receives the operator's multicast (TV) on, e.g. 43@5:40 or 45:4000"
+msgstr "路由器接收运营商组播（电视）所用的 VLAN，例如 43@5:40 或 45:4000"
+
+msgid "Changes the VLAN of the operator's multicast (TV) on its way to the router, as the 19.07 firmware's \"Multicast VLAN Translation\" did. Typical use: the set-top box expects TV on its IPTV (authentication) VLAN while the operator sends it on a separate multicast VLAN.\nA single VLAN, e.g. 43 or 43@5: all multicast reaches the router on VLAN 43 (with optional 802.1p priority 0-7).\nA pair router[@0-7]:operator, e.g. 43@5:40 or 43@7:40: the same, and the module also admits the operator's multicast on VLAN 40 (row 0 of its multicast access list), as the 19.07 firmware's mvlan with mvlansource did.\nVLAN 1-4094, priority 0-7. Unicast traffic and the channel requests (IGMP) are not changed. Leave empty to keep the OLT's multicast VLAN."
+msgstr "改变运营商组播（电视）送往路由器时的 VLAN，即 19.07 固件的“组播 VLAN 转换”。典型用途：机顶盒要在 IPTV（认证）VLAN 上收电视，而运营商用单独的组播 VLAN 下发。\n只填一个 VLAN，例如 43 或 43@5：所有组播都以 VLAN 43 送到路由器（可选 802.1p 优先级 0-7）。\n填一对 路由器[@0-7]:运营商，例如 43@5:40 或 43@7:40：同上，另外模块还会接受运营商 VLAN 40 上的组播（写入组播访问控制表第 0 行），即 19.07 固件同时填 mvlan 和 mvlansource 的效果。\nVLAN 范围 1-4094，优先级 0-7。单播流量和点播请求（IGMP）不受影响。留空则保持 OLT 设置的组播 VLAN。"
+
+msgid "IGMP version"
+msgstr "IGMP 版本"
+
+msgid "Override the IGMP version used for multicast (IPTV). Leave automatic to follow the OLT."
+msgstr "覆盖用于组播（IPTV）的 IGMP 版本。保持“自动”则跟随 OLT 下发配置。"
+
+msgid "Automatic (OLT)"
+msgstr "自动 (OLT)"
+
+msgid "Sets the IGMP protocol version enforced for multicast channel joins (ME 309 / MCC). Leave on Automatic to follow the OLT's multicast profile."
+msgstr "设置强制用于组播频道加入的 IGMP 协议版本（ME 309 / MCC）。保持自动则跟随 OLT 的组播配置模板。"

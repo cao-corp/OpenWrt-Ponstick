@@ -136,6 +136,9 @@ const ONU_MODE = {
 	"_uvlan_status": {},
 	"tvlan": {},
 	"_tvlan_status": {},
+	"mcast_vlan": {},
+	"_mcast_status": {},
+	"igmp_version": {},
 	"mgmt_vlan": {},
 	"mgmt_mac": {},
 	"_mgmt_status": {},
@@ -969,10 +972,10 @@ return view.extend({
 		/* user 2026-11-11 (the 19.07 firmware's mvlan / mvlansource, "组播 vlan 转换为 认证vlan"; one option in tvlan's form):
 		 * the VLAN the router gets the operator's multicast (TV) on — omcid sets it on the router port's multicast subscriber
 		 * (omcid_me_mcast.c msc_update); the migration table carries an older firmware's two options into it */
-		o = s.taboption('vlan', form.Value, 'mcast_vlan', _('Multicast VLAN'), _('The VLAN the router receives the operator\'s multicast (TV) on, e.g. 45 or 45:4000'));
-		o.placeholder = '45:4000';
+		o = s.taboption('vlan', form.Value, 'mcast_vlan', _('Multicast VLAN'), _('The VLAN the router receives the operator\'s multicast (TV) on, e.g. 43@5:40 or 45:4000'));
+		o.placeholder = '43@5:40';
 		o.validate = gpon.vKey('gpon.onu.mcast_vlan');
-		T(o, _('Changes the VLAN of the operator\'s multicast (TV) on its way to the router, as the 19.07 firmware\'s "Multicast VLAN Translation" did. Typical use: the set-top box expects TV on its IPTV (authentication) VLAN while the operator sends it on a separate multicast VLAN.\nA single VLAN, e.g. 45: all multicast reaches the router on VLAN 45.\nA pair router:operator, e.g. 45:4000: the same, and the module also admits the operator\'s multicast on VLAN 4000 (row 0 of its multicast access list), as the 19.07 firmware\'s mvlan with mvlansource did.\nVLAN 1-4094. Unicast traffic and the channel requests (IGMP) are not changed. Leave empty to keep the OLT\'s multicast VLAN.') +
+		T(o, _('Changes the VLAN of the operator\'s multicast (TV) on its way to the router, as the 19.07 firmware\'s "Multicast VLAN Translation" did. Typical use: the set-top box expects TV on its IPTV (authentication) VLAN while the operator sends it on a separate multicast VLAN.\nA single VLAN, e.g. 43 or 43@5: all multicast reaches the router on VLAN 43 (with optional 802.1p priority 0-7).\nA pair router[@0-7]:operator, e.g. 43@5:40 or 43@7:40: the same, and the module also admits the operator\'s multicast on VLAN 40 (row 0 of its multicast access list), as the 19.07 firmware\'s mvlan with mvlansource did.\nVLAN 1-4094, priority 0-7. Unicast traffic and the channel requests (IGMP) are not changed. Leave empty to keep the OLT\'s multicast VLAN.') +
 			((eff('gpon.onu.mcast_vlan') === 'live') ? '\n' + _('Applied at once on Save & Apply.') : ''));
 
 		/* whether it is in force: a multicast subscriber of the router's port carries it (the Service Map's local.mcast) */
@@ -985,6 +988,17 @@ return view.extend({
 				: stLine('wait', _('Takes effect once the OLT sets up multicast (TV) for the router.'));
 			return E('div', { 'id': this.cbid(section_id) }, [ line ].concat(refusedLines('mcast_vlan')));
 		};
+
+		o = s.taboption('vlan', form.ListValue, 'igmp_version', _('IGMP version'),
+			_('Override the IGMP version used for multicast (IPTV). Leave automatic to follow the OLT.'));
+		o.value('', _('Automatic (OLT)'));
+		o.value('1', 'IGMPv1');
+		o.value('2', 'IGMPv2');
+		o.value('3', 'IGMPv3');
+		o.rmempty = true;
+		o.validate = gpon.vKey('gpon.onu.igmp_version');
+		T(o, _('Sets the IGMP protocol version enforced for multicast channel joins (ME 309 / MCC). Leave on Automatic to follow the OLT\'s multicast profile.') +
+			((eff('gpon.onu.igmp_version') === 'live') ? '\n' + _('Applied at once on Save & Apply.') : ''));
 
 		/* #604 (W779/W780): terminate the operator management VLAN on the module and DHCP an address on it (the mgmt-vlan
 		 * recipe + the ip-host-port step build the CPU/IP-host bridge port; config_onu runs DHCP on a managed network.mgmt

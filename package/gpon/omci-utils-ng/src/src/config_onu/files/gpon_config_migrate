@@ -89,7 +89,6 @@ gpon onu omcidrestart the omcid watchdog of another firmware
 gpon onu totalomcidtry the omcid watchdog of another firmware
 gpon onu mod_omcc the switch of the OMCC version field; gpon.onu.omcc_version applies without it
 gpon onu iopmask the switch of the VLAN rules, a removed feature
-gpon onu igmp_version the IGMP version of the VLAN rules, a removed feature
 gpon onu mtvlan the N:1 VLAN translation of the VLAN rules, a removed feature
 gpon onu forceuvlan the forced untagged-VLAN rule of the VLAN rules, a removed feature; gpon.onu.uvlan applies without it
 gpon onu forceme309 the forced multicast profile of the VLAN rules, a removed feature
@@ -353,8 +352,19 @@ mcast_vlan() {
 		case "$1" in ""|*[!0-9]*|0*) return 1 ;; esac
 		[ "$1" -le 4094 ]
 	}
+	mvlan_ok() {
+		case "$1" in
+			*@*)
+				_v=${1%%@*} _p=${1#*@}
+				vlan_ok "$_v" || return 1
+				case "$_p" in [0-7]) return 0 ;; esac
+				return 1
+				;;
+			*) vlan_ok "$1" ;;
+		esac
+	}
 	new=""
-	if vlan_ok "$mv"; then
+	if mvlan_ok "$mv"; then
 		new=$mv
 		if [ -n "$ms" ]; then
 			if vlan_ok "$ms"; then new="$mv:$ms"; else new=""; fi

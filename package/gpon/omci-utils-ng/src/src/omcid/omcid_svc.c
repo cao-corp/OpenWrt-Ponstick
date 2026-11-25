@@ -888,10 +888,12 @@ int omcid_svc_intent_set(struct omci_ctx *ctx, const struct omcid_intent *in)
 {
 	struct omcid_intent prev = g_intent;
 	u32 now = ctx && ctx->run.now_ms ? (u32)ctx->run.now_ms() : 0u;
-	if (in)
+	if (in) {
 		g_intent = *in;
-	else
+	} else {
 		memset(&g_intent, 0, sizeof g_intent);
+		g_intent.mc_router_pcp = -1;
+	}
 	/* W1090: a router-side setting changed after the start (a reload: LuCI, the agent, the assistant) -> the service-level
 	 * check watches whether the router's own DHCP / PPPoE requests get answered (omcid_untag.h) */
 	if (g_started && router_side_differs(&prev, &g_intent)) {
@@ -899,8 +901,9 @@ int omcid_svc_intent_set(struct omci_ctx *ctx, const struct omcid_intent *in)
 		g_check_since_s = omcid_oltreq_mono();   /* (the reader matches it to ITS change: the agent's apply time) */
 	}
 	g_started = true;
-	/* gpon.onu.mcast_vlan: the multicast VLAN the router gets, programmed per subscriber port (omcid_me_mcast.c) */
-	omci_mcast_owner_vlan_set(ctx, ctx ? ctx->mib : NULL, g_intent.mc_router_vid, g_intent.mc_olt_vid);
+	/* gpon.onu.mcast_vlan / igmp_version: the multicast VLAN and IGMP version per subscriber port (omcid_me_mcast.c) */
+	omci_mcast_owner_vlan_set(ctx, ctx ? ctx->mib : NULL, g_intent.mc_router_vid, g_intent.mc_router_pcp, g_intent.mc_olt_vid);
+	omci_mcast_owner_igmp_ver_set(g_intent.mc_igmp_ver);
 	if (!ctx || !ctx->mib)
 		return 0;
 	g_dirty = false;

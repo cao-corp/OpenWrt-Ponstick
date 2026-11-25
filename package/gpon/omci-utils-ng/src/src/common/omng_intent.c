@@ -82,6 +82,7 @@ int omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgm
 	if (!out)
 		return -1;
 	memset(out, 0, sizeof *out);
+	out->mc_router_pcp = -1;
 	/* uvlan: "u" = untagged frames pass; N (0..4094) = untagged frames get VID N, priority 0 (vi_core.c uvlan_set) */
 	if (uvlan && *uvlan) {
 		snprintf(buf, sizeof buf, "%s", uvlan);
@@ -181,33 +182,65 @@ int omcid_svc_intent_parse_mc(const char *mc_vlan, struct omcid_intent *out)
 
 int omcid_intent_mcast_parse(const char *mcast_vlan, struct omcid_intent *out)
 {
-	char buf[64], *colon;
-	u32 a, m = 0;
+	char buf[64], raw[64], *colon, *at;
+	u32 a, m = 0, pv = 0;
+	s8 p = -1;
 	if (!out)
 		return -1;
 	out->mc_router_vid = out->mc_olt_vid = 0;
+	out->mc_router_pcp = -1;
 	if (!mcast_vlan || !*mcast_vlan)
 		return 0;
 	snprintf(buf, sizeof buf, "%s", mcast_vlan);
 	trim(buf);
 	if (!buf[0])
 		return 0;
+	snprintf(raw, sizeof raw, "%s", buf);
 	colon = strchr(buf, ':');
 	if (colon) {
 		*colon = 0;
 		trim(colon + 1);
+		if (!num(colon + 1, OMCID_INTENT_VID_MAX, &m) || m < OMCID_INTENT_MGMT_MIN)
+			goto bad;
+	}
+	at = strchr(buf, '@');
+	if (at) {
+		*at = 0;
+		trim(at + 1);
+		if (!num(at + 1, 7u, &pv))
+			goto bad;
+		p = (s8)pv;
 	}
 	trim(buf);
-	if (!num(buf, OMCID_INTENT_VID_MAX, &a) || a < OMCID_INTENT_MGMT_MIN ||
-	    (colon && (!num(colon + 1, OMCID_INTENT_VID_MAX, &m) || m < OMCID_INTENT_MGMT_MIN))) {
-		if (colon)
-			*colon = ':';
-		refused(out, "mcast_vlan", buf, "not VLAN 1-4094 or router:operator: multicast keeps the OLT's VLAN");
-		return -1;
-	}
+	if (!num(buf, OMCID_INTENT_VID_MAX, &a) || a < OMCID_INTENT_MGMT_MIN)
+		goto bad;
 	out->mc_router_vid = (u16)a;
+	out->mc_router_pcp = p;
 	out->mc_olt_vid = (u16)m;
 	return 0;
+bad:
+	refused(out, "mcast_vlan", raw, "not VLAN[@0-7] or router[@0-7]:operator (VLAN 1-4094): multicast keeps the OLT's VLAN");
+	return -1;
+}
+
+int omcid_intent_igmp_parse(const char *igmp_ver, struct omcid_intent *out)
+{
+	char buf[32];
+	if (!out)
+		return -1;
+	out->mc_igmp_ver = 0;
+	if (!igmp_ver || !*igmp_ver)
+		return 0;
+	snprintf(buf, sizeof buf, "%s", igmp_ver);
+	trim(buf);
+	if (!buf[0])
+		return 0;
+	if ((buf[0] == '1' || buf[0] == '2' || buf[0] == '3') && buf[1] == 0) {
+		out->mc_igmp_ver = (u8)(buf[0] - '0');
+		return 0;
+	}
+	refused(out, "igmp_version", buf, "not 1, 2 or 3: IGMP version keeps the OLT's setting");
+	return -1;
 }
 
 int omcid_intent_host_vlans_parse(const char *host_vlans, struct omcid_intent *out)
