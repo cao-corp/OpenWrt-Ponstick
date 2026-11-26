@@ -153,6 +153,80 @@ return view.extend({
 		var o = s.option(form.Flag, 'enabled', _('Enable TR-069'));
 		o.rmempty = false;
 
+		var PRESETS = {
+			ct_js: {
+				profile: 'ct',
+				acs_url: 'http://devacs.edatahome.com:9090/ACS-server/ACS',
+				acs_user: 'hgw',
+				conn_req_port: '7547',
+				conn_req_path: '/tr069',
+				conn_req_user: 'itms',
+				periodic_interval: '43200',
+				hint: _('China Telecom (Jiangsu): Management VLAN 45 (PCP 7), DHCP IPv4. ACS/CR passwords are per-device (hgw********/itms********).')
+			},
+			cmcc_js: {
+				profile: 'cmcc',
+				acs_url: 'http://szjt.js.chinamobile.com:8012',
+				acs_user: '',
+				conn_req_port: '58000',
+				conn_req_path: '/',
+				conn_req_user: '',
+				periodic_interval: '43200',
+				hint: _('China Mobile (Jiangsu): Management VLAN 4015 (PCP 6), DHCP IPv4. ACS/CR usernames & passwords are per-device (cpe********/RMS********).')
+			},
+			cu_js: {
+				profile: 'cu',
+				acs_url: 'http://rms.chinaunicom.com:9090/RMS-server/RMS',
+				acs_user: 'cpe',
+				conn_req_port: '58000',
+				conn_req_path: '/tr069',
+				conn_req_user: 'rms',
+				periodic_interval: '43200',
+				hint: _('China Unicom (Jiangsu): Management VLAN 45, DHCP IPv4. Adjust Connection Request path/passwords from your original ONT if required.')
+			}
+		};
+
+		var presetOpt = s.option(form.ListValue, '_preset', _('Quick Preset'),
+			_('Select an operator preset to pre-fill common fields, or choose Custom to configure everything manually.'));
+		presetOpt.value('custom', _('Custom'));
+		presetOpt.value('ct_js', _('China Telecom (Jiangsu / Changzhou)'));
+		presetOpt.value('cmcc_js', _('China Mobile (Jiangsu)'));
+		presetOpt.value('cu_js', _('China Unicom (Jiangsu / Changzhou)'));
+		presetOpt.cfgvalue = function(section_id) {
+			var curUrl = uci.get('tr069', section_id, 'acs_url') || '';
+			var curProf = uci.get('tr069', section_id, 'profile') || '';
+			for (var k in PRESETS) {
+				if (PRESETS[k].acs_url === curUrl && PRESETS[k].profile === curProf)
+					return k;
+			}
+			return 'custom';
+		};
+		presetOpt.write = function() {};
+		presetOpt.remove = function() {};
+		presetOpt.onchange = function(ev, section_id, value) {
+			var p = PRESETS[value];
+			if (!p)
+				return;
+			var setField = function(name, val) {
+				var opt = s.children.find(function(c) { return c.option === name; });
+				if (!opt)
+					return;
+				var uiEl = opt.getUIElement(section_id);
+				if (uiEl)
+					uiEl.setValue(val);
+			};
+			setField('profile', p.profile);
+			setField('acs_url', p.acs_url);
+			if (p.acs_user)
+				setField('acs_user', p.acs_user);
+			setField('conn_req_port', p.conn_req_port);
+			setField('conn_req_path', p.conn_req_path);
+			if (p.conn_req_user)
+				setField('conn_req_user', p.conn_req_user);
+			setField('periodic_interval', p.periodic_interval);
+			ui.addNotification(null, E('p', p.hint), 'info');
+		};
+
 		o = s.option(form.ListValue, 'profile', _('Operator Profile'));
 		o.value('ct', _('China Telecom (X_CT-COM)'));
 		o.value('cu', _('China Unicom (X_CU)'));
