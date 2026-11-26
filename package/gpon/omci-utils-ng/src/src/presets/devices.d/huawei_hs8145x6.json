@@ -1,0 +1,41 @@
+{
+ "name": "huawei_hs8145x6",
+ "label": "Huawei HS8145X6 (China Telecom GPON)",
+ "oem": "Huawei OptiXstar HS8145X6 GPON E8-C HGU (V5R021C00S050, HW 210D.A, 4*GE + Wi-Fi 6 + 1*POTS + 1*USB)",
+ "src": "DATA: live read-only dump from China Telecom Changzhou Huawei HS8145X6 GPON HGU (V5R021C00S050, HW 210D.A) via SU_WAP display deviceInfo and omcicmd mib show (141 MEs, 62 instantiated). No serial, password, MAC, key or LOID is copied.",
+ "evidence": "provisional",
+ "evidence_src": "live ONT MIB dump without OLT line recording; offered by name and matched by HWTC / HS8145X6",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: live ONT OMCI MIB inspection (omcicmd mib show 65535 65535, ME 256, ME 257); no OLT recording",
+ "match": [
+  {
+   "vendor_id": "HWTC",
+   "equipment_id_prefix": "HS8145X6",
+   "src": "DATA: ME 256 Att1 = HWTC (48575443), ME 257 Att1 = HS8145X6 (48533831 34355836)"
+  }
+ ],
+ "stack": "huawei",
+ "stack_src": "DATA: Huawei V5R021C00S050 bin/omci HGU stack (141 MEs including ME 329 VEIP, ME 340 TR-069, ME 65528-65531 CTC/RingChk/LOID, ME 65394-65454 HW extensions)",
+ "label_values": {
+  "vendor_id": "HWTC",
+  "equipment_id": "HS8145X6",
+  "ont_version": "210D.A",
+  "sw_version": "V5R021C00S050",
+  "sw_version2": "V5R021C00S050"
+ },
+ "label_values_src": "DATA: ME 256 Att1 HWTC, Att2 210D.A; ME 257 Att1 HS8145X6; display version main/standby V5R021C00S050",
+ "operators": [
+  "China Telecom"
+ ],
+ "operators_src": "DATA: China Telecom E8-C GPON terminal (Changzhou China Telecom: TR-069 VLAN 45 PRI 7, INTERNET VLAN 11, IPTV VLAN 43 / MC 40, VOIP VLAN 42)",
+ "lines": [],
+ "lines_src": "no tester report shows this device in force yet",
+ "omcc": 176,
+ "omcc_src": "DATA: ME 257 Att2 = 0xb0 (176, G.988 extended OMCI)",
+ "tm_option": 0,
+ "tm_option_src": "DATA: ME 256 Att4 = 0x00 (priority controlled)",
+ "router_point": 329,
+ "router_point_src": "DATA: HGU with ME 329 VEIP instantiated (1/1) alongside ME 134 IP Host (4/4) and ME 340 TR-069 (1/1)"
+}
