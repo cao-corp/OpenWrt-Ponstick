@@ -1,0 +1,772 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#include "tr069d.h"
+
+#include <arpa/inet.h>
+#include <ctype.h>
+#include <ifaddrs.h>
+#include <math.h>
+#include <net/if.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/sysinfo.h>
+#include <unistd.h>
+
+static void init_wan_conn(struct tr069_wan_conn *c, uint32_t id, bool is_ppp)
+{
+	memset(c, 0, sizeof(*c));
+	c->in_use = true;
+	c->is_ppp = is_ppp;
+	c->inst_id = id;
+	c->enable = true;
+	c->vlan_id = -1;
+	c->pcp = -1;
+	c->mcast_vlan = -1;
+	snprintf(c->conn_type, sizeof(c->conn_type), "%s",
+		 is_ppp ? "PPPoE_Bridged" : "IP_Routed");
+	snprintf(c->addr_type, sizeof(c->addr_type), "DHCP");
+	snprintf(c->vlan_mode, sizeof(c->vlan_mode), "TAG");
+}
+
+static void init_wan_dev(struct tr069_wan_dev *d, uint32_t id)
+{
+	memset(d, 0, sizeof(*d));
+	d->in_use = true;
+	d->inst_id = id;
+	d->link_vlan = -1;
+	d->link_pcp = -1;
+	d->link_mode = 2;
+}
+
+void tr069_dm_init(struct tr069_runtime *rt)
+{
+	memset(rt->wan_devs, 0, sizeof(rt->wan_devs));
+	rt->userinfo_status = 99;
+	rt->userinfo_result = 99;
+
+	/* Pre-populate WANConnectionDevice.1.WANIPConnection.1 as TR069 mgmt */
+	init_wan_dev(&rt->wan_devs[0], 1);
+	init_wan_conn(&rt->wan_devs[0].conns[0], 1, false);
+	snprintf(rt->wan_devs[0].conns[0].name,
+		 sizeof(rt->wan_devs[0].conns[0].name), "TR069_R_VID");
+	snprintf(rt->wan_devs[0].conns[0].service_list,
+		 sizeof(rt->wan_devs[0].conns[0].service_list), "TR069");
+}
+
+static bool json_find_double(const char *js, const char *key, double *out)
+{
+	char pat[64];
+	snprintf(pat, sizeof(pat), "\"%s\"", key);
+	const char *p = strstr(js, pat);
+	if (!p)
+		return false;
+	p = strchr(p + strlen(pat), ':');
+	if (!p)
+		return false;
+	p++;
+	while (*p == ' ' || *p == '\t')
+		p++;
+	if (*p == '\0' || (*p != '-' && !isdigit((unsigned char)*p)))
+		return false;
+	*out = strtod(p, NULL);
+	return true;
+}
+
+static void read_optical_telemetry(struct tr069_optical_info *o)
+{
+	memset(o, 0, sizeof(*o));
+	FILE *f = fopen("/var/run/omci-ng/sfp_i2c.json", "r");
+	if (!f)
+		return;
+	char buf[4096];
+	size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+	fclose(f);
+	buf[n] = '\0';
+
+	double v = 0;
+	if (json_find_double(buf, "ploam_state", &v))
+		o->ploam_state = (int)v;
+	const char *ddm = strstr(buf, "\"ddm\"");
+	if (ddm) {
+		if (json_find_double(ddm, "temp_c", &o->temp_c))
+			o->valid = true;
+		json_find_double(ddm, "vcc_v", &o->vcc_v);
+		json_find_double(ddm, "bias_ma", &o->bias_ma);
+		json_find_double(ddm, "tx_mw", &o->tx_mw);
+		json_find_double(ddm, "rx_mw", &o->rx_mw);
+		const char *raw = strstr(ddm, "\"raw\"");
+		if (raw) {
+			raw = strchr(raw, '[');
+			if (raw) {
+				unsigned int r[5] = { 0 };
+				if (sscanf(raw + 1, " %u , %u , %u , %u , %u",
+					   &r[0], &r[1], &r[2], &r[3], &r[4]) == 5) {
+					for (int i = 0; i < 5; i++)
+						o->raw[i] = (uint16_t)r[i];
+				}
+			}
+		}
+	}
+}
+
+static void read_if_ip_mac(const char *ifname, char *ip_out, size_t ip_sz,
+			   char *mac_out, size_t mac_sz)
+{
+	ip_out[0] = '\0';
+	mac_out[0] = '\0';
+	if (!ifname || !ifname[0])
+		return;
+
+	struct ifaddrs *ifaddr = NULL, *ifa;
+	if (getifaddrs(&ifaddr) == 0) {
+		for (ifa = ifaddr; ifa; ifa = ifa->ifa_next) {
+			if (!ifa->ifa_addr || !ifa->ifa_name)
+				continue;
+			if (strcmp(ifa->ifa_name, ifname) != 0)
+				continue;
+			if (ifa->ifa_addr->sa_family == AF_INET) {
+				struct sockaddr_in *sa =
+					(struct sockaddr_in *)ifa->ifa_addr;
+				inet_ntop(AF_INET, &sa->sin_addr, ip_out,
+					  (socklen_t)ip_sz);
+				break;
+			}
+		}
+		freeifaddrs(ifaddr);
+	}
+
+	int fd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (fd >= 0) {
+		struct ifreq ifr = { 0 };
+		snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%.15s", ifname);
+		if (ioctl(fd, SIOCGIFHWADDR, &ifr) == 0) {
+			const uint8_t *m = (const uint8_t *)ifr.ifr_hwaddr.sa_data;
+			snprintf(mac_out, mac_sz,
+				 "%02X:%02X:%02X:%02X:%02X:%02X",
+				 m[0], m[1], m[2], m[3], m[4], m[5]);
+		}
+		close(fd);
+	}
+}
+
+void tr069_dm_refresh_system(struct tr069_runtime *rt)
+{
+	read_optical_telemetry(&rt->optic);
+	read_if_ip_mac(rt->cfg.ifname, rt->local_ip, sizeof(rt->local_ip),
+		       rt->local_mac, sizeof(rt->local_mac));
+	if (!rt->local_ip[0])
+		snprintf(rt->local_ip, sizeof(rt->local_ip), "127.0.0.1");
+
+	if (rt->cfg.conn_req_path[0] == '/')
+		snprintf(rt->conn_req_url, sizeof(rt->conn_req_url),
+			 "http://%s:%u%s", rt->local_ip, rt->cfg.conn_req_port,
+			 rt->cfg.conn_req_path);
+	else
+		snprintf(rt->conn_req_url, sizeof(rt->conn_req_url),
+			 "http://%s:%u/%s", rt->local_ip, rt->cfg.conn_req_port,
+			 rt->cfg.conn_req_path);
+
+	snprintf(rt->wan_devs[0].conns[0].external_ip,
+		 sizeof(rt->wan_devs[0].conns[0].external_ip), "%s",
+		 rt->local_ip);
+	snprintf(rt->wan_devs[0].conns[0].mac_addr,
+		 sizeof(rt->wan_devs[0].conns[0].mac_addr), "%s",
+		 rt->local_mac);
+}
+
+static struct tr069_wan_dev *find_wan_dev(struct tr069_runtime *rt, uint32_t id)
+{
+	for (int i = 0; i < TR069_MAX_WAN_DEVS; i++) {
+		if (rt->wan_devs[i].in_use && rt->wan_devs[i].inst_id == id)
+			return &rt->wan_devs[i];
+	}
+	return NULL;
+}
+
+static struct tr069_wan_conn *find_wan_conn(struct tr069_wan_dev *d,
+					    bool is_ppp, uint32_t id)
+{
+	for (int i = 0; i < TR069_MAX_WAN_CONNS; i++) {
+		if (d->conns[i].in_use && d->conns[i].is_ppp == is_ppp &&
+		    d->conns[i].inst_id == id)
+			return &d->conns[i];
+	}
+	return NULL;
+}
+
+int tr069_dm_add_object(struct tr069_runtime *rt, const char *obj_name,
+			uint32_t *out_inst)
+{
+	if (strcmp(obj_name, "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.") == 0) {
+		uint32_t max_id = 0;
+		int slot = -1;
+		for (int i = 0; i < TR069_MAX_WAN_DEVS; i++) {
+			if (rt->wan_devs[i].in_use) {
+				if (rt->wan_devs[i].inst_id > max_id)
+					max_id = rt->wan_devs[i].inst_id;
+			} else if (slot < 0) {
+				slot = i;
+			}
+		}
+		if (slot < 0)
+			return -1;
+		uint32_t nid = max_id + 1;
+		init_wan_dev(&rt->wan_devs[slot], nid);
+		*out_inst = nid;
+		rt->wan_dirty = true;
+		tr069_log("INFO", "AddObject %s -> %u", obj_name, nid);
+		return 0;
+	}
+
+	unsigned int dev_id = 0;
+	char sub[32] = "";
+	if (sscanf(obj_name,
+		   "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.%u.%31[^.].",
+		   &dev_id, sub) == 2 &&
+	    (strcmp(sub, "WANIPConnection") == 0 ||
+	     strcmp(sub, "WANPPPConnection") == 0)) {
+		struct tr069_wan_dev *d = find_wan_dev(rt, dev_id);
+		if (!d)
+			return -1;
+		bool is_ppp = (strcmp(sub, "WANPPPConnection") == 0);
+		uint32_t max_id = 0;
+		int slot = -1;
+		for (int i = 0; i < TR069_MAX_WAN_CONNS; i++) {
+			if (d->conns[i].in_use && d->conns[i].is_ppp == is_ppp) {
+				if (d->conns[i].inst_id > max_id)
+					max_id = d->conns[i].inst_id;
+			} else if (!d->conns[i].in_use && slot < 0) {
+				slot = i;
+			}
+		}
+		if (slot < 0)
+			return -1;
+		uint32_t nid = max_id + 1;
+		init_wan_conn(&d->conns[slot], nid, is_ppp);
+		if (d->link_vlan >= 0)
+			d->conns[slot].vlan_id = d->link_vlan;
+		if (d->link_pcp >= 0)
+			d->conns[slot].pcp = d->link_pcp;
+		*out_inst = nid;
+		rt->wan_dirty = true;
+		tr069_log("INFO", "AddObject %s -> %u", obj_name, nid);
+		return 0;
+	}
+
+	/* Shadow accept other AddObject requests (WLAN/VoIP/Monitor etc.) */
+	*out_inst = 1;
+	tr069_log("INFO", "AddObject (shadow) %s -> 1", obj_name);
+	return 0;
+}
+
+int tr069_dm_del_object(struct tr069_runtime *rt, const char *obj_name)
+{
+	unsigned int dev_id = 0, conn_id = 0;
+	char sub[32] = "";
+
+	if (sscanf(obj_name,
+		   "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.%u.%31[^.].%u.",
+		   &dev_id, sub, &conn_id) == 3) {
+		struct tr069_wan_dev *d = find_wan_dev(rt, dev_id);
+		if (d) {
+			bool is_ppp = (strcmp(sub, "WANPPPConnection") == 0);
+			struct tr069_wan_conn *c = find_wan_conn(d, is_ppp, conn_id);
+			if (c) {
+				c->in_use = false;
+				rt->wan_dirty = true;
+			}
+		}
+		return 0;
+	}
+
+	if (sscanf(obj_name,
+		   "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.%u.",
+		   &dev_id) == 1 && dev_id > 1) {
+		struct tr069_wan_dev *d = find_wan_dev(rt, dev_id);
+		if (d) {
+			d->in_use = false;
+			rt->wan_dirty = true;
+		}
+		return 0;
+	}
+	return 0;
+}
+
+static bool parse_bool(const char *s)
+{
+	return s && (strcmp(s, "1") == 0 || strcasecmp(s, "true") == 0);
+}
+
+int tr069_dm_set_param(struct tr069_runtime *rt, const char *name,
+		       const char *val)
+{
+	/* ManagementServer */
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.URL") == 0) {
+		if (val[0])
+			snprintf(rt->cfg.acs_url, sizeof(rt->cfg.acs_url), "%s", val);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.Username") == 0) {
+		snprintf(rt->cfg.acs_user, sizeof(rt->cfg.acs_user), "%s", val);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.Password") == 0) {
+		snprintf(rt->cfg.acs_pass, sizeof(rt->cfg.acs_pass), "%s", val);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.PeriodicInformEnable") == 0) {
+		rt->cfg.periodic_enable = parse_bool(val);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.PeriodicInformInterval") == 0) {
+		unsigned long iv = strtoul(val, NULL, 10);
+		if (iv >= 30 && iv <= 86400 * 7)
+			rt->cfg.periodic_interval = (uint32_t)iv;
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.ConnectionRequestUsername") == 0) {
+		snprintf(rt->cfg.conn_req_user, sizeof(rt->cfg.conn_req_user), "%s", val);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.ConnectionRequestPassword") == 0) {
+		snprintf(rt->cfg.conn_req_pass, sizeof(rt->cfg.conn_req_pass), "%s", val);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.ParameterKey") == 0) {
+		snprintf(rt->cfg.parameter_key, sizeof(rt->cfg.parameter_key), "%s", val);
+		return 0;
+	}
+
+	/* UserInfo registration status (CT / CU) */
+	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.Status") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.Status") == 0) {
+		rt->userinfo_status = atoi(val);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.Result") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.Result") == 0) {
+		rt->userinfo_result = atoi(val);
+		if (rt->userinfo_result == 1)
+			rt->wan_dirty = true;
+		return 0;
+	}
+
+	/* WANConnectionDevice.{i}.X_CT-COM_WANGponLinkConfig.* / WANEponLinkConfig.* */
+	unsigned int dev_id = 0, conn_id = 0;
+	char sub[48] = "", leaf[64] = "";
+	if (sscanf(name,
+		   "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.%u.%47[^.].%63s",
+		   &dev_id, sub, leaf) == 3 &&
+	    (strstr(sub, "GponLinkConfig") || strstr(sub, "EponLinkConfig") ||
+	     strstr(sub, "WANUpLinkConfig") || strstr(sub, "EthernetLinkConfig"))) {
+		struct tr069_wan_dev *d = find_wan_dev(rt, dev_id);
+		if (!d)
+			return 0;
+		if (strstr(leaf, "VLANID") || strcmp(leaf, "X_HW_VLAN") == 0) {
+			d->link_vlan = atoi(val);
+			for (int i = 0; i < TR069_MAX_WAN_CONNS; i++) {
+				if (d->conns[i].in_use && d->conns[i].vlan_id < 0)
+					d->conns[i].vlan_id = d->link_vlan;
+			}
+			rt->wan_dirty = true;
+		} else if (strstr(leaf, "802-1p") || strcmp(leaf, "X_HW_PRI") == 0) {
+			d->link_pcp = (int8_t)atoi(val);
+			rt->wan_dirty = true;
+		} else if (strcmp(leaf, "Enable") == 0) {
+			d->link_enable = parse_bool(val);
+		} else if (strcmp(leaf, "Mode") == 0) {
+			d->link_mode = atoi(val);
+		}
+		return 0;
+	}
+
+	/* WANConnectionDevice.{i}.WAN{IP|PPP}Connection.{j}.<leaf> */
+	if (sscanf(name,
+		   "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.%u.%47[^.].%u.%63s",
+		   &dev_id, sub, &conn_id, leaf) == 4 &&
+	    (strcmp(sub, "WANIPConnection") == 0 ||
+	     strcmp(sub, "WANPPPConnection") == 0)) {
+		struct tr069_wan_dev *d = find_wan_dev(rt, dev_id);
+		if (!d)
+			return 0;
+		bool is_ppp = (strcmp(sub, "WANPPPConnection") == 0);
+		struct tr069_wan_conn *c = find_wan_conn(d, is_ppp, conn_id);
+		if (!c)
+			return 0;
+
+		if (strcmp(leaf, "Enable") == 0)
+			c->enable = parse_bool(val);
+		else if (strcmp(leaf, "Name") == 0)
+			snprintf(c->name, sizeof(c->name), "%s", val);
+		else if (strcmp(leaf, "ConnectionType") == 0)
+			snprintf(c->conn_type, sizeof(c->conn_type), "%s", val);
+		else if (strcmp(leaf, "AddressingType") == 0)
+			snprintf(c->addr_type, sizeof(c->addr_type), "%s", val);
+		else if (strcmp(leaf, "NATEnabled") == 0)
+			c->nat_enabled = parse_bool(val);
+		else if (strcmp(leaf, "Username") == 0)
+			snprintf(c->username, sizeof(c->username), "%s", val);
+		else if (strcmp(leaf, "Password") == 0)
+			snprintf(c->password, sizeof(c->password), "%s", val);
+		else if (strstr(leaf, "ServiceList") || strstr(leaf, "SERVICELIST"))
+			snprintf(c->service_list, sizeof(c->service_list), "%s", val);
+		else if (strstr(leaf, "VLANMode"))
+			snprintf(c->vlan_mode, sizeof(c->vlan_mode), "%s", val);
+		else if (strstr(leaf, "MulticastVlan") || strstr(leaf, "MultiCastVLAN"))
+			c->mcast_vlan = atoi(val);
+		else if (strstr(leaf, "VLANID") || strcmp(leaf, "X_HW_VLAN") == 0)
+			c->vlan_id = atoi(val);
+		else if (strstr(leaf, "802-1p") || strstr(leaf, "802_1p") || strcmp(leaf, "X_HW_PRI") == 0)
+			c->pcp = (int8_t)atoi(val);
+		else if (strstr(leaf, "LanInterface"))
+			snprintf(c->lan_interface, sizeof(c->lan_interface), "%s", val);
+
+		rt->wan_dirty = true;
+		return 0;
+	}
+
+	/* Shadow-accept unrecognized parameters so ITMS provisioning succeeds */
+	return 0;
+}
+
+int tr069_dm_get_param(struct tr069_runtime *rt, const char *name,
+		       char *val, size_t val_sz, const char **xsd_type)
+{
+	*xsd_type = "xsd:string";
+	val[0] = '\0';
+
+	if (strcmp(name, "InternetGatewayDevice.DeviceSummary") == 0) {
+		snprintf(val, val_sz,
+			 "InternetGatewayDevice:1.4[](Baseline:1,EthernetLAN:1,Time:1)");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.SpecVersion") == 0) {
+		snprintf(val, val_sz, "1.0");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.Manufacturer") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.manufacturer);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.ManufacturerOUI") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.oui);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.ProductClass") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.DeviceInfo.ModelName") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.product_class);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.SerialNumber") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.serial_number);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.HardwareVersion") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.hw_version);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.SoftwareVersion") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.sw_version);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.ProvisioningCode") == 0) {
+		val[0] = '\0';
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.UpTime") == 0) {
+		struct sysinfo si = { 0 };
+		sysinfo(&si);
+		*xsd_type = "xsd:unsignedInt";
+		snprintf(val, val_sz, "%lu", (unsigned long)si.uptime);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.X_CT-COM_UPLink") == 0) {
+		snprintf(val, val_sz, "GPON");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.X_CT-COM_MACAddress") == 0) {
+		snprintf(val, val_sz, "%s", rt->local_mac);
+		return 0;
+	}
+
+	/* ManagementServer */
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.URL") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.acs_url);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.Username") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.acs_user);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.Password") == 0) {
+		val[0] = '\0';
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.PeriodicInformEnable") == 0) {
+		*xsd_type = "xsd:boolean";
+		snprintf(val, val_sz, "%s", rt->cfg.periodic_enable ? "1" : "0");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.PeriodicInformInterval") == 0) {
+		*xsd_type = "xsd:unsignedInt";
+		snprintf(val, val_sz, "%u", rt->cfg.periodic_interval);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.ConnectionRequestURL") == 0) {
+		snprintf(val, val_sz, "%s", rt->conn_req_url);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.ConnectionRequestUsername") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.conn_req_user);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.ConnectionRequestPassword") == 0) {
+		val[0] = '\0';
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.ParameterKey") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.parameter_key);
+		return 0;
+	}
+
+	/* X_CT-COM_UserInfo / X_CU_UserInfo */
+	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.LOID") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.UserName") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.UserName") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.loid);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.UserId") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.Password") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.UserId") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.loid_pass);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.Status") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.Status") == 0) {
+		*xsd_type = "xsd:unsignedInt";
+		snprintf(val, val_sz, "%d", rt->userinfo_status);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.Result") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.Result") == 0) {
+		*xsd_type = "xsd:unsignedInt";
+		snprintf(val, val_sz, "%d", rt->userinfo_result);
+		return 0;
+	}
+
+	/* Optical telemetry: X_CT-COM_GponInterfaceConfig / EponInterfaceConfig */
+	if (strstr(name, "GponInterfaceConfig.") || strstr(name, "EponInterfaceConfig.")) {
+		const char *leaf = strrchr(name, '.');
+		leaf = leaf ? leaf + 1 : name;
+		if (strcmp(leaf, "Status") == 0) {
+			snprintf(val, val_sz, "%s",
+				 rt->optic.ploam_state == 5 ? "Up" : "Down");
+			return 0;
+		}
+		if (strcmp(leaf, "TXPower") == 0) {
+			*xsd_type = "xsd:int";
+			snprintf(val, val_sz, "%u", rt->optic.raw[3]);
+			return 0;
+		}
+		if (strcmp(leaf, "RXPower") == 0) {
+			*xsd_type = "xsd:int";
+			snprintf(val, val_sz, "%u", rt->optic.raw[4]);
+			return 0;
+		}
+		if (strcmp(leaf, "TransceiverTemperature") == 0) {
+			*xsd_type = "xsd:int";
+			snprintf(val, val_sz, "%d", (int)(rt->optic.temp_c * 256.0));
+			return 0;
+		}
+		if (strcmp(leaf, "SupplyVottage") == 0 ||
+		    strcmp(leaf, "SupplyVoltage") == 0) {
+			*xsd_type = "xsd:unsignedInt";
+			snprintf(val, val_sz, "%u", rt->optic.raw[1]);
+			return 0;
+		}
+		if (strcmp(leaf, "BiasCurrent") == 0) {
+			*xsd_type = "xsd:unsignedInt";
+			snprintf(val, val_sz, "%u", rt->optic.raw[2]);
+			return 0;
+		}
+	}
+
+	/* WANConnectionDevice.{i}.WAN{IP|PPP}Connection.{j}.<leaf> */
+	unsigned int dev_id = 0, conn_id = 0;
+	char sub[48] = "", leaf[64] = "";
+	if (sscanf(name,
+		   "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.%u.%47[^.].%u.%63s",
+		   &dev_id, sub, &conn_id, leaf) == 4 &&
+	    (strcmp(sub, "WANIPConnection") == 0 ||
+	     strcmp(sub, "WANPPPConnection") == 0)) {
+		struct tr069_wan_dev *d = find_wan_dev(rt, dev_id);
+		if (!d)
+			return -1;
+		bool is_ppp = (strcmp(sub, "WANPPPConnection") == 0);
+		struct tr069_wan_conn *c = find_wan_conn(d, is_ppp, conn_id);
+		if (!c)
+			return -1;
+
+		if (strcmp(leaf, "Enable") == 0) {
+			*xsd_type = "xsd:boolean";
+			snprintf(val, val_sz, "%s", c->enable ? "1" : "0");
+			return 0;
+		}
+		if (strcmp(leaf, "ConnectionStatus") == 0) {
+			snprintf(val, val_sz, "%s",
+				 c->enable ? "Connected" : "Disconnected");
+			return 0;
+		}
+		if (strcmp(leaf, "ConnectionType") == 0) {
+			snprintf(val, val_sz, "%s", c->conn_type);
+			return 0;
+		}
+		if (strcmp(leaf, "ExternalIPAddress") == 0) {
+			snprintf(val, val_sz, "%s",
+				 c->external_ip[0] ? c->external_ip : rt->local_ip);
+			return 0;
+		}
+		if (strcmp(leaf, "MACAddress") == 0) {
+			snprintf(val, val_sz, "%s",
+				 c->mac_addr[0] ? c->mac_addr : rt->local_mac);
+			return 0;
+		}
+		if (strstr(leaf, "ServiceList")) {
+			snprintf(val, val_sz, "%s", c->service_list);
+			return 0;
+		}
+		if (strstr(leaf, "VLANID")) {
+			*xsd_type = "xsd:int";
+			snprintf(val, val_sz, "%d", c->vlan_id);
+			return 0;
+		}
+		if (strstr(leaf, "802-1p")) {
+			*xsd_type = "xsd:int";
+			snprintf(val, val_sz, "%d", c->pcp);
+			return 0;
+		}
+		if (strstr(leaf, "MulticastVlan")) {
+			*xsd_type = "xsd:int";
+			snprintf(val, val_sz, "%d", c->mcast_vlan);
+			return 0;
+		}
+		if (strstr(leaf, "VLANMode")) {
+			snprintf(val, val_sz, "%s", c->vlan_mode);
+			return 0;
+		}
+		return 0;
+	}
+
+	return -1;
+}
+
+static const char *const BASE_PARAMS[] = {
+	"InternetGatewayDevice.DeviceSummary",
+	"InternetGatewayDevice.DeviceInfo.SpecVersion",
+	"InternetGatewayDevice.DeviceInfo.Manufacturer",
+	"InternetGatewayDevice.DeviceInfo.ManufacturerOUI",
+	"InternetGatewayDevice.DeviceInfo.ProductClass",
+	"InternetGatewayDevice.DeviceInfo.SerialNumber",
+	"InternetGatewayDevice.DeviceInfo.HardwareVersion",
+	"InternetGatewayDevice.DeviceInfo.SoftwareVersion",
+	"InternetGatewayDevice.DeviceInfo.UpTime",
+	"InternetGatewayDevice.DeviceInfo.ProvisioningCode",
+	"InternetGatewayDevice.DeviceInfo.X_CT-COM_UPLink",
+	"InternetGatewayDevice.DeviceInfo.X_CT-COM_MACAddress",
+	"InternetGatewayDevice.ManagementServer.URL",
+	"InternetGatewayDevice.ManagementServer.Username",
+	"InternetGatewayDevice.ManagementServer.PeriodicInformEnable",
+	"InternetGatewayDevice.ManagementServer.PeriodicInformInterval",
+	"InternetGatewayDevice.ManagementServer.ConnectionRequestURL",
+	"InternetGatewayDevice.ManagementServer.ConnectionRequestUsername",
+	"InternetGatewayDevice.ManagementServer.ParameterKey",
+	"InternetGatewayDevice.X_CT-COM_UserInfo.LOID",
+	"InternetGatewayDevice.X_CT-COM_UserInfo.UserName",
+	"InternetGatewayDevice.X_CT-COM_UserInfo.Status",
+	"InternetGatewayDevice.X_CT-COM_UserInfo.Result",
+	"InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Status",
+	"InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.TXPower",
+	"InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.RXPower",
+	"InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.TransceiverTemperature",
+	"InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.SupplyVottage",
+	"InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.BiasCurrent",
+};
+
+int tr069_dm_list_values(struct tr069_runtime *rt, const char *prefix,
+			 void (*cb)(const char *name, const char *val,
+				    const char *xsd_type, void *ctx),
+			 void *ctx)
+{
+	size_t plen = strlen(prefix);
+	char val[256];
+	const char *xsd = "xsd:string";
+
+	for (size_t i = 0; i < sizeof(BASE_PARAMS) / sizeof(BASE_PARAMS[0]); i++) {
+		if (plen == 0 || strncmp(BASE_PARAMS[i], prefix, plen) == 0) {
+			if (tr069_dm_get_param(rt, BASE_PARAMS[i], val,
+					       sizeof(val), &xsd) == 0)
+				cb(BASE_PARAMS[i], val, xsd, ctx);
+		}
+	}
+
+	/* Dynamic WAN connections */
+	static const char *const WAN_LEAVES[] = {
+		"Enable", "ConnectionStatus", "ConnectionType",
+		"ExternalIPAddress", "MACAddress",
+		"X_CT-COM_ServiceList", "X_CT-COM_VLANMode",
+		"X_CT-COM_VLANIDMark", "X_CT-COM_802-1pMark",
+		"X_CT-COM_MulticastVlan"
+	};
+	for (int i = 0; i < TR069_MAX_WAN_DEVS; i++) {
+		struct tr069_wan_dev *d = &rt->wan_devs[i];
+		if (!d->in_use)
+			continue;
+		for (int j = 0; j < TR069_MAX_WAN_CONNS; j++) {
+			struct tr069_wan_conn *c = &d->conns[j];
+			if (!c->in_use)
+				continue;
+			for (size_t k = 0; k < sizeof(WAN_LEAVES) / sizeof(WAN_LEAVES[0]); k++) {
+				char full[192];
+				snprintf(full, sizeof(full),
+					 "InternetGatewayDevice.WANDevice.1."
+					 "WANConnectionDevice.%u.%s.%u.%s",
+					 d->inst_id,
+					 c->is_ppp ? "WANPPPConnection" : "WANIPConnection",
+					 c->inst_id, WAN_LEAVES[k]);
+				if (plen == 0 || strncmp(full, prefix, plen) == 0) {
+					if (tr069_dm_get_param(rt, full, val,
+							       sizeof(val), &xsd) == 0)
+						cb(full, val, xsd, ctx);
+				}
+			}
+		}
+	}
+	return 0;
+}
+
+int tr069_dm_list_names(struct tr069_runtime *rt, const char *prefix,
+			bool next_level,
+			void (*cb)(const char *name, bool writable, void *ctx),
+			void *ctx)
+{
+	(void)next_level;
+	size_t plen = strlen(prefix);
+	for (size_t i = 0; i < sizeof(BASE_PARAMS) / sizeof(BASE_PARAMS[0]); i++) {
+		if (plen == 0 || strncmp(BASE_PARAMS[i], prefix, plen) == 0)
+			cb(BASE_PARAMS[i], false, ctx);
+	}
+	for (int i = 0; i < TR069_MAX_WAN_DEVS; i++) {
+		struct tr069_wan_dev *d = &rt->wan_devs[i];
+		if (!d->in_use)
+			continue;
+		char p[128];
+		snprintf(p, sizeof(p),
+			 "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.%u.",
+			 d->inst_id);
+		if (plen == 0 || strncmp(p, prefix, plen) == 0)
+			cb(p, true, ctx);
+	}
+	return 0;
+}

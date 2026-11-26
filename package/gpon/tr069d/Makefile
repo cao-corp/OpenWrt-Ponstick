@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: GPL-2.0-only
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=tr069d
+PKG_VERSION:=1.0
+PKG_RELEASE:=1
+PKG_LICENSE:=GPL-2.0-only
+
+include $(INCLUDE_DIR)/package.mk
+
+define Package/tr069d
+  SECTION:=net
+  CATEGORY:=Network
+  SUBMENU:=GPON
+  TITLE:=Lightweight TR-069 (CWMP) client for SFP PON modules
+  DEPENDS:=+libuci +libmbedtls
+endef
+
+define Package/tr069d/description
+  Lightweight C TR-069/CWMP client tailored for SFP GPON/XG-PON/XGS-PON
+  modules. Supports China Telecom/Unicom/Mobile ITMS provisioning,
+  automatic VLAN table extraction and application to gpon.onu, optical
+  telemetry reporting, ConnectionRequest (7547), and remote Reboot.
+endef
+
+define Build/Prepare
+	mkdir -p $(PKG_BUILD_DIR)
+	$(CP) ./src/* $(PKG_BUILD_DIR)/
+endef
+
+define Build/Compile
+	$(MAKE) -C $(PKG_BUILD_DIR) \
+		CC="$(TARGET_CC)" \
+		CFLAGS="$(TARGET_CFLAGS) -D_GNU_SOURCE -Wall -Wextra -std=gnu11 -DHAVE_UCI -DHAVE_MBEDTLS" \
+		LDFLAGS="$(TARGET_LDFLAGS)" \
+		LIBS="-luci -lmbedtls -lmbedx509 -lmbedcrypto"
+endef
+
+define Package/tr069d/conffiles
+/etc/config/tr069
+endef
+
+define Package/tr069d/install
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config $(1)/etc/udhcpc.user.d
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/tr069d $(1)/usr/sbin/tr069d
+	$(INSTALL_BIN) ./files/tr069-ctl $(1)/usr/sbin/tr069-ctl
+	$(INSTALL_BIN) ./files/tr069d.init $(1)/etc/init.d/tr069d
+	$(INSTALL_BIN) ./files/tr069-opt43.sh $(1)/etc/udhcpc.user.d/tr069-opt43.sh
+	$(INSTALL_CONF) ./files/tr069.config $(1)/etc/config/tr069
+endef
+
+$(eval $(call BuildPackage,tr069d))

@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+case "$1" in
+	inform)
+		killall -USR1 tr069d 2>/dev/null || exit 1
+		;;
+	apply)
+		killall -USR2 tr069d 2>/dev/null || exit 1
+		;;
+	restart)
+		/etc/init.d/tr069d restart
+		;;
+	*)
+		echo "Usage: $0 {inform|apply|restart}" >&2
+		exit 2
+		;;
+esac

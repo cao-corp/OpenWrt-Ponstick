@@ -34,6 +34,14 @@
 			"path": "gpon/profile"
 		}
 	},
+	"admin/gpon/tr069": {
+		"title": "TR-069",
+		"order": 15,
+		"action": {
+			"type": "view",
+			"path": "gpon/tr069"
+		}
+	},
 	"admin/gpon/mib": {
 		"order": 17,
 		"action": {

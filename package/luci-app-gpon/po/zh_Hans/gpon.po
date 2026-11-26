@@ -18924,3 +18924,149 @@ msgstr "自动 (OLT)"
 
 msgid "Sets the IGMP protocol version enforced for multicast channel joins (ME 309 / MCC). Leave on Automatic to follow the OLT's multicast profile."
 msgstr "设置强制用于组播频道加入的 IGMP 协议版本（ME 309 / MCC）。保持自动则跟随 OLT 的组播配置模板。"
+msgid "Off (default): stock 400 MHz CPU clock (cpu_boost=0).\nOn: boosts PLL0A from 800 MHz to 1600 MHz for 800 MHz CPU clock while keeping QSPI flash at 200 MHz (cpu_boost=1). Increases heat slightly under heavy load.\nStored in U-Boot environment (cpu_boost) and takes effect after a reboot."
+msgstr "关闭（默认）：原厂 400 MHz CPU 主频（cpu_boost=0）。\n开启：将 PLL0A 从 800 MHz 提升至 1600 MHz，实现 800 MHz CPU 主频，同时保持 QSPI 闪存为原厂 200 MHz（cpu_boost=1）。高负载下发热量会略有增加。\n保存至 U-Boot 环境变量（cpu_boost），重启后生效。"
+
+msgid "TR-069"
+msgstr "TR-069 远程管理"
+
+msgid "TR-069 (CWMP)"
+msgstr "TR-069 (CWMP)"
+
+msgid "Lightweight TR-069 client for ISP auto-provisioning (WAN/VLAN table), optical telemetry, and remote management (7547 ConnectionRequest / Reboot). Ensure Management VLAN (pon_mgmt) is configured on the ONU Configuration page."
+msgstr "轻量级 TR-069 客户端，用于运营商自动注册下发 WAN/VLAN 配置表、光功率遥测上报及远程管理（7547 反向连接 / 远程重启）。使用前请先在「ONU 配置」页面设置管理 VLAN（pon_mgmt）。"
+
+msgid "TR-069 Runtime Status"
+msgstr "TR-069 运行状态"
+
+msgid "TR-069 daemon is not running or has not completed an Inform session yet."
+msgstr "TR-069 服务未运行，或尚未完成首次 Inform 上报。"
+
+msgid "Connection Status"
+msgstr "连接状态"
+
+msgid "Online"
+msgstr "在线"
+
+msgid "Offline"
+msgstr "离线"
+
+msgid "Management IP"
+msgstr "管理接口 IP"
+
+msgid "Connection Request URL"
+msgstr "反向连接地址 (ConnectionRequestURL)"
+
+msgid "Last Inform"
+msgstr "最近上报 (Inform)"
+
+msgid "Last Result / RPC"
+msgstr "最近结果 / RPC"
+
+msgid "Inform Counters"
+msgstr "上报计数"
+
+msgid "ITMS Registration"
+msgstr "ITMS 注册状态"
+
+msgid "Registered & Provisioned (Status=0, Result=1)"
+msgstr "已注册并下发业务 (Status=0, Result=1)"
+
+msgid "Inform Now"
+msgstr "立即上报 (Inform)"
+
+msgid "Apply ACS VLAN Table"
+msgstr "应用 ACS VLAN 表"
+
+msgid "Triggered immediate TR-069 Inform."
+msgstr "已触发立即 TR-069 上报。"
+
+msgid "Applied ACS VLAN table to ONU configuration."
+msgstr "已将 ACS 下发的 VLAN 表应用到 ONU 配置。"
+
+msgid "ACS Provisioned WAN / VLAN Table"
+msgstr "ACS 下发的 WAN / VLAN 配置表"
+
+msgid "Instance"
+msgstr "实例"
+
+msgid "Service"
+msgstr "业务类型"
+
+msgid "Connection Type"
+msgstr "连接方式"
+
+msgid "No WAN/VLAN entries provisioned by ACS yet."
+msgstr "尚未收到 ACS 下发的 WAN/VLAN 条目。"
+
+msgid "TR-069 Settings"
+msgstr "TR-069 参数设置"
+
+msgid "Enable TR-069"
+msgstr "启用 TR-069"
+
+msgid "Operator Profile"
+msgstr "运营商模式"
+
+msgid "China Telecom (X_CT-COM)"
+msgstr "中国电信 (X_CT-COM)"
+
+msgid "China Unicom (X_CU)"
+msgstr "中国联通 (X_CU)"
+
+msgid "China Mobile (X_CMCC)"
+msgstr "中国移动 (X_CMCC)"
+
+msgid "Generic TR-098"
+msgstr "通用 TR-098"
+
+msgid "Management Interface"
+msgstr "管理接口"
+
+msgid "Network interface bound to the TR-069 VLAN (default: pon_mgmt)."
+msgstr "绑定 TR-069 管理 VLAN 的网络接口（默认 pon_mgmt）。"
+
+msgid "ACS URL"
+msgstr "ACS 服务器地址"
+
+msgid "Leave empty to auto-discover from DHCP Option 43 on the management interface."
+msgstr "留空则自动通过管理接口的 DHCP Option 43 获取运营商 ACS 地址。"
+
+msgid "ACS Username"
+msgstr "ACS 用户名"
+
+msgid "ACS Password"
+msgstr "ACS 密码"
+
+msgid "Connection Request Port"
+msgstr "反向连接端口"
+
+msgid "Connection Request Path"
+msgstr "反向连接路径"
+
+msgid "Connection Request Username"
+msgstr "反向连接用户名"
+
+msgid "Connection Request Password"
+msgstr "反向连接密码"
+
+msgid "Periodic Inform Interval (s)"
+msgstr "周期上报间隔（秒）"
+
+msgid "Auto-Apply ACS VLAN Table"
+msgstr "自动应用 ACS 下发的 VLAN 表"
+
+msgid "Automatically map ACS-provisioned WAN/IPTV multicast VLANs into ONU configuration (gpon.onu) and reload."
+msgstr "自动将 ACS 下发的宽带 / IPTV 组播 VLAN 写入 ONU 配置（gpon.onu）并热重载生效。"
+
+msgid "Allow Remote Reboot"
+msgstr "允许运营商远程重启"
+
+msgid "Allow the ISP management platform to remotely reboot the module via TR-069 Reboot RPC."
+msgstr "允许运营商管理平台通过 TR-069 Reboot 指令远程重启猫棒。"
+
+msgid "Ignore HTTPS Certificate Errors"
+msgstr "忽略 HTTPS 证书校验"
+
+msgid "Skip TLS certificate verification when connecting to an HTTPS ACS with a private operator CA."
+msgstr "连接使用运营商私有证书的 HTTPS ACS 时跳过证书校验。"

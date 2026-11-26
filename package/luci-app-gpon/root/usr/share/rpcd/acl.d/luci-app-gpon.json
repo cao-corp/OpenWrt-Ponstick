@@ -9,6 +9,8 @@
 				"/etc/peterpon_release": [ "read" ],
 				"/var/run/omci-ng/sfp_i2c.json": [ "read" ],
 				"/tmp/run/omci-ng/sfp_i2c.json": [ "read" ],
+				"/var/run/omci-ng/tr069.json": [ "read" ],
+				"/var/run/omci-ng/tr069_opt43_url": [ "read" ],
 				"/tmp/sysinfo/board.json": [ "read" ]
 			},
 			"ubus": {
@@ -25,7 +27,7 @@
 					"flash_map", "flash_copy_plan", "flash_layout_plan", "flash_job_status", "flash_backup_plan",
 					"stick_id", "unit_env_restore_plan", "unit_env_restore_report" ]
 			},
-			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent" ]
+			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent", "tr069" ]
 		},
 		"write": {
 			"ubus": {
@@ -41,13 +43,14 @@
 			"cgi-io": [ "upload" ],
 			"file": {
 				"/tmp/pp_compare.bin": [ "write" ],
+				"/usr/sbin/tr069-ctl": [ "exec" ],
 				"/usr/sbin/omng flash_map backup": [ "exec" ],
 				"/usr/sbin/omng flash_map backup --part uboot_env": [ "exec" ],
 				"/usr/sbin/omng flash_map backup --part uboot": [ "exec" ],
 				"/usr/sbin/omng flash_map backup --part image0": [ "exec" ],
 				"/usr/sbin/omng flash_map backup --part image1": [ "exec" ]
 			},
-			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent" ]
+			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent", "tr069" ]
 		}
 	}
 }
