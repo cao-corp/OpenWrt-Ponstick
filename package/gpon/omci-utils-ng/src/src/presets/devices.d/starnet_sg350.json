@@ -1,0 +1,41 @@
+{
+ "name": "starnet_sg350",
+ "label": "Star-Net SG350 (China Mobile 10G-PON)",
+ "oem": "Star-Net SG350 10G-PON HGU (ZTE ZXIC aarch64 platform, gpon_omci, HW HV1.0.350, SW V1.3.1, iHGU_2.4.0)",
+ "src": "DATA: live read-only dump from China Mobile Jiangsu Star-Net SG350 10G-PON HGU via sidbg 1 DB and sidbg 132 omcidebug (102 MEs, ME 256, ME 257, UNI table). No serial, password, MAC, key or LOID is copied.",
+ "evidence": "provisional",
+ "evidence_src": "live ONT OMCI MIB dump without OLT line recording; offered by name and matched by STAR / SG350",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: live ONT OMCI MIB inspection (sidbg 132 omcidebug showmedef, showmedata 256/257, printuniinfo); no OLT recording",
+ "match": [
+  {
+   "vendor_id": "STAR",
+   "equipment_id_prefix": "SG350",
+   "src": "DATA: ME 256 Vendorid = STAR (53 54 41 52), ME 257 EquipmentID = SG350 (53 47 33 35 30)"
+  }
+ ],
+ "stack": "zte",
+ "stack_src": "DATA: ZTE ZXIC gpon_omci stack (102 MEs including ME 247 ont3_g, ME 329 VEIP 0x0601, ME 340 tr069manaser, ME 347 ipv6_host, ME 65282 mc_ext_oper_pro, ME 65528-65530)",
+ "label_values": {
+  "vendor_id": "STAR",
+  "equipment_id": "SG350",
+  "ont_version": "HV1.0.350",
+  "sw_version": "V1.3.1",
+  "sw_version2": "V1.3.1"
+ },
+ "label_values_src": "DATA: ME 256 Vendorid STAR, Version HV1.0.350; ME 257 EquipmentID SG350; DevInfo SoftwareVer V1.3.1",
+ "operators": [
+  "China Mobile"
+ ],
+ "operators_src": "DATA: China Mobile Jiangsu 10G-PON HGU (TR-069 VLAN 4015 PRI 6, CR port 58000, INTERNET VLAN 47, VOIP VLAN 3951, OTHER VLAN 2030/1031)",
+ "lines": [],
+ "lines_src": "no tester report shows this device in force yet",
+ "omcc": 160,
+ "omcc_src": "DATA: ME 257 OmccVersion = 0xa0 (160)",
+ "tm_option": 2,
+ "tm_option_src": "DATA: ME 256 TrafficMO = 0x02 (priority and rate controlled)",
+ "router_point": 329,
+ "router_point_src": "DATA: HGU with ME 329 VEIP at 0x0601 alongside 10x ME 134 IPHost and 10x ME 347 IPv6Host"
+}
