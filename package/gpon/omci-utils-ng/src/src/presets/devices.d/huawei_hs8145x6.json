@@ -35,7 +35,5 @@
  "omcc": 176,
  "omcc_src": "DATA: ME 257 Att2 = 0xb0 (176, G.988 extended OMCI)",
  "tm_option": 0,
- "tm_option_src": "DATA: ME 256 Att4 = 0x00 (priority controlled)",
- "router_point": 329,
- "router_point_src": "DATA: HGU with ME 329 VEIP instantiated (1/1) alongside ME 134 IP Host (4/4) and ME 340 TR-069 (1/1)"
+ "tm_option_src": "DATA: ME 256 Att4 = 0x00 (priority controlled)"
 }

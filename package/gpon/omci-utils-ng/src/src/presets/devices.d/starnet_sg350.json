@@ -35,7 +35,5 @@
  "omcc": 160,
  "omcc_src": "DATA: ME 257 OmccVersion = 0xa0 (160)",
  "tm_option": 2,
- "tm_option_src": "DATA: ME 256 TrafficMO = 0x02 (priority and rate controlled)",
- "router_point": 329,
- "router_point_src": "DATA: HGU with ME 329 VEIP at 0x0601 alongside 10x ME 134 IPHost and 10x ME 347 IPv6Host"
+ "tm_option_src": "DATA: ME 256 TrafficMO = 0x02 (priority and rate controlled)"
 }
