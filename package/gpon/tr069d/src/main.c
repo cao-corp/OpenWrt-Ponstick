@@ -164,6 +164,24 @@ static void load_uci_config(struct tr069_config *c)
 
 	uci_free_context(ctx);
 }
+
+static void load_uci_voip(struct tr069_voip_cfg *v)
+{
+	struct uci_context *ctx = uci_alloc_context();
+	if (!ctx)
+		return;
+	v->enable = uci_get_bool(ctx, "pon_voip", "voip", "enabled", false);
+	v->line_enable = v->enable;
+	uci_get_str(ctx, "pon_voip", "voip", "sip_proxy", v->proxy_server, sizeof(v->proxy_server));
+	char num[16] = "";
+	uci_get_str(ctx, "pon_voip", "voip", "sip_proxy_port", num, sizeof(num));
+	v->proxy_port = num[0] ? (uint16_t)atoi(num) : 5060;
+	uci_get_str(ctx, "pon_voip", "voip", "ims_domain", v->domain, sizeof(v->domain));
+	uci_get_str(ctx, "pon_voip", "voip", "ims_user", v->directory_number, sizeof(v->directory_number));
+	uci_get_str(ctx, "pon_voip", "voip", "ims_auth_user", v->auth_user, sizeof(v->auth_user));
+	uci_get_str(ctx, "pon_voip", "voip", "ims_password", v->auth_pass, sizeof(v->auth_pass));
+	uci_free_context(ctx);
+}
 #endif
 
 static int run_cwmp_session(struct tr069_runtime *rt,
@@ -178,6 +196,18 @@ static int run_cwmp_session(struct tr069_runtime *rt,
 				 "%s", opt43_url);
 			tr069_log("INFO", "Using DHCP Option 43 ACS URL: %s",
 				  rt->cfg.acs_url);
+		}
+	}
+	if (!rt->cfg.provisioning_code[0]) {
+		char opt43_prov[64] = "";
+		if (read_small_file("/var/run/omci-ng/tr069_opt43_provcode",
+				    opt43_prov, sizeof(opt43_prov)) &&
+		    opt43_prov[0]) {
+			snprintf(rt->cfg.provisioning_code,
+				 sizeof(rt->cfg.provisioning_code), "%s",
+				 opt43_prov);
+			tr069_log("INFO", "Using DHCP Option 43 ProvisioningCode: %s",
+				  rt->cfg.provisioning_code);
 		}
 	}
 	if (!rt->cfg.acs_url[0]) {
@@ -284,9 +314,12 @@ static int run_cwmp_session(struct tr069_runtime *rt,
 	if (rt->wan_dirty) {
 		rt->wan_dirty = false;
 		tr069_wan_apply(rt);
-	} else {
-		tr069_status_write(rt);
 	}
+	if (rt->voip.dirty) {
+		rt->voip.dirty = false;
+		tr069_voip_apply(rt);
+	}
+	tr069_status_write(rt);
 
 	if (rt->reboot_pending) {
 		state_path(&rt->cfg, "reboot_key", path, sizeof(path));
@@ -314,6 +347,7 @@ int main(int argc, char **argv)
 	cfg_defaults(&rt.cfg);
 #ifdef HAVE_UCI
 	load_uci_config(&rt.cfg);
+	load_uci_voip(&rt.voip);
 #endif
 
 	bool oneshot = false;

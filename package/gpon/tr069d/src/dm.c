@@ -337,6 +337,74 @@ int tr069_dm_set_param(struct tr069_runtime *rt, const char *name,
 		snprintf(rt->cfg.parameter_key, sizeof(rt->cfg.parameter_key), "%s", val);
 		return 0;
 	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.ProvisioningCode") == 0) {
+		snprintf(rt->cfg.provisioning_code, sizeof(rt->cfg.provisioning_code), "%s", val);
+		return 0;
+	}
+
+	/* TR-104 VoiceService.1.* (auto-sync ACS SIP credentials to pon_voip) */
+	if (strncmp(name, "InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.", 61) == 0) {
+		const char *subp = name + 61;
+		if (strcmp(subp, "Enable") == 0) {
+			rt->voip.enable = (strcasecmp(val, "Enabled") == 0 || parse_bool(val));
+			rt->voip.dirty = true;
+		} else if (strcmp(subp, "SIP.ProxyServer") == 0) {
+			snprintf(rt->voip.proxy_server, sizeof(rt->voip.proxy_server), "%s", val);
+			rt->voip.dirty = true;
+		} else if (strcmp(subp, "SIP.ProxyServerPort") == 0) {
+			unsigned long p = strtoul(val, NULL, 10);
+			if (p > 0 && p <= 65535)
+				rt->voip.proxy_port = (uint16_t)p;
+			rt->voip.dirty = true;
+		} else if (strcmp(subp, "SIP.RegistrarServer") == 0) {
+			snprintf(rt->voip.registrar_server, sizeof(rt->voip.registrar_server), "%s", val);
+			rt->voip.dirty = true;
+		} else if (strcmp(subp, "SIP.RegistrarServerPort") == 0) {
+			unsigned long p = strtoul(val, NULL, 10);
+			if (p > 0 && p <= 65535)
+				rt->voip.registrar_port = (uint16_t)p;
+			rt->voip.dirty = true;
+		} else if (strcmp(subp, "SIP.OutboundProxy") == 0) {
+			snprintf(rt->voip.outbound_proxy, sizeof(rt->voip.outbound_proxy), "%s", val);
+			rt->voip.dirty = true;
+		} else if (strcmp(subp, "SIP.OutboundProxyPort") == 0) {
+			unsigned long p = strtoul(val, NULL, 10);
+			if (p > 0 && p <= 65535)
+				rt->voip.outbound_port = (uint16_t)p;
+			rt->voip.dirty = true;
+		} else if (strcmp(subp, "SIP.UserAgentDomain") == 0) {
+			snprintf(rt->voip.domain, sizeof(rt->voip.domain), "%s", val);
+			rt->voip.dirty = true;
+		} else if (strcmp(subp, "Line.1.Enable") == 0) {
+			rt->voip.line_enable = (strcasecmp(val, "Enabled") == 0 || parse_bool(val));
+			rt->voip.dirty = true;
+		} else if (strcmp(subp, "Line.1.DirectoryNumber") == 0) {
+			snprintf(rt->voip.directory_number, sizeof(rt->voip.directory_number), "%s", val);
+			rt->voip.dirty = true;
+		} else if (strcmp(subp, "Line.1.SIP.URI") == 0) {
+			if (!rt->voip.directory_number[0] && val[0]) {
+				const char *u = val;
+				if (strncasecmp(u, "sip:", 4) == 0)
+					u += 4;
+				const char *at = strchr(u, '@');
+				size_t len = at ? (size_t)(at - u) : strlen(u);
+				if (len >= sizeof(rt->voip.directory_number))
+					len = sizeof(rt->voip.directory_number) - 1;
+				memcpy(rt->voip.directory_number, u, len);
+				rt->voip.directory_number[len] = '\0';
+				if (at && at[1] && !rt->voip.domain[0])
+					snprintf(rt->voip.domain, sizeof(rt->voip.domain), "%s", at + 1);
+			}
+			rt->voip.dirty = true;
+		} else if (strcmp(subp, "Line.1.SIP.AuthUserName") == 0) {
+			snprintf(rt->voip.auth_user, sizeof(rt->voip.auth_user), "%s", val);
+			rt->voip.dirty = true;
+		} else if (strcmp(subp, "Line.1.SIP.AuthPassword") == 0) {
+			snprintf(rt->voip.auth_pass, sizeof(rt->voip.auth_pass), "%s", val);
+			rt->voip.dirty = true;
+		}
+		return 0;
+	}
 
 	/* UserInfo registration status (CT / CU / CMCC) */
 	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.Status") == 0 ||
@@ -522,7 +590,7 @@ int tr069_dm_get_param(struct tr069_runtime *rt, const char *name,
 		return 0;
 	}
 	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.ProvisioningCode") == 0) {
-		val[0] = '\0';
+		snprintf(val, val_sz, "%s", rt->cfg.provisioning_code);
 		return 0;
 	}
 	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.UpTime") == 0) {
@@ -717,6 +785,81 @@ int tr069_dm_get_param(struct tr069_runtime *rt, const char *name,
 		return 0;
 	}
 
+	/* TR-104 Services.VoiceService.1.* */
+	if (strcmp(name, "InternetGatewayDevice.Services.VoiceServiceNumberOfEntries") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.Services.VoiceService.1.VoiceProfileNumberOfEntries") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.NumberOfLines") == 0) {
+		*xsd_type = "xsd:unsignedInt";
+		snprintf(val, val_sz, "1");
+		return 0;
+	}
+	if (strncmp(name, "InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.", 61) == 0) {
+		const char *subp = name + 61;
+		if (strcmp(subp, "Enable") == 0) {
+			snprintf(val, val_sz, "%s", rt->voip.enable ? "Enabled" : "Disabled");
+			return 0;
+		}
+		if (strcmp(subp, "SIP.ProxyServer") == 0) {
+			snprintf(val, val_sz, "%s", rt->voip.proxy_server);
+			return 0;
+		}
+		if (strcmp(subp, "SIP.ProxyServerPort") == 0) {
+			*xsd_type = "xsd:unsignedInt";
+			snprintf(val, val_sz, "%u", rt->voip.proxy_port ? rt->voip.proxy_port : 5060);
+			return 0;
+		}
+		if (strcmp(subp, "SIP.RegistrarServer") == 0) {
+			snprintf(val, val_sz, "%s",
+				 rt->voip.registrar_server[0] ? rt->voip.registrar_server : rt->voip.proxy_server);
+			return 0;
+		}
+		if (strcmp(subp, "SIP.RegistrarServerPort") == 0) {
+			*xsd_type = "xsd:unsignedInt";
+			snprintf(val, val_sz, "%u", rt->voip.registrar_port ? rt->voip.registrar_port : 5060);
+			return 0;
+		}
+		if (strcmp(subp, "SIP.OutboundProxy") == 0) {
+			snprintf(val, val_sz, "%s", rt->voip.outbound_proxy);
+			return 0;
+		}
+		if (strcmp(subp, "SIP.OutboundProxyPort") == 0) {
+			*xsd_type = "xsd:unsignedInt";
+			snprintf(val, val_sz, "%u", rt->voip.outbound_port ? rt->voip.outbound_port : 5060);
+			return 0;
+		}
+		if (strcmp(subp, "SIP.UserAgentDomain") == 0) {
+			snprintf(val, val_sz, "%s", rt->voip.domain);
+			return 0;
+		}
+		if (strcmp(subp, "Line.1.Enable") == 0) {
+			snprintf(val, val_sz, "%s", rt->voip.line_enable ? "Enabled" : "Disabled");
+			return 0;
+		}
+		if (strcmp(subp, "Line.1.Status") == 0) {
+			snprintf(val, val_sz, "%s", rt->voip.enable && rt->voip.line_enable ? "Up" : "Disabled");
+			return 0;
+		}
+		if (strcmp(subp, "Line.1.DirectoryNumber") == 0) {
+			snprintf(val, val_sz, "%s", rt->voip.directory_number);
+			return 0;
+		}
+		if (strcmp(subp, "Line.1.SIP.URI") == 0) {
+			if (rt->voip.directory_number[0] && rt->voip.domain[0])
+				snprintf(val, val_sz, "sip:%s@%s", rt->voip.directory_number, rt->voip.domain);
+			else
+				snprintf(val, val_sz, "%s", rt->voip.directory_number);
+			return 0;
+		}
+		if (strcmp(subp, "Line.1.SIP.AuthUserName") == 0) {
+			snprintf(val, val_sz, "%s", rt->voip.auth_user);
+			return 0;
+		}
+		if (strcmp(subp, "Line.1.SIP.AuthPassword") == 0) {
+			val[0] = '\0';
+			return 0;
+		}
+	}
+
 	return -1;
 }
 
@@ -756,6 +899,22 @@ static const char *const BASE_PARAMS[] = {
 	"InternetGatewayDevice.WANDevice.1.X_CU_WANGPONInterfaceConfig.OpticalTransceiver.TransceiverTemperature",
 	"InternetGatewayDevice.WANDevice.1.X_CU_WANGPONInterfaceConfig.OpticalTransceiver.SupplyVoltage",
 	"InternetGatewayDevice.WANDevice.1.X_CU_WANGPONInterfaceConfig.OpticalTransceiver.BiasCurrent",
+	"InternetGatewayDevice.Services.VoiceServiceNumberOfEntries",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfileNumberOfEntries",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.Enable",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.NumberOfLines",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.SIP.ProxyServer",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.SIP.ProxyServerPort",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.SIP.RegistrarServer",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.SIP.RegistrarServerPort",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.SIP.OutboundProxy",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.SIP.OutboundProxyPort",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.SIP.UserAgentDomain",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.Line.1.Enable",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.Line.1.Status",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.Line.1.DirectoryNumber",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.Line.1.SIP.URI",
+	"InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.Line.1.SIP.AuthUserName",
 };
 
 int tr069_dm_list_values(struct tr069_runtime *rt, const char *prefix,

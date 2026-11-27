@@ -50,6 +50,23 @@ struct tr069_config {
 	char loid[64];
 	char loid_pass[64];
 	char parameter_key[64];
+	char provisioning_code[64];
+};
+
+struct tr069_voip_cfg {
+	bool enable;
+	bool line_enable;
+	char proxy_server[128];
+	uint16_t proxy_port;
+	char registrar_server[128];
+	uint16_t registrar_port;
+	char outbound_proxy[128];
+	uint16_t outbound_port;
+	char domain[128];
+	char directory_number[64];
+	char auth_user[64];
+	char auth_pass[64];
+	bool dirty;
 };
 
 struct tr069_wan_conn {
@@ -104,6 +121,7 @@ struct tr069_runtime {
 	struct tr069_config cfg;
 	struct tr069_wan_dev wan_devs[TR069_MAX_WAN_DEVS];
 	struct tr069_optical_info optic;
+	struct tr069_voip_cfg voip;
 
 	/* Local management interface info */
 	char local_ip[64];
@@ -196,8 +214,9 @@ int tr069_soap_dispatch_acs_rpc(struct tr069_runtime *rt,
 				char *resp, size_t resp_cap, size_t *resp_len);
 bool tr069_soap_is_inform_response(const char *xml);
 
-/* VLAN table persistence & UCI apply (vlan_apply.c) */
+/* VLAN table & VoIP persistence / UCI apply (vlan_apply.c) */
 void tr069_status_write(const struct tr069_runtime *rt);
 int tr069_wan_apply(struct tr069_runtime *rt);
+int tr069_voip_apply(struct tr069_runtime *rt);
 
 #endif /* TR069D_H */

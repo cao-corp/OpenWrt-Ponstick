@@ -46,6 +46,10 @@ static void write_wan_json_file(const char *path, const struct tr069_runtime *rt
 		fprintf(f, "  \"userinfo_result\": %d,\n", rt->userinfo_result);
 		fprintf(f, "  \"auto_apply_vlan\": %s,\n", rt->cfg.auto_apply_vlan ? "true" : "false");
 		fprintf(f, "  \"allow_reboot\": %s,\n", rt->cfg.allow_reboot ? "true" : "false");
+		fprintf(f, "  \"provisioning_code\": "); json_escape(f, rt->cfg.provisioning_code); fprintf(f, ",\n");
+		fprintf(f, "  \"voip_proxy\": "); json_escape(f, rt->voip.proxy_server[0] ? rt->voip.proxy_server : rt->voip.outbound_proxy); fprintf(f, ",\n");
+		fprintf(f, "  \"voip_domain\": "); json_escape(f, rt->voip.domain); fprintf(f, ",\n");
+		fprintf(f, "  \"voip_user\": "); json_escape(f, rt->voip.directory_number); fprintf(f, ",\n");
 		fprintf(f, "  \"wan_connections\": [\n");
 	} else {
 		fprintf(f, "{\"wan_connections\":[\n");
@@ -102,9 +106,72 @@ void tr069_status_write(const struct tr069_runtime *rt)
 
 static int run_uci_set(const char *key, const char *val)
 {
-	char cmd[384];
-	snprintf(cmd, sizeof(cmd), "uci set %s='%s'", key, val);
+	char esc[320];
+	size_t o = 0;
+	for (const char *p = val ? val : ""; *p && o + 5 < sizeof(esc); p++) {
+		if (*p == '\'') {
+			memcpy(esc + o, "'\\''", 4);
+			o += 4;
+		} else if (*p == '\n' || *p == '\r') {
+			continue;
+		} else {
+			esc[o++] = *p;
+		}
+	}
+	esc[o] = '\0';
+	char cmd[512];
+	snprintf(cmd, sizeof(cmd), "uci set %s='%s'", key, esc);
 	return system(cmd);
+}
+
+int tr069_voip_apply(struct tr069_runtime *rt)
+{
+	const char *proxy = rt->voip.proxy_server[0] ? rt->voip.proxy_server :
+			    rt->voip.outbound_proxy[0] ? rt->voip.outbound_proxy :
+			    rt->voip.registrar_server;
+	uint16_t port = rt->voip.proxy_port ? rt->voip.proxy_port :
+			rt->voip.outbound_port ? rt->voip.outbound_port :
+			rt->voip.registrar_port ? rt->voip.registrar_port : 5060;
+
+	tr069_status_write(rt);
+	tr069_log("INFO",
+		  "ACS TR-104 VoIP received: proxy=%s:%u domain=%s user=%s auth=%s",
+		  proxy, (unsigned)port, rt->voip.domain,
+		  rt->voip.directory_number, rt->voip.auth_user);
+
+	if (rt->cfg.dry_run)
+		return 0;
+
+	bool changed = false;
+	if (proxy[0]) {
+		run_uci_set("pon_voip.voip.sip_proxy", proxy);
+		char pbuf[16];
+		snprintf(pbuf, sizeof(pbuf), "%u", (unsigned)port);
+		run_uci_set("pon_voip.voip.sip_proxy_port", pbuf);
+		changed = true;
+	}
+	if (rt->voip.domain[0]) {
+		run_uci_set("pon_voip.voip.ims_domain", rt->voip.domain);
+		changed = true;
+	}
+	if (rt->voip.directory_number[0]) {
+		run_uci_set("pon_voip.voip.ims_user", rt->voip.directory_number);
+		changed = true;
+	}
+	if (rt->voip.auth_user[0]) {
+		run_uci_set("pon_voip.voip.ims_auth_user", rt->voip.auth_user);
+		changed = true;
+	}
+	if (rt->voip.auth_pass[0]) {
+		run_uci_set("pon_voip.voip.ims_password", rt->voip.auth_pass);
+		changed = true;
+	}
+	if (changed) {
+		(void)system("uci commit pon_voip");
+		(void)system("[ \"$(uci -q get pon_voip.voip.enabled)\" = \"1\" ] && /etc/init.d/pon-voip reload >/dev/null 2>&1 || true");
+		tr069_log("INFO", "Synced ACS TR-104 SIP settings into pon_voip");
+	}
+	return 0;
 }
 
 int tr069_wan_apply(struct tr069_runtime *rt)
@@ -112,6 +179,8 @@ int tr069_wan_apply(struct tr069_runtime *rt)
 	char mcast_spec[64] = "";
 	char tvlan_spec[256] = "";
 	int32_t mgmt_vid = -1;
+	int32_t voip_vid = -1;
+	int8_t voip_pcp = -1;
 
 	for (int i = 0; i < TR069_MAX_WAN_DEVS; i++) {
 		const struct tr069_wan_dev *d = &rt->wan_devs[i];
@@ -128,6 +197,11 @@ int tr069_wan_apply(struct tr069_runtime *rt)
 
 			if (strstr(c->service_list, "TR069")) {
 				mgmt_vid = vid;
+			}
+			if (strstr(c->service_list, "VOIP") ||
+			    strstr(c->service_list, "VOICE")) {
+				voip_vid = vid;
+				voip_pcp = pcp;
 			}
 			/* IPTV / OTHER multicast VLAN mapping: <auth_vid>[@<pcp>]:<mcast_vid> */
 			if (c->mcast_vlan >= 1 && c->mcast_vlan <= 4094 &&
@@ -185,6 +259,18 @@ int tr069_wan_apply(struct tr069_runtime *rt)
 		(void)system("uci commit gpon");
 		(void)system("/usr/sbin/config_onu reload >/dev/null 2>&1");
 		tr069_log("INFO", "Applied ACS VLAN table to gpon.onu and reloaded config_onu");
+	}
+	if (voip_vid >= 1 && voip_vid <= 4094) {
+		char vbuf[16];
+		snprintf(vbuf, sizeof(vbuf), "%d", voip_vid);
+		run_uci_set("pon_voip.voip.voip_vlan", vbuf);
+		if (voip_pcp >= 0 && voip_pcp <= 7) {
+			snprintf(vbuf, sizeof(vbuf), "%d", (int)voip_pcp);
+			run_uci_set("pon_voip.voip.voip_pcp", vbuf);
+		}
+		(void)system("uci commit pon_voip");
+		tr069_log("INFO", "Synced ACS VoIP VLAN %d (PCP %d) into pon_voip",
+			  voip_vid, (int)voip_pcp);
 	}
 	return 0;
 }
