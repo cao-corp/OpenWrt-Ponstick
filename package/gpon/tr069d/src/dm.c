@@ -611,8 +611,11 @@ int tr069_dm_get_param(struct tr069_runtime *rt, const char *name,
 		return 0;
 	}
 
-	/* Optical telemetry: X_CT-COM_GponInterfaceConfig / EponInterfaceConfig */
-	if (strstr(name, "GponInterfaceConfig.") || strstr(name, "EponInterfaceConfig.")) {
+	/* Optical telemetry: X_CT-COM_GponInterfaceConfig / EponInterfaceConfig /
+	 * China Unicom X_CU_WANGPONInterfaceConfig.OpticalTransceiver */
+	if (strstr(name, "GponInterfaceConfig.") ||
+	    strstr(name, "EponInterfaceConfig.") ||
+	    strstr(name, "OpticalTransceiver.")) {
 		const char *leaf = strrchr(name, '.');
 		leaf = leaf ? leaf + 1 : name;
 		if (strcmp(leaf, "Status") == 0) {
@@ -747,6 +750,12 @@ static const char *const BASE_PARAMS[] = {
 	"InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.TransceiverTemperature",
 	"InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.SupplyVottage",
 	"InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.BiasCurrent",
+	"InternetGatewayDevice.WANDevice.1.X_CU_WANGPONInterfaceConfig.OpticalTransceiver.Status",
+	"InternetGatewayDevice.WANDevice.1.X_CU_WANGPONInterfaceConfig.OpticalTransceiver.TXPower",
+	"InternetGatewayDevice.WANDevice.1.X_CU_WANGPONInterfaceConfig.OpticalTransceiver.RXPower",
+	"InternetGatewayDevice.WANDevice.1.X_CU_WANGPONInterfaceConfig.OpticalTransceiver.TransceiverTemperature",
+	"InternetGatewayDevice.WANDevice.1.X_CU_WANGPONInterfaceConfig.OpticalTransceiver.SupplyVoltage",
+	"InternetGatewayDevice.WANDevice.1.X_CU_WANGPONInterfaceConfig.OpticalTransceiver.BiasCurrent",
 };
 
 int tr069_dm_list_values(struct tr069_runtime *rt, const char *prefix,

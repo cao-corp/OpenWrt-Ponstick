@@ -395,6 +395,10 @@ int main(int argc, char **argv)
 		snprintf(evs[nev].code, sizeof(evs[nev].code), "X CT-COM BIND");
 		evs[nev].cmd_key[0] = '\0';
 		nev++;
+	} else if (strcmp(rt.cfg.profile, "cu") == 0 && rt.cfg.loid[0]) {
+		snprintf(evs[nev].code, sizeof(evs[nev].code), "X CU BIND");
+		evs[nev].cmd_key[0] = '\0';
+		nev++;
 	}
 
 	int rc = run_cwmp_session(&rt, evs, nev);
