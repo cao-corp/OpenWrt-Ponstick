@@ -42,6 +42,14 @@
 			"path": "gpon/tr069"
 		}
 	},
+	"admin/gpon/voip": {
+		"title": "VLAN & VoIP",
+		"order": 16,
+		"action": {
+			"type": "view",
+			"path": "gpon/voip"
+		}
+	},
 	"admin/gpon/mib": {
 		"order": 17,
 		"action": {

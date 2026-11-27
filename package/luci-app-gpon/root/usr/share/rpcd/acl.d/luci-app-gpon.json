@@ -11,6 +11,8 @@
 				"/tmp/run/omci-ng/sfp_i2c.json": [ "read" ],
 				"/var/run/omci-ng/tr069.json": [ "read" ],
 				"/var/run/omci-ng/tr069_opt43_url": [ "read" ],
+				"/var/run/omci-ng/vlan_probe.json": [ "read" ],
+				"/var/run/omci-ng/voip.json": [ "read" ],
 				"/tmp/sysinfo/board.json": [ "read" ]
 			},
 			"ubus": {
@@ -27,7 +29,7 @@
 					"flash_map", "flash_copy_plan", "flash_layout_plan", "flash_job_status", "flash_backup_plan",
 					"stick_id", "unit_env_restore_plan", "unit_env_restore_report" ]
 			},
-			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent", "tr069" ]
+			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent", "tr069", "pon_voip" ]
 		},
 		"write": {
 			"ubus": {
@@ -35,7 +37,7 @@
 				"luci.gpon": [ "goi_store", "slot_switch", "logger_control", "logger_pack",
 					"omcid_restart", "reboot",
 					"assist_apply", "assist_undo", "guard_set",
-					"uboot_apply", "uboot_undo", "ui_mode_set", "mib_refresh", "clock_sync", "olt_fw_forget", "olt_fw_image_delete",
+					"uboot_apply", "uboot_undo", "ui_mode_set", "tx_disable_set", "mib_refresh", "clock_sync", "olt_fw_forget", "olt_fw_image_delete",
 					"unit_env_reset", "unit_env_reset_cancel", "unit_env_calgate_download", "unit_env_calgate_verify",
 					"unit_env_envtest", "flash_test_start", "flash_copy_start", "flash_layout_start",
 					"profile_import_try", "profile_remove", "profile_try", "profile_keep" ]
@@ -44,13 +46,16 @@
 			"file": {
 				"/tmp/pp_compare.bin": [ "write" ],
 				"/usr/sbin/tr069-ctl": [ "exec" ],
+				"/usr/sbin/vlan-probe": [ "exec" ],
+				"/etc/init.d/pon-voip": [ "exec" ],
 				"/usr/sbin/omng flash_map backup": [ "exec" ],
 				"/usr/sbin/omng flash_map backup --part uboot_env": [ "exec" ],
 				"/usr/sbin/omng flash_map backup --part uboot": [ "exec" ],
+				"/usr/sbin/omng flash_map backup --part calibration": [ "exec" ],
 				"/usr/sbin/omng flash_map backup --part image0": [ "exec" ],
 				"/usr/sbin/omng flash_map backup --part image1": [ "exec" ]
 			},
-			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent", "tr069" ]
+			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent", "tr069", "pon_voip" ]
 		}
 	}
 }

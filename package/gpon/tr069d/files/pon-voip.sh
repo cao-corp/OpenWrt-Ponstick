@@ -1,0 +1,58 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Handle DHCP events on pon_voip: record live status, add IMS routes, and
+# configure domain-scoped dnsmasq forwarding without polluting global DNS.
+
+[ "$interface" = "pon_voip" ] || exit 0
+
+VOIP_JSON="/var/run/omci-ng/voip.json"
+DNSMASQ_CONF="/tmp/dnsmasq.d/pon_voip.conf"
+
+mkdir -p /var/run/omci-ng /tmp/dnsmasq.d
+
+if [ "$1" = "deconfig" ]; then
+	rm -f "$DNSMASQ_CONF"
+	cat <<EOF > "$VOIP_JSON"
+{"up":false,"ifname":"pon_voip","vlan":$(uci -q get pon_voip.main.voip_vlan || echo 0),"ip":"","router":"","dns":"","opt120":""}
+EOF
+	exit 0
+fi
+
+[ "$1" = "bound" ] || [ "$1" = "renew" ] || exit 0
+
+vid=$(uci -q get pon_voip.main.voip_vlan || echo 0)
+gw=$(printf '%s' "$router" | awk '{print $1}')
+first_dns=$(printf '%s' "$dns" | awk '{print $1}')
+
+# Write live VoIP runtime JSON
+cat <<EOF > "${VOIP_JSON}.tmp"
+{"up":true,"ifname":"pon_voip","vlan":${vid:-0},"ip":"${ip}","subnet":"${subnet}","router":"${gw}","dns":"${dns}","opt120":"${opt120}","ts":$(date +%s)}
+EOF
+mv -f "${VOIP_JSON}.tmp" "$VOIP_JSON"
+
+# Add IMS static routes via VoIP gateway
+if [ -n "$gw" ]; then
+	subnets=$(uci -q get pon_voip.main.ims_subnets)
+	proxy=$(uci -q get pon_voip.main.sip_proxy)
+	for s in $(printf '%s %s' "$subnets" "$proxy" | tr ',' ' '); do
+		case "$s" in
+			[0-9]*.[0-9]*.[0-9]*.[0-9]*)
+				ip route replace "$s" via "$gw" dev pon_voip 2>/dev/null || true
+				;;
+		esac
+	done
+fi
+
+# Configure domain-scoped DNS forwarding for ISP IMS domains (zero global DNS pollution)
+domains=$(uci -q get pon_voip.main.ims_domains)
+sip_dom=$(uci -q get pon_voip.main.sip_domain)
+if [ -n "$first_dns" ] && [ -n "$domains$sip_dom" ]; then
+	: > "${DNSMASQ_CONF}.tmp"
+	for d in $(printf '%s %s' "$domains" "$sip_dom" | tr ',' ' '); do
+		[ -n "$d" ] && printf 'server=/%s/%s\n' "$d" "$first_dns" >> "${DNSMASQ_CONF}.tmp"
+	done
+	mv -f "${DNSMASQ_CONF}.tmp" "$DNSMASQ_CONF"
+	/etc/init.d/dnsmasq reload >/dev/null 2>&1 || true
+else
+	rm -f "$DNSMASQ_CONF"
+fi

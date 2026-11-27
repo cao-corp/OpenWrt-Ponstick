@@ -38,15 +38,21 @@ endef
 
 define Package/tr069d/conffiles
 /etc/config/tr069
+/etc/config/pon_voip
 endef
 
 define Package/tr069d/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config $(1)/etc/udhcpc.user.d
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/tr069d $(1)/usr/sbin/tr069d
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/vlan-probe $(1)/usr/sbin/vlan-probe
 	$(INSTALL_BIN) ./files/tr069-ctl $(1)/usr/sbin/tr069-ctl
 	$(INSTALL_BIN) ./files/tr069d.init $(1)/etc/init.d/tr069d
+	$(INSTALL_BIN) ./files/vlan-auto.init $(1)/etc/init.d/vlan-auto
+	$(INSTALL_BIN) ./files/pon-voip.init $(1)/etc/init.d/pon-voip
 	$(INSTALL_BIN) ./files/tr069-opt43.sh $(1)/etc/udhcpc.user.d/tr069-opt43.sh
+	$(INSTALL_BIN) ./files/pon-voip.sh $(1)/etc/udhcpc.user.d/pon-voip.sh
 	$(INSTALL_CONF) ./files/tr069.config $(1)/etc/config/tr069
+	$(INSTALL_CONF) ./files/pon_voip.config $(1)/etc/config/pon_voip
 endef
 
 $(eval $(call BuildPackage,tr069d))

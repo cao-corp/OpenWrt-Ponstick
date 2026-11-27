@@ -1,0 +1,188 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+# Manage pon_voip VLAN interface, DHCP (network.voip), IMS routing, and LAN->VoIP NAT
+# so LAN SIP phones / softphones / ATA adapters can register to ISP IMS.
+
+START=98
+STOP=12
+
+VOIP_JSON="/var/run/omci-ng/voip.json"
+DNSMASQ_CONF="/tmp/dnsmasq.d/pon_voip.conf"
+
+write_down_json() {
+	mkdir -p /var/run/omci-ng
+	cat <<EOF > "$VOIP_JSON"
+{"up":false,"ifname":"pon_voip","vlan":${1:-0},"ip":"","router":"","dns":"","opt120":""}
+EOF
+}
+
+resolve_gem_dev() {
+	local vid="$1"
+	local custom="$2"
+	local gem=""
+
+	if [ -n "$custom" ] && [ -d "/sys/class/net/$custom" ]; then
+		echo "$custom"
+		return 0
+	fi
+
+	# Match VID to backing GEM port from OMCI service_map.json
+	if [ -s /var/run/omci-ng/service_map.json ]; then
+		gem=$(awk -v v="$vid" '
+			{
+				n = split($0, parts, "\"id\":\"bp:")
+				for (i = 2; i <= n; i++) {
+					seg = parts[i]
+					if (index(seg, "\"mc\":true")) continue
+					if (seg ~ ("\"vids\":\\[[^\\]]*\\<" v "\\>")) {
+						if (match(seg, /"gems":\[[0-9]+/)) {
+							g = substr(seg, RSTART + 8, RLENGTH - 8)
+							print "gem" g
+							exit
+						}
+					}
+				}
+			}
+		' /var/run/omci-ng/service_map.json 2>/dev/null)
+		if [ -n "$gem" ] && [ -d "/sys/class/net/$gem" ]; then
+			echo "$gem"
+			return 0
+		fi
+	fi
+
+	if [ -d /sys/class/net/pon0 ]; then
+		echo "pon0"
+		return 0
+	fi
+	return 1
+}
+
+reconcile_voip_fw() {
+	local enable="$1"
+	local changed=0
+
+	if [ "$enable" = "1" ]; then
+		if [ -z "$(uci -q get firewall.voip_zone)" ]; then
+			uci set firewall.voip_zone='zone'
+			uci set firewall.voip_zone.name='voip'
+			uci set firewall.voip_zone.input='REJECT'
+			uci set firewall.voip_zone.output='ACCEPT'
+			uci set firewall.voip_zone.forward='REJECT'
+			uci set firewall.voip_zone.masq='1'
+			uci set firewall.voip_zone.mtu_fix='1'
+			uci add_list firewall.voip_zone.network='voip'
+			changed=1
+		fi
+		if [ -z "$(uci -q get firewall.lan_to_voip)" ]; then
+			uci set firewall.lan_to_voip='forwarding'
+			uci set firewall.lan_to_voip.src='lan'
+			uci set firewall.lan_to_voip.dest='voip'
+			changed=1
+		fi
+	else
+		if [ -n "$(uci -q get firewall.lan_to_voip)" ]; then
+			uci delete firewall.lan_to_voip
+			changed=1
+		fi
+		if [ -n "$(uci -q get firewall.voip_zone)" ]; then
+			uci delete firewall.voip_zone
+			changed=1
+		fi
+	fi
+
+	if [ "$changed" = "1" ]; then
+		uci commit firewall
+		[ -e /var/run/fw4.state ] && /etc/init.d/firewall reload >/dev/null 2>&1
+	fi
+}
+
+cleanup_voip() {
+	local net_changed=0
+	rm -f "$DNSMASQ_CONF"
+	ip link del pon_voip 2>/dev/null || true
+	if [ "$(uci -q get network.voip.device)" = "pon_voip" ]; then
+		uci delete network.voip
+		net_changed=1
+	fi
+	if [ "$net_changed" = "1" ]; then
+		uci commit network
+		ubus list network >/dev/null 2>&1 && /etc/init.d/network reload >/dev/null 2>&1
+	fi
+	reconcile_voip_fw 0
+	write_down_json 0
+}
+
+start() {
+	local enabled vid pcp custom_gem mac base net_changed=0
+
+	config_load pon_voip
+	config_get_bool enabled main enabled 0
+	config_get vid main voip_vlan ""
+	config_get pcp main voip_pcp "5"
+	config_get custom_gem main gem_ifname ""
+	config_get mac main macaddr ""
+
+	if [ "$enabled" != "1" ]; then
+		cleanup_voip
+		return 0
+	fi
+
+	case "$vid" in
+		''|*[!0-9]*) cleanup_voip; return 0 ;;
+	esac
+	if [ "$vid" -lt 1 ] || [ "$vid" -gt 4094 ]; then
+		cleanup_voip
+		return 0
+	fi
+	case "$pcp" in
+		''|*[!0-7]*) pcp=5 ;;
+	esac
+
+	base=$(resolve_gem_dev "$vid" "$custom_gem") || {
+		logger -t pon-voip "No backing GEM/PON netdev found for VoIP VLAN $vid"
+		write_down_json "$vid"
+		return 0
+	}
+
+	modprobe -q nf_conntrack_sip 2>/dev/null || true
+	modprobe -q nf_nat_sip 2>/dev/null || true
+
+	ip link del pon_voip 2>/dev/null || true
+	ip link add link "$base" name pon_voip type vlan id "$vid" egress-qos-map "0:$pcp" || {
+		logger -t pon-voip "Failed to create pon_voip on $base VLAN $vid"
+		write_down_json "$vid"
+		return 1
+	}
+	[ -n "$mac" ] && ip link set dev pon_voip address "$mac" 2>/dev/null || true
+	ip link set dev pon_voip up
+
+	if [ -z "$(uci -q get network.voip)" ]; then
+		uci set network.voip='interface'
+		uci set network.voip.device='pon_voip'
+		uci set network.voip.proto='dhcp'
+		uci set network.voip.defaultroute='0'
+		uci set network.voip.peerdns='0'
+		uci set network.voip.metric='200'
+		net_changed=1
+	elif [ "$(uci -q get network.voip.device)" != "pon_voip" ]; then
+		uci set network.voip.device='pon_voip'
+		net_changed=1
+	fi
+
+	if [ "$net_changed" = "1" ]; then
+		uci commit network
+		ubus list network >/dev/null 2>&1 && /etc/init.d/network reload >/dev/null 2>&1
+	fi
+
+	reconcile_voip_fw 1
+	ubus list network.interface.voip >/dev/null 2>&1 && ifup voip >/dev/null 2>&1 || true
+	logger -t pon-voip "Started pon_voip on $base (VLAN $vid, PCP $pcp)"
+}
+
+stop() {
+	cleanup_voip
+}
+
+reload() {
+	start
+}
