@@ -19,6 +19,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <syslog.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -387,22 +388,55 @@ static void parse_frame(struct cand *c, const uint8_t *buf, int len)
 
 static bool is_isp_private_ip(const char *ip)
 {
-	return strncmp(ip, "9.", 2) == 0 ||
-	       strncmp(ip, "10.", 3) == 0 ||
-	       strncmp(ip, "172.", 4) == 0;
+	unsigned int a = 0, b = 0;
+	if (sscanf(ip, "%u.%u.", &a, &b) != 2)
+		return false;
+	/* RFC1918 + RFC6598 CGNAT + common China ISP internal nets (9/8, 11/8) */
+	if (a == 9 || a == 10 || a == 11)
+		return true;
+	if (a == 172 && b >= 16 && b <= 31)
+		return true;
+	if (a == 192 && b == 168)
+		return true;
+	if (a == 100 && b >= 64 && b <= 127)
+		return true;
+	return false;
+}
+
+static bool ac_looks_iptv(const char *ac)
+{
+	if (!ac || !ac[0])
+		return false;
+	return strcasestr(ac, "iptv") != NULL ||
+	       strcasestr(ac, "itv") != NULL ||
+	       strcasestr(ac, "vod") != NULL;
+}
+
+static bool vid_looks_mgmt(int vid)
+{
+	return (vid >= 1 && vid < 100) || (vid >= 3900 && vid <= 4094);
 }
 
 static void classify_candidates(struct cand *cands, int nc, bool has_mcast)
 {
+	bool have_pppoe_inet = false;
 	bool have_tr069 = false;
+	bool have_iptv = false;
+	int silent_unclassified = 0;
 
 	/* Pass 1: unambiguous protocol/option signals */
 	for (int i = 0; i < nc; i++) {
 		struct cand *c = &cands[i];
 		c->role[0] = '\0';
 		if (c->got_pado) {
-			snprintf(c->role, sizeof(c->role), "internet");
 			snprintf(c->proto, sizeof(c->proto), "pppoe");
+			if (ac_looks_iptv(c->ac_name)) {
+				snprintf(c->role, sizeof(c->role), "iptv");
+				have_iptv = true;
+			} else {
+				snprintf(c->role, sizeof(c->role), "internet");
+				have_pppoe_inet = true;
+			}
 		} else if (c->got_dhcp) {
 			snprintf(c->proto, sizeof(c->proto), "dhcp");
 			if (c->opt120[0]) {
@@ -420,26 +454,60 @@ static void classify_candidates(struct cand *cands, int nc, bool has_mcast)
 		}
 	}
 
-	/* Pass 2: classify remaining DHCP offers (1st private ISP DHCP = tr069,
-	 * 2nd private ISP DHCP = voip, public/CGNAT DHCP = internet IPoE) */
+	/* Pass 2a: if TR-069 not yet found, pick best DHCP-only candidate
+	 * (prefer typical mgmt VLAN range <100 or >=3900, then first private/any DHCP
+	 * when PPPoE internet already exists). */
+	if (!have_tr069) {
+		int best = -1;
+		for (int i = 0; i < nc; i++) {
+			struct cand *c = &cands[i];
+			if (c->role[0] || !c->got_dhcp)
+				continue;
+			if (!have_pppoe_inet && !is_isp_private_ip(c->offer_ip))
+				continue;
+			if (vid_looks_mgmt(c->vid)) {
+				best = i;
+				break;
+			}
+			if (best < 0)
+				best = i;
+		}
+		if (best >= 0) {
+			snprintf(cands[best].role, sizeof(cands[best].role), "tr069");
+			have_tr069 = true;
+		}
+	}
+
+	/* Pass 2b: classify remaining DHCP-only candidates */
+	for (int i = 0; i < nc; i++) {
+		struct cand *c = &cands[i];
+		if (c->role[0] || !c->got_dhcp)
+			continue;
+		if (!have_pppoe_inet && !is_isp_private_ip(c->offer_ip)) {
+			/* No PPPoE internet exists and DHCP gave a public IP -> IPoE internet */
+			snprintf(c->role, sizeof(c->role), "internet");
+			snprintf(c->proto, sizeof(c->proto), "ipoe");
+		} else if (has_mcast && !have_iptv) {
+			/* Multicast IPTV present -> remaining DHCP-only VLAN is likely IPTV */
+			snprintf(c->role, sizeof(c->role), "iptv");
+			have_iptv = true;
+		} else {
+			snprintf(c->role, sizeof(c->role), "voip");
+		}
+	}
+
+	/* Pass 3: classify silent (no PADO/DHCP) candidates conservatively */
+	for (int i = 0; i < nc; i++) {
+		if (!cands[i].role[0])
+			silent_unclassified++;
+	}
 	for (int i = 0; i < nc; i++) {
 		struct cand *c = &cands[i];
 		if (c->role[0])
 			continue;
-		if (c->got_dhcp) {
-			if (is_isp_private_ip(c->offer_ip)) {
-				if (!have_tr069) {
-					snprintf(c->role, sizeof(c->role), "tr069");
-					have_tr069 = true;
-				} else {
-					snprintf(c->role, sizeof(c->role), "voip");
-				}
-			} else {
-				snprintf(c->role, sizeof(c->role), "internet");
-				snprintf(c->proto, sizeof(c->proto), "ipoe");
-			}
-		} else if (has_mcast) {
+		if (has_mcast && !have_iptv && silent_unclassified == 1) {
 			snprintf(c->role, sizeof(c->role), "iptv");
+			have_iptv = true;
 		} else {
 			snprintf(c->role, sizeof(c->role), "unknown");
 		}
@@ -517,8 +585,8 @@ static void apply_vlans(int inet_vid, int mgmt_vid, int voip_vid,
 		}
 	}
 	if (voip_vid >= 1 && voip_vid <= 4094) {
-		if (force || uci_is_empty("pon_voip.main.voip_vlan")) {
-			snprintf(cmd, sizeof(cmd), "uci set pon_voip.main.voip_vlan='%d' 2>/dev/null", voip_vid);
+		if (force || uci_is_empty("pon_voip.voip.voip_vlan")) {
+			snprintf(cmd, sizeof(cmd), "uci set pon_voip.voip.voip_vlan='%d' 2>/dev/null", voip_vid);
 			if (system(cmd) == 0)
 				voip_changed = true;
 		}
@@ -649,6 +717,12 @@ int main(int argc, char **argv)
 	classify_candidates(cands, nc, has_mcast);
 
 	int inet_vid = -1, mgmt_vid = -1, voip_vid = -1;
+	/* Prefer PPPoE over IPoE when choosing recommended internet VLAN */
+	for (int i = 0; i < nc; i++) {
+		if (inet_vid < 0 && strcmp(cands[i].role, "internet") == 0 &&
+		    strcmp(cands[i].proto, "pppoe") == 0)
+			inet_vid = cands[i].vid;
+	}
 	for (int i = 0; i < nc; i++) {
 		if (inet_vid < 0 && strcmp(cands[i].role, "internet") == 0)
 			inet_vid = cands[i].vid;
@@ -657,6 +731,21 @@ int main(int argc, char **argv)
 		if (voip_vid < 0 && strcmp(cands[i].role, "voip") == 0)
 			voip_vid = cands[i].vid;
 	}
+
+	openlog("vlan-probe", LOG_PID, LOG_DAEMON);
+	for (int i = 0; i < nc; i++) {
+		struct cand *c = &cands[i];
+		syslog(LOG_INFO,
+		       "gem=%d vid=%d role=%s proto=%s omci=%s pado=%d(%s) dhcp=%d(ip=%s gw=%s dns=%s opt43=%s opt120=%s)",
+		       c->gem, c->vid, c->role, c->proto,
+		       c->omci_purpose[0] ? c->omci_purpose : "-",
+		       c->got_pado ? 1 : 0, c->ac_name,
+		       c->got_dhcp ? 1 : 0, c->offer_ip, c->router_ip,
+		       c->dns_ip, c->opt43, c->opt120);
+	}
+	syslog(LOG_INFO, "recommended: internet=%d tr069=%d voip=%d multicast=%s apply=%d",
+	       inet_vid, mgmt_vid, voip_vid, has_mcast ? "yes" : "no", do_apply ? 1 : 0);
+	closelog();
 
 	mkdir("/var/run/omci-ng", 0755);
 	FILE *jf = fopen(PROBE_OUT_JS ".tmp", "w");
