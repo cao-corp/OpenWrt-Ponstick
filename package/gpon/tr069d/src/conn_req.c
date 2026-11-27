@@ -11,7 +11,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-int tr069_conn_req_open(const char *bind_ip, uint16_t port)
+int tr069_conn_req_open(const char *ifname, uint16_t port)
 {
 	int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
 	if (fd < 0)
@@ -23,15 +23,22 @@ int tr069_conn_req_open(const char *bind_ip, uint16_t port)
 	struct sockaddr_in sa = { 0 };
 	sa.sin_family = AF_INET;
 	sa.sin_port = htons(port);
-	if (bind_ip && bind_ip[0] && inet_pton(AF_INET, bind_ip, &sa.sin_addr) == 1) {
-		/* bound to management IP */
+	if (ifname && strcmp(ifname, "lo") == 0) {
+		inet_pton(AF_INET, "127.0.0.1", &sa.sin_addr);
 	} else {
 		sa.sin_addr.s_addr = htonl(INADDR_ANY);
+		if (ifname && ifname[0] && strcmp(ifname, "any") != 0) {
+			if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
+				       ifname, (socklen_t)strlen(ifname) + 1) < 0) {
+				tr069_log("WARN", "conn_req SO_BINDTODEVICE(%s) failed: %s",
+					  ifname, strerror(errno));
+			}
+		}
 	}
 
 	if (bind(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
 		tr069_log("WARN", "conn_req bind %s:%u failed: %s",
-			  bind_ip ? bind_ip : "0.0.0.0", port, strerror(errno));
+			  (ifname && ifname[0]) ? ifname : "0.0.0.0", port, strerror(errno));
 		close(fd);
 		return -1;
 	}

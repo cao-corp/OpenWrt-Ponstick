@@ -365,9 +365,7 @@ int main(int argc, char **argv)
 	tr069_dm_init(&rt);
 	tr069_dm_refresh_system(&rt);
 
-	int cr_fd = tr069_conn_req_open(
-		strcmp(rt.cfg.ifname, "lo") == 0 ? "127.0.0.1" : rt.local_ip,
-		rt.cfg.conn_req_port);
+	int cr_fd = tr069_conn_req_open(rt.cfg.ifname, rt.cfg.conn_req_port);
 
 	/* Build initial boot events */
 	struct tr069_event evs[4];

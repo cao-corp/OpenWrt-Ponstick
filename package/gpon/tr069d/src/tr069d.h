@@ -163,7 +163,7 @@ int tr069_http_post_soap(struct tr069_http_conn *c,
 			 char *resp_buf, size_t resp_cap, size_t *resp_len);
 
 /* ConnectionRequest server (conn_req.c) */
-int tr069_conn_req_open(const char *bind_ip, uint16_t port);
+int tr069_conn_req_open(const char *ifname, uint16_t port);
 /* Returns 1 if valid authenticated ConnectionRequest received, 0 otherwise */
 int tr069_conn_req_handle(int listen_fd, const struct tr069_runtime *rt);
 
