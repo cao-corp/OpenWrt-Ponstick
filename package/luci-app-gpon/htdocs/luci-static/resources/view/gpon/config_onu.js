@@ -134,6 +134,8 @@ const ONU_MODE = {
 	"uni_type": { "simple": "ident" },
 	"uvlan": {},
 	"_uvlan_status": {},
+	"_vlan_probe": {},
+	"auto_vlan": {},
 	"tvlan": {},
 	"_tvlan_status": {},
 	"mcast_vlan": {},
@@ -934,6 +936,122 @@ return view.extend({
 		};
 
 		/* ---------------------------------------------------------------- Delivery (was VLAN; W1206 §2) */
+		o = s.taboption('vlan', form.DummyValue, '_vlan_probe', _('OMCI + Active VLAN Discovery'),
+			_('Reads candidate VLANs from OMCI and sends a 2-second PPPoE PADI + DHCP probe to identify Internet, TR-069, VoIP, and IPTV VLANs without disrupting active traffic.'));
+		o.renderWidget = function(section_id) {
+			var box = E('div', { 'id': this.cbid(section_id) });
+			var tableWrap = E('div', {});
+
+			function roleBadge(role) {
+				var colors = { internet: '#16a34a', tr069: '#2563eb', voip: '#9333ea', iptv: '#d97706' };
+				return E('span', { 'style': 'font-weight:600;color:' + (colors[role] || '#64748b') }, role || 'unknown');
+			}
+
+			function drawProbe(data) {
+				var rows = [
+					E('tr', { 'class': 'tr table-titles' }, [
+						E('th', { 'class': 'th' }, _('GEM')),
+						E('th', { 'class': 'th' }, _('VLAN')),
+						E('th', { 'class': 'th' }, _('Detected Role')),
+						E('th', { 'class': 'th' }, _('Protocol')),
+						E('th', { 'class': 'th' }, _('Details (BRAS / DHCP IP / DNS / SIP)'))
+					])
+				];
+				var vlans = (data && Array.isArray(data.vlans)) ? data.vlans : [];
+				if (vlans.length === 0) {
+					rows.push(E('tr', { 'class': 'tr' }, [
+						E('td', { 'class': 'td center', 'colspan': '5' },
+							_('No probe results yet. Click "Probe VLANs Now" after PON reaches O5.'))
+					]));
+				} else {
+					vlans.forEach(function(v) {
+						var parts = [];
+						if (v.pado) parts.push('BRAS: ' + (v.ac_name || 'PADO'));
+						if (v.dhcp) {
+							parts.push('IP: ' + (v.offer_ip || '-'));
+							if (v.dns) parts.push('DNS: ' + v.dns);
+							if (v.opt43) parts.push('Opt43');
+							if (v.opt120) parts.push('SIP: ' + v.opt120);
+						}
+						if (parts.length === 0)
+							parts.push(v.omci_purpose ? ('OMCI: ' + v.omci_purpose) : '-');
+						rows.push(E('tr', { 'class': 'tr' }, [
+							E('td', { 'class': 'td' }, String(v.gem)),
+							E('td', { 'class': 'td' }, E('strong', {}, String(v.vid))),
+							E('td', { 'class': 'td' }, roleBadge(v.role)),
+							E('td', { 'class': 'td' }, v.proto || '-'),
+							E('td', { 'class': 'td' }, parts.join(' | '))
+						]));
+					});
+				}
+				var rec = (data && data.recommended) ? data.recommended : null;
+				var recText = rec
+					? (_('Recommended') + ': ' +
+					   'Internet=' + (rec.internet_vlan > 0 ? rec.internet_vlan : '-') + ', ' +
+					   'TR-069=' + (rec.mgmt_vlan > 0 ? rec.mgmt_vlan : '-') + ', ' +
+					   'VoIP=' + (rec.voip_vlan > 0 ? rec.voip_vlan : '-') +
+					   (data.has_multicast ? ' (+ Multicast IPTV)' : ''))
+					: '';
+				tableWrap.innerHTML = '';
+				tableWrap.appendChild(E('table', { 'class': 'table' }, rows));
+				if (recText)
+					tableWrap.appendChild(E('div', { 'style': 'margin-top:4px;font-size:12px;color:#475569' }, recText));
+			}
+
+			function loadSaved() {
+				return fs.read_direct('/var/run/omci-ng/vlan_probe.json').then(function(s) {
+					try { drawProbe(JSON.parse(s)); } catch (e) { drawProbe(null); }
+				}).catch(function() { drawProbe(null); });
+			}
+
+			function runProbe(args, okMsg) {
+				return fs.exec('/usr/sbin/vlan-probe', args).then(function(res) {
+					if (res.code !== 0) {
+						ui.addNotification(null, E('p', _('vlan-probe failed: ') + (res.stderr || res.stdout || res.code)), 'error');
+						return;
+					}
+					return loadSaved().then(function() {
+						ui.addNotification(null, E('p', okMsg));
+					});
+				});
+			}
+
+			var btns = E('div', { 'style': 'margin-top:8px;display:flex;flex-wrap:wrap;gap:6px' }, [
+				E('button', {
+					'type': 'button',
+					'class': 'btn cbi-button-action',
+					'click': ui.createHandlerFn(this, function() {
+						return runProbe(['--json'], _('VLAN probe completed.'));
+					})
+				}, _('Probe VLANs Now')),
+				E('button', {
+					'type': 'button',
+					'class': 'btn cbi-button-positive',
+					'click': ui.createHandlerFn(this, function() {
+						return runProbe(['--apply', '--mode', 'untag', '--force'],
+							_('Applied Internet (Untag), TR-069, and VoIP VLANs.'));
+					})
+				}, _('Apply (Untag Internet)')),
+				E('button', {
+					'type': 'button',
+					'class': 'btn cbi-button-apply',
+					'click': ui.createHandlerFn(this, function() {
+						return runProbe(['--apply', '--mode', 'tvlan', '--force'],
+							_('Applied Internet (Tagged), TR-069, and VoIP VLANs.'));
+					})
+				}, _('Apply (Tagged Internet)'))
+			]);
+
+			box.appendChild(tableWrap);
+			box.appendChild(btns);
+			loadSaved();
+			return box;
+		};
+
+		o = s.taboption('vlan', form.Flag, 'auto_vlan', _('Auto-Probe VLAN on First O5'),
+			_('Auto-probe and apply VLANs on first O5 (only when no Internet VLAN is configured)'));
+		o.rmempty = false;
+
 		o = s.taboption('vlan', form.Value, 'uvlan', _('PVID'), _('VLAN tag added to untagged frames from the router (0-4094, or "u").'));
 		o.validate = gpon.vKey('gpon.onu.uvlan');
 		/* TASKS #692 (W1090): with the field empty the module decides — the OLT's rule when it reaches a service, else R9 */

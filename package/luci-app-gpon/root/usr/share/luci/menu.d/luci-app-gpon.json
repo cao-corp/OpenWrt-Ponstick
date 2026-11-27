@@ -43,7 +43,7 @@
 		}
 	},
 	"admin/gpon/voip": {
-		"title": "VLAN & VoIP",
+		"title": "VoIP",
 		"order": 16,
 		"action": {
 			"type": "view",

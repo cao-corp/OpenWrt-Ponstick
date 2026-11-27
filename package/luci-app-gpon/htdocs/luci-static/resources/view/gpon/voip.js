@@ -8,19 +8,16 @@
 
 var VOIP_PRESETS = {
 	ct: {
-		voip_vlan: '42',
 		voip_pcp: '5',
 		ims_subnets: '10.0.0.0/8',
 		ims_domains: 'ctcims.cn'
 	},
 	cu: {
-		voip_vlan: '42',
 		voip_pcp: '5',
 		ims_subnets: '10.0.0.0/8',
 		ims_domains: 'ims.cu.cn'
 	},
 	cmcc: {
-		voip_vlan: '3951',
 		voip_pcp: '5',
 		ims_subnets: '10.0.0.0/8',
 		ims_domains: 'ims.chinamobile.com'
@@ -31,74 +28,6 @@ function readJson(path) {
 	return fs.read_direct(path).then(function(s) {
 		try { return JSON.parse(s); } catch (e) { return null; }
 	}).catch(function() { return null; });
-}
-
-function roleBadge(role) {
-	var colors = {
-		internet: '#16a34a',
-		tr069: '#2563eb',
-		voip: '#9333ea',
-		iptv: '#d97706'
-	};
-	return E('span', {
-		'style': 'font-weight:600;color:' + (colors[role] || '#64748b')
-	}, role || 'unknown');
-}
-
-function renderProbeBox(data) {
-	var rows = [
-		E('tr', { 'class': 'tr table-titles' }, [
-			E('th', { 'class': 'th' }, _('GEM')),
-			E('th', { 'class': 'th' }, _('VLAN')),
-			E('th', { 'class': 'th' }, _('Detected Role')),
-			E('th', { 'class': 'th' }, _('Protocol')),
-			E('th', { 'class': 'th' }, _('Details (BRAS / DHCP IP / DNS / SIP)'))
-		])
-	];
-
-	var vlans = (data && Array.isArray(data.vlans)) ? data.vlans : [];
-	if (vlans.length === 0) {
-		rows.push(E('tr', { 'class': 'tr' }, [
-			E('td', { 'class': 'td center', 'colspan': '5' },
-				_('No probe results yet. Click "Probe VLANs Now" after PON reaches O5.'))
-		]));
-	} else {
-		vlans.forEach(function(v) {
-			var parts = [];
-			if (v.pado)
-				parts.push('BRAS: ' + (v.ac_name || 'PADO'));
-			if (v.dhcp) {
-				parts.push('IP: ' + (v.offer_ip || '-'));
-				if (v.dns) parts.push('DNS: ' + v.dns);
-				if (v.opt43) parts.push('Opt43');
-				if (v.opt120) parts.push('SIP: ' + v.opt120);
-			}
-			if (parts.length === 0)
-				parts.push(v.omci_purpose ? ('OMCI: ' + v.omci_purpose) : '-');
-
-			rows.push(E('tr', { 'class': 'tr' }, [
-				E('td', { 'class': 'td' }, String(v.gem)),
-				E('td', { 'class': 'td' }, E('strong', {}, String(v.vid))),
-				E('td', { 'class': 'td' }, roleBadge(v.role)),
-				E('td', { 'class': 'td' }, v.proto || '-'),
-				E('td', { 'class': 'td' }, parts.join(' | '))
-			]));
-		});
-	}
-
-	var rec = (data && data.recommended) ? data.recommended : null;
-	var recText = rec
-		? (_('Recommended') + ': ' +
-		   'Internet=' + (rec.internet_vlan > 0 ? rec.internet_vlan : '-') + ', ' +
-		   'TR-069=' + (rec.mgmt_vlan > 0 ? rec.mgmt_vlan : '-') + ', ' +
-		   'VoIP=' + (rec.voip_vlan > 0 ? rec.voip_vlan : '-') +
-		   (data.has_multicast ? ' (+ Multicast IPTV)' : ''))
-		: '';
-
-	return E('div', {}, [
-		E('table', { 'class': 'table' }, rows),
-		recText ? E('div', { 'style': 'margin-top:6px;font-size:12px;color:#475569' }, recText) : ''
-	]);
 }
 
 function renderVoipBox(st) {
@@ -126,74 +55,15 @@ function renderVoipBox(st) {
 return view.extend({
 	load: function() {
 		return Promise.all([
-			uci.load('gpon'),
 			uci.load('pon_voip').catch(function() {}),
-			readJson('/var/run/omci-ng/vlan_probe.json'),
 			readJson('/var/run/omci-ng/voip.json')
 		]);
 	},
 
 	render: function(data) {
-		var probeData = data[2];
-		var voipData = data[3];
-
-		var probeBox = E('div', { 'id': 'vlan-probe-box' }, [ renderProbeBox(probeData) ]);
+		var voipData = data[1];
 		var voipBox = E('div', { 'id': 'voip-status-box' }, [ renderVoipBox(voipData) ]);
 
-		var autoVlanCur = uci.get('gpon', 'onu', 'auto_vlan') === '1';
-		var autoChk = E('input', {
-			'type': 'checkbox',
-			'checked': autoVlanCur ? '' : null,
-			'style': 'margin-right:6px',
-			'change': function(ev) {
-				var v = ev.target.checked ? '1' : '0';
-				uci.set('gpon', 'onu', 'auto_vlan', v);
-				uci.save().then(function() { return uci.apply(); }).then(function() {
-					ui.addNotification(null, E('p', _('Auto-VLAN on first O5: ') + (v === '1' ? _('Enabled') : _('Disabled'))));
-				});
-			}
-		});
-
-		function runProbe(args, okMsg) {
-			return fs.exec('/usr/sbin/vlan-probe', args).then(function(res) {
-				if (res.code !== 0) {
-					ui.addNotification(null, E('p', _('vlan-probe failed: ') + (res.stderr || res.stdout || res.code)), 'error');
-					return;
-				}
-				return readJson('/var/run/omci-ng/vlan_probe.json').then(function(fresh) {
-					probeBox.innerHTML = '';
-					probeBox.appendChild(renderProbeBox(fresh));
-					ui.addNotification(null, E('p', okMsg));
-				});
-			});
-		}
-
-		var probeBtn = E('button', {
-			'class': 'btn cbi-button-action',
-			'click': ui.createHandlerFn(this, function() {
-				return runProbe(['--json'], _('VLAN probe completed.'));
-			})
-		}, _('Probe VLANs Now'));
-
-		var applyUntagBtn = E('button', {
-			'class': 'btn cbi-button-positive',
-			'style': 'margin-left:8px',
-			'click': ui.createHandlerFn(this, function() {
-				return runProbe(['--apply', '--mode', 'untag', '--force'],
-					_('Applied Internet (Untag), TR-069, and VoIP VLANs.'));
-			})
-		}, _('Apply (Untag Internet)'));
-
-		var applyTagBtn = E('button', {
-			'class': 'btn cbi-button-apply',
-			'style': 'margin-left:8px',
-			'click': ui.createHandlerFn(this, function() {
-				return runProbe(['--apply', '--mode', 'tvlan', '--force'],
-					_('Applied Internet (Tagged), TR-069, and VoIP VLANs.'));
-			})
-		}, _('Apply (Tagged Internet)'));
-
-		/* VoIP UCI Form */
 		var m = new form.Map('pon_voip', _('VoIP / IMS Voice Gateway'),
 			_('Creates an isolated pon_voip VLAN interface with DHCP, IMS static routing, domain-scoped DNS, and LAN-to-VoIP NAT so LAN SIP phones, softphones, or ATA boxes can register directly to the ISP IMS network.'));
 
@@ -213,11 +83,11 @@ return view.extend({
 		o.default = 'auto';
 
 		var preset = s.option(form.ListValue, '_voip_preset', _('Carrier Quick Preset'),
-			_('Selecting a preset fills typical VLAN, PCP, IMS subnet, and IMS domain for that carrier.'));
+			_('Fills typical PCP, IMS subnet, and IMS domain template. VoIP VLAN varies by region — use VLAN Discovery on ONU Configuration or enter your local VoIP VLAN.'));
 		preset.value('', _('-- Custom / Keep Current --'));
-		preset.value('ct', _('China Telecom (VLAN 42, PCP 5)'));
-		preset.value('cu', _('China Unicom (VLAN 42, PCP 5)'));
-		preset.value('cmcc', _('China Mobile (VLAN 3951, PCP 5)'));
+		preset.value('ct', _('China Telecom (IMS)'));
+		preset.value('cu', _('China Unicom (IMS)'));
+		preset.value('cmcc', _('China Mobile (IMS)'));
 		preset.cfgvalue = function() { return ''; };
 		preset.write = function() {};
 		preset.onchange = function(ev, section_id, value) {
@@ -232,9 +102,9 @@ return view.extend({
 			});
 		};
 
-		o = s.option(form.Value, 'voip_vlan', _('VoIP VLAN ID'));
+		o = s.option(form.Value, 'voip_vlan', _('VoIP VLAN ID'),
+			_('Local carrier VoIP VLAN (varies by province/city; can be auto-filled from ONU Configuration -> Delivery -> VLAN Discovery).'));
 		o.datatype = 'range(1,4094)';
-		o.placeholder = '42';
 
 		o = s.option(form.Value, 'voip_pcp', _('VoIP 802.1p Priority (PCP)'));
 		o.datatype = 'range(0,7)';
@@ -297,22 +167,6 @@ return view.extend({
 
 		return m.render().then(function(mapEl) {
 			return E('div', {}, [
-				E('h2', {}, _('VLAN Auto-Probe & VoIP Gateway')),
-				E('div', { 'class': 'cbi-section' }, [
-					E('h3', {}, _('OMCI + Active VLAN Discovery')),
-					E('div', { 'class': 'cbi-section-descr' },
-						_('Reads candidate VLANs from OMCI and sends a 2-second PPPoE PADI + DHCP probe to identify Internet, TR-069, VoIP, and IPTV VLANs without disrupting active traffic.')),
-					probeBox,
-					E('div', { 'style': 'margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px' }, [
-						probeBtn, applyUntagBtn, applyTagBtn
-					]),
-					E('div', { 'style': 'margin-top:10px' }, [
-						E('label', { 'style': 'cursor:pointer' }, [
-							autoChk,
-							_('Auto-probe and apply VLANs on first O5 (only when no Internet VLAN is configured)')
-						])
-					])
-				]),
 				E('div', { 'class': 'cbi-section' }, [
 					E('h3', {}, _('VoIP / IMS Live Status')),
 					voipBox

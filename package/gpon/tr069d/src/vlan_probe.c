@@ -394,34 +394,54 @@ static bool is_isp_private_ip(const char *ip)
 
 static void classify_candidates(struct cand *cands, int nc, bool has_mcast)
 {
+	bool have_tr069 = false;
+
+	/* Pass 1: unambiguous protocol/option signals */
 	for (int i = 0; i < nc; i++) {
 		struct cand *c = &cands[i];
+		c->role[0] = '\0';
 		if (c->got_pado) {
 			snprintf(c->role, sizeof(c->role), "internet");
 			snprintf(c->proto, sizeof(c->proto), "pppoe");
 		} else if (c->got_dhcp) {
 			snprintf(c->proto, sizeof(c->proto), "dhcp");
-			if (c->opt120[0] || c->vid == 42 || c->vid == 3951) {
+			if (c->opt120[0]) {
 				snprintf(c->role, sizeof(c->role), "voip");
-			} else if (c->opt43[0] || is_isp_private_ip(c->offer_ip) ||
-				   strcmp(c->omci_purpose, "management") == 0 ||
-				   c->vid == 45 || c->vid == 4015) {
+			} else if (c->opt43[0] || strcmp(c->omci_purpose, "management") == 0) {
 				snprintf(c->role, sizeof(c->role), "tr069");
+				have_tr069 = true;
+			}
+		} else {
+			snprintf(c->proto, sizeof(c->proto), "none");
+			if (strcmp(c->omci_purpose, "management") == 0) {
+				snprintf(c->role, sizeof(c->role), "tr069");
+				have_tr069 = true;
+			}
+		}
+	}
+
+	/* Pass 2: classify remaining DHCP offers (1st private ISP DHCP = tr069,
+	 * 2nd private ISP DHCP = voip, public/CGNAT DHCP = internet IPoE) */
+	for (int i = 0; i < nc; i++) {
+		struct cand *c = &cands[i];
+		if (c->role[0])
+			continue;
+		if (c->got_dhcp) {
+			if (is_isp_private_ip(c->offer_ip)) {
+				if (!have_tr069) {
+					snprintf(c->role, sizeof(c->role), "tr069");
+					have_tr069 = true;
+				} else {
+					snprintf(c->role, sizeof(c->role), "voip");
+				}
 			} else {
 				snprintf(c->role, sizeof(c->role), "internet");
 				snprintf(c->proto, sizeof(c->proto), "ipoe");
 			}
+		} else if (has_mcast) {
+			snprintf(c->role, sizeof(c->role), "iptv");
 		} else {
-			snprintf(c->proto, sizeof(c->proto), "none");
-			if (strcmp(c->omci_purpose, "management") == 0 ||
-			    c->vid == 45 || c->vid == 4015)
-				snprintf(c->role, sizeof(c->role), "tr069");
-			else if (c->vid == 42 || c->vid == 3951)
-				snprintf(c->role, sizeof(c->role), "voip");
-			else if (has_mcast || c->vid == 43)
-				snprintf(c->role, sizeof(c->role), "iptv");
-			else
-				snprintf(c->role, sizeof(c->role), "unknown");
+			snprintf(c->role, sizeof(c->role), "unknown");
 		}
 	}
 }
@@ -476,14 +496,14 @@ static void apply_vlans(int inet_vid, int mgmt_vid, int voip_vid,
 	char cmd[256];
 
 	if (inet_vid >= 1 && inet_vid <= 4094) {
-		if (force || (uci_is_empty("gpon.onu.untag") && uci_is_empty("gpon.onu.tvlan"))) {
+		if (force || (uci_is_empty("gpon.onu.uvlan") && uci_is_empty("gpon.onu.tvlan"))) {
 			if (strcmp(mode, "tvlan") == 0) {
-				(void)system("uci -q delete gpon.onu.untag 2>/dev/null");
+				(void)system("uci -q delete gpon.onu.uvlan 2>/dev/null");
 				snprintf(cmd, sizeof(cmd), "uci set gpon.onu.tvlan='%d:%d'", inet_vid, inet_vid);
 				(void)system(cmd);
 			} else {
 				(void)system("uci -q delete gpon.onu.tvlan 2>/dev/null");
-				snprintf(cmd, sizeof(cmd), "uci set gpon.onu.untag='%d'", inet_vid);
+				snprintf(cmd, sizeof(cmd), "uci set gpon.onu.uvlan='%d'", inet_vid);
 				(void)system(cmd);
 			}
 			gpon_changed = true;

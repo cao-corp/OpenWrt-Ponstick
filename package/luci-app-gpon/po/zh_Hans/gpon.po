@@ -18987,9 +18987,6 @@ msgstr "已将 ACS 下发的 VLAN 表应用到 ONU 配置。"
 msgid "ACS Provisioned WAN / VLAN Table"
 msgstr "ACS 下发的 WAN / VLAN 配置表"
 
-msgid "Instance"
-msgstr "实例"
-
 msgid "Service"
 msgstr "业务类型"
 
@@ -19070,3 +19067,225 @@ msgstr "忽略 HTTPS 证书校验"
 
 msgid "Skip TLS certificate verification when connecting to an HTTPS ACS with a private operator CA."
 msgstr "连接使用运营商私有证书的 HTTPS ACS 时跳过证书校验。"
+
+msgid "VoIP"
+msgstr "语音 (VoIP)"
+
+msgid "OMCI + Active VLAN Discovery"
+msgstr "OMCI + 主动 VLAN 探测"
+
+msgid "Reads candidate VLANs from OMCI and sends a 2-second PPPoE PADI + DHCP probe to identify Internet, TR-069, VoIP, and IPTV VLANs without disrupting active traffic."
+msgstr "从 OMCI 读取候选 VLAN 并发送 2 秒 PPPoE PADI + DHCP 探测，在不中断现有业务的情况下自动识别宽带、TR-069、VoIP 和 IPTV VLAN。"
+
+msgid "GEM"
+msgstr "GEM"
+
+msgid "VLAN"
+msgstr "VLAN"
+
+msgid "Detected Role"
+msgstr "识别角色"
+
+msgid "Protocol"
+msgstr "协议"
+
+msgid "Details (BRAS / DHCP IP / DNS / SIP)"
+msgstr "详情（BRAS / DHCP IP / DNS / SIP）"
+
+msgid "No probe results yet. Click \"Probe VLANs Now\" after PON reaches O5."
+msgstr "暂无探测结果。请在光路进入 O5 状态后点击“立即探测 VLAN”。"
+
+msgid "Recommended"
+msgstr "推荐配置"
+
+msgid "vlan-probe failed: "
+msgstr "VLAN 探测失败："
+
+msgid "VLAN probe completed."
+msgstr "VLAN 探测完成。"
+
+msgid "Probe VLANs Now"
+msgstr "立即探测 VLAN"
+
+msgid "Applied Internet (Untag), TR-069, and VoIP VLANs."
+msgstr "已应用宽带（Untag 无标签）、TR-069 和 VoIP VLAN 配置。"
+
+msgid "Apply (Untag Internet)"
+msgstr "一键应用（宽带 Untag）"
+
+msgid "Applied Internet (Tagged), TR-069, and VoIP VLANs."
+msgstr "已应用宽带（透传标签）、TR-069 和 VoIP VLAN 配置。"
+
+msgid "Apply (Tagged Internet)"
+msgstr "一键应用（宽带透传）"
+
+msgid "Auto-Probe VLAN on First O5"
+msgstr "首次 O5 自动探测 VLAN"
+
+msgid "Auto-probe and apply VLANs on first O5 (only when no Internet VLAN is configured)"
+msgstr "首次进入 O5 状态时自动探测并应用 VLAN（仅在未配置宽带 VLAN 时触发）"
+
+msgid "VoIP Interface"
+msgstr "VoIP 接口"
+
+msgid "Active SIP Gateway"
+msgstr "当前 SIP 网关"
+
+msgid "VLAN / Device"
+msgstr "VLAN / 设备"
+
+msgid "VoIP IPv4 / Gateway"
+msgstr "VoIP IPv4 / 网关"
+
+msgid "VoIP DNS"
+msgstr "VoIP DNS"
+
+msgid "DHCP Option 120 (SIP)"
+msgstr "DHCP Option 120 (SIP)"
+
+msgid "VoIP / IMS Voice Gateway"
+msgstr "VoIP / IMS 语音网关"
+
+msgid "Creates an isolated pon_voip VLAN interface with DHCP, IMS static routing, domain-scoped DNS, and LAN-to-VoIP NAT so LAN SIP phones, softphones, or ATA boxes can register directly to the ISP IMS network."
+msgstr "创建独立的 pon_voip VLAN 接口，集成 DHCP、IMS 静态路由、定向域名 DNS 及 LAN 到 VoIP NAT，使内网 SIP 话机、软电话或 ATA 语音盒可直接注册到运营商 IMS 网络。"
+
+msgid "VoIP Gateway Configuration"
+msgstr "VoIP 网关配置"
+
+msgid "Enable VoIP Gateway"
+msgstr "启用 VoIP 网关"
+
+msgid "SIP Gateway Mode"
+msgstr "SIP 网关模式"
+
+msgid "Auto selects Asterisk mini-PBX on PRX126 or siproxd SIP/RTP proxy on Lantiq FALCON."
+msgstr "自动模式在 PRX126 上启用 Asterisk 迷你 PBX，在 Lantiq FALCON 上启用 siproxd SIP/RTP 代理。"
+
+msgid "Auto (Platform Default)"
+msgstr "自动（按平台默认）"
+
+msgid "Asterisk Mini-PBX (IMS Trunk + Extensions 1001/1002)"
+msgstr "Asterisk 迷你 PBX（IMS 中继 + 分机 1001/1002）"
+
+msgid "siproxd (Lightweight SIP + RTP Proxy)"
+msgstr "siproxd（轻量级 SIP + RTP 代理）"
+
+msgid "NAT Only (L3 Routing + Masquerade)"
+msgstr "仅 NAT 转发（三层路由 + 地址伪装）"
+
+msgid "Carrier Quick Preset"
+msgstr "运营商快捷预设"
+
+msgid "Fills typical PCP, IMS subnet, and IMS domain template. VoIP VLAN varies by region — use VLAN Discovery on ONU Configuration or enter your local VoIP VLAN."
+msgstr "自动填充常见 PCP、IMS 网段与域名模板。各地区 VoIP VLAN 不同，请在“ONU 配置”中使用 VLAN 探测获取或手动填写本地 VoIP VLAN。"
+
+msgid "-- Custom / Keep Current --"
+msgstr "-- 自定义 / 保持当前 --"
+
+msgid "China Telecom (IMS)"
+msgstr "中国电信 (IMS)"
+
+msgid "China Unicom (IMS)"
+msgstr "中国联通 (IMS)"
+
+msgid "China Mobile (IMS)"
+msgstr "中国移动 (IMS)"
+
+msgid "VoIP VLAN ID"
+msgstr "VoIP VLAN ID"
+
+msgid "Local carrier VoIP VLAN (varies by province/city; can be auto-filled from ONU Configuration -> Delivery -> VLAN Discovery)."
+msgstr "本地运营商语音 VLAN（各省市不同，可通过“ONU 配置 -> 转发 -> VLAN 探测”自动填充）。"
+
+msgid "VoIP 802.1p Priority (PCP)"
+msgstr "VoIP 802.1p 优先级 (PCP)"
+
+msgid "IMS Subnets (Route via pon_voip)"
+msgstr "IMS 网段（经 pon_voip 路由）"
+
+msgid "Space or comma-separated CIDRs routed through pon_voip (e.g. 10.0.0.0/8 or IMS proxy IP)."
+msgstr "以空格或逗号分隔的 CIDR 网段，将通过 pon_voip 接口路由（如 10.0.0.0/8 或 IMS 代理 IP）。"
+
+msgid "IMS Domains (VoIP DNS Forwarding)"
+msgstr "IMS 域名（VoIP DNS 定向解析）"
+
+msgid "Space or comma-separated domains resolved via VoIP DHCP DNS without polluting internet DNS."
+msgstr "以空格或逗号分隔的域名，通过 VoIP DHCP 下发的 DNS 解析，不污染上网 DNS。"
+
+msgid "Local SIP Listen Port"
+msgstr "本地 SIP 监听端口"
+
+msgid "ISP SIP Proxy IP / Host"
+msgstr "运营商 SIP 代理 IP / 域名"
+
+msgid "ISP SIP Proxy Port"
+msgstr "运营商 SIP 代理端口"
+
+msgid "ISP IMS Domain"
+msgstr "运营商 IMS 域名"
+
+msgid "IMS Phone Number / User (Asterisk Trunk)"
+msgstr "IMS 电话号码 / 账号（Asterisk 中继）"
+
+msgid "IMS Auth Username (Optional)"
+msgstr "IMS 认证用户名（可选）"
+
+msgid "IMS SIP Password"
+msgstr "IMS SIP 密码"
+
+msgid "Local Extension Password (1001 / 1002)"
+msgstr "本地分机密码（1001 / 1002）"
+
+msgid "Backing GEM Interface (Optional)"
+msgstr "底层 GEM 接口（可选）"
+
+msgid "Leave empty to auto-resolve from OMCI service_map.json."
+msgstr "留空则自动从 OMCI service_map.json 解析。"
+
+msgid "Custom VoIP MAC (Optional)"
+msgstr "自定义 VoIP MAC 地址（可选）"
+
+msgid "VoIP / IMS Live Status"
+msgstr "VoIP / IMS 实时状态"
+
+msgid "OK"
+msgstr "正常"
+
+msgid "PCP"
+msgstr "PCP"
+
+msgid "Yes"
+msgstr "是"
+
+msgid "No"
+msgstr "否"
+
+msgid "Failed to trigger Inform: %s"
+msgstr "触发上报失败：%s"
+
+msgid "Failed to apply VLAN table: %s"
+msgstr "应用 VLAN 表失败：%s"
+
+msgid "China Telecom (Jiangsu): Management VLAN 45 (PCP 7), DHCP IPv4. ACS/CR passwords are per-device (hgw********/itms********)."
+msgstr "中国电信（江苏）：管理 VLAN 45（PCP 7），DHCP IPv4。ACS/反向连接密码一机一密（hgw********/itms********）。"
+
+msgid "China Mobile (Jiangsu): Management VLAN 4015 (PCP 6), DHCP IPv4. ACS/CR usernames & passwords are per-device (cpe********/RMS********)."
+msgstr "中国移动（江苏）：管理 VLAN 4015（PCP 6），DHCP IPv4。ACS/反向连接账号密码一机一密（cpe********/RMS********）。"
+
+msgid "China Unicom (Jiangsu): Management VLAN 45, DHCP IPv4. Adjust Connection Request path/passwords from your original ONT if required."
+msgstr "中国联通（江苏）：管理 VLAN 45，DHCP IPv4。如有需要请对照原光猫调整反向连接路径和密码。"
+
+msgid "Quick Preset"
+msgstr "运营商快捷预设"
+
+msgid "Select an operator preset to pre-fill common fields, or choose Custom to configure everything manually."
+msgstr "选择运营商预设以自动填充常用参数，或选择自定义手动配置。"
+
+msgid "China Telecom (Jiangsu / Changzhou)"
+msgstr "中国电信（江苏 / 常州）"
+
+msgid "China Mobile (Jiangsu)"
+msgstr "中国移动（江苏）"
+
+msgid "China Unicom (Jiangsu / Changzhou)"
+msgstr "中国联通（江苏 / 常州）"
