@@ -1,12 +1,19 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Extract TR-069 ACS URL from DHCP Option 43 on the management interface.
+# Extract TR-069 ACS URL (Option 43) and management DNS servers from DHCP
+# on the management interface without polluting global /etc/resolv.conf.
 
 [ "$1" = "bound" ] || [ "$1" = "renew" ] || exit 0
-[ -n "$opt43" ] || exit 0
 
 tr_if=$(uci -q get tr069.main.ifname || echo "pon_mgmt")
 [ "$interface" = "$tr_if" ] || exit 0
+
+mkdir -p /var/run/omci-ng
+if [ -n "$dns" ]; then
+	printf '%s\n' "$dns" > /var/run/omci-ng/tr069_dns
+fi
+
+[ -n "$opt43" ] || exit 0
 
 # Decode hex TLV (sub-option 0x01 = ACS URL) or raw hex/ASCII URL
 parse_opt43() {

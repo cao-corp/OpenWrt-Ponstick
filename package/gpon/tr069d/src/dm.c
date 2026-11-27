@@ -338,14 +338,16 @@ int tr069_dm_set_param(struct tr069_runtime *rt, const char *name,
 		return 0;
 	}
 
-	/* UserInfo registration status (CT / CU) */
+	/* UserInfo registration status (CT / CU / CMCC) */
 	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.Status") == 0 ||
-	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.Status") == 0) {
+	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.Status") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CMCC_UserInfo.Status") == 0) {
 		rt->userinfo_status = atoi(val);
 		return 0;
 	}
 	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.Result") == 0 ||
-	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.Result") == 0) {
+	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.Result") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CMCC_UserInfo.Result") == 0) {
 		rt->userinfo_result = atoi(val);
 		if (rt->userinfo_result == 1)
 			rt->wan_dirty = true;
@@ -458,8 +460,57 @@ int tr069_dm_get_param(struct tr069_runtime *rt, const char *name,
 		snprintf(val, val_sz, "%s", rt->cfg.product_class);
 		return 0;
 	}
-	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.SerialNumber") == 0) {
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.SerialNumber") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.DeviceInfo.X_CU_SerialNumber") == 0) {
 		snprintf(val, val_sz, "%s", rt->cfg.serial_number);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.Description") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.product_class);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.X_CU_IPProtocolVersion") == 0) {
+		snprintf(val, val_sz, "3");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.X_CU_OS") == 0) {
+		snprintf(val, val_sz, "Linux");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.X_CU_DeviceCategory") == 0) {
+		snprintf(val, val_sz, "SFU");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.X_CU_POTSDeviceNumber") == 0) {
+		*xsd_type = "xsd:unsignedInt";
+		snprintf(val, val_sz, "0");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.WANDevice.1.WANCommonInterfaceConfig.WANAccessType") == 0) {
+		snprintf(val, val_sz, "GPON");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.LANDevice.1.X_CU_WLANEnable") == 0) {
+		*xsd_type = "xsd:boolean";
+		snprintf(val, val_sz, "0");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceNumberOfEntries") == 0) {
+		*xsd_type = "xsd:unsignedInt";
+		snprintf(val, val_sz, "1");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.LANDevice.1.LANWLANConfigurationNumberOfEntries") == 0) {
+		*xsd_type = "xsd:unsignedInt";
+		snprintf(val, val_sz, "0");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1.MACAddress") == 0) {
+		snprintf(val, val_sz, "%s", rt->local_mac);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1.MaxBitRate") == 0) {
+		snprintf(val, val_sz, "10000");
 		return 0;
 	}
 	if (strcmp(name, "InternetGatewayDevice.DeviceInfo.HardwareVersion") == 0) {
@@ -530,27 +581,31 @@ int tr069_dm_get_param(struct tr069_runtime *rt, const char *name,
 		return 0;
 	}
 
-	/* X_CT-COM_UserInfo / X_CU_UserInfo */
+	/* X_CT-COM_UserInfo / X_CU_UserInfo / X_CMCC_UserInfo */
 	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.LOID") == 0 ||
 	    strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.UserName") == 0 ||
-	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.UserName") == 0) {
+	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.UserName") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CMCC_UserInfo.UserName") == 0) {
 		snprintf(val, val_sz, "%s", rt->cfg.loid);
 		return 0;
 	}
 	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.UserId") == 0 ||
 	    strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.Password") == 0 ||
-	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.UserId") == 0) {
+	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.UserId") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CMCC_UserInfo.UserId") == 0) {
 		snprintf(val, val_sz, "%s", rt->cfg.loid_pass);
 		return 0;
 	}
 	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.Status") == 0 ||
-	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.Status") == 0) {
+	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.Status") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CMCC_UserInfo.Status") == 0) {
 		*xsd_type = "xsd:unsignedInt";
 		snprintf(val, val_sz, "%d", rt->userinfo_status);
 		return 0;
 	}
 	if (strcmp(name, "InternetGatewayDevice.X_CT-COM_UserInfo.Result") == 0 ||
-	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.Result") == 0) {
+	    strcmp(name, "InternetGatewayDevice.X_CU_UserInfo.Result") == 0 ||
+	    strcmp(name, "InternetGatewayDevice.X_CMCC_UserInfo.Result") == 0) {
 		*xsd_type = "xsd:unsignedInt";
 		snprintf(val, val_sz, "%d", rt->userinfo_result);
 		return 0;
@@ -711,13 +766,20 @@ int tr069_dm_list_values(struct tr069_runtime *rt, const char *prefix,
 		}
 	}
 
-	/* Dynamic WAN connections */
-	static const char *const WAN_LEAVES[] = {
+	/* Dynamic WAN connections (use carrier-specific vendor prefix) */
+	const char *vpfx = "X_CT-COM_";
+	if (strcmp(rt->cfg.profile, "cu") == 0)
+		vpfx = "X_CU_";
+	else if (strcmp(rt->cfg.profile, "cmcc") == 0)
+		vpfx = "X_CMCC_";
+
+	static const char *const WAN_STD_LEAVES[] = {
 		"Enable", "ConnectionStatus", "ConnectionType",
 		"ExternalIPAddress", "MACAddress",
-		"X_CT-COM_ServiceList", "X_CT-COM_VLANMode",
-		"X_CT-COM_VLANIDMark", "X_CT-COM_802-1pMark",
-		"X_CT-COM_MulticastVlan"
+	};
+	static const char *const WAN_EXT_LEAVES[] = {
+		"ServiceList", "VLANMode", "VLANIDMark",
+		"802-1pMark", "MulticastVlan",
 	};
 	for (int i = 0; i < TR069_MAX_WAN_DEVS; i++) {
 		struct tr069_wan_dev *d = &rt->wan_devs[i];
@@ -727,14 +789,25 @@ int tr069_dm_list_values(struct tr069_runtime *rt, const char *prefix,
 			struct tr069_wan_conn *c = &d->conns[j];
 			if (!c->in_use)
 				continue;
-			for (size_t k = 0; k < sizeof(WAN_LEAVES) / sizeof(WAN_LEAVES[0]); k++) {
+			const char *ctype = c->is_ppp ? "WANPPPConnection" : "WANIPConnection";
+			for (size_t k = 0; k < sizeof(WAN_STD_LEAVES) / sizeof(WAN_STD_LEAVES[0]); k++) {
 				char full[192];
 				snprintf(full, sizeof(full),
 					 "InternetGatewayDevice.WANDevice.1."
 					 "WANConnectionDevice.%u.%s.%u.%s",
-					 d->inst_id,
-					 c->is_ppp ? "WANPPPConnection" : "WANIPConnection",
-					 c->inst_id, WAN_LEAVES[k]);
+					 d->inst_id, ctype, c->inst_id, WAN_STD_LEAVES[k]);
+				if (plen == 0 || strncmp(full, prefix, plen) == 0) {
+					if (tr069_dm_get_param(rt, full, val,
+							       sizeof(val), &xsd) == 0)
+						cb(full, val, xsd, ctx);
+				}
+			}
+			for (size_t k = 0; k < sizeof(WAN_EXT_LEAVES) / sizeof(WAN_EXT_LEAVES[0]); k++) {
+				char full[192];
+				snprintf(full, sizeof(full),
+					 "InternetGatewayDevice.WANDevice.1."
+					 "WANConnectionDevice.%u.%s.%u.%s%s",
+					 d->inst_id, ctype, c->inst_id, vpfx, WAN_EXT_LEAVES[k]);
 				if (plen == 0 || strncmp(full, prefix, plen) == 0) {
 					if (tr069_dm_get_param(rt, full, val,
 							       sizeof(val), &xsd) == 0)

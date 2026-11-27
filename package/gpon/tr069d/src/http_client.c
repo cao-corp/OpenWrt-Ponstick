@@ -116,49 +116,212 @@ static int parse_url(const char *url, bool *is_https, char *host, size_t hsz,
 	return 0;
 }
 
+/* Minimal RFC 1035 IPv4 A-record lookup bound to the TR-069 management
+ * interface, using DNS servers saved by DHCP (/var/run/omci-ng/tr069_dns).
+ * Keeps global /etc/resolv.conf clean (network.mgmt.peerdns='0'). */
+static int dns_query_one(const char *server_ip, const char *ifname,
+			 const char *host, struct in_addr *out)
+{
+	struct sockaddr_in dst = { 0 };
+	dst.sin_family = AF_INET;
+	dst.sin_port = htons(53);
+	if (inet_pton(AF_INET, server_ip, &dst.sin_addr) != 1)
+		return -1;
+
+	uint8_t q[512];
+	memset(q, 0, sizeof(q));
+	uint16_t txid = (uint16_t)((getpid() ^ (unsigned)time(NULL)) & 0xffff);
+	q[0] = (uint8_t)(txid >> 8);
+	q[1] = (uint8_t)(txid & 0xff);
+	q[2] = 0x01; /* RD=1 */
+	q[5] = 0x01; /* QDCOUNT=1 */
+
+	size_t off = 12;
+	const char *p = host;
+	while (*p) {
+		const char *dot = strchr(p, '.');
+		size_t llen = dot ? (size_t)(dot - p) : strlen(p);
+		if (llen == 0 || llen > 63 || off + 1 + llen + 5 >= sizeof(q))
+			return -1;
+		q[off++] = (uint8_t)llen;
+		memcpy(q + off, p, llen);
+		off += llen;
+		p = dot ? dot + 1 : p + llen;
+	}
+	q[off++] = 0x00;
+	q[off++] = 0x00; q[off++] = 0x01; /* QTYPE = A */
+	q[off++] = 0x00; q[off++] = 0x01; /* QCLASS = IN */
+
+	int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+	if (fd < 0)
+		return -1;
+	struct timeval tv = { .tv_sec = 3, .tv_usec = 0 };
+	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+	setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+	if (ifname && ifname[0] && strcmp(ifname, "any") != 0 &&
+	    strcmp(ifname, "lo") != 0) {
+		(void)setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
+				 ifname, (socklen_t)strlen(ifname) + 1);
+	}
+
+	uint8_t r[512];
+	ssize_t n = -1;
+	if (sendto(fd, q, off, 0, (struct sockaddr *)&dst, sizeof(dst)) == (ssize_t)off)
+		n = recvfrom(fd, r, sizeof(r), 0, NULL, NULL);
+	close(fd);
+
+	if (n < 12)
+		return -1;
+	if (r[0] != q[0] || r[1] != q[1])
+		return -1;
+	if ((r[2] & 0x80) == 0 || (r[3] & 0x0f) != 0)
+		return -1;
+
+	uint16_t qd = (uint16_t)((r[4] << 8) | r[5]);
+	uint16_t an = (uint16_t)((r[6] << 8) | r[7]);
+	size_t pos = 12;
+	for (uint16_t i = 0; i < qd; i++) {
+		while (pos < (size_t)n && r[pos] != 0) {
+			if ((r[pos] & 0xc0) == 0xc0) {
+				pos += 2;
+				goto q_done;
+			}
+			pos += 1u + r[pos];
+		}
+		if (pos >= (size_t)n)
+			return -1;
+		pos++;
+q_done:
+		pos += 4; /* QTYPE + QCLASS */
+		if (pos > (size_t)n)
+			return -1;
+	}
+
+	for (uint16_t i = 0; i < an && pos < (size_t)n; i++) {
+		while (pos < (size_t)n && r[pos] != 0) {
+			if ((r[pos] & 0xc0) == 0xc0) {
+				pos += 2;
+				goto rr_hdr;
+			}
+			pos += 1u + r[pos];
+		}
+		if (pos >= (size_t)n)
+			return -1;
+		pos++;
+rr_hdr:
+		if (pos + 10 > (size_t)n)
+			return -1;
+		uint16_t rtype = (uint16_t)((r[pos] << 8) | r[pos + 1]);
+		uint16_t rclass = (uint16_t)((r[pos + 2] << 8) | r[pos + 3]);
+		uint16_t rdlen = (uint16_t)((r[pos + 8] << 8) | r[pos + 9]);
+		pos += 10;
+		if (pos + rdlen > (size_t)n)
+			return -1;
+		if (rtype == 1 && rclass == 1 && rdlen == 4) {
+			memcpy(&out->s_addr, r + pos, 4);
+			return 0;
+		}
+		pos += rdlen;
+	}
+	return -1;
+}
+
+static int resolve_via_if_dns(const char *host, const char *ifname,
+			      struct in_addr *out)
+{
+	if (inet_pton(AF_INET, host, out) == 1)
+		return 0;
+
+	FILE *f = fopen("/var/run/omci-ng/tr069_dns", "r");
+	if (!f)
+		return -1;
+	char buf[256] = "";
+	size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+	fclose(f);
+	buf[n] = '\0';
+
+	char *save = NULL;
+	for (char *tok = strtok_r(buf, " \t\r\n,", &save); tok;
+	     tok = strtok_r(NULL, " \t\r\n,", &save)) {
+		if (dns_query_one(tok, ifname, host, out) == 0)
+			return 0;
+	}
+	return -1;
+}
+
 static int http_connect(struct tr069_http_conn *c, const struct tr069_config *cfg)
 {
-	struct addrinfo hints = { 0 }, *res = NULL, *rp;
-	char port_str[16];
 	int fd = -1;
+	struct in_addr resolved;
 
-	hints.ai_family = AF_INET;
-	hints.ai_socktype = SOCK_STREAM;
-	snprintf(port_str, sizeof(port_str), "%u", c->port);
-
-	int gai = getaddrinfo(c->host, port_str, &hints, &res);
-	if (gai != 0 || !res) {
-		tr069_log("ERR", "DNS resolve failed for %s: %s",
-			  c->host, gai_strerror(gai));
-		return -1;
-	}
-
-	for (rp = res; rp; rp = rp->ai_next) {
-		fd = socket(rp->ai_family, rp->ai_socktype | SOCK_CLOEXEC,
-			    rp->ai_protocol);
-		if (fd < 0)
-			continue;
-
-		struct timeval tv = { .tv_sec = 15, .tv_usec = 0 };
-		setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-		setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-
-		if (cfg->ifname[0] && strcmp(cfg->ifname, "any") != 0 &&
-		    strcmp(cfg->ifname, "lo") != 0) {
-			if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
-				       cfg->ifname,
-				       (socklen_t)strlen(cfg->ifname) + 1) < 0) {
-				tr069_log("WARN", "SO_BINDTODEVICE(%s) failed: %s",
-					  cfg->ifname, strerror(errno));
+	if (resolve_via_if_dns(c->host, cfg->ifname, &resolved) == 0) {
+		fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+		if (fd >= 0) {
+			struct timeval tv = { .tv_sec = 15, .tv_usec = 0 };
+			setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+			setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+			if (cfg->ifname[0] && strcmp(cfg->ifname, "any") != 0 &&
+			    strcmp(cfg->ifname, "lo") != 0) {
+				if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
+					       cfg->ifname,
+					       (socklen_t)strlen(cfg->ifname) + 1) < 0) {
+					tr069_log("WARN", "SO_BINDTODEVICE(%s) failed: %s",
+						  cfg->ifname, strerror(errno));
+				}
+			}
+			struct sockaddr_in sa = { 0 };
+			sa.sin_family = AF_INET;
+			sa.sin_port = htons(c->port);
+			sa.sin_addr = resolved;
+			if (connect(fd, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
+				close(fd);
+				fd = -1;
 			}
 		}
-
-		if (connect(fd, rp->ai_addr, rp->ai_addrlen) == 0)
-			break;
-		close(fd);
-		fd = -1;
 	}
-	freeaddrinfo(res);
+
+	if (fd < 0) {
+		struct addrinfo hints = { 0 }, *res = NULL, *rp;
+		char port_str[16];
+
+		hints.ai_family = AF_INET;
+		hints.ai_socktype = SOCK_STREAM;
+		snprintf(port_str, sizeof(port_str), "%u", c->port);
+
+		int gai = getaddrinfo(c->host, port_str, &hints, &res);
+		if (gai != 0 || !res) {
+			tr069_log("ERR", "DNS resolve failed for %s: %s",
+				  c->host, gai_strerror(gai));
+			return -1;
+		}
+
+		for (rp = res; rp; rp = rp->ai_next) {
+			fd = socket(rp->ai_family, rp->ai_socktype | SOCK_CLOEXEC,
+				    rp->ai_protocol);
+			if (fd < 0)
+				continue;
+
+			struct timeval tv = { .tv_sec = 15, .tv_usec = 0 };
+			setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+			setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+			if (cfg->ifname[0] && strcmp(cfg->ifname, "any") != 0 &&
+			    strcmp(cfg->ifname, "lo") != 0) {
+				if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
+					       cfg->ifname,
+					       (socklen_t)strlen(cfg->ifname) + 1) < 0) {
+					tr069_log("WARN", "SO_BINDTODEVICE(%s) failed: %s",
+						  cfg->ifname, strerror(errno));
+				}
+			}
+
+			if (connect(fd, rp->ai_addr, rp->ai_addrlen) == 0)
+				break;
+			close(fd);
+			fd = -1;
+		}
+		freeaddrinfo(res);
+	}
 	if (fd < 0) {
 		tr069_log("ERR", "TCP connect to %s:%u failed: %s",
 			  c->host, c->port, strerror(errno));

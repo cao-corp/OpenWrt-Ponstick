@@ -210,10 +210,15 @@ static int run_cwmp_session(struct tr069_runtime *rt,
 
 	tr069_log("INFO", "Sending Inform (%s) to %s",
 		  rt->last_inform_event, rt->cfg.acs_url);
+	if (rt->cfg.debug)
+		tr069_log("DBG", "<<< Inform TX (%d bytes):\n%.*s", tx_len, tx_len, tx_buf);
 
 	int rc = tr069_http_post_soap(&http, &rt->cfg, tx_buf, (size_t)tx_len,
 				      &status, rx_buf, TR069_HTTP_BUF_MAX,
 				      &rx_len);
+	if (rt->cfg.debug)
+		tr069_log("DBG", ">>> Inform RX (rc=%d http=%d %zu bytes):\n%.*s",
+			  rc, status, rx_len, (int)rx_len, rx_buf);
 	if (rc != 0 || status != 200 || !tr069_soap_is_inform_response(rx_buf)) {
 		tr069_log("ERR", "Inform failed (rc=%d http=%d)", rc, status);
 		rt->online = false;
@@ -260,10 +265,16 @@ static int run_cwmp_session(struct tr069_runtime *rt,
 			tr069_log("WARN", "Unexpected HTTP %d during RPC loop", status);
 			break;
 		}
+		if (rt->cfg.debug)
+			tr069_log("DBG", ">>> RPC turn %d RX (%zu bytes):\n%.*s",
+				  turn, rx_len, (int)rx_len, rx_buf);
 		if (tr069_soap_dispatch_acs_rpc(rt, rx_buf, rx_len, tx_buf,
 						TR069_HTTP_BUF_MAX,
 						&next_tx_len) != 0)
 			break;
+		if (rt->cfg.debug)
+			tr069_log("DBG", "<<< RPC turn %d TX (%zu bytes):\n%.*s",
+				  turn, next_tx_len, (int)next_tx_len, tx_buf);
 	}
 
 	tr069_http_close(&http);
@@ -329,6 +340,8 @@ int main(int argc, char **argv)
 			snprintf(rt.cfg.status_json, sizeof(rt.cfg.status_json), "%s", argv[++i]);
 		else if (strcmp(argv[i], "--dry-run") == 0)
 			rt.cfg.dry_run = true;
+		else if (strcmp(argv[i], "--debug") == 0)
+			rt.cfg.debug = true;
 		else if (strcmp(argv[i], "--oneshot") == 0)
 			oneshot = true;
 		else if (strcmp(argv[i], "--enable") == 0)

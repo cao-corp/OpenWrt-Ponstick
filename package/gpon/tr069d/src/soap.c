@@ -160,7 +160,7 @@ int tr069_soap_build_inform(struct tr069_runtime *rt,
 
 	tr069_dm_refresh_system(rt);
 
-	static const char *const INFORM_PARAMS[] = {
+	static const char *const INFORM_BASE[] = {
 		"InternetGatewayDevice.DeviceSummary",
 		"InternetGatewayDevice.DeviceInfo.SpecVersion",
 		"InternetGatewayDevice.DeviceInfo.HardwareVersion",
@@ -169,9 +169,19 @@ int tr069_soap_build_inform(struct tr069_runtime *rt,
 		"InternetGatewayDevice.ManagementServer.ConnectionRequestURL",
 		"InternetGatewayDevice.ManagementServer.ParameterKey",
 		"InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.ExternalIPAddress",
-		"InternetGatewayDevice.X_CT-COM_UserInfo.UserName",
-		"InternetGatewayDevice.X_CT-COM_UserInfo.LOID",
 	};
+	const char *extra[2];
+	int nextra = 0;
+	if (strcmp(rt->cfg.profile, "cu") == 0) {
+		extra[nextra++] = "InternetGatewayDevice.X_CU_UserInfo.UserName";
+		extra[nextra++] = "InternetGatewayDevice.X_CU_UserInfo.UserId";
+	} else if (strcmp(rt->cfg.profile, "cmcc") == 0) {
+		extra[nextra++] = "InternetGatewayDevice.X_CMCC_UserInfo.UserName";
+		extra[nextra++] = "InternetGatewayDevice.X_CMCC_UserInfo.UserId";
+	} else {
+		extra[nextra++] = "InternetGatewayDevice.X_CT-COM_UserInfo.UserName";
+		extra[nextra++] = "InternetGatewayDevice.X_CT-COM_UserInfo.LOID";
+	}
 
 	char iso_time[32];
 	time_t now = time(NULL);
@@ -200,14 +210,16 @@ int tr069_soap_build_inform(struct tr069_runtime *rt,
 	sb_appendf(&sb, "<CurrentTime>%s</CurrentTime>\n", iso_time);
 	sb_appendf(&sb, "<RetryCount>%u</RetryCount>\n", rt->retry_count);
 
-	int nparams = (int)(sizeof(INFORM_PARAMS) / sizeof(INFORM_PARAMS[0]));
-	sb_appendf(&sb, "<ParameterList soap-enc:arrayType=\"cwmp:ParameterValueStruct[%d]\">\n", nparams);
-	for (int i = 0; i < nparams; i++) {
+	int nbase = (int)(sizeof(INFORM_BASE) / sizeof(INFORM_BASE[0]));
+	sb_appendf(&sb, "<ParameterList soap-enc:arrayType=\"cwmp:ParameterValueStruct[%d]\">\n",
+		   nbase + nextra);
+	for (int i = 0; i < nbase + nextra; i++) {
+		const char *pname = (i < nbase) ? INFORM_BASE[i] : extra[i - nbase];
 		char val[256] = "";
 		const char *xsd = "xsd:string";
-		tr069_dm_get_param(rt, INFORM_PARAMS[i], val, sizeof(val), &xsd);
+		tr069_dm_get_param(rt, pname, val, sizeof(val), &xsd);
 		sb_appendf(&sb, "<ParameterValueStruct><Name>%s</Name><Value xsi:type=\"%s\">",
-			   INFORM_PARAMS[i], xsd);
+			   pname, xsd);
 		sb_append_xml_esc(&sb, val);
 		sb_appendf(&sb, "</Value></ParameterValueStruct>\n");
 	}

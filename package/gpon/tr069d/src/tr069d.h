@@ -36,6 +36,7 @@ struct tr069_config {
 	bool auto_apply_vlan;      /* auto apply ACS VLAN table to gpon.onu */
 	bool allow_reboot;         /* allow ACS Reboot RPC */
 	bool dry_run;              /* test mode: don't call reboot() or config_onu */
+	bool debug;                /* dump full SOAP TX/RX payloads to stderr */
 	char state_dir[128];       /* override TR069_STATE_DIR for host tests */
 	char status_json[128];     /* override TR069_STATUS_JSON for host tests */
 
