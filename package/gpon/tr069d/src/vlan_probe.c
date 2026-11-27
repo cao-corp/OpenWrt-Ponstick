@@ -30,6 +30,7 @@
 struct cand {
 	int gem;
 	int vid;
+	int queue_prio;  /* OMCI strict priority queue (lower = higher prio, -1 = unset) */
 	char omci_purpose[32];
 	char ifname[32];
 	int ifindex;
@@ -77,7 +78,7 @@ static void json_esc(FILE *f, const char *s)
 }
 
 static int add_cand(struct cand *cands, int *nc, int gem, int vid,
-		    const char *omci_purpose)
+		    int queue_prio, const char *omci_purpose)
 {
 	if (*nc >= MAX_CANDS || gem <= 0 || vid < 1 || vid > 4094)
 		return 0;
@@ -89,6 +90,7 @@ static int add_cand(struct cand *cands, int *nc, int gem, int vid,
 	memset(c, 0, sizeof(*c));
 	c->gem = gem;
 	c->vid = vid;
+	c->queue_prio = queue_prio;
 	c->fd = -1;
 	if (omci_purpose && omci_purpose[0])
 		snprintf(c->omci_purpose, sizeof(c->omci_purpose), "%s", omci_purpose);
@@ -97,9 +99,11 @@ static int add_cand(struct cand *cands, int *nc, int gem, int vid,
 }
 
 /* Lightweight parser for /var/run/omci-ng/service_map.json services[] */
-static void load_omci_candidates(struct cand *cands, int *nc, bool *has_mcast)
+static void load_omci_candidates(struct cand *cands, int *nc,
+				 bool *has_mcast, int *mcast_router_vid)
 {
 	*has_mcast = false;
+	*mcast_router_vid = -1;
 	FILE *f = fopen(SERVICE_MAP_JS, "r");
 	if (!f)
 		return;
@@ -135,6 +139,12 @@ static void load_omci_candidates(struct cand *cands, int *nc, bool *has_mcast)
 
 		if (strstr(seg, "\"mc\":true")) {
 			*has_mcast = true;
+			const char *rv = strstr(seg, "\"router_vid\":");
+			if (rv) {
+				int v = atoi(rv + 13);
+				if (v >= 1 && v <= 4094)
+					*mcast_router_vid = v;
+			}
 			free(seg);
 			p += 9;
 			continue;
@@ -144,6 +154,11 @@ static void load_omci_candidates(struct cand *cands, int *nc, bool *has_mcast)
 		const char *gp = strstr(seg, "\"gems\":[");
 		if (gp)
 			gem = atoi(gp + 8);
+
+		int qprio = -1;
+		const char *qp = strstr(seg, "\"priority\":");
+		if (qp)
+			qprio = atoi(qp + 11);
 
 		char purpose[32] = "";
 		const char *pp = strstr(seg, "\"purpose\":\"");
@@ -165,7 +180,7 @@ static void load_omci_candidates(struct cand *cands, int *nc, bool *has_mcast)
 				if (*vp == ']' || !*vp)
 					break;
 				int vid = atoi(vp);
-				add_cand(cands, nc, gem, vid, purpose);
+				add_cand(cands, nc, gem, vid, qprio, purpose);
 				while (*vp && isdigit((unsigned char)*vp))
 					vp++;
 			}
@@ -417,37 +432,52 @@ static bool vid_looks_mgmt(int vid)
 	return (vid >= 1 && vid < 100) || (vid >= 3900 && vid <= 4094);
 }
 
-static void classify_candidates(struct cand *cands, int nc, bool has_mcast)
+static void classify_candidates(struct cand *cands, int nc,
+				bool has_mcast, int mcast_router_vid)
 {
 	bool have_pppoe_inet = false;
+	bool have_inet = false;
 	bool have_tr069 = false;
 	bool have_iptv = false;
+	bool have_voip = false;
+	int inet_prio = -1;
 	int silent_unclassified = 0;
 
-	/* Pass 1: unambiguous protocol/option signals */
+	/* Pass 1: unambiguous protocol/option/OMCI signals */
 	for (int i = 0; i < nc; i++) {
 		struct cand *c = &cands[i];
 		c->role[0] = '\0';
 		if (c->got_pado) {
 			snprintf(c->proto, sizeof(c->proto), "pppoe");
-			if (ac_looks_iptv(c->ac_name)) {
+			if (ac_looks_iptv(c->ac_name) ||
+			    (mcast_router_vid > 0 && c->vid == mcast_router_vid)) {
 				snprintf(c->role, sizeof(c->role), "iptv");
 				have_iptv = true;
 			} else {
 				snprintf(c->role, sizeof(c->role), "internet");
 				have_pppoe_inet = true;
+				have_inet = true;
+				if (c->queue_prio >= 0)
+					inet_prio = c->queue_prio;
 			}
 		} else if (c->got_dhcp) {
 			snprintf(c->proto, sizeof(c->proto), "dhcp");
-			if (c->opt120[0]) {
+			if (mcast_router_vid > 0 && c->vid == mcast_router_vid) {
+				snprintf(c->role, sizeof(c->role), "iptv");
+				have_iptv = true;
+			} else if (c->opt120[0]) {
 				snprintf(c->role, sizeof(c->role), "voip");
+				have_voip = true;
 			} else if (c->opt43[0] || strcmp(c->omci_purpose, "management") == 0) {
 				snprintf(c->role, sizeof(c->role), "tr069");
 				have_tr069 = true;
 			}
 		} else {
 			snprintf(c->proto, sizeof(c->proto), "none");
-			if (strcmp(c->omci_purpose, "management") == 0) {
+			if (mcast_router_vid > 0 && c->vid == mcast_router_vid) {
+				snprintf(c->role, sizeof(c->role), "iptv");
+				have_iptv = true;
+			} else if (strcmp(c->omci_purpose, "management") == 0) {
 				snprintf(c->role, sizeof(c->role), "tr069");
 				have_tr069 = true;
 			}
@@ -455,8 +485,7 @@ static void classify_candidates(struct cand *cands, int nc, bool has_mcast)
 	}
 
 	/* Pass 2a: if TR-069 not yet found, pick best DHCP-only candidate
-	 * (prefer typical mgmt VLAN range <100 or >=3900, then first private/any DHCP
-	 * when PPPoE internet already exists). */
+	 * (prefer typical mgmt VLAN range <100 or >=3900, then highest strict priority queue). */
 	if (!have_tr069) {
 		int best = -1;
 		for (int i = 0; i < nc; i++) {
@@ -469,7 +498,9 @@ static void classify_candidates(struct cand *cands, int nc, bool has_mcast)
 				best = i;
 				break;
 			}
-			if (best < 0)
+			if (best < 0 ||
+			    (c->queue_prio >= 0 && cands[best].queue_prio >= 0 &&
+			     c->queue_prio < cands[best].queue_prio))
 				best = i;
 		}
 		if (best >= 0) {
@@ -484,19 +515,23 @@ static void classify_candidates(struct cand *cands, int nc, bool has_mcast)
 		if (c->role[0] || !c->got_dhcp)
 			continue;
 		if (!have_pppoe_inet && !is_isp_private_ip(c->offer_ip)) {
-			/* No PPPoE internet exists and DHCP gave a public IP -> IPoE internet */
 			snprintf(c->role, sizeof(c->role), "internet");
 			snprintf(c->proto, sizeof(c->proto), "ipoe");
+			have_inet = true;
+			if (c->queue_prio >= 0)
+				inet_prio = c->queue_prio;
 		} else if (has_mcast && !have_iptv) {
-			/* Multicast IPTV present -> remaining DHCP-only VLAN is likely IPTV */
 			snprintf(c->role, sizeof(c->role), "iptv");
 			have_iptv = true;
-		} else {
+		} else if (!have_voip) {
 			snprintf(c->role, sizeof(c->role), "voip");
+			have_voip = true;
+		} else {
+			snprintf(c->role, sizeof(c->role), "unknown");
 		}
 	}
 
-	/* Pass 3: classify silent (no PADO/DHCP) candidates conservatively */
+	/* Pass 3: classify silent (no PADO/DHCP) candidates using OMCI multicast/priority hints */
 	for (int i = 0; i < nc; i++) {
 		if (!cands[i].role[0])
 			silent_unclassified++;
@@ -508,6 +543,13 @@ static void classify_candidates(struct cand *cands, int nc, bool has_mcast)
 		if (has_mcast && !have_iptv && silent_unclassified == 1) {
 			snprintf(c->role, sizeof(c->role), "iptv");
 			have_iptv = true;
+		} else if (!have_voip && have_inet && have_tr069 &&
+			   (have_iptv || !has_mcast) && silent_unclassified == 1 &&
+			   (inet_prio < 0 || c->queue_prio < 0 || c->queue_prio < inet_prio)) {
+			/* Sole remaining high-priority unicast GEM VLAN after internet/tr069/iptv
+			 * (VoIP DHCP often requires Option 60 so it stays silent to generic Discover) */
+			snprintf(c->role, sizeof(c->role), "voip");
+			have_voip = true;
 		} else {
 			snprintf(c->role, sizeof(c->role), "unknown");
 		}
@@ -612,6 +654,7 @@ int main(int argc, char **argv)
 	struct cand cands[MAX_CANDS];
 	int nc = 0;
 	bool has_mcast = false;
+	int mcast_router_vid = -1;
 
 	for (int i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "--json") == 0)
@@ -627,12 +670,12 @@ int main(int argc, char **argv)
 		else {
 			int g = 0, v = 0;
 			if (sscanf(argv[i], "%d:%d", &g, &v) == 2)
-				add_cand(cands, &nc, g, v, "");
+				add_cand(cands, &nc, g, v, -1, "");
 		}
 	}
 
 	if (nc == 0)
-		load_omci_candidates(cands, &nc, &has_mcast);
+		load_omci_candidates(cands, &nc, &has_mcast, &mcast_router_vid);
 
 	int active = 0;
 	for (int i = 0; i < nc; i++) {
@@ -714,7 +757,7 @@ int main(int argc, char **argv)
 		}
 	}
 
-	classify_candidates(cands, nc, has_mcast);
+	classify_candidates(cands, nc, has_mcast, mcast_router_vid);
 
 	int inet_vid = -1, mgmt_vid = -1, voip_vid = -1;
 	/* Prefer PPPoE over IPoE when choosing recommended internet VLAN */
