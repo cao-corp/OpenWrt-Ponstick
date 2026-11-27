@@ -39,6 +39,7 @@ endef
 define Package/tr069d/conffiles
 /etc/config/tr069
 /etc/config/pon_voip
+/etc/config/pon_alert
 endef
 
 define Package/tr069d/install
@@ -47,13 +48,16 @@ define Package/tr069d/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/vlan-probe $(1)/usr/sbin/vlan-probe
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/h248-sipd $(1)/usr/sbin/h248-sipd
 	$(INSTALL_BIN) ./files/tr069-ctl $(1)/usr/sbin/tr069-ctl
+	$(INSTALL_BIN) ./files/pon-alert $(1)/usr/sbin/pon-alert
 	$(INSTALL_BIN) ./files/tr069d.init $(1)/etc/init.d/tr069d
 	$(INSTALL_BIN) ./files/vlan-auto.init $(1)/etc/init.d/vlan-auto
 	$(INSTALL_BIN) ./files/pon-voip.init $(1)/etc/init.d/pon-voip
+	$(INSTALL_BIN) ./files/pon-alert.init $(1)/etc/init.d/pon-alert
 	$(INSTALL_BIN) ./files/tr069-opt43.sh $(1)/etc/udhcpc.user.d/tr069-opt43.sh
 	$(INSTALL_BIN) ./files/pon-voip.sh $(1)/etc/udhcpc.user.d/pon-voip.sh
 	$(INSTALL_CONF) ./files/tr069.config $(1)/etc/config/tr069
 	$(INSTALL_CONF) ./files/pon_voip.config $(1)/etc/config/pon_voip
+	$(INSTALL_CONF) ./files/pon_alert.config $(1)/etc/config/pon_alert
 endef
 
 $(eval $(call BuildPackage,tr069d))

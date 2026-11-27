@@ -27,6 +27,84 @@ function fmtTs(ts) {
 	}
 }
 
+function openOntImportModal() {
+	var ta = E('textarea', {
+		'style': 'width:100%;height:180px;font-family:monospace;font-size:12px',
+		'placeholder': 'Paste original ONT summary / XML / key=value lines:\nSN=HWTC1234ABCD\nLOID=...\nURL=http://...\nUsername=...\nPassword=...\nConnectionRequestUsername=...\nConnectionRequestPassword=...\nProxyServer=...\nMediaGatewayControler=...'
+	});
+
+	function pick(txt, patterns) {
+		for (var i = 0; i < patterns.length; i++) {
+			var m = txt.match(patterns[i]);
+			if (m && m[1] && m[1].trim())
+				return m[1].trim();
+		}
+		return '';
+	}
+
+	ui.showModal(_('Import from Original ONT'), [
+		E('p', {}, _('Paste exported parameters or XML snippets from your original Huawei / ZTE / FiberHome ONT. Matched fields will be written to gpon, tr069, and pon_voip.')),
+		ta,
+		E('div', { 'class': 'right', 'style': 'margin-top:10px' }, [
+			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+			' ',
+			E('button', {
+				'class': 'btn cbi-button-positive',
+				'click': ui.createHandlerFn(this, function() {
+					var txt = ta.value || '';
+					var found = [];
+					var sn = pick(txt, [/\b(?:GPON[_ ]?SN|SerialNumber|nSerial)\s*[=:"'>\s]+([A-Za-z0-9]{12,16})/i]);
+					var loid = pick(txt, [/\b(?:LOID|X_CT-COM_UserInfo\.UserName|X_CU_UserInfo\.UserName)\s*[=:"'>\s]+([^\s"'<>]+)/i]);
+					var acsUrl = pick(txt, [/(https?:\/\/[^\s"'<>]+(?:ACS|RMS|tr069|cwmp)[^\s"'<>]*)/i, /\b(?:ManagementServer\.URL|acs_url|URL)\s*[=:"'>\s]+(https?:\/\/[^\s"'<>]+)/i]);
+					var acsUser = pick(txt, [/\b(?:ManagementServer\.Username|acs_user)\s*[=:"'>\s]+([^\s"'<>]+)/i]);
+					var acsPass = pick(txt, [/\b(?:ManagementServer\.Password|acs_pass)\s*[=:"'>\s]+([^\s"'<>]+)/i]);
+					var crUser = pick(txt, [/\b(?:ConnectionRequestUsername|conn_req_user)\s*[=:"'>\s]+([^\s"'<>]+)/i]);
+					var crPass = pick(txt, [/\b(?:ConnectionRequestPassword|conn_req_pass)\s*[=:"'>\s]+([^\s"'<>]+)/i]);
+					var sipProxy = pick(txt, [/\b(?:ProxyServer|OutboundProxy|sip_proxy)\s*[=:"'>\s]+([^\s"'<>]+)/i]);
+					var sipDom = pick(txt, [/\b(?:UserAgentDomain|sip_domain)\s*[=:"'>\s]+([^\s"'<>]+)/i]);
+					var sipUser = pick(txt, [/\b(?:DirectoryNumber|ims_user)\s*[=:"'>\s]+([^\s"'<>]+)/i]);
+					var sipAuth = pick(txt, [/\b(?:AuthUserName|ims_auth_user)\s*[=:"'>\s]+([^\s"'<>]+)/i]);
+					var sipPass = pick(txt, [/\b(?:AuthPassword|ims_pass)\s*[=:"'>\s]+([^\s"'<>]+)/i]);
+					var mgc = pick(txt, [/\b(?:MediaGatewayControl(?:l)?er|h248_mgc)\s*[=:"'>\s]+([0-9.]+)/i]);
+					var mid = pick(txt, [/\b(?:DeviceID|h248_mid)\s*[=:"'>\s]+([^\s"'<>]+)/i]);
+					var term = pick(txt, [/\b(?:PhysicalTermID|h248_term)\s*[=:"'>\s]+([^\s"'<>]+)/i]);
+
+					return Promise.all([
+						uci.load('gpon').catch(function() {}),
+						uci.load('tr069').catch(function() {}),
+						uci.load('pon_voip').catch(function() {})
+					]).then(function() {
+						if (sn) { uci.set('gpon', 'onu', 'nSerial', sn); found.push('SN=' + sn); }
+						if (loid) { uci.set('gpon', 'onu', 'omci_loid', loid); found.push('LOID=' + loid); }
+						if (acsUrl) { uci.set('tr069', 'main', 'acs_url', acsUrl); found.push('ACS URL'); }
+						if (acsUser) { uci.set('tr069', 'main', 'acs_user', acsUser); found.push('ACS User'); }
+						if (acsPass) { uci.set('tr069', 'main', 'acs_pass', acsPass); found.push('ACS Pass'); }
+						if (crUser) { uci.set('tr069', 'main', 'conn_req_user', crUser); found.push('CR User'); }
+						if (crPass) { uci.set('tr069', 'main', 'conn_req_pass', crPass); found.push('CR Pass'); }
+						if (sipProxy) { uci.set('pon_voip', 'main', 'sip_proxy', sipProxy); found.push('SIP Proxy'); }
+						if (sipDom) { uci.set('pon_voip', 'main', 'sip_domain', sipDom); found.push('IMS Domain'); }
+						if (sipUser) { uci.set('pon_voip', 'main', 'ims_user', sipUser); found.push('IMS User'); }
+						if (sipAuth) { uci.set('pon_voip', 'main', 'ims_auth_user', sipAuth); found.push('IMS Auth'); }
+						if (sipPass) { uci.set('pon_voip', 'main', 'ims_pass', sipPass); found.push('IMS Pass'); }
+						if (mgc) { uci.set('pon_voip', 'main', 'h248_mgc', mgc); uci.set('pon_voip', 'main', 'gateway_mode', 'h248'); found.push('H.248 MGC'); }
+						if (mid) { uci.set('pon_voip', 'main', 'h248_mid', mid); found.push('H.248 MID'); }
+						if (term) { uci.set('pon_voip', 'main', 'h248_term', term); found.push('H.248 Term'); }
+
+						if (found.length === 0) {
+							ui.addNotification(null, E('p', _('No recognizable ONT fields found in pasted text.')), 'warning');
+							return;
+						}
+						return uci.save().then(function() {
+							ui.hideModal();
+							ui.addNotification(null, E('p', _('Imported %d field(s): %s. Click Save & Apply or reload page to review.').format(found.length, found.join(', '))));
+						});
+					});
+				})
+			}, _('Parse & Import'))
+		])
+	]);
+}
+
 function renderStatusBox(st, opt43) {
 	var rows = [];
 	if (!st) {
@@ -113,7 +191,11 @@ function renderStatusBox(st, opt43) {
 						ui.addNotification(null, E('p', _('Failed to apply VLAN table: %s').format(e.message || e)), 'error');
 					});
 				})
-			}, _('Apply ACS VLAN Table'))
+			}, _('Apply ACS VLAN Table')),
+			E('button', {
+				'class': 'btn cbi-button-neutral',
+				'click': openOntImportModal
+			}, _('Import from Original ONT'))
 		]),
 		E('h3', {}, _('ACS Provisioned WAN / VLAN Table')),
 		E('table', { 'class': 'table' }, wanRows)
@@ -124,7 +206,8 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			uci.load('tr069').catch(function() {}),
-			readStatus()
+			readStatus(),
+			uci.load('pon_alert').catch(function() {})
 		]);
 	},
 
@@ -281,8 +364,46 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
-		return m.render().then(function(mapEl) {
-			return E('div', {}, [statusWrap, mapEl]);
+		o = s.option(form.Flag, 'stun_enable', _('Enable STUN / UDP ConnectionRequest'),
+			_('NAT traversal (RFC 5389) for ACS platforms using UDP ConnectionRequest.'));
+		o.rmempty = false;
+
+		o = s.option(form.Value, 'stun_server', _('STUN Server IP'));
+		o.depends('stun_enable', '1');
+		o.datatype = 'ip4addr';
+		o.optional = true;
+
+		o = s.option(form.Value, 'stun_port', _('STUN Server Port'));
+		o.depends('stun_enable', '1');
+		o.datatype = 'port';
+		o.default = '3478';
+
+		var ma = new form.Map('pon_alert', _('PON Link & Optical Alert (Webhook)'),
+			_('Monitors PLOAM O5 link drops, low RX optical power, and high module temperature every 30s and pushes alerts to WeCom / DingTalk / Telegram / Bark or any HTTP Webhook.'));
+		var sa = ma.section(form.NamedSection, 'main', 'pon_alert');
+		sa.anonymous = true;
+		sa.addremove = false;
+
+		var oa = sa.option(form.Flag, 'enabled', _('Enable Alert Monitor'));
+		oa.rmempty = false;
+
+		oa = sa.option(form.Value, 'webhook_url', _('Webhook URL'),
+			_('JSON POST URL (WeCom / DingTalk / Generic), or GET URL containing {msg} placeholder (Bark / Telegram).'));
+		oa.placeholder = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...';
+		oa.optional = true;
+
+		oa = sa.option(form.Value, 'rx_min_dbm', _('Low RX Power Threshold (dBm)'));
+		oa.default = '-27';
+
+		oa = sa.option(form.Value, 'temp_max_c', _('High Temperature Threshold (C)'));
+		oa.default = '75';
+
+		oa = sa.option(form.Value, 'cooldown', _('Alert Cooldown (s)'));
+		oa.datatype = 'uinteger';
+		oa.default = '300';
+
+		return Promise.all([m.render(), ma.render()]).then(function(els) {
+			return E('div', {}, [statusWrap, els[0], els[1]]);
 		});
 	}
 });

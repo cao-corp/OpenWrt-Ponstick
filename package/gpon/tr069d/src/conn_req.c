@@ -13,11 +13,29 @@
 
 int tr069_conn_req_open(const char *ifname, uint16_t port)
 {
-	int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+	int one = 1, zero = 0;
+	/* Prefer dual-stack AF_INET6 (accepts both IPv4 & IPv6), fallback to AF_INET */
+	int fd = socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
+	if (fd >= 0) {
+		setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+		setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &zero, sizeof(zero));
+		if (ifname && ifname[0] && strcmp(ifname, "lo") != 0 && strcmp(ifname, "any") != 0) {
+			(void)setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
+					 ifname, (socklen_t)strlen(ifname) + 1);
+		}
+		struct sockaddr_in6 sa6 = { 0 };
+		sa6.sin6_family = AF_INET6;
+		sa6.sin6_port = htons(port);
+		sa6.sin6_addr = (ifname && strcmp(ifname, "lo") == 0) ? in6addr_loopback : in6addr_any;
+		if (bind(fd, (struct sockaddr *)&sa6, sizeof(sa6)) == 0 && listen(fd, 4) == 0)
+			return fd;
+		close(fd);
+	}
+
+	fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
 	if (fd < 0)
 		return -1;
 
-	int one = 1;
 	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
 
 	struct sockaddr_in sa = { 0 };
@@ -198,4 +216,94 @@ int tr069_conn_req_handle(int listen_fd, const struct tr069_runtime *rt)
 	close(cfd);
 	tr069_log("INFO", "Authenticated ConnectionRequest received");
 	return 1;
+}
+
+/* Lightweight RFC 5389 STUN client + TR-069 Annex G UDPConnectionRequest */
+int tr069_stun_open(const char *ifname)
+{
+	int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+	if (fd < 0)
+		return -1;
+	int one = 1;
+	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	if (ifname && ifname[0] && strcmp(ifname, "lo") != 0 && strcmp(ifname, "any") != 0)
+		(void)setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
+				 ifname, (socklen_t)strlen(ifname) + 1);
+	struct sockaddr_in sa = { 0 };
+	sa.sin_family = AF_INET;
+	sa.sin_addr.s_addr = htonl(INADDR_ANY);
+	sa.sin_port = htons(0);
+	if (bind(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+		close(fd);
+		return -1;
+	}
+	return fd;
+}
+
+void tr069_stun_send_bind(int fd, const struct tr069_config *cfg)
+{
+	if (fd < 0 || !cfg->stun_enable || !cfg->stun_server[0])
+		return;
+	struct sockaddr_in dst = { 0 };
+	dst.sin_family = AF_INET;
+	dst.sin_port = htons(cfg->stun_port ? cfg->stun_port : 3478);
+	if (inet_pton(AF_INET, cfg->stun_server, &dst.sin_addr) != 1)
+		return;
+	/* RFC 5389 20-byte Binding Request */
+	uint8_t req[20] = {
+		0x00, 0x01, 0x00, 0x00,
+		0x21, 0x12, 0xa4, 0x42, /* Magic Cookie */
+		0x54, 0x52, 0x30, 0x36, 0x39, 0x53, 0x54, 0x55,
+		0x4e, 0x00, 0x00, 0x01,
+	};
+	(void)sendto(fd, req, sizeof(req), 0, (struct sockaddr *)&dst, sizeof(dst));
+}
+
+int tr069_stun_handle(int fd, struct tr069_runtime *rt)
+{
+	uint8_t buf[1024];
+	ssize_t n = recvfrom(fd, buf, sizeof(buf) - 1, 0, NULL, NULL);
+	if (n <= 0)
+		return 0;
+	buf[n] = '\0';
+
+	/* TR-069 Annex G UDPConnectionRequest: HTTP GET over UDP */
+	if (n >= 16 && strncmp((const char *)buf, "GET ", 4) == 0 &&
+	    strstr((const char *)buf, "HTTP/1.1")) {
+		tr069_log("INFO", "TR-069 UDPConnectionRequest received");
+		return 1;
+	}
+
+	/* RFC 5389 STUN Binding Response (0x0101) */
+	if (n >= 20 && buf[0] == 0x01 && buf[1] == 0x01) {
+		size_t off = 20;
+		while (off + 4 <= (size_t)n) {
+			uint16_t atype = (uint16_t)((buf[off] << 8) | buf[off + 1]);
+			uint16_t alen = (uint16_t)((buf[off + 2] << 8) | buf[off + 3]);
+			off += 4;
+			if (off + alen > (size_t)n)
+				break;
+			if ((atype == 0x0020 || atype == 0x0001) && alen >= 8 && buf[off + 1] == 0x01) {
+				uint16_t port = (uint16_t)((buf[off + 2] << 8) | buf[off + 3]);
+				uint8_t ip[4];
+				memcpy(ip, buf + off + 4, 4);
+				if (atype == 0x0020) { /* XOR-MAPPED-ADDRESS */
+					port ^= 0x2112;
+					ip[0] ^= 0x21; ip[1] ^= 0x12;
+					ip[2] ^= 0xa4; ip[3] ^= 0x42;
+				}
+				char ipstr[32];
+				snprintf(ipstr, sizeof(ipstr), "%u.%u.%u.%u",
+					 ip[0], ip[1], ip[2], ip[3]);
+				snprintf(rt->udp_cr_addr, sizeof(rt->udp_cr_addr),
+					 "%s:%u", ipstr, (unsigned)port);
+				rt->nat_detected = (strcmp(ipstr, rt->local_ip) != 0);
+				tr069_log("INFO", "STUN mapped UDPConnectionRequestAddress=%s (NAT=%d)",
+					  rt->udp_cr_addr, rt->nat_detected ? 1 : 0);
+				break;
+			}
+			off += (size_t)((alen + 3) & ~3);
+		}
+	}
+	return 0;
 }

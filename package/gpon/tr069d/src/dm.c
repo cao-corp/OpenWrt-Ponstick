@@ -119,6 +119,7 @@ static void read_if_ip_mac(const char *ifname, char *ip_out, size_t ip_sz,
 		return;
 
 	struct ifaddrs *ifaddr = NULL, *ifa;
+	char ip6_fallback[64] = "";
 	if (getifaddrs(&ifaddr) == 0) {
 		for (ifa = ifaddr; ifa; ifa = ifa->ifa_next) {
 			if (!ifa->ifa_addr || !ifa->ifa_name)
@@ -131,10 +132,20 @@ static void read_if_ip_mac(const char *ifname, char *ip_out, size_t ip_sz,
 				inet_ntop(AF_INET, &sa->sin_addr, ip_out,
 					  (socklen_t)ip_sz);
 				break;
+			} else if (ifa->ifa_addr->sa_family == AF_INET6 && !ip6_fallback[0]) {
+				struct sockaddr_in6 *sa6 =
+					(struct sockaddr_in6 *)ifa->ifa_addr;
+				if (!IN6_IS_ADDR_LINKLOCAL(&sa6->sin6_addr) &&
+				    !IN6_IS_ADDR_LOOPBACK(&sa6->sin6_addr)) {
+					inet_ntop(AF_INET6, &sa6->sin6_addr,
+						  ip6_fallback, sizeof(ip6_fallback));
+				}
 			}
 		}
 		freeifaddrs(ifaddr);
 	}
+	if (!ip_out[0] && ip6_fallback[0])
+		snprintf(ip_out, ip_sz, "%s", ip6_fallback);
 
 	int fd = socket(AF_INET, SOCK_DGRAM, 0);
 	if (fd >= 0) {
@@ -158,14 +169,16 @@ void tr069_dm_refresh_system(struct tr069_runtime *rt)
 	if (!rt->local_ip[0])
 		snprintf(rt->local_ip, sizeof(rt->local_ip), "127.0.0.1");
 
-	if (rt->cfg.conn_req_path[0] == '/')
+	bool is_v6 = (strchr(rt->local_ip, ':') != NULL);
+	const char *slash = (rt->cfg.conn_req_path[0] == '/') ? "" : "/";
+	if (is_v6)
 		snprintf(rt->conn_req_url, sizeof(rt->conn_req_url),
-			 "http://%s:%u%s", rt->local_ip, rt->cfg.conn_req_port,
-			 rt->cfg.conn_req_path);
+			 "http://[%s]:%u%s%s", rt->local_ip, rt->cfg.conn_req_port,
+			 slash, rt->cfg.conn_req_path);
 	else
 		snprintf(rt->conn_req_url, sizeof(rt->conn_req_url),
-			 "http://%s:%u/%s", rt->local_ip, rt->cfg.conn_req_port,
-			 rt->cfg.conn_req_path);
+			 "http://%s:%u%s%s", rt->local_ip, rt->cfg.conn_req_port,
+			 slash, rt->cfg.conn_req_path);
 
 	snprintf(rt->wan_devs[0].conns[0].external_ip,
 		 sizeof(rt->wan_devs[0].conns[0].external_ip), "%s",
@@ -344,10 +357,106 @@ int tr069_dm_set_param(struct tr069_runtime *rt, const char *name,
 		snprintf(rt->cfg.provisioning_code, sizeof(rt->cfg.provisioning_code), "%s", val);
 		return 0;
 	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.STUNEnable") == 0) {
+		rt->cfg.stun_enable = parse_bool(val);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.STUNServerAddress") == 0) {
+		snprintf(rt->cfg.stun_server, sizeof(rt->cfg.stun_server), "%s", val);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.STUNServerPort") == 0) {
+		unsigned long p = strtoul(val, NULL, 10);
+		if (p > 0 && p <= 65535)
+			rt->cfg.stun_port = (uint16_t)p;
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.STUNUsername") == 0) {
+		snprintf(rt->cfg.stun_user, sizeof(rt->cfg.stun_user), "%s", val);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.STUNPassword") == 0) {
+		snprintf(rt->cfg.stun_pass, sizeof(rt->cfg.stun_pass), "%s", val);
+		return 0;
+	}
 
-	/* TR-104 VoiceService.1.* (auto-sync ACS SIP credentials to pon_voip) */
+	/* IPPingDiagnostics.* */
+	if (strncmp(name, "InternetGatewayDevice.IPPingDiagnostics.", 40) == 0) {
+		const char *leaf = name + 40;
+		if (strcmp(leaf, "DiagnosticsState") == 0) {
+			snprintf(rt->ping.state, sizeof(rt->ping.state), "%s", val);
+			if (strcmp(val, "Requested") == 0)
+				rt->ping.pending = true;
+		} else if (strcmp(leaf, "Interface") == 0) {
+			snprintf(rt->ping.iface, sizeof(rt->ping.iface), "%s", val);
+		} else if (strcmp(leaf, "Host") == 0) {
+			snprintf(rt->ping.host, sizeof(rt->ping.host), "%s", val);
+		} else if (strcmp(leaf, "NumberOfRepetitions") == 0) {
+			rt->ping.reps = (uint32_t)strtoul(val, NULL, 10);
+		} else if (strcmp(leaf, "Timeout") == 0) {
+			rt->ping.timeout_ms = (uint32_t)strtoul(val, NULL, 10);
+		} else if (strcmp(leaf, "DataBlockSize") == 0) {
+			rt->ping.block_size = (uint32_t)strtoul(val, NULL, 10);
+		} else if (strcmp(leaf, "DSCP") == 0) {
+			rt->ping.dscp = (uint32_t)strtoul(val, NULL, 10);
+		}
+		return 0;
+	}
+
+	/* TraceRouteDiagnostics.* */
+	if (strncmp(name, "InternetGatewayDevice.TraceRouteDiagnostics.", 44) == 0) {
+		const char *leaf = name + 44;
+		if (strcmp(leaf, "DiagnosticsState") == 0) {
+			snprintf(rt->trace.state, sizeof(rt->trace.state), "%s", val);
+			if (strcmp(val, "Requested") == 0)
+				rt->trace.pending = true;
+		} else if (strcmp(leaf, "Interface") == 0) {
+			snprintf(rt->trace.iface, sizeof(rt->trace.iface), "%s", val);
+		} else if (strcmp(leaf, "Host") == 0) {
+			snprintf(rt->trace.host, sizeof(rt->trace.host), "%s", val);
+		} else if (strcmp(leaf, "NumberOfTries") == 0) {
+			rt->trace.tries = (uint32_t)strtoul(val, NULL, 10);
+		} else if (strcmp(leaf, "Timeout") == 0) {
+			rt->trace.timeout_ms = (uint32_t)strtoul(val, NULL, 10);
+		} else if (strcmp(leaf, "MaxHopCount") == 0) {
+			rt->trace.max_hops = (uint32_t)strtoul(val, NULL, 10);
+		}
+		return 0;
+	}
+
+	/* TR-104 VoiceService.1.* (SIP & H.248 auto-sync to pon_voip) */
 	if (strncmp(name, "InternetGatewayDevice.Services.VoiceService.1.VoiceProfile.1.", 61) == 0) {
 		const char *subp = name + 61;
+		if (strstr(subp, "_H248.")) {
+			const char *leaf = strrchr(subp, '.');
+			leaf = leaf ? leaf + 1 : subp;
+			if (strcmp(leaf, "MediaGatewayControler") == 0 ||
+			    strcmp(leaf, "MediaGatewayController") == 0) {
+				snprintf(rt->voip.h248_mgc, sizeof(rt->voip.h248_mgc), "%s", val);
+				rt->voip.h248_dirty = true;
+			} else if (strcmp(leaf, "MediaGatewayControlerPort") == 0 ||
+				   strcmp(leaf, "MediaGatewayControllerPort") == 0) {
+				unsigned long p = strtoul(val, NULL, 10);
+				if (p > 0 && p <= 65535)
+					rt->voip.h248_mgc_port = (uint16_t)p;
+				rt->voip.h248_dirty = true;
+			} else if (strcmp(leaf, "Standby-MediaGatewayControler") == 0 ||
+				   strcmp(leaf, "Standby-MediaGatewayController") == 0) {
+				snprintf(rt->voip.h248_mgc_bak, sizeof(rt->voip.h248_mgc_bak), "%s", val);
+				rt->voip.h248_dirty = true;
+			} else if (strcmp(leaf, "DeviceID") == 0) {
+				snprintf(rt->voip.h248_mid, sizeof(rt->voip.h248_mid), "%s", val);
+				rt->voip.h248_dirty = true;
+			} else if (strcmp(leaf, "PhysicalTermID") == 0 ||
+				   strcmp(leaf, "PhysicalTermIDPrefix") == 0) {
+				snprintf(rt->voip.h248_term, sizeof(rt->voip.h248_term), "%s", val);
+				rt->voip.h248_dirty = true;
+			} else if (strcmp(leaf, "RTPPrefix") == 0) {
+				snprintf(rt->voip.h248_rtp_prefix, sizeof(rt->voip.h248_rtp_prefix), "%s", val);
+				rt->voip.h248_dirty = true;
+			}
+			return 0;
+		}
 		if (strcmp(subp, "Enable") == 0) {
 			rt->voip.enable = (strcasecmp(val, "Enabled") == 0 || parse_bool(val));
 			rt->voip.dirty = true;
@@ -650,6 +759,62 @@ int tr069_dm_get_param(struct tr069_runtime *rt, const char *name,
 	if (strcmp(name, "InternetGatewayDevice.ManagementServer.ParameterKey") == 0) {
 		snprintf(val, val_sz, "%s", rt->cfg.parameter_key);
 		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.STUNEnable") == 0) {
+		*xsd_type = "xsd:boolean";
+		snprintf(val, val_sz, "%s", rt->cfg.stun_enable ? "1" : "0");
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.STUNServerAddress") == 0) {
+		snprintf(val, val_sz, "%s", rt->cfg.stun_server);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.STUNServerPort") == 0) {
+		*xsd_type = "xsd:unsignedInt";
+		snprintf(val, val_sz, "%u", rt->cfg.stun_port ? rt->cfg.stun_port : 3478);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.UDPConnectionRequestAddress") == 0) {
+		snprintf(val, val_sz, "%s", rt->udp_cr_addr);
+		return 0;
+	}
+	if (strcmp(name, "InternetGatewayDevice.ManagementServer.NATDetected") == 0) {
+		*xsd_type = "xsd:boolean";
+		snprintf(val, val_sz, "%s", rt->nat_detected ? "1" : "0");
+		return 0;
+	}
+
+	/* IPPingDiagnostics.* */
+	if (strncmp(name, "InternetGatewayDevice.IPPingDiagnostics.", 40) == 0) {
+		const char *leaf = name + 40;
+		if (strcmp(leaf, "DiagnosticsState") == 0) {
+			snprintf(val, val_sz, "%s", rt->ping.state[0] ? rt->ping.state : "None");
+			return 0;
+		}
+		if (strcmp(leaf, "Host") == 0) { snprintf(val, val_sz, "%s", rt->ping.host); return 0; }
+		if (strcmp(leaf, "Interface") == 0) { snprintf(val, val_sz, "%s", rt->ping.iface); return 0; }
+		*xsd_type = "xsd:unsignedInt";
+		if (strcmp(leaf, "NumberOfRepetitions") == 0) { snprintf(val, val_sz, "%u", rt->ping.reps ? rt->ping.reps : 4); return 0; }
+		if (strcmp(leaf, "Timeout") == 0) { snprintf(val, val_sz, "%u", rt->ping.timeout_ms ? rt->ping.timeout_ms : 2000); return 0; }
+		if (strcmp(leaf, "DataBlockSize") == 0) { snprintf(val, val_sz, "%u", rt->ping.block_size ? rt->ping.block_size : 56); return 0; }
+		if (strcmp(leaf, "SuccessCount") == 0) { snprintf(val, val_sz, "%u", rt->ping.success_cnt); return 0; }
+		if (strcmp(leaf, "FailureCount") == 0) { snprintf(val, val_sz, "%u", rt->ping.failure_cnt); return 0; }
+		if (strcmp(leaf, "AverageResponseTime") == 0) { snprintf(val, val_sz, "%u", rt->ping.avg_ms); return 0; }
+		if (strcmp(leaf, "MinimumResponseTime") == 0) { snprintf(val, val_sz, "%u", rt->ping.min_ms); return 0; }
+		if (strcmp(leaf, "MaximumResponseTime") == 0) { snprintf(val, val_sz, "%u", rt->ping.max_ms); return 0; }
+	}
+
+	/* TraceRouteDiagnostics.* */
+	if (strncmp(name, "InternetGatewayDevice.TraceRouteDiagnostics.", 44) == 0) {
+		const char *leaf = name + 44;
+		if (strcmp(leaf, "DiagnosticsState") == 0) {
+			snprintf(val, val_sz, "%s", rt->trace.state[0] ? rt->trace.state : "None");
+			return 0;
+		}
+		if (strcmp(leaf, "Host") == 0) { snprintf(val, val_sz, "%s", rt->trace.host); return 0; }
+		*xsd_type = "xsd:unsignedInt";
+		if (strcmp(leaf, "ResponseTime") == 0) { snprintf(val, val_sz, "%u", rt->trace.resp_ms); return 0; }
+		if (strcmp(leaf, "RouteHopsNumberOfEntries") == 0) { snprintf(val, val_sz, "%u", rt->trace.hop_cnt); return 0; }
 	}
 
 	/* X_CT-COM_UserInfo / X_CU_UserInfo / X_CMCC_UserInfo */

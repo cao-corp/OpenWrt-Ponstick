@@ -93,20 +93,34 @@ static int parse_url(const char *url, bool *is_https, char *host, size_t hsz,
 
 	const char *slash = strchr(p, '/');
 	const char *host_end = slash ? slash : p + strlen(p);
-	const char *colon = memchr(p, ':', (size_t)(host_end - p));
-	if (colon) {
-		size_t hlen = (size_t)(colon - p);
+	if (*p == '[') {
+		/* IPv6 literal: http://[2001:db8::1]:9090/path */
+		const char *rb = memchr(p + 1, ']', (size_t)(host_end - (p + 1)));
+		if (!rb)
+			return -1;
+		size_t hlen = (size_t)(rb - (p + 1));
 		if (hlen == 0 || hlen >= hsz)
 			return -1;
-		memcpy(host, p, hlen);
+		memcpy(host, p + 1, hlen);
 		host[hlen] = '\0';
-		*port = (uint16_t)atoi(colon + 1);
+		if (rb + 1 < host_end && rb[1] == ':')
+			*port = (uint16_t)atoi(rb + 2);
 	} else {
-		size_t hlen = (size_t)(host_end - p);
-		if (hlen == 0 || hlen >= hsz)
-			return -1;
-		memcpy(host, p, hlen);
-		host[hlen] = '\0';
+		const char *colon = memchr(p, ':', (size_t)(host_end - p));
+		if (colon) {
+			size_t hlen = (size_t)(colon - p);
+			if (hlen == 0 || hlen >= hsz)
+				return -1;
+			memcpy(host, p, hlen);
+			host[hlen] = '\0';
+			*port = (uint16_t)atoi(colon + 1);
+		} else {
+			size_t hlen = (size_t)(host_end - p);
+			if (hlen == 0 || hlen >= hsz)
+				return -1;
+			memcpy(host, p, hlen);
+			host[hlen] = '\0';
+		}
 	}
 
 	if (slash)

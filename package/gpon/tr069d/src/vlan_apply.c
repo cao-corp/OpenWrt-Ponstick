@@ -182,12 +182,122 @@ int tr069_voip_apply(struct tr069_runtime *rt)
 		run_uci_set("pon_voip.main.ims_pass", rt->voip.auth_pass);
 		changed = true;
 	}
+	if (rt->voip.h248_dirty) {
+		if (rt->voip.h248_mgc[0]) {
+			run_uci_set("pon_voip.main.h248_mgc", rt->voip.h248_mgc);
+			char pbuf[16];
+			snprintf(pbuf, sizeof(pbuf), "%u",
+				 (unsigned)(rt->voip.h248_mgc_port ? rt->voip.h248_mgc_port : 2944));
+			run_uci_set("pon_voip.main.h248_mgc_port", pbuf);
+			run_uci_set("pon_voip.main.gateway_mode", "h248");
+			changed = true;
+		}
+		if (rt->voip.h248_mgc_bak[0]) {
+			run_uci_set("pon_voip.main.h248_mgc_backup", rt->voip.h248_mgc_bak);
+			changed = true;
+		}
+		if (rt->voip.h248_mid[0]) {
+			run_uci_set("pon_voip.main.h248_mid", rt->voip.h248_mid);
+			changed = true;
+		}
+		if (rt->voip.h248_term[0]) {
+			run_uci_set("pon_voip.main.h248_term", rt->voip.h248_term);
+			changed = true;
+		}
+		if (rt->voip.h248_rtp_prefix[0]) {
+			run_uci_set("pon_voip.main.h248_rtp_prefix", rt->voip.h248_rtp_prefix);
+			changed = true;
+		}
+		rt->voip.h248_dirty = false;
+	}
 	if (changed) {
 		(void)system("uci commit pon_voip");
 		(void)system("[ \"$(uci -q get pon_voip.main.enabled)\" = \"1\" ] && /etc/init.d/pon-voip reload >/dev/null 2>&1 || true");
-		tr069_log("INFO", "Synced ACS TR-104 SIP settings into pon_voip");
+		tr069_log("INFO", "Synced ACS TR-104 SIP/H.248 settings into pon_voip");
 	}
 	return 0;
+}
+
+static bool safe_host_str(const char *s)
+{
+	if (!s || !s[0] || strlen(s) > 120)
+		return false;
+	for (const char *p = s; *p; p++) {
+		if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+		      (*p >= '0' && *p <= '9') || *p == '.' || *p == '-' || *p == ':'))
+			return false;
+	}
+	return true;
+}
+
+void tr069_run_diagnostics(struct tr069_runtime *rt)
+{
+	if (rt->ping.pending) {
+		rt->ping.pending = false;
+		rt->ping.success_cnt = 0;
+		rt->ping.failure_cnt = 0;
+		rt->ping.min_ms = rt->ping.avg_ms = rt->ping.max_ms = 0;
+		if (!safe_host_str(rt->ping.host)) {
+			snprintf(rt->ping.state, sizeof(rt->ping.state), "Error_CannotResolveHostName");
+			return;
+		}
+		uint32_t reps = (rt->ping.reps >= 1 && rt->ping.reps <= 10) ? rt->ping.reps : 4;
+		uint32_t wsec = (rt->ping.timeout_ms >= 1000) ? (rt->ping.timeout_ms / 1000) : 2;
+		if (wsec > 5) wsec = 5;
+		char cmd[256];
+		snprintf(cmd, sizeof(cmd), "ping -I %s -c %u -W %u %s 2>&1",
+			 rt->cfg.ifname[0] ? rt->cfg.ifname : "pon_mgmt",
+			 reps, wsec, rt->ping.host);
+		FILE *p = popen(cmd, "r");
+		if (p) {
+			char line[256];
+			while (fgets(line, sizeof(line), p)) {
+				unsigned int tx = 0, rx = 0;
+				double mn = 0, av = 0, mx = 0;
+				if (sscanf(line, "%u packets transmitted, %u packets received", &tx, &rx) == 2 ||
+				    sscanf(line, "%u packets transmitted, %u received", &tx, &rx) == 2) {
+					rt->ping.success_cnt = rx;
+					rt->ping.failure_cnt = (tx > rx) ? (tx - rx) : 0;
+				} else if (strstr(line, "min/avg/max") &&
+					   sscanf(strchr(line, '=') + 1, " %lf/%lf/%lf", &mn, &av, &mx) == 3) {
+					rt->ping.min_ms = (uint32_t)(mn + 0.5);
+					rt->ping.avg_ms = (uint32_t)(av + 0.5);
+					rt->ping.max_ms = (uint32_t)(mx + 0.5);
+				}
+			}
+			pclose(p);
+		}
+		snprintf(rt->ping.state, sizeof(rt->ping.state), "Complete");
+		tr069_log("INFO", "IPPingDiagnostics(%s): ok=%u fail=%u rtt=%u/%u/%ums",
+			  rt->ping.host, rt->ping.success_cnt, rt->ping.failure_cnt,
+			  rt->ping.min_ms, rt->ping.avg_ms, rt->ping.max_ms);
+	}
+
+	if (rt->trace.pending) {
+		rt->trace.pending = false;
+		rt->trace.hop_cnt = 0;
+		rt->trace.resp_ms = 0;
+		if (!safe_host_str(rt->trace.host)) {
+			snprintf(rt->trace.state, sizeof(rt->trace.state), "Error_CannotResolveHostName");
+			return;
+		}
+		uint32_t mh = (rt->trace.max_hops >= 1 && rt->trace.max_hops <= 30) ? rt->trace.max_hops : 15;
+		char cmd[256];
+		snprintf(cmd, sizeof(cmd), "traceroute -n -i %s -m %u -w 2 -q 1 %s 2>&1",
+			 rt->cfg.ifname[0] ? rt->cfg.ifname : "pon_mgmt", mh, rt->trace.host);
+		FILE *p = popen(cmd, "r");
+		if (p) {
+			char line[256];
+			while (fgets(line, sizeof(line), p)) {
+				unsigned int hop = 0;
+				if (sscanf(line, " %u ", &hop) == 1 && hop > rt->trace.hop_cnt)
+					rt->trace.hop_cnt = hop;
+			}
+			pclose(p);
+		}
+		snprintf(rt->trace.state, sizeof(rt->trace.state), "Complete");
+		tr069_log("INFO", "TraceRouteDiagnostics(%s): hops=%u", rt->trace.host, rt->trace.hop_cnt);
+	}
 }
 
 int tr069_wan_apply(struct tr069_runtime *rt)

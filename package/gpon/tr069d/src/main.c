@@ -154,6 +154,12 @@ static void load_uci_config(struct tr069_config *c)
 	if (num[0])
 		c->periodic_interval = (uint32_t)strtoul(num, NULL, 10);
 	c->periodic_enable = uci_get_bool(ctx, "tr069", "main", "periodic_enable", c->periodic_enable);
+	c->stun_enable = uci_get_bool(ctx, "tr069", "main", "stun_enable", false);
+	uci_get_str(ctx, "tr069", "main", "stun_server", c->stun_server, sizeof(c->stun_server));
+	num[0] = '\0';
+	uci_get_str(ctx, "tr069", "main", "stun_port", num, sizeof(num));
+	if (num[0])
+		c->stun_port = (uint16_t)atoi(num);
 	c->tls_insecure = uci_get_bool(ctx, "tr069", "main", "tls_insecure", c->tls_insecure);
 	c->auto_apply_vlan = uci_get_bool(ctx, "tr069", "main", "auto_apply_vlan", c->auto_apply_vlan);
 	c->allow_reboot = uci_get_bool(ctx, "tr069", "main", "allow_reboot", c->allow_reboot);
@@ -319,7 +325,7 @@ static int run_cwmp_session(struct tr069_runtime *rt,
 		rt->wan_dirty = false;
 		tr069_wan_apply(rt);
 	}
-	if (rt->voip.dirty) {
+	if (rt->voip.dirty || rt->voip.h248_dirty) {
 		rt->voip.dirty = false;
 		tr069_voip_apply(rt);
 	}
@@ -410,6 +416,8 @@ int main(int argc, char **argv)
 	tr069_dm_refresh_system(&rt);
 
 	int cr_fd = tr069_conn_req_open(rt.cfg.ifname, rt.cfg.conn_req_port);
+	int stun_fd = rt.cfg.stun_enable ? tr069_stun_open(rt.cfg.ifname) : -1;
+	time_t next_stun = 0;
 
 	/* Build initial boot events */
 	struct tr069_event evs[4];
@@ -458,9 +466,35 @@ int main(int argc, char **argv)
 	snprintf(last_ip, sizeof(last_ip), "%s", rt.local_ip);
 
 	while (!g_stop) {
-		struct pollfd pfd = { .fd = cr_fd, .events = POLLIN };
-		int pr = (cr_fd >= 0) ? poll(&pfd, 1, 1000) : (sleep(1), 0);
+		struct pollfd pfds[2] = {
+			{ .fd = cr_fd,   .events = POLLIN },
+			{ .fd = stun_fd, .events = POLLIN },
+		};
+		int nfds = (stun_fd >= 0) ? 2 : 1;
+		int pr = (cr_fd >= 0 || stun_fd >= 0) ? poll(pfds, (nfds_t)nfds, 1000) : (sleep(1), 0);
 		time_t now = time(NULL);
+
+		/* Run ACS-requested IPPing / TraceRoute diagnostics and report 8 DIAGNOSTICS COMPLETE */
+		if (rt.ping.pending || rt.trace.pending) {
+			tr069_run_diagnostics(&rt);
+			struct tr069_event de = { .code = "8 DIAGNOSTICS COMPLETE" };
+			run_cwmp_session(&rt, &de, 1);
+		}
+
+		/* STUN Binding keepalive & UDPConnectionRequest handling */
+		if (rt.cfg.stun_enable && stun_fd < 0 && strcmp(rt.local_ip, "127.0.0.1") != 0)
+			stun_fd = tr069_stun_open(rt.cfg.ifname);
+		if (rt.cfg.stun_enable && stun_fd >= 0 && now >= next_stun) {
+			tr069_stun_send_bind(stun_fd, &rt.cfg);
+			next_stun = now + 60;
+		}
+		if (pr > 0 && stun_fd >= 0 && (pfds[1].revents & POLLIN)) {
+			if (tr069_stun_handle(stun_fd, &rt) == 1) {
+				struct tr069_event ce = { .code = "6 CONNECTION REQUEST" };
+				run_cwmp_session(&rt, &ce, 1);
+				next_periodic = time(NULL) + (time_t)rt.cfg.periodic_interval;
+			}
+		}
 
 		/* Periodically (and on SIGUSR1) track DHCP IP changes & reopen ConnectionRequest socket */
 		if (now >= next_ip_check || g_trigger_inform) {
@@ -486,7 +520,7 @@ int main(int argc, char **argv)
 			}
 		}
 
-		if (pr > 0 && (pfd.revents & POLLIN)) {
+		if (pr > 0 && cr_fd >= 0 && (pfds[0].revents & POLLIN)) {
 			if (tr069_conn_req_handle(cr_fd, &rt) == 1) {
 				struct tr069_event ce = { .code = "6 CONNECTION REQUEST" };
 				run_cwmp_session(&rt, &ce, 1);

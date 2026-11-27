@@ -51,6 +51,41 @@ struct tr069_config {
 	char loid_pass[64];
 	char parameter_key[64];
 	char provisioning_code[64];
+
+	/* STUN / UDPConnectionRequest (NAT traversal) */
+	bool stun_enable;
+	char stun_server[128];
+	uint16_t stun_port;
+	char stun_user[64];
+	char stun_pass[64];
+};
+
+struct tr069_ping_diag {
+	char state[32];         /* None | Requested | Complete | Error_* */
+	char iface[64];
+	char host[128];
+	uint32_t reps;
+	uint32_t timeout_ms;
+	uint32_t block_size;
+	uint32_t dscp;
+	uint32_t success_cnt;
+	uint32_t failure_cnt;
+	uint32_t avg_ms;
+	uint32_t min_ms;
+	uint32_t max_ms;
+	bool pending;
+};
+
+struct tr069_trace_diag {
+	char state[32];
+	char iface[64];
+	char host[128];
+	uint32_t tries;
+	uint32_t timeout_ms;
+	uint32_t max_hops;
+	uint32_t resp_ms;
+	uint32_t hop_cnt;
+	bool pending;
 };
 
 struct tr069_voip_cfg {
@@ -67,6 +102,16 @@ struct tr069_voip_cfg {
 	char auth_user[64];
 	char auth_pass[64];
 	bool dirty;
+
+	/* H.248 / Megaco provisioning (X_CT-COM_H248 / X_CU_H248) */
+	char h248_mgc[128];
+	uint16_t h248_mgc_port;
+	char h248_mgc_bak[128];
+	uint16_t h248_mgc_bak_port;
+	char h248_mid[128];
+	char h248_term[64];
+	char h248_rtp_prefix[32];
+	bool h248_dirty;
 };
 
 struct tr069_wan_conn {
@@ -122,11 +167,15 @@ struct tr069_runtime {
 	struct tr069_wan_dev wan_devs[TR069_MAX_WAN_DEVS];
 	struct tr069_optical_info optic;
 	struct tr069_voip_cfg voip;
+	struct tr069_ping_diag ping;
+	struct tr069_trace_diag trace;
 
 	/* Local management interface info */
 	char local_ip[64];
 	char local_mac[32];
 	char conn_req_url[160];
+	char udp_cr_addr[96];
+	bool nat_detected;
 
 	/* UserInfo registration state (X_CT-COM_UserInfo) */
 	int userinfo_status;       /* 0 = success, 99 = unregistered */
@@ -182,10 +231,17 @@ int tr069_http_post_soap(struct tr069_http_conn *c,
 			 int *http_status,
 			 char *resp_buf, size_t resp_cap, size_t *resp_len);
 
-/* ConnectionRequest server (conn_req.c) */
+/* ConnectionRequest server & STUN UDP CR (conn_req.c) */
 int tr069_conn_req_open(const char *ifname, uint16_t port);
 /* Returns 1 if valid authenticated ConnectionRequest received, 0 otherwise */
 int tr069_conn_req_handle(int listen_fd, const struct tr069_runtime *rt);
+int tr069_stun_open(const char *ifname);
+void tr069_stun_send_bind(int fd, const struct tr069_config *cfg);
+/* Returns 1 if UDPConnectionRequest received, 0 otherwise (also parses STUN reply) */
+int tr069_stun_handle(int fd, struct tr069_runtime *rt);
+
+/* Diagnostics execution (vlan_apply.c) */
+void tr069_run_diagnostics(struct tr069_runtime *rt);
 
 /* Data model (dm.c) */
 void tr069_dm_init(struct tr069_runtime *rt);

@@ -1,0 +1,78 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Lightweight PON optical / temperature / O5-link Webhook alert monitor.
+# Reads /var/run/omci-ng/sfp_i2c.json every 30s and sends HTTP webhook via uclient-fetch.
+
+SFP_JSON="/var/run/omci-ng/sfp_i2c.json"
+LAST_STATE=""
+LAST_RX_TS=0
+LAST_TEMP_TS=0
+
+send_webhook() {
+	local url="$1" title="$2" body="$3"
+	[ -n "$url" ] || return 0
+	logger -t pon-alert "$title: $body"
+	# Support Bark / Telegram GET URLs containing {msg} or JSON POST (WeCom/DingTalk/Generic)
+	case "$url" in
+		*"{msg}"*)
+			local enc=$(printf '%s - %s' "$title" "$body" | sed 's/ /%20/g')
+			local u=$(printf '%s' "$url" | sed "s|{msg}|$enc|g")
+			uclient-fetch -q -T 5 -O /dev/null "$u" 2>/dev/null || true
+			;;
+		*)
+			local payload=$(printf '{"msgtype":"text","text":{"content":"[PON Stick] %s: %s"},"title":"%s","body":"%s"}' \
+				"$title" "$body" "$title" "$body")
+			uclient-fetch -q -T 5 --post-data="$payload" \
+				--header="Content-Type: application/json" \
+				-O /dev/null "$url" 2>/dev/null || true
+			;;
+	esac
+}
+
+while true; do
+	enabled=$(uci -q get pon_alert.main.enabled || echo 0)
+	url=$(uci -q get pon_alert.main.webhook_url || echo "")
+	rx_min=$(uci -q get pon_alert.main.rx_min_dbm || echo "-27")
+	temp_max=$(uci -q get pon_alert.main.temp_max_c || echo "75")
+	cooldown=$(uci -q get pon_alert.main.cooldown || echo "300")
+	[ "$enabled" = "1" ] && [ -n "$url" ] && [ -s "$SFP_JSON" ] || { sleep 30; continue; }
+
+	now=$(date +%s)
+	metrics=$(awk '
+		match($0, /"ploam_state":[[:space:]]*([0-9]+)/, a) { st=a[1] }
+		match($0, /"temp_c":[[:space:]]*([-0-9.]+)/, b)     { tc=b[1] }
+		match($0, /"rx_mw":[[:space:]]*([0-9.]+)/, c)       { rx=c[1] }
+		END {
+			dbm = (rx > 0) ? (10 * log(rx) / log(10)) : -40
+			printf "%s %.1f %.1f\n", (st==""?0:st), (tc==""?0:tc), dbm
+		}
+	' "$SFP_JSON" 2>/dev/null)
+
+	set -- $metrics
+	ploam="$1" temp="$2" rx_dbm="$3"
+
+	if [ -n "$LAST_STATE" ] && [ "$ploam" != "$LAST_STATE" ]; then
+		if [ "$LAST_STATE" = "5" ] && [ "$ploam" != "5" ]; then
+			send_webhook "$url" "PON Link Down" "PLOAM O5 -> O${ploam} (RX ${rx_dbm} dBm, Temp ${temp}C)"
+		elif [ "$LAST_STATE" != "5" ] && [ "$ploam" = "5" ]; then
+			send_webhook "$url" "PON Link Restored" "PLOAM O${LAST_STATE} -> O5 (RX ${rx_dbm} dBm, Temp ${temp}C)"
+		fi
+	fi
+	[ -n "$ploam" ] && LAST_STATE="$ploam"
+
+	if [ -n "$rx_dbm" ] && awk -v a="$rx_dbm" -v b="$rx_min" 'BEGIN{exit !(a < b && a > -39.5)}'; then
+		if [ $((now - LAST_RX_TS)) -ge "$cooldown" ]; then
+			send_webhook "$url" "Low Optical RX Power" "RX=${rx_dbm} dBm (threshold ${rx_min} dBm)"
+			LAST_RX_TS="$now"
+		fi
+	fi
+
+	if [ -n "$temp" ] && awk -v a="$temp" -v b="$temp_max" 'BEGIN{exit !(a > b)}'; then
+		if [ $((now - LAST_TEMP_TS)) -ge "$cooldown" ]; then
+			send_webhook "$url" "High Module Temperature" "Temp=${temp}C (threshold ${temp_max}C)"
+			LAST_TEMP_TS="$now"
+		fi
+	fi
+
+	sleep 30
+done

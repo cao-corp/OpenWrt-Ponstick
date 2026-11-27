@@ -19388,3 +19388,54 @@ msgstr "每 %d 秒"
 
 msgid "Next"
 msgstr "下次上报"
+
+msgid "Import from Original ONT"
+msgstr "一键导入原光猫配置"
+
+msgid "Paste exported parameters or XML snippets from your original Huawei / ZTE / FiberHome ONT. Matched fields will be written to gpon, tr069, and pon_voip."
+msgstr "粘贴从华为 / 中兴 / 烽火原光猫导出的参数或 XML 片段，自动解析并写入 gpon、tr069 与 pon_voip 配置。"
+
+msgid "Parse & Import"
+msgstr "解析并导入"
+
+msgid "No recognizable ONT fields found in pasted text."
+msgstr "未在粘贴内容中识别到有效的光猫配置字段。"
+
+msgid "Imported %d field(s): %s. Click Save & Apply or reload page to review."
+msgstr "已导入 %d 项配置：%s。请点击“保存并应用”或刷新页面确认。"
+
+msgid "Enable STUN / UDP ConnectionRequest"
+msgstr "启用 STUN / UDP 反向连接"
+
+msgid "NAT traversal (RFC 5389) for ACS platforms using UDP ConnectionRequest."
+msgstr "支持 RFC 5389 NAT 穿透，适配使用 UDP 反向连接的运营商管理平台。"
+
+msgid "STUN Server IP"
+msgstr "STUN 服务器 IP"
+
+msgid "STUN Server Port"
+msgstr "STUN 服务器端口"
+
+msgid "PON Link & Optical Alert (Webhook)"
+msgstr "光路与光衰告警推送 (Webhook)"
+
+msgid "Monitors PLOAM O5 link drops, low RX optical power, and high module temperature every 30s and pushes alerts to WeCom / DingTalk / Telegram / Bark or any HTTP Webhook."
+msgstr "每 30 秒监测 PLOAM O5 掉线、低光功率与高温异常，自动推送至企业微信 / 钉钉 / Telegram / Bark 或任意 HTTP Webhook。"
+
+msgid "Enable Alert Monitor"
+msgstr "启用告警监测"
+
+msgid "Webhook URL"
+msgstr "Webhook 推送地址"
+
+msgid "JSON POST URL (WeCom / DingTalk / Generic), or GET URL containing {msg} placeholder (Bark / Telegram)."
+msgstr "支持 JSON POST（企业微信/钉钉/通用）或含 {msg} 占位符的 GET 地址（Bark/Telegram）。"
+
+msgid "Low RX Power Threshold (dBm)"
+msgstr "低收光功率告警阈值 (dBm)"
+
+msgid "High Temperature Threshold (C)"
+msgstr "高温告警阈值 (°C)"
+
+msgid "Alert Cooldown (s)"
+msgstr "同类型告警冷却时间（秒）"
