@@ -187,6 +187,9 @@ static void load_uci_voip(struct tr069_voip_cfg *v)
 static int run_cwmp_session(struct tr069_runtime *rt,
 			    const struct tr069_event *events, int nevents)
 {
+	/* Always refresh live interface IP/MAC/ConnectionRequestURL & DDM */
+	tr069_dm_refresh_system(rt);
+
 	if (!rt->cfg.acs_url[0]) {
 		char opt43_url[256] = "";
 		if (read_small_file("/var/run/omci-ng/tr069_opt43_url",
@@ -443,11 +446,38 @@ int main(int argc, char **argv)
 	time_t next_periodic = time(NULL) + (time_t)rt.cfg.periodic_interval;
 	uint32_t backoff = 10;
 	time_t next_retry = (rc == 0) ? 0 : time(NULL) + (time_t)backoff;
+	time_t next_ip_check = time(NULL) + 5;
+	char last_ip[64];
+	snprintf(last_ip, sizeof(last_ip), "%s", rt.local_ip);
 
 	while (!g_stop) {
 		struct pollfd pfd = { .fd = cr_fd, .events = POLLIN };
 		int pr = (cr_fd >= 0) ? poll(&pfd, 1, 1000) : (sleep(1), 0);
 		time_t now = time(NULL);
+
+		/* Periodically (and on SIGUSR1) track DHCP IP changes & reopen ConnectionRequest socket */
+		if (now >= next_ip_check || g_trigger_inform) {
+			next_ip_check = now + 5;
+			tr069_dm_refresh_system(&rt);
+			if (cr_fd < 0 && strcmp(rt.local_ip, "127.0.0.1") != 0)
+				cr_fd = tr069_conn_req_open(rt.cfg.ifname, rt.cfg.conn_req_port);
+			if (strcmp(rt.local_ip, last_ip) != 0) {
+				tr069_log("INFO", "Management IP updated: %s -> %s (%s)",
+					  last_ip, rt.local_ip, rt.conn_req_url);
+				snprintf(last_ip, sizeof(last_ip), "%s", rt.local_ip);
+				tr069_status_write(&rt);
+				if (strcmp(rt.local_ip, "127.0.0.1") != 0) {
+					if (next_retry) {
+						backoff = 10;
+						next_retry = now;
+					} else if (!g_trigger_inform) {
+						struct tr069_event ve = { .code = "4 VALUE CHANGE" };
+						run_cwmp_session(&rt, &ve, 1);
+						next_periodic = time(NULL) + (time_t)rt.cfg.periodic_interval;
+					}
+				}
+			}
+		}
 
 		if (pr > 0 && (pfd.revents & POLLIN)) {
 			if (tr069_conn_req_handle(cr_fd, &rt) == 1) {
@@ -459,9 +489,17 @@ int main(int argc, char **argv)
 
 		if (g_trigger_inform) {
 			g_trigger_inform = 0;
-			struct tr069_event pe = { .code = "2 PERIODIC" };
-			run_cwmp_session(&rt, &pe, 1);
-			next_periodic = time(NULL) + (time_t)rt.cfg.periodic_interval;
+			if (next_retry) {
+				if (run_cwmp_session(&rt, evs, nev) == 0) {
+					next_retry = 0;
+					backoff = 10;
+					next_periodic = time(NULL) + (time_t)rt.cfg.periodic_interval;
+				}
+			} else {
+				struct tr069_event pe = { .code = "2 PERIODIC" };
+				run_cwmp_session(&rt, &pe, 1);
+				next_periodic = time(NULL) + (time_t)rt.cfg.periodic_interval;
+			}
 		}
 
 		if (g_trigger_apply) {

@@ -14,7 +14,11 @@ if [ -n "$dns" ]; then
 	printf '%s\n' "$dns" > /var/run/omci-ng/tr069_dns
 fi
 
-[ -n "$opt43" ] || exit 0
+if [ -z "$opt43" ]; then
+	# Always wake tr069d on DHCP bound/renew so it refreshes its live IP & ConnectionRequestURL
+	killall -USR1 tr069d 2>/dev/null || true
+	exit 0
+fi
 
 hex_to_ascii() {
 	local hex="$1" out="" i=0 len=${#hex}
@@ -81,4 +85,5 @@ if [ -n "$OPT43_PROV" ]; then
 	changed=1
 fi
 
-[ "$changed" = "1" ] && killall -USR1 tr069d 2>/dev/null || true
+# Always wake tr069d on DHCP bound/renew so it refreshes IP, DNS, and Option 43
+killall -USR1 tr069d 2>/dev/null || true
