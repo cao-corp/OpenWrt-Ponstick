@@ -108,6 +108,7 @@ function renderVoipBox(st) {
 
 	var pairs = [
 		[_('VoIP Interface'), badge],
+		[_('Active SIP Gateway'), (st && st.gateway) ? st.gateway : 'auto'],
 		[_('VLAN / Device'), (st && st.vlan > 0) ? ('VLAN ' + st.vlan + ' (' + (st.ifname || 'pon_voip') + ')') : '-'],
 		[_('VoIP IPv4 / Gateway'), (st && st.ip) ? (st.ip + ' / ' + (st.router || '-')) : '-'],
 		[_('VoIP DNS'), (st && st.dns) ? st.dns : '-'],
@@ -203,6 +204,14 @@ return view.extend({
 		var o = s.option(form.Flag, 'enabled', _('Enable VoIP Gateway'));
 		o.rmempty = false;
 
+		o = s.option(form.ListValue, 'gateway_mode', _('SIP Gateway Mode'),
+			_('Auto selects Asterisk mini-PBX on PRX126 or siproxd SIP/RTP proxy on Lantiq FALCON.'));
+		o.value('auto', _('Auto (Platform Default)'));
+		o.value('asterisk', _('Asterisk Mini-PBX (IMS Trunk + Extensions 1001/1002)'));
+		o.value('siproxd', _('siproxd (Lightweight SIP + RTP Proxy)'));
+		o.value('nat', _('NAT Only (L3 Routing + Masquerade)'));
+		o.default = 'auto';
+
 		var preset = s.option(form.ListValue, '_voip_preset', _('Carrier Quick Preset'),
 			_('Selecting a preset fills typical VLAN, PCP, IMS subnet, and IMS domain for that carrier.'));
 		preset.value('', _('-- Custom / Keep Current --'));
@@ -239,10 +248,35 @@ return view.extend({
 			_('Space or comma-separated domains resolved via VoIP DHCP DNS without polluting internet DNS.'));
 		o.placeholder = 'ctcims.cn ims.cu.cn';
 
-		o = s.option(form.Value, 'sip_proxy', _('SIP Proxy IP (Optional)'));
+		o = s.option(form.Value, 'sip_port', _('Local SIP Listen Port'));
+		o.datatype = 'port';
+		o.default = '5060';
+
+		o = s.option(form.Value, 'sip_proxy', _('ISP SIP Proxy IP / Host'));
 		o.optional = true;
 
-		o = s.option(form.Value, 'sip_domain', _('SIP Domain (Optional)'));
+		o = s.option(form.Value, 'sip_proxy_port', _('ISP SIP Proxy Port'));
+		o.datatype = 'port';
+		o.default = '5060';
+
+		o = s.option(form.Value, 'sip_domain', _('ISP IMS Domain'));
+		o.optional = true;
+
+		o = s.option(form.Value, 'ims_user', _('IMS Phone Number / User (Asterisk Trunk)'));
+		o.placeholder = '+86519xxxxxxxx';
+		o.optional = true;
+
+		o = s.option(form.Value, 'ims_auth_user', _('IMS Auth Username (Optional)'));
+		o.placeholder = '+86519xxxxxxxx@ims.cu.cn';
+		o.optional = true;
+
+		o = s.option(form.Value, 'ims_pass', _('IMS SIP Password'));
+		o.password = true;
+		o.optional = true;
+
+		o = s.option(form.Value, 'ext_pass', _('Local Extension Password (1001 / 1002)'));
+		o.password = true;
+		o.default = '123456';
 		o.optional = true;
 
 		o = s.option(form.Value, 'gem_ifname', _('Backing GEM Interface (Optional)'),

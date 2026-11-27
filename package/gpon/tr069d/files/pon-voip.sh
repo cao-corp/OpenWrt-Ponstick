@@ -21,12 +21,18 @@ fi
 [ "$1" = "bound" ] || [ "$1" = "renew" ] || exit 0
 
 vid=$(uci -q get pon_voip.main.voip_vlan || echo 0)
+gw_mode=$(uci -q get pon_voip.main.gateway_mode || echo auto)
+if [ "$gw_mode" = "auto" ]; then
+	if [ -x /usr/sbin/asterisk ]; then gw_mode="asterisk"
+	elif [ -x /usr/sbin/siproxd ]; then gw_mode="siproxd"
+	else gw_mode="nat"; fi
+fi
 gw=$(printf '%s' "$router" | awk '{print $1}')
 first_dns=$(printf '%s' "$dns" | awk '{print $1}')
 
 # Write live VoIP runtime JSON
 cat <<EOF > "${VOIP_JSON}.tmp"
-{"up":true,"ifname":"pon_voip","vlan":${vid:-0},"ip":"${ip}","subnet":"${subnet}","router":"${gw}","dns":"${dns}","opt120":"${opt120}","ts":$(date +%s)}
+{"up":true,"ifname":"pon_voip","vlan":${vid:-0},"gateway":"${gw_mode}","ip":"${ip}","subnet":"${subnet}","router":"${gw}","dns":"${dns}","opt120":"${opt120}","ts":$(date +%s)}
 EOF
 mv -f "${VOIP_JSON}.tmp" "$VOIP_JSON"
 
