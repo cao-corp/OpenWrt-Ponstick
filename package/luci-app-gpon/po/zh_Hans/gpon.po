@@ -19316,3 +19316,66 @@ msgstr "未修改任何参数。"
 
 msgid "Changes on trial"
 msgstr "试用中的更改"
+
+msgid "Registering"
+msgstr "注册中"
+
+msgid "H.248 MGC Status"
+msgstr "H.248 MGC 状态"
+
+msgid "H.248 Call / LAN SIP Phone"
+msgstr "H.248 通话 / 内网 SIP 话机"
+
+msgid "H.248 / Megaco -> Local SIP Bridge"
+msgstr "H.248 / Megaco → 本地 SIP 桥接"
+
+msgid "VoIP WAN Protocol"
+msgstr "VoIP 专网协议"
+
+msgid "DHCP (with optional Option 60)"
+msgstr "DHCP（支持自定义 Option 60）"
+
+msgid "Static IPv4 (common for H.248)"
+msgstr "静态 IPv4（H.248 常用）"
+
+msgid "DHCP Option 60 Vendor ID (Optional)"
+msgstr "DHCP Option 60 厂商标识（可选）"
+
+msgid "Required by some ISP VoIP / H.248 networks before DHCP Server replies (copy from original ONT)."
+msgstr "部分运营商语音 / H.248 专网需携带 Option 60 才下发 DHCP（可从原光猫复制）。"
+
+msgid "VoIP Static IPv4 Address"
+msgstr "VoIP 静态 IPv4 地址"
+
+msgid "VoIP Static Netmask"
+msgstr "VoIP 静态子网掩码"
+
+msgid "VoIP Static Gateway"
+msgstr "VoIP 静态网关"
+
+msgid "H.248 Primary MGC IP"
+msgstr "H.248 主软交换 (MGC) IP"
+
+msgid "H.248 MGC Port"
+msgstr "H.248 MGC 端口"
+
+msgid "H.248 Backup MGC IP (Optional)"
+msgstr "H.248 备软交换 IP（可选）"
+
+msgid "H.248 Local MID (Optional)"
+msgstr "H.248 本端 MID（可选）"
+
+msgid "Leave empty to auto-use [pon_voip_ip]:2944, or enter carrier-assigned domain MID."
+msgstr "留空则自动使用 [pon_voip_ip]:2944，或填写运营商分配的域名型 MID。"
+
+msgid "H.248 Physical Termination ID"
+msgstr "H.248 物理终端标识"
+
+msgid "Line termination name configured on MGC (e.g. A0, AG00001, aaln/1)."
+msgstr "MGC 上配置的线路终端名（如 A0、AG00001、aaln/1）。"
+
+msgid "H.248 Ephemeral RTP Prefix"
+msgstr "H.248 临时 RTP 终端前缀"
+
+msgid "H.248 Short Token Format (!/1)"
+msgstr "H.248 短标签格式 (!/1)"

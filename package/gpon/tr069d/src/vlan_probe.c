@@ -627,8 +627,8 @@ static void apply_vlans(int inet_vid, int mgmt_vid, int voip_vid,
 		}
 	}
 	if (voip_vid >= 1 && voip_vid <= 4094) {
-		if (force || uci_is_empty("pon_voip.voip.voip_vlan")) {
-			snprintf(cmd, sizeof(cmd), "uci set pon_voip.voip.voip_vlan='%d' 2>/dev/null", voip_vid);
+		if (force || uci_is_empty("pon_voip.main.voip_vlan")) {
+			snprintf(cmd, sizeof(cmd), "uci set pon_voip.main.voip_vlan='%d' 2>/dev/null", voip_vid);
 			if (system(cmd) == 0)
 				voip_changed = true;
 		}

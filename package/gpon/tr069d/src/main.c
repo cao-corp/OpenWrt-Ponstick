@@ -170,16 +170,16 @@ static void load_uci_voip(struct tr069_voip_cfg *v)
 	struct uci_context *ctx = uci_alloc_context();
 	if (!ctx)
 		return;
-	v->enable = uci_get_bool(ctx, "pon_voip", "voip", "enabled", false);
+	v->enable = uci_get_bool(ctx, "pon_voip", "main", "enabled", false);
 	v->line_enable = v->enable;
-	uci_get_str(ctx, "pon_voip", "voip", "sip_proxy", v->proxy_server, sizeof(v->proxy_server));
+	uci_get_str(ctx, "pon_voip", "main", "sip_proxy", v->proxy_server, sizeof(v->proxy_server));
 	char num[16] = "";
-	uci_get_str(ctx, "pon_voip", "voip", "sip_proxy_port", num, sizeof(num));
+	uci_get_str(ctx, "pon_voip", "main", "sip_proxy_port", num, sizeof(num));
 	v->proxy_port = num[0] ? (uint16_t)atoi(num) : 5060;
-	uci_get_str(ctx, "pon_voip", "voip", "ims_domain", v->domain, sizeof(v->domain));
-	uci_get_str(ctx, "pon_voip", "voip", "ims_user", v->directory_number, sizeof(v->directory_number));
-	uci_get_str(ctx, "pon_voip", "voip", "ims_auth_user", v->auth_user, sizeof(v->auth_user));
-	uci_get_str(ctx, "pon_voip", "voip", "ims_password", v->auth_pass, sizeof(v->auth_pass));
+	uci_get_str(ctx, "pon_voip", "main", "sip_domain", v->domain, sizeof(v->domain));
+	uci_get_str(ctx, "pon_voip", "main", "ims_user", v->directory_number, sizeof(v->directory_number));
+	uci_get_str(ctx, "pon_voip", "main", "ims_auth_user", v->auth_user, sizeof(v->auth_user));
+	uci_get_str(ctx, "pon_voip", "main", "ims_pass", v->auth_pass, sizeof(v->auth_pass));
 	uci_free_context(ctx);
 }
 #endif

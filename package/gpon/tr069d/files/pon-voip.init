@@ -124,10 +124,33 @@ stop_sip_daemons() {
 		rm -f "$SIPROXD_PID"
 	fi
 	killall siproxd 2>/dev/null || true
-	rm -f "$SIPROXD_CONF"
+	killall h248-sipd 2>/dev/null || true
+	rm -f "$SIPROXD_CONF" /var/run/omci-ng/h248.json
 	if [ -x /etc/init.d/asterisk ]; then
 		/etc/init.d/asterisk stop >/dev/null 2>&1 || true
 	fi
+}
+
+start_h248_bridge() {
+	local sip_port="$1" mgc="$2" mgc_port="$3" mgc_bak="$4" mid="$5" term="$6" rtp_pfx="$7" short_fmt="$8"
+	[ -x /usr/sbin/h248-sipd ] || return 0
+	[ -n "$mgc" ] || {
+		logger -t pon-voip "H.248 mode selected but h248_mgc is empty"
+		return 0
+	}
+	set -- /usr/sbin/h248-sipd \
+		--ifname pon_voip \
+		--lan-ifname br-lan \
+		--mgc "$mgc" \
+		--mgc-port "${mgc_port:-2944}" \
+		--term "${term:-A0}" \
+		--rtp-prefix "${rtp_pfx:-RTP/}" \
+		--sip-port "${sip_port:-5060}"
+	[ -n "$mgc_bak" ] && set -- "$@" --mgc-backup "$mgc_bak"
+	[ -n "$mid" ] && set -- "$@" --mid "$mid"
+	[ "$short_fmt" = "1" ] && set -- "$@" --short-fmt
+	"$@" >/dev/null 2>&1 &
+	logger -t pon-voip "Started h248-sipd (MGC=${mgc}:${mgc_port:-2944}, term=${term:-A0}, SIP=:${sip_port:-5060})"
 }
 
 start_siproxd() {
@@ -310,14 +333,20 @@ cleanup_voip() {
 }
 
 start() {
-	local enabled gw_req gw vid pcp custom_gem mac base net_changed=0
+	local enabled gw_req gw vid pcp vproto vip vmask vgw opt60 custom_gem mac base net_changed=0
 	local sip_port proxy proxy_port domain ims_user ims_auth ims_pass ext_pass
+	local h248_mgc h248_mgc_port h248_mgc_bak h248_mid h248_term h248_rtp_pfx h248_short
 
 	config_load pon_voip
 	config_get_bool enabled main enabled 0
 	config_get gw_req main gateway_mode "auto"
 	config_get vid main voip_vlan ""
 	config_get pcp main voip_pcp "5"
+	config_get vproto main voip_proto "dhcp"
+	config_get vip main voip_ipaddr ""
+	config_get vmask main voip_netmask "255.255.255.0"
+	config_get vgw main voip_gateway ""
+	config_get opt60 main dhcp_opt60 ""
 	config_get custom_gem main gem_ifname ""
 	config_get mac main macaddr ""
 	config_get sip_port main sip_port "5060"
@@ -328,6 +357,13 @@ start() {
 	config_get ims_auth main ims_auth_user ""
 	config_get ims_pass main ims_pass ""
 	config_get ext_pass main ext_pass "123456"
+	config_get h248_mgc main h248_mgc ""
+	config_get h248_mgc_port main h248_mgc_port "2944"
+	config_get h248_mgc_bak main h248_mgc_backup ""
+	config_get h248_mid main h248_mid ""
+	config_get h248_term main h248_term "A0"
+	config_get h248_rtp_pfx main h248_rtp_prefix "RTP/"
+	config_get_bool h248_short main h248_short_fmt 0
 
 	gw=$(detect_gw_mode "$gw_req")
 
@@ -366,22 +402,50 @@ start() {
 	[ -n "$mac" ] && ip link set dev pon_voip address "$mac" 2>/dev/null || true
 	ip link set dev pon_voip up
 
-	if [ -z "$(uci -q get network.voip)" ]; then
-		uci set network.voip='interface'
-		uci set network.voip.device='pon_voip'
+	uci set network.voip='interface'
+	uci set network.voip.device='pon_voip'
+	uci set network.voip.defaultroute='0'
+	uci set network.voip.peerdns='0'
+	uci set network.voip.metric='200'
+	if [ "$vproto" = "static" ] && [ -n "$vip" ]; then
+		uci set network.voip.proto='static'
+		uci set network.voip.ipaddr="$vip"
+		uci set network.voip.netmask="${vmask:-255.255.255.0}"
+		if [ -n "$vgw" ]; then
+			uci set network.voip.gateway="$vgw"
+		else
+			uci -q delete network.voip.gateway
+		fi
+		uci -q delete network.voip.vendorid
+	else
 		uci set network.voip.proto='dhcp'
-		uci set network.voip.defaultroute='0'
-		uci set network.voip.peerdns='0'
-		uci set network.voip.metric='200'
-		net_changed=1
-	elif [ "$(uci -q get network.voip.device)" != "pon_voip" ]; then
-		uci set network.voip.device='pon_voip'
-		net_changed=1
+		uci -q delete network.voip.ipaddr
+		uci -q delete network.voip.netmask
+		uci -q delete network.voip.gateway
+		if [ -n "$opt60" ]; then
+			uci set network.voip.vendorid="$opt60"
+		else
+			uci -q delete network.voip.vendorid
+		fi
 	fi
+	net_changed=1
 
 	if [ "$net_changed" = "1" ]; then
 		uci commit network
 		ubus list network >/dev/null 2>&1 && /etc/init.d/network reload >/dev/null 2>&1
+	fi
+
+	# For static VoIP IP, add configured IMS/MGC routes immediately and write voip.json
+	if [ "$vproto" = "static" ] && [ -n "$vip" ]; then
+		if [ -n "$vgw" ]; then
+			for sub in $(uci -q get pon_voip.main.ims_subnets | tr ',' ' ') "$h248_mgc" "$h248_mgc_bak"; do
+				[ -n "$sub" ] && ip route replace "$sub" via "$vgw" dev pon_voip 2>/dev/null || true
+			done
+		fi
+		mkdir -p /var/run/omci-ng
+		cat <<EOF > "$VOIP_JSON"
+{"up":true,"ifname":"pon_voip","vlan":${vid},"gateway":"${gw}","ip":"${vip}","router":"${vgw}","dns":"","opt120":""}
+EOF
 	fi
 
 	reconcile_voip_fw 1
@@ -390,6 +454,7 @@ start() {
 	case "$gw" in
 		siproxd)  start_siproxd "$sip_port" "$proxy" "$proxy_port" ;;
 		asterisk) start_asterisk_pbx "$sip_port" "$proxy" "$proxy_port" "$domain" "$ims_user" "$ims_auth" "$ims_pass" "$ext_pass" ;;
+		h248)     start_h248_bridge "$sip_port" "$h248_mgc" "$h248_mgc_port" "$h248_mgc_bak" "$h248_mid" "$h248_term" "$h248_rtp_pfx" "$h248_short" ;;
 	esac
 
 	logger -t pon-voip "Started pon_voip on $base (VLAN $vid, PCP $pcp, gateway=$gw)"

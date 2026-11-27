@@ -144,31 +144,31 @@ int tr069_voip_apply(struct tr069_runtime *rt)
 
 	bool changed = false;
 	if (proxy[0]) {
-		run_uci_set("pon_voip.voip.sip_proxy", proxy);
+		run_uci_set("pon_voip.main.sip_proxy", proxy);
 		char pbuf[16];
 		snprintf(pbuf, sizeof(pbuf), "%u", (unsigned)port);
-		run_uci_set("pon_voip.voip.sip_proxy_port", pbuf);
+		run_uci_set("pon_voip.main.sip_proxy_port", pbuf);
 		changed = true;
 	}
 	if (rt->voip.domain[0]) {
-		run_uci_set("pon_voip.voip.ims_domain", rt->voip.domain);
+		run_uci_set("pon_voip.main.sip_domain", rt->voip.domain);
 		changed = true;
 	}
 	if (rt->voip.directory_number[0]) {
-		run_uci_set("pon_voip.voip.ims_user", rt->voip.directory_number);
+		run_uci_set("pon_voip.main.ims_user", rt->voip.directory_number);
 		changed = true;
 	}
 	if (rt->voip.auth_user[0]) {
-		run_uci_set("pon_voip.voip.ims_auth_user", rt->voip.auth_user);
+		run_uci_set("pon_voip.main.ims_auth_user", rt->voip.auth_user);
 		changed = true;
 	}
 	if (rt->voip.auth_pass[0]) {
-		run_uci_set("pon_voip.voip.ims_password", rt->voip.auth_pass);
+		run_uci_set("pon_voip.main.ims_pass", rt->voip.auth_pass);
 		changed = true;
 	}
 	if (changed) {
 		(void)system("uci commit pon_voip");
-		(void)system("[ \"$(uci -q get pon_voip.voip.enabled)\" = \"1\" ] && /etc/init.d/pon-voip reload >/dev/null 2>&1 || true");
+		(void)system("[ \"$(uci -q get pon_voip.main.enabled)\" = \"1\" ] && /etc/init.d/pon-voip reload >/dev/null 2>&1 || true");
 		tr069_log("INFO", "Synced ACS TR-104 SIP settings into pon_voip");
 	}
 	return 0;
@@ -263,10 +263,10 @@ int tr069_wan_apply(struct tr069_runtime *rt)
 	if (voip_vid >= 1 && voip_vid <= 4094) {
 		char vbuf[16];
 		snprintf(vbuf, sizeof(vbuf), "%d", voip_vid);
-		run_uci_set("pon_voip.voip.voip_vlan", vbuf);
+		run_uci_set("pon_voip.main.voip_vlan", vbuf);
 		if (voip_pcp >= 0 && voip_pcp <= 7) {
 			snprintf(vbuf, sizeof(vbuf), "%d", (int)voip_pcp);
-			run_uci_set("pon_voip.voip.voip_pcp", vbuf);
+			run_uci_set("pon_voip.main.voip_pcp", vbuf);
 		}
 		(void)system("uci commit pon_voip");
 		tr069_log("INFO", "Synced ACS VoIP VLAN %d (PCP %d) into pon_voip",

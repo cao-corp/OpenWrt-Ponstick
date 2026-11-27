@@ -30,7 +30,7 @@ function readJson(path) {
 	}).catch(function() { return null; });
 }
 
-function renderVoipBox(st) {
+function renderVoipBox(st, h248) {
 	var badge = (st && st.up)
 		? E('span', { 'style': 'color:#16a34a;font-weight:600' }, _('Online'))
 		: E('span', { 'style': 'color:#64748b;font-weight:600' }, _('Offline'));
@@ -43,6 +43,13 @@ function renderVoipBox(st) {
 		[_('VoIP DNS'), (st && st.dns) ? st.dns : '-'],
 		[_('DHCP Option 120 (SIP)'), (st && st.opt120) ? st.opt120 : '-']
 	];
+	if (h248) {
+		var hbadge = h248.registered
+			? E('span', { 'style': 'color:#16a34a;font-weight:600' }, _('Registered') + ' (' + (h248.mgc || '-') + ')')
+			: E('span', { 'style': 'color:#d97706;font-weight:600' }, _('Registering') + ' (' + (h248.mgc || '-') + ')');
+		pairs.push([_('H.248 MGC Status'), hbadge]);
+		pairs.push([_('H.248 Call / LAN SIP Phone'), (h248.call_state || 'idle') + ' / ' + (h248.sip_peer || '-')]);
+	}
 	var rows = pairs.map(function(p) {
 		return E('tr', { 'class': 'tr' }, [
 			E('td', { 'class': 'td left', 'style': 'width:32%;font-weight:500' }, p[0]),
@@ -56,13 +63,15 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			uci.load('pon_voip').catch(function() {}),
-			readJson('/var/run/omci-ng/voip.json')
+			readJson('/var/run/omci-ng/voip.json'),
+			readJson('/var/run/omci-ng/h248.json')
 		]);
 	},
 
 	render: function(data) {
 		var voipData = data[1];
-		var voipBox = E('div', { 'id': 'voip-status-box' }, [ renderVoipBox(voipData) ]);
+		var h248Data = data[2];
+		var voipBox = E('div', { 'id': 'voip-status-box' }, [ renderVoipBox(voipData, h248Data) ]);
 
 		var m = new form.Map('pon_voip', _('VoIP / IMS Voice Gateway'),
 			_('Creates an isolated pon_voip VLAN interface with DHCP, IMS static routing, domain-scoped DNS, and LAN-to-VoIP NAT so LAN SIP phones, softphones, or ATA boxes can register directly to the ISP IMS network.'));
@@ -79,6 +88,7 @@ return view.extend({
 		o.value('auto', _('Auto (Platform Default)'));
 		o.value('asterisk', _('Asterisk Mini-PBX (IMS Trunk + Extensions 1001/1002)'));
 		o.value('siproxd', _('siproxd (Lightweight SIP + RTP Proxy)'));
+		o.value('h248', _('H.248 / Megaco -> Local SIP Bridge'));
 		o.value('nat', _('NAT Only (L3 Routing + Masquerade)'));
 		o.default = 'auto';
 
@@ -109,6 +119,31 @@ return view.extend({
 		o = s.option(form.Value, 'voip_pcp', _('VoIP 802.1p Priority (PCP)'));
 		o.datatype = 'range(0,7)';
 		o.default = '5';
+
+		o = s.option(form.ListValue, 'voip_proto', _('VoIP WAN Protocol'));
+		o.value('dhcp', _('DHCP (with optional Option 60)'));
+		o.value('static', _('Static IPv4 (common for H.248)'));
+		o.default = 'dhcp';
+
+		o = s.option(form.Value, 'dhcp_opt60', _('DHCP Option 60 Vendor ID (Optional)'),
+			_('Required by some ISP VoIP / H.248 networks before DHCP Server replies (copy from original ONT).'));
+		o.depends('voip_proto', 'dhcp');
+		o.optional = true;
+
+		o = s.option(form.Value, 'voip_ipaddr', _('VoIP Static IPv4 Address'));
+		o.depends('voip_proto', 'static');
+		o.datatype = 'ip4addr';
+		o.optional = true;
+
+		o = s.option(form.Value, 'voip_netmask', _('VoIP Static Netmask'));
+		o.depends('voip_proto', 'static');
+		o.datatype = 'ip4addr';
+		o.default = '255.255.255.0';
+
+		o = s.option(form.Value, 'voip_gateway', _('VoIP Static Gateway'));
+		o.depends('voip_proto', 'static');
+		o.datatype = 'ip4addr';
+		o.optional = true;
 
 		o = s.option(form.Value, 'ims_subnets', _('IMS Subnets (Route via pon_voip)'),
 			_('Space or comma-separated CIDRs routed through pon_voip (e.g. 10.0.0.0/8 or IMS proxy IP).'));
@@ -149,6 +184,39 @@ return view.extend({
 		o.default = '123456';
 		o.optional = true;
 
+		o = s.option(form.Value, 'h248_mgc', _('H.248 Primary MGC IP'));
+		o.depends('gateway_mode', 'h248');
+		o.datatype = 'ip4addr';
+		o.optional = true;
+
+		o = s.option(form.Value, 'h248_mgc_port', _('H.248 MGC Port'));
+		o.depends('gateway_mode', 'h248');
+		o.datatype = 'port';
+		o.default = '2944';
+
+		o = s.option(form.Value, 'h248_mgc_backup', _('H.248 Backup MGC IP (Optional)'));
+		o.depends('gateway_mode', 'h248');
+		o.datatype = 'ip4addr';
+		o.optional = true;
+
+		o = s.option(form.Value, 'h248_mid', _('H.248 Local MID (Optional)'),
+			_('Leave empty to auto-use [pon_voip_ip]:2944, or enter carrier-assigned domain MID.'));
+		o.depends('gateway_mode', 'h248');
+		o.optional = true;
+
+		o = s.option(form.Value, 'h248_term', _('H.248 Physical Termination ID'),
+			_('Line termination name configured on MGC (e.g. A0, AG00001, aaln/1).'));
+		o.depends('gateway_mode', 'h248');
+		o.default = 'A0';
+
+		o = s.option(form.Value, 'h248_rtp_prefix', _('H.248 Ephemeral RTP Prefix'));
+		o.depends('gateway_mode', 'h248');
+		o.default = 'RTP/';
+
+		o = s.option(form.Flag, 'h248_short_fmt', _('H.248 Short Token Format (!/1)'));
+		o.depends('gateway_mode', 'h248');
+		o.rmempty = false;
+
 		o = s.option(form.Value, 'gem_ifname', _('Backing GEM Interface (Optional)'),
 			_('Leave empty to auto-resolve from OMCI service_map.json.'));
 		o.placeholder = 'auto';
@@ -159,9 +227,12 @@ return view.extend({
 		o.optional = true;
 
 		poll.add(function() {
-			return readJson('/var/run/omci-ng/voip.json').then(function(st) {
+			return Promise.all([
+				readJson('/var/run/omci-ng/voip.json'),
+				readJson('/var/run/omci-ng/h248.json')
+			]).then(function(res) {
 				voipBox.innerHTML = '';
-				voipBox.appendChild(renderVoipBox(st));
+				voipBox.appendChild(renderVoipBox(res[0], res[1]));
 			});
 		}, 5);
 
