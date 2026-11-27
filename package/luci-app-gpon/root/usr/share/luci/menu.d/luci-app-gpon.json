@@ -13,7 +13,7 @@
 	},
 	"admin/gpon/connection": {
 		"title": "Connection",
-		"order": 55,
+		"order": 10,
 		"action": {
 			"type": "view",
 			"path": "gpon/connection"
@@ -21,22 +21,36 @@
 	},
 	"admin/gpon/config_onu": {
 		"title": "ONU Configuration",
-		"order": 10,
+		"order": 20,
 		"action": {
 			"type": "view",
 			"path": "gpon/config_onu"
 		}
 	},
 	"admin/gpon/profile": {
-		"order": 12,
+		"order": 22,
 		"action": {
 			"type": "view",
 			"path": "gpon/profile"
 		}
 	},
+	"admin/gpon/mib": {
+		"order": 24,
+		"action": {
+			"type": "view",
+			"path": "gpon/mib"
+		}
+	},
+	"admin/gpon/config_goi": {
+		"order": 26,
+		"action": {
+			"type": "view",
+			"path": "gpon/config_goi"
+		}
+	},
 	"admin/gpon/tr069": {
 		"title": "TR-069",
-		"order": 15,
+		"order": 30,
 		"action": {
 			"type": "view",
 			"path": "gpon/tr069"
@@ -44,29 +58,15 @@
 	},
 	"admin/gpon/voip": {
 		"title": "VoIP",
-		"order": 16,
+		"order": 40,
 		"action": {
 			"type": "view",
 			"path": "gpon/voip"
 		}
 	},
-	"admin/gpon/mib": {
-		"order": 17,
-		"action": {
-			"type": "view",
-			"path": "gpon/mib"
-		}
-	},
-	"admin/gpon/config_goi": {
-		"order": 20,
-		"action": {
-			"type": "view",
-			"path": "gpon/config_goi"
-		}
-	},
 	"admin/gpon/logger": {
 		"title": "PON Logger",
-		"order": 60,
+		"order": 50,
 		"action": {
 			"type": "view",
 			"path": "gpon/logger"
@@ -74,14 +74,14 @@
 	},
 	"admin/gpon/flash": {
 		"title": "Flash",
-		"order": 45,
+		"order": 60,
 		"action": {
 			"type": "view",
 			"path": "gpon/flash_map"
 		}
 	},
 	"admin/gpon/uboot": {
-		"order": 50,
+		"order": 62,
 		"action": {
 			"type": "view",
 			"path": "gpon/uboot"

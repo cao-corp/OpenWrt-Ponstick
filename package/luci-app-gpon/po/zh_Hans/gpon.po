@@ -906,7 +906,7 @@ msgstr "%s：锁存次数"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1801
 #, python-format
 msgid "%s: what the router gets"
-msgstr "%s：路由器收到什么"
+msgstr "%s：路由器侧流量形态"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js:809
 #, python-format
@@ -3256,7 +3256,7 @@ msgstr "由 uboot_env 中十六进制值 nPassword 解码而来。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1237
 msgid "Delay Before OMCI Starts"
-msgstr "OMCI 启动前延迟"
+msgstr "OMCI 启动延迟（防失联窗口）"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:948
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:206
@@ -3286,7 +3286,7 @@ msgstr "已交付：到达路由器。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:410
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2658
 msgid "Delivery"
-msgstr "交付情况"
+msgstr "VLAN 与业务转发"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js:1283
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js:1317
@@ -3328,7 +3328,7 @@ msgstr "直接读取（内存映射，两条数据线）"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1309
 msgid "Disable Fibre Re-plug Reset"
-msgstr "禁用拔插光纤重置"
+msgstr "禁用插拔光纤重置"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js:121
 msgid "Disabled by the operator"
@@ -3340,7 +3340,7 @@ msgstr "请断开运营商自己的设备。此处无需输入任何内容。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1059
 msgid "Discovery Power Stepping"
-msgstr "发现阶段功率步进"
+msgstr "注册阶段功率步进"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js:705
 msgid "Do not power off the module until the test has finished."
@@ -3706,7 +3706,7 @@ msgstr "均衡时延"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:834
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:1757
 msgid "Equipment ID"
-msgstr "Equipment ID"
+msgstr "设备型号 (Equipment ID)"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js:75
 msgid "Equipment extension"
@@ -4170,12 +4170,12 @@ msgstr "固件 %s"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:989
 msgid "Firmware From the Operator"
-msgstr "运营商推送的固件"
+msgstr "允许运营商下发固件"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1001
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2697
 msgid "Firmware protection"
-msgstr "固件保护"
+msgstr "固件防刷保护"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:659
 msgid "Firmware protection is off"
@@ -4229,7 +4229,7 @@ msgstr "由闪存布局决定"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:1001
 #: package/luci-app-gpon/root/usr/share/luci/menu.d/luci-app-gpon.json:60
 msgid "Flash"
-msgstr "闪存"
+msgstr "闪存管理"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:1020
 msgid "Flash chip"
@@ -4799,7 +4799,7 @@ msgstr "Home Assistant"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1068
 msgid "Host May Change Boot Settings"
-msgstr "允许主机更改启动设置"
+msgstr "允许主机修改引导参数"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js:308
 msgid "How it packs"
@@ -5000,7 +5000,7 @@ msgstr "IW %s"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:1247
 msgctxt "stick identity"
 msgid "Identity"
-msgstr "身份"
+msgstr "设备标识"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:1141
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:1759
@@ -5009,7 +5009,7 @@ msgstr "标识填充"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1192
 msgid "Identity Source"
-msgstr "识别信息来源"
+msgstr "EEPROM 信息来源"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:800
 msgid "Identity block"
@@ -5988,11 +5988,11 @@ msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1019
 msgid "Limit LAN Traffic to the Module"
-msgstr "限制 LAN 发往模块的流量"
+msgstr "LAN 侧流控限速"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1037
 msgid "Limit Operator Traffic to the Module"
-msgstr "限制运营商发往模块的流量"
+msgstr "PON 侧流控限速"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1019
 msgid ""
@@ -6462,7 +6462,7 @@ msgstr "调制，%s"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:1473
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:414
 msgid "Module EEPROM"
-msgstr "SFP EEPROM"
+msgstr "光模块 EEPROM"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:1251
 msgid "Module Identity"
@@ -6856,7 +6856,7 @@ msgstr "开头和结尾不能有空格。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js:197
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js:486
 msgid "No state yet: the logger has not run since boot."
-msgstr "还没有状态：本次开机后日志服务还没运行过。"
+msgstr "暂无状态：本次开机后尚未运行过日志服务。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js:97
 msgid "No time to stop autoboot"
@@ -7172,7 +7172,7 @@ msgstr "开始记录以来没有发生任何事。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1920
 msgid "Nothing more to fix here yet"
-msgstr "这里暂时没有其他需要修复的"
+msgstr "暂无其他可自动修复项"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js:135
 msgid "Nothing reads it: removing it changes nothing."
@@ -7428,7 +7428,7 @@ msgstr "开"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1329
 msgid "On Event Queue Overflow"
-msgstr "事件队列溢出时"
+msgstr "驱动事件队列溢出处理"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:880
 msgid "On the OLT side"
@@ -7727,7 +7727,7 @@ msgstr "光校准"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js:263
 msgid "Optical Calibration (GOI)"
-msgstr "光校准（GOI）"
+msgstr "光模块校准 (GOI)"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/realtime.js:38
 msgid "Optical power"
@@ -7746,7 +7746,7 @@ msgstr "激光器发往光纤的光功率（1310 nm，上行）。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/realtime.js:37
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/realtime.js:53
 msgid "Optics"
-msgstr "光器件"
+msgstr "光模块参数"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:701
 msgid "Optics state"
@@ -7888,7 +7888,7 @@ msgstr "PRX126 / 8311（槽位 14，0x0e01）"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:923
 msgid "PVID"
-msgstr "PVID"
+msgstr "默认 VLAN (PVID)"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1634
 #, python-format
@@ -8301,7 +8301,7 @@ msgstr "QoS"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:903
 msgid "QoS & provisioning"
-msgstr "QoS 与开通配置"
+msgstr "QoS 与业务下发"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2490
 msgid "Query interval"
@@ -8636,15 +8636,15 @@ msgstr "单次重启"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1270
 msgid "Reboot When LAN Upstream Is Stuck"
-msgstr "LAN 上行流量卡住时重启"
+msgstr "LAN 上行卡死自动重启"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1273
 msgid "Reboot When Not Registered"
-msgstr "未注册时重启"
+msgstr "长期未注册自动重启"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1265
 msgid "Reboot When Stuck in O1"
-msgstr "卡在 O1 时重启"
+msgstr "卡 O1 自动重启"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1265
 msgid ""
@@ -9430,7 +9430,7 @@ msgstr "在此模块上设置："
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:421
 msgid "Set on this unit"
-msgstr "本机修改项"
+msgstr "已修改项"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:304
 msgid ""
@@ -9841,7 +9841,7 @@ msgstr "有需要检查的地方"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js:240
 msgid "Something wrong?"
-msgstr "有问题？"
+msgstr "遇到异常？"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js:245
 msgctxt "where a value comes from"
@@ -9859,7 +9859,7 @@ msgstr "空格"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1158
 msgid "Speed Shown to the Router"
-msgstr "向路由器显示的速率"
+msgstr "向路由器通告的速率"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2608
 msgid "Speeds and priorities (QoS)"
@@ -10169,7 +10169,7 @@ msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1878
 msgid "TV: what the router gets"
-msgstr "电视：路由器收到什么"
+msgstr "IPTV：路由器侧流量形态"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:65
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:708
@@ -14335,7 +14335,7 @@ msgstr "UNI 类型"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:1403
 #: package/luci-app-gpon/root/usr/share/luci/menu.d/luci-app-gpon.json:75
 msgid "Under the hood"
-msgstr "内部详情"
+msgstr "硬件与光口详情"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js:143
 msgid "Under the hood ›"
@@ -14640,7 +14640,7 @@ msgstr "包处理引擎（GPE）中当前配置的 VLAN ID。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:936
 msgid "VLAN Translation"
-msgstr "VLAN 转换"
+msgstr "VLAN 映射 / 透传"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:948
 msgid "VLAN Translation status"
@@ -14729,7 +14729,7 @@ msgstr "供应商"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:829
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:1757
 msgid "Vendor ID"
-msgstr "Vendor ID"
+msgstr "厂商标识 (Vendor ID)"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1134
 msgid "Vendor Name"
@@ -14978,7 +14978,7 @@ msgstr "OLT 当前收到的内容未知：GPON 服务没有应答。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:404
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:420
 msgid "What the OLT sees"
-msgstr "OLT 看到的内容"
+msgstr "设备伪装"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:616
 msgid "What the OLT set up"
@@ -18928,10 +18928,10 @@ msgid "Off (default): stock 400 MHz CPU clock (cpu_boost=0).\nOn: boosts PLL0A f
 msgstr "关闭（默认）：原厂 400 MHz CPU 主频（cpu_boost=0）。\n开启：将 PLL0A 从 800 MHz 提升至 1600 MHz，实现 800 MHz CPU 主频，同时保持 QSPI 闪存为原厂 200 MHz（cpu_boost=1）。高负载下发热量会略有增加。\n保存至 U-Boot 环境变量（cpu_boost），重启后生效。"
 
 msgid "TR-069"
-msgstr "TR-069 远程管理"
+msgstr "TR-069 管理"
 
 msgid "TR-069 (CWMP)"
-msgstr "TR-069 (CWMP)"
+msgstr "TR-069 远程管理 (CWMP)"
 
 msgid "Lightweight TR-069 client for ISP auto-provisioning (WAN/VLAN table), optical telemetry, and remote management (7547 ConnectionRequest / Reboot). Ensure Management VLAN (pon_mgmt) is configured on the ONU Configuration page."
 msgstr "轻量级 TR-069 客户端，用于运营商自动注册下发 WAN/VLAN 配置表、光功率遥测上报及远程管理（7547 反向连接 / 远程重启）。使用前请先在「ONU 配置」页面设置管理 VLAN（pon_mgmt）。"
@@ -19069,7 +19069,7 @@ msgid "Skip TLS certificate verification when connecting to an HTTPS ACS with a 
 msgstr "连接使用运营商私有证书的 HTTPS ACS 时跳过证书校验。"
 
 msgid "VoIP"
-msgstr "语音 (VoIP)"
+msgstr "VoIP 语音"
 
 msgid "OMCI + Active VLAN Discovery"
 msgstr "OMCI + 主动 VLAN 探测"
@@ -19289,3 +19289,30 @@ msgstr "中国移动（江苏）"
 
 msgid "China Unicom (Jiangsu / Changzhou)"
 msgstr "中国联通（江苏 / 常州）"
+
+msgid "Optical Transmitter"
+msgstr "激光器发光开关"
+
+msgid "%d PPTP UNI"
+msgstr "%d 个电口 (PPTP UNI)"
+
+msgid "%d VEIP"
+msgstr "%d 个虚拟口 (VEIP)"
+
+msgid "%d POTS"
+msgstr "%d 个语音口 (POTS)"
+
+msgid "%d T-CONT"
+msgstr "%d 个 T-CONT"
+
+msgid "Takes effect:"
+msgstr "生效时机："
+
+msgid "Change…"
+msgstr "修改…"
+
+msgid "No value changes."
+msgstr "未修改任何参数。"
+
+msgid "Changes on trial"
+msgstr "试用中的更改"
