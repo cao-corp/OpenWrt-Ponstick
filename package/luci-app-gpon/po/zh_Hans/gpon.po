@@ -19379,3 +19379,12 @@ msgstr "H.248 临时 RTP 终端前缀"
 
 msgid "H.248 Short Token Format (!/1)"
 msgstr "H.248 短标签格式 (!/1)"
+
+msgid "Periodic Heartbeat"
+msgstr "周期心跳"
+
+msgid "Every %ds"
+msgstr "每 %d 秒"
+
+msgid "Next"
+msgstr "下次上报"

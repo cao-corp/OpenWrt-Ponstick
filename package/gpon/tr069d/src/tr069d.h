@@ -135,6 +135,7 @@ struct tr069_runtime {
 	/* Session / status tracking */
 	bool online;
 	time_t last_inform_ts;
+	time_t next_inform_ts;
 	char last_inform_event[64];
 	char last_result[128];
 	char last_rpc[64];
@@ -142,6 +143,7 @@ struct tr069_runtime {
 	uint32_t inform_err_cnt;
 	uint32_t wan_updates_cnt;
 	bool wan_dirty;
+	bool mgmt_dirty;
 	bool reboot_pending;
 	char reboot_cmd_key[64];
 	uint32_t retry_count;
@@ -218,5 +220,6 @@ bool tr069_soap_is_inform_response(const char *xml);
 void tr069_status_write(const struct tr069_runtime *rt);
 int tr069_wan_apply(struct tr069_runtime *rt);
 int tr069_voip_apply(struct tr069_runtime *rt);
+int tr069_mgmt_persist(struct tr069_runtime *rt);
 
 #endif /* TR069D_H */

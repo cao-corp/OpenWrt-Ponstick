@@ -317,12 +317,15 @@ int tr069_dm_set_param(struct tr069_runtime *rt, const char *name,
 	}
 	if (strcmp(name, "InternetGatewayDevice.ManagementServer.PeriodicInformEnable") == 0) {
 		rt->cfg.periodic_enable = parse_bool(val);
+		rt->mgmt_dirty = true;
 		return 0;
 	}
 	if (strcmp(name, "InternetGatewayDevice.ManagementServer.PeriodicInformInterval") == 0) {
 		unsigned long iv = strtoul(val, NULL, 10);
-		if (iv >= 30 && iv <= 86400 * 7)
+		if (iv >= 30 && iv <= 86400 * 7) {
 			rt->cfg.periodic_interval = (uint32_t)iv;
+			rt->mgmt_dirty = true;
+		}
 		return 0;
 	}
 	if (strcmp(name, "InternetGatewayDevice.ManagementServer.ConnectionRequestUsername") == 0) {

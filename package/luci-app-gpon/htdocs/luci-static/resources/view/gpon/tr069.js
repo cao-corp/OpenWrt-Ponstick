@@ -47,6 +47,7 @@ function renderStatusBox(st, opt43) {
 			[_('Management IP'), st.local_ip || '-'],
 			[_('Connection Request URL'), st.conn_req_url || '-'],
 			[_('Last Inform'), fmtTs(st.last_inform_ts) + (st.last_inform_event ? ' (' + st.last_inform_event + ')' : '')],
+			[_('Periodic Heartbeat'), (st.periodic_enable === false ? _('Disabled') : (_('Every %ds').format(st.periodic_interval || 43200) + (st.next_inform_ts > 0 ? (' — ' + _('Next') + ': ' + fmtTs(st.next_inform_ts)) : '')))],
 			[_('Last Result / RPC'), (st.last_result || '-') + (st.last_rpc ? ' / ' + st.last_rpc : '')],
 			[_('Inform Counters'), _('OK') + ': ' + (st.inform_ok || 0) + ' / ' + _('Error') + ': ' + (st.inform_err || 0)],
 			[_('ITMS Registration'), regText]

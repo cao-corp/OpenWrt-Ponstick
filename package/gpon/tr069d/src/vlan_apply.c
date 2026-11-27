@@ -36,11 +36,13 @@ static void write_wan_json_file(const char *path, const struct tr069_runtime *rt
 		fprintf(f, "  \"conn_req_url\": "); json_escape(f, rt->conn_req_url); fprintf(f, ",\n");
 		fprintf(f, "  \"local_ip\": "); json_escape(f, rt->local_ip); fprintf(f, ",\n");
 		fprintf(f, "  \"last_inform_ts\": %ld,\n", (long)rt->last_inform_ts);
+		fprintf(f, "  \"next_inform_ts\": %ld,\n", (long)rt->next_inform_ts);
 		fprintf(f, "  \"last_inform_event\": "); json_escape(f, rt->last_inform_event); fprintf(f, ",\n");
 		fprintf(f, "  \"last_result\": "); json_escape(f, rt->last_result); fprintf(f, ",\n");
 		fprintf(f, "  \"last_rpc\": "); json_escape(f, rt->last_rpc); fprintf(f, ",\n");
 		fprintf(f, "  \"inform_ok\": %u,\n", rt->inform_ok_cnt);
 		fprintf(f, "  \"inform_err\": %u,\n", rt->inform_err_cnt);
+		fprintf(f, "  \"periodic_enable\": %s,\n", rt->cfg.periodic_enable ? "true" : "false");
 		fprintf(f, "  \"periodic_interval\": %u,\n", rt->cfg.periodic_interval);
 		fprintf(f, "  \"userinfo_status\": %d,\n", rt->userinfo_status);
 		fprintf(f, "  \"userinfo_result\": %d,\n", rt->userinfo_result);
@@ -122,6 +124,20 @@ static int run_uci_set(const char *key, const char *val)
 	char cmd[512];
 	snprintf(cmd, sizeof(cmd), "uci set %s='%s'", key, esc);
 	return system(cmd);
+}
+
+int tr069_mgmt_persist(struct tr069_runtime *rt)
+{
+	if (rt->cfg.dry_run)
+		return 0;
+	char buf[32];
+	snprintf(buf, sizeof(buf), "%u", rt->cfg.periodic_interval);
+	run_uci_set("tr069.main.periodic_interval", buf);
+	run_uci_set("tr069.main.periodic_enable", rt->cfg.periodic_enable ? "1" : "0");
+	(void)system("uci commit tr069");
+	tr069_log("INFO", "Persisted ACS heartbeat settings: enable=%d interval=%us",
+		  rt->cfg.periodic_enable ? 1 : 0, rt->cfg.periodic_interval);
+	return 0;
 }
 
 int tr069_voip_apply(struct tr069_runtime *rt)

@@ -153,6 +153,7 @@ static void load_uci_config(struct tr069_config *c)
 	uci_get_str(ctx, "tr069", "main", "periodic_interval", num, sizeof(num));
 	if (num[0])
 		c->periodic_interval = (uint32_t)strtoul(num, NULL, 10);
+	c->periodic_enable = uci_get_bool(ctx, "tr069", "main", "periodic_enable", c->periodic_enable);
 	c->tls_insecure = uci_get_bool(ctx, "tr069", "main", "tls_insecure", c->tls_insecure);
 	c->auto_apply_vlan = uci_get_bool(ctx, "tr069", "main", "auto_apply_vlan", c->auto_apply_vlan);
 	c->allow_reboot = uci_get_bool(ctx, "tr069", "main", "allow_reboot", c->allow_reboot);
@@ -322,6 +323,12 @@ static int run_cwmp_session(struct tr069_runtime *rt,
 		rt->voip.dirty = false;
 		tr069_voip_apply(rt);
 	}
+	if (rt->mgmt_dirty) {
+		rt->mgmt_dirty = false;
+		tr069_mgmt_persist(rt);
+	}
+	rt->next_inform_ts = rt->cfg.periodic_enable ?
+			     (time(NULL) + (time_t)rt->cfg.periodic_interval) : 0;
 	tr069_status_write(rt);
 
 	if (rt->reboot_pending) {
