@@ -29,7 +29,7 @@
 					"flash_map", "flash_copy_plan", "flash_layout_plan", "flash_job_status", "flash_backup_plan",
 					"stick_id", "unit_env_restore_plan", "unit_env_restore_report" ]
 			},
-			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent", "tr069", "pon_voip" ]
+			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent", "tr069", "pon_voip", "pon_alert" ]
 		},
 		"write": {
 			"ubus": {
@@ -55,7 +55,7 @@
 				"/usr/sbin/omng flash_map backup --part image0": [ "exec" ],
 				"/usr/sbin/omng flash_map backup --part image1": [ "exec" ]
 			},
-			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent", "tr069", "pon_voip" ]
+			"uci": [ "gpon", "sfp_eeprom", "pon_watch", "omci_agent", "tr069", "pon_voip", "pon_alert" ]
 		}
 	}
 }
