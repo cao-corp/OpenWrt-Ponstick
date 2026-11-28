@@ -64,6 +64,14 @@
 			"path": "gpon/voip"
 		}
 	},
+	"admin/gpon/msd_lite": {
+		"title": "IPTV (msd_lite)",
+		"order": 45,
+		"action": {
+			"type": "view",
+			"path": "gpon/msd_lite"
+		}
+	},
 	"admin/gpon/logger": {
 		"title": "PON Logger",
 		"order": 50,

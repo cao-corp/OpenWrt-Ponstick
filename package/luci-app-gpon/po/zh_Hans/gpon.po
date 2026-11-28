@@ -18871,6 +18871,72 @@ msgstr "正在等待接口 %s 启动（无标签 LCT 仍保持可用）。"
 msgid "Management Interface MAC"
 msgstr "管理接口 MAC 地址"
 
+msgid "IPTV (msd_lite)"
+msgstr "IPTV 组播转发 (msd_lite)"
+
+msgid "IPTV Multicast Proxy (msd_lite)"
+msgstr "IPTV 组播转单播 (msd_lite)"
+
+msgid "High-performance zero-copy UDP/RTP multicast to HTTP unicast proxy for IPTV playback (replaces udpxy). Example playback URL: http://<stick-ip>:7088/rtp/239.x.x.x:5140 or /udp/239.x.x.x:5140"
+msgstr "高性能零拷贝 UDP/RTP 组播转 HTTP 单播代理（替代 udpxy）。播放地址示例：http://<棒子IP>:7088/rtp/239.x.x.x:5140 或 /udp/239.x.x.x:5140"
+
+msgid "Service Settings"
+msgstr "服务设置"
+
+msgid "Running Status"
+msgstr "运行状态"
+
+msgid "Running (PID %s)"
+msgstr "运行中（PID %s）"
+
+msgid "Enable msd_lite"
+msgstr "启用 msd_lite"
+
+msgid "IPv4 Listen Address"
+msgstr "IPv4 监听地址"
+
+msgid "IPv6 Listen Address (Optional)"
+msgstr "IPv6 监听地址（可选）"
+
+msgid "Multicast Source Interface"
+msgstr "组播源接口"
+
+msgid "Interface receiving IPTV multicast streams (e.g. swv1017, eth0_0.1017, br-lan). Leave empty to auto-detect OMCI multicast bridge."
+msgstr "接收 IPTV 组播流的接口（如 swv1017、eth0_0.1017、br-lan）。留空则自动识别 OMCI 组播桥。"
+
+msgid "Auto-detect"
+msgstr "自动识别"
+
+msgid "Worker Threads"
+msgstr "工作线程数"
+
+msgid "0 = auto-detect CPU cores."
+msgstr "0 = 自动按 CPU 核心数分配。"
+
+msgid "Bind Threads to CPU"
+msgstr "线程绑定 CPU"
+
+msgid "Drop Slow Clients"
+msgstr "断开慢速客户端"
+
+msgid "Precache Size (KB)"
+msgstr "预缓存大小 (KB)"
+
+msgid "Ring Buffer Size (KB)"
+msgstr "环形缓冲区大小 (KB)"
+
+msgid "Multicast Receive Buffer (KB)"
+msgstr "组播接收缓冲 (KB)"
+
+msgid "Multicast Receive Timeout (s)"
+msgstr "组播接收超时 (秒)"
+
+msgid "IGMP Rejoin Interval (s)"
+msgstr "IGMP 定期重加组间隔 (秒)"
+
+msgid "0 = disable periodic IGMP leave+join."
+msgstr "0 = 禁用定期退组重加。"
+
 msgid "Custom MAC address for the module's PON-side host/mgmt interface (xx:xx:xx:xx:xx:xx). Leave empty to keep the default host MAC."
 msgstr "自定义模块 PON 侧 host/mgmt 接口的 MAC 地址（xx:xx:xx:xx:xx:xx）。留空则保持默认 host MAC。"
 
