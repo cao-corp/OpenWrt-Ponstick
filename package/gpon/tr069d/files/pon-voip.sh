@@ -3,7 +3,9 @@
 # Handle DHCP events on pon_voip: record live status, add IMS routes, and
 # configure domain-scoped dnsmasq forwarding without polluting global DNS.
 
-[ "$interface" = "pon_voip" ] || exit 0
+voip_dev=$(uci -q get network.voip.device)
+[ -n "$voip_dev" ] || voip_dev="pon_voip"
+[ "$interface" = "$voip_dev" ] || [ "$interface" = "pon_voip" ] || exit 0
 
 VOIP_JSON="/var/run/omci-ng/voip.json"
 DNSMASQ_CONF="/tmp/dnsmasq.d/pon_voip.conf"
@@ -13,7 +15,7 @@ mkdir -p /var/run/omci-ng /tmp/dnsmasq.d
 if [ "$1" = "deconfig" ]; then
 	rm -f "$DNSMASQ_CONF"
 	cat <<EOF > "$VOIP_JSON"
-{"up":false,"ifname":"pon_voip","vlan":$(uci -q get pon_voip.main.voip_vlan || echo 0),"ip":"","router":"","dns":"","opt120":""}
+{"up":false,"ifname":"${interface}","vlan":$(uci -q get pon_voip.main.voip_vlan || echo 0),"ip":"","router":"","dns":"","opt120":""}
 EOF
 	exit 0
 fi
@@ -32,18 +34,20 @@ first_dns=$(printf '%s' "$dns" | awk '{print $1}')
 
 # Write live VoIP runtime JSON
 cat <<EOF > "${VOIP_JSON}.tmp"
-{"up":true,"ifname":"pon_voip","vlan":${vid:-0},"gateway":"${gw_mode}","ip":"${ip}","subnet":"${subnet}","router":"${gw}","dns":"${dns}","opt120":"${opt120}","ts":$(date +%s)}
+{"up":true,"ifname":"${interface}","vlan":${vid:-0},"gateway":"${gw_mode}","ip":"${ip}","subnet":"${subnet}","router":"${gw}","dns":"${dns}","opt120":"${opt120}","ts":$(date +%s)}
 EOF
 mv -f "${VOIP_JSON}.tmp" "$VOIP_JSON"
 
-# Add IMS static routes via VoIP gateway
+# Add IMS / H.248 MGC static routes via VoIP gateway
 if [ -n "$gw" ]; then
 	subnets=$(uci -q get pon_voip.main.ims_subnets)
 	proxy=$(uci -q get pon_voip.main.sip_proxy)
-	for s in $(printf '%s %s' "$subnets" "$proxy" | tr ',' ' '); do
+	mgc=$(uci -q get pon_voip.main.h248_mgc)
+	mgc_bak=$(uci -q get pon_voip.main.h248_mgc_backup)
+	for s in $(printf '%s %s %s %s' "$subnets" "$proxy" "$mgc" "$mgc_bak" | tr ',' ' '); do
 		case "$s" in
 			[0-9]*.[0-9]*.[0-9]*.[0-9]*)
-				ip route replace "$s" via "$gw" dev pon_voip 2>/dev/null || true
+				ip route replace "$s" via "$gw" dev "$interface" 2>/dev/null || true
 				;;
 		esac
 	done
