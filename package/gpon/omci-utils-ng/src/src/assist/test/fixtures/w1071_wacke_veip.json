@@ -74,7 +74,6 @@
   "uploads": 1
  },
  "persona": {
-  "accept": "default",
   "accepted": [
    {
     "action": "set",
@@ -110,6 +109,17 @@
    }
   ],
   "accepted_unapplied": 4,
+  "cells": [
+   {
+    "id": "unsupported",
+    "in_force": {
+     "class": "diagnostic",
+     "from": "module",
+     "hex": null,
+     "value": "default"
+    }
+   }
+  ],
   "ignored": [],
   "label": null,
   "name": null,

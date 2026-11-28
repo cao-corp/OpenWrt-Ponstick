@@ -43,11 +43,13 @@
 #include "omng_paths.h"
 #include "co_pure.h"
 #include "omng_cmdline.h"
+#include "gpon_keys.h"   /* W1280: gk_flag, THE flag truth rule */
 #include "io/io.h"
 #include "mono/mono.h"
 #include "proc/proc.h"
 #include "slog/slog.h"
 #include "ucf/ucf.h"
+#include "omng_mac_home.h"   /* THE MAC rule: the archive's MACs in force (N3) */
 #include "arena/arena.h"
 #include <string.h>
 #include <stdio.h>
@@ -348,9 +350,9 @@ static const char *cfg_get(const void *ctx, const char *key)
 	if (!p || !p->have) return NULL;
 	if (!d1) return "";                                     /* the package is there */
 	char *sec = d1 + 1, *d2 = strchr(sec, '.');
-	if (!d2) return NULL;
-	*d2 = 0;
 	char *out = ring[next++ % 8];
+	if (!d2) return pkg_get(p, sec, NULL, out, sizeof ring[0]);   /* a section: its type (`uci get`; the MAC resolver's walk) */
+	*d2 = 0;
 	return pkg_get(p, sec, d2 + 1, out, sizeof ring[0]);
 }
 
@@ -472,21 +474,32 @@ static int commit(struct job *j, const char *pkg, const struct ucf_op *ops, u32 
 	return r;
 }
 
-/* MAC options of the archive's /etc/config/network on ANOTHER module: each takes this module's own value (the section of the
- * same name, or the `config device` with the same `option name`), or goes (the board's derivation from ethaddr applies) */
+/* MAC options of the archive's /etc/config/network on ANOTHER module (W848; N3, the r682 tester note's second reader: D3): each
+ * takes this module's own value, or goes (the board's derivation from ethaddr applies). This runs BEFORE the restore's migration
+ * table (config_migrate below), so the archive may hold either shape — an older module's anonymous `config device` sections and
+ * the interfaces' copies, or the homes an r684 module named (network.lct0_dev, network.host_dev) — and so may this module.
+ *   · the MAC IN FORCE of each interface of ours (src/common/omng_mac_home.h OMNG_MAC_IFACES): the section THE resolver reads in
+ *     the archive — the device section naming the interface's netdev, else the interface's own macaddr — takes the value THE
+ *     resolver reads in this module's configuration (its home, else its interface's copy), whatever either side's sections are
+ *     called; nothing configured here = the option goes;
+ *   · every other MAC option: the matching section of this module's configuration (match_sec) — a `config device` by its `name`
+ *     option, whatever either section is called (until N3 an archive's anonymous section matched only an anonymous one here,
+ *     so after the migration named this module's sections the archive's MAC went and this module's custom MAC was lost); any
+ *     other section by its name. */
 static const ucf_sec *match_sec(const ucf_pkg *t, const ucf_sec *s)
 {
-	if (!s->anonymous) return ucf_find_sec(t, s->name);
 	const char *want = NULL;
 	for (const ucf_opt *o = s->opts; o; o = o->next)
 		if (str_eq(o->name, "name") && !o->is_list && o->vals) want = o->vals->v;
+	if (!str_eq(s->type, "device") && !s->anonymous) return ucf_find_sec(t, s->name);
 	if (!want) return NULL;
+	const ucf_sec *hit = NULL;                  /* the LAST one, as netifd applies the last `config device` naming a netdev */
 	for (const ucf_sec *x = t->secs; x; x = x->next) {
-		if (!x->anonymous || !str_eq(x->type, s->type)) continue;
+		if (!str_eq(x->type, s->type)) continue;
 		for (const ucf_opt *o = x->opts; o; o = o->next)
-			if (str_eq(o->name, "name") && !o->is_list && o->vals && str_eq(o->vals->v, want)) return x;
+			if (str_eq(o->name, "name") && !o->is_list && o->vals && str_eq(o->vals->v, want)) hit = x;
 	}
-	return NULL;
+	return hit;
 }
 
 static const char *opt_str(const ucf_sec *s, const char *opt)
@@ -497,6 +510,24 @@ static const char *opt_str(const ucf_sec *s, const char *opt)
 	return NULL;
 }
 
+/* the section THE resolver reads for iface's MAC in package p (the home, else the interface) and the value set there (NULL =
+ * none); false when the interface names no netdev and has no section */
+static bool mac_in_force(const ucf_pkg *p, const struct omng_mac_iface *f, const ucf_sec **sec, const char **val)
+{
+	char nd[OMNG_MAC_NETDEV_MAX + 8], at[24];
+	omng_mac_iface_netdev(omng_ucf_get, (void *)p, f->iface, nd, sizeof nd);
+	int idx = omng_mac_home_find(omng_ucf_get, (void *)p, nd[0] ? nd : f->iface, NULL);
+	if (idx >= 0) {
+		snprintf(at, sizeof at, "@device[%d]", idx);
+		*sec = ucf_find_sec(p, at);
+	} else {
+		const ucf_sec *x = ucf_find_sec(p, f->iface);
+		*sec = x && str_eq(x->type, "interface") ? x : NULL;
+	}
+	*val = opt_str(*sec, "macaddr");
+	return *sec != NULL;
+}
+
 static int edit_macs(struct job *j)
 {
 	if (!j->a_net.have) return 0;
@@ -504,11 +535,26 @@ static int edit_macs(struct job *j)
 	static char secref[64][24];
 	u32 n = 0;
 	const ucf_pkg *t = j->t_net.have ? &j->t_net.p : NULL;
+	const ucf_sec *home[OMNG_MAC_IFACES_N];
+	const char *mine_home[OMNG_MAC_IFACES_N];
+	for (u32 k = 0; k < OMNG_MAC_IFACES_N; k++) {
+		const char *theirs;
+		const ucf_sec *ts = NULL;
+		home[k] = NULL;
+		mine_home[k] = NULL;
+		if (mac_in_force(&j->a_net.p, &OMNG_MAC_IFACES[k], &home[k], &theirs) && t)
+			(void)mac_in_force(t, &OMNG_MAC_IFACES[k], &ts, &mine_home[k]);
+	}
 	for (const ucf_sec *s = j->a_net.p.secs; s && n < ARRAY_LEN(ops); s = s->next) {
 		const ucf_sec *ts = t ? match_sec(t, s) : NULL;
 		const char *mine = opt_str(ts, "macaddr"), *theirs = opt_str(s, "macaddr");
-		bool named = !s->anonymous;
-		if (!theirs && !(named && mine)) continue;
+		bool named = !s->anonymous, in_force = false;
+		for (u32 k = 0; k < OMNG_MAC_IFACES_N; k++)
+			if (s == home[k]) {
+				mine = mine_home[k];
+				in_force = true;
+			}
+		if (!theirs && !((named || in_force) && mine)) continue;
 		if (str_eq(mine, theirs)) continue;
 		/* the archive's own section names (anonymous ones by the cfgXXXXXX ucf generated: the same parser commits) */
 		strlcpy(secref[n], s->name, sizeof secref[0]);
@@ -1085,7 +1131,7 @@ static const char *ui_menu_sync(void)
 	struct pkg k;
 	char v[16];
 	memset(&k, 0, sizeof k);
-	bool expert = !pkg_load(&k, "gpon", "/etc/config", NULL) && pkg_get(&k, "ui", "expert", v, sizeof v) && str_eq(v, "1");
+	bool expert = !pkg_load(&k, "gpon", "/etc/config", NULL) && gk_flag("gpon.ui.expert", pkg_get(&k, "ui", "expert", v, sizeof v));
 	pkg_free(&k);
 	const char *res = "simple";
 	u32 len = 0;

@@ -450,6 +450,30 @@ static int bridge_flooding_modify(struct omci_ctx *ctx, bool is_uni, u8 lan_port
 	return ret;
 }
 
+/* OMCID-FIX(a non-router port binds nothing) — W1334 part K2: LAN `lan`'s own flooding slot (slot index = the LAN number, the
+ * UNI slot flooding_modify gives a UNI port) is cleared in every bridge but `bridge_idx` (egress index 127, its flooding enable
+ * off: as bridge_init leaves a slot). Called by the LAN owner's bind (bp_uni_core), so the LAN floods from the router's bridge
+ * alone — stock2 binds every UNI-like port (its slot in its own bridge, @0x444314), and a port that held the LAN before the
+ * plan moved, or a slot left naming an index the driver gave another port since, kept the router's LAN in another bridge's
+ * flooding: that bridge's broadcasts and unknown unicast left at the router while the router's frames never entered it
+ * (DATA, W1334 part K2: the six two-point anime4000 end states, both configurations — bridge 0's slot 0 enabled next to the
+ * router's bridge 4; every other corpus end state none). One read per bridge, a write only where a slot is cleared */
+static void lan_slot_take(struct omci_ctx *ctx, u8 lan, u32 bridge_idx)
+{
+	for (u32 b = 0; b < OMCID_GPE_MAX_BRIDGES; b++) {
+		struct gpe_table_entry e;
+		u32 en;
+		if (b == bridge_idx || omci_api_table_read(ctx, OMCID_GPE_TBL_BRIDGE, b, OMCID_GPE_SZ_BRIDGE, &e) != 0)
+			continue;
+		en = gte_get(&e, BR_FLOODING_EN);
+		if (!(en & (1u << lan)))
+			continue;
+		gte_bridge_egress_set(&e, lan, 127u);
+		gte_set(&e, BR_FLOODING_EN, en & ~(1u << lan));
+		(void)omci_api_table_write(ctx, OMCID_GPE_SZ_BRIDGE, &e);
+	}
+}
+
 /* ======================================================================== bridge-port table (PE 65) helpers == */
 static int bp_read(struct omci_ctx *ctx, u32 bp_idx, struct gpe_table_entry *e)
 {
@@ -458,11 +482,41 @@ static int bp_read(struct omci_ctx *ctx, u32 bp_idx, struct gpe_table_entry *e)
 }
 
 /* CONFIRMED (stock2 omci_api_bridge_port_add @0x445504; 4.5.0 l.846-869): a fresh row — data cleared, valid = 1
- * (sb 0x80 @0x44555e), bridge_index (sb @0x44556a), forwarding_method 0 — written, never read first. */
-static int bridge_port_add(struct omci_ctx *ctx, u32 bp_idx, u32 bridge_idx)
+ * (sb 0x80 @0x44555e), bridge_index (sb @0x44556a), forwarding_method 0 — written, never read first.
+ * OMCID-FIX(bridge port row keeps other programming): `keep` (NULL = none) = the row as it was when the port exists (valid).
+ * The fresh row is that row with every field THE ME 47 UPDATE WRITES cleared (bp_update_owned: the update below rewrites
+ * them, each branch its own) — every other field is another ME's programming and stays: ME 84's VLAN filter (both indexes,
+ * both enables, the untagged-drop pair: omci_api_vlan_tagging_filter_data_update), the MAC filters (pointer + mode, DA / SA:
+ * ME 49, and the IP-host port's own DA filter its create puts after its update, @0x41a2d4), ME 79's egress filter mask.
+ * stock2 clears them all and nothing writes them again: an OLT Set of a bridge port, or any other re-run of its update, left
+ * the port filtering nothing in the GPE while the MIB, the OLT and the Service Map held the filters (W1334 part V2:
+ * t_place_bp_filter_kept, the router's port 0x0004 of thaad's line; part K: t_iphost_filter_kept, the IP host's DA filter and
+ * egress mask). A port not there yet (its row not valid) is written as stock2 writes it */
+static void bp_update_owned(struct gpe_table_entry *e)
+{
+	gte_set(e, BP_TP_TYPE, 0);              /* the TP-type helpers */
+	gte_set(e, BP_TP_POINTER, 0);
+	gte_set(e, BP_METER_ID_EGRESS, 0);      /* bp_meter_add, both directions */
+	gte_set(e, BP_METER_EGRESS_EN, 0);
+	gte_set(e, BP_METER_ID_INGRESS, 0);
+	gte_set(e, BP_METER_INGRESS_EN, 0);
+	gte_set(e, BP_INGRESS_COLOR, 0);        /* the UNI-like and p-mapper helpers */
+	gte_set(e, BP_LEARNING_EN, 0);          /* the four calls after the switch */
+	gte_set(e, BP_LOCAL_SWITCHING, 0);
+	gte_set(e, BP_UUC_FLOOD_DIS, 0);
+	gte_set(e, BP_UMC_FLOOD_DIS, 0);
+	gte_set(e, BP_UMC_FLOOD_DIS_IPV6, 0);
+}
+
+static int bridge_port_add(struct omci_ctx *ctx, u32 bp_idx, u32 bridge_idx, const struct gpe_table_entry *keep)
 {
 	struct gpe_table_entry e;
-	memset(&e, 0, sizeof e);
+	if (keep) {
+		e = *keep;
+		bp_update_owned(&e);
+	} else {
+		memset(&e, 0, sizeof e);
+	}
 	e.id = OMCID_GPE_TBL_BRIDGE_PORT;
 	e.index = bp_idx;
 	gte_set(&e, BP_VALID, 1);
@@ -923,8 +977,17 @@ static int bp_idx_get_or_map(struct omci_ctx *ctx, u16 me_id, u32 *bp_idx)
  * marking) is written only for the bridge port the placement names the LAN owner — the port whose TP is the router point P
  * (omcid_place_lan_owner). stock2 writes it for every UNI-like port, so the LAST port written owns the LAN: on a line whose OLT
  * puts a port on another UNI as well (anime4000: a UNI-1 bridge beside the VEIP bridge, both on LAN 0), any later write to the
- * other port moved the router's traffic into the wrong bridge. The bridge port's own writes (its TP, its flooding slot, its
- * ingress colour) are unchanged: they stay inside its own bridge. */
+ * other port moved the router's traffic into the wrong bridge.
+ * W1334 part K2 — OMCID-FIX(a non-router port binds nothing): the LAN's flooding slot in its bridge is the owner's too.
+ * stock2 takes it for every UNI-like port (flooding_modify @0x43c322, after the direction test @0x43c2d6: DATA, mips16_dis.py),
+ * so a UNI-side port of a bridge that is not the router's flooded that bridge's downstream to the router — a half service: its
+ * broadcasts and unknown unicast reached the router, the router's frames never entered that bridge (the LAN row names one
+ * bridge port). The owner takes the LAN's slot from every other bridge (lan_slot_take: a port that held it before the plan
+ * moved, or a slot naming an index the driver re-used); a non-owner does not take it. Every port still writes its TP as stock2
+ * does (bp_tp_modify @0x43c306: type 0, its LAN): on a non-owner it carries nothing to the LAN — no flooding slot names it, and
+ * no entry is learned on it, the LAN's frames entering its bridge through the owner's port alone (the LAN row) — so leaving it
+ * unwritten changed no frame (W1334 part KF: the row a non-owner keeps then reads TP type 0, pointer 0, LAN 0 whatever its LAN,
+ * omcid_api_pm.c / api_vlan.c bp_resolve). Its ingress colour stays (inside its own bridge). */
 static int bp_uni_core(struct omci_ctx *ctx, u32 bridge_idx, u32 bp, u32 lan, u32 base_queue, u16 bp_me_id)
 {
 	u8 cm_us = 0, cm_ds = 0;
@@ -934,7 +997,11 @@ static int bp_uni_core(struct omci_ctx *ctx, u32 bridge_idx, u32 bp, u32 lan, u3
 	if (dir == 3 && owner)
 		(void)omci_api_lan_port_interworking_modify(ctx, (u16)lan, (u8)base_queue, 0, (u8)bp);
 	(void)bp_tp_modify(ctx, bp & 0xffffu, 0, lan & 0xffffu);
-	(void)bridge_flooding_modify(ctx, true, (u8)lan, bridge_idx & 0xffffu, bp);
+	if (owner) {
+		if (lan < OMCID_GPE_MAX_UNI)
+			lan_slot_take(ctx, (u8)lan, bridge_idx);
+		(void)bridge_flooding_modify(ctx, true, (u8)lan, bridge_idx & 0xffffu, bp);
+	}
 	if (color_marking_get(ctx, 1, (u8)lan, &cm_us) != OMCI_API_SUCCESS)
 		return OMCI_API_ERROR;   /* "US Color Marking get failed, lport=0x%02X, ret=%d" (0x48d354) */
 	if (color_marking_get(ctx, 2, (u8)lan, &cm_ds) != OMCI_API_SUCCESS)
@@ -1094,15 +1161,22 @@ int omci_api_mac_bridge_port_config_data_update(struct omci_ctx *ctx, u16 me_id,
 	u32 bridge_idx = 0, bp = 0, gpix = 0;
 	u8 gp_valid = 1, no_learning = 0, umc1 = 0, umc2 = 0;
 	u8 li = 0, pb = 0, umd = 0, depth = 0;
+	struct gpe_table_entry old;
+	bool keep, existed;
 	int rc;
 	(void)port_num;   /* 7.5.1 dropped 4.5.0's port_num == 0x88 special case (MrLenin's note; no compare in stock2) */
 	rc = bridge_idx_get(ctx, bridge_id_ptr, &bridge_idx);
 	if (rc != OMCI_API_SUCCESS)
 		return rc;
+	existed = omci_map_index_get(ctx, OMCI_MAP_MACBRIDGEPORT, me_id, &bp) == OMCI_API_SUCCESS;
 	rc = bp_idx_get_or_map(ctx, me_id, &bp);
 	if (rc != OMCI_API_SUCCESS)
 		return rc;
-	(void)bridge_port_add(ctx, bp, bridge_idx);
+	/* OMCID-FIX(bridge port row keeps other programming): a port that has its bridge-port index already (a later update: an
+	 * OLT Set, a refresh) keeps every field its update does not write — one read of its row; a port's first update (its
+	 * Create: the index just mapped, nothing else programmed into the row yet) is stock2's stream, no read */
+	keep = existed && bp_read(ctx, bp, &old) == OMCI_API_SUCCESS && gte_get(&old, BP_VALID);
+	(void)bridge_port_add(ctx, bp, bridge_idx, keep ? &old : NULL);
 	(void)bp_meter_add(ctx, bp, me_id, inbound_td_ptr, true);     /* stock2 0x43c900: dir 1 = inbound/ingress */
 	(void)bp_meter_add(ctx, bp, me_id, outbound_td_ptr, false);   /* stock2 0x43c91a: dir 0 = outbound/egress */
 	switch (tp_type) {

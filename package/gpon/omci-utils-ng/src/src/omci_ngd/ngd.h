@@ -31,12 +31,12 @@
 #define NGD_LOCK_PATH  NGD_DIR "/omci_ngd.lock"
 #define NGD_JSON_PATH  NGD_DIR "/ngd.json"       /* the status document (STATUS_SCHEMA.md) */
 #define NGD_EVENTS_PATH NGD_DIR "/events.json"   /* the driver-event document (step 2d, STATUS_SCHEMA.md §9) */
-#define NGD_OMCID_DOC  NGD_DIR "/omcid.json"     /* TASKS #632 N2.3: omcid's status document — its pid and its `olt` section */
+#define NGD_NB_PATH    NGD_DIR "/.neighbours"    /* TASKS #786: the neighbours' pseudonym table of this boot (ngd_ev.h struct
+                                                 * ngd_nb; 0600 — its key never leaves the unit, and no tool reads it) */
 
 /* ---- limits ---- */
 #define NGD_CHECK_MS   2000u        /* Wake's reload gate: at most one stat per 2 s (ELF: slti (now-last),2) */
 #define NGD_GPON_MAX   (128u * 1024u) /* bytes of /etc/config/gpon parsed; Wake parsed 4095 */
-#define NGD_OMCID_DOC_MAX 16384u    /* bytes of omcid.json read (it renders ~8 KiB: config_onu reads it with 16 KiB too) */
 #define NGD_PUB_MIN_MS 5000u        /* ngd.json: at most one write per 5 s, and only when its content changed */
 /* driver events (step 2d, ngd_ev.h / ngd_drv.h) */
 #define NGD_EV_DRAIN_MAX 64u        /* FIFO elements handled per device per wake-up */

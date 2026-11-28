@@ -76,8 +76,17 @@ void co_knob_lct_mac(void);
  * idempotent writes: gtc_watchdog_set, the module parameters, onutms), never a copy of the configuration. */
 void co_knobs_apply(void);
 
-/* the LCT netdev and its ONE usable MAC (`config_onu lct_mac`'s resolution, co_pure.h co_lct_mac_resolve): dev = arg, else
- * network.lct.device, else lct0 (W908: no .ifname fallback); the note line is logged when a set candidate was refused (log_note) */
+/* the LCT netdev and its ONE usable MAC (`config_onu lct_mac`'s resolution, src/common/omng_mac_home.h omng_mac_pick): dev =
+ * arg, else the LCT's device as netifd uses it (co_lct_device), else lct0; the note line is logged when a set candidate was
+ * refused (log_note) */
 void co_lct_mac_pick(const char *arg, char *dev, size_t devcap, u8 mac[6], bool log_note);
+/* THE pick (omng_mac_home.h) for interface iface over config_onu's own configuration reader, with this boot's ethaddr (the
+ * kernel command line); netdev NULL = the interface's netdev by netifd's rule over the configuration (dev, devcap: the netdev
+ * used). The note line is logged when a set candidate was refused (log_note). N3: the LCT step and the host MAC's env writer. */
+struct omng_mac_pick;
+void co_mac_pick(const char *iface, unsigned offset, const char *netdev, char *dev, size_t devcap, struct omng_mac_pick *r,
+		 bool log_note);
+/* omng_cfg_get over co_uci_get (trimmed, as every reader of the MAC options read them) */
+long co_cfg_get(void *u, const char *path, char *out, unsigned cap);
 
 #endif

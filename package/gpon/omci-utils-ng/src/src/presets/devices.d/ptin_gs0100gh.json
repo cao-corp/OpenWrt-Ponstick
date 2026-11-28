@@ -1,0 +1,21 @@
+{
+ "name": "ptin_gs0100gh",
+ "label": "Altice Labs ONT7-SFU GS0100GH",
+ "oem": "Altice Labs (PT Inovacao) ONT7-SFU GS0100GH, one-port GPON SFU, Lantiq omcid 7.4.2, build 3FE7SWS4040018",
+ "src": "DATA: W1411 — a GS0100GH unit's full SPI-flash dump, build 3FE7SWS4040018, read statically by port_scoping/scripts/lantiq_omcid_mib.py (the template, the omcid's class records, the cells); the dumped unit's own board. Nothing executed; no serial, password, MAC or calibration value is copied",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: src — the build's own firmware read statically; no recording of this product answering an OLT",
+ "model": "ptin_gs0100gh_3FE7SWS4040018",
+ "lines": [],
+ "lines_src": "no tester report or corpus session presents GS0100GH or GS0110GH (/usr/bin/grep of port_scoping/tester_logs and tools/corpus, 2026-11-21); the household's ONT of this product name is another product (W1418)",
+ "match": [
+  {
+   "vendor_id": "PTIN",
+   "equipment_id_prefix": "GS0100GH",
+   "src": "DATA (W1411 §2.3): the cells 256.1 PTIN and 257.1 GS0100GH — the dumped unit's own board, values the decode read (ONU-G's vendor id; ONU2-G's me_update copies hwModel)"
+  }
+ ]
+}

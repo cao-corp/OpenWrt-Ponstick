@@ -6,6 +6,7 @@
 'require fs';
 'require form';
 'require tools.gpon as gpon';
+'require uci';
 
 'require rpc';
 
@@ -38,6 +39,13 @@
  * credentials — the serial past its vendor code, the PLOAM password, the LOID and its password (cred_mask(), DECISIONS D38).
  * Start / Stop, start at boot (the rc.d link, which LuCI's own System → Startup also switches at once) and the downloads stay
  * buttons: actions, not settings.
+ * THE OMCI LOG card (TASKS #710, #790 — W1339): the OMCI recording's three downloads and, in Expert mode only, omcid's own log
+ * settings — gpon.onu.omci_record (the recording on / off; absent = on), omci_log_level (0-4, default 3) and omci_log_to_console,
+ * shown while the STORED serial console (gpon.onu.asc, applied by U-Boot at the next boot) is on. One home: they left ONU
+ * Configuration → Advanced. A LuCI form saved by the footer like the page's other settings (D39); a gpon commit runs config_onu's
+ * procd trigger, whose one omcid reload applies all three at once (config_onu declares them live). Help texts: the option table
+ * (gpon.keyText). A stored console choice with the console off is kept, not cleared: omcid writes its default file when the
+ * console cannot be opened (OMCID-FIX(log target fallback)). Simple mode: the downloads alone, no form.
  */
 
 /* the agent card's backend (TASKS #669): omci.agent `page` (gpon.callAgentPage) answers even while the API is off; confirm / revert
@@ -45,6 +53,15 @@
 /* TASKS #710: the OMCI recording's downloads (moved from the Connection page: everything that leaves the module is downloaded here) */
 const callTrace = rpc.declare({ object: 'luci.gpon', method: 'trace_get', params: [ 'format', 'last', 'mask' ] });
 const callPcap = rpc.declare({ object: 'luci.gpon', method: 'trace_pcap' });
+/* TASKS #764 (W1274): report a problem / suggest a feature to the project on GitHub (rpcd luci.gpon GH block) */
+const callGhStatus = rpc.declare({ object: 'luci.gpon', method: 'gh_status' });
+const callGhPrefill = rpc.declare({ object: 'luci.gpon', method: 'gh_prefill' });
+const callGhReachable = rpc.declare({ object: 'luci.gpon', method: 'gh_reachable', params: [ 'timeout_s' ] });
+const callGhPreview = rpc.declare({ object: 'luci.gpon', method: 'gh_preview', params: [ 'kind', 'comment', 'details', 'report' ] });
+const callGhLoginStart = rpc.declare({ object: 'luci.gpon', method: 'gh_login_start' });
+const callGhLoginPoll = rpc.declare({ object: 'luci.gpon', method: 'gh_login_poll' });
+const callGhLogout = rpc.declare({ object: 'luci.gpon', method: 'gh_logout' });
+const callGhSend = rpc.declare({ object: 'luci.gpon', method: 'gh_send', params: [ 'action', 'kind', 'comment', 'details', 'report', 'consent' ] });
 
 /* a rendered LuCI form's checkboxes drawn as the page's switches (gpon.switchCtl's look); the input stays LuCI's, so the footer
  * saves it as before (D39) */
@@ -65,6 +82,16 @@ function selectText(node) {
 }
 
 /* a Copy button for `text`: the clipboard where the browser allows it (a secure context), else `node`'s text selected */
+/* the preview's report line: gh_issue's dry run judged the report by its own bytes (r684 part RV1) — what its index says, or why it
+   is left out; nothing when the owner did not ask for it */
+function ghReportLine(a, r) {
+	if (!a || !a.report)
+		return '';
+	if (r.report)
+		return E('p', { 'class': 'gpa-small gpa-muted' }, [ _('The logger report goes in the secret gist. Its index says: %s.').format(r.report.personal_data || '?') ]);
+	return gpon.notice('warn', E('p', {}, [ _('The logger report is left out: %s.').format(r.report_note || _('no reason was given')) ]));
+}
+
 function copyButton(text, node, label) {
 	return E('button', { 'class': 'btn gpa-btn cbi-button-action', 'click': function() {
 		const done = function() { gpon.notify(true, _('Copied')); };
@@ -102,7 +129,7 @@ function injectLoggerStyle() {
 		'.gpl .gpl-row { display:flex; flex-wrap:wrap; gap:.6em; align-items:center; margin:.55em 0 }',
 		'.gpl .gpl-row-top { justify-content:space-between }',
 		'.gpl .gpl-muted { opacity:.75; margin:.4em 0 }',
-		'.gpl .gpl-prompt { white-space:pre-wrap; word-break:break-word; font-size:.86em; line-height:1.45; padding:.7em .85em; margin:.4em 0 .8em; border-radius:calc(var(--fs-radius-base, 12px) * 8 / 12); border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); background:var(--background-color-low, rgba(127,127,127,.08)); max-height:24em; overflow:auto }',
+		'.gpl .gpl-prompt { white-space:pre-wrap; word-break:break-word; font-size:.86em; line-height:1.45; padding:.7em .85em; margin:.4em 0 .8em; border-radius:8px; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); background:var(--background-color-low, rgba(127,127,127,.08)); max-height:24em; overflow:auto }',
 		'.gpl .gpl-list { margin:.3em 0 .3em 1.2em; padding:0 } .gpl .gpl-list li { margin:.2em 0 }',
 		'.gpl .gpl-privacy { display:flex; align-items:center; gap:.35em; flex-wrap:wrap; margin:.3em 0 .9em }',
 		'.gpl .gpa-details { margin:.8em 0 }',
@@ -172,7 +199,9 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			L.resolveDefault(gpon.callLoggerStatus(), {}),
-			L.resolveDefault(gpon.callAgentPage(window.location.hostname, 5), null)
+			L.resolveDefault(gpon.callAgentPage(window.location.hostname, 5), null),
+			gpon.loadMode(),          /* the OMCI log card's settings: Expert mode only (gpon.ui.expert; gpon loaded) */
+			gpon.loadKeyForms()       /* their help texts (gpon.keyText) */
 		]);
 	},
 
@@ -185,7 +214,7 @@ return view.extend({
 				(r.running && this.stopping) ? badge('warn', _('Stopping: packing the report…'))
 					: r.running ? badge('ok', _('Running')) : badge('err', _('Stopped')), ' ',
 				r.boot_enabled ? _('starts at boot') : _('does not start at boot'),
-				(!r.uci_enabled) ? E('em', {}, [ ' — ', _('switched off in its configuration (pon_watch.main.enabled = 0)') ]) : ''
+				(!r.uci_enabled) ? E('em', {}, [ ' — ', _('switched off in its settings') ]) : ''
 			]),
 			_('Running = the logger process is alive now. "Starts at boot" = it is enabled in the init system (System → Startup shows the same switch).') ]);
 
@@ -201,7 +230,7 @@ return view.extend({
 		const v = verdictText(st, now);
 		rows.push([ _('Capture'),
 			E('span', {}, [ badge(v[0], v[1]), ' ', v[2], st.stale ? E('em', {}, [ ' ', _('(last state before the logger stopped)') ]) : '' ]),
-			_('Whether the log holds enough to diagnose a fibre attempt. Ready = 5 minutes of fibre-dark baseline, then 20 minutes after the ONU first receives light if it reaches O5 (5 minutes if it does not). These are the decision points of the project\'s fibre-day procedure.') ]);
+			_('Whether the log holds enough to diagnose a fibre attempt. Ready = 5 minutes of fibre-dark baseline, then 20 minutes after the ONU first receives light if it reaches O5 (5 minutes if it does not).') ]);
 
 		const left = (st.ready_at_up >= 0) ? Math.max(0, st.ready_at_up - now) : null;
 		rows.push([ _('Time until ready'),
@@ -306,7 +335,7 @@ return view.extend({
 			if (st.pack_island_released != null && +st.pack_seq > 0)
 				pn.push(' · ', _('%d of %d packs ran off the GPON CPU').format(+st.pack_island_released, +st.pack_seq));
 			rows.push([ _('How it packs'), E('span', {}, pn),
-				_('Each pack reuses the compressed parts of the previous archive that did not change and checks the whole new archive before it replaces the old one. It runs on either CPU, so it does not hold up the GPON driver.') ]);
+				_('Each pack reuses the compressed parts of the previous archive that did not change and checks the whole new archive before it replaces the old one.') ]);
 		}
 
 		rows.push([ _('Free memory'),
@@ -316,7 +345,7 @@ return view.extend({
 		const warn = [];
 		if (+st.latch)
 			warn.push(badge('err', _('alarm latch polling is ON')), ' ',
-				_('gtcag clears latched alarms before omcid can report them; set pon_watch.main.alarm_latch back to 0.'));
+				_('This setting clears alarms before the GPON service reports them to the OLT. Set pon_watch.main.alarm_latch back to 0.'));
 		else
 			warn.push(badge('ok', _('read-only')), ' ', _('clear-on-read registers, passwords and keys are never read'));
 		rows.push([ _('Safety'), E('span', {}, warn),
@@ -395,7 +424,7 @@ return view.extend({
 			if (!res || !res.ok)
 				gpon.notify(false, _('The logger action failed: %s').format((res && res.error) || _('unknown error')));
 			else if (res.uci_reenabled)
-				gpon.notify(true, _('The logger was switched off in its configuration (pon_watch.main.enabled = 0); that switch has been set back to 1.'));
+				gpon.notify(true, _('The logger was switched off in its settings; it has been switched back on.'));
 			if (action === 'stop' && res && res.ok) {
 				this.stopping = Date.now();
 				return this.waitStopped();
@@ -518,19 +547,54 @@ return view.extend({
 		});
 	},
 
-	recordingCard: function() {
+	/* the OMCI log card: the recording's downloads, then (Expert mode) its settings form `map` */
+	omciLogCard: function(map) {
 		const b = function(label, fn) {
 			return E('button', { 'class': 'btn gpa-btn cbi-button-action', 'click': fn }, [ gpon.icon('download', 18), label ]);
 		};
 		return E('section', { 'class': 'gpa-card gpa-s-info gpl-card' }, [
-			E('div', { 'class': 'gpa-card-head' }, [ gpon.icon('download', 22), E('h3', { 'class': 'gpa-card-title' }, [ _('OMCI recording') ]) ]),
+			E('div', { 'class': 'gpa-card-head' }, [ gpon.icon('download', 22), E('h3', { 'class': 'gpa-card-title' }, [ _('OMCI log') ]) ]),
 			E('p', {}, [ _('The OMCI messages between the operator and the module, as the module recorded them. The files "for sharing" leave out the serial number, the LOID and the passwords.') ]),
 			E('div', { 'class': 'gpl-dl' }, [
 				b(_('Recording (text, in full)'), ui.createHandlerFn(this, 'dlTrace', false)),
 				b(_('Recording for sharing (text)'), ui.createHandlerFn(this, 'dlTrace', true)),
 				b(_('Recording for Wireshark, for sharing (pcap)'), ui.createHandlerFn(this, 'dlPcap'))
-			])
+			]),
+			map || ''
 		]);
+	},
+
+	/* the OMCI log settings (Expert mode; THE OMCI LOG card in the header): gpon.onu, saved by the footer (D39) */
+	omciLogSettings: function() {
+		const m = new form.Map('gpon', null, null);
+		const s = m.section(form.NamedSection, 'onu', 'gpon');
+		s.anonymous = true;
+		s.addremove = false;
+		/* LuCI's Flag with default '1': checked REMOVES the option (absent = on), unchecked writes '0' */
+		let o = s.option(form.Flag, 'omci_record', _('Record OMCI messages'));
+		o.default = '1';
+		o.load = function(section_id) {   /* omcid's reading: 0/no/off/false/disabled = off, anything else = on */
+			const v = uci.get('gpon', section_id, 'omci_record');
+			return (v == null) ? null : (/^(0|no|off|false|disabled)$/.test(String(v)) ? '0' : '1');
+		};
+		gpon.tip(o, gpon.keyText('gpon.onu.omci_record'));
+		/* omcid's levels (7.5.1, ours the same): 0 MSG … 3 ERR (default) … 4 OFF; omcid refuses 5-7 */
+		o = s.option(form.ListValue, 'omci_log_level', _('OMCI log level'));
+		o.value('0', _('0 — everything'));
+		o.value('1', _('1 — details'));
+		o.value('2', _('2 — warnings and errors'));
+		o.value('3', _('3 — errors only (default)'));
+		o.value('4', _('4 — off'));
+		o.default = '3';
+		gpon.tip(o, gpon.keyText('gpon.onu.omci_log_level'));
+		/* only while the stored serial console is on (the ONU Configuration page's switch: '1' = on); a stored choice is kept
+		 * while it is off — the option is then not on the form, so a Save leaves it as it is */
+		if (uci.get('gpon', 'onu', 'asc') === '1') {
+			o = s.option(form.Flag, 'omci_log_to_console', _('OMCI log to the serial console'));
+			gpon.tip(o, gpon.keyText('gpon.onu.omci_log_to_console'));
+		}
+		this.omciMap = m;
+		return m.render().then(asSwitches);
 	},
 
 	/* the four moments the readiness verdict is made of (pon_watch.c readiness()): dark baseline, first light, O5, ready */
@@ -609,7 +673,7 @@ return view.extend({
 		return E('div', {}, [
 			E('div', { 'class': 'gpl-row' }, [ state, ' ', this.runButton(r) ]),
 			E('div', { 'class': 'gpl-row' }, [ boot, gpon.tipBadge(_('Whether the logger starts by itself when the module boots. The default is yes, so that a fibre attempt is always recorded without anyone having to type a command.')) ]),
-			(!r.uci_enabled) ? E('p', { 'class': 'gpl-muted' }, [ _('switched off in its configuration (pon_watch.main.enabled = 0)') ]) : '',
+			(!r.uci_enabled) ? E('p', { 'class': 'gpl-muted' }, [ _('switched off in its settings') ]) : '',
 			meta.length ? E('p', { 'class': 'gpl-muted' }, [ meta.join(' · ') ]) : ''
 		]);
 	},
@@ -630,7 +694,8 @@ return view.extend({
 
 	/* ---------------------------------------------------------------- the AI agent card (TASKS #669, W947; user 2026-10-28)
 	 * The switch is a SETTING (omci_agent.main.enabled, D39: a LuCI form field saved by the footer; the agent API's own init
-	 * reverts an open trial when it goes off). The rest comes from rpcd omci.agent `page` (answers even while off): the prompt to
+	 * reverts the agent's own open trial when it goes off — never one the module's assistant opened: that one is left to its
+	 * timer). The rest comes from rpcd omci.agent `page` (answers even while off): the prompt to
 	 * paste into a CLI agent (the module's address filled in), the open experiment and the last actions. Keep / Undo now are
 	 * actions (buttons): omci.agent confirm / revert. */
 	agentSettings: function() {
@@ -790,11 +855,180 @@ return view.extend({
 	},
 
 	/* ---------------------------------------------------------------- page */
+	/* ---------------------------------------------------------------- report to the project on GitHub (TASKS #764, W1274)
+	 * The issue is public (kind, words, firmware, board); the no-consent report and the line details go in a SECRET gist. The module
+	 * posts itself when it reaches GitHub (device-flow login, once); otherwise GitHub's new-issue form opens in this browser, filled. */
+	ghCard: function() {
+		const self = this, inp = function(ph) { return E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': ph, 'maxlength': 80 }); };
+		this.gh = {
+			kind: E('select', { 'class': 'cbi-input-select', 'change': function() { self.gh.report.checked = (this.value === 'bug'); } }, [
+				E('option', { 'value': 'bug' }, [ _('A problem') ]), E('option', { 'value': 'suggestion' }, [ _('A suggestion') ]) ]),
+			comment: E('textarea', { 'class': 'cbi-input-textarea', 'rows': 5, 'maxlength': 4000, 'style': 'width:100%',
+				'placeholder': _('What happens, and what you expected instead.') }),
+			country: inp(_('Country')), isp: inp(_('Operator')), ont: inp(_('The operator\'s ONT')), olt: inp(_('OLT maker')),
+			report: E('input', { 'type': 'checkbox', 'checked': true }),
+			consent: E('input', { 'type': 'checkbox' }),
+			acct: E('p', { 'class': 'gpa-small gpa-muted' }),
+			out: E('div')
+		};
+		const g = this.gh, row = function(box, text) { return E('label', { 'style': 'display:block;margin:.3em 0' }, [ box, ' ', text ]); };
+		L.resolveDefault(callGhPrefill(), {}).then(function(p) {
+			if (p && p.ont && !g.ont.value) g.ont.value = String(p.ont);
+			if (p && p.olt_maker && !g.olt.value) g.olt.value = String(p.olt_maker);
+		});
+		this.ghAccount();
+		return E('section', { 'class': 'gpa-card gpa-s-info gpl-card' }, [
+			E('div', { 'class': 'gpa-card-head' }, [ gpon.icon('talk', 22), E('h3', { 'class': 'gpa-card-title' }, [ _('Report to the project') ]) ]),
+			E('p', {}, [ _('Report a problem or suggest a feature on the project\'s GitHub page. The issue is public; the logger report and the line details go in a secret gist that only someone with its link can open. Personal data stays out.') ]),
+			g.kind, E('div', { 'style': 'margin:.5em 0' }, [ g.comment ]),
+			gpon.details(_('Line details (optional)'), [
+				E('p', { 'class': 'gpa-small gpa-muted' }, [ _('They help find similar lines; leave a field empty if unsure. They go in the secret gist, never in the public issue.') ]),
+				g.country, ' ', g.isp, ' ', g.ont, ' ', g.olt ]),
+			row(g.report, _('Attach the logger report (personal data removed)')),
+			row(g.consent, _('I agree that this is published: the issue publicly, the report and details in a secret gist.')),
+			E('div', { 'style': 'margin:.6em 0' }, [
+				E('button', { 'class': 'btn cbi-button', 'click': function() { return self.ghPreview(); } }, [ _('Preview') ]), ' ',
+				E('button', { 'class': 'btn cbi-button-action', 'click': function() { return self.ghSend(); } }, [ _('Send') ]) ]),
+			g.acct, g.out
+		]);
+	},
+
+	ghArgs: function() {
+		const g = this.gh, v = function(n) { return String(n.value || '').trim(); };
+		return { kind: g.kind.value, comment: v(g.comment), report: !!g.report.checked,
+			details: { country: v(g.country), isp: v(g.isp), ont: v(g.ont), olt_maker: v(g.olt) } };
+	},
+
+	ghAccount: function() {
+		const self = this, g = this.gh;
+		return L.resolveDefault(callGhStatus(), {}).then(function(st) {
+			if (!st || !st.logged_in)
+				return dom.content(g.acct, '');
+			dom.content(g.acct, [ _('Signed in to GitHub as %s.').format(st.account || '?'), ' ',
+				E('a', { 'href': '#', 'click': function(ev) { ev.preventDefault(); return self.ghLogout(); } }, [ _('Sign out') ]) ]);
+		});
+	},
+
+	ghLogout: function() {
+		const self = this;
+		return L.resolveDefault(callGhLogout(), {}).then(function(r) {
+			dom.content(self.gh.out, gpon.notice('info', E('p', {}, [ _('Signed out on this module. To remove its access on GitHub too, open '),
+				E('a', { 'href': (r && r.revoke_url) || 'https://github.com/settings/applications', 'target': '_blank', 'rel': 'noopener' }, [ _('GitHub\'s authorised applications') ]), '.' ])));
+			return self.ghAccount();
+		});
+	},
+
+	ghPreview: function() {
+		const a = this.ghArgs(), out = this.gh.out;
+		if (!a.comment) return gpon.notify(false, _('Write what happens first.'));
+		return L.resolveDefault(callGhPreview(a.kind, a.comment, a.details, a.report), null).then(function(r) {
+			if (!r || !r.ok) return gpon.notify(false, _('The preview failed: %s').format((r && (r.error || r.code)) || _('unknown error')));
+			dom.content(out, [ E('p', { 'class': 'gpa-small gpa-muted' }, [ _('The public issue:') ]),
+				E('pre', { 'style': 'white-space:pre-wrap;max-height:22em;overflow:auto' }, [ (r.title || '') + '\n\n' + (r.body || '') ]),
+				r.gist ? E('p', { 'class': 'gpa-small gpa-muted' }, [ _('The secret gist: %d files, %s.').format((r.gist.files || []).length, fmtKB(Math.ceil((r.gist.bytes || 0) / 1024))) ]) : '',
+				ghReportLine(a, r) ]);
+		});
+	},
+
+	ghSend: function() {
+		const self = this, a = this.ghArgs();
+		if (!a.comment) return gpon.notify(false, _('Write what happens first.'));
+		if (!this.gh.consent.checked) return gpon.notify(false, _('Tick the agreement to publish first.'));
+		dom.content(this.gh.out, E('p', { 'class': 'spinning' }, [ _('Checking whether the module reaches GitHub…') ]));
+		return L.resolveDefault(callGhReachable(6), {}).then(function(re) {
+			if (!re || !re.reachable)
+				return self.ghJob('fallback', a, re || {});
+			return L.resolveDefault(callGhStatus(), {}).then(function(st) {
+				return (st && st.logged_in) ? self.ghJob('submit', a) : self.ghLogin(a);
+			});
+		});
+	},
+
+	ghLogin: function(a) {
+		const self = this, out = this.gh.out;
+		return L.resolveDefault(callGhLoginStart(), {}).then(function(r) {
+			if (!r || r.code !== 'login-pending')
+				return dom.content(out, gpon.notice('err', E('p', {}, [ _('GitHub sign-in could not start: %s').format((r && (r.error || r.code)) || _('unknown error')) ])));
+			const code = E('code', { 'style': 'font-size:1.4em;letter-spacing:.1em' }, [ r.user_code ]);
+			dom.content(out, gpon.notice('info', [ E('p', {}, [ _('Sign in to GitHub once so the module can post under that account: open '),
+				E('a', { 'href': r.verification_uri, 'target': '_blank', 'rel': 'noopener' }, [ r.verification_uri ]), _(' and enter this code:') ]),
+				E('p', {}, [ code, ' ', copyButton(r.user_code, code) ]),
+				E('p', { 'class': 'gpa-small gpa-muted spinning' }, [ _('Waiting for GitHub…') ]) ]));
+			const until = Date.now() + (r.expires_in_s || 900) * 1000;
+			const step = function(wait) {
+				window.setTimeout(function() {
+					L.resolveDefault(callGhLoginPoll(), {}).then(function(p) {
+						if (p && p.code === 'logged-in') { self.ghAccount(); return self.ghJob('submit', a); }
+						if (p && p.code === 'login-pending' && Date.now() < until) return step(p.wait_s || p.interval_s || 5);
+						dom.content(out, gpon.notice('warn', E('p', {}, [ (p && p.code === 'login-denied') ? _('GitHub sign-in was declined.') : _('GitHub sign-in expired. Press Send to try again.') ])));
+					});
+				}, Math.max(1, wait) * 1000);
+			};
+			step(r.wait_s || r.interval_s || 5);
+		});
+	},
+
+	ghJob: function(action, a, re) {
+		const self = this, out = this.gh.out;
+		dom.content(out, E('p', { 'class': 'spinning' }, [ action === 'submit' ? _('Sending to GitHub…') : _('Preparing the report…') ]));
+		return L.resolveDefault(callGhSend(action, a.kind, a.comment, a.details, a.report, true), {}).then(function(r) {
+			/* gh_issue refuses at once (W1281): not-logged-in (sign in, then send), busy (another send of this module, e.g. the
+			   agent's), consent-missing / bad-input / not-configured */
+			if (r && r.code === 'not-logged-in')
+				return self.ghLogin(a);
+			if (!r || !r.ok)
+				return dom.content(out, gpon.notice('err', E('p', {}, [ (r && r.code === 'busy') ? _('Another report from this module is being sent. Wait a moment, then press Send again.')
+					: (r && r.error) || _('The module could not start the send.') ])));
+			const wait = function() {
+				return L.resolveDefault(callGhStatus(), {}).then(function(st) {
+					const j = (st && st.job) || {};
+					if (j.running) return new Promise(function(ok) { window.setTimeout(ok, 2000); }).then(wait);
+					return self.ghResult(action, j.result || {}, re, a);
+				});
+			};
+			return wait();
+		});
+	},
+
+	ghResult: function(action, r, re, a) {
+		const self = this, out = this.gh.out, link = function(u, t) { return E('a', { 'href': u, 'target': '_blank', 'rel': 'noopener' }, [ t ]); };
+		/* the owner asked for the report and gh_issue left it out (its own judgement of the archive's bytes): said, with its reason */
+		const leftOut = !!(a && a.report && !r.report);
+		if (r.code === 'stopped')
+			return dom.content(out, gpon.notice('warn', E('p', {}, [ _('The send stopped before it finished. Press Send to try again.') ])));
+		if (action === 'submit') {
+			if (r.code === 'posted' || r.code === 'already-posted')
+				return dom.content(out, gpon.notice(r.code === 'posted' && leftOut ? 'warn' : 'ok', E('p', {}, [ r.code !== 'posted' ? _('This was already sent a moment ago. ')
+					: leftOut ? _('Sent without the logger\'s report: %s. ').format(r.report_note || _('no reason was given')) : _('Sent. Thank you. '),
+					r.issue ? link(r.issue.url, _('Issue #%d').format(r.issue.number)) : '',
+					r.gist ? [ ' · ', link(r.gist.url, _('secret gist')) ] : '' ])));
+			if (r.code === 'login-expired') { self.ghAccount(); return dom.content(out, gpon.notice('warn', E('p', {}, [ _('The GitHub sign-in is no longer valid. Press Send to sign in again.') ]))); }
+			return dom.content(out, gpon.notice('err', E('p', {}, [ _('GitHub did not accept it: %s').format(r.error || r.code || _('unknown error')) ])));
+		}
+		if (r.code !== 'fallback')
+			return dom.content(out, gpon.notice('err', E('p', {}, [ _('The report could not be prepared: %s').format(r.error || r.code || _('unknown error')) ])));
+		const det = E('pre', { 'style': 'white-space:pre-wrap' }, [ r.details_text || '' ]);
+		/* the download re-reads the report file when clicked: while the logger records WITH consent (its status, not the setting) that
+		   file includes personal data, and the owner is told before he attaches it to a public issue */
+		return L.resolveDefault(gpon.callLoggerStatus(), {}).then(function(ls) {
+			const personal = !!(ls && ls.status && +ls.status.personal === 1);
+			dom.content(out, gpon.notice('info', [
+				E('p', {}, [ _('The module cannot reach GitHub itself'), (re && re.why) ? ' (' + re.why + ')' : '', _('. Finish in this browser, signed in to GitHub:') ]),
+				E('ol', {}, [
+					E('li', {}, [ link(r.new_issue_url, _('Open the new issue on GitHub')), r.body_cut ? ' ' + _('(the text was shortened to fit: paste the rest there)') : '' ]),
+					r.report ? E('li', {}, [ E('a', { 'href': '#', 'click': function(ev) { ev.preventDefault(); return self.download(false); } }, [ _('Download the report') ]), _(' and drag it into the issue.'),
+						personal ? ' ' + _('This file includes personal data (the logger records with "Include personal data" on): do not post it publicly.') : '' ])
+						: leftOut ? E('li', {}, [ _('The logger report is left out: %s.').format(r.report_note || _('no reason was given')) ]) : '',
+					(r.details_text || '').trim() ? E('li', {}, [ _('Optional: paste the line details into a secret gist at '), link(r.gist_new_url || 'https://gist.github.com/', 'gist.github.com'), _(' and add its link to the issue.'), det, copyButton(r.details_text, det) ]) : ''
+				]) ]));
+		});
+	},
+
 	render: function(data) {
 		gpon.injectStyle();
 		gpon.injectAssistStyle();
 		injectLoggerStyle();
-		const r = data[0] || {}, a = data[1] || {};
+		const r = data[0] || {}, a = data[1] || {}, expert = data[2] === true;
 		this.data = r;
 		this.agentOpen = !!(a.open && a.open.id);
 		this.heroBox = E('div', {}, [ this.heroNode(r) ]);
@@ -808,21 +1042,22 @@ return view.extend({
 
 		const P = function(text) { return E('p', {}, [ text ]); };
 
-		/* the installed logger's config: not installed, no form and no footer */
-		if (!(r && r.installed))
-			this.handleSave = this.handleSaveApply = this.handleReset = null;
+		/* the forms: the installed logger's config, the agent's switches, the OMCI log settings (Expert); no form, no footer */
 		return Promise.all([
 			(r && r.installed) ? this.settings() : Promise.resolve(''),
 			(a && a.enabled != null) ? this.agentSettings() : Promise.resolve(''),
-			(a && a.monitor && a.monitor.enabled != null) ? this.monitorSettings() : Promise.resolve('')
+			(a && a.monitor && a.monitor.enabled != null) ? this.monitorSettings() : Promise.resolve(''),
+			expert ? this.omciLogSettings() : Promise.resolve('')
 		]).then(L.bind(function(maps) {
+			if (!maps.some(Boolean))
+				this.handleSave = this.handleSaveApply = this.handleReset = null;
 			return E('div', { 'class': 'cbi-map gpl' }, [
 				E('h2', {}, [ _('PON Logger') ]),
 				E('div', { 'class': 'cbi-map-descr' }, [ _('Records what the GPON side does, so that a connection problem can be diagnosed afterwards.') ]),
 				E('p', { 'class': 'gpl-privacy' }, [
 					/* D12 (user, 2026-09-25): the default stated at the top — the details in the tooltip */
 					gpon.icon('shield', 18), ' ', E('strong', {}, [ _('All personal information is removed or anonymized by default.') ]), ' ',
-					gpon.tipBadge(_('MAC addresses keep only their manufacturer part and IP addresses are replaced by placeholders, unless you enable "Include personal data" below. The GPON serial number (only its vendor code is kept), the passwords, the LOID and the keys are never recorded, even then.'))
+					gpon.tipBadge(_('MAC addresses keep only their manufacturer part and IP addresses are replaced by placeholders, unless you enable "Include personal data" below. The identity the OLT reads that names no unit — the model, its Vendor ID, versions and port layout — is kept as entered. The GPON serial number (except its maker code), the passwords, the LOID and the encryption keys are never recorded, even then.'))
 				]),
 				this.heroBox,
 				this.stepBox,
@@ -842,14 +1077,15 @@ return view.extend({
 						maps[2],
 						this.monitorNode
 					]) : '',
-					this.recordingCard()
+					this.omciLogCard(maps[3]),
+					this.ghCard()
 				]),
 				gpon.details(_('All readings'), this.statusNode),
 				/* W693 (user, 2026-10-04): the report explains itself (README.md + INDEX.txt at the archive root) */
 				gpon.details(_('How the logger works'), [
-					P(_('Every 5 seconds the logger writes a snapshot of the GPON side: the ONU activation (PLOAM) state and ranging, the GTC registers, the optical receiver and laser (power, bias, alarms, loss of signal), interrupts, interface counters, and the kernel and system log lines that are new since the previous snapshot. Once a minute the snapshot also includes counters, configuration read-backs, the driver /proc tables, a process list and the OMCI messages recorded since the previous minute: without "Include personal data", only the kind of each message.')),
+					P(_('Every 5 seconds the logger records the fibre state, the optical levels, alarms and the new log lines; once a minute also counters, settings, the driver tables and the OLT\'s OMCI messages (without "Include personal data", only the kind of each message).')),
 					P(_('Every report starts with README.md, a guide to its contents written for a person and for an AI assistant, and INDEX.txt, a summary of the runs and of the fibre timeline. To get help, give the whole downloaded file to an AI assistant, or attach it to a forum post, and ask what is wrong. Say what you did and when, the operator and connection type, and the router.')),
-					P(_('It only reads. It never changes a driver setting, never reads the registers or files whose reading clears an alarm, and never collects the PLOAM password or the encryption keys. Everything is lost when the module loses power: download the report before unplugging it.'))
+					P(_('It only reads. It never changes a driver setting, never reads the registers or files whose reading clears an alarm, and never collects the GPON serial number (except its maker code), the passwords, the LOID or the encryption keys. Everything is lost when the module loses power: download the report before unplugging it.'))
 				])
 			]);
 		}, this));

@@ -76,6 +76,22 @@ static void t_facts(void)
 	       str_eq(g.mtdparts, "sflash:7424k@0xc0000(linux)"), "ft:cmdline.last");
 }
 
+/* the document's "refused" list (ft_render) for a target refused with `bits` is exactly `want` */
+static bool refused_is(u32 bits, const char *want)
+{
+	static struct ft_run r;
+	static char ob[32768];
+	char w[160];
+	strbuf sb;
+	memset(&r, 0, sizeof r);
+	r.t.refuse = bits;
+	struct ft_doc_in d = { &r, NULL, false, 0 };
+	sb_init(&sb, ob, sizeof ob);
+	ft_render(&sb, &d);
+	snprintf(w, sizeof w, "\"refused\":[%s]", want);
+	return sb_ok(&sb) && strstr(ob, w) != NULL;
+}
+
 static void t_decide(void)
 {
 	struct ft_facts f;
@@ -87,7 +103,7 @@ static void t_decide(void)
 	ft_decide(&f, 1, &t);
 	expect(t.refuse == 0 && t.slot == 1, "ft:decide.spare_1");
 	ft_decide(&f, 0, &t);
-	expect((t.refuse & FT_R_BOOTED) && (t.refuse & FT_R_NO_SLOT) && (t.refuse & FT_R_COMMITTED), "ft:decide.booted");
+	expect((t.refuse & OMNG_FR_BOOTED) && (t.refuse & OMNG_FR_NO_SLOT) && (t.refuse & OMNG_FR_STARTS_TARGET), "ft:decide.booted");
 
 	/* W950: the boundary moved (image1 at 9 MiB, `omng flash_map layout`): the table on the command line places the slots */
 	{
@@ -105,7 +121,7 @@ static void t_decide(void)
 		/* the kernel's table and the command line disagree on the boundary: the slot is not where U-Boot put it */
 		ft_parse_cmdline("mtdparts=sflash:256k(uboot)ro,512k(uboot_env),7424k(linux),8192k(image1)", &f);
 		ft_decide(&f, FT_WANT_FREE, &t);
-		expect((t.refuse & FT_R_WINDOW) != 0, "ft:decide.moved_mismatch");
+		expect((t.refuse & OMNG_FR_WINDOW) != 0, "ft:decide.moved_mismatch");
 		/* the single-slot layout: one partition, nothing to test */
 		static const char MS[] = "dev:    size   erasesize  name\nmtd0: 00040000 00010000 \"uboot\"\nmtd1: 00080000 00010000 \"uboot_env\"\n"
 					 "mtd2: 00f40000 00010000 \"linux\"\nmtd3: 001f0000 00010000 \"kernel\"\nmtd4: 00d50000 00010000 \"rootfs\"\n"
@@ -116,44 +132,44 @@ static void t_decide(void)
 		ft_parse_cmdline("mtdparts=sflash:256k(uboot)ro,512k(uboot_env),15616k(linux)", &f);
 		expect(ft_boundary(f.mtdparts) == FT_FLASH_END && ft_mtdparts_booted(f.mtdparts) == 0, "ft:boundary.single");
 		ft_decide(&f, FT_WANT_FREE, &t);
-		expect(t.refuse == FT_R_SINGLE && t.booted == 0, "ft:decide.single");
-		expect(str_eq(ft_refusal_name(FT_R_SINGLE), "single_slot"), "ft:decide.single_name");
+		expect(t.refuse == OMNG_FR_SINGLE && t.booted == 0, "ft:decide.single");
+		expect(refused_is(t.refuse, "\"single_slot\""), "ft:decide.single_name");
 	}
 
 	spare_facts(&f);
 	f.committed = 1;
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse == FT_R_COMMITTED, "ft:decide.committed");
+	expect(t.refuse == OMNG_FR_STARTS_TARGET, "ft:decide.starts_target");
 	f.committed = -1;
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse == FT_R_COMMITTED, "ft:decide.committed_unknown");
+	expect(t.refuse == OMNG_FR_START_UNSET, "ft:decide.start_unset");
 
 	spare_facts(&f);
 	f.root_flash = false;
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse == FT_R_RAM_BOOT, "ft:decide.ram_boot");
+	expect(t.refuse == OMNG_FR_RAM_BOOT, "ft:decide.ram_boot");
 
 	spare_facts(&f);
 	f.mtdparts[0] = 0;
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect((t.refuse & FT_R_NO_CMDLINE) && (t.refuse & FT_R_BOOTED_UNKNOWN) && t.booted == -1, "ft:decide.no_cmdline");
+	expect((t.refuse & OMNG_FR_NO_CMDLINE) && (t.refuse & OMNG_FR_RUNNING_UNKNOWN) && t.booted == -1, "ft:decide.no_cmdline");
 
 	/* U-Boot booted image1 (mtdparts says so) but the kernel's table calls 0xC0000 "linux" (the pre-r518 fallback) */
 	spare_facts(&f);
 	ft_parse_cmdline("mtdparts=sflash:256k(uboot)ro,512k(uboot_env),7424k(image0),8192k(linux)", &f);
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect((t.refuse & FT_R_BOOTED_UNKNOWN) && t.booted == -1, "ft:decide.disagree");
+	expect((t.refuse & OMNG_FR_RUNNING_UNKNOWN) && t.booted == -1, "ft:decide.disagree");
 
 	spare_facts(&f);
 	f.valid[0] = 0;
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse == FT_R_BOOT_INVALID, "ft:decide.running_invalid");
+	expect(t.refuse == OMNG_FR_RUNNING_INVALID, "ft:decide.running_invalid");
 
 	spare_facts(&f);
 	f.flash_bad_present = true;
 	strlcpy(f.flash_bad, "image1:3,9", sizeof f.flash_bad);
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse == FT_R_RETIRED, "ft:decide.retired");
+	expect(t.refuse == OMNG_FR_RETIRED, "ft:decide.retired");
 	strlcpy(f.flash_bad, "image0:3", sizeof f.flash_bad);
 	ft_decide(&f, FT_WANT_FREE, &t);
 	expect(t.refuse == 0, "ft:decide.retired_other");
@@ -161,38 +177,38 @@ static void t_decide(void)
 	spare_facts(&f);
 	f.env_read = false;
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse & FT_R_ENV, "ft:decide.env");
+	expect(t.refuse == OMNG_FR_ENV, "ft:decide.env");
 
 	/* hostile tables: a partition NAMED image1 over the env, over U-Boot, at the wrong size / erase size */
 	spare_facts(&f);
 	f.m[6].offset = 0x40000;
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse == (FT_R_MTD1 | FT_R_WINDOW), "ft:decide.mtd1");
+	expect(t.refuse == (OMNG_FR_MTD1 | OMNG_FR_WINDOW), "ft:decide.mtd1");
 	f.m[6].offset = 0x80000;
 	f.m[6].size = 0x10000;
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse == (FT_R_MTD1 | FT_R_WINDOW), "ft:decide.mtd1_inside");
+	expect(t.refuse == (OMNG_FR_MTD1 | OMNG_FR_WINDOW), "ft:decide.mtd1_inside");
 	f.m[6].offset = 0;
 	f.m[6].size = 0x800000;
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse == (FT_R_MTD0 | FT_R_MTD1 | FT_R_WINDOW), "ft:decide.mtd0");
+	expect(t.refuse == (OMNG_FR_MTD0 | OMNG_FR_MTD1 | OMNG_FR_WINDOW), "ft:decide.mtd0");
 	f.m[6].offset = 0x10000;
 	f.m[6].size = 0x20000;
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse == (FT_R_MTD0 | FT_R_WINDOW), "ft:decide.mtd0_only");
+	expect(t.refuse == (OMNG_FR_MTD0 | OMNG_FR_WINDOW), "ft:decide.mtd0_only");
 	spare_facts(&f);
 	f.m[6].erasesize = 0x40000;
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse == FT_R_WINDOW, "ft:decide.erasesize");
+	expect(t.refuse == OMNG_FR_WINDOW, "ft:decide.erasesize");
 	spare_facts(&f);
 	f.m[6].offset = -1;
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse == FT_R_WINDOW, "ft:decide.offset_unknown");
+	expect(t.refuse == OMNG_FR_WINDOW, "ft:decide.offset_unknown");
 	/* two partitions named image1: ambiguous */
 	spare_facts(&f);
 	f.m[5] = f.m[6];
 	ft_decide(&f, FT_WANT_FREE, &t);
-	expect(t.refuse & FT_R_NO_SLOT, "ft:decide.ambiguous");
+	expect(t.refuse & OMNG_FR_NO_SLOT, "ft:decide.ambiguous");
 
 	/* the image1-booted layout (addmtdparts1): the free slot is image0 at 0xC0000 */
 	memset(&f, 0, sizeof f);
@@ -212,7 +228,7 @@ static void t_decide(void)
 	ft_decide(&f, FT_WANT_FREE, &t);
 	expect(t.refuse == 0 && t.slot == 0 && t.booted == 1 && t.mtd == 2 && t.blocks == 116, "ft:decide.image1_booted");
 
-	expect(str_eq(ft_refusal_name(FT_R_MTD0), "mtd0") && str_eq(ft_refusal_name(FT_R_BOOTED), "booted"), "ft:refusal.names");
+	expect(refused_is(OMNG_FR_MTD0, "\"mtd0\"") && refused_is(OMNG_FR_BOOTED, "\"booted\""), "ft:refusal.names");
 }
 
 static void t_bad(void)

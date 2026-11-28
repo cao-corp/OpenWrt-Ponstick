@@ -21,7 +21,7 @@ POL_FACTS_H  := $(OMCID_DIR)/omcid_facts.h $(OMCID_DIR)/omcid_rbjson.h $(OMCID_D
 POL_TD_INC   := $(POL_INC) -I$(OMCID_DIR)
 
 POL_DET_SRC := $(POL_DIR)/pol_det.c src/omci_ngd/ngd_pure.c src/common/omng_status.c $(POL_FACTS)
-$(BH)/pol_det_test: $(POL_DIR)/test/pol_det_test.c $(POL_DET_SRC) $(POL_DIR)/pol_det.h $(POL_FACTS_H) src/omci_ngd/ngd.h $(PURE_SRC) | $(BH)
+$(BH)/pol_det_test: $(POL_DIR)/test/pol_det_test.c $(POL_DET_SRC) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(POL_TD_INC) -o $@ $(POL_DIR)/test/pol_det_test.c $(POL_DET_SRC) $(PURE_SRC)
 $(BM)/pol_det_test: $(POL_DIR)/test/pol_det_test.c $(POL_DET_SRC) $(POL_DIR)/pol_det.h $(POL_FACTS_H) src/omci_ngd/ngd.h $(BM)/libng.a
 	$(CC) $(STATICFL) $(POL_TD_INC) $(LDSTATIC) -o $@ $(POL_DIR)/test/pol_det_test.c $(POL_DET_SRC) $(BM)/libng.a

@@ -55,6 +55,9 @@ struct si_io {
 	u64 (*now_ms)(void);        /* monotonic ms; NULL = no deadline */
 	u64 deadline_ms;            /* 0 = none */
 };
+/* the device reader slot_inspect and slot_verify hand si_io (ctx = a struct si_dev): one pread, retried on EINTR */
+struct si_dev { int fd; };
+long si_dev_pread(void *ctx, void *buf, u32 n, u64 off);
 
 struct si_mem {
 	u8 *in, *out, *xz, *meta, *arena;

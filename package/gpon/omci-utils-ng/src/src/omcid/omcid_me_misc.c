@@ -25,6 +25,7 @@
 #include "omcid_table.h"  /* Set-table (29) on 49 / 301 through the generic framework */
 #include "omcid_pool.h"     /* W874: the tables past the static parts */
 #include "omcid_oltreq.h"   /* TASKS #656: the OLT's LOID verdict, recorded and said */
+#include "omcid_persona.h"  /* W1334 part M3b: the model's bytes in the module's own companions (79 / 48 / 49 / 50, 303 / 304) */
 #include "base/base.h"
 #include <string.h>
 #include <sys/socket.h>
@@ -52,18 +53,30 @@ static u16 tbl_mask_of(const struct me *me) { return me->cls && me->cls->tbl ? m
 
 /* Get (stock2 0x42a44c): the pre-check's first valid, readable table attribute takes the table arm (0x429808: the copy into
  * the shared store, no getter runs — omci_tbl_get); otherwise the non-table core with this group's get hooks */
+/* THE GROUP'S ONE GET-HOOK SITE: the class's constant / computed get hooks over data (a copy: the hooks answer the get buffer,
+ * never the stored data — DATA: a get hook writes the response value, 4.5.0 me_attr_get), then the model's bytes of a
+ * module-made companion laid after them, as the accessor lays them after a class's getters (W1334 parts M3b, M6: omcid_persona.c
+ * THE MODULE'S OWN COMPANIONS) — an OLT's Get (misc_get) and the owner's read-out (omcid_misc_read_hook) both read through it.
+ * false = the class keeps no get hook */
+static bool misc_hook_read(struct mib *mib, const struct me *me, u8 *data)
+{
+	const struct misc_cls *mc = misc_cls_of(me->class_id);
+	if (!mc || !mc->hook)
+		return false;
+	mc->hook(mib, me, data);
+	omcid_persona_companion_present(mib, me, data);   /* persona-mutant:inst_module_hook */
+	return true;
+}
+
 static enum omci_result misc_get(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 				 const struct omci_msg *req, struct omci_rsp *rsp)
 {
-	const struct misc_cls *mc = misc_cls_of(me->class_id);
+	struct me tmp;
 	if (req->content_len >= 2 && omci_tbl_get_attr(mib, me, get_be16(req->content)))
 		return omci_tbl_get(ctx, mib, me, req, rsp);
-	if (mc && mc->hook) {
-		struct me tmp = *me;          /* the hooks answer the get buffer, never the stored data (DATA: a get hook writes
-		                               * the response value, 4.5.0 me_attr_get) */
-		mc->hook(mib, me, tmp.data);
+	tmp = *me;
+	if (misc_hook_read(mib, me, tmp.data))
 		return omci_generic_get(ctx, mib, &tmp, req, rsp);
-	}
 	return omci_generic_get(ctx, mib, me, req, rsp);
 }
 
@@ -104,7 +117,7 @@ static enum omci_result misc_set_tbl(struct omci_ctx *ctx, struct mib *mib, stru
 			return OMCI_MR_PROC_ERR;
 		}
 		if (v & mask) {
-			omcid_set_rsp(rsp, OMCI_MR_PARAM_ERR, (u16)(~v & omcid_me_nsup_mask(me->cls)), (u16)(v & mask));
+			omcid_set_rsp(rsp, OMCI_MR_PARAM_ERR, (u16)(~v & omcid_me_nsup_mask(mib, me->cls)), (u16)(v & mask));
 			return OMCI_MR_PARAM_ERR;
 		}
 	}
@@ -471,8 +484,12 @@ enum omci_result omcid_misc_bp_children_create(struct omci_ctx *ctx, struct mib 
 	static const u16 order[4] = { 79, 48, 49, 50 };
 	for (u32 k = 0; k < ARRAY_LEN(order); k++) {
 		enum omci_result why = OMCI_MR_OK;
-		if (mib_me_create(mib, order[k], bp_me_id, &why))
+		struct me *c = mib_me_create(mib, order[k], bp_me_id, &why);
+		if (c) {
+			/* W1334 part M3b: the model's bytes in the module's own companion (omcid_persona.c THE MODULE'S OWN COMPANIONS) */
+			omcid_persona_companion_lay(mib, c, c->data);   /* persona-mutant:inst_module_children */
 			continue;
+		}
 		while (k-- > 0) {
 			if (order[k] == 79)
 				(void)omci_api_mac_bridge_port_filter_preassign_table_destroy(ctx, bp_me_id);
@@ -817,16 +834,20 @@ static enum omci_result mep_create(struct omci_ctx *ctx, struct mib *mib, struct
 				   const struct omci_msg *req, struct omci_rsp *rsp)
 {
 	enum omci_result why = OMCI_MR_OK;
+	struct me *st = NULL, *db = NULL;
 	(void)ctx;
 	dp_sbc_parse(me->cls, req, me->data);
 	me->data[10] = 1;
 	set_be16(me->data + 46, 0x00FA);
 	set_be16(me->data + 48, 0x00FA);
-	if (!mib_me_create(mib, 303, me->instance, &why) || !mib_me_create(mib, 304, me->instance, &why)) {
+	if (!(st = mib_me_create(mib, 303, me->instance, &why)) || !(db = mib_me_create(mib, 304, me->instance, &why))) {
 		(void)mib_me_delete(mib, me->class_id, me->instance);   /* the shutdown hook removes 303 if it was made */
 		dp_create_rsp(rsp, OMCI_MR_PROC_ERR, 0);
 		return OMCI_MR_PROC_ERR;
 	}
+	/* W1334 part M3b: the model's bytes in the module's own companions (omcid_persona.c THE MODULE'S OWN COMPANIONS) */
+	omcid_persona_companion_lay(mib, st, st->data);   /* persona-mutant:inst_module_mep */
+	omcid_persona_companion_lay(mib, db, db->data);
 	dp_create_rsp(rsp, OMCI_MR_OK, 0);
 	mib_data_sync_bump(mib);
 	return OMCI_MR_OK;
@@ -1179,11 +1200,7 @@ static const struct misc_cls *misc_cls_of(u16 class_id)
  * work. */
 bool omcid_misc_read_hook(struct mib *mib, const struct me *me, u8 *data)
 {
-	const struct misc_cls *mc = misc_cls_of(me->class_id);
-	if (!mc || !mc->hook)
-		return false;
-	mc->hook(mib, me, data);
-	return true;
+	return misc_hook_read(mib, me, data);
 }
 
 static const struct me_class *const misc_group_classes[] = {

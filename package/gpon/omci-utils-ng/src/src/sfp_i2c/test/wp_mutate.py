@@ -28,10 +28,15 @@ IMG_MUTANTS = [
     ("sdk_110_on_a0", "if (minor == 1) wp[110] = SFP_WP_SDK_110_MASK;", "wp[110] = SFP_WP_SDK_110_MASK;"),
     ("index_640", "*minor = (int)(index >> 8);", "*minor = (int)(index / 640);"),
     ("runs_merge_masks", "while (j + 1 < 256 && wp[j + 1] == wp[i]) j++;", "while (j + 1 < 256 && wp[j + 1]) j++;"),
-    ("option_yes_on", "if (str_is(text, \"1\")) return 1;", "if (str_is(text, \"1\") || str_is(text, \"yes\")) return 1;"),
+    # SFP-THR-ZERO (W1291, W1298 F11): img_test section 16
+    ("thr_zero_judged", "\treturn f & judged_mask(thr);", "\treturn f;"),
+    ("thr_zero_one_quantity_masks_all", "if (thr[0][q] || thr[1][q] || thr[2][q] || thr[3][q]) m |= (u16)(0xC000u >> (2 * q));",
+     "if (thr[0][q] || thr[1][q] || thr[2][q] || thr[3][q]) m = 0xFFC0;"),
+    # option_yes_on retired (r683): sfp_img.c no longer parses a flag — "only '1' is on" is gk_flag()'s (W1280, gpon_keys_table.c),
+    # held by keys_test's flag clauses and their mutants and by gpon_keys_check K11 (one home)
 ]
 SBX_MUTANTS = [
-    ("boot_not_applied", "src/sfp_i2c/sfp_i2c.c", "\t\twp_boot();", "\t\tif (0) wp_boot();", "^d_wp_on$"),
+    ("boot_not_applied", "src/sfp_i2c/sfp_i2c.c", "\twp_boot();", "\tif (0) wp_boot();", "^d_wp_on$"),
     ("daemon_not_applied", "src/sfp_i2c/sfp_daemon.c", "if (D.wp_on && !has) {", "if (0 && D.wp_on && !has) {",
      "^dm_wp_on$|^dm_wp_hup_on$"),
     ("hup_not_synced", "src/sfp_i2c/sfp_daemon.c", "\t\twp_sync(\"SIGHUP\");", "\t\t(void)0;", "^dm_wp_hup_on$"),

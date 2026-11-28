@@ -10,12 +10,7 @@
 # (luci.gpon UBOOT_KERNEL_APPEND). The two bootargs are read by patches-6.18/919 (W915), not by an APRP loader.
 # ⚠ NO `maxvpes=1 maxtcs=1`: they reserved VPE1 / TC1 for the APRP loader, which this kernel does not build (W915; block
 #   below). A U-Boot env that still passes them (stock's do) sets two ints in mips-mt.c that nothing reads.
-# ── the serial console, always (2026-11-11, user: "需要跟原先一致" — the 19.07 firmware's config-3.10 had
-#   CONFIG_CMDLINE="console=ttyLTQ0,115200"): the kernel prints on the TTL pins whatever the env holds, as 19.07's did.
-#   A G-010S-A's stock flashargs has no console=, so without it that unit's kernel said nothing on the pins while the
-#   ONU Configuration switch (asc0, U-Boot's half only, as in 19.07) read on. A flashargs console= comes first on the
-#   command line and wins for the same tty (its speed: the Boot loader page's console option keeps that role).
-CONFIG_CMDLINE="console=ttyLTQ0,115200 rootfstype=erofs mem=63M mem=1008K@0x3f04000"
+CONFIG_CMDLINE="rootfstype=erofs mem=63M mem=1008K@0x3f04000"
 CONFIG_CMDLINE_BOOL=y
 # CONFIG_CMDLINE_OVERRIDE is not set
 # CONFIG_MIPS_CMDLINE_BUILTIN_EXTEND is not set
@@ -210,17 +205,9 @@ CONFIG_NFT_REJECT_IPV6=y
 # is pulled by IPv6, BLAKE2S feeds random.c's RNG, CRC32C by erofs.) DEVIATIONS §G "arc4 off".
 # CONFIG_CRYPTO_LIB_ARC4 is not set
 
-# #553/r614 — I2C stack built-in (=y), not loadable. Same 16 KiB-page rounding logic as netfilter:
-# each loadable module pays 3 page-aligned regions (~48 KiB floor under 16 KiB pages), so the 4 small
-# I2C modules were pure rounding overhead. They ARE used (not droppable): the DTS `i2c-gpio-0` node
-# (GPIO 37/38) gives /dev/i2c-0 so sfp_i2c's check_hw_eeprom can probe for a HW EEPROM (none here —
-# mod_sfp_i2c's engine emulates it) and optic.sh's `i2cdetect -l | grep gpio` branch works. Built-in = the bus + char
-# device exist at boot (earlier than the old S10 module-load); the vendor scripts' `insmod i2c-dev`
-# then no-ops harmlessly, exactly as `insmod i2c-gpio-custom` already does on 6.12. DEVIATIONS §G "i2c builtin".
-CONFIG_I2C=y
-CONFIG_I2C_CHARDEV=y
-CONFIG_I2C_ALGOBIT=y
-CONFIG_I2C_GPIO=y
+# W1291: no I2C stack. Its only user was the DTS `i2c-gpio-0` bus (GPIO 37/38) for sfp_i2c's EEPROM-chip check, which looked
+# on the wrong bus (the G-010S-P's chip is on the router's wires) and is gone with it: mod_sfp_i2c's census asks the router's bus
+# itself, as GPIOs, before its engine starts. (r614-r683: CONFIG_I2C, _CHARDEV, _ALGOBIT, _GPIO built in — DEVIATIONS §G "i2c builtin".)
 
 # #553 — kallsyms kept UNCOMPRESSED (considered and REJECTED, 2026-10-05). A "# ... is not set"
 # here is INERT: include/kernel-defaults.mk:119 force-appends CONFIG_KALLSYMS_UNCOMPRESSED=y after

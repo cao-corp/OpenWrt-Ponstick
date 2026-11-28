@@ -127,8 +127,10 @@ void omcid_oltreq_swdl(const struct omcid_swdl_status *st);
  * 0x4417a6: committed_image <id> — as committed), with the OLT's version or the slot's own, across omcid restarts and
  * power cycles: the real slots, the U-Boot env and the flash are never touched. The state is this record, kept in a small
  * file (/etc/omci-ng/olt_fw.state, written only at Activate / Commit / forget) and rendered by omcid_swdl_pretend_render.
- * `basis_*` is the REAL boot state the pretence was made on: a different one at a later boot (a real upgrade, a slot
- * switch) drops the pretence — it would otherwise hide a real change. */
+ * `basis_*` is the picture ME 7 presented WITHOUT a pretence when it was made (omcid_me_swimage.c presented_basis: an identity's
+ * or a device's picture with the identity's versions, else the real slots): a different one at a later boot drops the pretence —
+ * under an identity only a change of its versions or of the identity itself; with no identity version a real upgrade or slot
+ * switch, which it would otherwise hide. */
 #define OMCID_SWDL_PRETEND_VERSION 1u
 struct omcid_swdl_pretend {
 	bool valid;               /* a pretence is in force */
@@ -140,7 +142,7 @@ struct omcid_swdl_pretend {
 	u8   sha256[2][32];       /* the pushed image's digest per overridden instance (information) */
 	u32  size[2];
 	u64  since_wall_s;        /* when the OLT activated (0: the clock was not set) */
-	/* the real boot state it was made on */
+	/* the picture presented without a pretence when it was made (see above) */
 	u8   basis_active, basis_committed, basis_valid[2];
 	u8   basis_ver[2][14];
 };

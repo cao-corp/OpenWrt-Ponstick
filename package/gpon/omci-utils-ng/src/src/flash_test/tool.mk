@@ -29,7 +29,7 @@ FT_DEPS := $(FT_DIR)/ft.h src/flash_health/fh.h src/common/omng_status.h src/com
 FT_WORK ?= $(abspath $(SCRATCH))/flash_test
 FT_SBX_SRC := $(OMNG_SRC_flash_test) $(FT_DIR)/ft_core.c src/flash_health/fh_core.c src/common/omng_status.c src/common/omng_env.c
 
-$(BH)/ft_test: $(FT_DIR)/test/ft_test.c $(FT_DIR)/ft_core.c src/common/omng_status.c $(PURE_SRC) $(FT_DEPS) | $(BH)
+$(BH)/ft_test: $(FT_DIR)/test/ft_test.c $(FT_DIR)/ft_core.c src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(FT_INC) -o $@ $< $(FT_DIR)/ft_core.c src/common/omng_status.c $(PURE_SRC)
 $(BM)/ft_test: $(FT_DIR)/test/ft_test.c $(FT_DIR)/ft_core.c src/common/omng_status.c $(FT_DEPS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(FT_INC) $(LDSTATIC) -o $@ $< $(FT_DIR)/ft_core.c src/common/omng_status.c $(BM)/libng.a

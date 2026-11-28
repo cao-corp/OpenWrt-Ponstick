@@ -4,7 +4,7 @@
   {
    "applied": false,
    "code": "me.uni_type",
-   "detail": "The module can present a virtual port instead, and then re-registers. With the fibre in, a wrong type can make the OLT drop the module's registration.",
+   "detail": "The module can present a virtual port instead, and then re-registers. With the fibre in, a wrong type can make the OLT drop the module's registration. The change is a trial: it stays if the line stays up, otherwise it is undone.",
    "evidence": [
     {
      "code": "ev.uni_pointer",
@@ -66,7 +66,7 @@
   {
    "applied": false,
    "code": "me.unknown_instance",
-   "detail": "Its configuration names port slot 14. The module can number its port the same way; the module then re-registers with the OLT.",
+   "detail": "Its configuration names port slot 14. The module can number its port the same way; the module then re-registers with the OLT. The change is a trial: it stays if the line stays up, otherwise it is undone.",
    "evidence": [
     {
      "code": "ev.unknown_instance_stored",

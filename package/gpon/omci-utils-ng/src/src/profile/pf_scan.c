@@ -6,25 +6,63 @@
  * names the FIELD that holds it (never the value): the owner changes that value and exports again.
  *
  * NEEDLES — this unit's own values (profile.c gathers them: the GPON serial, the PLOAM password, the LOID pair, every MAC, every
- * address, the A0h serial): each searched
- *   as text      any case, in every string of the document (keys too) and in the raw bytes
- *   as hex       its bytes as hex digits, any case, in a SQUEEZED copy of the haystack (blanks, ':' '-' '.' ',' and every "0x" /
- *                "\x" left out): every MAC notation, the env's "0x5a 0x51 …", a template's "\x48\x57" meet there
+ * address, the A0h serial), KNOWN BY THEIR BYTES (W1334 part P1c): each searched in every VIEW of every text (below)
+ *   as text      any case (an ordinary word: THE ORDINARY-WORD RULE below); a needle that is no printable text (the serial's 8
+ *                wire bytes, an EEPROM byte 0x80-0xff) as its exact bytes, and — one holding a byte 0x80-0xff — as those bytes'
+ *                characters U+0080-U+00FF in UTF-8 (W1334 part P1d: a string holding a character at or above U+0100 too has no
+ *                bytes view, jv_bytes reads none)
+ *   as hex       its bytes as hex digits, any case, in a SQUEEZED copy of the view (blanks, ':' '-' '.' and every "0x" /
+ *                "\x" left out): every MAC notation, the env's "0x5a 0x51 …", a template's "\x48\x57" meet there. Not ',':
+ *                it joins a JSON array's numbers — a rows document's ids 31,32,…,38 read as the hex of "12345678" (W1334 part
+ *                P1c §P1c.9: 3 shipped exports refused for that LOID password); no notation of the product separates hex by ','
  *   as base64    its bytes at the three alignments a base64 text can hold them in (only the characters the needle's bits alone
  *                decide: the first and last character of a group it shares with other bytes are left out)
  * A value shorter than PF_NEEDLE_MIN, or one byte repeated (the vendor default PLOAM password, ten '0'), is a SKIP — reported by
  * the caller, never searched (a short needle refuses at random; a repeated byte is no secret).
+ * THE ONE READING OF A FILE (pf_scan_file: export, `scan FILE` and import alike): a text that is exactly one JSON object or array
+ * nested at most 32 deep (jv_strict) is walked as a document; any other text is read as a text (a template's views, below).
+ * THE VIEWS — a text is decoded by each grammar a text of an export may be written in, ONE decoder each, the product's: a JSON
+ * string by lib/json (jv_str: its characters as UTF-8; jv_bytes: a character below U+0100 as that byte — the convention of a
+ * member carrying bytes, sfp_daemon.c json_esc); each of those by the identity grammar (omng_ident.h omng_ident_next: \xHH either
+ * case, \0 — what omcid writes into a cell and a change's from / to); and, in a member that holds a MIB template's text (the
+ * model's mib_text, a rows document's texts: tmpl_home) and in a file read as a text, by THE TEMPLATE READING (omng_mibtok.h: the
+ * loader's own line reader, '#' cut, tokenizer and decoder — exactly as omcid reads a template; a token the decoder refuses
+ * refuses the member, as the loader refuses that text). A string whose text is itself a JSON document (a rows model's
+ * mib_rows_text) is walked as a document, its members by their own paths; EVERY OTHER TEXT (a file read as a text, a string not
+ * walked as a document, whatever its first byte) also gets the JSON-ESCAPE VIEW — lib/json's escape reader over the text,
+ * again over its result until nothing changes (a document inside a document's string is escaped twice; past 32 rounds it
+ * refuses) — with the same views. A mix (a JSON-escaped backslash before x5a) is the decoders in turn. A KEY is scanned as the
+ * owner's text is (any case, inside longer words) and a hit in it is named by its parent's path ("the name of a member in
+ * model.cells"), never by its text: no place is ever named by a name that holds a value of this unit. No member is skipped: a
+ * text the scan cannot read whole REFUSES (fail closed): too long, a lone surrogate, a NUL beside a character above U+00FF, a
+ * template token the loader cannot read, a document nested past 32, escapes escaped past 32 rounds.
+ * THE ORDINARY-WORD RULE — a value of ordinary text's shape (letters only, digits only: a LOID password 1234567890, a word) also
+ * occurs in a model's own text as an ordinary word. In a member only the owner writes (owner_home: a change's to / row, the
+ * label, the operator) it is searched as any other value: any case, inside longer words too; in every other text as a whole
+ * token of its exact bytes (no letter, digit or '_' beside it) — the PON logger's rule for JSON strings (pon_watch.c
+ * cred_in_tok). By data (W1334 part P1c §P1c.3): over the 100 shipped exports a learned "Default" refuses 9 of them in any case
+ * and none as a token, "huawei" 17 and 14; no digit-only value of the probe refuses one either way. A hit of such a value outside
+ * the owner's members says in its advice that the model's own text may hold it.
  * SHAPES — another unit's values, which no needle of this unit can know (an imported template, a hand-edited file), over every
  * string: a GPON serial (4 letters + 8 hex digits, or 16 hex digits whose first 4 bytes are letters), a MAC (six pairs joined by
  * ':' or '-', three quads joined by '.', or 12 hex digits with a letter and a digit), and a long base64 run (24+ characters of
  * the base64 alphabet holding an upper-case letter, a lower-case one and a digit — a word, a path, a hex number never do).
- * LIMITS: a value split by the document's own structure (half in one string, half in another) is not found; base64 wrapped across
+ * LIMITS: a value split by the document's own structure (half in one string, half in another) is not found; a text that is no
+ * strict JSON document but starts as one (an export edited by hand into broken JSON) is read as a text: its owner's members lose
+ * THE ORDINARY-WORD RULE's owner reading (a word-shaped value inside a longer word of its label is not found there) and its hits
+ * are named "the file" (W1334 part P1d: a template may start with '{' — the loader reads that line as class 0 and skips it — so
+ * such a file is not refused for its first byte); base64 wrapped across
  * lines, URL-safe base64, a MAC with its leading zeros dropped and an IPv6 address written with dropped zeros are not searched as
  * such (the unit's own addresses are needles as text); the shapes flag a legitimate value of that shape too (refusing is the
- * safe side: the owner changes it). */
+ * safe side: the owner changes it). Not found either: a value written as the NUMBERS of a template's attribute tokens in decimal
+ * or octal (the loader reads them into the class's attribute sizes, which the applet does not hold; hex numbers meet the hex
+ * search), an ordinary word inside a longer word of a model's text. The shapes read the JSON view of a string alone. */
 #include "pf.h"
+#include "omng_ident.h"
+#include "omng_mibtok.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 /* ------------------------------------------------------------------------------------------------------------ helpers */
 static bool is_alpha(u8 c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); }
@@ -38,7 +76,7 @@ static bool is_b64(u8 c) { return is_alnum(c) || c == '+' || c == '/'; }
 /* the needle's searchable forms, kept beside the needles (pf_needles_init clears them) */
 #define PF_HEX_MAX (2u * PF_NEEDLE_BYTES + 1u)
 #define PF_B64_MAX ((PF_NEEDLE_BYTES * 4u) / 3u + 4u)
-struct forms { char hex[PF_HEX_MAX]; char b64[3][PF_B64_MAX]; };
+struct forms { char hex[PF_HEX_MAX]; char b64[3][PF_B64_MAX]; u8 u8[2u * PF_NEEDLE_BYTES]; u32 u8n; };
 static struct forms g_forms[PF_NEEDLE_N];
 
 /* case-insensitive (fold) or exact search of needle k[0..kn) in h[0..hn) -> the offset, or -1 */
@@ -57,21 +95,23 @@ static long find(const u8 *h, u32 hn, const u8 *k, u32 kn, bool fold)
 	return -1;
 }
 
-/* the squeezed, lower-case copy of h (the hex search's haystack) into out (cap >= hn); map[i] = the offset in h of out[i] */
-static u32 squeeze(const u8 *h, u32 hn, u8 *out, u32 *map)
+/* the squeezed copy of h (the hex search's haystack: the search folds the case) into out (cap >= hn) -> its length; out NULL:
+ * the offset in h of the squeezed copy's byte number want (a hit's place: squeezed again up to it, no map kept) */
+static u32 squeeze(const u8 *h, u32 hn, u8 *out, u32 want)
 {
 	u32 o = 0;
 	for (u32 i = 0; i < hn; i++) {
 		u8 c = h[i];
-		if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ':' || c == '-' || c == '.' || c == ',') continue;
+		if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ':' || c == '-' || c == '.') continue;
 		if ((c == '0' || c == '\\') && i + 1 < hn && lower(h[i + 1]) == 'x' && i + 2 < hn && is_hex(h[i + 2])) {
 			i++;
 			continue;
 		}
-		map[o] = i;
-		out[o++] = lower(c);
+		if (!out && o == want) return i;
+		if (out) out[o] = c;
+		o++;
 	}
-	return o;
+	return out ? o : hn;
 }
 
 static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -149,6 +189,12 @@ static void add(struct pf_needles *s, const char *name, const u8 *b, u32 n)
 	memcpy(d->b, b, n);
 	d->n = n;
 	d->text = printable(b, n);
+	bool al = true, dg = true;
+	for (u32 i = 0; i < n; i++) {
+		if (!is_alpha(b[i])) al = false;
+		if (!is_digit(b[i])) dg = false;
+	}
+	d->word = al || dg;                                   /* THE ORDINARY-WORD RULE's shape */
 	static const char hx[] = "0123456789abcdef";
 	for (u32 i = 0; i < n; i++) {
 		f->hex[2 * i] = hx[b[i] >> 4];
@@ -157,6 +203,18 @@ static void add(struct pf_needles *s, const char *name, const u8 *b, u32 n)
 	f->hex[2 * n] = 0;
 	for (u32 k = 0; k < 3; k++)
 		b64_core(b, n, k, f->b64[k], sizeof f->b64[k]);
+	/* a needle holding a byte 0x80-0xff: also its bytes as the characters U+0080-U+00FF in UTF-8 (a byte field carried as
+	 * characters, read as text: the view a string holding a character at or above U+0100 too leaves — jv_bytes reads none) */
+	bool wide = false;
+	for (u32 i = 0; i < n; i++) wide |= b[i] >= 0x80u;
+	for (u32 i = 0; wide && i < n; i++) {
+		if (b[i] < 0x80u) {
+			f->u8[f->u8n++] = b[i];
+		} else {
+			f->u8[f->u8n++] = (u8)(0xc0u | b[i] >> 6);
+			f->u8[f->u8n++] = (u8)(0x80u | (b[i] & 0x3fu));
+		}
+	}
 }
 
 /* hex groups (an optional 0x, two digits, separated by blanks ':' '-') -> bytes; 0 when the text is no such notation */
@@ -378,19 +436,38 @@ const char *pf_shape(const u8 *b, u32 n)
 
 /* ------------------------------------------------------------------------------------------------------------ the scan */
 static u8 g_sq[PF_FILE_MAX];
-static u32 g_map[PF_FILE_MAX];
+
+/* a word needle's exact bytes k[0..kn) in h[0..hn) as a whole token (no letter, digit or '_' beside it) -> the offset, or -1 */
+static long find_token(const u8 *h, u32 hn, const u8 *k, u32 kn)
+{
+	if (!kn || kn > hn) return -1;
+	for (u32 i = 0; i + kn <= hn; i++)
+		if (!memcmp(h + i, k, kn) && (i == 0 || !(is_alnum(h[i - 1]) || h[i - 1] == '_')) &&
+		    (i + kn == hn || !(is_alnum(h[i + kn]) || h[i + kn] == '_')))
+			return (long)i;
+	return -1;
+}
+
+/* WHOSE TEXT a member is (THE ORDINARY-WORD RULE): a model's (a word needle as a whole token), the owner's (owner_home: any case,
+ * inside longer words), or the NAME of a member (searched as the owner's text — a name that holds this unit's value in any
+ * spelling refuses as a name, so no value's place is ever named by a name that holds one — with the model's advice: no owner
+ * writes a name) */
+enum home { H_MODEL, H_OWNER, H_KEY };
 
 /* the needles over one haystack h[0..n): the first hit's needle and offset in h, else NULL */
-static const struct pf_needle *needles_in(const struct pf_needles *s, const u8 *h, u32 n, u32 *at)
+static const struct pf_needle *needles_in(const struct pf_needles *s, const u8 *h, u32 n, enum home home, u32 *at)
 {
-	u32 sn = n <= PF_FILE_MAX ? squeeze(h, n, g_sq, g_map) : 0;
+	u32 sn = n <= PF_FILE_MAX ? squeeze(h, n, g_sq, 0) : 0;
 	for (u32 i = 0; i < s->n; i++) {
 		const struct pf_needle *d = &s->nd[i];
 		const struct forms *f = &g_forms[i];
 		long o;
-		if (d->text && (o = find(h, n, d->b, d->n, true)) >= 0) goto hit;
+		if (d->text && (o = d->word && home == H_MODEL ? find_token(h, n, d->b, d->n) : find(h, n, d->b, d->n, true)) >= 0)
+			goto hit;
+		if (!d->text && (o = find(h, n, d->b, d->n, false)) >= 0) goto hit;   /* bytes no text holds: as they are */
+		if (f->u8n && (o = find(h, n, f->u8, f->u8n, false)) >= 0) goto hit;  /* profile-mutant:utf8_form */
 		if ((o = find(g_sq, sn, (const u8 *)f->hex, (u32)strlen(f->hex), true)) >= 0) {
-			o = (long)g_map[o];
+			o = (long)squeeze(h, n, NULL, (u32)o);
 			goto hit;
 		}
 		for (u32 k = 0; k < 3; k++)
@@ -420,21 +497,232 @@ static void line_of(char *field, u32 cap, const u8 *h, u32 n, u32 at)
 	}
 }
 
+/* a member only the owner writes (THE ORDINARY-WORD RULE): a change's `to` and `row` (pf_doc.c writes omcid's owner.changes[]),
+ * the profile's label, the owner's operator text. Every other text may be a model's own words */
+static bool owner_home(const char *path)
+{
+	if (!strncmp(path, "changes[", 8)) {
+		const char *p = path + 8;
+		while (is_digit((u8)*p)) p++;
+		return str_eq(p, "].to") || str_eq(p, "].row");
+	}
+	return str_eq(path, "device.label") || str_eq(path, "line.operator");
+}
+
+static const char ADV_CHANGE[] = "change that value and try again";
+static const char ADV_WORD[] =
+	"change that value and try again; if you did not type that text, it is the model's own word, equal to that value, and "
+	"this profile cannot be exported while the value is set";
+
+/* WHY a text cannot be read whole (each refuses: fail closed) */
+static const char U_TEXT[] = "a text that cannot be read whole";
+static const char U_TOKEN[] =
+	"a text that cannot be read whole: a template value with an escape the template loader does not know, or of 255 "
+	"characters or more";
+static const char U_DEEP[] = "a text that cannot be read whole: it is nested more than 32 levels deep";
+static const char U_ESC[] = "a text that cannot be read whole: its escapes are escaped again more than 32 times";
+
 static char g_what[160];
 static u8 g_dec[256];
+/* the template view and the identity view of a text (one at a time), and the scratch of the JSON-escape view's reader */
+static u8 g_v[PF_FILE_MAX + 2];
 
-/* one string (its path in path) */
-static bool scan_string(const struct pf_needles *s, const char *path, const u8 *b, u32 n, bool shapes, struct pf_hit *hit)
+/* the needles over one view (a decoded text), named by path: false = *hit says where */
+static bool view_needles(const struct pf_needles *s, const char *path, const u8 *b, u32 n, enum home home, struct pf_hit *hit)
 {
 	u32 at = 0;
-	const struct pf_needle *d = needles_in(s, b, n, &at);
-	if (d) {
-		snprintf(hit->field, sizeof hit->field, "%s", path);
-		line_of(hit->field, sizeof hit->field, b, n, at);
-		snprintf(g_what, sizeof g_what, "this unit's own value: %s", d->name);
-		hit->what = g_what;
-		return false;
+	const struct pf_needle *d = needles_in(s, b, n, home, &at);
+	if (!d) return true;
+	snprintf(hit->field, sizeof hit->field, "%s", path);
+	line_of(hit->field, sizeof hit->field, b, n, at);
+	snprintf(g_what, sizeof g_what, "this unit's own value: %s", d->name);
+	hit->what = g_what;
+	hit->advice = d->word && home != H_OWNER ? ADV_WORD : ADV_CHANGE;
+	return false;
+}
+
+static bool unreadable(struct pf_hit *hit, const char *path, const char *why)
+{
+	snprintf(hit->field, sizeof hit->field, "%s", path[0] ? path : "the file");
+	hit->what = why;
+	hit->advice = ADV_CHANGE;
+	return false;
+}
+
+/* a member whose text is a MIB template's (THE TEMPLATE GRAMMAR: omng_mibtok.h): the model's mib_text and a rows document's texts
+ * — omcid's template loader is handed those two alone (omcid_mibfile.c load_text: the shape's text, omcid_persona_inst_text's),
+ * beside the command pipe's `mec` line, which no export carries */
+static bool tmpl_home(const char *path)
+{
+	const char *d = strrchr(path, '.');
+	return str_eq(d ? d + 1 : path, "mib_text") || strstr(path, "mib_rows_text.texts.") != NULL;
+}
+
+static char g_line[OMNG_MIBTOK_LINE_CAP];
+
+/* THE TEMPLATE VIEW of b[0..n) into out (n bytes at most) -> false when the loader could not read it: b read EXACTLY as omcid's
+ * loader reads a template (omng_mibtok.h: its lines, its '#' cut, its tokenizer — a quoted token ends at its quote —, its
+ * decoder), every token of every line decoded and laid out with one blank between tokens and the line ends kept (a hit names its
+ * line; a line of more than 1023 bytes is read as several lines, as the loader reads it); a section header ('[' first) as it is
+ * written (the loader reads no token of it). A token the decoder refuses (an escape it does not know, a value of 255 bytes or
+ * more) is no view at all: false — the loader refuses that text too. Every token is decoded, the class, the instance and the
+ * tokens past the 16th attribute too (the loader decodes the attributes alone): a superset of what it loads. What a comment
+ * holds (after '#') is in no token: the other views read it as text */
+static bool tmpl_view(const u8 *b, u32 n, u8 *out, u32 *outn)
+{
+	struct omng_mibtok_state st = { g_line, g_line };
+	u32 pos = 0, o = 0;
+	while (pos < n) {
+		u32 k;
+		OMNG_MIBTOK_GETLINE((const char *)b, n, pos, g_line, k);
+		bool nl = k && g_line[k - 1] == '\n';
+		if (g_line[0] == '[') {
+			u32 l = (u32)strlen(g_line);   /* (a NUL ends what the loader reads of a line) */
+			l -= l && g_line[l - 1] == '\n';
+			memcpy(out + o, g_line, l);
+			o += l;
+		} else {
+			u32 cl;
+			OMNG_MIBTOK_CUT(g_line, cl);
+			char *tok = cl >= 2 ? omng_mibtok_next(&st, g_line) : NULL;   /* profile-mutant:tokenizer */
+			bool first = true;
+			while (tok) {
+				u32 dl = 0;
+				char *e0 = st.end;
+				if (omng_mibtok_decode(tok, &dl)) return false;
+				if (!first) out[o++] = ' ';
+				memcpy(out + o, tok, dl);
+				o += dl;
+				first = false;
+				tok = omng_mibtok_next(&st, NULL);
+				if (tok && !*tok && st.end == e0) break;   /* an empty token that does not move: no token follows it */
+			}
+		}
+		if (nl) out[o++] = '\n';
 	}
+	*outn = o;
+	return true;
+}
+
+/* THE JSON-ESCAPE VIEW of b[0..n) into out (out may be b: the view is made in place) -> false when it cannot be made: lib/json's
+ * own escape reader (jv_str) over the text as if it were one JSON string's characters — \" \\ \/ \n \t \r \b \f \uXXXX (a
+ * surrogate pair one character), any other \c the character c. An escape that reads as no character (\u without four hex digits,
+ * a lone surrogate) is kept as it is written, and the text on both sides of it read; a \u0000, a backslash before a NUL and a NUL
+ * byte are the byte 0 (jv_str's text would end at it). The reader is handed each run between those places, quoted, in g_v.
+ * Every escape read makes the view SHORTER than the text (2 to 12 characters give 1 to 4 bytes) and nothing else changes a byte:
+ * the view equals the text exactly when its length does. In place: what is written never passes what is still to be read */
+static bool esc_view(const u8 *b, u32 n, u8 *out, u32 *outn)
+{
+	u32 o = 0, s = 0, i = 0;
+	for (;;) {
+		u32 cut = i, skip = 0;
+		bool nul = false, keep = false;
+		if (i < n) {
+			if (!b[i]) {
+				skip = 1;
+				nul = true;
+			} else if (b[i] != '\\' || i + 1 >= n) {
+				i++;
+				continue;
+			} else if (!b[i + 1]) {
+				skip = 2;
+				nul = true;
+			} else if (b[i + 1] != 'u') {
+				i += 2;
+				continue;
+			} else {
+				char cb[4];
+				u32 used = 0, nb = jv_esc_utf8((const char *)b + i + 2, (const char *)b + n, cb, &used);
+				if (nb && (nb > 1 || cb[0])) {
+					i += 2 + used;
+					continue;
+				}
+				if (nb) {
+					skip = 2 + used;
+					nul = true;
+				} else {
+					skip = 2;
+					keep = true;
+				}
+			}
+		}
+		if (cut > s) {
+			g_v[0] = '"';
+			memcpy(g_v + 1, b + s, cut - s);
+			g_v[cut - s + 1] = '"';
+			struct jv v = { (const char *)g_v, cut - s + 2 };
+			if (!jv_str(v, (char *)out + o, PF_FILE_MAX + 2u - o)) return false;
+			o += (u32)strlen((const char *)out + o);
+		}
+		if (i >= n) break;
+		if (keep) {   /* ("\\u" as written: written, not copied — the reader's NUL may already lie on b[cut]) */
+			out[o++] = '\\';
+			out[o++] = 'u';
+		}
+		if (nul) out[o++] = 0;
+		i = cut + skip;
+		s = i;
+	}
+	*outn = o;
+	return true;
+}
+
+/* one view (b[0..n), followed by a NUL: the identity decoder reads up to three bytes past a backslash; NUL bytes inside are read
+ * on to n), its identity-grammar view (omng_ident_next) and its template view (tmpl: a template's text; one the loader cannot
+ * read sets *bad — refused once every other view has been searched, so a value a view shows is named as that value) */
+static bool views1(const struct pf_needles *s, const char *path, const u8 *b, u32 n, enum home home, bool tmpl, bool *bad,
+		   struct pf_hit *hit)
+{
+	u32 k = 0;
+	if (!view_needles(s, path, b, n, home, hit)) return false;
+	if (memchr(b, '\\', n)) {
+		const char *p = (const char *)b, *end = (const char *)b + n;
+		while (p < end && k < sizeof g_v - 1u) g_v[k++] = omng_ident_next(&p);
+		g_v[k] = 0;
+		if (!view_needles(s, path, g_v, k, home, hit)) return false;
+	}
+	if (!tmpl) return true;   /* profile-mutant:tmpl_view */
+	if (!tmpl_view(b, n, g_v, &k)) {
+		*bad = true;   /* profile-mutant:tmpl_refused */
+		return true;
+	}
+	g_v[k] = 0;
+	return view_needles(s, path, g_v, k, home, hit);
+}
+
+#define PF_ESC_ROUNDS 32u
+static u8 g_esc[PF_FILE_MAX + 2];
+
+/* a text's views (views1), and — esc: a text not walked as a JSON document — the same views of its JSON-ESCAPE VIEW (esc_view, in
+ * g_esc: the first from b, each next in place), again over that view until it no longer changes (a document inside a document's
+ * string is escaped twice); a text whose view still changes after PF_ESC_ROUNDS refuses */
+static bool views(const struct pf_needles *s, const char *path, const u8 *b, u32 n, enum home home, bool tmpl, bool esc,
+		  struct pf_hit *hit)
+{
+	bool bad = false;
+	if (!views1(s, path, b, n, home, tmpl, &bad, hit)) return false;
+	const u8 *cur = b;
+	u32 cn = n;
+	for (u32 r = 0; esc && memchr(cur, '\\', cn); r++) {   /* profile-mutant:esc_view */
+		u8 *nx = g_esc;
+		u32 k = 0;
+		if (r == PF_ESC_ROUNDS) return unreadable(hit, path, U_ESC);
+		if (!esc_view(cur, cn, nx, &k)) return unreadable(hit, path, U_TEXT);
+		if (k == cn) break;   /* (unchanged: esc_view) */
+		nx[k] = 0;
+		if (!views1(s, path, nx, k, home, tmpl, &bad, hit)) return false;
+		cur = nx;   /* profile-mutant:esc_again */
+		cn = k;
+	}
+	return bad ? unreadable(hit, path, U_TOKEN) : true;
+}
+
+/* one string (its path in path), as it reads (NUL-terminated after b[n]): its views (tmpl: a template's text; esc: not walked as
+ * a document), then the shapes */
+static bool scan_string(const struct pf_needles *s, const char *path, const u8 *b, u32 n, bool shapes, enum home home, bool tmpl,
+			bool esc, struct pf_hit *hit)
+{
+	if (!views(s, path, b, n, home, tmpl, esc, hit)) return false;
 	if (shapes && n >= 16 && n % 2 == 0 && n <= sizeof g_dec * 2) {
 		/* a byte field written as hex (a software version, a reading): what its bytes say */
 		u32 k = 0;
@@ -446,6 +734,7 @@ static bool scan_string(const struct pf_needles *s, const char *path, const u8 *
 			if (w) {
 				snprintf(hit->field, sizeof hit->field, "%s", path);
 				hit->what = w;
+				hit->advice = ADV_CHANGE;
 				return false;
 			}
 		}
@@ -460,6 +749,7 @@ static bool scan_string(const struct pf_needles *s, const char *path, const u8 *
 				snprintf(hit->field, sizeof hit->field, "%s", path);
 				line_of(hit->field, sizeof hit->field, b, n, start);
 				hit->what = w;
+				hit->advice = ADV_CHANGE;
 				return false;
 			}
 			start = i + 1;
@@ -468,26 +758,59 @@ static bool scan_string(const struct pf_needles *s, const char *path, const u8 *
 	return true;
 }
 
-static u8 g_str[PF_FILE_MAX];
+static u8 g_str[PF_FILE_MAX + 1], g_byt[PF_FILE_MAX + 1];
+static bool walk(const struct pf_needles *s, struct jv v, char *path, u32 plen, u32 cap, u32 depth, struct pf_hit *hit);
 
-/* every key and string value under v, by path */
+/* a JSON string v (a value, or a key: shapes false) by its JSON views — its characters (jv_str) and its bytes (jv_bytes, when
+ * that reads otherwise: a NUL, a character U+0080-U+00FF) — each with its views; when its text is a JSON document, that
+ * document's members, and otherwise its JSON-escape view too (rule (i): a text not walked as a document) */
+static bool scan_jstr(const struct pf_needles *s, struct jv v, char *path, u32 cap, u32 depth, bool shapes, enum home home,
+		      struct pf_hit *hit)
+{
+	const char *at = path[0] ? path : "the file";
+	if (!jv_str(v, (char *)g_str, sizeof g_str)) return unreadable(hit, path, U_TEXT);
+	u32 n = (u32)strlen((const char *)g_str);
+	long k = jv_bytes(v, g_byt, sizeof g_byt - 1u);
+	if (k < 0 && find((const u8 *)v.p, v.n, (const u8 *)"\\u0000", 6, true) >= 0)
+		return unreadable(hit, path, U_TEXT);   /* a NUL beside a character above U+00FF: jv_str's text ends at it */
+	bool tmpl = tmpl_home(path);
+	/* a document inside the string (mib_rows_text): walked by its own paths, from a copy (the walk reuses the buffers) */
+	u32 i = 0;
+	while (i < n && (g_str[i] == ' ' || g_str[i] == '\n' || g_str[i] == '\t' || g_str[i] == '\r')) i++;
+	struct jv inner;
+	bool doc = i < n && (g_str[i] == '{' || g_str[i] == '[') && jv_strict((const char *)g_str, n, 32, true, &inner);
+	if (!scan_string(s, at, g_str, n, shapes, home, tmpl, !doc, hit)) return false;
+	if (k >= 0 && ((u32)k != n || memcmp(g_byt, g_str, n))) {
+		g_byt[k] = 0;
+		if (!views(s, at, g_byt, (u32)k, home, tmpl, !doc, hit)) return false;
+	}
+	if (doc) {
+		char *t = malloc(n + 1u);
+		if (!t) return unreadable(hit, path, U_TEXT);
+		memcpy(t, g_str, n + 1u);
+		inner = jv_at(t, t + n);
+		u32 pl = (u32)strlen(path);
+		bool ok = walk(s, inner, path, pl, cap, depth + 1, hit);
+		path[pl] = 0;
+		free(t);
+		if (!ok) return false;
+	}
+	return true;
+}
+
+/* every key and string value under v, by path. A KEY is named by its parent's path ("the name of a member in model.cells"), never
+ * by its text: a hit in a name says where the name is, and a name is scanned before anything under it is named by it */
 static bool walk(const struct pf_needles *s, struct jv v, char *path, u32 plen, u32 cap, u32 depth, struct pf_hit *hit)
 {
-	if (depth > 32) return true;
+	if (depth > 32) return unreadable(hit, path, U_DEEP);   /* profile-mutant:depth */
 	if (jv_is(v, '"')) {
-		if (!jv_str(v, (char *)g_str, sizeof g_str)) {
-			snprintf(hit->field, sizeof hit->field, "%s", plen ? path : "the file");
-			hit->what = "a text that cannot be read";
-			return false;
-		}
 		/* (based_on.key is the 16-hex digest omcid writes: searched for this unit's values, never for a shape — a digest's
 		 *  first eight digits read as four letters about once in 600 keys) */
-		return scan_string(s, plen ? path : "the file", g_str, (u32)strlen((const char *)g_str), !str_eq(path, "based_on.key"),
-				   hit);
+		return scan_jstr(s, v, path, cap, depth, !str_eq(path, "based_on.key"), owner_home(path) ? H_OWNER : H_MODEL, hit);
 	}
 	if (!jv_is(v, '{') && !jv_is(v, '[')) {
 		/* a number or a literal: its text */
-		return scan_string(s, plen ? path : "the file", (const u8 *)v.p, v.n, false, hit);
+		return scan_string(s, plen ? path : "the file", (const u8 *)v.p, v.n, false, H_MODEL, false, false, hit);
 	}
 	struct jit it;
 	struct jv k, x;
@@ -497,10 +820,11 @@ static bool walk(const struct pf_needles *s, struct jv v, char *path, u32 plen, 
 	while (jit_next(&it, obj ? &k : NULL, &x)) {
 		u32 l = plen;
 		if (obj) {
-			char key[96];
+			char kp[192], key[96];
+			snprintf(kp, sizeof kp, "the name of a member in %s", l ? path : "the file");   /* profile-mutant:key_named */
+			if (!scan_jstr(s, k, kp, sizeof kp, depth, false, H_KEY, hit)) return false;   /* profile-mutant:key_scan */
 			if (!jv_str(k, key, sizeof key)) snprintf(key, sizeof key, "?");
 			snprintf(path + l, cap - l, "%s%s", l ? "." : "", key);
-			if (!scan_string(s, path, (const u8 *)key, (u32)strlen(key), false, hit)) return false;
 		} else {
 			snprintf(path + l, cap - l, "[%u]", idx);
 		}
@@ -519,11 +843,12 @@ bool pf_scan_json(const struct pf_needles *s, const char *text, u32 n, struct pf
 	if (doc.n && !walk(s, doc, path, 0, sizeof path, 0, hit)) return false;
 	/* the raw bytes: a value no string holds whole (a number, an escape the walk did not decode) */
 	u32 at;
-	const struct pf_needle *d = needles_in(s, (const u8 *)text, n, &at);
+	const struct pf_needle *d = needles_in(s, (const u8 *)text, n, H_MODEL, &at);
 	if (d) {
 		snprintf(hit->field, sizeof hit->field, "the file");
 		snprintf(g_what, sizeof g_what, "this unit's own value: %s", d->name);
 		hit->what = g_what;
+		hit->advice = d->word ? ADV_WORD : ADV_CHANGE;
 		return false;
 	}
 	return true;
@@ -532,5 +857,13 @@ bool pf_scan_json(const struct pf_needles *s, const char *text, u32 n, struct pf
 bool pf_scan_text(const struct pf_needles *s, const char *field, const char *text, u32 n, struct pf_hit *hit)
 {
 	memset(hit, 0, sizeof *hit);
-	return scan_string(s, field, (const u8 *)text, n, true, hit);
+	/* (a file that is no JSON document: a template — and its JSON-escape view, rule (i)) */
+	return scan_string(s, field, (const u8 *)text, n, true, H_MODEL, true, true, hit);
+}
+
+bool pf_scan_file(const struct pf_needles *s, const char *text, u32 n, struct pf_hit *hit)
+{
+	struct jv d;
+	if (jv_strict(text, n, 32, true, &d)) return pf_scan_json(s, text, n, hit);
+	return pf_scan_text(s, "the file", text, n, hit);
 }

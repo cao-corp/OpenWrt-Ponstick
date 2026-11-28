@@ -6,8 +6,8 @@ shell script of ours running before logd logs through it.
 
 WHY: the uci-defaults run from /etc/init.d/boot at START=10 and logd starts at START=12; with no /dev/log socket busybox logger's
 line is lost and musl's syslog says nothing. W1023 found it in gpon_config_migrate (an upgrade's "Settings renamed …" never
-reached logread) and fixed it there with a local say(); luci-app-gpon's 98_luci-gpon-realtime-shadow had the same two lost
-lines and 95_uboot_sf_fast wrote the kernel log by hand. W1025 made the rule ONE helper, sourced by all three.
+reached logread) and fixed it there with a local say(); a luci-app-gpon uci-defaults script (removed since, W1353) had the same
+two lost lines and 95_uboot_sf_fast wrote the kernel log by hand. W1025 made the rule ONE helper, sourced by all of them.
 CLAUSES:
   H  the helper, sourced by the host's sh (IPKG_INSTROOT = a scratch root, `logger` a stub on PATH): with a /dev/log socket
      node, `logger -t TAG -p user.<sev> TEXT` and nothing in the kernel log; without one, ONE kernel-log line "<PRI>TAG: TEXT"
@@ -19,7 +19,7 @@ CLAUSES:
      luci-app-gpon (root/etc/uci-defaults), package/gpon/*/files/etc/uci-defaults and falcon's base-files; every init script of
      ours with START <= 12; and every /usr/libexec/omci-ng/<name> shell script one of them runs (omci-utils-ng src/*/files/<name>)
      — calls no `logger` and writes no /dev/kmsg itself (comment lines aside), and a script that calls omng_say sources
-     /lib/functions/omng_say.sh. Its controls: a copy of 98_luci-gpon-realtime-shadow back on logger, of 95_uboot_sf_fast back on
+     /lib/functions/omng_say.sh. Its controls: a copy of gpon_config_migrate back on logger, of 95_uboot_sf_fast back on
      its own kernel-log echo, and of gpon_config_migrate without the source line must each FAIL; fewer than MIN_EARLY scripts
      read is a BROKEN PROBE.
 Exit: 0 PASS · 1 a clause failed · 2 BROKEN PROBE (no sh, a missing input, too few scripts, a mutant or control needle not
@@ -204,8 +204,8 @@ def main():
         # S's controls: each must FAIL
         by = {os.path.basename(n): early[n] for n in early}
         for label, base, needle, repl in (
-                ("98_luci-gpon-realtime-shadow back on logger", "98_luci-gpon-realtime-shadow",
-                 '\tomng_say luci-app-gpon "removed', '\tlogger -t luci-app-gpon "removed'),
+                ("gpon_config_migrate back on logger", "gpon_config_migrate",
+                 '\t\tomng_say config_onu "Removed the setting $cfg.$sec.$opt,', '\t\tlogger -t config_onu "Removed the setting $cfg.$sec.$opt,'),
                 ("95_uboot_sf_fast back on its own kernel-log echo", "95_uboot_sf_fast",
                  'omng_say uboot_sf "rc=$rc $(echo "$out" | tail -n 1)" $sev',
                  'echo "<5>uboot_sf: rc=$rc" > "$IPKG_INSTROOT/dev/kmsg"'),

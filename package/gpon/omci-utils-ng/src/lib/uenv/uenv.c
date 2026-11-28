@@ -516,6 +516,7 @@ static int commit_work(struct uenv *e, bool *written);
 int uenv_setvars(struct uenv *e, const char *const *names, const char *const *values, u32 n, bool *written)
 {
 	*written = false;
+	e->touched = false;
 	int a = write_allowed(e);
 	if (a) return a;
 	u32 hdr = e->redundant ? 5 : 4;
@@ -539,6 +540,7 @@ int uenv_setvars(struct uenv *e, const char *const *names, const char *const *va
 int uenv_setimage(struct uenv *e, const u8 *data, u32 dlen, bool force, bool *written)
 {
 	*written = false;
+	e->touched = false;
 	int a = write_allowed(e);
 	if (a) return a;
 	u32 hdr = e->redundant ? 5 : 4;
@@ -588,6 +590,7 @@ static int commit_work(struct uenv *e, bool *written)
 	if (r) goto out;                                      /* nothing written */
 	const struct uenv_dev *dt = &e->cfg.dev[target], *dc = &e->cfg.dev[cur];
 	struct mtdio_erase eit, eic;
+	e->touched = true;            /* from here (the unlock included) a failure is a failed write, not a refusal */
 	int lt = mtd_unlock(fds[target], dt, &eit);
 
 	r = erase_copy(e, fds[target], target, e->img[target]);                                      /* 1 */

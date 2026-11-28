@@ -14,7 +14,9 @@
  *    `network.interface.<if> remove` (netifd_iface_remove). Each is ASYNCHRONOUS (ubus_invoke_async +
  *    ubus_complete_request_async; the answer arrives through ubus_handle_event on the loop) with a 30-s bound
  *    (ubus_abort_request), so omcid never waits for netifd. A request queued for an interface that already has one waiting
- *    replaces it (the newest addressing is the one that counts). (Until #675: stock2's `ifup` — `network reload` + down / up —
+ *    replaces it (the newest addressing is the one that counts). An add for an interface netifd runs is sent only when it
+ *    differs from the one in force, and then after a remove that netifd has carried out (r684 part IH4, below: netifd drops
+ *    a dynamic interface whose config changes). (Until #675: stock2's `ifup` — `network reload` + down / up —
  *    after a UCI write; the file issued /sbin/ifup's four steps.)
  *    The LOOKUPS (network, network.interface.<if>) are libubus's synchronous ubus_lookup_id: they are answered by ubusd itself
  *    from its object table (ubusd_proto.c ubusd_handle_lookup), never by netifd, so a slow or wedged netifd cannot hold
@@ -96,6 +98,38 @@ static void ev_cb(struct ubus_context *ctx, struct ubus_event_handler *ev, const
 }
 
 /* ------------------------------------------------------------------------------- the dynamic-interface requests */
+/* r684 part IH4: netifd (interface.c __interface_set_down) turns the RELOAD of a dynamic interface that is up into its
+ * REMOVAL: one add_dynamic that changes omci_host / omci_host6 while netifd runs it left NO interface, and the next equal
+ * request brought it up — the OLT's addressing was in force or not by the parity of its Sets. So an add for an interface netifd
+ * has is decided here, the only place that sees netifd's state:
+ *   - equal to the message last sent for that name -> nothing is sent (a DHCP client holding a lease is not restarted);
+ *   - different (or never sent by this process) -> `remove`, then wait until netifd has REALLY dropped it — the object
+ *     network.interface.<name> leaves ubusd (netifd's remove only arms a 100-ms timer before the teardown, and an add arriving
+ *     before interface_do_remove meets the same reload-into-removal): ubusd's `ubus.object.remove` event names it (ubusd_event.c
+ *     ubusd_send_obj_event), a lookup confirms — then `add_dynamic`. Bounded by STEP_MS: at the bound one warning line, and the
+ *     add is sent anyway;
+ *   - netifd does not have it (never added, or removed with its link) -> `add_dynamic`.
+ * A remove for a name netifd does not have, or that our own remove is already dropping, sends nothing.
+ * A REQUEST LEAVES THE GLUE ONLY WHEN NETIFD HAS CARRIED IT OUT, OR A NEWER ONE FOR ITS INTERFACE REPLACES IT (r684 RV2, the
+ * review's LATER-1): once taken from the queue the request lives in the current slot, and a lost connection to ubusd (a ubusd
+ * restart: EOF on the socket, a lookup answering CONNECTION_FAILED) used to drop it there — after the remove of a changed add,
+ * the OLT's IP host was left with NO interface until the OLT set it again. Now the current request goes back to the head of the
+ * queue (requeue: unless superseded) when the connection goes while it is in flight or waited for (abort_inflight), and when a
+ * lookup or a send could not reach ubusd; after the reconnect it starts again from a fresh lookup, so netifd's state decides the
+ * steps as for any request (what netifd did meanwhile is not known: an add it had accepted is re-sent, which restarts that
+ * interface once). netifd itself reconnects to a restarted ubusd on its own timer (its ubus.c: at once, then every 2 s), so the
+ * glue may be back first: an add for a netifd that has no `network` object yet WAITS for it (wait_netifd) — ubusd's
+ * `ubus.object.add` naming "network" wakes it, a new request or STEP_MS asks again — where it was dropped ("netifd is not
+ * running"), relying on host's next `ifup`, which a ubusd restart does not bring. A remove needs no netifd (none has no interface).
+ * NOT COVERED (W1334_parts/RV2.md): a lookup made while netifd is still re-adding its objects to a restarted ubusd can miss an
+ * interface netifd has (or one its own remove still holds), so the add meets netifd's reload-into-removal; closing it needs a
+ * sync point with netifd after a reconnect, a design decision left open. */
+struct net_if {               /* per interface name: what this process last asked netifd for */
+	char name[24];
+	bool removing;             /* our remove sent, the object not yet gone */
+	void *last;                /* the add_dynamic message last sent and accepted (NULL: none) */
+	size_t len;
+};
 static struct {
 	struct {
 		char name[24];
@@ -103,12 +137,17 @@ static struct {
 		struct blob_buf b;     /* add_dynamic's message, built when queued (the caller's strings are its stack) */
 	} q[IFQ_MAX];
 	unsigned n;
-	bool busy, done;           /* a request is in flight / it completed (the status in .status) */
+	enum { NP_IDLE, NP_CALL, NP_GONE } phase;   /* a call in flight / waiting for the object to leave ubusd */
+	bool done, gone, cur_remove, add_after;
+	bool wait_netifd;          /* the head is an add and netifd has no "network" object: wait for it, at most until netifd_due */
 	int status;
 	char cur[24];
-	uint64_t deadline;
+	struct blob_buf curb;      /* the request being carried out (its add_dynamic message) */
+	uint64_t deadline, netifd_due;
 	struct ubus_request req;
+	struct net_if ifs[IFQ_MAX];
 } F;
+static struct ubus_event_handler g_rmev, g_addev;
 
 static void step_done(struct ubus_request *req, int ret)
 {
@@ -117,11 +156,48 @@ static void step_done(struct ubus_request *req, int ret)
 	F.status = ret;
 }
 
+/* a newer request for the current interface is queued: the current one's add is not sent (the newer one decides) */
+static bool superseded(void)
+{
+	for (unsigned i = 0; i < F.n; i++)
+		if (!strcmp(F.q[i].name, F.cur))
+			return true;
+	return false;
+}
+
+/* the current request (F.cur, its message F.curb) back at the HEAD of the queue — remove: it was a remove, else an add — unless
+ * a newer request for its interface is queued (that one decides). The message buffer moves to the queue slot, a free slot's
+ * buffer to the current one */
+static void requeue(bool remove)
+{
+	if (superseded())
+		return;
+	if (F.n >= IFQ_MAX) {                                 /* (never: two names, one entry each) */
+		say(4, "[omcid] netifd %s: queue full, not sent%s", F.cur, "");
+		return;
+	}
+	struct blob_buf spare = F.q[IFQ_MAX - 1u].b;          /* slot n.. is free (n < IFQ_MAX) */
+	memmove(&F.q[1], &F.q[0], sizeof F.q[0] * (IFQ_MAX - 1u));
+	F.q[0].b = F.curb;
+	F.curb = spare;
+	snprintf(F.q[0].name, sizeof F.q[0].name, "%s", F.cur);
+	F.q[0].remove = remove;
+	F.n++;
+}
+
+/* the connection to ubusd is lost (or made again): a request in flight or waited for is unfinished — its answer, or netifd's
+ * removal event, is gone with the connection — so it goes back to the queue (requeue) and starts again after the reconnect */
 static void abort_inflight(void)
 {
-	if (F.busy)
+	const bool held = F.phase != NP_IDLE;
+	if (F.phase == NP_CALL)
 		ubus_abort_request(&g_ctx, &F.req);
-	F.busy = F.done = false;
+	F.phase = NP_IDLE;
+	F.done = F.gone = false;
+	for (unsigned i = 0; i < IFQ_MAX; i++)
+		F.ifs[i].removing = false;
+	if (held)
+		requeue(F.cur_remove && !F.add_after);
 }
 
 static void pop(void)
@@ -132,68 +208,241 @@ static void pop(void)
 	F.n--;
 }
 
-/* send the head request; false when it could not be (no such object: netifd absent, or nothing to remove) */
-static bool send_head(uint64_t now)
+/* the name's record (made on first use; NULL only when every slot is another name's — IFQ_MAX names, two are used) */
+static struct net_if *ifrec(const char *name)
+{
+	unsigned i, freei = IFQ_MAX;
+	for (i = 0; i < IFQ_MAX; i++) {
+		if (!strcmp(F.ifs[i].name, name))
+			return &F.ifs[i];
+		if (!F.ifs[i].name[0] && freei == IFQ_MAX)
+			freei = i;
+	}
+	if (freei == IFQ_MAX)
+		return NULL;
+	snprintf(F.ifs[freei].name, sizeof F.ifs[freei].name, "%s", name);
+	return &F.ifs[freei];
+}
+
+static void forget_last(struct net_if *r)
+{
+	if (!r)
+		return;
+	free(r->last);
+	r->last = NULL;
+	r->len = 0;
+}
+
+/* does ubusd hold the object? answered by ubusd, never by netifd: 1 yes · 0 no (NOT_FOUND) · -1 not known (the connection to
+ * ubusd failed: the caller keeps its request, requeue) */
+static int obj_lookup(const char *obj, uint32_t *id)
+{
+	uint32_t tmp;
+	int rc = ubus_lookup_id(&g_ctx, obj, id ? id : &tmp);
+	drain_pending();
+	return rc == 0 ? 1 : rc == UBUS_STATUS_NOT_FOUND ? 0 : -1;
+}
+
+/* does netifd have the interface (its ubus object)? as obj_lookup */
+static int iface_present(const char *name, uint32_t *id)
+{
+	char obj[48];
+	snprintf(obj, sizeof obj, "network.interface.%s", name);
+	return obj_lookup(obj, id);
+}
+
+/* ubusd's object-removal event: the object of the interface being dropped has left */
+static void rm_cb(struct ubus_context *ctx, struct ubus_event_handler *ev, const char *type, struct blob_attr *msg)
+{
+	static const struct blobmsg_policy pol[1] = { { .name = "path", .type = BLOBMSG_TYPE_STRING } };
+	struct blob_attr *tb[1];
+	const char *pfx = "network.interface.";
+	(void)ctx; (void)ev; (void)type;
+	if (F.phase == NP_IDLE || !msg || blobmsg_parse(pol, 1, tb, blob_data(msg), blob_len(msg)) != 0 || !tb[0])
+		return;
+	const char *p = blobmsg_get_string(tb[0]);
+	if (!strncmp(p, pfx, strlen(pfx)) && !strcmp(p + strlen(pfx), F.cur))
+		F.gone = true;
+}
+
+/* ubusd's object-addition event: netifd's "network" object is back (a netifd start, or its reconnect to a restarted ubusd) —
+ * an add waiting for it goes */
+static void add_cb(struct ubus_context *ctx, struct ubus_event_handler *ev, const char *type, struct blob_attr *msg)
+{
+	static const struct blobmsg_policy pol[1] = { { .name = "path", .type = BLOBMSG_TYPE_STRING } };
+	struct blob_attr *tb[1];
+	(void)ctx; (void)ev; (void)type;
+	if (F.wait_netifd && msg && blobmsg_parse(pol, 1, tb, blob_data(msg), blob_len(msg)) == 0 && tb[0] &&
+	    !strcmp(blobmsg_get_string(tb[0]), "network"))
+		F.wait_netifd = false;
+}
+
+/* send one call for the current request: remove (of the interface's object) or add_dynamic; false = not sent — the request
+ * kept (requeue) when ubusd could not be reached, or, for an add, netifd has no "network" object yet (wait_netifd) */
+static bool send_call(uint64_t now, bool rm, uint32_t id)
 {
 	static struct blob_buf empty;
-	char obj[48];
-	uint32_t id = 0;
-	const bool rm = F.q[0].remove;
-	snprintf(obj, sizeof obj, rm ? "network.interface.%s" : "network", F.q[0].name);
-	if (ubus_lookup_id(&g_ctx, obj, &id) != 0) {
-		drain_pending();
-		if (!rm)
-			say(4, "[omcid] netifd: ubus object %s not found%s", obj, "");   /* a remove of an absent one: done */
-		return false;
+	if (!rm) {
+		int up = obj_lookup("network", &id);
+		if (up <= 0) {
+			requeue(false);
+			if (up == 0) {
+				F.wait_netifd = true;
+				F.netifd_due = now + STEP_MS;
+				say(5, "[omcid] netifd is not running: interface %s%s is set up when it starts", F.cur, "");
+			}
+			return false;
+		}
 	}
-	drain_pending();
 	blob_buf_init(&empty, 0);
-	if (ubus_invoke_async(&g_ctx, id, rm ? "remove" : "add_dynamic", rm ? empty.head : F.q[0].b.head, &F.req) != 0) {
-		say(4, "[omcid] netifd: %s %s not sent", rm ? "remove" : "add_dynamic", F.q[0].name);
+	if (ubus_invoke_async(&g_ctx, id, rm ? "remove" : "add_dynamic", rm ? empty.head : F.curb.head, &F.req) != 0) {
+		if (g_ctx.sock.eof)
+			requeue(rm && !F.add_after);                  /* the connection went: sent again after the reconnect */
+		else
+			say(4, "[omcid] netifd: the request for interface %s%s could not be sent", F.cur, "");
 		return false;
 	}
 	F.req.complete_cb = step_done;
 	ubus_complete_request_async(&g_ctx, &F.req);
-	snprintf(F.cur, sizeof F.cur, "%s", F.q[0].name);
-	F.busy = true;
+	F.cur_remove = rm;
+	F.phase = NP_CALL;
 	F.done = false;
 	F.deadline = now + STEP_MS;
 	return true;
 }
 
-/* advance as far as possible without waiting: a finished (or timed-out) request lets the next one go */
+/* take the queue's head as the current request and start it; false = finished at once (nothing to send) */
+static bool start_head(uint64_t now)
+{
+	struct blob_buf t = F.curb;
+	F.curb = F.q[0].b;                                    /* the message moves to the current slot, the old buffer to the queue */
+	F.q[0].b = t;
+	const bool rm = F.q[0].remove;
+	snprintf(F.cur, sizeof F.cur, "%s", F.q[0].name);
+	pop();
+	struct net_if *r = ifrec(F.cur);
+	uint32_t id = 0;
+	int present = iface_present(F.cur, &id);
+	F.gone = false;
+	F.add_after = false;
+	if (present < 0) {
+		requeue(rm);                                      /* ubusd not reached: after the reconnect */
+		return false;
+	}
+	if (!present) {
+		if (r)
+			r->removing = false;
+		forget_last(r);
+		if (rm)
+			return false;                                 /* nothing to remove */
+		return send_call(now, false, 0);
+	}
+	if (rm) {
+		forget_last(r);
+		if (r && r->removing)
+			return false;                                 /* our remove is already dropping it */
+		return send_call(now, true, id);
+	}
+	size_t len = blob_raw_len(F.curb.head);
+	if (r && !r->removing && r->last && r->len == len && !memcmp(r->last, F.curb.head, len))
+		return false;                                     /* what netifd runs already: nothing to change */
+	forget_last(r);
+	F.add_after = true;
+	if (r && r->removing) {                               /* our remove is on its way: wait for it */
+		F.phase = NP_GONE;
+		F.deadline = now + STEP_MS;
+		return true;
+	}
+	return send_call(now, true, id);
+}
+
+/* advance as far as possible without waiting: a finished (or timed-out) step lets the next one go; stops at a connection that
+ * failed (the request kept for the reconnect) */
 static void advance(uint64_t now)
 {
-	for (int guard = 0; guard < 8 && g_up; guard++) {
-		if (F.busy) {
+	for (int guard = 0; guard < 16 && g_up && !g_ctx.sock.eof; guard++) {
+		if (F.phase == NP_CALL) {
 			if (!F.done && now < F.deadline)
 				return;
+			struct net_if *r = ifrec(F.cur);
 			if (!F.done) {
 				ubus_abort_request(&g_ctx, &F.req);
-				say(4, "[omcid] netifd %s: no answer within 30 s%s", F.cur, "");
-			} else if (F.status != 0) {
-				say(4, "[omcid] netifd %s: refused: %s", F.cur, ubus_strerror(F.status));
+				say(4, "[omcid] netifd did not answer within 30 s for interface %s%s", F.cur, "");
+			} else if (F.status != 0 && !(F.cur_remove && (F.status == UBUS_STATUS_INVALID_ARGUMENT ||
+								    F.status == UBUS_STATUS_NOT_FOUND))) {
+				say(4, "[omcid] netifd refused the request for interface %s: %s", F.cur, ubus_strerror(F.status));
 			}
-			F.busy = F.done = false;
+			F.phase = NP_IDLE;
+			if (!F.cur_remove) {
+				if (r && F.done && F.status == 0 && (r->last = malloc(blob_raw_len(F.curb.head))) != NULL) {
+					r->len = blob_raw_len(F.curb.head);
+					memcpy(r->last, F.curb.head, r->len);
+				}
+			} else if (r) {
+				/* answered (INVALID_ARGUMENT: netifd is already removing it; NOT_FOUND: already gone) — the object leaves
+				 * ubusd when the teardown has finished */
+				r->removing = F.status != UBUS_STATUS_NOT_FOUND;
+			}
+			if (F.cur_remove && F.add_after && !superseded()) {
+				F.phase = NP_GONE;
+				F.deadline = now + STEP_MS;
+			}
+			continue;
+		}
+		if (F.phase == NP_GONE) {
+			struct net_if *r = ifrec(F.cur);
+			bool late = now >= F.deadline;
+			if (superseded()) {
+				F.phase = NP_IDLE;                        /* the newer request waits for the removal itself */
+				continue;
+			}
+			if (!F.gone && !late)
+				return;
+			int present = iface_present(F.cur, NULL);
+			if (present < 0) {
+				F.phase = NP_IDLE;
+				requeue(false);                           /* ubusd not reached: the add after the reconnect */
+				return;
+			}
+			if (present) {
+				if (!late) {
+					F.gone = false;                       /* another interface's object, or not yet: keep waiting */
+					return;
+				}
+				say(4, "[omcid] netifd still had interface %s 30 s after it was asked to remove it%s; the new settings "
+				    "are sent anyway", F.cur, "");
+			}
+			if (r)
+				r->removing = false;
+			F.phase = NP_IDLE;
+			(void)send_call(now, false, 0);
+			continue;
 		}
 		if (!F.n)
 			return;
-		bool sent = send_head(now);
-		pop();
-		if (sent)
-			return;
+		if (F.wait_netifd) {
+			if (now < F.netifd_due)
+				return;                                   /* netifd's "network" not back yet (add_cb wakes it) */
+			F.wait_netifd = false;                        /* the bound: ask again */
+		}
+		(void)start_head(now);
 	}
 }
 
+/* one option, its name and blobmsg type from omcid_net_ops.h's table (the type netifd's policy reads: a string where it reads an
+ * array is dropped by netifd without a word — r684 part IH3); a key outside the table is not sent */
 static void put_opt(struct blob_buf *b, const struct omcid_net_opt *o)
 {
-	if (o->kind == OMCID_NET_LIST) {
-		void *a = blobmsg_open_array(b, o->name);
+	if (o->key >= OMCID_NK_N)
+		return;
+	const struct omcid_net_keydef *d = &omcid_net_keys[o->key];
+	if (d->kind == OMCID_NET_LIST) {
+		void *a = blobmsg_open_array(b, d->name);
 		for (unsigned k = 0; k < o->n && k < 2u; k++)
 			blobmsg_add_string(b, NULL, o->v[k] ? o->v[k] : "");
 		blobmsg_close_array(b, a);
 	} else {
-		blobmsg_add_string(b, o->name, o->v[0] ? o->v[0] : "");
+		blobmsg_add_string(b, d->name, o->v[0] ? o->v[0] : "");
 	}
 }
 
@@ -203,6 +452,7 @@ static int net_queue(const char *name, bool remove, const struct omcid_net_opt *
 	unsigned i;
 	if (strlen(name) >= sizeof F.q[0].name)
 		return -1;
+	F.wait_netifd = false;                                /* a new request asks netifd again (a remove needs none) */
 	for (i = 0; i < F.n && strcmp(F.q[i].name, name); i++) {}
 	if (i == F.n) {
 		if (F.n >= IFQ_MAX) {
@@ -280,9 +530,11 @@ int omcid_glue_net_remove(const char *name)
 
 uint64_t omcid_glue_ubus_next_due(void)
 {
-	if (!g_up || (!F.n && !F.busy))
+	if (!g_up || (!F.n && F.phase == NP_IDLE))
 		return 0;
-	return F.busy ? F.deadline : 1;                       /* 1 = now: a queued request waits for its send */
+	if (F.phase != NP_IDLE)
+		return F.deadline;
+	return F.wait_netifd ? F.netifd_due : 1;              /* 1 = now: a queued request waits for its send */
 }
 
 /* ------------------------------------------------------------------------------------- the ubus object "omcid"
@@ -854,8 +1106,8 @@ static const struct ubus_method g_methods[] = {
 	UBUS_METHOD_NOARG("tv", m_api),
 	/* W1158 (TASKS #738): what the OLT asked and how the module answered — the section of OMCID_ASKED_DOC (omcid_asked.h) */
 	UBUS_METHOD_NOARG("olt_asked", m_api),
-	/* W1189 (TASKS #734, §1.8): the profile of the APPLIED configuration as an export — device, based_on, changes,
-	 * stack_rows (omcid_profile.h); the unit's exporter (`omng profile export`) reads it here */
+	/* W1189 (TASKS #734, §1.8): the profile of the APPLIED configuration as an export — device, model, based_on, changes
+	 * (omcid_profile.h); the unit's exporter (`omng profile export`) reads it here */
 	UBUS_METHOD_NOARG("profile_export", m_api),
 	/* W1230: what the OLT would see with a DRAFT of the owner's identity options laid over the saved configuration — omcid's own
 	 * resolver, nothing written (omcid_profile.h omcid_profile_draft_render); deferred: it reads /etc/config/gpon */
@@ -1107,7 +1359,19 @@ int omcid_glue_ubus_connect(void)
 		return -2;
 	}
 	drain_pending();
-	F.busy = F.done = false;                              /* the request in flight is lost with the connection */
+	/* r684 IH4: ubusd's object removals — the end of a remove the glue waits for before a changed add (a failed registration
+	 * leaves each such wait to its 30-s bound, said once) */
+	if (ubus_register_event_handler(&g_ctx, &g_rmev, "ubus.object.remove") != 0)
+		say(4, "[omcid] ubus: no object-removal events%s%s; a changed IP host setting may take 30 s to apply", "", "");
+	drain_pending();
+	/* r684 RV2: ubusd's object additions — netifd's "network" back, the end of an add's wait for netifd (a failed registration
+	 * leaves that wait to its 30-s bound, said once) */
+	if (ubus_register_event_handler(&g_ctx, &g_addev, "ubus.object.add") != 0)
+		say(4, "[omcid] ubus: no object-addition events%s%s; an IP host setting made while netifd is not running may take "
+		    "30 s to apply once it runs", "", "");
+	drain_pending();
+	abort_inflight();                                     /* a request in flight or waited for: back in the queue (requeue) */
+	F.wait_netifd = false;                                /* the new connection asks netifd again */
 	/* TASKS #620: the object, once (ubus_reconnect's ubus_refresh_state re-adds an object it already knows) */
 	if (!g_obj_added) {
 		if (ubus_add_object(&g_ctx, &g_obj) == 0)
@@ -1155,4 +1419,8 @@ __attribute__((constructor)) static void glue_init(void)
 {
 	memset(&g_ev, 0, sizeof g_ev);
 	g_ev.cb = ev_cb;
+	memset(&g_rmev, 0, sizeof g_rmev);
+	g_rmev.cb = rm_cb;
+	memset(&g_addev, 0, sizeof g_addev);
+	g_addev.cb = add_cb;
 }

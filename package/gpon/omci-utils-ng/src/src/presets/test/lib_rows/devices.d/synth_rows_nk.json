@@ -1,0 +1,7 @@
+{
+ "name": "synth_rows_nk",
+ "label": "Synthetic synth_rows_nk",
+ "evidence": "provisional",
+ "model": "synth_rows_nk",
+ "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+}

@@ -46,9 +46,9 @@ MUTANTS = [
     ("env_bound_tick", "src/monitor/monitor.c", "static int child_ms(u32 s) { return (int)(s * 1000u); }",
      "static int child_ms(u32 s) { return (int)(s * 20u); }",
      [("fifo26_fwslow", "rebootcause=2")],
-     "W808's defect: the bound on fw_setenv scaled to the fast monitor second (the cause never written)"),
+     "W808's defect: the bound on the env write child scaled to the fast monitor second (the cause never written)"),
     ("vsleep_noop", "src/monitor/mon_vsleep.c", "return mono_sleep_ms(ms) == 0 ? 0 : 1;", "(void)ms; return 0;",
-     [("o5_fwslow", "P9a: the 1-s LOS reads go on while fw_setenv runs")],
+     [("o5_fwslow", "P9a: the 1-s LOS reads go on while the env write runs")],
      "the stubs' delay never happens (a slow-program scenario must not pass without its slow program)"),
     ("clock_real", "src/monitor/mon_vclock.c", "	if (!vc_on()) return __real___clock_gettime64(c, ts);",
      "	if (vc_on() || 1) return __real___clock_gettime64(c, ts);",
@@ -56,8 +56,8 @@ MUTANTS = [
      "the monitor reads the REAL clock while the player keeps the virtual one (a leak of host time into a run)"),
     # ---- W861: the LOS restore writes the reset defaults (omng_lct.h) and deletes gatewayip only when it is there
     ("restore_stock_gw", "src/monitor/monitor.c",
-     "const char *vals[] = { OMNG_LCT_DEFAULT_ADDR, OMNG_LCT_DEFAULT_MASK, \"\", \"ac:9a:96:00:00:00\" };",
-     "const char *vals[] = { OMNG_LCT_DEFAULT_ADDR, OMNG_LCT_DEFAULT_MASK, \"192.168.2.0\", \"ac:9a:96:00:00:00\" };",
+     "const char *vals[] = { OMNG_LCT_DEFAULT_ADDR, OMNG_LCT_DEFAULT_MASK, \"\", MON_ENV[EV_ETHADDR].only };",
+     "const char *vals[] = { OMNG_LCT_DEFAULT_ADDR, OMNG_LCT_DEFAULT_MASK, \"192.168.2.0\", MON_ENV[EV_ETHADDR].only };",
      [("los_restore", "restored network env values")],
      "stock's restore value: Huawei's 192.168.2.0 (another subnet's network address) back into gatewayip"),
     ("restore_delete_absent", "src/monitor/monitor.c",
@@ -115,17 +115,19 @@ def build(a, name, edit):
     o = os.path.join(w, "obj")
     os.makedirs(o)
     cf = "%s %s" % (a.cc, a.cflags)
-    units = [("monitor.c", m, "-I%s -I%s" % (m, c)), ("mon_core.c", m, "-I%s" % m), ("mon_sim.c", m, "-I%s" % m),
+    units = [("monitor.c", m, "-I%s -I%s -DMONITOR_MTD_WRITE=0" % (m, c)), ("mon_core.c", m, "-I%s" % m), ("mon_sim.c", m, "-I%s" % m),
              ("mon_vclock.c", m, ""), ("mon_vsleep.c", m, ""), ("omng_status.c", c, "-I%s" % c),
              ("omng_reboot.c", c, "-I%s" % c), ("omng_env.c", c, "-I%s" % c),
              # src/monitor/tool.mk MON_OBJS (W908: omng_ubus, omng_cmdline; TASKS #672 (3): omng_line) — missing here until
              # W1038, so the control build failed to link and the whole mutant suite read BROKEN
-             ("omng_line.c", c, "-I%s" % c), ("omng_ubus.c", c, "-I%s" % c), ("omng_cmdline.c", c, "-I%s" % c)]
+             ("omng_line.c", c, "-I%s" % c), ("omng_ubus.c", c, "-I%s" % c), ("omng_cmdline.c", c, "-I%s" % c),
+             ("gpon_keys_table.c", c, "-I%s" % c)]      # (W1280: the option table and gk_flag, mon_core.c's flag rule)
     try:
         for f, d, inc in units:
             sh("%s %s -c %s -o %s" % (cf, inc, shlex.quote(os.path.join(d, f)), shlex.quote(os.path.join(o, f[:-2] + ".o"))), TOP)
         objs = " ".join(os.path.join(o, x) for x in ("monitor.o", "mon_core.o", "omng_status.o", "omng_reboot.o", "omng_env.o",
-                                                     "omng_line.o", "omng_ubus.o", "omng_cmdline.o", "mon_sim.o", "mon_vclock.o"))
+                                                     "omng_line.o", "omng_ubus.o", "omng_cmdline.o", "gpon_keys_table.o",
+                                                     "mon_sim.o", "mon_vclock.o"))
         b = os.path.join(w, "bin")
         os.makedirs(b)
         sh("%s %s -Wl,--wrap=ioctl %s -o %s/monitor_sim %s %s" % (cf, a.ldflags, a.wrap, b, objs, a.lib), TOP)

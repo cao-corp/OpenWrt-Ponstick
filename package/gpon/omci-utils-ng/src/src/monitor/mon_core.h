@@ -117,8 +117,8 @@ struct mon_cfg {
 	bool tryreboot;               /* == "1" */
 	s32 totalrebootwait;          /* atoi */
 	s32 totalreboottry;
-	bool sigstatus;               /* disable_sigstatus EMPTY (stock: `[0] == '\0'`) */
-	bool txstatus;                /* enable_txstatus NON-EMPTY (stock: `[0] != '\0'`) */
+	bool sigstatus;               /* disable_sigstatus != "1" (stock: EMPTY; '0' disabled it — TASKS #774) */
+	bool txstatus;                /* enable_txstatus == "1" (stock: NON-EMPTY; '0' enabled it — TASKS #774) */
 	/* NEW options (all default OFF / stock-on-hardware behaviour) */
 	bool los_restore;             /* D1: gpon.onu.los_restore == "1" arms the 5-LOS restore gesture */
 	u32 los_window_s;             /* D1: gpon.onu.los_restore_window seconds, default 600, clamped 10..86400 */
@@ -195,8 +195,6 @@ bool mon_psm_laser_off(int psm_state);
 enum mon_txd mon_tx_decide(struct mon_tx *t, u32 now, int tx_enable, int ploam_state, int psm_state);
 
 /* ------------------------------------------------------------------------------------------------ parsers */
-/* shell_line_n(text, 1): the first line, a trailing CR removed. */
-void mon_first_line(const char *text, char *out, u32 cap);
 /* copreboot's parse: the integer after the FIRST '=' up to the next space (atoi). false if there is no '='. */
 bool mon_cli_errorcode(const char *reply, s32 *out);
 /* The monitor's kernel-log counts, fed with raw bytes of /dev/kmsg records or of `dmesg` text (both line-based).
@@ -247,7 +245,5 @@ bool mon_ping_all_lost(const char *out);
 bool mon_ipv4_ok(const char *s);
 /* Trim spaces, tabs, CR, LF at both ends in place (shell_trim). */
 void mon_trim(char *s);
-/* Remove all whitespace in place (shell_remove_whitespace). */
-void mon_rmws(char *s);
 
 #endif

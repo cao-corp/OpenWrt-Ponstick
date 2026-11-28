@@ -44,9 +44,22 @@ static void on_event(void *user, const char *type, const char *iface, const char
 {
 	char ifname[17];
 	bool up = false;
+	int fr;
 	(void)user;
-	if (U.ctx && U.mib && omcid_ubus_iface_event(type, iface, action, ifname, sizeof ifname, &up))
-		(void)omcid_ifevent(U.ctx, U.mib, ifname, up);
+	if (!U.ctx || !U.mib || !omcid_ubus_iface_event(type, iface, action, ifname, sizeof ifname, &up))
+		return;
+	(void)omcid_ifevent(U.ctx, U.mib, ifname, up);
+	/* OMCID-FIX(host mac follows the netdev): the host's `ifup` after netifd put a changed MAC on it (omcid_cli.h) */
+	fr = omcid_ifevent_follow(U.ctx, U.mib, ifname, up);
+	if (fr > 0)
+		slog(LOG_NOTICE, "[omcid] The IP host's MAC filter now admits the host interface's new MAC address.");
+	else if (fr == -2)
+		slog(LOG_WARNING, "[omcid] The IP host's MAC filter keeps its MAC address: the host interface's MAC address could not "
+		     "be read. It is read again when the host interface next comes up.");
+	else if (fr < 0)
+		slog(LOG_WARNING, "[omcid] The IP host's MAC filter did not follow the host interface's new MAC address: the driver "
+		     "refused the change. Unicast to the module's IP host may be dropped until the host interface comes up again or "
+		     "the OLT sets up its port again.");
 }
 
 static void try_connect(u64 now)

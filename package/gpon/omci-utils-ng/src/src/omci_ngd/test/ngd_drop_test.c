@@ -319,10 +319,11 @@ static void t_replay(void)
 	expect(has(d, "\"dir\":\"us\",\"id\":1,\"name\":\"Serial_Number_ONU\"") && has(d, "\"name\":\"Acknowledge\""),
 	       "drop: upstream PLOAMs (the ONU's own) are in the record");
 	expect(has(d, "\"info\":\"assign=7 target=self\",\"maker\":\"HWTC\"") &&
-	       has(d, "\"info\":\"assign=14 target=other\",\"maker\":\"ZTEG\""),
-	       "drop: an Assign_ONU-ID says whether its serial was ours, with the maker code only");
-	expect(count_of(d, "\"info\":\"assign=7 target=self\"") == 2 && count_of(d, "\"info\":\"assign=14 target=other\"") == 2,
+	       has(d, "\"info\":\"target=other neighbour=A\",\"maker\":\"ZTEG\""),
+	       "drop: an Assign_ONU-ID says whether its serial was ours, with its maker code; the neighbour by its pseudonym (TASKS #786)");
+	expect(count_of(d, "\"info\":\"assign=7 target=self\"") == 2 && count_of(d, "\"info\":\"target=other neighbour=A\"") == 2,
 	       "drop: our Assign_ONU-ID and a neighbour's back to back stay separate entries (a run keeps one target)");
+	expect(!has(d, "assign=14"), "drop: no neighbour ONU-ID anywhere (TASKS #786)");
 	expect(!leaks(d, OWN_SN, 8, 4) && !leaks(d, NB_SN, 8, 4), "drop: no serial digits (ours or the neighbour's) anywhere");
 	expect(!leaks(d, PW, 10, 0), "drop: no credential byte (the PLOAM password, an OMCI content) anywhere");
 	expect(!has(d, "PONID12") && !has(d, "\"ident\""), "drop: no PON-ID text, no ident field");

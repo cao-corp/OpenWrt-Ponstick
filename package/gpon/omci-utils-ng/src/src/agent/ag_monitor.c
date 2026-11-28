@@ -5,7 +5,7 @@
  *   omng agent telemetry [--json]   one snapshot for a monitoring tool, from the status documents (no driver call, no state
  *                                   change): the PON state, the optical levels (the EEPROM's DDM), the router link and the
  *                                   module's counters (omci_ngd's newest minute sample), the services the OLT set up and whether
- *                                   each reaches the router, the profile in force (omcid.json persona, version 2); since W1184 (telemetry_version 2, Network
+ *                                   each reaches the router, the profile in force (persona.json persona, version 2); since W1184 (telemetry_version 2, Network
  *                                   Optimizer's provider asked root for these) also the boot id and build date, the laser and
  *                                   die temperatures, the GTC error counters as totals since boot (omci_ngd's gtc_totals, in
  *                                   the same `live` answer), the OLT's version and equipment id, and the serial's 4-letter
@@ -27,6 +27,8 @@
 #include "arena/arena.h"
 #include "ucf/ucf.h"
 #include "../common/omng_status.h"
+#include "../common/omng_paths.h"
+#include "../common/omng_release.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,14 +50,6 @@ static void put_at(strbuf *sb, struct jv d, const char *path)
 	else sb_puts(sb, "null");
 }
 
-/* a power in mW as dBm, 1 decimal (the assistant's round1: half away from zero); null at or below 0 */
-static void put_dbm(strbuf *sb, double mw, bool have)
-{
-	if (!have || !(mw > 0.0)) { sb_puts(sb, "null"); return; }
-	double d = 10.0 * log10(mw);
-	sb_printf(sb, "%.1f", (d < 0 ? -1.0 : 1.0) * floor(fabs(d) * 10.0 + 0.5) / 10.0);
-}
-
 static bool num_at(struct jv d, const char *path, double *x)
 {
 	struct jv v;
@@ -71,17 +65,6 @@ static bool num_at(struct jv d, const char *path, double *x)
 	if (e == b) return false;
 	*x = r;
 	return true;
-}
-
-/* the received power: the state verb's rule (sfp_i2c's DDM word, 0.1 uW units, else the monitor's raw RSSI = mW * 2^17) */
-#define RSSI_MW_DIV 131072.0
-static const char *rx_mw(struct jv sfp, struct jv mon, double *mw)
-{
-	s64 d4 = doc_alive(sfp) ? jv_get_s64(sfp, "sfp_i2c.ddm.raw.4", -1) : -1;
-	s64 raw = doc_alive(mon) ? jv_get_s64(mon, "monitor.optic.rx_power_raw", -1) : -1;
-	if (d4 > 1) { *mw = (double)d4 / 10000.0; return "sfp_i2c"; }
-	if (raw > 0) { *mw = (double)raw / RSSI_MW_DIV; return "monitor"; }
-	return NULL;
 }
 
 /* metric `id`'s value at sample idx of the SLOW document's m{} (a metric id holds dots: never a jv_get path) */
@@ -100,9 +83,11 @@ static bool metric_at(struct jv m, const char *id, u32 idx, s64 *out)
 	return false;
 }
 
-/* the reply's shape version: members are only ever ADDED (never renamed or removed), and each addition moves it (2: W1184 —
- * unit.boot / build_date / die_temp_c / serial_vendor, optic.laser_temp_c, errors{}, omcid.olt_version / olt_equipment_id) */
-#define AG_TELEMETRY_VERSION 2u
+/* the reply's shape version: members are ADDED, never removed, and renamed only where a name stopped saying what the member
+ * carries; every change moves it (2: W1184 — unit.boot / build_date / die_temp_c / serial_vendor, optic.laser_temp_c, errors{},
+ * omcid.olt_version / olt_equipment_id; 3: W1334 part R1 — persona.stack renamed persona.family: its value has been the family
+ * layer's name since the families replaced the stacks, W1372) */
+#define AG_TELEMETRY_VERSION 3u
 
 /* the errors{} members: omci_ngd's gtc_totals names (ngd_live.c ngd_gtot_fields), the same words */
 static const char *const g_err[] = { "bip", "hec_corrected", "hec_uncorrected", "fec_corrected_bytes", "fec_corrected_codewords",
@@ -137,13 +122,14 @@ int ag_telemetry(int argc, char **argv)
 	bool json = a.json;
 	if (a.npos) return ag_fail(AG_USAGE, json, "usage", "telemetry: unknown argument %s", a.pos[0]);
 	struct jv mon = jv_file_grow(ag_p(AG_D_MONITOR), &g_tb[0]), ev = jv_file_grow(ag_p(AG_D_EVENTS), &g_tb[1]),
-		  sfp = jv_file_grow(ag_p(AG_D_SFP), &g_tb[2]), om = jv_file_grow(ag_p(AG_D_OMCID), &g_tb[3]);
+		  sfp = jv_file_grow(ag_p(AG_D_SFP), &g_tb[2]), om = jv_file_grow(ag_p(AG_D_OMCID), &g_tb[3]),
+		  pd = jv_file_grow(ag_p(AG_D_PERSONA), &g_tb[4]);
 	struct ag_line L;
 	ag_line_read(&L);
 	u64 up = ag_uptime_ms();
 	char rev[64], built[64], boot[48];
-	ag_release_value("PETERPON_REVISION", rev, sizeof rev);
-	ag_release_value("PETERPON_BUILD_DATE", built, sizeof built);
+	omng_release_get(ag_p(OMNG_RELEASE), "PETERPON_REVISION", rev, sizeof rev);
+	omng_release_get(ag_p(OMNG_RELEASE), "PETERPON_BUILD_DATE", built, sizeof built);
 	ag_boot_id(boot, sizeof boot);
 	boot[8] = 0;                                      /* the boot's short id, as `state` gives it (unit.boot) */
 	/* omci_ngd's newest minute sample (never the 1-s sampling a page starts): the link, the temperatures, the counters; and
@@ -153,8 +139,8 @@ int ag_telemetry(int argc, char **argv)
 	u64 t_ms = 0;
 	bool have_min = ag_live_newest(&md, &idx, &t_ms) && jv_get(md, "live_slow.m", &m);
 	s64 opid = ag_pid_of("omcid");
-	bool om_ok = om.n && opid > 0 && jv_get_s64(om, "pid", 0) == opid;
-	struct jv od = om_ok ? om : (struct jv){ NULL, 0 };
+	bool om_ok = om.n && opid > 0 && jv_get_s64(om, "pid", 0) == opid, pd_ok = pd.n && opid > 0 && jv_get_s64(pd, "pid", 0) == opid;
+	struct jv od = om_ok ? om : (struct jv){ NULL, 0 }, ped = pd_ok ? pd : (struct jv){ NULL, 0 };   /* each read by its own pid */
 	static char ob[48 * 1024];
 	strbuf sb;
 	sb_init(&sb, ob, sizeof ob);
@@ -173,7 +159,7 @@ int ag_telemetry(int argc, char **argv)
 	/* the GPON serial's 4-letter vendor code ONLY (omcid's own cut of it): never the serial, the PLOAM password, the LOID or a
 	 * MAC — the monitoring key is a third-party tool's login */
 	sb_puts(&sb, ",\"serial_vendor\":");
-	put_vendor_code(&sb, od, "omcid.persona.stack.serial_maker_code");   /* (W1195: persona version 2) */
+	put_vendor_code(&sb, ped, "persona.serial_maker_code");   /* (W1195: persona version 2; W1334 §5.5.2 F2: the unit's, at the top) */
 	sb_puts(&sb, "}");
 
 	/* the PON line (the readings `state` gives) */
@@ -197,14 +183,14 @@ int ag_telemetry(int argc, char **argv)
 	bool sfp_ok = doc_alive(sfp);
 	struct jv sd = sfp_ok ? sfp : (struct jv){ NULL, 0 };
 	double rmw = 0, tmw = 0, x;
-	const char *rsrc = rx_mw(sfp, mon, &rmw);
+	const char *rsrc = ag_rx_mw(sfp, mon, &rmw);
 	sb_puts(&sb, ",\"optic\":{\"rx_dbm\":");
-	put_dbm(&sb, rmw, rsrc != NULL);
+	ag_put_dbm(&sb, rmw, rsrc != NULL);
 	sb_puts(&sb, ",\"rx_source\":");
 	if (rsrc) omng_json_str(&sb, rsrc); else sb_puts(&sb, "null");
 	sb_puts(&sb, ",\"tx_dbm\":");
 	bool have_tx = num_at(sd, "sfp_i2c.ddm.tx_mw", &tmw);    /* (before the call: argument order is unspecified) */
-	put_dbm(&sb, tmw, have_tx);
+	ag_put_dbm(&sb, tmw, have_tx);
 	sb_puts(&sb, ",\"temp_c\":");
 	if (num_at(sd, "sfp_i2c.ddm.temp_c", &x)) sb_printf(&sb, "%.1f", x); else sb_puts(&sb, "null");
 	sb_puts(&sb, ",\"vcc_v\":");
@@ -298,17 +284,17 @@ int ag_telemetry(int argc, char **argv)
 	sb_puts(&sb, ",\"olt_equipment_id\":");
 	put_at(&sb, od, "omcid.olt.equipment_id");
 	sb_puts(&sb, "},\"persona\":{\"device\":");
-	put_at(&sb, od, "omcid.persona.name");
+	put_at(&sb, ped, "persona.name");
 	sb_puts(&sb, ",\"label\":");
-	put_at(&sb, od, "omcid.persona.label");
+	put_at(&sb, ped, "persona.label");
 	/* chosen_by keeps version 1's words (telemetry members never change meaning): owner = the owner named the base
 	 * (persona version 2 base.by owner), auto = the identity chose it or none applies (identity | none) — W1195 */
 	sb_puts(&sb, ",\"chosen_by\":");
 	char by[16];
-	if (od.n && jv_get_str(od, "omcid.persona.base.by", by, sizeof by)) omng_json_str(&sb, str_eq(by, "owner") ? "owner" : "auto");
+	if (ped.n && jv_get_str(ped, "persona.base.by", by, sizeof by)) omng_json_str(&sb, str_eq(by, "owner") ? "owner" : "auto");
 	else sb_puts(&sb, "null");
-	sb_puts(&sb, ",\"stack\":");
-	put_at(&sb, od, "omcid.persona.stack.name");
+	sb_puts(&sb, ",\"family\":");
+	put_at(&sb, ped, "persona.family.name");   /* (W1372, W1334 §5.5: the family layer's name; W1334 part R1: named so) */
 	sb_puts(&sb, "}}\n");
 	if (!sb_ok(&sb)) return ag_fail(AG_REFUSED, json, "internal", "the snapshot does not fit its buffer");
 	if (json) return ag_out(&sb);

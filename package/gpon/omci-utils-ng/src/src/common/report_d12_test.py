@@ -30,20 +30,46 @@ CHECKS (consent): the PERSONAL canaries (the OLT-G equipment id; D38, W815: the 
 D38 (W815), both modes: omcid.json's LOID pair (identity.presented.logical, class secret: the unit shows it in clear) is in
            NO report; a document the schema does not know, collected raw with consent, keeps a MAC and loses a serial's 8
            hex digits (vendor code kept) and a `loid` value — pon_watch's own credential net, never consent-gated.
---mutants: the same checks against a pon_watch whose stripper call loses its class rule (it runs `--keep-personal` without
+W1334 part G1 (§5.6, §5.4.1's D12 table), both modes: persona.json in its ruled form — the four fixture documents of
+           tests/persona_cells (the renderer's own output: cells[], base.profile, facts[].switch), through the real logger with
+           the schema — every cells[] row is in the report with its `id`, each half that holds a value (`model`, `owner`,
+           `in_force`) with its own `class` (= the row's PROFILE_FIELDS `report` where it has one: W1418 B1, W1419 — the row
+           holds none), and each of its members is kept exactly where the schema's class keeps it in that mode (diagnostic
+           always, personal with consent only; an `own` value by its half's class). It also PRINTS, as data, which identity
+           values of report class diagnostic a no-consent report carries through cells[] (part O9 / O9c: presented[], shape,
+           accept and dying_gasp are rendered no more). THE PADDING (part O9c): persona.base.ident_pad, a model member of class
+           diagnostic, is kept in both modes with its value — on the four fixtures (nul) and on a copy planted `space`.
+W1334 part G1b, both modes: OMCID'S OWN persona.json and owner.json for a custom profile (every non-common cell, policy items, a
+           label, the identity options) on the first shipped model of a family with a maker code — tools/corpus/profile_rt.c
+           `resolve` over a unit root of the built library (`make library`) and stock2's templates (profile_roundtrip.make_root)
+           — through the logger built with its test seam (a fake `uci` / `fw_printenv` print the root's configuration, as the
+           unit's would): every cells[] value and every owner.json changes[] value
+           kept exactly where its class keeps it (counts as DATA), every value of W1334_parts/G1.md G1.4's table in force and kept
+           (+ part O9c: persona.base.ident_pad),
+           no personal value, label or custom profile name without consent (the name reads <profile.name>), the serial's digits in
+           no report.
+--mutants: (part G1b) owner.json without its tool, the identity's hex exemption off and the custom profile's name never
+learned, each against the rendered case (built with the seam); the same checks against a pon_watch whose stripper call loses its class rule (it runs `--keep-personal` without
 consent), one whose hex exemption is off, and one whose exemption is diagnostic-only again (W753) — each must fail a named check
-(the test can fail).
-rc 0 PASS · 1 a check failed · 2 BROKEN PROBE (no compiler, a fixture missing, pon_watch wrote no snapshot).
+(the test can fail); and the cells check against persona.json documents whose halves' class is IGNORED as the logger reads it —
+a personal row's halves classed diagnostic (a personal value then kept without consent) and every half's class left out (every
+diagnostic value then dropped), the check's expectation staying the fixture's: each must fail the cells check; and (part O9c)
+the padding check against a schema whose persona.base.ident_pad is classed personal: it must fail.
+rc 0 PASS · 1 a check failed · 2 BROKEN PROBE (no compiler, a fixture missing, pon_watch wrote no snapshot, no built library or
+stock2 templates for the rendered case, profile_rt refused).
 LIMITS: one snapshot (--once) — the daemon's mib.log path (a collection per CHANGE of mib.json) is pon_watch's own --selftest's;
 the canaries are the secrets scenario's and the identity strings the fixtures' own: a personal value of a shape no fixture
 carries is covered by the per-value class rule (checked here), not by a value search.
 """
-import argparse, glob, json, os, re, shutil, subprocess, sys
+import argparse, glob, json, os, re, shutil, subprocess, sys, tarfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'port_scoping', 'scripts'))
 import pw_hostbuild  # noqa: E402  (THE host build of the logger, W911)
+import status_check  # noqa: E402  (beside this file: THE host reader of omcid's identity and owner's documents — W1408, W1419 P1)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NG = os.path.abspath(os.path.join(HERE, '..', '..'))
+PCELLS = os.path.join(NG, 'tests/persona_cells')          # W1334 G1: persona.json's four fixtures (the renderer's own output)
+PCELL_FX = ('no_model', 'model', 'custom', 'fullest')
 SCHEMA = os.path.join(HERE, 'status_schema_v1.json')
 SVCMAP_FX = os.path.join(NG, 'tests/fixtures/service_map')
 MIB_FX = os.path.join(NG, 'src/mib/test/fixtures')
@@ -77,24 +103,42 @@ OMCID_DOC = {"schema": "omci-ng/1", "tool": "omcid", "version": "omci-utils-ng o
                                          "identity": [{"class": 256, "instance": 0, "attr": 1, "hex": "51575859"}],
                                          "truncated": False}},
                        "omcc_version": {"value": 160, "source": "default"},
-                       "iop_mask": {"value": 32, "source": "uci", "uci": "0x20"},
+                       "iop_mask": {"value": 32, "source": "uci"},     # W1334 O3: its `uci` text retired with the option
                        "lct": {"port": 1, "device": "lct0", "source": "uci"},
                        "log": {"level": 3, "level_source": "default", "target": "/tmp/log/omcid_debug", "target_source": "default"},
                        "identity": {"vendor_id": "QWXY", "ont_version": "ZQ619VERSION", "equipment_id": "ZQ619EQUIPMENT",
                                     "presented": {"logical": [D38_LOID.encode().hex() + "00" * (24 - len(D38_LOID)),
                                                               D38_LPWD.encode().hex() + "00" * (12 - len(D38_LPWD))]}},
-                       # W1189 (the profile in force, version 2): a label row and a label change carry their class themselves
-                       # (`own`: personal — only with consent), a model row is kept in both modes
+                       # W1189 (the profile in force, version 2): each half of a cells[] row carries its class itself (`own`:
+                       # the row's REPORT class — personal only with consent; the vendor id, a maker code, diagnostic: D40),
+                       # so the vendor id the owner set and a model row are kept in both modes (W1418 B1: the identity as
+                       # persona.json carries it, cells[])
                        "persona": {"v": 2, "model_key": "00112233445566ff",
-                                   "presented": [{"id": "vendor_id", "class": "personal", "pclass": "label", "me": "256.1",
-                                                  "value": "QWXY", "hex": "51575859", "from": "owner", "base": None,
-                                                  "uci": "gpon.onu.vendor_id", "runs": None},
-                                                 {"id": "omcc", "class": "diagnostic", "pclass": "model", "me": "257.2",
-                                                  "value": "160", "hex": "a0", "from": "module", "base": None,
-                                                  "uci": "gpon.onu.omcc_version", "runs": None}],
-                                   "changes": [{"uci": "gpon.onu.equipment_id", "class": "personal", "value": "ZQ619EQUIPMENT",
-                                                "field": "equipment_id", "state": "applied", "why": None}],
-                                   "changes_n": 1, "changes_more": 0}},
+                                   "cells": [{"id": "vendor_id",
+                                              "model": {"class": "diagnostic", "value": "SPGA", "hex": "53504741", "state": "value",
+                                                        "source": "module", "words": None, "inferred": None},
+                                              "owner": {"class": "diagnostic", "value": "QWXY", "hex": "51575859", "store": "unit"},
+                                              "in_force": {"class": "diagnostic", "value": "QWXY", "hex": "51575859", "from": "unit"},
+                                              "same": False, "runs": None},
+                                             {"id": "omcc",
+                                              "model": {"class": "diagnostic", "value": "160", "hex": "a0", "state": "value",
+                                                        "source": "module", "words": None, "inferred": None},
+                                              "owner": None,
+                                              "in_force": {"class": "diagnostic", "value": "160", "hex": "a0", "from": "module"},
+                                              "same": None, "runs": None}]}},
+             "uptime_s": 3, "updated_s": 42}
+
+
+# W1408 (STATUS_SCHEMA §24.1): the member `persona` is omcid's second document, persona.json — the same envelope, its own section
+PERSONA_DOC = {"schema": "omci-ng/1", "tool": "omcid", "version": "omci-utils-ng omcid 1", "pid": 1712,
+               "persona": OMCID_DOC["omcid"].pop("persona"), "uptime_s": 3, "updated_s": 42}
+# W1419 P1 (STATUS_SCHEMA §24.3): the owner's settings as read are omcid's third document, owner.json — a change carries its
+# value's class itself (`own`: a personal row's value only with consent). The logger collects it by name since part G1b: without
+# consent its row is kept and its personal value goes
+OWNER_DOC = {"schema": "omci-ng/1", "tool": "omcid", "version": "omci-utils-ng omcid 1", "pid": 1712,
+             "owner": {"changes": [{"uci": "gpon.onu.equipment_id", "n": None, "class": "personal", "value": "ZQ619EQUIPMENT",
+                                    "field": "equipment_id", "state": "applied", "why": None}],
+                       "changes_n": 1},
              "uptime_s": 3, "updated_s": 42}
 
 
@@ -151,6 +195,8 @@ def run_case(a, exe, map_name, mib_name, consent, tag):
     open(os.path.join(ng, 'mib.json'), 'w').write(json.dumps(mib, separators=(',', ':')) + '\n')
     open(os.path.join(ng, 'cred_change.json'), 'w').write(json.dumps(CRED_CHANGE, separators=(',', ':')) + '\n')
     open(os.path.join(ng, 'omcid.json'), 'w').write(json.dumps(OMCID_DOC, separators=(',', ':')) + '\n')
+    open(os.path.join(ng, 'persona.json'), 'w').write(json.dumps(PERSONA_DOC, separators=(',', ':')) + '\n')
+    open(os.path.join(ng, 'owner.json'), 'w').write(json.dumps(OWNER_DOC, separators=(',', ':')) + '\n')
     open(os.path.join(ng, 'zz_d38.json'), 'w').write(json.dumps(D38_DOC, separators=(',', ':')) + '\n')
     out = os.path.join(d, 'once.out')
     argv = [exe, '--once', out, '--dir', os.path.join(d, 'pw'), '--omci-ng-dir', ng, '--omci-trace', '',
@@ -198,22 +244,31 @@ def check(r, a, exe, label=''):
                  '%s: cred_change.json (%s) keeps every boolean (TASKS #572)' % (tag, mode), txt[txt.find('cred_change'):][:300])
             od = section(txt, 'omcid.json')
             om = (od or {}).get('omcid') or {}
-            ids = ('QWXY', 'ZQ619VERSION', 'ZQ619EQUIPMENT', '51575859')
+            ids = ('ZQ619VERSION', 'ZQ619EQUIPMENT')     # the personal identity texts
+            makers = ('QWXY', '51575859')                # D40: the vendor id sent (a maker code), text and hex — every report
             r.ok(om.get('mib', {}).get('template') == 'data_1v_8q.ini' and om.get('mib', {}).get('edits', {}).get('moved') ==
                  OMCID_DOC['omcid']['mib']['edits']['moved'] and om.get('iop_mask') == OMCID_DOC['omcid']['iop_mask'],
                  '%s: omcid.json (%s) keeps the template, the moved ids and the IOP mask (TASKS #619)' % (tag, mode),
                  txt[txt.find('omcid.json'):][:300])
-            pp = (om.get('persona') or {}).get('presented') or [{}, {}]
-            pc = ((om.get('persona') or {}).get('changes') or [{}])[0]
-            r.ok(len(pp) == 2 and pp[1].get('value') == '160' and pp[1].get('hex') == 'a0' and pp[0].get('id') == 'vendor_id' and
-                 pp[0].get('from') == 'owner' and (pp[0].get('value') == 'QWXY') == consent and
-                 (pp[0].get('hex') == '51575859') == consent and pc.get('state') == 'applied' and
-                 (pc.get('value') == 'ZQ619EQUIPMENT') == consent and om.get('persona', {}).get('model_key') == '00112233445566ff',
-                 '%s: omcid.json (%s): the profile keeps a model row whole and a label row\'s structure; its label values %s '
-                 '(W1189)' % (tag, mode, 'kept' if consent else 'dropped'), str(om.get('persona'))[:400])
+            pe = status_check.persona_of_doc(section(txt, 'persona.json')) or {}   # W1408: the identity's own document
+            pp = {c.get('id'): c for c in pe.get('cells') or [] if isinstance(c, dict)}
+            pc = (status_check.owner_of_doc(section(txt, 'owner.json')) or {}).get('changes') or []
+            r.ok(sorted(pp) == ['omcc', 'vendor_id'] and get(pp['omcc'], ('in_force', 'value')) == '160' and
+                 get(pp['omcc'], ('model', 'hex')) == 'a0' and get(pp['vendor_id'], ('owner', 'value')) == 'QWXY' and
+                 get(pp['vendor_id'], ('in_force', 'hex')) == '51575859' and get(pp['vendor_id'], ('model', 'value')) == 'SPGA' and
+                 'changes' not in pe and pe.get('model_key') == '00112233445566ff',
+                 '%s: persona.json (%s): the profile keeps a model row and the vendor id row whole (D40), and holds no owner\'s '
+                 'change (W1189, W1419 P1)' % (tag, mode), str(pe)[:400])
+            r.ok(len(pc) == 1 and pc[0].get('state') == 'applied' and pc[0].get('uci') == 'gpon.onu.equipment_id' and
+                 (pc[0].get('value') == 'ZQ619EQUIPMENT') == consent,
+                 '%s: owner.json (%s): collected (W1334 part G1b), its row kept %s' % (
+                     tag, mode, 'with its personal value' if consent else 'without its personal value'),
+                 str(pc)[:300])
             r.ok((consent and all(v in txt for v in ids)) or (not consent and not [v for v in ids if v in txt]),
                  '%s: omcid.json identity texts / bytes %s (TASKS #619)' % (tag, 'kept' if consent else 'dropped'),
                  [v for v in ids if (v in txt) != consent])
+            r.ok(all(v in txt for v in makers), '%s: omcid.json\'s vendor id (a maker code) kept, text and hex, %s (D40)' % (tag, mode),
+                 [v for v in makers if v not in txt])
             d38f = [f for c in (D38_LOID, D38_LPWD) for f in (c, c.encode().hex(), c.encode().hex().upper()) if f in txt]
             r.ok(od is not None and not d38f, '%s: omcid.json\'s LOID pair (secret) in no report, %s (D38)' % (tag, mode), d38f)
             raw = txt[txt.find('omci-ng zz_d38.json'):][:600]
@@ -278,7 +333,440 @@ def check(r, a, exe, label=''):
                          'CREDENTIAL canary (%d) (D38)' % (tag, len(sec)), (leak, gone))
 
 
+def schema_read():
+    """the schema the logger strips with (W1334 §5.6 rule 7: every contracted member is the schema's since part O6a) -> its path
+    and its object; None and why when it does not read"""
+    try:
+        return SCHEMA, json.load(open(SCHEMA))
+    except (OSError, ValueError) as e:
+        return None, str(e)
+
+
+def leaf_classes(spec, path=()):
+    """{(member, …): class} of every leaf of an object spec (the schema's own form: "type|class", objects, a list's item)"""
+    out = {}
+    if isinstance(spec, str):
+        out[path] = spec.split('|')[1]
+    elif isinstance(spec, list) and spec and spec[0] == 'list':
+        out.update(leaf_classes(spec[1], path))
+    elif isinstance(spec, dict):
+        for k, v in spec.items():
+            if not k.startswith('__'):
+                out.update(leaf_classes(v, path + (k,)))
+    return out
+
+
+def get(o, path):
+    for k in path:
+        if not isinstance(o, dict) or k not in o:
+            return KeyError
+        o = o[k]
+    return o
+
+
+def halves(w):
+    """W1418 B1 / W1419: the halves of a cells[] row that hold a value (owner only when there is one) -> [(name, half)]"""
+    return [(h, w[h]) for h in ('model', 'owner', 'in_force') if isinstance(w.get(h), dict)]
+
+
+def run_persona(a, exe, schema, doc, consent, tag):
+    d = os.path.join(a.work, tag)
+    shutil.rmtree(d, ignore_errors=True)
+    ng = os.path.join(d, 'omci-ng')
+    os.makedirs(ng)
+    open(os.path.join(ng, 'persona.json'), 'w').write(json.dumps(doc, separators=(',', ':')) + '\n')
+    out = os.path.join(d, 'once.out')
+    argv = [exe, '--once', out, '--dir', os.path.join(d, 'pw'), '--omci-ng-dir', ng, '--omci-trace', '',
+            '--omci-mib', '', '--schema', schema, '--no-dmesg', '--no-logread', '--no-proc',
+            '--status', '', '--pack', '', '--onu-dev', '/dev/null', '--optic-dev', '/dev/null'] + (['--collect-personal'] if consent else [])
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=300)
+    txt = open(out, encoding='utf-8', errors='replace').read() if os.path.exists(out) else ''
+    return status_check.persona_of_doc(section(txt, 'persona.json')), p
+
+
+# W1334 part G1b (W1432 §8): an INSTALLED model's free text is its file's author's — the schema's class `authored`: kept as
+# diagnostic, personal where the document says its model is installed (persona.json `base.local`, a library entry's `installed`),
+# the family's / module's words (`source`) apart. Proof: every authored member of persona.json (the fullest fixture) and of a
+# library.json gets a synthetic contact-like text; through the real logger with the schema, as an installed model and as a
+# shipped one, both modes
+def plant_authored(spec, v, rows, path=(), src=None):
+    """v with a distinct synthetic contact-like text in every `authored` leaf the document has (a null one too); rows gets
+    (path, text, the leaf's object's source)"""
+    if isinstance(spec, str):
+        if spec.split('|')[1] == 'authored' and (v is None or isinstance(v, str)):
+            s = 'ZQ Contact%02d zq.person%02d@example.invalid +00 5550%03d' % (len(rows), len(rows), len(rows))
+            rows.append((path, s, src))
+            return s
+        return v
+    if isinstance(spec, list) and spec and spec[0] == 'list':
+        if isinstance(v, list):
+            return [plant_authored(spec[1], x, rows, path + (i,), src) for i, x in enumerate(v)]
+        return v
+    if isinstance(spec, dict) and isinstance(v, dict):
+        s = v.get('source') if isinstance(v.get('source'), str) else None
+        return {k: (plant_authored(spec[k], x, rows, path + (k,), s) if k in spec and not k.startswith('__') else x)
+                for k, x in v.items()}
+    return v
+
+
+def check_installed(r, a, exe):
+    schema, merged = schema_read()
+    if not r.ok(schema is not None, 'installed model: the schema reads', merged):
+        return
+    pspec, lspec = merged['tools']['persona'], merged['tools']['library']
+    base = json.load(open(os.path.join(PCELLS, 'persona.fullest.json')))
+    lib = {"v": 1, "devices": [                         # (a BARE document, as omcid writes it: omcid_main.c lib_doc_write)
+        {"name": "zq_inst", "label": "ZQ Inst", "oem": None, "operators": ["x"], "installed": True},
+        {"name": "zq_ship", "label": "ZQ Ship", "oem": None, "operators": ["y"], "installed": False}]}
+    for local in (True, False):
+        prows, lrows = [], []
+        doc = json.loads(json.dumps(base))
+        doc['persona'] = plant_authored(pspec, doc['persona'], prows)
+        doc['persona']['base']['local'] = local
+        ldoc = json.loads(json.dumps(lib))
+        ldoc = plant_authored(lspec, ldoc, lrows)
+        kept_src = [x for x in prows if x[2] in ('family', 'module')]
+        if not r.ok(len(prows) >= 8 and kept_src and len(lrows) == 4,
+                    'installed model: the documents carry authored members to plant (%d in persona.json, %d of them the '
+                    'family\'s / module\'s; %d in library.json)' % (len(prows), len(kept_src), len(lrows))):
+            continue
+        for consent in (False, True):
+            tag = 'installed_%s_%s' % ('local' if local else 'shipped', 'consent' if consent else 'noconsent')
+            d = os.path.join(a.work, tag)
+            shutil.rmtree(d, ignore_errors=True)
+            ng = os.path.join(d, 'omci-ng')
+            os.makedirs(ng)
+            open(os.path.join(ng, 'persona.json'), 'w').write(json.dumps(doc, separators=(',', ':')) + '\n')
+            open(os.path.join(ng, 'library.json'), 'w').write(json.dumps(ldoc, separators=(',', ':')) + '\n')
+            out = os.path.join(d, 'once.out')
+            argv = [exe, '--once', out, '--dir', os.path.join(d, 'pw'), '--omci-ng-dir', ng, '--omci-trace', '',
+                    '--omci-mib', '', '--schema', schema, '--no-dmesg', '--no-logread', '--no-proc',
+                    '--status', '', '--pack', '', '--onu-dev', '/dev/null', '--optic-dev', '/dev/null'] + \
+                (['--collect-personal'] if consent else [])
+            p = subprocess.run(argv, capture_output=True, text=True, timeout=300)
+            txt = open(out, encoding='utf-8', errors='replace').read() if os.path.exists(out) else ''
+            # library.json goes to the archive's root at pack time (library_doc): the same root packed
+            tgz = os.path.join(d, 'r.tgz')
+            pk = subprocess.run([exe, '--pack-only', '--dir', os.path.join(d, 'pw'), '--pack', tgz, '--omci-ng-dir', ng,
+                                 '--omci-trace', '', '--omci-mib', '', '--schema', schema] + (['--collect-personal'] if consent else []),
+                                capture_output=True, text=True, timeout=300)
+            ltxt = ''
+            if os.path.exists(tgz):
+                with tarfile.open(tgz) as tf:
+                    for m in tf.getmembers():
+                        if os.path.basename(m.name) == 'library.json' and m.isfile():
+                            ltxt = tf.extractfile(m).read().decode('utf-8', 'replace')
+            if not r.ok(section(txt, 'persona.json') and '"devices"' in ltxt,
+                        '%s: the report carries persona.json and library.json' % tag, (p.stderr[-300:], pk.stderr[-300:])):
+                continue
+            bad = []
+            for path, s, src in prows:
+                keep = consent or not local or src in ('family', 'module')
+                if (s in txt) != keep:
+                    bad.append('persona %s (source %s): %s' % ('.'.join(map(str, path)), src, 'gone' if keep else 'LEFT'))
+            for path, s, src in lrows:
+                keep = consent or not path[1] == 0            # devices[0] is the installed entry
+                if (s in ltxt) != keep:
+                    bad.append('library %s: %s' % ('.'.join(map(str, path)), 'gone' if keep else 'LEFT'))
+            r.ok(not bad, '%s: a synthetic contact-like text in every authored member — %s' % (tag, (
+                'kept everywhere (consent)' if consent else
+                'kept everywhere (a shipped model; the installed library entry\'s texts go)' if not local else
+                'none leaves but the family\'s / module\'s words; the installed library entry\'s go, the shipped one\'s stay')), bad[:8])
+
+
+def check_cells(r, a, exe, label='', table=None, doc_mut=None):
+    """W1334 G1: the four persona.json fixtures through the logger with the schema, both modes (above). doc_mut: a function
+    changing the document the LOGGER reads (a copy), the expectation staying the fixture's — the document mutants"""
+    schema, merged = schema_read()
+    if not r.ok(schema is not None, '%spersona cells: the schema reads' % label, merged):
+        return
+    cells_spec = merged['tools']['persona']['cells'][1]
+    leaves = leaf_classes(cells_spec)
+    sys.path.insert(0, os.path.join(NG, 'tools'))
+    import profile_fields_src
+    report = {f['id']: f['report'] for f in profile_fields_src.fields()}
+    for fx in PCELL_FX:
+        doc = json.load(open(os.path.join(PCELLS, 'persona.%s.json' % fx)))
+        want = doc['persona']['cells']
+        for consent in (False, True):
+            tag = '%spcells_%s_%s' % (label, fx, 'consent' if consent else 'noconsent')
+            mode = 'consent' if consent else 'no consent'
+            sent = doc
+            if doc_mut:
+                sent = json.loads(json.dumps(doc))
+                doc_mut(sent)
+            pe, p = run_persona(a, exe, schema, sent, consent, tag)
+            got = (pe or {}).get('cells')
+            if not r.ok(isinstance(got, list) and [c.get('id') for c in got] == [c['id'] for c in want],
+                        '%s: persona.json (%s) carries every cells[] row (%d), in order' % (tag, mode, len(want)),
+                        (p.stderr[-300:], str(pe)[:300])):
+                continue
+            bad = []
+            for w, g in zip(want, got):
+                if 'class' in w or 'class' in g:
+                    bad.append('%s: a row-level class (the ruled form: each half holds its own)' % w['id'])
+                for h, wh in halves(w):
+                    if get(g, (h, 'class')) != wh.get('class') or (w['id'] in report and wh.get('class') != report[w['id']]):
+                        bad.append('%s.%s: class %r (fixture %r, PROFILE_FIELDS report %r)' % (
+                            w['id'], h, get(g, (h, 'class')), wh.get('class'), report.get(w['id'])))
+                for path, cls in sorted(leaves.items()):
+                    wv = get(w, path)
+                    if wv is KeyError:
+                        continue                        # the parent is null in this row (owner: null)
+                    own = get(w, path[:-1] + ('class',))     # an `own` leaf: its OBJECT's class member (the schema's rule)
+                    src = get(w, path[:-1] + ('source',))    # (W1334 part G1b: an `authored` leaf — the document's own text)
+                    local = (doc['persona'].get('base') or {}).get('local') is True
+                    keep = cls == 'diagnostic' or (cls == 'personal' and consent) or \
+                        (cls == 'own' and (own == 'diagnostic' or consent)) or \
+                        (cls == 'authored' and (consent or not local or src in ('family', 'module')))
+                    gv = get(g, path)
+                    if not keep:
+                        if gv is not KeyError and gv is not None:
+                            bad.append('%s.%s: kept (%r) — its class %s, %s' % (w['id'], '.'.join(path), gv, cls, mode))
+                    elif wv is not None and gv != wv:              # (part G1b: a kept 32-hex value keeps its digits)
+                        bad.append('%s.%s: %r, the fixture %r — its class %s keeps it (%s)' % (w['id'], '.'.join(path), gv, wv, cls, mode))
+                if table is not None and not consent and w['in_force']['class'] == 'diagnostic':
+                    fv = get(w, ('in_force', 'value'))
+                    table[(w['id'], fx)] = {
+                        'cells': None if fv in (KeyError, None) else get(g, ('in_force', 'value')) not in (KeyError, None)}
+            r.ok(not bad, '%s: every cells[] row keeps its id and each half its class (its report), each member exactly '
+                 'where the schema\'s class keeps it (%s)' % (tag, mode), bad[:8])
+
+
+# ---- W1334 part O9c: THE PADDING the label texts are laid with — persona.base.ident_pad, a model member of class diagnostic: the
+# four fixtures (nul) and a copy of the model fixture planted `space` (synthetic: its label cells' blank-laid bytes beside it are
+# the renderer's own form, O9b) through the real logger with the schema, both modes: the member kept with its value
+def check_padding(r, a, exe, schema=None, label=''):
+    schema = schema or SCHEMA
+    docs = []
+    for fx in PCELL_FX:
+        docs.append((fx, json.load(open(os.path.join(PCELLS, 'persona.%s.json' % fx)))))
+    sp = json.loads(json.dumps(docs[[f for f, _ in docs].index('model')][1]))
+    sp['persona']['base']['ident_pad'] = 'space'
+    docs.append(('model_space', sp))
+    for fx, doc in docs:
+        for consent in (False, True):
+            tag = '%spad_%s_%s' % (label, fx, 'consent' if consent else 'noconsent')
+            pe, p = run_persona(a, exe, schema, doc, consent, tag)
+            want = doc['persona']['base']['ident_pad']
+            r.ok(want in ('nul', 'space') and get(pe or {}, ('base', 'ident_pad')) == want,
+                 '%s: persona.base.ident_pad (%s) kept by the report (%s)' % (tag, want, 'consent' if consent else 'no consent'),
+                 (get(pe or {}, ('base', 'ident_pad')), p.stderr[-200:]))
+
+
+def schema_pad_personal(a):
+    """a schema mutant (part O9c): persona.base.ident_pad classed personal — a no-consent report then drops the padding"""
+    sc = json.load(open(SCHEMA))
+    b = sc['tools']['persona']['base']
+    b['ident_pad'] = b['ident_pad'].replace('|diagnostic', '|personal')
+    path = os.path.join(a.work, 'schema_pad_personal.json')
+    json.dump(sc, open(path, 'w'))
+    return path
+
+
+# ---- W1334 part G1b: THE DAEMON'S OWN DOCUMENTS — persona.json and owner.json as omcid's renderer writes them for a custom
+# profile on a shipped model (tools/corpus/profile_rt.c `resolve`: omcid's resolver and its three renderers over a unit root, the
+# round trip's harness), collected by the real logger built with its test seam (a fake `uci` / `fw_printenv` print the root's
+# configuration, as the unit's would), both consent modes
+G1B_ID = {"vendor_id": "ZQXB", "equipment_id": "ZQG1BEQUIP01", "ont_version": "ZQG1BHWVER1", "omcid_version": "ZQG1BSWVER0",
+          "omcid_version2": "ZQG1BSWVER1", "omcc_version": "160", "uni_type": "veip", "veip_layout": "prx126", "ip_hosts": "3",
+          "pon_slot": "5"}
+G1B_LABEL = "ZQ G1b label"
+G1B_CELLS = ["256.4=2", "257.3=4660", "7.0.2=1", "7.0.3=1", "7.0.4=1", "7.0.5=ZQPRODA", "7.0.6=00112233445566778899aabbccddeeff",
+             "7.1.2=1", "7.1.3=0", "7.1.4=1", "7.1.5=ZQPRODB", "7.1.6=ffeeddccbbaa99887766554433221100"]
+G1B_POLICY = ["unsupported=success", "dying_gasp=off", "iop_mask=16", "card_identity=all"]
+G1B_PERSONAL = [G1B_ID[k] for k in ("equipment_id", "ont_version", "omcid_version", "omcid_version2")] + [G1B_LABEL]
+# G1.4's table: the identity values of report class diagnostic a remote diagnosis reads (W1334_parts/G1.md G1.4)
+G14_IDS = ("vendor_id", "omcc", "tm_option", "product_code", "sw_committed_0", "sw_active_0", "sw_valid_0", "sw_product_0",
+           "sw_hash_0", "sw_committed_1", "sw_active_1", "sw_valid_1", "sw_product_1", "sw_hash_1", "card_identity", "iop_mask",
+           "shape.template", "shape.uni_type", "shape.veip_layout", "shape.pon_slot", "shape.ip_hosts", "unsupported", "dying_gasp")
+
+
+def uci_show(conf):
+    """`uci show gpon` of a UCI file (config / option / list lines, single-quoted values as uci_text writes them)"""
+    out, sec, lists = [], None, {}
+    for line in conf.splitlines() + ["config end 'end'"]:
+        m = re.match(r"config (\w+) '([^']*)'", line)
+        if m:
+            for k, items in lists.items():
+                out.append("gpon.%s.%s=%s" % (sec, k, " ".join("'%s'" % i for i in items)))
+            lists, sec = {}, m.group(2)
+            if sec != "end":
+                out.append("gpon.%s=%s" % (sec, m.group(1)))
+            continue
+        m = re.match(r"\t(option|list) (\w+) '([^']*)'", line)
+        if m and m.group(1) == "option":
+            out.append("gpon.%s.%s='%s'" % (sec, m.group(2), m.group(3)))
+        elif m:
+            lists.setdefault(m.group(2), []).append(m.group(3))
+    return "\n".join(out) + "\n"
+
+
+def rendered_docs(a):
+    """-> (persona.json, owner.json, the root's `uci show gpon`, its env, the model's name) from omcid's own renderer; Broken"""
+    sys.path.insert(0, os.path.join(NG, 'tools', 'corpus'))
+    import profile_roundtrip as rt
+    lp = os.path.join(NG, 'build', 'personas.json')
+    if not os.path.isfile(lp):
+        raise rt.Broken("%s missing (make library)" % lp)
+    lib = json.load(open(lp))
+    sys.path.insert(0, os.path.join(NG, 'src', 'presets'))
+    import lib_dist
+    fam = {f["name"]: f for f in lib.get("families") or []}
+    dev = next((d for d in lib_dist.views(lib) if d.get("evidence") == "model" and
+                (fam.get(d.get("family") or "") or {}).get("maker_codes")), None)
+    if dev is None:
+        raise rt.Broken("no shipped model of a family with a maker code in the library")
+    _cr, s2 = rt.stock2_dir()
+    binary = rt.build(os.path.join(a.work, 'profile_rt'))
+    onu = dict(G1B_ID, **{rt.PROFILE_KEY: {"base": dev["name"], "label": G1B_LABEL, "cell": G1B_CELLS, "policy": G1B_POLICY,
+                                          "fact": ["-model.fixed_answers"]}})
+    env = {"nSerial": fam[dev["family"]]["maker_codes"][0] + rt.SN}
+    root = rt.make_root(os.path.join(a.work, 'g1b_root'), lib, onu, env, s2)
+    line = rt.resolve(binary, root)
+    conf = open(os.path.join(root, 'etc/config/gpon')).read()
+    env_txt = "".join("%s=%s\n" % kv for kv in sorted(env.items()))
+    envl = {"schema": "omci-ng/1", "tool": "omcid", "version": "omci-utils-ng omcid 1", "pid": 1712}
+    pdoc = dict(envl, persona=line["persona"], uptime_s=3, updated_s=42)
+    odoc = dict(envl, owner=line["owner"], uptime_s=3, updated_s=42)
+    return pdoc, odoc, uci_show(conf), env_txt, dev["name"], rt.PROFILE
+
+
+def run_rendered(a, exe, pdoc, odoc, show, env_txt, consent, tag):
+    d = os.path.join(a.work, tag)
+    shutil.rmtree(d, ignore_errors=True)
+    ng, fb, root = os.path.join(d, 'omci-ng'), os.path.join(d, 'bin'), os.path.join(d, 'root')
+    for x in (ng, fb, os.path.join(root, 'etc/config')):
+        os.makedirs(x)
+    open(os.path.join(ng, 'persona.json'), 'w').write(json.dumps(pdoc, separators=(',', ':')) + '\n')
+    open(os.path.join(ng, 'owner.json'), 'w').write(json.dumps(odoc, separators=(',', ':')) + '\n')
+    open(os.path.join(d, 'show.txt'), 'w').write(show)
+    open(os.path.join(d, 'env.txt'), 'w').write(env_txt)
+    for name, body in (('uci', '#!/bin/sh\n[ "$1" = -q ] && shift\n[ "$1 $2" = "show gpon" ] && exec cat \'%s\'\nexit 1\n' %
+                        os.path.join(d, 'show.txt')),
+                       ('fw_printenv', '#!/bin/sh\nexec cat \'%s\'\n' % os.path.join(d, 'env.txt'))):
+        p = os.path.join(fb, name)
+        open(p, 'w').write(body)
+        os.chmod(p, 0o755)
+    e = dict(os.environ, PW_TEST_PATH="PATH=" + fb + ":/usr/bin:/bin", PW_TEST_ROOT=root)
+    out = os.path.join(d, 'once.out')
+    argv = [exe, '--once', out, '--dir', os.path.join(d, 'pw'), '--omci-ng-dir', ng, '--omci-trace', '',
+            '--omci-mib', '', '--schema', SCHEMA, '--no-dmesg', '--no-logread', '--no-proc',
+            '--status', '', '--pack', '', '--onu-dev', '/dev/null', '--optic-dev', '/dev/null'] + (['--collect-personal'] if consent else [])
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=300, env=e)
+    txt = open(out, encoding='utf-8', errors='replace').read() if os.path.exists(out) else ''
+    return txt, p
+
+
+def check_rendered(r, a, exe, docs, label='', counts=None):
+    """W1334 part G1b: the renderer's persona.json / owner.json through the logger — each value by the class beside it"""
+    pdoc0, odoc0, show, env_txt, model, pname = docs
+    schema = json.load(open(SCHEMA))
+    cells_leaves = leaf_classes(schema['tools']['persona']['cells'][1])
+    serial_digits = env_txt.strip().split('=', 1)[1][4:]
+    for variant in ('rendered',):
+        pdoc = json.loads(json.dumps(pdoc0))
+        for consent in (False, True):
+            tag = '%sg1b_%s_%s' % (label, variant, 'consent' if consent else 'noconsent')
+            mode = 'consent' if consent else 'no consent'
+            txt, p = run_rendered(a, exe, pdoc, odoc0, show, env_txt, consent, tag)
+            pe = status_check.persona_of_doc(section(txt, 'persona.json'))
+            ow = status_check.owner_of_doc(section(txt, 'owner.json'))
+            if not r.ok(isinstance(pe, dict) and isinstance(ow, dict),
+                        '%s: the renderer\'s persona.json and owner.json are both in the report (%s)' % (tag, mode),
+                        (p.stderr[-400:], txt[txt.find('omci-ng persona'):][:300])):
+                continue
+            want, got = pdoc['persona']['cells'], pe.get('cells') or []
+            bad, n = [], {'diagnostic': 0, 'personal': 0, 'rows': len(want)}
+            if [c['id'] for c in got] != [c['id'] for c in want]:
+                bad.append('the cells[] rows: %s' % [c.get('id') for c in got][:6])
+            for w, g in zip(want, got):
+                for h, wh in halves(w):
+                    for m in ('value', 'hex'):
+                        wv, gv = wh.get(m), get(g, (h, m))
+                        if wv is None:
+                            continue
+                        keep = wh['class'] == 'diagnostic' or consent
+                        n[wh['class']] = n.get(wh['class'], 0) + 1
+                        if keep and gv != wv:
+                            bad.append('%s.%s.%s: %r, the document %r (class %s, kept in this mode)' % (w['id'], h, m, gv, wv, wh['class']))
+                        elif not keep and gv not in (KeyError, None):
+                            bad.append('%s.%s.%s: kept (%r) — class %s' % (w['id'], h, m, gv, wh['class']))
+            r.ok(not bad and n['personal'] > 0 and n['diagnostic'] > 0,
+                 '%s: every cells[] value of the renderer\'s document (%d rows) kept exactly where its half\'s class keeps it — %d '
+                 'diagnostic, %d personal values (%s)' % (tag, n['rows'], n['diagnostic'], n['personal'], mode), bad[:8])
+            g14 = {c['id']: c for c in got}
+            lost = [i for i in G14_IDS if get(next((w for w in want if w['id'] == i), {}), ('in_force', 'value')) not in (KeyError, None)
+                    and get(g14.get(i, {}), ('in_force', 'value')) in (KeyError, None)]
+            have = [i for i in G14_IDS if get(next((w for w in want if w['id'] == i), {}), ('in_force', 'value')) not in (KeyError, None)]
+            r.ok(not lost and len(have) == len(G14_IDS),
+                 '%s: every identity value of G1.4\'s table (%d) is in force in the document and kept by the report (%s)' % (
+                     tag, len(G14_IDS), mode), (lost, sorted(set(G14_IDS) - set(have))))
+            # (part O9c: the padding the label texts are laid with — a model member, diagnostic: kept in both modes)
+            r.ok(get(pe, ('base', 'ident_pad')) == pdoc['persona']['base']['ident_pad'] in ('nul', 'space'),
+                 '%s: persona.base.ident_pad (%s) kept by the report (%s)' % (tag, pdoc['persona']['base']['ident_pad'], mode),
+                 get(pe, ('base', 'ident_pad')))
+            # owner.json: every row kept, its value by the row's class
+            wrows, grows = odoc0['owner']['changes'], ow.get('changes') or []
+            ob, on = [], {'diagnostic': 0, 'personal': 0}
+            if len(wrows) != len(grows) or ow.get('changes_n') != odoc0['owner']['changes_n']:
+                ob.append('%d rows of %d, changes_n %r' % (len(grows), len(wrows), ow.get('changes_n')))
+            for w, g in zip(wrows, grows):
+                if (g.get('state'), g.get('field'), g.get('n'), g.get('class')) != (w['state'], w['field'], w['n'], w['class']):
+                    ob.append('a row moved: %r against %r' % (g, w))
+                if w.get('value') is None:
+                    continue
+                on[w['class']] = on.get(w['class'], 0) + 1
+                keep = w['class'] == 'diagnostic' or consent
+                if keep and g.get('value') != w['value']:
+                    ob.append('%s[%r]: value %r, the document %r' % (w['uci'], w['n'], g.get('value'), w['value']))
+                elif not keep and g.get('value') is not None:
+                    ob.append('%s[%r]: value kept (class personal)' % (w['uci'], w['n']))
+            r.ok(not ob and on['personal'] > 0 and on['diagnostic'] > 0,
+                 '%s: owner.json keeps every changes[] row (%d) and its value exactly where the row\'s class keeps it — %d '
+                 'diagnostic, %d personal values (%s)' % (tag, len(wrows), on['diagnostic'], on['personal'], mode), ob[:6])
+            ident = section(txt, 'persona.json'), section(txt, 'owner.json')
+            itxt = json.dumps(ident)
+            leak = [v for v in G1B_PERSONAL + [pname] if v in itxt]
+            if consent:
+                r.ok(not [v for v in G1B_PERSONAL[:4] if v not in itxt] and pname in itxt,
+                     '%s: with consent the personal values and the custom profile\'s name are in the identity documents' % tag,
+                     [v for v in G1B_PERSONAL[:4] + [pname] if v not in itxt])
+            else:
+                r.ok(not leak and '<profile.name>' in itxt,
+                     '%s: no personal value, label or custom profile name (%s) in the identity documents; the name reads '
+                     '<profile.name>' % (tag, pname), leak)
+            r.ok(serial_digits not in txt and serial_digits.lower() not in txt,
+                 '%s: the serial\'s digits in no report (a credential, D38: %s)' % (tag, mode))
+            r.ok(model in itxt, '%s: the model\'s name (%s, a library model: diagnostic) is kept' % (tag, model))
+            if counts is not None and not consent:
+                counts[variant] = (n, on)
+
+
+def _personal_as_diagnostic(doc):
+    """a document mutant: every half of a PERSONAL row classed diagnostic — the halves' class ignored, a personal value kept"""
+    for c in doc['persona']['cells']:
+        for _, hv in halves(c):
+            if hv.get('class') == 'personal':
+                hv['class'] = 'diagnostic'
+
+
+def _half_class_dropped(doc):
+    """a document mutant: every half's class left out — the stripper then keeps no `own` value, a diagnostic one dropped"""
+    for c in doc['persona']['cells']:
+        for _, hv in halves(c):
+            hv.pop('class', None)
+
+
+# W1334 G1 / W1419: the cells check against documents whose halves' class the LOGGER reads otherwise; the clause they must fail
+DOC_MUTANTS = [('cells_personal_as_diagnostic', _personal_as_diagnostic, 'each member exactly where'),
+               ('cells_half_class_dropped', _half_class_dropped, 'each member exactly where')]
+
+
 MUTANTS = [
+    # W1334 G1: persona.json without its tool: left out without consent (its cells[] rows with it)
+    ('persona_no_tool', '{ "persona.json", "persona" },', '{ "persona.json.x", "persona" },',
+     'carries every cells[] row'),
     # the stripper always runs with --keep-personal (a consent flag that ignores the user): personal values reach the report
     ('stripper_ignores_consent', 'int rc, keep = O.personal ? 1 : 0;', 'int rc, keep = 1;',
      'no personal / secret value keeps a byte'),
@@ -306,13 +794,25 @@ MUTANTS = [
 ]
 
 
-def build(a, src, exe):
+# W1334 part G1b: logger mutants the rendered documents' case must catch (built with the test seam, as that case runs the logger)
+RENDERED_MUTANTS = [
+    # owner.json without its tool: without consent left out whole, its diagnostic rows with it
+    ('owner_no_tool', '{ "owner.json", "owner" },', '{ "owner.json.x", "owner" },', 'owner.json keeps every changes[] row'),
+    # the hex exemption of the identity's values off: an image hash (a diagnostic value of G1.4's table) blanked
+    ('identity_hex_value_blanked', 'return HEXOK_VALUE | HEXOK_DIAG | (O.personal ? HEXOK_PERSONAL : 0);',
+     'return HEXOK_DIAG | (O.personal ? HEXOK_PERSONAL : 0);', 'every cells[] value of the renderer'),
+    # the custom profile's name never learned (its section's line, gpon.onu.persona): kept in base.option.value and owner.json's uci
+    ('profile_name_kept', '\tmemcpy(pname[npname++], n, l + 1);', '\t(void)0;', 'no personal value, label or custom profile name'),
+]
+
+
+def build(a, src, exe, seam=False):
     """the logger for this host through THE host build (pw_hostbuild.build, W911): omci-utils-ng's libraries it links (the stripper + lib/proc's proc_spawn, W1021) compiled once"""
     try:
         if build.objs is None:
             os.makedirs(os.path.join(a.work, 'pwlib'), exist_ok=True)
             build.objs = pw_hostbuild.omng_libs(os.path.join(a.work, 'pwlib'), a.cc)
-        rc, err = pw_hostbuild.build(src, exe, objs=build.objs, selftest=False, cc=a.cc)
+        rc, err = pw_hostbuild.build(src, exe, objs=build.objs, selftest=False, cc=a.cc, extra=['-DPW_TEST_SEAM'] if seam else [])
     except pw_hostbuild.Broken as e:
         return False, str(e)
     return rc == 0, (err or '')[-500:]
@@ -343,6 +843,33 @@ def main():
         print('report_d12_test: BROKEN PROBE: pon_watch does not build on this host: ' + err); return 2
     r = R()
     check(r, a, exe)
+    table = {}
+    check_cells(r, a, exe, table=table)
+    check_padding(r, a, exe)
+    check_installed(r, a, exe)
+    # W1334 part G1b: the renderer's persona.json and owner.json for a custom profile on a shipped model (profile_rt)
+    sexe = os.path.join(a.work, 'pon_watch_seam')
+    ok, err = build(a, a.pon_watch, sexe, seam=True)
+    if not ok:
+        print('report_d12_test: BROKEN PROBE: pon_watch (test seam) does not build on this host: ' + err); return 2
+    try:
+        docs = rendered_docs(a)
+    except Exception as e:                  # profile_roundtrip.Broken (no library, no stock2 templates, profile_rt refused)
+        print('report_d12_test: BROKEN PROBE: the renderer\'s documents: %s' % e); return 2
+    counts = {}
+    check_rendered(r, a, sexe, docs, counts=counts)
+    for v, (n, on) in sorted(counts.items()):
+        print('DATA rendered (%s, model %s), no consent: persona.json cells[] %d rows, %d diagnostic values kept, %d personal dropped; '
+              'owner.json %d diagnostic values kept, %d personal dropped' % (v, docs[4], n['rows'], n['diagnostic'], n['personal'],
+                                                                           on['diagnostic'], on['personal']))
+    # W1334 G1: DATA — the cells[] rows of class diagnostic, per fixture: does a no-consent report carry the value (its in_force
+    # value)? "-" = no value there to carry
+    print('DATA no-consent report, diagnostic cells[] rows: id / fixture -> cells[] in_force.value kept')
+    for (rid, fx), v in sorted(table.items(), key=lambda kv: (PCELL_FX.index(kv[0][1]), kv[0][0])):
+        print('DATA   %-22s %-9s cells %s' % (rid, fx, '-' if v['cells'] is None else v['cells']))
+    lost = [k for k, v in table.items() if v['cells'] is False]
+    print('DATA no consent: %d diagnostic cells[] rows with a value, %d not kept %s' % (
+        len([v for v in table.values() if v['cells'] is not None]), len(lost), sorted(lost)[:6]))
     if r.n < 20:
         print('report_d12_test: BROKEN PROBE: only %d checks ran' % r.n); return 2
     if a.mutants and not r.fails:
@@ -358,6 +885,27 @@ def main():
                 continue
             rr = R(quiet=True)
             check(rr, a, me, label='mut_%s_' % name)
+            check_cells(rr, a, me, label='mut_%s_' % name)
+            r.ok(any(clause in f for f in rr.fails), 'mutant caught: %s (by "%s")' % (name, clause), rr.fails[:3] or 'SURVIVED')
+        for name, old, new, clause in RENDERED_MUTANTS:
+            if src.count(old) != 1:
+                r.ok(False, 'mutant %s: STALE (anchor found %d times)' % (name, src.count(old))); continue
+            ms = os.path.join(a.work, 'rmut_%s.c' % name)
+            open(ms, 'w').write(src.replace(old, new))
+            me = os.path.join(a.work, 'rmut_%s' % name)
+            ok, err = build(a, ms, me, seam=True)
+            if not r.ok(ok, 'mutant %s builds (test seam)' % name, err):
+                continue
+            rr = R(quiet=True)
+            check_rendered(rr, a, me, docs, label='rmut_%s_' % name)
+            r.ok(any(clause in f for f in rr.fails), 'mutant caught: %s (by "%s")' % (name, clause), rr.fails[:3] or 'SURVIVED')
+        rr = R(quiet=True)
+        check_padding(rr, a, exe, schema=schema_pad_personal(a), label='mut_schema_pad_personal_')
+        r.ok(any('persona.base.ident_pad' in f for f in rr.fails), 'mutant caught: schema_pad_personal (by "persona.base.ident_pad")',
+             rr.fails[:3] or 'SURVIVED')
+        for name, fn, clause in DOC_MUTANTS:
+            rr = R(quiet=True)
+            check_cells(rr, a, exe, label='mut_%s_' % name, doc_mut=fn)
             r.ok(any(clause in f for f in rr.fails), 'mutant caught: %s (by "%s")' % (name, clause), rr.fails[:3] or 'SURVIVED')
     print('RESULT %d checks, %d failed' % (r.n, len(r.fails)))
     return 1 if r.fails else 0

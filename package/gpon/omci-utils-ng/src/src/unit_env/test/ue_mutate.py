@@ -170,6 +170,13 @@ MUTANTS = [
      "sbx:other.calibration_file"),
     ("macs_not_edited", C, "if (edit_macs(j) || edit_identity(j)) {", "if ((0 && edit_macs(j)) || edit_identity(j)) {", "sbx", "other",
      "sbx:other.macs_kept"),
+    # N3 (the r682 tester note's second reader, D3): a `config device` matched only with an anonymous one here (r682's rule), and the
+    # MAC in force not taken from this module's resolver — each loses this module's MACs once the migration named its sections
+    ("d3_device_anonymous_only", C, "\t\tif (!str_eq(x->type, s->type)) continue;\n\t\tfor (const ucf_opt *o = x->opts; o; o = o->next)",
+     "\t\tif (!x->anonymous || !str_eq(x->type, s->type)) continue;\n\t\tfor (const ucf_opt *o = x->opts; o; o = o->next)", "sbx",
+     "other_named", "sbx:named.named_target.this_modules_macs"),
+    ("d3_in_force_not_resolved", C, "\t\t\t\tmine = mine_home[k];\n", "", "sbx", "other_named",
+     "sbx:named.copies_only.this_modules_macs"),
     ("identity_not_restored", C, "\tif (!j->a_gpon.have || !j->snap) return 0;\n\tstatic struct ucf_op ops[16];",
      "\treturn 0;\n\tstatic struct ucf_op ops[16];", "sbx", "other", "sbx:other.identity_restored"),
     ("identity_report_false", C, "\treturn (!j->unit.same || j->snap) && j->a_gpon.have && !(j->plan && j->plan->id_refused);\n",

@@ -894,10 +894,11 @@ def olt_asked_doc(lv, where):
 
 def profile_export_doc(lv, where, refused=None):
     """W1189 (package C2): `profile_export` answers the profile in force folded into ONE device entry the library's loader takes
-    back — an object of exactly device, based_on, changes, stack_rows: the device named x_<…> and provisional, `based_on` the base
-    the status document names (`persona.name`, `persona.base.key`), every change {field, from, to} or {field, row} — a scalar's
-    `to` the value the status document presents for that field —, every stack row +/-SCOPE.FACT; twice the same with nothing
-    between. A start from the command line has no configuration to export: {ok: false, error: "refused", detail}. refused =
+    back — an object of exactly device, model, based_on, changes (library format 4: the device's entry and its model, the
+    owner's switches of the family folded into the model — W1334 part O6b): the device named x_<…>, provisional, naming its model
+    and the model's id that name, `based_on` the base the status document names (`persona.name`, `persona.base.key`), every
+    change {field, from, to} or {field, row} — a scalar's `to` the value the status document presents for that field —; twice
+    the same with nothing between. A start from the command line has no configuration to export: {ok: false, error: "refused", detail}. refused =
     what the caller's session must give (False: a UCI start — a refusal there is a failure; None: whichever the status document
     says). (That the entry round-trips to the key it was made from is the unit test's: omcid_test_resolve.c
     t_persona_resolve_export.)"""
@@ -916,36 +917,45 @@ def profile_export_doc(lv, where, refused=None):
             out.append("%s: profile_export: the session is a command-line start (status.config argv), not the UCI start "
                        "the check needs" % where)
         return out
-    if sorted(a) != ["based_on", "changes", "device", "stack_rows"]:
-        return out + ["%s: profile_export is not one object of device, based_on, changes, stack_rows: %s" % (where, sorted(a))]
-    dev, bo, pe = a["device"], a["based_on"], st.get("persona") if isinstance(st.get("persona"), dict) else {}
-    if not isinstance(dev, dict) or not str(dev.get("name", "")).startswith("x_") or dev.get("evidence") != "provisional":
-        out.append("%s: profile_export: the device is not a provisional entry named x_<…>: %r" % (
-            where, {k: dev.get(k) for k in ("name", "evidence")} if isinstance(dev, dict) else dev))
+    if sorted(a) != ["based_on", "changes", "device", "model"]:
+        return out + ["%s: profile_export is not one object of device, model, based_on, changes: %s" % (where, sorted(a))]
+    dev, mod, bo = a["device"], a["model"], a["based_on"]
+    pe = st.get("persona") if isinstance(st.get("persona"), dict) else {}
+    if not isinstance(dev, dict) or not str(dev.get("name", "")).startswith("x_") or dev.get("evidence") != "provisional" or \
+            dev.get("model") != dev.get("name"):
+        out.append("%s: profile_export: the device is not a provisional entry named x_<…> naming its model by that name: %r" % (
+            where, {k: dev.get(k) for k in ("name", "evidence", "model")} if isinstance(dev, dict) else dev))
+    if not isinstance(mod, dict) or not isinstance(dev, dict) or mod.get("id") != dev.get("name"):
+        out.append("%s: profile_export: the model is not the device's (its id the device's name): %r" % (
+            where, mod.get("id") if isinstance(mod, dict) else mod))
     if not isinstance(bo, dict) or sorted(bo) != ["key", "label", "name"] or bo.get("name") != pe.get("name") or \
             bo.get("key") != (pe.get("base") or {}).get("key"):
         out.append("%s: profile_export: based_on %r is not the base the status document names (%r, key %r)" % (
             where, bo, pe.get("name"), (pe.get("base") or {}).get("key")))
-    shown = {r.get("id"): r.get("value") for r in pe.get("presented") or [] if isinstance(r, dict)}
+    # the value the status document shows in force: its persona's cells[] row of the field, in_force (W1334 part R3b; the
+    # daemon under test is this tree's — a persona without cells[] is a finding, never an empty comparison)
+    if not isinstance(pe.get("cells"), list):
+        return out + ["%s: profile_export: the status document's persona holds no cells[] to compare the changes with" % where]
+    shown = {r.get("id"): (r.get("in_force") or {}).get("value") for r in pe["cells"] if isinstance(r, dict)}
     for c in a["changes"] if isinstance(a["changes"], list) else [None]:
         if not isinstance(c, dict) or sorted(c) not in (["field", "from", "to"], ["field", "row"]):
             out.append("%s: profile_export: a change is neither {field, from, to} nor {field, row}: %r" % (where, c))
         elif "to" in c and c["field"] in shown and c["to"] != shown[c["field"]]:
-            out.append("%s: profile_export: the change of %s goes to %r, the status document presents %r" % (
+            out.append("%s: profile_export: the change of %s goes to %r, the status document has %r in force" % (
                 where, c["field"], c["to"], shown[c["field"]]))
-    for x in a["stack_rows"] if isinstance(a["stack_rows"], list) else [None]:
-        if not isinstance(x, str) or not re.fullmatch(r"[+-](device|stack)\.[a-z_]+", x):
-            out.append("%s: profile_export: a stack row is no +/-SCOPE.FACT row: %r" % (where, x))
     return out
 
 
 def profile_resolve_doc(lv, where):
     """W1230 (the profile builder's preview): `profile_resolve {set}` on the REAL daemon, after the session — (i) an EMPTY draft is
-    the profile in force: ok, same true, its persona's key == the status document's, nothing to re-register or apply; (ii) a draft
-    of one option (gpon.onu.tm_option 2) laid over the saved configuration: same false, the plan re-registers for tm_option, the
-    option's change in persona.changes[], its check ok; (iii) an option outside the identity -> {ok false, error refused, detail
-    naming it}; no `set` -> the method's INVALID_ARGUMENT; (iv) the empty draft through the image's ubus CLI == the wire client's.
-    A command-line start reads no configuration: refused with its reason"""
+    the profile in force: ok, same true, its persona's key == the status document's, nothing to re-register or apply; (ii) W1334
+    §5.6 (part O5b; until then a draft of r683's gpon.onu.tm_option, an option no more): a draft of a NEW custom profile laid over
+    the saved configuration — its own gpon.onu.persona naming it, a base, a cell list —: same false, the plan re-registers, the
+    cell's change in the answer's owner.changes[] (W1419 P1), the answer's persona carries cells[] naming the custom profile, and
+    checks[] one row per option and per list item ({uci, item, ok, why}: item null for a scalar); (iii) an option outside the
+    identity -> {ok false, error refused, detail naming it}; a key of a custom profile the draft's (else the saved) persona does
+    not name -> refused, naming it; no `set` -> the method's INVALID_ARGUMENT; (iv) the empty draft through the image's ubus CLI
+    == the wire client's. A command-line start reads no configuration: refused with its reason"""
     out = []
     st = lv.call("status")
     st = st if isinstance(st, dict) else {}
@@ -961,19 +971,30 @@ def profile_resolve_doc(lv, where):
             a.get("plan") != {"reregister": [], "live": [], "refused": []}:
         out.append("%s: profile_resolve of an empty draft is not the profile in force (same, key %r vs %r, plan %r)" % (
             where, (a.get("persona") or {}).get("key"), pe.get("key"), a.get("plan")))
-    b = lv.call("profile_resolve", {"set": {"gpon.onu.tm_option": "2"}})
+    draft = {"gpon.onu.persona": "u_xdiff", "gpon.u_xdiff.base": "generic", "gpon.u_xdiff.cell": ["256.4=2"]}
+    b = lv.call("profile_resolve", {"set": draft})
     if not isinstance(b, dict) or b.get("ok") is not True:
-        out.append("%s: profile_resolve of one option answered %r" % (where, b))
+        out.append("%s: profile_resolve of a custom profile's draft answered %r" % (where, b))
     else:
-        chg = [c for c in (b.get("persona") or {}).get("changes", []) if isinstance(c, dict) and c.get("uci") == "gpon.onu.tm_option"]
-        if b.get("same") is not False or "tm_option" not in (b.get("plan") or {}).get("reregister", []) or len(chg) != 1 or \
-                b.get("checks") != [{"uci": "gpon.onu.tm_option", "ok": True, "why": None}]:
-            out.append("%s: profile_resolve of gpon.onu.tm_option 2: same %r, plan %r, change %r, checks %r" % (
-                where, b.get("same"), b.get("plan"), chg, b.get("checks")))
+        chg = [c for c in (status_check.owner_of_doc(b) or {}).get("changes") or []
+               if isinstance(c, dict) and c.get("uci") == "gpon.u_xdiff.cell"]
+        bp = b.get("persona") if isinstance(b.get("persona"), dict) else {}
+        want = [{"uci": "gpon.onu.persona", "item": None, "ok": True, "why": None},
+                {"uci": "gpon.u_xdiff.base", "item": None, "ok": True, "why": None},
+                {"uci": "gpon.u_xdiff.cell", "item": "256.4=2", "ok": True, "why": None}]
+        if b.get("same") is not False or not (b.get("plan") or {}).get("reregister") or len(chg) != 1 or \
+                b.get("checks") != want or not isinstance(bp.get("cells"), list) or not bp.get("cells") or \
+                ((bp.get("base") or {}).get("profile") or {}).get("name") != "u_xdiff":
+            out.append("%s: profile_resolve of a custom profile's draft: same %r, plan %r, change %r, checks %r, profile %r" % (
+                where, b.get("same"), b.get("plan"), chg, b.get("checks"), (bp.get("base") or {}).get("profile")))
     c = lv.call("profile_resolve", {"set": {"gpon.onu.nSerial": "X"}})
     if not isinstance(c, dict) or c.get("ok") is not False or c.get("error") != "refused" or \
             "gpon.onu.nSerial" not in (c.get("detail") or ""):
         out.append("%s: profile_resolve of an option outside the identity is not refused naming it: %r" % (where, c))
+    c = lv.call("profile_resolve", {"set": {"gpon.onu.persona": "u_xdiff", "gpon.u_other.cell": ["256.4=2"]}})
+    if not isinstance(c, dict) or c.get("ok") is not False or c.get("error") != "refused" or \
+            "gpon.u_other.cell" not in (c.get("detail") or ""):
+        out.append("%s: profile_resolve of another custom profile's key is not refused naming it: %r" % (where, c))
     d = lv.call("profile_resolve", {})
     if not (isinstance(d, dict) and d.get("_status") == 2):
         out.append("%s: profile_resolve without set is not INVALID_ARGUMENT: %r" % (where, d))
@@ -2594,6 +2615,33 @@ def selftest():
         fn(d)
         if not service_map_problems(d):
             bad.append("service_map: mutant %r passed" % name)
+    # profile_export_doc's changes against the status document's cells[] (W1334 part R3b: it read presented[], which leaves
+    # the document with part O9 — then every change compared with nothing): a stand-in daemon on the tree's persona.json
+    # fixture, its export one change of vendor_id
+    try:
+        pe = json.load(open(os.path.join(TOP, "tests", "persona_cells", "persona.custom.json")))["persona"]
+    except (OSError, ValueError, KeyError) as e:
+        bad.append("profile_export: the persona fixture cannot be read (%s)" % e)
+        pe = None
+    if pe is not None:
+        vid = next((r["in_force"]["value"] for r in pe.get("cells") or [] if r.get("id") == "vendor_id"), None)
+
+        class Lv:
+            def __init__(self, persona, to):
+                self.persona, self.to = persona, to
+
+            def call(self, m, args=None):
+                if m == "status":
+                    return {"config": "uci", "persona": self.persona}
+                return {"device": {"name": "x_a", "evidence": "provisional", "model": "x_a"}, "model": {"id": "x_a"},
+                        "based_on": {"name": self.persona.get("name"), "key": (self.persona.get("base") or {}).get("key"),
+                                     "label": None}, "changes": [{"field": "vendor_id", "from": "XXXX", "to": self.to}]}
+        nocells = {k: v for k, v in pe.items() if k != "cells"}
+        for what, lv, want in (("the value in force", Lv(pe, vid), False), ("another value", Lv(pe, "ZZZZ"), True),
+                               ("a persona without cells[]", Lv(nocells, vid), True)):
+            got = bool(profile_export_doc(lv, "selftest"))
+            if vid is None or got != want:
+                bad.append("profile_export: a change to %s %s" % (what, "passed" if want else "failed"))
     print("api_xdiff selftest: %d problem(s)%s" % (len(bad), ": " + "; ".join(bad) if bad else ""))
     return 1 if bad else 0
 

@@ -11,8 +11,8 @@
  * P, THE ROUTER POINT, COMES FROM THE OLT'S PLAN (TASKS #696, W1089): every UNI-side bridge port of the OLT's (TP 1 PPTP /
  * 11 VEIP) is a point of the plan, scored by its bridge's unicast services (ANI-side ports on a mapper or GEM IW TP with a GEM
  * port behind them; a downstream broadcast GEM and multicast excluded). The chosen point, in this order: more services; a point
- * of the module's realised on P0's LAN, then another of its points, then one it lacks (R5 routes it — unless an OLT VLAN
- * operation holds P0's LAN slot: then the best of the module's own points); P0 itself; the lower bridge-port id (DATA W1089:
+ * of the module's realised on P0's LAN, then another of its points, then one it lacks (R5 routes it — unless its VLAN operation
+ * cannot be the LAN's, R5 below: then the best of the module's own points); P0 itself; the lower bridge-port id (DATA W1089:
  * anime4000's ALCL plan puts 3 services on its VEIP and 2 on its UNI-1; the line's internet is the VEIP's). P0, the module's OWN point, is the MIB's VEIP when it has one, else its first PPTP (the persona's class
  * first when a persona names one, omcid_persona_router): what the template presents. It only breaks a tie and is where R2 / R3 /
  * R5 realise the LAN — so gpon.onu.uni_type / veip_layout / pon_slot, which choose the template and its ids, shape what the OLT
@@ -20,7 +20,11 @@
  * carry ME 329 AND hidden PPTPs (`? 11 0x0101`: data_1v_4q.ini:49, data_1v_8q.ini:53) — both realised on LAN 0, so a VEIP
  * template's OLT bridging the hidden PPTP is R1 at that PPTP.
  * THE HYSTERESIS: a choice traffic has passed on (its GEM ports' frame counters, both ways, read when a later plan would move
- * it) is kept while its port is there and its bridge carries a service — the map says `held`. A MIB rebuild forgets it.
+ * it) is kept while its port is there and its bridge carries a service — the map says `held`. A MIB rebuild forgets it. A
+ * ROUTED choice (R5) is kept only while its VLAN operation is a LOCAL copy on a free slot; one laid over the ME that holds the
+ * slot for another point (R5's overlay or its ME 78 merge) is never held by traffic: while the OLT provisions, a compile may
+ * route a point over the ME of the point the OLT is still building (anime4000 10-16: UNI-1 over the VEIP's own ME 171 between
+ * its Create and its third service), and traffic in that window must not keep the line on the smaller point.
  * THE RULES (each an OMCID-FIX of port_scoping/omcid_build/OMCID_FIXES.md where it departs from stock2):
  *   R1 the LAN owner — the chosen port, alone, binds LAN 0 (omcid_place_lan_owner, asked by bp_uni_core; before a compile of
  *      this MIB, or when it named none, every port whose TP is P0); the compile re-runs its update when another port holds the
@@ -31,12 +35,33 @@
  *   R4 ext-VLAN at P — the ME 171 associated with P; else the first ME 171 on a UNI-side point the module HAS (R2's test)
  *      realised at P (attrs 1 / 7); a VEIP id the MIB lacks resolves to P (TASKS #665: omcid_place_veip_fallback, asked by the
  *      ME 171 validate / update);
- *   R5 the services of a point the module LACKS — ROUTED when that point is the plan's choice (the most services): a
- *      LOCAL ME 47 at P0 in that point's bridge, and a LOCAL ME 171 at P0 that copies the OLT's VLAN operation for that point
- *      (its TPIDs, downstream mode, DSCP map and rows; from the MIB, or from the default policy's store when the module refused
- *      its Create), only while P0's LAN holds no ext-VLAN of the OLT's; an OLT ME 171 that names a LAN whose slot one of ours
- *      holds takes it back at once (omcid_place_olt_ev: W1030 F6's class). MERGED (ANI ports of another UNI-side bridge carrying
- *      a VID P's bridge lacks): not built — W970 D5, no session with the testers' settings needs it; listed as a conflict;
+ *   R5 THE ROUTER'S BRIDGE (W1334 part K1): the module has one LAN port and the packet engine gives a LAN port ONE upstream
+ *      bridge port, so every service the router gets is in ONE bridge — the bridge of the plan's choice. Its port there is the
+ *      OLT's (R1), the OLT's realised at P0 (R2) or a LOCAL one (R3; ROUTED: a LOCAL ME 47 at P0 in the chosen bridge when the
+ *      chosen point is one the module LACKS — its own port there names no ME). THE LAN'S VLAN OPERATION IS THE CHOSEN POINT'S,
+ *      WHICHEVER ME HOLDS THE LAN'S SLOT (one key per LAN, omcid_api_vlan.c): the point's own ME 171 / 78 (R4); where the slot
+ *      is free (or the overlay's own), a LOCAL ME 171 at P0 that copies the OLT's VLAN operation for that point (its TPIDs,
+ *      downstream mode, DSCP map and rows; from the MIB, or from the default policy's store when the module refused its
+ *      Create); where the OLT's ME 171 for another point holds it (DATA: anime4000 11-06 / 11-08 — UNI-1's ME 171 0x0101 on the
+ *      module's PPTP), the point's rows and attributes 3 / 4 / 5 / 8 laid over that ME (a LOCAL overlay: the OLT's Get and MIB
+ *      upload read back its own rows and values); where the OLT's ME 78 holds it, the point's rows at the head of its own table
+ *      (omcid_me_vlan.c OMCID-FIX(me78 merge)). OVER A HOLDER ONLY WHERE, FOR EVERY FRAME THE ROUTER CAN SEND OR RECEIVE, THE
+ *      TABLE THE LAN THEN RUNS GIVES WHAT THE POINT'S ROWS ALONE GIVE (W1334 part KF, omcid_place.c "THE JUDGE"): the two
+ *      tables are compared as the programs their builder issues (omcid_ev_prog_over: the vendor arm's order and rules) — the
+ *      same program is the same for every frame; otherwise every frame class (each tag count, each Ethertype class, each VID
+ *      and priority any rule of either names plus two none names, both ways) is walked through both, first match. Refused,
+ *      said in conflicts[] with the frame, and the choice falls back to the module's own points, where a frame leaves
+ *      differently, where a rule of the holder's own takes one (a row of the point's compiled later would not reach it), where
+ *      a walk cannot follow one (cannot tell = changed), where either filters a TPID or DE bit the walk does not model;
+ *      behind a ME 78's own rules (a direction its mode programs) only a non-default row of the point's decides a frame. The
+ *      map's model of P's rows is then the point's alone: no rule of the holder's is credited to P. A routed choice is held by
+ *      traffic (THE HYSTERESIS) only while it is the copy on a free slot, never while laid over a holder. An OLT ME 171 that
+ *      names a LAN whose slot one of ours holds takes it back at once (omcid_place_olt_ev: W1030 F6's class), and the next
+ *      compile judges the point's rows over it. A UNI-side port of a bridge that is not the router's does not take the LAN's
+ *      flooding slot (R1 takes it, from every other bridge: OMCID-FIX(a non-router port binds nothing)); its TP is written as
+ *      stock2 writes it and carries nothing (no slot, nothing learned on it); a service of such a bridge is not delivered, with
+ *      its reason. MERGED (another UNI-side bridge's ANI ports joined into the router's): not built (W1334 part K3, the
+ *      coordinator: no recorded line needs it); listed as a conflict;
  *   R6 per-row ANI binding — a row of P's ME 171 whose G.988 padding (treatment word bits 29:20) is the port number of an
  *      ANI-side ME 47 in P's bridge: P's row keeps the tag, ONE LOCAL ME 171 (association 1) on that port's mapper does the
  *      per-GEM translation of every such row naming the port, with DISCARD defaults, and the port's ME 84 admits every kept
@@ -48,28 +73,45 @@
  *      treatment of V (W1187, OMCID-FIX(owner delivery first), omcid_me_vlan.c): P's ME 171 program puts the owner's rows first
  *      both ways and leaves out every other downstream rule keyed on V — the router receives V exactly in the owner's form; the
  *      OLT's other upstream forms of V still reach the OLT. Whether a setting is IN FORCE, and each service's delivery, is read
- *      off a WALK of what the program leaves in the sets (first match, as the GPE: omcid_ev_walk), never off the row written;
- *   R8 THE OLT'S SERVICE VLANS PASS TO THE ROUTER AS THEY ARE (TASKS #692, decision Q13 — every line, not a trial): a VID a
- *      unicast service of P's bridge admits (its ME 84 list, P's own port admitting it too) that no row of P's carries there —
- *      the row a frame of that VID takes discards it (an HGU profile: the operator's ONT is a router that owns the VLANs) —
- *      gets an identity row at P (vi_core.c vt_row V:V, the priority copied). A service that admits EVERY VID (no filter) gets
- *      the row a tagged frame of an unnamed VID takes turned from DISCARD into a pass (its filter kept). Not for: a VID an
- *      explicit row of P's sends to the OLT (its downstream would meet two rows), the VID P's untagged rule maps to (the OLT's
- *      or the owner's), the management VID the module terminates (mgmt_vlan), a VID the owner's tvlan names (its row is
- *      placed first), a VID an OLT row translates on the router side, a VID two unicast services take (it would go up both),
- *      a port R6 binds — each left as it is, no conflict (the service's plan.vids and its router side say it). Only where P
- *      has a VLAN operation of ME 171 (none: frames cross unchanged already; ME 78: the OLT's rule stands, as R7).
- *      THE IP-HOST ARM (TASKS #717, W1123; the user 2026-11-05: every service the OLT sets up goes to the router, never ends on
- *      the stick): a VID an ANI-side unicast port of P's bridge carries (its ME 84 list) that the OLT ends at the ONT's OWN IP
- *      host — an IP-host bridge port of the OLT's (TP type 4) in P's bridge admits it, P's own port as the OLT made it does
- *      not (DATA thaad 2026-11-05: VLAN 30 on bridge port 0x0005 -> ME 134 0, the router's port 0x0004 filters VLAN 10) — is
- *      added to P's own port's ME 84 list (attributes 1 / 3, a LOCAL overlay: the OLT reads back its own list); the IP-host
- *      port stays as the OLT made it. Not for: the management VID the
- *      owner gave the module (mgmt_vlan) or an IP host whose addressing the OLT configured itself (ME 134 IP options DHCP or
- *      an address, OMCI_ME_F_OLT_ADDR — the operator reaches the ONT there: Wacke's TR-069, ISSUE_604 §10), a VID two unicast
- *      services take, a router port's filter that cannot take one more VID (no VID-only positive list, or 12 entries) — each
- *      named in the service's ip_host.kept. The VID is then an ordinary service VLAN of P's bridge: R7's rows and R8's
- *      identity row apply to it like to any other;
+ *      off a WALK of what the program leaves in the sets (first match, as the GPE: omcid_ev_walk), never off the row written.
+ *      Whether V crosses the router's own port at all is R8's exit rule, not this rule's: an entry naming V only lifts what
+ *      R8 holds back (a filter that refuses V leaves the entry NOT in force, filter_refuses, its why naming the cause, carried
+ *      null); a V no service of the OLT's carries is in force, not carried;
+ *   R8 THE EXIT RULE — EVERY SERVICE VLAN OF THE ROUTER'S BRIDGE LEAVES AT THE ROUTER'S PORT (W1334 part V2; the user
+ *      2026-11-25: "We want to deliver all services by default ... as the OLT provisions them (... we only have one lan port so it
+ *      may not be possible ... when this happens we provision them the best way we can, giving the user the choice to alter
+ *      that automatic provisioning)"). For every VID V a unicast service of P's bridge carries (an ANI-side port's ME 84 list):
+ *      (1) P's own port, as the OLT made it, admits V: the OLT's provisioning stands;
+ *      (2) it does not: V is ADMITTED at P's own port — added to its ME 84 list (place_admit: attributes 1 / 3, a LOCAL overlay;
+ *      the OLT reads back its own list, its forward operation is never changed). DATA thaad 2026-11-05 / 11-21: the router's
+ *      port filters VLAN 10; VLAN 20 has no port on the subscriber side at all (the operator's own gateway ends it inside
+ *      itself), VLAN 30 ends at the OLT's IP-host port 0x0005. V is then an ordinary service VLAN of P's bridge — R7's rows and
+ *      the identity row below apply to it — so it reaches the router TAGGED as the OLT sends it unless the owner chose another
+ *      form; never an untagged mapping of the module's making (R9);
+ *      (3) HELD BACK by default, admitted when the owner's uvlan / tvlan names V (a pair a later pair replaces names nothing;
+ *      the owner's settings win): the management VID the module terminates (mgmt_vlan); a VID ending at an IP host the OLT
+ *      addressed itself (ME 134 IP options DHCP or an address; ME 347 the enable bit with DHCPv6 or an address;
+ *      OMCI_ME_F_OLT_ADDR — the operator reaches the ONT there: Wacke's TR-069, ISSUE_604 §10);
+ *      (4) CANNOT BE DONE with one port, said by name (the service's reason, a conflict of the module's), never guessed: V two
+ *      unicast services take (the other one would receive it), a filter of P's port that cannot take one more VID by the VID
+ *      alone (not a VID-only positive list, or 12 entries: never a partial entry).
+ *      Who else on the subscriber side the OLT gave V to (an IP host, nobody) decides nothing: it is reported (the service's
+ *      ip_host). ONE function computes the set (exit_read: the OLT's list, the services' VIDs, the held-back set, the owner's
+ *      entries), ONE place writes it (place_admit), before R9 and the rows below; every compile places it again (a MIB reset,
+ *      the OLT re-creating the filter), a cause that leaves (the service, the owner's entry) undoes it, compiling twice changes
+ *      nothing. The map, per service (svc_exit): decision `admitted` — the module made its exit (the OLT gave it no port at the
+ *      router's point) —, `passed` / `translated` the OLT's own, `owner_override` the owner's choice; not delivered: reason
+ *      `mgmt_vlan` / `module_ip_host` / `needs_phone` (held back), `duplicate_upstream` / `router_filter` (cannot be done).
+ *      THE IDENTITY ROW (TASKS #692, decision Q13 — every line, not a trial): a VID a unicast service of P's bridge admits (its
+ *      ME 84 list, P's own port admitting it too) that no row of P's carries there — the row a frame of that VID takes discards
+ *      it (an HGU profile: the operator's ONT is a router that owns the VLANs) — gets an identity row at P (vi_core.c vt_row
+ *      V:V, the priority copied). A service that admits EVERY VID (no filter) gets the row a tagged frame of an unnamed VID
+ *      takes turned from DISCARD into a pass (its filter kept). Not for: a VID an explicit row of P's sends to the OLT (its
+ *      downstream would meet two rows), the VID P's untagged rule maps to (the OLT's or the owner's), the management VID the
+ *      module terminates (mgmt_vlan), a VID the owner's tvlan names (its row is placed first), a VID an OLT row translates on
+ *      the router side, a VID two unicast services take (it would go up both), a port R6 binds — each left as it is, no
+ *      conflict (the service's plan.vids and its router side say it). Only where P has a VLAN operation of ME 171 (none:
+ *      frames cross unchanged already; ME 78: the OLT's rule stands, as R7);
  *   R9 THE ROUTER'S UNTAGGED FRAMES ARE REPORTED, NEVER CHOSEN (W1131; the user, 2026-11-06: "We should deliver the traffic
  *      as the OLT requests unless we cannot do it physically because the hardware is not capable. If so then we deliver as it
  *      can be delivered."): the OLT's own handling of the router point stands — its ME 171 rows, its ME 78, the router port's
@@ -81,7 +123,8 @@
  *      to the router's untagged frames and stripped the tag downstream (tester message 2026-11-06; W1131 replayed his r674
  *      recording through r677's omcid and got his map back).
  *   After the realisation the map says how P was chosen (router_point.source / why / held / plan), per setting whether it is IN
- *   FORCE (the handler's row / port), why, and whether a service of the OLT carries what it sends (W1010: untag_st / tr_st /
+ *   FORCE (the handler's row / port, and P's own port admitting what it sends), why, and whether a service of the OLT carries
+ *   what it sends (W1010: untag_st / tr_st /
  *   mgmt_st); how the router's untagged frames are handled (untagged: source / vid / why); and per service
  *   (TASKS #700) the OLT's plan for it (plan: its point, its operator VLANs, the pairs the OLT's own rows give it), what the
  *   compiler did (decision, reason: codes) and what the router gets (purpose, router: the VID or untagged to send, the
@@ -161,6 +204,8 @@ u32  omcid_bridge_pmapper_resolve(struct omci_ctx *ctx, struct mib *mib);
 #define OMCID_PL_SVC_MAX  24u
 #define OMCID_PL_VIDS     8u
 #define OMCID_PL_CONF_MAX 8u
+/* a conflict's source (conf[].src, the map's conflicts[].source "olt" / "owner" / "module"): whose intent it could not place */
+enum { OMCID_PL_BY_OLT, OMCID_PL_BY_OWNER, OMCID_PL_BY_MODULE };
 #define OMCID_PL_UNK_MAX  8u
 #define OMCID_PL_TC_MAX   16u
 #define OMCID_PL_VID_UNTAGGED (-1)    /* router_vid / olt_vid: untagged */
@@ -179,7 +224,8 @@ struct omcid_pl_gem {
 	u8  pbits;                        /* bit p = p-bit p selects this GEM port (the service's 802.1p mapper); has_pbits */
 	bool has_pbits, has_tcont, has_alloc, has_queue, has_up, has_down;
 	u16 tcont, alloc;                 /* ME 262 instance (attr 2), its Alloc-ID (ME 262 attr 1; none = 0x00ff / 0xffff) */
-	u16 queue, q_prio;                /* upstream priority queue (ME 268 attr 4 -> ME 277) and its priority (attr 6 bits 15:0) */
+	u16 queue, q_prio;                /* the upstream priority queue the module programs for it (omcid_gemctp_us_queue -> ME 277;
+					   * has_queue false: none, or no ME 277 of that id) and its priority (attr 6 bits 15:0) */
 	u8  q_weight, q_policy;           /* ME 277 attr 8; the policy serving it: its scheduler's (ME 278 attr 3), else its
 					   * T-CONT's (ME 262 attr 3) — 1 strict priority, 2 weighted round robin, else unknown */
 	struct omcid_pl_rate up, down;    /* ME 268 attr 5 / attr 9 -> ME 280 */
@@ -278,8 +324,10 @@ struct omcid_pl_plan { u16 port, bridge, cls, inst; bool present; u8 services; }
 #define OMCID_PL_R_NOT_RECEIVED    "not_received"     /* W1187: written, but the walk of the programmed sets (first match) says the
 							* router does not receive its operator VLAN in this form, or its frames in
 							* this form do not reach that VLAN (another local setting for it comes first) */
+#define OMCID_PL_R_FILTER_REFUSES  "filter_refuses"   /* a service carries it, but the router's own bridge port's VLAN filter does
+							* not admit it and cannot take it (R7's admission: why names it) */
 #define OMCID_PL_R_OLT_MGMT_PORT   "olt_mgmt_port"    /* the OLT sets up the module's own management port itself */
-#define OMCID_PL_R_NO_IP_HOST      "no_ip_host"       /* the MIB file in use has no IP host (ME 134 0) to end the VLAN on */
+#define OMCID_PL_R_NO_IP_HOST      "no_ip_host"       /* the MIB file in use has no IP host of the module (THE IP host, omcid_me_uni.c) to end the VLAN on */
 /* TASKS #740 (W1160): the owner's TV delivery (local.tv.reason). Not in force: */
 #define OMCID_PL_R_NO_TV           "no_tv"            /* the OLT set up no TV (multicast) service that reaches the router's port */
 #define OMCID_PL_R_NO_MC_PROFILE   "no_mc_profile"    /* no multicast subscriber with a profile on the router's port: no IGMP tag
@@ -291,7 +339,6 @@ struct omcid_pl_plan { u16 port, bridge, cls, inst; bool present; u8 services; }
 /* In force (with `carried`): */
 #define OMCID_PL_R_IN_FORCE        "in_force"         /* in force, and a service of the OLT carries what it sends */
 #define OMCID_PL_R_NOT_CARRIED     "not_carried"      /* in force, but no port towards the OLT in the router's bridge admits it */
-#define OMCID_PL_R_FILTER_REFUSES  "filter_refuses"   /* in force, but the router's own bridge port's VLAN filter does not admit it */
 #define OMCID_PL_R_PER_GEM_RULE    "per_gem_rule"     /* in force; only a port behind its own per-GEM VLAN rule takes it (unknown) */
 #define OMCID_PL_R_MAP_FULL        "map_full"         /* in force; the OLT set up more services than the map holds (unknown) */
 
@@ -310,7 +357,6 @@ struct omcid_pl_map {
 	struct omcid_pl_svc svc[OMCID_PL_SVC_MAX];
 	struct omcid_intent intent;
 	bool untag_placed, mgmt_placed;   /* W1010: IN FORCE after the realisation (the handler's row / port), not only decided */
-	bool mc_owner_placed;             /* gpon.onu.mcast_vlan: a multicast subscriber of the router's port carries it */
 	u16 tr_placed;                    /* bit i = tvlan entry i in force */
 	s8  mgmt_delivered;               /* -1 null (no mgmt_vlan, or not placed: conflicts[] says why), 0 placed but no ANI
 					   * port of the router point's bridge carries the VID, 1 placed and carried (W995 G8) */
@@ -338,7 +384,12 @@ struct omcid_pl_map {
 	u16 tv_us_tci, tv_ds_tci;
 	s32 tv_join;
 	u32 nconf;
-	struct { u8 rule; char text[128]; } conf[OMCID_PL_CONF_MAX];
+	/* TASKS #787 (W1338, W1399): `src` = whose intent the entry could not place, set by conflict() from the rule —
+	 * OMCID_PL_BY_OWNER for R7 (the owner's uvlan / tvlan / mgmt_vlan, the local intent); OMCID_PL_BY_MODULE for R8 (the module's
+	 * own pass of the OLT's VLANs to the router, decision Q13) and for no rule (0: the module's own limits — the bridge ports past
+	 * PL_PORTS, a refused write that names no entry); OMCID_PL_BY_OLT for R1-R6 (the OLT's provisioning, realised at the router
+	 * point) */
+	struct { u8 rule, src; char text[128]; } conf[OMCID_PL_CONF_MAX];
 	u32 nunk;
 	struct { u16 cls, inst; char field[24]; u32 raw; } unk[OMCID_PL_UNK_MAX];
 	/* W979: the T-CONTs with an Alloc-ID that no service's GEM port uses, with the GEM ports (outside every service) on them */

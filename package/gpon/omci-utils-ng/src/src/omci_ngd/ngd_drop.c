@@ -20,8 +20,6 @@ const char *const ngd_drop_cols[NGD_DROP_COLS] = {
 	"cpu.util_pm", "mem.avail_kb",
 };
 
-#define MIN_(a, b) ((a) < (b) ? (a) : (b))
-
 struct ngd_drop_rec *ngd_drop_open_rec(struct ngd_drop *d)
 {
 	return d->s && d->s->open && d->s->open <= NGD_DROP_N ? &d->s->rec[d->s->open - 1u] : NULL;
@@ -376,18 +374,6 @@ void ngd_drop_sample(struct ngd_drop *d, u32 kind, u64 t_ms, const s32 v[NGD_DRO
 /* ------------------------------------------------------------------------------------------------ OMCI */
 /* a stream of "next" messages is one entry: Get all alarms next (12), MIB upload next (14), Download section (20), Get next (26) */
 static bool om_stream(u32 action) { return action == 12u || action == 14u || action == 20u || action == 26u; }
-/* an answer (AK) of these carries a result code in its first content byte (G.988 11.2.4 / Annex A: Create, Delete, Set, Get,
- * MIB reset, Test, the software download set, Synchronize time, Reboot, Get next, Get current data, Set table) */
-static bool om_has_result(u32 action)
-{
-	switch (action) {
-	case 4: case 6: case 8: case 9: case 15: case 18: case 19: case 20: case 21: case 22: case 23: case 24: case 25:
-	case 26: case 28: case 29:
-		return true;
-	default:
-		return false;
-	}
-}
 
 void ngd_drop_omci_msg(struct ngd_drop *d, u32 seq, u64 t_ms, u32 dir, u32 flags, u32 origin, const u8 *msg, u32 len)
 {
@@ -413,7 +399,7 @@ void ngd_drop_omci_msg(struct ngd_drop *d, u32 seq, u64 t_ms, u32 dir, u32 flags
 	n.len = (u16)(len > 0xffffu ? 0xffffu : len);
 	action = n.mt & 0x1fu;
 	co = msg[3] == 0x0bu ? 10u : 8u;               /* extended (device id 0x0B): a 2-byte length before the contents */
-	if ((n.mt & 0x20u) && om_has_result(action) && len > co) {
+	if ((n.mt & 0x20u) && ((OMIO_RESULT_ACTIONS >> action) & 1u) && len > co) {   /* omci_wire.h: an AK of these carries a result */
 		n.has_result = 1;
 		n.result = msg[co];
 		if ((action == 9u || action == 28u) && len >= co + 3u) {   /* Get / Get current data answer: result, mask */

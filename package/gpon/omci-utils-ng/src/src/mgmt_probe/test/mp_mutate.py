@@ -22,8 +22,6 @@ import mutlib  # noqa: E402
 
 # (name, file, needle, replacement, side unit|sbx|mips, the check that must FAIL)
 MUTANTS = [
-    ("epn_const", "mp.h", "#define MP_EPN              68u", "#define MP_EPN              69u", "unit", "mp:render.port"),
-    ("lan_port_const", "mp.h", "#define MP_LAN_PORT         4u", "#define MP_LAN_PORT         5u", "unit", "mp:render.port"),
     ("o5_const", "mp.h", "#define MP_O5               5", "#define MP_O5               6", "unit", "mp:v.not_reaching"),
     ("rx_gt_zero", "mp_core.c", "if (mp_rx(r) > 0) return MP_V_VLAN_NOT_SERVED;",
      "if (mp_tx(r) > 0) return MP_V_VLAN_NOT_SERVED;", "unit", "mp:v.not_reaching"),

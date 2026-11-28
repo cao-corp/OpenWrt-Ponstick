@@ -275,7 +275,10 @@ static enum omci_result ld_init_ex(struct omci_ctx *ctx, struct mib *mib, struct
  * OMCID-FIX(loopdet create inst): an instance other than 0 makes the init return -12 before it allocates its internal
  * state (@0x427edc), and stock2's shutdown @0x427dd4 then loads through that NULL pointer (`lw v0,12(v0)`, `lw s0,44(v0)`)
  * — SIGSEGV, the daemon dies (the differential fuzzer, 2026-10-14: Create 65528 inst 2 with valid data; stock2 never
- * answers). Ours answers the code stock2's create worker maps -12 to, 3, and the shutdown is harmless. */
+ * answers). Ours answers the code stock2's create worker maps -12 to, 3, and the shutdown is harmless.
+ * The content is parsed over the INSTANCE'S image, never over zeros (W1334 §5.3 THE CLASS'S INITIAL IMAGE, part M4b: the
+ * dispatcher made the instance and laid the class entry's defaults into me->data; the validation and the init judge that
+ * image with the content over it — an attribute the Create's layout does not carry keeps its default). */
 static enum omci_result ld_create(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 				  const struct omci_msg *req, struct omci_rsp *rsp)
 {
@@ -283,7 +286,7 @@ static enum omci_result ld_create(struct omci_ctx *ctx, struct mib *mib, struct 
 	u16 exec = 0;
 	enum omci_result r;
 	me_validate_fn vf = omcid_class_validate(me->cls);
-	memset(d, 0, sizeof d);
+	memcpy(d, me->data, sizeof d);   /* persona-mutant:image_loopdet */
 	dp_sbc_parse(me->cls, req, d);
 	if (vf) {
 		u16 v = 0;
@@ -292,9 +295,10 @@ static enum omci_result ld_create(struct omci_ctx *ctx, struct mib *mib, struct 
 			dp_create_rsp(rsp, OMCI_MR_PROC_ERR, 0);
 			return OMCI_MR_PROC_ERR;
 		}
-		if (v & me->cls->sbc_mask) {
+		v &= dp_sbc_layout(me->cls);   /* (the attributes the Create's content carried) */
+		if (v) {
 			(void)mib_me_discard(mib, me->class_id, me->instance);
-			dp_create_rsp(rsp, OMCI_MR_PARAM_ERR, (u16)(v & me->cls->sbc_mask));
+			dp_create_rsp(rsp, OMCI_MR_PARAM_ERR, v);
 			return OMCI_MR_PARAM_ERR;
 		}
 	}

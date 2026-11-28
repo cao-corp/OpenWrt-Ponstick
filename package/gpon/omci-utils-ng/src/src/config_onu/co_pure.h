@@ -180,29 +180,53 @@ int co_lct_gw(const char *ipaddr, const char *netmask, const char *gw, char *out
 const char *co_lct_gw_why(int v);
 
 
-/* ---- lct0's MAC (Daniil's tester report, 2026-10-17; the rule is
- * src/common/omng_mac.h). co_lct_mac_resolve picks the ONE MAC the boot's lct step (C) and the Save & Apply program into the
- * LAN_PORT unicast filter AND set on the netdev (co_knobs.c co_lct_mac_target / _apply), so the two never disagree and neither
- * ever gets an unusable value. Candidates, first usable wins:
- *   CO_MAC_SRC_DEVICE   the `config device` section whose name is the LCT netdev — what netifd puts on the kernel netdev whenever
- *                       such a section exists (netifd interface_set_device_config: an interface's own macaddr is then IGNORED),
- *                       and what LuCI's Network pages edit; our fresh config has one (config_generate), a kept vendor config none;
- *   CO_MAC_SRC_IFACE    network.lct.macaddr — what lct.sh and the vendor readers used (90-gpon-network writes it);
- *   CO_MAC_SRC_ETHADDR  the derivation from the kernel command line's ethaddr= (U-Boot's), octet 5 + offset (omng_mac.h, the
- *                       rule falcon.sh's falcon_mac_get had) — only from a USABLE ethaddr (falcon.sh derived from a zero or
- *                       multicast one);
- *   CO_MAC_SRC_VENDOR   the same derivation from ac:9a:96:00:00:00 (always usable).
- * rc[] = omng_mac_check of the first three (OMNG_MAC_EMPTY when not set). */
-enum { CO_MAC_SRC_DEVICE = 0, CO_MAC_SRC_IFACE = 1, CO_MAC_SRC_ETHADDR = 2, CO_MAC_SRC_VENDOR = 3 };
-struct co_lct_mac {
-	u8 mac[6];
-	int src;
-	int rc[3];
+/* ---- THE MAC HOME PLAN — #CLONE-DELTA(MAC one home) (a tester's r682 note, 2026-11-21: "network.@device[0].macaddr wins over
+ * network.lct.macaddr"; its second reader; DEVIATIONS §G "MAC one home"). The rule and the ONE resolver every reader asks:
+ * src/common/omng_mac_home.h. This plan makes one configuration so, for ONE interface (iface, e.g. "lct") on its netdev (e.g.
+ * "lct0"); the same function serves both interfaces of ours (omng_mac_home.h OMNG_MAC_IFACES) — no per-interface arm:
+ *   1  the section netifd uses for the netdev — the LAST `config device` naming it (omng_mac_home_find) — is RENAMED IN PLACE
+ *      to `<netdev>_dev` (its position, its options and their order, and every @device[N] index unchanged); every other
+ *      `config device` naming the netdev (netifd ignores it) is deleted;
+ *   2  the interface's own `macaddr` is deleted; its value moves into the home only where it was the one in force: the home
+ *      holds no usable MAC and it is usable (lct: r682's resolver then programmed it into the filter and onto the netdev; host:
+ *      the netdev carried nothing — the device section in force — while omcid's filter admitted it; N3.md §2, per shape);
+ *      a usable MAC in the home wins (netifd's, LuCI's, and what omcid told the OLT in ME 134);
+ *   3  no `config device` names the netdev: nothing is done (netifd then reads the interface's own device options — mtu
+ *      included — so making a section would switch them all off; the resolver reads the interface's macaddr then);
+ *   nothing is done either, with `why` said, when the netdev is no plain name or a section called `<netdev>_dev` exists that
+ *   is not a `config device` naming the netdev (N4: one that IS, but is not the last, is one of the ignored sections of 1 —
+ *   deleted, and the last one renamed: until N4 it refused the plan and left the home's key on the section netifd ignores).
+ * Idempotent: a configuration already so plans nothing. co_mac_home_plan decides on the model; co_mac_home_apply makes the
+ * decision on the SAME model — config_onu `mac_home` runs both inside ONE locked commit (ucf_commit_edit), for both interfaces. */
+enum { CO_MH_IF_NONE = 0, CO_MH_IF_DROPPED, CO_MH_IF_MOVED };   /* what became of network.<iface>.macaddr */
+/* what a dropped network.<iface>.macaddr held (N4: the log line says that, not whether it was "in force") */
+enum { CO_MH_DROP_SAME = 0, CO_MH_DROP_UNUSABLE, CO_MH_DROP_DIFFERS };
+struct ucf_pkg;
+struct ucf_sec;
+struct co_mh_plan {
+	char iface[16], netdev[32], home[40];   /* home = netdev + "_dev" */
+	struct ucf_sec *sec;                 /* the section netifd uses (valid for the planned model only); NULL = nothing to do */
+	bool rename;                         /* it is renamed to `home` */
+	u32 dups;                            /* further `config device` sections naming the netdev, deleted */
+	int iface_mac;                       /* CO_MH_IF_* */
+	int dropped;                         /* CO_MH_DROP_* (CO_MH_IF_DROPPED): the copy was the home's address, no usable one, or
+					      * a usable OTHER address than the home's usable one */
+	u8 dropped_mac[6];                   /* that other address (CO_MH_DROP_DIFFERS) — compared, never logged */
+	char moved[64];                      /* the value moved (CO_MH_IF_MOVED) */
+	char why[160];                       /* nothing done, and why ("" = done or nothing due) */
 };
-void co_lct_mac_resolve(const char *dev_mac, const char *if_mac, const char *ethaddr, u32 offset, struct co_lct_mac *r);
-/* the ONE log line when a SET candidate before the chosen one was refused (no MAC value in it — D12); "" (returns false) when
- * nothing was refused. `dev` names the netdev (e.g. "lct0"). */
-bool co_lct_mac_note(const struct co_lct_mac *r, const char *dev, char *out, size_t cap);
+/* plan for iface on netdev; 0 (p filled; p->sec NULL = nothing to do). Never fails. */
+int co_mac_home_plan(struct ucf_pkg *net, const char *iface, const char *netdev, struct co_mh_plan *p);
+/* how many changes the plan makes (0 = nothing to do) */
+u32 co_mac_home_changes(const struct co_mh_plan *p);
+/* make the plan on the model it was planned on: > 0 changed, 0 nothing, < 0 a ucf error (the model may be half-changed:
+ * the caller's transaction then writes nothing) */
+int co_mac_home_apply(struct ucf_pkg *net, const struct co_mh_plan *p);
+/* the log line of a plan that was COMMITTED ("" = nothing to say): what was done, by option names, never a MAC value (D12).
+ * A removed copy holding ANOTHER usable address than the home's is said as such, with the key that would use it; ethaddr = the
+ * boot loader's (the env's, NULL = not known): only when it holds exactly that address does the line say a reset to defaults
+ * starts from it */
+bool co_mac_home_note(const struct co_mh_plan *p, const char *label, const char *ethaddr, char *out, size_t cap);
 
 /* the result of writing a line's gpiolib number to /sys/class/gpio/unexport (len bytes; io_write_all's return): true when the
  * line is released — written, or -EINVAL, the kernel's answer for a line nobody exported (gpiolib's unexport_store; measured on
@@ -214,11 +238,15 @@ bool co_unexport_done(long written, long len);
  * a3 and later) and OMCID-FIX(omcc 80 and 81) included): 128-134 (0x80-0x86), 150 (0x96), 160-164 (0xA0-0xA4), 176-180
  * (0xB0-0xB4). ONE list: omcid's omcid_omcc_known (omcid_me_equip.c) and config_onu's coherence check below read it. */
 bool co_omcc_known(u32 v);
+/* W1334 part M28: the attribute-mask bit omcid runs at OMCC version v — one row of co_pure.c's OMCC table per version above
+ * (stock2's one-hot mapping with omcid's two fixes); 0 = not a version the module presents. ONE table: the list above, omcid's
+ * omcid_omcc_version_set and the library compiler (src/presets/gen_oem_classes.py omcc_bit reads the rows from co_pure.c) */
+u32 co_omcc_bit(u32 v);
 /* TASKS #707 (W1109, DATA: stock omcid's omcc_version_set 0x408318-0x40836c, stock2's and the right.com.cn rel250925's alike):
  * what 7.5.1 told the OLT for any other code — every refusal of an OMCC version says it, in these words (gpon_keys.c gk_check,
  * co_omcc_check, config_onu's coherence line, omcid's log and reload refusal). Ours refuses such a code and runs as if the
  * option were empty (omcid_config.c omcc_bad) */
-#define CO_OMCC_STOCK_ELSE "the stock firmware sent 130 (0x82) for any other code"
+#define CO_OMCC_STOCK_ELSE "the original firmware sent 130 (0x82) for any other code"
 /* the identity's coherence at selection (TASKS #666: config_onu refuses at a Save & Apply an identity omcid cannot build as
  * configured): omcc = gpon.onu.omcc_version as configured ("" = absent: omcid's default 160). 0 = coherent; -1 = an OMCC version
  * omcid would NOT present (not a decimal number 0-255, or one stock2's mapping folds into 0x82 — omcid ignores it, as if the

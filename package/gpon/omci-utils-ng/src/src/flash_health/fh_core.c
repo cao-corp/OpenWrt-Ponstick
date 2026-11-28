@@ -521,13 +521,6 @@ static void key_reg(strbuf *sb, const char *k, s32 v, bool known)
 	else sb_puts(sb, "null");
 }
 
-static void key_tri(strbuf *sb, const char *k, bool known, bool v)
-{
-	key(sb, k);
-	if (known) omng_json_bool(sb, v);
-	else sb_puts(sb, "null");
-}
-
 static void render_scan(strbuf *sb, const struct fh_scan *s)
 {
 	sb_puts(sb, "{\"mode\":");
@@ -677,7 +670,7 @@ void fh_render(strbuf *sb, const struct fh_run *r)
 	key_str(sb, "part", sr ? st->part : NULL);
 	key_str(sb, "jedec", sr ? st->jedec : NULL);
 	key_str(sb, "sysfs_part", r->sysfs_seen ? r->sysfs_part : NULL);
-	key_tri(sb, "part_match", sr && st->part_known && r->sysfs_seen, str_eq(st->part, r->sysfs_part));
+	omng_json_kv_tri(sb, "part_match", sr && st->part_known && r->sysfs_seen, str_eq(st->part, r->sysfs_part));
 	key(sb, "registers");
 	sb_puts(sb, "{\"sr1\":");
 	if (sr && st->sr1 >= 0) sb_putu(sb, (u32)st->sr1);    /* null: not printed (an unknown part gets none) */
@@ -691,8 +684,8 @@ void fh_render(strbuf *sb, const struct fh_run *r)
 	sb_puts(sb, "{\"supported\":");
 	if (sr) omng_json_bool(sb, st->latch_supported);
 	else sb_puts(sb, "null");
-	key_tri(sb, "p_err", sr && st->latch_supported, st->p_err == 1);
-	key_tri(sb, "e_err", sr && st->latch_supported, st->e_err == 1);
+	omng_json_kv_tri(sb, "p_err", sr && st->latch_supported, st->p_err == 1);
+	omng_json_kv_tri(sb, "e_err", sr && st->latch_supported, st->e_err == 1);
 	key_str(sb, "reason", sr && !st->latch_supported ? st->latch_reason : NULL);
 	sb_putc(sb, '}');
 	key(sb, "ecc");

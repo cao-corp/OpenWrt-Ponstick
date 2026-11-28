@@ -32,7 +32,7 @@ from image_box import ImageBox  # noqa: E402  (W929: THE image box)
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = ["envlock_prog.c", "omng_env.c", "omng_env.h", "omng_envsafe.h", "omng_paths.h"]
+SRC = ["envlock_prog.c", "omng_env.c", "omng_env.h", "omng_envsafe.h", "omng_envguard.h", "omng_paths.h"]
 ES = 0x10000
 VARS = "bootcmd=run flash_flash\0committed_image=0\0image0_is_valid=1\0"
 HOLDER = r'''

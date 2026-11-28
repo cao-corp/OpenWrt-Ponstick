@@ -20,20 +20,6 @@ CORE = "src/stick_id/sid_core.c"
 
 MUTANTS = [
     # (name, old, new, checks that must FAIL)
-    # W1244: sid_chipless_model (sfp_i2c refuses a0_source 'chip' on its answer) — each condition load-bearing
-    ("chipless_any_board", 'if (!str_eq(o->board_verdict, "certain") || o->board_row < 0 ||', 'if (o->board_row < 0 ||',
-     ["chipless.likely_board_is_not_certain", "chipless.map_alone_is_not_certain"]),
-    ("chipless_probably", '!str_eq(o->maker_verdict, "factory") || !o->maker_vendor)', '!o->maker_vendor)',
-     ["chipless.probably_is_not_certain"]),
-    ("chipless_any_eeprom", 'return (n == 1 && str_eq(b->model_eeprom[hit], "emulated")) ? b->models[hit] : NULL;',
-     'return (n == 1) ? b->models[hit] : NULL;', ["chipless.g010sp_marks_have_a_chip"]),
-    ("chipless_never", 'return (n == 1 && str_eq(b->model_eeprom[hit], "emulated")) ? b->models[hit] : NULL;',
-     'return NULL;', ["chipless.ma5671a_factory"]),
-    ("chipboard_any_board", 'const char *sid_chip_model(const struct sid_out *o)\n{\n\tif (!str_eq(o->board_verdict, "certain") || o->board_row < 0)',
-     'const char *sid_chip_model(const struct sid_out *o)\n{\n\tif (o->board_row < 0)', ["chipboard.cig_map_alone_is_not_certain"]),
-    ("chipboard_any_model", '\t\tif (!str_eq(b->model_eeprom[i], "chip"))\n\t\t\treturn NULL;\n\treturn b->models[0];',
-     '\t\tif (0)\n\t\t\treturn NULL;\n\treturn b->models[0];', ["chipboard.sps_board_has_emulated_models"]),
-    ("chipboard_never", '\treturn b->models[0];\n}', '\treturn NULL;\n}', ["chipboard.cig_certain"]),
     # W1183: the converted G-010S-A — each piece of the conversion rule load-bearing
     ("conv_env_ignored", "same = v && vl == strlen(b->conv_val[k]) && !memcmp(v, b->conv_val[k], vl);", "same = true;",
      ["board.cig_converted_needs_no_reset", "board.cig_converted_needs_kernel1"]),
@@ -47,15 +33,32 @@ MUTANTS = [
      ["board.cig_converted", "board.cig_converted_restoring"]),
     ("conv_text_plain", "if (o->converted)                               /* W1183 */", "if (0)",
      ["board.cig_converted_text"]),
-    # W1169 (TASKS #749): the record's `other`, the omci_version value-prefix mark, the model's vendor match
-    ("other_as_emulated", 'str_eq(o->probe, "other") ? "undetermined" : "not_measured"',
-     'str_eq(o->probe, "other") ? "emulated" : "not_measured"', ["eeprom.w1169_acks_other52"]),
+    # W1169 (TASKS #749): the omci_version value-prefix mark, the model's vendor match
     ("value_prefix_ignored", "return v && vl >= ml && !memcmp(v, r->marker, ml) ? 1 : 0;", "return v ? 1 : 0;",
      ["eeprom.w1169_model_cloned_version_is_no_mark"]),
     ("model_ignores_vendor", "if (o->maker_vendor && b->model_vendor[i] && str_eq(b->model_vendor[i], o->maker_vendor)) {",
      "if (o->maker_vendor) {", ["eeprom.w1169_model_huawei"]),
-    ("acks_ignored", "if (nt == 4 && tl[3] == 7 && !memcmp(t[3], \"acks=\", 5)) acks = hex2(t[3] + 5, 2);",
-     "if (0) acks = hex2(t[3] + 5, 2);", ["eeprom.w1169_acks_chip16"]),
+    # W1291: the EEPROM verdict is the census, the chip's A0h judged by its identifier AND CC_BASE, safety from the guard
+    ("census_ignored", 'o->eeprom_verdict = c.v[0] == SFP_CENSUS_OCCUPIED ? "chip" : c.v[0] == SFP_CENSUS_FREE ? "emulated" : "undecided";',
+     'o->eeprom_verdict = "emulated";', ["eeprom.occupied", "eeprom.unknown"]),
+    ("census_not_run_counts", '\tif (c.ran) {\n\t\to->census[0] = W[c.v[0]];', '\tif (1) {\n\t\to->census[0] = W[c.v[0]];',
+     ["eeprom.not_run"]),
+    ("chip_valid_no_checksum", '&& sum == in->chip_a0[63];', ';', ["eeprom.chip_invalid"]),
+    # TASKS #783: the chip's text — only on a chip board, the vendor and part-number fields, never the serial
+    ("chip_text_chipless", '\t\tif (str_eq(o->eeprom_verdict, "chip")) {\n\t\t\tsfp_a0v_render(SFP_A0V_NAME',
+     '\t\tif (1) {\n\t\t\tsfp_a0v_render(SFP_A0V_NAME', ["eeprom.chip_text_chipless"]),
+    ("chip_pn_is_serial", "sfp_a0v_render(SFP_A0V_PN, in->chip_a0,", "sfp_a0v_render(SFP_A0V_SN, in->chip_a0,",
+     ["eeprom.chip_text", "eeprom.chip_serial_never"]),
+    ("chip_vendor_is_serial", "sfp_a0v_render(SFP_A0V_NAME, in->chip_a0,", "sfp_a0v_render(SFP_A0V_SN, in->chip_a0,",
+     ["eeprom.chip_text", "eeprom.chip_serial_never"]),
+    ("chip_text_never", "\t\t\to->chip_text = true;", "\t\t\to->chip_text = false;", ["eeprom.chip_text"]),
+    ("contention_ignored", '\t\tif (o->contention[k] && c.foreign_ack[k] >= 2) o->safety = "collision";', '\t\t(void)k;',
+     ["eeprom.collision", "eeprom.collision_a2"]),
+    ("collision_on_one_count", '\t\tif (o->contention[k] && c.foreign_ack[k] >= 2) o->safety = "collision";',
+     '\t\tif (o->contention[k]) o->safety = "collision";', ["eeprom.contention_alone"]),
+    ("collision_across_banks", '\t\tif (o->contention[k] && c.foreign_ack[k] >= 2) o->safety = "collision";',
+     '\t\tif (o->contention[k] && c.foreign_ack[0] + c.foreign_ack[1] >= 2) o->safety = "collision";',
+     ["eeprom.contention_other_bank"]),
     ("mark_misweighted", "u32 w = h ? 1 : 0;", "u32 w = h;", ["maker.two_swlogs_one_mark"]),
     ("nserial_decides", "const char *v = sid_env_get(in, r->key, &vl);\n\t\tif (!v) return 0;",
      "const char *v = sid_env_get(in, r->key, &vl);\n\t\tif (!v) v = sid_env_get(in, \"nSerial\", &vl);\n\t\tif (!v) return 0;",
@@ -70,11 +73,7 @@ MUTANTS = [
      ["maker.swlog_needs_version"]),
     ("eeprom_from_maker", "\teval_user(in, o);\n",
      "\teval_user(in, o);\n\tif (o->maker_vendor && str_eq(o->eeprom_basis, \"none\")) o->eeprom_verdict = \"emulated\";\n",
-     ["eeprom.nothing"]),
-    ("record_any_boot", "if (!in->boot_id || !*in->boot_id || !eqn(t[0], tl[0], in->boot_id)) {", "if (0) {",
-     ["eeprom.rec_other_json80"]),
-    ("safety_json_ignored", "else if (o->rec_a0 == 0x50 || o->json_a0 == 0x50) o->safety = \"collision\";",
-     "else if (o->rec_a0 == 0x50) o->safety = \"collision\";", ["eeprom.collision_json"]),
+     ["eeprom.no_view"]),
     ("one_signal_certain", "\t\to->board_verdict = \"likely\";", "\t\to->board_verdict = \"certain\";",
      ["board.sps_map_only_likely"]),
     ("board_conflict_hidden", "\t\t} else\n\t\t\to->board_verdict = \"conflicting\";",
@@ -84,13 +83,7 @@ MUTANTS = [
      "if (!val && (size_t)(p - w) >= kl && !memcmp(w, key, kl)) {", ["board.mtdparts_last_wins"], "lib/mtd/mtd.c"),
     ("fits_ignore_eeprom", "\treturn !eeprom_decided(o) || str_eq(b->model_eeprom[i], \"unknown\") || "
                            "str_eq(b->model_eeprom[i], o->eeprom_verdict);",
-     "\treturn true;", ["board.g010sp_fits_built_for"]),
-    # W1060: "none" without the stored A0h image read as emulated again (sudo's G-010S-P-history env)
-    ("noimg_still_emulated", "\tif (str_eq(o->eeprom_verdict, \"emulated\") && in->env_readable && !sid_env_get(in, \"sfp_a0_low_128\", NULL))",
-     "\tif (0)", ["eeprom.noimg_rec_none"]),
-    # an undetermined EEPROM narrowing the models as a decided one would
-    ("undetermined_narrows", "\treturn str_eq(o->eeprom_verdict, \"chip\") || str_eq(o->eeprom_verdict, \"emulated\");",
-     "\treturn !str_eq(o->eeprom_verdict, \"not_measured\");", ["eeprom.noimg_fits_every_model"]),
+     "\treturn true;", ["board.g010sp_fits"]),
     ("text_leaks_nserial", "sb_printf(sb, \" boot-loader preboot %s\\n\", in->env_readable ? o->preboot_class : \"unread\");",
      "sb_printf(sb, \" boot-loader preboot %s %s\\n\", in->env_readable ? o->preboot_class : \"unread\", o->nserial_code);",
      ["user.text_no_personal"]),
@@ -115,7 +108,7 @@ def run_test(a, host, d, groups="maker,board,eeprom,user,corpus"):
 def build(a, d, m=None):
     """the host core in d from sid_core.c and --pure, with m's edits (sid_core.c or a PURE library) swapped in"""
     texts = mutlib.mutate_texts(m, lambda f: open(os.path.join(a.top, f)).read()) if m else {}
-    srcs = [CORE] + ["src/uboot_inspect/ui_core.c", "src/uboot_inspect/ui_hash.c", "src/sfp_i2c/sfp_img.c",
+    srcs = [CORE] + ["src/uboot_inspect/ui_core.c", "src/uboot_inspect/ui_hash.c", "src/sfp_i2c/sfp_img.c", "src/sfp_i2c/sfp_rd.c",
                      "src/common/omng_status.c"] + a.pure.split()
     for f in texts:
         if f not in srcs:

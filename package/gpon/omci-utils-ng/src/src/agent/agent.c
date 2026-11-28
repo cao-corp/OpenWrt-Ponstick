@@ -38,6 +38,7 @@
 #include "../common/omng_status.h"
 #include "../common/omng_unitsnap.h"
 #include "../common/omng_fwzone.h"
+#include "../common/gpon_keys.h"   /* W1280: gk_flag, THE flag truth rule */
 #include "proc/proc.h"
 #include "sha256/sha256.h"
 #include <errno.h>
@@ -103,18 +104,13 @@ static bool conf_get(const char *opt, char *out, u32 cap)
 bool ag_enabled(void)
 {
 	char v[16];
-	return conf_get("enabled", v, sizeof v) && str_eq(v, "1");
+	return gk_flag("omci_agent.main.enabled", conf_get("enabled", v, sizeof v) ? v : NULL);
 }
 
 bool ag_monitor_enabled(void)
 {
 	char v[16];
-	return conf_get("monitor", v, sizeof v) && str_eq(v, "1");
-}
-
-bool ag_conf_str(const char *opt, char *out, u32 cap)
-{
-	return conf_get(opt, out, cap);
+	return gk_flag("omci_agent.main.monitor", conf_get("monitor", v, sizeof v) ? v : NULL);
 }
 
 void ag_conf_reload(void)
@@ -1016,6 +1012,21 @@ int ag_pack_now(u32 wait, bool json, bool *fresh, struct jv *out)
 	return 0;
 }
 
+int ag_report_of(struct jv pw, char *path, u32 cap)
+{
+	char pk[200] = "";
+	if (!pw.n || !jv_get_str(pw, "pack_file", pk, sizeof pk) || !pk[0]) strlcpy(pk, AG_REPORT, sizeof pk);
+	strlcpy(path, pk, cap);
+	if (!pw.n || !ag_pid_alive(jv_get_s64(pw, "pid", 0))) return AG_PD_UNKNOWN;
+	s64 p = jv_get_s64(pw, "personal", -1);
+	return p == 0 ? AG_PD_MASKED : p == 1 ? AG_PD_INCLUDED : AG_PD_UNKNOWN;
+}
+
+const char *ag_pd_name(int pd)
+{
+	return pd == AG_PD_MASKED ? "masked" : pd == AG_PD_INCLUDED ? "included" : "unknown";
+}
+
 static int cmd_report(int argc, char **argv)
 {
 	struct ag_args a;
@@ -1028,13 +1039,15 @@ static int cmd_report(int argc, char **argv)
 	struct jv d;
 	r = ag_pack_now(wait, json, &fresh, &d);
 	if (r) return r;
+	char rp[200];
+	const int pd = ag_report_of(d, rp, sizeof rp);         /* the logger's document, never the UCI option (RV1b) */
 	struct stat st;
-	if (stat(ag_p(AG_REPORT), &st))
-		return ag_fail(AG_REFUSED, json, "failed", "no report at %s after %u s", AG_REPORT, wait);
+	if (stat(ag_p(rp), &st))
+		return ag_fail(AG_REFUSED, json, "failed", "no report at %s after %u s", rp, wait);
 	long age = (long)(time(NULL) - st.st_mtime);
 	u32 jb = 0, entries = count_lines(AG_HISTORY, &jb) + count_lines(AG_HISTORY1, &jb);
 	bool open_now = stat(ag_p(AG_OPEN), &st) == 0;
-	(void)stat(ag_p(AG_REPORT), &st);
+	(void)stat(ag_p(rp), &st);
 	/* ARE THE EXPERIMENTS IN IT? Said only when they are (W1001 F2: "the experiments are in it" was printed unconditionally,
 	 * while the logger collected agent.json on its slow tick only — off by default since W993). The logger now packs agent.json
 	 * at pack time and says in pon_watch.json whether its last pack holds it: pack_agent 1 yes · 0 no (INDEX.txt's agent= line
@@ -1042,26 +1055,30 @@ static int cmd_report(int argc, char **argv)
 	s64 pa = jv_get_s64(d, "pack_agent", -1);
 	bool any = entries || open_now, inside = pa == 1;
 	const char *exp = inside ? "in-report" : any ? "not-in-report" : "none-recorded";
-	char consent[8] = "0";
-	(void)ucf_get_str("pon_watch.main.collect_personal", consent, sizeof consent);
+	const bool cons = pd != AG_PD_MASKED;                 /* not known = taken as included */
 	static char ob[1024];
 	strbuf sb;
 	sb_init(&sb, ob, sizeof ob);
 	if (json) {
 		ag_json_head(&sb, true, fresh ? "packed" : "stale");
 		sb_puts(&sb, ",\"path\":");
-		omng_json_str(&sb, AG_REPORT);
-		sb_printf(&sb, ",\"bytes\":%lld,\"age_s\":%ld,\"fresh\":%s,\"consent\":%s,\"agent_entries\":%u,\"experiments\":\"%s\","
+		omng_json_str(&sb, rp);
+		sb_printf(&sb, ",\"bytes\":%lld,\"age_s\":%ld,\"fresh\":%s,\"personal_data\":\"%s\",\"agent_entries\":%u,\"experiments\":\"%s\","
 			  "\"experiments_in_report\":%s}\n", (long long)st.st_size, age < 0 ? 0 : age, fresh ? "true" : "false",
-			  str_eq(consent, "1") ? "true" : "false", entries, exp, inside ? "true" : "false");
+			  ag_pd_name(pd), entries, exp, inside ? "true" : "false");
 	} else {
-		sb_printf(&sb, "report: %s (%lld bytes, %s)\n", AG_REPORT, (long long)st.st_size,
+		sb_printf(&sb, "report: %s (%lld bytes, %s)\n", rp, (long long)st.st_size,
 			  fresh ? "packed just now" : "the logger did not repack in time: this is the previous pack");
+		sb_puts(&sb, pd == AG_PD_MASKED ? "personal data: masked (the logger records without the owner's consent)\n"
+			: pd == AG_PD_INCLUDED ? "personal data: INCLUDED (the logger records with the owner's consent): share it only "
+						 "privately, never in a public issue\n"
+			: "personal data: not known (no running logger says how it was made): treat it as including personal data, "
+			  "share it only privately\n");
 		/* (old / new are personal in agent.json's schema: the logger keeps them only with the user's consent) */
 		/* (agent.json carries EVERY entry the journal holds — W1032 F11: it carried the last 20 while this said "the experiments") */
 		if (inside)
 			sb_printf(&sb, "the experiments are in it (agent.json: all %u the module's journal holds, each change, the verdict, who "
-				  "closed it%s)%s\n", entries, str_eq(consent, "1") ? ", the old and new values"
+				  "closed it%s)%s\n", entries, cons ? ", the old and new values"
 				  : "; the old and new values only once the user agrees to share personal data on the PON Logger page",
 				  fresh ? "" : ", as they were at that pack");
 		else if (any)
@@ -1070,7 +1087,7 @@ static int cmd_report(int argc, char **argv)
 					  : "this logger does not pack them");
 		else sb_puts(&sb, "no experiment is recorded on this module\n");
 		sb_printf(&sb, "ask the user to download it (LuCI: PON Logger) and send it; over ssh from their computer: "
-			  "ssh root@MODULE cat %s > pon_report.tgz\n", AG_REPORT);
+			  "ssh root@MODULE cat %s > pon_report.tgz\n", rp);
 	}
 	return ag_out(&sb);
 }
@@ -1093,16 +1110,24 @@ static void hexout(strbuf *sb, const u8 *b, u32 n)
 	for (u32 i = 0; i < n; i++) sb_printf(sb, "%02x", b[i]);
 }
 
-static bool unhex(const char *s, u8 *out, u32 n)
+/* a journal member that must be exactly 2n hex digits (unit.salt, unit.uid: `fingerprint` writes them, %02x): 1 decoded into out ·
+ * 0 absent · -1 present but not that, named in the log. The journal lives in /etc/omci-ng, which every configuration backup
+ * carries, so a restored archive brings text from anywhere (W1355, TASKS #792: the decoder before read ':'..'?' as the digits
+ * a..f, so a salt that is not hex could still prove a journal this module's) */
+static int journal_hex(struct jv d, const char *key, u8 *out, u32 n)
 {
-	if (strlen(s) != 2u * n) return false;
-	for (u32 i = 0; i < n; i++) {
-		int a = s[2 * i] >= 'a' ? s[2 * i] - 'a' + 10 : s[2 * i] - '0';
-		int b = s[2 * i + 1] >= 'a' ? s[2 * i + 1] - 'a' + 10 : s[2 * i + 1] - '0';
-		if (a < 0 || a > 15 || b < 0 || b > 15) return false;
-		out[i] = (u8)(a * 16 + b);
-	}
-	return true;
+	char s[160];
+	if (!jv_get_str(d, key, s, sizeof s)) return 0;
+	u32 i = 0;
+	if (strlen(s) == 2u * n)
+		for (; i < n; i++) {
+			int a = hex_digit((unsigned char)s[2 * i]), b = hex_digit((unsigned char)s[2 * i + 1]);
+			if (a < 0 || b < 0) break;
+			out[i] = (u8)(a << 4 | b);
+		}
+	if (i == n) return 1;
+	slog(LOG_WARNING, "agent: the journal's %s is not %u hex digits, so it cannot prove the journal is this module's", key, 2u * n);
+	return -1;
 }
 
 /* the calibration's salted hash: sha256(salt ‖ the env's goi_config value), as 64 hex digits into out (false: no calibration, or
@@ -1164,11 +1189,10 @@ static int cmd_fingerprint(void)
 /* the chip vote: 1 the stored flash-ID fingerprint is this part's · 0 another part's · -1 unknown (none stored, or no ID now) */
 static int vote_chip(struct jv d)
 {
-	char salt[64], hash[80], uid[80];
+	char uid[80];
 	struct ue_chip c;
 	memset(&c, 0, sizeof c);
-	if (!jv_get_str(d, "unit.salt", salt, sizeof salt) || !jv_get_str(d, "unit.uid", hash, sizeof hash)) return -1;
-	if (!unhex(salt, c.salt, UE_SALT_LEN) || !unhex(hash, c.hash, sizeof c.hash)) return -1;
+	if (journal_hex(d, "unit.salt", c.salt, UE_SALT_LEN) != 1 || journal_hex(d, "unit.uid", c.hash, sizeof c.hash) != 1) return -1;
 	c.known = true;
 	c.bits = (u32)jv_get_s64(d, "unit.bits", 0);
 	if (!uid_now(uid, sizeof uid)) return -1;
@@ -1179,10 +1203,9 @@ static int vote_chip(struct jv d)
  * holds (old or new: an experiment that changed the calibration still names this module) · 0 another value · -1 unknown */
 static int vote_calibration(struct jv d)
 {
-	char salt[64], hash[80], now_h[65];
+	char hash[80], now_h[65];
 	u8 sb[UE_SALT_LEN];
-	if (!jv_get_str(d, "unit.salt", salt, sizeof salt) || !jv_get_str(d, "unit.calibration", hash, sizeof hash) ||
-	    !unhex(salt, sb, UE_SALT_LEN)) return -1;
+	if (!jv_get_str(d, "unit.calibration", hash, sizeof hash) || journal_hex(d, "unit.salt", sb, UE_SALT_LEN) != 1) return -1;
 	const char *now = calib_now();
 	if (!calib_hash(sb, now, now_h)) return -1;
 	if (str_eq(now_h, hash)) return 1;
@@ -1379,7 +1402,8 @@ static int cmd_boot(int argc, char **argv, char **envp)
 	return exec_ucode(1, av, envp);
 }
 
-/* `off` (system: /etc/init.d/omci_agent's reload when the switch is off): the open experiment is reverted `by switch`. The
+/* `off` (system: /etc/init.d/omci_agent's reload when the switch is off): the API's open experiment is reverted `by switch`
+ * (W1334 part R4: one the module's own programs opened — `via` module, agent.uc — goes on: the switch gates the API's callers). The
  * closer is the CONDITION, never a word: refused while the API is on (W1022 99: `revert --by switch` from the HTTP login closed a
  * trial as the switch, the API on). agent.uc's `close revert switch`, executed directly (no `omng agent` verb reaches it) */
 static int cmd_off(int argc, char **argv, char **envp)
@@ -1479,5 +1503,11 @@ int main(int argc, char **argv, char **envp)
 	if (str_eq(v, "issue")) return ag_issue(argc, argv);
 	if (str_eq(v, "inspect")) return ag_inspect(argc, argv);
 	if (str_eq(v, "wait")) return ag_wait(argc, argv);
-	return exec_ucode(argc, argv, envp);
+	/* W1334 part R4: a journal call THROUGH THE API — set here, by the door itself, never taken from the caller: agent.uc records
+	 * it on the experiment (`via`), and `off` (the switch going off) reverts that experiment only. A trial the module's own
+	 * programs open (the Connection assistant's identity fixes, `omng profile import`: agent.uc run directly) is theirs: the
+	 * switch leaves it to its timer, as with the API on */
+	if (setenv("OMNG_AGENT_VIA", "api", 1))
+		return ag_fail(AG_REFUSED, json, "failed", "out of memory");
+	return exec_ucode(argc, argv, environ);
 }

@@ -16,6 +16,15 @@
  *    syslog). ⛔ A DOWNSTREAM serial (Serial_Number_Mask, Assign_ONU-ID, Disable_Serial_Number are broadcast:
  *    every ONU on the PON receives its neighbours' serials) is kept only when it is THIS ONU's own, i.e. the one its
  *    last upstream Serial_Number_ONU carried; any other is dropped (`info` says target=other / target=unknown).
+ * ⛔ OTHER PEOPLE'S DATA (TASKS #786, user 2026-11-16: "user data, either from the user or other people stays out of the logs
+ *    and api too … anonymize the information in a way that is still useful for troubleshooting"): a message for another
+ *    module (target=other, and target=unknown — before this ONU sent its own serial, which the OLT cannot have assigned) keeps
+ *    its time, name and kind, and names that module by a PSEUDONYM, `neighbour=<A..Z, AA..DX>`, never by its ONU-ID or
+ *    serial: an Assign_ONU-ID's decode loses its `assign=<ONU-ID>`; the entry keeps the module's 4-letter MAKER CODE (a
+ *    maker code is diagnostic, DECISIONS D40: it identifies nobody). The pseudonym is
+ *    the module's place in the order this boot first saw it (struct ngd_nb): the same module is the same letter in every
+ *    document and report of the boot, so "the OLT assigned an ONU-ID to us and to neighbour A back to back" (W1097) still
+ *    reads, and a restart of the daemon keeps the letters (omci_ngd.c keeps the table in a 0600 file under /var/run).
  */
 #ifndef NGD_EV_H
 #define NGD_EV_H
@@ -108,6 +117,34 @@ struct ngd_opt_seed {
 #define NGD_EV_AL_N 32u     /* ONU + optic alarms */
 #define NGD_EV_LK_N 32u     /* link / LAN port / loop / TCA / 15-min / GTC status */
 #define NGD_EV_OS_N 8u      /* optic FSM states */
+/* THE GAPS (W1288, TASKS #702: completeness for the agent API's lost[]): the windows in which a device's events were NOT
+ * reaching the rings while this daemon ran — none of them is counted by a ring's lost{} (an element never read is never
+ * pushed). One entry per window, oldest out first (lost.gaps):
+ *   overflow      the driver's overflow flag on a read (the 7.5.1 driver exposes a FLAG per read, error == 1, no count of the
+ *                 elements it dropped): from the previous drain's read (the last moment the handle was known not overfull)
+ *                 through the daemon's own pause (ovf_trip: mask 0) to the re-enable; open while the pause lasts, and for
+ *                 the rest of the boot when the overflow cap gave the handle up
+ *   stall         the guardian suspended the handles (the daemon did not read for NGD_EV_STALL_MS): suspended_at -> re-enable
+ *   unsubscribed  a subscribed handle went down (read / enable failure, the device gone): dev_down -> the next subscription
+ * A window is open (to_ms unset) until it ends; a device has at most one open window (a stall or a failure inside an open
+ * one is part of it). The time before the FIRST subscription of a daemon is no gap (nothing was subscribed yet: since_ms). */
+#define NGD_EV_GAP_N 8u
+enum { NGD_GAP_OVERFLOW = 0, NGD_GAP_STALL = 1, NGD_GAP_UNSUBSCRIBED = 2 };
+struct ngd_ev_gap { u64 from_ms, to_ms; u8 dev, cause, open, pad_; };
+/* THE NEIGHBOUR PSEUDONYMS (TASKS #786): one per serial that was not this ONU's own, in the order this boot first saw it —
+ * "A".."Z", then "AA".."DX" (NGD_NB_N); a serial past the table is named NGD_NB_MORE. Only a KEYED digest of each serial is
+ * held (tag: the first 8 bytes of HMAC-SHA256(key, serial)), never the serial: the key is random per boot (omci_ngd.c: the
+ * kernel's CRNG), so the table cannot be turned back into serials once the boot is over, and only the letters are ever
+ * published. POD: omci_ngd.c stores it whole in NGD_NB_PATH (0600, tmpfs: per boot) so that a restart keeps the letters. */
+#define NGD_NB_N 128u
+#define NGD_NB_MAGIC 0x4e47424eu         /* "NGBN" */
+#define NGD_NB_VERSION 1u
+#define NGD_NB_MORE "more"
+struct ngd_nb {
+	u32 magic, version, size, n;     /* n: neighbours named so far (<= NGD_NB_N) */
+	u8 key[32];
+	u64 tag[NGD_NB_N];
+};
 #define NGD_EV_JSON_CAP 57344u   /* the maximal document measures 45,688 B with every PLOAM entry a decode at its longest,
                                   * 54,728 B with every one a credential at its longest (TASKS #521 added the credential
                                   * object, #538 the 32-entry ploam_kept ring and the timeline's driver_ms / driver_mono_ms,
@@ -137,8 +174,8 @@ struct ngd_ev_pl {
 	u8 cred_len, cred[NGD_EV_CRED];                /* the credential bytes (class secret), only when secret */
 	/* TASKS #701 (W1097): the MAKER CODE (G.984.3 vendor id, the serial's first 4 bytes) of a downstream serial-carrying
 	 * message (Serial_Number_Mask, Assign_ONU-ID, Disable_Serial_Number) — kept for a neighbour's serial too, whose 8 bytes
-	 * are dropped. Not published in events.json; the drop record (ngd_drop.h) carries it, so "the OLT re-ranged several
-	 * ONUs" can be told from "the OLT kicked only us" without any serial leaving the daemon. */
+	 * are dropped (and whose `info` names it by its pseudonym, TASKS #786). Not published in events.json; the drop record
+	 * (ngd_drop.h) carries it, so "the OLT re-ranged several ONUs" can be told from "the OLT kicked only us". */
 	u8 has_maker, maker[4];
 };
 enum { NGD_AL_ONU = 0, NGD_AL_OPTIC = 1 };
@@ -213,6 +250,7 @@ struct ngd_ev {
 	u32 ovf_trips;            /* ONU overflow episodes this boot (the daemon's own trip, NGD_EV_OVF_MAX) */
 	u8 own_sn[8];             /* this ONU's serial, from its last upstream Serial_Number_ONU */
 	bool has_own_sn;
+	struct ngd_nb nb;         /* TASKS #786: the neighbours' pseudonyms (above); ngd_nb_init gives it its key */
 	bool ovf_blocked;         /* the ONU handle was given up for the rest of the boot */
 	struct ngd_ev_gtc gtc;
 	/* rings: next write index + total pushed (lost = pushed - N when larger) */
@@ -223,6 +261,8 @@ struct ngd_ev {
 	struct ngd_ev_os os[NGD_EV_OS_N];
 	struct ngd_ev_pl plk[NGD_EV_PLK_N];       /* PLOAM entries kept past the ring because a state change is near (#538 b) */
 	u32 tl_n, pl_n, al_n, lk_n, os_n, plk_n;  /* pushed so far (the newest is [(n-1) % N]) */
+	struct ngd_ev_gap gap[NGD_EV_GAP_N];      /* W1288: the windows a device's events were not read (above) */
+	u32 gap_n;
 	/* r626 (W713 F2/P3): what changed since the last render. dirty = MATERIAL — a new ring entry (timeline, a new PLOAM entry or
 	 * a changed decode, ploam_kept, alarms, link, optic_states), a subscription / guardian / overflow / seed / servo / GTC change:
 	 * published within NGD_PUB_MIN_MS as before. lazy = COUNTERS only — events, by_id, malformed, unknown, a PLOAM run's or
@@ -234,6 +274,12 @@ struct ngd_ev {
 };
 
 void ngd_ev_init(struct ngd_ev *m);
+/* TASKS #786: a fresh pseudonym table with this key (32 bytes: the boot's random key) — and the check a table read back from
+ * NGD_NB_PATH must pass before it is used (magic, version, size, count within its cap) */
+void ngd_nb_init(struct ngd_nb *nb, const u8 key[32]);
+bool ngd_nb_valid(const struct ngd_nb *nb);
+/* the pseudonym of a serial that is not this ONU's own: its letter(s), the table grown when it is new (out: >= 5 bytes) */
+void ngd_nb_name(struct ngd_nb *nb, const u8 sn[8], char out[8]);
 
 /* One ONU FIFO element (onu_fifo_header {u32 id, u32 len} + payload, big-endian as the driver wrote it), exactly as
  * FIO_ONU_EVENT_FIFO returned it: len = the exchange length, overflow = the exchange's error == 1 (the driver's
@@ -245,6 +291,13 @@ bool ngd_ev_onu(struct ngd_ev *m, u64 now_ms, u8 *el, u32 len, bool overflow);
 /* One optic FIFO element (optic_fifo_header {u32 id, u32 len} + payload). Returns true when the model changed
  * (a servo tick only counts: it changes nothing the document must be rewritten for). */
 bool ngd_ev_optic(struct ngd_ev *m, u64 now_ms, const u8 *el, u32 len);
+
+/* W1288: a device's gap (dev = NGD_DEV_ONU 0 / NGD_DEV_OPTIC 1, cause NGD_GAP_*). open: starts one at from_ms unless the device
+ * has one open (then nothing); close: ends the device's open one at to_ms (none open: nothing); add: a window already over,
+ * [from_ms, to_ms], unless the device has one open (it is inside it). Each sets dirty when it records something. */
+void ngd_ev_gap_open(struct ngd_ev *m, u32 dev, u32 cause, u64 from_ms);
+void ngd_ev_gap_close(struct ngd_ev *m, u32 dev, u64 to_ms);
+void ngd_ev_gap_add(struct ngd_ev *m, u32 dev, u32 cause, u64 from_ms, u64 to_ms);
 
 /* The PLOAM state read with FIO_PLOAM_STATE_GET right after subscribing: the timeline's first ("initial") entry. */
 void ngd_ev_seed_state(struct ngd_ev *m, u64 now_ms, u32 curr, u32 prev, u32 elapsed_ms);

@@ -4,7 +4,8 @@
 
 WHY (user, 2026-10-25): the package declares GPL-2.0-only (package/gpon/omci-utils-ng PKG_LICENSE); the tree now says so in
 LICENSE and in each source file, so a file copied out of the tree keeps its licence. Third-party code keeps its own:
-src/slot_inspect/xz-embedded/ is 0BSD (LICENSES/xz-embedded-0BSD). LICENSES/README.md maps the whole tree.
+src/slot_inspect/xz-embedded/ is 0BSD (LICENSES/xz-embedded-0BSD); lib/sha512crypt/crypt_sha512.c is musl's, MIT
+(LICENSES/musl-COPYRIGHT). LICENSES/README.md maps the whole tree.
 
 WHAT is a source file (CODE): .c .h .S (`/* SPDX-License-Identifier: GPL-2.0-only */`), .uc (`// …`), .py .sh .mk .in,
 Makefile and any other file whose first line is a shebang (`# …`). DATA — fixtures, goldens, JSON, rules, MIB templates, UCI
@@ -34,13 +35,14 @@ ID = "GPL-2.0-only"
 LINE = {"c": "/* SPDX-License-Identifier: %s */", "uc": "// SPDX-License-Identifier: %s", "hash": "# SPDX-License-Identifier: %s"}
 
 # third-party trees: path prefix -> their SPDX id (the file must carry THAT id; --fix never writes there)
-THIRD_PARTY = {"src/slot_inspect/xz-embedded/": "0BSD"}
+THIRD_PARTY = {"src/slot_inspect/xz-embedded/": "0BSD", "lib/sha512crypt/crypt_sha512.c": "MIT"}
 
 # DATA by directory: recorded inputs and expected outputs, byte-pinned by their tests or copies of someone else's files
 DATA_DIRS = ("/fixtures/", "/golden/", "/goldens/", "/replay/profiles/", "/plan_mib_pair/", "/docfix/")
 PROGRAM_EXT = {"c", "h", "py", "uc"}   # a program inside a DATA directory (a fixture extractor) is still CODE; scripts there are recordings
 DATA_EXT = {"json", "txt", "tsv", "out", "gz", "raw", "md", "rules", "ini", "config", "canaries", "assist", "d", "r653",
-            "gitignore", "toml", "yaml", "yml", "csv", "bin", "hex", "pcap", "po", "pot"}
+            "gitignore", "toml", "yaml", "yml", "csv", "bin", "hex", "pcap", "po", "pot",
+            "pem"}   # pem: certificates (src/gh_issue/files/gh_issue_ca.pem, W1281)
 DATA_TOP = ("LICENSE", "LICENSES/")
 DATA_NAMES = {"README", ".gitignore"}
 CODE_EXT = {"c": "c", "h": "c", "S": "c", "uc": "uc", "py": "hash", "sh": "hash", "mk": "hash", "in": "hash", "init": "hash"}

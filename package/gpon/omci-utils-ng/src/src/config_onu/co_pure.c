@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* co_pure.c — see co_pure.h. */
 #include "co_pure.h"
-#include "../common/omng_mac.h"
 #include "str/str.h"
+#include "ucf/ucf.h"
+#include "../common/omng_mac_home.h"   /* THE MAC rule (N3) */
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
@@ -482,58 +483,152 @@ const char *co_lct_gw_why(int v)
 	}
 }
 
-/* ---------------------------------------------------------------------------------------------- lct0's MAC */
-void co_lct_mac_resolve(const char *dev_mac, const char *if_mac, const char *ethaddr, u32 offset, struct co_lct_mac *r)
+/* ---------------------------------------------------------------------------------------------- the MAC home plan */
+static const char *mh_str(const ucf_sec *s, const char *opt)
 {
-	const char *cand[2] = { dev_mac, if_mac };
-	u8 base[6];
-	memset(r, 0, sizeof *r);
-	for (int i = 0; i < 2; i++) {
-		r->rc[i] = omng_mac_check(cand[i], r->mac);
-		if (r->rc[i] == OMNG_MAC_OK) {
-			r->src = i;
-			r->rc[2] = OMNG_MAC_EMPTY;
-			if (i == 0)
-				r->rc[1] = OMNG_MAC_EMPTY;
-			return;
-		}
-	}
-	r->rc[2] = omng_mac_check(ethaddr, base);
-	r->src = omng_mac_unit(ethaddr, offset, r->mac) ? CO_MAC_SRC_ETHADDR : CO_MAC_SRC_VENDOR;
-	if (omng_mac_bytes_rc(r->mac) == OMNG_MAC_OK)
-		return;
-	/* not reachable today (the derivation changes octet 5 only, never wraps it through zero, and keeps octet 1's multicast
-	 * bit), kept so that a future offset rule can never hand out an unusable MAC */
-	r->src = CO_MAC_SRC_VENDOR;
-	omng_mac_derive(OMNG_MAC_VENDOR_BASE, offset, r->mac);
+	const ucf_opt *o = s ? ucf_find_opt(s, opt) : NULL;
+	return (o && !o->is_list && o->vals) ? o->vals->v : NULL;
 }
 
-static const char *const co_mac_src_name[4] = {
-	"the netdev's own setting (network: config device)", "network.lct.macaddr",
-	"the MAC derived from the U-Boot ethaddr", "the vendor's default MAC (falcon.sh's fallback)",
-};
+int co_mac_home_plan(struct ucf_pkg *net, const char *iface, const char *netdev, struct co_mh_plan *p)
+{
+	char at[24];
+	u8 m[6];
+	memset(p, 0, sizeof *p);
+	strlcpy(p->iface, iface ? iface : "", sizeof p->iface);
+	if (!net || !iface || !netdev || !*netdev)
+		return 0;                                   /* the interface names no netdev: nothing has a MAC home */
+	if (!ucf_valid_name(netdev) || strlen(netdev) >= sizeof p->netdev || strlen(netdev) > OMNG_MAC_NETDEV_MAX) {
+		snprintf(p->why, sizeof p->why, "its port is not named by a plain name");
+		return 0;
+	}
+	strlcpy(p->netdev, netdev, sizeof p->netdev);
+	snprintf(p->home, sizeof p->home, "%s" OMNG_MAC_HOME_SUFFIX, netdev);
+	int idx = omng_mac_home_find(omng_ucf_get, net, netdev, &p->dups);
+	if (idx < 0)
+		return 0;                                   /* rule 3: no `config device` names the netdev */
+	snprintf(at, sizeof at, "@device[%d]", idx);
+	ucf_sec *w = ucf_find_sec(net, at), *named = ucf_find_sec(net, p->home);
+	p->dups--;
+	if (!w)
+		return 0;
+	/* N4: a section already called `<netdev>_dev` that is a `config device` of the netdev but not the last one is one of the
+	 * sections netifd ignores — counted in dups, deleted before the rename (co_mac_home_apply). Only a section of that name
+	 * that is NOT a device section of the netdev keeps the plan from naming the home. */
+	if (named && named != w && !(str_eq(named->type, "device") && str_eq(mh_str(named, "name"), netdev))) {
+		snprintf(p->why, sizeof p->why, "a section named %s exists that is not the device section of %s", p->home, netdev);
+		p->dups = 0;
+		return 0;
+	}
+	p->sec = w;
+	p->rename = w->anonymous || !str_eq(w->name, p->home);
+	const ucf_sec *is = ucf_find_sec(net, iface);
+	const char *im = is && str_eq(is->type, "interface") ? mh_str(is, "macaddr") : NULL;
+	if (im) {
+		u8 hm[6];
+		const bool home_ok = omng_mac_check(mh_str(w, "macaddr"), hm) == OMNG_MAC_OK;
+		const bool copy_ok = omng_mac_check(im, m) == OMNG_MAC_OK;
+		if (!home_ok && copy_ok) {
+			p->iface_mac = CO_MH_IF_MOVED;
+			strlcpy(p->moved, im, sizeof p->moved);
+		} else {
+			p->iface_mac = CO_MH_IF_DROPPED;
+			p->dropped = !copy_ok ? CO_MH_DROP_UNUSABLE : memcmp(hm, m, 6) ? CO_MH_DROP_DIFFERS : CO_MH_DROP_SAME;
+			if (p->dropped == CO_MH_DROP_DIFFERS)
+				memcpy(p->dropped_mac, m, 6);
+		}
+		explicit_bzero(hm, sizeof hm);
+	}
+	explicit_bzero(m, sizeof m);
+	if (!co_mac_home_changes(p))
+		p->sec = NULL;
+	return 0;
+}
 
-bool co_lct_mac_note(const struct co_lct_mac *r, const char *dev, char *out, size_t cap)
+u32 co_mac_home_changes(const struct co_mh_plan *p)
+{
+	return (p->rename ? 1u : 0u) + p->dups + (p->iface_mac != CO_MH_IF_NONE ? 1u : 0u);
+}
+
+int co_mac_home_apply(struct ucf_pkg *net, const struct co_mh_plan *p)
+{
+	int r, n = 0;
+	if (!p->sec)
+		return 0;
+	for (ucf_sec *s = net->secs, *next; s; s = next) {        /* the sections netifd ignores: every other one naming it */
+		next = s->next;
+		if (s != p->sec && str_eq(s->type, "device") && str_eq(mh_str(s, "name"), p->netdev)) {
+			if ((r = ucf_delete(net, s->name, NULL)) < 0)
+				return r;
+			n++;
+		}
+	}
+	if (p->rename) {
+		if ((r = ucf_rename(net, p->sec->name, p->home)) < 0)
+			return r;
+		n += r;
+	}
+	if (p->iface_mac == CO_MH_IF_MOVED) {
+		if ((r = ucf_set(net, p->home, "macaddr", p->moved)) < 0)
+			return r;
+		n++;
+	}
+	if (p->iface_mac != CO_MH_IF_NONE) {
+		if ((r = ucf_delete(net, p->iface, "macaddr")) < 0 && r != -ENOENT)
+			return r;
+		n++;
+	}
+	return n;
+}
+
+bool co_mac_home_note(const struct co_mh_plan *p, const char *label, const char *ethaddr, char *out, size_t cap)
 {
 	strbuf sb;
-	bool any = false;
+	const bool differs = p->iface_mac == CO_MH_IF_DROPPED && p->dropped == CO_MH_DROP_DIFFERS;
+	bool head = false;
 	sb_init(&sb, out, (u32)cap);
-	if (!dev || !*dev)
-		dev = "lct0";
-	sb_printf(&sb, "%s MAC: ", dev);
-	for (int i = 0; i < 3 && i < r->src; i++) {
-		if (r->rc[i] >= 0)
-			continue;
-		sb_printf(&sb, "%s%s is %s", any ? "; " : "", co_mac_src_name[i], omng_mac_why(r->rc[i]));
-		any = true;
+	if (!p->sec && p->why[0]) {
+		sb_printf(&sb, "%s MAC left where it is: %s.", label, p->why);
+		return sb_ok(&sb);
 	}
-	if (!any) {
+	if (!p->sec) {
 		if (cap)
 			out[0] = 0;
 		return false;
 	}
-	sb_printf(&sb, "; not usable for %s, so it uses %s.", dev, co_mac_src_name[r->src]);
-	return true;
+	if (p->rename || p->dups || (p->iface_mac != CO_MH_IF_NONE && !differs)) {
+		head = true;
+		sb_printf(&sb, "%s MAC: its setting is the device section network.%s", label, p->home);
+		if (p->rename)
+			sb_puts(&sb, " (named after its port)");
+		if (p->dups)
+			sb_printf(&sb, "; %u more device section%s for %s, which the network service ignored, removed", p->dups,
+				  p->dups == 1 ? "" : "s", p->netdev);
+		if (p->iface_mac == CO_MH_IF_MOVED)
+			sb_printf(&sb, "; the value of network.%s.macaddr, which was in force, moved into it", p->iface);
+		else if (p->iface_mac == CO_MH_IF_DROPPED && p->dropped == CO_MH_DROP_SAME)
+			sb_printf(&sb, "; network.%s.macaddr, a copy of the same address, removed", p->iface);
+		else if (p->iface_mac == CO_MH_IF_DROPPED && p->dropped == CO_MH_DROP_UNUSABLE)
+			sb_printf(&sb, "; network.%s.macaddr, which held no usable address, removed", p->iface);
+		sb_putc(&sb, '.');
+	}
+	/* N4 (N3's second reader, N2): a usable copy that DIFFERS from the home's MAC was, on r682, the host's IP-host filter and the
+	 * source of its ethaddr — say what it held and how to use it again, never "not in force" (no MAC value: D12) */
+	if (differs) {
+		u8 e[6];
+		if (head)
+			sb_putc(&sb, ' ');
+		else
+			sb_printf(&sb, "%s MAC: ", label);
+		sb_printf(&sb, "network.%s.macaddr held a different address than the one the module uses (its device section's) and "
+			  "was removed. To use it, set network.%s.macaddr.", p->iface, p->home);
+		/* a reset to defaults derives every MAC from the boot loader's ethaddr (board.d 02_network: `config_onu mac`, from
+		 * the command line U-Boot builds from it) — said only when that ethaddr IS the removed address */
+		if (omng_mac_check(ethaddr, e) == OMNG_MAC_OK && !memcmp(e, p->dropped_mac, 6))
+			sb_puts(&sb, " The boot loader's ethaddr still holds it: a reset to defaults starts from it.");
+		explicit_bzero(e, sizeof e);
+	}
+	return sb_ok(&sb);
 }
 
 bool co_unexport_done(long written, long len)
@@ -541,10 +636,31 @@ bool co_unexport_done(long written, long len)
 	return (len > 0 && written == len) || written == -EINVAL;
 }
 
+/* THE OMCC TABLE (co_pure.h co_omcc_bit; W1334 part M28): each version the module presents and the attribute-mask bit omcid
+ * runs at it — stock2's one-hot mapping (0x408318: 0x80-0x86 / 0x96 -> 1 << (v & 15), 0xA0-0xA4 / 0xB0-0xB4 -> 1 << ((v & 15)
+ * + 7)) with omcid's two fixes (omcid_me_equip.c omcid_omcc_version_set: 0x80 / 0x81 take 0x86's 0x040, 0xA3 / 0xA4 / 0xB3 /
+ * 0xB4 take 0xA2's 0x200). The library compiler reads these rows from this file (src/presets/gen_oem_classes.py omcc_bit: a
+ * table document's per-attribute OMCC mask evaluated at the version its model presents) — rows only between the two marks */
+static const struct { u8 v; u16 bit; } co_omcc_rows[] = {
+	/* omcc-rows-begin */
+	{ 0x80u, 0x040u }, { 0x81u, 0x040u }, { 0x82u, 0x004u }, { 0x83u, 0x008u }, { 0x84u, 0x010u }, { 0x85u, 0x020u },
+	{ 0x86u, 0x040u }, { 0x96u, 0x040u },
+	{ 0xA0u, 0x080u }, { 0xA1u, 0x100u }, { 0xA2u, 0x200u }, { 0xA3u, 0x200u }, { 0xA4u, 0x200u },
+	{ 0xB0u, 0x080u }, { 0xB1u, 0x100u }, { 0xB2u, 0x200u }, { 0xB3u, 0x200u }, { 0xB4u, 0x200u },
+	/* omcc-rows-end */
+};
+
+u32 co_omcc_bit(u32 v)
+{
+	for (u32 i = 0; i < sizeof co_omcc_rows / sizeof co_omcc_rows[0]; i++)
+		if (co_omcc_rows[i].v == v)
+			return co_omcc_rows[i].bit;
+	return 0;
+}
+
 bool co_omcc_known(u32 v)
 {
-	return v <= 0xffu && (v == 0x96u || (v >= 0x80u && v <= 0x86u) || (v >= 0xA0u && v <= 0xA4u) ||
-			      (v >= 0xB0u && v <= 0xB4u));
+	return co_omcc_bit(v) != 0;
 }
 
 int co_omcc_check(const char *omcc, char *why, size_t cap)
@@ -563,7 +679,7 @@ int co_omcc_check(const char *omcc, char *why, size_t cap)
 		v = v * 10u + (u32)(t[i] - '0');
 	if (!i || t[i] || !co_omcc_known(v)) {
 		if (why && cap)
-			snprintf(why, cap, "OMCC version '%s' is not one omcid presents as configured (128-134, 150, 160-164, 176-180; "
+			snprintf(why, cap, "OMCC version '%s' is not one the module presents as configured (128-134, 150, 160-164, 176-180; "
 				 CO_OMCC_STOCK_ELSE ")", t);
 		return -1;
 	}

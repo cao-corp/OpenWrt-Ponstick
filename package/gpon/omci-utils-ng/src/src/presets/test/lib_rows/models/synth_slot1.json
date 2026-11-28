@@ -1,0 +1,162 @@
+{
+ "format": "oem-model-1",
+ "id": "synth_slot1",
+ "label": "Synthetic synth_slot1",
+ "identity": {
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value",
+  "256.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "256.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "256.4": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "257.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "257.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.3": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.4": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.3": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.4": {
+   "not_known": "synthetic: nothing to settle"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ },
+ "mib": {
+  "classes": [
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "53594e54",
+     "2": "53796e746865746963206f6c7420670000000000"
+    },
+    "per_unit": {
+     "3": "the OLT's version, written by the OLT",
+     "4": "the time of day the OLT sets"
+    },
+    "routine": "synth_make_131",
+    "address": "0x1083",
+    "rule": "made at start"
+   },
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "synth_make_2",
+    "address": "0x1002",
+    "rule": "made at start"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "synth_make_256",
+    "address": "0x1100",
+    "rule": "made at start"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "values": {
+     "4": "01",
+     "5": "01",
+     "8": "01"
+    },
+    "evidence": "provisional",
+    "routine": "synth_make_257",
+    "address": "0x1101",
+    "rule": "made at start"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "evidence": "provisional",
+    "routine": "synth_make_7",
+    "address": "0x1102",
+    "rule": "made at start"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257
+    ],
+    "evidence": "provisional",
+    "routine": "synth_make_5",
+    "address": "0x1005",
+    "rule": "the UNI's cardholder in slot 1 (0x0101): the decode read the ids alone (part M9) — the module's own, at the slot its UNI's row gives (part M25)"
+   },
+   {
+    "class": 6,
+    "ids": [
+     384,
+     257
+    ],
+    "evidence": "provisional",
+    "routine": "synth_make_6",
+    "address": "0x1006",
+    "rule": "the ANI's circuit pack and the UNI's in slot 1 (0x0101): the decode read the ids alone (part M9)"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "evidence": "provisional",
+    "routine": "synth_make_11",
+    "address": "0x1011",
+    "rule": "the stock ONT's PPTP UNI in slot 1 (0x0101): the module's own UNI stands where it is, and the slot is in force — its cardholder and circuit pack move from the template's 0xff01 to 0x0101 (part M25)"
+   }
+  ],
+  "values_not_decoded": "the synthetic decode read the ids and the attributes each row states; the rest is not read",
+  "configuration": {
+   "board": {
+    "v": "synthetic board 1",
+    "kind": "product",
+    "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+   }
+  },
+  "builds": [
+   "SYNTH3"
+  ],
+  "evidence": "model",
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ }
+}

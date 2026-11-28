@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* sid_core.c — `omng stick_id`'s PURE core: the three verdicts, the safety line and the two renderings (sid.h). */
 #include "sid.h"
+#include "sfp_rd.h"
 #include "omng_status.h"
 #include "sfp_img.h"
-#include <stdio.h>
 #include <string.h>
 
 #include "sticks_gen.h"
@@ -28,29 +28,6 @@ static bool eqn(const char *a, u32 al, const char *b)
 }
 
 /* ------------------------------------------------------------------------------------------------ inputs */
-u32 sid_env_parse_text(const char *text, u32 len, struct sid_kv *kv, u32 cap, bool *cut)
-{
-	u32 n = 0, i = 0;
-	*cut = false;
-	while (i < len) {
-		u32 s = i;
-		while (i < len && text[i] != '\n') i++;
-		u32 e = i;
-		if (i < len) i++;
-		if (e > s && text[e - 1] == '\r') e--;
-		u32 q = s;
-		while (q < e && text[q] != '=') q++;
-		if (q == e || q == s) continue;                        /* no '=' or an empty name */
-		if (n == cap) { *cut = true; break; }
-		kv[n].k = text + s;
-		kv[n].kl = q - s;
-		kv[n].v = text + q + 1;
-		kv[n].vl = e - q - 1;
-		n++;
-	}
-	return n;
-}
-
 const char *sid_env_get(const struct sid_in *in, const char *k, u32 *vl)
 {
 	for (u32 i = 0; i < in->nenv; i++)
@@ -149,168 +126,54 @@ static void eval_board(const struct sid_in *in, struct sid_out *o)
 }
 
 /* ------------------------------------------------------------------------------------------------ eeprom + safety */
-/* "<boot_id> chip|none|nobus|other a0=<0..255>|a0=? [acks=<2 hex>]" — what `sfp_i2c -d yes` wrote (sfp_i2c.c hw_record; the
- * acks token and `other` since W1169, a record without them is r678's form) */
-static s32 hex2(const char *t, u32 n)
-{
-	if (n != 2 || !is_hex(t[0]) || !is_hex(t[1])) return -1;
-	u32 v = 0;
-	for (u32 i = 0; i < 2; i++) {
-		char c = t[i];
-		v = v * 16 + (u32)(is_digit(c) ? c - '0' : (upper(c) - 'A' + 10));
-	}
-	return (s32)v;
-}
-
-static void eval_record(const struct sid_in *in, struct sid_out *o)
-{
-	o->record = "absent";
-	o->probe = NULL;
-	o->rec_a0 = -1;
-	o->rec_acks = -1;
-	if (!in->hw_rec) return;
-	const char *p = in->hw_rec, *end = p + in->hw_rec_len;
-	const char *t[4];
-	u32 tl[4], nt = 0;
-	while (p < end && nt < 5) {
-		while (p < end && (*p == ' ' || *p == '\n')) p++;
-		if (p == end) break;
-		const char *s = p;
-		while (p < end && *p != ' ' && *p != '\n') p++;
-		if (nt == 4) { nt = 5; break; }
-		t[nt] = s;
-		tl[nt] = (u32)(p - s);
-		nt++;
-	}
-	const char *res = NULL;
-	s32 acks = -1;
-	if (nt == 4 && tl[3] == 7 && !memcmp(t[3], "acks=", 5)) acks = hex2(t[3] + 5, 2);
-	if (nt == 3 || (nt == 4 && acks >= 0)) {
-		if (eqn(t[1], tl[1], "chip")) res = "chip";
-		else if (eqn(t[1], tl[1], "none")) res = "none";
-		else if (eqn(t[1], tl[1], "nobus")) res = "nobus";
-		else if (nt == 4 && eqn(t[1], tl[1], "other")) res = "other";
-	}
-	s32 a0 = -2;
-	if (res && tl[2] >= 4 && !memcmp(t[2], "a0=", 3)) {
-		if (tl[2] == 4 && t[2][3] == '?') a0 = -1;
-		else if (tl[2] <= 6) {
-			u32 v = 0;
-			bool ok = true;
-			for (u32 i = 3; i < tl[2]; i++) {
-				if (!is_digit(t[2][i])) ok = false;
-				else v = v * 10 + (u32)(t[2][i] - '0');
-			}
-			if (ok && v <= 255) a0 = (s32)v;
-		}
-	}
-	if (!res || a0 == -2) {
-		o->record = "malformed";
-		sid_error(o, "hw_record_malformed");
-		return;
-	}
-	if (!in->boot_id || !*in->boot_id || !eqn(t[0], tl[0], in->boot_id)) {
-		o->record = "other_boot";
-		return;
-	}
-	o->record = "this_boot";
-	o->probe = res;
-	o->rec_a0 = a0;
-	o->rec_acks = acks;
-}
-
-/* sfp_i2c.json's "eeprom_addr": [A0, A2] (the daemon's start-time read) — a targeted scan, not a JSON parser */
-static s32 json_a0(const char *j, u32 n)
-{
-	static const char key[] = "\"eeprom_addr\":";
-	const u32 kl = sizeof key - 1;
-	if (!j) return -1;
-	for (u32 i = 0; i + kl < n; i++) {
-		if (memcmp(j + i, key, kl)) continue;
-		u32 p = i + kl;
-		while (p < n && j[p] == ' ') p++;
-		if (p >= n || j[p] != '[') return -1;
-		p++;
-		while (p < n && j[p] == ' ') p++;
-		u32 v = 0, d = 0;
-		while (p < n && is_digit(j[p]) && d < 4) { v = v * 10 + (u32)(j[p] - '0'); p++; d++; }
-		if (!d || d == 4 || v > 255 || p >= n || (j[p] != ',' && j[p] != ' ')) return -1;
-		return (s32)v;
-	}
-	return -1;
-}
-
-/* one printable string directly inside sfp_i2c.json's identity object; escapes and nested content are not identity text */
-static bool json_identity_text(const char *j, u32 n, const char *name, char *out, u32 cap)
-{
-	static const char object[] = "\"identity\":";
-	char key[40];
-	if (!j || snprintf(key, sizeof key, "\"%s\":", name) >= (int)sizeof key) return false;
-	for (u32 i = 0; i + sizeof object - 1 < n; i++) {
-		if (memcmp(j + i, object, sizeof object - 1)) continue;
-		u32 end = i + sizeof object - 1;
-		while (end < n && j[end] != '}') end++;
-		if (end == n) return false;
-		u32 kl = (u32)strlen(key);
-		for (u32 p = i + sizeof object - 1; p + kl < end; p++) {
-			if (memcmp(j + p, key, kl)) continue;
-			p += kl;
-			while (p < end && j[p] == ' ') p++;
-			if (p == end || j[p++] != '"') return false;
-			u32 k = 0;
-			while (p < end && j[p] != '"') {
-				unsigned char c = (unsigned char)j[p++];
-				if (c < 0x20 || c >= 0x7f || c == '\\' || k + 1 >= cap) return false;
-				out[k++] = (char)c;
-			}
-			if (p == end || !k) return false;
-			out[k] = 0;
-			return true;
-		}
-		return false;
-	}
-	return false;
-}
-
+/* W1291: the census of the router's bus mod_sfp_i2c took before the emulation existed, and the engine's collision guard — read
+ * from its stats view by the one parser (sfp_rd.c sfp_census_parse) */
 static void eval_eeprom(const struct sid_in *in, struct sid_out *o)
 {
-	eval_record(in, o);
-	o->json_a0 = json_a0(in->sfp_json, in->sfp_json_len);
-	if (in->sfp_json && o->json_a0 < 0) sid_error(o, "sfp_json_no_eeprom_addr");
-	if (str_eq(o->record, "this_boot")) {
-		o->eeprom_basis = "boot_probe";
-		/* W1169: `other` = a device answered on i2c-0 that holds no SFF A0h — the check cannot say which EEPROM the host reads */
-		o->eeprom_verdict = str_eq(o->probe, "chip") ? "chip" : str_eq(o->probe, "none") ? "emulated" :
-				    str_eq(o->probe, "other") ? "undetermined" : "not_measured";
-	} else if (o->json_a0 >= 0x80) {
-		o->eeprom_basis = "a0_address";                     /* the daemon found A0h switched off: a chip serves it */
-		o->eeprom_verdict = "chip";
-	} else if (o->json_a0 == 0x50) {
-		o->eeprom_basis = "a0_address";
-		o->eeprom_verdict = "emulated";
-	} else {
-		o->eeprom_basis = "none";
-		o->eeprom_verdict = "not_measured";
+	static const char *const W[] = { "unknown", "free", "occupied" };
+	struct sfp_census c;
+	o->census[0] = o->census[1] = NULL;
+	o->chip_valid = -1;
+	o->contention[0] = o->contention[1] = 0;
+	o->eeprom_basis = "none";
+	o->eeprom_verdict = "not_measured";
+	o->safety = "unknown";
+	if (!in->sfp_stats) return;
+	char t[4096];
+	u32 n = in->sfp_stats_len < sizeof t - 1 ? in->sfp_stats_len : (u32)sizeof t - 1;
+	memcpy(t, in->sfp_stats, n);
+	t[n] = 0;
+	if (sfp_census_parse(t, &c) != 0) {
+		sid_error(o, "sfp_stats_no_census");
+		return;
 	}
-	/* W1060: "no chip answered" proves only that none answers on the SoC's own bus (GPIO 37/38); it is "emulated" when the env also
-	 * holds the stored A0h image the emulation serves (sfp_a0_low_128: every Huawei and FS unit of ours and of the testers). Two
-	 * units whose env carries a G-010S-P's history — no stored A0h image, Source Photonics MAC, one with Nokia's G-010S-P firmware
-	 * version 3FE56853BOPD09 (Daniil's friend, 2026-10-24) — read "none" too (sudo r674: "5 of 5 reads failed"), so without that
-	 * image the EEPROM is not decided (DATA: STICK_IDENTIFICATION.md §1.4) */
-	if (str_eq(o->eeprom_verdict, "emulated") && in->env_readable && !sid_env_get(in, "sfp_a0_low_128", NULL))
-		o->eeprom_verdict = "undetermined";
-	/* the safety line: a chip present and OUR A0h at 0x50 (either source) = two slaves at one address; undetermined = a chip may
-	 * be there beside our A0h: unknown */
-	if (str_eq(o->eeprom_verdict, "undetermined")) o->safety = "unknown";
-	else if (!str_eq(o->eeprom_verdict, "chip")) o->safety = "not_applicable";
-	else if (o->rec_a0 == 0x50 || o->json_a0 == 0x50) o->safety = "collision";
-	else if (o->rec_a0 >= 0x80 || o->json_a0 >= 0x80) o->safety = "ok";
-	else o->safety = "unknown";
-	if (str_eq(o->eeprom_verdict, "chip")) {
-		(void)json_identity_text(in->sfp_json, in->sfp_json_len, "vendor", o->physical_vendor, sizeof o->physical_vendor);
-		o->physical_identity = json_identity_text(in->sfp_json, in->sfp_json_len, "part_number",
-							 o->physical_pn, sizeof o->physical_pn);
+	o->contention[0] = c.contention[0];
+	o->contention[1] = c.contention[1];
+	if (c.ran) {
+		o->census[0] = W[c.v[0]];
+		o->census[1] = W[c.v[1]];
+		o->eeprom_basis = "census";
+		o->eeprom_verdict = c.v[0] == SFP_CENSUS_OCCUPIED ? "chip" : c.v[0] == SFP_CENSUS_FREE ? "emulated" : "undecided";
+		o->safety = "ok";
+	} else if (c.nodrive) {
+		o->eeprom_basis = "census";             /* W1307 F-C1: the census ran and could not drive the bus: not measured */
 	}
+	if (in->chip_a0 && in->chip_a0_len == 256) {
+		u8 sum = 0;
+		for (u32 i = 0; i < 63; i++) sum = (u8)(sum + in->chip_a0[i]);
+		o->chip_valid = in->chip_a0[0] == 0x03 && in->chip_a0[1] == 0x04 && sum == in->chip_a0[63];
+		/* TASKS #783: what the chip presents to the router — its vendor name and part number, the same renderer as the
+		 * env's stored image (sfp_a0v_render); only the two fields are read, never the serial's bytes 68-83 */
+		if (str_eq(o->eeprom_verdict, "chip")) {
+			sfp_a0v_render(SFP_A0V_NAME, in->chip_a0, o->chip_vendor, sizeof o->chip_vendor);
+			sfp_a0v_render(SFP_A0V_PN, in->chip_a0, o->chip_pn, sizeof o->chip_pn);
+			o->chip_text = true;
+		}
+	}
+	/* W1298: one contention may be a timing accident (the engine then listens again, and a NAK frees it); a contention FOLLOWED
+	 * by two foreign ACKs on that bank is another device answering at its address */
+	for (int k = 0; k < 2; k++)
+		if (o->contention[k] && c.foreign_ack[k] >= 2) o->safety = "collision";
 }
 
 /* ------------------------------------------------------------------------------------------------ maker */
@@ -441,7 +304,7 @@ static void eval_user(const struct sid_in *in, struct sid_out *o)
 	o->preboot_class = v ? "other" : "absent";
 	for (u32 i = 0; v && i < SID_NPREBOOT; i++)
 		if (eqn(v, vl, SID_PREBOOT[i].value)) { o->preboot_class = SID_PREBOOT[i].id; break; }
-	/* the USER-class text of the env's stored emulated A0h image; the physical chip's identity is parsed separately above */
+	/* the EEPROM text of the env's stored A0h image (what `sfp_i2c -d yes` loads; the chip's own text is never read) */
 	o->eeprom_text = false;
 	v = sid_env_get(in, "sfp_a0_low_128", &vl);
 	if (v && vl < 2048) {
@@ -460,58 +323,10 @@ static void eval_user(const struct sid_in *in, struct sid_out *o)
 	}
 }
 
-/* W1060: a verdict that names one kind of EEPROM (chip / emulated); not_measured and undetermined fit every model */
+/* W1060: a verdict that names one kind of EEPROM (chip / emulated); undecided and not_measured fit every model */
 static bool eeprom_decided(const struct sid_out *o)
 {
 	return str_eq(o->eeprom_verdict, "chip") || str_eq(o->eeprom_verdict, "emulated");
-}
-
-/* the DT model holds `s` */
-static bool dt_model_has(const struct sid_in *in, const char *s)
-{
-	u32 ml = (u32)strlen(s);
-	for (u32 j = 0; j + ml <= in->dt_model_len; j++)
-		if (!memcmp(in->dt_model + j, s, ml)) return true;
-	return false;
-}
-
-static int a0_pn_char(char c)
-{
-	if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
-	return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ? c : -1;
-}
-
-static bool a0_pn_equal(const char *a, const char *b)
-{
-	for (;;) {
-		int ca, cb;
-		do { ca = a0_pn_char(*a++); } while (ca < 0 && a[-1]);
-		do { cb = a0_pn_char(*b++); } while (cb < 0 && b[-1]);
-		if (ca != cb) return false;
-		if (ca < 0) return true;
-	}
-}
-
-/* the physical EEPROM's exact part number outranks the maker heuristic, but never resolves a conflicting board silently */
-static void eval_physical_model(struct sid_out *o)
-{
-	if (!o->physical_identity) return;
-	int hb = -1, hm = -1;
-	u32 hits = 0;
-	for (u32 b = 0; b < SID_NBOARDS; b++)
-		for (u32 m = 0; m < SID_BOARDS[b].nmodels; m++)
-			if (SID_BOARDS[b].model_a0_pn[m] && a0_pn_equal(o->physical_pn, SID_BOARDS[b].model_a0_pn[m])) {
-				hb = (int)b;
-				hm = (int)m;
-				hits++;
-			}
-	if (hits != 1) return;
-	if (o->board_row >= 0 && o->board_row != hb) {
-		sid_error(o, "eeprom_identity_board_conflict");
-		return;
-	}
-	o->model = SID_BOARDS[hb].models[hm];
-	o->model_basis = "eeprom_identity";
 }
 
 void sid_eval(const struct sid_in *in, struct sid_out *o)
@@ -523,20 +338,6 @@ void sid_eval(const struct sid_in *in, struct sid_out *o)
 	eval_eeprom(in, o);
 	eval_maker(in, o);
 	eval_user(in, o);
-	/* built for: the DT model names none of the models that fit (board + EEPROM). Upstream's generic model, which the one
-	 * image for every stick carries since 2026-11-10 (user: the DTS back to the original, "SFP - Lantiq Falcon SFP Stick"),
-	 * names no stick: it is built for all of them. */
-	o->built_for_differs = false;
-	if (in->dt_model && in->dt_model_len && o->board_row >= 0 && !dt_model_has(in, "Lantiq Falcon SFP Stick")) {
-		const struct sid_board_row *b = &SID_BOARDS[o->board_row];
-		bool any = false;
-		for (u32 i = 0; i < b->nmodels; i++) {
-			bool fits = !eeprom_decided(o) || str_eq(b->model_eeprom[i], "unknown") ||
-				    str_eq(b->model_eeprom[i], o->eeprom_verdict);
-			if (fits && dt_model_has(in, b->models[i])) { any = true; break; }
-		}
-		o->built_for_differs = !any;
-	}
 	/* W1169 (TASKS #749): the one model name — fits the EEPROM verdict and carries the maker's vendor; else the only fit */
 	o->model = o->model_basis = NULL;
 	if (o->board_row >= 0) {
@@ -562,41 +363,11 @@ void sid_eval(const struct sid_in *in, struct sid_out *o)
 			o->model_basis = "eeprom";
 		}
 	}
-	eval_physical_model(o);
-}
-
-const char *sid_chipless_model(const struct sid_out *o)
-{
-	if (!str_eq(o->board_verdict, "certain") || o->board_row < 0 || !str_eq(o->maker_verdict, "factory") || !o->maker_vendor)
-		return NULL;
-	const struct sid_board_row *b = &SID_BOARDS[o->board_row];
-	int hit = -1;
-	u32 n = 0;
-	for (u32 i = 0; i < b->nmodels; i++)
-		if (b->model_vendor[i] && str_eq(b->model_vendor[i], o->maker_vendor)) {
-			n++;
-			hit = (int)i;
-		}
-	return (n == 1 && str_eq(b->model_eeprom[hit], "emulated")) ? b->models[hit] : NULL;
-}
-
-const char *sid_chip_model(const struct sid_out *o)
-{
-	if (!str_eq(o->board_verdict, "certain") || o->board_row < 0)
-		return NULL;
-	const struct sid_board_row *b = &SID_BOARDS[o->board_row];
-	if (!b->nmodels)
-		return NULL;
-	for (u32 i = 0; i < b->nmodels; i++)
-		if (!str_eq(b->model_eeprom[i], "chip"))
-			return NULL;
-	return b->models[0];
 }
 
 /* ------------------------------------------------------------------------------------------------ rendering */
 static void jstr(strbuf *sb, const char *s) { if (s) omng_json_str(sb, s); else sb_puts(sb, "null"); }
 static void jstrn(strbuf *sb, const char *s, u32 n) { if (s) omng_json_strn(sb, s, n); else sb_puts(sb, "null"); }
-static void jint(strbuf *sb, s32 v) { if (v < 0) sb_puts(sb, "null"); else sb_putu(sb, (u32)v); }
 
 static bool model_fits(const struct sid_out *o, const struct sid_board_row *b, u32 i)
 {
@@ -685,15 +456,6 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	jstr(sb, o->map_row >= 0 ? SID_BOARDS[o->map_row].id : NULL);
 	sb_puts(sb, "},\"converted\":");                 /* W1183 */
 	omng_json_bool(sb, o->converted);
-	sb_puts(sb, ",\"built_for\":");
-	if (in->dt_model && in->dt_model_len) {
-		u32 n = in->dt_model_len;
-		while (n && (in->dt_model[n - 1] == 0 || in->dt_model[n - 1] == '\n')) n--;
-		omng_json_strn(sb, in->dt_model, n > 80 ? 80 : n);
-	} else
-		sb_puts(sb, "null");
-	sb_puts(sb, ",\"built_for_differs\":");
-	omng_json_bool(sb, o->built_for_differs);
 	sb_puts(sb, ",\"model\":");                       /* W1169 */
 	jstr(sb, o->model);
 	sb_puts(sb, ",\"model_basis\":");
@@ -703,33 +465,19 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	jstr(sb, o->eeprom_verdict);
 	sb_puts(sb, ",\"basis\":");
 	jstr(sb, o->eeprom_basis);
-	sb_puts(sb, ",\"record\":");
-	jstr(sb, o->record);
-	sb_puts(sb, ",\"probe\":");
-	jstr(sb, o->probe);
-	sb_puts(sb, ",\"record_a0\":");
-	jint(sb, o->rec_a0);
-	sb_puts(sb, ",\"status_a0\":");
-	jint(sb, o->json_a0);
-	sb_puts(sb, ",\"bus_acks\":");                    /* W1169: the addresses that answered on i2c-0, null = not recorded */
-	if (o->rec_acks < 0)
+	sb_puts(sb, ",\"census\":");                     /* W1291: the router's bus before the emulation; null = no census */
+	if (!o->census[0])
 		sb_puts(sb, "null");
 	else {
-		sb_putc(sb, '[');
-		for (u32 k = 0, n = 0; k < 8; k++)
-			if ((u32)o->rec_acks >> k & 1) sb_printf(sb, "%s\"0x%02X\"", n++ ? "," : "", 0x50u + k);
-		sb_putc(sb, ']');
-	}
-	sb_puts(sb, ",\"identity\":");
-	if (!o->physical_identity)
-		sb_puts(sb, "null");
-	else {
-		sb_puts(sb, "{\"vendor\":");
-		jstr(sb, o->physical_vendor[0] ? o->physical_vendor : NULL);
-		sb_puts(sb, ",\"part_number\":");
-		jstr(sb, o->physical_pn);
+		sb_puts(sb, "{\"a0\":");
+		jstr(sb, o->census[0]);
+		sb_puts(sb, ",\"a2\":");
+		jstr(sb, o->census[1]);
 		sb_putc(sb, '}');
 	}
+	sb_puts(sb, ",\"chip_valid\":");
+	sb_puts(sb, o->chip_valid < 0 ? "null" : o->chip_valid ? "true" : "false");
+	sb_printf(sb, ",\"contention\":[%u,%u]", o->contention[0], o->contention[1]);
 	sb_puts(sb, "},\"safety\":");
 	jstr(sb, o->safety);
 	/* maker */
@@ -778,6 +526,10 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	jstr(sb, o->eeprom_text ? o->eeprom_vendor : NULL);
 	sb_puts(sb, ",\"eeprom_part_number\":");
 	jstr(sb, o->eeprom_text ? o->eeprom_pn : NULL);
+	sb_puts(sb, ",\"chip_vendor\":");                /* TASKS #783 */
+	jstr(sb, o->chip_text && o->chip_vendor[0] ? o->chip_vendor : NULL);
+	sb_puts(sb, ",\"chip_pn\":");
+	jstr(sb, o->chip_text && o->chip_pn[0] ? o->chip_pn : NULL);
 	sb_puts(sb, ",\"image_name\":");
 	juser(sb, in, "image_name");
 	sb_puts(sb, ",\"image0_version\":");
@@ -788,8 +540,6 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	jstr(sb, in->env_readable ? o->preboot_class : NULL);
 	sb_puts(sb, "},\"env\":{\"readable\":");
 	omng_json_bool(sb, in->env_readable);
-	sb_puts(sb, ",\"source\":");
-	jstr(sb, in->env_source);
 	sb_puts(sb, ",\"entries\":");
 	sb_putu(sb, in->nenv);
 	sb_puts(sb, "},\"errors\":[");
@@ -823,29 +573,23 @@ void sid_render_text(const struct sid_in *in, const struct sid_out *o, strbuf *s
 			  SID_BOARDS[o->map_row].name);
 	else
 		sb_puts(sb, "an unknown FALC ON stick (neither U-Boot nor the flash map is one we know)\n");
-	if (o->model) {
-		const char *why = str_eq(o->model_basis, "eeprom_identity") ? "the physical EEPROM's part number" :
-				  str_eq(o->model_basis, "maker") ? "the board's model whose maker the factory marks name" :
-				  "the only model of this board its EEPROM fits";
-		sb_printf(sb, "Model:   %s - %s\n", o->model, why);
-	}
+	if (o->model)                                       /* W1169 */
+		sb_printf(sb, "Model:   %s - %s\n", o->model, str_eq(o->model_basis, "maker") ?
+			  "the board's model whose maker the factory marks name" : "the only model of this board its EEPROM fits");
 	sb_puts(sb, "EEPROM:  ");
-	if (str_eq(o->eeprom_verdict, "chip")) sb_puts(sb, "a physical EEPROM chip on the module");
-	else if (str_eq(o->probe, "other")) {
-		sb_puts(sb, "not decided: a device answers on the module's own I2C bus at");
-		for (u32 k = 0; k < 8 && o->rec_acks >= 0; k++)
-			if ((u32)o->rec_acks >> k & 1) sb_printf(sb, " 0x%02X", 0x50u + k);
-		sb_puts(sb, ", but it holds no SFP EEPROM data; the emulated EEPROM is switched on");
-	}
-	else if (str_eq(o->eeprom_verdict, "emulated")) sb_puts(sb, "emulated by the SoC (no chip)");
-	else if (str_eq(o->eeprom_verdict, "undetermined"))
-		sb_puts(sb, "not decided: no chip answered the EEPROM check, but the module's settings hold no stored EEPROM image, as on an "
-			    "Alcatel-Lucent G-010S-P, whose chip that check does not always see; the emulated EEPROM is switched on");
-	else sb_puts(sb, "not measured");
-	if (str_eq(o->eeprom_basis, "boot_probe")) sb_puts(sb, " - from this boot's EEPROM check\n");
-	else if (str_eq(o->eeprom_basis, "a0_address")) sb_puts(sb, " - from the A0h address the EEPROM service started with\n");
-	else if (str_eq(o->probe, "nobus")) sb_puts(sb, " - this boot's EEPROM check could not open the I2C bus\n");
-	else sb_puts(sb, " - no EEPROM check has run this boot\n");
+	if (str_eq(o->eeprom_verdict, "chip"))
+		sb_printf(sb, "a physical EEPROM chip on the module (it answers the router at 0x50%s); the emulated A0h is off",
+			  o->chip_valid == 1 ? " with valid module data" : o->chip_valid == 0 ? ", without valid module data" : "");
+	else if (str_eq(o->eeprom_verdict, "emulated")) sb_puts(sb, "emulated by the SoC: nothing else answers the router at 0x50");
+	else if (str_eq(o->eeprom_verdict, "undecided"))
+		sb_puts(sb, "not decided yet: the router's I2C bus gave no clear answer at boot; the emulation listens and decides on "
+			    "the router's first read");
+	else if (str_eq(o->eeprom_basis, "census"))
+		sb_puts(sb, "not measured: the EEPROM driver could not drive the router's I2C bus for its check; the emulation listens "
+			    "and decides on the router's first read");
+	else sb_puts(sb, "not measured: the EEPROM driver reports no census of the router's I2C bus");
+	if (o->census[1] && str_eq(o->census[1], "occupied")) sb_puts(sb, "; another device answers at 0x51 too: A2h is off");
+	sb_puts(sb, "\n");
 	if (b) {
 		sb_puts(sb, "Fits:    ");
 		for (u32 i = 0, n = 0; i < b->nmodels; i++)
@@ -870,23 +614,9 @@ void sid_render_text(const struct sid_in *in, const struct sid_out *o, strbuf *s
 		}
 	sb_puts(sb, "\n");
 	if (o->gserial_odd) sb_printf(sb, "         the factory serial key gSerial carries vendor %s, not the factory's\n", o->gserial_code);
-	if (o->built_for_differs && in->dt_model) {
-		u32 n = in->dt_model_len;
-		while (n && (in->dt_model[n - 1] == 0 || in->dt_model[n - 1] == '\n')) n--;
-		char t[81];
-		if (n > 80) n = 80;
-		for (u32 i = 0; i < n; i++) t[i] = ((u8)in->dt_model[i] >= 0x20 && (u8)in->dt_model[i] < 0x7f) ? in->dt_model[i] : '?';
-		t[n] = 0;
-		sb_printf(sb, "Firmware built for: %s\n", t);
-	}
 	if (str_eq(o->safety, "collision"))
-		sb_puts(sb, "WARNING: this module has its own EEPROM chip, and this firmware also answers at the same address (0x50): "
-			    "the router may read a corrupted EEPROM\n");
-	else if (str_eq(o->safety, "unknown") && str_eq(o->eeprom_verdict, "chip"))
-		sb_puts(sb, "Note:    a chip is present, and the address the emulated A0h uses is unknown\n");
-	else if (str_eq(o->safety, "unknown"))                /* W1169: the old text claimed a chip that nothing had seen */
-		sb_puts(sb, "Note:    if this module has its own EEPROM chip that the check cannot see, the emulated A0h answers the "
-			    "router at the same address\n");
+		sb_printf(sb, "WARNING: another device answered the router at the emulated EEPROM's address (A0h %u, A2h %u collision(s)); "
+			      "the emulation stopped and switched that address off\n", o->contention[0], o->contention[1]);
 	sb_puts(sb, "Can be set by anyone, never decides:");
 	if (o->oui[0]) {
 		const char *nm = oui_name(o->oui);

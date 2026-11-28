@@ -33,6 +33,9 @@ OUR side
     its literal pools or its switch tables is named (either ISA-bit spelling). A citation is TODO when its line or one of
     the TODO_SPAN lines before it, in the same comment paragraph, says TODO / deferred / not ported / not implemented /
     stub / later group / not modelled.
+    A 0x4xxxxx its paragraph attributes to ANOTHER binary is no citation of stock2 (its address only overlaps stock2's text):
+    the NEAREST binary name before it in the paragraph decides — a FOREIGN_RE name (omciMgr, MecMgr, libmib, Nokia,
+    G-010G-x, G-010S-A, Sercomm, Zyxel, configd, CIG, …) or stock2's own (`stock2` / `stock`); the summary counts them.
   · the registry (--registry-bin = build/host/omcid_coverage_dump, tools/omcid_coverage_dump.c linked with the PURE tier):
     the class each group registers (else the model's store-only fallback) with every non-NULL hook and action, named
     through `nm`.
@@ -62,7 +65,9 @@ EXIT 0 every unported item has a row and no row is stale · 1 an unported item w
   Known answers (dev_ctl 0x432244, FIO_GPE_TCONT_SET reachable, FIO_GPE_OMCI_WINDOW_SET 0x9f040477 (7940 B) in the
   whole binary's ioctls, 0x40f644 PORTED); the real ledger passes; mutants that
   must fail: a ledger missing a row, a ledger with a stale row, a row with an unknown verdict (rc 1), a code pointer at
-  record+0x620, an empty model (BROKEN).
+  record+0x620, an empty model (BROKEN); the other-binary rule on eight texts and on the tree (omcid_olt.h's G-010G-D
+  range 0x40d63c is foreign; stock2's 0x40d5a4 / 0x40d810 it overlaps do not read PORTED) — with FOREIGN_RE matching
+  nothing the selftest and the real ledger fail (measured 2026-11-21).
 
 LIMITS (read these — a coverage tool's blind spot is where the next gap hides)
   · reachability is from the CLASS RECORDS: daemon-wide code no record reaches (main, the RX loop, the event / alarm / PM
@@ -71,9 +76,13 @@ LIMITS (read these — a coverage tool's blind spot is where the next gap hides)
     for the records).
   · an INDIRECT call (jalr through a register loaded from a struct — the framework calling a class hook, the debug hook)
     is not followed; the summary counts the functions that contain one. Hooks are roots, so that loses no handler.
-  · a citation is a STRING MATCH. A VA cited for another reason counts; a body citation of one call site credits the
-    whole function; a mis-typed VA (one was found: 0x424cf6 for 0x424cf8) is a miss. PORTED means "someone read it and
-    wrote code that names it", not "behaves identically" — tools/omcid_exec_diff/omcid_exec_diff.py is the behaviour axis.
+  · a citation is a STRING MATCH. A VA cited for another reason counts; another binary's VA counts unless a FOREIGN_RE
+    name is the nearest binary name before it IN ITS PARAGRAPH — a code line's trailing comment ("parser 0x40db3c",
+    omcid_me_onu3g.c, where the file's header names Nokia's parser) names none, so it credits stock2 (the file scope was
+    measured and refused: it re-attributes stock2 citations below any comment naming another binary — 20 statuses moved,
+    me_counters_get's among them); a body citation of one call site credits the whole function; a mis-typed VA (one was
+    found: 0x424cf6 for 0x424cf8) is a miss. PORTED means "someone read it and wrote code that names it", not "behaves
+    identically" — tools/omcid_exec_diff/omcid_exec_diff.py is the behaviour axis.
     A TODO more than TODO_SPAN lines above the citation, or in another paragraph, is not seen (the citation reads PORTED).
   · the AUTO rules read stores, loops, constants and callees, not the RETURN value: a getter that traces and returns a
     loaded field (no constant, no store) would read AUTO-TRACE. Class-record handlers are excluded for that reason.
@@ -791,6 +800,12 @@ def devctl_sites(elf, g, f):
 
 # ============================================================================================================ OUR side ==
 VA_RE = re.compile(r'(?<![0-9A-Za-z_])0x(4[0-9a-fA-F]{5})(?![0-9A-Za-z_])')
+# other binaries our comments cite by address (their 0x4xxxxx overlap stock2's text): the names of PROGRAMS, IMAGES and
+# their makers' software — never an OLT vendor code (ALCL, HWTC, ZTEG) nor a maker whose name also qualifies an ME or an OLT
+# stock2 handles (ZTE ME 65282, a Huawei OLT): those stay stock2 citations
+FOREIGN_RE = re.compile(r'\b(omciMgr|MecMgr|libmib|Nokia|G-010G-[A-Z]|G-010S-A|Sercomm|FGS202|Zyxel|configd|OMCI_PRO_\w+|'
+                        r'Skyworth|MitraStar|Leox|Realtek|Broadcom|CIG)\b')
+STOCK2_NAME_RE = re.compile(r'\bstock2\b|\bstock\b')
 HEX8_RE = re.compile(r'(?<![0-9A-Za-z_])0x([0-9a-fA-F]{8})[uU]?(?![0-9A-Za-z_])')
 DEFINE_RE = re.compile(r'^[ \t]*#[ \t]*define[ \t]+([A-Z][A-Z0-9_]*)[ \t]+0x([0-9a-fA-F]{8})[uU]?\b', re.M)
 
@@ -799,8 +814,21 @@ def strip_c_comments(text):
     return re.sub(r'/\*.*?\*/|//[^\n]*', lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text, flags=re.S)
 
 
-def scan_citations(src, docs):
-    """{va (even): [(where, file:line, todo)]}; where = code (src/omcid + sysglue/ *.c *.h, test/ excluded) · test · doc"""
+def foreign_before(text):
+    """the name of ANOTHER binary a citation at the end of `text` is attributed to, else None: the NEAREST binary name
+    before it in its paragraph decides — a FOREIGN_RE name, or stock2's own (STOCK2_NAME_RE)"""
+    best = None
+    for rx, foreign in ((FOREIGN_RE, True), (STOCK2_NAME_RE, False)):
+        for m in rx.finditer(text):
+            if best is None or m.start() > best[0]:
+                best = (m.start(), foreign, m.group(0))
+    return best[2] if best and best[1] else None
+
+
+def scan_citations(src, docs, foreign=None):
+    """{va (even): [(where, file:line, todo)]}; where = code (src/omcid + sysglue/ *.c *.h, test/ excluded) · test · doc.
+    A 0x4xxxxx its paragraph attributes to ANOTHER binary (foreign_before) cites nothing of stock2: it is appended to
+    `foreign` as (file:line, va, name) instead"""
     cites = collections.defaultdict(list)
     files = []
     for fn in sorted(os.listdir(src)):
@@ -819,16 +847,23 @@ def scan_citations(src, docs):
     for p, where in files:
         lines = open(p, encoding='utf-8', errors='replace').read().split('\n')
         para = []                       # the lines of the current comment / prose paragraph, up to TODO_SPAN back
+        whole = []                      # the same paragraph, every line of it (whose binary a citation names)
         for n, line in enumerate(lines, 1):
             st = line.strip()
-            if not st or (para and para[-1].rstrip().endswith('*/')) or \
+            if not st or (whole and whole[-1].rstrip().endswith('*/')) or \
                     (where != 'doc' and not st.startswith(('*', '/*', '//'))):
-                para = []               # a blank line, the end of a comment, or a code line starts a new paragraph
+                para, whole = [], []    # a blank line, the end of a comment, or a code line starts a new paragraph
             para = (para + [line])[-(TODO_SPAN + 1):]
+            whole.append(line)
             ms = list(VA_RE.finditer(line))
             if ms:
                 todo = any(TODO_RE.search(x) for x in para)
                 for m in ms:
+                    who = foreign_before('\n'.join(whole[:-1] + [line[:m.start()]]))
+                    if who:
+                        if foreign is not None:
+                            foreign.append(('%s:%d' % (os.path.basename(p), n), int(m.group(1), 16), who))
+                        continue
                     cites[int(m.group(1), 16) & ~1].append((where, '%s:%d' % (os.path.basename(p), n), todo))
                     ncode += where == 'code'
     return cites, ncode
@@ -987,7 +1022,8 @@ def analyse(a):
         per_slot[o][v] += 1
     generic = {o: {v for v, c in cnt.items() if c >= GENERIC_MIN} for o, cnt in per_slot.items()}
     # ---- ours
-    cites, ncode = scan_citations(a.src, a.docs)
+    foreign = []
+    cites, ncode = scan_citations(a.src, a.docs, foreign)
     if not ncode:
         raise Broken('0 stock2 VA citations in %s' % a.src)
     reg = read_registry(a.registry_bin)
@@ -1089,7 +1125,7 @@ def analyse(a):
     return {
         'elf': elf, 'g': g, 'R': R, 'recs': recs, 'slots': slots, 'generic': generic, 'items': items, 'reg': reg,
         'devctl': devctl, 's2': s2, 's2all': s2all, 'ours_ioc': ours_ioc, 'unresolved': unresolved, 'ncode': ncode,
-        'nfuncs_all': len(gall.funcs),
+        'foreign': foreign, 'nfuncs_all': len(gall.funcs),
     }
 
 
@@ -1157,6 +1193,9 @@ def summary(res, out=print):
         'informational, no row: %s' % (', '.join('0x%08x %s @%s' % (v, ioc_name(v), '/'.join(
             '0x%x' % x for x in sorted(res['s2all'][v])[:2])) for v in outside) or 'none'))
     out('our citations of stock2 VAs in src/omcid code: %d' % res['ncode'])
+    fr = res.get('foreign', [])
+    out("citations of ANOTHER binary's VAs (the nearest binary name before them, FOREIGN_RE; not stock2's): %d — %s" % (
+        len(fr), ', '.join(sorted({w for (_, _, w) in fr})) or 'none'))
 
 
 def listing(res, all_items, out=print):
@@ -1317,6 +1356,23 @@ def selftest(a):
         fails.append('an empty model was not reported BROKEN')
     except Broken:
         pass
+    # 6. a citation of ANOTHER binary credits no stock2 function (foreign_before): known answers on text, then on the tree —
+    #    omcid_olt.h names the G-010G-D's parser range 0x40d63c-0x40d894, inside stock2's debug-dump formatters 0x40d5a4 /
+    #    0x40d810 (UTILITY rows: they read PORTED before the rule, and the r683 ledger lost seven rows that way)
+    for text, want in (('stock2 @0x', None), ("the Nokia G-010G-D's parser: 0x", 'G-010G-D'),
+                       ("Nokia's omciMgr does X; stock2 does Y @0x", None),
+                       ('a ZTE ME 65282 (stock2 @0x4438f0), then 0x', None), ('ALCL -> table 0x', None),
+                       ("CIG's MecMgr, its SingleGet @0x", 'MecMgr'), ('the stock ONT (Nokia) and\n * stock2 0x', None),
+                       ('no binary named 0x', None)):
+        got = foreign_before(text)
+        if got != want:
+            fails.append('foreign_before(%r) = %r, want %r' % (text, got, want))
+    fr = {(w, va) for (w, va, _) in res.get('foreign', [])}
+    if not any(w.startswith('omcid_olt.h:') and va == 0x40d63c for (w, va) in fr):
+        fails.append("omcid_olt.h's G-010G-D citation 0x40d63c was not read as another binary's (known answer)")
+    for k in ('0x40d5a4', '0x40d810'):
+        if st(k) == 'PORTED':
+            fails.append("%s (a stock2 debug-dump formatter, cited only by another binary's range) reads PORTED" % k)
     for f in fails:
         print('SELFTEST FAIL: ' + f)
     print('selftest: %s' % ('FAIL' if fails else 'PASS'))

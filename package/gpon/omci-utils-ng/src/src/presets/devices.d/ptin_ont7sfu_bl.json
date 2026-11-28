@@ -1,0 +1,22 @@
+{
+ "name": "ptin_ont7sfu_bl",
+ "label": "PT Inovação ONT7-SFU (BroadLight)",
+ "oem": "PT Inovação ONT7-SFU (2011): BroadLight BL234x, PTIN's own OMCI module, build 3FE7SW00000089; one Gigabit Ethernet port and an RF video output — the module carries no RF signal",
+ "src": "DATA: the unit's own flash read statically by port_scoping/scripts/ptin_ont7_bl.py (W1417; its dispatcher, handlers and upload walked, nothing executed) and its own OMCI exchange on the household line, captured from its log table (omci-utils-ng/tools/corpus/ptinlog2rec.py: 617 of 617 frames, two provisioning rounds). No serial, password, MAC or key value is copied",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware",
+  "recording"
+ ],
+ "evidence_from_src": "DATA: src — the Get-side cells and the answers from a recording of this unit on its line; the rows from a static walk whose count and addressed instances the capture corroborates (provisional); the table document from the firmware",
+ "match": [
+  {
+   "vendor_id": "PTIN",
+   "equipment_id_prefix": "PTINONT7RF1GE",
+   "src": "DATA: the household OLT's captured Gets of ONT-G attribute 1 and ONT2-G attribute 1 (W1417 §2.0 rows 4 and 7): what this ONT sends (the evidence's cells 256.1 and 257.1)"
+  }
+ ],
+ "model": "ptin_ont7sfu_bl_3FE7SW00000089",
+ "lines": [],
+ "lines_src": "in force on no recorded line: no household session, tester report or corpus file types this ONT's equipment id (L9 step 1, 2026-11-21: 0 of the 5 household sessions' 8 BUILD files, 0 of 83 reports' BUILD files, 0 of 164 corpus files; 4 reports type the vendor id PTIN with other equipment ids); the household's sessions type another identity and name no model"
+}

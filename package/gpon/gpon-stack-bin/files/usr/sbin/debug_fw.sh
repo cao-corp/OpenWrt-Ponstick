@@ -1,4 +1,7 @@
 #!/bin/sh
+# #CLONE-DELTA(debug_fw.sh verbs, W1353, 2026-11-17): `i` runs gpe_sce_download (stock2: sced), `m`
+#   gpe_cop_debug_server (stock2: gpecdsr) and `v` gpesvg (stock2: scevg) — the verbs 7.5.1's driver has; stock2's
+#   three named none. Applied by stock2_payload.py.
 
 
 c=x
@@ -31,8 +34,8 @@ if [ $c == "h" ]; then
   echo "s: step          -> onu scess 1 && onu scerp 1"
   echo "t: threads       -> onu scesg"
   echo "j: init micro step -> onu onuccs 1 && onu onudls 0"
-  echo "m: micro step    -> onu gpecdsr 0x3F 1"
-  echo "v: version       -> onu scevg 1"
+  echo "m: micro step    -> onu gpe_cop_debug_server 0x3F 1"
+  echo "v: version       -> onu gpesvg 1"
 fi
 
 
@@ -43,7 +46,7 @@ echo -e -n "\n"
 if [ $c == "i" ]; then
   onu onu_counters_cfg_set 1
   cd /lib/firmware
-  onu sced 0xff falcon_gpe_fw.bin
+  onu gpe_sce_download 0xff falcon_gpe_fw.bin
   onu onurs 32 0xbd610004 0
   onu onurs 32 0xbd620004 0
   onu onurs 32 0xbd630004 0
@@ -62,7 +65,7 @@ if [ $c == "j" ]; then
 fi
 
 if [ $c == "m" ]; then
-  onu gpecdsr 0x3F 1
+  onu gpe_cop_debug_server 0x3F 1
 fi
 
 if [ $c == "b" ]; then
@@ -150,7 +153,7 @@ if [ $c == "t" ]; then
 fi
 
 if [ $c == "v" ]; then
-  onu scevg 1
+  onu gpesvg 1
 fi
 
 done

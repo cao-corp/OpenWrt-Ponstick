@@ -60,8 +60,6 @@ void sfp_a0v_names(char *out, u32 cap, u32 mask);
  * sfp_br_unapply: when the record says the live byte 12 is derived, turn the A0 image img (>= 64 bytes) into the one a save
  *   stores (sfp_br_store_view over the recorded base); returns whether img changed. Every A0 save goes through it. */
 #define SFP_BR_RUN "/var/run/omci-ng/sfp_i2c.br"
-/* SFP-A0-CHIP (TASKS #640, W847): this boot's EEPROM-check record, written by `-d yes`, read by `omng stick_id` */
-#define SFP_HW_REC "/var/run/omci-ng/sfp_i2c.hw_eeprom"
 int sfp_br_config(u8 *ovr, bool to_stderr);
 int sfp_br_lane_env(void);
 bool sfp_br_run(struct sfp_br *b);
@@ -73,6 +71,9 @@ bool sfp_br_unapply(u8 *img);
 int sfp_wp_config(bool to_stderr);
 /* W1244 (SFP-A0-SRC): sfp_eeprom.default.a0_source applied at once on the monitor's reload (SIGHUP); the A0h address left, -1 unread */
 int sfp_a0_source_live(void);
+/* W1298 §8 B2: the driver says A2h was never loaded -> the monitor runs the ONE set-up (`-d yes`'s) itself; 0 = loaded */
+bool sfp_load_needed(void);
+int sfp_eeprom_load(void);
 int sfp_wp_apply_sdk(int minor);
 
 /* -t / the daemon's Realtime Values (sfp_dev.c) */

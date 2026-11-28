@@ -6,7 +6,8 @@
                         --work <dir> [--mutants]
 
 The WHOLE plugin is loaded (loadfile(...)()['luci.gpon'].slot_inspect.call), its SLOT-INSPECT-PATHS lines pointed at a
-sandbox: a fake /sys/class/mtd (offset/size files), fake /dev/mtdN slot files (a uImage header + rootfs bytes), a cache dir,
+sandbox (and the plugin's '/proc/mtd', read by slot_names — the one reader of the slot layout, W1353): a fake /proc/mtd,
+fake /dev/mtdN slot files (a uImage header + rootfs bytes), a cache dir,
 and a STUB applet (a shell script run by the plugin's popen through the target's busybox) that logs its argv and prints a
 canned document, garbage, or sleeps past the timeout. Checks (named rpc.*):
   miss_then_hit      first call runs the applet (cached:false), the second returns the cache (cached:true, no new run)
@@ -18,8 +19,9 @@ canned document, garbage, or sleeps past the timeout. Checks (named rpc.*):
   timeout            the applet sleeping past SI_TIMEOUT -> {error:'timeout'}, nothing cached
   garbage / wrong_tool   not a slot_inspect document -> {error:'failed'}, nothing cached
   incomplete_not_cached  a document whose errors hold "timeout" is returned but not cached
-  bad_args / no_slot     slot 2, "1", null -> bad_args; no partition at the slot's offset -> no_slot
-  dev_choice         the LARGEST partition at the slot's offset (not mtdsplit's child, not mtdNro); slot 0 -> 0xC0000
+  bad_args / no_slot     slot 2, "1", null -> bad_args; no slot partition -> no_slot
+  dev_choice         the slot partition by its NAME (U-Boot's mtdparts: "linux" = the booting slot, "image0" / "image1" the
+                     other; mtdsplit's kernel / rootfs children never); booted1: image1 boots ("linux" past image0)
   argv               the applet ran as `<bin> slot_inspect --slot N <devdir>/mtdN`
   acl_read_only      the ACL grants slot_inspect under read, not write
   static_read_only   the block opens the device only with 'r' and starts no process but the applet
@@ -155,19 +157,13 @@ print(sprintf("%J\n", RES));
 '''
 
 
-def sysfs(root, parts):
-    for p in parts:
-        name, off, size = p[:3]
-        d = os.path.join(root, name)
-        os.makedirs(d)
-        if off is not None:
-            open(os.path.join(d, "offset"), "w").write("%d\n" % off)
-            open(os.path.join(d, "size"), "w").write("%d\n" % size)
-        if len(p) > 3:
-            open(os.path.join(d, "name"), "w").write("%s\n" % p[3])
+def proc_mtd(path, parts):
+    """the kernel's /proc/mtd for these partitions (a partition without a name — mtdNro — is no row)"""
+    open(path, "w").write("dev:    size   erasesize  name\n" + "".join('%s: %08x 00010000 "%s"\n' % (p[0], p[2], p[3])
+                                                                  for p in parts if len(p) > 3))
 
 
-# (mtdN, offset, size, the partition's name — Linux's sysfs `name`)
+# (mtdN, offset, size, the partition's name — U-Boot's mtdparts name, /proc/mtd's last column)
 PARTS = [("mtd0", 0, 0x40000, "uboot"), ("mtd1", 0x40000, 0x80000, "uboot_env"), ("mtd2", 0xC0000, 0x740000, "linux"),
          ("mtd3", 0x800000, 0x800000, "image1"), ("mtd4", 0x800000, 0x13dad9, "kernel"), ("mtd5", 0x93dad9, 0x6c2527, "rootfs"),
          ("mtd3ro", None, None)]
@@ -180,6 +176,9 @@ PARTS_MOVED = [("mtd0", 0, 0x40000, "uboot"), ("mtd1", 0x40000, 0x80000, "uboot_
 PARTS_SINGLE = [("mtd0", 0, 0x40000, "uboot"), ("mtd1", 0x40000, 0x80000, "uboot_env"), ("mtd2", 0xC0000, 0xF40000, "linux"),
                 ("mtd3", 0xC0000, 0x1F0000, "kernel"), ("mtd4", 0x2B0000, 0xD50000, "rootfs"),
                 ("mtd5", 0x750000, 0x8B0000, "rootfs_data")]
+# image1 boots: U-Boot names it "linux", image0 keeps its name
+PARTS_BOOTED1 = [("mtd0", 0, 0x40000, "uboot"), ("mtd1", 0x40000, 0x80000, "uboot_env"), ("mtd2", 0xC0000, 0x740000, "image0"),
+                 ("mtd3", 0x800000, 0x800000, "linux"), ("mtd4", 0x800000, 0x13dad9, "kernel"), ("mtd5", 0x93dad9, 0x6c2527, "rootfs")]
 A = slot_bytes(100000, 0x42)
 B = slot_bytes(100000, 0x43)                 # the same uImage header, other rootfs bytes
 
@@ -199,6 +198,7 @@ def cases():
         ("slot0", [{"slot": 0}], "ok", {}, PARTS, 10),
         ("moved", [{"slot": 1}, {"slot": 0}], "ok", {}, PARTS_MOVED, 10),
         ("single", [{"slot": 1}, {"slot": 0}], "ok", {}, PARTS_SINGLE, 10),
+        ("booted1", [{"slot": 0}, {"slot": 1}], "ok", {}, PARTS_BOOTED1, 10),
     ]
 
 
@@ -225,7 +225,7 @@ def run(a, full, work, block=None):
         d = os.path.join(work, name)
         os.makedirs(os.path.join(d, "cache"))
         os.makedirs(os.path.join(d, "dev"))
-        sysfs(os.path.join(d, "sys"), parts)
+        proc_mtd(os.path.join(d, "mtd"), parts)
         for dev in ("mtd2", "mtd3", "mtd6"):
             open(os.path.join(d, "dev", dev), "wb").write(A)
         for fn, dd in seeds.items():
@@ -236,10 +236,14 @@ def run(a, full, work, block=None):
         stub = os.path.join(d, "stub")
         open(stub, "w").write(STUB % {"d": d})
         os.chmod(stub, 0o755)
-        paths = ("%s\nconst SI_BIN = %s;\nconst SI_CACHE = %s;\nconst SI_SYSMTD = %s;\nconst SI_DEVDIR = %s;\n"
+        paths = ("%s\nconst SI_BIN = %s;\nconst SI_CACHE = %s;\nconst SI_DEVDIR = %s;\n"
                  "const SI_TIMEOUT = %d;\n" % (PATHS[0], json.dumps(stub), json.dumps(os.path.join(d, "cache")),
-                                              json.dumps(os.path.join(d, "sys")), json.dumps(os.path.join(d, "dev")), tmo))
+                                              json.dumps(os.path.join(d, "dev")), tmo))
         csrc = src[:i] + paths + src[j:]
+        if csrc.count("'/proc/mtd'") != 1:
+            raise Broken("slot_inspect_rpc: BROKEN PROBE: the plugin reads '/proc/mtd' %d times (slot_names: once)"
+                         % csrc.count("'/proc/mtd'"))
+        csrc = csrc.replace("'/proc/mtd'", json.dumps(os.path.join(d, "mtd")))
         pp = os.path.join(d, "luci.gpon")
         write_plugin(csrc, pp)
         for st in steps:
@@ -304,7 +308,10 @@ def judge(res, meta, block, acl):
     check("rpc.moved", out("moved", 0).get("dev") == "mtd6" and out("moved", 1).get("dev") == "mtd2", [out("moved", 0), out("moved", 1)])
     check("rpc.single", out("single", 0) == {"error": "no_slot", "slot": 1} and out("single", 1).get("dev") == "mtd2",
           [out("single", 0), out("single", 1)])
-    log = open(os.path.join(meta["miss_hit"], "calls.log")).read().splitlines()
+    check("rpc.booted1", out("booted1", 0).get("dev") == "mtd2" and out("booted1", 1).get("dev") == "mtd3",
+          [out("booted1", 0), out("booted1", 1)])
+    lp = os.path.join(meta["miss_hit"], "calls.log")         # (absent when the applet never ran: a mutant may do that)
+    log = open(lp).read().splitlines() if os.path.exists(lp) else []
     want = "slot_inspect --slot 1 %s" % os.path.join(meta["miss_hit"], "dev", "mtd3")
     check("rpc.argv", log[:1] == [want], (log, want))
     if acl is not None:
@@ -331,9 +338,14 @@ MUTANTS = [
     ("key_header_only", "\t\tsb += si_read(dev, off, 1152) ?? '';", "\t\tsb += '';", "rpc.rootfs_change_misses"),
     ("caches_incomplete", "if (index(errs, 'timeout') < 0 && ", "if (", "rpc.incomplete_not_cached"),
     ("keeps_stale", "\t\t\t\tunlink(SI_CACHE + '/' + n);", "\t\t\t\t;", "rpc.stale_key_removed"),
-    ("smallest_partition", "if (want && size > bsize) {", "if (want && (bsize < 0 || size < bsize)) {", "rpc.moved"),
-    ("slot1_any_name", "(off > SI_SLOT0_OFF && (name == 'image1' || name == 'linux'))", "off > SI_SLOT0_OFF", "rpc.moved"),
-    ("slot1_fixed", "(off > SI_SLOT0_OFF && (name == 'image1' || name == 'linux'))", "off === 0x800000", "rpc.moved"),
+    # W1353: slot_names (the plugin's one layout reader) — the other slot's device, the booting slot's, the single layout,
+    # a child partition taken for a slot
+    ("other_dev_lost", "\tif (other)\n\t\tdevs[+substr(other, 5)] = odev;", "\tif (false)\n\t\tdevs[+substr(other, 5)] = odev;",
+     "rpc.moved"),
+    ("booted_is_slot0", "\tif (current)\n\t\tdevs[+substr(current, 5)] = ldev;", "\tif (current)\n\t\tdevs[0] = ldev;",
+     "rpc.booted1"),
+    ("single_not_seen", "const single = !other && ldev != null;", "const single = false;", "rpc.single"),
+    ("child_partition_taken", '"(image[01]|linux)"/', '"(image[01]|linux|rootfs)"/', "rpc.dev_choice"),
     ("loose_slot", "if (slot !== 0 && slot !== 1)", "if (slot > 1 || slot == null)", "rpc.bad_args"),
     ("timeout_is_failed", "return { error: r.timed_out ? 'timeout' : 'failed', slot: slot, rc: r.rc };",
      "return { error: 'failed', slot: slot, rc: r.rc };", "rpc.timeout"),

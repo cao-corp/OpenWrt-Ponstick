@@ -358,7 +358,7 @@ static u64 sb_now(void *ctx)
 static int hw_erase(void *ctx, u32 off, u32 len)
 {
 	(void)ctx;
-	return mtd_erase(D.fd, off, len, false);       /* never unlocks: dev_open refused a slot with a locked block (FT_R_LOCKED) */
+	return mtd_erase(D.fd, off, len, false);       /* never unlocks: dev_open refused a slot with a locked block (OMNG_FR_LOCKED) */
 }
 
 static int hw_program(void *ctx, u32 off, const u8 *buf, u32 n)
@@ -512,32 +512,32 @@ static int dev_open(void)
 	(void)p;
 	D.fd = open("flash.img", O_RDWR | O_CLOEXEC);
 	D.prog_fd = open("flash.prog", O_RDWR | O_CLOEXEC);
-	if (D.fd < 0 || D.prog_fd < 0) return FT_R_DEVICE;
+	if (D.fd < 0 || D.prog_fd < 0) return OMNG_FR_DEVICE;
 	D.base = (u32)R.t.off;
 	return 0;
 #else
 	bool del;
 	char exe[160];
 	long xl = readlink("/proc/self/exe", exe, sizeof exe - 1);
-	if (!FLASH_TEST_MTD_WRITE || xl < 0) return FT_R_DEVICE;
+	if (!FLASH_TEST_MTD_WRITE || xl < 0) return OMNG_FR_DEVICE;
 	exe[xl] = 0;
-	if (!omng_exe_is(exe, OMNG_PROGRAM_PATH, false, &del)) return FT_R_DEVICE;
+	if (!omng_exe_is(exe, OMNG_PROGRAM_PATH, false, &del)) return OMNG_FR_DEVICE;
 	snprintf(p, sizeof p, "/dev/mtd%d", (int)R.t.mtd);
 	D.fd = open(p, O_RDWR | O_CLOEXEC | O_LARGEFILE);
-	if (D.fd < 0) return FT_R_DEVICE;
+	if (D.fd < 0) return OMNG_FR_DEVICE;
 	struct stat st;
 	struct mtdio_info mi;
 	if (fstat(D.fd, &st) || !S_ISCHR(st.st_mode) || major(st.st_rdev) != 90 || minor(st.st_rdev) != (unsigned)(2 * R.t.mtd))
-		return FT_R_DEVICE;
+		return OMNG_FR_DEVICE;
 	if (ioctl(D.fd, MTDIO_GETINFO, &mi) < 0 || mi.type != MTDIO_NORFLASH || mi.size != R.t.size || mi.erasesize != FT_BLOCK)
-		return FT_R_DEVICE;
+		return OMNG_FR_DEVICE;
 	/* the offset again, now that the device is open (the partition table could have changed since the decision) */
 	snprintf(p, sizeof p, "/sys/class/mtd/mtd%d/offset", (int)R.t.mtd);
 	s64 off;
-	if (io_read_file(p, line, sizeof line) <= 0 || parse_s64(line, NULL, 10, &off) || (u64)off != R.t.off) return FT_R_DEVICE;
+	if (io_read_file(p, line, sizeof line) <= 0 || parse_s64(line, NULL, 10, &off) || (u64)off != R.t.off) return OMNG_FR_DEVICE;
 	struct mtdio_erase ei = { 0, (u32)R.t.size };
 	int lk = ioctl(D.fd, MTDIO_ISLOCKED, &ei);
-	if (lk > 0) return FT_R_LOCKED;
+	if (lk > 0) return OMNG_FR_LOCKED;
 	D.base = (u32)R.t.off;
 	return 0;
 #endif
@@ -677,7 +677,7 @@ int main(int argc, char **argv, char **envp)
 	/* run: one test at a time */
 	mkdir(FT_ROOT "/var/lock", 0755);
 	g_lockfd = open(FT_ROOT FT_LOCK_PATH, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
-	if (g_lockfd < 0 || flock(g_lockfd, LOCK_EX | LOCK_NB) < 0) R.t.refuse |= FT_R_BUSY;
+	if (g_lockfd < 0 || flock(g_lockfd, LOCK_EX | LOCK_NB) < 0) R.t.refuse |= OMNG_FR_BUSY;
 	if (!R.t.refuse) R.t.refuse |= (u32)dev_open();
 	if (R.t.refuse) {
 		R.state = FT_S_REFUSED;

@@ -1,0 +1,773 @@
+{
+ "format": "oem-model-1",
+ "id": "sercomm_SCOMFGS202306",
+ "label": "Sercomm FGS202 (TIM)",
+ "engine": {
+  "family": "lantiq",
+  "src": "DATA: the FGS202's OMCI software is the Lantiq omcid 7.5.1 (its version string \"7.5.1\" @0x101408f8 / @0x10140ab8, the 7.5.1 class records, omci_core.c / omci_me_handlers.c): stock2's line, with Sercomm's additions (W1325 §2.5)"
+ },
+ "identity": {
+  "src": "DATA: both templates' ONU-G vendor id and version and ONU2-G equipment id (W1325 §2.1); ME 7: DATA (W1325 §2.2), the rule: ME 7 attribute 1 of image n = Sercomm's config value imageN_version (14 bytes, strncpy: NUL-padded), \"00000000000000\" when the image is not valid or the value is empty (0x100537ec); valid = imageN_is_valid (0x10053794); committed = the config's committed_image \"1\" for image 0, \"2\" for image 1 (0x100536fc); active = the image the boot loader mapped (the first TLB entry's page against the image's flash address, 0x1005364c). DATA, the values: each image file ends with its version (SCOMFGS202305 / SCOMFGS202306, the trailer the upgrade copies into imageN_version) and its Sercomm header names its slot (305: image0 at 0x100000, 306: image1 at 0x480000) — the two images of the contributor's TIM unit; the 2019 flash dump of an older unit holds SCOMFGS202112 in both, both valid, image 0 committed. INFERENCE, the states: the newer image 306 is the committed and active one (an OLT download into the other slot, activated and committed, leaves it so); an owner's configured software version still wins for attribute 1",
+  "256.1": {
+   "text": "SCOM"
+  },
+  "256.2": {
+   "text": "SCOMFGS202v1"
+  },
+  "256.4": {
+   "v": 2,
+   "src": "DATA: both templates' ONU-G traffic management option 2 (the 2016 build SCOMFGS202112: 0)"
+  },
+  "257.1": {
+   "text": "FGS202"
+  },
+  "257.2": {
+   "v": 160,
+   "src": "DATA: both templates' ONU2-G OMCC version 0xa0, and the omcid's own default (the U-Boot variable omcc_version, else 0xa0: 0x10053b14) — the 2019 dump's env has no omcc_version"
+  },
+  "257.3": {
+   "v": 21317,
+   "src": "DATA: both templates' ONU2-G line `257 0 FGS202… 0xa0 0x5345 …` — attribute 3, the vendor product code (0x5345, \"SE\"), as the FGS202 uploads it"
+  },
+  "7.0.1": {
+   "text": "SCOMFGS202305"
+  },
+  "7.0.2": {
+   "v": 0
+  },
+  "7.0.3": {
+   "v": 0
+  },
+  "7.0.4": {
+   "v": 1
+  },
+  "7.1.1": {
+   "text": "SCOMFGS202306"
+  },
+  "7.1.2": {
+   "v": 1
+  },
+  "7.1.3": {
+   "v": 1
+  },
+  "7.1.4": {
+   "v": 1
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "DATA: both templates hold one PPTP Ethernet UNI 0x0101 and no VEIP (no class 329 line): the FGS202 is a single-port SFU, the same point in either template"
+ },
+ "modes": [
+  {
+   "name": "alu",
+   "when": {
+    "olt_vendor": "ALCL"
+   },
+   "src": "DATA (W1325 §2.3): the FGS202's MIB build (mib_on_reset 0x1005396c, its anchors at 0x100539ec) loads alu_data_1g_8q when the U-Boot variable mib_file contains \"ALCL\"; its OLT-G handler (0x100702f8) stores the OLT's vendor id there whenever it differs from the stored one and reboots — the mode is the OLT it KEPT (the module: src/omcid/omcid_olt.h, its re-registration the reboot's stand-in)"
+  },
+  {
+   "name": "huawei",
+   "src": "DATA (W1325 §2.3): any other mib_file, and none (the first boot) -> huawei_data_1g_8q"
+  }
+ ],
+ "mib": {
+  "file": "sercomm_fgs202.ini",
+  "src": "DATA: the FGS202's two embedded templates as the text's mode sections — [mode huawei] = huawei_data_1g_8q, [mode alu] = alu_data_1g_8q, line for line (W1325 §2.3; port_scoping/scripts/sercomm_ecos_omci.py --check proves both against the image). INFERENCE (W1325 §3.2): the queue / scheduler / T-CONT lines are the OEM's, kept (the same FALC ON and 7.5.1 omcid program the same GPE tree)"
+ },
+ "unsupported": "refuse",
+ "unsupported_src": "DATA: the FGS202's msg_handle (0x10056a7c-0x10056d44) answers an unknown class 4, a known class with no such instance 5, a message type the class has no handler for 2 — stock2's rules (W1325 §2.4); nothing forces 0",
+ "dying_gasp": false,
+ "dying_gasp_src": "DATA: the FGS202's OLT-commanded reboot (0x100892cc: Sercomm's log line \"reboot by OLT\", its flash log, the reset) makes no GTC call; its 7.5.1 driver is configured for the hardware power-fail Dying_Gasp (FIO_GTC_DYING_GASP_CFG_SET at start, 0x1004bd98) — INFERENCE: like ma5671a_own (the same driver line, W967), a software reboot sends none",
+ "policy": {
+  "get_undefined": "1"
+ },
+ "policy_src": "DATA (W1325 §2.4): the FGS202's Get core (0x1007c238-0x1007c2b0) answers a flagged attribute that is in the class's invalid mask (record+0x658 word 0) with 1 and every mask 0, else 9 with attribute mask 0 — stock2's rule (W1289 §1.4), the quirk ma5671a_own states",
+ "ext_lengths": {
+  "v": [
+   {
+    "actions": [
+     "create",
+     "delete",
+     "set",
+     "get",
+     "get_next",
+     "get_current_data",
+     "test",
+     "set_table",
+     "mib_reset",
+     "start_download",
+     "download_section",
+     "end_download",
+     "activate_image",
+     "commit_image",
+     "synchronize_time",
+     "reboot"
+    ],
+    "result": [
+     2,
+     4,
+     5,
+     7
+    ],
+    "len": 1
+   },
+   {
+    "actions": [
+     "create"
+    ],
+    "len": 3
+   },
+   {
+    "actions": [
+     "set"
+    ],
+    "result": [
+     0,
+     3,
+     9
+    ],
+    "len": 5
+   },
+   {
+    "actions": [
+     "get",
+     "get_current_data"
+    ],
+    "result": [
+     0,
+     9
+    ],
+    "len": 7
+   },
+   {
+    "actions": [
+     "get_next"
+    ],
+    "result": 0,
+    "len": 3
+   },
+   {
+    "actions": [
+     "get_all_alarms",
+     "mib_upload",
+     "download_section",
+     "end_download"
+    ],
+    "len": 2
+   },
+   {
+    "actions": [
+     "start_download"
+    ],
+    "len": 3
+   },
+   {
+    "actions": [
+     "delete",
+     "test",
+     "set_table",
+     "mib_reset",
+     "synchronize_time",
+     "reboot",
+     "activate_image",
+     "commit_image"
+    ],
+    "len": 1
+   }
+  ],
+  "evidence": "model",
+  "src": "DATA (W1325 §2.4) for the rows the FGS202's code was read for: its msg_handle's own refusals (unknown class, missing instance, no handler: content length 1, the result alone, 0x10056ae0-0x10056c74), the Get (7 + the values, 0x1007d78c; a content shorter than 2 bytes: 1, 0x1007d618), the Set (5: result and both masks, 0x1007d160; short: 1); INFERENCE for the others: the same 7.5.1 omcid as stock2, whose lengths ma5671a_own states (executed, W1164) — the OMCC version 0xa0 is baseline OMCI, so an OLT that follows it sends none of these"
+ },
+ "classes": [
+  {
+   "class": 350,
+   "name": "HUAWEI-350 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "unknown attr1",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "unknown attr2",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "unknown attr3",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "unknown attr4",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "unknown attr5",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "unknown attr6",
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "unknown attr7",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "unknown attr8",
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "name": "unknown attr9",
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "name": "unknown attr10",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "name": "unknown attr11",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "name": "unknown attr12",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 13,
+     "name": "unknown attr13",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 14,
+     "name": "unknown attr14",
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 15,
+     "name": "cos queue map",
+     "size": 6,
+     "access": "RW"
+    },
+    {
+     "n": 16,
+     "name": "unknown attr16",
+     "size": 1,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the FGS202's omcid class record 0x1016dca8 in SCOMFGS202305 / SCOMFGS202306 (alike; port_scoping/scripts/sercomm_ecos_omci.py --report: medesc.py's layout) — 16 attributes, every one readable and writable by the OLT"
+  },
+  {
+   "class": 351,
+   "name": "ME 351 Ethernet PMHD (the FGS202's layout)",
+   "evidence": "model",
+   "creatable": true,
+   "pm": true,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Interval end time",
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 2,
+     "name": "Threshold data 1/2 id",
+     "size": 2,
+     "access": "RWS"
+    },
+    {
+     "n": 3,
+     "name": "recv unticast frames",
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 4,
+     "name": "send unticast frames",
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 5,
+     "name": "send broadcast frames",
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 6,
+     "name": "send multicast frame",
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 7,
+     "name": "recv pause frames",
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 8,
+     "name": "send pause frame",
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 9,
+     "name": "recv right bytes",
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 10,
+     "name": "send right bytes",
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 11,
+     "name": "recv bad bytes",
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 12,
+     "name": "send bad bytes",
+     "size": 4,
+     "access": "R"
+    },
+    {
+     "n": 13,
+     "name": "unknown attr13",
+     "size": 4,
+     "access": "R"
+    }
+   ],
+   "src": "DATA: the FGS202's omcid class record 0x1016e308 in SCOMFGS202305 / SCOMFGS202306 (alike; port_scoping/scripts/sercomm_ecos_omci.py --report: medesc.py's layout) — 13 attributes, every one as listed; class flags 0x800a: a PM history class (TCA)"
+  },
+  {
+   "class": 367,
+   "name": "HUAWEI-367 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "multicast forward mode",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "vlan id",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "unknown attr3",
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "unknown attr4",
+     "size": 4,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the FGS202's omcid class record 0x1016e990 in SCOMFGS202305 / SCOMFGS202306 (alike; port_scoping/scripts/sercomm_ecos_omci.py --report: medesc.py's layout) — 4 attributes, every one readable and writable by the OLT"
+  },
+  {
+   "class": 373,
+   "name": "HUAWEI-373 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "unknown attr1",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "unknown attr2",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "unknown attr3",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "unknown attr4",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "unknown attr5",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "unknown attr6",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "unknown attr7",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "unknown attr8",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "name": "unknown attr9",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "name": "unknown attr10",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "name": "unknown attr11",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "name": "unknown attr12",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 13,
+     "name": "unknown attr13",
+     "size": 1,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the FGS202's omcid class record 0x1016eff0 in SCOMFGS202305 / SCOMFGS202306 (alike; port_scoping/scripts/sercomm_ecos_omci.py --report: medesc.py's layout) — 13 attributes, every one readable and writable by the OLT"
+  },
+  {
+   "class": 377,
+   "name": "HUAWEI-377 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "unknown attr1",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "unknown attr2",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "unknown attr3",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "unknown attr4",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "unknown attr5",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "unknown attr6",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "unknown attr7",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "unknown attr8",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "name": "unknown attr9",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "name": "unknown attr10",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "name": "unknown attr11",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "name": "unknown attr12",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 13,
+     "name": "unknown attr13",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 14,
+     "name": "unknown attr14",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 15,
+     "name": "unknown attr15",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 16,
+     "name": "unknown attr16",
+     "size": 25,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the FGS202's omcid class record 0x1016f650 in SCOMFGS202305 / SCOMFGS202306 (alike; port_scoping/scripts/sercomm_ecos_omci.py --report: medesc.py's layout) — 16 attributes, every one readable and writable by the OLT"
+  },
+  {
+   "class": 65408,
+   "name": "HUAWEI-65408 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "fctory default",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "unknown attr2",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "memery occupation",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "cpu occupation",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "temperature",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "unknown attr6",
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "unknown attr7",
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "unknown attr8",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "name": "unknown attr9",
+     "size": 24,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "name": "unknown attr10",
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "name": "unknown attr11",
+     "size": 1,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the FGS202's omcid class record 0x1016d648 in SCOMFGS202305 / SCOMFGS202306 (alike; port_scoping/scripts/sercomm_ecos_omci.py --report: medesc.py's layout) — 11 attributes, every one readable and writable by the OLT"
+  },
+  {
+   "class": 65414,
+   "name": "HUAWEI-65414 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "unknown attr1",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "unknown attr2",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "unknown_attr3",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "unknown_attr4",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "unknown attr5",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "unknown attr6",
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "unknown attr7",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "unknown attr8",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "name": "unknown attr9",
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "name": "unknown attr10",
+     "size": 4,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "name": "unknown attr11",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "name": "unknown attr12",
+     "size": 2,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the FGS202's omcid class record 0x1016fcb0 in SCOMFGS202305 / SCOMFGS202306 (alike; port_scoping/scripts/sercomm_ecos_omci.py --report: medesc.py's layout) — 12 attributes, every one readable and writable by the OLT"
+  },
+  {
+   "class": 65427,
+   "name": "HUAWEI-65427 (the FGS202's layout)",
+   "evidence": "model",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "unknown attr1",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "unknown attr2",
+     "size": 16,
+     "access": "RW"
+    }
+   ],
+   "src": "DATA: the FGS202's omcid class record 0x10170310 in SCOMFGS202305 / SCOMFGS202306 (alike; port_scoping/scripts/sercomm_ecos_omci.py --report: medesc.py's layout) — 2 attributes, every one readable and writable by the OLT"
+  }
+ ],
+ "classes_src": "DATA: the FGS202's 107 class records (the same in SCOMFGS202305 and 306) are stock2's 99 — omcid's own classes, attribute for attribute — and these 8; its class lookup answers any other class 4 (msg_handle 0x10056ab0 -> -8) and its loader passes one (\"Pass non-supported Managed Entity\", 0x10088dec). A strict device answers with omcid's classes and its own, so no class set is stated: port_scoping/scripts/sercomm_ecos_omci.py --check proves the two sets equal"
+}

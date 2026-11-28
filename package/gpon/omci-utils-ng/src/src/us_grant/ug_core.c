@@ -52,16 +52,6 @@ int ug_parse_octrlg(const char *text, struct ug_ctr *c)
 	return UG_PARSE_OK;
 }
 
-int ug_parse_state(const char *text)
-{
-	const char *p = strstr(text, "current state = "), *e;
-	u32 v;
-	if (!p) return -1;
-	p += 16;
-	if (parse_u32(p, &e, 10, &v) || e == p || v > 255) return -1;
-	return (int)v;
-}
-
 void ug_acc_init(struct ug_acc *a)
 {
 	memset(a, 0, sizeof *a);
@@ -345,17 +335,7 @@ void ug_render(strbuf *sb, const struct ug_acc *a, const struct ug_run *r)
 		key_opt(sb, "est_kbps", tot > 0 && have && o5, div_round(grant_kbps * share, 1000u));
 		sb_putc(sb, '}');
 	}
-	sb_puts(sb, "],\"constants\":{\"line_kbps\":");
-	sb_putu(sb, UG_LINE_KBPS);
-	key_u64(sb, "period_us", 1000000u / UG_FRAMES_PS);
-	key_u64(sb, "idle_unit_bytes", UG_IDLE_FRAME_BYTES);
-	key_u64(sb, "interval_ms", UG_INTERVAL_MS);
-	key_u64(sb, "full_idle_pm", UG_FULL_IDLE_PM);
-	key_u64(sb, "bucket_ms", UG_BUCKET_US / 1000u);
-	key_u64(sb, "loaded_data_pm", UG_LOADED_DATA_PM);
-	key_u64(sb, "plateau_spread_pm", UG_PLATEAU_SPREAD_PM);
-	key_u64(sb, "plateau_min_buckets", UG_PLATEAU_MIN_BUCKETS);
-	sb_puts(sb, "},\"errors\":[");
+	sb_puts(sb, "],\"errors\":[");
 	if (a->stalled) errors |= UG_E_STALLED;
 	if (a->implausible) errors |= UG_E_IMPLAUSIBLE;
 	if (a->octrlg_off) errors |= UG_E_OCTRLG_OFF;

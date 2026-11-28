@@ -1,0 +1,63 @@
+From: MA5671A port <pedroteixeira@metric4.io>
+Subject: [PATCH] vm: release what type prototypes hold before the final GC
+
+Since 2026.07.09, uc_vm_free() releases the resource type prototypes
+after ucv_freeall(), so that a GC value referring to one no longer leaks
+it. But a type prototype may itself hold GC values: lib/ubus.c sets each
+incoming call's request object (args, info) as the prototype of the
+"ubus.request" type prototype, and proto() lets a script do the same for
+any type. ucv_freeall() frees every GC value whatever its refcount, and
+the later put of the type prototype then puts the freed request object
+again: a use-after-free in every ucode program that answered a ubus call
+as a published object (or set such a prototype) and then exits, e.g.
+
+  let p = proto(fs.open('/dev/null')); proto(p, { a: [] });
+
+ASan: heap-use-after-free in ucv_put_value <- ucv_free <- ucv_put <-
+uc_vm_free; on MIPS musl a SIGSEGV at exit (MA5671A, TASKS #770, W1267).
+Release each type prototype's own prototype and entries before the final
+GC; the prototypes themselves are still released after it.
+
+--- a/vm.c
++++ b/vm.c
+@@ -257,6 +257,26 @@
+ 	uc_thread_context_get()->refcount++;
+ }
+ 
++/* Release every value a resource type prototype holds: its own prototype and
++ * its entries. A type prototype is not on the GC value list, but what it
++ * holds may be: lib/ubus.c makes each call's request object (args, info) the
++ * prototype of the "ubus.request" type prototype, and proto() lets a script
++ * do the same for any type. */
++static void
++uc_vm_type_proto_clear(uc_value_t *proto)
++{
++	uc_object_t *object = (uc_object_t *)proto;
++
++	if (ucv_type(proto) != UC_OBJECT)
++		return;
++
++	ucv_put(object->proto);
++	object->proto = NULL;
++
++	while (object->table->head)
++		lh_table_delete_entry(object->table, object->table->head);
++}
++
+ void uc_vm_free(uc_vm_t *vm)
+ {
+ 	uc_thread_context_t *ctx;
+@@ -281,6 +301,13 @@
+ 
+ 	printbuf_free(vm->strbuf);
+ 
++	/* The final GC frees every GC value whatever its refcount, so a type
++	 * prototype must not hold one when it runs: the prototypes are released
++	 * after it (below), and a GC value they still held would be put again
++	 * after being freed. */
++	for (i = 0; i < vm->restypes.count; i++)
++		uc_vm_type_proto_clear(vm->restypes.entries[i]->proto);
++
+ 	ucv_freeall(vm);
+ 
+ 	/* Type prototypes are not on the GC value list, so a ucv_put() during

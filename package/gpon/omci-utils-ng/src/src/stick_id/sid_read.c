@@ -25,10 +25,8 @@ long sid_read_small(const char *root, const char *p, char *buf, u32 cap)
 {
 	char full[256];
 	if (!path(full, sizeof full, root, p)) return -1;
-	long n = io_read_file(full, buf, cap - 1);
-	if (n < 0) return -1;
-	buf[n] = 0;
-	return n;
+	long n = io_read_file(full, buf, cap);   /* it keeps the terminator byte itself: cap - 1 here cut a 256-byte chip_a0 read */
+	return n < 0 ? -1 : n;                  /* into a 255-byte one, -EFBIG — the chip's A0h never read on a unit (W1298 §9) */
 }
 
 void sid_uboot_dev(const char *root, char *out, u32 cap)
@@ -89,7 +87,6 @@ void sid_read_cmdline(struct sid_in *in, const char *root, char *cmd, u32 cap)
 
 void sid_read_env(struct sid_in *in, struct omng_uenv *x, const char *cfg, const char *lock, struct sid_kv *kv)
 {
-	in->env_source = "uenv";
 	int r = omng_uenv_open(x, cfg, lock, 0, false, OMNG_UENV_RT_LOCK, NULL);
 	if (r) {
 		in->errs[in->nerrs++] = "env_unreadable";

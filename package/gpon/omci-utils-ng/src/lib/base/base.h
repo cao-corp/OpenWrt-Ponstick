@@ -68,7 +68,8 @@ static inline void set_be32(void *p, u32 v)
 	b[2] = (u8)(v >> 8);
 	b[3] = (u8)v;
 }
-/* '0'-'9', 'a'-'f', 'A'-'F' -> 0..15; anything else -1 (inline: an out-of-line copy measured 160 B LARGER in omng, W908) */
+/* '0'-'9', 'a'-'f', 'A'-'F' -> 0..15; anything else -1 (inline: an out-of-line copy measured LARGER in omng — 160 B in W908,
+ * 32 B in W1355 with 11 out-of-line copies left by GCC) */
 static inline int hex_digit(int c)
 {
 	return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;

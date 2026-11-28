@@ -9,6 +9,8 @@
 #include "pf.h"
 #include "profile_fields.h"
 #include "omng_prof_rows.h"
+#include "omng_ident.h"      /* the identity grammar's renderer: a spelling the product writes (P1c) */
+#include "../../../tests/fmt4_shorthand.h"   /* W1372: the tests' device shorthand laid out as format 4 */
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,7 +39,7 @@ static struct pf_needles g_s;
 #define SERIAL "ZQTC6A97629B"
 #define PW_ENV "0x5a 0x51 0x50 0x57 0x44 0x43 0x41 0x4e 0x41 0x52"   /* ZQPWDCANAR */
 #define LOID "ZQLOIDCANARY77"
-#define MAC "e8:68:19:67:5f:0b"
+#define MAC "<UNIT-MAC>"
 static void unit_needles(void)
 {
 	pf_needles_init(&g_s);
@@ -153,7 +155,7 @@ static void t_scan(void)
 	doc1(d, sizeof d, "\"classes\":[{\"class\":65530,\"get\":", v, "}]");
 	expect(needle_in(d, "device.classes[0].get"), "pf:loid-base64-in-get-value");
 	/* the MAC in every notation, and its EUI-64 */
-	static const char *const MACS[] = { "E8-68-19-67-5F-0B", "e868.1967.5f0b", "e8:68:19:67:5f:0b", "\\\\xe8\\\\x68\\\\x19\\\\x67\\\\x5f\\\\x0b",
+	static const char *const MACS[] = { "E8-68-19-67-5F-0B", "e868.1967.5f0b", "<UNIT-MAC>", "\\\\xe8\\\\x68\\\\x19\\\\x67\\\\x5f\\\\x0b",
 					    "fe80::ea68:19ff:fe67:5f0b", "0xE8 0x68 0x19 0x67 0x5F 0x0B" };
 	for (u32 i = 0; i < ARRAY_LEN(MACS); i++) {
 		char nm[96];
@@ -170,8 +172,13 @@ static void t_scan(void)
 	doc1(d, sizeof d, "\"label\":", "at 192.0.2.77", "");
 	expect(needle_in(d, "device.label"), "pf:address-text");
 	/* a key holding a value; a number holding a value (the raw pass) */
+	/* (W1334 part P1d: a hit in a key is named by its parent's path, never by the key's text) */
 	snprintf(d, sizeof d, "{\"device\":{\"" LOID "\":1}}");
-	expect(hit_in(d, "device." LOID), "pf:value-in-a-key");
+	{
+		struct pf_hit kh;
+		expect(hit_in(d, "the name of a member in device") && !pf_scan_json(&g_s, d, (u32)strlen(d), &kh) &&
+		       !strstr(kh.field, LOID), "pf:value-in-a-key");
+	}
 	/* the refusal never carries the value */
 	{
 		struct pf_hit h;
@@ -243,6 +250,31 @@ static void t_shipped(const char *lib, const char *pdir)
 			bool clean = pf_scan_json(&g_s, t, (u32)n, &h);
 			if (!clean) SAY("  (shipped library: %s holds %s)\n", h.field, h.what);
 			expect(clean, "pf:shipped-library-clean: no shape in build/personas.json");
+			/* W1320: since W1297 / W1303 an OEM's own ME tables (the G-010G-R's CamelCase ME names, the shapes' hardest
+			 * control) are documents of their own beside the index — oem_tables/<sha256>.json, named by its "oem_tables"
+			 * array: the shipped library is the index AND every document it names, each read and scanned */
+			const char *ix = strstr(t, "\"oem_tables\":[");
+			const char *end = ix ? strchr(ix, ']') : NULL;
+			const char *sl = strrchr(lib, '/');
+			int dl = sl ? (int)(sl - lib + 1) : 0;
+			u32 named = 0, read = 0;
+			for (const char *q = ix; q && end && (q = strstr(q, "\"sha256\":\"")) && q < end; q += 10) {
+				char p[700], sha[65];
+				size_t tn = 0;
+				named++;
+				if (strspn(q + 10, "0123456789abcdef") != 64) continue;
+				memcpy(sha, q + 10, 64);
+				sha[64] = 0;
+				snprintf(p, sizeof p, "%.*soem_tables/%s.json", dl, lib, sha);
+				char *tt = slurp(p, &tn);
+				if (!tt) continue;
+				read++;
+				bool tc = pf_scan_json(&g_s, tt, (u32)tn, &h);
+				if (!tc) SAY("  (shipped OEM table %s: %s holds %s)\n", sha, h.field, h.what);
+				expect(tc, "pf:shipped-library-clean-oem: no shape in an OEM table document (oem_tables/<sha256>.json)");
+				free(tt);
+			}
+			expect(named >= 1 && read == named, "pf:shipped-oem-tables-read: every OEM table document the index names");
 		}
 		free(t);
 	}
@@ -257,8 +289,8 @@ static void t_shipped(const char *lib, const char *pdir)
 			t = slurp(p, &n);
 			if (!t) continue;
 			k++;
-			bool clean = pf_scan_text(&g_s, e->d_name, t, (u32)n, &h);
-			if (!clean) SAY("  (shipped template: %s holds %s)\n", h.field, h.what);
+			bool clean = pf_scan_file(&g_s, t, (u32)n, &h);   /* (`scan FILE`'s one reading) */
+			if (!clean) SAY("  (shipped template %s: %s holds %s)\n", e->d_name, h.field, h.what);
 			expect(clean, "pf:shipped-template-clean");
 			free(t);
 		}
@@ -267,15 +299,651 @@ static void t_shipped(const char *lib, const char *pdir)
 	if (pdir) expect(k >= 2, "pf:shipped-templates-read");
 }
 
+/* ------------------------------------------------------------------------------------------------------ the spellings (P1c) */
+/* W1334 part P1c: A CREDENTIAL IS KNOWN BY ITS BYTES. Each cloning credential this synthetic unit holds, learned as profile.c
+ * learns it (the env's notations, the configuration's text), spelled in each notation an export's text can carry — the identity
+ * grammar (\xHH either case, \0 padding, omng_ident_render), JSON's escapes (\uXXXX, \" \\), a mix of both, hex of its bytes
+ * (contiguous, with one separator, with 0x) — at each place of an export an owner's or a model's text stands: every case must
+ * refuse, naming the place and the credential (never by a shape). PF_P1C_TABLE=1 prints the table (part P1c.md). */
+#define P1C_SERIAL "ZQTC6A97629B"
+static const u8 P1C_SERIAL_WIRE[] = { 'Z', 'Q', 'T', 'C', 0x6a, 0x97, 0x62, 0x9b };
+#define P1C_PW_ENV "0x5a 0x51 0x22 0x50 0x5c 0x57 0x20 0x37 0x6b"   /* the env's notation of ZQ"P\W 7k: a quote, a backslash, a blank */
+#define P1C_LOID "ZQ LOIDBETA72"                                     /* the second reader's case (L_G1bP carriers2b.py) */
+#define P1C_LPWD "ZQLPWD8811"
+static const u8 P1C_A0[] = { 'Z', 'Q', 0xe9, 'A', '0', 'S', 'N', '7', '7', '8', '8' };   /* EEPROM bytes (W1334 part M7) */
+static struct pf_needles g_p1c;
+
+static void p1c_needles(void)
+{
+	char a0[sizeof P1C_A0 + 1];
+	pf_needles_init(&g_p1c);
+	memcpy(a0, P1C_A0, sizeof P1C_A0);
+	a0[sizeof P1C_A0] = 0;
+	pf_needle_add(&g_p1c, "the GPON serial", PF_V_SERIAL, P1C_SERIAL);
+	pf_needle_add(&g_p1c, "the PLOAM password", PF_V_SECRET, P1C_PW_ENV);
+	pf_needle_add(&g_p1c, "the LOID", PF_V_TEXT, P1C_LOID);
+	pf_needle_add(&g_p1c, "the LOID password", PF_V_TEXT, P1C_LPWD);
+	pf_needle_add(&g_p1c, "the EEPROM's serial number (A0h)", PF_V_TEXT, a0);
+}
+
+struct p1c_cred { const char *id, *name; const u8 *b; u32 n; };
+static const struct p1c_cred P1C_CREDS[] = {
+	{ "serial", "the GPON serial", (const u8 *)P1C_SERIAL, 12 },
+	{ "serial-wire", "the GPON serial", P1C_SERIAL_WIRE, sizeof P1C_SERIAL_WIRE },
+	{ "ploam", "the PLOAM password", (const u8 *)"ZQ\"P\\W 7k", 9 },
+	{ "loid", "the LOID", (const u8 *)P1C_LOID, 13 },
+	{ "lpwd", "the LOID password", (const u8 *)P1C_LPWD, 10 },
+	{ "a0", "the EEPROM's serial number (A0h)", P1C_A0, sizeof P1C_A0 },
+};
+
+/* a spelling: the text the member holds once JSON is decoded (`t`), and how the JSON writes that text (`j`: 0 plainly, 1 every
+ * character as \u00XX, 2 the first character as \u00XX) */
+enum { SP_LIT, SP_ID_LO, SP_ID_UP, SP_ID_ONE, SP_ID_PAD, SP_ID_RENDER, SP_JU_ALL, SP_JU_ONE, SP_MIX, SP_HEX_LO, SP_HEX_UP,
+       SP_HEX_SP, SP_HEX_COLON, SP_HEX_DASH, SP_HEX_0X_SP, SP_HEX_0X_ONE, SP_HEX_0X_COLON, SP__N };
+static const char *const SP_NAME[SP__N] = { "literal", "ident \\xhh", "ident \\xHH", "ident one \\x", "ident \\0 pad",
+					   "ident render", "json \\u all", "json \\u one", "json+ident mix", "hex", "HEX",
+					   "hex blank", "hex colon", "hex dash", "0x blank", "0x once", "0x colon" };
+
+static u32 spell(int sp, const struct p1c_cred *c, char *t, int *j)
+{
+	static const char hx[] = "0123456789abcdef", HX[] = "0123456789ABCDEF";
+	u32 o = 0;
+	*j = 0;
+	switch (sp) {
+	case SP_LIT: case SP_JU_ALL: case SP_JU_ONE:
+		memcpy(t, c->b, c->n);
+		o = c->n;
+		*j = sp == SP_JU_ALL ? 1 : sp == SP_JU_ONE ? 2 : 0;
+		break;
+	case SP_ID_LO: case SP_ID_UP:
+		for (u32 i = 0; i < c->n; i++) {
+			const char *h = sp == SP_ID_UP ? HX : hx;
+			t[o++] = '\\'; t[o++] = 'x'; t[o++] = h[c->b[i] >> 4]; t[o++] = h[c->b[i] & 15];
+		}
+		break;
+	case SP_ID_ONE:
+		o = (u32)sprintf(t, "\\x%02x", c->b[0]);
+		memcpy(t + o, c->b + 1, c->n - 1);
+		o += c->n - 1;
+		break;
+	case SP_ID_PAD:
+		o = omng_ident_render(c->b, c->n, t);
+		memcpy(t + o, "\\0\\0\\0", 6);
+		o += 6;
+		break;
+	case SP_ID_RENDER:
+		o = omng_ident_render(c->b, c->n, t);
+		break;
+	case SP_MIX:
+		/* the first byte as an identity escape whose backslash JSON escapes too (\x5a), the rest rendered */
+		o = (u32)sprintf(t, "\\x%02x", c->b[0]);
+		o += omng_ident_render(c->b + 1, c->n - 1, t + o);
+		*j = 2;
+		break;
+	default: {
+		/* hex of the bytes */
+		const char *h = sp == SP_HEX_UP ? HX : hx;
+		const char *sep = sp == SP_HEX_SP || sp == SP_HEX_0X_SP ? " " : sp == SP_HEX_COLON || sp == SP_HEX_0X_COLON ? ":" :
+				  sp == SP_HEX_DASH ? "-" : "";
+		bool ox = sp == SP_HEX_0X_SP || sp == SP_HEX_0X_COLON;
+		if (sp == SP_HEX_0X_ONE) { t[o++] = '0'; t[o++] = 'x'; }
+		for (u32 i = 0; i < c->n; i++) {
+			if (i && *sep) t[o++] = *sep;
+			if (ox) { t[o++] = '0'; t[o++] = 'x'; }
+			t[o++] = h[c->b[i] >> 4];
+			t[o++] = h[c->b[i] & 15];
+		}
+	}
+	}
+	t[o] = 0;
+	return o;
+}
+
+/* JSON string body of t[0..n): mode 0 escapes what JSON must (a byte 0x80-0xff as the character U+00XX, UTF-8: the writer's
+ * convention for bytes, src/sfp_i2c/sfp_daemon.c json_esc), 1 every character as \u00XX, 2 the first one, 3 a TEXT (UTF-8 kept:
+ * a JSON document carried in a string) */
+static u32 jbody(char *o, const char *t, u32 n, int mode)
+{
+	u32 k = 0;
+	for (u32 i = 0; i < n; i++) {
+		u8 c = (u8)t[i];
+		if (mode == 1 || (mode == 2 && i == 0) || c < 0x20) k += (u32)sprintf(o + k, "\\u%04x", c);
+		else if (c == '"' || c == '\\') { o[k++] = '\\'; o[k++] = (char)c; }
+		else if (c >= 0x80 && mode != 3) { o[k++] = (char)(0xc0 | c >> 6); o[k++] = (char)(0x80 | (c & 0x3f)); }
+		else o[k++] = (char)c;
+	}
+	o[k] = 0;
+	return k;
+}
+
+/* the places of an export (library format 4) where an owner's or a model's text stands, and the field the refusal must name */
+enum { PL_CELL_TEXT, PL_CELL_HEX, PL_CELL_WORDS, PL_CELL_INFERRED, PL_TO, PL_FROM, PL_ROW, PL_LABEL, PL_BLABEL, PL_NOTE,
+       PL_FAMILY, PL_OPERATOR, PL_ENTRY, PL_MIBTEXT, PL_ROWS, PL__N };
+static const char *const PL_FIELD[PL__N] = { "model.cells.257.1.text", "model.cells.7.0.5.hex", "model.cells.256.2.words",
+					     "model.cells.256.1.inferred", "changes[0].to", "changes[0].from", "changes[1].row",
+					     "device.label", "based_on.label", "device.about", "model.family", "line.operator",
+					     "device.router_advice", "model.mib_text line 2", "model.mib_rows_text" };
+
+static void p1c_doc(char *d, size_t cap, int pl, const char *v)
+{
+#define P1C_V(p, dflt) (pl == (p) ? v : (dflt))
+	char rows[3072], rb[4096], mt[3072];
+	if (pl == PL_ROWS) {
+		snprintf(rows, sizeof rows, "{\"format\":\"model-instances-1\",\"id\":\"x_t\",\"texts\":{\"provisional\":\"2 0\\n65530 0 %s\\n\"}}",
+			 v);
+	} else {
+		snprintf(rows, sizeof rows, "{\"format\":\"model-instances-1\",\"id\":\"x_t\",\"texts\":{\"provisional\":\"2 0\\n\"}}");
+	}
+	jbody(rb, rows, (u32)strlen(rows), 3);
+	snprintf(mt, sizeof mt, "256 0 PTIN 1\\n65530 0 %s\\n", pl == PL_MIBTEXT ? v : "0x00");
+	snprintf(d, cap,
+		 "{\"format\":4,\"kind\":\"export\",\"made_with\":\"r684-test\",\"device\":{\"name\":\"x_t\",\"label\":\"%s\","
+		 "\"router_advice\":\"%s\",\"about\":\"%s\",\"model\":\"x_t\",\"evidence\":\"provisional\"},"
+		 "\"model\":{\"id\":\"x_t\",\"family\":\"%s\",\"cells\":{\"257.1\":{\"text\":\"%s\"},\"7.0.5\":{\"hex\":\"%s\"},"
+		 "\"256.2\":{\"text\":\"V1.0\",\"words\":\"%s\"},\"256.1\":{\"text\":\"PTIN\",\"inferred\":\"%s\"}},"
+		 "\"mib_text\":\"%s\",\"mib_rows_text\":\"%s\"},"
+		 "\"based_on\":{\"name\":\"fgw6\",\"key\":null,\"label\":\"%s\"},"
+		 "\"changes\":[{\"field\":\"257.1\",\"from\":\"%s\",\"to\":\"%s\"},{\"field\":\"policy\",\"row\":\"%s\"}],"
+		 "\"line\":{\"operator\":\"%s\",\"country\":\"PT\",\"olt\":null},\"verdict\":{\"o5\":true}}",
+		 P1C_V(PL_LABEL, "A box"), P1C_V(PL_ENTRY, "bridge"), P1C_V(PL_NOTE, "made by hand"), P1C_V(PL_FAMILY, "ptin"),
+		 P1C_V(PL_CELL_TEXT, "GR141IG"), P1C_V(PL_CELL_HEX, "3352475730"), P1C_V(PL_CELL_WORDS, "the box's own words"),
+		 P1C_V(PL_CELL_INFERRED, "taken to be the maker's code"), mt, rb, P1C_V(PL_BLABEL, "MEO FGW6"),
+		 P1C_V(PL_FROM, "GR141IG"), P1C_V(PL_TO, "GR241AG"), P1C_V(PL_ROW, "iop_mask=1"), P1C_V(PL_OPERATOR, "MEO"));
+#undef P1C_V
+}
+
+/* one case: 1 refused naming the place and the credential, 2 refused but not by name (another field, a shape), 0 not seen */
+static int p1c_case(int cr, int sp, int pl)
+{
+	char t[512], body[2048], d[16384];
+	int j;
+	const struct p1c_cred *c = &P1C_CREDS[cr];
+	u32 n = spell(sp, c, t, &j);
+	jbody(body, t, n, j);
+	p1c_doc(d, sizeof d, pl, body);
+	struct pf_hit h;
+	if (pf_scan_json(&g_p1c, d, (u32)strlen(d), &h)) return 0;
+	return !strncmp(h.field, PL_FIELD[pl], strlen(PL_FIELD[pl])) && strstr(h.what, "this unit's own value") &&
+	       strstr(h.what, c->name) ? 1 : 2;
+}
+
+/* the template's spellings (omng_mibtok.h): tmpl \s = every blank as \s, a backslash and a byte no text holds as \xHH, the rest
+ * as it is; tmpl mix = the first byte as \xHH, then as tmpl \s, then \0 padding; tmpl quoted = tmpl \s inside "…" (its quote as
+ * \x22: the quote would end the token). Only \s is the template's alone: a credential without a blank spells the same bytes as
+ * the other grammars do */
+enum { TP_S, TP_MIX, TP_QUOTED, TP__N };
+static const char *const TP_NAME[TP__N] = { "tmpl \\s", "tmpl mix", "tmpl quoted" };
+
+static u32 tspell(int sp, const struct p1c_cred *c, char *t)
+{
+	u32 o = 0, i = 0;
+	if (sp == TP_QUOTED) t[o++] = '"';
+	if (sp == TP_MIX) o += (u32)sprintf(t + o, "\\x%02X", c->b[i++]);
+	for (; i < c->n; i++) {
+		u8 b = c->b[i];
+		if (b == ' ') { t[o++] = '\\'; t[o++] = 's'; }
+		else if (b == '\\' || b < 0x20 || b > 0x7e || (sp == TP_QUOTED && b == '"')) o += (u32)sprintf(t + o, "\\x%02x", b);
+		else t[o++] = (char)b;
+	}
+	if (sp == TP_MIX) { memcpy(t + o, "\\0\\0", 4); o += 4; }
+	if (sp == TP_QUOTED) t[o++] = '"';
+	t[o] = 0;
+	return o;
+}
+
+/* a scan's verdict on one planted credential: 1 refused naming the field (prefix) and the credential, 2 refused otherwise, 0 not */
+static int p1c_hit(bool clean, const struct pf_hit *h, const char *field, const struct p1c_cred *c)
+{
+	if (clean) return 0;
+	return !strncmp(h->field, field, strlen(field)) && strstr(h->what, "this unit's own value") && strstr(h->what, c->name) ? 1 : 2;
+}
+
+static void t_p1c(void)
+{
+	char d[16384], nm[160];
+	struct pf_hit h;
+	bool table = getenv("PF_P1C_TABLE") != NULL;
+	u32 seen = 0, named = 0, all = 0;
+	p1c_needles();
+	/* the control: the document with no value planted is clean (else every case below measures nothing) */
+	p1c_doc(d, sizeof d, PL__N, "");
+	expect(pf_scan_json(&g_p1c, d, (u32)strlen(d), &h), "pf:p1c-control: the export with no credential planted is clean");
+	for (int cr = 0; cr < (int)ARRAY_LEN(P1C_CREDS); cr++)
+		for (int sp = 0; sp < SP__N; sp++)
+			for (int pl = 0; pl < PL__N; pl++) {
+				int r = p1c_case(cr, sp, pl);
+				all++;
+				seen += r != 0;
+				named += r == 1;
+				snprintf(nm, sizeof nm, "pf:p1c-%s-%s-%s", P1C_CREDS[cr].id, SP_NAME[sp], PL_FIELD[pl]);
+				for (char *q = nm; *q; q++)
+					if (*q == ' ' || *q == '\\') *q = '_';
+				expect(r == 1, nm);
+				if (table) SAY("P1C %s|%s|%s|%s\n", P1C_CREDS[cr].id, SP_NAME[sp], PL_FIELD[pl],
+					       r == 1 ? "seen" : r == 2 ? "seen-unnamed" : "NOT SEEN");
+			}
+	SAY("pf_test: P1c %u cases (credential x spelling x place): %u seen, %u of them naming the place, %u not seen\n", all, seen,
+	    named, all - seen);
+	/* THE TEMPLATE GRAMMAR (omng_mibtok.h, the loader's own decoder): each credential in the template's spellings at every place a
+	 * template's text stands — the model's mib_text, a rows document's text, a template FILE (`scan FILE` of a .ini) */
+	seen = named = all = 0;
+	for (int cr = 0; cr < (int)ARRAY_LEN(P1C_CREDS); cr++)
+		for (int sp = 0; sp < TP__N; sp++)
+			for (int pl = 0; pl < 3; pl++) {
+				char t[512], body[2048];
+				u32 n = tspell(sp, &P1C_CREDS[cr], t);
+				int r;
+				if (pl < 2) {
+					jbody(body, t, n, 0);
+					p1c_doc(d, sizeof d, pl ? PL_ROWS : PL_MIBTEXT, body);
+					r = p1c_hit(pf_scan_json(&g_p1c, d, (u32)strlen(d), &h), &h, pl ? PL_FIELD[PL_ROWS] : PL_FIELD[PL_MIBTEXT],
+						    &P1C_CREDS[cr]);
+				} else {
+					snprintf(d, sizeof d, "256 0 PTIN 1\n65530 0 %s\n", t);
+					r = p1c_hit(pf_scan_text(&g_p1c, "tmpl.ini", d, (u32)strlen(d), &h), &h, "tmpl.ini line 2", &P1C_CREDS[cr]);
+				}
+				const char *where = pl == 2 ? "a_template_file" : PL_FIELD[pl ? PL_ROWS : PL_MIBTEXT];
+				all++;
+				seen += r != 0;
+				named += r == 1;
+				snprintf(nm, sizeof nm, "pf:p1c-%s-%s-%s", P1C_CREDS[cr].id, TP_NAME[sp], where);
+				for (char *q = nm; *q; q++)
+					if (*q == ' ' || *q == '\\') *q = '_';
+				expect(r == 1, nm);
+				if (table) SAY("P1C %s|%s|%s|%s\n", P1C_CREDS[cr].id, TP_NAME[sp], where,
+					       r == 1 ? "seen" : r == 2 ? "seen-unnamed" : "NOT SEEN");
+			}
+	SAY("pf_test: P1c template grammar %u cases (credential x spelling x place): %u seen, %u of them naming the place, %u not "
+	    "seen\n", all, seen, named, all - seen);
+	/* fail closed: a text the scan cannot read whole (a NUL beside a character above U+00FF: jv_str's text ends at the NUL,
+	 * jv_bytes reads no such string) refuses, whatever follows the NUL (here the LOID password, its first letter escaped) */
+	snprintf(d, sizeof d, "{\"device\":{\"label\":\"a\\u0000\\u0100\\u005aQLPWD8811\"}}");
+	expect(!pf_scan_json(&g_p1c, d, (u32)strlen(d), &h) && str_eq(h.field, "device.label") && strstr(h.what, "cannot be read"),
+	       "pf:p1c-unreadable-refused: a NUL beside a character above U+00FF refuses (no text left unread)");
+}
+
+/* THE ORDINARY-WORD RULE (pf_scan.c): a value of ordinary text's shape is a whole token of its exact bytes in a model's text,
+ * and anywhere, any case, in a member only the owner writes; its hex and its identity spellings are searched as for any value */
+static void t_p1c_word(void)
+{
+	char d[16384], v[256];
+	struct pf_hit h;
+	struct pf_needles *s = &g_p1c;
+	pf_needles_init(s);
+	pf_needle_add(s, "the LOID", PF_V_TEXT, "Default");
+	pf_needle_add(s, "the LOID password", PF_V_TEXT, "1234567890");
+	static const struct { int pl; const char *v; bool refused; const char *name; } C[] = {
+		{ PL_CELL_WORDS, "the default answer", false, "pf:p1c-word-model-other-case-clean" },
+		{ PL_CELL_WORDS, "the DefaultRoute answer", false, "pf:p1c-word-model-inside-a-word-clean" },
+		{ PL_CELL_WORDS, "the Default answer", true, "pf:p1c-word-model-token-refused" },
+		{ PL_MIBTEXT, "0x1234567890ab", false, "pf:p1c-word-model-digits-inside-a-number-clean" },
+		{ PL_MIBTEXT, "1234567890", true, "pf:p1c-word-model-digits-token-refused" },
+		{ PL_CELL_TEXT, "\\\\x31\\\\x3234567890", true, "pf:p1c-word-model-identity-spelling-refused" },
+		{ PL_CELL_HEX, "31323334353637383930", true, "pf:p1c-word-model-hex-refused" },
+		{ PL_TO, "MyDefaultBox", true, "pf:p1c-word-owner-inside-a-word-refused" },
+		{ PL_TO, "default", true, "pf:p1c-word-owner-any-case-refused" },
+		{ PL_LABEL, "box1234567890", true, "pf:p1c-word-owner-label-refused" },
+		{ PL_ROW, "iop_mask=1234567890", true, "pf:p1c-word-owner-row-refused" },
+	};
+	for (u32 i = 0; i < ARRAY_LEN(C); i++) {
+		snprintf(v, sizeof v, "%s", C[i].v);
+		p1c_doc(d, sizeof d, C[i].pl, v);
+		bool clean = pf_scan_json(s, d, (u32)strlen(d), &h);
+		bool ok = C[i].refused ? !clean && !strncmp(h.field, PL_FIELD[C[i].pl], strlen(PL_FIELD[C[i].pl])) &&
+					 strstr(h.what, "this unit's own value")
+				       : clean;
+		if (!ok) SAY("  (%s: %s %s)\n", C[i].name, clean ? "clean" : h.field, clean ? "" : h.what);
+		expect(ok, C[i].name);
+	}
+	/* a JSON array's numbers are no hex notation: a rows document's consecutive ids 31..38 are not "12345678" (P1c §P1c.9: the
+	 * squeeze once joined them through the ',', refusing 3 shipped exports for that value) — and its real hex spellings stay seen */
+	pf_needle_add(s, "the PLOAM password", PF_V_TEXT, "12345678");
+	snprintf(d, sizeof d, "{\"model\":{\"mib_rows_text\":\"{\\\"instances\\\":{\\\"rows\\\":[{\\\"class\\\":262,"
+		 "\\\"ids\\\":[30,31,32,33,34,35,36,37,38,39]}]}}\"}}");
+	expect(pf_scan_json(s, d, (u32)strlen(d), &h), "pf:p1c-word-ids-array-clean: a JSON array of numbers is no hex notation");
+	snprintf(d, sizeof d, "{\"model\":{\"mib_text\":\"65530 0 0x31 0x32 0x33 0x34 0x35 0x36 0x37 0x38\\n\"}}");
+	expect(!pf_scan_json(s, d, (u32)strlen(d), &h) && strstr(h.what, "the PLOAM password"),
+	       "pf:p1c-word-hex-blank-still-refused: its hex with blanks and 0x is still seen");
+	/* the advice says what the owner can do: in a model's text the word may be the model's own */
+	p1c_doc(d, sizeof d, PL_CELL_WORDS, "the Default answer");
+	expect(!pf_scan_json(s, d, (u32)strlen(d), &h) && h.advice && strstr(h.advice, "model's own word"),
+	       "pf:p1c-word-advice-model: a word in a model's text says the model's own text may hold it");
+	p1c_doc(d, sizeof d, PL_TO, "MyDefaultBox");
+	expect(!pf_scan_json(s, d, (u32)strlen(d), &h) && h.advice && !strstr(h.advice, "model's own") &&
+	       strstr(h.advice, "change that value"), "pf:p1c-word-advice-owner: in the owner's member: change that value");
+}
+
+/* ------------------------------------------------------------------------------------------- the second reader's cases (P1d) */
+/* W1334 part P1d: the scan reads a template EXACTLY as omcid's loader does (omng_mibtok.h: its lines, its '#' cut, its tokenizer —
+ * a quoted token ends at its quote —, its decoder; a token the decoder refuses refuses the member), gives every text not walked
+ * as a JSON document its JSON-ESCAPE VIEW (lib/json's reader, again until nothing changes), knows a needle holding a byte 0x80-0xff
+ * in UTF-8, names a hit in a KEY by its parent's path (never the key's text), and refuses a document nested past 32. Each case of
+ * the second reader (L_P1cP, its VERDICT) is a check here; with them the classes they stand for (P1d.md). Synthetic values */
+#define P1D_LOID "ZQ LOID 4471 WXYZ"
+#define P1D_PW "Zq\"7#p\\W2m"
+
+/* one verdict: 1 refused naming the place (prefix) by this unit's value `name`, 2 refused otherwise (another field, unreadable),
+ * 0 clean */
+static int p1d_verdict(bool clean, const struct pf_hit *h, const char *field, const char *name)
+{
+	if (clean) return 0;
+	return !strncmp(h->field, field, strlen(field)) && strstr(h->what, "this unit's own value") && strstr(h->what, name) ? 1 : 2;
+}
+
+static int p1d_json(const struct pf_needles *s, const char *d, const char *field, const char *name, struct pf_hit *h)
+{
+	return p1d_verdict(pf_scan_file(s, d, (u32)strlen(d), h), h, field, name);
+}
+
+/* an export holding the template line `line` (its text, before JSON) as mib_text (pl 0), as the rows document's text (pl 1); or
+ * the template FILE (pl 2) */
+static int p1d_tmpl_case(const struct pf_needles *s, int pl, const char *line, const char *name, struct pf_hit *h)
+{
+	static char d[16384], body[8192], rows[8192], rb[16384];
+	char t[4096];
+	snprintf(t, sizeof t, "256 0 HWTC\n%s\n", line);
+	if (pl == 2) return p1d_verdict(pf_scan_file(s, t, (u32)strlen(t), h), h, "the file line 2", name);
+	jbody(body, t, (u32)strlen(t), 3);
+	if (pl == 0) {
+		snprintf(d, sizeof d, "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_t\",\"label\":\"T\"},"
+			 "\"model\":{\"mib_text\":\"%s\"}}", body);
+		return p1d_json(s, d, "model.mib_text line 2", name, h);
+	}
+	snprintf(rows, sizeof rows, "{\"format\":\"model-instances-1\",\"id\":\"t\",\"texts\":{\"provisional\":\"%s\"},"
+		 "\"instances\":{\"rows\":[]}}", body);
+	jbody(rb, rows, (u32)strlen(rows), 3);
+	snprintf(d, sizeof d, "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_t\"},\"model\":{\"mib_rows_text\":\"%s\"}}", rb);
+	return p1d_json(s, d, "model.mib_rows_text", name, h);   /* (the outer string first: a value its text shows is named there) */
+}
+
+static void p1d_name(char *nm, size_t cap, const char *fmt, const char *a, const char *b, const char *c)
+{
+	snprintf(nm, cap, fmt, a, b, c);
+	for (char *q = nm; *q; q++)
+		if (*q == ' ' || *q == '\\') *q = '_';
+}
+
+static void t_p1d(void)
+{
+	static char d[65536], v[16384], w[16384];
+	char nm[200], loid_s[64];
+	struct pf_hit h;
+	struct pf_needles *s = &g_p1c;
+	bool table = getenv("PF_P1C_TABLE") != NULL;
+	/* the second reader's unit: its LOID, its PLOAM password (a quote, a '#', a backslash), and its A0h serial */
+	pf_needles_init(s);
+	pf_needle_add(s, "the LOID", PF_V_TEXT, P1D_LOID);
+	pf_needle_add(s, "the PLOAM password", PF_V_SECRET, P1D_PW);
+	{
+		char a0[16];
+		snprintf(a0, sizeof a0, "ZQ%cSER4471", 0xe9);
+		pf_needle_add(s, "the EEPROM's serial number (A0h)", PF_V_TEXT, a0);
+	}
+	snprintf(loid_s, sizeof loid_s, "ZQ\\sLOID\\s4471\\sWXYZ");   /* the template's spelling: only \s decodes a blank */
+	/* BLOCKER 1 — the template view: the reader's cases (cases_a.py), each an export a product reader reads the LOID back from */
+	char a250[251], a260[261];
+	memset(a250, 'A', 250);
+	a250[250] = 0;
+	memset(a260, 'A', 260);
+	a260[260] = 0;
+	static const struct { const char *name; int pl; const char *pre, *post; int run; int want; } A1[] = {
+		{ "pf:p1d-a1-quote-glued-long", 0, "65530 0 '", "'", 250, 1 },
+		{ "pf:p1d-a1-hash-badesc", 0, "65530 0 ", "#\\q", 0, 1 },
+		{ "pf:p1d-a1-hash-long", 0, "65530 0 ", "#", 260, 1 },
+		{ "pf:p1d-a1-quote-badesc", 0, "65530 0 \"", "\"\\q", 0, 2 },   /* (the loader refuses it at \q: unreadable or by the value) */
+		{ "pf:p1d-a1-rows-hash-badesc", 1, "65530 0 ", "#\\q", 0, 1 },
+		{ "pf:p1d-a1-file-hash-badesc", 2, "65530 0 ", "#\\q", 0, 1 },
+		{ "pf:p1d-a1-file-quote-glued", 2, "65530 0 '", "'", 250, 1 },
+	};
+	for (u32 i = 0; i < ARRAY_LEN(A1); i++) {
+		snprintf(v, sizeof v, "%s%s%s%s", A1[i].pre, loid_s, A1[i].post, A1[i].run == 250 ? a250 : A1[i].run ? a260 : "");
+		int r = p1d_tmpl_case(s, A1[i].pl, v, "the LOID", &h);
+		bool ok = A1[i].want == 1 ? r == 1 : r != 0;
+		if (!ok) SAY("  (%s: %d %s %s)\n", A1[i].name, r, r ? h.field : "clean", r ? h.what : "");
+		expect(ok, A1[i].name);
+	}
+	/* THE CLASSES: each credential of t_p1c in the template's spelling (tmpl \s) x the loader's token forms x the three places */
+	p1c_needles();
+	static const char *const TF[] = { "bare", "quoted", "glued-comment", "over-long-after-quote", "comment-over-long",
+					  "bad-escape-after-quote" };
+	u32 all = 0, named = 0;
+	for (int cr = 0; cr < (int)ARRAY_LEN(P1C_CREDS); cr++)
+		for (u32 tf = 0; tf < ARRAY_LEN(TF); tf++)
+			for (int pl = 0; pl < 3; pl++) {
+				char t[512], q[512], line[2048];
+				tspell(TP_S, &P1C_CREDS[cr], t);
+				tspell(TP_QUOTED, &P1C_CREDS[cr], q);
+				switch (tf) {
+				case 0: snprintf(line, sizeof line, "65530 0 %s", t); break;
+				case 1: snprintf(line, sizeof line, "65530 0 %s", q); break;
+				case 2: snprintf(line, sizeof line, "65530 0 %s#\\q", t); break;
+				case 3: snprintf(line, sizeof line, "65530 0 %s%s", q, a250); break;
+				case 4: snprintf(line, sizeof line, "65530 0 %s#%s%s", t, a250, a250); break;
+				default: snprintf(line, sizeof line, "65530 0 %s\\q", q); break;
+				}
+				int r = p1d_tmpl_case(&g_p1c, pl, line, P1C_CREDS[cr].name, &h);
+				bool ok = tf == 5 ? r != 0 : r == 1;   /* (the last form the loader refuses: refused, as unreadable or by value) */
+				all++;
+				named += ok;
+				p1d_name(nm, sizeof nm, "pf:p1d-tmpl-%s-%s-%s", P1C_CREDS[cr].id, TF[tf],
+					 pl == 0 ? "mib_text" : pl == 1 ? "rows_text" : "a_template_file");
+				expect(ok, nm);
+				if (table) SAY("P1D %s|%s|%s|%s\n", P1C_CREDS[cr].id, TF[tf], pl == 0 ? "mib_text" : pl == 1 ? "rows" : "file",
+					       r == 1 ? "seen" : r == 2 ? "refused-otherwise" : "NOT SEEN");
+			}
+	SAY("pf_test: P1d template token forms %u cases: %u as wanted\n", all, named);
+	/* the loader refuses a token it cannot decode, and so does the scan (no credential needed): fail closed */
+	{
+		static const char *const BAD[] = { "65530 0 abc\\q", "65530 0 'x\\u0041'" };
+		for (u32 i = 0; i < ARRAY_LEN(BAD); i++)
+			for (int pl = 0; pl < 3; pl++) {
+				int r = p1d_tmpl_case(&g_p1c, pl, BAD[i], "-", &h);
+				p1d_name(nm, sizeof nm, "pf:p1d-tmpl-refused-token-%s-%s%s", i ? "u" : "q",
+					 pl == 0 ? "mib_text" : pl == 1 ? "rows_text" : "a_template_file", "");
+				expect(r == 2 && strstr(h.what, "cannot be read whole") && strstr(h.what, "template"), nm);
+			}
+		/* a 255-character value: the loader's decoder refuses it (its tmp[255]); 254 is taken */
+		char t[600];
+		memset(t, 'B', 300);
+		t[300] = 0;
+		snprintf(v, sizeof v, "65530 0 %.*s", 255, t);
+		expect(p1d_tmpl_case(&g_p1c, 0, v, "-", &h) == 2 && strstr(h.what, "template"), "pf:p1d-tmpl-refused-token-255");
+		snprintf(v, sizeof v, "65530 0 %.*s", 254, t);
+		expect(p1d_tmpl_case(&g_p1c, 0, v, "-", &h) == 0, "pf:p1d-tmpl-254-taken");
+		/* a comment holds what no token holds: the other views read it (here the LOID's first letter as JSON's \u in a comment) */
+		pf_needles_init(s);
+		pf_needle_add(s, "the LOID", PF_V_TEXT, P1D_LOID);
+		expect(p1d_tmpl_case(s, 2, "65530 0 x # \\u005aQ LOID 4471 WXYZ", "the LOID", &h) == 1 && str_eq(h.field, "the file line 2"),
+		       "pf:p1d-tmpl-comment-read-as-text");
+		/* the line read in 1023-byte pieces, as the loader reads it: a comment of exactly 1023 bytes, then on the same line a row the
+		 * loader reads as its next line */
+		memset(w, 'C', 1100);
+		w[1100] = 0;
+		snprintf(v, sizeof v, "#%.*s65530 0 %s", 1022, w, loid_s);
+		expect(p1d_tmpl_case(s, 2, v, "the LOID", &h) == 1, "pf:p1d-tmpl-long-line-read-in-pieces");
+	}
+	/* BLOCKER 2 — a text that is no strict JSON keeps its JSON escapes for the JSON-escape view: the reader's cases (a file) */
+	pf_needles_init(s);
+	pf_needle_add(s, "the LOID", PF_V_TEXT, P1D_LOID);
+	pf_needle_add(s, "the PLOAM password", PF_V_SECRET, P1D_PW);
+	{
+		char u[256] = "";
+		for (const char *c = P1D_LOID; *c; c++) snprintf(u + strlen(u), sizeof u - strlen(u), "\\u%04x", (u8)*c);
+		char doc[1024];
+		snprintf(doc, sizeof doc, "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_t\",\"label\":\"%s\"}}", u);
+		static const char *const A2[] = { "pf:p1d-a2-trailing-garbage", "pf:p1d-a2-bom", "pf:p1d-a2-trailing-comma",
+						  "pf:p1d-a2-depth33" };
+		for (u32 i = 0; i < ARRAY_LEN(A2); i++) {
+			if (i == 0) snprintf(d, sizeof d, "%s x", doc);
+			if (i == 1) snprintf(d, sizeof d, "\xef\xbb\xbf%s", doc);
+			if (i == 2) snprintf(d, sizeof d, "%.*s,}}", (int)strlen(doc) - 2, doc);
+			if (i == 3) {
+				u32 o = 0;
+				for (int k = 0; k < 33; k++) d[o++] = '[';
+				o += (u32)sprintf(d + o, "{\"label\":\"%s\"}", u);
+				for (int k = 0; k < 33; k++) d[o++] = ']';
+				d[o] = 0;
+			}
+			expect(!pf_scan_file(s, d, (u32)strlen(d), &h), A2[i]);
+		}
+		/* the PLOAM password as the product's JSON writer spells it (\" \\), the document no longer strict (run_a2b.sh) */
+		snprintf(doc, sizeof doc, "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_t\",\"label\":\"pw Zq\\\"7#p\\\\W2m\"},"
+			 "\"changes\":[]}");
+		expect(!pf_scan_file(s, doc, (u32)strlen(doc), &h) && strstr(h.what, "the PLOAM password"), "pf:p1d-a2b-control-strict");
+		snprintf(d, sizeof d, "%.*s],}", (int)strlen(doc) - 2, doc);
+		expect(!pf_scan_file(s, d, (u32)strlen(d), &h), "pf:p1d-a2b-trailing-comma");
+		snprintf(d, sizeof d, "%s\n#\n", doc);
+		expect(!pf_scan_file(s, d, (u32)strlen(d), &h), "pf:p1d-a2b-stray-line");
+		snprintf(d, sizeof d, "\xef\xbb\xbf%s", doc);
+		expect(!pf_scan_file(s, d, (u32)strlen(d), &h), "pf:p1d-a2b-bom");
+	}
+	/* the inner string (d10_inner_bad): a string that starts like a document but is none — its escapes are read by the
+	 * JSON-escape view, named by the string's path */
+	{
+		static const char in[] = "{\"texts\":{\"provisional\":\"\\u005aQ LOID 4471 WXYZ\"}} x";
+		jbody(v, in, (u32)strlen(in), 3);
+		snprintf(d, sizeof d, "{\"model\":{\"mib_rows_text\":\"%s\"}}", v);
+		expect(p1d_json(s, d, "model.mib_rows_text", "the LOID", &h) == 1, "pf:p1d-d10-inner-bad");
+	}
+	/* THE CLASSES: near-JSON forms x the two escape depths (a file; a string of a document) x two spellings (the writer's literal
+	 * escapes, every character \u00XX) x each credential of t_p1c — the JSON-escape view, again until nothing changes */
+	p1c_needles();
+	static const char *const NJ[] = { "trailing-comma", "stray-line", "bom", "trailing-char", "deep33" };
+	all = named = 0;
+	for (int cr = 0; cr < (int)ARRAY_LEN(P1C_CREDS); cr++)
+		for (u32 nj = 0; nj < ARRAY_LEN(NJ); nj++)
+			for (int depth = 1; depth <= 2; depth++)
+				for (int jm = 0; jm < 2; jm++) {
+					char body[2048], inner[8192], ib[16384];
+					const struct p1c_cred *c = &P1C_CREDS[cr];
+					jbody(body, (const char *)c->b, c->n, jm);
+					snprintf(inner, sizeof inner, "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_t\",\"label\":\"%s\"}}",
+						 body);
+					char near[8192];
+					u32 ln = (u32)strlen(inner);
+					if (nj == 0) snprintf(near, sizeof near, "%.*s,}}", (int)ln - 2, inner);
+					else if (nj == 1) snprintf(near, sizeof near, "%s\n#\n", inner);
+					else if (nj == 2) snprintf(near, sizeof near, "\xef\xbb\xbf%s", inner);
+					else if (nj == 3) snprintf(near, sizeof near, "%s x", inner);
+					else {
+						u32 o = 0;
+						for (int k = 0; k < 33; k++) near[o++] = '[';
+						o += (u32)snprintf(near + o, sizeof near - o, "%s", inner);
+						for (int k = 0; k < 33; k++) near[o++] = ']';
+						near[o] = 0;
+					}
+					int r;
+					if (depth == 1) {
+						r = pf_scan_file(&g_p1c, near, (u32)strlen(near), &h) ? 0 : 2;
+					} else {
+						jbody(ib, near, (u32)strlen(near), 3);
+						snprintf(d, sizeof d, "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_t\",\"about\":\"%s\"}}", ib);
+						r = p1d_json(&g_p1c, d, "device.about", c->name, &h);
+					}
+					/* (a file: refused, by its value or as a text the template reading cannot take; a string: by its value) */
+					bool ok = depth == 1 ? r != 0 : r == 1;
+					all++;
+					named += ok;
+					snprintf(nm, sizeof nm, "pf:p1d-nearjson-%s-%s-depth%d-%s", c->id, NJ[nj], depth, jm ? "u_all" : "literal");
+					expect(ok, nm);
+					if (table) SAY("P1D %s|%s|depth %d|%s|%s\n", c->id, NJ[nj], depth, jm ? "\\u all" : "literal",
+						       r == 1 ? "seen" : r == 2 ? "refused-otherwise" : "NOT SEEN");
+				}
+	SAY("pf_test: P1d near-JSON %u cases: %u as wanted\n", all, named);
+	/* the escape view again until nothing changes: a document inside a document's string, both no strict JSON (escaped twice) */
+	pf_needles_init(s);
+	pf_needle_add(s, "the LOID", PF_V_TEXT, P1D_LOID);
+	{
+		static const char in[] = "{\"a\":\"{\\\"b\\\":\\\"\\\\u005aQ LOID 4471 WXYZ\\\",}\",}";
+		jbody(v, in, (u32)strlen(in), 3);
+		snprintf(d, sizeof d, "{\"device\":{\"name\":\"x_t\",\"about\":\"%s\"}}", v);
+		expect(p1d_json(s, d, "device.about", "the LOID", &h) == 1, "pf:p1d-escaped-twice");
+	}
+	/* an escape the reader reads as no character is kept, the text beside it read */
+	snprintf(d, sizeof d, "{\"device\":{\"name\":\"x_t\",\"about\":\"C:\\\\users \\\\u005aQ LOID 4471 WXYZ\"}}");
+	expect(p1d_json(s, d, "device.about", "the LOID", &h) == 1, "pf:p1d-escape-no-character-kept");
+	snprintf(d, sizeof d, "{\"device\":{\"name\":\"x_t\",\"about\":\"C:\\\\users\\\\ZQ\"}}");
+	expect(pf_scan_file(s, d, (u32)strlen(d), &h), "pf:p1d-escape-no-character-clean");
+	/* each round after the first is made in place: an escape kept as written, right after a run with no escape, stays itself
+	 * (round 2 reads \u then \u0030\u0030\u0035\u0061 = \u005a, round 3 the Z) */
+	{
+		static const char in[] = "ab\\\\u\\\\u0030\\\\u0030\\\\u0035\\\\u0061Q LOID 4471 WXYZ";
+		jbody(v, in, (u32)strlen(in), 3);
+		snprintf(d, sizeof d, "{\"device\":{\"name\":\"x_t\",\"about\":\"%s\"}}", v);
+		expect(p1d_json(s, d, "device.about", "the LOID", &h) == 1, "pf:p1d-escape-in-place-kept");
+	}
+	/* past 32 rounds: refused */
+	{
+		u32 o = 0;
+		o += (u32)sprintf(v, "{\"device\":{\"about\":\"\\\\u005c");
+		for (int k = 0; k < 40; k++) o += (u32)sprintf(v + o, "u005c");
+		sprintf(v + o, "\"}}");
+		expect(!pf_scan_file(s, v, (u32)strlen(v), &h) && strstr(h.what, "escaped again"), "pf:p1d-escape-rounds-bounded");
+	}
+	/* the bytes view (jv_bytes) reads a string's text past a NUL, where jv_str's text ends (the LOID password, its first letter escaped
+	 * so that no raw byte of the document shows it) */
+	p1c_needles();
+	snprintf(d, sizeof d, "{\"device\":{\"name\":\"x_t\",\"label\":\"a\\u0000\\u005aQLPWD8811\"}}");
+	expect(p1d_json(&g_p1c, d, "device.label", "the LOID password", &h) == 1, "pf:p1d-bytes-view-after-nul");
+	/* DEFECT 1 — a needle holding a byte 0x80-0xff in UTF-8, in a string that also holds a character at or above U+0100 (run_a3.sh) */
+	pf_needles_init(s);
+	{
+		char a0[16];
+		snprintf(a0, sizeof a0, "ZQ%cSER4471", 0xe9);
+		pf_needle_add(s, "the EEPROM's serial number (A0h)", PF_V_TEXT, a0);
+	}
+	snprintf(d, sizeof d, "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_t\",\"label\":\"ZQ\xc3\xa9SER4471 \xe2\x86\x92\"}}");
+	expect(p1d_json(s, d, "device.label", "A0h", &h) == 1, "pf:p1d-a3-utf8-plus-arrow");
+	snprintf(d, sizeof d, "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_t\",\"label\":\"ZQ\\u00e9SER4471 \\u0100\"}}");
+	expect(p1d_json(s, d, "device.label", "A0h", &h) == 1, "pf:p1d-a3-escaped-plus-u0100");
+	/* DEFECT 2 — a hit in a KEY is named by its parent's path, never by the key's text (run_b.sh); a name holding a value in any
+	 * case, inside a longer word, refuses as a name (no value's place is named by a name holding one) */
+	pf_needles_init(s);
+	pf_needle_add(s, "the LOID", PF_V_TEXT, P1D_LOID);
+	pf_needle_add(s, "the LOID password", PF_V_TEXT, "1234567890");
+	static const struct { const char *name, *doc, *field; } B[] = {
+		{ "pf:p1d-b1-key", "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_t\",\"ZQ LOID 4471 WXYZ\":1}}",
+		  "the name of a member in device" },
+		{ "pf:p1d-b2-key-u", "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_t\",\"\\u005aQ LOID 4471 WXYZ\":1}}",
+		  "the name of a member in device" },
+		{ "pf:p1d-b3-rows-key", "{\"format\":4,\"kind\":\"export\",\"model\":{\"mib_rows_text\":\"{\\\"texts\\\":{\\\"ZQ\\\\u0020LOID 4471 WXYZ\\\":\\\"x\\\"}}\"}}",
+		  "the name of a member in model.mib_rows_text.texts" },
+		{ "pf:p1d-b4-top-key", "{\"ZQ LOID 4471 WXYZ\":1}", "the name of a member in the file" },
+		{ "pf:p1d-b5-word-inside-a-name", "{\"model\":{\"cells\":{\"x1234567890y\":{\"text\":\"a 1234567890 b\"}}}}",
+		  "the name of a member in model.cells" },
+	};
+	for (u32 i = 0; i < ARRAY_LEN(B); i++) {
+		bool clean = pf_scan_file(s, B[i].doc, (u32)strlen(B[i].doc), &h);
+		bool ok = !clean && str_eq(h.field, B[i].field) && strstr(h.what, "this unit's own value") && !strstr(h.field, "LOID") &&
+			  !strstr(h.field, "1234567890") && !strstr(h.what, "ZQ");
+		if (!ok) SAY("  (%s: %s / %s)\n", B[i].name, clean ? "clean" : h.field, clean ? "" : h.what);
+		expect(ok, B[i].name);
+	}
+	/* DEFECT 4 — a rows document nested past 32 levels, an escaped LOID at its bottom (run_e2.sh): refused as unreadable */
+	{
+		u32 o = 0;
+		static char deep[4096];
+		for (int k = 0; k < 31; k++) deep[o++] = '[';
+		o += (u32)sprintf(deep + o, "\"\\u005aQ LOID 4471 WXYZ\"");
+		for (int k = 0; k < 31; k++) deep[o++] = ']';
+		deep[o] = 0;
+		jbody(v, deep, o, 3);
+		snprintf(d, sizeof d, "{\"format\":4,\"kind\":\"export\",\"model\":{\"mib_rows_text\":\"%s\"}}", v);
+		expect(!pf_scan_file(s, d, (u32)strlen(d), &h) && strstr(h.field, "model.mib_rows_text") && strstr(h.what, "nested"),
+		       "pf:p1d-deep-refused");
+	}
+}
+
 /* ------------------------------------------------------------------------------------------------------------ the writer */
 static void t_allow(void)
 {
-	static const char *const WANT[] = { "name", "label", "evidence", "mib_text", "label_values", "sw_images", "omcc", "tm_option",
+	static const char *const WANT[] = { "name", "label", "evidence", "mib_text", "cells",
 					    "ident_pad", "cp_hw_ver_sync", "iop_mask", "module_mib", "uni_type", "veip_layout", "pon_slot",
 					    "ip_hosts", "sink_classes", "router_point", "me_types", "test_readings", "ext_lengths",
-					    "refusals", "accept", "quirks", "known_classes", "success_classes", "absent_classes", "classes",
-					    "fixed_answers", "dying_gasp", "stack", "router_advice" };
-	static const char *const NOT[] = { "mib", "oem", "match", "lines", "operators", "src", "select", "ont_version", "x" };
+					    "refusals", "unsupported", "policy", "known_classes", "success_classes", "absent_classes", "classes",
+					    "fixed_answers", "dying_gasp", "family", "router_advice", "model", "id" };
+	static const char *const NOT[] = { "mib", "oem", "match", "lines", "operators", "src", "select", "ont_version", "x", "accept",
+					   "quirks", "stack", "label_values", "sw_images", "omcc", "tm_option" };
 	for (u32 i = 0; i < ARRAY_LEN(WANT); i++) {
 		char nm[96];
 		snprintf(nm, sizeof nm, "pf:allow-%s", WANT[i]);
@@ -298,17 +966,37 @@ static void t_allow(void)
 		if (f->exported && !str_eq(c, "mib") && !pf_device_key_ok(c, (u32)strlen(c))) bad++;
 	}
 	expect(!bad, "pf:allow-is-the-table");
+	/* r684 part IM1: a row NEVER in a profile (delivery, credential, hardware — the IP host's MAC address among them) has no
+	 * library field, and no member named after it (its id's last part, its option's name) passes the allow-list: an import
+	 * naming it is refused as a field this firmware does not know (t_writer pf:refuse-iphost-mac) */
+	u32 never = 0, bad2 = 0;
+	for (size_t r = 0; r < PROFILE_FIELDS_N; r++) {
+		const struct profile_field *f = &PROFILE_FIELDS[r];
+		if (f->exported) continue;
+		const char *t = strrchr(f->id, '.'), *o = f->uci ? strrchr(f->uci, '.') : NULL;
+		t = t ? t + 1 : f->id;
+		never++;
+		if (f->lib_device || pf_device_key_ok(t, (u32)strlen(t)) || (o && pf_device_key_ok(o + 1, (u32)strlen(o + 1)))) {
+			SAY("  (pf:deny-never-rows: %s)\n", f->id);
+			bad2++;
+		}
+	}
+	expect(never > 10 && !bad2 && profile_field_find("hardware.iphost_mac") && !profile_field_find("hardware.iphost_mac")->exported,
+	       "pf:deny-never-rows (the IP host's MAC address among them)");
 }
 
+/* (W1334 §5.5: omcid's answer is library format 4 — the device's entry, then its model) */
 static const char ANSWER[] =
 	"{\"device\":{\"name\":\"fgw6\",\"label\":\"MEO FGW6\",\"oem\":\"Altice\",\"match\":[{\"vendor_id\":\"PTIN\"}],\"lines\":[{}],"
-	"\"label_values\":{\"vendor_id\":\"PTIN\",\"equipment_id\":\"GR141IG\",\"ont_version\":\"3NTRGW1330r020\",\"src\":\"DATA x\"},"
-	"\"stack\":\"broadcom\",\"omcc\":134,\"tm_option\":1,\"accept\":\"promiscuous\",\"mib\":\"fgw6.ini\","
-	"\"mib_text\":\"256 0 PTIN 3NTRGW1330r020\\n\",\"quirks\":[\"dyn_pwr_later\"],\"classes\":[{\"class\":336,\"src\":\"x\","
-	"\"absent\":[13]}],\"evidence\":\"model\",\"bogus\":1},"
+	"\"evidence\":\"model\",\"model\":\"fgw6\"},\"model\":{\"id\":\"fgw6\","
+	"\"cells\":{\"256.1\":{\"text\":\"PTIN\"},\"257.1\":{\"text\":\"GR141IG\"},\"256.2\":{\"text\":\"3NTRGW1330r020\",\"src\":\"DATA x\"},"
+	"\"257.2\":{\"v\":134},\"256.4\":{\"v\":1}},"
+	"\"family\":\"broadcom\",\"unsupported\":\"success\",\"mib\":\"fgw6.ini\","
+	"\"mib_text\":\"256 0 PTIN 3NTRGW1330r020\\n\",\"policy\":{\"behaviours\":[\"dyn_pwr_later\"]},\"classes\":[{\"class\":336,\"src\":\"x\","
+	"\"absent\":[13]}],\"bogus\":1},"
 	"\"based_on\":{\"name\":\"fgw6\",\"key\":\"0123456789abcdef\",\"label\":\"MEO FGW6\",\"other\":1},"
-	"\"changes\":[{\"field\":\"ont_version\",\"from\":\"a\",\"to\":\"b\",\"x\":1},{\"field\":\"quirks\",\"row\":\"+unknown_class_4\"}],"
-	"\"stack_rows\":[\"-stack.refusals\"]}";
+	"\"changes\":[{\"field\":\"ont_version\",\"from\":\"a\",\"to\":\"b\",\"x\":1},{\"field\":\"policy\",\"row\":\"unknown_class=4\"}],"
+	"\"stack_rows\":[\"-family.refusals\"]}";
 
 static void t_writer(void)
 {
@@ -329,17 +1017,22 @@ static void t_writer(void)
 	struct jv d = jv_at(out, out + sb.len);
 	expect(jv_strict(out, sb.len, 32, true, &v), "pf:writer-one-json-text");
 	char t[256];
-	expect(jv_get_str(d, "device.name", t, sizeof t) && str_eq(t, "x_fgw6"), "pf:writer-name-x");
+	expect(jv_get_str(d, "device.name", t, sizeof t) && str_eq(t, "x_fgw6") && jv_get_str(d, "device.model", t, sizeof t) &&
+	       str_eq(t, "x_fgw6") && jv_get_str(d, "model.id", t, sizeof t) && str_eq(t, "x_fgw6"), "pf:writer-name-x");
 	expect(jv_get_str(d, "device.evidence", t, sizeof t) && str_eq(t, "provisional"), "pf:writer-evidence-provisional");
 	expect(!jv_get(d, "device.oem", &v) && !jv_get(d, "device.match", &v) && !jv_get(d, "device.lines", &v) &&
-	       !jv_get(d, "device.mib", &v) && !jv_get(d, "device.bogus", &v), "pf:writer-allow-list");
+	       !jv_get(d, "model.mib", &v) && !jv_get(d, "model.bogus", &v), "pf:writer-allow-list");
 	expect(!strstr(out, "\"src\"") && !strstr(out, "DATA x"), "pf:writer-no-provenance");
-	expect(jv_get(d, "device.mib_text", &v) && jv_get(d, "device.omcc", &v) && jv_get(d, "device.classes", &v),
+	expect(jv_get(d, "model.mib_text", &v) && jv_get(d, "model.cells", &v) && strstr(out, "\"257.2\":{\"v\":134}") &&
+	       jv_get(d, "model.classes", &v) &&
+	       jv_get(d, "model.policy.behaviours", &v),
 	       "pf:writer-fields-kept");
 	expect(!jv_get(d, "based_on.other", &v) && jv_get_str(d, "based_on.key", t, sizeof t) && str_eq(t, "0123456789abcdef"),
 	       "pf:writer-based-on");
 	expect(!jv_get(d, "changes.0.x", &v) && jv_get_str(d, "changes.1.row", t, sizeof t), "pf:writer-changes");
-	expect(jv_get_str(d, "stack_rows.0", t, sizeof t) && str_eq(t, "-stack.refusals"), "pf:writer-stack-rows");
+	/* (W1334 part O6b: the family's switches are folded into the model by omcid — a member of the answer the writer does not
+	 * know, r683's stack rows among them, is never written) */
+	expect(!jv_get(d, "stack_rows", &v), "pf:writer-no-stack-rows");
 	expect(jv_get_str(d, "line.operator", t, sizeof t) && str_eq(t, "MEO") && jv_get_str(d, "line.country", t, sizeof t) &&
 	       jv_get_str(d, "line.olt.vendor", t, sizeof t) && str_eq(t, "HWTC"), "pf:writer-line");
 	expect(jv_get_s64(d, "verdict.held_s", -1) == 86 && jv_get_s64(d, "verdict.mib_uploads", -1) == 3 &&
@@ -360,195 +1053,187 @@ static void t_writer(void)
 	(void)pf_export_write(&in, &sb, why, sizeof why);
 	d = jv_at(out, out + sb.len);
 	expect(jv_get(d, "verdict.mib_resets_24h", &v) && jv_is_null(v), "pf:writer-resets24-unknown");
-	/* refusals: a template named and not carried; a device row as a stack row */
-	const char *a2 = "{\"device\":{\"name\":\"x_a\",\"mib\":\"fgw6.ini\"},\"stack_rows\":[]}";
+	/* refusals: a template named and not carried */
+	const char *a2 = "{\"device\":{\"name\":\"x_a\"},\"model\":{\"id\":\"x_a\",\"mib\":\"fgw6.ini\"}}";
 	in.answer = jv_at(a2, a2 + strlen(a2));
 	sb_init(&sb, out, sizeof out);
 	expect(pf_export_write(&in, &sb, why, sizeof why) != 0 && strstr(why, "template"), "pf:writer-refuses-mib-without-text");
-	const char *a3 = "{\"device\":{\"name\":\"x_a\"},\"stack_rows\":[\"-device.refusals\"]}";
-	in.answer = jv_at(a3, a3 + strlen(a3));
-	sb_init(&sb, out, sizeof out);
-	expect(pf_export_write(&in, &sb, why, sizeof why) != 0 && strstr(why, "device row"), "pf:writer-refuses-device-stack-row");
 	expect(pf_operator_ok("MEO") && pf_operator_ok("Vodafone D&E (Fibre)") && !pf_operator_ok(" x") && !pf_operator_ok("a\"b") &&
 	       !pf_operator_ok("01234567890123456789012345678901234567890") && pf_country_ok("PT") && !pf_country_ok("pt"),
 	       "pf:owner-texts");
 }
 
 /* ------------------------------------------------------------------------------------------------------------ import + plan */
-static int import_of(const char *text, struct pf_imp *imp, char *dev, char *ini, char *why)
+static int import_of(const char *text, struct pf_imp *imp, char *dev, char *why)
 {
-	strbuf d, i;
+	static char x[PF_FILE_MAX + 4096];
+	strbuf d;
 	sb_init(&d, dev, 70000);
-	sb_init(&i, ini, 40000);
-	return pf_import_read(text, (u32)strlen(text), imp, &d, &i, why, 300);
+	snprintf(x, sizeof x, "%s", text);
+	if (t_fmt4(x, sizeof x) < 0)   /* (the tests' shorthand: the device's entry and model members together) */
+		return -1;
+	return pf_import_read(x, (u32)strlen(x), imp, &d, why, 300);
 }
 
-struct opts { const char *k[16], *v[16]; u32 n; };
-static const char *ofn(void *u, const char *key)
-{
-	struct opts *o = u;
-	for (u32 i = 0; i < o->n; i++)
-		if (str_eq(o->k[i], key)) return o->v[i];
-	return NULL;
-}
+/* W1432 §5 (part P1b): the loader's one-shot answer the plan projects — `omcid --check-profile FILE --resolve`'s line, its
+ * persona.cells[] and owner.changes[] as omcid renders them (the members the projection reads, verbatim): a common row whose
+ * owner's value differs (same false), one equal by MEANING but not by spelling (same true: never carried — the applet compares
+ * nothing), a row the owner states nothing of (same null), a SHAPE row (same false), and the owner's settings as read — an option
+ * taken, an option THE validator refused */
+static const char RESOLVED[] =
+	"{\"ok\":true,\"error\":null,\"name\":\"x_fgw6\",\"devices\":95,\"stacks\":12,\"local\":[],"
+	"\"persona\":{\"v\":2,\"cells\":["
+	"{\"id\":\"vendor_id\",\"model\":{\"class\":\"diagnostic\",\"value\":\"PTIN\",\"hex\":\"5054494e\",\"state\":\"value\","
+	"\"source\":\"model\",\"words\":null,\"inferred\":null},\"owner\":{\"class\":\"diagnostic\",\"value\":\"HWTC\",\"hex\":\"48575443\","
+	"\"store\":\"unit\"},\"in_force\":{\"class\":\"diagnostic\",\"value\":\"HWTC\",\"hex\":\"48575443\",\"from\":\"unit\"},"
+	"\"same\":false,\"runs\":null},"
+	"{\"id\":\"equipment_id\",\"model\":{\"class\":\"personal\",\"value\":\"GR141IG\",\"hex\":\"47523134314947\",\"state\":\"value\","
+	"\"source\":\"model\",\"words\":null,\"inferred\":null},\"owner\":{\"class\":\"personal\",\"value\":\"GR141IG\\\\0\",\"hex\":"
+	"\"47523134314947\",\"store\":\"unit\"},\"in_force\":{\"class\":\"personal\",\"value\":\"GR141IG\\\\0\",\"hex\":"
+	"\"47523134314947\",\"from\":\"unit\"},\"same\":true,\"runs\":null},"
+	"{\"id\":\"ont_version\",\"model\":{\"class\":\"personal\",\"value\":null,\"hex\":null,\"state\":\"per unit\",\"source\":\"model\","
+	"\"words\":\"each unit has its own\",\"inferred\":null},\"owner\":null,\"in_force\":{\"class\":\"personal\",\"value\":null,"
+	"\"hex\":null,\"from\":\"module\"},\"same\":null,\"runs\":null},"
+	"{\"id\":\"shape.uni_type\",\"model\":{\"class\":\"diagnostic\",\"value\":\"veip\",\"hex\":null,\"state\":\"value\",\"source\":\"model\","
+	"\"words\":null,\"inferred\":null},\"owner\":{\"class\":\"diagnostic\",\"value\":\"pptp\",\"hex\":null,\"store\":\"unit\"},"
+	"\"in_force\":{\"class\":\"diagnostic\",\"value\":\"pptp\",\"hex\":null,\"from\":\"unit\"},\"same\":false,\"runs\":null}]},"
+	"\"owner\":{\"changes\":["
+	"{\"uci\":\"gpon.onu.vendor_id\",\"n\":null,\"class\":\"diagnostic\",\"value\":\"HWTC\",\"field\":\"vendor_id\",\"state\":\"applied\",\"why\":null},"
+	"{\"uci\":\"gpon.onu.ont_version\",\"n\":null,\"class\":\"personal\",\"value\":null,\"field\":\"ont_version\",\"state\":\"refused\","
+	"\"why\":\"it is not text for a 14-byte field\"},"
+	"{\"uci\":\"gpon.onu.uni_type\",\"n\":null,\"class\":\"diagnostic\",\"value\":\"pptp\",\"field\":\"shape.uni_type\",\"state\":\"applied\","
+	"\"why\":null}],\"changes_n\":2}}";
 
-static bool has_change(const char *chg, const char *line)
+/* the plan's overrides[] row of id, its text into out ("" = none) */
+static void override_of(const char *plan, const char *id, char *out, u32 cap)
 {
-	char w[300];
-	snprintf(w, sizeof w, "%s\n", line);
-	return strstr(chg, w) != NULL;
+	struct jv d = jv_at(plan, plan + strlen(plan)), list, x;
+	struct jit it;
+	char rid[32];
+	out[0] = 0;
+	if (!jv_get(d, "overrides", &list) || !jit_start(list, &it))
+		return;
+	while (jit_next(&it, NULL, &x))
+		if (jv_get_str(x, "id", rid, sizeof rid) && str_eq(rid, id) && x.n < cap) {
+			memcpy(out, x.p, x.n);
+			out[x.n] = 0;
+		}
 }
 
 static void t_import(void)
 {
-	static char dev[70000], ini[40000], exp[65536], plan[65536], chg[8192];
+	static char dev[PF_DEVICE_MAX + 4096], exp[PF_FILE_MAX], plan[65536], row[2048];
 	char why[300];
 	struct pf_imp imp;
-	strbuf sb, cb;
+	strbuf sb;
 	struct jv v;
 	/* the export of t_writer, imported */
 	struct pf_export_in in = { jv_at(ANSWER, ANSWER + strlen(ANSWER)), NULL, NULL, { NULL, 0 }, { NULL, 0 }, { NULL, 0 }, 0, NULL };
 	sb_init(&sb, exp, sizeof exp);
 	expect(pf_export_write(&in, &sb, why, sizeof why) == 0, "pf:import-fixture");
-	expect(import_of(exp, &imp, dev, ini, why) == 0, "pf:import-ok");
+	expect(import_of(exp, &imp, dev, why) == 0, "pf:import-ok");
 	struct jv d = jv_at(dev, dev + strlen(dev));
 	char t[200];
-	expect(str_eq(imp.name, "x_fgw6") && imp.has_ini && str_eq(ini, "256 0 PTIN 3NTRGW1330r020\n"), "pf:import-pair");
-	expect(jv_get_s64(d, "format", 0) == 3 && jv_get_str(d, "device.mib", t, sizeof t) && str_eq(t, "x_fgw6.ini") &&
-	       !jv_get(d, "device.mib_text", &v) && jv_get_str(d, "device.evidence", t, sizeof t) && str_eq(t, "provisional"),
+	expect(str_eq(imp.name, "x_fgw6") && imp.own_template && jv_get_str(d, "model.mib_text", t, sizeof t) &&
+	       str_eq(t, "256 0 PTIN 3NTRGW1330r020\n"), "pf:import-one-file");
+	expect(jv_get_s64(d, "format", 0) == 4 && !jv_get(d, "model.mib", &v) && jv_get_str(d, "device.evidence", t, sizeof t) &&
+	       str_eq(t, "provisional") &&
+	       jv_get_str(d, "device.model", t, sizeof t) && str_eq(t, "x_fgw6") && jv_get_str(d, "model.id", t, sizeof t) &&
+	       str_eq(t, "x_fgw6"),
 	       "pf:import-installed-form");
-	/* the plan: on a unit with owner values set */
-	struct opts o = { { "gpon.onu.omcc_version", "gpon.onu.persona_quirk", "gpon.onu.vendor_id", "gpon.onu.persona_fact",
-			    "gpon.onu.uvlan", "gpon.onu.nSerial" },
-			  { "160", "+unknown_class_4", "HWTC", "+device.fixed_answers", "100", SERIAL }, 6 };
-	struct pf_plan_in pin = { &imp, ofn, &o, { NULL, 0 }, false, false };
+	/* THE PLAN (W1334 §5.6 "Writers", "overrides[] — THE IMPORT PLAN'S ALONE"; W1432 §5, part P1b): THE resolver's answer
+	 * about the candidate, projected — the applet compares nothing */
 	sb_init(&sb, plan, sizeof plan);
-	sb_init(&cb, chg, sizeof chg);
-	expect(pf_plan(&pin, &sb, &cb, why, sizeof why) == 0, "pf:plan-ok");
-	expect(has_change(chg, "uci:gpon.onu.persona=x_fgw6"), "pf:plan-base");
-	expect(has_change(chg, "uci:gpon.onu.omcc_version=") && has_change(chg, "uci:gpon.onu.persona_quirk="),
-	       "pf:plan-unsets-model-and-rows");
-	expect(has_change(chg, "uci:gpon.onu.persona_fact=") && has_change(chg, "uci:gpon.onu.persona_fact+=-stack.refusals"),
-	       "pf:plan-stack-rows");
-	expect(!strstr(chg, "uvlan") && !strstr(chg, "nSerial"), "pf:plan-never-delivery-or-credentials");
-	expect(!strstr(chg, "vendor_id=") && has_change(chg, "uci:gpon.onu.equipment_id=GR141IG") &&
-	       has_change(chg, "uci:gpon.onu.ont_version=3NTRGW1330r020") && strstr(plan, "vendor_id stays as the owner set it"),
-	       "pf:plan-labels-only-where-empty");
-	pin.labels = true;
-	sb_init(&sb, plan, sizeof plan);
-	sb_init(&cb, chg, sizeof chg);
-	expect(pf_plan(&pin, &sb, &cb, why, sizeof why) == 0 && has_change(chg, "uci:gpon.onu.vendor_id=PTIN"), "pf:plan-labels-all");
-	/* W1242 (`keep`'s plan, choosing a kept profile): no label option changes, even with labels — the rest of the plan as it is */
-	pin.keep_labels = true;
-	sb_init(&sb, plan, sizeof plan);
-	sb_init(&cb, chg, sizeof chg);
-	expect(pf_plan(&pin, &sb, &cb, why, sizeof why) == 0 && !strstr(chg, "vendor_id") && !strstr(chg, "equipment_id") &&
-	       !strstr(chg, "ont_version") && !strstr(chg, "omcid_version") && has_change(chg, "uci:gpon.onu.persona=x_fgw6") &&
-	       has_change(chg, "uci:gpon.onu.persona_quirk=") && has_change(chg, "uci:gpon.onu.persona_fact+=-stack.refusals"),
-	       "pf:plan-keep-labels");
-	pin.keep_labels = false;
-	sb_init(&sb, plan, sizeof plan);
-	sb_init(&cb, chg, sizeof chg);
-	(void)pf_plan(&pin, &sb, &cb, why, sizeof why);
-	d = jv_at(plan, plan + sb.len);
-	expect(jv_strict(plan, sb.len, 32, true, &v) && jv_get_str(d, "grade", t, sizeof t) && str_eq(t, "provisional") &&
-	       jv_get(d, "router_advice", &v) && jv_get(d, "warnings", &v), "pf:plan-shape");
-	/* the diff predicts from what is presented now */
-	const char *per = "{\"name\":\"fgw6\",\"stack\":{\"name\":\"broadcom\"},\"presented\":[{\"id\":\"vendor_id\",\"value\":\"PTIN\"},"
-			  "{\"id\":\"omcc\",\"value\":\"160\"},{\"id\":\"tm_option\",\"value\":\"1\"}],\"accept\":\"promiscuous\","
-			  "\"dying_gasp\":true,\"shape\":{\"template\":\"fgw6.ini\"}}";
-	pin.persona = jv_at(per, per + strlen(per));
-	sb_init(&sb, plan, sizeof plan);
-	(void)pf_plan(&pin, &sb, NULL, why, sizeof why);
-	expect(strstr(plan, "{\"field\":\"omcc\",\"now\":\"160\",\"then\":\"134\"}") && !strstr(plan, "\"field\":\"vendor_id\"") &&
-	       !strstr(plan, "\"field\":\"tm_option\"") && !strstr(plan, "\"field\":\"stack\"") &&
-	       strstr(plan, "{\"field\":\"base\",\"now\":\"fgw6\",\"then\":\"x_fgw6\"}"), "pf:plan-diff");
-	/* a label value the option refuses (THE validator): the plan refuses */
-	const char *badlv = "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_b\",\"label_values\":{\"vendor_id\":\"TOOLONG\"}}}";
-	expect(import_of(badlv, &imp, dev, ini, why) == 0, "pf:import-badlabel-reads");
-	pin.imp = &imp;
-	pin.persona.n = 0;
-	sb_init(&sb, plan, sizeof plan);
-	expect(pf_plan(&pin, &sb, NULL, why, sizeof why) != 0 && strstr(why, "vendor_id"), "pf:plan-validator-refuses");
-	/* W1203 T1: the owner's OMCC version (a change of field omcc) is RUN by the module, which a device's omcc never is —
-	 * the plan sets the owner option again instead of unsetting it; a version the option refuses is refused at the read */
+	expect(pf_plan(&imp, jv_at(RESOLVED, RESOLVED + strlen(RESOLVED)), &sb, why, sizeof why) == 0, "pf:plan-ok");
+	struct jv dp = jv_at(plan, plan + sb.len), ck;
+	expect(jv_strict(plan, sb.len, 32, true, &v) && jv_get_str(dp, "name", t, sizeof t) && str_eq(t, "x_fgw6") &&
+	       jv_get_str(dp, "label", t, sizeof t) && str_eq(t, "MEO FGW6") && jv_get_str(dp, "base", t, sizeof t) &&
+	       str_eq(t, "fgw6") && jv_get_str(dp, "grade", t, sizeof t) && str_eq(t, "provisional") && jv_get(dp, "checks", &ck) &&
+	       jv_count(ck) == 3 && jv_get(dp, "overrides", &v) && jv_count(v) == 2, "pf:plan-form");
+	expect(!jv_get(dp, "changes", &v) && !jv_get(dp, "diff", &v) && !jv_get(dp, "warnings", &v) && !jv_get(dp, "based_on", &v) &&
+	       !jv_get(dp, "persona", &v) && !jv_get(dp, "owner", &v), "pf:plan-no-change-list");
+	/* overrides[]: the rows of persona.cells[] whose `same` is false, owner and model AS RENDERED (every member, verbatim) */
+	override_of(plan, "vendor_id", row, sizeof row);
+	expect(str_eq(row, "{\"id\":\"vendor_id\",\"owner\":{\"class\":\"diagnostic\",\"value\":\"HWTC\",\"hex\":\"48575443\","
+			   "\"store\":\"unit\"},\"model\":{\"class\":\"diagnostic\",\"value\":\"PTIN\",\"hex\":\"5054494e\",\"state\":"
+			   "\"value\",\"source\":\"model\",\"words\":null,\"inferred\":null}}"), "pf:plan-override-as-rendered");
+	override_of(plan, "shape.uni_type", row, sizeof row);
+	expect(strstr(row, "\"owner\":{\"class\":\"diagnostic\",\"value\":\"pptp\"") != NULL, "pf:plan-shape-row");
+	override_of(plan, "equipment_id", row, sizeof row);
 	{
-		static const char *const omx = "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_o\",\"omcc\":134},"
-					       "\"changes\":[{\"field\":\"omcc\",\"from\":\"160\",\"to\":\"134\"}]}";
-		expect(import_of(omx, &imp, dev, ini, why) == 0 && str_eq(imp.omcc_runs, "134"), "pf:import-omcc-change-kept");
-		pin.imp = &imp;
-		sb_init(&sb, plan, sizeof plan);
-		sb_init(&cb, chg, sizeof chg);
-		expect(pf_plan(&pin, &sb, &cb, why, sizeof why) == 0 && has_change(chg, "uci:gpon.onu.omcc_version=134") &&
-		       !has_change(chg, "uci:gpon.onu.omcc_version="), "pf:plan-omcc-runs-as-owner-option");
-		static const char *const omb = "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_o\"},"
-					       "\"changes\":[{\"field\":\"omcc\",\"from\":\"160\",\"to\":\"77\"}]}";
-		expect(import_of(omb, &imp, dev, ini, why) != 0 && strstr(why, "omcc_version"), "pf:import-omcc-change-refused");
+		bool e = !row[0];
+		override_of(plan, "ont_version", row, sizeof row);
+		expect(e && !row[0], "pf:plan-same-true-and-null-not-carried");
 	}
-	/* W1235: a ME 7 picture whose image 1 no option text holds (the GR141DG's: 14 zero bytes) and whose image 0 is text —
-	 * typing image 0 would lay it over image 1 too (R3), so --labels types neither; a text image 1 types both */
+	/* checks[]: the rows of owner.changes[] — a refused one ok false with the validator's words, never its text */
+	expect(strstr(plan, "{\"uci\":\"gpon.onu.vendor_id\",\"item\":null,\"ok\":true,\"why\":null}") &&
+	       strstr(plan, "{\"uci\":\"gpon.onu.ont_version\",\"item\":null,\"ok\":false,\"why\":\"it is not text for a 14-byte field\"}"),
+	       "pf:plan-checks");
+	/* an answer without the resolve: no plan — never a partial one */
 	{
-		static const char *const pz = "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_p\",\"sw_images\":["
-					      "{\"image\":0,\"version\":\"3348444d53573030303030303030\",\"committed\":1,\"active\":1,\"valid\":1},"
-					      "{\"image\":1,\"version\":\"0000000000000000000000000000\",\"committed\":0,\"active\":0,\"valid\":1}]}}";
-		static const char *const pt = "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_p\",\"sw_images\":["
-					      "{\"image\":0,\"version\":\"3348444d53573030303030303030\",\"committed\":1,\"active\":1,\"valid\":1},"
-					      "{\"image\":1,\"version\":\"3348444d53573030303030303031\",\"committed\":0,\"active\":0,\"valid\":1}]}}";
-		pin.labels = true;
-		expect(import_of(pz, &imp, dev, ini, why) == 0, "pf:import-picture-reads");
-		pin.imp = &imp;
+		static const char nores[] = "{\"ok\":true,\"error\":null,\"name\":\"x_fgw6\",\"devices\":95,\"stacks\":12,\"local\":[]}";
 		sb_init(&sb, plan, sizeof plan);
-		sb_init(&cb, chg, sizeof chg);
-		expect(pf_plan(&pin, &sb, &cb, why, sizeof why) == 0 && !strstr(chg, "omcid_version=3") &&
-		       !strstr(chg, "omcid_version2=") && strstr(plan, "would replace both"), "pf:plan-picture-r3-untyped");
-		expect(import_of(pt, &imp, dev, ini, why) == 0, "pf:import-picture-reads");
-		pin.imp = &imp;
-		sb_init(&sb, plan, sizeof plan);
-		sb_init(&cb, chg, sizeof chg);
-		expect(pf_plan(&pin, &sb, &cb, why, sizeof why) == 0 && has_change(chg, "uci:gpon.onu.omcid_version=3HDMSW00000000") &&
-		       has_change(chg, "uci:gpon.onu.omcid_version2=3HDMSW00000001"), "pf:plan-picture-both-typed");
+		expect(pf_plan(&imp, jv_at(nores, nores + strlen(nores)), &sb, why, sizeof why) != 0 && strstr(why, "no answer"),
+		       "pf:plan-needs-the-resolve");
+	}
+	/* W1382 (W1334 §5.5): a model's identity is its cells — the older form is refused at the read, by name */
+	{
+		static const char *const old = "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_v\",\"label_values\":{"
+					       "\"sw_version\":\"V1.03.30.038\"}}}";
+		expect(import_of(old, &imp, dev, why) != 0, "pf:import-older-form-refused");
+		expect(strstr(why, "label_values") != NULL, "pf:import-older-form-named");
+	}
+	/* W1334 Part 4: an older format (r681-r683 wrote format 3) — ONE plain reason, read before any member */
+	{
+		static const char old_x[] = "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_a\",\"label_values\":"
+					    "{\"sw_version\":\"V1\"}},\"older\":1}";
+		static char d2[70000];
+		struct pf_imp ix;
+		char w2[300] = "";
+		strbuf sd;
+		sb_init(&sd, d2, sizeof d2);
+		expect(pf_import_read(old_x, (u32)strlen(old_x), &ix, &sd, w2, sizeof w2) != 0 &&
+		       str_eq(w2, "the export was made by an earlier firmware: make it again on this one"), "pf:import-earlier-format");
 	}
 	/* the refusals of the reader */
 	static const struct { const char *text, *want, *name; } R[] = {
-		{ "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"},\"extra\":1}", "member", "pf:refuse-unknown-top" },
-		{ "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_a\",\"secret_field\":1}}", "does not know", "pf:refuse-unknown-field" },
-		{ "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"},\"stack_rows\":[\"+stack.bogus\"]}", "refused", "pf:refuse-bad-row" },
-		{ "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"},\"stack_rows\":[\"-device.refusals\"]}", "device row", "pf:refuse-device-row" },
-		{ "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_a\",\"mib\":\"fgw6.ini\"}}", "template", "pf:refuse-mib-by-name" },
-		{ "{\"format\":2,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"}}", "format", "pf:refuse-format" },
-		{ "{\"format\":3,\"device\":{\"name\":\"x_a\"}}", "format", "pf:refuse-not-export" },
-		{ "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"X_Bad!\"}}", "name", "pf:refuse-bad-name" },
-		{ "{\"format\":3,\"kind\":\"export\",\"device\":{}}", "no name", "pf:refuse-no-name" },
+		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"},\"extra\":1}", "member", "pf:refuse-unknown-top" },
+		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_a\",\"secret_field\":1}}", "does not know", "pf:refuse-unknown-field" },
+		/* (W1334 part O6b: r683's stack rows — the family's switches are folded into the model document) */
+		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"},\"stack_rows\":[\"-family.refusals\"]}", "does not know: stack_rows", "pf:refuse-stack-rows" },
+		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_a\",\"mib\":\"fgw6.ini\"}}", "template", "pf:refuse-mib-by-name" },
+		/* (r684 part IM1: the IP host's MAC address is this unit's — no field of a profile, by its option's name or its row's) */
+		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_a\",\"macaddr\":\"02:00:5e:10:00:01\"}}", "does not know: macaddr",
+		  "pf:refuse-iphost-mac" },
+		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"},\"model\":{\"iphost_mac\":\"02:00:5e:10:00:01\"}}",
+		  "does not know: iphost_mac", "pf:refuse-iphost-mac-model" },
+		/* (W1334 Part 4: an older format's one plain reason; a format-4 file that is no export is refused as before) */
+		{ "{\"format\":2,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"}}", "made by an earlier firmware", "pf:refuse-format" },
+		{ "{\"format\":4,\"device\":{\"name\":\"x_a\"}}", "kind export", "pf:refuse-not-export" },
+		{ "{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"X_Bad!\"}}", "name", "pf:refuse-bad-name" },
+		{ "{\"format\":4,\"kind\":\"export\",\"device\":{},\"model\":{}}", "no name", "pf:refuse-no-name" },
 		{ "[1]", "not a profile export", "pf:refuse-not-object" },
-		{ "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_a\"},\"stack_rows\":[\"-stack.refusals\",\"-stack.refusals\","
-		  "\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\","
-		  "\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\","
-		  "\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\"]}", "more than 16", "pf:refuse-17-rows" },
 	};
 	for (u32 i = 0; i < ARRAY_LEN(R); i++) {
-		int r = import_of(R[i].text, &imp, dev, ini, why);
+		int r = import_of(R[i].text, &imp, dev, why);
 		if (!r || !strstr(why, R[i].want)) SAY("  (%s: rc %d, %s)\n", R[i].name, r, why);
 		expect(r != 0 && strstr(why, R[i].want), R[i].name);
 	}
 	/* a shipped name lands in the x_ space (never shadows the shipped device) */
-	expect(import_of("{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"fgw6\",\"evidence\":\"model\"}}", &imp, dev, ini, why) == 0 &&
-	       str_eq(imp.name, "x_fgw6") && strstr(dev, "\"evidence\":\"provisional\"") && !strstr(dev, "\"model\""),
+	expect(import_of("{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"fgw6\",\"evidence\":\"model\"}}", &imp, dev, why) == 0 &&
+	       str_eq(imp.name, "x_fgw6") && strstr(dev, "\"evidence\":\"provisional\"") && !strstr(dev, "\"evidence\":\"model\""),
 	       "pf:import-shipped-name-and-evidence-forced");
 	/* a provenance text is left out of the installed file, at any depth, and said */
-	expect(import_of("{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_a\",\"src\":\"n\",\"classes\":[{\"class\":1,"
-			 "\"absent\":[2],\"absent_src\":\"z\"}]}}", &imp, dev, ini, why) == 0 && !strstr(dev, "src") &&
+	expect(import_of("{\"format\":4,\"kind\":\"export\",\"device\":{\"name\":\"x_a\",\"src\":\"n\",\"classes\":[{\"class\":1,"
+			 "\"absent\":[2],\"absent_src\":\"z\"}]}}", &imp, dev, why) == 0 && !strstr(dev, "src") &&
 	       imp.dropped_texts == 2, "pf:import-provenance-dropped");
 	/* the caps */
 	{
 		static char big[PF_FILE_MAX + 64];
 		memset(big, ' ', sizeof big - 1);
 		big[sizeof big - 1] = 0;
-		expect(import_of(big, &imp, dev, ini, why) != 0 && strstr(why, "larger"), "pf:refuse-file-cap");
-		static char tm[PF_INI_MAX + 4096];
-		int off = snprintf(tm, sizeof tm, "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_a\",\"mib_text\":\"");
-		memset(tm + off, 'a', PF_INI_MAX + 10);
-		snprintf(tm + off + PF_INI_MAX + 10, 16, "\"}}");
-		expect(import_of(tm, &imp, dev, ini, why) != 0 && strstr(why, "template"), "pf:refuse-template-cap");
+		expect(import_of(big, &imp, dev, why) != 0 && strstr(why, "larger"), "pf:refuse-file-cap");
+		/* (a template's own bound is the loader's, checked on the staged file: omcid_library.c device_of) */
 	}
 }
 
@@ -557,118 +1242,8 @@ static void t_rows(void)
 {
 	struct omng_prow r;
 	char w[160];
-	expect(omng_prow_parse(OMNG_PROW_FACT, "-stack.refusals", &r, w, sizeof w) && r.scope == OMNG_PS_STACK && !r.on,
-	       "pf:rows-grammar");
-}
-
-/* W1230: keep — the owner's label, the name it gives, the export relabelled and the import of it */
-static void t_keep(void)
-{
-	static char exp[65536], rel[65536], dev[70000], ini[40000];
-	char why[300], name[PF_NAME_MAX + 1], t[200];
-	struct pf_imp imp;
-	strbuf sb;
-	expect(pf_label_ok("My FGW6") && pf_label_ok("Configuração da casa") && pf_label_ok("x") &&
-	       !pf_label_ok("") && !pf_label_ok(" lead") && !pf_label_ok("trail ") && !pf_label_ok("tab\there") &&
-	       !pf_label_ok("bad \xc3") && !pf_label_ok("bad \x80 byte") &&
-	       !pf_label_ok("0123456789012345678901234567890123456789012345678901234567890123456789"),
-	       "pf:keep-label-rule");
-	expect(pf_name_of_label("My FGW6 (home)", name, sizeof name) && str_eq(name, "x_my_fgw6_home") &&
-	       pf_name_of_label("  --ZTE--F601--  ", name, sizeof name) && str_eq(name, "x_zte_f601") &&
-	       pf_name_of_label("Configuração 2", name, sizeof name) && str_eq(name, "x_configura_o_2") &&
-	       !pf_name_of_label("***", name, sizeof name) &&
-	       pf_name_of_label("a234567890123456789012345678901234567890123456789", name, sizeof name) && strlen(name) == PF_NAME_MAX,
-	       "pf:keep-name-of-label");
-	struct pf_export_in in = { jv_at(ANSWER, ANSWER + strlen(ANSWER)), NULL, NULL, { NULL, 0 }, { NULL, 0 }, { NULL, 0 }, 0, NULL };
-	sb_init(&sb, exp, sizeof exp);
-	expect(pf_export_write(&in, &sb, why, sizeof why) == 0, "pf:keep-fixture");
-	sb_init(&sb, rel, sizeof rel);
-	expect(pf_export_relabel(exp, (u32)strlen(exp), "x_my_fgw6", "My FGW6", &sb, why, sizeof why) == 0 &&
-	       import_of(rel, &imp, dev, ini, why) == 0 && str_eq(imp.name, "x_my_fgw6") && imp.has_ini,
-	       "pf:keep-relabel-imports-under-the-owner-name");
-	struct jv d = jv_at(dev, dev + strlen(dev));
-	expect(jv_get_str(d, "device.label", t, sizeof t) && str_eq(t, "My FGW6") && jv_get_str(d, "device.mib", t, sizeof t) &&
-	       str_eq(t, "x_my_fgw6.ini") && str_eq(ini, "256 0 PTIN 3NTRGW1330r020\n"),
-	       "pf:keep-relabel-keeps-every-other-member");
-	sb_init(&sb, rel, sizeof rel);
-	expect(pf_export_relabel(exp, (u32)strlen(exp), "fgw6", "My FGW6", &sb, why, sizeof why) == -1 &&
-	       pf_export_relabel("{\"format\":3}", 12, "x_a", "A", &sb, why, sizeof why) == -1,
-	       "pf:keep-relabel-refuses-a-bad-name-or-no-device");
-}
-
-/* W1245: use — the .use record an install writes beside the pair, read back with the installed device file, plans choosing the
- * profile exactly as the export's own import did (keep's `changes`): the one plan of that choice */
-static void t_use(void)
-{
-	static char dev[70000], ini[40000], ub[PF_USE_MAX + 1], c1[8192], c2[8192], p1[65536], p2[65536];
-	char why[300];
-	struct pf_imp imp, back;
-	strbuf sb, cb, ob;
-	bool rec = true;
-	const char *exp = "{\"format\":3,\"kind\":\"export\",\"device\":{\"name\":\"x_u\",\"label\":\"U\",\"omcc\":128,\"stack\":\"huawei\"},"
-			  "\"changes\":[{\"field\":\"omcc\",\"from\":\"160\",\"to\":\"128\"}],"
-			  "\"stack_rows\":[\"-stack.refusals\",\"-stack.known_classes\"]}";
-	expect(import_of(exp, &imp, dev, ini, why) == 0 && str_eq(imp.omcc_runs, "128") && jv_count(imp.stack_rows) == 2,
-	       "pf:use-fixture");
-	sb_init(&sb, ub, sizeof ub);
-	pf_use_write(&imp, &sb);
-	expect(sb_ok(&sb) && str_eq(ub, "{\"format\":1,\"omcc_runs\":\"128\",\"stack_rows\":[\"-stack.refusals\",\"-stack.known_classes\"]}\n"),
-	       "pf:use-record-form");
-	expect(pf_local_read(dev, (u32)strlen(dev), ub, sb.len, &back, &rec, why, sizeof why) == 0 && rec &&
-	       str_eq(back.name, "x_u") && str_eq(back.omcc_runs, "128") && jv_count(back.stack_rows) == 2 && !back.has_ini,
-	       "pf:use-reads-the-pair-and-record");
-	/* the property: the same plan (keep_labels) from the export as imported and from the installed pair + record, on a unit
-	 * whose owner options differ from the profile's (the OMCC version, the family's rows, a model option, a label) */
-	struct opts o = { { "gpon.onu.omcc_version", "gpon.onu.persona_quirk", "gpon.onu.vendor_id", "gpon.onu.persona_fact" },
-			  { "160", "+unknown_class_4", "HWTC", "-stack.refusals" }, 4 };
-	struct pf_plan_in a = { &imp, ofn, &o, { NULL, 0 }, false, true }, b = { &back, ofn, &o, { NULL, 0 }, false, true };
-	sb_init(&ob, p1, sizeof p1);
-	sb_init(&cb, c1, sizeof c1);
-	expect(pf_plan(&a, &ob, &cb, why, sizeof why) == 0, "pf:use-plan-export");
-	sb_init(&ob, p2, sizeof p2);
-	sb_init(&cb, c2, sizeof c2);
-	expect(pf_plan(&b, &ob, &cb, why, sizeof why) == 0 && str_eq(c1, c2), "pf:use-plan-same-as-keep");
-	expect(has_change(c2, "uci:gpon.onu.persona=x_u") && has_change(c2, "uci:gpon.onu.omcc_version=128") &&
-	       has_change(c2, "uci:gpon.onu.persona_quirk=") && has_change(c2, "uci:gpon.onu.persona_fact=") &&
-	       has_change(c2, "uci:gpon.onu.persona_fact+=-stack.refusals") &&
-	       has_change(c2, "uci:gpon.onu.persona_fact+=-stack.known_classes") && !strstr(c2, "vendor_id"),
-	       "pf:use-plan-sets-what-it-ran");
-	/* the owner's values already the profile's: only the base and the model option change */
-	struct opts o2 = { { "gpon.onu.omcc_version", "gpon.onu.persona_quirk", "gpon.onu.persona_fact" },
-			   { "128", "+unknown_class_4", "-stack.refusals -stack.known_classes" }, 3 };
-	b.u = &o2;
-	sb_init(&ob, p2, sizeof p2);
-	sb_init(&cb, c2, sizeof c2);
-	expect(pf_plan(&b, &ob, &cb, why, sizeof why) == 0 &&
-	       str_eq(c2, "uci:gpon.onu.persona=x_u\nuci:gpon.onu.persona_quirk=\n"), "pf:use-plan-keeps-what-it-ran");
-	/* no record (installed by an older firmware): readable, nothing recorded — the plan clears both */
-	expect(pf_local_read(dev, (u32)strlen(dev), NULL, 0, &back, &rec, why, sizeof why) == 0 && !rec && !back.omcc_runs[0] &&
-	       !back.stack_rows.n, "pf:use-no-record");
-	sb_init(&ob, p2, sizeof p2);
-	sb_init(&cb, c2, sizeof c2);
-	expect(pf_plan(&b, &ob, &cb, why, sizeof why) == 0 && has_change(c2, "uci:gpon.onu.omcc_version=") &&
-	       has_change(c2, "uci:gpon.onu.persona_fact="), "pf:use-no-record-plan");
-	/* refusals: a record of another format, an unknown member, a device row, 17 rows, a version the option refuses; a device
-	 * file of another form */
-	static const char *const BAD[] = {
-		"{\"format\":2,\"omcc_runs\":null,\"stack_rows\":[]}",
-		"{\"format\":1,\"omcc_runs\":null,\"stack_rows\":[],\"more\":1}",
-		"{\"format\":1,\"omcc_runs\":null,\"stack_rows\":[\"-device.refusals\"]}",
-		"{\"format\":1,\"stack_rows\":[\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\","
-		"\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\","
-		"\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\",\"-stack.refusals\","
-		"\"-stack.refusals\"]}",
-		"{\"format\":1,\"omcc_runs\":\"abc\"}",
-		"{\"format\":1,\"omcc_runs\":128}",
-		"[1]",
-	};
-	int bad = 0;
-	for (u32 i = 0; i < ARRAY_LEN(BAD); i++)
-		bad += pf_local_read(dev, (u32)strlen(dev), BAD[i], (u32)strlen(BAD[i]), &back, &rec, why, sizeof why) == -1 && !rec;
-	expect(bad == (int)ARRAY_LEN(BAD), "pf:use-record-refusals");
-	expect(pf_local_read("{\"format\":3,\"device\":{\"name\":\"fgw6\"}}", 35, NULL, 0, &back, &rec, why, sizeof why) == -1 &&
-	       pf_local_read("{\"format\":2,\"device\":{\"name\":\"x_a\"}}", 35, NULL, 0, &back, &rec, why, sizeof why) == -1,
-	       "pf:use-device-refusals");
+	expect(omng_prow_parse(OMNG_PROW_SWITCH, "-family.refusals", &r, w, sizeof w) && r.scope == OMNG_PL_FAMILY && !r.on &&
+	       !omng_prow_parse(OMNG_PROW_SWITCH, "-stack.refusals", &r, w, sizeof w), "pf:rows-grammar");   /* (r683's) */
 }
 
 int main(int argc, char **argv)
@@ -679,13 +1254,14 @@ int main(int argc, char **argv)
 		else if (str_eq(argv[i], "--persona-dir")) pdir = argv[++i];
 	}
 	t_scan();
+	t_p1c();
+	t_p1c_word();
+	t_p1d();
 	t_shipped(lib, pdir);
 	t_allow();
 	t_writer();
 	t_import();
 	t_rows();
-	t_keep();
-	t_use();
 	SAY("pf_test: %d checks, %d failed\n", checks, fails);
 	return fails ? 1 : 0;
 }

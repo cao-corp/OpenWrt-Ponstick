@@ -28,7 +28,7 @@ omcid_test_mcast.c t_mc_309_rows / t_mc_65531_rows; `w874 mib` / `w874 mc` / `w8
 `w874 pool` = W874's pools and tables past their static parts, grown under the memory floor: t_w874_* in omcid_test_alarm.c,
 _mcast.c, _vlan.c, _pm.c, _misc.c, _bounds.c; `w878 copies` = the ONE table-copy store all table classes share, the misc
 group's since W878 — eviction, keying, the 60-s timeout, a failed copy, a Delete: omcid_test_misc.c t_w878_copies; `onu3g:` =
-the OEM ONT's refusal of ONU3-G, ME 441 (result 4, every other content byte 0), W936: omcid_test_onu3g.c t_onu3g_oem; `w1035 …` =
+the OEM ONT's refusal of ONU3-G, ME 441 (result 4, every other content byte 0), W936: omcid_test_onu3g.c t_persona_onu3g_oem; `w1035 …` =
 the overlay's mechanisms after the r671 review (W1030 F1-F6: R6 per port, a refused write or undo, the LOCAL family's yield, the
 LOCAL ids, the HWTC rows, the OLT's Set on its own image, R4's candidate, the compile's upper bound): omcid_test_place.c; `plan:` /
 `owner:` / `route:` / `then-own:` / `held:` / `two points` = the router point from the OLT's own plan (the services decide it, one LAN owner, R5's
@@ -36,7 +36,8 @@ routing of a point the module lacks, our LOCAL VLAN operation yielding to the OL
 = OMCC 0x80 / 0x81 at 0x86's bit, TASKS #666: t_eq_omcc, t_fw_omcc, t_fw_omcc_80; `mib build fallback` = the fallback configuration
 and the document's mib_fallback, TASKS #666: omcid_test_config.c t_cfg_fallback; `loid verdict` = the OLT's LOID verdict, ME 65530
 attribute 4 — its origin, attribute 4 moved, one line per change, the meanings and levels, TASKS #656: omcid_test_misc.c t_misc_65530; `persona` = the
-persona mechanism and the FGW6 persona, each OEM answer rule off in turn, TASKS #687: omcid_test_persona.c; `hgu cu` / `hgu veip` /
+persona mechanism and the FGW6 persona, each OEM answer rule off in turn, TASKS #687: omcid_test_persona.c; `mode undefined attr` = a Get of an attribute the class does not define, answered by the persona's
+stock ONT (OMCID-FIX(get undefined attr), TASKS #686, W1289): omcid_test_mode.c t_mode_get_undef; `hgu cu` / `hgu veip` /
 `hgu ctc` / `untag:` / `check:` / `g1 (TASKS #693)` / `rf:` = W1090's R8 (the OLT's service VLANs passed to the router as they are), the
 router-frame observer, the service-level check, the one multicast rule with the core and the RF video service, TASKS #692 / #693 /
 #700: omcid_test_place.c; `r9 delivery` = W1131's R9 (the router's untagged frames as the OLT or the owner's PVID has them, never a
@@ -55,8 +56,8 @@ the upstream shapers never take mod_onu's own 64-66: omcid_test_qos.c t_qos_tbs_
 omcid_test_place.c t_svc_ethertype; `310: read-out` / `api: me.get 310 attr 6` / `onu-g logical: read-out` = the ONE
 attribute-validity rule the OLT path and the owner's read-out share (omcid_attr_valid, W1135): omcid_test_mcast.c t_mc_310,
 omcid_test_api.c t_api_me_get, omcid_test_equip.c t_eq_onu_g_logical; `tv ` = the TV document and the multicast core's output-only
-state behind it, W1150: omcid_test_place.c t_tv_*; `un traffic` = the frames on the GEM ports of a service placed nowhere, the Service Map's `traffic` of it, W1180 (TASKS #754): omcid_test_place.c t_svc_un_traffic; `persona profile` = the version-2 `persona` document — a presented
-row, a `from`, the keys, a change's state, a fact's applied flag, the file's brief form (TASKS #734, W1189 packages C0 / C2):
+state behind it, W1150: omcid_test_place.c t_tv_*; `un traffic` = the frames on the GEM ports of a service placed nowhere, the Service Map's `traffic` of it, W1180 (TASKS #754): omcid_test_place.c t_svc_un_traffic; `us queue:` = the Service Map's upstream queue of a GEM port, the one the module programs (W1430 §4 (e): omcid_gemctp_us_queue read, never what ONU-G attribute 4 presents): omcid_test_place.c t_svc_us_queue; `persona profile` = the version-2 `persona` document — a presented
+row, a `from`, the keys, a change's state, a fact's applied flag (TASKS #734, W1189 packages C0 / C2):
 omcid_test_profile.c; `persona resolve <rule>` = the resolver rule by rule (R1-R6), the fixed answers at the dispatcher's first
 step, the export, the library document (W1189 package C2): omcid_test_resolve.c; `rl: profile` / `rl: persona` = the reload
 plan by the resolved profile's keys: omcid_test_reload.c t_rl_plan_profile / t_rl_plan_persona / t_rl_plan_persona_owner; `ani-g test select` / `336 under the FGW6` = a stack's quirks (the Huawei
@@ -66,10 +67,18 @@ t_persona_library; `persona library refuses: <why>` / `persona library format 3`
 `persona check` / `persona rows` / `persona owner provisional` = library format 3 (TASKS #734, W1189 package C1): each refusal
 of the loader by its own sentence, the format-3 fields, the local profiles, the cache's sweep, one profile document checked,
 the row grammar, a provisional device never automatic: omcid_test_persona.c t_persona_library / t_persona_local /
-t_persona_rows / t_persona_owner; `347 Set attr 15` = ME 347's G.988 attribute 15, TASKS #736: omcid_test_uni.c t_uni_ip6host) —
+t_persona_rows / t_persona_owner; `persona instances` = a model's own instances (W1334 part M1b: its compiled rows read for the
+persona in force alone, what a row names, the kind `instances`): omcid_test_rows.c t_persona_inst_*; `persona defaults` = the
+class's initial image carried (W1334 part M4a: every class entry's `defaults` at an attribute it lists, at its size, read back
+field by field; the loader's refusals; part M4c: the zero mask `zero_defaults` and the two forms' one image, a restatement's
+default at omcid's table refused): omcid_test_rows.c t_persona_defaults; `347 Set attr 15` = ME 347's
+G.988 attribute 15, TASKS #736: omcid_test_uni.c t_uni_ip6host; `group class == model` = a handler group's R / W / set-by-create
+words held to the stock2 model's, the only reader of them where the model carries the attribute (W1334 part T26:
+omcid_test_mib.c t_fw_group_consistency) —
 or the test died (a sanitizer
 abort, reported as such). The needle must occur exactly once in its file (else BROKEN PROBE).
-rc 0 every mutant caught · 1 a mutant survived or the control failed · 2 BROKEN PROBE (build failed, needle not unique) ·
+rc 0 every mutant caught · 1 a mutant survived or the control failed · 2 BROKEN PROBE (build failed, needle not unique, a group name
+bound twice at module level — W1320) ·
 3 usage (an unknown --only id). All four measured 2026-10-14 (rc 1 with a known-equivalent mutant added to a copy).
 
 Limitations: the SYS tier (omcid_sys_ubus.c / sysglue/: libubus, libuci) is MIPS-only and not in the unit
@@ -92,7 +101,7 @@ interface since OMCID-FIX(ip host via netifd)). Retired 2026-10-15 with the code
 those creates answer 3 with no execution bit now, the PARAM_ERR arm — `create_code_param_noexec` mutates it), `med_bare_delete`
 and `med_moves_sync` (med runs mib_me_delete directly, as stock2's 0x40741c does — no Delete action, no data sync to put back).
 """
-import argparse, os, shlex, shutil, subprocess, sys
+import argparse, ast, os, shlex, shutil, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
 import test_slots  # noqa: E402
@@ -108,6 +117,7 @@ FV, SR = "fwver:", "swdl reader"   # 2026-10-17: the cramfs version reader (omci
 SS = "swdl stream"             # W850: OMCID-FIX(swdl stream version) — the same answers kept / refused / dropped (t_swdl_stream)
 SL = "swdl loop"               # W868: the OLT's Activate of a REAL slot survives the re-registration (t_swdl_real_slot; the recorded
                                # sessions' t_swdl_loop_recorded runs only with OMCID_SWDL_LOOP_RECORDINGS: make test-omcid-swdl-loop)
+IA = "ident active"            # W1294: OMCID-FIX(identity active image) — the identity's image 0 runs (t_swdl_ident_active)
 RL, RR, CR = "rl:", "rereg:", "cred:"   # TASKS #620: omcid_test_reload.c t_rl_plan / t_rereg_seq + t_rereg_rebuild / t_rereg_cred
 LO = "lan order:"              # TASKS #620 (bench r654, W795): t_rereg_lan_order — the REAL teardown + build vs the line-off window
 RS = "rereg state:"            # TASKS #634 (W802): t_rereg_state — the state a fresh start has (the meter record, SCE, queue, notify)
@@ -139,12 +149,17 @@ W8B, W8C, W8V, W8P, W8X, W8M, W8L = "w874 mib", "w874 mc", "w874 171", "w874 pm"
 # slot, else the first invalid, else the FIRST valid evicted), the 60-s timeout re-armed per use, a failed copy's slot valid with
 # no timeout, a Delete leaving the copies (omcid_test_misc.c t_w878_copies)
 W878 = "w878 copies"
+# a handler group's class against the stock2 model (omcid_test_mib.c t_fw_group_consistency): a group's R / W / set-by-create
+# word that the model carries too is read by nothing else since the request layout and the shown attribute became the model's
+# (omcid_mib.c omcid_attr_shown reads me_attr / sbc_mask only for an attribute the model lacks) — so the consistency check is the
+# test that sees a group's word drift from the model's
+GRP = "group class == model"
 # W923: stock2 me_alarm_set's ARC reads through me_attr_get (the getters) and its me_attr_write = me_data_write (whole-ME read,
 # validate, the class's update with the mask, the store, the AVC) — omcid_test_alarm.c t_w923_arc_reads ("w923 arc"), and the
 # link / init scenarios the internal write serves (t_events_link "link: unknown speed", t_events_link_init "init: uninitialised")
 W923, W923L, W923I = "w923 arc", "link: unknown speed", "init: uninitialised -> op state 1"
 # W936 (TASKS #664): the OEM ONT's refusal of ONU3-G (ME 441) — result 4, mask 0, every content byte 0 (CIG MecMgr's receive
-# path) — omcid_test_onu3g.c t_onu3g_oem; the recorded session's t_onu3g_recorded runs only with OMCID_ONU3G_RECORDINGS:
+# path) — omcid_test_onu3g.c t_persona_onu3g_oem; the recorded session's t_onu3g_recorded runs only with OMCID_ONU3G_RECORDINGS:
 # make test-omcid-onu3g
 O3 = "onu3g:"
 # TASKS #666 (W945): OMCID-FIX(omcc 80 and 81) — 0x80 / 0x81 at 0x86's bit (omcid_test_equip.c t_eq_omcc, omcid_test_mib.c t_fw_omcc /
@@ -153,6 +168,8 @@ O3 = "onu3g:"
 # tools/omcid_exec_diff/fallback_mutants.py, make test-omcid-fallback-mutants)
 O8, FB = "omcc 80 and 81", "mib build fallback"
 PE = "persona"                 # TASKS #687 (W1064): omcid_test_persona.c's checks (each one is named "persona ...")
+SH = "persona shown"           # W1342 (W1334 step 2, TASKS #782): omcid_test_persona.c t_persona_shown — what the OLT is shown
+CL = "persona closed"          # W1342 (W1334 step 2, W1333 M2): omcid_test_persona.c t_persona_closed — the closed instance set
 AC = "accept"                  # TASKS #689 (W1066): omcid_test_accept.c's checks (each one is named "accept ...")
 MD = "mode"                    # W1079: omcid_test_mode.c's checks (each one is named "mode ...")
 AT = "ani-g test select"        # TASKS #735 (W1159): omcid_test_equip.c t_mode_anig_select
@@ -164,7 +181,34 @@ R15 = "347 Set attr 15"        # TASKS #736 (W1163): omcid_test_uni.c t_uni_ip6h
 ES, G10 = "ety slot", "g10:"   # TASKS #703 (W1104): OMCID-FIX(ety slot) — omcid_test_vlan.c; the Service Map name — t_svc_ethertype
 TV = "tv "                     # W1150: the TV document — omcid_test_place.c t_tv_* (each check is named "tv ...")
 TK = "tbs driver kept"         # W1151: OMCID-FIX(driver shapers kept) — omcid_test_qos.c t_qos_tbs_driver_kept
+PQS = "pq scale own"         # W1427 V4 + the owner's decision: OMCID-FIX(pq scale own) — omcid_test_equip.c t_eq_onu2_g /
+                               # t_eq_ani_g_update, omcid_test_qos.c t_qos_pq_us / t_qos_pq_scale_own / t_qos_pq_scale_answers
 AS = "asked "                  # W1158 (TASKS #738): what the OLT asked — omcid_test_asked.c (each check is named "asked ...")
+W1297 = "w1297 "               # W1297: a persona's classes from its OEM's tables — omcid_test_pm.c t_persona_w1297_pm
+W1299 = "w1299 "               # W1299: its review's fixes — omcid_test_pm.c t_persona_w1297_pm, omcid_test_profile.c t_persona_w1299_keys_olt
+ON3 = "onu3g"                  # W1303: ME 441 as a persona capability — omcid_test_onu3g.c t_persona_onu3g_oem / t_persona_onu3g
+OT = "oem attach"              # W1303: the OEM table in force (read for the base alone) — omcid_test_persona.c t_persona_oem_attach
+PLF = "persona life"           # W1303 / W1310: the lifetime under the daemon's sequence — omcid_test_life.c t_persona_life_*
+OLT = "olt mode"               # W1344 (W1334 step 4): the one named-mode mechanism — omcid_test_olt.c t_olt_* (each check "olt mode ...")
+REQ = "request layout"         # W1334 line C (TASKS #804): the OLT's request read by the model's class table — omcid_test_request.c
+RQA = "request action"         # W1334 line C, part C2: the request a class does not take, the access word WS — omcid_test_request.c
+RQU = "request unknown"        # W1334 line C, part C5: a class the stock ONT lacks (unknown_class, create_unknown_class) — omcid_test_request.c
+ATAB = "persona attr table"   # W1334 part O6d: an owner's row makes a fact the grammar states — omcid_test_resolve.c t_persona_attr_table
+AFORM = "persona attr form"    # W1334 part O6h: the entry's form a member of the fact — omcid_test_resolve.c t_persona_attr_form
+APRES = "persona attr present"  # W1334 part O6h: r / rw lay the attribute present — omcid_test_resolve.c t_persona_attr_present
+AIMG = "persona attr image"    # W1334 part O6h: the image laid from the fact with the rows — omcid_test_resolve.c t_persona_attr_image
+AUNW = "persona export unworded"   # W1334 part O6h: an access no word says refuses the export — t_persona_export_unworded
+CB = "persona classes bound"   # W1334 part M33 (D3): the MIB's class table holds every model — omcid_test_rows.c t_persona_classes_bound
+TR = "persona text rows"       # W1334 part M34: a class is stated by one of the model's text and its rows, held at the load —
+                               # omcid_test_rows.c t_persona_text_rows_refused
+IN = "persona instances"       # W1334 part M1b: a model's own instances (its compiled rows, the kind) — omcid_test_rows.c t_persona_inst_*
+DF = "persona defaults"        # W1334 part M4a: the class's initial image carried — omcid_test_rows.c t_persona_defaults
+IM = "persona image"           # W1334 part M4b: the class's initial image LAID — omcid_test_rows.c t_persona_image
+LY = "persona layout"          # W1334 part M4f: a restatement on the layout it names — omcid_test_rows.c t_persona_layout
+RA = "refused attributes"      # W1334 part M12: the load's message names what the class's validator refused — omcid_test_mib.c t_fw_mibfile_errors
+IPN = "iphost netdev"          # N3 / N5: OMCID-FIX(host mac from the netdev) — omcid_test_iphost.c t_iphost_mac_read
+IPF = "iphost follow"          # N4 / N5: OMCID-FIX(host mac follows the netdev) — omcid_test_iphost.c t_iphost_follow
+MFD = "mac filter delete"      # N5: OMCID-FIX(mac filter delete not found) — omcid_test_iphost.c t_mac_filter_delete_reply
 
 # the re-registration's step 2 (the teardown, line on) + step 3 (the switch-off), and step 6 (the switch-on) + step 7 (the
 # build): the two ORDER mutants move a MIB step into the line-off window
@@ -190,7 +234,92 @@ _RR_C7 = "\t/* 7: the new MIB built, the line on again: ME 11's create enables i
 _RR_BUILD = "\tr->build_rc = ops && ops->build ? ops->build(ops->user) : 0;\n"
 # (id, file, needle, replacement, the FAIL group that must appear)
 MUTANTS = [
+    # r684 part IH1 (TASKS #825): OMCID-FIX(one ip host) — every site that reads THE IP host put back to "instance 0" (stock2's
+    # number rule), the build's settle gone, the API's member stuck at 0: each must fail its checks (a MIB that shows IP host 1)
+    ("iphost_one_ifname_number", "omcid_me_uni.c", 'me->instance == mib->iphost ? "host" : NULL;', 'me->instance == 0 ? "host" : NULL;',
+     "134/1"),
+    ("iphost_one_link_up_0", "omcid_me_uni.c", "\tstruct me *me = omcid_iphost_me(mib);   /* THE IP host (above) */",
+     "\tstruct me *me = mib_me_find(mib, 134, 0);", "134/1 link up"),
+    ("iphost_one_ifevent_0", "omcid_ifevent.c", "\tme = omcid_iphost_me(mib);\n\tif (!me)\n\t\treturn -11;",
+     "\tme = mib_me_find(mib, 134, 0);\n\tif (!me)\n\t\treturn -11;", "134/1 ifup of omci_host"),
+    ("iphost_one_shadow_0", "omcid_ifevent.c", "\tif (!me || me != omcid_iphost_me(mib) || n < IF_FIRST || n > IF_LAST)",
+     "\tif (!me || me->instance != 0 || n < IF_FIRST || n > IF_LAST)", "134/1 ifup of omci_host"),
+    ("iphost_one_place_tp_0", "omcid_place.c", "\timg_port(e, M.lan_bridge, pn, 4, ih->instance, span_of(M.lan_bridge));",
+     "\timg_port(e, M.lan_bridge, pn, 4, 0, span_of(M.lan_bridge));", "r7 ip host 1"),
+    ("iphost_one_place_171_0", "omcid_place.c", "\tihp[0] = (u8)(ih->instance >> 8);\n\tihp[1] = (u8)ih->instance;",
+     "\tihp[0] = 0;\n\tihp[1] = 0;", "r7 ip host 1"),
+    ("iphost_one_place_needs_0", "omcid_place.c", "\tih = omcid_iphost_me(M.mib);", "\tih = mib_me_find(M.mib, 134, 0);",
+     "r7 ip host"),
+    ("iphost_one_ip_hosts_from_0", "omcid_mibfile.c", "\town = omcid_iphost_pick(m);", "\town = mib_me_find(m, 134, 0);",
+     "ip_hosts 3 under a template showing IP host 1"),
+    ("iphost_one_api_0", "omcid_ubusapi.c", '\t\t\trb->u32(rb->u, "iphost", ih->instance);', '\t\t\trb->u32(rb->u, "iphost", 0);',
+     "IH1 mib.state iphost 1"),
+    ("iphost_one_no_settle", "omcid_mib.c", "\t\t\tomcid_iphost_settle(ctx, m);", "\t\t\t(void)ctx;", "iphost settle"),
+    ("iphost_one_hidden_ranks", "omcid_me_uni.c", "\treturn sa != sb ? sa : a->instance < b->instance;",
+     "\treturn a->instance < b->instance;", "134/1"),
+    # r684 part IH2: a teardown of the MIB binds nothing anew (t_uni_iphost_teardown) — the clause gone, the fact never set by
+    # mib_destroy_ex, the fact never cleared (a single Delete after a teardown would pass nothing on)
+    ("iphost_teardown_passon", "omcid_me_uni.c", "\tif (mib->teardown) {\n\t\tiph_bind(mib, NULL);\n\t\treturn;\n\t}\n", "",
+     "134 teardown: three IP hosts"),
+    ("iphost_teardown_unset", "omcid_mib.c", "\tm->teardown = true;", "\t(void)0;", "134 teardown: three IP hosts"),
+    ("iphost_teardown_kept", "omcid_mib.c", "\tm->teardown = false;\n", "\n", "134 teardown: after a teardown"),
+    # r684 part IH2 (t_uni_iphost_move): the instance THE IP host leaves keeps the owner's read; the OLT's interface left on netifd
+    # at a move; the pass-on hands nothing (the OLT's addressing of the new IP host runs nowhere); the carrier back hands an image
+    # the init read (no OLT addressing in force)
+    ("iphost_move_left_kept", "omcid_me_uni.c", "\t(void)iph_image(ctx, mib, from);   /* (unbound now:", "\t(void)from;   /* (",
+     "134 move: the"),
+    ("iphost_move_handed_kept", "omcid_me_uni.c", "\tif (mib->iphost_handed)\n\t\tiph_unhand(mib);\n\t(void)iph_image",
+     "\t(void)iph_image", "134 move: a move"),
+    ("iphost_passon_not_handed", "omcid_me_uni.c", "\tif (me)\n\t\tiph_hand_stored(mib, me);\n}", "\t(void)0;\n}",
+     "134 pass-on"),
+    ("iphost_linkup_unconditional", "omcid_me_uni.c", "\tif (me && mib->iphost_handed)\n\t\tiph_hand_stored(mib, me);",
+     "\tif (me)\n\t\tiph_hand_stored(mib, me);", "134 init image"),
+    # N3 / N5: OMCID-FIX(host mac from the netdev) — the filter's MAC not the netdev's: stock2's fallback constant at the create
+    # (the netdev not read), and zeros at the follow
+    ("iphost_source_not_netdev", "omcid_me_bridge.c", "\telse\n\t\t(void)omcid_iphost_netdev_mac(mac);",
+     '\telse\n\t\tmemcpy(mac, "\\xac\\x9a\\x96\\x00\\x02\\x00", 6);', IPN),
+    ("iphost_source_follow_zero", "omcid_me_bridge.c", "\tif (omcid_iphost_netdev_mac(now) != 0)",
+     "\tif (memset(now, 0, 6) == NULL)", IPF),
+    # r684 RV2 (review LATER-5): a failed read of the host MAC taken as a change to 00:00:00:00:00:00 — the read's result ignored
+    ("iphost_follow_unread_zero", "omcid_me_bridge.c", "\tif (omcid_iphost_netdev_mac(now) != 0)\n\t\treturn -2;",
+     "\t(void)omcid_iphost_netdev_mac(now);", "iphost follow: the host MAC not read"),
+    # N4 / N5: OMCID-FIX(host mac follows the netdev) — the follow never swaps (the filter keeps the old MAC until the OLT makes
+    # the port again); a port's remove taking the netdev's MAC instead of the held one (stock2's: the remove misses the entry the
+    # add made); the follow on any interface's ifup; a create that does not follow first; a list id the delete moved not
+    # re-pointed; an emptied list (-1) taken as a moved one
+    ("iphost_follow_never", "omcid_me_bridge.c", "\tif (!memcmp(now, iphost_held, 6))\n\t\treturn 0;\n", "\treturn 0;\n", IPF),
+    ("iphost_follow_config_mac", "omcid_me_bridge.c", "\tif (iphost_held_ok && iphost_filter_list != 0xffffffffu)\n"
+     "\t\tmemcpy(mac, iphost_held, 6);", "\tif (0)\n\t\tmemcpy(mac, iphost_held, 6);", IPF),
+    ("iphost_follow_any_ifup", "omcid_ifevent.c", '\tif (!up || !str_eq(ifname, "host"))\n\t\treturn 0;\n\treturn omcid_bridge',
+     "\tif (!up)\n\t\treturn 0;\n\treturn omcid_bridge", IPF),
+    ("iphost_follow_not_at_create", "omcid_me_bridge.c", "\t(void)omcid_bridge_iphost_follow(ctx, mib);   /* (nothing when",
+     "\t(void)ctx; (void)mib;   /* (nothing when", IPF),
+    ("iphost_follow_moved_kept", "omcid_me_bridge.c",
+     "\t\tif (iphost_assign_all(ctx, mib, empty ? 0 : out, empty ? 0 : 3) != 0)\n\t\t\treturn -1;\n",
+     "\t\t(void)iphost_assign_all;\n", IPF),
+    ("iphost_follow_emptied_as_moved", "omcid_me_bridge.c", "\t\tconst bool empty = out == 0xffffffffu;",
+     "\t\tconst bool empty = false;", IPF),
+    # N5: OMCID-FIX(mac filter delete not found) — stock2's reading back (word 0 alone: "nothing deleted" = "list 0")
+    ("mac_delete_not_found_stock2", "omcid_api_misc.c", "\t*list_out = io.index == 0 && row == 0 ? list_in : io.index;",
+     "\t*list_out = io.index;", MFD),
+    # W1430 §4 (e): the Service Map's upstream queue — the map reading the PRESENTED option (ONU-G attribute 4) and the stored
+    # pointer, as before the one decision (omcid_gemctp_us_queue)
+    ("usq_map_presented", "omcid_place.c",
+     "if (omcid_gemctp_us_queue(c, M.mib, ctp, false, &pq) > OMCID_USQ_DOWN && (q = olt_find(M.mib, 277, pq)) != NULL) {",
+     "if ((void)c, (pq = (u16)olt_num(ctp, 4)), olt_num(olt_find(M.mib, 256, 0), 4) != 1 && (q = olt_find(M.mib, 277, pq)) != NULL) {",
+     "us queue:"),
     # ---- lib_cli's request handling (omcid_cli_request / exec_cmd)
+    # TASKS #787 (W1338): conflicts[].source — set once from the rule in conflict(), printed by the Service Map
+    ("conflict_src_all_olt", "omcid_place.c",
+     "rule == 7 ? OMCID_PL_BY_OWNER : (rule == 8 || rule == 0) ? OMCID_PL_BY_MODULE : OMCID_PL_BY_OLT;", "OMCID_PL_BY_OLT;",
+     "conflict source"),
+    ("conflict_src_all_owner", "omcid_place.c",
+     "rule == 7 ? OMCID_PL_BY_OWNER : (rule == 8 || rule == 0) ? OMCID_PL_BY_MODULE : OMCID_PL_BY_OLT;", "OMCID_PL_BY_OWNER;",
+     "conflict source"),
+    ("conflict_src_r8_olt", "omcid_place.c", "(rule == 8 || rule == 0) ? OMCID_PL_BY_MODULE", "(rule == 0) ? OMCID_PL_BY_MODULE",
+     "conflict source"),
+    ("conflict_src_doc_olt", "omcid_svc.c", '[OMCID_PL_BY_OWNER] = "owner"', '[OMCID_PL_BY_OWNER] = "olt"',
+     "conflict source"),
     ("nul_not_end", "omcid_cli.c", "\twhile (p < end && *p) {\n\t\tchar *line = p", "\twhile (p < end) {\n\t\tchar *line = p", C),
     ("blank_line_stops", "omcid_cli.c", "\t\tif (!*line)\n\t\t\tcontinue;", "\t\tif (!*line)\n\t\t\tbreak;", G),
     ("cmd_word_tab_not_end", "omcid_cli.c", "\t\t\twhile (*q && *q != ' ' && *q != '\\t')", "\t\t\twhile (*q && *q != ' ')", G),
@@ -222,8 +351,9 @@ MUTANTS = [
     ("meg_no_legend", "omcid_cli.c", 'pr(c, "%serrorcode=%d\\n", omcid_cli_legend, CE_OK);', 'pr(c, "errorcode=%d\\n", CE_OK);', G),
     ("meg_one_arg", "omcid_cli.c", "\tif (k < 2) {\n\t\tpr(c, \"%s\", omcid_cli_usage_meg);", "\tif (k < 1) {\n\t\tpr(c, \"%s\", omcid_cli_usage_meg);", G),
     ("dump_alarms_27", "omcid_cli.c", "for (u32 i = 0; i < 28; i++) {", "for (u32 i = 0; i < 27; i++) {", G),
-    ("dump_upload_no_hidden", "omcid_cli.c", 'return ((cprop & OMCID_MP_NO_UPLOAD) || (me->flags & OMCI_ME_F_NO_UPLOAD)) ? "no"',
-     'return (cprop & OMCID_MP_NO_UPLOAD) ? "no"', G),
+    ("dump_upload_no_hidden", "omcid_cli.c",
+     '!(cprop & (OMCID_MP_PM | OMCID_MP_PM_INTERNAL))) || (me->flags & OMCI_ME_F_NO_UPLOAD) ||\n\t\tomcid_persona_class_denied(me->class_id)) ? "no"',
+     '!(cprop & (OMCID_MP_PM | OMCID_MP_PM_INTERNAL))) ||\n\t\tomcid_persona_class_denied(me->class_id)) ? "no"', G),
     ("mda_legend", "omcid_cli.c", "\t\t(void)dump_me(c, me->class_id, me->instance, 0, false);\n\tpr(c, \"errorcode=%d\\n\", CE_OK);",
      "\t\t(void)dump_me(c, me->class_id, me->instance, 0, false);\n\tpr(c, \"%serrorcode=%d\\n\", omcid_cli_legend, CE_OK);", C),
     # ---- meadg / meads
@@ -301,39 +431,48 @@ MUTANTS = [
     ("ubus_other_event", "omcid_ifevent.c", 'if (!type || !str_eq(type, "network.interface"))', "if (!type)", U),
     ("ubus_no_action_ok", "omcid_ifevent.c", "if (!iface || !action || !ifcap)", "if (!iface || !ifcap)", U),
     # ---- ME 134 / 347's addressing to netifd (OMCID-FIX(ip host via netifd), TASKS #675: dynamic interfaces, no UCI write)
-    ("iph_init_hands_over", "omcid_me_uni.c", "\tif (initializing)\n\t\treturn 0;\n\tiph_apply(nd);", "\tiph_apply(nd);", "134 "),
+    ("iph_init_hands_over", "omcid_me_uni.c", "\tif (initializing)\n\t\treturn 0;\n\tiph_apply(mib, nd);", "\tiph_apply(mib, nd);", "134 "),
     ("iph_shutdown_keeps", "omcid_me_uni.c",
-     "\t\treturn;   /* OMCID-FIX(ip hosts option): an instance with no interface handed nothing to netifd */\n\tnet_remove(OMCID_NET_IPHOST);",
+     "\t\treturn;   /* OMCID-FIX(one ip host): an instance with no interface handed nothing to netifd */\n\tiph_unhand(mib);",
      "\t\treturn;", "134 "),
-    ("iph_static_zero_sent", "omcid_me_uni.c", "\tif (all_zero(nd + 32, 4))\n\t\treturn false;", "", "134 static with no address"),
-    ("iph_dhcp_no_clientid", "omcid_me_uni.c", "\t\tif (c->cid[0])\n\t\t\tc->o[c->n++] = (struct omcid_net_opt){ \"clientid\"",
-     "\t\tif (0)\n\t\t\tc->o[c->n++] = (struct omcid_net_opt){ \"clientid\"", "134 DHCP"),
-    ("iph_link_up_no_readd", "omcid_ifevent.c", "\t\tomcid_iphost_link_up(mib);\n\t\tinst = 0;", "\t\tinst = 0;", "134 link up"),
-    ("iph_refresh_not_on_dyn", "omcid_ifevent.c", "\t} else if (str_eq(ifname, OMCID_NET_IPHOST)) {",
-     "\t} else if (str_eq(ifname, \"hostx\")) {", "ifevent:"),
+    ("iph_static_zero_sent", "omcid_net_cfg.c", "\tif (!omcid_iph_addressed(nd))\n\t\treturn false;", "\tif (0)\n\t\treturn false;",
+     "134 static with no address"),
+    ("iph_dhcp_no_clientid", "omcid_net_cfg.c", "\t\tif (nd[7]) {\n\t\t\tcid_hex(c->cid, nd + 7);",
+     "\t\tif (0) {\n\t\t\tcid_hex(c->cid, nd + 7);", "134 DHCP"),
+    # r684 IH3, OMCID-FIX(ip host dhcp client id): the identifier as netifd's hex text, type 0 first
+    ("iph_cid_text", "omcid_net_cfg.c", "\t\t\tcid_hex(c->cid, nd + 7);",
+     "\t\t\tmemcpy(c->cid, nd + 7, 25);\n\t\t\tc->cid[25] = 0;\n\t\t\t(void)cid_hex;", "134 DHCP"),
+    ("iph_cid_no_type", "omcid_net_cfg.c", "\tout[k++] = '0';                                  /* the type byte: 0 */\n\tout[k++] = '0';\n",
+     "", "134 ONT id"),
+    ("iph_link_up_no_readd", "omcid_ifevent.c", "\tif (str_eq(ifname, \"host\"))\n\t\tomcid_iphost_link_up(mib);\n",
+     "\tif (str_eq(ifname, \"host\"))\n\t\t(void)0;\n", "134 link up"),
+    ("iph_refresh_not_on_dyn", "omcid_ifevent.c", "\telse if (!str_eq(ifname, OMCID_NET_IPHOST))",
+     "\telse if (!str_eq(ifname, \"hostx\"))", "ifevent:"),
     ("iph_resolv_on_host", "omcid_me_uni.c", "resolv_dns(OMCID_NET_IPHOST, 0, d + 64);", "resolv_dns(\"host\", 0, d + 64);",
      "134 Get: DNS"),
-    ("iph_lan_bound", "omcid_me_uni.c", "\treturn me->instance == 0 ? \"host\" : NULL;", "\treturn me->instance <= 1 ? \"host\" : NULL;",
+    ("iph_lan_bound", "omcid_me_uni.c", 'me->instance == mib->iphost ? "host" : NULL;', 'me->instance <= 1 ? "host" : NULL;',
      "134 instance 1"),
-    ("ip6h_no_enable_gate", "omcid_me_uni.c", "\tif (!(nd[0] & 1u) || (st && all_zero(nd + 48, 16)))", "\tif (st && all_zero(nd + 48, 16))",
+    ("ip6h_no_enable_gate", "omcid_net_cfg.c", "\treturn (nd[0] & 1u) && ((nd[0] & 6u) != 0 || !all_zero(nd + 48, 16));",
+     "\treturn (nd[0] & 6u) != 0 || !all_zero(nd + 48, 16);",
      "347 DHCPv6 without the enable bit"),
-    ("ip6h_prefix_len_dropped", "omcid_me_uni.c", "snprintf(c->pfx, sizeof c->pfx, \"%s/%u\", p, nd[193]);",
+    ("ip6h_prefix_len_dropped", "omcid_net_cfg.c", "snprintf(c->pfx, sizeof c->pfx, \"%s/%u\", p, nd[193]);",
      "snprintf(c->pfx, sizeof c->pfx, \"%s\", p);", "347 static + on-link"),
     ("ip6h_shutdown_keeps", "omcid_me_uni.c", "\t(void)ctx; (void)mib; (void)me;\n\tnet_remove(OMCID_NET_IPHOST6);", "\t(void)ctx; (void)mib; (void)me;",
      "347 destroy"),
-    ("uci_dns_no_dedupe", "omcid_me_uni.c", "(all_zero(nd + 80, 16) || memcmp(nd + 80, nd + 96, 16) != 0)", "1", "347 DNS"),
+    ("ip6h_cid_under_static", "omcid_net_cfg.c", "\tif (!st && nd[7]) {", "\tif (nd[7]) {", "347 static + an ONU identifier"),
+    ("uci_dns_no_dedupe", "omcid_net_cfg.c", "(all_zero(nd + 80, 16) || memcmp(nd + 80, nd + 96, 16) != 0)", "1", "347 DNS"),
     # the short-content answer lives in the shared Set front since the parity work (omcid_me_base.c omcid_set_front)
     ("set_short_param_err", "omcid_me_base.c", "if (cur + at->size > req->content_len) {\n\t\t\tomcid_set_rsp(rsp, OMCI_MR_PROC_ERR, 0, 0);\n\t\t\t*res = OMCI_MR_PROC_ERR;",
      "if (cur + at->size > req->content_len) {\n\t\t\tomcid_set_rsp(rsp, OMCI_MR_PARAM_ERR, 0, 0);\n\t\t\t*res = OMCI_MR_PARAM_ERR;", H),
     ("if_down_acts", "omcid_ifevent.c", "\tif (!up)\n\t\treturn 0;", "\t(void)up;", I),
-    ("if_host_no_refresh", "omcid_ifevent.c", "\t\tomcid_iphost_link_up(mib);\n\t\tinst = 0;",
-     "\t\tomcid_iphost_link_up(mib);\n\t\treturn 0;", I),
+    ("if_host_no_refresh", "omcid_ifevent.c", "\tif (str_eq(ifname, \"host\"))\n\t\tomcid_iphost_link_up(mib);\n\telse if",
+     "\tif (str_eq(ifname, \"host\")) {\n\t\tomcid_iphost_link_up(mib);\n\t\treturn 0;\n\t} else if", I),
     ("if_other_ok", "omcid_ifevent.c", "\t\treturn -16;", "\t\treturn 0;", I),
     ("if_dhcp_ignored", "omcid_ifevent.c", "\tif (!(opt & 1u))\n\t\treturn 0;", "\t(void)opt;", I),
     ("if_unchanged_avc", "omcid_ifevent.c", "\tif (memcmp(live, s, a->size) == 0)\n\t\treturn 0;", "", I),
     ("if_no_store", "omcid_ifevent.c", "\tmemcpy(s, live, a->size);\n\tif (omcid_class_avc_mask", "\tif (omcid_class_avc_mask", I),
-    ("if_no_reset", "omcid_ifevent.c", "\tmemset(g_shadow, 0, sizeof g_shadow);", "\t(void)g_shadow;", I),
-    ("if_baseline_is_read", "omcid_cli.c", "\t\tomcid_ifevent_stored(me, image);", "\t\t(void)0;", I),
+    ("if_no_reset", "omcid_ifevent.c", "\tmemset(&g_shadow, 0, sizeof g_shadow);", "\t(void)g_shadow;", I),
+    ("if_baseline_is_read", "omcid_cli.c", "\t\tomcid_ifevent_stored(mib, me, image);", "\t\t(void)0;", I),
     # ---- slice S2 (2026-10-15): the API commands (stock2_cli_api.txt + t_cli_api_*)
     ("pe_no_queue", "omcid_core.c", "\tif (!omcid_notify_enabled() || q.n)\n\t\treturn omcid_core_queue(frame, len);",
      "\tif (q.n)\n\t\treturn omcid_core_queue(frame, len);", G),
@@ -424,12 +563,24 @@ MUTANTS = [
     # the Activate keeps the commit where it was (CIG's own activate, MecMgr 0x43cd44 — not stock2's 0x4417a6 our omcid follows)
     ("swdl_activate_keeps_commit", "omcid_me_swimage.c", "\tpretend_make(mib, img, img);",
      "\tpretend_make(mib, img, g_boot.rcommitted[1] ? 1u : 0u);", SL),
-    # the Activate's line names the RAM version again (the default "6BA1896SPE2C05" the OLT never saw)
-    ("swdl_activate_logs_ram_version", "omcid_me_swimage.c", "\tswimage_present(me, shown);", "\t(void)0;", SL),
+    # the Activate's line names the RAM version again (the default "6BA1896SPE2C05" the OLT never saw). Caught by an "ident
+    # active" check (W1320): since W1296 t_swdl_real_slot starts with no identity version, where the RAM version IS the one
+    # presented — only an identity's version (t_swdl_ident_active's Activate of image 1) tells the two apart
+    ("swdl_activate_logs_ram_version", "omcid_me_swimage.c", "\tswimage_present(me, shown);", "\t(void)0;", IA),
+    # W1294: the identity's version does not make image 0 the running one (the real slot leaks into the identity again)
+    ("ident_active_real_slot", "omcid_me_swimage.c", "\t\tif (id && id->sw_set[0]) {", "\t\tif (0 && id && id->sw_set[0]) {", IA),
+    # ... and a Commit alone records the slot our firmware boots as the running one
+    ("ident_active_commit_real", "omcid_me_swimage.c", "(g_boot.active[1] ? 1u : 0u), img);", "(g_boot.ractive[1] ? 1u : 0u), img);", IA),
+    # ... and image 1's validity is the real slot's again (W1296 review: an invalid / absent second slot shows the identity's version invalid)
+    ("ident_active_valid_real", "omcid_me_swimage.c", "\t\t\tg_boot.valid[1] = 1;\n", "", IA),
+    # ... and the pretence's basis is the real slots again (our own sysupgrade drops the OLT's Activate under an unchanged identity)
+    ("ident_active_basis_real", "omcid_me_swimage.c", "\tb->basis_active = g_boot.active[1];", "\tb->basis_active = g_boot.ractive[1];", IA),
     # ---- TASKS #620: the in-process reload (omcid_reload.c, omcid_mcc.c)
-    # the plan: a changed omcc_version not seen (no re-registration for it)
-    ("rl_omcc_unseen", "omcid_reload.c", "\tif (ao->omcc != bo->omcc)\n\t\tomcid_rl_add(p, \"omcc_version\");",
-     "\tif (0)\n\t\tomcid_rl_add(p, \"omcc_version\");", RL),
+    # the plan: a changed version the module RUNS not seen (no re-registration for it). Since W1334 part O6b the presented
+    # version's own comparison (ident_plan, by effect) also sees an omcc_version moved with no layer presenting one, so only a
+    # layer presenting the owner's same version tells the two apart: t_rl_plan_profile's rl_omcc case
+    ("rl_omcc_unseen", "omcid_reload.c", "\tif (a->prof.omcc_run != b->prof.omcc_run)   /* reload-mutant:omcc_run */",
+     "\tif (0)", RL),
     # W1189 (package C2): THE PROFILE IN FORCE — the plan compares the RESOLVED profile's keys (omcid_test_reload.c
     # t_rl_plan_profile / t_rl_plan_persona / t_rl_plan_persona_owner): a moved profile not seen; an option named twice (the
     # fall-back name `persona` beside it); a value the stack's layer moved named by the value's own option; the live keys (the
@@ -446,20 +597,17 @@ MUTANTS = [
      "\treturn !(a->prof.shape_device && b->prof.shape_device && x && y && x->mib && y->mib &&   /* reload-mutant:own_template */",
      "\treturn !(0 && a->prof.shape_device && b->prof.shape_device && x && y && x->mib && y->mib &&",
      "persona resolve keep"),
-    ("rl_profile_value_stack_unnamed", "omcid_reload.c", "\t\treturn \"persona_stack\";   /* reload-mutant:value_stack */", "\t\treturn NULL;", RL),
+    # W1334 part O6b: the presented OMCC version compared raw again (a layer's version equal to the one omcid runs re-registers:
+    # choosing the kept copy of a profile whose family's OMCC version the owner set aside)
+    ("rl_omcc_raw", "omcid_reload.c",
+     "\tif (omcc_shown(x->omcc, a->prof.omcc_run) != omcc_shown(y->omcc, b->prof.omcc_run)) {   /* reload-mutant:omcc_by_effect */",
+     "\tif (x->omcc != y->omcc) {", "persona resolve keep"),
     ("rl_profile_live_unseen", "omcid_reload.c",
      "\t\tif (sdiff(pa->answer_key, pb->answer_key))   /* reload-mutant:profile_live */",
      "\t\tif (0)", RL),
     ("rl_profile_dying_gasp_unseen", "omcid_reload.c", "\t\tif (pa->dying_gasp != pb->dying_gasp)\n", "\t\tif (0)\n", RL),
-    ("rl_profile_stack_bad_unrefused", "omcid_reload.c",
-     "\t\tif (pb->stack_bad && (!pa->stack_bad || sdiff(a->persona_stack, b->persona_stack))) {",
-     "\t\tif (0) {", RL),
-    ("rl_profile_accept_bad_unrefused", "omcid_reload.c",
-     "\t\tif (b->persona_accept[0] && pb->accept_from != OMCID_BY_OWNER && sdiff(a->persona_accept, b->persona_accept)) {",
-     "\t\tif (0) {", RL),
-    ("rl_profile_dying_gasp_bad_unrefused", "omcid_reload.c",
-     "\t\tif (b->persona_dying_gasp[0] && pb->dying_gasp_from != OMCID_BY_OWNER &&\n",
-     "\t\tif (0 &&\n", RL),
+    ("rl_profile_label_unseen", "omcid_reload.c",
+     "\t\tif (sdiff(a->prof_label, b->prof_label))   /* reload-mutant:profile_label */", "\t\tif (0)", RL),
     ("rl_profile_rows_bad_unrefused", "omcid_reload.c", "\t\t\tif (bad || l->over) {", "\t\t\tif (0) {", RL),
     # W1153: the owner's device (gpon.onu.persona) — its change seen by its TEXT (not by the profile in force), a name the
     # library lacks not refused
@@ -467,12 +615,15 @@ MUTANTS = [
      "\t\tif (sdiff(pa->rereg_key, pb->rereg_key)) {   /* reload-mutant:profile_rereg */",
      "\t\tif (sdiff(pa->rereg_key, pb->rereg_key) || sdiff(a->persona_opt, b->persona_opt)) {", RL),
     ("rl_persona_owner_bad_unrefused", "omcid_reload.c",
-     "\t\tif (pb->base_bad && (!pa->base_bad || sdiff(a->persona_opt, b->persona_opt))) {",
+     "\t\tif (pb->base_bad && (!pa->base_bad || sdiff(a->persona_opt, b->persona_opt) || sdiff(a->prof_base, b->prof_base))) {",
      "\t\tif (0) {", RL),
     # the plan: iopmask's direction lost (ON re-registers too)
     # the plan: a log level >= 5 applied instead of refused (re-aimed by W871: since W855 the range lives in the reader,
     # omcid_log_level_parse — the old needle in omcid_reload.c was gone, a BROKEN PROBE that stopped every later mutant)
-    ("rl_level_unbounded", "omcid_config.c", "*s >= '0' && *s <= '0' + OMCID_LOG_LEVEL_MAX)", "*s >= '0' && *s <= '9')", RL),
+    # (W1334 part O5c: the range is THE validator's — omcid_log_level_parse asks it; the mutant takes any one digit)
+    ("rl_level_unbounded", "omcid_config.c",
+     "gk_check(\"gpon.onu.omci_log_level\", t, NULL, NULL, NULL, 0) != GK_OK ||   /* profile-mutant:level_judge */",
+     "(t[0] < '0' || t[0] > '9' || t[1]) ||", RL),
     # the sequence: the line switched on again without the 200 ms gap
     ("rereg_no_gap", "omcid_reload.c", "\t\tif (now - toff < OMCID_REREG_GAP_MS)\n", "\t\tif (0)\n", RR),
     # the sequence: a line that was never switched off is switched on (whatever it was)
@@ -525,8 +676,16 @@ MUTANTS = [
     # the ONU-G attr-4 / ME 7 presentation, the by-effect plan). The wire against r657 is `make test-ident-matrix`'s (its own
     # mutants); these are the unit checks' (omcid_test_config.c t_cfg_identity, omcid_test_equip.c t_eq_ident,
     # omcid_test_swdl.c t_swdl_ident_presented, omcid_test_reload.c t_rl_plan)
-    # a refused vendor id (5 bytes for a 4-byte field) written anyway (config_onu never wrote it: the EEPROM's)
-    ("ident_refused_written", "omcid_config.c", "		return OMCID_ID_REFUSED;\n	if (b[0]) {", "		(void)0;\n	if (b[0]) {", ID),
+    # a refused vendor id (5 bytes for a 4-byte field) written anyway (config_onu never wrote it: the EEPROM's) — W1334 part O5c:
+    # the refusal is the loop's (THE validator); the arm that names it the module's own is ident_src's
+    ("ident_refused_written", "omcid_config.c",
+     "\t\treturn raw[0] ? OMCID_ID_REFUSED : OMCID_ID_EEPROM;   /* profile-mutant:ident_refused */",
+     "\t\treturn raw[0] ? ((void)omng_ident_decode(raw, out, OMCID_PL_LEN[which]), OMCID_ID_CONFIG) : OMCID_ID_EEPROM;", ID),
+    # W1334 part O5c: an option of blanks alone presents a default of its own again (r657's SPGA / SPGMAC) — the module's own
+    # is the option's meaning
+    ("ident_blank_default", "omcid_config.c",
+     "\t\treturn raw[0] ? OMCID_ID_REFUSED : OMCID_ID_EEPROM;   /* profile-mutant:ident_refused */",
+     "\t\treturn raw[0] ? OMCID_ID_REFUSED : (memset(out, 0, OMCID_PL_LEN[which]), memcpy(out, \"SPGA\", 4), OMCID_ID_CONFIG);", ID),
     # the ONU-G init reads the EEPROM whatever the configuration says
     ("ident_vendor_eeprom_always", "omcid_me_equip.c", "	if (id && id->vendor_src == OMCID_ID_CONFIG)\n		memcpy(dst, id->vendor, 4);",
      "	if (0)\n		memcpy(dst, id->vendor, 4);", ID),
@@ -583,12 +742,20 @@ MUTANTS = [
     # the clash asks for a LOID to be entered (another device holds it: entering ours again changes nothing)
     ("loid_verdict_clash_asks", "omcid_oltreq.c", "status == 2 || status == 3 ? \" - enter the LOID",
      "status >= 2 ? \" - enter the LOID", LV),
-    # the plan by TEXT again: an ident_pad change with no identity text re-registers
-    ("rl_ident_pad_by_text", "omcid_reload.c", "	const struct omcid_ident *x = &a->id, *y = &b->id;\n	bool ven, eq;\n",
-     "	const struct omcid_ident *x = &a->id, *y = &b->id;\n	bool ven, eq;\n	if (sdiff(a->ident_pad, b->ident_pad))\n"
-     "		omcid_rl_add(p, \"ident_pad\");\n", RL),
+    # the plan by TEXT again: a change of the custom profile's cells that presents nothing new re-registers (W1334 §5.6 part O2;
+    # until then the retired ident_pad's text was the needle)
+    ("rl_cell_by_text", "omcid_reload.c", "	const struct omcid_ident *x = &a->id, *y = &b->id;\n	bool ven, eq;\n",
+     "	const struct omcid_ident *x = &a->id, *y = &b->id;\n	bool ven, eq;\n	if (sdiff(a->prof_cell, b->prof_cell))\n"
+     "		omcid_rl_add(p, \"cell\");\n", RL),
+    # W1334 §5.6 (part O2): a refused item of the custom profile's cells not answered as refused
+    ("rl_cell_bad_unrefused", "omcid_reload.c", "\t\t\tif (bad) {\n\t\t\t\tchar why[160];", "\t\t\tif (0) {\n\t\t\t\tchar why[160];", RL),
     # the plan: the presented traffic management option not compared
     ("rl_tm_unseen", "omcid_reload.c", "	if (x->tm != y->tm)\n		why(p, a, b, K_TM, ARRAY_LEN(K_TM));", "	(void)K_TM;", RL),
+    # W1334 §5.6 (part O2, the second coder): the custom profile's other cells not compared — ONU2-G's product code, ME 7's cells
+    ("rl_product_unseen", "omcid_reload.c", "\tif (x->product != y->product || me7_moved(&a->prof, &b->prof))   /* reload-mutant:cells_moved */",
+     "\tif (me7_moved(&a->prof, &b->prof))", RL),
+    ("rl_me7_unseen", "omcid_reload.c", "\tif (x->product != y->product || me7_moved(&a->prof, &b->prof))   /* reload-mutant:cells_moved */",
+     "\tif (x->product != y->product || (0 && me7_moved(&a->prof, &b->prof)))", RL),
     # ---- 2026-10-17: the End's version readers — OMCID-FIX(swdl cramfs version) (omcid_fwver.c, omcid_me_swimage.c)
     ("fwver_endian_swapped", "omcid_fwver.c", "\tif (big) {\n\t\ti->mode = w1 >> 16;", "\tif (!big) {\n\t\ti->mode = w1 >> 16;", FV),
     ("fwver_no_signature", "omcid_fwver.c", "if (memcmp(sb + 16, \"Compressed ROMFS\", 16) == 0)", "if (1)", FV),
@@ -648,14 +815,15 @@ MUTANTS = [
     ("memrule_drop_forgets_record", "omcid_me_swimage.c", "\t\tif (mine) {\n\t\t\tg_st.kept = false;",
      "\t\tif (mine) {\n\t\t\tg_st.have_sha = false;\n\t\t\tg_st.kept = false;", MR),
     # tester report 2026-10-17: 0xA3/0xA4/0xB3/0xB4 back on stock2's bits 10/11 (no attribute mask has them: an empty MIB)
-    ("omcc_a3_stock_bit", "omcid_me_equip.c",
-     "\tif (bit > 0x200u)     /* 0xA3/0xA4/0xB3/0xB4: OMCID-FIX(omcc a3 and later) above */\n\t\tbit = 0x200u;\n", "", OA),
+    # (W1334 part M28: the fixes are rows of the one OMCC table, co_pure.c — the mutants put stock2's bits back in them)
+    ("omcc_a3_stock_bit", "../config_onu/co_pure.c",
+     "{ 0xA3u, 0x200u }, { 0xA4u, 0x200u },", "{ 0xA3u, 0x400u }, { 0xA4u, 0x800u },", OA),
     # TASKS #666: 0x80 / 0x81 back on stock2's bits 1 / 2 (no shipped template's ONU-G line loads: -7) — and lifted to 0xA0's bit
     # instead of 0x86's (ME 84's G.988 forward-operation table under an OLT that reads a G.984.4 version)
-    ("omcc_80_stock_bit", "omcid_me_equip.c",
-     "\tif (bit == 0x1u || bit == 0x2u)   /* 0x80/0x81: OMCID-FIX(omcc 80 and 81) above */\n\t\tbit = 0x40u;\n", "", O8),
-    ("omcc_80_a0_bit", "omcid_me_equip.c", "/* 0x80/0x81: OMCID-FIX(omcc 80 and 81) above */\n\t\tbit = 0x40u;",
-     "/* 0x80/0x81: OMCID-FIX(omcc 80 and 81) above */\n\t\tbit = 0x80u;", O8),
+    ("omcc_80_stock_bit", "../config_onu/co_pure.c", "{ 0x80u, 0x040u }, { 0x81u, 0x040u },",
+     "{ 0x80u, 0x001u }, { 0x81u, 0x002u },", O8),
+    ("omcc_80_a0_bit", "../config_onu/co_pure.c", "{ 0x80u, 0x040u }, { 0x81u, 0x040u },",
+     "{ 0x80u, 0x080u }, { 0x81u, 0x080u },", O8),
     # TASKS #666: the fallback configuration reads every gpon option / every U-Boot override, or forgets the LCT port; the
     # document never says a fallback is in force
     ("fallback_reads_every_option", "omcid_config.c", "\t\tif (str_eq(path, keep[i]))\n\t\t\treturn f->io",
@@ -672,8 +840,9 @@ MUTANTS = [
     # TASKS #629: 341 attr 7 — the getter's store dropped (a planted byte survives) / the attribute dropped from the class
     ("ctp_pmhd_key_errors_unstored", "omcid_me_pm.c", "\t\tset_be32(data + 27, 0);\n", "", KE),
     ("ctp_pmhd_no_attr7", "omcid_me_pm.c", ', A(7, 4, 27, 0, "Encryption key errors"),', ",", KE),
-    # 268 attr 10 — not set-by-create (a Create's 14th byte ignored, stock2's parse) / no row (an unknown attribute)
-    ("gemctp_keyring_not_sbc", "omcid_me_datapath.c", ".sbc_mask = 0xFAC0,", ".sbc_mask = 0xFA80,", KR),
+    # 268 attr 10 — not set-by-create in the group's word (a Create reads the MODEL's layout: the group's mask drifts from the
+    # model's, GRP) / no row (an unknown attribute)
+    ("gemctp_keyring_not_sbc", "omcid_me_datapath.c", ".sbc_mask = 0xFAC0,", ".sbc_mask = 0xFA80,", GRP),
     ("gemctp_keyring_no_attr", "omcid_me_datapath.c",
      '\t{ .number = 10, .size = 1, .offset = 15, .readable = 1, .writable = 1, .name = "Encryption key ring" },\n', "", KR),
     # 310 attr 7 — 8.19.3's tbl_copy (the Get fails) / not a table attribute
@@ -687,11 +856,11 @@ MUTANTS = [
      "return cls;", DP),
     ("dyn_pwr_a4_rx_off_dropped", "omcid_me_equip.c",
      "mode, get_be32(d + 6), get_be32(d + 10),\n", "mode, get_be32(d + 6), 0,\n", DP),
-    ("omcc_a4_not_b4", "omcid_me_equip.c", "return g_omcc_version == 0xA4u || g_omcc_version == 0xB4u;",
-     "return g_omcc_version == 0xA4u;", DP),
-    ("model_no_a4_layout", "omcid_fallback.c", "\tif (omcid_omcc_a4() || (class_id == 336 && omcid_dyn_pwr_later()))   /* TASKS #736: a template device's layout too */\n\t\tfor (u32 i = 0; i < omcid_model_a4_n; i++)",
-     "\tif (0)\n\t\tfor (u32 i = 0; i < omcid_model_a4_n; i++)", DP),
-    ("validate_no_a4_limits", "omcid_validate.c", "\tif (omcid_omcc_a4() || (class_id == 336 && omcid_dyn_pwr_later()))\n\t\tfor (u32 i = 0; i < omcid_vd_a4_n; i++)",
+    ("omcc_a4_not_b4", "omcid_me_equip.c", "return v == 0xA4u || v == 0xB4u;",
+     "return v == 0xA4u;", DP),
+    ("model_no_a4_layout", "omcid_fallback.c", "\tif (model_second(class_id) && omcid_layout_now(class_id) == 2u)\n\t\treturn model_second(class_id);",
+     "\tif (0)\n\t\treturn model_second(class_id);", DP),
+    ("validate_no_a4_limits", "omcid_validate.c", "\tif (omcid_layout_now(class_id) == 2u)\n\t\tfor (u32 i = 0; i < omcid_vd_a4_n; i++)",
      "\tif (0)\n\t\tfor (u32 i = 0; i < omcid_vd_a4_n; i++)", DP),
     # ---- TASKS #630: a refused table row / a failed UNI update -> 3 + the whole Set mask (stock2 @0x42a032-0x42a03e)
     ("set_tbl_update_err_1", "omcid_me_misc.c",
@@ -729,9 +898,9 @@ MUTANTS = [
     ("api_no_event", "omcid_ubusapi.c", "\tif (op == OMCID_CHG_NONE || !(rb = ev_begin(OMCID_EV_OBJ_MAIN)))\n\t\treturn;\n\trb->u32(rb->u, \"gen\", m->gen);\n\trb->u32(rb->u, \"seq\", m->seq);\n\trb->str(rb->u, \"op\"",
      "\tif (1 || !(rb = ev_begin(OMCID_EV_OBJ_MAIN)))\n\t\treturn;\n\trb->u32(rb->u, \"gen\", m->gen);\n\trb->u32(rb->u, \"seq\", m->seq);\n\trb->str(rb->u, \"op\"", API),
     # TASKS #632 N1.1 (W806): the facts omcid.json / status carry (omcid_test_api.c t_api_facts)
-    ("facts_olt_any_origin", "omcid_ubusapi.c", "\t\tif (mib->origin == OMCID_ORIGIN_OLT)\n\t\t\tfacts_olt(", "\t\tif (1)\n\t\t\tfacts_olt(",
-     FA),
-    ("facts_olt_mask_ignored", "omcid_ubusapi.c", "\t\tif (!(mask & (0x8000u >> (n - 1u))))\n\t\t\tcontinue;", "\t\tif (0)\n\t\t\tcontinue;", FA),
+    ("facts_olt_any_origin", "omcid_ubusapi.c", "\t\t\tif (mib->origin == OMCID_ORIGIN_OLT)\n\t\t\t\tomcid_olt_facts_note(",
+     "\t\t\tif (1)\n\t\t\t\tomcid_olt_facts_note(", FA),
+    ("facts_olt_mask_ignored", "omcid_olt.c", "\t\tif (held & (0x8000u >> (n - 1u))) {", "\t\tif (1) {", FA),
     ("facts_session_lost", "omcid_ubusapi.c", "\tg_facts.ploam = cur;", "\t(void)cur;", FA),
     ("facts_reset_uncounted", "omcid_ubusapi.c", "\t\tg_facts.resets[m->last_reset_by]++;", "\t\t(void)0;", FA),
     # W906 (W901 F10): the JSON reply builder every document and reply of omcid renders through (omcid_rbjson.c) — it replaced
@@ -771,18 +940,23 @@ MUTANTS = [
      "\tif (mib && mib->origin == OMCID_ORIGIN_CLI && omcid_core_injection_tci((u16)((u32)req[0] << 8 | req[1]))) {",
      "\tif (0) {", "cli golden: the rmr injection ids"),
     # W866 (TASKS #633 MT1): the added IP host instances and their missing interface
-    ("iph_noif_ignored", "omcid_me_uni.c", "\tif (me->flags & OMCI_ME_F_NO_IF)\n\t\treturn NULL;\n", "", NI),
+    ("iph_noif_ignored", "omcid_me_uni.c", "!(me->flags & (OMCI_ME_F_NO_IF | OMCI_ME_F_INACTIVE));", "!(me->flags & OMCI_ME_F_INACTIVE);", NI),
     ("iph_noif_flag_not_set", "omcid_mib.c", "\t\tme->flags |= OMCI_ME_F_NO_IF;   /* W866", "\t\t(void)0;   /* W866", NI),
-    ("iph_noif_shutdown_removes", "omcid_me_uni.c", "\tif (!iph_ifname(me))\n\t\treturn;   /* OMCID-FIX(ip hosts option)",
-     "\tif (0)\n\t\treturn;   /* OMCID-FIX(ip hosts option)", NI),
-    ("iph_noif_ifevent_reaches", "omcid_ifevent.c", "if (!me || (me->flags & OMCI_ME_F_NO_IF))", "if (!me)", NI),
-    ("ip_hosts_none_added", "omcid_mibfile.c", "\tif (!xf->ip_hosts)\n\t\treturn 0;\n\tif (!mib_me_find(m, 134, 0)) {",
-     "\tif (1)\n\t\treturn 0;\n\tif (!mib_me_find(m, 134, 0)) {", IH),
-    ("ip_hosts_one_too_many", "omcid_mibfile.c", "for (u16 k = 1; k < xf->ip_hosts && k < OMCID_IP_HOSTS_MAX; k++)",
-     "for (u16 k = 1; k <= xf->ip_hosts && k <= OMCID_IP_HOSTS_MAX; k++)", IH),
+    ("iph_noif_shutdown_removes", "omcid_me_uni.c", "\tif (!iph_ifname(mib, me))\n\t\treturn;   /* OMCID-FIX(one ip host)",
+     "\tif (0)\n\t\treturn;   /* OMCID-FIX(one ip host)", NI),
+    ("iph_noif_ifevent_reaches", "omcid_ifevent.c", "\tme = omcid_iphost_me(mib);\n\tif (!me)\n\t\treturn -11;",
+     "\tme = mib_me_next(mib, 134, NULL);\n\tif (!me)\n\t\treturn -11;", NI),
+    ("ip_hosts_none_added", "omcid_mibfile.c", "\tif (!xf->ip_hosts)\n\t\treturn 0;\n\town = omcid_iphost_pick(m);",
+     "\tif (1)\n\t\treturn 0;\n\town = omcid_iphost_pick(m);", IH),
+    ("ip_hosts_one_too_many", "omcid_mibfile.c", "for (u16 k = 0; shown < xf->ip_hosts && k < OMCID_IP_HOSTS_MAX; k++)",
+     "for (u16 k = 0; shown <= xf->ip_hosts && k <= OMCID_IP_HOSTS_MAX; k++)", IH),
     ("ip_hosts_template_instance_recreated", "omcid_mibfile.c", "\t\tif (mib_me_find(m, 134, k))\n\t\t\tcontinue;", "", IH),
-    ("ip_hosts_no_base_added_anyway", "omcid_mibfile.c", "\tif (!mib_me_find(m, 134, 0)) {", "\tif (0) {", IH),
-    ("ip_hosts_no_upper_bound", "omcid_config.c", "v >= 1u && v <= OMCID_IP_HOSTS_MAX)", "v >= 1u)", IH),
+    ("ip_hosts_no_base_added_anyway", "omcid_mibfile.c", "\tif (!own || !omcid_me_uploaded(m, own)) {", "\tif (0) {", IH),
+    # (W1334 part O5c: the range is THE validator's — ip_hosts_of asks it; the mutant reads the number alone)
+    ("ip_hosts_no_upper_bound", "omcid_config.c",
+     "gk_check(\"gpon.onu.ip_hosts\", t, NULL, NULL, NULL, 0) == GK_OK && parse_u32_full(t, 10, v) == 0 &&\n"
+     "\t       *v >= 1u && *v <= OMCID_IP_HOSTS_MAX;   /* profile-mutant:ip_hosts_judge */",
+     "parse_u32_full(t, 10, v) == 0 &&\n\t       *v >= 1u;", IH),
     ("ip_hosts_not_in_plan", "omcid_reload.c", "\t\t\tomcid_rl_add(p, \"ip_hosts\");", "\t\t\t(void)0;", IH),
     ("ip_hosts_added_not_logged", "omcid_mibfile.c", "\t\txf_log(xf, OMCID_XF_EDIT_ADD, 134, k, k, 0, NULL, 0);", "", IH),
     # ---- W871 (TASKS #648 (2)): the ME 309 / 65531 ACL tables have no row bound (stock2 mallocs a node per row key); they grow
@@ -793,17 +967,35 @@ MUTANTS = [
      "310: attr 6 at OMCC 0xA0 -> 0, the row kept"),
     # W1135 (TASKS #726 A1): the read-out back on the model's OMCC mask alone — two validity rules again; sudo's r677
     # `get me:310.257.6` -14 on rows his OLT had set
-    ("readout_own_rule", "omcid_cli.c", "\t\ta->valid = omcid_attr_valid(ctx, class_id, n);",
-     "\t\ta->valid = (ma->omcc_mask & omcid_omcc_mask(ctx)) != 0;", "310: read-out"),
+    ("readout_own_rule", "omcid_cli.c", "\t\ta->valid = omcid_attr_valid(ctx, class_id, n) || sh.held;   /* request-mutant:readout_held */",
+     "\t\ta->valid = (ma->omcc_mask & omcid_omcc_mask(ctx)) != 0 || sh.held;", "310: read-out"),
     # the same, seen through the ubus API's me.get
-    ("readout_own_rule_api", "omcid_cli.c", "\t\ta->valid = omcid_attr_valid(ctx, class_id, n);",
-     "\t\ta->valid = (ma->omcc_mask & omcid_omcc_mask(ctx)) != 0;", "api: me.get 310 attr 6"),
+    ("readout_own_rule_api", "omcid_cli.c", "\t\ta->valid = omcid_attr_valid(ctx, class_id, n) || sh.held;   /* request-mutant:readout_held */",
+     "\t\ta->valid = (ma->omcc_mask & omcid_omcc_mask(ctx)) != 0 || sh.held;", "api: me.get 310 attr 6"),
     # the read-out opens ONU-G 10 / 11 but shows the ME's zeros, not what the OLT's Get reads
     ("readout_onug_not_read", "omcid_cli.c", "\tomcid_onu_g_logical_readout(me, data);\n", "",
      "onu-g logical: read-out of attr 10"),
     # the read-out's ONU-G read put into meads' read-modify-write: the LOID pair stored in the ME
     ("readout_onug_into_write", "omcid_cli.c", "\tmemcpy(image + ma->offset, av[k].val, ma->size);",
      "\tomcid_onu_g_logical_readout(me, image);\n\t\tmemcpy(image + ma->offset, av[k].val, ma->size);", "onu-g logical: read-out"),
+    # TASKS #686 (W1289, OMCID-FIX(get undefined attr)): stock2's 1 for every session again (no persona, ALCL, Huawei alike)
+    ("get_undef_stock2_again", "omcid_me_base.c",
+     "\tu8 gu = omcid_persona_slot(OMCID_POL_GET_UNDEFINED);   /* W1334 §5.5: ONE slot, one word */",
+     "\tu8 gu = OMCID_GU_1;", "mode undefined attr"),
+    # the Huawei stack's quirk ignored: its sessions answer G.988's optional mask, not the HG8244H's bare 9
+    ("get_undef_bare_dropped", "omcid_me_base.c",
+     "\tcase OMCID_GU_9_BARE:\n\t\t*exec = 0;", "\tcase 0xfe:\n\t\t*exec = 0;", "mode undefined attr"),
+    # G.988's answer without its optional-attribute mask (a bare 9 for every persona)
+    ("get_undef_no_opt_mask", "omcid_me_base.c", "\t}\n\t*opt = undef;\n", "\t}\n\t*opt = 0;\n", "mode undefined attr"),
+    # W1293 / W1296: the G-010G-R's MecMgr format dropped (its sessions answer G.988's mask 0)
+    ("get_undef_masks_dropped", "omcid_me_base.c", "\tif (undef && gu == OMCID_GU_9_MASKS) {",
+     "\tif (0) {", "mode undefined attr"),
+    # the format's execution mask left out (MecMgr: the defined attributes not returned, validSet & ~succ)
+    ("get_undef_masks_no_exec", "omcid_me_base.c", "\t\t*exec = (u16)(mask & ~undef & ~*amask);\n", "\t\t*exec = 0;\n",
+     "mode undefined attr"),
+    # the format's walk takes an undefined / flagged attribute's value (the mask no longer says where the values are)
+    ("get_undef_masks_walk_all", "omcid_me_base.c", "\t\tif (masked && ((undef | exec) & bit))\n", "\t\tif (0)\n",
+     "mode undefined attr"),
     # the W975 half-fix back: the Get passes, the Set front still refuses the row (what sudo's ALCL OLT met on r674)
     ("me310_a6_get_only", "omcid_me_base.c", "\tif ((mask & (u16)~valid) || (mask & nsup) || (mask & (u16)~wr)) {",
      "\tif ((mask & (u16)~(valid & (me->class_id == 310 ? 0xfbffu : 0xffffu))) || (mask & nsup) || (mask & (u16)~wr)) {",
@@ -934,8 +1126,10 @@ MUTANTS = [
     ("misc_get_no_table_arm", "omcid_me_misc.c",
      "\tif (req->content_len >= 2 && omci_tbl_get_attr(mib, me, get_be16(req->content)))\n\t\treturn omci_tbl_get(ctx, mib, me, req, rsp);\n",
      "", W878),
+    # the MAC filter table's group word not readable: the Get reads the MODEL's R (omcid_attr_shown), so only the group's drift
+    # from the model shows (GRP: a table attribute's R is compared too)
     ("misc_tbl_unreadable", "omcid_me_misc.c", ".readable = 1, .writable = 1, .name = \"MAC filter table\"",
-     ".readable = 0, .writable = 1, .name = \"MAC filter table\"", W878),
+     ".readable = 0, .writable = 1, .name = \"MAC filter table\"", GRP),
     ("bptd_no_need", "omcid_me_misc.c", ".ops = NULL, .need = bptd_need,", ".ops = NULL,", W878),
     ("ddml_no_need", "omcid_me_misc.c", ".ops = NULL, .need = ddml_need,", ".ops = NULL,", W8X),
     ("bptd_read_len_84", "omcid_api_misc.c", "OMCID_IOC_GPE_TABLE_ENTRY_READ, &e, 32u);",
@@ -955,10 +1149,10 @@ MUTANTS = [
     # ... comparing with the getter-refreshed ME (our refresh stores into the ME; stock2's getters fill the image)
     ("attr_write_no_restore", "omcid_alarm.c", "\t\tmemcpy(me->data, stored, sizeof stored);\n", "", W923I),
     # ---- W936: an unknown class answered "unknown instance" (5) instead of the OEM's "unknown ME" (4)
-    ("onu3g_unknown_inst", "omcid_dispatch.c", "return result_only(&r, OMCI_MR_UNKNOWN_ME, rsp, rsp_cap, &out_len);",
+    ("persona_onu3g_unknown_inst", "omcid_dispatch.c", "return result_only(&r, OMCI_MR_UNKNOWN_ME, rsp, rsp_cap, &out_len);",
      "return result_only(&r, OMCI_MR_UNKNOWN_ME_INST, rsp, rsp_cap, &out_len);", O3),
     # ... a refusal that echoes an attribute mask (the OEM zeroes all 31 bytes after the result)
-    ("onu3g_refusal_mask", "omcid_dispatch.c", "\tomci_rsp_put_u8(rsp, result);\n",
+    ("persona_onu3g_refusal_mask", "omcid_dispatch.c", "\tomci_rsp_put_u8(rsp, result);\n",
      "\tomci_rsp_put_u8(rsp, result);\n\tomci_rsp_put_be16(rsp, 0x4000);\n", O3),
     # ---- W1010: the local settings' state (omcid_test_place.c t_place_local_state, t_place_r7_local) — vi_core.c's DISCARD back
     # over the LOCAL ME 171's untagged default, `placed` read from the decision instead of the handler, `carried` not testing the
@@ -1081,8 +1275,44 @@ MUTANTS = [
     ("plan_presence_first", "omcid_place.c", "\tif (a->svc != b->svc)\n\t\treturn a->svc > b->svc;\n\tif (a->kind != b->kind)",
      "\tif ((a->kind != PK_ROUTE) != (b->kind != PK_ROUTE))\n\t\treturn a->kind != PK_ROUTE;\n\tif (a->svc != b->svc)\n"
      "\t\treturn a->svc > b->svc;\n\tif (a->kind != b->kind)", "two points:"),
-    ("plan_route_over_olt_slot", "omcid_place.c", "best->kind == PK_ROUTE && !route_slot_free(&key)) {",
-     "best->kind == PK_ROUTE && 0) {", "two points mutant"),
+    # W1334 part K1 (R5 restated, omcid_test_place.c t_place_k1_*) + part KF (THE JUDGE, t_place_kf_forms / _unsure): the old
+    # fallback for any slot the OLT holds; the judge skipped; the holder's own rows left out of the judged table (a wildcard
+    # placed); behind a ME 78's own rules, a frame a default row decides accepted; each class of frame left out of the walk —
+    # priorities, the untagged frames, double-tagged frames, the OLT's frames (downstream); a holder rule taking a frame with
+    # P's own result accepted; two walks that cannot follow a frame by different rules called "the same" (D3); the OLT shown
+    # the overlaid rows of its ME 171
+    ("plan_route_over_olt_slot", "omcid_place.c", "\tif (*key >> 16 == 171 && (h = olt_find(M.mib, 171, (u16)*key)) != NULL) {",
+     "\tif (0 && *key >> 16 == 171 && (h = olt_find(M.mib, 171, (u16)*key)) != NULL) {", "k1 over:"),
+    ("plan_route_walk_skipped", "omcid_place.c", "\t\treturn ro_judge(&pc, &po, how, bad) ? RO_REFUSED : RO_OVER;",
+     "\t\treturn RO_OVER;", "k1 wild:"),
+    ("plan_route_wild_placed", "omcid_me_vlan.c", "\tif (in) {\n\t\t/* the OLT's rows in their places",
+     "\tif (0) {\n\t\t/* the OLT's rows in their places", "k1 wild:"),
+    ("plan_route_m78_default_ok", "omcid_place.c", "\tif (how == RJ_TAIL && (!b.hit || b.hit[EVA_DEF]))",
+     "\tif (0 && how == RJ_TAIL && (!b.hit || b.hit[EVA_DEF]))", "k1 me78 refused"),
+    ("plan_judge_no_prio", "omcid_place.c", "static void ro_addp(struct ro_vals *s, u8 x)\n{\n",
+     "static void ro_addp(struct ro_vals *s, u8 x)\n{\n\tif (s)\n\t\treturn;\n", "kf forms prio"),
+    ("plan_judge_no_untagged", "omcid_place.c", "k++, nt = k == 1 ? 0 : 2)", "k++, nt = k == 1 ? 1 : 2)", "kf forms untagged"),
+    ("plan_judge_no_double", "omcid_place.c", "for (u8 nt = 1, k = 0; k < 3; k++", "for (u8 nt = 1, k = 0; k < 2; k++",
+     "kf forms double"),
+    ("plan_judge_upstream_only", "omcid_place.c", "\tfor (u8 ds = 0; ds < 2; ds++) {\n\t\tconst u8 (*ac)[EVA_SIZE]",
+     "\tfor (u8 ds = 0; ds < 1; ds++) {\n\t\tconst u8 (*ac)[EVA_SIZE]", "kf forms downstream"),
+    ("plan_judge_holder_rule_ok", "omcid_place.c", "\tif (how == RJ_HOLDER && b.hit && !ro_has(ao, nao, b.hit))",
+     "\tif (0 && how == RJ_HOLDER && b.hit && !ro_has(ao, nao, b.hit))", "kf forms own rule"),
+    ("plan_judge_unsure_same", "omcid_place.c",
+     "return a->k == b->k && a->hit && b->hit && !memcmp(a->hit, b->hit, EVA_SIZE) ? RB_NONE : RB_UNSURE;",
+     "return a->k == b->k ? RB_NONE : RB_UNSURE;", "kf unsure:"),
+    ("plan_route_olt_sees_overlay", "omcid_me_vlan.c", "\t\t\tmemcpy(rows[n], r->ours ? r->olt : r->data, 16);",
+     "\t\t\tmemcpy(rows[n], r->data, 16);", "k1 over:"),
+    # W1334 part K2 (omcid_test_place.c t_place_k2_*): a UNI-side port that is not the LAN owner still taking the LAN's
+    # flooding slot; the owner leaving another bridge's LAN slot in place; the other-bridge reasons not given (the old no_router_point /
+    # needs_uni); a VLAN the router's bridge does not take counted as its twin
+    ("plan_nonowner_bound", "omcid_api_bridge.c", "\tif (owner) {\n\t\tif (lan < OMCID_GPE_MAX_UNI)",
+     "\tif (1) {\n\t\tif (lan < OMCID_GPE_MAX_UNI)", "k2 silent:"),
+    ("plan_lan_slot_kept", "omcid_api_bridge.c", "\t\t\tlan_slot_take(ctx, (u8)lan, bridge_idx);", "\t\t\t;", "k2 silent:"),
+    ("plan_reason_no_router_point", "omcid_place.c", "\t\t\telse if (p && M.has_lan && s->bridge != M.lan_bridge)",
+     "\t\t\telse if (0 && p && M.has_lan && s->bridge != M.lan_bridge)", "k2 reasons:"),
+    ("plan_twin_any", "omcid_place.c", "\t\tif (!t)\n\t\t\treturn 0;\n\t\tif (!first)", "\t\tif (!t)\n\t\t\tcontinue;\n\t\tif (!first)",
+     "k2 other:"),
     ("plan_never_route", "omcid_place.c", "\tif (best && !best->svc && best->kind == PK_ROUTE)\n",
      "\tif (best && best->kind == PK_ROUTE)\n", "route:"),
     ("plan_owner_any_at_p", "omcid_place.c", "\tif (g_dec.valid && g_dec.gen == mib->gen && g_dec.has_owner)\n\t\treturn bp_inst",
@@ -1091,8 +1321,25 @@ MUTANTS = [
      "owner:"),
     ("plan_bound_hook_gone", "omcid_api_bridge.c", "\t\tomcid_place_lan_bound(ctx, bp_me_id);", "\t\t;", "owner:"),
     ("plan_no_slot_yield", "omcid_place.c", "\t\tomcid_overlay_yield(ctx, mib, 171, (u16)key);\n}", "\t\t;\n}", "then-own:"),
-    ("plan_no_hysteresis", "omcid_place.c", " && (g_dec.traffic || bridge_traffic(prev->bridge))) {", " && 0) {", "held:"),
-    ("plan_route_no_rows", "omcid_place.c", "\t\t\twant_row(5, id, rows[i], note);", "\t\t\t;", "route:"),
+    ("plan_no_hysteresis", "omcid_place.c", "if (ok && (g_dec.traffic || bridge_traffic(prev->bridge))) {", "if (ok && 0) {", "held:"),
+    # W1334 part KF (D1, omcid_test_place.c t_place_kf_hyst): a routed choice laid over another point's holder held by traffic
+    # (K1's hold: whenever route_how does not refuse) -> the window's UNI-1 kept, VLAN 400 lost
+    ("plan_hold_over_holder", "omcid_place.c", "route_how(prev, in, &key, &bad) == RO_COPY);",
+     "route_how(prev, in, &key, &bad) != RO_REFUSED);", "kf hyst"),
+    ("plan_route_no_rows", "omcid_place.c", "\t\t\twant_row(5, id, route_own[i], note);", "\t\t\t;", "route:"),
+    # W1334 part KF2 (omcid_test_place.c t_place_kf2_model, the second reader's KF-b): over a holder the map's model of P's rows
+    # is the routed point's own rows. K1's model (the holder's rows under them) restored -> phantom pairs (router 700 -> 500 and
+    # back, a holder row the table never runs); plan.olt from the holder's rows -> pairs the VEIP's own rows do not carry
+    ("plan_route_model_holder", "omcid_place.c",
+     "\trows_created(NULL, 0);\n\tif (h) {\n\t\tM.has_p171 = true;\n\t\tM.p171 = id;\n\t\tM.p171_local = false;\n\t} else if (id) {",
+     "\trows_created(NULL, 0);\n\tif (h) {\n\t\tM.nrow = 0;\n\t\tfor (u32 i = 0; i < nh; i++)\n\t\t\trow_model(hold[i], 0);\n"
+     "\t\tM.has_p171 = true;\n\t\tM.p171 = id;\n\t\tM.p171_local = false;\n\t} else if (id) {", "kf2 model"),
+    # W1334 part KF2: the judge's bound (RO_FRAMES) raised back to 60,000 -> the over-bound holder row is walked and refused
+    # naming its frame instead of before any walk (omcid_test_place.c t_place_kf2_bound)
+    ("plan_judge_bound_raised", "omcid_place.c", "#define RO_FRAMES 2100u\n", "#define RO_FRAMES 60000u\n", "kf2 bound"),
+    ("plan_route_olt_from_holder", "omcid_place.c", "\t\trows_created((const u8 (*)[16])route_own, route_n);",
+     "\t\tif (h)\n\t\t\trows_created((const u8 (*)[16])hold, nh);\n\t\telse\n\t\t\trows_created((const u8 (*)[16])route_own, route_n);",
+     "kf2 model"),
     # W1090 (TASKS #692 / #693 / #700): R8 (the OLT's service VLANs pass to the router as they are), the service-level check,
     # the multicast rule shared with the core, the per-service decision codes
     ("hgu_no_pass", "omcid_place.c", "\tif (!M.has_lan || !M.has_p171)\n\t\treturn;   /* no VLAN operation at P: frames cross",
@@ -1133,31 +1380,86 @@ MUTANTS = [
     ("rf_locked_counts", "omcid_place.c", "\t\tif (admin != 1)   /* (1 = locked", "\t\tif (admin != 99)   /* (1 = locked", "rf:"),
     ("rf_first_write_stands", "omcid_accept.c", "\t\t\t\t\t\t*admin = e->raw[k].v[0];",
      "\t\t\t\t\t\t{ *admin = e->raw[k].v[0]; break; }", "rf:"),
-    # TASKS #717 (W1123): R8's IP-host arm (a VLAN the OLT ends at the ONT's own IP host also admitted at the router's port, never
-    # offered to the router's untagged frames; kept for the owner's mgmt_vlan, the OLT's own addressing of the IP host, two takers, a TCI list),
-    # defect A (an IP host sharing the router's bridge recognised), defect B (a pair only where the router's port admits the
-    # VID), the purpose never guessed, the delivery member: omcid_test_place.c t_place_host*
-    ("host_never", "omcid_place.c", "\t\thost_read(in);                    /* R8's IP-host arm", "\t\t;   /* R8's IP-host arm",
+    # W1334 part V2: R8's EXIT RULE — every VLAN a unicast service of the router's bridge carries leaves at the router's port (the
+    # IP-host arm of TASKS #717 / W1123 and part V1's owner admission are its cases): ONE set (exit_read), ONE placement
+    # (place_admit), held back (the owner's mgmt_vlan, an IP host the OLT addressed) and lifted by the owner's entry, cannot be
+    # done (two takers, a filter not by the VID alone, 12 listed — never a partial entry, a conflict), undone when its cause
+    # leaves, the map's decision `admitted` and its reasons; defect A (the shared IP host reported), defect B, the purpose never
+    # guessed, the delivery member: omcid_test_place.c t_place_host*, t_place_exit*
+    ("exit_never", "omcid_place.c", "\t\texit_read(in);                    /* R8, the exit rule", "\t\tM.nadm = 0;   /* R8, the exit rule",
      "host:"),
-    ("host_never_placed", "omcid_place.c", "\twant_attr(8, 84, M.lan_me, 1, list, 24, note);\n", "", "host:"),
-    ("host_no_mgmt_exception", "omcid_place.c", "e->kept = v[j] == in->mgmt_vid ? HK_MGMT :", "e->kept = 0 ? HK_MGMT :",
-     "host mgmt"),
-    ("host_no_addr_exception", "omcid_place.c", "hm && (hm->flags & OMCI_ME_F_OLT_ADDR) ? HK_ADDR :", "0 ? HK_ADDR :", "host addr"),
-    ("host_addr_never_flagged", "omcid_me_uni.c", "\t\t\tme->flags |= OMCI_ME_F_OLT_ADDR;", "\t\t\t;", "host addr"),
-    ("host_addr_sticky", "omcid_me_uni.c", "\t\t\tme->flags &= ~OMCI_ME_F_OLT_ADDR;", "\t\t\t;", "host addr"),
-    ("host_two_takers", "omcid_place.c", "r6_takers(v[j]) > 1 ? HK_DUP :", "0 ? HK_DUP :", "host dup"),
-    ("host_tci_list", "omcid_place.c", "&& !(fl & 0xc0u) && mask == 0x0fffu;", "&& !(fl & 0xc0u);", "host filter"),
-    ("host_shared_unseen", "omcid_place.c", "\t\t\tif (M.host[i].ani == p->me || port_takes(p->me, M.host[i].vid)) {",
+    ("exit_never_placed", "omcid_place.c", "\t\tplace_admit();                    /* ... placed", "\t\t;   /* ... placed", "host:"),
+    ("exit_by_who", "omcid_place.c", "\t\t\t/* clause 4: cannot be done with one port", "\t\t\tif (!h)\n\t\t\t\te->kept = HK_BRIDGE;\n\t\t\t/* clause 4: cannot be done with one port",
+     "host: bp 0x0002"),
+    ("exit_no_mgmt_hold", "omcid_place.c", "e->kept = v[j] == in->mgmt_vid ? HK_MGMT :", "e->kept = 0 ? HK_MGMT :", "host mgmt"),
+    ("exit_no_addr_hold", "omcid_place.c", "hm && (hm->flags & OMCI_ME_F_OLT_ADDR) ? HK_ADDR :", "0 ? HK_ADDR :", "host addr"),
+    ("host_addr_never_flagged", "omcid_me_uni.c", "\t\tif (omcid_iph_addressed(nd))\n\t\t\tme->flags |= OMCI_ME_F_OLT_ADDR;",
+     "\t\tif (omcid_iph_addressed(nd))\n\t\t\t;", "host addr"),
+    ("host_addr_sticky", "omcid_me_uni.c", "\t\t\tme->flags &= ~OMCI_ME_F_OLT_ADDR;\n\t}\n\tif (!iph_ifname(mib, me))",
+     "\t\t\t;\n\t}\n\tif (!iph_ifname(mib, me))", "host addr"),
+    # r684 RV2 (the review's LATER-4): ME 347 the OLT addressed itself held back as ME 134 — never flagged (the one held-back
+    # class the exit rule missed), never cleared, the Service Map's address read with ME 134's DHCP bit
+    ("host6_addr_never_flagged", "omcid_me_uni.c", "\t\tif (omcid_ip6h_addressed(nd))\n\t\t\tme->flags |= OMCI_ME_F_OLT_ADDR;",
+     "\t\tif (omcid_ip6h_addressed(nd))\n\t\t\t;", "host6 addr"),
+    ("host6_addr_sticky", "omcid_me_uni.c", "\t\t\tme->flags &= ~OMCI_ME_F_OLT_ADDR;\n\t}\n\tif ((mask & 0xaf08u) == 0)",
+     "\t\t\t;\n\t}\n\tif ((mask & 0xaf08u) == 0)", "host6 addr"),
+    ("host6_address_v4_bit", "omcid_place.c", "(b[0] & (s->host.cls == 134 ? 1u : 6u))", "(b[0] & 1u)", "host6 addr"),
+    ("exit_owner_no_lift", "omcid_place.c", "\t\t\tif (e->kept != HK_PASS && owner_names(in, v[j])) {", "\t\t\tif (0) {",
+     "exit mgmt lifted"),
+    ("exit_replaced_lifts", "omcid_place.c", "\t\t\tlater = omcid_place_row_tvlan(&in->tr[j], rj) && !memcmp(rj, row, 8);",
+     "\t\t\tlater = false;", "exit replaced"),
+    ("exit_two_takers", "omcid_place.c", "e->kept = takers > 1 ? HK_DUP :", "e->kept = 0 ? HK_DUP :", "exit dup"),
+    ("exit_tci_list", "omcid_place.c", "&& !(fl & 0xc0u) && mask == 0x0fffu;", "&& !(fl & 0xc0u);", "host filter"),
+    # (the bound itself: a list past 12 would write past the 24-byte attribute — the mutant is the SILENT partial the bound
+    # exists to prevent: the VLAN left out, the service not told)
+    ("exit_full_silent", "omcid_place.c", "\t\t\th->kept = HK_FULL;\n\t\t\tcontinue;", "\t\t\tcontinue;", "exit full"),
+    ("exit_not_undone", "omcid_overlay.c", "\t\t\tif (named)\n\t\t\t\tcontinue;\n\t\t\trc = undo(ctx, mib, &g_in[i]);",
+     "\t\t\tif (named || op == OMCID_OV_ATTR)\n\t\t\t\tcontinue;\n\t\t\trc = undo(ctx, mib, &g_in[i]);", "exit olt"),
+    ("exit_conflict_silent", "omcid_place.c", "\t\tif (adm_words(M.adm[i].vid))\n\t\t\tconflict(8,", "\t\tif (0)\n\t\t\tconflict(8,",
+     "host dup"),
+    ("exit_rule_owner", "omcid_place.c", "\t\tif (h->owner)\n\t\t\trule = 7;", "\t\tif (0)\n\t\t\trule = 7;", "exit mgmt lifted"),
+    ("exit_undecided", "omcid_place.c", "\t\t} else if (exit_by) {\n\t\t\ts->decision = \"admitted\";",
+     "\t\t} else if (0) {\n\t\t\ts->decision = \"admitted\";", "host: bp 0x0003"),
+    ("exit_reason_mgmt", "omcid_place.c", "\t\t\telse if (kept == HK_MGMT)\n", "\t\t\telse if (0)\n", "exit mgmt"),
+    ("exit_reason_filter", "omcid_place.c", "\t\t\telse if (kept == HK_FILTER || kept == HK_FULL)\n", "\t\t\telse if (0)\n", "exit ops"),
+    ("exit_reason_dup", "omcid_place.c", "\t\t\telse if (kept == HK_DUP)\n", "\t\t\telse if (0)\n", "exit dup"),
+    ("exit_named_internet", "omcid_place.c", "if (yes && !host && !exit_by && !strcmp(s->role, \"unicast\")",
+     "if (yes && !host && !strcmp(s->role, \"unicast\")", "host: bp 0x0001"),
+    ("host_shared_unseen", "omcid_place.c", "\t\t\tif (M.adm[i].port && (M.adm[i].ani == p->me || port_takes(p->me, M.adm[i].vid))) {",
      "\t\t\tif (0) {", "host:"),
-    ("host_dup_one_said", "omcid_place.c", "\t\t\tif (M.host[i].ani == p->me || port_takes(p->me, M.host[i].vid)) {",
-     "\t\t\tif (M.host[i].ani == p->me) {", "host dup"),
+    ("host_dup_one_said", "omcid_place.c", "\t\t\tif (M.adm[i].port && (M.adm[i].ani == p->me || port_takes(p->me, M.adm[i].vid))) {",
+     "\t\t\tif (M.adm[i].port && M.adm[i].ani == p->me) {", "host dup"),
     ("host_other_bridge_unseen", "omcid_place.c", "\t\t\tif (q->tp == 4 && !h)\n\t\t\t\th = q;", "\t\t\t;", "host bridge"),
     ("host_purpose_guessed", "omcid_place.c", "\t\t} else if (host && s->host.sip) {", "\t\t} else if (host) {", "host:"),
     ("host_named_internet", "omcid_place.c", "!strcmp(s->purpose, \"unknown\") && !host && yes", "!strcmp(s->purpose, \"unknown\") && yes",
      "host owner"),
     ("host_sip_store_unread", "omcid_place.c", "|| omcid_accept_class_held(150) ||", "||", "host sip"),
+    # an owner's entry the router's port refuses is NOT in force (part V1's verdict, now read off the one set); a VLAN no service
+    # carries says so first
+    ("own_refused_in_force", "omcid_place.c",
+     "\t\tif (on && !judge_carried(st, olt_side(&in->tr[i]), M.has_m78 ? M.m78 : M.p171))\n\t\t\ton = false;",
+     "\t\tif (on)\n\t\t\t(void)judge_carried(st, olt_side(&in->tr[i]), M.has_m78 ? M.m78 : M.p171);", "exit full"),
+    ("own_carried_after_filter", "omcid_place.c", "\tif (!by && !behind && g_map.nsvc < OMCID_PL_SVC_MAX) {",
+     "\tif (0) {", "exit none"),
     ("host_defect_b", "omcid_place.c", " || !port_takes(p->me, (u16)ov) || !port_takes(M.lan_me, (u16)ov)) {",
      " || !port_takes(p->me, (u16)ov)) {", "defect b"),
+    # OMCID-FIX(bridge port row keeps other programming) (W1334 part V2, the coordinator's hazard; part K, the V2 hand-over's
+    # inference): a later ME 47 update keeps every field of the row its update does not write — the VLAN filter its ME 84 wrote
+    # (t_place_bp_filter_kept), the IP host's DA filter and ME 79's egress mask (t_iphost_filter_kept) — and clears the ones it
+    # owns; a port's first update is stock2's stream (no read)
+    ("bp_filter_wiped", "omcid_api_bridge.c", "\t(void)bridge_port_add(ctx, bp, bridge_idx, keep ? &old : NULL);",
+     "\t(void)bridge_port_add(ctx, bp, bridge_idx, NULL);", "bp filter"),
+    ("bp_filter_mac_wiped", "omcid_api_bridge.c", "\t(void)bridge_port_add(ctx, bp, bridge_idx, keep ? &old : NULL);",
+     "\t(void)bridge_port_add(ctx, bp, bridge_idx, NULL);", "iphost kept"),
+    ("bp_filter_owned_kept", "omcid_api_bridge.c", "\t\te = *keep;\n\t\tbp_update_owned(&e);", "\t\te = *keep;", "iphost kept"),
+    ("bp_filter_read_at_create", "omcid_api_bridge.c", "\tkeep = existed && bp_read(ctx, bp, &old) == OMCI_API_SUCCESS",
+     "\tkeep = bp_read(ctx, bp, &old) == OMCI_API_SUCCESS", "47 Create"),
+    # r684 RV2 (the review's LATER-2): who owns a field clears it — the ME 84 Delete leaving its untagged-drop pair (stock2's
+    # destroy: the enables only), or its filter indexes, in the row the ME 47 update now keeps (t_place_bp_filter84_gone)
+    ("bp84_gone_drop_kept", "omcid_api_vlan.c",
+     "\t\tgte_set(&e, BP_INGRESS_UNTAGGED_DROP, 0);\n\t\tgte_set(&e, BP_EGRESS_UNTAGGED_DROP, 0);\n", "", "bp filter gone"),
+    ("bp84_gone_index_kept", "omcid_api_vlan.c",
+     "\t\tgte_set(&e, BP_TAGGING_FILTER_INGRESS, 0);\n\t\tgte_set(&e, BP_TAGGING_FILTER_EGRESS, 0);\n", "", "bp filter gone"),
     # (W1187: `by` is the walked delivery's — an owner's setting for the service's VLAN in force and giving that form)
     ("host_delivery_by", "omcid_place.c", "\t\t\ts->d_by = mine && form_is(rx, own, 1) ? \"owner\" : \"engine\";",
      "\t\t\ts->d_by = \"engine\";", "host owner"),
@@ -1181,13 +1483,16 @@ MUTANTS = [
      "\trc = omci_api_pptp_lct_uni_update(ctx, me_id, 1);\n\tif (rc != 0)\n\t\treturn rc;\n"
      "\treturn omcid_uni_map_id_remove(OMCID_UNI_MAP_LCT, me_id);\n", "lct punt kept"),
     # W1035: THE LCT device rule (gpon_keys.c gk_lct_device — omcid's -g and config_onu's LAN_PORT filter): the legacy ifname
-    # not read (W906's .device only), an ifname list taken whole, netifd's own answer not asked
-    ("lct_rule_no_ifname", "../common/gpon_keys.c", ": device ? device : ifname ? ifname : \"\";", ": device ? device : \"\";",
-     "cfg lct:"),
-    ("lct_rule_empty_device_falls_through", "../common/gpon_keys.c", ": device ? device : ifname ? ifname : \"\";",
-     ": device && device[0] ? device : ifname ? ifname : \"\";", "cfg lct:"),
-    ("lct_rule_ifname_whole", "../common/gpon_keys.c", "\tsize_t n = src == ifname ? strcspn(src, \" \\t\") : strlen(src);",
-     "\tsize_t n = strlen(src);", "cfg lct:"),
+    # not read (W906's .device only), an empty device falling through to ifname, an ifname list taken whole, netifd's own
+    # answer not asked. N4: since N3 the rule's body is src/common/omng_mac_home.h omng_netdev_rule (gk_lct_device calls it) —
+    # a header this harness recompiles only into the omcid sources that include it, not into gpon_keys.c — so each mutant is
+    # made at gk_lct_device's call, with the same effect on the rule's inputs
+    ("lct_rule_no_ifname", "../common/gpon_keys.c", "\tomng_netdev_rule(out, cap, netifd_dev, device, ifname);",
+     "\tomng_netdev_rule(out, cap, netifd_dev, device, NULL);", "cfg lct:"),
+    ("lct_rule_empty_device_falls_through", "../common/gpon_keys.c", "\tomng_netdev_rule(out, cap, netifd_dev, device, ifname);",
+     "\tomng_netdev_rule(out, cap, netifd_dev, device && device[0] ? device : NULL, ifname);", "cfg lct:"),
+    ("lct_rule_ifname_whole", "../common/gpon_keys.c", "\tomng_netdev_rule(out, cap, netifd_dev, device, ifname);",
+     "\tomng_netdev_rule(out, cap, netifd_dev, device ? device : ifname, NULL);", "cfg lct:"),
     ("lct_rule_no_netifd", "omcid_config.c", "\t\t    io->lct_netifd(io->user, nd, sizeof nd) != 0)\n", "\t\t    1)\n", "cfg lct:"),
     ("local_17th_silent", "../common/omng_intent.c", "\t\t\t\trefused(out, \"tvlan\", grp, \"more than 16 pairs: this pair and every later one are not used\");\n",
      "", "local:"),
@@ -1195,126 +1500,237 @@ MUTANTS = [
     # the OEM's answers off, one at a time (make test-omcid-persona-mutants)
     ("persona_equip_not_matched", "omcid_persona.c",
      "str_eq(v, id->vendor) && !strncmp(e, id->equip, strlen(id->equip))", "str_eq(v, id->vendor)", PE),
+    # W1297: classes from the OEM's tables (omcid_test_pm.c t_persona_w1297_pm) — the validity rule blind to `absent`, the OLT-release
+    # entry never re-pointed, `when` always holding, a PM attribute's source not read
+    ("persona_w1297_absent_valid", "omcid_mib.c", "\tif (lc && (lc->absent & omci_attr_bit(n)))\n\t\treturn false;\n", "", W1297),
+    ("persona_w1297_no_repoint", "omcid_dispatch.c", "\tif (olt && omcid_persona_variants(m.class_id)) {", "\tif (0) {", W1297),
+    ("persona_w1297_when_always", "omcid_persona.c", "\treturn omcid_olt_cond_holds(lc->when, &row);",
+     "\t(void)row;\n\treturn true;", W1297),
+    ("persona_w1297_no_source", "omcid_me_pm.c", "\tif (!lc || !lc->pm)\n\t\treturn 0;\n", "\tif (1)\n\t\treturn 0;\n", W1297),
+    # W1299: a re-point outliving the MIB reset (F2), a `replaces` class read through the other class's model row (F3), the
+    # mode's `known` false ignored (F8)
+    ("persona_w1299_rebuild_keeps_repoint", "omcid_mib.c", "\t\t\t\tif (b)\n\t\t\t\t\tm->classes[i].cls = b;",
+     "\t\t\t\tif (0)\n\t\t\t\t\tm->classes[i].cls = b;", W1299),
+    ("persona_w1299_replaces_model_row", "omcid_mib.c", "\tif (!cls || (lib && !lib->added))   /* persona-mutant:derived_model */",
+     "\tif (!cls)", W1299),
+    ("persona_w1299_mode_ignored", "omcid_persona.c", "\treturn !(lc && lc->unknown);", "\treturn true;", W1299),
+    # W1303: ME 441 the persona capability (omcid_test_onu3g.c) — registered whatever the persona (the G-010G-R's and no persona's 4
+    # lost), never stated by a class set, the owner's present row inert, the version test read at byte 0, the Nokia 3 for a bit past
+    # the count, the attribute-6 mask echo "fixed", the empty AVC not sent, the restart reason kept across the OLT's MIB reset
+    ("persona_onu3g_always_registered", "omcid_mib.c",
+     "\t\t\tif (!grp->classes[i]->persona_gated || omcid_persona_states(grp->classes[i]->class_id))", "\t\t\tif (1)", ON3),
+    ("persona_onu3g_set_not_states", "omcid_persona.c",
+     "\t\tif (whole_on(p, OMCID_PF_KNOWN, l) && in_sorted(q->known, q->nknown, cls))   /* profile-mutant:states */",
+     "\t\tif (0)", ON3),
+    ("persona_onu3g_cap_row_inert", "omcid_profile.c",
+     "\tcap = r->access == OMNG_PA_PRESENT && omcid_class_is_capability(r->cls) && !omcid_prof_set_names(p, r->cls);",
+     "\tcap = false;", ON3),
+    ("persona_onu3g_voff_ignored", "omcid_olt.c",
+     "\treturn memcmp(id->version + c->voff, c->vmin, c->vlen) >= 0 &&\n\t       memcmp(id->version + c->voff, c->vmax, c->vlen) <= 0;",
+     "\treturn memcmp(id->version, c->vmin, c->vlen) >= 0 &&\n\t       memcmp(id->version, c->vmax, c->vlen) <= 0;", ON3),
+    ("persona_onu3g_undef_3_off", "omcid_me_base.c", "\tcase OMCID_GU_3:   /* profile-mutant:undef_3 */",
+     "\tcase 0xfd:", ON3),
+    ("persona_onu3g_mask_echo_fixed", "omcid_me_onu3g.c", "(u16)((mask & BIT(8)) ? BIT(8) : 0)", "(u16)(mask & TABLES)", ON3),
+    ("persona_onu3g_no_empty_avc", "omcid_me_onu3g.c", "\t\t(void)omcid_avc_send_empty(ctx, me);", "\t\t(void)ctx;", ON3),
+    ("persona_onu3g_reason_survives_reset", "omcid_me_onu3g.c", "\t\tg_lost = true;", "\t\tg_lost = false;", ON3),
+    # W1310: the parser's message-level answers (a Create / Delete -> 2 before the instance) and the previous boot's panic read
+    # only after its last requested reboot
+    ("persona_onu3g_create_front", "omcid_me_onu3g.c",
+     "\t\tres = (u8)OMCI_MR_NOT_SUPPORTED;   /* persona-mutant:onu3g_create_front */", "\t\treturn false;", ON3),
+    ("persona_onu3g_panic_before_request", "omcid_me_onu3g.c",
+     "\t\t\tfor (from = i + rl; from < len && log[from] != '\\n'; from++)   /* persona-mutant:onu3g_panic_before_request */",
+     "\t\t\tfor (from = i + rl; 0; from++)", ON3),
+    ("persona_onu3g_set_mask0_uncounted", "omcid_me_onu3g.c",
+     "\t\tg_set_ok = true;   /* on the mib-change list: a later OLT MIB reset runs set_to_default (§2.8) */\n\t\tif (mib)",
+     "\t\tg_set_ok = true;   /* on the mib-change list: a later OLT MIB reset runs set_to_default (§2.8) */\n\t\tif (mib && "
+     "get_be16(req->content))", ON3),
+    # W1303: the OEM table in force — the resolver's base without its table, the sweep keeping every copy, a document of another
+    # table taken, the entry's own class lost beside the table's, a provisional fact in a table not refused
+    ("persona_oem_base_unmerged", "omcid_profile.c",
+     "\tif (d && !(p->base = omcid_library_attach(d, p->table_why, sizeof p->table_why))) {", "\tif (d && !(p->base = d)) {", PE),
+    # W1310: the lifetime — a copy keyed by the library view again (two copies of one device; M1's root), a holder's pin
+    # ignored by the sweep (the owner's profile with its label edited: the MIB's classes freed — the master hole), the running
+    # profile holding nothing, the MIB's own entries not read (the class facts lost after an adopt-at-once), a copy never freed
+    # (previews and persona changes pile up)
+    ("persona_oem_copy_by_view", "omcid_library.c",
+     "\t\tif (a->S == S && a->idx == idx && !memcmp(a->T->t.sha, d->oem_sha, 32))   /* persona-mutant:oem_copy_by_view */",
+     "\t\tif (0)", PLF),
+    ("persona_oem_pins_ignored", "omcid_library.c", "\t\tbool keep = a->pins > 0;   /* persona-mutant:oem_pins_ignored */",
+     "\t\tbool keep = false;", PLF),
+    ("persona_oem_never_freed", "omcid_library.c", "\t\tbool keep = a->pins > 0;   /* persona-mutant:oem_pins_ignored */",
+     "\t\tbool keep = true;", PLF),
+    ("persona_profile_holds_nothing", "omcid_persona.c",
+     "\t\tomcid_library_hold(nb);   /* persona-mutant:profile_holds_nothing */", "\t\t(void)0;", OT),
+    # W1310 re-check: an unchanged base held again on every reload (R2: a reload that changes nothing adds a hold), the
+    # template word compared by pointer (R3)
+    # W1310 last look: the two roles of the base — class identity read from the configuration's new base (N10: keep then choose,
+    # R1: a label edit — answers move) and live facts read from the MIB's base (N9: a fixed answer edited is not applied)
+    ("persona_identity_from_new_base", "omcid_persona.c",
+     "\tconst struct omcid_persona *b = g_mib_live && g_mib_base ? g_mib_base : NULL;   /* persona-mutant:identity_from_new_base */",
+     "\tconst struct omcid_persona *b = NULL;", PLF),
+    ("persona_live_facts_from_mib_base", "omcid_persona.c",
+     "\t\tg_run = *p;   /* (its base: the LIVE facts; the class identity stays the MIB's, cls_src) */",
+     "\t\t{ g_run = *p; if (g_mib_live && g_mib_base) g_run.base = g_mib_base; }", PLF),
+    ("persona_hold_unchanged_base", "omcid_persona.c",
+     "\tif (nb != (g_have ? g_run.base : NULL)) {   /* persona-mutant:hold_unchanged_base */",
+     "\tomcid_library_hold(nb);\n\tif (nb != (g_have ? g_run.base : NULL)) {", PLF),
+    ("persona_template_by_pointer", "omcid_persona.c",
+     "\tif (!str_eq(word + sizeof WORD_PREFIX - 1, run->name))   /* persona-mutant:template_by_pointer */",
+     "\tif (omcid_persona_find(word + sizeof WORD_PREFIX - 1) != run)", PLF),
+    ("persona_oem_doc_id_unchecked", "omcid_library.c", " || !str_eq(id, t->id) || !member(x, \"sha256\", &y) ||",
+     " || !member(x, \"sha256\", &y) ||", OT),
+    ("persona_oem_own_entry_lost", "omcid_library.c", "\t\tif (cp <= ct) {", "\t\tif (cp < ct) {", OT),
+    ("persona_oem_provisional_taken", "omcid_library.c",
+     "\t\tif (t->p.classes[i].evidence == OMCID_PEV_PROVISIONAL)\n\t\t\treturn fail(c, \"an OEM table's facts are of evidence model\");",
+     "\t\tif (0)\n\t\t\treturn fail(c, \"an OEM table's facts are of evidence model\");", OT),
     # W1153: THE OWNER'S CHOICE (gpon.onu.persona; omcid_test_persona.c t_persona_owner) — the option ignored, a refused name
     # taken (no validator), generic keeping the identity's device, the overlay no longer named, identity_match not computed or
     # matching on anything, the document's device list empty, a refused name not logged, the reserved names let into a library
-    ("persona_owner_ignored", "omcid_profile.c", "\tif (c->persona_opt[0] && !str_eq(c->persona_opt, \"auto\")) {", "\tif (0) {", PE),
+    ("persona_owner_ignored", "omcid_profile.c", "\tif (choice[0] && !str_eq(choice, \"auto\")) {", "\tif (0) {", PE),
     ("persona_owner_unvalidated", "omcid_profile.c",
-     "\t\tif (gk_check(\"gpon.onu.persona\", c->persona_opt, NULL, NULL, NULL, 0) != GK_OK) {",
+     "\t\tif (gk_check(ckey, choice, NULL, NULL, NULL, 0) != GK_OK) {",
      "\t\tif (0) {", PE),
     ("persona_owner_generic_keeps_device", "omcid_profile.c", "\t\t\td = NULL;\n\t\t\tp->generic = true;", "\t\t\tp->generic = true;", PE),
     ("persona_identity_match_always", "omcid_profile.c",
      "p->idmatch = (s8)omcid_persona_ids_match(d, c->vendor_id, c->equipment_id);",
      "p->idmatch = d ? 1 : -1;", PE),
     ("persona_ids_match_any", "omcid_persona.c", "return ident_pair(vendor, equip, v, e) && ids_hit(p, v, e) ? 1 : 0;", "return 1;", PE),
-    # (W1189: the devices and the stacks are the library document's — library.json: its device list empty; a local
-    # profile's entry listing more than its name and label)
-    ("persona_library_doc_no_devices", "omcid_profile.c",
-     "\tfor (u32 i = 0; lib && i < lib->ndev; i++) {\n\t\tconst struct omcid_persona *d = &lib->p[i];\n\t\tbool any = false;",
-     "\tfor (u32 i = 0; 0 && lib && i < lib->ndev; i++) {\n\t\tconst struct omcid_persona *d = &lib->p[i];\n\t\tbool any = false;", "persona resolve library"),
-    ("persona_library_doc_local_whole", "omcid_profile.c",
-     "\t\tomcid_rb_kstr(rb, \"stack\", d->local ? NULL : d->stack_name);",
-     "\t\tomcid_rb_kstr(rb, \"stack\", d->stack_name);", "persona resolve library"),
+    # (W1189: the devices and the families are the library document's — library.json: its device list empty; an installed
+    # model's entry listing what it holds; W1334 §5.6 "The picker's list", part O6a: an entry's cell left out)
+    ('persona_library_doc_no_devices', 'omcid_profile.c',
+     '\tfor (u32 i = 0; lib && i < lib->ndev; i++) {\n\t\tconst struct omcid_persona *d = &lib->p[i];\n\t\t/* an INSTALLED',
+     '\tfor (u32 i = 0; 0 && lib && i < lib->ndev; i++) {\n\t\tconst struct omcid_persona *d = &lib->p[i];\n\t\t/* an INSTALLED', 'persona resolve library'),
+    ("persona_library_doc_installed_holds", "omcid_profile.c", "\t\tbool own = d->local;\n", "\t\tbool own = false;\n",
+     "persona resolve library"),
+    ("persona_library_doc_cell_left_out", "omcid_profile.c",
+     "\t\t    !(x = omcid_persona_cell(d, (u16)cls, (u16)inst, (u8)attr)))\n\t\t\tcontinue;",
+     "\t\t    !(x = omcid_persona_cell(d, (u16)cls, (u16)inst, (u8)attr)) || i == 1u)\n\t\t\tcontinue;", "persona resolve library"),
     ("persona_owner_bad_unlogged", "omcid_config.c",
-     "\t\tif (pr->base_bad) {\n\t\t\tsnprintf(l, sizeof l,",
-     "\t\tif (0) {\n\t\t\tsnprintf(l, sizeof l,", PE),
+     "\t\tif (pr->base_bad) {\n\t\t\tif (pr->base_why == OMCID_BB_SECTION)",
+     "\t\tif (0) {\n\t\t\tif (pr->base_why == OMCID_BB_SECTION)", PE),
     ("persona_library_reserved_names", "omcid_library.c",
      "\t\tif (i < ndev && (str_eq(p[i].name, \"auto\") || str_eq(p[i].name, \"generic\")))\n",
      "\t\tif (0)\n", PE),
     ("persona_me_types_ours", "omcid_me_equip.c", "u32 n = omcid_persona_me_types(buf, cap);", "u32 n = 0;", PE),
-    ("persona_omcc_not_presented", "omcid_me_equip.c", "if (id && id->omcc >= 0)", "if (0)", PE),
+    ("persona_omcc_not_presented", "omcid_me_equip.c", "if (id && id->omcc >= 0)\n\t\t\t\tdata[20] = (u8)id->omcc;",
+     "if (0)\n\t\t\t\tdata[20] = (u8)id->omcc;", PE),
     # W1091 (TASKS #694 / #695), W1189 (library format 3, package C1): THE loader (omcid_library.c) — the schema fence, each
     # refusal of the format-3 fields (the check a mutant must fail is the refusal's own: "persona library refuses: <why>"),
     # the evidence rule (a device chosen only by name applies every fact; a stack's and an automatic device's provisional
     # facts are held), the local profiles (a bad file disables only itself), the cache (the same library for unchanged files;
     # the sweep frees what no live configuration holds), the row grammar's parser, the template loader's `present` fact
     ("persona_lib_unknown_field", "omcid_library.c",
-     "\t\tif (!is_text_key(kt) && !in_list(kt, allowed) && !str_eq(kt, extra))\n\t\t\treturn fail(c, \"%s: unknown field \\\"%s\\\"\", what, kt);",
+     "\t\tif (!is_text_key(kt) && !in_list(kt, allowed) && !(extra && in_list(kt, extra)))\n\t\t\treturn fail(c, \"%s: unknown field \\\"%s\\\"\", what, kt);",
      "\t\tif (0)\n\t\t\treturn false;", PE),
     ("persona_lib_format_any", "omcid_library.c",
-     "\tif (!member(sd, \"format\", &v) || !jv_s64(v, &fmt) || fmt != 3)\n\t\treturn fail(c, \"the library is not format 3\");",
-     "\tif (0)\n\t\treturn false;", "persona library refuses: not format 3"),
+     "\tif (!member(sd, \"format\", &v) || !jv_s64(v, &fmt) || fmt != PROFILE_FORMAT)\n\t\treturn fail(c, \"the library is not format 4\");",
+     "\tif (0)\n\t\treturn false;", "persona library refuses: not format 4"),
+    # W1334 Part 4: the one plain reason for an older format, read first (the shipped library; a local profile / an export)
+    ("persona_lib_earlier_unsaid", "omcid_library.c",
+     "\tif (member(sd, \"format\", &v) && jv_s64(v, &fmt) && fmt >= 1 && fmt < PROFILE_FORMAT)\n\t\treturn fail(c, \"the library was %s\", PROFILE_FORMAT_EARLIER);",
+     "\tif (0)\n\t\treturn false;", "persona library refuses: the library was made by an earlier firmware"),
+    ("persona_local_earlier_unsaid", "omcid_library.c",
+     "\tif (member(doc, \"format\", &v) && jv_s64(v, &fmt) && fmt >= 1 && fmt < PROFILE_FORMAT) {",
+     "\tif (0) {", "persona local refuses: made by an earlier firmware"),
     ("persona_lib_devices_unbounded", "omcid_library.c",
      "\tif (wd > OMCID_LIB_DEV_MAX - OMCID_LIB_LOCAL_MAX)",
      "\tif (0)", "persona library refuses: more than 512 devices"),
     ("persona_lib_stacks_unbounded", "omcid_library.c",
      "\tif (ws > OMCID_LIB_STK_MAX)",
-     "\tif (0)", "persona library refuses: more than 64 stacks"),
+     "\tif (0)", "persona library refuses: more than 64 families"),
     ("persona_lib_x_name_shipped", "omcid_library.c",
      "\t\tif (!strncmp(p[i].name, \"x_\", 2))",
      "\t\tif (0)", "persona library refuses: a name starting x_"),
     ("persona_lib_device_named_as_stack", "omcid_library.c",
-     "\t\t\tif (str_eq(p[i].name, p[j].name))\n\t\t\t\treturn fail(c, \"%s names a device and a stack\", p[i].name);",
-     "\t\t\tif (0)\n\t\t\t\treturn false;", "persona library refuses: names a device and a stack"),
+     "\t\t\tif (str_eq(p[i].name, p[j].name))\n\t\t\t\treturn fail(c, \"%s names a device and a family\", p[i].name);",
+     "\t\t\tif (0)\n\t\t\t\treturn false;", "persona library refuses: names a device and a family"),
     ("persona_lib_stack_unchecked", "omcid_library.c",
-     "\t\t\tif (!has)\n\t\t\t\treturn fail(c, \"device %s: stack \\\"%s\\\" is not a stack of the library\", p[i].name, p[i].stack_name);",
-     "\t\t\tif (0)\n\t\t\t\treturn false;", "persona library refuses: stack \"nobody\""),
+     "\t\t\tif (!has)\n\t\t\t\treturn fail(c, \"device %s: family \\\"%s\\\" is not a family of the library\", p[i].name, p[i].family_name);",
+     "\t\t\tif (0)\n\t\t\t\treturn false;", "persona library refuses: family \"nobody\""),
     ("persona_lib_overlap_any_device", "omcid_library.c",
      "\t\tfor (u32 j = i + 1; omcid_persona_automatic(&p[i]) && j < ndev; j++)\n\t\t\tfor (u32 a = 0; omcid_persona_automatic(&p[j]) && a < p[i].nids; a++)",
      "\t\tfor (u32 j = i + 1; j < ndev; j++)\n\t\t\tfor (u32 a = 0; a < p[i].nids; a++)", "persona library: an AUTOMATIC device"),
     ("persona_lib_provisional_automatic", "omcid_persona.c",
-     "\treturn p && p->kind == OMCID_PK_DEVICE && p->nids && p->evidence != OMCID_PEV_PROVISIONAL;",
-     "\treturn p && p->kind == OMCID_PK_DEVICE && p->nids;", "persona owner provisional"),
+     "\treturn p && p->kind == OMCID_PK_MODEL && p->nids && p->evidence != OMCID_PEV_PROVISIONAL;",
+     "\treturn p && p->kind == OMCID_PK_MODEL && p->nids;", "persona owner provisional"),
     ("persona_lib_quirk_any_word", "omcid_library.c",
-     "\t\tif (!w)\n\t\t\treturn fail(c, \"quirk \\\"%s\\\" is not one of its words\", t);",
-     "\t\tif (!w)\n\t\t\tcontinue;", "persona library refuses: quirk"),
+     "\t\t\t\tif (w == PP_BEH_N)\n\t\t\t\t\treturn fail(",
+     "\t\t\t\tif (w == PP_BEH_N)\n\t\t\t\t\tcontinue;\n\t\t\t\tif (0)\n\t\t\t\t\treturn fail(", "persona library refuses: behaviour"),
     ("persona_lib_action_any_word", "omcid_library.c",
      "\t\t\t*id = FACT_ACTS[i];\n\t\t\treturn true;\n\t\t}\n\treturn fail(c, \"%s \\\"%s\\\" is not one of its words\", what, t);",
      "\t\t\t*id = FACT_ACTS[i];\n\t\t\treturn true;\n\t\t}\n\t*id = OMCI_ACT_GET;\n\treturn true;", "persona library refuses: refusal action"),
     ("persona_lib_match_empty", "omcid_library.c",
      "\t\tif (!jv_is(v, '[') || !(n = jv_count(v)) || n > 32u)\n\t\t\treturn fail(c, \"match must be a list of 1-32 identities\");",
      "\t\tif (!jv_is(v, '[') || (n = jv_count(v)) > 32u)\n\t\t\treturn fail(c, \"match must be a list of 1-32 identities\");", "persona library refuses: match must be a list"),
-    ("persona_lib_gate_every_device", "omcid_library.c",
-     "\tc->gate = omcid_persona_automatic(p);",
-     "\tc->gate = true;", "persona library: a device chosen only by name"),
+    ("persona_lib_gate_every_device", "omcid_profile.c",
+     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, p->base_by == OMCID_BASE_OWNER ||\n\t\t\t\t\t\t\t\t  !omcid_persona_automatic(p->base) };",
+     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, p->base_by == OMCID_BASE_OWNER };", "persona library: a device chosen only by name"),
     ("persona_lib_provisional_applied", "omcid_library.c",
-     "\tif (ev != OMCID_PEV_PROVISIONAL || !c->gate)\n\t\treturn p;",
-     "\tif (1)\n\t\treturn p;", PL),
+     "\tdst->fact_ev[kind] = ev;   /* W1189 */",
+     "\tdst->fact_ev[kind] = OMCID_PEV_MODEL;", PL),
     ("persona_lib_two_templates", "omcid_library.c",
      "\tif (p->mib && p->module_mib)",
      "\tif (0)", "persona library refuses: mib and module_mib"),
     ("persona_lib_shape_beside_mib", "omcid_library.c",
-     "\tif (p->mib && (p->uni_type || p->veip_layout || p->pon_slot || p->ip_hosts))",
-     "\tif (0)", "persona library refuses: shape the module's template"),
+     "\tif (p->mib && (p->uni_type || p->veip_layout))",
+     "\tif (0)", "persona library refuses: choose the module's template"),
     ("persona_lib_template_fields_anywhere", "omcid_library.c",
      "\tif (!p->mib && (p->router_cls || member(o, \"sink_classes\", &v)))",
      "\tif (0 && (p->router_cls || member(o, \"sink_classes\", &v)))", "persona library refuses: shape a template device"),
     ("persona_lib_option_unvalidated", "omcid_library.c",
      "\tif (!t[0] || gk_check(opt, t, NULL, NULL, NULL, 0) != GK_OK) {",
-     "\tif (!t[0]) {", "persona library refuses: ident_pad"),
+     "\tif (!t[0]) {", "persona library refuses: uni_type"),   # (W1334 part O3: cp_hw_ver_sync has no option — its row's form)
+    # W1334 §5.6 (part O2): a model member with no option (ident_pad) read by its row's form — unvalidated
+    ("persona_lib_row_value_unvalidated", "omcid_library.c",
+     "\tif (!t[0] || gk_form_check(key, f->form, t, why, sizeof why) != GK_OK)",
+     "\tif (!t[0])", "persona library refuses: ident_pad"),
     ("persona_lib_iop_mask_unbounded", "omcid_library.c",
      "\t\tif (!vint(c, v, 0, 4294967295ll, \"iop_mask\", &i64))",
      "\t\tif (!vint(c, v, 0, 99999999999ll, \"iop_mask\", &i64))", "persona library refuses: iop_mask"),
     ("persona_lib_cp_sync_one_mode", "omcid_library.c",
-     "\t\tp->cp_sync = (u8)(1u + (str_eq(sync, \"all\") ? OMCID_ME6_ALL : str_eq(sync, \"1\") ? OMCID_ME6_VERSION : OMCID_ME6_OFF));",
+     "\t\tp->cp_sync = (u8)(1u + cw);",
      "\t\tp->cp_sync = 1u;", "persona library format 3: the model fields"),
     # (W1189 R3: the base's cp_hw_ver_sync is a VALUE the resolver turns into the identity the circuit pack's init reads —
     # the quirk it was bridged to until C2 is gone)
-    ("persona_card_sync_base_ignored", "omcid_config.c",
-     "\t} else if (d && d->cp_sync) {   /* profile-mutant:card_base */",
-     "\t} else if (0) {", "persona g010g_r: a circuit pack"),
+    ('persona_card_sync_base_ignored', 'omcid_config.c',
+     '\treturn str_eq(f->id, "ident_pad") ? q->ident_pad != 0 : str_eq(f->id, "card_identity") ? q->cp_sync != 0 :',
+     '\treturn str_eq(f->id, "ident_pad") ? q->ident_pad != 0 : str_eq(f->id, "card_identity") ? 0 :', 'persona g010g_r: a circuit pack'),
     # (W1189 R3: the base's label samples are presented where the owner's option is empty)
-    ("persona_label_base_ignored", "omcid_config.c",
-     "\t} else if (which < OMCID_PL__N && d && d->sample[which]) {   /* profile-mutant:label_base */",
-     "\t} else if (0) {", PE),
+    ('persona_label_base_ignored', 'omcid_config.c',
+     '\t\t\t\telse if (r->cell && !omcid_cfg_label_picture(pr, r->cell))',
+     '\t\t\t\telse if (0)', 'persona'),
     ("persona_lib_mib_text_anywhere", "omcid_library.c",
-     "\tif (!keys_ok(c, o, DEV_KEYS, \"the entry\", export_doc ? \"mib_text\" : NULL))",
-     "\tif (!keys_ok(c, o, DEV_KEYS, \"the entry\", \"mib_text\"))", "persona library refuses: unknown field \"mib_text\""),
+     "!keys_ok(c, o, MODEL_KEYS, \"the model\", c->ship ? MODEL_INLINE_KEYS : NULL))",
+     "!keys_ok(c, o, MODEL_KEYS, \"the model\", MODEL_INLINE_KEYS))", "persona library refuses: unknown field \"mib_text\""),
+    # (W1334 part O6b: a profile document is ONE file — a template named by `mib` is refused, inline or not)
     ("persona_lib_export_two_templates", "omcid_library.c",
-     "\t\tif (mib)\n\t\t\treturn fail(c, \"mib beside mib_text: an export carries its template inline\");",
-     "\t\tif (0)\n\t\t\treturn false;", "persona check: an export's fence"),
-    ("persona_lib_export_any_row", "omcid_library.c",
-     "\t\t\tif (!jv_str(x, t, sizeof t) || !omng_prow_parse(OMNG_PROW_FACT, t, &r, NULL, 0) || r.scope != OMNG_PS_STACK)",
-     "\t\t\tif (!jv_str(x, t, sizeof t) || !omng_prow_parse(OMNG_PROW_FACT, t, &r, NULL, 0))", "persona check: an export's fence"),
-    ("persona_lib_label_unvalidated", "omcid_library.c",
-     "\t\tif (!jv_is(v, '\"') || !jv_str(v, t, sizeof t) || !t[0] || gk_check(OPT[i], t, NULL, NULL, NULL, 0) != GK_OK)",
-     "\t\tif (!jv_is(v, '\"') || !jv_str(v, t, sizeof t) || !t[0])", "persona library refuses: label_values.vendor_id"),
-    ("persona_lib_label_beside_images", "omcid_library.c",
-     "\tif ((p->sample[OMCID_PL_SW0] || p->sample[OMCID_PL_SW1]) && member(o, \"sw_images\", &v))",
-     "\tif (0)", "persona library refuses: beside sw_images"),
-    ("persona_lib_label_any_key", "omcid_library.c",
-     "\tif (!keys_ok(c, lv, K, \"label_values\", NULL))\n\t\treturn false;",
-     "\tif (0)\n\t\treturn false;", "persona library refuses: label_values: unknown field"),
+     "\tif (c->ship && mib)\n\t\treturn fail(c, \"mib: a profile document carries its template inline (mib_text)\");",
+     "\tif (0)\n\t\treturn false;", "persona local refuses: mib: a profile document"),
+    ('persona_lib_label_unvalidated', 'omcid_library.c',
+     '\t\t\tif (!t[0] || gk_check(f->uci, t, NULL, NULL, NULL, 0) != GK_OK)   /* profile-mutant:sw_text_any */',
+     '\t\t\tif (!t[0])', 'persona library refuses: cells: 256.1 is a text the option'),
+    ('persona_lib_label_beside_images', 'omcid_library.c',
+     'static const char *const MODEL_KEYS[] = { "id", "family", "leaves", "cells",',
+     'static const char *const MODEL_KEYS[] = { "id", "family", "leaves", "cells", "label_values",', "persona local: the older software versions beside the images' cells"),
+    # W1334 (W1333 M1): the one software-image carrier and the reader of the older form
+    ('persona_lib_sw_flags_some', 'omcid_library.c',
+     '\t\tif ((flags[0] != 0 && flags[0] != 3u) || flags[0] != flags[1])   /* profile-mutant:sw_flags_some */',
+     '\t\tif (flags[0] != flags[1])', 'persona library refuses: values for both images'),
+    ('persona_lib_sw_picture_one_image', 'omcid_library.c',
+     '\t\tif ((flags[0] != 0 && flags[0] != 3u) || flags[0] != flags[1])   /* profile-mutant:sw_flags_some */',
+     '\t\tif (flags[0] != 0 && flags[0] != 3u)', 'persona library refuses: values for both images'),
+    ('persona_lib_sw_text_any', 'omcid_library.c',
+     '\t\t\tif (!t[0] || gk_check(f->uci, t, NULL, NULL, NULL, 0) != GK_OK)   /* profile-mutant:sw_text_any */',
+     '\t\t\tif (0)', 'persona library refuses: cells: 7.0.1 is a text the option'),
+    ('persona_export_sw_versions_dropped', 'omcid_profile.c',
+     '\t\tfor (u32 i = 0; i < 2u; i++) {   /* profile-mutant:export_sw_versions */',
+     '\t\tfor (u32 i = 0; 0 && i < 2u; i++) {', 'persona resolve'),
+    ('persona_lib_sw_version_no_sample', 'omcid_library.c',
+     '\t\t\t\t\tkeep[j++] = a[i];',
+     '\t\t\t\t\tif (!(a[i].cls == 7 && a[i].attr == 1))\n\t\t\t\t\t\tkeep[j++] = a[i];', 'persona library: the cells'),
+    ('persona_lib_label_any_key', 'omcid_library.c',
+     '\t\tif (!jv_is(x, \'{\') || !keys_ok(c, x, ok, "cells", NULL))',
+     "\t\tif (!jv_is(x, '{'))", 'persona library refuses: cells: unknown field'),
     ("persona_lib_lines_unbounded", "omcid_library.c",
      "\t\tif (!jv_is(v, '[') || (n = jv_count(v)) > 16u)\n\t\t\treturn fail(c, \"lines must be a list of at most 16 lines\");",
      "\t\tif (!jv_is(v, '[') || (n = jv_count(v)) > 9999u)\n\t\t\treturn fail(c, \"lines must be a list of at most 16 lines\");", "persona library refuses: at most 16 lines"),
@@ -1363,22 +1779,19 @@ MUTANTS = [
      "\t\tdst->absent = a;\n\t\tdst->nabsent = 0;", "persona library format 3: fixed_answers"),
     ("persona_lib_prefixes_unbounded", "omcid_library.c",
      "\t\tif (!jv_is(v, '[') || (n = jv_count(v)) > 8u || (n && !(pre = aalloc(c->A, n * (u32)sizeof *pre))))",
-     "\t\tif (!jv_is(v, '[') || (n = jv_count(v)) > 99u || (n && !(pre = aalloc(c->A, n * (u32)sizeof *pre))))", "persona library refuses: prefixes: at most 8"),
+     "\t\tif (!jv_is(v, '[') || (n = jv_count(v)) > 99u || (n && !(pre = aalloc(c->A, n * (u32)sizeof *pre))))", "persona library refuses: maker_codes: at most 8"),
     ("persona_local_evidence_kept", "omcid_library.c",
      "\t\tp->evidence = OMCID_PEV_PROVISIONAL;\n\t\tp->evidence_from = 0;",
      "\t\tp->evidence_from = 0;", "persona local: a local device's evidence is forced provisional"),
     ("persona_local_stack_unchecked", "omcid_library.c",
-     "\tif (p->stack_name && (!name_ok(p->stack_name) || (c->ship && !src_stack(c->ship, p->stack_name))))",
-     "\tif (p->stack_name && !name_ok(p->stack_name))", "persona local refuses: stack"),
+     "\tif (p->family_name && (!name_ok(p->family_name) || (c->ship && !src_family(c->ship, p->family_name))))",
+     "\tif (p->family_name && !name_ok(p->family_name))", "persona local refuses: family"),
     ("persona_local_any_name", "omcid_library.c",
      "\tif (!member(dev, \"name\", &nm) || !jv_str(nm, n, sizeof n) || !name_ok(n) || strncmp(n, \"x_\", 2) || !n[2]) {",
      "\tif (!member(dev, \"name\", &nm) || !jv_str(nm, n, sizeof n) || !name_ok(n)) {", "persona local refuses: the device's name must start x_"),
     ("persona_local_file_any_device", "omcid_library.c",
      "\tif (file && !str_eq(file, want)) {",
      "\tif (0) {", "persona local refuses: its file must be"),
-    ("persona_local_template_any_name", "omcid_library.c",
-     "\t\tif (!str_eq(file, path))\n\t\t\treturn fail(c, \"mib \\\"%s\\\": a local profile's template is named %s\", file, path);",
-     "\t\tif (0)\n\t\t\treturn false;", "persona local refuses: a local profile's template is named"),
     ("persona_local_more_than_four", "omcid_library.c",
      "\tfor (u32 i = 0; i < nlist && tried < OMCID_LIB_LOCAL_MAX; i++) {",
      "\tfor (u32 i = 0; i < nlist; i++) {", "persona local: 12 profiles"),
@@ -1441,39 +1854,338 @@ MUTANTS = [
     # installed library carries no provenance text: src/presets/test_library.py)
     ("persona_lib_dying_gasp_default_off", "omcid_library.c", "\tbool b = true;\n\tp->dying_gasp = true;",
      "\tbool b = true;\n\tp->dying_gasp = false;", PE),
-    # TASKS #688 (W1092): the persona's Dying_Gasp property ignored / not published in omcid.json
-    ("persona_dying_gasp_ignored", "omcid_persona.c",
-     "\treturn g_have ? g_run.dying_gasp : OMNG_LINE_DYING_GASP_NO_PERSONA;   /* persona-mutant:dying_gasp */",
-     "\treturn OMNG_LINE_DYING_GASP_NO_PERSONA;", PE),
+    # TASKS #688 (W1092): the persona's Dying_Gasp property not published in persona.json (its row `dying_gasp`, which the reboot
+    # path reads — W1334 part O9: the row is its one carrier; part O9b: the accessor nothing called left)
     ("persona_doc_dying_gasp_constant", "omcid_profile.c",
-     "\trb->boolean(rb->u, \"dying_gasp\", p->dying_gasp);\n\trb->str(rb->u, \"dying_gasp_from\"",
-     "\trb->boolean(rb->u, \"dying_gasp\", OMNG_LINE_DYING_GASP_NO_PERSONA);\n\trb->str(rb->u, \"dying_gasp_from\"", PE),
+     "\t\tim = p->dying_gasp ? 0u : 1u;",
+     "\t\tim = OMNG_LINE_DYING_GASP_NO_PERSONA ? 0u : 1u;", PE),
     # TASKS #734 (W1189 package C0): THE VERSION-2 DOCUMENT (omcid_profile.c; omcid_test_profile.c) — a presented row dropped, a
     # `from` swapped, a key that does not cover a value / that lets a label value into model_key, a change equal to the base
     # counted, the base's sample lost, an unused option judged in force, a stack fact shown in force under a device that
     # answers by its own rule, the version-2 members not rendered, the file's fallback rendering them anyway
-    ("persona_profile_row_dropped", "omcid_profile.c",
-     "\t\tif (str_eq(PROFILE_FIELDS[i].kind, \"value\")) {   /* profile-mutant:row */",
-     "\t\tif (str_eq(PROFILE_FIELDS[i].kind, \"value\") && !str_eq(PROFILE_FIELDS[i].id, \"tm_option\")) {", PP),
-    ("persona_profile_from_swapped", "omcid_config.c", "\t\tt = own;\n\t\tf = OMCID_BY_OWNER;", "\t\tt = own;\n\t\tf = OMCID_BY_DEVICE;", PP),
+    ('persona_profile_row_dropped', 'omcid_profile.c',
+     '\t\tif (str_eq(PROFILE_FIELDS[k].kind, "value") && n++ == i)',
+     '\t\tif (str_eq(PROFILE_FIELDS[k].kind, "value") && !str_eq(PROFILE_FIELDS[k].id, "tm_option") && n++ == i)', 'persona profile'),
+    ('persona_profile_from_swapped', 'omcid_config.c',
+     '\t\t\t\tr->from = OMCID_BY_UNIT;\n\t\t\t} else {',
+     '\t\t\t\tr->from = OMCID_BY_MODEL;\n\t\t\t} else {', 'persona profile'),
     ("persona_profile_key_skips_value", "omcid_profile.c",
      "k2_item(&k, label, 'B', r->val.bytes, r->val.nbytes);   /* profile-mutant:key_value */", "k2_item(&k, label, 'B', NULL, 0);", PP),
     ("persona_profile_key_skips_facts", "omcid_profile.c", "\tk2_item(&k, false, 'E', facts, sizeof facts);\n", "", PP),
     ("persona_profile_model_key_label", "omcid_profile.c",
      "\tif (!label)\n\t\tk_item(&k->model, tag, p, n);   /* profile-mutant:model_key */", "\tk_item(&k->model, tag, p, n);", PP),
     ("persona_profile_same_counted", "omcid_profile.c",
-     "u8 kept = r && r->from == OMCID_BY_OWNER && val_same(r) ? OMCID_CS_SAME : OMCID_CS_APPLIED;   /* profile-mutant:same */",
-     "u8 kept = r && r->from == OMCID_BY_OWNER && val_same(r) && 0 ? OMCID_CS_SAME : OMCID_CS_APPLIED;", PP),
-    ("persona_profile_base_sample_off", "omcid_profile.c", "\tif (d->sample[which]) {", "\tif (0) {", PP),
+     "u8 kept = row_same(p, omcid_prof_row(f->id)) ? OMCID_CS_SAME : OMCID_CS_APPLIED;   /* profile-mutant:same */",
+     "u8 kept = row_same(p, omcid_prof_row(f->id)) && 0 ? OMCID_CS_SAME : OMCID_CS_APPLIED;", PP),
+    # W1334 §5.8 (W1419 P2, P3 (a)): changes[].state READS the cell loop's `same` — the renderer comparing on its own again
+    # (against r683's presented[].base, the model's cell whatever its state) judges a value equal to a cell the owner set aside `same`
+    # (omcid_test_profile.c t_persona_profile_c3: an option of the unit and an item of the custom profile)
+    ("persona_profile_renderer_compares_unit", "omcid_profile.c",
+     "u8 kept = row_same(p, omcid_prof_row(f->id)) ? OMCID_CS_SAME : OMCID_CS_APPLIED;   /* profile-mutant:same */",
+     "u8 kept = row_of(v, f) && row_of(v, f)->base.known && str_eq(row_of(v, f)->base.text, t) ? OMCID_CS_SAME : OMCID_CS_APPLIED;",
+     PP),
+    ("persona_profile_renderer_compares_cell", "omcid_profile.c",
+     "\t\t\t} else if (ri >= 0 && v->p->cell[ri].own.store == OMCID_BY_PROFILE && v->p->cell[ri].own.src == k &&\n"
+     "\t\t\t\t   row_same(v->p, ri)) {",
+     "\t\t\t} else if (r && r->base.known && str_eq(r->base.text, eq + 1)) {", PP),
+    # (W1334 part O9c: the model's own sample is what an export's change names as `from` — r683's presented[].base, which the
+    # profile checks read, left with presented[]; the export's check reads it now)
+    ('persona_profile_base_sample_off', 'omcid_profile.c',
+     '\tif (!x || x->state != OMCID_CELL_VALUE)\n\t\treturn false;\n\tmemcpy(b, x->bytes, x->len < len ? x->len : len);',
+     '\tif (1)\n\t\treturn false;\n\tmemcpy(b, x->bytes, x->len < len ? x->len : len);', 'persona resolve export'),
     ("persona_profile_unused_applied", "omcid_profile.c",
      "\tif (un) {\n\t\t*why = un;\n\t\treturn OMCID_CS_UNUSED;\n\t}",
      "\tif (0) {\n\t\t*why = un;\n\t\treturn OMCID_CS_UNUSED;\n\t}", PP),
-    ("persona_profile_stack_fact_always", "omcid_profile.c", "\t\t\tif (stk) {   /* profile-mutant:own_rule_stack */", "\t\t\tif (0) {", PP),
-    # (W1189 package C2: version 2 alone; the file's second try is BRIEF — the owner's rows counted, not listed)
-    ("persona_profile_brief_lists_rows", "omcid_profile.c", "\tif (cd->brief && x->item[0]) {", "\tif (0) {", "persona profile size"),
-    ("persona_profile_brief_uncounted", "omcid_profile.c",
-     "\t\tcd->more++;   /* a row item, not listed in the file's brief form (counted) */",
-     "\t\t;", "persona profile size"),
+    # W1334 §5.8 O4a (§5.6 R4): THE MODEL'S TEXT OVER THE OWNER'S PARAMETER — the base's own template kept whatever his port
+    # type; his slot / IP hosts cleared over it again; the export dropping them beside its text; the loader refusing them there;
+    # his port type read under the template he names himself (omcid_test_resolve.c t_persona_resolve_r4 / _export,
+    # omcid_test_persona.c t_persona_config, omcid_test_profile.c t_persona_profile_changes)
+    ("persona_r4_text_over_owner_uni", "omcid_config.c",
+     "\tkeep = pr->shape[OMCID_SH_UNI_TYPE].same != GK_CMP_DIFFERS;   /* profile-mutant:shape_owner_uni */",
+     "\tkeep = true;", "persona resolve R4"),
+    # W1334 §5.8 O5a (3b) (the coordinator's ruling on O5a (4)'s STOP): THE SHAPE STEP KEEPS BOTH HALVES — the base's slot read
+    # only where the owner set none (the walk stopping at him); the base's slot read under a text he names (judged against what is
+    # not in force); the IP hosts judged against the module's 1, not the base's; the renderer judging the shape on its own again
+    # (r683's rule); the template judged by its spelling, not its source (omcid_test_resolve.c t_persona_resolve_shape_halves)
+    # W1334 §5.8 O5a (4): persona.cells[] FROM THE KEPT HALVES — a refused owner's text quoted; the model half read from what is
+    # in force (not under the owner); the policy's model half after his items; the fact switch dropped; the renderer judging
+    # `same` on its own; a refused label quoted (omcid_test_profile.c t_persona_cells_fixtures: the four fixtures byte for byte)
+    ("persona_cells_refused_quoted", "omcid_profile.c",
+     "\tif (!v->uci || !o->taken)\n\t\treturn false;\n\tif (o->store == OMCID_BY_UNIT) {",
+     "\tif (!v->uci)\n\t\treturn false;\n\tif (o->store == OMCID_BY_UNIT) {", "persona cells"),
+    ("persona_cells_model_in_force", "omcid_profile.c",
+     "\tif (uv)\n\t\tcv_value(rb, v, w, u, form, u->bytes, u->len);",
+     "\tif (uv && r->cell)\n\t\tcv_value(rb, v, w, r->cell, form, r->cell->bytes, r->cell->len);", "persona cells"),
+    ("persona_cells_policy_after_items", "omcid_profile.c",
+     "\t\tum = p->under.policy.slot[r];", "\t\tum = p->policy.slot[r];", "persona cells"),
+    ("persona_cells_switch_dropped", "omcid_profile.c",
+     "omcid_rb_kstr(rb, \"switch\", sw == 1u ? \"+\" : sw == 2u ? \"-\" : NULL);",
+     "omcid_rb_kstr(rb, \"switch\", sw ? NULL : NULL);", "persona cells"),
+    ("persona_cells_renderer_compares", "omcid_profile.c",
+     "\tcell_same(rb, r->same);\n\tomcid_rb_kstr(rb, \"runs\", v->row[i].runs);",
+     "\tcell_same(rb, !own ? (u8)GK_CMP_NONE : r->cell == r->under ? (u8)GK_CMP_SAME : (u8)GK_CMP_DIFFERS);\n"
+     "\tomcid_rb_kstr(rb, \"runs\", v->row[i].runs);", "persona cells"),
+    ("persona_cells_label_unvalidated", "omcid_profile.c",
+     "omcid_rb_kstr(rb, \"label\", c->prof_label[0] && gk_check(key, c->prof_label, NULL, NULL, NULL, 0) == GK_OK ?",
+     "omcid_rb_kstr(rb, \"label\", c->prof_label[0] ?", "persona cells"),
+    ("persona_shape_walk_stops_at_owner", "omcid_config.c",
+     "\t\tconst char *ms = !named && d && d->pon_slot && gk_num(d->pon_slot, &sv) ? d->pon_slot : NULL;",
+     "\t\tconst char *ms = !named && !c->pon_slot[0] && d && d->pon_slot && gk_num(d->pon_slot, &sv) ? d->pon_slot : NULL;",
+     "persona shape halves"),
+    ("persona_shape_same_not_in_force", "omcid_config.c",
+     "\t\tconst char *ms = !named && d && d->pon_slot && gk_num(d->pon_slot, &sv) ? d->pon_slot : NULL;",
+     "\t\tconst char *ms = d && d->pon_slot && gk_num(d->pon_slot, &sv) ? d->pon_slot : NULL;", "persona shape halves"),
+    ("persona_shape_against_module", "omcid_config.c",
+     "c->ip_hosts_bad ? NULL : c->ip_hosts, mh ? mh : \"1\",", "c->ip_hosts_bad ? NULL : c->ip_hosts, \"1\",",
+     "persona shape halves"),
+    ("persona_shape_renderer_compares", "omcid_profile.c",
+     "\tif (omcid_prof_shape_row(n) >= 0)   /* profile-mutant:shape_kept */\n"
+     "\t\treturn p->shape[omcid_prof_shape_row(n)].same == GK_CMP_SAME ? OMCID_CS_SAME : OMCID_CS_APPLIED;",
+     "\tif (str_eq(n, \"shape.pon_slot\"))\n\t\treturn OMCID_CS_APPLIED;\n"
+     "\tif (str_eq(n, \"shape.ip_hosts\"))\n\t\treturn c->xf.ip_hosts ? OMCID_CS_APPLIED : OMCID_CS_SAME;\n"
+     "\tif (omcid_prof_shape_row(n) >= 0)   /* profile-mutant:shape_kept */\n"
+     "\t\treturn p->shape[omcid_prof_shape_row(n)].same == GK_CMP_SAME ? OMCID_CS_SAME : OMCID_CS_APPLIED;",
+     "persona shape halves"),
+    ("persona_shape_template_spelling", "omcid_config.c",
+     "named ? (u8)GK_CMP_DIFFERS : (u8)GK_CMP_SAME;   /* profile-mutant:shape_source */",
+     "named && strcmp(raw, under) ? (u8)GK_CMP_DIFFERS : (u8)GK_CMP_SAME;", "persona shape halves"),
+    ("persona_r4_text_clears_owner_xf", "omcid_config.c",
+     "\tc->xf.id = &c->id;   /* profile-mutant:shape_owner_xf */",
+     "\tif (pr->shape_device) {\n\t\tc->xf.slot = -1;\n\t\tc->xf.ip_hosts = 0;\n\t}\n\tc->xf.id = &c->id;", "persona resolve R4"),
+    # W1334 part O6f: off its text the shape-bound facts are off in EVERY slot of the model layer (the rule before the part: the
+    # confirmed slot alone), and only off its text (on it, the sinks and the router point apply)
+    ("persona_shape_off_model_slot_alone", "omcid_profile.c",
+     "\tlayer_off(p, (u32)l, OMCID_PF_SINK, OMCID_PW_SHAPE);   /* profile-mutant:shape_off_slots */\n"
+     "\tlayer_off(p, (u32)l, OMCID_PF_ROUTER, OMCID_PW_SHAPE);",
+     "\tfact_off(p, omcid_prof_slot((u32)l, OMCID_PEV_MODEL), OMCID_PF_SINK, OMCID_PW_SHAPE);\n"
+     "\tfact_off(p, omcid_prof_slot((u32)l, OMCID_PEV_MODEL), OMCID_PF_ROUTER, OMCID_PW_SHAPE);", "persona resolve shape slots"),
+    ("persona_shape_off_on_its_text", "omcid_profile.c",
+     "\tif (p->shape_device || l < 0)\n\t\treturn;\n\tlayer_off(p, (u32)l, OMCID_PF_SINK, OMCID_PW_SHAPE);",
+     "\tif (l < 0)\n\t\treturn;\n\tlayer_off(p, (u32)l, OMCID_PF_SINK, OMCID_PW_SHAPE);", "persona resolve shape slots"),
+    ("persona_r4_export_drops_text_xf", "omcid_profile.c",
+     "\t\tif (c->xf.slot >= 0)   /* profile-mutant:export_text_xf */", "\t\tif (0)", "persona resolve export"),
+    ("persona_r4_lib_refuses_text_xf", "omcid_library.c",
+     "\tif (p->mib && (p->uni_type || p->veip_layout))   /* profile-mutant:lib_text_xf */",
+     "\tif (p->mib && (p->uni_type || p->veip_layout || p->pon_slot || p->ip_hosts))", "persona resolve export"),
+    # W1334 §5.8 O4b (§5.6 "What a profile FILE carries"): a model's `leaves` — not read by the loader; the resolver's clause off
+    ("persona_leaves_not_read", "omcid_library.c", "\t\tp->leaves |= 1u << k;   /* lib-mutant:leaves_kept */", "\t\t(void)k;",
+     "persona resolve leaves"),
+    ("persona_leaves_clause_off", "omcid_profile.c",
+     "\t\t\t\telse if (scope == OMNG_PL_FAMILY && prof_leaves(p, kind))   /* profile-mutant:leaves_clause */",
+     "\t\t\t\telse if (0)", "persona resolve leaves"),
+    ("persona_leaves_switch_counts", "omcid_profile.c",
+     "\tif (r->scope == OMNG_PL_FAMILY && r->pick != OMNG_SW_CELL && prof_leaves(p, r->word)) {",
+     "\tif (0) {", "persona resolve leaves"),
+    ("persona_r4_named_reads_uni", "omcid_profile.c",
+     "\tif (c->tmpl_src == OMCID_SRC_UCI)   /* profile-mutant:shape_named_reads */", "\tif (0)", "persona profile changes"),
+    ("persona_profile_stack_fact_always", "omcid_profile.c",
+     "\t[OMCID_PF_FIXED]    = { U_ROW, C_FAMILY, NO_BESIDE, 1 },\n\t[OMCID_PF_CLASSES]  = { U_ROW, C_FAMILY, NO_BESIDE, 1 },",
+     "\t[OMCID_PF_FIXED]    = { U_ROW, C_NONE, NO_BESIDE, 1 },\n\t[OMCID_PF_CLASSES]  = { U_ROW, C_NONE, NO_BESIDE, 1 },", PP),
+    # W1372 (W1334 §5.5, W1374's ruling): each ruling undone — omcid_test_profile.c t_persona_profile_rulings
+    ("persona_ruling_s1_family_answers_rule", "omcid_profile.c",
+     "\town = omcid_prof_own_rule(p);\n\trule_why =",
+     "\tif (p->unsupported_from == OMCID_BY_MODULE && p->family && p->family->answers_ev >= 0 &&\n"
+     "\t    p->family->answers_ev != OMCID_PEV_PROVISIONAL) {\n\t\tp->unsupported = p->family->answers == OMCID_ANS_STRICT ? "
+     "OMCID_UNSUP_REFUSE : OMCID_UNSUP_SUCCESS;\n"
+     "\t\tp->unsupported_from = OMCID_BY_FAMILY;\n\t}\n\town = omcid_prof_own_rule(p);\n\trule_why =", "persona ruling"),
+    ("persona_ruling_s2_pick_consents_family", "omcid_profile.c",
+     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->family, false };",
+     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->family, p->base_by == OMCID_BASE_OWNER };", "persona ruling"),
+    ("persona_ruling_s3_serial_unread_under_model", "omcid_profile.c",
+     "\tif (!s && (s = omcid_persona_family_of(c->serial_prefix)) != NULL)   /* profile-mutant:family_serial */",
+     "\tif (!s && !d && (s = omcid_persona_family_of(c->serial_prefix)) != NULL)", "persona ruling"),
+    # W1400 (W1334 §5.5): the texts hold the filler — the cell loop not laying 257.3, the CWTC models' upload loses 0x0154
+    ("persona_product_code_not_laid", "omcid_config.c",
+     "\tif ((x = omcid_prof_cell_val(pr, omcid_prof_row(\"product_code\"), &tmp)))   /* profile-mutant:product_code */\n\t\tid->product = (int)omcid_cell_num(x);",
+     "\tif ((x = omcid_prof_cell_val(pr, omcid_prof_row(\"product_code\"), &tmp)))   /* profile-mutant:product_code */\n\t\t(void)x;",
+     "persona cwtc_gn630v: ONU2-G vendor product code"),
+    ('persona_ruling_s4_cell_loop_skips_family', 'omcid_config.c',
+     '\t\t\t\tbool fam = omcid_prof_layer(pr, l)->kind == OMCID_PK_FAMILY;\n\t\t\t\tif (!f->cell) {',
+     '\t\t\t\tbool fam = omcid_prof_layer(pr, l)->kind == OMCID_PK_FAMILY;\n\t\t\t\tif (fam)\n\t\t\t\t\tcontinue;\n'
+     '\t\t\t\tif (!f->cell) {', 'persona ruling'),
+    ("persona_ruling_open_row_kind_is_policy", "omcid_profile.c",
+     "\t\t\tabove = above || layer_on(p, l, kind);",
+     "\t\t\tabove = above || layer_on(p, l, kind) || (kind == OMCID_PF_POLICY && layer_on(p, l, OMCID_PF_REFUSALS));",
+     "persona ruling"),
+    # W1372 (W1334 §5.4.1 THE FIX): the `classes` fact counts CLASSES — the entries counted instead (a class split per mode
+    # counts twice and lists twice) — omcid_test_profile.c t_persona_profile_classes_fact
+    ("persona_profile_classes_fact_entries", "omcid_profile.c", "\tfor (u32 j = 0; j < i; j++)\n\t\tif (q->classes[j].cls.class_id",
+     "\tfor (u32 j = 0; 0 && j < i; j++)\n\t\tif (q->classes[j].cls.class_id", "persona profile classes fact"),
+    # W1408 ruling 8 (W1334 §5.6 THE STATUS DOCUMENTS; omcid_test_profile.c t_persona_docs_*): each document's bound proven at
+    # its worst reachable state — one item beyond a cap (the record's notes), the MIB left out (not_delivered[]'s classes never
+    # held), the record left out of the measured document (the old size test's reservation), the persona's bound bypassed by a
+    # literal (the daemon document's), the second document not written when the first is over its bound
+    ("persona_docs_note_beyond_cap", "omcid_persona.c", "\tif (g_nnote < OMCID_PERSONA_NOTES)\n\t\tn = &g_note[g_nnote++];",
+     "\tif (g_nnote < OMCID_PERSONA_NOTES + 1u)\n\t\tn = &g_note[g_nnote++ % OMCID_PERSONA_NOTES];", "status documents"),
+    ("persona_docs_mib_left_out", "omcid_profile.c", "\treturn g_all_held || (mib && mib_me_next(",
+     "\treturn (mib && mib_me_next(", "status documents"),
+    ("persona_docs_record_left_out", "omcid_profile.c", "\tomcid_persona_record_render(rb);\n\trb->table_close(rb->u);\n}",
+     "\trb->table_close(rb->u);\n}", "status documents"),
+    ("persona_docs_bound_literal", "omcid_config.c",
+     "\t\tsb_init(&sb, pub->buf, pub->cap[i] < pub->buf_n ? pub->cap[i] : pub->buf_n);",
+     "\t\tsb_init(&sb, pub->buf, 16384u);", "status documents"),
+    ("persona_docs_second_unwritten", "omcid_config.c", "\t\tif (sb.overflow)\n\t\t\tpub->over(pub->u, D[i].path, sb.cap - 1u);",
+     "\t\tif (sb.overflow) {\n\t\t\tpub->over(pub->u, D[i].path, sb.cap - 1u);\n\t\t\tbreak;\n\t\t}", "status documents"),
+    # W1334 §5.6 THE STATUS DOCUMENTS (4), part O6a: library.json's bound at the loader's caps — one item beyond a cap (the
+    # loader's operators: taken, so the size test's cap is not the loader's), a text the size test fills with plain letters
+    ("persona_docs_library_cap_beyond", "omcid_library.c",
+     "\t\tif (!jv_is(v, '[') || (n = jv_count(v)) > 16u)\n\t\t\treturn fail(c, \"operators must be a list of at most 16 names\");",
+     "\t\tif (!jv_is(v, '[') || (n = jv_count(v)) > 17u)\n\t\t\treturn fail(c, \"operators must be a list of at most 16 names\");",
+     "status documents"),
+    ("persona_docs_library_letters", "test/omcid_test_profile.c", "\t\tsb_puts(sb, LC_U2);   /* worst-mutant:lib_letters */",
+     "\t\tsb_puts(sb, \"aa\");   /* worst-mutant:lib_letters */", "status documents"),
+    # W1334 part O6b (0): persona.json with an installed model document at the loader's caps (t_persona_docs_size_installed) —
+    # one more than a cap the measurement lowered taken by the loader (a model's own class entries; a list of class ids)
+    ("persona_docs_installed_classes_beyond", "omcid_library.c",
+     "\tif (!jv_is(v, '[') || n > max)\n\t\treturn fail(c, \"classes must be a list of at most %u entries\", (unsigned)max);",
+     "\tif (!jv_is(v, '[') || n > max + 1u)\n\t\treturn fail(c, \"classes must be a list of at most %u entries\", (unsigned)max);",
+     "status documents"),
+    ("persona_docs_installed_ids_beyond", "omcid_library.c", "\tif (cnt > OMCID_LIB_CLASS_IDS_MAX)\n",
+     "\tif (cnt > OMCID_LIB_CLASS_IDS_MAX + 1u)\n", "status documents"),
+    # W1334 part O6b (8): persona.json's bound at what can exist — an installed model's every cell with its words at the loader's
+    # bound; THE TEXTS CHECK (the loader's text taker reports what the synthetic document handed it): the words left out, the
+    # words in plain letters, a text the document hands short (a class's attribute name), a register row removed
+    ("persona_docs_installed_no_words", "test/omcid_test_profile.c", "\t\t\t\t\t   .words = IC_CELL_WORDS };",
+     "\t\t\t\t\t   .words = 0u };", "status documents"),
+    ("persona_docs_installed_words_letters", "test/omcid_test_profile.c",
+     "\t\tsb_puts(sb, LC_U2);   /* worst-mutant:words_letters */", "\t\tsb_puts(sb, \"aa\");", "status documents"),
+    ("persona_docs_texts_attr_short", "test/omcid_test_profile.c",
+     "\t\tlc_text(&sb, \"name\", 63u);   /* worst-mutant:attr_name */", "\t\tlc_text(&sb, \"name\", 62u);",
+     "the texts check"),
+    ("persona_docs_texts_register_row", "test/omcid_test_profile.c",
+     "\t{ \"cells: per_unit / not_known\", 255u, NULL,", "\t{ \"cells: not a taker\", 255u, NULL,", "the texts check"),
+    # W1334 part O6b: an installed model's rows document inline (mib_rows_text) — left unread (the model in force without its
+    # rows), and read from the file without the check that it is the text the library read
+    ("local_rows_not_read", "omcid_library.c",
+     "\t\t\treturn fail(c, WHY_ROWS_ON_MISSING);\n\t\tp->rows_named = true;",
+     "\t\t\treturn fail(c, WHY_ROWS_ON_MISSING);\n\t\tp->rows_named = false;",
+     "installed rows"),
+    ("local_rows_unchecked", "omcid_library.c", "\t\tif (n <= 0 || memcmp(sha, S->text_sha, sizeof sha)) {",
+     "\t\tif (n <= 0) {", "installed rows"),
+    # W1334 part O6b (the coordinator's ruling): rows_in_force — the export writing none of its classes (the installed copy then
+    # applies every row: the identity-chosen rows model is no fixpoint), the resolver not reading it, the loader dropping its
+    # words, the attach not checking a named class has a row; and the export's class-entry bound off
+    ("persona_export_rows_left_out", "omcid_profile.c", "\t\trb->str(rb->u, \"mib_rows_text\", rows_txt);\n",
+     "\t\t(void)0;\n", "persona resolve export"),
+    ("persona_export_rows_in_force_dropped", "omcid_profile.c",
+     "\t\t\t\trb->str(rb->u, NULL, e ? \"provisional\" : \"model\");   /* profile-mutant:export_rows_in_force */",
+     "\t\t\t\t(void)0;", "persona resolve export"),
+    ("persona_rows_on_clause_off", "omcid_profile.c",
+     "\t\t\t\telse if (kind == OMCID_PF_INSTANCES && q->rows_on_stated && !(q->rows_on >> cls & 1u))",
+     "\t\t\t\telse if (0)", "persona resolve export"),
+    ("persona_rows_on_not_kept", "omcid_library.c", "\t\tp->rows_on |= (u8)(1u << w);   /* lib-mutant:rows_on_kept */",
+     "\t\t(void)w;", "persona resolve export"),
+    ("persona_rows_on_unrowed_unchecked", "omcid_library.c",
+     "\t\tif ((a->p.rows_on >> e & 1u) && !any) {   /* lib-mutant:rows_on_unrowed */", "\t\tif (0) {", "installed rows"),
+    ("persona_export_classes_unbounded", "omcid_profile.c",
+     "\tif ((ne = x_classes(NULL, p, &bad)) > OMCID_LIB_CLASSES_MAX) {", "\tif ((ne = x_classes(NULL, p, &bad)) > 4096u) {",
+     "persona resolve export"),
+    # W1334 part O6b: THE FOLD of the owner's switches of the family — -family.K not written as the model's leaves, a held
+    # statement in force by +family.K not written as the model's own (the helper; the policy's and the class entries' own
+    # tests), -family.omcc not written as the model's own cell; and the loader's words one byte past its buffer
+    ("persona_export_fold_leaves", "omcid_profile.c",
+     "\t\tif (omcid_prof_family_kind(k) && x_fam_aside(p, fl, k))   /* profile-mutant:fold_leaves */",
+     "\t\tif (0 && x_fam_aside(p, fl, k))", "persona resolve export"),
+    ("persona_export_fold_held", "omcid_profile.c",
+     "\treturn fl >= 0 && omcid_prof_in(p, kind, (u32)fl, OMCID_PEV_PROVISIONAL);   /* profile-mutant:fold_held */",
+     "\treturn fl < 0 && kind == 255u;", "persona resolve export"),
+    ("persona_export_fold_policy", "omcid_profile.c",
+     "\t\tif (stated_ev(q, OMCID_PF_POLICY, 0u) && !(leaves >> OMCID_PF_POLICY & 1u))   /* profile-mutant:fold_policy */",
+     "\t\tif ((stated_ev(q, OMCID_PF_POLICY, 0u) || stated_ev(q, OMCID_PF_POLICY, 1u)) && "
+     "!(leaves >> OMCID_PF_POLICY & 1u))", "persona resolve export"),
+    # part O6b's second reader, F5: what the family gives on import judged by "set aside" alone (the old test) — an installed
+    # copy whose model leaves the family's policy exports an empty policy, so its export is not the first one's
+    ("persona_export_policy_leaves_ignored", "omcid_profile.c",
+     "\t\tif (stated_ev(q, OMCID_PF_POLICY, 0u) && !(leaves >> OMCID_PF_POLICY & 1u))   /* profile-mutant:fold_policy */",
+     "\t\tif (stated_ev(q, OMCID_PF_POLICY, 0u) && "
+     "p->why[omcid_prof_slot((u32)fl, OMCID_PEV_MODEL)][OMCID_PF_POLICY] != OMCID_PW_ASIDE)", "persona resolve export"),
+    ("persona_export_fold_entries", "omcid_profile.c", "\treturn lc == tmp || lc->evidence == OMCID_PEV_PROVISIONAL;",
+     "\treturn lc == tmp;", "persona resolve export"),
+    ("persona_export_fold_cell", "omcid_profile.c",
+     "\t\t\t\t     (fl >= 0 && p->cell_sw[fl][omcid_prof_row(\"omcc\")] == 2)))   /* profile-mutant:fold_cell */",
+     "\t\t\t\t     (fl < 0)))", "persona resolve export"),
+    ("persona_export_fold_refusals", "omcid_profile.c", "\tfor (u32 pass = 0; pass < 2u; pass++) {\n\t\tconst struct omcid_persona *q = pass ? (fl >= 0",
+     "\tfor (u32 pass = 0; pass < 1u; pass++) {\n\t\tconst struct omcid_persona *q = pass ? (fl >= 0", "persona resolve export"),
+    ("persona_export_fold_fixed", "omcid_profile.c",
+     "\t\t\t\t\t\t\tis_family(q) && q->fixed[i].evidence == OMCID_PEV_PROVISIONAL, false };",
+     "\t\t\t\t\t\t\tfalse, false };", "persona resolve export"),
+    # part O6b's second reader, F1: THE FOLD OF THE ORDERED ROWS — the export's check off (the mixed families' copies answer the
+    # OLT otherwise, or are another profile); its per-request comparison off (rtmix3: the order kept, an answer not; an owner's
+    # class-wide row under the device's own instance row); the fixed answers' order off (rtmix4); the refusals' order off
+    # (rtmix's refusals); the owner's cause never named
+    # part O6b commit 14: the family's first row read 0 where the profile has no family layer — the export of such a model
+    # wrote none of the owner's answer rows nor the model's own fixed answers (the household model's :rows / :scalars cases)
+    ("persona_export_from_stack_no_family", "omcid_profile.c",
+     "\t\t*from_stack = 0xffffffffu;   /* (no family layer yet: capped to n below) — profile-mutant:from_stack_none */",
+     "\t\t*from_stack = 0;", "persona resolve export"),
+    ("persona_export_rows_move_unchecked", "omcid_profile.c",
+     "\tif (x_rows_move(p, fx, nfx, from_stack, ml, fl, why, cap))   /* profile-mutant:fold_rows_move */",
+     "\tif (0 && x_rows_move(p, fx, nfx, from_stack, ml, fl, why, cap))", "persona resolve export"),
+    ("persona_export_rows_answers_unchecked", "omcid_profile.c",
+     "\t\t\t\tif (!x_fx_answer_moves(&x, p, r->cls, r->action, o ? o->inst : free_inst, q ? q->mask : 0u, &own))",
+     "\t\t\t\tif ((own = false) || 1)", "persona resolve export"),
+    ("persona_export_rows_fixed_order_unchecked", "omcid_profile.c",
+     "\tnb = eff_fixed(&x.p, x.b, (u32)ARRAY_LEN(x.b), NULL);", "\tnb = eff_fixed(p, x.b, (u32)ARRAY_LEN(x.b), NULL);",
+     "persona resolve export"),
+    ("persona_export_rows_refusal_order_unchecked", "omcid_profile.c", "\tnb = ref_seq(&x.p, x.rb, REF_SEQ_MAX);",
+     "\tnb = ref_seq(p, x.rb, REF_SEQ_MAX);", "persona resolve export"),
+    ("persona_export_rows_owner_unnamed", "omcid_profile.c",
+     "\t\t\t\t\tsnprintf(why, cap, own ? \"the profile's answer rows would lose their place in the copy: a class %u %s \"",
+     "\t\t\t\t\tsnprintf(why, cap, (own && 0) ? \"the profile's answer rows would lose their place in the copy: a class %u %s \"",
+     "persona resolve export"),
+    # W1334 part O6b (9) (W1429 N23 (a), C1, C2): the export's cells as the model states them — a cell without a value not
+    # written, the model's words on an owner's folded value; base.instances.held reading the profile's rows_in_force as a hold;
+    # an owner's switch over rows rows_in_force leaves out judged as if they were in the profile
+    ("persona_export_cell_state_unwritten", "omcid_profile.c",
+     "\t\tif (u->state != OMCID_CELL_VALUE) {   /* profile-mutant:export_cell_state */", "\t\tif (0) {",
+     "persona resolve export"),
+    ("persona_export_inferred_on_owner", "omcid_profile.c",
+     "\t\treturn (r->from == OMCID_BY_MODEL || r->from == OMCID_BY_FAMILY) && r->under &&", "\t\treturn r->under &&",
+     "persona resolve export"),
+    ("persona_held_reads_rows_in_force", "omcid_profile.c",
+     "\t\theld = held || p->why[slot][OMCID_PF_INSTANCES] == OMCID_PW_PROVISIONAL;   /* profile-mutant:inst_held */",
+     "\t\theld = held || p->why[slot][OMCID_PF_INSTANCES] == OMCID_PW_PROVISIONAL ||\n"
+     "\t\t       p->why[slot][OMCID_PF_INSTANCES] == OMCID_PW_EXPORTED;", "persona resolve export"),
+    ("persona_switch_over_rows_out", "omcid_profile.c",
+     "\t       !(q->rows_on >> cls & 1u);   /* profile-mutant:switch_not_in_profile */", "\t       false;",
+     "persona resolve export"),
+    ("persona_lib_words_past_buffer", "omcid_library.c", "\tif (!jv_is(v, '\"') || !jv_str(v, t, maxlen + 1u))",
+     "\tif (!jv_is(v, '\"') || !jv_str(v, t, maxlen + 2u) || strlen(t) > maxlen)", "persona local"),
+    # W1419 P1 (W1334 §5.6 THE STATUS DOCUMENTS (2), (4); part O5a (2)): owner.json — the items past a list's most not named
+    # (the cells' row), a text the size test fills with plain letters where its taker admits a costlier byte, and a text the
+    # validator refuses quoted (the renderer's rule; each of the walk's three judgements of a text taken without the validator)
+    ("persona_docs_owner_over_unnamed", "omcid_profile.c", "\t\tif (l->over) {\n\t\t\tmemset(&x, 0, sizeof x);",
+     "\t\tif (0 && l->over) {\n\t\t\tmemset(&x, 0, sizeof x);", "status documents"),
+    ("persona_docs_text_letters", "test/omcid_test_profile.c",
+     "\tfor (u32 i = 0; i < ARRAY_LEN(WT); i++) {   /* worst-mutant:letters */",
+     "\tfor (u32 i = ARRAY_LEN(WT) - 2u; i < ARRAY_LEN(WT); i++) {", "status documents"),
+    ("persona_docs_owner_value_quoted", "omcid_profile.c",
+     "omcid_rb_kstr(rb, \"value\", x->taken ? x->value : NULL);   /* profile-mutant:owner_value_quoted */",
+     "omcid_rb_kstr(rb, \"value\", x->value);", "status documents"),
+    ("persona_docs_owner_taken_scalar", "omcid_profile.c",
+     "x.taken = gk_check(f->uci, t, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:owner_taken_scalar */",
+     "x.taken = true;", "status documents"),
+    ("persona_docs_owner_taken_cell", "omcid_profile.c",
+     "x.taken = gk_check(key, item, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:owner_taken_cell */",
+     "x.taken = true;", "persona profile changes"),
+    ("persona_docs_owner_taken_row", "omcid_profile.c",
+     "x.taken = gk_check(key, x.item, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:owner_taken_row */",
+     "x.taken = true;", "status documents"),
+    # W1334 part RL1 (omcid_profile.c chg_log, omcid_config.c omcid_cfg_log; omcid_test_config.c t_cfg_refused_option): a refused
+    # option of the owner's not said, said twice (beside its own line), said with its text, said only under a custom profile, or
+    # a taken one said
+    ("rl1_refused_option_silent", "omcid_profile.c", "\t\tif (own_line(cs->c, x->uci))   /* profile-mutant:log_own_line */",
+     "\t\tif (1)", "refused option:"),
+    ("rl1_refused_option_twice", "omcid_profile.c", "\t\tif (own_line(cs->c, x->uci))   /* profile-mutant:log_own_line */",
+     "\t\tif (0)", "refused option:"),
+    ("rl1_refused_option_quoted", "omcid_profile.c",
+     "x->uci, x->why ? x->why : \"\");   /* profile-mutant:log_scalar */", "x->uci, x->value);", "refused option:"),
+    ("rl1_refused_option_profile_only", "omcid_config.c",
+     "\t\tomcid_profile_refusals_log(c, say, user);   /* profile-mutant:log_any_profile */",
+     "\t\tif (pr->profile)\n\t\t\tomcid_profile_refusals_log(c, say, user);", "refused option:"),
+    ("rl1_refused_option_taken_said", "omcid_profile.c",
+     "\tif (x->state != OMCID_CS_REFUSED)   /* profile-mutant:log_refused_only */\n\t\treturn;",
+     "\tif (x->state != OMCID_CS_REFUSED && x->n >= 0)\n\t\treturn;", "refused option:"),
     # W1230: THE DRAFT (omcid_config.c omcid_cfg_resolve_draft, src/common/omng_draft.c; omcid_test_profile.c
     # t_persona_profile_draft) — the draft's options not laid over the saved ones, an unset option reading the saved value, a
     # value longer than its field resolved cut, a list past its maximum taken, an option outside the identity taken
@@ -1488,6 +2200,22 @@ MUTANTS = [
     ("persona_profile_draft_any_key", "../common/omng_draft.c",
      "\t\tif ((GPON_KEYS[i].flags & GK_OLT) && !strcmp(GPON_KEYS[i].key, key))", "\t\tif (!strcmp(GPON_KEYS[i].key, key))",
      "persona profile draft"),
+    # W1334 §5.6 (part O5b): THE DRAFT'S ANSWER (omcid_test_profile.c t_persona_profile_draft_answer) — the draft laid over
+    # another section (the saved gpon.onu.persona not asked; a saved section's kind not kept), checks[] judging a list whole or
+    # every item taken, the answer rendered without the MIB the status renders with
+    ("persona_profile_draft_other_section", "omcid_config.c",
+     "\t\tif (omng_draft_section(d, have ? saved : NULL, why, cap) != 0) {   /* profile-mutant:draft_other_section */",
+     "\t\tif (0) {", "persona profile draft answer"),
+    ("persona_profile_draft_kind", "omcid_config.c",
+     "\t\tlong r = f->io && f->io->uci_get ? f->io->uci_get(f->io->user, path, out, cap) : -1;   /* profile-mutant:draft_kind */",
+     "\t\tlong r = -1;", "persona profile draft answer"),
+    ("persona_profile_draft_checks_whole", "omcid_profile.c", "\t\tif (d->kv[i].list && d->kv[i].val[0] &&",
+     "\t\tif (0 && d->kv[i].list && d->kv[i].val[0] &&", "persona profile draft"),
+    ("persona_profile_draft_check_item", "omcid_profile.c",
+     "\tchk_put(u, item, len, verdict == GK_OK, why);   /* profile-mutant:draft_check_item */",
+     "\tchk_put(u, item, len, true, why);", "persona profile draft"),
+    ("persona_profile_draft_mib_off", "omcid_profile.c", "\tomcid_profile_render_ex(rb, dc, dc_o, mib);",
+     "\tomcid_profile_render_ex(rb, dc, dc_o, NULL);", "persona profile draft answer"),
     # W1230: THE SUGGESTED ANSWERS (omcid_profile.c omcid_profile_suggest_render; omcid_test_profile.c t_persona_profile_suggest)
     # — a fact in force offered anyway, an owner's row ignored, the library's evidence not looked up, the OLT's reaction not
     # ordering the list
@@ -1504,14 +2232,15 @@ MUTANTS = [
      "\tif (0)\n\t\treturn a->r->reset > b->r->reset;", "persona profile suggest"),
     # TASKS #689 (W1066): THE DEFAULT POLICY (omcid_persona.h; omcid_accept.c; omcid_test_accept.c) — each rule off in turn
     ("accept_off", "omcid_accept.c",
-     "\tif (omcid_persona_replaces_policy() || !mib || !m || !rsp || !rsp->clen)\n\t\treturn false;\n\tres",
+     "\tif (!mib || !m || !rsp || !rsp->clen || !acc_takes(mib, m))   /* persona-mutant:answer_unheld */\n\t\treturn false;\n\tres",
      "\treturn false;\n\tres", AC),
     ("accept_no_mds", "omcid_accept.c", "\tmib_data_sync_bump(mib);   /* a request answered done counts", "\t;   /*", AC),
     ("accept_identity_stored", "omcid_accept.c", "return cls == 2 || cls == 7 || cls == 256 || cls == 257;", "return cls == 2;", AC),
     ("accept_held_not_read", "omcid_accept.c", "\t\t\t\tmemcpy(rsp->content + off, e->me.data + at->offset, at->size);",
      "\t\t\t\t;", AC),
     ("accept_held_kept", "omcid_accept.c", "e->held &= (u16)~get_be16(m->content);", "e->held &= 0xffffu;", AC),
-    ("accept_rows_dropped", "omcid_accept.c", "\tif (len > ACC_ROW_MAX)\n\t\treturn;", "\tif (1)\n\t\treturn;", AC),
+    ("accept_rows_dropped", "omcid_accept.c",
+     "\tif (e->nrows >= ACC_ROWS || len > 255u || e->rused + len > ACC_ROW_BYTES)\n\t\treturn;", "\tif (1)\n\t\treturn;", AC),
     ("accept_raw_not_read", "omcid_accept.c", "if (e->raw[i].mask == mask && mask) {", "if (0) {", AC),
     ("accept_not_reset", "omcid_mib.c", "\t\t\tomcid_accept_reset();   /* TASKS #689", "\t\t\t;   /* TASKS #689", AC),
     ("accept_not_served", "omcid_dispatch.c", "if (olt && !me && omcid_accept_serve(ctx, mib, &m, &r)) {", "if (0) {", AC),
@@ -1528,48 +2257,55 @@ MUTANTS = [
     ("mode_factory_fallback_dropped", "omcid_config.c", "{ \"gpon.onu.nSerial\", \"nSerial\", \"gSerial\" };",
      "{ \"gpon.onu.nSerial\", \"nSerial\", \"\" };", MD),
     # W1091: the loader reads ma5671a_own's `accept: strict` (the compiled table's row until W1091)
-    ("mode_own_lenient", "omcid_library.c", "\t\tif (!word_of(c, v, ACC, \"accept\", &w))\n\t\t\treturn false;\n\t\tp->accept = (u8)w;",
-     "\t\tif (!word_of(c, v, ACC, \"accept\", &w))\n\t\t\treturn false;\n\t\tp->accept = w == OMCID_PA_STRICT ? OMCID_PA_PROMISC : (u8)w;", MD),
-    ("mode_answer_template", "omcid_config.c", "\t} else if (d && d->mib) {   /* profile-mutant:shape_layers */", "\t} else if (d) {", MD),
-    ("mode_answer_layout_dropped", "omcid_config.c",
-     "\tif (pr->shape_device) {\n\t\tc->xf.prx126 = false;",
-     "\tif (d) {\n\t\tc->xf.prx126 = false;", MD),
+    ("mode_own_lenient", "omcid_library.c",
+     "\t\tp->unsupported = UNSUP_OF[w];",
+     "\t\tp->unsupported = UNSUP_OF[w] == OMCID_UNSUP_REFUSE ? OMCID_UNSUP_SUCCESS : UNSUP_OF[w];", MD),
+    ("mode_answer_template", "omcid_config.c",
+     "u8 tk = d && d->mib && keep ? OMCID_SRC_PERSONA : d && d->module_mib && keep ? OMCID_SRC_UCI : OMCID_SRC_AUTO;",
+     "u8 tk = d && keep ? OMCID_SRC_PERSONA : d && d->module_mib && keep ? OMCID_SRC_UCI : OMCID_SRC_AUTO;", MD),
+    # (W1334 part O4a: the clear of the transforms under the base's own text is gone — R4; the mutant drops them under ANY base)
+    ("mode_answer_layout_dropped", "omcid_config.c", "\tc->xf.id = &c->id;   /* profile-mutant:shape_owner_xf */",
+     "\tif (d) {\n\t\tc->xf.prx126 = false;\n\t\tc->xf.slot = -1;\n\t\tc->xf.ip_hosts = 0;\n\t}\n\tc->xf.id = &c->id;", MD),
     ("mode_probe_not_faked", "omcid_accept.c", "\tif (is_probe(m->action))\n\t\treturn fake_probe(mib, m, rsp, res);",
      "\tif (is_probe(m->action))\n\t\treturn false;", MD),
     ("mode_probe_row_ignored", "omcid_accept.c", "\tif ((row = omcid_persona_refusal(m->class_id, m->action)) != NULL)\n",
      "\tif ((row = omcid_persona_refusal(m->class_id, m->action)) != NULL && 0)\n", MD),
     # W1091: the refusal rows and the class sets are the STOCK ONT's (the device / the stack in force) — each rule off in turn
     ("mode_known_ignored", "omcid_persona.c", "\t\t\tin = in || in_sorted(q->known, q->nknown, cls);", "\t\t\tin = true;", MD),
-    ("mode_stack_unselected", "omcid_profile.c", "\tif (!s && (s = omcid_persona_stack_of(c->serial_prefix)) != NULL)", "\tif (0)", MD),
+    ("mode_stack_unselected", "omcid_profile.c", "\tif (!s && (s = omcid_persona_family_of(c->serial_prefix)) != NULL)", "\tif (0)", MD),
     # TASKS #707: the stack's OMCC version (Huawei's 0x85) — read, presented after the device's, never over the owner's
-    ("mode_stack_omcc_unread", "omcid_library.c", "\t\t\tdst->omcc = (int)i64;", "\t\t\tdst->omcc = -1;", MD),
-    ("mode_stack_omcc_not_presented", "omcid_config.c", "\t\t} else if (s && s->omcc >= 0 && !pr->omcc_off[1]) {", "\t\t} else if (0) {", MD),
-    ("mode_stack_omcc_over_device", "omcid_config.c",
-     "\t\tif (d && d->omcc >= 0 && !pr->omcc_off[0]) {   /* profile-mutant:omcc_layers */",
-     "\t\tif (0) {", MD),
-    ("mode_stack_omcc_over_owner", "omcid_config.c",
-     "\tif (c->omcc_src == OMCID_SRC_DEFAULT) {\n\t\tconst struct omcid_persona *s = pr->stack,",
-     "\tif (1) {\n\t\tconst struct omcid_persona *s = pr->stack,", MD),
-    ("mode_omcc_refused_not_as_empty", "omcid_config.c",
-     "\tif (c->omcc_src == OMCID_SRC_DEFAULT) {\n\t\tconst struct omcid_persona *s = pr->stack,",
-     "\tif (c->omcc_src == OMCID_SRC_DEFAULT && !c->omcc_bad) {\n\t\tconst struct omcid_persona *s = pr->stack,", MD),
+    ('mode_stack_omcc_unread', 'omcid_library.c',
+     '\treturn cells_of(c, o, p, true) && modes_of(c, o, p) && facts_of(c, o, p);',
+     '\treturn modes_of(c, o, p) && facts_of(c, o, p);', 'mode'),
+    ('mode_stack_omcc_not_presented', 'omcid_config.c',
+     '\tif ((x = pr->cell[omcid_prof_row("omcc")].cell))\n\t\tid->omcc = (int)omcid_cell_num(x);',
+     '\tif ((x = pr->cell[omcid_prof_row("omcc")].cell) && omcid_prof_from(pr, "omcc") != OMCID_BY_FAMILY)\n\t\tid->omcc = (int)omcid_cell_num(x);', 'mode'),
+    ('mode_stack_omcc_over_device', 'omcid_profile.c',
+     '\tsw = p->cell_sw[l][row];\n\tif (sw == 2)\n\t\treturn NULL;',
+     '\tsw = p->cell_sw[l][row];\n\tif (sw == 2 || (row == omcid_prof_row("omcc") && p->layer[l].doc->kind == OMCID_PK_MODEL))\n\t\treturn NULL;', 'mode'),
+    ('mode_stack_omcc_over_owner', 'omcid_config.c',
+     '\treturn t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:unit_takes */',
+     '\treturn t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK && !str_eq(uci, "gpon.onu.omcc_version");', 'mode'),
+    ('mode_omcc_refused_not_as_empty', 'omcid_config.c',
+     '\treturn t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:unit_takes */',
+     '\treturn t[0] && (str_eq(uci, "gpon.onu.omcc_version") || gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK);', 'mode'),
     ("mode_stack_rows_ignored", "omcid_persona.c",
-     "\tfor (u32 s = 0; s < OMCID_PSRC__N; s++) {\n\t\tconst struct omcid_persona *q = omcid_prof_src(p, s);\n\t\tfor (u32 i = 0; omcid_prof_on(p, OMCID_PF_REFUSALS, s) && i < q->nrefusals; i++) {",
-     "\tfor (u32 s = 0; s < OMCID_PSRC_STK; s++) {\n\t\tconst struct omcid_persona *q = omcid_prof_src(p, s);\n\t\tfor (u32 i = 0; omcid_prof_on(p, OMCID_PF_REFUSALS, s) && i < q->nrefusals; i++) {", MD),
-    ("mode_defaults_dropped", "omcid_accept.c", "\t\tmemcpy(tmp.data, lc->def, sizeof tmp.data);", "\t\t;", MD),
-    ("mode_layout_dropped", "omcid_accept.c", "\tif (!tmp.cls && lc && lc->cls.attrs)\n\t\ttmp.cls = &lc->cls;",
-     "\tif (0)\n\t\ttmp.cls = &lc->cls;", MD),
+     "\tfor (u32 l = 0; l < p->nlayer; l++) {\n\t\tconst struct omcid_persona *q = omcid_prof_layer(p, l);\n\t\tfor (u32 i = 0; i < q->nrefusals; i++) {",
+     "\tfor (u32 l = 0; l < p->nlayer && p->layer[l].doc->kind != OMCID_PK_FAMILY; l++) {\n\t\tconst struct omcid_persona *q = omcid_prof_layer(p, l);\n\t\tfor (u32 i = 0; i < q->nrefusals; i++) {", MD),
+    ("mode_defaults_dropped", "omcid_accept.c", "\tacc_image(&tmp);   /* persona-mutant:probe_image */",
+     "\tmemset(tmp.data, 0, sizeof tmp.data);", MD),
+    ("mode_layout_dropped", "omcid_accept.c",
+     "\t\treturn lc && lc->cls.attrs ? &lc->cls : NULL;   /* persona-mutant:store_entry_layout */", "\t\treturn NULL;", MD),
     ("mode_oem_result_dropped", "omcid_accept.c", "\trsp->content[0] = (u8)r->result;\n\treturn true;", "\treturn false;", MD),
     ("mode_write_unknown_stored", "omcid_accept.c",
-     "\t\tif (!omcid_persona_known(m->class_id))\n\t\t\treturn false;\n\t\tif (oem_absent(m, rsp, res))",
-     "\t\tif (0)\n\t\t\treturn false;\n\t\tif (oem_absent(m, rsp, res))", MD),
+     "\t\tif (!omcid_persona_known(m->class_id))\n\t\t\treturn false;\n\t\tif (oem_absent(mib, m, rsp, res))",
+     "\t\tif (0)\n\t\t\treturn false;\n\t\tif (oem_absent(mib, m, rsp, res))", MD),
     ("mode_default_device_replaces", "omcid_persona.c",
-     "bool omcid_prof_own_rule(const struct omcid_profile *p) { return p && p->accept != OMCID_PA_DEFAULT; }",
+     "bool omcid_prof_own_rule(const struct omcid_profile *p) { return p && p->unsupported != OMCID_UNSUP_DEFAULT; }",
      "bool omcid_prof_own_rule(const struct omcid_profile *p) { return p && p->base; }", MD),
     ("mode_probe_unrecorded", "omcid_accept.c", "\t}\n\tomcid_persona_note(m, res);\n\treturn true;\n}\n\n/* -----",
      "\t}\n\treturn true;\n}\n\n/* -----", MD),
-    ("mode_probe_mask_uncut", "omcid_accept.c", "set_be16(cc, get_be16(m->content) & keep);",
-     "set_be16(cc, get_be16(m->content));", MD),
+    ("mode_probe_mask_uncut", "omcid_accept.c", ": asked & keep);", ": asked);", MD),
     ("mode_probe_test_refused", "omcid_accept.c",
      "\tif (m->action == OMCI_ACT_TEST || (!tmp.cls && m->action == OMCI_ACT_GET_NEXT))",
      "\tif (m->action == OMCI_ACT_TEST)\n\t\treturn false;\n\tif (!tmp.cls && m->action == OMCI_ACT_GET_NEXT)", MD),
@@ -1580,14 +2316,14 @@ MUTANTS = [
      "\t\tint rc = ctx->dev_issue(ctx, cmd, data, size);\n\t\tif (rc < 0)\n\t\t\t;", MD),
     ("mode_res_mem_unmarked", "omcid_rows.c", "\tomcid_resource_mark(OMCID_RES_MEMORY);", "\t;", MD),
     ("mode_res_answered_done", "omcid_persona.c",
-     "\t\trefusal(m, r->content[0], cause);\n\t\tif (omcid_persona_accept() != OMCID_PA_PROMISC)",
+     "\t\trefusal(m, r->content[0], cause);\n\t\tif (omcid_persona_unsupported() != OMCID_UNSUP_SUCCESS)",
      "\t\trefusal(m, r->content[0], cause);\n\t\tif (0)", MD),
     ("mode_res_promisc_refused", "omcid_persona.c",
-     "\t\trefusal(m, r->content[0], cause);\n\t\tif (omcid_persona_accept() != OMCID_PA_PROMISC)",
+     "\t\trefusal(m, r->content[0], cause);\n\t\tif (omcid_persona_unsupported() != OMCID_UNSUP_SUCCESS)",
      "\t\trefusal(m, r->content[0], cause);\n\t\tif (1)", MD),
     ("mode_res_unrecorded", "omcid_persona.c",
-     "\t\trefusal(m, r->content[0], cause);\n\t\tif (omcid_persona_accept() != OMCID_PA_PROMISC)",
-     "\t\t;\n\t\tif (omcid_persona_accept() != OMCID_PA_PROMISC)", MD),
+     "\t\trefusal(m, r->content[0], cause);\n\t\tif (omcid_persona_unsupported() != OMCID_UNSUP_SUCCESS)",
+     "\t\t;\n\t\tif (omcid_persona_unsupported() != OMCID_UNSUP_SUCCESS)", MD),
     ("mode_res_not_begun", "omcid_dispatch.c", "\tomcid_resource_begin();        /* W1079", "\t;        /* W1079", MD),
     # W1150: the TV document's derivations — a line without multicast reads nothing; the codes, offsets and modes it words;
     # the reader's cadence; the multicast core's output-only state (report time, leaves, *any* not a source); its bound
@@ -1674,17 +2410,18 @@ MUTANTS = [
      "\t\t\t\tmib_data_sync_bump(mib);   /* profile-mutant:answer_sync */", "\t\t\t\t;", "persona resolve R5 answer"),
     ("persona_answer_base_first", "omcid_persona.c",
      "\tif (any) {\n\t\t*result = any->result;",
-     "\tif (any && !omcid_prof_on(p, OMCID_PF_FIXED, OMCID_PSRC_DEV)) {\n\t\t*result = any->result;", "persona resolve R5 answer"),
+     "\tif (any && !omcid_prof_on(p, OMCID_PF_FIXED, 0)) {\n\t\t*result = any->result;", "persona resolve R5 answer"),
     ("asked_rewrite_unmarked", "omcid_dispatch.c",
      "TASKS #689) */\n\t\tg_ob.rewritten = true;", "TASKS #689) */\n\t\t;", AS),
     ("asked_rewrite_end_unmarked", "omcid_dispatch.c",
-     "\t\tg_failed = false;\n\t\tg_ob.rewritten = true;\n\t}\n\tg_ob.result = omcid_asked_result(m.action", "\t\tg_failed = false;\n\t}\n\tg_ob.result = omcid_asked_result(m.action", AS),
+     "\t\tg_failed = false;\n\t\tg_ob.rewritten = true;\n\t\tg_ob.kept = omcid_accept_took();\n\t}\n\tg_ob.result = omcid_asked_result(m.action",
+     "\t\tg_failed = false;\n\t\tg_ob.kept = omcid_accept_took();\n\t}\n\tg_ob.result = omcid_asked_result(m.action", AS),
     ("asked_cause_unread", "omcid_dispatch.c", "\t\tg_ob.cause = omcid_resource_cause();", "\t\t;", AS),
     ("asked_retx_unhooked", "omcid_core.c", "\t\t\tomcid_asked_retx((u16)((u32)frame[0] << 8 | frame[1]));", "\t\t\t;", AS),
     ("asked_own_entity_dropped", "omcid_asked.c", "\t\t\tw = OMCID_WHY_OWN_ENTITY;", "\t\t\tw = why_of_code(o->result);", AS),
     ("asked_oem_refuses_dropped", "omcid_asked.c", "\t\t\tw = OMCID_WHY_OEM_REFUSES;", "\t\t\tw = why_of_code(o->result);", AS),
     ("asked_oem_lacks_dropped", "omcid_asked.c", "\t\t\tw = OMCID_WHY_OEM_LACKS_CLASS;", "\t\t\tw = why_of_code(o->result);", AS),
-    ("asked_promisc_as_kept", "omcid_asked.c", "is_write(o->action) && !promiscuous() ?", "is_write(o->action) ?", AS),
+    ("asked_promisc_as_kept", "omcid_asked.c", "is_write(o->action) && (!promiscuous() || o->kept) ?", "is_write(o->action) ?", AS),
     ("asked_after_retry_as_moved", "omcid_asked.c", "\t\t\tsat_inc(&p->retried);", "\t\t\tsat_inc(&p->moved_on);", AS),
     ("asked_reset_credit_dropped", "omcid_asked.c", "\t\t\tsat_inc(&g_row[g_last_ref].last_before_reset);", "\t\t\t;", AS),
     ("asked_reset_credit_kept", "omcid_asked.c", "\t\tg_last_ref = -1;\n\t}\n\tkind", "\t}\n\tkind", AS),
@@ -1693,6 +2430,10 @@ MUTANTS = [
     ("asked_reads_uncounted", "omcid_asked.c", "\t\tmask_count(c->read, mask);", "\t\t;", AS),
     ("asked_test_select_dropped", "omcid_asked.c", "\t\t\tc->test_sel[c->ntest++] = sel;", "\t\t\tc->ntest++;", AS),
     ("asked_instances_unkept", "omcid_asked.c", "\t\tr->inst[r->ninst++] = inst;", "\t\tr->ninst++;", AS),
+    # W1334 part O6g: a class name taken from the model in force (an installed document's text) instead of omcid's compiled model
+    ("asked_name_from_model", "omcid_asked.c", "\tconst struct omcid_model_class *mc = omcid_model_find(cls);\n\treturn mc &&",
+     "\tconst struct omcid_model_class *mc = omcid_model_find(cls);\n\tconst struct me_class *pc = omcid_persona_class(cls);\n"
+     "\tif (pc && pc->name && pc->name[0])\n\t\treturn pc->name;\n\treturn mc &&", AS),
     ("asked_upload_result_read", "omcid_asked.c", "\tif (!r || !r->clen || no_result_byte(action))", "\tif (!r || !r->clen)", AS),
     ("asked_held_read_dropped", "omcid_accept.c", "\t\t\t\tread = true;", "\t\t\t\t;", AS),
     ("asked_held_read_unmarked", "omcid_dispatch.c", "\t\t\tg_ob.held_read = omcid_accept_after(", "\t\t\t(void)omcid_accept_after(", AS),
@@ -1703,45 +2444,107 @@ MUTANTS = [
      "extended lengths in force, W1163) */\n\t\t\treturn finish(&r, rsp, rsp_cap, &out_len);",
      "extended lengths in force, W1163) */\n\t\t\tg_olt_msg = NULL;\n\t\t\treturn finish(&r, rsp, rsp_cap, &out_len);", MD),
     ("mode_stack_quirks_ignored", "omcid_profile.c",
-     "\t\tif (omcid_prof_on(p, OMCID_PF_QUIRKS, src)) {\n\t\t\tp->quirks |= omcid_prof_src(p, src)->quirks;",
-     "\t\tif (src <= OMCID_PSRC_DEV_HELD && omcid_prof_on(p, OMCID_PF_QUIRKS, src)) {\n\t\t\tp->quirks |= omcid_prof_src(p, src)->quirks;", AT),
+     "\t\tif (omcid_prof_on(p, OMCID_PF_POLICY, slot)) {\n\t\t\tp->policy = p->layer[slot / 2u].doc->policy;",
+     "\t\tif (omcid_prof_on(p, OMCID_PF_POLICY, slot) && p->layer[slot / 2u].doc->kind != OMCID_PK_FAMILY) {\n\t\t\tp->policy = p->layer[slot / 2u].doc->policy;", AT),
     ("mode_anig_select_checked", "omcid_me_equip.c",
      "bool any = me->class_id == 263 && omcid_persona_quirk(OMCID_PQ_ANIG_TEST_ANY);", "bool any = false;", AT),
     ("mode_anig_any_class", "omcid_me_equip.c",
      "bool any = me->class_id == 263 && omcid_persona_quirk(OMCID_PQ_ANIG_TEST_ANY);",
      "bool any = omcid_persona_quirk(OMCID_PQ_ANIG_TEST_ANY);", AT),
-    ("mode_device_quirks_over_stack", "omcid_profile.c", "\t\tif (own || devq)   /* profile-mutant:quirk_layers */", "\t\tif (0)", AT),
-    ("mode_class_access_ignored", "omcid_me_base.c", "\t\t\twr = (u16)((wr | lc->wr_on) & ~lc->wr_off);", "\t\t\t;", MD),
+    # (W1381, W1334 §5.5 Part 2: the policy is ONE struct, the first layer in force's — so a later layer left on changes no
+    # VALUE where the model states its own; the mutant moved to the persona suite, whose R5 checks read the layer each policy
+    # statement is judged in, and the owner's strict rule shutting the family's out)
+    ("persona_resolve_policy_layers_on", "omcid_profile.c",
+     "\tunit_resolve(p, OMCID_PF_POLICY, own, rule_why);", "\t(void)0;", "persona resolve R5"),
+    # (W1342: the class fact's access is read by THE accessor, omcid_mib.c omcid_attr_shown — the Set permission asks it)
+    ("mode_class_access_ignored", "omcid_mib.c",
+     "\tout->writable = ((prop & OMCID_AP_WR) || (lc && (lc->wr_on & bit))) && !(lc && (lc->wr_off & bit));   /* persona-mutant:shown_writable */",
+     "\tout->writable = (prop & OMCID_AP_WR) != 0;", MD),
     ("mode_class_fact_strict_leak", "omcid_profile.c",
-     "\t\t\t\tfact_off(p, src, OMCID_PF_FIXED, rule_why);\n\t\t\t\tfact_off(p, src, OMCID_PF_CLASSES, rule_why);",
-     "\t\t\t\tfact_off(p, src, OMCID_PF_FIXED, rule_why);", MD),
-    ("persona_upload_absent_ignored", "omcid_mib.c", "\t\tif (oem && (oem->absent & omci_attr_bit(n)))", "\t\tif (0)", PE),
+     "\t[OMCID_PF_CLASSES]  = { U_ROW, C_FAMILY, NO_BESIDE, 1 },", "\t[OMCID_PF_CLASSES]  = { U_ROW, C_NONE, NO_BESIDE, 1 },", MD),
+    ("persona_upload_absent_ignored", "omcid_mib.c",
+     "\t\t\t!(lu && ((lu->absent | lu->not_uploaded) & bit));   /* persona-mutant:shown_uploaded */", "\t\t\ttrue;", PE),
     # TASKS #748 (W1171): the G-010G-R as CIG's MecMgr answers — a class outside its class set 4 before any handler
     # (unknown_class_4), an absent instance 5, never faked or stored (absent_instance_5), ONU-G 10-12 uploaded at 0xA0 (present),
     # ME 40 a class of no attribute (the loader's empty attrs)
     ("mode_unknown_class_4_off", "omcid_dispatch.c",
-     "\tif (olt && omcid_persona_quirk(OMCID_PQ_UNKNOWN_CLASS_4) && !omcid_persona_known(m.class_id))", "\tif (0)", MD),
+     "\tif (olt && omcid_persona_unknown(m.class_id, m.action, &uword)) {", "\tif (0) {", MD),
+    # W1372 (W1334 §5.5, Part 2): a mutant per policy slot value — unknown_class 4 (the G-010G-R's class outside its set: 4) and
+    # table_with_others all (the FGW6's #771 Get 171 0x4400) never read; the get_undefined words: get_undef_* above, absent_instance
+    # 5 below, unsupported refuse / success: mode_own_lenient, mode_res_*
+    ("mode_slot_unknown_class_4_off", "omcid_persona.c",
+     "\tif (w == OMCID_UC_DEFAULT || omcid_persona_known(cls))   /* request-mutant:cu_known */",
+     "\tif (w != OMCID_UC_0 || omcid_persona_known(cls))", MD),   # (W1334 C5: the word 4 read as no word; 0 still read)
+    ("persona_slot_table_all_off", "omcid_table.c",
+     "omcid_persona_slot(OMCID_POL_TABLE_WITH_OTHERS) == OMCID_TW_ALL", "omcid_persona_slot(OMCID_POL_TABLE_WITH_OTHERS) == 0xff",
+     "persona answers: #771"),
     ("mode_absent_inst_5_off", "omcid_accept.c",
-     "\tif (!omcid_persona_quirk(OMCID_PQ_ABSENT_INST_5) || m->action == OMCI_ACT_CREATE ||", "\tif (1 ||", MD),
+     "\tif (omcid_persona_slot(OMCID_POL_ABSENT_INSTANCE) != OMCID_AI_5 || m->action == OMCI_ACT_CREATE ||", "\tif (1 ||", MD),
     ("mode_absent_inst_5_probe_faked", "omcid_accept.c",
-     "\tif (oem_absent(m, rsp, res))\n\t\treturn true;    /* TASKS #748: the stock ONT has the class", "\tif (0)\n\t\treturn true;    /*", MD),
+     "\tif (oem_absent(mib, m, rsp, res))\n\t\treturn true;    /* TASKS #748: the stock ONT has the class", "\tif (0)\n\t\treturn true;    /*", MD),
     ("mode_absent_inst_5_write_stored", "omcid_accept.c",
-     "\t\tif (oem_absent(m, rsp, res))\n\t\t\treturn true;   /* TASKS #748: a Set", "\t\tif (0)\n\t\t\treturn true;   /*", MD),
+     "\t\tif (oem_absent(mib, m, rsp, res))\n\t\t\treturn true;   /* TASKS #748: a Set", "\t\tif (0)\n\t\t\treturn true;   /*", MD),
     ("mode_absent_inst_5_creates_too", "omcid_accept.c", "|| m->action == OMCI_ACT_CREATE ||\n\t    (res != OMCI_MR_UNKNOWN_ME",
      "||\n\t    (res != OMCI_MR_UNKNOWN_ME", MD),
     ("persona_upload_present_ignored", "omcid_mib.c",
-     "\t\tif (!(omask & omcid_omcc_mask(m->ctx)) && !(oem && (oem->present & omci_attr_bit(n))))", "\t\tif (!(omask & omcid_omcc_mask(m->ctx)))",
-     PE),
-    ("persona_lib_present_unread", "omcid_library.c", "\t\t\tlc->present |= (u16)(0x8000u >> (n - 1));", "\t\t\t;", PE),
+     "\t\t\t(((ma ? ma->omcc_mask : 0xffffu) & omcid_omcc_mask(mib ? mib->ctx : NULL)) || (lu && (lu->present & bit))) &&",
+     "\t\t\t(((ma ? ma->omcc_mask : 0xffffu) & omcid_omcc_mask(mib ? mib->ctx : NULL))) &&", PE),
+    ("persona_lib_present_unread", "omcid_library.c",
+     "\t\t\t\treturn fail(c, \"%s: an attribute both absent and present\", what);\n\t\t\tomcid_library_attr_present(lc, (u8)n);",
+     "\t\t\t\treturn fail(c, \"%s: an attribute both absent and present\", what);\n\t\t\t;", PE),
+    # W1342 (W1334 step 2, TASKS #782): THE accessor reading omcid's class (stock2's model) for each property — supported (the
+    # OEM's class has it), readable, writable, set by create, the class's MEs in the upload; the absent-instance answer without
+    # the closed instance set (W1333 M2); the derived class dropping the OEM's appended attributes, driving them, or ME 7 not
+    # storing the model's cell
+    ("persona_shown_supported_model", "omcid_mib.c",
+     "\tsupported = !(prop & OMCID_AP_NOT_SUPP) || (lc && (lc->present & bit));   /* persona-mutant:shown_supported */",
+     "\tsupported = !(prop & OMCID_AP_NOT_SUPP);", SH),
+    ("persona_shown_readable_model", "omcid_mib.c",
+     "\tout->readable = ((prop & OMCID_AP_RD) || (lc && (lc->rd_on & bit))) && !(lc && (lc->rd_off & bit));   /* persona-mutant:shown_readable */",
+     "\tout->readable = (prop & OMCID_AP_RD) != 0;", SH),
+    # W1334 §5.2.1 F4: the readable mask is two-sided — rd_on (the OEM's R where omcid's model is write-only) ignored by the Get
+    # pre-check, by the upload, or never set by the loader
+    ("persona_shown_rd_on_ignored", "omcid_mib.c",
+     "\tout->readable = ((prop & OMCID_AP_RD) || (lc && (lc->rd_on & bit))) && !(lc && (lc->rd_off & bit));   /* persona-mutant:shown_readable */",
+     "\tout->readable = (prop & OMCID_AP_RD) && !(lc && (lc->rd_off & bit));", SH),
+    ("persona_shown_upload_rd_on_ignored", "omcid_mib.c",
+     "\t\t\t((prop & OMCID_AP_RD) || (lu && (lu->rd_on & bit))) && !(lu && (lu->rd_off & bit)) &&   /* persona-mutant:shown_upload_rd */",
+     "\t\t\t(prop & OMCID_AP_RD) && !(lu && (lu->rd_off & bit)) &&", SH),
+    ("persona_lib_rd_on_unset", "omcid_library.c",
+     "\tlc->rd_on = (u16)((b & ACC_R) && !model_rd ? lc->rd_on | bit : lc->rd_on & ~bit);",
+     "\t(void)model_rd;", SH),
+    ("persona_shown_writable_model", "omcid_mib.c",
+     "\tout->writable = ((prop & OMCID_AP_WR) || (lc && (lc->wr_on & bit))) && !(lc && (lc->wr_off & bit));   /* persona-mutant:shown_writable */",
+     "\tout->writable = (prop & OMCID_AP_WR) != 0;", SH),
+    ("persona_shown_sbc_model", "omcid_mib.c",
+     "\tout->set_by_create = ((prop & OMCID_AP_SBC) || (lc && (lc->sbc_on & bit))) && !(lc && (lc->sbc_off & bit));   /* persona-mutant:shown_sbc */",
+     "\tout->set_by_create = (prop & OMCID_AP_SBC) != 0;", SH),
+    # W1334 §5.2.1 F1: the class's own upload entry is the module's rule — the mutant is c63be964's reading, "a stated class
+    # uploads the module's own instances" (the LCT's 83:257 under the G-010G-R)
+    ("persona_shown_class_upload_stated", "omcid_mib.c",
+     "\t\tout->uploaded = !(mc && (mc->flags & (OMCID_MP_NO_UPLOAD | OMCID_MP_PM | OMCID_MP_PM_INTERNAL)));   /* persona-mutant:shown_class_upload */",
+     "\t\tout->uploaded = lc || !(mc && (mc->flags & (OMCID_MP_NO_UPLOAD | OMCID_MP_PM | OMCID_MP_PM_INTERNAL)));", SH),
+    ("persona_absent_not_closed", "omcid_accept.c",
+     "\tif (!omcid_persona_instances_closed(mib, m->class_id, m->instance))   /* persona-mutant:absent_closed */\n\t\treturn false;\n",
+     "", CL),
+    ("persona_derived_dropped", "omcid_library.c", "\t\tif (nadd) {\n\t\t\t/* the DERIVED class:", "\t\tif (0) {\n\t\t\t/* the DERIVED class:", SH),
+    ("persona_derived_driven", "omcid_mib.c",
+     "\t\tif (!(lib && (lib->added & omci_attr_bit(cls->attrs[i].number))) &&   /* W1342: a derived class's are never driven */",
+     "\t\tif (1 &&", SH),
+    ("persona_swcell_not_stored", "omcid_me_swimage.c",
+     "\t\t\t\tmemcpy(me->data + at->offset, sc->product_code, sizeof sc->product_code);   /* persona-mutant:swcell_pc */",
+     "\t\t\t\t(void)0;", SH),
     ("persona_lib_empty_attrs_refused", "omcid_library.c", "\t\tif (!jv_is(v, '[') || na > 16u)",
      "\t\tif (!jv_is(v, '[') || !na || na > 16u)", PE),
-    ("persona_dyn_pwr_later_off", "omcid_me_equip.c",
-     "bool omcid_dyn_pwr_later(void) { return omcid_omcc_a4() || omcid_persona_quirk(OMCID_PQ_DYN_PWR_LATER); }",
-     "bool omcid_dyn_pwr_later(void) { return omcid_omcc_a4(); }", PE),
-    ("persona_dyn_pwr_mode_driven", "omcid_me_equip.c", "\tu8 mode = omcid_persona_quirk(OMCID_PQ_DYN_PWR_LATER) ? 0u : d[1];",
+    ("persona_dyn_pwr_later_off", "omcid_fallback.c",
+     "\treturn class_id == 336 && dyn_pwr_later ? 2u : 0u;",
+     "\treturn 0u;", PE),
+    ("persona_dyn_pwr_mode_driven", "omcid_me_equip.c",
+     "\tu8 mode = omcid_layout_stated(336) == 2u ? 0u : d[1];   /* persona-mutant:layout_mode_by_quirk */",
      "\tu8 mode = d[1];", D6),
-    ("persona_swimage_unpresented", "omcid_me_swimage.c", "\t\tconst struct omcid_persona_swimg *ps = omcid_persona_swimage(img);",
-     "\t\tconst struct omcid_persona_swimg *ps = NULL;", PE),
+    ('persona_swimage_unpresented', 'omcid_me_swimage.c',
+     '\t\tif (!omcid_persona_swimage(img, &ps))\n\t\t\tcontinue;',
+     '\t\tif (1)\n\t\t\tcontinue;', 'persona'),
     ("persona_readings_dropped", "omcid_me_equip.c", "\t\tu32 nx = omcid_persona_readings(&xr);",
      "\t\tu32 nx = 0 * omcid_persona_readings(&xr);", PE),
     ("persona_ip6_hidden", "omcid_me_uni.c",
@@ -1762,9 +2565,11 @@ MUTANTS = [
     ("mode_ext_no_pad", "omcid_persona.c",
      "\t\t\tmemset(r->content + r->clen, 0, x->len - r->clen);\n\t\t\tr->clen = x->len;", "\t\t\t;", XL),
     ("mode_ext_stack_over_device", "omcid_persona.c",
-     "\tfor (u32 s = 0; p && s < OMCID_PSRC__N; s++)\n\t\tif (omcid_prof_on(p, OMCID_PF_EXT_LEN, s)) {",
-     "\tfor (u32 s = OMCID_PSRC_STK; p && s < OMCID_PSRC__N; s++)\n\t\tif (omcid_prof_on(p, OMCID_PF_EXT_LEN, s)) {", XL),
-    ("persona_ext_lengths_unapplied", "omcid_library.c", "\tdst->ext_len = r;\n\tdst->next_len = k;", "\t(void)r;\n\t(void)k;", PL),
+     "\tfor (u32 l = 0; p && l < p->nlayer; l++)\n\t\tif (whole_on(p, OMCID_PF_EXT_LEN, l)) {",
+     "\tfor (u32 l = p && p->nlayer ? p->nlayer - 1u : 0u; p && l < p->nlayer; l++)\n\t\tif (whole_on(p, OMCID_PF_EXT_LEN, l)) {", XL),
+    ("persona_ext_lengths_unapplied", "omcid_library.c",
+     "\tp->ext_len = r;\n\tp->next_len = k;",
+     "\t(void)r;\n\t(void)k;", PL),
     ("persona_ext_result_on_count", "omcid_library.c",
      "\t\t\tif (res && (act == OMCI_ACT_GET_ALL_ALARMS || act == OMCI_ACT_MIB_UPLOAD))",
      "\t\t\tif (0)", PL),
@@ -1779,61 +2584,65 @@ MUTANTS = [
     # shape, the base's module_mib ignored; the stack's quirks beside a base that states its own, a quirk / class / attribute
     # row ignored, a row that is no row costing the rows after it; a provisional fact applied automatically, a base chosen by name holding its provisional facts back, a
     # -SCOPE.FACT row ignored; the export not folding the owner's quirk rows into the device
-    ("persona_resolve_stack_owner_ignored", "omcid_profile.c",
-     "\tif (c->persona_stack[0]) {\n\t\tif (gk_check(",
-     "\tif (0) {\n\t\tif (gk_check(", "persona resolve R2"),
+    # W1372 (W1334 §5.5): the family layer — the serial's family not read (the model names none, or no model), the model's
+    # own family skipped
+    ("persona_resolve_family_serial_unread", "omcid_profile.c",
+     "\tif (!s && (s = omcid_persona_family_of(c->serial_prefix)) != NULL)   /* profile-mutant:family_serial */",
+     "\tif (0)", "persona resolve R2"),
     ("persona_resolve_stack_base_skipped", "omcid_profile.c",
-     "\tif (!s && d && d->stack_name && (s = omcid_persona_stack_named(d->stack_name)) != NULL)   /* profile-mutant:stack_layers */",
+     "\tif (d && d->family_name && (s = omcid_persona_family_named(d->family_name)) != NULL)   /* profile-mutant:stack_layers */",
      "\tif (0)", "persona resolve R2"),
     ("persona_resolve_base_by_identity", "omcid_profile.c",
      "\t\t\tp->base_by = d ? OMCID_BASE_OWNER : OMCID_BASE_NONE;   /* profile-mutant:base_owner */",
      "\t\t\tp->base_by = d ? OMCID_BASE_IDENTITY : OMCID_BASE_NONE;", "persona resolve R"),
-    ("persona_resolve_label_base_first", "omcid_config.c",
-     "\tif (own[0] && !c->prof.label_bad[which]) {\n\t\tt = own;",
-     "\tif (own[0] && !c->prof.label_bad[which] && !(d && d->sample[which])) {\n\t\tt = own;", "persona resolve R3 label"),
-    ("persona_resolve_sw_layers_swapped", "omcid_config.c",
-     "\t\tt = o1 ? o1 : o0 ? o0 : b1 ? b1 : b0;   /* profile-mutant:sw_layers */",
-     "\t\tt = o1 ? o1 : b1 ? b1 : o0 ? o0 : b0;", "persona resolve R3 label"),
+    ('persona_resolve_label_base_first', 'omcid_config.c',
+     '\t\t\tif (unit_takes(c, given, f->uci)) {',
+     "\t\t\tif (unit_takes(c, given, f->uci) && !(pr->base && f->cell && f->cell[0] == '2' && pr->base->ncells)) {", 'persona resolve R3 label'),
+    ('persona_resolve_sw_layers_swapped', 'omcid_config.c',
+     '\t\t\t\tfor (u32 k = 0; k < ARRAY_LEN(FALLBACK) && r->from == OMCID_BY_MODULE; k++)',
+     '\t\t\t\tfor (u32 k = 0; 0 && k < ARRAY_LEN(FALLBACK) && r->from == OMCID_BY_MODULE; k++)', 'persona resolve R3 label'),
     ("persona_resolve_accept_owner_ignored", "omcid_profile.c",
-     "\tif (c && c->accept && c->accept[0] && gk_check(\"gpon.onu.persona_accept\", c->accept, NULL, NULL, NULL, 0) == GK_OK) {",
+     "\tif (ps.set >> PP_UNSUPPORTED & 1u) {",
      "\tif (0) {", "persona resolve R3 model"),
     ("persona_resolve_dying_gasp_owner_ignored", "omcid_profile.c",
-     "\t\tp->dying_gasp = str_eq(c->dying_gasp, \"1\");",
-     "\t\t;", "persona resolve R3 model"),
+     "\t\tp->dying_gasp = v;\n",
+     "\t\t;\n", "persona resolve R3 model"),
     ("persona_resolve_named_template_loses", "omcid_config.c",
-     "\tif (named) {\n\t\tsnprintf(c->tmpl, sizeof c->tmpl, \"%s%s\", OMCID_CFG_MIBS, c->mib_uci);",
-     "\tif (named && !(d && d->mib)) {\n\t\tsnprintf(c->tmpl, sizeof c->tmpl, \"%s%s\", OMCID_CFG_MIBS, c->mib_uci);", "persona resolve R4 (a)"),
+     "\t\tif (named) {\n\t\t\tsnprintf(c->tmpl, sizeof c->tmpl, \"%s%s\", OMCID_CFG_MIBS, c->mib_uci);",
+     "\t\tif (named && !(d && d->mib)) {\n\t\t\tsnprintf(c->tmpl, sizeof c->tmpl, \"%s%s\", OMCID_CFG_MIBS, c->mib_uci);",
+     "persona resolve R4 (a)"),
     ("persona_resolve_shape_facts_always", "omcid_profile.c",
-     "\tif (p->shape_device)\n\t\treturn;\n\tfact_off(p, OMCID_PSRC_DEV, OMCID_PF_SINK, OMCID_PW_SHAPE);",
-     "\tif (1)\n\t\treturn;\n\tfact_off(p, OMCID_PSRC_DEV, OMCID_PF_SINK, OMCID_PW_SHAPE);", "persona resolve R4 (a)"),
-    ("persona_resolve_module_mib_ignored", "omcid_config.c", "\t} else if (d && d->module_mib) {", "\t} else if (0) {", "persona resolve R4 (c)"),
+     "\tif (p->shape_device || l < 0)\n\t\treturn;",
+     "\tif (1)\n\t\treturn;", "persona resolve R4 (a)"),
+    ("persona_resolve_module_mib_ignored", "omcid_config.c", ": d && d->module_mib && keep ? OMCID_SRC_UCI :", ": 0 ? OMCID_SRC_UCI :",
+     "persona resolve R4 (c)"),
     ("persona_resolve_quirks_stack_beside_base", "omcid_profile.c",
-     "\t\tif (own || devq)   /* profile-mutant:quirk_layers */",
-     "\t\tif (own)", "persona resolve R5 quirks"),
+     "\t\tif (above)\n\t\t\tlayer_off(p, l, kind, OMCID_PW_OWN_FACT);",
+     "\t\tif (above && kind != OMCID_PF_POLICY)\n\t\t\tlayer_off(p, l, kind, OMCID_PW_OWN_FACT);", "persona resolve R5 quirks"),
     ("persona_resolve_refused_row_costs_another", "omcid_profile.c",
      "\t\tif (!omng_prow_parse(kind, item, &r, NULL, 0))\n\t\t\trow_set(l, l->n, OMCID_CS_REFUSED, OMCID_RW_GRAMMAR);\n\t\telse",
      "\t\tif (!omng_prow_parse(kind, item, &r, NULL, 0)) {\n\t\t\trow_set(l, l->n, OMCID_CS_REFUSED, OMCID_RW_GRAMMAR);\n"
      "\t\t\tl->n++;\n\t\t\tbreak;\n\t\t} else", "persona resolve R5 quirks"),
-    ("persona_resolve_quirk_row_ignored", "omcid_profile.c",
-     "\t\tp->quirks |= bit;      /* profile-mutant:quirk_row */",
-     "\t\t;", "persona resolve R5 quirks"),
+    ("persona_resolve_policy_item_ignored", "omcid_profile.c",
+     "\t\t\tp->policy.slot[r] = s->pick[r];   /* (a slot's value is its word's index: omcid_persona.h OMCID_POL_*) */",
+     "\t\t\t;", "persona rows: the policy's items"),   # (W1334 part O3: R5's rows apply behaviours alone; a slot item there is `same`)
     ("persona_resolve_class_row_ignored", "omcid_persona.c",
      "\t\t\treturn p->cls[i].access == OMNG_PA_PRESENT;   /* profile-mutant:class_row */",
      "\t\t\tbreak;", "persona resolve R5 class"),
     ("persona_resolve_attr_row_ignored", "omcid_persona.c",
-     "\t\tswitch (r->access) {                     /* profile-mutant:attr_row */",
-     "\t\tswitch (OMNG_PA_PRESENT) {", "persona resolve R5 attr"),
+     "\tswitch (r->access) {                     /* profile-mutant:attr_row */",
+     "\tswitch (OMNG_PA_PRESENT) {", "persona resolve R5 attr"),
     ("persona_resolve_provisional_applied", "omcid_profile.c",
-     "\t\t\telse if (held && !(dev && by_name(p)) && sw != 1)   /* profile-mutant:provisional */",
-     "\t\t\telse if (0)", "persona resolve R6"),
+     "\t\t\t\telse if (cls && !p->layer[l].consent && sw != 1)   /* profile-mutant:provisional */",
+     "\t\t\t\telse if (0)", "persona resolve R6"),
     ("persona_resolve_by_name_holds", "omcid_profile.c",
-     "\t\t\telse if (held && !(dev && by_name(p)) && sw != 1)   /* profile-mutant:provisional */",
-     "\t\t\telse if (held && sw != 1)", "persona resolve R6"),
+     "\t\t\t\telse if (cls && !p->layer[l].consent && sw != 1)   /* profile-mutant:provisional */",
+     "\t\t\t\telse if (cls && sw != 1)", "persona resolve R6"),
     ("persona_resolve_fact_row_aside_ignored", "omcid_profile.c",
-     "\t\t\tif (sw == 2)\n\t\t\t\tp->why[src][kind] = OMCID_PW_ASIDE;",
-     "\t\t\tif (0)\n\t\t\t\tp->why[src][kind] = OMCID_PW_ASIDE;", "persona resolve R6 rows"),
+     "\t\t\t\tif (sw == 2)\n\t\t\t\t\tp->why[slot][kind] = OMCID_PW_ASIDE;",
+     "\t\t\t\tif (0)\n\t\t\t\t\tp->why[slot][kind] = OMCID_PW_ASIDE;", "persona resolve R6 rows"),
     ("persona_resolve_export_quirks_unfolded", "omcid_profile.c",
-     "\tif (p->quirks != mstack || p->quirks_src <= OMCID_PSRC_DEV_HELD) {   /* profile-mutant:fold_quirks */",
+     "\tif (memcmp(&p->policy, &mstack, sizeof mstack) ||\n\t    (p->policy_slot < OMCID_SLOTS && !is_family(p->layer[p->policy_slot / 2u].doc))) {   /* profile-mutant:fold_quirks */",
      "\tif (0) {", "persona resolve export"),
     # W1164: the classes' VALUE rules (`refuse`) — dropped by the loader, an attribute over 4 bytes taken, result 8 taken,
     # the OLT condition lost
@@ -1842,7 +2651,11 @@ MUTANTS = [
      "\t\t\t    !(a = attr_of(layout, (u8)n)))", PL),
     ("persona_refuse_result8", "omcid_library.c",
      "!vint(c, y, 1, 9, \"refuse result\", &res) || res == 8)", "!vint(c, y, 1, 9, \"refuse result\", &res))", PL),
-    ("persona_refuse_olt_lost", "omcid_library.c", "\t\t\t\trr[k].olt_maker = true;", "\t\t\t\t;", PL),
+    ("persona_refuse_mode_lost", "omcid_library.c",
+     "\t\t\tif (member(x, \"mode\", &y) && !mode_ref(c, y, what, &rr[k].mode))\n\t\t\t\treturn false;", "\t\t\t(void)y;", PL),
+    # W1344: a class entry's `when` takes a vendor atom (the OLT's maker is a mode, never a release)
+    ("persona_when_vendor_accepted", "omcid_library.c", "static const char *const ok[] = { \"olt_version\", \"olt_version_at\", NULL };",
+     "static const char *const ok[] = { \"olt_version\", \"olt_version_at\", \"olt_vendor\", \"olt_identified\", NULL };", PL),
     # W1164: the value rule at the Set — not run, run on the CLI too, the OLT condition ignored / the template's unset OLT-G
     # vendor read as another maker's, the answer rewritten by the default policy (a refused value HELD and answered 0), the rule
     # past a short content, the owner's record; the Huawei ONU-G attribute 4 written into the option the module runs
@@ -1850,11 +2663,88 @@ MUTANTS = [
      "\tif (0) {\n\t\ts16 vr", MD),
     ("mode_value_rule_cli", "omcid_me_base.c", "\tif (mib && mib->origin == OMCID_ORIGIN_OLT) {\n\t\ts16 vr",
      "\tif (mib) {\n\t\ts16 vr", MD),
-    ("mode_value_olt_ignored", "omcid_persona.c", "(!x->olt_maker || olt_is_makers(olt_vendor))", "1", MD),
-    ("mode_value_olt_spaces", "omcid_persona.c", "!(v[0] | v[1] | v[2] | v[3]) || !memcmp(v, \"    \", 4))",
-     "!(v[0] | v[1] | v[2] | v[3]))", MD),
-    ("mode_value_answer_rewritten", "omcid_dispatch.c", "\tif (g_olt_msg && !g_ob.oem_value && omcid_persona_answer(mib, &m, &r)) {",
-     "\tif (g_olt_msg && omcid_persona_answer(mib, &m, &r)) {", MD),
+    ("mode_value_mode_ignored", "omcid_persona.c", "(!x->mode || (int)x->mode - 1 == mode)", "1", MD),
+    ("mode_value_olt_spaces", "omcid_olt.c", "\treturn memcmp(v, \"    \", 4) != 0 && memcmp(v, \"\\0\\0\\0\\0\", 4) != 0;",
+     "\treturn memcmp(v, \"\\0\\0\\0\\0\", 4) != 0;", MD),
+    # W1344 (W1334 step 4): THE ONE NAMED-MODE MECHANISM — the mode read from this session's row, the row read from the kept
+    # record, the re-registration not queued / queued on every change, the record written on every Set, a class entry's mode
+    # ignored, a section of another mode loaded, the OLT's vendor id in the log line
+    ("olt_mode_from_row", "omcid_olt.c", "\treturn omcid_mode_for(p, rec_of(p));   /* olt-mutant:mode_from_build */",
+     "\tstruct omcid_olt_id r_;\n\tomcid_olt_row(NULL, &r_);\n\treturn omcid_mode_for(p, &r_);", OLT),
+    ("olt_row_from_record", "omcid_persona.c",
+     "\tomcid_olt_row(NULL, &row);   /* this session's OLT-G: the release (a mode is never read from the row) */",
+     "\trow = *omcid_olt_kept();", OLT),
+    ("olt_rereg_not_queued", "omcid_olt.c",
+     "\t\t\tg_hooks->reregister(g_hooks->user, REREG_LINE);   /* olt-mutant:rereg_not_queued */", "\t\t\t;", OLT),
+    ("olt_rereg_every", "omcid_olt.c",
+     "\t    omcid_mode_for(p->base, &g_kept) != omcid_mode_of(p->base)) {   /* olt-mutant:rereg_every */", "\t    1) {", OLT),
+    ("olt_store_every", "omcid_olt.c", "\t\treturn;   /* the same OLT: the record is not written again */", "\t\t;", OLT),
+    ("olt_entry_mode_ignored", "omcid_persona.c",
+     "\tif (lc->mode && (int)lc->mode - 1 != omcid_mode_of(q))   /* persona-mutant:entry_mode */", "\tif (0)", OLT),
+    ("olt_section_every_mode", "omcid_mibfile.c", "\treturn nid ? (any ? 1 : 0) : -1;   /* persona-mutant:mode_section */",
+     "\treturn nid ? 1 : -1;", OLT),
+    # TASKS #781: the self-description transient instance laid on a model's OWN class at the number (the G-010G-R's
+    # HwVoipImageOld at 289 in its CIG mode): a Get of an attribute id answered 0 where the stock ONT holds no such instance
+    ("olt_selfdesc_model_class", "omcid_me_selfdesc.c",
+     "\tif (!cls || cls->tbl != own)   /* olt-mutant:selfdesc_model_class */", "\tif (!cls || !own)", OLT),
+    ("olt_log_names_vendor", "omcid_olt.c",
+     "\t\t\tg_hooks->reregister(g_hooks->user, REREG_LINE);   /* olt-mutant:rereg_not_queued */",
+     "\t\t{\n\t\t\tchar l_[sizeof REREG_LINE + 8];\n\t\t\tmemcpy(l_, REREG_LINE, sizeof REREG_LINE - 1);\n"
+     "\t\t\tmemcpy(l_ + sizeof REREG_LINE - 1, g_kept.vendor, 4);\n\t\t\tl_[sizeof REREG_LINE + 3] = 0;\n"
+     "\t\t\tg_hooks->reregister(g_hooks->user, l_);\n\t\t}", OLT),
+    # W1334 §5.4.1 (part I1): THE IDENTIFICATION — the walk's order, the kept record ignored, a rule firing after an
+    # identification, `while` applied once identified (a MIB reset not reopening), OLT-G leaving it open, the family's list fixed
+    # at the build, the identified atom read as "a vendor named", a same-vendor rule rewriting the record, the core not calling
+    # it, the loader dropping `while` or the table document's rules, the record's event not read, the household's path running
+    ("olt_ident_walk_order", "omcid_olt.c",
+     "\tif (p && p->base && p->base->nmodes)\n\t\treturn p->base;\n"
+     "\treturn p && p->family && p->family->nmodes ? p->family : NULL;   /* olt-mutant:walk_order */",
+     "\tif (p && p->family && p->family->nmodes)\n\t\treturn p->family;\n"
+     "\treturn p && p->base && p->base->nmodes ? p->base : NULL;", OLT),
+    ("olt_ident_record_ignored", "omcid_olt.c", "\trecord_change(p, &id, r->action, r->cls);", "\t;", OLT),
+    ("olt_ident_while_ignored", "omcid_olt.c",
+     "\tif (!r || (r->open_only && !(g_epoch && !g_made)))   /* olt-mutant:while_ignored */", "\tif (!r)", OLT),
+    ("olt_ident_reset_keeps_closed", "omcid_olt.c", "\t\tg_made = false;   /* olt-mutant:reset_keeps_closed */", "\t\t;", OLT),
+    ("olt_ident_olt_g_keeps_open", "omcid_olt.c", "\tg_made = true;               /* olt-mutant:olt_g_keeps_open */", "\t;",
+     OLT),
+    ("olt_ident_family_at_build", "omcid_olt.c",
+     "\treturn p && p->kind == OMCID_PK_FAMILY ? &g_kept : &g_build;   /* olt-mutant:family_at_build */",
+     "\treturn &g_build;", OLT),
+    ("olt_ident_named", "omcid_olt.c", "\tif (m->ident && id->known != (m->ident == 1))   /* olt-mutant:ident_named */",
+     "\tif (m->ident && named != (m->ident == 1))", OLT),
+    ("olt_ident_same_vendor_rewrites", "omcid_olt.c",
+     "\tif (g_kept.known && !memcmp(g_kept.vendor, id.vendor, 4))   /* olt-mutant:rule_same_vendor */", "\tif (0)", OLT),
+    ("olt_ident_not_called", "omcid_core.c", "\tif (parsed)\n\t\tomcid_olt_request(mib, &m);",
+     "\tif (0)\n\t\tomcid_olt_request(mib, &m);", OLT),
+    ("olt_ident_while_unparsed", "omcid_library.c", "\t\t\te->open_only = true;", "\t\t\t;", OLT),
+    ("olt_ident_table_rules_dropped", "omcid_library.c", "\ta->p.nidentify = T->t.p.nidentify;", "\ta->p.nidentify = 0;", OLT),
+    ("olt_ident_event_unread", "omcid_olt.c", "\tif (!by_parse(t + 37, e - 37u, &g_kept_act, &g_kept_cls)) {",
+     "\tif (0) {", OLT),
+    ("olt_ident_household_runs", "omcid_olt.c",
+     "\tif (mib->origin != OMCID_ORIGIN_OLT || !moded(p = omcid_profile_get()))",
+     "\tp = omcid_profile_get();\n\tif (mib->origin != OMCID_ORIGIN_OLT)", OLT),
+    # W1334 §5.4.1 (part I2): THE IDENTIFICATION SHOWN AND CARRIED — kept_olt.by the event before (the record's event not
+    # updated at a change), a model's by read from the record now instead of its build's, kept_olt rendered before any
+    # identification, the rules left out of the keys or of the export, the OLT-G line not logged or naming the vendor
+    ("olt_by_of_change", "omcid_olt.c", "\tg_kept_act = act;   /* olt-mutant:by_of_change */", "\t;", OLT),
+    ("olt_by_of_build", "omcid_olt.c", "\treturn now ? g_kept_act : g_build_act;   /* olt-mutant:by_of_build */",
+     "\t*cls = g_kept_cls;\n\treturn g_kept_act;", OLT),
+    ("olt_kept_before_any", "omcid_olt.c", "\tif (rec->known) {\n\t\tchar by[16];", "\tif (1) {\n\t\tchar by[16];", OLT),
+    ("olt_key_without_rules", "omcid_profile.c", "\tk_ident(h, q);   /* olt-mutant:key_without_rules */", "\t(void)q;", OLT),
+    ("olt_export_without_rules", "omcid_profile.c",
+     "\tif (d->nidentify)\n\t\tx_ident(rb, d);   /* olt-mutant:export_without_rules */", "\tif (0)\n\t\tx_ident(rb, d);", OLT),
+    ("olt_g_after_silent", "omcid_olt.c",
+     "\t\tomcid_oltreq_log(OMCID_LOG_NOTICE, \"%s\", OLT_G_AFTER_LINE);   /* olt-mutant:olt_g_after_silent */", "\t\t;", OLT),
+    ("olt_g_after_names_vendor", "omcid_olt.c",
+     "\t\tomcid_oltreq_log(OMCID_LOG_NOTICE, \"%s\", OLT_G_AFTER_LINE);   /* olt-mutant:olt_g_after_silent */",
+     "\t\tomcid_oltreq_log(OMCID_LOG_NOTICE, \"%s %.4s\", OLT_G_AFTER_LINE, (const char *)row.vendor);", OLT),
+    # (I1, the persona suite: omcid_test_profile.c's tie test) a family entry's mode ignored — the huawei family's 65422 entry
+    # then in force on a Huawei OLT: only the tie's "met out of force" check sees it (the tie's expectation reads the same rule)
+    ("persona_ident_family_entry_mode_ignored", "omcid_persona.c",
+     "\tif (lc->mode && (int)lc->mode - 1 != omcid_mode_of(q))   /* persona-mutant:entry_mode */", "\tif (0)", PP),
+    ("mode_value_answer_rewritten", "omcid_dispatch.c",
+     "\tif (g_olt_msg && !g_ob.oem_value && !g_carry0 && omcid_persona_answer(mib, &m, &r)) {",
+     "\tif (g_olt_msg && !g_carry0 && omcid_persona_answer(mib, &m, &r)) {", MD),
     ("mode_value_unrecorded", "omcid_asked.c",
      "\t\telse if (o->oem_value || (policy && !o->served && omcid_persona_refusal(o->cls, o->action)))",
      "\t\telse if (policy && !o->served && omcid_persona_refusal(o->cls, o->action))", MD),
@@ -1864,6 +2754,24 @@ MUTANTS = [
      "\tif (omci_api_onu_g_update(ctx, me->instance, me->data[28], g_traff_mgmt_opt) != 0)\n\t\treturn OMCI_MR_PROC_ERR;\n",
      "\tif (omci_api_onu_g_update(ctx, me->instance, me->data[28], me->data[26]) != 0)\n\t\treturn OMCI_MR_PROC_ERR;\n"
      "\tg_traff_mgmt_opt = me->data[26];\n", MD),
+    # W1427 V4 + the owner's decision (2026-11-20), OMCID-FIX(pq scale own): ONU2-G attribute 14 is what the OLT reads, the module
+    # runs its own scale — the old behaviour (a model's scale reaching the driver, or scaling the queues) and the architect's
+    # proposal the owner did not take (the OLT reads the module's 48) must each fail a check
+    ("pq_scale_attr_drives_driver", "omcid_me_equip.c",
+     "\treturn omci_api_onu2_g_update(ctx, me->instance, me->data[24], me->data[37], OMCID_PQ_SCALE_OWN) ?",
+     "\treturn omci_api_onu2_g_update(ctx, me->instance, me->data[24], me->data[37], get_be16(me->data + 40)) ?", PQS),
+    ("pq_scale_attr_scales_queues", "omcid_api_qos.c", "\tu16 sf = g2 ? OMCID_PQ_SCALE_OWN : 0u;",
+     "\tu16 sf = g2 ? get_be16(g2->data + 40) : 0u;", PQS),
+    ("pq_scale_olt_reads_own", "omcid_me_equip.c",
+     "\tif (id && id->product >= 0)\n\t\tset_be16(me->data + 21, (u16)id->product);\n}",
+     "\tif (id && id->product >= 0)\n\t\tset_be16(me->data + 21, (u16)id->product);\n\tset_be16(me->data + 40, OMCID_PQ_SCALE_OWN);\n}", PQS),
+    # the ruling on the second reader's F1 (2026-11-21): the old scale reaching ONLY the getter of ME 277 attributes 2 / 3 (the
+    # queues programmed at 48, read at the model's 1: AOCK67's, the MitraStar's and the Technicolor's 0xffff) — caught by
+    # t_qos_pq_scale_answers, which compares the answers the OLT receives with and without a model
+    ("pq_scale_attr_reads_sizes", "omcid_api_qos.c",
+     "\tu32 scale = 1, m, v;\n\tint rc = omci_api_priority_scale_get(ctx, &scale);\n",
+     "\tu32 scale = 1, m, v;\n\tstruct me *g2_ = ctx && ctx->mib ? mib_me_find(ctx->mib, 257, 0) : NULL;\n\tint rc = 0;\n"
+     "\tscale = g2_ ? get_be16(g2_->data + 40) : OMCID_PQ_SCALE_OWN;\n", PQS),
     # TASKS #746 (W1163): the default policy's store grows under the memory floor (omcid_rows); a growth refused is a resource
     # refusal; a MIB rebuild gives the mapping back
     ("accept_store_no_growth", "omcid_accept.c",
@@ -1909,6 +2817,1232 @@ MUTANTS = [
      "\t\tif (1)\n\t\t\trx = svc_walk(s);", "deliver prio B4"),
     ("deliver_prio_walker_other", "omcid_me_vlan.c", "\t\tif (vid < 0 || r.ntags >= 2)\n\t\t\treturn -2;",
      "\t\tif (vid < 0 || pcp == (s32)OMCID_EV_PCP_UNKNOWN || r.ntags >= 2)\n\t\t\treturn -2;", "deliver prio E3b"),
+    # W1327, the user's rule (2026-11-16): a value the owner set wins; the profile in force — automatic or chosen — gives the
+    # default only (omcid_test_resolve.c t_persona_resolve_owner_wins, omcid_test_swdl.c t_persona_precedence_me7). Each mutant
+    # lets the profile overwrite the owner's value: its ME 7 picture over his typed version at the ME (a Get, the upload), the
+    # picture or the sample over it in the resolver, and a base chosen automatically / by name over it
+    ("persona_precedence_me7_picture_wins", "omcid_me_swimage.c",
+     "\tif (!id || (me->instance >> 8) || !id->sw_set[img] || (g_olt & (1u << img)))",
+     "\tif (!id || (me->instance >> 8) || !id->sw_set[img] || (g_olt & (1u << img)) || omcid_persona_swimage(img, &(struct omcid_persona_swimg){ 0 }))",
+     "persona precedence me7"),
+    # (W1334 §5.6 part O2: re-aimed at THE FIVE LAYERS — the unit's version options through THE validator, the TM option the
+    # custom profile's cell 256.4)
+    ('persona_precedence_picture_over_owner', 'omcid_config.c',
+     '\treturn t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:unit_takes */',
+     '\treturn t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK && !(strstr(uci, "omcid_version") && c->prof.base && omcid_persona_picture(c->prof.base));', 'persona precedence'),
+    ('persona_precedence_sample_over_owner', 'omcid_config.c',
+     '\treturn t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:unit_takes */',
+     '\treturn t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK && !(strstr(uci, "omcid_version") && c->prof.base && omcid_persona_cell(c->prof.base, 7, 0, 1));', 'persona precedence'),
+    ('persona_precedence_auto_base_over_owner', 'omcid_config.c',
+     '\treturn t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:unit_takes */',
+     '\treturn t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK && !(strstr(uci, "omcid_version") && c->prof.base_by == OMCID_BASE_IDENTITY);', 'persona precedence'),
+    ('persona_precedence_chosen_base_over_owner', 'omcid_config.c',
+     '\treturn t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:unit_takes */',
+     '\treturn t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK && !(strstr(uci, "omcid_version") && c->prof.base_by == OMCID_BASE_OWNER);', 'persona precedence'),
+    ('persona_precedence_tm_auto_base_over_owner', 'omcid_config.c',
+     '\t\t\tif (r->from == OMCID_BY_MODULE && r->own.store == OMCID_BY_PROFILE && r->own.taken)   /* profile-mutant:cell_loop_profile */',
+     '\t\t\tif (r->from == OMCID_BY_MODULE && r->own.store == OMCID_BY_PROFILE && r->own.taken && !(pr->base && pr->base_by == OMCID_BASE_IDENTITY))',
+     'persona precedence'),
+    # W1334 §5.6 (part O2): THE FIVE LAYERS, each adjacent pair's order undone (omcid_test_resolve.c t_persona_resolve_layers);
+    # (unit, profile) is no order the walk can show — C1 keeps their rows apart, so its mutant is C1's, in the validator; (family,
+    # module) is persona_ruling_s4_cell_loop_skips_family above
+    ("persona_layers_profile_ignored", "omcid_config.c",
+     "\t\t\tif (r->from == OMCID_BY_MODULE && r->own.store == OMCID_BY_PROFILE && r->own.taken)   /* profile-mutant:cell_loop_profile */",
+     "\t\t\tif (0)", "persona layers"),
+    # (W1334 §5.8, W1419 P2: the walk runs for every row; the model over the profile is what is in force taken from `under`)
+    ("persona_layers_model_over_profile", "omcid_config.c",
+     "\t\t\tif (r->from == OMCID_BY_MODULE && (!f->cell || (r->under && r->under->state == OMCID_CELL_VALUE))) {   /* profile-mutant:in_force_under */",
+     "\t\t\tif ((r->from == OMCID_BY_MODULE || r->from == OMCID_BY_PROFILE) && (!f->cell || (r->under && r->under->state == OMCID_CELL_VALUE))) {",
+     "persona layers"),
+    # W1334 §5.8 (W1419 P2, P3 (a)): THE ONE WALK KEEPS BOTH HALVES (omcid_test_resolve.c t_persona_resolve_halves) — the walk
+    # stopping at an owner's value (as until W1419: nothing under him is kept, his equal value is not `same`), and `same` compared
+    # against a cell NOT in force (the model's whatever its state: r683's base — a cell he set aside, a held one his switch did not
+    # apply)
+    ("persona_halves_walk_stops_at_owner", "omcid_config.c",
+     "\t\t\tfor (u32 l = 0; omcid_prof_layer(pr, l); l++) {   /* profile-mutant:cell_loop_under */",
+     "\t\t\tfor (u32 l = 0; r->from == OMCID_BY_MODULE && omcid_prof_layer(pr, l); l++) {", "persona halves"),
+    ("persona_halves_same_not_in_force", "omcid_config.c",
+     "\tif (r->under && r->under->state == OMCID_CELL_VALUE) {   /* profile-mutant:same_under */\n\t\tun = r->under->len;\n"
+     "\t\tcmp_side(form, omcid_cfg_label_bytes(pr, w, r->under, r->under->bytes, &un, lu), un, uv, sizeof uv, uh, &und);\n\t}",
+     "\tunsigned mc = 0, mi = 0, ma = 0;\n"
+     "\tconst struct omcid_cell *mx = pr->base && profile_cell_parse(f->cell, &mc, &mi, &ma) ? "
+     "omcid_persona_cell(pr->base, (u16)mc, (u16)mi, (u8)ma) : NULL;\n"
+     "\tif (mx && mx->state == OMCID_CELL_VALUE) {\n"
+     "\t\tcmp_side(form, mx->bytes, mx->len, uv, sizeof uv, uh, &und);\n\t}", "persona halves"),
+    ("persona_layers_family_over_model", "omcid_profile.c",
+     "\tif (p->base)\n\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, p->base_by == OMCID_BASE_OWNER ||\n"
+     "\t\t\t\t\t\t\t\t  !omcid_persona_automatic(p->base) };\n\tif (p->family)\n"
+     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->family, false };",
+     "\tif (p->family)\n\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->family, false };\n\tif (p->base)\n"
+     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, p->base_by == OMCID_BASE_OWNER ||\n"
+     "\t\t\t\t\t\t\t\t  !omcid_persona_automatic(p->base) };", "persona layers"),
+    ("persona_layers_c1_dropped", "../common/gpon_keys.c",
+     "\tif (common) {\n\t\tsnprintf(why, cap, \"%s is set on the unit itself", "\tif (0) {\n\t\tsnprintf(why, cap, \"%s is set on the unit itself",
+     "persona layers"),
+    # ... and the profile's own rules: a name no section has taken as found (its cells, its base — never the identity's
+    # model), the cells not laid on the identity's TM option, the unit's validator undone (C2: a 0x00 before the last byte taken)
+    ("persona_r1_section_taken", "omcid_config.c",
+     "\t\tc->prof_found = uget(io, path, type, sizeof type) && str_eq(type, \"profile\");   /* profile-mutant:section_found */",
+     "\t\tc->prof_found = true;", "persona resolve R1"),
+    ("persona_profile_tm_not_laid", "omcid_config.c",
+     "\tif ((x = omcid_prof_cell_val(pr, omcid_prof_row(\"tm_option\"), &tmp)))   /* profile-mutant:tm_cell */",
+     "\tif (0 && (x = omcid_prof_cell_val(pr, omcid_prof_row(\"tm_option\"), &tmp)))", "persona layers"),
+    ("persona_unit_c2_first_byte", "omcid_config.c", "\treturn t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:unit_takes */", "\treturn t[0] != 0;", "persona resolve R3"),
+    # C3 (W1334 §5.6): an owner's cell EQUAL to the model's dropped (the model's then), and its `same` not said
+    ("persona_c3_equal_dropped", "omcid_profile.c",
+     "\t\t    !omcid_prof_value(f, eq + 1, p->cell[row].own.bytes, &p->cell[row].own.len)) {   /* profile-mutant:prof_cell_taken */",
+     "\t\t    !omcid_prof_value(f, eq + 1, p->cell[row].own.bytes, &p->cell[row].own.len) || (row_cell(p->base, row) && "
+     "row_cell(p->base, row)->len == p->cell[row].own.len && !memcmp(row_cell(p->base, row)->bytes, p->cell[row].own.bytes, "
+     "p->cell[row].own.len))) {", "persona profile C3"),
+    # the MODEL's padding (W1334 §5.6: the only padding since gpon.onu.ident_pad is read no more) not laid on the texts in force
+    # (W1334 part O9b: the per-label rule is THE LAYING OF A LABEL's, omcid_cfg_label_space — one rule the identity in force and
+    # persona.json's label cells read)
+    ("persona_pad_equip_never", "omcid_config.c",
+     "\treturn which != OMCID_PL_VENDOR && which < OMCID_PL__N && omcid_cfg_pad_space(pr);",
+     "\treturn which != OMCID_PL_VENDOR && which != OMCID_PL_EQUIP && which < OMCID_PL__N && omcid_cfg_pad_space(pr);",
+     "persona resolve R3 label"),
+    ("persona_pad_version_never", "omcid_config.c",
+     "\treturn which != OMCID_PL_VENDOR && which < OMCID_PL__N && omcid_cfg_pad_space(pr);",
+     "\treturn which != OMCID_PL_VENDOR && which != OMCID_PL_VERSION && which < OMCID_PL__N && omcid_cfg_pad_space(pr);",
+     "persona resolve R3 label"),
+    # W1334 part O9b: EVERY HEX OF A LABEL CELL IS THE BYTES AS LAID FOR THE OLT (omcid_test_resolve.c
+    # t_persona_resolve_label_laid, the OLT's own Get beside the cells) — the vendor id padded (its coordinate has no space form);
+    # the cells' model / owner hex laid with 0x00 by the renderer (r683's cv_hex: the view's own padding); the in-force hex the
+    # cell's 0x00-padded bytes, not the identity in force; `same` comparing the 0x00-padded texts, not the laid bytes
+    ("persona_label_vendor_padded", "omcid_config.c",
+     "\treturn which != OMCID_PL_VENDOR && which < OMCID_PL__N && omcid_cfg_pad_space(pr);",
+     "\treturn which < OMCID_PL__N && omcid_cfg_pad_space(pr);", "persona resolve label laid"),
+    ("persona_cells_label_nul_laid", "omcid_profile.c",
+     "\t\tb = omcid_cfg_label_bytes(v->p, w, x, b, &n, pad);   /* persona-mutant:cells_laid */",
+     "\t\tmemset(pad, 0, sizeof pad);\n\t\tmemcpy(pad, b, n);\n\t\tb = pad;\n\t\tn = OMCID_PL_LEN[w];",
+     "persona resolve label laid"),
+    ("persona_cells_in_force_cell_bytes", "omcid_profile.c",
+     "\t\tval_hex(rb, &v->row[i].val);   /* persona-mutant:in_force_identity */",
+     "\t\tcv_hex(rb, v, -1, NULL, form, ib, in);", "persona resolve label laid"),
+    ("persona_cells_same_by_text", "omcid_config.c",
+     "\tconst int w = omcid_cfg_label_row(f->id);", "\tconst int w = -1;", "persona resolve label laid"),
+    # W1334 part O9c: THE PADDING is persona.base.ident_pad, the padding IN FORCE (omcid_cfg_pad_space, the laying's own
+    # predicate) — rendered as a constant; read off the model's raw statement (a model stating `nul` would read space)
+    ("persona_base_ident_pad_constant", "omcid_profile.c",
+     "\trb->str(rb->u, \"ident_pad\", omcid_cfg_pad_space(p) ? \"space\" : \"nul\");   /* persona-mutant:base_ident_pad */",
+     "\trb->str(rb->u, \"ident_pad\", \"nul\");", "persona resolve label laid"),
+    ("persona_base_ident_pad_stated", "omcid_profile.c",
+     "\trb->str(rb->u, \"ident_pad\", omcid_cfg_pad_space(p) ? \"space\" : \"nul\");   /* persona-mutant:base_ident_pad */",
+     "\trb->str(rb->u, \"ident_pad\", p->base && p->base->ident_pad ? \"space\" : \"nul\");", "persona resolve label laid"),
+    # ... and the OMCC version in force is the identity in force's (r683's presented[omcc]: THE RUN where no layer gives one, a
+    # command line's -o or an argv start's included) — not the cell's (t_request_unsupported_run)
+    ("request_omcc_in_force_cell", "omcid_profile.c",
+     "\t\tomcid_rb_kstr(rb, \"value\", v->row[i].val.known && v->row[i].val.text[0] ? v->row[i].val.text : NULL);   /* persona-mutant:omcc_in_force */",
+     "\t\tcv_text_of(rb, form, r->cell && r->cell->state == OMCID_CELL_VALUE ? r->cell->bytes : NULL, r->cell ? r->cell->len : 0u);",
+     REQ),
+    # W1334 part O5c (W1421 B5): moved here from the identity matrix, which has no model — an owner's own trailing \0 padding
+    # kept under the model's space padding
+    ("persona_pad_trailing_zeros_kept", "omcid_config.c", "\twhile (n && !b[n - 1])\n\t\tn--;", "", "persona resolve R3 label"),
+    # W1334 part O5c (W1422 L5 / L12): ONE grammar per shape option — THE validator's is the step's
+    ("persona_mib_named_refused", "omcid_config.c",
+     "\tnamed = c->mib_uci[0] && !c->mib_bad && !str_eq(c->mib_uci, \"auto.ini\");   /* profile-mutant:mib_named_refused */",
+     "\tnamed = c->mib_uci[0] && !str_eq(c->mib_uci, \"auto.ini\");", "persona shape halves"),
+    ("persona_shape_refused_unsaid", "omcid_profile.c",
+     "\tif (omcid_prof_shape_row(n) >= 0 && !opt_valid(f->uci, t)) {   /* profile-mutant:shape_refused */", "\tif (0) {",
+     "persona shape halves"),
+    ("persona_lib_word_as_typed", "omcid_library.c", "\t\tif (gk_enum_word(opt, t, w, sizeof w))   /* profile-mutant:lib_word_kept */",
+     "\t\tif (0)", "persona resolve word case"),
+    # W1334 part O5c (W1422 L5): a text THE validator refuses is quoted by no document
+    ("ident_doc_quotes_refused", "omcid_config.c",
+     "\tomcid_rb_kstr(rb, k, t[0] && gk_check(key, t, NULL, NULL, NULL, 0) == GK_OK ? t : NULL);   /* profile-mutant:doc_unit_quoted */",
+     "\tomcid_rb_kstr(rb, k, t[0] ? t : NULL);\n\t(void)key;", ID),
+    ("persona_base_option_quotes_refused", "omcid_profile.c",
+     "\tomcid_rb_kstr(rb, \"value\", v.uci && !(p->base_bad && p->base_why == OMCID_BB_NAME) ? c->persona_opt : NULL);   /* profile-mutant:base_option_quoted */",
+     "\tomcid_rb_kstr(rb, \"value\", v.uci ? c->persona_opt : NULL);", PP),
+    ("persona_c3_same_unsaid", "omcid_profile.c", "\t\t\t\tx.state = OMCID_CS_SAME;   /* profile-mutant:cell_same */",
+     "\t\t\t\t(void)0;", "persona profile C3"),
+    # W1334 §5.6 (part O2, the coordinator's ruling on its STOP 2): ME 7's flags and cells are THE CELL LOOP's — the owner's
+    # custom-profile cell ignored (the model's picture alone, as until the ruling), the model's laid over the owner's, the owner's
+    # cell laid again over what a download changed (at every read), the product code read from the model alone, and
+    # omcid_profile_of (the argv start's and the tests' profile) without the loop (omcid_test_swdl.c t_persona_owner_me7*,
+    # t_persona_precedence_me7)
+    ("persona_owner_me7_cell_ignored", "omcid_persona.c",
+     "\t\tconst struct omcid_cell *x = omcid_prof_cell_val(RUN, omcid_prof_row(ROW[img][a]), &tmp);   /* persona-mutant:swimg_cell */",
+     "\t\tconst struct omcid_cell *x = d && omcid_prof_model_on(RUN, OMCID_PF_SWIMG) && omcid_persona_picture(d) ? "
+     "omcid_persona_cell(d, 7, (u16)img, (u8)(a + 2u)) : (tmp.len = 0, (const struct omcid_cell *)NULL);", "persona owner me7"),
+    ("persona_owner_me7_model_over_owner", "omcid_persona.c",
+     "\t\t\t*flag[a] = x->bytes[0];\n\t\t\tany = true;\n\t\t}\n\t}\n\treturn any;",
+     "\t\t\t*flag[a] = x->bytes[0];\n\t\t\tany = true;\n\t\t}\n\t}\n"
+     "\tif (d && omcid_prof_model_on(RUN, OMCID_PF_SWIMG) && omcid_persona_picture(d))\n"
+     "\t\tfor (u32 a = 0; a < 3u; a++)\n\t\t\t*flag[a] = omcid_persona_cell(d, 7, (u16)img, (u8)(a + 2u))->bytes[0];\n\treturn any;",
+     "persona owner me7"),
+    ("persona_owner_me7_cell_after_download", "omcid_me_swimage.c",
+     "\tconst struct omcid_ident *id = omcid_ident_get();\n\tu32 img = img_of(me);\n\tif (!id || (me->instance >> 8) || !id->sw_set[img] || (g_olt & (1u << img)))",
+     "\tconst struct omcid_ident *id = omcid_ident_get();\n\tu32 img = img_of(me);\n"
+     "\t{\n\t\tstruct omcid_persona_swimg ps;\n\t\tmemset(&ps, 0, sizeof ps);\n\t\tps.committed = data[OMCID_SWIMAGE_OFF_COMMITTED];\n"
+     "\t\tps.active = data[OMCID_SWIMAGE_OFF_ACTIVE];\n\t\tps.valid = data[OMCID_SWIMAGE_OFF_VALID];\n"
+     "\t\tif (img < 2u && omcid_persona_swimage(img, &ps)) {\n\t\t\tdata[OMCID_SWIMAGE_OFF_COMMITTED] = ps.committed;\n"
+     "\t\t\tdata[OMCID_SWIMAGE_OFF_ACTIVE] = ps.active;\n\t\t\tdata[OMCID_SWIMAGE_OFF_VALID] = ps.valid;\n\t\t}\n\t}\n"
+     "\tif (!id || (me->instance >> 8) || !id->sw_set[img] || (g_olt & (1u << img)))", "persona owner me7"),
+    ("persona_owner_me7_swcell_model_only", "omcid_persona.c",
+     "\tstruct omcid_cell t5, t6;\n\tconst struct omcid_cell *pc = img < 2u ? omcid_prof_cell_val(RUN, omcid_prof_row(ROW[img][0]), &t5) : NULL;   /* persona-mutant:swcell_val */",
+     "\tstruct omcid_cell t6;\n\tconst struct omcid_cell *pc = img < 2u && omcid_persona_get() ? omcid_persona_cell(omcid_persona_get(), 7, (u16)img, 5) : NULL;",
+     "persona owner me7"),
+    ("persona_profile_of_no_loop", "omcid_profile.c", "\tomcid_cfg_cell_loop(p, NULL, 0);   /* profile-mutant:profile_of_loop */",
+     "\t(void)0;", "persona precedence me7"),
+    # ... and the owner's OMCC version equal to the profile's presented one judged "same": the export drops it, the copy runs 160
+    # (W1432 §4.2: the ONE judge is the cell loop's — its clause for the row omcc off, persona.cells[] says same, owner.json and
+    # the export follow it; omcid_test_resolve.c t_persona_resolve_export, a check per state)
+    ("persona_precedence_omcc_same_drops_run", "omcid_config.c",
+     "\t\tsame = (u8)gk_compare(form, &own, &und);   /* profile-mutant:omcc_runs */",
+     "\t\t(void)0;", "persona precedence"),
+    # ---- W1334 line C, part C1 (TASKS #804): THE CREATE'S LAYOUT — every reader of a Create's layout takes the ONE accessor's
+    # set_by_create (omcid_me_datapath.c dp_sbc_layout: the class table in force where the profile states the class, omcid's
+    # elsewhere); each rule off in turn must fail a "request layout" check (make test-omcid-request-mutants, OMCID_TEST_ONLY=
+    # t_request). EQUIVALENT on the shipped documents, so not listed: the validators' set-by-create refusal read past the accessor
+    # in the VLAN and the multicast groups' create_validate — it differs only when a class's validator flags an attribute one layout
+    # carries and the other does not: no VLAN-group class has a layout a shipped table document changes, and the multicast group's
+    # two (the G-010G-D's 281 attribute 8, the FG1000R's 311 attribute 1) hold 0 unparsed, which their rules take (omcid_validate_tbl.c
+    # vd_at_281 8: 0..0; vd_at_311 1: {0, 1}); and in loop detection's create (ld_create), whose init validates the same data
+    # again and refuses the same attributes with the same answer (ld_init: `v & 0xf800`, 3 + those bits — the Sercomm FG1000R's
+    # 65528 Create is answered 3 + 0x4000 either way). dp_create's refusal IS listed below (MitraStar's 300)
+    # the accessor bypassed at a site: the parse, the owner's mec (the request it composes, CIG's 302)
+    ("request_parse_bypass", "omcid_me_datapath.c", "\tu16 sbc = dp_sbc_layout(cls);   /* request-mutant:parse_layout */",
+     "\tu16 sbc = cls->sbc_mask;", REQ),
+    ("request_mec_bypass", "omcid_cli.c",
+     "\tlay = dp_sbc_layout(cls);   /* the request in the layout the class's Create parses (W1334 C1) — request-mutant:mec_layout */",
+     "\tlay = cls->sbc_mask;", REQ),
+    ("request_refusal_bypass_dp", "omcid_me_datapath.c", "\t\texec &= dp_sbc_layout(me->cls);   /* (the attributes this Create's content carried) */",
+     "\t\texec &= me->cls->sbc_mask;", REQ),
+    # omcid's mask under a model — the module's mask taken for a class a table in force states: the class fact's words ignored
+    # (both, then each half: CIG's 47 attribute 13 RW, its 302 attribute 7 RWS)
+    ("request_model_mask_ignored", "omcid_mib.c",
+     "\tout->set_by_create = ((prop & OMCID_AP_SBC) || (lc && (lc->sbc_on & bit))) && !(lc && (lc->sbc_off & bit));   /* persona-mutant:shown_sbc */",
+     "\tout->set_by_create = (prop & OMCID_AP_SBC) != 0;", REQ),
+    ("request_model_sbc_off_ignored", "omcid_mib.c",
+     "\tout->set_by_create = ((prop & OMCID_AP_SBC) || (lc && (lc->sbc_on & bit))) && !(lc && (lc->sbc_off & bit));   /* persona-mutant:shown_sbc */",
+     "\tout->set_by_create = ((prop & OMCID_AP_SBC) || (lc && (lc->sbc_on & bit)));", REQ),
+    ("request_model_sbc_on_ignored", "omcid_mib.c",
+     "\tout->set_by_create = ((prop & OMCID_AP_SBC) || (lc && (lc->sbc_on & bit))) && !(lc && (lc->sbc_off & bit));   /* persona-mutant:shown_sbc */",
+     "\tout->set_by_create = (prop & OMCID_AP_SBC) && !(lc && (lc->sbc_off & bit));", REQ),
+    # omcid's own mask lost where no table document states the class (the household's path: no device, a family alone)
+    ("request_household_mask_lost", "omcid_mib.c",
+     "\tout->set_by_create = ((prop & OMCID_AP_SBC) || (lc && (lc->sbc_on & bit))) && !(lc && (lc->sbc_off & bit));   /* persona-mutant:shown_sbc */",
+     "\tout->set_by_create = (lc && (lc->sbc_on & bit)) && !(lc && (lc->sbc_off & bit));", REQ),
+    # the model's layout with no table document in force: a class entry read whether or not its fact is in force (the owner's
+    # -device.classes sets the G-010G-R's aside)
+    ("request_model_not_in_force", "omcid_persona.c",
+     "\t\tif (q->classes[i].cls.class_id == cls && omcid_prof_in(p, OMCID_PF_CLASSES, l, q->classes[i].evidence)) {",
+     "\t\tif (q->classes[i].cls.class_id == cls) {", REQ),
+    # C1b: an attribute the OEM's class lacks keeps omcid's S (CIG's 280 parsed over 1-8, its 65528 over 4 / 5)
+    ("request_absent_kept", "omcid_mib.c",
+     "\tout->set_by_create = out->set_by_create && !(lc && (lc->absent & ~lc->unsupported & bit));   /* request-mutant:sbc_absent */",
+     "\t(void)0;", REQ),
+    # ---- W1334 part M31 (W1434 §1): A CLASS'S RECORD IS ITS LAYOUT; ITS SUPPORT IS A SECOND STATEMENT — an attribute the entry
+    # names `unsupported` is absent for the OLT and HELD (its Create place, its default); each rule off in turn must fail a
+    # "request layout: unsupported" check (omcid_test_unsupported.c: every entry form, the key, the export)
+    # the accessor's clause off: an unsupported attribute read as one the record lacks (C1b's rule alone) — every Create one short
+    ("request_unsupported_clause_off", "omcid_mib.c",
+     "\tout->set_by_create = out->set_by_create && !(lc && (lc->absent & ~lc->unsupported & bit));   /* request-mutant:sbc_absent */",
+     "\tout->set_by_create = out->set_by_create && !(lc && (lc->absent & bit));", REQ),
+    # the list read as `absent` (the loader's one setter of the list lays the record's lack)
+    ("request_unsupported_as_absent", "omcid_library.c",
+     "\t\tomcid_library_attr_unsupported(lc, (u8)n);",
+     "\t\tomcid_library_attr_absent(lc, (u8)n);", REQ),
+    # the default dropped: a default at an unsupported attribute refused as one at an attribute the entry does not list
+    ("request_unsupported_default_dropped", "omcid_library.c",
+     "\tif (!a || (lc->absent & ~lc->unsupported & bit)) {   /* persona-mutant:def_listed — (part M31: one HELD keeps its default) */",
+     "\tif (!a || (lc->absent & bit)) {", REQ),
+    # the key blind to the list: two models that differ in it alone get one key
+    ("request_unsupported_key_blind", "omcid_profile.c",
+     "\t\tk_u32(h, 'H', lc->unsupported);   /* persona-mutant:key_unsupported */",
+     "\t\t(void)0;", REQ),
+    # the export leaves the list out (the importing unit's loader then reads a restatement's item as shown, a bare entry's
+    # attribute as omcid's own) / writes a bare entry's held attribute in its `absent` too
+    ("request_unsupported_not_exported", "omcid_profile.c",
+     "\tx_attr_list(rb, \"unsupported\", lc->unsupported);   /* persona-mutant:export_unsupported */",
+     "\t(void)0;", REQ),
+    # part M31 (1b): the messages a class of its own takes counted over what the OLT is shown; a Get's answer without a held
+    # attribute's bytes; the owner's read-out reading it; an owner's present / r / rw row making it shown (the subset rule)
+    ("request_unsupported_set_held_counted", "omcid_library.c",
+     "\t\tif (wrm & ~lc->unsupported)   /* request-mutant:own_set_shown */", "\t\tif (wrm)", REQ),
+    ("request_unsupported_getnext_held_counted", "omcid_library.c",
+     "\t\t\tif (tblm & ~lc->unsupported)   /* request-mutant:own_getnext_shown */", "\t\t\tif (tblm)", REQ),
+    ("request_unsupported_get_bytes_sent", "omcid_me_base.c",
+     "\t\t\tif (hs.held)   /* request-mutant:get_held_zeroed */", "\t\t\tif (0)", REQ),
+    ("request_unsupported_readout_absent", "omcid_cli.c",
+     "\t\ta->valid = omcid_attr_valid(ctx, class_id, n) || sh.held;   /* request-mutant:readout_held */",
+     "\t\ta->valid = omcid_attr_valid(ctx, class_id, n);", REQ),
+    ("request_unsupported_present_keeps_held", "omcid_library.c",
+     "\tlc->unsupported &= (u16)~omci_attr_bit(n);   /* (W1334 part M31: shown to the OLT, no longer held unsupported) */",
+     "\t(void)0;", REQ),
+    # part O6i, THE LAYOUT SEAM: an owner's row over a class no layer states judged on the layout of the version in force when
+    # the configuration is resolved (not its run: the daemon sets the run after the resolve); the command line's -o not handed
+    # to the resolve
+    ("request_owner_layout_in_force", "omcid_persona.c",
+     "\t\t\t\t       p ? p->omcc_run : omcid_omcc_version());   /* persona-mutant:attr_layout_run */",
+     "\t\t\t\t       omcid_omcc_version());", REQ),
+    ("request_owner_layout_argv", "omcid_config.c",
+     "\t\tv = io ? io->omcc_argv : 0u;   /* persona-mutant:omcc_run_argv */", "\t\t(void)io;", REQ),
+    # part O6j: an AVC of an attribute the OLT is not shown sent again (omcid_test_unsupported.c t_request_unsupported_avc); the
+    # one-row test counting applied rows only again (a `same` row then a contradicting one applied: t_request_unsupported_owner_absent);
+    # the cells view showing the raw -o again where the module runs 0x82 (t_request_unsupported_run)
+    ("request_avc_shown", "omcid_alarm.c", "\t\tif (!sh.defined)   /* request-mutant:avc_shown */", "\t\tif (0)", REQ),
+    ("request_attr_twice_same", "omcid_profile.c", "\t\tattr_name(named, r);   /* request-mutant:attr_twice_same */",
+     "\t\t(void)named;", REQ),
+    # W1334 part O9 (a): a class row judged `same` names its class too — one row a class, whatever its verdict
+    ("persona_resolve_class_twice_same", "omcid_profile.c",
+     "\t\tclass_name(named, r);   /* persona-mutant:class_twice_same */", "\t\t(void)named;", PE),
+    # W1334 part O10: an attribute row over a class the profile's own class row hides (t_persona_resolve_class_hides) — the clause
+    # off; the class rows judged after the attribute rows again (none named yet when an attribute row is judged); the policy's word
+    # not read (refused under every policy); the model's rows not read (synth_rows' 7, uploaded whatever the set, refused); a class
+    # row's word not read (a `present` row hiding its class)
+    # W1334 part O10b: a class the OLT holds no copy of announces nothing (t_request_unsupported_hidden_class) — each of the three
+    # readers of omcid_persona_class_denied off in turn: the send (AVC, alarm, TCA), the sequence number, Get all alarms
+    ("request_alarm_quiet_denied", "omcid_alarm.c",
+     "\t       omcid_persona_class_denied(me->class_id);   /* request-mutant:quiet_denied */", "\t       false;", REQ),
+    ("request_alarm_seq_denied", "omcid_alarm.c",
+     "\tif (quiet || omcid_persona_class_denied(me->class_id))   /* request-mutant:seq_denied */", "\tif (quiet)", REQ),
+    ("request_alarm_gaa_denied", "omcid_alarm.c",
+     "\t\t\tif (omcid_persona_class_denied(me->class_id))   /* request-mutant:gaa_denied */", "\t\t\tif (0)", REQ),
+    ("persona_resolve_class_hides_off", "omcid_profile.c",
+     "\tif (class_hides(p, named->classes, r->cls)) {   /* persona-mutant:attr_class_hidden */", "\tif (0) {", PE),
+    ("persona_resolve_class_rows_after", "omcid_profile.c",
+     "\t\tif (c && c->rows[OMNG_PROW_CLASS])   /* persona-mutant:classes_first */\n"
+     "\t\t\trows_walk(p, c->rows[OMNG_PROW_CLASS], OMNG_PROW_CLASS, class_row, &cn);\n"
+     "\t\tif (c && c->rows[OMNG_PROW_ATTR])\n"
+     "\t\t\trows_walk(p, c->rows[OMNG_PROW_ATTR], OMNG_PROW_ATTR, attr_row, &an);",
+     "\t\tif (c && c->rows[OMNG_PROW_ATTR])\n"
+     "\t\t\trows_walk(p, c->rows[OMNG_PROW_ATTR], OMNG_PROW_ATTR, attr_row, &an);\n"
+     "\t\tif (c && c->rows[OMNG_PROW_CLASS])\n"
+     "\t\t\trows_walk(p, c->rows[OMNG_PROW_CLASS], OMNG_PROW_CLASS, class_row, &cn);", PE),
+    ("persona_resolve_class_hides_any_word", "omcid_profile.c",
+     "\t\t\treturn c->r[k].absent && omcid_policy_unknown_word(&p->policy, OMCI_ACT_SET) == OMCID_UC_4 &&   /* persona-mutant:hides_word */",
+     "\t\t\treturn c->r[k].absent &&", PE),
+    ("persona_resolve_class_hides_rows_unread", "omcid_profile.c",
+     "\t\t\t       !omcid_prof_rows_name(p, cls);   /* persona-mutant:hides_rows */", "\t\t\t       true;", PE),
+    ("persona_resolve_class_hides_present", "omcid_profile.c",
+     "\t\ts->r[s->n].absent = r->access != OMNG_PA_PRESENT;", "\t\ts->r[s->n].absent = true;", PE),
+    ("request_omcc_view_run", "omcid_profile.c", "\t\tu32 run = v->p->omcc_run;   /* request-mutant:omcc_view_run */",
+     "\t\tu32 run = v->o ? v->o->omcc : v->p->omcc_run;", REQ),
+    ("request_unsupported_exported_absent", "omcid_profile.c",
+     "\t\tx_attr_list(rb, \"absent\", lc->absent & ~lc->unsupported);   /* persona-mutant:export_absent_held */",
+     "\t\tx_attr_list(rb, \"absent\", lc->absent);", REQ),
+    # W1334 part M20's fix (its second reader's F2): A LIST THAT IS NOT WHOLE STATES NO ABSENCE, on the not-whole test library
+    # (build/lib_not_whole, compiled at build time: its 171's not_read [6, 7], 7 set by omcid's Create) — the test's reading
+    # without its not_read line (the old reading: 7 absent, so not carried), and the loader's old rule (7 absent: the Create's
+    # layout loses it) — each must fail t_request_layout_models' not-whole check
+    ("request_lm_not_read", "test/omcid_test_request.c",
+     "\t\tif (listed && !(have & bit) && !(unread & bit))   /* request-mutant:lm_not_read */",
+     "\t\tif (listed && !(have & bit))", REQ),
+    ("request_not_read_absent", "omcid_library.c",
+     "\t\tlc->absent = (u16)(all & ~lc->present & ~unread);   /* persona-mutant:not_read_absent */",
+     "\t\tlc->absent = (u16)(all & ~lc->present & ~(unread & 0));", REQ),
+    # ---- W1334 line C, part C2: THE REQUEST A CLASS DOES NOT TAKE (omcid_dispatch.c action_absent: the policy slot
+    # absent_action, the class entry's `actions` word) and the access word WS (omcid_library.c ACCESS); each rule off in turn must
+    # fail a "request action" check (make test-omcid-request-mutants)
+    # the slot ignored: a word judged under every model (the G-010G-D's 65528 Create answered 2, not as today)
+    ("request_action_slot_ignored", "omcid_dispatch.c",
+     "\tif (omcid_persona_slot(OMCID_POL_ABSENT_ACTION) != OMCID_AA_2)   /* request-mutant:aa_slot */\n\t\treturn false;\n", "", RQA),
+    # a class with no word judged (as an empty word: the hand class beside the table answered 2)
+    ("request_action_no_word_judged", "omcid_dispatch.c",
+     "\tif (!lc || !lc->act_word || (lc->actions & (1u << (m->action - 1u))))   /* request-mutant:aa_word */",
+     "\tif (!lc || (lc->actions & (1u << (m->action - 1u))))", RQA),
+    # the word of omcid's own class read: its handlers in place of the table's word (65528: omcid's class has a Create handler)
+    ("request_action_omcid_class", "omcid_dispatch.c",
+     "\tif (!lc || !lc->act_word || (lc->actions & (1u << (m->action - 1u))))   /* request-mutant:aa_word */",
+     "\tif (!lc || !lc->act_word || (omcid_class_resolve(m->class_id) && omcid_class_resolve(m->class_id)->actions[m->action]))",
+     RQA),
+    # the answer given before the instance is looked up on a Set (an instance the module lacks answered 2, not 5)
+    ("request_action_before_instance", "omcid_dispatch.c",
+     "\treturn m->action == OMCI_ACT_CREATE || found || omcid_accept_kind(m->class_id, m->instance, NULL) != 0;   /* request-mutant:aa_found */",
+     "\treturn true;", RQA),
+    # an instance the default policy's store holds not found: its Set served from the store (0), not 2
+    ("request_action_store_unseen", "omcid_dispatch.c",
+     "\treturn m->action == OMCI_ACT_CREATE || found || omcid_accept_kind(m->class_id, m->instance, NULL) != 0;   /* request-mutant:aa_found */",
+     "\treturn m->action == OMCI_ACT_CREATE || found;", RQA),
+    # the request stored although answered 2: the answer through the answer rule (the default policy keeps it, answers 0)
+    ("request_action_stored", "omcid_dispatch.c",
+     "\t\tomci_rsp_put_u8(&r, (u8)OMCI_MR_NOT_SUPPORTED);\n\t\tg_ob.own = g_ob.result = omcid_asked_result(m.action, &r);\n"
+     "\t\treturn finish(&r, rsp, rsp_cap, &out_len);\n",
+     "\t\treturn result_only(&r, (u8)OMCI_MR_NOT_SUPPORTED, rsp, rsp_cap, &out_len);\n", RQA),
+    # the word taken from a restated class dropped (a class of its own's alone kept): the G-010G-R's restated classes are then
+    # never judged (65528's Create answered as today, not 2)
+    ("request_action_restated_dropped", "omcid_library.c", "\t\tlc->act_word = !jv_is_null(v);   /* request-mutant:act_word */",
+     "\t\tlc->act_word = !jv_is_null(v) && (!omcid_class_resolve((u16)id) || replaces);", RQA),
+    # W1334 C4: a word not read (null) read as the word 0 — the dangerous direction: every Create and Set of the class answered 2
+    ("request_action_null_as_0", "omcid_library.c", "\t\tlc->act_word = !jv_is_null(v);   /* request-mutant:act_word */",
+     "\t\tlc->act_word = true;", RQA),
+    # W1334 C4: a table entry WITHOUT the actions member taken (as a class with no word) — a stale or cut document loads silently
+    ("request_action_member_absent_taken", "omcid_library.c",
+     "\t} else if (c->table && !member(o, \"known\", &x)) {   /* request-mutant:act_member */",
+     "\t} else if (0) {", RQA),
+    # WS read as W (not set by create) / as RWS (readable)
+    ("request_ws_as_w", "omcid_library.c",
+     "\tstatic const u8 B[] = { ACC_R, ACC_R | ACC_W, ACC_R | ACC_W | ACC_S, ACC_R | ACC_S, ACC_W, 0, ACC_W | ACC_S };   /* request-mutant:ws_bits */",
+     "\tstatic const u8 B[] = { ACC_R, ACC_R | ACC_W, ACC_R | ACC_W | ACC_S, ACC_R | ACC_S, ACC_W, 0, ACC_W };", RQA),
+    ("request_ws_as_rws", "omcid_library.c",
+     "\tstatic const u8 B[] = { ACC_R, ACC_R | ACC_W, ACC_R | ACC_W | ACC_S, ACC_R | ACC_S, ACC_W, 0, ACC_W | ACC_S };   /* request-mutant:ws_bits */",
+     "\tstatic const u8 B[] = { ACC_R, ACC_R | ACC_W, ACC_R | ACC_W | ACC_S, ACC_R | ACC_S, ACC_W, 0, ACC_R | ACC_W | ACC_S };", RQA),
+    # the custom profile's policy items laid over a CLEARED policy (each item must replace ONE slot and the layer give the rest:
+    # W1334 §5.5 (B); r683's rebuild cleared the whole policy first) — the G-010G-R resolved through omcid_cfg_resolve with the
+    # item cp_type_any=on loses absent_action
+    ("request_items_drop_unnamed", "omcid_profile.c",
+     "\tfor (u32 r = 0; r < PP_SLOT_N; r++)\n\t\tif (s->set >> r & 1u) {   /* request-mutant:items_one_slot */\n",
+     "\tif (s->set)\n\t\tmemset(&p->policy, 0, sizeof p->policy);\n"
+     "\tfor (u32 r = 0; r < PP_SLOT_N; r++)\n\t\tif (s->set >> r & 1u) {\n", RQA),
+
+    # ---- W1334 line C, part C5: A CLASS THE STOCK ONT LACKS (omcid_dispatch.c, omcid_persona.c omcid_persona_unknown /
+    # omcid_policy_unknown_word / omcid_policy_reads_set, omcid_profile.c's class-set reading; the slots unknown_class and
+    # create_unknown_class); each rule off in turn must fail a "request unknown" check (make test-omcid-request-mutants)
+    # the word 0 never read: a class outside the set answered by the module under unknown_class 0
+    ("request_unknown_zero_unread", "omcid_persona.c",
+     "\tif (w == OMCID_UC_DEFAULT || omcid_persona_known(cls))   /* request-mutant:cu_known */",
+     "\tif (w != OMCID_UC_4 || omcid_persona_known(cls))", RQU),
+    # the default word answered as a word of its own (every class outside a stated set answered 4)
+    ("request_unknown_default_answered", "omcid_persona.c",
+     "\tif (w == OMCID_UC_DEFAULT || omcid_persona_known(cls))   /* request-mutant:cu_known */",
+     "\tif (omcid_persona_known(cls))", RQU),
+    # the class set not read: a class the stock ONT HAS answered by the word too (65031's Create keeps nothing)
+    ("request_unknown_known_ignored", "omcid_persona.c",
+     "\tif (w == OMCID_UC_DEFAULT || omcid_persona_known(cls))   /* request-mutant:cu_known */",
+     "\tif (w == OMCID_UC_DEFAULT)", RQU),
+    # 0 answered as 4
+    ("request_unknown_zero_as_4", "omcid_dispatch.c", "\t\tif (uword != OMCID_UC_0)   /* request-mutant:cu_zero */", "\t\tif (1)", RQU),
+    # 0's writes not counted in the MIB data sync
+    ("request_unknown_zero_unsynced", "omcid_dispatch.c", "\t\t\t\tmib_data_sync_bump(mib);   /* request-mutant:cu_sync */",
+     "\t\t\t\t(void)0;", RQU),
+    # 0 read by the ledger as the module's own work (carried_out), not the stock ONT's answer
+    ("request_unknown_zero_ledger", "omcid_dispatch.c", "\t\t\tg_ob.fixed = true;\n\t\t\tg_ob.own = g_ob.result",
+     "\t\t\tg_ob.own = g_ob.result", RQU),
+    # under 0 an ME of a class outside the set still uploaded
+    ("request_unknown_zero_uploaded", "omcid_persona.c",
+     "\treturn omcid_persona_slot(OMCID_POL_UNKNOWN_CLASS) != OMCID_UC_DEFAULT && !omcid_persona_known(cls) &&",
+     "\treturn omcid_persona_slot(OMCID_POL_UNKNOWN_CLASS) == OMCID_UC_4 && !omcid_persona_known(cls) &&", RQU),
+    # the Create's own slot never read: a Create answered as unknown_class whatever create_unknown_class states
+    ("request_unknown_create_slot_ignored", "omcid_persona.c",
+     "\tif (action == OMCI_ACT_CREATE && c != OMCID_CU_AS_UNKNOWN)   /* request-mutant:cu_slot */", "\tif (0)", RQU),
+    # the Create's own word read for every action (a Get after it answered by the Create's word)
+    ("request_unknown_create_every_action", "omcid_persona.c",
+     "\tif (action == OMCI_ACT_CREATE && c != OMCID_CU_AS_UNKNOWN)   /* request-mutant:cu_slot */",
+     "\tif (c != OMCID_CU_AS_UNKNOWN)", RQU),
+    # the Create's stated `default` read as "as unknown_class"
+    ("request_unknown_create_default_follows", "omcid_persona.c",
+     "\tif (action == OMCI_ACT_CREATE && c != OMCID_CU_AS_UNKNOWN)   /* request-mutant:cu_slot */",
+     "\tif (action == OMCI_ACT_CREATE && c > OMCID_CU_DEFAULT)", RQU),
+    # an unstated Create's word read as the module's own (not unknown_class's)
+    ("request_unknown_create_unstated_default", "omcid_persona.c",
+     "\tif (action == OMCI_ACT_CREATE && c != OMCID_CU_AS_UNKNOWN)   /* request-mutant:cu_slot */\n\t\treturn (u8)(c - 1u);",
+     "\tif (action == OMCI_ACT_CREATE)\n\t\treturn c ? (u8)(c - 1u) : 0u;", RQU),
+    # the Create's words read one place off (default as 4, 4 as 0, 0 as no word)
+    ("request_unknown_create_word_shifted", "omcid_persona.c", "\t\treturn (u8)(c - 1u);", "\t\treturn c;", RQU),
+    # an own rule reads the class set under unknown_class 4 alone (the rule before C5: the household ONT's 0 then reads no set)
+    ("request_unknown_set_unread", "omcid_profile.c",
+     "\tread_set = !own || omcid_policy_reads_set(&p->policy);   /* request-mutant:cu_read_set */",
+     "\tread_set = !own || p->policy.slot[OMCID_POL_UNKNOWN_CLASS] == OMCID_UC_4;", RQU),
+    # an own rule does not read the class set for a Create's word alone
+    ("request_unknown_set_create_unread", "omcid_persona.c",
+     "\treturn pol->slot[OMCID_POL_UNKNOWN_CLASS] != OMCID_UC_DEFAULT ||   /* request-mutant:cu_reads */\n"
+     "\t       omcid_policy_unknown_word(pol, OMCI_ACT_CREATE) != OMCID_UC_DEFAULT;",
+     "\treturn pol->slot[OMCID_POL_UNKNOWN_CLASS] != OMCID_UC_DEFAULT;", RQU),
+
+    # ---- W1334 line C, part C6 (W1427 V2): THE UPLOAD IS THE INSTANCES' (omcid_persona.c omcid_persona_class_denied,
+    # inst_gives_class): each rule off in turn must fail a "request unknown: upload" check (t_request_unknown_upload) or C5's
+    # text-model check. EQUIVALENT, so not listed (reasoned): not_created read as giving instances — a class the stock ONT does
+    # not make has no instance in the built MIB, and the word refuses or empties the OLT's Create of it
+    # the rule before C6: every class outside the set held out under the word, whatever the rows state (277 / 278 / 264 of the
+    # household ONT's model out of its upload)
+    ("request_upload_old_rule", "omcid_persona.c",
+     "\treturn omcid_persona_slot(OMCID_POL_UNKNOWN_CLASS) != OMCID_UC_DEFAULT && !omcid_persona_known(cls) &&\n"
+     "\t       !inst_gives_class(cls);   /* request-mutant:up_given */",
+     "\treturn omcid_persona_slot(OMCID_POL_UNKNOWN_CLASS) != OMCID_UC_DEFAULT && !omcid_persona_known(cls);", RQU),
+    # a model without rows read as giving every class (a text model's class outside the set uploaded under the word)
+    ("request_upload_text_gives", "omcid_persona.c", "\tif (!in)   /* request-mutant:up_text */\n\t\treturn false;",
+     "\tif (!in)\n\t\treturn true;", RQU),
+    # a held or set-aside row read as in force
+    ("request_upload_held_row", "omcid_persona.c", "\t\t\treturn row_on(&in->rows[i], l);   /* request-mutant:up_row_on */",
+     "\t\t\treturn true;", RQU),
+    # not_decoded read without the whole statement (the module's instances given while the model's rows are held)
+    ("request_upload_nd_not_whole", "omcid_persona.c",
+     "\treturn in_list(in->not_decoded, in->nnot_decoded, cls) && inst_whole(in, l);   /* request-mutant:up_not_decoded */",
+     "\treturn in_list(in->not_decoded, in->nnot_decoded, cls);", RQU),
+    # not_decoded never read (a class the stock ONT makes without its rows saying how held out)
+    ("request_upload_nd_ignored", "omcid_persona.c",
+     "\treturn in_list(in->not_decoded, in->nnot_decoded, cls) && inst_whole(in, l);   /* request-mutant:up_not_decoded */",
+     "\treturn false;", RQU),
+    # the answer made to follow the upload: a class outside the set that a row in force gives answered by the module, not by the
+    # word (the G-010G-D's ME 160 #0 in a mode whose table lacks it answered 0, where the stock ONT answers 4: W1365 §7, §10)
+    ("request_upload_answer_follows", "omcid_persona.c",
+     "\tif (w == OMCID_UC_DEFAULT || omcid_persona_known(cls))   /* request-mutant:cu_known */",
+     "\tif (w == OMCID_UC_DEFAULT || omcid_persona_known(cls) || !omcid_persona_class_denied(cls))", RQU),
+    # the rule's one reader gone: the upload no longer asks it (W1293's row denied_class_uploaded, a "persona" row until W1334
+    # landing M5 (2b): the G-010G-R's model gained rows, so its module-made 48 / 79 are held out by the instance rule — part M3b,
+    # omcid_persona_companion_hidden — before this line is reached, and t_persona_g010gr_mib no longer reaches it. 278 of
+    # t_request_unknown_upload / _mode, a template ME no row gives, is held out by this line alone)
+    ("request_upload_denied_uploaded", "omcid_mib.c",
+     "\tif (omcid_persona_class_denied(me->class_id) && !omcid_persona_mib_alone(me->class_id))\n"
+     "\t\treturn true;", "\tif (0)\n\t\treturn true;", "request unknown: upload"),
+
+    # W1334 part M1b (line M): a model's own instances — what a row NAMES ignored by the loader (`named`, `named_by_id`: the
+    # parsed rows no longer the document), the rows read for every model at a library load (not for the persona in force
+    # alone), a model without rows reported as one with rows, the kind's row missing from the resolver's units table
+    ("persona_inst_named_ignored", "omcid_library.c",
+     "\tif (member(x, \"named\", &v) && !inst_named(c, v, sub, &r->named))   /* persona-mutant:inst_named */", "\tif (0)", IN),
+    ("persona_inst_named_by_id_ignored", "omcid_library.c", "\tif (member(x, \"named_by_id\", &v)) {", "\tif (0) {", IN),
+    ("persona_inst_unit_ignored", "omcid_library.c",
+     "\tif (member(x, \"unit\", &v) && !inst_named(c, v, sub, &r->unit))   /* persona-mutant:inst_unit */", "\tif (0)", IN),
+    ("persona_inst_unit_outside_named", "omcid_library.c",
+     "\tif (r->unit & ~r->named)   /* persona-mutant:inst_unit_named */", "\tif (0)", IN),
+    ("persona_inst_unit_with_value", "omcid_library.c",
+     "\t\t\telse if (r->unit & omci_attr_bit(r->vals[i].attr))   /* (part M10: a per-unit attribute holds no value) */",
+     "\t\t\telse if (0)", IN),
+    ("persona_inst_rows_every_model", "omcid_library.c",
+     "\tV->next = g_views;\n\tg_views = V;\n\treturn g_cur = &V->pub;",
+     "\tV->next = g_views;\n\tg_views = V;\n\t{ char w_[8]; g_cur = &V->pub; (void)omcid_library_check_tables(g_cur, w_, sizeof w_); }"
+     "\n\treturn g_cur;", IN),
+    ("persona_inst_known_without_rows", "omcid_profile.c", "\treturn d->rows_named ? \"rows\" : d->mib ? \"text\" : \"no\";",
+     "\treturn \"rows\";", IN),
+    ("persona_inst_unit_row_missing", "omcid_profile.c", "\t[OMCID_PF_INSTANCES] = { U_ROW, C_NONE, NO_BESIDE, 0 },\n", "", IN),
+    # (the part's finish) a parent row's not_uploaded_in ignored by the loader; rows the owner set aside reported HELD; the
+    # owner's switch word `instances` naming another kind
+    ("persona_inst_not_uploaded_in_ignored", "omcid_library.c", "\t\tif (member(x, \"not_uploaded_in\", &v)) {",
+     "\t\tif (0) {", IN),
+    ("persona_inst_aside_reported_held", "omcid_profile.c",
+     "\t\theld = held || p->why[slot][OMCID_PF_INSTANCES] == OMCID_PW_PROVISIONAL;   /* profile-mutant:inst_held */",
+     "\t\theld = held || !omcid_prof_on(p, OMCID_PF_INSTANCES, slot);", IN),
+    ("persona_inst_switch_other_kind", "omcid_profile.c",
+     "\t\t r->word < OMCID_PF__N ? &f->sw[r->scope][r->word] : NULL;",
+     "\t\t r->word < OMCID_PF__N ? &f->sw[r->scope][r->word == OMCID_PF_INSTANCES ? OMCID_PF_EXT_LEN : r->word] : NULL;",
+     IN),
+    # the library document's entries without their `instances` member (a shipped entry's and a local entry's): the two pins
+    # of t_persona_resolve_library must fail
+    ("persona_library_doc_no_instances", "omcid_profile.c",
+     "\t\trb->table_open(rb->u, \"instances\");\n\t\trb->str(rb->u, \"known\", inst_known(d));\n\t\trb->table_close(rb->u);",
+     "\t\trb->null(rb->u, \"instances\");", "persona resolve library"),
+    # W1334 part M2 (line M): THE BUILD from the rows — the registration (a stated class replaced while its rows are held; a module
+    # companion's class taken from the model; a class of another layout the module's code drives not refused by the build's
+    # validator), the MIB-alone class (answered as an ordinary class; not one at all),
+    # the build (an engine-owned row made; a stated class keeping the module's instance; the model's lines not loaded; a held
+    # text loaded; a mode's lines laid in another mode), THE CLOSURE (asked of the class, not the instance; except_ids ignored;
+    # an engine-owned row's id answered 5; a row in every mode; held rows in force; any class decoded), and the reload plan's
+    # key blind to the rows in force. EQUIVALENT, so not listed (reasoned): the model's lines loaded BEFORE the template's — the
+    # build's filter makes the two line sets disjoint and no synthetic class's init reads another's instance
+    # — and, since part C6 (W1427 V2), the MIB-alone class out of the upload under unknown_class 4 (omcid_mib.c mib_copy_ex
+    # without its `&& !omcid_persona_mib_alone`): such a class is registered only where a row in force states it (or not_created
+    # names it: no instance), and omcid_persona_class_denied uploads every class a row in force states (measured: the mutant
+    # survived every t_persona check — W1334_parts/C6.md)
+    ("persona_inst_replaced_while_held", "omcid_persona.c",
+     "\t\t\treturn row_on(&in->rows[i], l);   /* (one evidence a class: every row of it the same) */", "\t\t\treturn true;", IN),
+    ("persona_inst_companion_replaced", "omcid_persona.c",
+     "\t       !omcid_module_made(cls);   /* persona-mutant:inst_gives_class */", "\t       true;", IN),
+    ("persona_inst_drive_clash_unseen", "omcid_library.c",
+     "\t\tif ((bad = rows_drive_clash(a)) != 0) {   /* persona-mutant:inst_drive_clash */", "\t\tif (0 && (bad = 0)) {", IN),
+    ("persona_inst_alone_answered", "omcid_dispatch.c",
+     "\tif (olt && omcid_persona_mib_alone(m.class_id))   /* persona-mutant:inst_alone_answered */", "\tif (0)", IN),
+    ("persona_inst_alone_never", "omcid_persona.c", "\treturn lc && lc->unknown;   /* persona-mutant:inst_mib_alone */",
+     "\treturn false;", IN),
+    # W1334 part M8: the LCT UNI 83 out of the daemon's engine-owned table — a row's 83 made from its line again (its init fails
+    # under an id the module's PPTP lacks: the build stops) and the module's own counted as a model's
+    # W1334 part M9: A CLASS DECODED IN ITS IDS ALONE — the ONE predicate (omcid_persona_module_gives) taken out at each site
+    # (t_persona_inst_ids): the loader's member, the predicate itself, the template's class test and its by-id test (after the
+    # transform; its edit log), the model's lines, the companions made / laid, the registration, the image
+    ("persona_alone_not_read", "omcid_library.c", '\tif (member(v, "ids_alone", &y)) {', "\tif (0) {", IN),
+    ("persona_alone_not_ascending", "omcid_library.c",
+     "\t\t\tif (i && out->ids_alone[i - 1] >= out->ids_alone[i])   /* persona-mutant:alone_ascending */", "\t\t\tif (0)", IN),
+    ("persona_alone_engine_only", "omcid_persona.c",
+     "\treturn in && in_sorted(in->ids_alone, in->nids_alone, cls);   /* persona-mutant:alone_gives */", "\treturn false;", IN),
+    ("persona_alone_template_class", "omcid_persona.c",
+     "\treturn omcid_persona_module_gives(cls) || !inst_decodes(in, l, cls);   /* persona-mutant:inst_module_keeps */",
+     "\treturn omcid_engine_owned(cls) || !inst_decodes(in, l, cls);", IN),
+    ("persona_alone_line_every_id", "omcid_persona.c",
+     "\treturn !omcid_persona_instances_closed(mib, cls, inst);   /* persona-mutant:alone_line_id */", "\treturn true;", IN),
+    ("persona_alone_line_before_xform", "omcid_mibfile.c",
+     "\tif (xf && xf->active)\n"
+     "\t\txform_line(xf, mib_class_lookup(m, cls_id), cls_id, &inst, data, nstored, filt != 2);\n"
+     "\tif (filt == 1 && !omcid_persona_inst_line_at(m, cls_id, inst)) {   /* persona-mutant:alone_line_at */\n",
+     "\tif (filt == 1 && !omcid_persona_inst_line_at(m, cls_id, inst))\n"
+     "\t\treturn 0;\n"
+     "\tif (xf && xf->active)\n"
+     "\t\txform_line(xf, mib_class_lookup(m, cls_id), cls_id, &inst, data, nstored, filt != 2);\n"
+     "\tif (0) {\n", IN),
+    ("persona_alone_edit_kept", "omcid_mibfile.c", "\t\t\txf->nedit = nedit;\n", "", IN),
+    ("persona_alone_model_line_made", "omcid_persona.c",
+     "\t\treturn !omcid_persona_module_gives(cls);   /* persona-mutant:inst_engine_row_made */",
+     "\t\treturn !omcid_engine_owned(cls);", IN),
+    ("persona_alone_companion_made", "omcid_persona.c",
+     "\treturn r->parent && row_on(r, l) && row_in_mode(r) && !omcid_persona_module_gives(r->cls) &&   /* persona-mutant:alone_companion_made */",
+     "\treturn r->parent && row_on(r, l) && row_in_mode(r) && !omcid_engine_owned(r->cls) &&", IN),
+    ("persona_alone_module_lay", "omcid_persona.c",
+     "\t    omcid_persona_module_gives(me->class_id))   /* persona-mutant:alone_module_lay */", "\t    0)", IN),
+    ("persona_alone_replaces", "omcid_persona.c",
+     "\treturn omcid_persona_inst_states(cls) && !omcid_persona_module_gives(cls) &&   /* persona-mutant:alone_replaces */",
+     "\treturn omcid_persona_inst_states(cls) && !omcid_engine_owned(cls) &&", IN),
+    ("persona_alone_image", "omcid_persona.c",
+     "\tif (!k || !img || omcid_persona_module_gives(cls))   /* persona-mutant:image_engine */",
+     "\tif (!k || !img || omcid_engine_owned(cls))", IN),
+    ("persona_inst_lct_not_engine_owned", "omcid_persona.c",
+     "static const u16 ENGINE_OWNED[] = { 11, 83, 262, 277, 278, 287, 288, 289, 329 };",
+     "static const u16 ENGINE_OWNED[] = { 11, 262, 277, 278, 287, 288, 289, 329 };", IN),
+    ("persona_inst_engine_row_made", "omcid_persona.c",
+     "\t\treturn !omcid_persona_module_gives(cls);   /* persona-mutant:inst_engine_row_made */", "\t\treturn true;", IN),
+    ("persona_inst_module_keeps_stated", "omcid_persona.c",
+     "\treturn omcid_persona_module_gives(cls) || !inst_decodes(in, l, cls);   /* persona-mutant:inst_module_keeps */", "\treturn true;",
+     IN),
+    ("persona_inst_rows_not_built", "omcid_mibfile.c",
+     "\t\tconst char *t = omcid_persona_inst_text(k ? OMCID_PEV_PROVISIONAL : OMCID_PEV_MODEL, &tl);   /* persona-mutant:inst_build_rows */",
+     "\t\tconst char *t = NULL;", IN),
+    ("persona_inst_held_text_loaded", "omcid_persona.c",
+     "\tif (!in || !in->text[k] || !omcid_prof_in(RUN, OMCID_PF_INSTANCES, (u32)l, ev))   /* persona-mutant:inst_text_held */",
+     "\tif (!in || !in->text[k])", IN),
+    ("persona_inst_mode_other", "omcid_mibfile.c", "\t\t\trc = load_text(ctx, m, t, tl, res, xf, b, omcid_mode_of(b), 2);",
+     "\t\t\trc = load_text(ctx, m, t, tl, res, xf, b, 0, 2);", IN),
+    ("persona_inst_closure_of_class", "omcid_persona.c",
+     "\treturn inst_decodes(in, l, cls) && !inst_gives(in, l, mib, cls, inst);   /* persona-mutant:inst_closed_class */",
+     "\treturn inst_decodes(in, l, cls);", IN),
+    ("persona_inst_except_ignored", "omcid_persona.c",
+     "\treturn !in_list(r->parents[k].except, r->parents[k].nexcept, inst);   /* persona-mutant:inst_except */", "\treturn true;",
+     IN),
+    ("persona_inst_engine_id_answered_5", "omcid_persona.c",
+     "\t\t\tif (in_list(r->ids, r->nids, inst))   /* persona-mutant:inst_gives_id */",
+     "\t\t\tif (r->cls != 262 && in_list(r->ids, r->nids, inst))", IN),
+    # W1334 part M14: THE MODEL'S SLOT (omcid_test_rows.c t_persona_inst_slot) — each rule of the shape step's row slot, the
+    # transform's own-line test and the export's, off in turn
+    ("persona_slot_moves_generated_line", "omcid_mibfile.c", "\tif (own && xf->slot >= 0) {   /* persona-mutant:xf_own_slot */",
+     "\tif (xf->slot >= 0) {", IN),
+    ("persona_slot_row_held", "omcid_persona.c",
+     "\t\tif (r->cls != cls || r->parent || !omcid_prof_in(p, OMCID_PF_INSTANCES, (u32)l, r->evidence))   /* persona-mutant:slot_row_on */",
+     "\t\tif (r->cls != cls || r->parent)", IN),
+    ("persona_slot_row_any_mode", "omcid_persona.c", "\t\tif (!row_holds(r, k))   /* persona-mutant:slot_row_mode */",
+     "\t\tif (0)", IN),
+    ("persona_slot_any_port", "omcid_persona.c", "\t\t\tif ((r->ids[j] & 0xffu) == 0x01u)   /* persona-mutant:slot_port_01 */",
+     "\t\t\tif (1)", IN),
+    # W1334 part M25 (W1430 §3 (a)): the row's slot is in force at 1 too — the old early out ("slot 1: nothing to move") back
+    ("persona_slot_one_nothing_to_move", "omcid_persona.c",
+     "\t\t\t\treturn (int)(r->ids[j] >> 8);   /* persona-mutant:slot_at_one */",
+     "\t\t\t\treturn r->ids[j] >> 8 == 0x01u ? -1 : (int)(r->ids[j] >> 8);", IN),
+    ("persona_slot_veip_always", "omcid_config.c",
+     "\t\t\tint rs = omcid_persona_row_slot(pr, rv ? 329u : 11u);   /* profile-mutant:slot_row_class */",
+     "\t\t\tint rs = omcid_persona_row_slot(pr, 329u);", IN),
+    ("persona_slot_row_not_in_force", "omcid_config.c", "\t\tif (c->xf.slot < 0 && (ms || rw))   /* profile-mutant:slot_row_in_force */",
+     "\t\tif (c->xf.slot < 0 && ms)", IN),
+    ("persona_slot_under_named_text", "omcid_config.c", "\t\tif (!named && !ms && d && d->inst && !pr->shape_device) {",
+     "\t\tif (!ms && d && d->inst && !pr->shape_device) {", IN),
+    ("persona_slot_exported", "omcid_profile.c", "\t\tif (c->xf.slot >= 0 && !c->slot_row &&   /* profile-mutant:export_row_slot */",
+     "\t\tif (c->xf.slot >= 0 &&", IN),
+    ("persona_inst_row_every_mode", "omcid_persona.c",
+     "\treturn !r->modes || (k >= 0 && k < 8 && (r->modes >> k & 1u));   /* persona-mutant:inst_row_mode */", "\treturn true;", IN),
+    ("persona_inst_held_in_force", "omcid_persona.c",
+     "\treturn omcid_prof_in(RUN, OMCID_PF_INSTANCES, (u32)l, r->evidence);   /* persona-mutant:inst_row_on */", "\treturn true;", IN),
+    ("persona_inst_any_class_decoded", "omcid_persona.c",
+     "\treturn !in->nnot_decoded && inst_whole(in, l);   /* persona-mutant:inst_any_class */", "\treturn true;", IN),
+    ("persona_inst_rereg_blind", "omcid_profile.c", "\t\tk_item(&rr, 'j', on, sizeof on);   /* profile-mutant:rereg_rows_in_force */\n",
+     "", IN),
+    # (the review of M2, part M15: a layout of its own for a class the module KEEPS — kept by the module, refused by the validator;
+    # the known-false entry of a kept class its restatement)
+    ("persona_inst_alone_replaces_driven", "omcid_persona.c",
+     "\t       omcid_module_keeps(lc->cls.class_id);   /* persona-mutant:inst_keeps_driven */",
+     "\t       omcid_engine_owned(lc->cls.class_id);", IN),
+    ("persona_inst_clash_own_layout_unseen", "omcid_library.c",
+     "\t\t\tif (lc->cls.class_id == cls && lc->cls.attrs && !lc->added)   /* persona-mutant:inst_clash_alone */",
+     "\t\t\tif (lc->cls.class_id == cls && lc->cls.attrs && !lc->added && lc->unknown)", IN),
+    ("persona_alone_kept_own_layout", "omcid_library.c",
+     "\tkept = lc->unknown && oc && omcid_module_keeps((u16)id);   /* persona-mutant:alone_kept_restates */",
+     "\tkept = false;", IN),
+    ("persona_only_acc_actions_uncounted", "omcid_library.c",
+     "\t\t\t\t member(o, \"actions\", &x));   /* persona-mutant:only_acc_actions */", "\t\t\t\t 0);", IN),
+    ("persona_module_keeps_tables_only", "omcid_persona.c",
+     "\treturn omcid_engine_owned(cls) || omcid_module_made(cls) || omci_me_class_find(cls) != NULL;   /* persona-mutant:module_keeps */",
+     "\treturn omcid_engine_owned(cls) || omcid_module_made(cls);", IN),
+    # W1334 part O6b (granted to line O, 2026-11-21): a model that states no rows gives its own classes whatever its template —
+    # the old gate (only a model holding a text or rows), each of its two lines in turn (omcid_test_rows.c t_persona_inst_textless)
+    ("persona_textless_not_given", "omcid_persona.c", "\tif (!omcid_persona_rows_whole(d))   /* persona-mutant:textless_gives */",
+     "\tif (d->mib)", IN),
+    # W1431 §1 (part M27): a rows document says whether it is the model's whole statement (instances.beside_text) — each reader
+    # of the ONE predicate put back to "the model document holds a text" (d->mib), the member not read, each of the loader's two
+    # refusals taken out (omcid_test_rows.c t_persona_inst_beside, t_persona_inst_beside_refused). EQUIVALENT, so not listed
+    # (reasoned): inst_decodes' branch put back to d->mib alone — it differs only on a copy whose rows say beside_text and that
+    # holds no text, where the shape cannot be in force (shape_device needs a text), so both arms answer false; the loader's
+    # refusals make beside_text and a text agree everywhere else
+    ("persona_beside_whole_from_text", "omcid_persona.c",
+     "\treturn omcid_persona_rows_whole(omcid_persona_get()) || omcid_persona_shape_in_force();   /* persona-mutant:beside_whole */",
+     "\treturn !omcid_persona_get()->mib || omcid_persona_shape_in_force();", IN),
+    ("persona_beside_gives_from_text", "omcid_persona.c", "\tif (!omcid_persona_rows_whole(d))   /* persona-mutant:textless_gives */",
+     "\tif (d->mib || !d->inst)", IN),
+    ("persona_beside_keeps_from_text", "omcid_persona.c",
+     "\treturn omcid_persona_rows_whole(d) && lc->cls.attrs && !lc->added &&   /* persona-mutant:beside_keeps */",
+     "\treturn !d->mib && lc->cls.attrs && !lc->added &&", IN),
+    ("persona_beside_clash_from_text", "omcid_library.c",
+     "\tfor (u32 r = 0; omcid_persona_rows_whole(a) && r < a->inst->nrows; r++) {   /* persona-mutant:beside_clash */",
+     "\tfor (u32 r = 0; a->inst && !a->mib && r < a->inst->nrows; r++) {", IN),
+    ("persona_beside_not_read", "omcid_library.c", "\tif (!rows_beside_of(c, x, &out->beside_text))\n\t\treturn false;\n",
+     "", IN),
+    ("persona_beside_shipped_text_taken", "omcid_library.c",
+     "\tif (shipped && p->mib && !out->beside_text)   /* persona-mutant:beside_shipped_text */", "\tif (0)", IN),
+    ("persona_beside_shipped_none_taken", "omcid_library.c",
+     "\tif (shipped && !p->mib && out->beside_text)   /* persona-mutant:beside_shipped_none */", "\tif (0)", IN),
+    ("persona_beside_profile_taken", "omcid_library.c",
+     "\t\t\t   (p->mib && !b &&   /* persona-mutant:beside_profile_refused */", "\t\t\t   (0 &&", IN),
+    # W1435 §1.1-1.4 (part M32 (1)): A CLASS ENTRY GIVES A CLASS, A ROW AN INSTANCE — a class omcid has no layout of registered
+    # from its entry whatever the rows state: the clause off (the rows' test for it again: t_persona_class_entry, the restated
+    # t_persona_inst_hand control); a test on who creates the class (only the OLT's classes registered: 65423 / 65402 / 65410 are
+    # the ONU's)
+    ("persona_class_entry_off", "omcid_persona.c", "\tif (!omcid_class_nlayouts(cls))   /* persona-mutant:class_entry_gives */",
+     "\tif (0)", IN),
+    ("persona_class_entry_olt_only", "omcid_persona.c",
+     "\tif (!omcid_class_nlayouts(cls))   /* persona-mutant:class_entry_gives */",
+     "\tif (!omcid_class_nlayouts(cls) && omcid_persona_class_fact(cls) && omcid_persona_class_fact(cls)->cls.actions[OMCI_ACT_CREATE])",
+     IN),
+    # W1435 §2.3-2.5 (part M32 (2)): A MODEL'S ANSWER RULE NEVER REFUSES AN INSTANCE ITS OWN ROWS STATE (t_persona_inst_unheld) —
+    # the predicate without "not held" (a held instance's refused Set kept by the default policy: the prototype's first form);
+    # each reader of it off (the answer rule's, the store's serve, the policy's answer); the probe cut to the layout (0 with mask
+    # 0 for an attribute the class lacks); the refusal of the instance so answered left to the default policy (not the model's rule)
+    ("persona_unheld_held", "omcid_persona.c",
+     "\treturn in && mib && !mib_me_find(mib, cls, inst) &&   /* persona-mutant:row_unheld_held */", "\treturn in && mib &&", IN),
+    ("persona_unheld_rule_replaces", "omcid_persona.c",
+     "\tif (!own || omcid_persona_row_unheld(mib, m->class_id, m->instance)) {", "\tif (!own) {", IN),
+    # (W1334 part M33: both readers now ask acc_takes — the needles re-aimed at the guards, the reader off as before)
+    ("persona_unheld_serve_off", "omcid_accept.c",
+     "\tif (!mib || !m || !rsp || !acc_takes(mib, m))   /* persona-mutant:serve_unheld */",
+     "\tif (!mib || !m || !rsp || omcid_persona_replaces_policy())", IN),
+    ("persona_unheld_answer_off", "omcid_accept.c",
+     "\tif (!mib || !m || !rsp || !rsp->clen || !acc_takes(mib, m))   /* persona-mutant:answer_unheld */",
+     "\tif (!mib || !m || !rsp || !rsp->clen || omcid_persona_replaces_policy())", IN),
+    ("persona_unheld_probe_cut", "omcid_accept.c",
+     "\tbool held = omcid_persona_replaces_policy();   /* persona-mutant:probe_as_held */", "\tbool held = false;", IN),
+    ("persona_unheld_refusal_unruled", "omcid_persona.c",
+     "\t\tif (!own || (r->clen && r->content[0] == OMCI_MR_OK))   /* persona-mutant:unheld_refusal_rule */", "\t\tif (1)", IN),
+    # W1435 §3.2 (part M32 (3)): A ROW'S UPLOAD STATEMENT FOLLOWS ITS ID (t_persona_inst_upload, t_persona_inst_refusals) — the
+    # hidden bit in every mode (not_uploaded_in not read); the bit not laid; an engine-owned class taken; the loader's two
+    # refusals off (a list of ids read as true; a statement on a list row outside the ids-alone classes)
+    ("persona_row_hides_every_mode", "omcid_persona.c",
+     "\t\tif (!r->nu_modes || (k >= 0 && k < 8 && (r->nu_modes >> k & 1u)))   /* persona-mutant:row_hides_mode */", "\t\tif (1)", IN),
+    ("persona_row_hides_not_laid", "omcid_mibfile.c",
+     "\tif (filt == 1 && omcid_persona_row_hides(cls_id, inst))   /* persona-mutant:row_hides_laid */", "\tif (0)", IN),
+    ("persona_row_hides_engine", "omcid_persona.c",
+     "\tif (!in || omcid_engine_owned(cls) || !omcid_persona_module_gives(cls))   /* persona-mutant:row_hides_engine */",
+     "\tif (!in || !omcid_persona_module_gives(cls))", IN),
+    ("persona_list_nu_any", "omcid_library.c",
+     "\tif (member(x, \"not_uploaded\", &v) && (!jv_bool(v, &b) || !b))   /* persona-mutant:list_nu_true */", "\tif (0)", IN),
+    ("persona_list_nu_any_class", "omcid_library.c",
+     "\t\tif (!rows[r].parent && rows[r].not_uploaded && !alone)   /* persona-mutant:list_nu_alone */", "\t\tif (0)", IN),
+    # W1435 §2.3, W1334 part M33: AN INSTANCE A MODEL'S ROWS STATE THAT THE MODULE DOES NOT HOLD ANSWERS EVERY REQUEST AS A HELD
+    # INSTANCE OF ITS CLASS DOES (t_persona_inst_held) — D1: the store's entry raw where the class entry lays it out (the W942
+    # shape back), an entry not starting from the image, a stored Get not handed the held instance's mask; D2: the dispatcher's
+    # answer off, a Create stored, a request the class has no handler for stored, one it would carry out stored, the store taking
+    # what it should not, its refusal answered by the store, not the rule, action_absent not finding the id; D4: a table class's
+    # Set the plain one (rows lost), its copy empty, the rows not put, the rows outliving the ME; N1: the ledger's kept ignored,
+    # the store's kept not said
+    ("persona_held_store_raw", "omcid_accept.c", "\te->me.cls = acc_layout(cls);\n\te->me.origin = OMCID_ORIGIN_OLT;",
+     "\te->me.cls = omcid_model_find(cls) ? acc_layout(cls) : NULL;\n\te->me.origin = OMCID_ORIGIN_OLT;", IN),
+    ("persona_held_store_zeros", "omcid_accept.c",
+     "\tif (e->me.cls)\n\t\tacc_image(&e->me);   /* persona-mutant:store_new_image", "\tif (0)\n\t\tacc_image(&e->me);   /* (off)", IN),
+    ("persona_held_serve_mask_asked", "omcid_accept.c",
+     "\t\t\t\tomcid_persona_replaces_policy() ? omcid_persona_get_mask(mib, &e->me, get_be16(m->content))",
+     "\t\t\t\t0 ? omcid_persona_get_mask(mib, &e->me, get_be16(m->content))", IN),
+    ("persona_held_dispatch_off", "omcid_dispatch.c",
+     "\t\t omcid_persona_row_unheld(mib, m.class_id, m.instance);   /* persona-mutant:unheld_as_held */",
+     "\t\t omcid_persona_row_unheld(mib, m.class_id, m.instance) && 0;", IN),
+    ("persona_held_create_stored", "omcid_accept.c",
+     "\t\treturn (u8)OMCI_MR_INSTANCE_EXISTS;   /* persona-mutant:unheld_create_exists */", "\t\treturn 0xff;", IN),
+    ("persona_held_no_handler_stored", "omcid_accept.c",
+     "\t\treturn (u8)OMCI_MR_NOT_SUPPORTED;     /* persona-mutant:unheld_no_handler */", "\t\treturn 0xff;", IN),
+    ("persona_held_carried_stored", "omcid_accept.c",
+     "\treturn (u8)OMCI_MR_PROC_ERR;   /* persona-mutant:unheld_not_carried */", "\treturn 0xff;", IN),
+    ("persona_held_takes_all", "omcid_accept.c",
+     "\treturn !k || omcid_accept_unheld_answer(k, m->action) == 0xff;   /* persona-mutant:unheld_takes */", "\treturn true;", IN),
+    ("persona_held_served_refusal", "omcid_accept.c",
+     "\t\t\tif (!acc_write(mib, e, m, &scratch))   /* persona-mutant:served_rule */\n\t\t\t\treturn false;",
+     "\t\t\tif (!acc_write(mib, e, m, rsp))\n\t\t\t\treturn true;", IN),
+    ("persona_held_word_not_found", "omcid_dispatch.c",
+     "\t\t\t\t\t      unheld);   /* (W1334 part M33: an instance the rows state, the module not holding it, as held) */",
+     "\t\t\t\t\t      0);", IN),
+    ("persona_held_table_plain_set", "omcid_library.c",
+     "\t\t\tlc->cls.actions[OMCI_ACT_SET] = tblm ? omcid_persona_cls_set : dp_set;   /* persona-mutant:own_table_set */",
+     "\t\t\tlc->cls.actions[OMCI_ACT_SET] = dp_set;", IN),
+    ("persona_held_table_empty", "omcid_persona.c",
+     "\treturn omcid_accept_tbl_copy(ctx, mib, me, attr, buf, cap, size);   /* persona-mutant:own_table_copy */",
+     "\t(void)omcid_accept_tbl_copy;\n\t*size = 0;\n\treturn OMCI_MR_OK;", IN),
+    ("persona_held_table_not_put", "omcid_persona.c",
+     "\t\t    omcid_accept_rows_put(me->class_id, me->instance, at->number, me->data + at->offset, at->size) != 0) {   /* persona-mutant:own_table_put */",
+     "\t\t    0) {", IN),
+    ("persona_held_rows_outlive", "omcid_accept.c",
+     "\t\tacc_drop(e);   /* persona-mutant:rows_gone */", "\t\t(void)e;", IN),
+    ("persona_held_ledger_kept_off", "omcid_asked.c",
+     "\t\t\tk = is_write(o->action) && (!promiscuous() || o->kept) ? OMCID_ASK_KEPT : OMCID_ASK_AS_OEM;   /* persona-mutant:asked_kept */",
+     "\t\t\tk = is_write(o->action) && !promiscuous() ? OMCID_ASK_KEPT : OMCID_ASK_AS_OEM;", IN),
+    ("persona_held_took_unsaid", "omcid_accept.c",
+     "\tg_took = e != NULL;   /* persona-mutant:accept_took", "\tg_took = false;   /* (off)", IN),
+    # W1334 part M33 (D3): THE MIB's CLASS TABLE HOLDS EVERY MODEL THE LOADER ADMITS (t_persona_classes_bound) — the table cut
+    # back to the old 256 slots at the registration (the planted 512-entry table loses the module's classes)
+    ("persona_classes_table_256", "omcid_mib.c",
+     "\tif (m->nclass >= OMCID_MIB_CLASSES)   /* persona-mutant:class_table_full */", "\tif (m->nclass >= 256u)", CB),
+    # W1334 part M34: THE LOADER HOLDS THE COMPILE'S RULE "a class is stated by one of the model's text and its rows"
+    # (t_persona_text_rows_refused) — the rule off; its two call sites off in turn (the document's load: the import and
+    # --check-profile; the attach: an installed model); the text's line read as stating no class
+    ("persona_text_rows_one_off", "omcid_library.c",
+     "\t\t\tif ((i = omcid_mibfile_text_inst(p->mib, p->mib_len, (u16)cls)) >= 0)   /* persona-mutant:text_rows_one */",
+     "\t\t\tif ((i = omcid_mibfile_text_inst(p->mib, p->mib_len, (u16)cls)) < -1)", TR),
+    ("persona_text_rows_load_off", "omcid_library.c",
+     "\t\tok = ok && text_rows_one(c, p, d);   /* (W1334 part M34: the document's load", "\t\t;   /* (off", TR),
+    ("persona_text_rows_attach_off", "omcid_library.c",
+     "\tif (!text_rows_one(c, p, x))   /* (W1334 part M34: the attach", "\tif (0)   /* (off", TR),
+    ("persona_text_rows_line_unread", "omcid_mibfile.c",
+     "\t\tif (buf[0] == '[' || line_class(buf) != (long)cls)", "\t\tif (1)", TR),
+    ("persona_textless_not_registered", "omcid_persona.c",
+     "\tif (!d)   /* persona-mutant:textless_class_at (whatever the model holds: model_gives judges each class) */",
+     "\tif (!d || !(d->mib || d->inst))", IN),
+    ("persona_inst_alone_not_picked", "omcid_persona.c", "\tif (now && now->unknown)   /* persona-mutant:inst_alone_pick */",
+     "\tif (0)", IN),
+    ("persona_inst_alone_any_model", "omcid_persona.c",
+     "\t       (!lc->unknown || (d->inst && omcid_persona_inst_states(lc->cls.class_id)));   /* persona-mutant:inst_alone_rows_only */",
+     "\t       1;", IN),
+    ("persona_inst_alone_variant_picked", "omcid_persona.c",
+     "\t\tif (o->cls.attrs && !onu && !o->unknown && !o->cls.actions[OMCI_ACT_CREATE])",
+     "\t\tif (o->cls.attrs && !onu && !o->cls.actions[OMCI_ACT_CREATE])", IN),
+    # W1334 part M11 (line M): THE MODEL'S OWN CLASS ENTRY REGISTERED FOR A ROW'S INSTANCE (omcid_test_rows.c t_persona_inst_hand)
+    # — under a rows model, a class of its own the model defines (not the MIB alone, omcid lacks it) not given by the lookup, or
+    # not registered at the build
+    ("persona_inst_hand_not_looked_up", "omcid_persona.c", "\t\t\t\tif (entry_own(d, &q->classes[i]))",
+     "\t\t\t\tif (entry_own(d, &q->classes[i]) && (d->mib || q->classes[i].unknown || omci_me_class_find(class_id)))", IN),
+    ("persona_inst_hand_not_registered", "omcid_persona.c",
+     "\t\t\t    model_gives(d, q->classes[k].cls.class_id) && entry_own(d, &q->classes[k]) && reg_pick(d, q, k) && i-- == 0)",
+     "\t\t\t    model_gives(d, q->classes[k].cls.class_id) && entry_own(d, &q->classes[k]) && reg_pick(d, q, k) &&\n"
+     "\t\t\t    (d->mib || q->classes[k].unknown || omci_me_class_find(q->classes[k].cls.class_id)) && i-- == 0)", IN),
+    # W1334 part M3a (line M): THE COMPANIONS A ROW MAKES (omcid_test_rows.c t_persona_inst_parent) — the companion made but not
+    # deleted with its parent; deleted while another parent still gives it; made twice (another parent gives it already); made
+    # while its rows are held; the closure blind to a companion (an existing parent ignored); made for a Create the default
+    # policy's store keeps (acting on the answer, not on the MIB); the row's values not laid; the build's companions not made; a
+    # class the module's own code makes (46) made by the mechanism; not_uploaded ignored. (except_ids ignored:
+    # persona_inst_except_ignored above — one rule, parent_takes, for the closure and the companions)
+    ("persona_inst_companion_kept", "omcid_mib.c",
+     "\t\t\tomcid_persona_companions_gone(ctx, m, class_id, instance);   /* persona-mutant:inst_companion_kept */", "", IN),
+    ("persona_inst_companion_gone_given", "omcid_persona.c",
+     "\t\t    !parent_gives(r, mib, inst))   /* persona-mutant:inst_companion_gone */", "\t\t    1)", IN),
+    ("persona_inst_companion_twice", "omcid_persona.c",
+     "\tif (mib_me_find(mib, r->cls, inst))   /* persona-mutant:inst_companion_twice */", "\tif (0)", IN),
+    ("persona_inst_companion_held", "omcid_persona.c",
+     "\treturn r->parent && row_on(r, l) && row_in_mode(r) && !omcid_persona_module_gives(r->cls) &&",
+     "\treturn r->parent && row_in_mode(r) && !omcid_persona_module_gives(r->cls) &&", IN),
+    ("persona_inst_closure_blind", "omcid_persona.c",
+     "\t\tif (parent_gives(r, mib, inst))   /* persona-mutant:inst_closure_parent */", "\t\tif (0)", IN),
+    ("persona_inst_companion_stored", "omcid_dispatch.c",
+     "\t\tif (olt && m.action == OMCI_ACT_CREATE && hr == OMCI_MR_OK &&\n"
+     "\t\t    mib_me_find(mib, m.class_id, m.instance))   /* persona-mutant:inst_companion_stored */",
+     "\t\tif (olt && m.action == OMCI_ACT_CREATE)", IN),
+    ("persona_inst_companion_values", "omcid_persona.c",
+     "\t\tmemcpy(img + at->offset, r->vals[v].bytes, at->size);   /* persona-mutant:inst_companion_values */",
+     "\t\t(void)at;", IN),
+    ("persona_inst_companion_no_build", "omcid_persona.c",
+     "\t\t\t\t\tcompanion_make(ctx, mib, r, p->class_id, p->instance, 0);   /* persona-mutant:inst_companion_build */",
+     "\t\t\t\t\t;", IN),
+    ("persona_inst_companion_module_made", "omcid_persona.c",
+     "\t       !omcid_module_made(r->cls);   /* persona-mutant:inst_companion_module_made */", "\t       true;", IN),
+    ("persona_inst_companion_uploaded", "omcid_persona.c",
+     "\t\t    (!r->nu_modes || (k_mode >= 0 && k_mode < 8 && (r->nu_modes >> k_mode & 1u)));   /* persona-mutant:inst_companion_hidden */",
+     "\t\t    false;", IN),
+    # W1334 part M29 (line M, W1433 §2): A COMPANION TAKES ITS PARENT INSTANCE'S HIDDEN BIT (omcid_test_rows.c
+    # t_persona_inst_parent_hidden) — the clause off (hidden by its row alone, as before); the parent CLASS's upload property read
+    # instead of the instance's bit
+    ("persona_inst_companion_parent_ignored", "omcid_persona.c",
+     "\thide = hide || !parent_shown(r, mib, inst);   /* persona-mutant:inst_companion_parent_hidden */",
+     "\thide = hide || (0 && !parent_shown(r, mib, inst));", IN),
+    ("persona_inst_companion_parent_class", "omcid_persona.c",
+     "\t\tif (p && parent_takes(r, k, inst) && !(p->flags & OMCI_ME_F_NO_UPLOAD))   /* persona-mutant:inst_companion_parent_bit */",
+     "\t\tstruct omcid_attr_shown cs_ = { 0 };\n\t\tif (p)\n\t\t\tomcid_attr_shown(mib, p->cls, 0, &cs_);\n"
+     "\t\tif (p && parent_takes(r, k, inst) && cs_.uploaded)", IN),
+    # W1334 part M3b (line M): THE MODULE'S OWN COMPANIONS (omcid_test_rows.c t_persona_inst_module) — the model's bytes not laid
+    # at the module's making (46 in msbp_create; 79 / 48 / 49 / 50 beside 47; 303 / 304 beside 302), laid while the row is held,
+    # laid on an id no row gives; the hidden companion uploaded, answered as present, hidden whatever the closure says (the
+    # read side — laid again after the module's own rewrite — is part M6's block, below)
+    ("persona_inst_module_made_lay", "omcid_me_bridge.c",
+     "\t\t\tomcid_persona_companion_lay(mib, bcd, bcd->data);   /* persona-mutant:inst_module_made */", "\t\t\t;", IN),
+    ("persona_inst_module_children_lay", "omcid_me_misc.c",
+     "\t\t\tomcid_persona_companion_lay(mib, c, c->data);   /* persona-mutant:inst_module_children */", "\t\t\t;", IN),
+    ("persona_inst_module_mep_lay", "omcid_me_misc.c",
+     "\tomcid_persona_companion_lay(mib, st, st->data);   /* persona-mutant:inst_module_mep */", "", IN),
+    ("persona_inst_module_lay_held", "omcid_persona.c",
+     "\t\tif (r->cls != me->class_id || !r->parent || !row_on(r, l) ||   /* persona-mutant:inst_module_lay_held */",
+     "\t\tif (r->cls != me->class_id || !r->parent ||", IN),
+    ("persona_inst_module_lay_given", "omcid_persona.c",
+     "\t\t    !row_in_mode(r) || !parent_gives(r, mib, me->instance))   /* persona-mutant:inst_module_lay_given */",
+     "\t\t    !row_in_mode(r))", IN),
+    ("persona_inst_hidden_uploaded", "omcid_mib.c",
+     "\tif (omcid_persona_companion_hidden(m, me))   /* persona-mutant:inst_hidden_uploaded */", "\tif (0)", IN),
+    ("persona_inst_hidden_answered", "omcid_dispatch.c",
+     "\tif (olt && me && m.action != OMCI_ACT_CREATE && omcid_persona_companion_hidden(mib, me))   /* persona-mutant:inst_hidden_answered */",
+     "\tif (0)", IN),
+    ("persona_inst_hidden_closed", "omcid_persona.c",
+     "\t       omcid_persona_instances_closed(mib, me->class_id, me->instance);   /* persona-mutant:inst_hidden_closed */",
+     "\t       true;", IN),
+    # W1334 part M6 (line M): THE ACCESSOR — the read side laid where every getter is run from (omcid_test_rows.c
+    # t_persona_inst_module, t_persona_inst_module_accessor): the accessor's call taken out (omcid_me_data_read: the OLT's Get of
+    # 46 through omcid_me_getters_get and the planted getter's Get / read-out; the upload's me_copy: the upload's checks), the
+    # misc group's one get-hook site's (48 / 303 after their hooks), the read side laying at an attribute the OLT can write too
+    # (79.1 stored 02 shown as the default 01), and THE MAKE SIDE's walk — 79's making left without its lay (caught by the walk)
+    ("persona_inst_module_accessor", "omcid_mib.c",
+     "\tomcid_persona_companion_present(mib, me, data);   /* persona-mutant:inst_module_accessor */", "", IN),
+    ("persona_inst_module_upload", "omcid_mib.c",
+     "\tomcid_persona_companion_present(m, me, data);   /* persona-mutant:inst_module_upload */", "", IN),
+    ("persona_inst_module_hook_lay", "omcid_me_misc.c",
+     "\tomcid_persona_companion_present(mib, me, data);   /* persona-mutant:inst_module_hook */", "", IN),
+    ("persona_inst_module_present_writable", "omcid_persona.c",
+     "\t\t\t\tif (sh.writable)   /* persona-mutant:inst_module_present_writable */", "\t\t\t\tif (0)", IN),
+    ("persona_inst_module_make_skips_79", "omcid_me_misc.c",
+     "\t\t\tomcid_persona_companion_lay(mib, c, c->data);   /* persona-mutant:inst_module_children */",
+     "\t\t\tif (order[k] != 79) omcid_persona_companion_lay(mib, c, c->data);", IN),
+    # W1334 part M7 (a0) (line M): ONE READING OF AN ESCAPED CHARACTER (omcid_test_rows.c t_persona_inst_text_escape) — the old
+    # reading put back in lib/json jv_esc_utf8: \u0080-\u00ff as ONE byte, so é / ç / ñ written by the export's writer
+    # (omng_json_str) come back as other bytes
+    ("persona_json_one_byte_reading", "../../lib/json/json.c", "\tif (cp < 0x800u) {   /* json-mutant:two_byte */",
+     "\tif (cp < 0x100u) {\n\t\tb[0] = (char)cp;\n\t\treturn 1;\n\t}\n\tif (cp < 0x800u) {", IN),
+    # W1334 part M7 (a) (line M): THE TEXT RULE (omcid_test_rows.c t_persona_inst_text_rule) — a control character taken in a
+    # text a person reads: C0 not tested, DEL taken, C1 taken, at vstr, at a model's table reference's label (oem_link), at the
+    # index's table label (tabs_of), at a rows document's values_not_decoded
+    ("persona_text_rule_c0", "omcid_library.c", "\t\tif (*q < 0x20u || *q == 0x7fu)   /* persona-mutant:text_rule_c0 */",
+     "\t\tif (0)", IN),
+    ("persona_text_rule_del", "omcid_library.c", "\t\tif (*q < 0x20u || *q == 0x7fu)   /* persona-mutant:text_rule_c0 */",
+     "\t\tif (*q < 0x20u)", IN),
+    ("persona_text_rule_c1", "omcid_library.c",
+     "\t\tif (*q == 0xc2u && q[1] >= 0x80u && q[1] <= 0x9fu)   /* persona-mutant:text_rule_c1 */", "\t\tif (0)", IN),
+    ("persona_text_rule_vstr", "omcid_library.c", "\tif (!text_rule(t))   /* persona-mutant:text_rule_vstr */", "\tif (0)", IN),
+    ("persona_text_rule_link_label", "omcid_library.c", "\tif (!text_rule(lab))   /* persona-mutant:text_rule_link_label */",
+     "\tif (0)", IN),
+    ("persona_text_rule_tab_label", "omcid_library.c", "\t\tif (!text_rule(lab))   /* persona-mutant:text_rule_tab_label */",
+     "\t\tif (0)", IN),
+    ("persona_text_rule_words", "omcid_library.c", "\t\tif (!text_rule(w))   /* persona-mutant:text_rule_words */",
+     "\t\tif (0)", IN),
+    # W1334 part M17 (line M): A REASON IS NEVER CUT (omcid_test_rows.c t_persona_inst_why_whole) — the document reasons written
+    # into the 160 bytes they had before the part, and the library's path past its bound taken
+    ("persona_why_cut_tab", "omcid_library.c", "\t\tsnprintf(why, cap, WHY_DOC_TAB, d->oem_label, path,",
+     "\t\tsnprintf(why, cap < 160u ? cap : 160u, WHY_DOC_TAB, d->oem_label, path,", IN),
+    ("persona_why_cut_rows", "omcid_library.c", "\t\t\tsnprintf(why, wcap, WHY_DOC_ROWS, who, path,",
+     "\t\t\tsnprintf(why, wcap < 160u ? wcap : 160u, WHY_DOC_ROWS, who, path,", IN),
+    ("persona_why_path_long", "omcid_library.c",
+     "\tbool too_long = path_long(shipped_path) || path_long(tmpl_dir) || path_long(local_dir);", "\tbool too_long = false;", IN),
+    # W1334 part M18 (line M): THE STORE-ONLY RULE (omcid_test_rows.c t_persona_inst_derived_driven) — the rule before the part:
+    # every class the persona registers a sink, a DERIVED one (omcid's handlers) included
+    ("persona_sink_derived", "omcid_persona.c", "\treturn k && !(lc && lc->added);   /* persona-mutant:sink_derived */",
+     "\treturn k != NULL;", IN),
+    # W1334 part M22 (line M): THE OLT'S IDENTITY UNDER A CLASS ENTRY THAT DOES NOT TAKE ITS WRITE (omcid_test_rows.c
+    # t_persona_olt_g_learned) — the class entry's access word read as omcid's: the household-shaped entry then takes the OLT's
+    # Set of OLT-G, so the checks pinning what the OLT is shown (its Get and the MIB upload read the module's four spaces, the write
+    # answered as the stock ONT's) fail — since part M23 the access word decides what the OLT is shown, never what the engine learns
+    ("persona_olt_g_access_as_module", "omcid_mib.c",
+     "\tout->writable = ((prop & OMCID_AP_WR) || (lc && (lc->wr_on & bit))) && !(lc && (lc->wr_off & bit));   /* persona-mutant:shown_writable */",
+     "\tout->writable = (prop & OMCID_AP_WR) != 0;", "persona instances olt-g"),
+    # W1334 part M23 (the coordinator's ruling, option A): THE ENGINE READS THE OLT'S IDENTITY FROM THE OLT'S OWN REQUEST where the
+    # class in force does not take the write (omcid_olt.h THE OLT'S IDENTITY; omcid_test_rows.c t_persona_olt_g_learned) — the old
+    # order (the identity from the stored row alone: M22's OPEN kinds learn nothing again); every attribute read from the row
+    # (the note never read); the handlers' OLT read off the row; a Set the engine's own class refuses learned from (an attribute
+    # OLT-G lacks skipped instead of refusing it); omcid.json olt noted from the module's row (known with its four spaces), or on
+    # "an answer 0 went out" with the request's mask (the refused Set the models answer 0 then says known with a blank vendor)
+    ("persona_olt_g_old_order", "omcid_olt.c",
+     "\t\t\tmemcpy(g_note.a[n - 1u], val[n - 1u], G_SIZE[n - 1u]);   /* persona-mutant:olt_g_old_order */",
+     "\t\t\t(void)0;", "persona instances olt-g"),
+    ("persona_olt_g_row_always", "omcid_olt.c", "\treturn sh.writable;   /* persona-mutant:olt_g_row_always */",
+     "\t(void)sh;\n\treturn true;", "persona instances olt-g"),
+    ("persona_olt_g_vendor_row", "omcid_api_vlan.c",
+     "\tomcid_olt_named(ctx ? ctx->mib : NULL, &id, NULL);   /* persona-mutant:olt_g_vendor_row */",
+     "\tomcid_olt_row(ctx ? ctx->mib : NULL, &id);", "persona instances olt-g"),
+    ("persona_olt_g_refused_learned", "omcid_olt.c", "\t\tif (!at || !(valid & bit))\n\t\t\treturn false;",
+     "\t\tif (!at)\n\t\t\tcontinue;", "persona instances olt-g"),
+    ("persona_olt_g_facts_row", "omcid_olt.c", "\tnamed_read(mib, a);   /* persona-mutant:olt_g_facts_row */",
+     "\t{\n\t\tstruct omcid_olt_id r_;\n\t\tomcid_olt_row(mib, &r_);\n\t\tmemset(a, ' ', sizeof a);\n"
+     "\t\tmemcpy(a[0], r_.vendor, 4);\n\t\tmemcpy(a[2], r_.version, 14);\n\t}", "persona instances olt-g"),
+    ("persona_olt_g_facts_answer", "omcid_ubusapi.c", "\t\tif (taken && (ok || held)) {   /* persona-mutant:olt_g_facts_answer */",
+     "\t\tif (ok && ((held = mask) || 1)) {", "persona instances olt-g"),
+    # W1334 part M22 (line C's branch of omcid_dispatch.c): THE WORD 0 DECIDES THE ANSWER, NEVER THE MODULE'S OWN WORK
+    # (omcid_test_rows.c t_persona_kept_outside_set) — the rule before the part (nothing carried out under the word); a Create
+    # carried out too (the module would make what the stock ONT never does); the class's own refusal answered instead of the word
+    ("persona_cu_carried_off", "omcid_dispatch.c", "\t\tg_carry0 = unknown0_carries(mib, &m);   /* persona-mutant:cu_carried */",
+     "\t\tg_carry0 = false;", "persona instances kept outside"),
+    ("persona_cu_carried_write", "omcid_dispatch.c",
+     "\tif (m->action != OMCI_ACT_SET && m->action != OMCI_ACT_SET_TABLE && m->action != OMCI_ACT_DELETE)   /* persona-mutant:cu_carried_write */",
+     "\tif (0)", "persona instances kept outside"),
+    ("persona_cu_carried_answer", "omcid_dispatch.c",
+     "\tif (g_carry0 && g_olt_msg) {   /* persona-mutant:cu_carried_answer",
+     "\tif (0) {   /*", "persona instances kept outside"),
+    # W1334 part M20 (line M, W1427 V1): A LIST THAT IS NOT WHOLE STATES NO ABSENCE (omcid_test_rows.c t_persona_inst_not_read) —
+    # the loader's rule before the part (a restatement's absent = omcid's class minus its list: the OLT's Set of a not-read
+    # attribute answered done and not carried out — t_persona_inst_not_read_309 too: the multicast profile's DACL Set in the
+    # not-whole mode), and each refusal of the member taken out
+    ("persona_not_read_absent", "omcid_library.c",
+     "\t\tlc->absent = (u16)(all & ~lc->present & ~unread);   /* persona-mutant:not_read_absent */",
+     "\t\tlc->absent = (u16)(all & ~lc->present & ~(unread & 0));", IN),
+    ("persona_not_read_own", "omcid_library.c", "\tif (member(o, \"not_read\", &v) && !restated)   /* persona-mutant:not_read_own */",
+     "\tif (member(o, \"not_read\", &v) && !restated && false)", IN),
+    ("persona_not_read_own_bare", "omcid_library.c", "\t\t\tif (member(o, \"not_read\", &x))   /* persona-mutant:not_read_own_bare */",
+     "\t\t\tif (member(o, \"not_read\", &x) && false)", IN),
+    ("persona_not_read_listed", "omcid_library.c", "\t\tif (listed & omci_attr_bit((u8)n))   /* persona-mutant:not_read_listed */",
+     "\t\tif (listed & omci_attr_bit((u8)n) & 0)", IN),
+    # W1334 part O6c (W1428): THE EXPORT CARRIES not_read (omcid_test_rows.c t_persona_inst_not_read_export) — an inline
+    # restatement written without it: the installed copy states the not-read attributes absent, the OLT's Set of the writable
+    # one answered done and nothing held
+    ("persona_export_not_read", "omcid_profile.c",
+     "\t\tx_attr_list(rb, \"not_read\", unread);   /* persona-mutant:export_not_read */", "\t\t(void)unread;", IN),
+    # W1334 part O6d (W1431 §2): AN OWNER'S ROW MAKES A FACT THE GRAMMAR STATES (omcid_test_resolve.c t_persona_attr_table, THE
+    # TABLE cell by cell) — each clause of the class parser's setters the row is laid by, the laying's own two clauses, the judge,
+    # the refused forms, the layout the row and the export keep
+    # (part O6j: the absent setter keeps the writability's two clauses alone — a bare entry stating `access` and `absent` over one
+    # attribute reaches them, the document t_persona_attr_table loads; its other seven clauses were reached by no document and
+    # left, `persona_attr_absent_not_uploaded` with them)
+    ("persona_attr_absent_masks", "omcid_library.c",
+     "\tlc->wr_on &= keep;    /* persona-mutant:attr_absent_masks */\n\tlc->wr_off &= keep;\n", "\t(void)keep;\n", ATAB),
+    # (W1334 part O6h: the key's masked image and the bare `access` setter's own absent clearing LEFT — each became the same bytes /
+    # a no-op once r / rw lay present first; their mutants went with them. Part O6i: O6d's amendment 1 — the default of an attribute
+    # a row makes absent taken away — LEFT with the owner's row laying the held state: its mutant went with it)
+    ("persona_attr_present_absent", "omcid_library.c",
+     "\tlc->absent &= (u16)~omci_attr_bit(n);   /* persona-mutant:attr_present_absent */", "\t;", ATAB),
+    ("persona_attr_word_masks", "omcid_library.c", "\tacc_masks(lc, n, word, model_rd);   /* persona-mutant:attr_word_masks */",
+     "\t(void)word, (void)model_rd;", ATAB),
+    ("persona_attr_row_sbc", "omcid_persona.c",
+     "\t\tbool sbc = ((lc->sbc_on | lc->sbc_off) & bit) ? (lc->sbc_on & bit) != 0 : (prop & OMCID_AP_SBC) != 0;   /* persona-mutant:attr_row_sbc */",
+     "\t\tbool sbc = (prop & OMCID_AP_SBC) != 0;", ATAB),
+    ("persona_attr_row_unreadable", "omcid_persona.c", "\tif (!(prop & OMCID_AP_RD))   /* persona-mutant:attr_row_unreadable */",
+     "\tif (0)", ATAB),
+    ("persona_attr_model_layout", "omcid_persona.c",
+     "\tu8 n = lc && lc->def_on ? omcid_layout_of(cls, lc->def_on) : 0;   /* persona-mutant:attr_model_layout */", "\tu8 n = 0;",
+     ATAB),
+    ("persona_attr_none_layout", "omcid_persona.c",
+     "\t\t\t\ttmp->def_on = mc ? mc->fallback : NULL;   /* persona-mutant:attr_none_layout */", "\t\t\t\ttmp->def_on = NULL;", ATAB),
+    ("persona_attr_moved_masks", "omcid_profile.c",
+     "\t\t(a->sbc_off ^ b->sbc_off) | (a->unsupported ^ b->unsupported)) & bit;   /* profile-mutant:attr_moved */",
+     "\t\t(a->sbc_off ^ b->sbc_off) | (a->unsupported ^ b->unsupported)) & bit & 0;", ATAB),
+    ("persona_attr_per_olt", "omcid_profile.c",
+     "\tif (lc && variant_class(class_owner(p, r->cls, NULL), r->cls)) {   /* profile-mutant:attr_per_olt */", "\tif (0) {", ATAB),
+    ("persona_attr_model_class", "omcid_profile.c",
+     "\tif (lc && (lc->cls.attrs || lc->unknown)) {   /* profile-mutant:attr_model_class */", "\tif (0) {", ATAB),
+    ("persona_export_layout_kept", "omcid_profile.c",
+     "\tu8 nl = !own && layout ? omcid_layout_of(k->class_id, layout) : 0;   /* persona-mutant:export_layout_kept */", "\tu8 nl = 0;",
+     ATAB),
+    ("persona_export_layout_named", "omcid_profile.c", "\tif (nl > 1u)   /* persona-mutant:export_layout_named */", "\tif (0)", ATAB),
+    # W1334 part O6h (the second reader's DEFECTS 1-2, N3; the coordinator's rulings): THE FORM a member — not set, and derived
+    # from the masks again at the laying and at the export; r / rw not laying present; the export silent on an access no word says;
+    # the image laid from the entry without the owner's rows. (Its refusal of =absent over a non-zero default LEFT with part O6i,
+    # and its two mutants with it)
+    # W1334 part O6i (W1434 §5.2): AN OWNER'S =absent HIDES, IT NEVER UNMAKES — the row laid as the record's lack (absent: the
+    # Create's layout one short, the masks gone); the default taken out; the refusal back (=absent over an attribute with a
+    # default refused); over an attribute already absent the held state laid again (the record's lack made held)
+    ("persona_attr_row_absent_laid", "omcid_persona.c",
+     "\t\t\tomcid_library_attr_unsupported(lc, r->attr);   /* persona-mutant:attr_row_held */",
+     "\t\t\tomcid_library_attr_absent(lc, r->attr);", ATAB),
+    ("persona_attr_row_default_out", "omcid_persona.c",
+     "\t\t\tomcid_library_attr_unsupported(lc, r->attr);   /* persona-mutant:attr_row_held */",
+     "\t\t\tomcid_library_attr_unsupported(lc, r->attr), lc->def_mask &= (u16)~bit;", ATAB),
+    ("persona_attr_row_refused_back", "omcid_persona.c",
+     "\t\tif (!(lc->absent & bit))   /* persona-mutant:attr_row_already */",
+     "\t\tif (lc->def_mask & bit)\n\t\t\treturn OMCID_RW_UNREADABLE;\n\t\tif (!(lc->absent & bit))", ATAB),
+    ("persona_attr_row_already_held", "omcid_persona.c",
+     "\t\tif (!(lc->absent & bit))   /* persona-mutant:attr_row_already */", "\t\tif (1)", ATAB),
+    ("persona_form_member", "omcid_library.c",
+     "\t\tlc->restated = true;   /* persona-mutant:form_member", "\t\t(void)0;   /*", ATAB),
+    ("persona_form_lay_derived", "omcid_persona.c", "\tif (lc->restated) {\n\t\t/* the restatement item's word",
+     "\tif (lc->sbc_on | lc->sbc_off) {\n\t\t/* the restatement item's word", AFORM),
+    ("persona_form_export_derived", "omcid_profile.c", "\tbool restate = lc->restated;   /* persona-mutant:export_form */",
+     "\tbool restate = lc->added || (!k->attrs && (lc->sbc_on | lc->sbc_off));", AFORM),
+    ("persona_attr_row_present", "omcid_persona.c",
+     "\tomcid_library_attr_present(lc, r->attr);   /* persona-mutant:attr_row_present */", "\t;", APRES),
+    ("persona_export_unworded", "omcid_profile.c",
+     "x_restated_index(lc, omci_attr_bit(n)) == -1)   /* persona-mutant:export_unworded */",
+     "x_restated_index(lc, omci_attr_bit(n)) == -3)", AUNW),
+    # (W1334 part O6i: `persona_image_fact` — the image from the entry without the owner's rows — became EQUIVALENT and left the
+    # list: no owner's row moves a default any more (=absent keeps it, r / rw / present never touched it), so the class fact's and
+    # the entry's image are the same bytes; run once in the part's first whole run. The reader stays on the ONE fact)
+    # (W1431 §2.6: `omcid_class_resolve` back — the restatement written on the layout registered NOW)
+    ("persona_export_class_resolve", "omcid_profile.c",
+     "\tconst struct me_class *rl = lc->added ? k : omcid_class_layout(k->class_id, nl ? nl : 1u);",
+     "\tconst struct me_class *rl = lc->added ? k : omcid_class_resolve(k->class_id);", ATAB),
+    # EQUIVALENT, not listed: "the second vocabulary back" (x_restated_word asking its own eight-word table again instead of the
+    # class parser's) — the two tables agree on every combination but S alone, and S alone is no state of any fact (the loader's
+    # words never say it, an owner's r / rw lays R): run once, 2,232 t_persona checks, 0 failures (W1334_parts/O6d.md)
+    # (W1431 §4: ONE SPELLING — a profile document's rows without rows_in_force taken as every row again)
+    ("persona_rows_in_force_required", "omcid_library.c", "\t\tif (!p->rows_on_stated)   /* persona-mutant:rows_in_force_required */",
+     "\t\tif (0)", "installed rows"),
+    # W1334 part M7 (b) (line M): THE READ-SIDE CLAUSE of the module-made table (omcid_test_rows.c t_persona_inst_module_accessor,
+    # the walk) — a module-made class's Get taken outside the accessor: 46's (a data_read) and 48's (a misc get hook) answering
+    # the stored image
+    ("persona_inst_module_get_46_outside", "omcid_me_bridge.c", "\t\t[OMCI_ACT_GET] = omcid_me_getters_get,",
+     "\t\t[OMCI_ACT_GET] = omci_generic_get,", IN),
+    ("persona_inst_module_get_48_outside", "omcid_me_misc.c",
+     "\t.actions = { [OMCI_ACT_GET] = misc_get },   /* record 0x4640f8: Get only */",
+     "\t.actions = { [OMCI_ACT_GET] = omci_generic_get },", IN),
+    # W1334 part M4a: THE CLASS'S INITIAL IMAGE carried — every entry's defaults, each at an attribute the entry lists, at its size
+    # (a default at an attribute a restatement leaves out taken; a restatement's defaults refused again, as before M4a; a
+    # known-false record's refused; one with no layout taken; a width check loosened; a table attribute's taken)
+    ("persona_def_unlisted_taken", "omcid_library.c",
+     "\tif (!a || (lc->absent & ~lc->unsupported & bit)) {   /* persona-mutant:def_listed — (part M31: one HELD keeps its default) */",
+     "\tif (!a) {", DF),
+    ("persona_def_restatement_refused", "omcid_library.c", "\t\tif (template_dev && member(o, \"get_values\", &x))",
+     "\t\tif (template_dev && (member(o, \"defaults\", &x) || member(o, \"get_values\", &x)))", DF),
+    ("persona_def_record_refused", "omcid_library.c",
+     "\"known\", \"attrs\", \"defaults\",\n\t\t\t\t\t\t   \"zero_defaults\", \"layout\", \"not_read\", \"unsupported\", NULL };",
+     "\"known\", \"attrs\", \"layout\", \"not_read\", \"unsupported\", NULL };", DF),
+    ("persona_def_no_layout_taken", "omcid_library.c",
+     "\t\t\tif (member(o, \"defaults\", &x) || member(o, \"zero_defaults\", &x))", "\t\t\tif (0)", DF),
+    ("persona_def_width_loose", "omcid_library.c", "\tif (!jv_str(v, t, sizeof t) || strlen(t) != want * 2u)",
+     "\tif (!jv_str(v, t, sizeof t) || strlen(t) > want * 2u)", DF),
+    ("persona_def_table_taken", "omcid_library.c", "\tif ((layout->tbl && (layout->tbl->tbl_mask & bit)) ||", "\tif (0 ||", DF),
+    # W1334 part M4c: a restatement's default at an attribute omcid's class holds as a table, read through its stand-in (which
+    # carries no table mask): the registered class's mask and the model's format not read; THE ZERO MASK (ruling 2) — ignored,
+    # a bit read one attribute off, a zero laid wider than its attribute, an attribute stated both ways taken
+    ("persona_def_table_omcid_blind", "omcid_library.c",
+     "\t    (!lc->cls.attrs && ((oc && oc->tbl && (oc->tbl->tbl_mask & bit)) || (ma && ma->fmt == OMCID_FMT_TBL)))) {   "
+     "/* persona-mutant:def_table */", "\t    0) {", DF),
+    ("persona_def_zero_mask_ignored", "omcid_library.c", "\t\t\t\tif (!((u32)z & bit))   /* persona-mutant:zero_mask */",
+     "\t\t\t\tif (1)", DF),
+    ("persona_def_zero_bit_off", "omcid_library.c",
+     "\t\t\t\tu16 bit = (u16)(0x8000u >> (n - 1));   /* persona-mutant:zero_bit */", "\t\t\t\tu16 bit = (u16)(0x8000u >> n);", DF),
+    ("persona_def_zero_wide", "omcid_library.c", "\t\t\t\tmemset(img + a->offset, 0, a->size);   /* persona-mutant:zero_width */",
+     "\t\t\t\tmemset(img + a->offset, 0, a->size + 1u);", DF),
+    ("persona_def_zero_both_taken", "omcid_library.c", "\t\t\t\tif (lc->def_mask & bit)\n", "\t\t\t\tif (0)\n", DF),
+    # W1334 part M4b (line M): THE CLASS'S INITIAL IMAGE LAID by ONE mechanism (omcid_persona.c omcid_persona_image_lay) at its two
+    # moments — (a) an OLT's Create not laid; laid after the class's update (the old "right after the Create is carried out, at
+    # the attributes its content did not carry"); the class's validation judging the instance before the image; a default laid
+    # over the Create's own byte; (b) a row's instance not laid, laid after it is made, `named` ignored, `named_by_id` ignored,
+    # the default "through the line" (a line's positional tokens stop at a table attribute); never at a cell coordinate; a
+    # stated zero skipped; (c) the module's companion not laid; an engine-owned class laid; (a) through a Create handler that
+    # parses into a buffer of its own (65528) started from zeros again. (Its three "a held / set-aside model laid" rows left with
+    # the gate they tested: part M4e, below)
+    ("persona_image_loopdet", "omcid_me_loopdet.c", "\tmemcpy(d, me->data, sizeof d);   /* persona-mutant:image_loopdet */",
+     "\tmemset(d, 0, sizeof d);", IM),
+    ("persona_image_create_off", "omcid_dispatch.c",
+     "\t\t\t(void)omcid_persona_image_lay(me->cls, m.class_id, m.instance, 0, me->data);   /* persona-mutant:image_create */",
+     "\t\t\t;", IM),
+    ("persona_image_after_update", "omcid_dispatch.c",
+     "\t\tif (olt && made)\n"
+     "\t\t\t(void)omcid_persona_image_lay(me->cls, m.class_id, m.instance, 0, me->data);   /* persona-mutant:image_create */\n"
+     "\t\thr = handler(ctx, mib, me, mp, &r);",
+     "\t\thr = handler(ctx, mib, me, mp, &r);\n"
+     "\t\tif (olt && made && mib_me_find(mib, m.class_id, m.instance) == me)\n"
+     "\t\t\t(void)omcid_persona_image_lay(me->cls, m.class_id, m.instance, dp_sbc_layout(me->cls), me->data);", IM),
+    ("persona_image_after_validation", "omcid_me_datapath.c",
+     "\t\t(void)vf(mib, me, me->data, &exec);   /* me_data_write does not test the rc (@0x40b06e) */",
+     "\t\t{ u16 omcid_persona_image_lay(const struct me_class *, u16, u16, u16, u8 *); u8 pre[OMCID_ME_DATA_MAX], scr[OMCID_ME_DATA_MAX]; "
+     "u16 im = omcid_persona_image_lay(me->cls, me->class_id, me->instance, dp_sbc_layout(me->cls), scr); "
+     "memcpy(pre, me->data, sizeof pre); for (u8 i = 0; i < me->cls->nattr; i++) "
+     "if (im & omci_attr_bit(me->cls->attrs[i].number)) memset(pre + me->cls->attrs[i].offset, 0, me->cls->attrs[i].size); "
+     "(void)vf(mib, me, pre, &exec); }", IM),
+    ("persona_image_over_content", "omcid_me_vlan.c",
+     "\tdp_sbc_parse(me->cls, req, me->data);\n\t/* TASKS #687: the persona's OEM holds input / output TPID",
+     "\tdp_sbc_parse(me->cls, req, me->data);\n"
+     "\t(void)omcid_persona_image_lay(me->cls, me->class_id, me->instance, 0, me->data);\n"
+     "\t/* TASKS #687: the persona's OEM holds input / output TPID", IM),
+    # W1334 part M12: the creation's refused attributes — named only from THIS ME's validator, cleared at every creation
+    ("refused_attrs_never", "omcid_mib.c", "\t\t\tm->create_refused = refused;\n", "\t\t\tm->create_refused = 0;\n", RA),
+    ("refused_attrs_any_me", "omcid_mib.c",
+     "u16 refused = m->refusing == me && r == OMCI_MR_PARAM_ERR ? m->refused_exec : 0;", "u16 refused = m->refused_exec;", RA),
+    ("refused_attrs_kept", "omcid_mib.c", "\tm->create_refused = 0;   /* W1334 part M12", "\t/* W1334 part M12", RA),
+    ("persona_image_row_off", "omcid_mibfile.c",
+     "\t\tomcid_persona_row_image(mib_class_lookup(m, cls_id), cls_id, inst, data);   /* persona-mutant:image_row */", "\t\t;", IM),
+    ("persona_image_row_after_made", "omcid_mibfile.c",
+     "\tif (filt == 2)\n"
+     "\t\tomcid_persona_row_image(mib_class_lookup(m, cls_id), cls_id, inst, data);   /* persona-mutant:image_row */\n"
+     "\t/* OMCID-FIX(mib transform stage): stock2 creates the file's lines as written; ours transforms them (UCI start) */\n"
+     "\tif (xf && xf->active)\n"
+     "\t\txform_line(xf, mib_class_lookup(m, cls_id), cls_id, &inst, data, nstored, filt != 2);\n"
+     "\tif (filt == 1 && !omcid_persona_inst_line_at(m, cls_id, inst)) {   /* persona-mutant:alone_line_at */\n"
+     "\t\tif (xf) {\n"
+     "\t\t\txf->nedit = nedit;\n"
+     "\t\t\txf->edit_trunc = trunc;\n"
+     "\t\t}\n"
+     "\t\treturn 0;\n"
+     "\t}\n"
+     "\t/* W1435 §3.2 (part M32 (3)): the line laid at an id a row in force gives takes that row's upload statement */\n"
+     "\tif (filt == 1 && omcid_persona_row_hides(cls_id, inst))   /* persona-mutant:row_hides_laid */\n"
+     "\t\tflags |= OMCID_MECREATE_HIDDEN;\n"
+     "\tif (!mib_me_create_ex(ctx, m, cls_id, inst, flags, data, &err)) {\n"
+     "\t\tsay_create(res, m, cls_id, inst, err, \"\");\n"
+     "\t\treturn err ? err : -1;\n"
+     "\t}\n",
+     "\t/* OMCID-FIX(mib transform stage): stock2 creates the file's lines as written; ours transforms them (UCI start) */\n"
+     "\tif (xf && xf->active)\n"
+     "\t\txform_line(xf, mib_class_lookup(m, cls_id), cls_id, &inst, data, nstored, filt != 2);\n"
+     "\tif (filt == 1 && !omcid_persona_inst_line_at(m, cls_id, inst)) {\n"
+     "\t\tif (xf) {\n"
+     "\t\t\txf->nedit = nedit;\n"
+     "\t\t\txf->edit_trunc = trunc;\n"
+     "\t\t}\n"
+     "\t\treturn 0;\n"
+     "\t}\n"
+     "\t/* W1435 §3.2 (part M32 (3)): the line laid at an id a row in force gives takes that row's upload statement */\n"
+     "\tif (filt == 1 && omcid_persona_row_hides(cls_id, inst))   /* persona-mutant:row_hides_laid */\n"
+     "\t\tflags |= OMCID_MECREATE_HIDDEN;\n"
+     "\tif (!mib_me_create_ex(ctx, m, cls_id, inst, flags, data, &err)) {\n"
+     "\t\tsay_create(res, m, cls_id, inst, err, \"\");\n"
+     "\t\treturn err ? err : -1;\n"
+     "\t}\n"
+     "\tif (filt == 2) {\n"
+     "\t\tstruct me *mm = mib_me_find(m, cls_id, inst);\n"
+     "\t\tif (mm)\n"
+     "\t\t\tomcid_persona_row_image(mm->cls, cls_id, inst, mm->data);\n"
+     "\t}\n", IM),
+    ("persona_image_named_ignored", "omcid_persona.c", "\t\tnamed = row_states(r);   /* persona-mutant:image_named */",
+     "\t\tnamed = 0;", IM),
+    ("persona_image_named_by_id_ignored", "omcid_persona.c",
+     "\t\t\t\tnamed |= r->byid[b].named;   /* persona-mutant:image_named_by_id */", "\t\t\t\t;", IM),
+    ("persona_image_through_the_line", "omcid_persona.c",
+     "\t\tif (!(lc->def_mask & bit) || (keep & bit))   /* persona-mutant:image_keep */",
+     "\t\tif (k->tbl && (k->tbl->tbl_mask & bit))\n\t\t\tbreak;   /* (a line's positional tokens stop at a table) */\n"
+     "\t\tif (!(lc->def_mask & bit) || (keep & bit))", IM),
+    ("persona_image_at_cell", "omcid_persona.c", "\t\tif (profile_field_cell(cls, inst, at->number))   /* persona-mutant:image_cell */",
+     "\t\tif (0)", IM),
+    ("persona_image_zeros_skipped", "omcid_persona.c",
+     "\t\tmemcpy(img + at->offset, lc->def + src->offset, at->size);   /* persona-mutant:image_bytes */",
+     "\t\t{ bool nz = false; for (u8 b = 0; b < at->size; b++) nz = nz || lc->def[src->offset + b]; if (!nz) continue; }\n"
+     "\t\tmemcpy(img + at->offset, lc->def + src->offset, at->size);", IM),
+    ("persona_image_engine_owned", "omcid_persona.c",
+     "\tif (!k || !img || omcid_persona_module_gives(cls))   /* persona-mutant:image_engine */", "\tif (!k || !img)", IM),
+    ("persona_image_companion_off", "omcid_persona.c",
+     "\t(void)omcid_persona_image_lay(k, r->cls, inst, (u16)(keep | skip), img);   /* persona-mutant:image_companion */", "",
+     IM),
+    # W1334 part M10 (line M, W1420 L1d): A PER-UNIT ATTRIBUTE starts from the class's default — moment (b) keeping what the row
+    # names (per-unit included: a per-unit attribute keeps zero), the mechanism's companion keeping it, the module's own companion
+    # (moment (c)) laying the default there; the loader dropping `unit`, letting it name an attribute `named` does not, or a value
+    # stand at a per-unit attribute
+    ("persona_image_unit_ignored", "omcid_persona.c", "\treturn (u16)(r->named & ~r->unit);   /* persona-mutant:image_unit */",
+     "\treturn r->named;", IM),
+    ("persona_image_unit_companion_kept", "omcid_persona.c",
+     "\treturn lay_values(k, r, inst, row_states(r), 0, img);   /* persona-mutant:image_companion_states */",
+     "\treturn lay_values(k, r, inst, r->named, 0, img);", IM),
+    ("persona_image_unit_module_laid", "omcid_persona.c",
+     "\t\tif (!lay_values(me->cls, r, me->instance, r->named, 0, img))   /* persona-mutant:image_module_named */",
+     "\t\tif (!lay_values(me->cls, r, me->instance, row_states(r), 0, img))", IM),
+    # W1334 part M4e (line M): THE IMAGE BY THE CLASS ENTRY — in force with the entry the Create's layout is read from (no second
+    # gate), the entry keeping the layout it was laid on, the default policy's probe and store from one image. The gate back (the
+    # `instances` kind M4b had: a model's rows held / set aside, or its mib not decoded -> no image); the store of a kept Create
+    # from zeros; a reader choosing its own layout — the image's (the instance's class), the probe and store's (fake_probe's old
+    # whole-image copy at the stand-in's offsets), the loader's (another layout kept than the one it laid the defaults on)
+    ("persona_image_gate_back", "omcid_persona.c", "u16 omcid_persona_image_lay(const struct me_class *k, u16 cls, u16 inst, u16 keep, u8 *img)\n{\n\tconst struct omcid_lib_class *lc;\n\tif (!k || !img || omcid_persona_module_gives(cls))   /* persona-mutant:image_engine */",
+     "static bool gate_back(u16 cls)\n{\n\tint l;\n\tconst struct omcid_inst *in = run_inst(&l);\n\tif (!omcid_persona_get())\n\t\treturn false;\n\tfor (u32 i = 0; in && i < in->nrows; i++)\n\t\tif (in->rows[i].cls == cls)\n\t\t\treturn row_on(&in->rows[i], l);\n\tif (in && in_list(in->not_created, in->nnot_created, cls))\n\t\treturn inst_whole(in, l);\n\tif (omcid_persona_shape_in_force())\n\t\treturn true;\n\tfor (u32 i = 0; in && i < in->nrows; i++)\n\t\tif (row_on(&in->rows[i], l))\n\t\t\treturn true;\n\treturn false;\n}\n\nu16 omcid_persona_image_lay(const struct me_class *k, u16 cls, u16 inst, u16 keep, u8 *img)\n{\n\tconst struct omcid_lib_class *lc;\n\tif (!k || !img || omcid_persona_module_gives(cls) || !gate_back(cls))", IM),
+    ("persona_image_store_zeros", "omcid_accept.c",
+     "\t\t\tdp_sbc_parse(e->me.cls, m, e->me.data);   /* (over the probe's image, acc_new: W1334 part M4e) */",
+     "\t\t\tmemset(e->me.data, 0, sizeof e->me.data);\n\t\t\tdp_sbc_parse(e->me.cls, m, e->me.data);", IM),
+    ("persona_image_reader_own_layout", "omcid_persona.c",
+     "\tif (!lc || !lc->def || !k || !img || !(from = lc->def_on))   /* persona-mutant:image_from */",
+     "\tif (!lc || !lc->def || !k || !img || !(from = k))", IM),
+    ("persona_image_probe_own_layout", "omcid_accept.c",
+     "\t(void)omcid_persona_image_of(omcid_persona_class_fact(me->class_id), me->cls, me->class_id, me->instance, 0,\n"
+     "\t\t\t\t     me->data);   /* persona-mutant:store_image */",
+     "\t{ const struct omcid_lib_class *lc = omcid_persona_class_fact(me->class_id); if (me->cls && lc && lc->def) "
+     "memcpy(me->data, lc->def, sizeof me->data); }", IM),
+    ("persona_image_loader_layout", "omcid_library.c", "\tlc->def_on = layout;   /* persona-mutant:def_on */",
+     "\tlc->def_on = oc;", IM),
+    # ---- W1334 part M4f: A RESTATEMENT NAMES ITS LAYOUT (omcid_test_rows.c t_persona_layout) — each rule undone in turn
+    ("persona_layout_resolved", "omcid_library.c",
+     "\tmc = omcid_model_layout((u16)id, lay);   /* persona-mutant:layout_resolved_mc */\n"
+     "\toc = omcid_class_layout((u16)id, lay);   /* persona-mutant:layout_resolved_oc */",
+     "\tmc = omcid_model_find((u16)id);\n\toc = omcid_class_resolve((u16)id);", LY),
+    ("persona_layout_entry_ignored", "omcid_fallback.c",
+     "\tif (lc && (!lc->cls.attrs || lc->added) && (n = omcid_layout_of(class_id, lc->def_on)) != 0)   /* persona-mutant:layout_entry_ignored */",
+     "\tif (0 && lc && (n = 0) != 0)", LY),
+    ("persona_layout_def_on_with_defaults", "omcid_library.c", "\tlc->def_on = layout;   /* persona-mutant:def_on */",
+     "\tif (lc->def)\n\t\tlc->def_on = layout;", LY),
+    ("persona_layout_of_derived", "omcid_fallback.c",
+     "\t\tif (k && on->attrs && on->nattr > k->nattr && !memcmp(on->attrs, k->attrs, k->nattr * sizeof *k->attrs))   /* persona-mutant:layout_of_derived */",
+     "\t\tif (0)", LY),
+    ("persona_layout_replaces_one", "omcid_library.c",
+     "\t\t\tif (!lay_clash(omcid_class_layout((u16)id, n), at, k, tblm))   /* persona-mutant:layout_replaces_one */",
+     "\t\t\tif (n == 1u && !lay_clash(omcid_class_layout((u16)id, n), at, k, tblm))", LY),
+    ("persona_layout_range", "omcid_library.c", "\t\tif (n < 2 || n > nl)   /* persona-mutant:layout_range */",
+     "\t\tif (n > nl)", LY),
+    ("persona_layout_mode_by_quirk", "omcid_me_equip.c",
+     "\tu8 mode = omcid_layout_stated(336) == 2u ? 0u : d[1];   /* persona-mutant:layout_mode_by_quirk */",
+     "\tu8 mode = omcid_persona_quirk(OMCID_PQ_DYN_PWR_LATER) ? 0u : d[1];", LY),
 ]
 
 
@@ -1929,8 +4063,8 @@ def link(a, objs, out):
 
 
 def run_test(a, binary):
-    try:
-        p = subprocess.run([binary], cwd=a.top, capture_output=True, text=True, timeout=60)
+    try:   # (errors=replace: a failing check may print a text cut inside a UTF-8 character — `%.900s` of a label)
+        p = subprocess.run([binary], cwd=a.top, capture_output=True, text=True, errors="replace", timeout=60)
     except subprocess.TimeoutExpired:
         return None, "", True
     out = p.stdout + p.stderr
@@ -1948,6 +4082,21 @@ def verdict(rc, out, group):
     if named:
         return True, "caught by %d %r check(s): %s" % (len(named), group, named[0][5:][:90])
     return False, "NOT CAUGHT by a %r check (other FAILs: %s)" % (group, "; ".join(l[5:60] for l in fails[:2]))
+
+
+def rebound_names():
+    """The module-level names this file binds more than once (a plain or tuple assignment), "NAME (lines a, b)" each."""
+    tree = ast.parse(open(os.path.abspath(__file__)).read())
+    seen = {}
+    for node in tree.body:
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for t in targets:
+            for n in ast.walk(t):
+                if isinstance(n, ast.Name):
+                    seen.setdefault(n.id, []).append(node.lineno)
+    return ["%s (lines %s)" % (k, ", ".join(map(str, v))) for k, v in sorted(seen.items()) if len(v) > 1]
 
 
 def main():
@@ -1976,6 +4125,13 @@ def main():
     ids = [m[0] for m in MUTANTS]
     if len(ids) != len(set(ids)):
         print("cli_mutants: BROKEN PROBE: duplicate mutant id")
+        return 2
+    # W1320: a group name bound twice at module level silently re-points every earlier mutant using it (W1303's `OA = "oem
+    # attach"` took over `OA = "omcc a3 and later"`: omcc_a3_stock_bit then "survived", caught by the right checks under the
+    # wrong group)
+    twice = rebound_names()
+    if twice:
+        print("cli_mutants: BROKEN PROBE: module-level name(s) bound more than once: %s" % ", ".join(twice))
         return 2
     odir = os.path.join(a.top, "src", "omcid")
     # (omcid_hook.c, the hook's pure half since TASKS #658 F19, rides with the SYS group — src/omcid/tool.mk OMCID_HOOK_SRC: it

@@ -1,0 +1,21 @@
+{
+ "name": "g010g_d",
+ "label": "Nokia G-010G-D",
+ "oem": "Nokia G-010G-D single-port GPON SFU (Realtek RTL9607F, aarch64), Nokia's own OMCI stack omciMgr (the G-010S-A code line), firmware 3TN00816JJLJ25 (2024-08-15)",
+ "src": "DATA: a full flash dump of a G-010G-D a contributor sent (firmware_stash/incoming_simone_2026-11-15/raw/NOKIA_ONT_1.bin, sha256 68f3f664…; W1300 §2), read statically — its parser's descriptor records, per-OLT tables, class gate and answer rules, and omciMgr's ME code (port_scoping/a4_specs/W1303_me441_g010g_d.md). Nothing executed. No serial, password, MAC or calibration value is copied",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: src — the G-010G-D's own firmware read statically; no recording of it answering an OLT",
+ "match": [
+  {
+   "vendor_id": "ALCL",
+   "equipment_id_prefix": "__________G-010G-D",
+   "src": "DATA (W1300 §2.4): omciMgr builds the ONU2-G equipment id of the mnemonics G-010G-D / U-040X-A as ten '_', the mnemonic, '_' padding to 20 (@0x1199dc-0x119d44) — the value the OLT reads; the vendor id is ALCL when the unit's RI holds no MfrID (W1303 §5, @0x169d34-0x169d54)"
+  }
+ ],
+ "model": "nokia_3TN00816JJLJ25",
+ "lines": [],
+ "lines_src": "no tester report shows this device in force"
+}

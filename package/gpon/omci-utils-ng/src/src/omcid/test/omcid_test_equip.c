@@ -12,8 +12,10 @@
 #include "omcid_cli.h"      /* the read-out's core (W1135) */
 #include "omcid_alarm.h"   /* the ARC timer (omcid_alarm_tick / _next_deadline) */
 #include "omcid_qos.h"
+#include "omcid_vlan.h"     /* W1344: omci_olt_vendor_is (stock2's ctx+2: the OLT-G row) */
 #include "omcid_config.h"   /* the identity omcid sets (TASKS #621) */
 #include "omcid_persona.h"  /* TASKS #735 / #736: the stock ONT's rules and presented readings */
+#include "../config_onu/co_pure.h"   /* W1334 part M28: co_omcc_bit, the one OMCC table */
 #include "str/str.h"
 #include <string.h>
 #include <stdio.h>
@@ -248,6 +250,30 @@ static void t_eq_omcc(void)
 		expect(nk == 18 && omcid_omcc_known(0x96) && omcid_omcc_known(0xb4) && !omcid_omcc_known(0x87) &&
 		       !omcid_omcc_known(0xa5) && !omcid_omcc_known(0x1a0), "omcc: 18 known versions (0x80-0x86, 0x96, 0xA0-0xA4, 0xB0-0xB4)");
 	}
+	/* W1334 part M28: THE ONE TABLE (co_pure.c co_omcc_bit, which the library compiler reads too) against stock2's mapping as its
+	 * code computes it (0x408318: 1 << (v & 15) for 0x80-0x86 / 0x96, 1 << ((v & 15) + 7) for 0xA0-0xA4 / 0xB0-0xB4, else the
+	 * 0x82 / bit 4 default) with the two fixes (a bit past 0x200 -> 0x200; 0x001 / 0x002 -> 0x040) — every value 0-0xff through
+	 * the setter, and the table's own answer 0-0x1ff (0 = not a version presented, exactly where the list says unknown) */
+	{
+		u32 bad = 0;
+		for (u32 v = 0; v < 0x200u; v++) {
+			u32 want = 0;
+			if ((v >= 0x80u && v <= 0x86u) || v == 0x96u)
+				want = 1u << (v & 15u);
+			else if ((v >= 0xA0u && v <= 0xA4u) || (v >= 0xB0u && v <= 0xB4u))
+				want = 1u << ((v & 15u) + 7u);
+			if (want > 0x200u)
+				want = 0x200u;
+			if (want == 0x1u || want == 0x2u)
+				want = 0x40u;
+			bad += co_omcc_bit(v) != want || omcid_omcc_known(v) != (want != 0);
+			if (v <= 0xffu) {
+				omcid_omcc_version_set((u8)v);
+				bad += omcid_omcc_version() != (want ? v : 0x82u) || omcid_omcc_bit() != (want ? want : 4u);
+			}
+		}
+		expect(!bad, "omcc: the one table (co_omcc_bit) and the setter map every value as stock2's code with the two fixes");
+	}
 	/* every attribute mask the model carries is supported at a G.988-later version (stock2: none at 0xA3/0xA4) */
 	omcid_omcc_version_set(0xa3);
 	expect(omcid_omcc_supports(0x3ff) && omcid_omcc_supports(0x3fc) && omcid_omcc_supports(0x300) &&
@@ -262,6 +288,86 @@ static void t_eq_omcc(void)
 	expect(omcid_omcc_version() == 0xa0, "omcc: config reset -> 0xA0 (omcid.sh default)");
 }
 OMCID_UTEST(t_eq_omcc);
+
+/* W1334 part M28: AN ATTRIBUTE A TABLE DOCUMENT MASKS OUT AT ITS ONT'S VERSION IS ABSENT. The OMCC-mask test library
+ * (src/presets/test/lib_omcc — its ONU-G record carries 10-12 at OMCC mask 0x300 and 13 at 0x3ff, lists no 9; its model states
+ * 257.2 = 160), compiled by the real compiler at build time (build/lib_omcc: src/presets/tool.mk; never committed compiled).
+ * Under its device, at OMCC 0xA0 (bit 0x080): the class fact holds 9-12 absent and 13 present; a Get of attribute 10 is answered
+ * exactly as a Get of 9 (absent by the whole list) is — where under no device the module answers 10 with its value
+ * (OMCID-FIX(onu-g logical at any omcc)), so the probe tells the answers apart; a Get of 13, masked IN, answers its value — where
+ * the module's own class (mask 0x200) leaves it out at 0xA0 */
+struct onug_ans { u8 res; u16 mask, opt, exec; };
+static struct onug_ans onug_get(struct omci_ctx *ctx, struct mib *mib, u16 tci, u16 mask)
+{
+	struct onug_ans a;
+	u8 c[2], rsp[OMCI_FRAME_MAX];
+	struct omci_msg r;
+	memset(&a, 0xff, sizeof a);
+	set_be16(c, mask);
+	if (xfer(ctx, mib, tci, OMCI_ACT_GET, 256, 0, c, 2, rsp, &r) == 0 && r.content_len >= 32) {
+		a.res = r.content[0];
+		a.mask = get_be16(r.content + 1);
+		a.opt = get_be16(r.content + 28);
+		a.exec = get_be16(r.content + 30);
+	}
+	return a;
+}
+
+/* two Get answers alike: the result and the attribute mask equal, and each of the optional / execution masks either empty in both
+ * or naming each its own asked attribute (bx, by) and nothing else */
+static bool answered_alike(struct onug_ans x, u16 bx, struct onug_ans y, u16 by)
+{
+	return x.res == y.res && x.mask == y.mask && (x.opt == 0 || x.opt == bx) && (y.opt == 0 || y.opt == by) &&
+	       !x.opt == !y.opt && (x.exec == 0 || x.exec == bx) && (y.exec == 0 || y.exec == by) && !x.exec == !y.exec;
+}
+
+static void t_eq_onu_g_omcc_absent(void)
+{
+	struct omci_ctx ctx;
+	static struct mib mib;
+	static struct cap cap;
+	const struct omcid_library *sl = omcid_library_refresh("build/lib_omcc/personas.json", "src/presets/test/lib_rows/persona/",
+								 NULL, omcid_test_lib_read, NULL, NULL);
+	const struct omcid_persona *d = NULL;
+	const struct omcid_lib_class *lc;
+	struct onug_ans own10, a9, a10, a13;
+	for (u32 k = 0; sl && sl->loaded && k < sl->ndev; k++)
+		if (sl->p[k].name && !strcmp(sl->p[k].name, "synth_omcc"))
+			d = &sl->p[k];
+	expect(d != NULL, "onu-g omcc mask: the OMCC-mask test library (build/lib_omcc) loaded, its device synth_omcc found");
+	if (!d) {
+		omcid_test_lib_sweep();
+		return;
+	}
+	omcid_onu_g_logical_set(true);
+	eq_setup(&ctx, &mib, &cap, false, 0xa0);
+	ctx.omcc_mask = omcid_omcc_bit();
+	own10 = onug_get(&ctx, &mib, 1, 0x0040);
+	omcid_test_persona_set(d);
+	eq_setup(&ctx, &mib, &cap, false, 0xa0);
+	ctx.omcc_mask = omcid_omcc_bit();
+	lc = omcid_persona_class_fact(256);
+	a9 = onug_get(&ctx, &mib, 2, 0x0080);
+	a10 = onug_get(&ctx, &mib, 3, 0x0040);
+	a13 = onug_get(&ctx, &mib, 4, 0x0008);
+	SAY("  onu-g omcc mask: no device Get 10 %u mask 0x%04x; under synth_omcc Get 9 %u 0x%04x opt 0x%04x exec 0x%04x, Get 10 %u "
+	    "0x%04x opt 0x%04x exec 0x%04x, Get 13 %u 0x%04x; fact absent 0x%04x present 0x%04x\n", own10.res, own10.mask, a9.res,
+	    a9.mask, a9.opt, a9.exec, a10.res, a10.mask, a10.opt, a10.exec, a13.res, a13.mask, lc ? lc->absent : 0xffffu,
+	    lc ? lc->present : 0xffffu);
+	expect(own10.res == OMCI_MR_OK && own10.mask == 0x0040,
+	       "onu-g omcc mask: the control — under no device a Get of attribute 10 at OMCC 0xA0 answers its value");
+	expect(lc && (lc->absent & 0x00f0u) == 0x00f0u && !(lc->present & 0x00f0u) && (lc->present & 0x0008u),
+	       "onu-g omcc mask: the class fact — 9 (not listed) and 10-12 (masked out at 160) absent, 13 (masked in) present");
+	expect(a10.res != OMCI_MR_OK && answered_alike(a10, 0x0040, a9, 0x0080),
+	       "onu-g omcc mask: a Get of 10 (masked out) is answered as a Get of 9 (absent by the list) is — its result, an empty "
+	       "attribute mask, the optional / execution masks naming the asked attribute alike");
+	expect(a13.res == OMCI_MR_OK && a13.mask == 0x0008,
+	       "onu-g omcc mask: a Get of 13 (masked in at 160, the module's own mask 0x200) answers its value");
+	omcid_test_persona_set(NULL);
+	omcid_test_lib_sweep();
+	eq_done();
+}
+OMCID_UTEST(t_eq_onu_g_omcc_absent);
 
 /* ================================================================================ conversions (spot values) */
 static void t_eq_conv(void)
@@ -453,22 +559,25 @@ static void t_eq_onu_g_get(void)
 	expect(r.content[0] == OMCI_MR_OK && cap.n == 1 && cap.ev[0].cmd == 0x40080314u,
 	       "onu-g get vendor (1 attribute): one whole-ME read -> the serial getter runs once (stock2 0x429aec)");
 	/* at OMCC 0xA0 (bit 0x80) attrs 10..13 are outside their OMCC masks (0x300 / 0x200): the class's invalid mask
-	 * (record+1624, mib_create @0x40c91a) -> result 1, every mask 0 (DATA: the harness, tester2 k4 / k5, stock2's Gets of
-	 * attr 10 and 11 at -o 160) — stock2's answer, ours with OMCID-FIX(onu-g logical at any omcc) switched off */
+	 * (record+1624, mib_create @0x40c91a) -> stock2 result 1, every mask 0 (DATA: the harness, tester2 k4 / k5, stock2's Gets
+	 * of attr 10 and 11 at -o 160); ours with OMCID-FIX(onu-g logical at any omcc) switched off and no persona: G.988's 9 with
+	 * the attribute in the optional-attribute mask (TASKS #686, omcid_get_result) */
 	ctx.omcc_mask = 0x80u;
 	omcid_omcc_version_set(0xa0);
 	omcid_onu_g_logical_set(false);
 	set_be16(c, 0x0040);
 	xfer(&ctx, &mib, 4, OMCI_ACT_GET, 256, 0, c, 2, rsp, &r);
-	expect(r.content[0] == OMCI_MR_PROC_ERR && get_be16(r.content + 1) == 0 && get_be16(r.content + 30) == 0,
-	       "onu-g get of attr 10 at OMCC 0xA0, logical-any-OMCC off: an OMCC-gated attribute is invalid -> 1, masks 0");
+	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && get_be16(r.content + 28) == 0x0040 &&
+	       get_be16(r.content + 30) == 0,
+	       "onu-g get of attr 10 at OMCC 0xA0, logical-any-OMCC off: an OMCC-gated attribute is undefined -> 9, optional 0x0040");
 	/* attr 13 at 0xA0 (outside its mask 0x200): result 1 and NO value bytes — stock2's getter 0x42040c does not run there
 	 * (DATA: omcid_exec_diff hand_onug_logical.txt k3 at -o 160, 2026-10-17: stock2 all zero, ours had 0x0003) */
 	omcid_onu_g_logical_set(true);
 	set_be16(c, 0x0008);
 	xfer(&ctx, &mib, 5, OMCI_ACT_GET, 256, 0, c, 2, rsp, &r);
-	expect(r.content[0] == OMCI_MR_PROC_ERR && get_be16(r.content + 1) == 0 && get_be16(r.content + 3) == 0,
-	       "onu-g get of attr 13 at OMCC 0xA0: 1, masks 0, no 0x0003 in the value bytes (stock2's reply)");
+	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && get_be16(r.content + 3) == 0 &&
+	       get_be16(r.content + 28) == 0x0008,
+	       "onu-g get of attr 13 at OMCC 0xA0: 9, optional 0x0008, no 0x0003 in the value bytes (stock2: 1, the same bytes)");
 	eq_done();
 }
 OMCID_UTEST(t_eq_onu_g_get);
@@ -601,8 +710,9 @@ static void t_eq_onu_g_logical(void)
 	omcid_onu_g_logical_set(false);
 	set_be16(c, 0x0020);
 	xfer(&ctx, &mib, 8, OMCI_ACT_GET, 256, 0, c, 2, rsp, &r);
-	expect(r.content[0] == OMCI_MR_PROC_ERR && get_be16(r.content + 1) == 0 && r.content[3] == 0,
-	       "onu-g logical off: Get attr 11 at 0xA0 -> 1, masks 0, no value (stock2)");
+	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && r.content[3] == 0 &&
+	       get_be16(r.content + 28) == 0x0020,
+	       "onu-g logical off: Get attr 11 at 0xA0 -> 9, optional 0x0020, no value (stock2 1: TASKS #686)");
 	set_be16(c, 0x0010); c[2] = 1;
 	xfer(&ctx, &mib, 9, OMCI_ACT_SET, 256, 0, c, 3, rsp, &r);
 	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 3) == 0x0010 && g->data[68] == 2,
@@ -687,6 +797,8 @@ static void t_eq_onu2_g(void)
 	mib_init(&mib);
 	g = mib_me_find(&mib, 257, 0);
 	expect(memcmp(g->data, "MA5671A-EQUIPMENT-ID", 20) == 0, "onu2-g init: equipment id from EEPROM 512 (20 B)");
+	expect(get_be16(g->data + 40) == 1,
+	       "pq scale own: the init keeps the template's attribute 14 (the class image's 1 here): the OLT reads it, nothing runs it");
 
 	set_be16(c, 0x4040);   /* attrs 2 + 10 */
 	H.clock += 12345678;   /* 12.345678 s after the hooks were set */
@@ -698,22 +810,33 @@ static void t_eq_onu2_g(void)
 	xfer(&ctx, &mib, 2, OMCI_ACT_GET, 257, 0, c, 2, rsp, &r);
 	expect(r.content[3] == 0xb2 && get_be16(r.content + 6) == 1234, "onu2-g get: OMCC follows the configured version");
 
-	/* prio queue scale factor -> GPE GEM block length */
+	/* the prio queue scale factor (attr 14) is what the OLT reads; the GPE GEM block length is the scale the module runs
+	 * (OMCID-FIX(pq scale own)): every update hands the driver 48, whatever attribute 14 holds — the template's (the base
+	 * init's 1 here, a model's 257 line or row) or an OLT's write — and the write is stored and read back */
 	cap.n = 0;
-	set_be16(c, 0x0004); set_be16(c + 2, 48);
+	set_be16(c, 0x0004); set_be16(c + 2, 0);
+	xfer(&ctx, &mib, 4, OMCI_ACT_SET, 257, 0, c, 4, rsp, &r);
+	i = find_ev(&cap, CAP_ONU, OMCID_IOC_GPE_CFG_SET, 0);
+	expect(r.content[0] == OMCI_MR_OK && i != 0xffffffffu && get_be32(cap.ev[i].buf) == 48 &&
+	       omcid_equip_api_gem_blk_override() == 48 && get_be16(mib_me_find(&mib, 257, 0)->data + 40) == 0,
+	       "pq scale own: onu2-g set scale 0 (the ZTE OLT's write) -> stored 0; the driver keeps 48, override 48");
+	cap.n = 0;
+	set_be16(c + 2, 1);
 	xfer(&ctx, &mib, 3, OMCI_ACT_SET, 257, 0, c, 4, rsp, &r);
 	i = find_ev(&cap, CAP_ONU, OMCID_IOC_GPE_CFG_SET, 0);
 	expect(r.content[0] == OMCI_MR_OK && cap.n == 2 && cap.ev[0].cmd == OMCID_IOC_GPE_CFG_GET && i == 1 &&
-	       cap.ev[1].size == 32 && get_be32(cap.ev[1].buf) == 48 && omcid_equip_api_gem_blk_override() == 48,
-	       "onu2-g set scale 48: GPE_CFG GET then SET with gem_blk_len 48, override latched");
-	cap.n = 0;
-	set_be16(c + 2, 0);
-	xfer(&ctx, &mib, 4, OMCI_ACT_SET, 257, 0, c, 4, rsp, &r);
-	expect(cap.n == 0 && omcid_equip_api_gem_blk_override() == 0, "onu2-g set scale 0: no ioctl, override 0");
+	       cap.ev[1].size == 32 && get_be32(cap.ev[1].buf) == OMCID_PQ_SCALE_OWN && OMCID_PQ_SCALE_OWN == 48u &&
+	       omcid_equip_api_gem_blk_override() == 48 && get_be16(mib_me_find(&mib, 257, 0)->data + 40) == 1,
+	       "pq scale own: onu2-g set scale 1 -> stored 1; GPE_CFG GET then SET with gem_blk_len 48 (the module's), override 48");
+	set_be16(c, 0x0004);
+	xfer(&ctx, &mib, 9, OMCI_ACT_GET, 257, 0, c, 2, rsp, &r);
+	expect(r.content[0] == OMCI_MR_OK && get_be16(r.content + 1) == 0x0004 && get_be16(r.content + 3) == 1,
+	       "pq scale own: a Get of attribute 14 answers the 1 written (what the OLT reads), never the module's 48");
 	set_be16(c, 0x0800); c[2] = 2;
 	xfer(&ctx, &mib, 5, OMCI_ACT_SET, 257, 0, c, 3, rsp, &r);
 	expect(r.content[0] == OMCI_MR_PARAM_ERR, "onu2-g set security mode 2 -> PARAM_ERR (cp {1})");
 	/* GPE GET failure -> PROC_ERR */
+	cap.n = 0;
 	resp_add(CAP_ONU, OMCID_IOC_GPE_CFG_GET, -5, NULL, 0);
 	set_be16(c, 0x0004); set_be16(c + 2, 7);
 	xfer(&ctx, &mib, 6, OMCI_ACT_SET, 257, 0, c, 4, rsp, &r);
@@ -724,7 +847,8 @@ static void t_eq_onu2_g(void)
 	resp_clear();
 	set_be16(c + 2, 9);
 	xfer(&ctx, &mib, 7, OMCI_ACT_SET, 257, 0, c, 4, rsp, &r);
-	expect(omcid_equip_api_gem_blk_override() == 9, "onu2-g: override 9 before the reset");
+	expect(omcid_equip_api_gem_blk_override() == 48 && get_be16(mib_me_find(&mib, 257, 0)->data + 40) == 9,
+	       "pq scale own: onu2-g set scale 9 -> stored 9, override 48 before the reset");
 	xfer(&ctx, &mib, 8, OMCI_ACT_MIB_RESET, 2, 0, NULL, 0, rsp, &r);
 	expect(omcid_equip_api_gem_blk_override() == 0, "onu2-g shutdown (MIB reset): override cleared");
 	eq_done();
@@ -788,7 +912,7 @@ static void t_eq_olt_g(void)
 	expect(o && o->data[0] == ' ' && o->data[23] == ' ' && o->data[37] == ' ' && o->data[38] == 0,
 	       "olt-g init: vendor/equipment/version spaces, ToD 0");
 	olt_set(&ctx, &mib, "ALCL", 1, NULL, &r);
-	expect(r.content[0] == OMCI_MR_OK && memcmp(omcid_olt_vendor_id(), "ALCL", 4) == 0 && H.not_set == 1 &&
+	expect(r.content[0] == OMCI_MR_OK && omci_olt_vendor_is(&ctx, "ALCL") && H.not_set == 1 &&
 	       strcmp(H.ot_value, "1") == 0,
 	       "olt-g ALCL, version[4..5] = 1: olt_type store <- 1 (absent before)");
 	olt_set(&ctx, &mib, "ALCL", 1, NULL, &r);
@@ -961,14 +1085,17 @@ static void t_eq_ani_g_update(void)
 	expect(r.content[0] == OMCI_MR_OK && i != 0xffffffffu && get_be16(cap.ev[i].buf + 30) == omcid_conv_tx_threshold(0, 7680, true) &&
 	       get_be16(cap.ev[i].buf + 32) == omcid_conv_tx_threshold((u8)-6, 7680, false) &&
 	       get_be16(cap.ev[i].buf + 30) != get_be16(cap.ev[i].buf + 32), "ani-g: upper tx -> current_threshold_high, lower -> low");
-	/* the ONU2-G scale factor overrides the GEM block length */
+	/* the ONU2-G update's scale overrides the GEM block length (ctx+15048) — the scale the module runs, never attribute 14
+	 * (OMCID-FIX(pq scale own)): an attribute 14 of 30 and an ANI-G GEM block length of 32 both leave the driver at 48 */
 	cap.n = 0;
 	set_be16(c, 0x0004); set_be16(c + 2, 30);
 	xfer(&ctx, &mib, 2, OMCI_ACT_SET, 257, 0, c, 4, rsp, &r);
+	set_be16(mib_me_find(&mib, 263, 0x8001)->data + 3, 32);
 	cap.n = 0;
 	set_be16(c, 0x0400); c[2] = 5;
 	xfer(&ctx, &mib, 3, OMCI_ACT_SET, 263, 0x8001, c, 3, rsp, &r);
-	expect(get_be32(cap.ev[3].buf) == 30, "ani-g: ONU2-G scale factor 30 replaces the GEM block length (ctx+15048)");
+	expect(get_be32(cap.ev[3].buf) == OMCID_PQ_SCALE_OWN,
+	       "pq scale own: ani-g's GEM block length is the module's 48 (ctx+15048), not attribute 14's 30 nor ANI-G's 32");
 	/* range: SF 9 */
 	cap.n = 0;
 	c[2] = 9;
@@ -1149,7 +1276,7 @@ static void t_mode_anig_select(void)
 	xfer(&ctx, &mib, 0x5102, OMCID_MT_TEST, 263, 0x8001, c, 1, rsp, &r);
 	expect(r.content[0] == OMCI_MR_PARAM_ERR && H.defer_tci == 0,
 	       "ani-g test select 0, no stack: stock2's 3 (parameter error), nothing deferred");
-	omcid_test_stack_set(omcid_persona_stack_of("HWTC"));
+	omcid_test_stack_set(omcid_persona_family_of("HWTC"));
 	xfer(&ctx, &mib, 0x5103, OMCID_MT_TEST, 263, 0x8001, c, 1, rsp, &r);
 	expect(r.content[0] == OMCI_MR_OK && H.defer_class == 263 && H.defer_tci == 0x5103,
 	       "ani-g test select 0, the Huawei stack: 0 and the self test deferred (the Huawei ONT's answer)");
@@ -1164,7 +1291,7 @@ static void t_mode_anig_select(void)
 	expect(r.content[0] == OMCI_MR_PARAM_ERR && H.defer_tci == 0,
 	       "ani-g test select 0, ma5671a_own with an HWTC serial: 3 (Huawei's MA5671A is the Lantiq omcid: the device wins)");
 	omcid_test_persona_set(NULL);
-	omcid_test_stack_set(omcid_persona_stack_of("ZTEG"));
+	omcid_test_stack_set(omcid_persona_family_of("ZTEG"));
 	xfer(&ctx, &mib, 0x5107, OMCID_MT_TEST, 263, 0x8001, c, 1, rsp, &r);
 	expect(r.content[0] == OMCI_MR_PARAM_ERR, "ani-g test select 0, the ZTE stack (no such rule): 3");
 	omcid_test_stack_set(NULL);

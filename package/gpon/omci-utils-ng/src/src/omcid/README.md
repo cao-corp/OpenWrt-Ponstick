@@ -48,6 +48,7 @@ confirmed ioctl ABI are in `port_scoping/omcid_build/` (`DESIGN_OMCID_BUILD.md`,
 | `omcid_me_pm.c` / `omcid_api_pm.c` / `omcid_pm.h` | PURE | PM group — 17 PM history-data classes + Threshold data 1/2(273/274), the 1-s tick + driver event 14 interval end, TCAs |
 | `omcid_me_misc.c` / `omcid_api_misc.c` / `omcid_misc.h` | PURE | misc group — bridge-port children 48/49/50/79, Dot1X(290), rate limiter(298), Dot1ag 301-305, PoE(349), LOID(65530), remote debug(158: its Set is `omcid_me_rdebug.c`'s — answered, logged, executes NOTHING, D35); the ONE 802.1x update |
 | `omcid_me_lct.c` / `omcid_lct.h` | PURE | LCT group — PPTP LCT UNI(83), made by the MIB build for `-g N` (the LCT meter, the LAN exception profile 1; maps 28/29 live with the UNI group's; its teardown keeps lct0's management punt: OMCID-FIX(lct punt kept), W1035) + the two LAN-exception helpers 0x4331bc / 0x433258 |
+| `omcid_me_onu3g.c` / `omcid_onu3g.h` · `omcid_sys_boot.c` | PURE · SYS | ONU3-G (441), a PERSONA CAPABILITY (W1303): a class stock2 lacks, registered only while the persona in force states it (`me_class.persona_gated`, `omcid_persona_states`: the stock ONT's class set — the G-010G-D's — or the owner's `persona_class 441=present`), answering as Nokia's omciMgr does (fixed snapshot values, the Get / Set rules, the attribute-6 mask echo, the empty AVC after a reset action, the restart reason lost after an OLT MIB reset following a Set); the latest restart reason from our last reset (`omcid_sys_boot.c`: U-Boot's reset-cause word, the previous boot's "reboot requested by" line and panic record kept by ramoops) mapped to Nokia's codes |
 | `omcid_validate.c` / `omcid_validate.h` / `omcid_validate_tbl.c` / `gen_validate.py` | PURE | stock2's default_me_validate (0x42a980) — range / bit-field / ENUM checks over the whole data image, per attribute descriptor, GENERATED from stock2's class records (`gen_validate.py`, `--check` in `make test-omcid`) — and `omcid_class_validate`, which picks the validate by the record's slot +0x608: the default ALONE (a hook of ours is not dispatched), or the class's own hook AFTER the default (but 45 / 47 / 329, whose own skip it), or the hook alone for a class stock2 lacks |
 | `omcid_me_selfdesc.c` / `omcid_selfdesc.h` / `omcid_selfdesc_tbl.c` / `gen_selfdesc.py` | PURE | the self-description MEs: 287 OMCI (transient instance 0, its two tables — the equipment group's contents), 288 Managed entity (instance = a class id: name / access / actions / support + the attributes / alarms / AVCs / instances tables) and 289 Attribute (instance = (attr-1) << 12 \| class: the code-points table; every non-table Get fails, as on stock2) — the dispatcher's transient instances (msg_handle 0x4096de / 0x409708 / 0x409738). The record data the model lacks (access, support, alarm list, code points) is GENERATED from stock2's file: `gen_selfdesc.py` (`--check` runs in `make test-omcid`) |
 | `omcid_me_loopdet.c` / `omcid_loopdet.h` | PURE | ME 65528 ONU loop detection: the Port/VLAN rows, the LAN loop-detection config / packet send, the send + recovery timers (driven by the alarm group's tick / deadline, which the loop already polls), driver event 21 (loop detected: alarm, port disabled, recovery) |
@@ -57,7 +58,7 @@ confirmed ioctl ABI are in `port_scoping/omcid_build/` (`DESIGN_OMCID_BUILD.md`,
 | `omcid_me_rdebug.c` | PURE | ME 158 ONU remote debug's Set (D35): stored as stock2's generic Set stores it, recorded and logged — the command is NEVER executed (the file poisons exec / spawn / popen / ioctl) |
 | `omcid_oltreq.c` / `omcid_oltreq.h` | PURE | what the OLT asked for (TASKS #622): the ring of the newest 16 ME 158 / ME 7 requests, the counts, the download record and the pretence record; renders `/var/run/omci-ng/olt_requests.json` (STATUS_SCHEMA §25); the swdl path allowlist `omcid_swdl_path_ok()`; the pretence file's text format (render / parse) |
 | `omcid_asked.c` / `omcid_asked.h` | PURE | what the OLT asked and how the module answered (TASKS #738, #737 item 3; W1158): one ledger row per (class, action, answer, result, reason) — carried out · kept · as the operator's device (a fixed answer of the library's too) · refused + why · owner (a row of the owner's `gpon.onu.persona_answer`, the row's text) —, what the OLT did after a refusal, its expectations per class (attribute numbers read / written, tests); fed by the dispatcher (`msg_handle`) and the core's retransmission path, it changes no answer; static bounds (192 rows, 96 classes); renders `/var/run/omci-ng/olt_asked.json` (STATUS_SCHEMA §42) and the ubus method `olt_asked` |
-| `omcid_profile.c` / `omcid_profile.h` | PURE | THE PROFILE IN FORCE (TASKS #734, W1189): what the OLT sees of the module as one resolved member — omcid.json `persona` version 2 (STATUS_SCHEMA §24.1): one `presented[]` row per value field of `src/common/profile_fields.h` (the value, its bytes, who gives it — owner / device / stack / module —, the base's own value, what the module itself runs), the shape and the options it leaves unused, every fact of the device and the stack with the reason of each that is not in force, the owner's changes (applied · same · refused · unused) and three keys (SHA-256/64 over a canonical, byte-order independent stream). THE RESOLVER (package C2; W1189 §1.4 R0-R7): `omcid_profile_resolve` + `omcid_profile_finish` fill `struct omcid_profile` inside `struct omcid_cfg` — R1 the base (`gpon.onu.persona`: a device's name, `generic`, else the automatic device of the identity), R2 the stack (`persona_stack` → the base's → the serial's maker code), R3 the answer rule and the Dying Gasp rule (`persona_accept`, `persona_dying_gasp` → the base's → the module's), R5 / R6 which fact of which source is in force (an automatic base's and every stack's provisional facts held until a `persona_fact` row `+SCOPE.FACT`; `-SCOPE.FACT` sets one aside) and the owner's rows parsed against them (`persona_quirk`, `persona_answer`, `persona_attr`, `persona_class`: each row applied · same · refused · unused, with its reason), R4's shape-bound facts. The pure rules every answer path reads through `omcid_persona.c`'s accessors (`omcid_prof_known`, `_refusal`, `_fixed`, `_class_fact`, `_ext_len`) take the profile as their argument — the running one is `omcid_profile_set`'s copy. The export (`omcid_profile_export`: `ubus call omcid profile_export`, `omcid --profile-export`) folds the profile in force into ONE device entry THE loader takes back (`{device, based_on, changes, stack_rows}`; no credential in it), and the library document (`omcid_profile_library_render` → `/var/run/omci-ng/library.json`: every device and stack for a picker, the row grammar's words). The file's document that does not fit its 16 KiB with every row of the owner's listed is written BRIEF (`changes_more` counts the rows it leaves out; `ubus call omcid status` is never brief). Gate: `port_scoping/scripts/profile_fields_check.py`; tests: `test/omcid_test_profile.c`, `test/omcid_test_resolve.c` (`OMCID_TEST_ONLY=t_persona`) |
+| `omcid_profile.c` / `omcid_profile.h` | PURE | THE PROFILE IN FORCE (TASKS #734, W1189): what the OLT sees of the module as one resolved member — `persona` version 2, the top of omcid's identity document persona.json (STATUS_SCHEMA §24.1; W1408: omcid.json is the daemon's, persona.json the identity's, each written whole within its own bound — omng_status.h — or not at all): one `cells[]` row per field of `src/common/profile_fields.h` with a coordinate, a shape or a policy word (what the layers under the owner give, the owner's value, what is in force and whose, `same`, what the module itself runs; the padding `base.ident_pad`), the shape (W1334 §5.6 R4: the owner's port type, slot and IP hosts read under any base; a change row `unused` names an option the shape in force does not read), every fact of the layers (the model, the family) with the reason of each that is not in force, the owner's changes (applied · same · refused · unused) and three keys (SHA-256/64 over a canonical, byte-order independent stream). THE RESOLVER (package C2; W1189 §1.4 R0-R7): `omcid_profile_resolve` + `omcid_profile_finish` fill `struct omcid_profile` inside `struct omcid_cfg` — R1 the base (`gpon.onu.persona`: a device's name, `generic`, else the automatic device of the identity), R2 the family LAYER (W1334 §5.5: the base's → the serial's maker code; never the owner's choice), R3 the answer rule and the Dying Gasp rule (`persona_accept`, `persona_dying_gasp` → the base's → the module's), R5 / R6 which statement of which layer is in force — ONE walk over the layers, every statement under its own evidence (an automatic base's and every family's provisional statements held until a `persona_fact` row `+SCOPE.FACT`; `-SCOPE.FACT` sets one aside) and the owner's rows parsed against them (`persona_quirk`, `persona_answer`, `persona_attr`, `persona_class`: each row applied · same · refused · unused, with its reason), R4's shape-bound facts. The pure rules every answer path reads through `omcid_persona.c`'s accessors (`omcid_prof_known`, `_refusal`, `_fixed`, `_class_fact`, `_ext_len`) take the profile as their argument — the running one is `omcid_profile_set`'s copy. The export (`omcid_profile_export`: `ubus call omcid profile_export`, `omcid --profile-export`) folds the profile in force into ONE device entry THE loader takes back (`{device, model, based_on, changes}`: the owner's switches of the family folded in too; no credential in it), and the library document (`omcid_profile_library_render` → `/var/run/omci-ng/library.json`: every device and family for a picker, the row grammar's words). Gate: `port_scoping/scripts/profile_fields_check.py`; tests: `test/omcid_test_profile.c`, `test/omcid_test_resolve.c` (`OMCID_TEST_ONLY=t_persona`) |
 | `omcid_sys_swdl.c` | SYS (mips only) | the daemon's file seams of ME 7 and the record, each path asked of `omcid_swdl_path_ok()` first: the RAM capture `/tmp/olt_fw/` (tmpfs, checked by statfs; the complete file's removal under memory pressure), `/proc/meminfo` MemAvailable, the memory request to the logger before a capture (`/var/run/pon_watch.yield/omcid.req`, W857 — `src/common/omng_yield.c`), the driver's window `/proc/driver/onu/gpe_omci_dl_data`, the pretence file, the document; syslog; the wall clock and CLOCK_MONOTONIC. It poisons exec / spawn / ioctl / env |
 | `omcid_dispatch.c` | PURE | `msg_handle`: parse → find instance (ME 287/0: a transient one) → resolve `me_class` → Create on an existing instance = 7 → `actions[MT]` → lock → call (a handler may decline a reply: `OMCI_RESULT_NO_REPLY`) → finalize |
 | `omcid_api.c` | SYS (mips only) | `dev_ctl` (the 12-byte `struct gpon_exchange`, stock2 0x432244), the 4 fds in stock2's order (onu, optic, onu event, optic event), the issue seams, OMCI RX (event-FIFO element `{id 4, len, len, frame}`) / TX; `dev_ioctl` — every ioctl: the two OMCI ids through omcid's OMCI hook (`omcid_hook.c`; lib_hook's code, in-process since TASKS #608, omcid's own since #632 step 3), the rest straight to the driver |
@@ -122,7 +123,7 @@ make test-omcid-json         # the status document omcid.json of a fixture start
 ## Configuration (TASKS #619, DECISIONS D34 — DEVIATIONS §G "OUR omcid configures itself")
 Without `-p` on its command line (the init script passes none) omcid reads its configuration itself, with the r653
 omcid.sh's decisions (`omcid_config.c` cites each Phase): the MIB template — ONE source (W1189 R4): uci `mib_file` unless
-`auto.ini`, else the base's own template, else the module's (the one the base names, else by `uni_type` — which, with `veip_layout` / `pon_slot`, shapes what the OLT sees; where the OLT's services reach the router follows the OLT's own plan, TASKS #696) —, `omcc_version`, the LCT port (`network.lct.device`, else `.ifname`), the IOP
+`auto.ini`, else the base's own template, else the module's (the one the base names, else by `uni_type` — which, with `veip_layout` / `pon_slot`, shapes what the OLT sees; W1334 §5.6 R4: the owner's `uni_type`, `pon_slot` and `ip_hosts` win under any base — a base's own template stays only while his port type is its router point's, and his slot / IP hosts transform it; where the OLT's services reach the router follows the OLT's own plan, TASKS #696) —, `omcc_version`, the LCT port (`network.lct.device`, else `.ifname`), the IOP
 mask (uci, else the base's, else 0), the log level and target, and the transforms (`vendor_id` / `ont_version` / `equipment_id`,
 `veip_layout`, `pon_slot`, `cp_hw_ver_sync`; ME 158 is never removed — D35). OMCID-FIX(uboot overrides gone): the boot loader's
 `mib_file` and `omci_iop_mask` variables are not read (stock2's omcid.sh let them override the settings; W1189 — one store per
@@ -154,15 +155,16 @@ each fact carries its own: `model` (a recording or the firmware of that model), 
 omcid_persona.held`, read by no answer rule — until the owner's word applies it; a device chosen only by name applies every
 fact: the pick is the consent, W1189 §1.4 R6). ONE mechanism, `omcid_persona.{h,c}`; the evidence is DATA read AT RUN TIME by
 ONE loader (`omcid_library.{h,c}`, W1091; library FORMAT 3 since W1194, W1189 §1.2) at every configuration load:
-`/usr/share/omci-ng/personas.json` (`build/personas.json`, made by `src/presets/lib_dist.py` from the fragments `stacks.json`,
-`devices.d/<name>.json`, `labels.json`: `make library`) + one MIB template per template device
-(`src/presets/persona/fgw6.ini`) + the owner's LOCAL PROFILES `/etc/omci-ng/profiles/x_<name>.json` (at most 4; a device
+`/usr/share/omci-ng/personas.json` (`build/personas.json`, COMPILED by `src/presets/lib_dist.py` from the library's source —
+W1334: one OEM model document per firmware `models/<id>.json`, a device entry per stock ONT `devices.d/<name>.json`, the
+software families `engines.json`, the label devices `labels.json`, the identity as cells by ME coordinate `ident_cells.py`:
+`make library`) + one MIB text per model that has its own (`src/presets/persona/fgw6.ini`) + the owner's LOCAL PROFILES `/etc/omci-ng/models/x_<name>.json` (at most 4; a device
 each, evidence forced provisional, its template beside it as `x_<name>.ini`). The same loader is the build's validator
 (`make test-omcid-persona`: the built library loads with no error) and the unit's (`omcid --check-profile [FILE]`, W1189
 §1.8: one JSON line `{ok, error, name, devices, stacks, local[]}` — no FILE: the installed library and the local profiles;
 FILE: one local-profile or export document checked against the installed library, `omcid_library_check_profile`; rc 0 loads
 / 1 refused / 2 usage). A bad shipped file: no persona, the
-default policy, said; a bad local profile: the library without it, said (omcid.json `persona.library.local[]`) — it costs no
+default policy, said; a bad local profile: the library without it, said (persona.json `persona.library.local[]`) — it costs no
 other profile. The library a live configuration holds is never freed; every other one is, after each refresh
 (`omcid_library_keep`: an install / remove cycle repeats without a bound). There is no compiled table (gen_persona.py and
 omcid_persona_tbl.c were removed) and no overlay (the persona overlay and its `use` / `apply` went with format 2).
@@ -175,7 +177,8 @@ reload, and the identity chooses. The validator
 (gpon_keys.c gk_check, kind GKF_PERSONA) takes the library's device names from the program: omcid from the library it loaded,
 config_onu (`key_check`, `keys`) from `omcid --library-names` (the names of the library a start would load now, one per line:
 `d <device>` / `s <stack>`; rc 0 loaded / 1 not / 2 usage — W1189 §1.8). A change re-registers when the PROFILE in force moves (omcid_reload.c: the
-resolved keys). omcid.json `persona.base`: `by` (identity / owner / none), `option` {value, rejected}, `matched` (the device the
+resolved keys). persona.json `persona.base`: `by` (identity / owner / none), `option` {value, rejected}, `table` (W1303: the device
+chosen whose OEM table document did not load, {device, error} — no device is in force; null = none), `matched` (the device the
 identity names and the identity it matched), `identity_match` (false = the device in force is not the identity's: the OLT may
 refuse the module). The devices and the stacks a picker lists are `/var/run/omci-ng/library.json` (written at each library
 load; a local profile's entry is its name and label alone). The library may not name a device `auto` or `generic`, nor any
@@ -186,15 +189,16 @@ applies), and what the answer rules read is changed by ROWS — `gpon.onu.person
 (CLASS.ACTION[.INSTANCE][/MASK]=RESULT: the dispatcher's FIRST step, nothing carried out — a write answered 0 counted in the
 MIB data sync, W1208 — live at a reload), `persona_attr`
 (CLASS.N=r | rw | absent | present), `persona_class` (CLASS=absent | present), `persona_fact` (+SCOPE.FACT applies a held
-provisional fact, -SCOPE.FACT sets a fact aside), with `persona_stack`, `persona_accept` and `persona_dying_gasp` beside them
+provisional fact, -SCOPE.FACT sets a fact aside), with `persona_accept` and `persona_dying_gasp` beside them (no option names a
+family: it is the model's, else the serial's — W1334 §5.5)
 (the grammar: `src/common/omng_prof_rows.h`). The rows live in the configuration's own profile, never in the library or its
-cache. omcid.json `persona` (version 2) says what each does: `presented[]`, `shape`, `facts[]`, `changes[]`.
+cache. persona.json `persona` (version 2) says what each does: `cells[]`, `facts[]`; owner.json `owner.changes[]` what became of each setting (W1419).
 - a DEVICE is a stock ONT model. A TEMPLATE device (the FGW6; the G-010G-R since TASKS #748), chosen by the configured identity (`gpon.onu.vendor_id` + an
   `equipment_id` prefix) or by name: its template (the -p word `persona:<name>`), its classes
   omcid lacks (store-only), its sink classes (stored, never driven), its own point for the placement (the router point when the
   OLT's plan names none of the module's points, and the tie-break) — the sinks and the point only while its template is the
-  shape: an explicit `mib_file` replaces the SHAPE alone, the device stays in force with its answers (W1189 R4; until r680 it
-  set the device aside whole) —, its accept rule (`promiscuous`: a failing Create / Delete /
+  shape: an explicit `mib_file`, or the owner's `uni_type` that is not its port type, replaces the SHAPE alone, the device stays
+  in force with its answers (W1189 R4, W1334 §5.6 R4; until r680 it set the device aside whole) —, its accept rule (`promiscuous`: a failing Create / Delete /
   Set / Get / Set table answers 0 and counts in the data sync, as the FGW6's stack does), presented values (ONU2-G OMCC, ONU-G
   version and tm option, ME 287's type table, `get_values`) and named quirks. omcid itself keeps running at its own `-o` (160).
   `ma5671a_own` (STRICT: Huawei's MA5671A firmware, W1081) is chosen ONLY by name (`gpon.onu.persona ma5671a_own`): TASKS #707, the
@@ -210,15 +214,21 @@ cache. omcid.json `persona` (version 2) says what each does: `presented[]`, `sha
   247's Test).
 - a STACK is a maker's OMCI stack, chosen by the 4-letter maker code of the serial in use, the stick's own factory serial
   included (TASKS #707). `huawei` (maker consensus, 28 images): the OMCC version its ONTs present (0x85 in ONU2-G, W1086 — where
-  the device names none and `gpon.onu.omcc_version` is absent or refused; omcid.json `persona.presented[]` row `omcc`, `from` stack), its class set (209 — outside it omcid's 4), the message types its private classes lack (a Create of 350 /
+  the device names none and `gpon.onu.omcc_version` is absent or refused; persona.json `cells[]` row `omcc`, `in_force.from` family), its class set (209 — outside it omcid's 4), the message types its private classes lack (a Create of 350 /
   a Set of 373 -> 2), the layouts and default values of the MA5671A's nine private classes for a faked Get (350 attribute 7 = 0,
-  373 attribute 14 = 3: what the Huawei OLT accepts, W942). `zte`, `alcl`, `fiberhome`, `ptin`: their makers' images disagree or
+  373 attribute 14 = 3: what the Huawei OLT accepts, W942), and its HGUs' answer to a Get of an attribute the class does not define
+  (quirk `get_undefined_attr_9_bare`: 9, every mask 0). `zte`, `alcl`, `fiberhome`, `ptin`: their makers' images disagree or
   are one image, so their facts are provisional (shown, never applied) and the default policy stays.
+- A GET OF AN ATTRIBUTE THE CLASS DOES NOT DEFINE (or the OMCC version gates; TASKS #686, W1289, OMCID-FIX(get undefined attr) —
+  omcid_me_base.c omcid_get_result): G.988's 9 with it in the optional-attribute mask (the answer of the ALCL ONTs on record),
+  the Huawei stack's bare 9, `ma5671a_own`'s stock2 1 (quirk `get_undefined_attr_1`), the G-010G-R's MecMgr format (quirk
+  `get_undefined_attr_9_masks`: the attribute mask = what it returns, execution = the defined ones not returned; W1293 / W1296);
+  a promiscuous device drops it (0).
 - THE ANSWER FACTS (omcid_accept.c): `known_classes` + `success_classes`, `refusals` (keyed on the stock ONT since W1091 — W1079
   keyed them on the OLT's maker), `classes` (layouts + `defaults`). Resolved per fact, the device's first, then the stack's.
 - every device says whether a reboot of ours is announced with a Dying_Gasp (`dying_gasp`, TASKS #688; absent = true): the
   FGW6 announces a clean stop (W1061), `ma5671a_own` does not (its firmware is 7.5.1's, which sends none — W967); with no
-  persona it is announced. omcid publishes the decision (omcid.json `persona.dying_gasp`, the only boolean `dying_gasp` member)
+  persona it is announced. omcid publishes the decision (persona.json `persona.cells[]` row `dying_gasp`, `in_force.value` on | off)
   for every reboot of ours (`src/common/omng_reboot.c` step 2c). A re-registration never sends one (W1107, `omng_line.h`).
 - THE LIBRARY'S CACHE: a library whose files did not change is the same one; at most 8 distinct ones load per process (the
   configuration copies keep pointers into them). A local profile installed, changed or removed is another library — and
@@ -231,13 +241,14 @@ cache. omcid.json `persona` (version 2) says what each does: `presented[]`, `sha
 | ZTEG / F601… identity | `zte_f601`: the default policy with that model's facts |
 | an HWTC serial in use — cloned or the stick's own factory one —, no device identity | the default policy with the `huawei` stack's facts, OMCC 0x85 presented |
 | anything else — other typed identities, other cloned serials, no serial known | the default policy (fake) |
-| `gpon.onu.persona <name>` / `gpon.onu.persona_stack <name>` | the device / the stack it names, whatever the identity and the serial say |
+| `gpon.onu.persona <name>` | the device it names, whatever the identity says; its family the model's own, else the serial's |
 
-The serial is a credential: omcid keeps only its 4-letter maker code (`omcid.json` `persona.stack.serial_maker_code`). The
-owner's view: omcid.json `persona`, version 2 alone (STATUS_SCHEMA §24.1: `key` / `model_key`, `name`, `base{}`, `stack{}`,
-`evidence{}`, `presented[]`, `shape{}`, `accept` / `accept_from`, `dying_gasp` / `dying_gasp_from`, `facts[]` — every fact of
-the device and the stack, applied or why not —, `changes[]` / `changes_n` / `changes_more`, `router_advice[]`, `library{}` (the
-file and each local profile read or refused), `not_delivered[]`, `accepted[]`, `refused[]`). Tests: `make test-omcid-persona`
+The serial is a credential: omcid keeps only its 4-letter maker code (`persona.json` `persona.serial_maker_code`). The
+owner's view: persona.json `persona`, version 2 alone (STATUS_SCHEMA §24.1: `key` / `model_key`, `name`, `base{}`, `family{}`,
+`evidence{}`, `cells[]` (every value the OLT reads, the shape, the answer rule `unsupported`, the Dying Gasp rule `dying_gasp`: W1334 part O9), `facts[]` — every fact of
+the device and the stack, applied or why not —, `router_advice[]`, `library{}` (the
+file and each local profile read or refused), `not_delivered[]`, `accepted[]`, `refused[]`); the owner's settings as read are owner.json `owner` (STATUS_SCHEMA §24.3: `changes[]` / `changes_n`, a
+refused text named by its option and place, never quoted). Tests: `make test-omcid-persona`
 (+ `-mutants`: the loader, the fence, the cache, the resolver rule by rule, the export's round trip), `make test-omcid-mode` (+ `-mutants`: the selection order, the stacks, the probes, the
 refusal rows, the layouts and defaults); the measure against the OEM's own answers: `tools/corpus/oem_answer_diff.py` with
 `tools/corpus/oem_ledgers/<oem>.json`; against the firmware's tables: `tools/corpus/persona_evidence.py`.
@@ -252,7 +263,7 @@ an existing ME would (the model's layout with zeros, the mask cut to the attribu
 next as an empty table; a Test success), recorded, never stored — unless a refusal row keeps omcid's answer. Kept as omcid answers
 them: ME 2 / 7 / 256 / 257, a read-only / undefined / unsupported attribute (9 — on a configured-only instance too, as the existing ME
 answers), results 6 and 7, the Delete of an ME the module still runs, a full store, a refusal row, a resource refusal (below), every
-non-OLT frame. The rules: `omcid_persona.h` THE DEFAULT POLICY; the owner's view: omcid.json `persona` (`accept` `default`,
+non-OLT frame. The rules: `omcid_persona.h` THE DEFAULT POLICY; the owner's view: persona.json `persona` (`accept` `default`,
 `accepted[]` — probes included); tests `make test-omcid-accept` (+ `-mutants`), `make test-omcid-mode`.
 
 ## The resource refusal (W1079 — OMCID-FIX(resource refusal))
@@ -260,7 +271,7 @@ A write the module DRIVES and cannot fit — a driver request refused (a full GP
 floor, no room for another ME — is refused with the class's own code under a strict persona and under the default policy (never
 stored: the OLT must learn the service failed); only a promiscuous persona answers 0, as its OEM does. It is told apart from "hardware
 the module lacks" by what the request's handling did (`omcid_resource_mark` at the driver seam, `omcid_rows`, the dispatcher), never
-by the result byte. In every mode the owner reads it: omcid.json `persona.refused[]` and one syslog warning per entry; the Connection
+by the result byte. In every mode the owner reads it: persona.json `persona.refused[]` and one syslog warning per entry; the Connection
 assistant's `omcid.refused`. Tests: `make test-omcid-mode`.
 
 ## Not built yet (each with its stock2 anchor at the site)
@@ -292,6 +303,7 @@ this tree (omci-utils-ng, luci-app-gpon's rpcd, gpon-stack-config, pon_watch; W9
 | argv `-d -p -o -i -g -l`, `-h` | main's getopt_long (table @0x4a2660) | until r653 omcid.sh (its whole configuration + `omcid -h \| grep -c OMCI`); since #619 none (the init script passes no argv); the exec-diff harness, a tinkerer | already (`omcid_startup.c`); since #619 OVERRIDES of the UCI configuration, `-p` = the argv start (OMCID-FIX `configures itself`); `-t` / `-m` accepted without effect, `-c` (console) not implemented — no consumer |
 | `/proc/<pid>/cmdline` | — | rpcd luci.gpon (`omcid_pid`: argv[0] is `/usr/sbin/omcid`, not `-h`); the `-p` / `-i` readers for an OLDER omcid | the path is packaging; the configuration is omcid.json's (next row) — the `/proc/<pid>/maps` test for the cfg page went with the page (TASKS #632 N2.3) |
 | `/var/run/omci-ng/omcid.json` | — (stock2 publishes nothing) | omci_ngd (`detect.down_seen`), mib.uc, diagnose.uc, omci_qos_prov, rpcd `qos_prov_iop`, the logger | TASKS #619 (OMCID-FIX `status document`): written at start and after every template load; STATUS_SCHEMA §24 |
+| `/var/run/omci-ng/persona.json` | — (stock2 publishes nothing) | the reboot path (Dying Gasp), the agent, the assistant, `omng profile`, mib.uc, rpcd `profile_get` / `gh_prefill`, the logger | W1408: the identity in force (`persona`), written with omcid.json (after it) by the same `doc_write`; STATUS_SCHEMA §24.1 |
 | `fw_printenv` / `fw_setenv`, `/proc/mtd`, `/etc/config/{network,omci}`, `/etc/mib.ini` | — | U-Boot env, … | already (the handler groups read the env; omcid WRITES no U-Boot variable since TASKS #632 (b): `olt_type` is `/etc/omci-ng/olt_type` (OMCID-FIX `olt type not in the env`, N2.0), the O7 latch `/etc/omci-ng/ploam_emergency_stop_state` (OMCID-FIX `o7 latch not in the env`)). `/tmp/omci_usock`: stock2's root shell bridge — OUR omcid sends it NOTHING since 2026-10-14 (UCI in-process, ifup over ubus, `exc` up by ioctl); its only user was omcid (VENDOR_CONSTRAINTS V14) |
 | the hook's files: the OMCI recording `/var/run/omci-ng/omci.log` (omcid's own log since TASKS #632 N2.6, `omcid_sys_log.c`), the counters in `omci_stats.json` (`omcid_sys_stats.c`; lib_hook's shared stats page until W832), `omcid_crash` (`omcid_sys_crash.c`) | lib_hook.so in stock2's process (gone with `src/omci_io/`, #632 step 3) | omci_ngd, the monitor, omci_trace, pon_watch, rpcd | omcid's own code (`omcid_sys_hook.c`); since N2.3 the hook maps no cfg page and posts no datagram (`/var/run/omci-ng/cfg`, `evt.sock`, `/tmp/hook_olt_type` are gone) |
 

@@ -2,12 +2,13 @@
 """image_box.py — THE "image root in a user-namespace chroot under qemu" of the test tools (W919, TASKS #658 F-BOX), with a
 teardown that cannot be skipped.
 
-    from image_box import ImageBox, BoxBroken, precheck
+    from image_box import ImageBox, BoxBroken, precheck, start_ubusd
     with ImageBox(image_root, binds=("lib", "bin", "sbin", "usr")) as b:      # a private box root, the image's dirs bound ro
         b.write("etc/config/x", "…")                                         # files of the box (b.p(rel) = its host path)
         r = b.run("ubus call … ", timeout=60)                                # one shell command in the box -> CompletedProcess
-        d = b.spawn("/sbin/ubusd -s /var/run/ubus/ubus.sock")                # a daemon, alive until b.stop(d) / the box closes
-        b.wait_for("var/run/ubus/ubus.sock", proc=d)                         # a path in the box appearing (the daemon's sign)
+        u = start_ubusd(b)                                                   # THE ubusd start: returns once it answers (W1286)
+        d = b.spawn("/usr/bin/ucode /t/fake.uc")                             # a daemon, alive until b.stop(d) / the box closes
+        b.wait_for("t/fake.ready", proc=d)                                   # a path in the box appearing (the daemon's sign)
     ImageBox(image_root, copy=True)        # the box root is a COPY of the image (a tool that rewrites /etc, /lib … in place)
     ImageBox(…, root=DIR)                  # an existing box root of the caller (kept: never removed by the box)
     ImageBox(…, proc=False)                # no /proc in the box (its programs take their no-/proc paths, as a bare chroot)
@@ -20,6 +21,8 @@ teardown that cannot be skipped.
     ImageBox(…, time_offset=N)             # a time namespace: CLOCK_MONOTONIC / BOOTTIME (= /proc/uptime) minus N seconds
     ImageBox(…, qemu=PATH)                 # another qemu-mips-static bound in the host's place (W1248: a QEMU_STRACE run takes
                                            # port_scoping/scripts/qemu_strace_pin.sh's 8.2.2 — Arch's 11.1.2 crashes in its tracer)
+    ImageBox(…, cores=True)                # a crashing guest writes its core (qemu_<prog>_<time>_<pid>.core in its cwd); by
+                                           # default the box's core limit is 0 — no core file, the crash still in rc and stderr
     argv, env = b.host_cmd(["/usr/bin/x"]) # the host argv + environment, for an instrument that starts (and samples) the
                                            # process itself — pidns=False, preexec_fn=image_box.pdeathsig (guest_peak)
     run_root(case_root, ["/bin/prog", "arg"], kill_after=60)   # a test's own tree (no image dirs): bare, netns, no PID ns,
@@ -41,7 +44,10 @@ On a normal exit, close() / the context manager / atexit stop every spawned daem
 remove the box root it made. The mounts: the image's dirs (`binds`) read-only, /dev/null onto the box's dev/null, a FRESH /proc
 (the PID namespace's), the box's dev/urandom a regular file of fixed bytes (no device node can be made in a user namespace),
 etc/passwd + etc/group for root (ubusd's ACL resolves the peer by name). Environment: env -i, PATH=/usr/sbin:/usr/bin:/sbin:/bin,
-QEMU_CPU=34Kf, HOME=/ (+ the caller's env= additions).
+QEMU_CPU=34Kf, HOME=/ (+ the caller's env= additions). Core files: RLIMIT_CORE = 0 for the whole box unless cores=True (W1267:
+qemu-user writes a crashing guest's core, ~8.6 MB for ucode, into the program's cwd — usually the box root — and on a host whose
+core limit is unlimited (Arch) a caller's kept root= gathered one per crash: ~968 cores in the mib mutation run); qemu still prints
+"uncaught target signal N" and the program's status is still the signal, so a crash stays visible.
 BROKEN (BoxBroken): no qemu-mips binfmt handler on the host (its magic / mask are reused), no qemu-mips-static, no `gcc -static`
 for the wrapper (built once into ~/.cache/image_box/), `unshare -rmpf` or the private binfmt_misc refused, no /bin/sh in the image.
 LIMITATIONS: a root= of the caller's gains `.qemu/mips-binfmt-P` (an empty file: the mount point the host's qemu is bound
@@ -53,7 +59,7 @@ box sees only the box (what every caller wants). The box root must not live unde
 bound image dirs (a tree under /tmp is fine — /tmp is NOT replaced; a sandbox that mounts a fresh /tmp around the TOOL, like
 cli_convention's, hides a box root under /tmp from the box's own commands: give such tools a work dir outside /tmp).
 """
-import atexit, ctypes, os, re, shutil, signal, struct, subprocess, sys, tempfile, threading, time
+import atexit, ctypes, os, re, resource, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time
 
 QEMU_CPU = "34Kf"
 PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
@@ -209,8 +215,9 @@ atexit.register(_atexit)
 class ImageBox:
     def __init__(self, image, root=None, binds=("lib", "bin", "sbin", "usr"), copy=False, work=None, keep=False,
                  passwd=True, proc=True, host_devs=("null",), dev_rbind=False, time_offset=None, fixed_urandom=True,
-                 extra_binds=(), bare=False, pidns=True, netns=False, prefix="image_box.", qemu=None):
+                 extra_binds=(), bare=False, pidns=True, netns=False, prefix="image_box.", qemu=None, cores=False):
         self.image = os.path.abspath(image)
+        self.cores = cores          # False: RLIMIT_CORE 0 in the box (no guest core files); True: the host's limit stands
         self.qemu = os.path.abspath(qemu) if qemu else QEMU     # the qemu-mips-static bound onto /.qemu/mips-binfmt-P
         if qemu and not os.access(self.qemu, os.X_OK):
             raise BoxBroken("no executable qemu at %s" % self.qemu)
@@ -311,9 +318,11 @@ class ImageBox:
         procm = {True: '%s -t proc proc "$r/proc" || exit 97; ' % M,
                  "host": '%s --rbind /proc "$r/proc" || exit 97; ' % M}.get(self.proc, '')
         run = ('exec %s "$r" %s' % (C, tail)) if self.bare else ('exec %s "$r" /bin/busybox env -i %s%s %s' % (C, base, e, tail))
-        script = ('r=$1; %s -t binfmt_misc none /proc/sys/fs/binfmt_misc && printf "%%s" "$2" > /proc/sys/fs/binfmt_misc/register'
+        # W1267: no guest core files unless the box asks for them (soft and hard: a guest cannot raise it back)
+        nocore = "" if self.cores else "ulimit -c 0 || exit 97; "
+        script = ('r=$1; %s%s -t binfmt_misc none /proc/sys/fs/binfmt_misc && printf "%%s" "$2" > /proc/sys/fs/binfmt_misc/register'
                   ' || exit 97; %s %s %s --bind %s "$r/.qemu/mips-binfmt-P" || exit 97; %s%s%s'
-                  % (M, binds, devs, M, _q(self.qemu), procm, (pre.rstrip().rstrip(";") + "; ") if pre else "", run))
+                  % (nocore, M, binds, devs, M, _q(self.qemu), procm, (pre.rstrip().rstrip(";") + "; ") if pre else "", run))
         # "i": the box's own SysV IPC namespace (W1137, 2026-11-06: without it a guest's msgget / semget / shmget reached the
         # HOST's objects — a third-party daemon left its queue and semaphores there and could list the host's segments)
         flags = "mi" + ("n" if self.netns else "") + ("pf" if self.pidns else "")
@@ -430,16 +439,68 @@ def run_root(root, argv, kill_after=60, env=None, netns=True, host_devs=("null",
     return p
 
 
-def start_ubusd(box, sock="var/run/ubus/ubus.sock", timeout=60, log=None):
-    """the image's ubusd in `box` (its default socket path, so a client in the box reaches it unconfigured) -> its Popen;
-    BoxBroken if the socket never appears"""
+def ubusd_answers(path, timeout=1.0):
+    """True if the ubusd listening at host path `path` ANSWERS: a connect succeeds and its HELLO (the first message ubusd sends
+    every client it accepted, ubusmsg.h type 0) arrives within `timeout`. The socket FILE is not the signal: it exists from
+    ubusd's bind(), and a connect between bind() and listen() is refused (sbx_ubus's FakeOmcid met it under load, 2026-10-22); a
+    client ubusd's ACL refuses (no passwd entry for its uid) is closed without a HELLO, so it reads False here too. Connects
+    through an O_PATH descriptor of the socket's directory: no 108-byte sun_path limit, no process-wide chdir (thread-safe)"""
+    try:
+        dfd = os.open(os.path.dirname(path) or ".", os.O_PATH)
+    except OSError:
+        return False
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        s.settimeout(timeout)
+        s.connect("/proc/self/fd/%d/%s" % (dfd, os.path.basename(path)))
+        hdr = b""
+        while len(hdr) < 8:
+            b = s.recv(8 - len(hdr))
+            if not b:
+                return False
+            hdr += b
+        return hdr[1] == 0                                      # struct ubus_msghdr {version, type, seq, peer}: UBUS_MSG_HELLO
+    except OSError:
+        return False
+    finally:
+        s.close()
+        os.close(dfd)
+
+
+def wait_ubusd(path, proc=None, timeout=60):
+    """True once the ubusd at host path `path` answers (ubusd_answers); False when `proc` (its process) ends first or the time
+    runs out. For a harness that starts ubusd its own way (not in an ImageBox: sbx_ubus.Ubusd, assist_test's bus); a box's ubusd
+    is start_ubusd's"""
+    t0 = time.monotonic()
+    while not ubusd_answers(path):
+        if (proc is not None and proc.poll() is not None) or time.monotonic() - t0 > timeout:
+            return False
+        time.sleep(0.02)
+    return True
+
+
+def start_ubusd(box, sock="var/run/ubus/ubus.sock", timeout=60, log=None, env=None, wrap=()):
+    """THE way a test starts ubusd in an ImageBox (TASKS #777 R7, W1286): the box's /sbin/ubusd on box path `sock` (default: the
+    image's compiled-in socket, so a client in the box reaches it unconfigured) -> its Popen, once it ANSWERS (wait_ubusd: a
+    connect + its HELLO, never the socket file and never a sleep). The program is exec'd directly (no shell); a bare box
+    gives it exactly `env`; wrap: a host program it runs under (nice). Stop it with box.stop(d) or let the box's close() take it. BoxBroken if it never
+    answers (its log's tail in the message when log= is given)"""
     os.makedirs(box.p(os.path.dirname(sock)), exist_ok=True)
     if os.path.lexists(box.p(sock)):
         os.unlink(box.p(sock))
-    d = box.spawn("exec /sbin/ubusd -s /%s" % sock, log=log)
-    if not box.wait_for(sock, proc=d, timeout=timeout):
+    argv = ["/sbin/ubusd", "-s", "/" + sock]
+    out = open(log, "ab") if log else subprocess.DEVNULL
+    try:
+        d = box.popen(argv, env=env, wrap=wrap, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+    finally:
+        if log:
+            out.close()
+    if not wait_ubusd(box.p(sock), proc=d, timeout=timeout):
+        rc = d.poll()
         box.stop(d)
-        raise BoxBroken("the image's ubusd did not create /%s within %d s" % (sock, timeout))
+        tail = open(log, errors="replace").read()[-600:] if log and os.path.exists(log) else ""
+        raise BoxBroken("the image's ubusd did not answer on /%s within %d s (exit %s)%s" % (sock, timeout, rc,
+                                                                                         (": " + tail) if tail else ""))
     return d
 
 
@@ -453,6 +514,22 @@ def _selftest(image):
                                                                               "(%r rc %r)" % (r.stdout, r.returncode))
         r = b.run("cat", input="from stdin\n")
         ok(r.stdout == "from stdin\n", "stdin reaches the command")
+        # W1267: a crashing guest leaves no core file (the crash still shows in its status); cores=True keeps it where the
+        # host's own limit allows one
+        crash = "mkdir -p /tmp/crash && cd /tmp/crash && sh -c 'kill -SEGV $$'; echo rc=$?"
+        r = b.run(crash)
+        left = os.listdir(b.p("tmp/crash")) if os.path.isdir(b.p("tmp/crash")) else None
+        ok("rc=139" in r.stdout and left == [], "a crashing guest: status 139, no core file by default (%r, left %r)"
+           % (r.stdout.strip(), left))
+    if resource.getrlimit(resource.RLIMIT_CORE)[0] != 0:
+        with ImageBox(image, cores=True) as b:
+            r = b.run(crash)
+            left = os.listdir(b.p("tmp/crash")) if os.path.isdir(b.p("tmp/crash")) else []
+            ok("rc=139" in r.stdout and any(f.endswith(".core") for f in left),
+               "cores=True: the crashing guest's core is written (%r, %r)" % (r.stdout.strip(), left))
+    else:
+        print("image_box selftest: the host's core limit is 0 — cores=True not exercised (nothing it could keep)")
+    with ImageBox(image) as b:
         r = b.run("echo $QEMU_CPU $HOME $X", env={"X": "it's"})
         ok(r.stdout.split() == ["34Kf", "/", "it's"], "the environment is env -i + QEMU_CPU/HOME/PATH + env= (%r)" % r.stdout)
         # W1137: the box has its own SysV IPC namespace — a message queue the HOST holds is not visible in it (the queue is made
@@ -534,7 +611,26 @@ def _selftest(image):
                 pass
         finally:
             shutil.rmtree(cr, ignore_errors=True)
+        # W1286: readiness is an ANSWER — a socket bound but not listening (ubusd between bind() and listen()), one that
+        # accepts and never says HELLO, and no socket at all read "not ready"; the image's ubusd reads ready
+        os.makedirs(b.p("tmp/rd"), exist_ok=True)
+        bound, silent = socket.socket(socket.AF_UNIX), socket.socket(socket.AF_UNIX)
+        rdfd = os.open(b.p("tmp/rd"), os.O_PATH)                      # (sun_path is 108 bytes: bind through the directory's fd)
+        try:
+            bound.bind("/proc/self/fd/%d/bound.sock" % rdfd)
+            silent.bind("/proc/self/fd/%d/silent.sock" % rdfd)
+            silent.listen(1)
+            ok(not ubusd_answers(b.p("tmp/rd/bound.sock")) and not ubusd_answers(b.p("tmp/rd/silent.sock"), timeout=0.3) and
+               not ubusd_answers(b.p("tmp/rd/none.sock")), "ubusd_answers: a bound / silent / missing socket is not ready")
+            t0 = time.monotonic()
+            ok(not wait_ubusd(b.p("tmp/rd/silent.sock"), timeout=1) and time.monotonic() - t0 < 5,
+               "wait_ubusd: a silent socket times out (False), bounded")
+        finally:
+            bound.close()
+            silent.close()
+            os.close(rdfd)
         u = start_ubusd(b)
+        ok(ubusd_answers(b.p("var/run/ubus/ubus.sock")), "start_ubusd returned with ubusd answering (its HELLO read)")
         r = b.run("ubus list >/dev/null 2>&1; echo rc=$?")
         ok(r.stdout.strip() == "rc=0", "the image's ubusd answers a client in another command of the same box (%r)" % r.stdout)
         b.stop(u)

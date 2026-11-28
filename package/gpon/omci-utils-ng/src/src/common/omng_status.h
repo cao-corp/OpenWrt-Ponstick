@@ -28,13 +28,43 @@
 #define OMNG_SCHEMA     "omci-ng/1"
 #define OMNG_STATUS_DIR "/var/run/omci-ng"
 
+/* omcid's three status documents (W1334 §5.6 THE STATUS DOCUMENTS, W1408 ruling 8, W1419 P1): ONE subject a document, ONE
+ * bound each. The bound is the size of the buffer omcid renders the document into and every bounded reader reads it with — so a
+ * document is at most _MAX - 1 bytes (the strbuf and io_read_file both keep one byte for the terminator). Each bound is proven
+ * at the document's worst reachable state, over every shipped device (omcid/test/omcid_test_profile.c
+ * t_persona_docs_size_omcid / _persona / _owner); a member added to a document re-runs its test.
+ *   omcid.json    THE DAEMON: the envelope and the `omcid` section (STATUS_SCHEMA §24) — what the monitor's stuck check and
+ *                 omci_ngd read (the pid, the OMCI counts, the OLT)
+ *   persona.json  THE IDENTITY: the same envelope (tool "omcid", the writer's pid: a reader judges "the omcid that wrote it
+ *                 runs" on the document it reads) and the member `persona` (STATUS_SCHEMA §24.1) — the reboot path's Dying
+ *                 Gasp decision, the agent, the assistant, `omng profile`, the MIB view, the pages, the logger
+ *   owner.json    THE OWNER'S SETTINGS AS READ: the same envelope and the member `owner` {changes[], changes_n} (STATUS_SCHEMA
+ *                 §24.3) — every item the owner set of what the OLT sees and what became of it; a text THE validator refuses
+ *                 is named by its option, its place and the validator's words, never quoted. Read by the agent (doc:owner, a
+ *                 try's preview) and the host tools — by no page */
+#define OMNG_OMCID_DOC       OMNG_STATUS_DIR "/omcid.json"
+#define OMNG_OMCID_DOC_MAX   16384u
+#define OMNG_PERSONA_DOC     OMNG_STATUS_DIR "/persona.json"
+/* persona.json's bound is WHAT CAN EXIST (W1334 part O6b (8)): an installed model document at every cap of the loader, each
+ * cell a value with its words at the loader's bound, under the largest shipped family or OEM table — 78,452 B measured
+ * (t_persona_docs_size_installed prints the room); the shipped devices' worst is about 35 KB. Readers take it whole at this
+ * define: omcid's writer, the reboot path's Dying Gasp reader (omng_line.c), the unit tests; the logger's collection and the
+ * agent's `get file:` follow it with caps of their own (STATUS_SCHEMA §24.1) */
+#define OMNG_PERSONA_DOC_MAX 98304u
+#define OMNG_OWNER_DOC       OMNG_STATUS_DIR "/owner.json"
+#define OMNG_OWNER_DOC_MAX   65536u
+
 /* A JSON string of the n bytes at s (stops early at a NUL): '"' and '\\' escaped, bytes < 0x20 and >= 0x7f as
  * \u00XX (a byte is one code point, never UTF-8 decoded, so the output is always valid JSON). */
 void omng_json_strn(strbuf *sb, const char *s, u32 n);
 void omng_json_str(strbuf *sb, const char *s);
-static inline void omng_json_bool(strbuf *sb, bool v) { sb_puts(sb, v ? "true" : "false"); }
+void omng_json_bool(strbuf *sb, bool v);   /* true / false */
 /* `"key":` */
 void omng_json_key(strbuf *sb, const char *key);
+/* `,"key":N` (no comma when !comma) — slot_inspect's and uboot_inspect's documents */
+void omng_json_kv_u(strbuf *sb, const char *k, u64 v, bool comma);
+/* `,"key":true|false`, or null when !known — flash_health's and slot_verify's documents */
+void omng_json_kv_tri(strbuf *sb, const char *k, bool known, bool v);
 
 /* The envelope head: {"schema":…,"tool":…,"version":…,"pid":N — the caller appends ,"<tool>":{…} */
 void omng_env_open(strbuf *sb, const char *tool, const char *version, s32 pid);
@@ -57,6 +87,10 @@ void omng_env_close(strbuf *sb, u32 uptime_s, u32 updated_s);
  * leaves the old file and removes the temp. omng_status_write_mode: the same with the file's mode (OMNG_STATUS_MODE_SECRET). */
 int omng_status_write(const char *path, const char *buf, u32 len);
 int omng_status_write_mode(const char *path, const char *buf, u32 len, u32 mode);
+/* this process's CPU time in ms (0 when the clock fails) and its peak resident set (VmHWM) in KiB (-1 when unreadable): a
+ * one-shot reader's cost members (slot_inspect, uboot_inspect) */
+u32 omng_cpu_ms(void);
+s32 omng_rss_peak_kb(void);
 
 /* One producer's published document: the bytes BEFORE the envelope tail are remembered, and omng_publish writes
  * only when they differ (or force). last must hold the largest body the producer renders. */

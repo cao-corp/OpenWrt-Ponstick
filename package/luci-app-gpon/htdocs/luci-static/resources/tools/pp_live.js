@@ -505,9 +505,6 @@ function page() {
 }
 
 return baseclass.extend({
-	WINDOWS: WINDOWS,
-	FAST_CAP: FAST_CAP,
-	SLOW_CAP: SLOW_CAP,
 	create: create,
 	rawToObject: rawToObject,
 	page: page

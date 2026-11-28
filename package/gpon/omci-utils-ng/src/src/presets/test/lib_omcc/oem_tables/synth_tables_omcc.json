@@ -1,0 +1,180 @@
+{
+ "format": "oem-tables-1",
+ "oem": "synthetic",
+ "image": "SYNTHOMCC",
+ "file": "none",
+ "sha256": "85c948742b71ca92e1d38d47ff4a0e1a7111b42471cd62119138bc54898ef87f",
+ "src": "synthetic: a table document whose attributes carry the record's OMCC mask (W1334 part M28) — ONU-G's 10-12 at 0x300 (absent at version 160, bit 0x080: the stock ONT answers them as absent), 13 at 0x3ff (present there, where the module's own class has 0x200), 9 not in the list (absent by the whole list: the control) — no real device, no unit's value",
+ "attrs_whole": true,
+ "classes_whole": true,
+ "defined_options": [
+  1
+ ],
+ "modes": [
+  {
+   "name": "standard",
+   "std_types": [
+    0
+   ]
+  }
+ ],
+ "tables": [
+  {
+   "index": 1,
+   "class": 256,
+   "name": "SynthOnuG",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 25297280,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "VendorId",
+     "type": "string",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false,
+     "omcc_mask": "0x3ff"
+    },
+    {
+     "n": 2,
+     "name": "Version",
+     "type": "string",
+     "size": 14,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false,
+     "omcc_mask": "0x3ff"
+    },
+    {
+     "n": 3,
+     "name": "SerialNumber",
+     "type": "string",
+     "size": 8,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false,
+     "omcc_mask": "0x3ff"
+    },
+    {
+     "n": 4,
+     "name": "TrafficManagementOption",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false,
+     "omcc_mask": "0x3ff"
+    },
+    {
+     "n": 5,
+     "name": "Deprecated",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false,
+     "omcc_mask": "0x3ff"
+    },
+    {
+     "n": 6,
+     "name": "BatteryBackup",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false,
+     "omcc_mask": "0x3ff"
+    },
+    {
+     "n": 7,
+     "name": "AdministrativeState",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false,
+     "omcc_mask": "0x3ff"
+    },
+    {
+     "n": 8,
+     "name": "OperationalState",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false,
+     "omcc_mask": "0x3ff"
+    },
+    {
+     "n": 10,
+     "name": "LogicalOnuId",
+     "type": "string",
+     "size": 24,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false,
+     "omcc_mask": "0x300"
+    },
+    {
+     "n": 11,
+     "name": "LogicalPassword",
+     "type": "string",
+     "size": 12,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false,
+     "omcc_mask": "0x300"
+    },
+    {
+     "n": 12,
+     "name": "CredentialsStatus",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false,
+     "omcc_mask": "0x300"
+    },
+    {
+     "n": 13,
+     "name": "ExtendedTcLayerOptions",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false,
+     "omcc_mask": "0x3ff"
+    }
+   ],
+   "defaults": {
+    "12": "00"
+   }
+  }
+ ]
+}

@@ -26,7 +26,10 @@ nothing is taken from the code under test. Synthetic values only (D12): FAKESN00
   hup            the daemon running on a loaded EEPROM; the options appear, SIGHUP -> the EEPROM at once, the stored image within
                  the D7 save (1 write); status identity.vendor / vendor_oui = the new values, identity_original = the old ones,
                  the document valid against status_schema_v1.json; the SIGHUP line
-  hup_unloaded   the daemon on an UNLOADED EEPROM (D8), options + SIGHUP -> nothing written to the EEPROM or the env, the line
+  hup_unloaded   the daemon on an UNLOADED EEPROM whose driver says nothing about it (a stats view without the `loaded` line:
+                 a module older than the flag — so the monitor sets nothing up, W1298 §8 B2) whose A0h request already reads
+                 what the reload decides (0xd0, LISTEN: no census — so the reload loads nothing either, W1244), D8: options +
+                 SIGHUP -> nothing written to the EEPROM or the env, the line
   hup_none       SIGHUP without a0_* options -> EEPROM A0 and env untouched
   getsn          the A0 serial is also -g's serial fallback (A2 SN = the default): control (no option, no record) -> -g prints the
                  stored A0 serial (stock); after an a0_vendor_sn change -> it prints the serial the RECORD keeps, never the new
@@ -143,7 +146,7 @@ def no_values_logged(res, extra=()):
 
 MUTANTS = [
     # (file, name, old, new, the scenarios that must FAIL)
-    ("sfp_i2c.c", "no_boot_apply", "\t\ta0v_boot(a0_chip_serves);", "\t\tif (0) a0v_boot(a0_chip_serves);", ("set_two", "all_six", "default_a0")),
+    ("sfp_i2c.c", "no_boot_apply", "\ta0v_boot(addr[0] == SFP_OFF);", "\tif (0) a0v_boot(addr[0] == SFP_OFF);", ("set_two", "all_six", "default_a0")),
     ("sfp_i2c.c", "boot_no_store", "r = sfp_store_image(0, img, \"A0 vendor fields\", &written);", "r = 0; (void)written;",
      ("set_two",)),
     ("sfp_i2c.c", "boot_always_store", "if (!ch) return;                                                    /* the loaded A0",
@@ -188,7 +191,7 @@ MUTANTS = [
     ("sfp_daemon.c", "br_no_hup", "\t\tbr_live();                                                /* SFP-BR-LANE (#623) */\n",
      "\t\tif (0) br_live();\n",
      ("br_hup_factory", "br_hup_13")),
-    ("sfp_i2c.c", "br_no_boot", "\t\tbr_boot(a0_chip_serves);", "\t\tif (0) br_boot(a0_chip_serves);",
+    ("sfp_i2c.c", "br_no_boot", "\tbr_boot(addr[0] == SFP_OFF);", "\tif (0) br_boot(addr[0] == SFP_OFF);",
      ("br_lane_unset", "br_saves", "br_status")),
     ("sfp_i2c.c", "br_not_recorded", "\t\tb.applied = r == 0;", "\t\tb.applied = false;", ("br_saves", "br_lane_unset")),
     # (a first version mutated sfp_br_want's FACTORY arm: EQUIVALENT — br_boot / br_live pass lane -1 for `factory`, and
@@ -199,13 +202,15 @@ MUTANTS = [
      ("br_lane_1", "br_lane_3", "br_lane_4")),
     ("sfp_img.c", "br_view_cc_kept", "(u8)(img[63] + base[SFP_BR_OFF] - live)", "img[63]", ("br_saves", "br_hostwrite")),
     # W1238 (SFP-CC)
-    ("sfp_i2c.c", "cc_no_repair", "\t\tcc_boot(a0_chip_serves);", "\t\tif (0) cc_boot(a0_chip_serves);",
+    ("sfp_i2c.c", "cc_no_repair", "\t\tif (from_env) cc_repair(m, buf);", "\t\tif (0) cc_repair(m, buf);",
      ("cc_a0_bad", "cc_a0_ext", "cc_a2_bad")),
-    ("sfp_i2c.c", "cc_repair_stores", "\t\t\tr = sfp_store_image(m, img, \"checksums\", &written);",
-     "\t\t\tr = 0;", ("cc_a0_bad", "cc_a0_ext", "cc_a2_bad")),
-    ("sfp_i2c.c", "cc_silent", "\t\tslog(r ? LOG_ERR : LOG_NOTICE, \"%s\", msg);", "\t\tif (0) slog(r ? LOG_ERR : LOG_NOTICE, \"%s\", msg);",
-     ("cc_a0_bad", "cc_a0_ext", "cc_a2_bad")),
+    ("sfp_i2c.c", "cc_repair_stores", "\t\tif (from_env) cc_repair(m, buf);",
+     "\t\tif (from_env) { cc_repair(m, buf); sfp_store_image(m, buf, \"cc\", 0); }", ("cc_a0_bad", "cc_a0_ext", "cc_a2_bad")),
+    ("sfp_i2c.c", "cc_silent", "\tif (!bad || minor) return;\n\tchar t[96];", "\tif (1) return;\n\tchar t[96];",
+     ("cc_a0_bad", "cc_a0_ext")),
     # W1243: the A2 half says its line again (t initialised: with only CC_DMI wrong no part is written into it)
+    ("sfp_i2c.c", "cc_a2_loud", "\tif (!bad || minor) return;\n\tchar t[96];", "\tif (!bad) return;\n\tchar t[96] = \"\";",
+     ("cc_a2_bad",)),
     ("sfp_img.c", "cc_ext_unfixed", "\tif (t[95] != b[95]) { b[95] = t[95];", "\tif (0) { b[95] = t[95];",
      ("cc_a0_bad", "cc_a0_ext", "cc_a2_bad")),
     ("sfp_daemon.c", "cc_hup_stored_base", "\tif (got) sfp_cc_fix(st, 0, 0);", "\tif (0) sfp_cc_fix(st, 0, 0);",
@@ -397,10 +402,11 @@ def run_all(a, binary, keep, only=None, verbose=True):
 
     TERM = (12, ("sig", signal.SIGTERM))
 
-    def daemon(sb, name, prep_setup, cfg_bytes, extra_events=()):
+    def daemon(sb, name, prep_setup, cfg_bytes, extra_events=(), extra_setup=""):
         ev = list(extra_events) + [(3, ("file", "etc/config/sfp_eeprom", cfg_bytes)), (4, ("sig", signal.SIGHUP)), TERM]
         steps = ([(["-d", "yes"], prep_setup)] if prep_setup is not None else []) + \
-            [(["-a"], (sd.CANNED + ("; " + PRISTINE_ENVCFG if prep_setup is not None else "; " + FRESH + "; " + A2N + "; " + A0M)))]
+            [(["-a"], (sd.CANNED + ("; " + PRISTINE_ENVCFG if prep_setup is not None else "; " + FRESH + "; " + A2N + "; " + A0M)
+                       + extra_setup))]
         return run(sb, name, steps, events=ev, timeout=30)
 
     def g_hup(sb):
@@ -427,7 +433,9 @@ def run_all(a, binary, keep, only=None, verbose=True):
         groups.append((14, g_hup))
 
     def g_hup_unloaded(sb):
-        rs = daemon(sb, "hup_unloaded", None, cfg_text(a0_vendor_name="ACME").encode())
+        rs = daemon(sb, "hup_unloaded", None, cfg_text(a0_vendor_name="ACME").encode(),
+                    extra_setup="; mkdir -p $R/cfg/w472/state; printf 'engine: tc\\nstate: present\\nloaded: 0 1\\n' > $R/cfg/w472/state/vpe1_stats"
+                                "; python3 $W/eeprom_tool.py poke $R/cfg/w472/state/inst0.bin 961 d0")
         r = rs[-1]
         d = a0_drv(r)
         st = sd.status_of(r) or {}
@@ -650,8 +658,9 @@ def run_all(a, binary, keep, only=None, verbose=True):
     if want("br_hostwrite"):
         groups.append((14, g_br_hostwrite))
 
-    # ------------------------------------------------------------------ SFP-CC: a bad stored image is repaired in the EEPROM and env at boot
-    CC_ANY = "stored checksum"
+    # ------------------------------------------------------------------ W1238 (SFP-CC): the served copy's checksums
+    CC_TAIL = "the router reads the corrected value; the stored copy is corrected at its next save"
+    CC_ANY = "has a wrong checksum ("
 
     def a2_drv(res):
         return bytes(res["inst1"][1:1 + 640])
@@ -663,9 +672,9 @@ def run_all(a, binary, keep, only=None, verbose=True):
         return (sum(img[0:63]) & 0xff, sum(img[64:95]) & 0xff) if minor == 0 else (None, sum(img[0:95]) & 0xff)
 
     def cc_line(minor, parts):
-        return "%s: %s: the stored checksum did not match its bytes; corrected in the EEPROM and stored" % (
-            "sfp_a2_info" if minor else "sfp_a0_low_128",
-            ", ".join("%s 0x%02x -> 0x%02x" % p for p in parts))
+        return "EEPROM %s: the stored %s has a wrong checksum (%s): %s" % (
+            "A2h" if minor else "A0h", "sfp_a2_info" if minor else "sfp_a0_low_128",
+            ", ".join("%s 0x%02x -> 0x%02x" % p for p in parts), CC_TAIL)
 
     def cc_served(r, minor, b):
         """(ok, why): the EEPROM instance = the stored image b with its sums made right (summed here), nothing else moved"""
@@ -685,19 +694,15 @@ def run_all(a, binary, keep, only=None, verbose=True):
             r1, r2, r3 = run(sb, scen, [(["-d", "yes"], setup), (["-d", "yes"], REBOOT), (["-i0", "-s", "Vendor"], "")])
             b = a0_stored_before(r1)
             want0, want1 = cc_sums(b, 0) if b else (None, None)
-            parts = ([("CC_BASE (A0h byte 63)", b[63], want0)] if b and b[63] != want0 else []) + \
-                    ([("CC_EXT (A0h byte 95)", b[95], want1)] if b and b[95] != want1 else [])
+            parts = ([("base", b[63], want0)] if b and b[63] != want0 else []) + \
+                    ([("extended", b[95], want1)] if b and b[95] != want1 else [])
             line = cc_line(0, parts)
             fixture = bool(parts) and len(parts) == (1 if scen == "cc_a0_ext" else 2)
             rows = []
             for part, r in (("boot", r1), ("next boot", r2)):
                 ok_s, why = cc_served(r, 0, b)
                 n = r["syslog"].count(line)
-                if part == "boot":
-                    ok = fixture and ok_s and sd.writes(r) == 1 and r["envraw_after"] != r["envraw_before"] and \
-                        n == 1 and r["syslog"].count(CC_ANY) == 1 and r["rc"] == 0
-                else:
-                    ok = ok_s and env_quiet(r) and n == 0 and CC_ANY not in r["syslog"] and r["rc"] == 0
+                ok = fixture and ok_s and env_quiet(r) and n == 1 and r["syslog"].count(CC_ANY) == 1 and r["rc"] == 0
                 rows.append((scen, part, ok, "fixture sums wrong %s (%s), %s, writes %s, env bytes same %s, the line x%d" % (
                     fixture, parts, why, sd.writes(r), r["envraw_after"] == r["envraw_before"], n), r))
             s3 = a0_stored(r3)
@@ -717,7 +722,7 @@ def run_all(a, binary, keep, only=None, verbose=True):
         r = run(sb, "cc_a2_bad", [(["-d", "yes"], FRESH + "; " + a2 + "; " + A0M)])[0]
         b = a2_stored(r, "env_before")
         want = cc_sums(b, 1)[1] if b else None
-        line = cc_line(1, [("CC_DMI (A2h byte 95)", b[95], want)]) if b else "-"
+        line = cc_line(1, [("diagnostics", b[95], want)]) if b else "-"
         ok_s, why = cc_served(r, 1, b)
         fixture = b is not None and b[95] != want
         n = r["syslog"].count(line)
@@ -727,9 +732,10 @@ def run_all(a, binary, keep, only=None, verbose=True):
         loads = [m for m in (rx.match(l) for l in sd.norm_ioctl(r["ioctl"], False)) if m and int(m.group(1)) >= 96]
         ld = bytes.fromhex(loads[0].group(2)) if loads else b""
         load_ok = len(ld) >= 96 and ld[95] == sum(ld[0:95]) & 0xff
-        ok = fixture and ok_s and load_ok and sd.writes(r) == 1 and n == 1 and r["rc"] == 0
+        quiet = CC_ANY not in r["syslog"]
+        ok = fixture and ok_s and load_ok and env_quiet(r) and quiet and r["rc"] == 0
         return [("cc_a2_bad", "boot", ok, "fixture CC_DMI wrong %s, %s, the load's CC_DMI right %s (%d load(s)), writes %s, "
-                 "the checksum line x%d" % (fixture, why, load_ok, len(loads), sd.writes(r), n), r)]
+                 "no checksum line %s (the old line x%d)" % (fixture, why, load_ok, len(loads), sd.writes(r), quiet, n), r)]
 
     if want("cc_a2_bad"):
         groups.append((2, g_cc_a2))

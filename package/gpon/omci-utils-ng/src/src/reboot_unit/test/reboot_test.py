@@ -18,9 +18,11 @@ Cases (each asserts the stub calls IN ORDER, what reached the trigger and when, 
   delay        --delay 10: nothing before 10 "seconds"
   usage        no --why / a bad --delay: rc 2, nothing run
   kmsg_odd     no kernel log (the file absent): logged, the reboot all the same; a reason with a newline is ONE record
-  no_hooks     the test build without OMNG_REBOOT_BIN / OMNG_REBOOT_SYSRQ / OMNG_REBOOT_KMSG / OMNG_REBOOT_OMCID_DOC never runs
+  no_hooks     the test build without OMNG_REBOOT_BIN / OMNG_REBOOT_SYSRQ / OMNG_REBOOT_KMSG / OMNG_REBOOT_PERSONA_DOC never runs
                a program, writes a trigger or the kernel log, or leaves the line
-  leave_on     TASKS #688 (step 2c): omcid's document says persona.dying_gasp true (and leave_nodoc: no document = on)
+  leave_on     TASKS #688 (step 2c): omcid's document's row dying_gasp says on (W1334 part R1: the row of persona.cells[],
+               its in_force.value) — and leave_nodoc / leave_norow / leave_bad: no document, a document without the row, a
+               cut document = on, the reason ONE syslog line
                -> the leave is attempted (here /dev/onu0 cannot be opened, as on the host: said so) and its outcome is a
                SECOND kernel-log line after the requester's; every other case's document says false (ma5671a_own,
                7.5.1: nothing done, nothing said). The leave's own decision table is make test-line's.
@@ -62,12 +64,13 @@ class Case:
         self.ev = os.path.join(self.d, "events")
         self.sysrq = os.path.join(self.d, "sysrq")
         self.kmsg = os.path.join(self.d, "kmsg")
-        self.doc = os.path.join(self.d, "omcid.json")   # TASKS #688: omcid's published Dying_Gasp decision (step 2c)
+        self.doc = os.path.join(self.d, "persona.json")   # TASKS #688: omcid's published Dying_Gasp decision (step 2c; W1408:
+                                                          # the identity document, persona.json)
         open(self.ev, "w").close()
         open(self.sysrq, "w").close()
         open(self.kmsg, "w").close()
         with open(self.doc, "w") as f:
-            f.write('{"schema":"omci-ng/1","tool":"omcid","version":"t","pid":3,"omcid":{"persona":{"name":"ma5671a_own","dying_gasp":false}}}\n')
+            f.write(persona_doc("off"))
         for n in ("ubus", "reboot"):
             p = os.path.join(self.d, "bin", n)
             with open(p, "w") as f:
@@ -121,7 +124,7 @@ def run(a, binary, c, args, env_extra=None, hooks=True):
     env = {"PATH": "/usr/bin:/bin", "QEMU_CPU": os.environ.get("QEMU_CPU", "34Kf"), "OMNG_REBOOT_LOG": c.sock}
     if hooks:
         env.update({"OMNG_REBOOT_BIN": os.path.join(c.d, "bin"), "OMNG_REBOOT_SYSRQ": c.sysrq, "OMNG_REBOOT_KMSG": c.kmsg,
-                    "OMNG_REBOOT_OMCID_DOC": c.doc})
+                    "OMNG_REBOOT_PERSONA_DOC": c.doc})
     env.update(env_extra or {})
     t0 = time.time()
     p = subprocess.run([a.qemu, binary] + args, capture_output=True, text=True, env=env, timeout=30)
@@ -160,18 +163,32 @@ def seq(c):
     return [e for _, e in c.events()]
 
 
+def persona_doc(value, row=True):
+    """omcid's identity document in its renderer's form (W1334 part R1: the decision is the row dying_gasp of persona.cells[],
+    its in_force.value; the row before it is another cell's)"""
+    cells = '{"id":"vendor_id","model":{"class":"diagnostic","value":"HWTC"},"owner":null,"in_force":{"class":"diagnostic",' \
+            '"value":"HWTC","hex":"48575443","from":"model"},"same":null,"runs":null}'
+    if row:
+        cells += ',{"id":"dying_gasp","model":{"class":"diagnostic","value":"on","hex":null,"state":"value","source":"module",' \
+                 '"words":"Announce it","inferred":null},"owner":null,"in_force":{"class":"diagnostic","value":"%s","hex":null,' \
+                 '"from":"model"},"same":null,"runs":null}' % value
+    return ('{"schema":"omci-ng/1","tool":"omcid","version":"t","pid":3,"persona":{"name":"x","cells":[%s],"facts":[]},'
+            '"uptime_s":1,"updated_s":2}\n' % cells)
+
+
 def case_leave(a, binary, prefix="", record=True):
-    """TASKS #688: step 2c follows the decision omcid published (persona.dying_gasp); none published = on. Returns this case's
-    failures (mutant m4, step 2c removed, is judged on it)"""
+    """TASKS #688: step 2c follows the decision omcid published (the row dying_gasp, W1334 part R1); none published = on, its
+    reason ONE syslog line. Returns this case's failures (mutant m4, step 2c removed, is judged on it)"""
     before = len(FAILS)
-    DOC_ON = ('{"schema":"omci-ng/1","tool":"omcid","version":"t","pid":3,"omcid":{"persona":{"name":null,'
-              '"dying_gasp":true}}}\n')
-    for name, doc in ((prefix + "leave_on", DOC_ON), (prefix + "leave_nodoc", None)):
+    full = persona_doc("on")
+    for name, doc, why in ((prefix + "leave_on", full, None), (prefix + "leave_nodoc", None, "there is no identity document"),
+                           (prefix + "leave_norow", persona_doc("on", row=False), "holds no Dying Gasp setting"),
+                           (prefix + "leave_bad", full[:len(full) // 2], "not a whole JSON text")):
         c = Case(a.work, name)
         if doc is None:
             os.unlink(c.doc)
         else:
-            c.put("omcid.json", doc)
+            c.put("persona.json", doc)
         p, _, _ = run(a, binary, c, ["--why", "x", "--who", "t", "--tick-ms", str(TICK)])
         settle(c, done)
         c.close()
@@ -180,12 +197,16 @@ def case_leave(a, binary, prefix="", record=True):
                "state could not be read), the PON line left on\n", "the leave tried, its outcome in the kernel log (%r)" % km)
         expect(name, any(m.startswith("t: line leave (reboot): /dev/onu0 cannot be opened") for m in c.msgs()) and
                len(seq(c)) == 2 and open(c.sysrq).read() == "b", "said so in syslog, the reboot all the same (%s)" % c.msgs())
+        said = [m for m in c.msgs() if "Dying Gasp is announced" in m]
+        expect(name, (len(said) == 1 and why in said[0]) if why else not said,
+               "no decision: its reason in ONE syslog line; a decision: none (%s)" % said)
     c = Case(a.work, prefix + "leave_off")
     p, _, _ = run(a, binary, c, ["--why", "x", "--who", "t", "--tick-ms", str(TICK)])
     settle(c, done)
     c.close()
     expect(prefix + "leave_off", open(c.kmsg).read() == "<5>omci-ng: reboot requested by t: x\n" and
-           not any("line leave" in m for m in c.msgs()), "persona.dying_gasp false: nothing done, nothing said (%s)" % c.msgs())
+           not any("line leave" in m or "Dying Gasp" in m for m in c.msgs()),
+           "the row dying_gasp off: nothing done, nothing said (%s)" % c.msgs())
     got = FAILS[before:]
     if not record:
         del FAILS[before:]

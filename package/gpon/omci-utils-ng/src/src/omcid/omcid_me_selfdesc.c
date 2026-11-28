@@ -311,10 +311,15 @@ static const struct me_class me_att = {
 /* the dispatcher's transient instance (stock2 msg_handle 0x4096de / 0x409708 / 0x409738; the class table there is
  * stock2's records = the model's classes). OMCID-FIX(selfdesc instance assert): stock2 aborts on a 287 / 288 instance
  * it does not serve (the NULL-class assert above) — ours answers it like any unknown instance (5), as stock2 itself does
- * for 289. */
+ * for 289.
+ * The transient is THIS file's classes' instance rule: it is made only while the class in force at the number carries this
+ * file's table hooks — omcid's class, or one a model derives from it (its handlers kept). A model's OWN class at the number
+ * (`replaces`: the G-010G-R's HwVoipImageOld at 289 in its CIG mode, libmib's Huawei-type table) holds the instances it
+ * makes and no other: an instance id the self-description rule would serve is one the stock ONT lacks (its own answer). */
 bool omcid_selfdesc_transient(const struct me_class *cls, u16 class_id, u16 instance, struct me *out)
 {
-	if (!cls)
+	const struct omci_tbl_class *own = class_id == SD_CLASS ? &sd_tbl : class_id == MED_CLASS ? &med_tbl : &att_tbl;
+	if (!cls || cls->tbl != own)   /* olt-mutant:selfdesc_model_class */
 		return false;
 	if (class_id == SD_CLASS) {
 		if (instance != 0)

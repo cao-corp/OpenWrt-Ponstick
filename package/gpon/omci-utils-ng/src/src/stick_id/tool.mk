@@ -32,13 +32,12 @@ SID_DIR  := src/stick_id
 # and a build here that links the applet derives from it
 OMNG_SRC_stick_id         := src/stick_id/stick_id.c   # ui_core.c + ui_hash.c: OMNG_SHARED (W852)
 OMNG_DEP_stick_id         := src/stick_id/sticks_gen.h
-# W1244: the core and the board / maker reader are OMNG_SHARED (src/omng/tool.mk) — sfp_i2c (itself OMNG_SHARED: omci_ngd's EEPROM
-# monitor calls it) judges sfp_eeprom.default.a0_source 'chip' with them (sid.h sid_chipless_model, sid_read.h)
+# the core and the board / maker reader are OMNG_SHARED (src/omng/tool.mk); since W1291 only stick_id calls them (sfp_i2c's guard of
+# sfp_eeprom.default.a0_source is the census of the router's bus), and the core reads that census through sfp_rd.c
 SID_OMNG_SHARED           := src/stick_id/sid_core.c src/stick_id/sid_read.c
 SID_INC  := -I$(SID_DIR) -Isrc/uboot_inspect -Isrc/sfp_i2c -Isrc/common
-SID_CORE := $(SID_DIR)/sid_core.c src/uboot_inspect/ui_core.c src/uboot_inspect/ui_hash.c src/sfp_i2c/sfp_img.c \
+SID_CORE := $(SID_DIR)/sid_core.c src/uboot_inspect/ui_core.c src/uboot_inspect/ui_hash.c src/sfp_i2c/sfp_img.c src/sfp_i2c/sfp_rd.c \
             src/common/omng_status.c
-SID_DEPS := $(SID_DIR)/sid.h $(SID_DIR)/sticks_gen.h src/uboot_inspect/ui.h src/sfp_i2c/sfp_img.h src/common/omng_status.h $(HDRS)
 SID_WORK ?= $(abspath $(SCRATCH))/stick_id
 # the rpcd block lives in the inner tree's luci-app-gpon; a worktree may point these at a patched copy
 STICK_ID_LUCI_PLUGIN ?= $(BIG)/openwrt-build/openwrt/package/luci-app-gpon/root/usr/share/rpcd/ucode/luci.gpon
@@ -47,7 +46,7 @@ SID_UCODE_ROOT ?= $(STAGING_DIR)/target-mips_24kc_musl/root-lantiq
 SID_TESTER_LOGS ?= $(TOP)/port_scoping/tester_logs
 SID_REAL ?= $(BIG)/device_backup
 
-$(BH)/sid_host: $(SID_DIR)/test/sid_host.c $(SID_CORE) $(SID_DEPS) $(PURE_SRC) | $(BH)
+$(BH)/sid_host: $(SID_DIR)/test/sid_host.c $(SID_CORE) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(SID_INC) -o $@ $< $(SID_CORE) $(PURE_SRC)
 
 TOOL_BINS  += $(BH)/sid_host

@@ -119,10 +119,70 @@ static const struct me_attr *attr_by_number(const struct me_class *cls, u8 numbe
  * value lands even when the pre-check flagged it) and joins the RESPONSE attribute mask. Then (0x429b96-0x429be8): no
  * execution / optional bit -> result 0 with the mask of the attributes read; else result 9 with attribute mask 0 and the
  * execution mask - or result 1 with every mask 0 when a flagged attribute is one the class lacks (the class's invalid
- * mask, record+1624 word 0). Layout: baseline result @8, mask @9, 25 value bytes @11, optional mask @36, execution @38
+ * mask, record+1624 word 0: ours answers that one by the stock ONT's rule, omcid_get_result below). Layout: baseline result @8, mask @9, 25 value bytes @11, optional mask @36, execution @38
  * (0x42a584-0x42a5b2); extended result, mask, optional, execution, values (0x42a6a6-0x42a6c8). The OMCC-version gate: an
  * attribute the session's OMCC version does not support is in the class's invalid mask (omcid_me_valid_mask). Until 2026-10-14 ours echoed the
  * requested mask and answered 9 for an attribute past the budget (#375, the coverage-gaps agent's finding). */
+/* TASKS #686 (W1289): THE answer to a Get / Get current data naming an attribute the class does not define, or one the
+ * session's OMCC version does not support (undef), beside the attributes it defines and flagged (failed: not supported, not
+ * readable, a getter's error - stock2's 9 with the execution mask, kept). An undefined one is answered as the stock ONT
+ * answers it, by the policy slot get_undefined in force (W1334 §5.5; r683's quirk words beside each):
+ *   1 (get_undefined_attr_1)   1 with every mask 0: stock2's (the pre-check 0x429630, then 0x429b96-0x429be8 on the class's
+ *                              invalid mask) - the Lantiq omcid is the MA5671A's own firmware (device ma5671a_own)
+ *   9_bare (_9_bare)           9 with every mask 0: a Huawei HGU's recorded answer (HG8244H on a Nokia ISAM, a Get of ME 310
+ *                              attribute 6; Huawei's dispatcher flags only an attribute inside the class's own count)
+ *   9_masks (_9_masks)         9 with the ATTRIBUTE mask = the attributes returned (their values beside it), the OPTIONAL mask
+ *                              = the undefined ones and the EXECUTION mask = the defined ones requested and not returned (past
+ *                              the 25 value bytes, or flagged): CIG's MecMgr, its SingleGet @0x4ce6f8 (W1296 §1: the mask is
+ *                              `succ` @0x4ce9e8-0x4cea0c, written before the result; result 9, optional = requested & ~valid
+ *                              @content+28, execution = validSet & ~succ @content+30, @0x4cea1c-0x4cea78) — the G-010G-R
+ *                              device; executed offline: Get 65528 attributes 1-6 -> 9, mask 0xe000 + its three values,
+ *                              optional 0x1c00 (W1293 §1.2). The walk takes no value of an undefined or flagged attribute here
+ *                              (the mask names exactly what is returned); with no undefined attribute the stock rule stays
+ *                              (MecMgr has no "defined but not supported" attribute to compare with)
+ *   3 (_3)                     3 with every mask 0: Nokia's own stack (the G-010G-D's parser, W1303 §4: a Get mask bit past the
+ *                              class's attribute count -> "Get mask doesn't match entity mask" -> 3, @0x40dd68-0x40ddc8 ->
+ *                              0x40db74; its records define every attribute up to the count, so "undefined" = past it)
+ *   default                    9 with the attribute in the OPTIONAL-attribute mask (unsupported) and the failed ones in the
+ *                              execution mask: G.988's result 1001 "attribute(s) failed or unknown" - and the answer of both
+ *                              ALCL ONTs on record to a single undefined attribute (the G-010G-R's MecMgr run offline: ONU-G
+ *                              attribute 16; an I-240G-R recorded: ONU-G attributes 10 / 11)
+ * OMCID-FIX(get undefined attr): stock2 answers every session 1 with every mask 0. Outside 9_masks the
+ * attribute mask is 0 whenever the result is not 0 (stock2's 9, kept: the values read stay where the walk put them). mask = the
+ * request's attribute mask. Returns the result; *amask / *opt / *exec as answered. */
+u8 omcid_get_result(u16 mask, u16 undef, u16 failed, u16 *amask, u16 *opt, u16 *exec)
+{
+	*opt = 0;
+	*exec = failed;
+	if (!undef && !failed)
+		return (u8)OMCI_MR_OK;
+	u8 gu = omcid_persona_slot(OMCID_POL_GET_UNDEFINED);   /* W1334 §5.5: ONE slot, one word */
+	if (undef && gu == OMCID_GU_9_MASKS) {
+		*amask = (u16)(*amask & ~failed);
+		*opt = undef;
+		*exec = (u16)(mask & ~undef & ~*amask);
+		return (u8)OMCI_MR_ATTR_FAILED;
+	}
+	*amask = 0;
+	if (!undef)
+		return (u8)OMCI_MR_ATTR_FAILED;
+	switch (gu) {
+	case OMCID_GU_1:
+		*exec = 0;
+		return (u8)OMCI_MR_PROC_ERR;
+	case OMCID_GU_9_BARE:
+		*exec = 0;
+		return (u8)OMCI_MR_ATTR_FAILED;
+	case OMCID_GU_3:   /* profile-mutant:undef_3 */
+		*exec = 0;
+		return (u8)OMCI_MR_PARAM_ERR;
+	default:
+		break;
+	}
+	*opt = undef;
+	return (u8)OMCI_MR_ATTR_FAILED;
+}
+
 enum omci_result omci_generic_get(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 				  const struct omci_msg *req, struct omci_rsp *rsp)
 {
@@ -135,16 +195,15 @@ enum omci_result omci_generic_get(struct omci_ctx *ctx, struct mib *mib, struct 
 enum omci_result omci_generic_get_failed(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 					 const struct omci_msg *req, struct omci_rsp *rsp, u16 failed)
 {
-	u16 mask, amask = 0, exec = 0;
+	u16 mask, amask = 0, exec = 0, undef = 0, opt;
 	u8 vals[OMCI_EXT_CONTENT_MAX];
 	u32 nv = 0, max = req->extended ? 1959u : OMCI_BASELINE_GET_VALUES_MAX;
-	bool invalid = false;
 	u8 result;
 	/* the class's valid mask at this OMCC version (stock2 record+1624 = ~that, filled by mib_create @0x40c91a): an attribute
 	 * the version does not support is INVALID like one the class lacks (#375 2026-10-14: tester2's Gets of ONU-G attrs 10 /
 	 * 11 - OMCC mask 0x300 - stock2 1 with every mask 0, ours 0 with the value) */
 	u16 valid = mib ? omcid_me_valid_mask(mib, me->cls) : 0xFFFFu;
-	u16 nsup = omcid_me_nsup_mask(me->cls);
+	bool masked = omcid_persona_slot(OMCID_POL_GET_UNDEFINED) == OMCID_GU_9_MASKS;   /* W1293: the answer names what it returns */
 	(void)ctx;
 	if (req->content_len < 2) {
 		/* stock2 @0x42a5bc-0x42a5d4: an extended Get under 2 content bytes -> result 1, content length 1 (a baseline
@@ -161,15 +220,18 @@ enum omci_result omci_generic_get_failed(struct omci_ctx *ctx, struct mib *mib, 
 		if (!(mask & bit))
 			continue;
 		at = attr_by_number(me->cls, n);
-		if (!at || !(valid & bit)) {        /* invalid: the class lacks it, or the OMCC version gates it */
-			exec |= bit;
-			invalid = true;
-		} else if ((nsup & bit) || !at->readable) {
+		if (!at || !(valid & bit)) {        /* undefined: the class lacks it, or the OMCC version gates it */
+			undef |= bit;
+		} else {
 			/* not supported (prop 0x100 — the validity getter 0x40ac94 refuses it, @0x40acae) or not readable
 			 * (0x429680-0x42968e): flagged, but not in the class's invalid mask, so the answer is 9 — and the helper
 			 * still reads its value (#375 2026-10-14: the live MIB's Get 268 attrs 1-9, stock2 9 + exec 0x0500 for
-			 * the N attributes 6 and 8, ours 0) */
-			exec |= bit;
+			 * the N attributes 6 and 8, ours 0). W1342 (TASKS #782): what the OLT is SHOWN — the stock ONT's class where
+			 * the profile states it (the G-010G-R's 268 attributes 6 / 8 are defined and readable: MecMgr answers 0) */
+			struct omcid_attr_shown sh;
+			omcid_attr_shown(mib, me->cls, n, &sh);
+			if (!sh.defined || !sh.readable)
+				exec |= bit;
 		}
 	}
 	for (u8 n = 1; n <= 16; n++) {
@@ -180,32 +242,39 @@ enum omci_result omci_generic_get_failed(struct omci_ctx *ctx, struct mib *mib, 
 		at = attr_by_number(me->cls, n);
 		if (!at)
 			continue;                       /* its zero-size read fails: flagged above */
+		if (masked && ((undef | exec) & bit))
+			continue;                       /* W1293: MecMgr's walk takes only the valid attributes (validSet) */
 		if (nv + at->size > max)
 			break;                          /* 0x429b50: the rest is not read, not reported */
 		if (failed & bit) {
 			exec |= bit;                    /* its read failed: no value, no offset */
 			continue;
 		}
-		memcpy(vals + nv, me->data + at->offset, at->size);
+		{
+			/* W1334 part M31 (1b): an attribute the stock ONT's record holds unsupported — no byte of it in the answer (the
+			 * stock sends no value of an attribute it does not serve): zeros where an absent one's bytes would stand */
+			struct omcid_attr_shown hs;
+			omcid_attr_shown(mib, me->cls, n, &hs);
+			if (hs.held)   /* request-mutant:get_held_zeroed */
+				memset(vals + nv, 0, at->size);
+			else
+				memcpy(vals + nv, me->data + at->offset, at->size);
+		}
 		nv += at->size;
 		amask |= bit;
 	}
-	result = exec ? (invalid ? (u8)OMCI_MR_PROC_ERR : (u8)OMCI_MR_ATTR_FAILED) : (u8)OMCI_MR_OK;
-	if (exec)
-		amask = 0;
-	if (invalid)
-		exec = 0;
+	result = omcid_get_result(mask, undef, exec, &amask, &opt, &exec);
 	omci_rsp_put_u8(rsp, result);
 	omci_rsp_put_be16(rsp, amask);
 	if (req->extended) {
-		omci_rsp_put_be16(rsp, 0);
+		omci_rsp_put_be16(rsp, opt);
 		omci_rsp_put_be16(rsp, exec);
 		omci_rsp_put_bytes(rsp, vals, nv);
 	} else {
 		static const u8 pad[OMCI_BASELINE_GET_VALUES_MAX];
 		omci_rsp_put_bytes(rsp, vals, nv);
 		omci_rsp_put_bytes(rsp, pad, OMCI_BASELINE_GET_VALUES_MAX - nv);
-		omci_rsp_put_be16(rsp, 0);
+		omci_rsp_put_be16(rsp, opt);
 		omci_rsp_put_be16(rsp, exec);
 	}
 	return (enum omci_result)result;
@@ -233,24 +302,27 @@ void omcid_set_rsp(struct omci_rsp *rsp, enum omci_result r, u16 opt, u16 exec)
 	omci_rsp_put_be16(rsp, exec);
 }
 
-/* the class's not-supported mask (stock2 record+0x658 word 1: prop 0x100, @0x40c936-0x40c94e) */
-u16 omcid_me_nsup_mask(const struct me_class *cls)
+/* the class's not-supported mask (stock2 record+0x658 word 1: prop 0x100, @0x40c936-0x40c94e) — W1342 (TASKS #782): as the OLT
+ * is SHOWN it (omcid_attr_shown): an attribute valid and not defined, i.e. stock2's prop 0x100 unless the stock ONT's class has
+ * it */
+u16 omcid_me_nsup_mask(const struct mib *mib, const struct me_class *cls)
 {
-	const struct omcid_model_class *mc = cls ? omcid_model_find(cls->class_id) : NULL;
 	u16 m = 0;
-	for (u8 n = 1; mc && n <= 16; n++) {
-		const struct omcid_model_attr *ma = omcid_model_attr(mc, n);
-		if (ma && (ma->prop & OMCID_AP_NOT_SUPP))
+	for (u8 i = 0; cls && i < cls->nattr; i++) {
+		struct omcid_attr_shown sh;
+		u8 n = cls->attrs[i].number;
+		omcid_attr_shown(NULL, cls, n, &sh);   /* (stock2's word 1 has no OMCC version: no gate) */
+		if (!sh.defined)
 			m |= (u16)(0x8000u >> (n - 1));
 	}
+	(void)mib;
 	return m;
 }
 
 bool omcid_set_perm(struct mib *mib, const struct me *me, const struct omci_msg *req, struct omci_rsp *rsp,
 		    u16 *mask_out, enum omci_result *res)
 {
-	const struct omcid_model_class *mc = me->cls ? omcid_model_find(me->cls->class_id) : NULL;
-	u16 mask, valid, nsup = omcid_me_nsup_mask(me->cls), wr = 0;
+	u16 mask, valid, nsup = omcid_me_nsup_mask(mib, me->cls), wr = 0;
 	if (req->content_len < 2) {
 		omci_rsp_put_u8(rsp, (u8)OMCI_MR_PROC_ERR);
 		*res = OMCI_MR_PROC_ERR;
@@ -261,20 +333,19 @@ bool omcid_set_perm(struct mib *mib, const struct me *me, const struct omci_msg 
 	for (u8 n = 1; n <= 16; n++) {
 		u16 bit = (u16)(0x8000u >> (n - 1));
 		const struct me_attr *at = attr_by_number(me->cls, n);
-		const struct omcid_model_attr *ma = omcid_model_attr(mc, n);
-		if (!at)
+		struct omcid_attr_shown sh;
+		if (!at) {
 			valid &= (u16)~bit;
-		if (ma ? (ma->prop & OMCID_AP_WR) != 0 : (at && at->writable))
+			continue;
+		}
+		/* W1342 (TASKS #782): what the OLT is SHOWN — the stock ONT's own access where the profile states the class (TASKS
+		 * #735: the Huawei stack's ME 278 Policy is RW - W1081 §3 - where stock2's model has it read-only and answers its Set 9;
+		 * the G-010G-R's cardholder 3 / 4, circuit pack 1, ONU-G 4 writable, W1306 A1). What a write then DOES is the class's:
+		 * ME 278's update hands the driver the weight only (omci_api_traffic_scheduler_update ignores the policy, as stock2's
+		 * does), so the Policy is stored and read back */
+		omcid_attr_shown(mib, me->cls, n, &sh);
+		if (sh.writable)
 			wr |= bit;
-	}
-	/* TASKS #735: the stock ONT's own access of these attributes (personas.json classes `access`: the Huawei stack's ME 278
-	 * Policy is RW - W1081 §3 - where stock2's model has it read-only and answers its Set 9). What a write then DOES is the
-	 * class's: ME 278's update hands the driver the weight only (omci_api_traffic_scheduler_update ignores the policy, as
-	 * stock2's does), so the Policy is stored and read back */
-	{
-		const struct omcid_lib_class *lc = me->cls ? omcid_persona_class_fact(me->cls->class_id) : NULL;
-		if (lc)
-			wr = (u16)((wr | lc->wr_on) & ~lc->wr_off);
 	}
 	if ((mask & (u16)~valid) || (mask & nsup) || (mask & (u16)~wr)) {
 		omcid_set_rsp(rsp, OMCI_MR_ATTR_FAILED, (u16)(~mask & nsup), mask);
@@ -285,7 +356,7 @@ bool omcid_set_perm(struct mib *mib, const struct me *me, const struct omci_msg 
 	 * own maker's OLT, R020 OMCI_ME_OntSet @0x56924) — its result, every other byte 0 (the OEM's OMCI_PRO_SET_MSG_RESULT
 	 * alone), nothing carried out. An OLT frame's answer only: the CLI / API keep omcid's own */
 	if (mib && mib->origin == OMCID_ORIGIN_OLT) {
-		s16 vr = omcid_persona_value_refusal(me, req, omcid_olt_vendor_id());
+		s16 vr = omcid_persona_value_refusal(me, req);
 		if (vr >= 0) {
 			omcid_set_rsp(rsp, (enum omci_result)vr, 0, 0);
 			*res = (enum omci_result)vr;

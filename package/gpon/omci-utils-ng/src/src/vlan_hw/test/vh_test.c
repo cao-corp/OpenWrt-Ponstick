@@ -191,10 +191,10 @@ static long fake_call(void *ctx, const char *cmd, char *rep, u32 cap)
 	return (long)sb.len;
 }
 
-static char rep[VH_REPLY_CAP];
+static char rep[QH_REPLY_CAP];
 static char doc[512 * 1024];
 
-static void walk(struct vh_io *io, strbuf *sb, const struct vh_opts *o)
+static void walk(struct qh_io *io, strbuf *sb, const struct qh_opts *o)
 {
 	memset(io, 0, sizeof *io);
 	io->call = fake_call;
@@ -306,9 +306,9 @@ static void t_rule(void)
 
 static void t_walk(void)
 {
-	struct vh_io io;
+	struct qh_io io;
 	strbuf sb;
-	struct vh_opts o = { VH_GEM_IDS, NULL, 0 };
+	struct qh_opts o = { VH_GEM_IDS, NULL, 0 };
 	memset(&FK, 0, sizeof FK);
 	walk(&io, &sb, &o);
 	expect(sb_ok(&sb) && FK.bad_verbs == 0 && FK.bad_tr == 0 && io.nerr == 0 && !io.dead, "vh: walk: clean, every row in bounds");
@@ -355,10 +355,10 @@ static void t_walk(void)
 
 static void t_bounds(void)
 {
-	struct vh_io io;
+	struct qh_io io;
 	strbuf sb;
 	static const u16 ids[] = { 391 };
-	struct vh_opts o = { 0, ids, 1 };
+	struct qh_opts o = { 0, ids, 1 };
 	memset(&FK, 0, sizeof FK);
 	FK.rule_end_never = true;                            /* set 0: rows 0..2 valid, then invalid rows, never an end bit */
 	walk(&io, &sb, &o);
@@ -371,9 +371,9 @@ static void t_bounds(void)
 
 static void t_errors(void)
 {
-	struct vh_io io;
+	struct qh_io io;
 	strbuf sb;
-	struct vh_opts o = { VH_GEM_IDS, NULL, 0 };
+	struct qh_opts o = { VH_GEM_IDS, NULL, 0 };
 	memset(&FK, 0, sizeof FK);
 	FK.die_at = 4096 + 4 + 3;                            /* the 3rd LAN port row */
 	walk(&io, &sb, &o);
@@ -389,10 +389,10 @@ static void t_errors(void)
 #if !defined(__mips__)
 static int emit(const char *path)
 {
-	struct vh_io io;
+	struct qh_io io;
 	strbuf sb;
 	static char full[600 * 1024];
-	struct vh_opts o = { VH_GEM_IDS, NULL, 0 };
+	struct qh_opts o = { VH_GEM_IDS, NULL, 0 };
 	strbuf f;
 	FILE *fp;
 	memset(&FK, 0, sizeof FK);

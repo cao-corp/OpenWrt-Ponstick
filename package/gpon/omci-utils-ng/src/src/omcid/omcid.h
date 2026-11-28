@@ -422,8 +422,15 @@ struct omci_rsp {
                                    * nodes past these grow in omcid_pool.h chunks under the memory floor (omcid_mib.c pool_alloc,
                                    * OMCID-FIX(mib nodes under the memory floor)). Index n >= OMCID_MIB_POOL is a grown node. */
 #define OMCID_MIB_ALARM_WORDS 5u  /* the alarm record's room in each MIB node: 40 B (omcid_alarm.c asserts it fits) */
-#define OMCID_MIB_CLASSES  256u   /* registered classes — the model has 99; TASKS #632 N2.5: + the registered virtual classes
-                                   * (at most one per loaded rule block, 128: omcid_vclass.c) */
+#define OMCID_MODULE_CLASSES_MAX 128u   /* W1334 part M33 (D3): the MODULE's own classes — every handler group's (its persona-gated
+                                   * capabilities included) and stock2's model's, by number: 100 (2026-11), omcid_test_rows.c
+                                   * t_mib_classes_bound counts the union and holds it to this */
+#define OMCID_MIB_CLASSES  672u   /* registered classes (W1334 part M33, D3): A MODEL CAN NEVER COST THE MODULE A CLASS — a model's classes
+                                   * of its own (one table document's entries, OMCID_LIB_TABLE_CLASSES_MAX, and the model's own,
+                                   * OMCID_LIB_CLASSES_MAX: every one may be a number omcid lacks, and they register FIRST) beside the
+                                   * module's own (OMCID_MODULE_CLASSES_MAX): 512 + 32 + 128, asserted in omcid_mib.c. A class is
+                                   * looked up by binary search over the classes REGISTERED (mib_class_lookup), so the room costs no
+                                   * request time; it costs struct mib 12 bytes a slot on the unit (416 slots: 4,992 bytes, once) */
 
 struct me {
 	u16 class_id;
@@ -477,8 +484,9 @@ struct me_class {
 	u8  nattr;
 	u16 data_size;              /* sum of the attribute sizes */
 	u16 sbc_mask;               /* set-by-create attribute mask: bit for attr n = 0x8000>>(n-1); DATA: model prop 'S'.
-	                             * dp_create (omcid_me_datapath.c) consumes these attrs, in number order, from the
-	                             * Create content. 0 for non-creatable classes. */
+	                             * The CLASS's own; a Create's content is read by dp_sbc_layout (the accessor, which
+	                             * reads this where no class table in force states the class). 0 for non-creatable
+	                             * classes. */
 	me_init_fn     init;        /* set defaults on Create / MIB build */
 	me_shutdown_fn shutdown;    /* TODO (later): tear down the driver resource on Delete (SPEC_me_handlers) */
 	me_validate_fn validate;    /* candidate-data check run by dp_create/dp_set (NULL = none); first user: ME 130 */
@@ -495,10 +503,12 @@ struct me_class {
 	 * non-NULL init_ex owns all of that (it may call mib_me_default_init). OLT Creates keep the old path (init +
 	 * actions[CREATE]). */
 	enum omci_result (*init_ex)(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *init_data);
-	/* data_read: the volatile-attribute refresh stock2 runs per ME before a MIB-upload snapshot (me_data_read @0x40ab28
-	 * -> each attribute's get handler). data holds a copy of me->data; write the live values of the class's volatile
-	 * attributes into it. NULL = upload the stored bytes. */
-	void (*data_read)(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data);
+	/* data_read: the class's getters — what stock2's me_data_read @0x40ab28 runs per attribute (its get handlers). data
+	 * holds a copy of me->data; write the live values of the class's volatile attributes into it. 0, or the error of the
+	 * getter whose failure ends the read (stock2 me_data_read returns it; get_handle_helper fails that attribute) — a hook
+	 * whose getters leave their stored value on a failure returns 0. NULL = the stored bytes. Run ONLY by the accessor
+	 * (omcid_mib.c omcid_me_data_read, the upload's me_copy), where the model's bytes are laid after it (W1334 part M6) */
+	int (*data_read)(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data);
 	/* ---- (framework, 2026-10-13, orchestrator item 3; appended) the context-carrying forms of the three hooks. When
 	 * set, the framework calls them INSTEAD of the old ones (omcid_me_update / omcid_me_validate / omcid_me_shutdown):
 	 *   update_ex   stock2 me_update(ctx, me, data, attr_mask), called BEFORE the commit: new_data = the staged image
@@ -513,6 +523,15 @@ struct me_class {
 	enum omci_result (*validate_ex)(struct omci_ctx *ctx, struct mib *mib, const struct me *me, const u8 *data,
 					u16 *exec_mask);
 	void (*shutdown_ex)(struct omci_ctx *ctx, struct mib *mib, struct me *me);
+	/* W1303: a PERSONA CAPABILITY — a class stock2 lacks, registered (and its default instance created after the template) only
+	 * while the persona in force states it (omcid_persona_states: the stock ONT's class set names it, or the owner's
+	 * persona_class row says present); under any other persona the class is unknown to omcid, as before (ME 441) */
+	bool persona_gated;
+	/* W1310: the class's own answer to an OLT request BEFORE the instance is looked up — the message-level checks a stock ONT's
+	 * parser runs first (Nokia's: a Create of a class without set-by-create attributes, a Delete of a class that is not
+	 * deletable, a Set or Set table naming an attribute outside the writable mask, whatever the instance). true = answered
+	 * (rsp built, nothing carried out); NULL / false = the normal path. OLT frames only */
+	bool (*front)(const struct omci_msg *req, struct omci_rsp *rsp);
 };
 
 /* one latched upload entry (DATA: SPEC_transport §3.4 struct mib_copy_entry). 26 = the baseline MIB-Upload-Next
@@ -545,6 +564,8 @@ struct mib {
 		int head;      /* index of the first instance node (sorted by instance), or -1 */
 	} classes[OMCID_MIB_CLASSES];
 	u32 nclass;
+	u32 nclass_lost;   /* W1334 part M33 (D3): classes the build could not register (the table full) — never 0 silently: the
+	                    * build says it in the log; 0 by the bound above for every model the loader admits */
 
 	struct mib_node {
 		struct me me;
@@ -584,6 +605,26 @@ struct mib {
 	u8  last_reset_by;     /* OMCID_ORIGIN_* / OMCID_RESET_BY_* of the newest MIB reset (rebuilt or not) */
 	u64 last_reset_ms;     /* its monotonic ms (0 = none since the process started: the start's build counts) */
 	u64 upload_ms;         /* the newest MIB upload / upload next answered (0 = none) */
+	/* ---- W1334 part M12 (appended): THE ATTRIBUTES A CREATION'S CLASS REFUSED, so that the loader's message names them
+	 * (omcid_mibfile.c parse_line). create_refused = the execution mask of the last mib_me_create_ex that failed (OMCI order:
+	 * bit 15 = attribute 1): its class's validator's bits inside the drive mask; 0 = it failed otherwise (no such class, the
+	 * instance exists, an init that refuses without its validator). refusing / refused_exec: what mib_me_default_init refused,
+	 * read only by the creation of that same ME (a nested creation's refusal is never another's) */
+	u16 create_refused;
+	u16 refused_exec;
+	const struct me *refusing;
+	/* ---- r684 part IH1 (TASKS #825; appended): THE IP HOST — the ONE ME 134 instance bound to the `host` interface
+	 * (omcid_me_uni.c THE IP HOST: the rule, who decides it, who reads it). iphost_bound false = none */
+	u16 iphost;
+	bool iphost_bound;
+	/* r684 part IH2: THE MIB IS BEING TORN DOWN — set by mib_destroy_ex for its whole walk (every teardown goes through it: the
+	 * exit, a re-registration, a MIB reset's), so a shutdown hook can tell its ME's single Delete (the MIB lives on) from the
+	 * MIB going: nothing is bound anew in a teardown (omcid_me_uni.c THE IP HOST) */
+	bool teardown;
+	/* r684 part IH2: THE OLT'S ADDRESSING OF THE IP HOST IS IN FORCE — an OLT Set of THE IP host handed netifd its interface
+	 * (omci_host) and nothing removed it since (a Set leaving none, the shutdown, THE IP host moving): what the host's carrier
+	 * back hands over again (omcid_me_uni.c THE IP HOST, omcid_iphost_link_up) */
+	bool iphost_handed;
 };
 
 /* ===================================================== (framework, 2026-10-13) the daemon's run-time state (in ctx)
@@ -687,6 +728,9 @@ enum omci_result mib_me_delete(struct mib *m, u16 class_id, u16 instance);
  * of the walked class while walking. */
 struct me *mib_me_next(struct mib *m, u16 class_id, const struct me *prev);
 const struct me_class *mib_class_lookup(struct mib *m, u16 class_id);  /* NULL if the class is not supported */
+/* W1297: the class the MIB creates class_id's next MEs with becomes cls (a persona class's entry for the OLT's release; the
+ * MEs already there keep theirs). False = the class is not registered */
+bool mib_class_repoint(struct mib *m, u16 class_id, const struct me_class *cls);
 /* data-sync (DATA: SPEC_transport §3.2) */
 u8   mib_data_sync_get(const struct mib *m);
 void mib_data_sync_bump(struct mib *m);       /* ++ on a MIB-affecting change; 255 -> 1 (skip 0) */
@@ -728,6 +772,7 @@ struct omcid_group {
 u32 omcid_group_count(void);
 const struct omcid_group *omcid_group_at(u32 i);           /* NULL past the end */
 const struct me_class *omci_me_class_find(u16 class_id);  /* any registered group's me_class, or NULL */
+bool omcid_class_is_capability(u16 class_id);            /* W1303: a persona_gated group's class (ME 441) */
 void omcid_groups_reset(struct omci_ctx *ctx);            /* every group's reset hook (ctx NULL at MIB build) */
 /* generic action handlers (shared by the stub classes; SPEC_me_handlers §"generic action handlers") */
 enum omci_result omci_generic_get(struct omci_ctx *ctx, struct mib *mib, struct me *me,
@@ -745,16 +790,25 @@ bool omcid_set_perm(struct mib *mib, const struct me *me, const struct omci_msg 
 bool omcid_set_front(struct mib *mib, const struct me *me, const struct omci_msg *req, struct omci_rsp *rsp,
 		     u16 *mask_out, u8 *stage, enum omci_result *res);
 void omcid_set_rsp(struct omci_rsp *rsp, enum omci_result r, u16 opt, u16 exec);
-u16  omcid_me_nsup_mask(const struct me_class *cls);   /* the attributes the class does not support (prop 0x100) */
+/* the attributes the class has and does not support, as the OLT is shown them (omcid_attr_shown: valid, not defined — stock2's
+ * prop 0x100 unless the stock ONT's class has them); a Set answer's optional-attribute mask */
+u16  omcid_me_nsup_mask(const struct mib *mib, const struct me_class *cls);
+/* TASKS #686 (W1289): THE result of a Get / Get current data — undef = the requested attributes the class does not define or the
+ * session's OMCC version gates, failed = the flagged ones it defines; the stock ONT's answer by the persona's quirk */
+u8   omcid_get_result(u16 mask, u16 undef, u16 failed, u16 *amask, u16 *opt, u16 *exec);
 
 /* ============================================================= omcid_me_datapath.c — GEM/T-CONT datapath MEs
  * The FIRST per-ME provisioning group (TASKS #375 pattern-setter): T-CONT(262), GEM port network CTP(268), GEM
  * interworking TP(266), GAL Ethernet profile(272). Each is a static me_class with its model attribute table + an
  * me_update hook that drives the omci_api_* layer (below). These classes are REGISTERED but NOT auto-instantiated. */
 /* The SHARED generic provisioning handlers the per-ME groups wire into their me_class.actions[] (group 1 defined them;
- * the bridge group reuses them). dp_sbc_parse copies the set-by-create attributes from a Create's content into data[]
+ * the bridge group reuses them). dp_sbc_layout = THE CREATE'S LAYOUT, the attributes a Create's content carries: the
+ * accessor's set_by_create of each (omcid_attr_shown — the class table in force where the profile states the class, else
+ * omcid's class); every reader of a Create's layout takes it (the parse, the set-by-create refusal of a class's validator,
+ * a Create's update mask, the owner's mec). dp_sbc_parse copies those attributes from a Create's content into data[]
  * (attribute-number order; a short content leaves the rest as-is). dp_create = parse + validate + me_update; dp_set =
  * stage + validate + store + me_update; dp_delete_common = remove the instance + respond. */
+u16  dp_sbc_layout(const struct me_class *cls);
 void dp_sbc_parse(const struct me_class *cls, const struct omci_msg *req, u8 *data);
 void dp_create_rsp(struct omci_rsp *rsp, enum omci_result result, u16 exec_mask);   /* result + exec mask */
 enum omci_result dp_create(struct omci_ctx *ctx, struct mib *mib, struct me *me,
@@ -975,22 +1029,56 @@ struct omcid_model_class {
 extern const struct omcid_model_class omcid_model_classes[];   /* sorted by class id */
 extern const u32 omcid_model_nclasses;
 /* TASKS #629: a class's OMCC 0xA4 / 0xB4 layout (MaxLinear omcid 8.19.3's; today ME 336's 12 attributes), sorted by class
- * id — omcid_model_find returns it instead of omcid_model_classes[]'s when omcid_omcc_a4() (OMCID-FIX(dyn pwr a4 layout)) */
+ * id — the class's SECOND layout: omcid_model_find returns it instead of omcid_model_classes[]'s where omcid_layout_now says
+ * so (OMCID-FIX(dyn pwr a4 layout)) */
 extern const struct omcid_model_class omcid_model_a4[];
 extern const u32 omcid_model_a4_n;
 /* the configured OMCC version is 0xA4 or 0xB4: 8.19.3's omci_supports(ctx, 0x800) — the two versions stock2's and 8.19.3's
  * mapping (v & 15) + 7 send to bit 11 (omcid_me_equip.c; our ctx bit stays 0x200 there, OMCID-FIX(omcc a3 and later)) */
 bool omcid_omcc_a4(void);
-/* TASKS #736: ME 336 takes its later (12-attribute) layout: omcid_omcc_a4(), or a template device's quirk dyn_pwr_later
- * (omcid_me_equip.c) — the one test of every site that picks the layout (the class, the model, the validate records, the
- * capability bound) */
+bool omcid_omcc_is_a4(u8 v);   /* (W1334 part O6i: the same test of a version v, not the one in force) */
+/* W1334 part M4f — THE LAYOUTS OF A CLASS (omcid_fallback.c). A class the module has in more than one layout (today ME 336:
+ * its first, omcid_model_classes[], and its OMCC 0xA4 / 0xB4 one, omcid_model_a4[]) is registered in ONE of them at a time:
+ *   omcid_class_nlayouts   how many layouts the module has of class_id (0: it models none)
+ *   omcid_model_layout     the model row of layout n (1 = the first), whatever is registered now; NULL: none
+ *   omcid_class_layout     the class the MIB registers for layout n — a handler group's (its variant for n), else the model
+ *                          row's stand-in; NULL: none
+ *   omcid_layout_of        which of the module's layouts of class_id the class `on` IS — that class, its stand-in, or a
+ *                          DERIVED class built on it (its first attributes a byte copy of the layout's); 0: none of them
+ *   omcid_layout_stated    the layout the MODEL states: the class entry in force laid on one of the module's layouts (its
+ *                          def_on — what its compiled `layout` named, omcid_library.c one_class), else (ME 336) the behaviour
+ *                          dyn_pwr_later in force: 2; 0 = the model states none
+ *   omcid_layout_now       the layout registered now: the one the model states, else the OMCC version's (0xA4 / 0xB4: the
+ *                          second) — the ONE test of every site that picks a layout: the class the MIB registers
+ *                          (omcid_class_variant), the model row (omcid_model_find), the validate records (omcid_vd_class),
+ *                          ME 336's capability bound and its update
+ *   omcid_layout_under     (W1334 part O6i) the same rule over a stated layout `stated` (0: none) and an OMCC version `omcc`
+ *                          given, not the ones in force — the layout an owner's row is judged and laid on under the run of the
+ *                          configuration it belongs to (omcid_persona.c omcid_prof_attr_model); omcid_layout_now is it over
+ *                          the model's statement and the version in force
+ *   omcid_layout_behaviour (W1334 part O6i) the layout a model's BEHAVIOUR states: ME 336's later one under dyn_pwr_later (TASKS
+ *                          #736), else 0 — omcid_layout_stated's second half, for a profile not in force */
+u8 omcid_class_nlayouts(u16 class_id);
+const struct omcid_model_class *omcid_model_layout(u16 class_id, u8 n);
+const struct me_class *omcid_class_layout(u16 class_id, u8 n);
+u8 omcid_layout_of(u16 class_id, const struct me_class *on);
+u8 omcid_layout_stated(u16 class_id);
+u8 omcid_layout_now(u16 class_id);
+u8 omcid_layout_under(u16 class_id, u8 stated, u8 omcc);
+u8 omcid_layout_behaviour(u16 class_id, bool dyn_pwr_later);
+/* TASKS #736: ME 336 is registered in its later (12-attribute) layout — omcid_layout_now(336) == 2 (omcid_me_equip.c) */
 bool omcid_dyn_pwr_later(void);
-/* the class the MIB registers for a handler group's class: its later variant when there is one (ME 336 under
- * omcid_dyn_pwr_later, omcid_me_equip.c), else cls itself */
+/* the class the MIB registers for a handler group's class: its variant of omcid_layout_now's layout (ME 336's second,
+ * omcid_me_equip.c), else cls itself; omcid_class_variant_at: the group's class of layout n, NULL where it has none */
 const struct me_class *omcid_class_variant(const struct me_class *cls);
+const struct me_class *omcid_class_variant_at(const struct me_class *cls, u8 n);
 extern const u16 omcid_stock2_class_order[];                  /* stock2 me_def_class_array order (157 twice) */
 extern const u32 omcid_stock2_class_order_n;
 const struct omcid_model_class *omcid_model_find(u16 class_id);           /* NULL if not a model class */
+/* W1299 F3: the model row that describes THIS class — none for a class the persona lays out itself (its own layout: a
+ * `replaces` class is another class under omcid's number, the G-010G-R's 250 / 65282), else omcid_model_find of its number.
+ * Every site that reads an ME's or a registered class's attribute properties asks this, never the number alone */
+const struct omcid_model_class *omcid_model_of(const struct me_class *cls);
 const struct omcid_model_attr *omcid_model_attr(const struct omcid_model_class *mc, u8 n);
 /* the class the MIB registers for class_id: a handler group's (omci_me_class_find) first, else the model fallback;
  * NULL = stock2 has no such class (an OLT request answers UNKNOWN_ME, a template line is "Pass non-supported") */
@@ -1010,10 +1098,11 @@ enum omci_result omcid_fb_delete(struct omci_ctx *ctx, struct mib *mib, struct m
                                             * — bound to NO interface: its init reads no UCI, its update writes none and runs no
                                             * ifup, its get hooks read no interface, its shutdown reverts nothing, an ifup event
                                             * never reaches it (omcid_me_uni.c iph_ifname). OURS: stock2 has no such instance */
-#define OMCI_ME_F_OLT_ADDR  0x00100000u   /* TASKS #717 (W1123): an IP host config data (134) whose addressing the OLT itself
-                                            * configured — its last Set naming IP options / IP address left DHCP enabled or an
-                                            * address (omcid_me_uni.c iph_update): the operator reaches the ONT there, so the
-                                            * placement keeps that IP host's VLANs on the module (omcid_place.h R8). OURS */
+#define OMCI_ME_F_OLT_ADDR  0x00100000u   /* TASKS #717 (W1123): an IP host config data (134) — or IPv6 host config data
+                                            * (347, r684 RV2) — whose addressing the OLT itself configured: its last Set naming
+                                            * IP options / the (IPv6) address left an addressing netifd is handed (omcid_me_uni.c
+                                            * iph_update / ip6h_update): the operator reaches the ONT there, so the placement
+                                            * keeps that IP host's VLANs on the module (omcid_place.h R8). OURS */
 /* stock2 mib_me_create flags (the template line's first token: a class number -> 0x4000, '?' -> 0x4001, '*' -> 0;
  * DATA: the line parser 0x403d3c-0x403d68) */
 #define OMCID_MECREATE_ACTIVE 0x4000u
@@ -1035,8 +1124,15 @@ enum omci_result omcid_me_refresh(struct omci_ctx *ctx, struct mib *mib, struct 
 /* stock2 me_attr_get 0x40ad70: the whole ME read through every get handler (me_data_read), then attribute `attr` (size
  * bytes) copied out. 0, or -1 (no such attribute / wrong size). */
 int omcid_me_attr_get(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 attr, u8 *out, u32 size);
-/* stock2 me_data_read 0x40ab28: the whole ME through every getter into data[OMCID_ME_DATA_MAX] (omcid_mib.c) */
-void omcid_me_data_read(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 *data);
+/* stock2 me_data_read 0x40ab28: the whole ME through every getter into data[OMCID_ME_DATA_MAX] (omcid_mib.c) — THE
+ * ACCESSOR: the model's bytes of a module-made companion laid after the getters (W1334 part M6). 0, or the class getter's
+ * error (data_read) */
+int omcid_me_data_read(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 *data);
+/* THE Get of a class whose values come from its getters (stock2 get_handle_helper 0x429aec -> me_attr_read_with_interval
+ * 0x40acc0 -> me_data_read): per requested attribute that fits the reply one whole-ME read through the accessor, into a
+ * copy; a read that fails fails ITS attribute (execution mask, no value); the answer by omci_generic_get_failed */
+enum omci_result omcid_me_getters_get(struct omci_ctx *ctx, struct mib *mib, struct me *me, const struct omci_msg *req,
+				      struct omci_rsp *rsp);
 /* stock2 get_handle_helper 0x429aec: how many whole-ME reads (every getter) a Get of `mask` runs — one per requested
  * attribute that fits the reply. A class Get with getters runs them this many times. */
 u32 omcid_get_read_count(const struct me *me, u16 mask, bool extended);
@@ -1072,12 +1168,25 @@ me_validate_fn omcid_class_validate(const struct me_class *cls);
  * of unchanged values: the reply is still OK and the data sync still counts it). An ME still in its init (the template
  * or Create path) always counts every attribute (it returns ~inv_mask). */
 u16  omcid_me_changed(const struct me *me, const u8 *data, u16 attr_mask);
-/* THE attribute-validity rule (omcid_mib.c): attribute n of the class valid at the session's OMCC version — stock2's OMCC
- * mask (mib_create @0x40c91a) plus our OMCID-FIX exceptions. The OLT path (omcid_me_valid_mask) and the owner's read-out
- * (omcid_cli.c attr_info: the pipe, me.get, mib.dump, the agent) both ask it, so they never disagree (W1135). */
+/* THE attribute-validity rule (omcid_mib.c): attribute n of the class valid at the session's OMCC version — the stock ONT's
+ * class facts first (W1297: an attribute its class lacks is not, one it has is at every version: omcid_persona.h `absent` /
+ * `present`, a restatement), then stock2's OMCC mask (mib_create @0x40c91a) plus our OMCID-FIX exceptions. The OLT path
+ * (omcid_me_valid_mask) and the owner's read-out (omcid_cli.c attr_info: the pipe, me.get, mib.dump, the agent) both ask it,
+ * so they never disagree (W1135). */
 bool omcid_attr_valid(const struct omci_ctx *ctx, u16 class_id, u8 n);
 /* every attribute the class has that is valid at the MIB's OMCC version (omcid_attr_valid; stock2 ~inv_attr_mask) */
 u16  omcid_me_valid_mask(const struct mib *mib, const struct me_class *cls);
+/* W1297: the same without the stock ONT's facts — what an ME's init and refresh hand the driver (the module's own rule; W1342:
+ * never a derived class's appended attribute) */
+u16  omcid_me_drive_mask(const struct mib *mib, const struct me_class *cls);
+/* W1342 (W1334 step 2, TASKS #782): what the OLT is SHOWN of attribute n of class cls — THE one accessor (omcid_mib.c: the
+ * class fact in force where the profile states the class, else omcid's class; n 0 = the class's own entry, `uploaded` alone).
+ * mib NULL = no OMCC version gate (every attribute valid). tools/attr_shown_lint.py: no other read of these properties */
+struct omcid_attr_shown {
+	bool defined, readable, writable, set_by_create, uploaded;
+	bool held;   /* W1334 part M31 (1b): the stock ONT's record holds it unsupported — absent for the OLT, kept by the module */
+};
+void omcid_attr_shown(const struct mib *mib, const struct me_class *cls, u8 n, struct omcid_attr_shown *out);
 /* mib_create @0x40c83c: register every class (groups first, then model fallbacks), then mib_reset(force). */
 int  mib_init_ex(struct omci_ctx *ctx, struct mib *m);
 /* mib_reset @0x40c6cc. Rebuilds iff force || data-sync != 0 || no snapshot; a rebuild = mib_destroy, data-sync 0, the
@@ -1087,6 +1196,10 @@ int  mib_reset_ex(struct omci_ctx *ctx, struct mib *m, bool force);
 int  mib_destroy_ex(struct omci_ctx *ctx, struct mib *m);      /* 0x40c2f0: every ME in stock2 class order + the api tail */
 int  mib_lct_create(struct omci_ctx *ctx, struct mib *m);      /* 0x40c63c */
 int  mib_copy_ex(struct omci_ctx *ctx, struct mib *m);         /* mib_copy 0x40bc9c: 0, or <0 = snapshot aborted */
+/* r684 part IH1: whether the MIB upload carries this ME — the snapshot's own tests (omcid_me_upload_held: those on the ME,
+ * omcid_me_uploaded: with its class's entry) */
+bool omcid_me_upload_held(struct mib *m, const struct me *me);
+bool omcid_me_uploaded(struct mib *m, const struct me *me);
 void mib_data_sync_set(struct mib *m, u8 v);
 void mib_copy_arm(struct omci_ctx *ctx, struct mib *m);        /* (re)arm the snapshot's 60-s clean timeout */
 bool mib_copy_expire(struct mib *m, u64 now_ms);               /* mib_copy_clean_timeout_handle 0x41fbc8 */
@@ -1104,9 +1217,18 @@ struct omcid_mibfile_res {
 	u32 inactive;     /* '*' lines */
 	u32 err_line;     /* the line that stopped the load (0 = read to the end) */
 	int err;          /* 0, or what stopped it (stock2 returns it from mib_on_reset) */
+	u32 sections;     /* W1344: mode section headers read (omcid_mibfile_section) */
+	u32 mode_skipped; /* W1344: lines of a section that is not the mode in force's */
 	char msg[160];    /* the last diagnostic, stock2's wording */
 };
 int omcid_mibfile_load(struct omci_ctx *ctx, struct mib *m, const char *text, u32 len, struct omcid_mibfile_res *res);
+/* W1344 (W1334 step 4): a MIB text's MODE SECTION header — a line whose first character is '[' (len bytes, no newline needed):
+ *   [common]          the lines below hold in every mode
+ *   [mode A B ...]    ... in those of p's modes (1-8 names)
+ * 1 = the lines below load in mode (the index in p's modes), 0 = they do not, -1 = not a header this loader reads (another
+ * word, no ']', a name p lacks — p NULL or without modes: every name —, none, more than 8): a typo never loads two sections */
+struct omcid_persona;
+int omcid_mibfile_section(const char *line, u32 len, const struct omcid_persona *p, int mode);
 /* the same with the transform stage (TASKS #619, omcid_config.h): every parsed line through xf (NULL = none) before its
  * ME is created; xf's edit log is reset and refilled (the last build's) */
 struct omcid_mib_xform;
@@ -1118,6 +1240,9 @@ int omcid_mibfile_load_x(struct omci_ctx *ctx, struct mib *m, const char *text, 
  * <0 = a parse error (stock2 then answers it). The line number in res->msg is 0, as stock2's mec passes. */
 int omcid_mibfile_line(struct omci_ctx *ctx, struct mib *m, char *line, struct omcid_mibfile_res *res, u16 *cls,
 		       u16 *inst, u32 *flags, u8 *data);
+/* W1334 part M34: the instance of the first line of class cls a MIB text states (read as the loader reads a line, any
+ * section); -1 = the text states no line of the class */
+long omcid_mibfile_text_inst(const char *text, u32 len, u16 cls);
 
 /* ---- options (omcid_startup.c): stock2 main 0x403450 + the getopt loop 0x403930 ---- */
 struct omcid_opts {

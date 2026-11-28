@@ -1,34 +1,37 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """profile_rebuild.py - W1203 (W1189 §5 T2, TASKS #734): THE REBUILD BENCHMARK. Can a device be rebuilt from an OEM ONT's own
-recording with ONLY the editor's surface — the owner's options of what the OLT sees and the persona_* rows, set through `try uci:`
-on a replay box, their grammar as `help profile` gives it (PROFILE_FIELDS + the row grammar: omng_prof_rows) — and no source, no
-shipped entry? NOT GATED: the recordings are private (git-ignored stashes and household sessions); results stay outside the
+recording with ONLY the editor's surface — the owner's options of what the OLT sees (gpon.onu: the identity texts, the OMCC
+version) and the rows of a CUSTOM PROFILE (gpon.@profile.* — `list answer`, `attr`, `class`, `cell`, `policy`, `fact`: the
+section corpus_run.py writes for --profile-item, gpon.onu.persona naming it), their grammar as `help profile` gives it
+(PROFILE_FIELDS + the row grammar: omng_prof_rows) — and no source, no shipped entry? NOT GATED: the recordings are private (git-ignored stashes and household sessions); results stay outside the
 repository.
 
 Per RECORDING (an OEM ONT's own session with an oem_answer_diff ledger), every ARM is one replay of the WHOLE recording by
 corpus_run.py (`run --household <session> --config identity --no-trim`, its library without the device under test) scored by
 oem_answer_diff.py against the OEM's answers (OPEN = a difference no ledger row accepts):
-  family    the device removed, only the identity + the stack (persona_stack = the device's family): the family-only baseline
-  wrong     the same with ANOTHER stack (the control, control_of(): the same differences as `family` = BROKEN PROBE — a scorer
+  family    the device removed, only the identity + its family in force (W1334 §5.5: the family is a run-time layer — the
+            serial of one of its maker codes, else its first other model by name: family_arm()): the family-only baseline
+  wrong     the same with ANOTHER family (the control, control_of(): the same differences as `family` = BROKEN PROBE — a scorer
             that cannot tell two stacks apart measures nothing; strictly worse = the control holds; BETTER = CONTROL INVERTED,
             reported: the scorer discriminates, but the family's applied facts are further from the OEM — DATA 2026-11-10, the
             G-010G-R: the cig stack, every fact provisional, 187 OPEN; the huawei stack 58)
   hand      the shipped library as it is (the hand-made device in force, or the stack alone where the library has no device)
   rebuild   family + the rows the REBUILDER proposed, round after round
 THE REBUILDER (agent-like, mechanical): reads the current arm's OPEN differences and proposes, from the OEM's own answers only,
-the surface's changes — a result the OEM answers -> persona_answer CLASS.ACTION=RESULT; an attribute the OEM's Get answer leaves
-out / adds -> persona_attr CLASS.N=absent / present; a label value (ONU-G vendor / version, ONU2-G equipment id, ME 7 version) ->
-its option; ONU2-G's OMCC version -> omcc_version; ONU-G's traffic management option -> tm_option; a class we upload and the OEM
-does not (and none of whose instances it uploads) -> persona_class CLASS=absent — then (--quirk-search), for what stays OPEN,
-every quirk word on and off, each answer rule (persona_accept) and each fact the stack states on and off (persona_fact
-+stack.X / -stack.X), each tried alone, those that help tried together. A change is kept only when the recording's OPEN count
-drops (greedy).
+the surface's changes — a result the OEM answers -> `answer CLASS.ACTION=RESULT`; an attribute the OEM's Get answer leaves
+out / adds -> `attr CLASS.N=absent / present`; a label value (ONU-G vendor / version, ONU2-G equipment id, ME 7 version) -> its
+gpon.onu option; ONU2-G's OMCC version -> gpon.onu.omcc_version; ONU-G's traffic management option -> `cell 256.4=N`; a class
+we upload and the OEM does not (and none of whose instances it uploads) -> `class CLASS=absent` — then (--policy-search), for
+what stays OPEN, every word of every slot of the answer policy, each behaviour on and off and each word of `unsupported`
+(`policy NAME=WORD`, the vocabulary of common/profile_fields.h PROFILE_POLICY) and each fact kind the family states applied and
+set aside (`fact +family.KIND / -family.KIND`), each tried alone, those that help tried together. A change is kept only when the
+recording's OPEN count drops (greedy).
 EVERY RESIDUAL IS CLASSED: per unit (a value of this unit: the ledger's rows — never OPEN) · needs a fact kind (expressible by an
 import, not by the editor: the MIB template's instances / layouts / values, the upload's shape, ME 7's image states, the
 self-test's readings, ME 287's ME list) · needs code (nothing a profile carries reaches it).
 
-    profile_rebuild.py run --trees T --out DIR --recording NAME [--rounds N] [--quirk-search] [--session DIR]
+    profile_rebuild.py run --trees T --out DIR --recording NAME [--rounds N] [--policy-search] [--session DIR]
                            [--final-session DIR] [--jobs N]
                            --session: the rounds on another session (the FGW6's provisioning cut: 77 s a replay instead of 38
                            minutes); --final-session: then every arm on the whole recording, concurrently (--jobs)
@@ -39,8 +42,8 @@ self-test's readings, ME 287's ME list) · needs code (nothing a profile carries
 Every qemu run belongs inside port_scoping/scripts/host_guard.sh (the caller's). Exit: 0 measured · 2 BROKEN PROBE (a session
 absent, an arm that did not run, the control not worse) · 3 usage.
 LIMITS: the replay feeds the OLT's RECORDED requests (an OLT that would ask otherwise is not modelled); the rebuilder only
-proposes what a difference names directly — a fix that needs two coordinated rows, or a quirk whose effect shows only with
-another row, is found only by --quirk-search's one-at-a-time trial; a whole-recording run of the FGW6 takes ~38 minutes, so its
+proposes what a difference names directly — a fix that needs two coordinated rows, or a policy word whose effect shows only
+with another row, is found only by --policy-search's one-at-a-time trial; a whole-recording run of the FGW6 takes ~38 minutes, so its
 rounds are few."""
 import argparse, json, os, re, shutil, subprocess, sys, tempfile, time
 
@@ -68,6 +71,15 @@ def big():
     return cr.big_of(REPO)
 
 
+def _status_check():
+    """THE host reader of a status directory (omci-utils-ng/src/common/status_check.py)"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("status_check_rb", os.path.join(TOP, "src", "common", "status_check.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
 # the recordings: a session directory (BUILD.txt + run-omci_trace.txt), its ledger, the device the library holds for it (None =
 # the stack alone is the hand-made answer), its family and a wrong one (the control)
 RECORDINGS = {
@@ -89,9 +101,8 @@ RECORDINGS = {
 LABEL_OPT = {(256, 1): ("vendor_id", 4), (257, 1): ("equipment_id", 20), (256, 2): ("ont_version", 14)}
 ACTIONS = {"create", "delete", "set", "get", "get_next", "get_current_data", "set_table", "test"}
 ACT_ALIAS = {"get_current": "get_current_data"}
-# the fact words a persona_fact row may name (omng_prow_fact_words(), src/common/omng_prof_rows.h — `help profile`'s list)
-FACT_WORDS = ("known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers", "classes", "quirks",
-              "ext_lengths", "omcc")
+# (W1334 §5.5 "The fact kinds", part O3: the KINDs a switch names are profile_fields.h PROFILE_FACTS' switch rows and the cell
+# rows, read through THE one host reader of that header, tools/profile_fields_src.py switch_kinds() — no list here)
 
 
 def session_dir(rec, out):
@@ -146,7 +157,7 @@ def propose(open_rows, have):
         if k == "result" and act in ACTIONS and cls is not None and oem is not None:
             r = int(oem[:2], 16) if len(oem) > 2 else int(oem)
             if 0 <= r <= 7 or r == 9:
-                add("persona_answer", "%d.%s=%d" % (cls, act, r))
+                add("@answer", "%d.%s=%d" % (cls, act, r))
         elif k == "mask" and cls is not None and oem is not None and act == "get":
             try:
                 mo, mu = int(oem, 16) & 0xffff, int(ours, 16) & 0xffff
@@ -155,9 +166,9 @@ def propose(open_rows, have):
             for n in range(1, 17):
                 bit = 1 << (16 - n)
                 if (mu & bit) and not (mo & bit):
-                    add("persona_attr", "%d.%d=absent" % (cls, n))
+                    add("@attr", "%d.%d=absent" % (cls, n))
                 elif (mo & bit) and not (mu & bit):
-                    add("persona_attr", "%d.%d=present" % (cls, n))
+                    add("@attr", "%d.%d=present" % (cls, n))
         elif k in ("value", "upload_value") and (cls, attr) in LABEL_OPT and oem:
             t = text_of(oem)
             if t:
@@ -171,9 +182,9 @@ def propose(open_rows, have):
         elif k in ("value", "upload_value") and cls == 257 and attr == 2 and oem:
             sets["omcc_version"] = str(int(oem, 16))
         elif k in ("value", "upload_value") and cls == 256 and attr == 4 and oem:
-            sets["tm_option"] = str(int(oem, 16))
+            add("@cell", "256.4=%d" % int(oem, 16))   # (the traffic management option: the custom profile's cell 256.4)
         elif k == "upload_extra" and cls is not None and cls not in (2, 256, 257) and cls not in oem_has:
-            add("persona_class", "%d=absent" % cls)
+            add("@class", "%d=absent" % cls)
     out = dict(sets)
     for k, items in lists.items():
         out[k] = " ".join(sorted(set((have.get(k) or "").split()) | items))
@@ -184,7 +195,7 @@ def residual_class(o):
     """an OPEN difference after the rebuild -> its class (see the docstring): one the rebuilder can name a surface change for
     (tried and not kept, or not reached); one only an import's fact can carry; else code"""
     k, cls, attr = o["kind"], o.get("class"), o.get("attr")
-    # the upload is the template's (DATA 2026-11-10, the FGW6's cut: persona_class 160 / 297 / 65529=absent in force, the three MEs
+    # the upload is the template's (DATA 2026-11-10, the FGW6's cut: class 160 / 297 / 65529=absent in force, the three MEs
     # still uploaded) — whatever row the editor has, an upload difference needs an import's template
     if k in ("upload_missing", "upload_attr", "upload_count", "upload_shape", "upload_value", "upload_extra"):
         return "needs a fact kind"
@@ -212,7 +223,10 @@ class Arm:
         cmd = [sys.executable, "-I", os.path.join(HERE, "corpus_run.py"), "run", "--trees", self.trees, "--image", "head",
                "--repo", REPO, "--out", d, "--household", self.session, "--config", "identity", "--no-trim", "--jobs", "1"]
         for k, v in sorted((sets or {}).items()):
-            cmd += ["--set", "%s=%s" % (k, v)]
+            if k.startswith("@"):      # a list of the owner's custom profile: one item each (corpus_run's u_corpus section)
+                cmd += sum((["--profile-item", "%s=%s" % (k[1:], it)] for it in v.split()), [])
+            else:
+                cmd += ["--set", "%s=%s" % (k, v)]
         if library:
             cmd += ["--library", library]
         f = open(d + ".log", "w")
@@ -243,10 +257,23 @@ class Arm:
         a["run_s"] = round(time.time() - h["t0"])
         a["sets"] = h["sets"]
         a["session"] = self.name
+        # THE ROWS AS omcid JUDGED THEM (W1334 part R3b): the replay's owner.json, through status_check's one reader — each row
+        # of the arm's custom profile by place and state (no value); an arm whose items omcid did not read at all is BROKEN —
+        # until R3b the rows were r683's options, which omcid reads no more, so no arm changed anything and none said so
+        ow, _pid, _f = _status_check().owner_of_dir(os.path.join(d, "work", self.name.replace(":", "_"), "ours", "var", "run",
+                                                                 "omci-ng"))
+        a["owner_rows"] = [{"uci": c.get("uci"), "n": c.get("n"), "state": c.get("state")} for c in (ow or {}).get("changes") or []
+                           if str(c.get("uci") or "").startswith("gpon.%s." % _load("corpus_run").PROFILE_SECTION)]
+        want = sum(len(v.split()) for k, v in h["sets"].items() if k.startswith("@"))
+        if want and len(a["owner_rows"]) != want:
+            raise Broken("%s %s: the replay's omcid shows %d of the custom profile's %d item(s) as read (%s)" % (
+                self.rec, arm, len(a["owner_rows"]), want, d + ".log"))
         json.dump(a, open(js, "w"), indent=1)
-        print("profile_rebuild: %s %-26s OPEN %5d  (%d requests paired, %.0f s) persona %s" % (
+        states = __import__("collections").Counter(x["state"] for x in a["owner_rows"])
+        print("profile_rebuild: %s %-26s OPEN %5d  (%d requests paired, %.0f s) persona %s%s" % (
             self.rec, arm, len(a["open"]), a["pairs"], a["run_s"], (r.get("persona") or {}).get("name") or
-            "-/" + str((r.get("persona") or {}).get("stack"))), flush=True)
+            "-/" + str((r.get("persona") or {}).get("stack")),
+            ("; its rows " + ", ".join("%s %d" % kv for kv in sorted(states.items()))) if states else ""), flush=True)
         return a
 
     def cached(self, arm, sets):
@@ -281,16 +308,24 @@ class Arm:
         return out
 
 
-def quirk_words():
-    """the loader's quirk words (src/presets/quirks.json: the words and the device each was added for)"""
-    try:
-        q = json.load(open(os.path.join(TOP, "src", "presets", "quirks.json")))
-    except (OSError, ValueError):
-        return []
-    rows = q.get("quirks") if isinstance(q, dict) else q
-    if isinstance(rows, dict):
-        return sorted(rows)
-    return [r["word"] for r in rows or [] if isinstance(r, dict) and r.get("word")]
+def policy_trials(cur, lib, stack):
+    """THE POLICY SEARCH's trials from the rows so far: [(arm, change, word)] — every word of every slot of the answer policy,
+    each behaviour on and off, each word of `unsupported` (the custom profile's `list policy`, NAME=WORD, each name once), and
+    each fact kind the family states set aside and applied (`list fact`, -family.KIND / +family.KIND). The vocabulary is THE
+    one reader's (tools/profile_fields_src.py vocabulary(): common/profile_fields.h PROFILE_POLICY)"""
+    sys.path.insert(0, os.path.dirname(HERE))
+    import profile_fields_src   # noqa: E402
+    voc = profile_fields_src.vocabulary()
+    pol = dict(x.split("=", 1) for x in (cur.get("@policy") or "").split())
+    words = [(s, w) for s, ws in voc["slots"] for w in ws] + [(b, w) for b in voc["behaviours"] for w in ("on", "off")] + \
+        [("unsupported", w) for w in voc["unsupported"]]
+    out = [("policy_%s_%s" % (s, w), {"@policy": " ".join(sorted("%s=%s" % kv for kv in dict(pol, **{s: w}).items()))},
+            "policy %s=%s" % (s, w)) for s, w in words if pol.get(s) != w]
+    facts = set((cur.get("@fact") or "").split())
+    out += [("fact_%s_%s" % ("on" if sg == "+" else "off", w), {"@fact": " ".join(sorted(facts | {sg + "family." + w}))},
+             "fact %sfamily.%s" % (sg, w)) for w in stack_fact_words(lib, stack) for sg in ("+", "-")
+            if sg + "family." + w not in facts and ("-" if sg == "+" else "+") + "family." + w not in facts]
+    return out
 
 
 def cmd_run(a):
@@ -304,7 +339,10 @@ def cmd_run(a):
     ledger = os.path.join(HERE, r["ledger"])
     lib = json.load(open(os.path.join(a.trees, "head", "omci-utils-ng", "build", "personas.json")))
     if r["device"]:
-        lib_wo = dict(lib, devices=[d for d in lib["devices"] if d.get("name") != r["device"]])
+        # (library format 4: the device's entry and the model it names leave together)
+        mid = next((d.get("model") for d in lib["devices"] if d.get("name") == r["device"]), None)
+        lib_wo = dict(lib, devices=[d for d in lib["devices"] if d.get("name") != r["device"]],
+                      models=[m for m in lib.get("models", []) if m.get("id") != mid])
         if len(lib_wo["devices"]) == len(lib["devices"]):
             raise Broken("%s: the library holds no device %s" % (rec, r["device"]))
     else:
@@ -312,10 +350,10 @@ def cmd_run(a):
     lp = os.path.join(out, "personas_without_device.json")
     json.dump(lib_wo, open(lp, "w"))
     arm = Arm(rec, out, a.trees, session, ledger, a.jobs)
-    fam = {"persona_stack": r["stack"]}
+    fam = family_arm(lib_wo, r["stack"])
     res = {"recording": rec, "about": r["about"], "arms": {}}
     res["session"] = arm.name
-    res["arms"].update(arm.many([("family", fam, lp), ("wrong", {"persona_stack": r["wrong"]}, lp), ("hand", r.get("hand"),
+    res["arms"].update(arm.many([("family", fam, lp), ("wrong", family_arm(lib_wo, r["wrong"]), lp), ("hand", r.get("hand"),
                                                                                                       None)]))
     res["control"] = control_of(res, r)
     if res["control"].startswith("BROKEN"):
@@ -348,38 +386,33 @@ def cmd_run(a):
                 singles["rebuild_%d_%s" % (k, next(iter(good)))]
             if len(t["open"]) < len(best["open"]):
                 cur, best = dict(cur, **good), t
-    if a.quirk_search:
-        # every quirk word on and off, and each answer rule, tried ALONE from the rows so far (concurrently); the ones that
-        # lower the count alone are then tried together and kept if the whole still beats the best
-        items = set((cur.get("persona_quirk") or "").split())
-        trials = [("quirk_%s%s" % ("on_" if sg == "+" else "off_", w), {"persona_quirk": " ".join(sorted(items | {sg + w}))},
-                   sg + w) for w in quirk_words() for sg in ("+", "-") if sg + w not in items]
-        trials += [("accept_" + acc, {"persona_accept": acc}, "accept " + acc) for acc in ("strict", "promiscuous")
-                   if cur.get("persona_accept") != acc]
-        facts = set((cur.get("persona_fact") or "").split())
-        own = stack_fact_words(lib, r["stack"])
-        trials += [("fact_%s_%s" % ("on" if sg == "+" else "off", w), {"persona_fact": " ".join(sorted(facts | {sg + "stack." + w}))},
-                    "fact " + sg + "stack." + w) for w in own for sg in ("+", "-") if sg + "stack." + w not in facts]
+    if a.policy_search:
+        # every word of the answer policy and each fact the family states, tried ALONE from the rows so far (concurrently);
+        # the ones that lower the count alone are then tried together (a policy name once: the first) and kept if the whole
+        # still beats the best
+        trials = policy_trials(cur, lib, r["stack"])
         got = arm.many([(n, dict(cur, **ch), lp) for n, ch, _w in trials])
         good = [(n, ch, w) for n, ch, w in trials if len(got[n]["open"]) < len(best["open"])]
         for n, ch, w in trials:
             rounds.append({"search": w, "open": len(got[n]["open"]), "kept_alone": (n, ch, w) in good})
         if good:
-            q = set(items)
-            acc = None
-            fq = set(facts)
+            pol = dict(x.split("=", 1) for x in (cur.get("@policy") or "").split())
+            facts = set((cur.get("@fact") or "").split())
+            named = set()
             for n, ch, w in good:
-                if w.startswith("accept "):
-                    acc = acc or w.split()[1]
-                elif w.startswith("fact "):
-                    fq.add(w.split()[1])
-                else:
-                    q.add(w)
-            merged = dict(cur, **({"persona_quirk": " ".join(sorted(q))} if q != items else {}))
-            if fq != facts:
-                merged["persona_fact"] = " ".join(sorted(fq))
-            if acc:
-                merged["persona_accept"] = acc
+                kind, item = w.split(" ", 1)
+                if kind == "policy":
+                    nm, wd = item.split("=", 1)
+                    if nm not in named:
+                        pol[nm] = wd
+                        named.add(nm)
+                elif item[1:] not in {f[1:] for f in facts}:
+                    facts.add(item)
+            merged = dict(cur)
+            if pol:
+                merged["@policy"] = " ".join(sorted("%s=%s" % kv for kv in pol.items()))
+            if facts:
+                merged["@fact"] = " ".join(sorted(facts))
             t = got[good[0][0]] if len(good) == 1 else arm.replay("search_kept", merged, lp)
             if len(t["open"]) < len(best["open"]):
                 rounds.append({"search": "together", "rows": {k: v for k, v in merged.items() if v != cur.get(k)},
@@ -395,7 +428,7 @@ def cmd_run(a):
         res["cut"] = {"session": arm.name, "arms": {k: {"open": len(v["open"]), "pairs": v["pairs"]}
                                                     for k, v in res["arms"].items()}}
         res["session"] = fin.name
-        res["arms"] = fin.many([("family", fam, lp), ("wrong", {"persona_stack": r["wrong"]}, lp), ("hand", r.get("hand"), None),
+        res["arms"] = fin.many([("family", fam, lp), ("wrong", family_arm(lib_wo, r["wrong"]), lp), ("hand", r.get("hand"), None),
                                 ("rebuild", cur, lp)])
         res["residuals"] = classify_residuals(res["arms"]["rebuild"]["open"], cur)
         res["rebuild"]["open"] = len(res["arms"]["rebuild"]["open"])
@@ -406,10 +439,29 @@ def cmd_run(a):
 
 
 def stack_fact_words(lib, stack):
-    """the fact words the stack STATES (a switch of any other has nothing to switch): the persona document's facts[] of scope
-    stack lists the same — what an agent sees with `get profile:`"""
-    st = next((x for x in lib.get("stacks") or [] if x.get("name") == stack), {})
-    return [w for w in FACT_WORDS if w in st]
+    """the fact kinds the family STATES (a switch of any other has nothing to switch): the persona document's facts[] of scope
+    family lists the same — what an agent sees with `get profile:`; the kinds a switch may name are THE vocabulary's
+    (profile_fields_src.switch_kinds(), W1334 §5.5 "The fact kinds")"""
+    st = next((x for x in lib.get("families") or [] if x.get("name") == stack), {})
+    sys.path.insert(0, os.path.dirname(HERE))
+    import profile_fields_src   # noqa: E402  (THE host reader of src/common/profile_fields.h)
+    return [w for w in profile_fields_src.switch_kinds() if w in st]
+
+
+def family_arm(lib, family):
+    """the options that put `family` in force with no device of the recording (W1334 §5.5: the family is a run-time layer — the
+    model's own, else the one the unit's serial names; never the owner's choice): the serial of the family's first maker code,
+    else (a family no serial names) its first other model by name"""
+    st = next((x for x in lib.get("families") or [] if x.get("name") == family), None)
+    if st is None:
+        raise Broken("the library has no family %s" % family)
+    if st.get("maker_codes"):
+        return {"nSerial": st["maker_codes"][0] + "C0DE0001"}
+    mods = {m.get("id"): m for m in lib.get("models", [])}
+    host = next((d["name"] for d in lib["devices"] if (mods.get(d.get("model")) or {}).get("family") == family), None)
+    if host is None:
+        raise Broken("family %s: no serial names it and no other model of the library does — no family-only arm" % family)
+    return {"persona": host}
 
 
 def control_of(res, r):
@@ -485,19 +537,49 @@ def selftest():
              "action": "mib_upload_next"},
             {"kind": "content", "class": 65300, "attr": None, "detail": "00 vs 01", "action": "set"}]
     p = propose(rows, {})
-    expect("a result -> persona_answer per action (get 4, get_next 4)",
-           "287.get=4" in p.get("persona_answer", "") and "287.get_next=4" in p.get("persona_answer", ""))
-    expect("a mask the OEM narrows -> persona_attr N=absent", p.get("persona_attr") == "263.5=absent")
+    expect("a result -> the custom profile's answer per action (get 4, get_next 4)",
+           "287.get=4" in p.get("@answer", "") and "287.get_next=4" in p.get("@answer", ""))
+    expect("a mask the OEM narrows -> its attr N=absent", p.get("@attr") == "263.5=absent")
     expect("ONU-G version -> ont_version text, ONU2-G OMCC -> omcc_version",
            p.get("ont_version") == "3NTRGW1330r020" and p.get("omcc_version") == "134")
-    expect("an uploaded class the OEM lacks -> persona_class absent", p.get("persona_class") == "65529=absent")
+    expect("an uploaded class the OEM lacks -> its class absent", p.get("@class") == "65529=absent")
     expect("nothing proposed for what the surface cannot carry (a missing ME, a content difference)",
-           set(p) == {"persona_answer", "persona_attr", "ont_version", "omcc_version", "persona_class"})
-    expect("a row in force is not proposed again", "persona_class" not in propose(rows, {"persona_class": "65529=absent"}))
+           set(p) == {"@answer", "@attr", "ont_version", "omcc_version", "@class"})
+    expect("a row in force is not proposed again", "@class" not in propose(rows, {"@class": "65529=absent"}))
+    tm = propose([{"kind": "value", "class": 256, "attr": 4, "detail": "attribute 4: 01 vs 00", "action": "get"}], {})
+    expect("ONU-G's traffic management option -> the custom profile's cell 256.4 (gpon.onu.tm_option is read no more)",
+           tm == {"@cell": "256.4=1"})
+    # (W1334 part R3b) what reaches the replay: a list of the custom profile as corpus_run's --profile-item, one per item, an
+    # option of gpon.onu as --set — never an r683 option (persona_answer / persona_class / tm_option: omcid reads none of them)
+    arm = Arm("x", "/nonexistent", "/t", "/s/2026-01-01_x", "/l", 1)
+    cmd = []
+
+    class Tied:
+        def spawn_tied(self, c, **_k):
+            cmd.extend(c)
+            return None
+    global _load
+    keep_load = _load
+    _load = lambda name: Tied()
+    try:
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            arm.out = d
+            arm.start("a", {"@answer": "287.get=4 287.get_next=4", "@class": "65529=absent", "ont_version": "V1"})
+    finally:
+        _load = keep_load
+    pi = [cmd[i + 1] for i, x in enumerate(cmd) if x == "--profile-item"]
+    st = [cmd[i + 1] for i, x in enumerate(cmd) if x == "--set"]
+    expect("a replay gets the lists as --profile-item LIST=ITEM and the options as --set (%s / %s)" % (pi, st),
+           pi == ["answer=287.get=4", "answer=287.get_next=4", "class=65529=absent"] and st == ["ont_version=V1"])
+    pt = policy_trials({"@policy": "unsupported=refuse"}, {"families": []}, "none")
+    expect("the policy search tries every word of the policy, each name once, never the word in force",
+           pt and all(ch["@policy"].count("unsupported=") == 1 for _n, ch, _w in pt) and
+           "policy unsupported=refuse" not in [w for _n, _c, w in pt] and "policy unsupported=success" in [w for _n, _c, w in pt])
     ext = rows + [{"kind": "upload_extra", "class": 5, "attr": None, "detail": "ME 5 0x0101: we upload it", "action": "x"},
                   {"kind": "upload_missing", "class": 5, "attr": None, "detail": "ME 5 0x0180: the OEM uploads it", "action": "x"}]
     expect("a class the OEM uploads an instance of is never proposed absent (an extra instance is the template's)",
-           "5=absent" not in propose(ext, {}).get("persona_class", ""))
+           "5=absent" not in propose(ext, {}).get("@class", ""))
     cl = classify_residuals(rows, {})
     expect("residuals: what the surface names -> the editor could; the upload (missing / extra) -> needs a fact kind; content -> code",
            cl.get("the editor could express it (tried, not kept)", {}).get("n") == 5 and
@@ -518,7 +600,7 @@ def main(argv=None):
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--final-session", default=None, help="after the rounds on --session (a cut), replay every arm on this "
                     "session (the whole recording) for the numbers")
-    ap.add_argument("--quirk-search", action="store_true")
+    ap.add_argument("--policy-search", action="store_true")
     ap.add_argument("--jobs", type=int, default=1)
 
     def usage_error(msg):

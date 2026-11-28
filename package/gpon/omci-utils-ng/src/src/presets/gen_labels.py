@@ -3,8 +3,10 @@
 """gen_labels.py — writes labels.json, the LABEL DEVICES of the persona library (W1189 §1.2; TASKS #486 P6):
 one device per provider ONT model whose identity texts a GPON stick can present — vendor id, equipment id, ONT version, software
 versions — compiled from PUBLIC sources and nothing else; each entry names its source (`src`, dropped from what the unit gets).
-A label device carries strings only, plus two PROVISIONAL facts where a source gives them (`omcc`, `uni_type`): evidence
-provisional, no match list — the owner picks it by name (gpon.onu.persona), and only then do its facts apply (W1189 §1.4 R6).
+A label device carries IDENTITY CELLS only (W1334: each value at the coordinate the OLT reads it — ident_cells.py: 256.1 the
+vendor id, 256.2 the ONT version, 257.1 the equipment id, 7.0.1 / 7.1.1 the software versions, 257.2 the OMCC version) plus,
+where a source gives it, its service point (the UNI kind): evidence provisional, no match list — the owner picks it by name
+(gpon.onu.persona), and only then do its facts apply (W1189 §1.4 R6).
 
     gen_labels.py [--top DIR] [--out FILE]   write the file (default: labels.json next to this script)
     gen_labels.py [--top DIR] --check        re-derive from the sources and compare with the committed file; a name that would
@@ -13,16 +15,17 @@ provisional, no match list — the owner picks it by name (gpon.onu.persona), an
 rc 0 ok · 1 --check: a difference, or a box a devices.d device holds whose values differ from its source · 3 a source absent
 (NOT a pass: nothing was re-derived)
 
-ONE ENTRY PER BOX. A source entry whose vendor id + model is a devices.d device's (its label_values) is that device's: it is not
-written here, and its texts must equal the device's label_values (checked; the device keeps the cite). Two such today: MEO's FGW6
-(Altice Labs GR141IG, devices.d/fgw6.json) and Huawei's MA5671A with its own firmware (devices.d/ma5671a_own.json).
+ONE ENTRY PER BOX. A source entry whose vendor id + model is a devices.d device's (its model document's cells 256.1 + 257.1) is
+that device's: it is not written here, and its texts must equal the device's cells (checked; the model keeps the cite). Two such
+today: MEO's FGW6 (Altice Labs GR141IG, devices.d/fgw6.json) and Huawei's MA5671A with its own firmware
+(devices.d/ma5671a_own.json).
 NAMES: <vendor id>_<model> in a-z0-9_ (<= 24, never x_…); a model the source does not give is named from its label; boxes that
 share that name are told apart by the first field that differs among them (software version, UNI type, ONT version, the "OLT
 preset" tag). The rule is name_of() — test_library.py re-runs it over the committed file, so a rule change that would move a
 name fails without the sources.
-STACK: a label device names the stack of its maker where the library's stack is that maker's own software (HWTC huawei, ZTEG zte,
-FHTT fiberhome) and cig for the CIG-made Nokia SFUs (W851); any other names none — the serial's maker code decides (W1189 §1.4
-R2). INFERENCE: a maker's own boxes run its stack (each stack's evidence is that maker's images).
+ENGINE: a label device names the engine of its maker where the library's engine is that maker's own software (HWTC huawei, ZTEG
+zte, FHTT fiberhome) and cig for the CIG-made Nokia SFUs (W851); any other names none — the serial's maker code decides (W1189
+§1.4 R2). INFERENCE: a maker's own boxes run its software family (each engine's evidence is that maker's images).
 
 THE SOURCES (paths relative to --top; all local copies, git-ignored — see port_scoping/FIRMWARE_RESOURCES.md):
   R  the Realtek M110 240408 web UI, unpacked/fw_compat/rtl/M110-M110_sfp_ODI_240408/fs/bin/boa: formConfigParam runs one
@@ -717,12 +720,13 @@ NAME_MAX = 24                                       # a library entry's name: a-
 # W1189 §1.2: the stack a label device names — the maker's own software family where the library has it (INFERENCE: a maker's
 # boxes run its stack; each stack's evidence is that maker's images); the CIG SFUs set `_stack` themselves (from_w851)
 STACK_OF_VENDOR = {'HWTC': 'huawei', 'ZTEG': 'zte', 'FHTT': 'fiberhome'}
-LABELS_ABOUT = ('The LABEL DEVICES of the persona library (W1189 §1.2; TASKS #486 P6): the identity texts of '
-                'operators\' ONT boxes, from public sources — strings only (label_values: ONU-G vendor id and version, ONU2-G '
-                'equipment id, the software images\' versions) and, where a source gives them, two PROVISIONAL facts (omcc, '
-                'uni_type). Evidence provisional, no match list: only the owner\'s pick (gpon.onu.persona) chooses one, and only '
-                'then do its facts apply (W1189 §1.4 R6). Never a serial, password, MAC, key or LOID. WRITTEN ONLY BY '
-                'gen_labels.py (never by hand); checked by test_library.py (make test-library); merged into the one library by '
+LABELS_ABOUT = ('The LABEL DEVICES of the persona library (W1189 §1.2; TASKS #486 P6; W1334: identity cells): the identity '
+                'texts of operators\' ONT boxes, from public sources — the cells a source gives, by the coordinate the OLT reads '
+                '(ident_cells.py: 256.1 ONU-G vendor id, 256.2 its version, 257.1 ONU2-G equipment id, 7.0.1 / 7.1.1 the software '
+                'images\' versions, 257.2 the OMCC version) and, where a source gives it, the service point (the UNI kind). '
+                'Evidence provisional, no match list: only the owner\'s pick (gpon.onu.persona) chooses one, and only then do '
+                'its facts apply (W1189 §1.4 R6). Never a serial, password, MAC, key or LOID. WRITTEN ONLY BY gen_labels.py '
+                '(never by hand); checked by test_library.py (make test-library); compiled into the one library by '
                 'lib_dist.py.')
 
 
@@ -779,12 +783,40 @@ def source_entries():
 
 
 # ---- names (test_library.py re-runs name_of over the committed file: a rule change that moves a name fails there)
+def cell_version(cell):
+    """a version cell's text — its own, or its exact bytes' up to the padding (None: no value)"""
+    cell = cell or {}
+    if isinstance(cell.get('text'), str):
+        return cell['text']
+    h = cell.get('hex')
+    if isinstance(h, str) and len(h) % 2 == 0 and all(ch in '0123456789abcdefABCDEF' for ch in h):
+        return bytes.fromhex(h).rstrip(b'\0 ').decode('latin-1')
+    return None
+
+
+def cell_text(x, coord):
+    """a label device's cell as its text (None = it states none)"""
+    return (x['identity'].get(coord) or {}).get('text')
+
+
+def uni_of(x):
+    """a label device's UNI kind (pptp | veip | None) from its service point"""
+    return {11: 'pptp', 329: 'veip'}.get((x.get('service_point') or {}).get('class'))
+
+
 def view(x):
-    """the naming view of a source entry or of a label device"""
-    if 'label_values' in x:
-        lv = x['label_values']
-        return {'vendor_id': lv['vendor_id'], 'model': lv.get('equipment_id'), 'ont_version': lv.get('ont_version'),
-                'sw_version': lv.get('sw_version'), 'uni_type': x.get('uni_type'), 'label': x['label']}
+    """the naming view of a source entry, or of a label device — as labels.json holds it (identity cells) or as the library
+    does (lib_dist's compiled entry: its `cells`, uni_type). The compiled form's one user: test_library.py's naming
+    check on the label devices its data mutants take from the COMPILED document (mutants(); W1334 §5.1 C6 — the branch stays,
+    its clean control in test_library ends at BROKEN PROBE without it)"""
+    if 'identity' in x:
+        return {'vendor_id': cell_text(x, '256.1'), 'model': cell_text(x, '257.1'), 'ont_version': cell_text(x, '256.2'),
+                'sw_version': cell_text(x, '7.0.1'), 'uni_type': uni_of(x), 'label': x['label']}
+    if 'cells' in x:
+        c = {k: v for k, v in x['cells'].items() if isinstance(v, dict)}
+        return {'vendor_id': (c.get('256.1') or {}).get('text'), 'model': (c.get('257.1') or {}).get('text'),
+                'ont_version': (c.get('256.2') or {}).get('text'), 'sw_version': cell_version(c.get('7.0.1')),
+                'uni_type': x.get('uni_type'), 'label': x['label']}
     return {'vendor_id': x['vendor_id'], 'model': x.get('model'), 'ont_version': x.get('ont_version'),
             'sw_version': x.get('sw_version'), 'uni_type': x.get('uni_type'), 'label': x['label']}
 
@@ -858,21 +890,25 @@ def name_of(views):
 
 # ---- the label devices
 def device_of(e, name):
-    lv = {'vendor_id': e['vendor_id']}
-    for k, src in (('equipment_id', 'model'), ('ont_version', 'ont_version'), ('sw_version', 'sw_version'),
-                   ('sw_version2', 'sw_version2')):
+    """a source entry as a label device: its values as identity cells, by the coordinate the OLT reads (ident_cells.py)"""
+    ident = {'256.1': {'text': e['vendor_id']}}
+    for coord, src in (('256.2', 'ont_version'), ('257.1', 'model')):
         if e.get(src):
-            lv[k] = e[src]
+            ident[coord] = {'text': e[src]}
+    if 'omcc' in e:
+        ident['257.2'] = {'v': e['omcc']}
+    for coord, src in (('7.0.1', 'sw_version'), ('7.1.1', 'sw_version2')):
+        if e.get(src):
+            ident[coord] = {'text': e[src]}
     d = {'name': name, 'label': e['label'], 'evidence': 'provisional'}
     st = e.get('_stack') or STACK_OF_VENDOR.get(e['vendor_id'])
     if st:
-        d['stack'] = st
-    d['label_values'] = lv
+        d['engine'] = st
+    d['identity'] = ident
+    if 'uni_type' in e:
+        d['service_point'] = {'class': {'pptp': 11, 'veip': 329}[e['uni_type']]}
     if e.get('isps'):
         d['operators'] = list(e['isps'])
-    for k in ('omcc', 'uni_type'):
-        if k in e:
-            d[k] = e[k]
     d['src'] = e['source']
     if e.get('notes'):
         d['note'] = ' · '.join(e['notes'])
@@ -880,26 +916,34 @@ def device_of(e, name):
 
 
 def boxes_of_devices():
-    """{(vendor id, equipment id): (name, label_values, sw_images)} of devices.d — the boxes a device already is"""
+    """{(vendor id, equipment id): (name, cells)} of devices.d — the boxes a device already is, each as the library holds it
+    (lib_dist.device_views: the device with its model document's cells)"""
+    import lib_dist
     out = {}
-    dd = os.path.join(HERE, 'devices.d')
-    for fn in sorted(os.listdir(dd)):
-        d = json.load(open(os.path.join(dd, fn), encoding='utf-8'))
-        lv = d.get('label_values') or {}
-        if lv.get('vendor_id') and lv.get('equipment_id'):
-            out[(lv['vendor_id'], lv['equipment_id'])] = (d['name'], lv, d.get('sw_images') or [])
+    for d in lib_dist.device_views(HERE):
+        c = d.get('cells') or {}
+        v, q = (c.get('256.1') or {}).get('text'), (c.get('257.1') or {}).get('text')
+        if v and q:
+            out[(v, q)] = (d['name'], c)
     return out
 
 
-def same_box(e, lv, sw_images):
-    """[text] — where a source entry's texts differ from the device's label_values (the committed + active image's version
-    stands for sw_version where the device presents sw_images)"""
+def same_box(e, cells):
+    """[text] — where a source entry's texts differ from the device's (its label cells; its software images: with an ME 7
+    picture the committed + active image's version stands for sw_version, without one image 0's and image 1's own)"""
+    import ident_cells
+    sw = {}
+    if ident_cells.picture(cells):
+        ca = [i for i in (0, 1) if cells['7.%d.2' % i]['v'] and cells['7.%d.3' % i]['v']]
+        if ca:
+            sw['sw_version'] = cell_version(cells.get('7.%d.1' % ca[0]))
+    else:
+        for i, k in ((0, 'sw_version'), (1, 'sw_version2')):
+            if cell_version(cells.get('7.%d.1' % i)) is not None:
+                sw[k] = cell_version(cells.get('7.%d.1' % i))
     bad = []
     for k in ('ont_version', 'sw_version', 'sw_version2'):
-        have = lv.get(k)
-        if k == 'sw_version' and have is None and sw_images:
-            ca = [s for s in sw_images if s.get('committed') and s.get('active')]
-            have = bytes.fromhex(ca[0]['version']).rstrip(b'\0').decode('latin-1') if ca else None
+        have = (cells.get('256.2') or {}).get('text') if k == 'ont_version' else sw.get(k)
         if e.get(k) and have is not None and e[k] != have:
             bad.append('%s %r, the device %r' % (k, e[k], have))
         elif e.get(k) and have is None:
@@ -914,11 +958,11 @@ def build():
     for e in source_entries():
         k = (e['vendor_id'], e.get('model'))
         if k in boxes:
-            name, lv, swi = boxes[k]
-            diff = same_box(e, lv, swi)
+            name, cells = boxes[k]
+            diff = same_box(e, cells)
             sup.append('%s = device %s (%s)' % (e['label'], name, 'its texts equal' if not diff else '; '.join(diff)))
             if diff:
-                bad.append('device %s: its label_values differ from its source %s: %s' % (name, e['source'], '; '.join(diff)))
+                bad.append('device %s: its identity cells differ from its source %s: %s' % (name, e['source'], '; '.join(diff)))
             continue
         kept.append(e)
     names = name_of([view(e) for e in kept])
@@ -933,8 +977,8 @@ def moved(old, new):
     """[text]: the boxes whose name differs between two labels.json documents, and the ones only one holds"""
     def key(d):
         v = view(d)
-        return (v['vendor_id'], v['model'], v['ont_version'], v['sw_version'], d['label_values'].get('sw_version2'),
-                d.get('uni_type'), d.get('omcc'))
+        return (v['vendor_id'], v['model'], v['ont_version'], v['sw_version'], cell_text(d, '7.1.1'), uni_of(d),
+                (d['identity'].get('257.2') or {}).get('v'))
     a = {key(d): d['name'] for d in old.get('devices', [])}
     b = {key(d): d['name'] for d in new.get('devices', [])}
     out = ['name would move: %s -> %s (%s)' % (a[k], b[k], k) for k in a if k in b and a[k] != b[k]]

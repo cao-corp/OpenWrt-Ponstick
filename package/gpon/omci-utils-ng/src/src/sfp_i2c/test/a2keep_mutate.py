@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """a2keep_mutate.py — W862: do config_onu's cred_test rows `w862_*` BITE?
 
-The rules (sfp_img.c sfp_img_unchanged / sfp_img_keep_stored_volatile, sfp_i2c.c sfp_same_image, sfp_env.c env_update):
+The rules (sfp_img.c sfp_img_unchanged / sfp_img_keep_stored_volatile, sfp_i2c.c sfp_same_image, sfp_env.c env_update and the
+write sequence it runs, omng_env.c omng_uenv_write):
   S1    a save whose image equals the stored one outside the A2 bytes the unit rewrites at run time writes nothing;
   W862  a save that IS due stores the STORED image's run-time bytes, so the env changes only in bytes someone owns and a field
         set + cleared leaves sfp_a2_info as it was, byte for byte (stock2 stores the live bytes at every save).
@@ -33,7 +34,7 @@ KEEP_OFF = ("sfp_i2c.c", "if (dec >= SFP_IMG && sfp_img_keep_stored_volatile(c->
 NOWRITE = ["w862_pw_reload_liveddm_nowrite", "w862_loid_reload_liveddm_nowrite", "w862_sfp_resave_liveddm",
            "w862_sfp_resave_liveddm_uuencoded"]
 KEPT = ["w862_loid_set_clear_roundtrip", "w862_vendor_id_written"]
-# (name, [(file under src/sfp_i2c, old text (must occur exactly once), new text)], rows that must FAIL)
+# (name, [(file under src/sfp_i2c — or a tree-relative path —, old text (must occur exactly once), new text)], rows that must FAIL)
 MUTANTS = [
     # S1: the change test compares the whole image (the run-time bytes count). Under W862 a save of a CANONICALLY encoded
     # stored image then still writes nothing (the image it would write IS the stored one: env_update sees no change), so only
@@ -42,8 +43,9 @@ MUTANTS = [
     ("mask_and_keep_off", [MASK_OFF, KEEP_OFF], NOWRITE + KEPT),
     # W862: a due save stores the live run-time bytes (stock2's store)
     ("keep_off", [KEEP_OFF], KEPT),
-    # W862: env_update drops the callback's value (writes what the caller passed: the live image)
-    ("value_dropped", [("sfp_env.c", "values[n] = val;", "values[n] = values0[i];")], KEPT),
+    # W862: the write sequence drops the callback's value (writes what the caller passed: the live image) — omng_env.c's
+    # omng_uenv_write since W1363 (sfp_env.c's env_update until then)
+    ("value_dropped", [("src/common/omng_env.c", "w->val[w->nb] = val;", "w->val[w->nb] = values[i];")], KEPT),
     # W862: the keep takes only part of the run-time bytes (the DDM words, not the flags / daemon-start bytes)
     ("keep_ddm_only", [("sfp_img.c", "if (sfp_a2_volatile(i) && img[i] != stored[i]) { img[i] = stored[i]; ch = true; }",
                         "if (i < 106 && sfp_a2_volatile(i) && img[i] != stored[i]) { img[i] = stored[i]; ch = true; }")], KEPT),
@@ -90,7 +92,7 @@ def main():
         bad = sorted(n for n, v in r.items() if v == "FAIL")
         return mutlib.verdict(all(r.get(n) == "FAIL" for n in must), "— FAIL %s, required %s" % (bad, must))
 
-    muts = [mutlib.Mutant(r[0], [(sm.SFP + f, o, n) for f, o, n in r[1]], r) for r in MUTANTS]
+    muts = [mutlib.Mutant(r[0], [(f if "/" in f else sm.SFP + f, o, n) for f, o, n in r[1]], r) for r in MUTANTS]
     return mutlib.run("a2keep_mutate", muts, one, control=control, work=a.mut_dir)
 
 

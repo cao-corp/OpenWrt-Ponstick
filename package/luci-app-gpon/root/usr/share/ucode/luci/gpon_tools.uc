@@ -29,9 +29,9 @@ const be32 = H.be32, crc32 = H.crc32, envmap = H.envmap, exec_argv = H.exec_argv
 // nothing is hidden from its owner — the credential variables (UBOOT_SECRETS) are sent WITH their values (`secrets[name].value`)
 // and uboot_value answers them too; only the logger's export strips them.
 //   uboot_state   { env: the non-secret CATALOGUE values, unknown: [ { name, length } ], secrets: { name: { present, length, value } },
-//                   health: `config_onu uboot_state` (copies, base, the slots as config_onu's checker sees them, UCI's
-//                   mib_file / omci_iop_mask, the undo names), slots: per slot health's verdict (ok, kernel, kind, reason,
-//                   name) and the uImage's build time,
+//                   health: `config_onu uboot_state` (copies, base, the slots as config_onu's checker sees them, the undo
+//                   names; W1189 §2 G5: no UCI facts — mib_file / omci_iop_mask in the env are unused_variable findings), slots: per
+//                   slot its name and the uImage's build time (the verdict is health's),
 //                   running_slot, ram_boot, cmdline, kernel_append, append_seen, undo: { present, when, names } }
 //   uboot_value   '{"name"}'   one variable's value (the page's "Show" of an unknown variable; D38: a credential too)
 //   uboot_apply   '{"changes":{"set":{name:value},"delete":[name]},"base":"8 hex","confirm":"uboot"}'   -> `config_onu uboot_set`
@@ -48,7 +48,7 @@ const UBOOT_CMDLINE = '/proc/cmdline';
 // what our kernel APPENDS to U-Boot's bootargs: target/linux/lantiq/falcon/config-6.12 CONFIG_CMDLINE (CMDLINE_BOOL, no override).
 // luci_uboot_check.py fails when the two differ (they did: mem=1016K@0x3f02000 here vs the kernel's 1008K@0x3f04000 since
 // F-VPE1-RAM moved the window, so append_seen read false on every unit until #535)
-const UBOOT_KERNEL_APPEND = 'console=ttyLTQ0,115200 rootfstype=erofs mem=63M mem=1008K@0x3f04000';
+const UBOOT_KERNEL_APPEND = 'rootfstype=erofs mem=63M mem=1008K@0x3f04000';
 // the credential variables: sent with present + length + value (D38; until then name + present + length only, D12).
 // luci_uboot_check.py: == gpon_uboot.js CATALOGUE's kind 'secret' names
 const UBOOT_SECRETS = { nSerial: true, nPassword: true, gSerial: true, ethaddr: true, goi_config: true, goi_calibrated: true,
@@ -177,11 +177,9 @@ function uboot_exec(args, secs) {
 
 // one slot as the page draws it: config_onu's checker's verdict (`uboot_state`'s slots: ok, kind, reason, name, kernel — the ONE
 // bootability rule of the image, W909 / W903 F13: this plugin had a second checker in ucode) and the uImage's build time, which only
-// the 64-byte header holds (the page's "built …"). (2026-11-11: the verdict itself was left out, so the status page's Flash card
-// read every slot as "not bootable", the running one too, with no kernel size)
+// the 64-byte header holds (the page's "built …")
 function uboot_slot_view(s) {
-	const r = { slot: s.slot, present: !!s.present, dev: s.dev, size: s.size, name: s.name,
-		ok: s.ok === true, kernel: s.kernel, kind: s.kind, reason: s.reason };
+	const r = { slot: s.slot, present: !!s.present, dev: s.dev, size: s.size, name: s.name };
 	if (!s.present || type(s.dev) != 'string' || !match(s.dev, /^mtd[0-9]+$/))
 		return r;
 	const h = read_at('/dev/' + s.dev, 0, 64);
@@ -312,30 +310,12 @@ function uboot_undo(confirm) {
 // SLOT-INSPECT-PATHS BEGIN (slot_inspect_rpc.py rewrites exactly these lines)
 const SI_BIN = '/usr/sbin/omng';
 const SI_CACHE = '/tmp/omci-ng';
-const SI_SYSMTD = '/sys/class/mtd';
 const SI_DEVDIR = '/dev';
 const SI_TIMEOUT = 60;
 // SLOT-INSPECT-PATHS END
-const SI_SLOT0_OFF = 0xC0000;                   // image0 on the 16 MiB flash
-
-// the partition holding the whole slot: image0 = the largest at 0xC0000 (mtdsplit's kernel/rootfs children of the booting slot
-// start at the same offset); image1 = the slot partition ("image1", or "linux" when it boots) past 0xC0000 — W950: wherever the
-// boundary is (`omng flash_map layout` moves it; the single-slot layout has none)
+// the mtd device holding the whole slot (0 / 1): the plugin's slot_names(), the one reader of the layout (W1353)
 function si_slot_dev(slot) {
-	let best = null, bsize = -1;
-	for (let n in (lsdir(SI_SYSMTD) ?? [])) {
-		if (!match(n, /^mtd[0-9]+$/))
-			continue;
-		const off = +trim(readfile(SI_SYSMTD + '/' + n + '/offset') ?? '-1');
-		const size = +trim(readfile(SI_SYSMTD + '/' + n + '/size') ?? '0');
-		const name = trim(readfile(SI_SYSMTD + '/' + n + '/name') ?? '');
-		const want = (slot == 0) ? off === SI_SLOT0_OFF : (off > SI_SLOT0_OFF && (name == 'image1' || name == 'linux'));
-		if (want && size > bsize) {
-			best = n;
-			bsize = size;
-		}
-	}
-	return best;
+	return slot_names().devs[slot];
 }
 
 function si_read(dev, off, len) {
@@ -791,7 +771,8 @@ function unit_env_envtest_go(confirm, full) {
 //        how (`omng flash_test plan --json`: the document; `refused` lists why not); { error: 'bad_args'|'timeout'|'failed', rc? }
 //   ubus call luci.gpon flash_test_start '{"slot":…,"patterns":…,"confirm":"erase"}'   WRITE: the test, detached (`omng
 //        flash_test run --go --background --json`): the start document; without confirm "erase" { error: 'bad_args' }. The slot is marked not bootable first, erased, tested and left erased; a
-//        slot with a failing block is retired (env flash_bad). The running / committed slot, U-Boot and its env are refused.
+//        slot with a failing block is retired (env flash_bad). The running slot, the slot the boot loader starts next, U-Boot and
+//        its env are refused (the codes: omci-utils-ng src/common/omng_flash_refuse.h).
 //   ubus call luci.gpon flash_test_status       READ: { state: 'none'|'running'|'finished'|'died', doc } — `died` = the
 //        document says running but no test holds the lock (a power cut, a kill): the slot is left not bootable
 //   ubus call luci.gpon slot_verify_start '{"slot":"running|free|0|1","compare":"/tmp/pp_compare.bin"}'   READ (the flash is
@@ -1005,13 +986,8 @@ function flash_backup_plan() {
 	if (r.d == null || type(r.d.flash_map) != 'object' || type(r.d.flash_map.backup) != 'object')
 		return { error: r.timed_out ? 'timeout' : 'failed', rc: r.rc };
 	const t = gmtime(time());
-	// named after the unit as LuCI's own backup is (backup-<hostname>-…): HUAWEI / NOKIA / Alcatel-Lucent unless the user chose
-	// another (98_gpon_board), so one file tells the sticks apart (2026-11-11: every stick's was "ma5671a-flash-…")
-	let host = replace(trim(readfile('/proc/sys/kernel/hostname') ?? ''), /[^A-Za-z0-9._-]+/g, '_');
-	if (host == '' || host == '_')
-		host = 'falcon-sfp';
 	return { plan: r.d.flash_map.backup, exec: FM_EXEC,
-		 filename: sprintf('%s-flash-%04d%02d%02d-%02d%02d.tar', host, t.year, t.mon, t.mday, t.hour, t.min) };
+		 filename: sprintf('ma5671a-flash-%04d%02d%02d-%02d%02d.tar', t.year, t.mon, t.mday, t.hour, t.min) };
 }
 // FLASH-MAP-END
 
@@ -1245,15 +1221,20 @@ function mac_table() {
 // import goes to a private temporary file (tmp_new: /tmp/luci-gpon-profile.XXXXXX, removed once the applet answered).
 // rpcd must answer well inside its own time limit: a trial (the journal applies the plan; omcid re-registers in process) runs
 // DETACHED and is awaited PROFILE_TRY_WAIT_S; past it the page is told the trial is still starting (the journal then shows it).
+// An import's size has ONE bound, the applet's (omci-utils-ng src/profile/pf.h PF_FILE_MAX): the text goes to it whole and its
+// refusal comes back with its own words (the coordinator's review 2026-11-18: no copy of the number here)
 const PROFILE_TMP = '/tmp';
-const PROFILE_TEXT_MAX = 163840;         // omci-utils-ng pf.h PF_FILE_MAX: an export (the device, its template inline, the rest)
 const PROFILE_TRY_WAIT_S = 20;
 
-// the applet's --json reply (one line), or a failure of our own naming what did not answer
-function profile_reply(r, what) {
+// the applet's --json reply (one line), or a failure of our own naming what did not answer; file: the temporary file the applet
+// read — its refusal names it, the page reads "the file"
+function profile_reply(r, what, file) {
 	const d = jparse(trim(r.out ?? ''));
-	if (type(d) == 'object' && type(d.ok) == 'bool')
+	if (type(d) == 'object' && type(d.ok) == 'bool') {
+		if (file != null && type(d.error) == 'string')
+			d.error = replace(d.error, file, 'the file');
 		return d;
+	}
 	return { ok: false, code: 'failed', error: r.timed_out ? sprintf('%s took too long', what) : sprintf('%s gave no answer (exit %d)', what, r.rc) };
 }
 
@@ -1267,8 +1248,6 @@ function profile_operator_ok(s) {
 function profile_text_file(text) {
 	if (type(text) != 'string' || length(text) == 0)
 		return { error: 'text: the exported profile is needed' };
-	if (length(text) > PROFILE_TEXT_MAX)
-		return { error: sprintf('text: an exported profile is at most %d bytes', PROFILE_TEXT_MAX) };
 	const dir = tmp_new(PROFILE_TMP, 'profile');
 	if (!dir)
 		return { error: 'no room for a temporary file' };
@@ -1284,7 +1263,8 @@ function profile_text_file(text) {
 	return { dir: dir, file: file };
 }
 
-// profile_export {operator, country} -> { ok, text, refused: {field, why} | null, error, code }
+// profile_export {operator, country} -> { ok, text, refused: {field, why, advice} | null, not_scannable: [{value, why}], error, code }
+// (not_scannable: the values of this unit the scan could not search for — the page names each one the owner must check himself)
 function profile_export(operator, country) {
 	const none = { ok: false, text: null, refused: null };
 	if (operator != null && operator !== '' && !profile_operator_ok(operator))
@@ -1298,16 +1278,17 @@ function profile_export(operator, country) {
 		push(args, '--country', country);
 	const d = profile_reply(exec_argv(BIN_OMNG, args, { secs: 20 }), 'the export');
 	return { ok: d.ok === true, code: d.code ?? null, text: (type(d.text) == 'string') ? d.text : null,
-		refused: (type(d.refused) == 'object') ? d.refused : null, error: (d.ok === true) ? null : (d.error ?? 'failed') };
+		refused: (type(d.refused) == 'object') ? d.refused : null, not_scannable: (type(d.not_scannable) == 'array') ? d.not_scannable : [],
+		error: (d.ok === true) ? null : (d.error ?? 'failed') };
 }
 
-// profile_import_plan {text} -> the applet's plan ({ ok, name, label, based_on, grade, diff, changes, router_advice, warnings }) or
-// { ok: false, code, error }: nothing is written
+// profile_import_plan {text} -> the applet's plan ({ ok, name, label, base, grade, checks[], overrides[] }: the unit's values
+// against the file's model, W1334 §5.6) or { ok: false, code, error }: nothing is written
 function profile_import_plan(text) {
 	const t = profile_text_file(text);
 	if (t.error)
 		return { ok: false, code: 'usage', error: t.error };
-	const d = profile_reply(exec_argv(BIN_OMNG, [ 'profile', 'import', t.file, '--plan', '--json' ], { secs: 20 }), 'the check');
+	const d = profile_reply(exec_argv(BIN_OMNG, [ 'profile', 'import', t.file, '--plan', '--json' ], { secs: 20 }), 'the check', t.file);
 	tmp_free(t.dir);
 	return d;
 }
@@ -1325,19 +1306,18 @@ function profile_detached(t, words, what) {
 	const txt = readfile(out);
 	if (txt == null)
 		return { ok: false, code: 'pending', error: 'the trial is still starting: the page shows it once it runs' };
-	const d = profile_reply({ out: txt, rc: 0, timed_out: false }, what);
+	const d = profile_reply({ out: txt, rc: 0, timed_out: false }, what, t.file);
 	tmp_free(t.dir);
 	return d;
 }
 
-// profile_import_try {text, labels} -> { ok, code, name, experiment, revert_in_s, error }
-function profile_import_try(text, labels) {
-	if (labels != null && type(labels) != 'bool')
-		return { ok: false, code: 'usage', name: null, experiment: null, revert_in_s: null, error: 'labels must be true or false' };
+// profile_import_try {text} -> { ok, code, name, experiment, revert_in_s, error }: the model document installed, gpon.onu.persona =
+// its name tried (W1334 §5.6: the import writes nothing else; `--labels` is gone)
+function profile_import_try(text) {
 	const t = profile_text_file(text);
 	if (t.error)
 		return { ok: false, code: 'usage', name: null, experiment: null, revert_in_s: null, error: t.error };
-	const d = profile_detached(t, [ 'import', t.file, ...((labels === true) ? [ '--labels' ] : []) ], 'the import');
+	const d = profile_detached(t, [ 'import', t.file ], 'the import');
 	return { ...d, name: d.name ?? null, experiment: d.experiment ?? null, revert_in_s: d.revert_in_s ?? null,
 		error: (d.ok === true) ? null : (d.error ?? 'failed') };
 }
@@ -1357,7 +1337,7 @@ function profile_try(set, dry, i_understand) {
 	const words = [ 'try', t.file, ...((i_understand === true) ? [ '--i-understand' ] : []) ];
 	let d;
 	if (dry === true) {
-		d = profile_reply(exec_argv(BIN_OMNG, [ 'profile', ...words, '--dry-run', '--json' ], { secs: 60 }), 'the dry run');
+		d = profile_reply(exec_argv(BIN_OMNG, [ 'profile', ...words, '--dry-run', '--json' ], { secs: 60 }), 'the dry run', t.file);
 		tmp_free(t.dir);
 	} else {
 		d = profile_detached(t, words, 'the trial');
@@ -1367,26 +1347,13 @@ function profile_try(set, dry, i_understand) {
 		error: (d.ok === true) ? null : (d.error ?? 'failed') };
 }
 
-// W1230: profile_keep {label, replace} -> { ok, code, name, label, file, read, changes, error }: the profile in force kept (no
-// setting changes; the applet's label rule and the import's own install judge it). changes (W1242): what choosing it means — the
-// applet's plan in the agent's syntax (uci:gpon.onu.OPTION=VALUE | += | -=), which the ONT Profile page stages; null = none
-function profile_keep(label, replace) {
-	if (type(label) != 'string' || label == '')
-		return { ok: false, code: 'usage', error: 'label: the name the profile is kept under' };
-	if (replace != null && type(replace) != 'bool')
-		return { ok: false, code: 'usage', error: 'replace must be true or false' };
-	const d = profile_reply(exec_argv(BIN_OMNG, [ 'profile', 'keep', '--label', label, ...((replace === true) ? [ '--replace' ] : []),
-		'--json' ], { secs: 60 }), 'keeping the profile');
-	return { ...d, name: d.name ?? null, changes: (type(d.changes) == 'array') ? d.changes : null,
-		error: (d.ok === true) ? null : (d.error ?? 'failed') };
-}
-
-// profile_remove {name} -> { ok, code, name } or { ok: false, code, error } (refused while it is the base in force)
+// profile_remove {name} -> { ok, code, name } or { ok: false, code, error }: an installed model document /etc/omci-ng/models/x_NAME.json
+// (refused while gpon.onu.persona or a custom profile's base names it; the answer says which)
 function profile_remove(name) {
 	if (type(name) != 'string' || !match(name, /^x_[a-z0-9_]{1,38}$/))
 		return { ok: false, code: 'usage', error: 'name: an installed profile (x_ and lower-case letters, digits, _)' };
 	return profile_reply(exec_argv(BIN_OMNG, [ 'profile', 'remove', name, '--json' ], { secs: 10 }), 'the removal');
 }
 // PROFILE-END
-return { clock_info, flash_backup_plan, flash_copy_plan, flash_copy_start, flash_health, flash_job_status, flash_layout_plan, flash_layout_start, flash_map, flash_part, flash_test_call, flash_test_status, goi_decode, light_limits, mac_table, profile_export, profile_import_plan, profile_import_try, profile_keep, profile_remove, profile_try, slot_inspect, slot_state, slot_verify_result, slot_verify_start, stick_id, uboot_apply, uboot_inspect, uboot_state, uboot_undo, uboot_value, unit_env_calgate_download, unit_env_calgate_verify, unit_env_envtest_go, unit_env_envtest_plan, unit_env_reset_cancel, unit_env_reset_go, unit_env_reset_plan, unit_env_restore_plan, unit_env_restore_report };
+return { clock_info, flash_backup_plan, flash_copy_plan, flash_copy_start, flash_health, flash_job_status, flash_layout_plan, flash_layout_start, flash_map, flash_part, flash_test_call, flash_test_status, goi_decode, light_limits, mac_table, profile_export, profile_import_plan, profile_import_try, profile_remove, profile_try, slot_inspect, slot_state, slot_verify_result, slot_verify_start, stick_id, uboot_apply, uboot_inspect, uboot_state, uboot_undo, uboot_value, unit_env_calgate_download, unit_env_calgate_verify, unit_env_envtest_go, unit_env_envtest_plan, unit_env_reset_cancel, unit_env_reset_go, unit_env_reset_plan, unit_env_restore_plan, unit_env_restore_report };
 };

@@ -5,14 +5,14 @@
 # emulated EEPROM readable by the host right after the driver loads, D22; its result line goes to the kernel log).
 # To go back to stock's EEPROM timing (D22): `/etc/init.d/gpon_early disable` (D-8: the one switch left of the old per-script
 # ones; disabling /etc/init.d/gpon stops the bring-up itself, never Save & Apply — that is config_onu's service). It is one switch
-# for both early steps: disabled, the EEPROM is enabled at S21 by gpon's chain and unaligned accesses are not shown.
+# for both early steps: disabled, the EEPROM monitor sets the EEPROM up at its own start (omci_ngd, S21: it does whenever the
+# driver says the EEPROM was never loaded — W1298 §8 B2) and unaligned accesses are not shown.
 # boot() only: a manual `start` does nothing (it would reload the EEPROM under a running monitor).
 START=11
 
 # `--at-boot`: `config_onu boot` refuses a hardware stage without it (W898 F8); `1000>&-` as in /etc/init.d/gpon (W898 F7)
 boot() {
 	config_onu boot early --at-boot 1000>&-
-	[ -x /usr/sbin/sfp_hw_a0 ] && /usr/sbin/sfp_hw_a0
 }
 
 start() {

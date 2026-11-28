@@ -6,7 +6,8 @@
  * TEST BUILDS ONLY (-DOMNG_REBOOT_TEST_HOOKS, never in a shipped program): the two programs are run as $OMNG_REBOOT_BIN/ubus
  * and $OMNG_REBOOT_BIN/reboot and the trigger is $OMNG_REBOOT_SYSRQ; with either variable unset that step is SKIPPED (logged),
  * so a test build run outside a chroot can never reach the host's own `reboot` or /proc/sysrq-trigger; the line leave (step 2c)
- * reads omcid's document from $OMNG_REBOOT_OMCID_DOC, and with it unset the leave is SKIPPED (logged) too. */
+ * reads omcid's identity document (persona.json) from $OMNG_REBOOT_PERSONA_DOC, and with it unset the leave is SKIPPED (logged)
+ * too. */
 #include "base/base.h"
 #include "mono/mono.h"
 #include "proc/proc.h"
@@ -22,6 +23,7 @@
 #include <sys/wait.h>
 #include "omng_reboot.h"
 #include "omng_line.h"
+#include "omng_status.h"   /* OMNG_PERSONA_DOC (W1408) */
 
 #define SYSRQ_TRIGGER "/proc/sysrq-trigger"
 #define KMSG "/dev/kmsg"
@@ -46,12 +48,12 @@ static bool prog(const char *name, char *out, u32 cap)
 }
 static const char *trigger(void) { return getenv("OMNG_REBOOT_SYSRQ"); }
 static const char *kmsg(void) { return getenv("OMNG_REBOOT_KMSG"); }
-static const char *omcid_doc(void) { return getenv("OMNG_REBOOT_OMCID_DOC"); }   /* unset: step 2c skipped (logged) */
+static const char *persona_doc(void) { return getenv("OMNG_REBOOT_PERSONA_DOC"); }   /* unset: step 2c skipped (logged) */
 #else
 static bool prog(const char *name, char *out, u32 cap) { strlcpy(out, name, cap); return true; }
 static const char *trigger(void) { return SYSRQ_TRIGGER; }
 static const char *kmsg(void) { return KMSG; }
-static const char *omcid_doc(void) { return OMNG_LINE_OMCID_DOC; }
+static const char *persona_doc(void) { return OMNG_PERSONA_DOC; }
 #endif
 
 /* How long a program this sequence runs (ubus, reboot) may take: WALL-CLOCK seconds, never tick_ms-scaled. tick_ms is the
@@ -149,10 +151,13 @@ static void kmsg_note(const char *who, const char *why)
  * the OLT was told */
 static void line_leave(const char *who)
 {
-	const char *doc = omcid_doc();
-	if (!doc || !*doc) { say(LOG_ERR, who, "reboot: test build without OMNG_REBOOT_OMCID_DOC: no line leave"); return; }
+	const char *doc = persona_doc();
+	if (!doc || !*doc) { say(LOG_ERR, who, "reboot: test build without OMNG_REBOOT_PERSONA_DOC: no line leave"); return; }
 	struct omng_line_res r;
-	omng_line_leave_dev(who, OMNG_LINE_REBOOT, omng_line_dying_gasp_wanted(doc), &r);
+	const char *why = NULL;
+	bool dg = omng_line_dying_gasp_wanted(doc, &why);
+	if (why) say(LOG_NOTICE, who, "reboot: %s, so the Dying Gasp is %s", why, dg ? "announced" : "not announced");
+	omng_line_leave_dev(who, OMNG_LINE_REBOOT, dg, &r);
 	if (r.dg == OMNG_LINE_DG_OFF) return;               /* the persona's OEM announces nothing: 7.5.1's reset, nothing to say */
 	char m[256];
 	int n = snprintf(m, sizeof m, "<5>omci-ng: before the reboot: %s, the PON line %s\n", omng_line_dg_text(r.dg),
@@ -169,7 +174,7 @@ void omng_reboot_run(const char *who, const char *why, u32 delay_s, u32 tick_ms)
 	kmsg_note(who, why);                                  /* step 2b (test-reboot's mutant m3 deletes this line) */
 #if defined(__mips__)
 	/* step 2c (TASKS #672 (3), #688; #CLONE-DELTA(Dying_Gasp on a deliberate leave)): the ONE deliberate leave (omng_line.h).
-	 * The persona's decision as omcid publishes it (omcid.json persona.dying_gasp; none published = on): on = in O5
+	 * The persona's decision as omcid publishes it (persona.json, the row dying_gasp of persona.cells[]; none = on): on = in O5
 	 * Dying_Gasp x3, ~1 s, the line off, then the reset;
 	 * off (ma5671a_own) = 7.5.1: nothing — the reset stops the light, as on stock (W967 Q2). What was done goes to the kernel
 	 * log beside step 2b's line (the one log that survives the reboot). */

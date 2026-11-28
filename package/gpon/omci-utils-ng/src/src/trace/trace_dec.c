@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* trace_dec.c — the reader and decoder of the OMCI recording ring (trace_dec.h). PURE tier.
+/* trace_dec.c — the reader and decoder of the OMCI recording, omcid's log (trace_dec.h). PURE tier.
  *
  * Name sources (IMPL_P1_RECORDER.md §4): message types and result codes G.988 §11.2 (INFERENCE: from the standard as
  * recalled, cross-checked against omio.h's OMIO_RESULT_ACTIONS list); class names from the enum of Lantiq's omcid 4.5.0
@@ -11,90 +11,16 @@
 #include <string.h>
 
 /* ------------------------------------------------------------------------------------------------ reader */
-/* TEST ONLY: trace_test.c defines it (before #including this file) to play a writer that claims the slot during the copy */
-#ifndef TRC_AFTER_COPY
-#define TRC_AFTER_COPY(n) ((void)0)
-#endif
-
+/* the renderers read a record's flags by their OMIO_TRF_* names (omci_wire.h); omci_log.h's are the same bits */
 _Static_assert(OLOG_F_EXT == OMIO_TRF_EXT && OLOG_F_DROPPED == OMIO_TRF_DROPPED && OLOG_F_INTERNAL == OMIO_TRF_INTERNAL &&
-		 OLOG_F_TRUNC == OMIO_TRF_TRUNC, "one set of record flags, both formats");
+		 OLOG_F_TRUNC == OMIO_TRF_TRUNC, "one set of record flags");
 
-int trc_check(const void *map, u64 size, struct trc_info *inf)
-{
-	const struct omio_trace_hdr *h = map;
-	if (!map || size < sizeof *h) return -1;
-	if (h->magic != OMIO_MAGIC_TRACE) return -2;
-	if (h->version != OMIO_TRACE_VERSION) return -3;
-	if (h->bytes != OMIO_TRACE_BYTES || h->slot_bytes != OMIO_TRACE_SLOT || h->slots != OMIO_TRACE_SLOTS ||
-	    size < OMIO_TRACE_BYTES)
-		return -4;
-	if (inf) {
-		memset(inf, 0, sizeof *inf);
-		inf->fmt = 2;
-		inf->head = __atomic_load_n(&h->head, __ATOMIC_ACQUIRE);
-		inf->slots = h->slots;
-		inf->held = inf->head < inf->slots ? inf->head : inf->slots;
-		inf->created_s = h->created_s;
-		inf->enabled = __atomic_load_n(&h->enabled, __ATOMIC_RELAXED);
-		inf->bytes = h->bytes;
-	}
-	return 0;
-}
-
-/* a format-2 slot into r (the bytes as the ring holds them: 48, zero past len) */
-static void v2_rec(const struct omio_trace_rec *s, u32 seq, struct trc_rec *r)
-{
-	r->seq = seq;
-	r->clock_s = s->clock_s;
-	r->ms = 0;
-	r->len = s->len;
-	r->dir = s->dir;
-	r->flags = s->flags;
-	r->fmt = 2;
-	r->origin = 0;
-	r->n = OMIO_TRACE_MSG;
-	memcpy(r->msg, s->msg, OMIO_TRACE_MSG);
-	r->bn = 0;
-}
-
-u32 trc_collect(const struct omio_trace *t, bool since_set, u32 since, u32 last, struct trc_rec *out, u32 cap, u32 *skipped)
-{
-	u32 head = __atomic_load_n(&t->hdr.head, __ATOMIC_ACQUIRE);
-	u32 avail = head < OMIO_TRACE_SLOTS ? head : OMIO_TRACE_SLOTS;
-	u32 start = head - avail, n, got = 0, skip = 0;
-
-	if (since_set) {                                     /* records with seq > since, i.e. n >= since (head never wraps
-	                                                      * in practice: 2^32 messages) */
-		if (since >= head) start = head;
-		else if (since > start) start = since;
-	}
-	if (last && head - start > last) start = head - last;
-	for (n = start; n != head; n++) {
-		const struct omio_trace_rec *s = &t->rec[n % OMIO_TRACE_SLOTS];
-		static struct trc_rec r;
-		u32 s1 = __atomic_load_n(&s->seq, __ATOMIC_ACQUIRE), s2;
-		if (s1 != n + 1u) { skip++; continue; }
-		v2_rec(s, s1, &r);
-		TRC_AFTER_COPY(n);
-		__atomic_thread_fence(__ATOMIC_ACQUIRE);
-		s2 = __atomic_load_n(&s->seq, __ATOMIC_RELAXED);
-		if (s2 != s1) { skip++; continue; }
-		if (got < cap) {
-			trc_prepare(&r);
-			out[got++] = r;
-		}
-	}
-	if (skipped) *skipped = skip;
-	return got;
-}
-
-/* ---- the snapshot reader (both formats) */
+/* ---- the snapshot reader (W1352: omcid's log, format 3, only — the version-2 ring of the old hook library has no writer
+ * since TASKS #632 N2.6 and no reader since) */
 u32 trc_work_bytes(const void *map, u64 size)
 {
 	const u32 *w = map;
 	if (!map || size < 8u) return 0;
-	if (w[0] == OMIO_MAGIC_TRACE)                        /* the ring's copy + one index pair per slot */
-		return OMIO_TRACE_BYTES + 8u * OMIO_TRACE_SLOTS;
 	if (w[0] == OLOG_MAGIC && size >= OLOG_HDR_BYTES) {
 		const struct olog_hdr *h = map;
 		u32 D = h->data_size;
@@ -111,42 +37,13 @@ int trc_load(const void *map, u64 size, void *work, u32 work_bytes, struct trc_s
 	memset(s, 0, sizeof *s);
 	memset(inf, 0, sizeof *inf);
 	if (!map || size < 8u) return -1;
-	if (w[0] == OMIO_MAGIC_TRACE) {
-		const struct omio_trace *live = map;
-		struct omio_trace *snap = work;
-		u32 head, avail, n;
-		if ((r = trc_check(map, size, inf))) return r;
-		if (work_bytes < trc_work_bytes(map, size)) return -5;
-		head = __atomic_load_n(&live->hdr.head, __ATOMIC_ACQUIRE);
-		memcpy(snap, live, OMIO_TRACE_BYTES);
-		__atomic_thread_fence(__ATOMIC_ACQUIRE);
-		s->fmt = 2;
-		s->t = snap;
-		s->ix = (u32 *)(void *)((u8 *)work + OMIO_TRACE_BYTES);
-		avail = head < OMIO_TRACE_SLOTS ? head : OMIO_TRACE_SLOTS;
-		s->w0 = head - avail;
-		s->w1 = head;
-		/* slot n % 1023 holds record n when its seq read n + 1 in the copy AND still does in the live ring after it (a
-		 * slot the writer claimed during the copy fails one of the two: omio.h's protocol, applied to the whole copy) */
-		for (n = s->w0; n != head; n++) {
-			u32 k = n % OMIO_TRACE_SLOTS;
-			TRC_AFTER_COPY(n);
-			if (snap->rec[k].seq != n + 1u || __atomic_load_n(&live->rec[k].seq, __ATOMIC_ACQUIRE) != n + 1u)
-				continue;
-			s->ix[2u * s->count] = n;
-			s->ix[2u * s->count + 1u] = k;
-			s->count++;
-		}
-		inf->head = head;
-		inf->held = avail;
-	} else if (w[0] == OLOG_MAGIC) {
+	if (w[0] == OLOG_MAGIC) {
 		struct olog_entry e;
 		u32 cur = 0, prev = 0, wb = trc_work_bytes(map, size);
 		const struct olog_hdr *h = map;
 		if ((r = olog_check(map, size))) return r;
 		if (!wb || work_bytes < wb) return -5;
 		if ((r = olog_snapshot(map, size, work, h->data_size, &s->v))) return r;
-		s->fmt = 3;
 		s->ix = (u32 *)(void *)((u8 *)work + ((h->data_size + 7u) & ~7u));
 		/* every record the copy holds, in order, while the headers hold and the seqs run on by one */
 		for (;;) {
@@ -164,7 +61,6 @@ int trc_load(const void *map, u64 size, void *work, u32 work_bytes, struct trc_s
 			s->w1 = s->ix[2u * (s->count - 1u)] + 1u;           /* (records written after head was read) */
 		s->w0 = s->v.tseq ? s->v.tseq - 1u : 0u;
 		if ((u32)(s->w1 - s->w0) > s->w1) s->w0 = 0;
-		inf->fmt = 3;
 		inf->head = s->v.head;
 		inf->held = s->w1 - s->w0;
 		inf->slots = inf->held;
@@ -198,30 +94,19 @@ void trc_select(struct trc_src *s, bool since_set, u32 since, u32 last)
 
 void trc_get(const struct trc_src *s, u32 i, struct trc_rec *r)
 {
-	if (s->fmt == 2) {
-		const struct omio_trace_rec *q = &s->t->rec[s->ix[2u * i + 1u]];
-		v2_rec(q, s->ix[2u * i] + 1u, r);
-	} else {
-		struct olog_entry e;
-		u32 cur = s->ix[2u * i + 1u];
-		(void)olog_next(&s->v, &cur, &e);                /* (trc_load walked it: it holds) */
-		r->seq = e.seq;
-		r->clock_s = e.sec;
-		r->ms = e.ms;
-		r->len = (u16)e.len;
-		r->dir = (u8)e.dir;
-		r->flags = (u8)(e.flags & ~OMIO_TRF_SECRET);
-		r->fmt = 3;
-		r->origin = (u8)e.origin;
-		r->n = e.len > OMIO_TRACE_MSG ? e.len : OMIO_TRACE_MSG;
-		memcpy(r->msg, e.msg, e.len);
-		memset(r->msg + e.len, 0, r->n - e.len);
-		r->bn = e.before ? e.blen : 0u;
-		if (r->bn) {
-			memcpy(r->before, e.before, r->bn);
-			if (r->bn < OMIO_TRACE_MSG) memset(r->before + r->bn, 0, OMIO_TRACE_MSG - r->bn);
-		}
-	}
+	struct olog_entry e;
+	u32 cur = s->ix[2u * i + 1u];
+	(void)olog_next(&s->v, &cur, &e);                    /* (trc_load walked it: it holds) */
+	r->seq = e.seq;
+	r->clock_s = e.sec;
+	r->ms = e.ms;
+	r->len = (u16)e.len;
+	r->dir = (u8)e.dir;
+	r->flags = (u8)(e.flags & ~OMIO_TRF_SECRET);
+	r->origin = (u8)e.origin;
+	r->n = e.len > OMIO_TRACE_MSG ? e.len : OMIO_TRACE_MSG;
+	memcpy(r->msg, e.msg, e.len);
+	memset(r->msg + e.len, 0, r->n - e.len);
 	trc_prepare(r);
 }
 
@@ -234,37 +119,22 @@ static u8 marks(const u8 *b, u32 len, u32 n, u8 *map)
 
 void trc_prepare(struct trc_rec *r)
 {
-	u32 any = 0, bn;
-	if (!r->n) r->n = OMIO_TRACE_MSG;
 	r->masked = 0;
 	r->secret = marks(r->msg, r->len, r->n, r->smap);
-	for (u32 i = 0; i < r->n; i++) any |= r->smap[i];
-	if ((r->flags & OMIO_TRF_SECRET) && !any)         /* fail closed: the writer says secret, this rule finds nothing */
-		for (u32 i = 8; i < r->n; i++) r->smap[i] = 1;
-	if (r->flags & OMIO_TRF_SECRET) r->secret = 1;
 	if (!r->secret) memset(r->smap, 0, r->n);       /* zero padding alone is not a secret: nothing to mark */
-	r->bsecret = 0;
-	if (r->bn) {
-		bn = r->bn > OMIO_TRACE_MSG ? r->bn : OMIO_TRACE_MSG;
-		r->bsecret = marks(r->before, r->bn, bn, r->bsmap);
-		if (!r->bsecret) memset(r->bsmap, 0, bn);
-		r->secret |= r->bsecret;
-	}
 }
 
 void trc_mask(struct trc_rec *r)
 {
 	for (u32 i = 0; i < r->n; i++)
 		if (r->smap[i]) r->msg[i] = 0;
-	for (u32 i = 0; i < r->bn; i++)
-		if (r->bsmap[i]) r->before[i] = 0;
 	r->masked = 1;
 }
 
-/* the bytes of r->msg a renderer shows: format 2 48, format 3 max(len, 48) (a record built by hand, n 0: 48) */
+/* the bytes of r->msg a renderer shows: max(len, 48) */
 static u32 held(const struct trc_rec *r)
 {
-	return r->n ? r->n : OMIO_TRACE_MSG;
+	return r->n;
 }
 
 /* does msg[lo..hi) hold a marked byte? */
@@ -849,20 +719,13 @@ void trc_text(strbuf *sb, const struct trc_rec *r)
 	if (L.has_mask) sb_printf(sb, " mask 0x%04x", L.mask);
 	if (L.count != 0xffffffffu) sb_printf(sb, " upload commands %u", L.count);
 	if (r->flags & OMIO_TRF_EXT) sb_puts(sb, " [extended]");
-	if (r->flags & OMIO_TRF_TRUNC) sb_printf(sb, " [%u bytes, first 48 kept]", r->len);
+	if (r->flags & OMIO_TRF_TRUNC) sb_printf(sb, " [%u bytes, first %u kept]", r->len, held(r));
 	if (r->flags & OMIO_TRF_INTERNAL) sb_puts(sb, " [not sent: the answer to a message the OLT did not send]");
 	if (r->flags & OLOG_F_NOANSWER) sb_puts(sb, " [no answer: omcid did not answer it]");   /* TASKS #737: the refused log */
 	if (r->secret && r->masked) sb_puts(sb, " [masked]");
 	if (r->secret) sb_puts(sb, TRC_SECRET_TAG);   /* the LAST thing on the line (the marker contract, trace_dec.h) */
 	sb_putc(sb, '\n');
 	walk(sb, r, &L, cb_text);
-	if (r->bn) {                                     /* TASKS #632 N2.6: the message as omcid made it, before the rule */
-		sb_puts(sb, "      [before: ");
-		put_hex(sb, r->before, r->bn);
-		sb_putc(sb, ']');
-		if (r->bsecret) sb_puts(sb, TRC_SECRET_TAG);
-		sb_putc(sb, '\n');
-	}
 }
 
 void trc_json(strbuf *sb, const struct trc_rec *r)
@@ -932,22 +795,11 @@ void trc_json(strbuf *sb, const struct trc_rec *r)
 		for (u32 i = 0; i < n; i++) sb_puts(sb, r->smap[i] ? "ff" : "00");
 		sb_putc(sb, '"');
 	}
-	if (r->fmt == 3) {                               /* TASKS #632 N2.6: omcid's log — the time in ms, who made it */
+	{                                                 /* TASKS #632 N2.6: omcid's log — the time in ms, who made it */
 		const char *o = olog_origin_name(r->origin);
 		sb_printf(sb, ",\"mono_ms\":%llu,\"origin\":", (unsigned long long)r->clock_s * 1000ull + r->ms);
 		if (o) omng_json_str(sb, o);
 		else sb_puts(sb, "null");
-		if (r->bn) {                             /* the message before the rule, and its marks */
-			sb_puts(sb, ",\"before\":\"");
-			put_hex(sb, r->before, r->bn);
-			sb_puts(sb, "\",\"before_secret_mask\":");
-			if (!r->bsecret) sb_puts(sb, "null");
-			else {
-				sb_putc(sb, '"');
-				for (u32 i = 0; i < r->bn; i++) sb_puts(sb, r->bsmap[i] ? "ff" : "00");
-				sb_putc(sb, '"');
-			}
-		}
 	}
 	sb_putc(sb, '}');
 }
@@ -1116,16 +968,15 @@ void trc_pcap_header(u8 out[TRC_PCAP_HDR])
 }
 
 /* one frame: dst/src = the ONU / the OLT by direction (locally administered 02:00:00 + "ONU" / "OLT", so a filter
- * `eth.src == 02:00:00:4f:4c:54` selects downstream), ethertype 0x88B5, the recorded bytes (format 2: 48; format 3: the
- * whole message, 48 at least); orig_len = the message's real length + 14 when it was longer than what is recorded (format 2
- * past 48 bytes: Wireshark then marks the frame truncated). ts = clock_s; microseconds = format 3's milliseconds (format 2:
- * 0, its clock has a 2-s resolution). Returns the frame's bytes. */
+ * `eth.src == 02:00:00:4f:4c:54` selects downstream), ethertype 0x88B5, the recorded bytes (the whole message, 48 at least);
+ * orig_len = the message's real length + 14 when it was longer than what is recorded (a message past OLOG_MSG_MAX: Wireshark
+ * then marks the frame truncated). ts = clock_s; microseconds = the record's milliseconds. Returns the frame's bytes. */
 u32 trc_pcap_rec(u8 *out, const struct trc_rec *r)
 {
 	static const u8 olt[6] = { 0x02, 0x00, 0x00, 'O', 'L', 'T' }, onu[6] = { 0x02, 0x00, 0x00, 'O', 'N', 'U' };
 	u32 n = held(r), cap = 14u + n, orig = r->len > n ? 14u + r->len : cap;
 	set_be32(out, r->clock_s);
-	set_be32(out + 4, r->fmt == 3 ? r->ms * 1000u : 0u);
+	set_be32(out + 4, r->ms * 1000u);
 	set_be32(out + 8, cap);
 	set_be32(out + 12, orig);
 	memcpy(out + 16, r->dir ? olt : onu, 6);          /* destination */

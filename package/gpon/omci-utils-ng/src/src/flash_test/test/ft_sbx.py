@@ -16,8 +16,9 @@ Groups (PASS/FAIL <name>; the mutation runner keys on the names):
   plan.*     the read-only plan: rc, the slot, the flash file byte-identical, and under qemu -strace no write but fd 1
   run.*      a clean run of the free slot: the env as U-Boot reads it (only image1_is_valid changed), the slot erased, every
              byte outside the slot and the env copies unchanged, the status file and `status`
-  refuse.*   each refusal on a tree that triggers exactly it: booted, committed, mtd0, mtd1, window, ram_boot,
-             no_uboot_mtdparts, booted_unknown, running_invalid, retired, busy, env — the flash file untouched each time
+  refuse.*   each refusal on a tree that triggers exactly it: booted, starts_target, start_unset, mtd0, mtd1, window,
+             ram_boot, no_uboot_mtdparts, running_unknown, running_invalid, retired, busy, env — the flash file untouched each
+             time (the codes: src/common/omng_flash_refuse.h)
   fault.*    every fault class of the fake NOR: rc 1, the failing block named, flash_bad + image1_is_valid=0 in the copy U-Boot
              reads, U-Boot boots the running slot, nothing outside the slot changed; the W25Q128 (no ECC, no latch) misses an
              ECC event and says what it cannot see; env failures (invalidation: nothing erased; retirement: rc 2)
@@ -280,19 +281,19 @@ def g_run(a):
 
 
 REFUSALS = [
-    ("committed", dict(env={"committed_image": "1"}), ["committed"]),
-    ("committed_unknown", dict(env={"committed_image": None}), ["committed"]),
+    ("starts_target", dict(env={"committed_image": "1"}), ["starts_target"]),
+    ("start_unset", dict(env={"committed_image": None}), ["start_unset"]),
     ("running_invalid", dict(env={"image0_is_valid": "0"}), ["running_invalid"]),
     ("retired", dict(env={"flash_bad": "image1:4"}), ["retired"]),
     ("ram_boot", dict(mounts="rootfs / rootfs rw 0 0\n"), ["ram_boot"]),
     ("no_mtdparts", dict(cmdline="console=ttyLTQ0,115200 init=/etc/preinit\n"),
-     ["no_uboot_mtdparts", "booted_unknown", "no_slot", "running_invalid"]),
-    ("booted_unknown", dict(cmdline=CMD0.replace("7424k(linux),8192k(image1)", "7424k(image0),8192k(linux)")),
-     ["booted_unknown", "no_slot", "running_invalid"]),
+     ["no_uboot_mtdparts", "running_unknown", "no_slot"]),
+    ("running_unknown", dict(cmdline=CMD0.replace("7424k(linux),8192k(image1)", "7424k(image0),8192k(linux)")),
+     ["running_unknown", "no_slot"]),
     ("mtd1", dict(mtd=MTD_IMAGE0[:6] + [(6, "image1", 0x40000, 0x800000)]), ["mtd1", "window"]),
     ("mtd0", dict(mtd=MTD_IMAGE0[:6] + [(6, "image1", 0x0, 0x800000)]), ["mtd0", "mtd1", "window"]),
     ("window", dict(mtd=MTD_IMAGE0[:6] + [(6, "image1", 0x900000, 0x700000)]), ["window"]),
-    ("env", dict(env_bad=True), ["env", "committed", "running_invalid"]),
+    ("env", dict(env_bad=True), ["env"]),
 ]
 
 

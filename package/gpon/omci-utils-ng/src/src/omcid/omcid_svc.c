@@ -21,8 +21,7 @@
 #include "omcid_untag.h"
 #include "omcid_pm.h"      /* TASKS #727: the bridge-port totals */
 #include "omcid_mcc.h"     /* TASKS #727: the channels the multicast core holds */
-#include "omcid_tv.h"      /* TASKS #750: the TV channels among its groups (omcid_tv_channels) */
-#include "omcid_mcast.h"   /* the owner multicast VLAN (omci_mcast_owner_vlan_set) */
+#include "omcid_tv.h"      /* TASKS #750: ... the TV channels among its groups (omcid_tv_channels) */
 #include "../common/omng_status.h"
 #include "sysglue/omcid_rb.h"
 #include <stdio.h>
@@ -99,9 +98,12 @@ static const char *g_doc = OMCID_SVC_DOC;
 static u32 g_pid, g_updated_s;
 void omcid_svc_set_pid(u32 pid) { g_pid = pid; }
 
-/* the classes a compile reads (W970 §1.1 "when it runs"). W995 (G9): + what the GEM ports' description reads (ONU-G 256's
- * traffic management option, T-CONT 262, priority queue 277, traffic scheduler 278, traffic descriptor 280: gem_read) and the
- * multicast profiles G1 reads (65531 extended operations profile, ZTE's 65282) — a write of one alone left the map stale */
+/* the classes a compile reads (W970 §1.1 "when it runs"). W995 (G9): + what the GEM ports' description reads (T-CONT 262,
+ * priority queue 277, traffic scheduler 278, traffic descriptor 280: gem_read) and the multicast profiles G1 reads (65531
+ * extended operations profile, ZTE's 65282) — a write of one alone left the map stale. ONU-G 256 joined for its traffic
+ * management option; the description reads it no more (W1430 §4 (e): the upstream queue is the one the module programs, by
+ * the option it latched at the MIB build, which a write of 256 never moves). It stays in the list so that the compile's
+ * cadence — and the reads a compile starts — is unchanged; taking it out is a change of its own, measured on the walk */
 static bool placement_class(u16 cls)
 {
 	static const u16 c[] = { 11, 45, 47, 78, 79, 82, 84, 130, 134, 171, 256, 262, 266, 268, 277, 278, 280, 281, 309, 310,
@@ -510,6 +512,9 @@ static void gem_json(const struct omcid_rb_ops *rb, const struct omcid_pl_gem *g
 	rb->table_close(rb->u);
 }
 
+/* conflicts[].source, indexed by OMCID_PL_BY_* (omcid_place.h) */
+static const char *const CONF_BY[] = { [OMCID_PL_BY_OLT] = "olt", [OMCID_PL_BY_OWNER] = "owner", [OMCID_PL_BY_MODULE] = "module" };
+
 static void map_json(const struct omcid_rb_ops *rb)
 {
 	const struct omcid_pl_map *m = omcid_place_map();
@@ -717,20 +722,6 @@ static void map_json(const struct omcid_rb_ops *rb)
 		rb->table_close(rb->u);
 	}
 	rb->array_close(rb->u);
-	/* gpon.onu.mcast_vlan (#CLONE-DELTA(owner multicast VLAN)): the VID the router gets multicast on, the operator's VID it is
-	 * for (null = every one), and whether a multicast subscriber of the router's port carries it */
-	if (m->compiled && m->intent.mc_router_vid) {
-		rb->table_open(rb->u, "mcast");
-		rb->u32(rb->u, "router_vid", m->intent.mc_router_vid);
-		if (m->intent.mc_olt_vid)
-			rb->u32(rb->u, "olt_vid", m->intent.mc_olt_vid);
-		else
-			rb->null(rb->u, "olt_vid");
-		rb->boolean(rb->u, "placed", m->mc_owner_placed);
-		rb->table_close(rb->u);
-	} else {
-		rb->null(rb->u, "mcast");
-	}
 	if (m->compiled && m->intent.mgmt_vid)
 		rb->u32(rb->u, "mgmt_vid", m->intent.mgmt_vid);
 	else
@@ -806,6 +797,10 @@ static void map_json(const struct omcid_rb_ops *rb)
 			rb->str(rb->u, "rule", r);
 		else
 			rb->null(rb->u, "rule");
+		if (m->conf[i].src < ARRAY_LEN(CONF_BY))   /* TASKS #787: who set it (out of range: null, which the schema refuses) */
+			rb->str(rb->u, "source", CONF_BY[m->conf[i].src]);
+		else
+			rb->null(rb->u, "source");
 		rb->str(rb->u, "text", m->conf[i].text);
 		rb->table_close(rb->u);
 	}
@@ -888,12 +883,10 @@ int omcid_svc_intent_set(struct omci_ctx *ctx, const struct omcid_intent *in)
 {
 	struct omcid_intent prev = g_intent;
 	u32 now = ctx && ctx->run.now_ms ? (u32)ctx->run.now_ms() : 0u;
-	if (in) {
+	if (in)
 		g_intent = *in;
-	} else {
+	else
 		memset(&g_intent, 0, sizeof g_intent);
-		g_intent.mc_router_pcp = -1;
-	}
 	/* W1090: a router-side setting changed after the start (a reload: LuCI, the agent, the assistant) -> the service-level
 	 * check watches whether the router's own DHCP / PPPoE requests get answered (omcid_untag.h) */
 	if (g_started && router_side_differs(&prev, &g_intent)) {
@@ -901,9 +894,6 @@ int omcid_svc_intent_set(struct omci_ctx *ctx, const struct omcid_intent *in)
 		g_check_since_s = omcid_oltreq_mono();   /* (the reader matches it to ITS change: the agent's apply time) */
 	}
 	g_started = true;
-	/* gpon.onu.mcast_vlan / igmp_version: the multicast VLAN and IGMP version per subscriber port (omcid_me_mcast.c) */
-	omci_mcast_owner_vlan_set(ctx, ctx ? ctx->mib : NULL, g_intent.mc_router_vid, g_intent.mc_router_pcp, g_intent.mc_olt_vid);
-	omci_mcast_owner_igmp_ver_set(g_intent.mc_igmp_ver);
 	if (!ctx || !ctx->mib)
 		return 0;
 	g_dirty = false;

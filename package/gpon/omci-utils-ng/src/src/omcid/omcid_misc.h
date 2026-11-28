@@ -85,11 +85,21 @@ int omci_api_mac_mc_port_modify(struct omci_ctx *ctx, u32 bridge_idx, u32 slot, 
 /* omcid_me_bridge.c: ME 47 TP type 4's filter list (stock2 .data @0x4a27a0, process-lifetime) — the unit test's seam */
 u32  omcid_bridge_iphost_list_get(void);
 void omcid_bridge_iphost_list_set(u32 v);
+/* OMCID-FIX(host mac follows the netdev) (N4, N5): the IP host's destination-MAC filter follows the host netdev's MAC with no OLT
+ * message — called at netifd's `ifup` of interface host (omcid_ifevent.c omcid_ifevent_follow: netifd brings host down and up
+ * to put a changed MAC on the netdev, the `ifup` after it is on) and before an IP-host port joins a held list. While the filter
+ * list holds a host MAC and the netdev now carries another (omcid_uni.h omcid_iphost_netdev_mac, ME 134's): the new one added to
+ * the list, then the held one deleted (the list never lacks the host MAC); a list id the delete moved (or emptied: -1) is
+ * re-pointed on every IP-host port. 1 followed, 0 nothing to do (no filter made, the same MAC), -1 a driver call failed (the
+ * held MAC is kept: the next `ifup` tries again), -2 the netdev's MAC could not be read (no host netdev, SIOCGIFHWADDR failed):
+ * nothing changes — the list keeps the MAC it holds, never a zero MAC nobody read; the next `ifup` reads again. */
+int  omcid_bridge_iphost_follow(struct omci_ctx *ctx, struct mib *mib);
 /* 79 (stock2 @0x43ce0c / @0x43d060): f = attrs 1-10 (IPv4 MC, IPv6 MC, IPv4 BC, RARP, IPX, NetBEUI, AppleTalk, bridge
  * management, ARP, PPPoE); 0 forward, else filter. */
 int omci_api_mac_bridge_port_filter_preassign_table_update(struct omci_ctx *ctx, u16 me_id, const u8 f[10]);
 int omci_api_mac_bridge_port_filter_preassign_table_destroy(struct omci_ctx *ctx, u16 me_id);
-/* 49 (stock2 @0x43d1f0 / @0x43d28c / @0x43d0d0): *list_out = the driver's reply word 0 */
+/* 49 (stock2 @0x43d1f0 / @0x43d28c / @0x43d0d0): *list_out = the driver's reply word 0 — for the remove, list_in where the
+ * driver deleted nothing (OMCID-FIX(mac filter delete not found), omcid_api_misc.c) */
 int omci_api_mac_bridge_port_filter_table_entry_add(struct omci_ctx *ctx, u16 me_id, u32 list_in, const u8 mac[6],
 						     u32 *list_out);
 int omci_api_mac_bridge_port_filter_table_entry_remove(struct omci_ctx *ctx, u16 me_id, u32 list_in, const u8 mac[6],

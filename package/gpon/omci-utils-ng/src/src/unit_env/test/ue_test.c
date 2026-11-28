@@ -340,6 +340,19 @@ static const struct kv CONF[] = {
 	{ "network", "" }, { "gpon", "" }, { "network.lct.ipaddr", "192.168.1.1" }, { "network.lct.netmask", "255.255.255.0" },
 	{ "network.host.macaddr", "02:00:00:00:00:99" }, { "gpon.onu.asc", "1" }, { NULL, NULL } };
 
+/* N3 (DEVIATIONS §G "MAC one home"): a same-module restore's ethaddr is the host's CONFIGURED MAC as THE resolver reads it
+ * (src/common/omng_mac_home.h): the device section naming host wins over the interface's copy (netifd ignores the copy beside
+ * it); a device section without a MAC leaves nothing configured (the copy is not read) -> the env's own ethaddr kept */
+static const struct kv CONF_HOME[] = {
+	{ "network", "" }, { "gpon", "" }, { "network.lct.ipaddr", "192.168.1.1" }, { "network.lct.netmask", "255.255.255.0" },
+	{ "network.host", "interface" }, { "network.host.device", "host" }, { "network.host.macaddr", "02:00:00:00:00:99" },
+	{ "network.@device[0]", "device" }, { "network.@device[0].name", "lct0" }, { "network.@device[0].macaddr", "02:00:00:00:00:bb" },
+	{ "network.@device[1]", "device" }, { "network.@device[1].name", "host" }, { "network.@device[1].macaddr", "02:00:00:00:00:aa" },
+	{ "gpon.onu.asc", "1" }, { NULL, NULL } };
+static const struct kv CONF_HOME_NOMAC[] = {
+	{ "network", "" }, { "gpon", "" }, { "network.lct.ipaddr", "192.168.1.1" }, { "network.lct.netmask", "255.255.255.0" },
+	{ "network.host", "interface" }, { "network.host.device", "host" }, { "network.host.macaddr", "02:00:00:00:00:99" },
+	{ "network.@device[0]", "device" }, { "network.@device[0].name", "host" }, { "gpon.onu.asc", "1" }, { NULL, NULL } };
 static void t_rules_same(void)
 {
 	const struct ue_plan *p = plan(CUR, snap_of(SRC), CONF, true, UE_V_MATCH);
@@ -398,6 +411,14 @@ static void t_rules_same(void)
 		if (p->r[i].act == UE_A_SET || p->r[i].act == UE_A_DELETE)
 			all &= ue_write_ok(&p->r[i], &u, &g_snap, ue_env_get(g_env, sizeof g_env, p->r[i].name) != NULL);
 	expect(all, "ue:same.batch_writable");
+}
+
+static void t_rules_host_home(void)
+{
+	const struct ue_plan *p = plan(CUR, snap_of(SRC), CONF_HOME, true, UE_V_MATCH);
+	expect(row_is(p, "ethaddr", UE_A_SET, "02:00:00:00:00:AA", "from_config"), "ue:same.ethaddr_from_home");
+	p = plan(CUR, snap_of(SRC), CONF_HOME_NOMAC, true, UE_V_MATCH);
+	expect(!row_is(p, "ethaddr", UE_A_SET, "02:00:00:00:00:99", "from_config"), "ue:same.ethaddr_copy_not_read");
 }
 
 static void t_rules_other(void)
@@ -1315,6 +1336,7 @@ int main(int argc, char **argv)
 	t_unit();
 	t_calib(argv[1]);
 	t_rules_same();
+	t_rules_host_home();
 	t_rules_other();
 	t_rules_foreign_exact(argv[1]);
 	t_rules_own_exact(argv[1]);

@@ -15,7 +15,8 @@
 #                        failing clock)
 #   make check           check-gen (the CRC tables, the agent reference: src/agent/ref/gen_ref.py), check-test-payloads, check-syscall-lint (errno read right after the
 #                        call, close-on-exec: tools/syscall_lint.py), check-spdx (every source file's licence line:
-#                        tools/spdx_check.py, LICENSES/README.md)
+#                        tools/spdx_check.py, LICENSES/README.md), check-hdr-deps (no host helper can go stale: each depends on
+#                        every file its compile reads — the compiler's own list, tools/depcc.sh; tools/hdr_deps.py)
 #   make sizes           text/data/bss of every artefact
 #
 # Toolchain: the OpenWrt musl toolchain. Every program is a musl program (hosted). (Until TASKS #632 step 3, W830, lib_hook.so
@@ -91,10 +92,22 @@ LDSTATIC   := -static -static-libgcc -Wl,--gc-sections -Wl,-z,noexecstack -Wl,--
 # outputs ($(BM)) are removed and rebuilt. Host builds ($(BH)) use host flags and are left alone.
 FLAGSIG    := $(shell printf '%s\n' '$(STATICFL)' '$(LDSTATIC)' | md5sum | cut -c1-16)
 $(shell mkdir -p $(B); if [ "$$(cat $(B)/.flagsig 2>/dev/null)" != "$(FLAGSIG)" ]; then rm -rf $(BM); echo $(FLAGSIG) > $(B)/.flagsig; fi)
+# The HOST helpers ($(BH)/<name>: one command compiles several sources and links them) depend on every file their compile
+# reads because the COMPILER says which: tools/depcc.sh runs each one's command with GCC writing <name>.d (one rule per
+# source, -MP), and make reads those files, so no host rule lists a header by hand (W1334 T6: hand lists missed one in 21 of
+# the 46 helpers, and three helpers did not depend on the lib/ sources they compile; tools/hdr_deps.py checks every helper,
+# `make check-hdr-deps`). -MMD would not do: in a several-source command each compile rewrites the one file, and only the
+# last source's headers survive. `override`: a HOSTCC given on the command line is wrapped too. A tree whose helpers were
+# built before this rule has no .d files: build/host is emptied once (its marker), so no helper outlives the lists it was
+# built under. (The MIPS programs and objects still list their headers by hand; the headers a SHARED source reads are one list
+# per source, src/common/tool.mk HDRS_<source>, which every MIPS rule compiling it names.)
+$(BH)/%: override HOSTCC := $(abspath tools/depcc.sh) $(HOSTCC)
+$(shell [ -f $(BH)/.deps_by_compiler ] || { rm -rf $(BH) && mkdir -p $(BH) && : > $(BH)/.deps_by_compiler; })
+-include $(wildcard $(BH)/*.d)
 
 # lib/ (TASKS #608 (2), W833: rt/ went — what musl has is musl's; each library here is what no C library, or only an OpenWrt
 # shared library, has; lib/README.md gives each one's reason): PURE (also compiled for the host tests) + SYS (MIPS programs)
-PURE_SRC   := lib/str/str.c lib/parse/parse.c lib/arena/arena.c lib/crc32/crc32.c lib/sha256/sha256.c lib/ucf/ucf.c \
+PURE_SRC   := lib/str/str.c lib/parse/parse.c lib/arena/arena.c lib/crc32/crc32.c lib/sha256/sha256.c lib/sha512crypt/sha512crypt.c lib/ucf/ucf.c \
               lib/uenv/uenv.c lib/mtd/mtd.c lib/gpon/cli_join.c lib/json/json.c
 SYS_SRC    := lib/io/io.c lib/mono/mono.c lib/proc/proc.c lib/evloop/evloop.c lib/slog/slog.c lib/gpon/gpon.c
 HDRS       := $(wildcard lib/*/*.h)
@@ -129,12 +142,14 @@ test-frame-walk:
 	python3 tools/frame_walk/fw_selftest.py
 # TASKS #672 (W974): the corpus gate's mutation selftest (host python, no qemu, < 1 s; reads tools/corpus/goldens, the MEO report's
 # read-back tick and its frame-walk label) + W1187 (TASKS #717): the owner-delivery guard's judge mutants (delivery_check.py, < 1 s;
-# its corpus run is a measurement: host_guard.sh -- delivery_check.py run --trees T --out DIR)
+# its corpus run is a measurement: host_guard.sh -- delivery_check.py run --trees T --out DIR) + W1334 T12: the replay box's
+# persona library, laid as the image's package recipe lays it (omcid_exec_diff.py --selftest-library, no qemu, < 1 s)
 TOOL_TESTS += test-corpus-gate
 .PHONY: test-corpus-gate
 test-corpus-gate:
 	python3 tools/corpus/corpus_gate.py selftest
 	python3 tools/corpus/delivery_check.py selftest
+	python3 -I tools/omcid_exec_diff/omcid_exec_diff.py --selftest-library
 # W1080 (TASKS #685): the identity-only replay's selftest (host python, no qemu, ~2 s; reads tools/corpus/identity_fixtures/ — one
 # tester session's unit / identity-only / identity + one setting end states, pinned by `selftest --live --write-fixtures`): a
 # mutant SETTING must change the count, and every scorer mutant must move the score
@@ -142,6 +157,12 @@ TOOL_TESTS += test-corpus-identity
 .PHONY: test-corpus-identity
 test-corpus-identity:
 	python3 tools/corpus/corpus_identity.py selftest
+# W1334 part T31 (W1427 V8): a landing's walk — the three readings' judge on planted end states and olt_asked records (host
+# python, no qemu, < 5 s; the standing PPTP session's golden as the end state), each of its mutants caught
+TOOL_TESTS += test-landing-walk
+.PHONY: test-landing-walk
+test-landing-walk:
+	python3 tools/corpus/landing_walk.py --selftest
 
 # what the OpenWrt image package installs (package/gpon/omci-utils-ng; nothing sandbox-only, nothing outside this tree):
 # omng and, since TASKS #375's swap (2026-10-14), OUR omcid (stripped; build/mips/omcid keeps the symbols for the gates).
@@ -150,7 +171,9 @@ test-corpus-identity:
 # needed a lib_hook.so ran THE LAST one until TASKS #672 Part 2 (W975) deleted the policy stage and its pinned references.
 # (TASKS #632 N2.7 (W828) added omci_ngd as its own dynamic program; TASKS #663 (W938) made it an omng applet again — libubus /
 #  libubox linked statically into omng: src/omng/tool.mk)
-RELEASE_BINS := $(BM)/omng $(BM)/omcid.stripped
+# TASKS #764 (W1274): gh_issue, the GitHub issue backend — its own DYNAMIC program (libustream-ssl is a shared object: a static
+# omng cannot load TLS), installed at /usr/libexec/omci-ng/gh_issue (src/gh_issue/tool.mk)
+RELEASE_BINS := $(BM)/omng $(BM)/omcid.stripped $(BM)/gh_issue.stripped
 .PHONY: release
 release: $(RELEASE_BINS)
 
@@ -168,8 +191,10 @@ $(BM)/obj/lib/%.o: lib/%.c $(HDRS) | $(BM)/obj
 $(BM)/libng.a: $(LIB_OBJS)
 	rm -f $@.tmp.$$$$ && $(CROSS)ar rcs $@.tmp.$$$$ $^ && mv -f $@.tmp.$$$$ $@
 
-$(BM)/lib_test: tests/lib_test.c $(BM)/libng.a $(HDRS)
-	$(CC) $(STATICFL) $(LDSTATIC) -o $@ tests/lib_test.c $(BM)/libng.a
+# lib/proc/proc.c is compiled into lib_test with its test hooks (-DPROC_TEST_HOOKS: the forced fallback and the back-off
+# counters, W1352) ahead of libng.a, whose proc.o is then never pulled; libng.a carries no hook
+$(BM)/lib_test: tests/lib_test.c lib/proc/proc.c $(BM)/libng.a $(HDRS)
+	$(CC) $(STATICFL) $(LDSTATIC) -DPROC_TEST_HOOKS -o $@ tests/lib_test.c lib/proc/proc.c $(BM)/libng.a
 
 # ---- tests ----
 # #512 (2026-10-01): the suite in TWO halves —
@@ -195,10 +220,12 @@ MUTANT_TESTS    := test-assist-mutants test-status-mutants test-config_onu-uboot
                    test-us_grant-mutants test-flash_health-mutants test-stick_id-mutants test-omcid-hook-mutants test-omcid-mutants \
                    test-monitor-sbx-mutants test-pol-det-mutants test-trace-mutants \
                    test-unit_env-mutants test-agent-mutants \
-                   test-flash_test-mutants test-slot_verify-mutants test-omcid-fallback-mutants test-omcid-record-mutants test-omcid-envopen-mutants test-flash_map-mutants \
+                   test-flash_test-mutants test-slot_verify-mutants test-omcid-fallback-mutants test-omcid-record-mutants test-omcid-logtarget-mutants test-omcid-envopen-mutants test-flash_map-mutants \
                    test-config_onu-keys-mutants test-omcid-persona-mutants test-omcid-accept-mutants test-omcid-mode-mutants test-omcid-asked-mutants \
+                   test-omcid-olt-mutants test-omcid-request-mutants \
                    test-config_onu-credchange-mutants test-config_onu-migrate-mutants test-config_onu-boot-mutants \
-                   test-config_onu-boot-estop-mutants test-mgmt_probe-mutants test-profile-mutants \
+                   test-config_onu-boot-estop-mutants test-mgmt_probe-mutants test-profile-mutants test-gh_issue-mutants \
+                   test-lldp_mndp-mutants test-omcid-netifd-mutants \
                    $(ORPHAN_MUTANT_TESTS)
 # W912: behaviour checks that ran in no suite — the omcid encoder's proof (2 s), omci_trace --assist == diagnose.uc (~40 s), the
 # identity matrix against r657 (~45 s), the vendor-CLI exec diff (#589's onu / otop / gtop applets vs the vendor ELFs, ~6 min)
@@ -239,7 +266,7 @@ endif
 
 HOST_TEST_FL := -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra \
                 -Wno-unused-parameter -Wno-format-truncation -Ilib -DHOST_TEST
-$(BH)/lib_test: tests/lib_test.c $(PURE_SRC) $(HDRS) | $(BH)
+$(BH)/lib_test: tests/lib_test.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -o $@ tests/lib_test.c $(PURE_SRC)
 test-host: $(BH)/lib_test | $(SCRATCH)
 	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/host -- $(BH)/lib_test $(abspath $(SCRATCH))/host $(SPARE_ENV) $(STOCK2_ETC)
@@ -254,20 +281,35 @@ test-mips: $(BM)/lib_test | $(SCRATCH)
 # ---- lib/'s regression tests (REVIEW_RT_ENV W487 -> W493). Each links a copy of ONE lib source compiled with a
 #      force-included test header (tests/*_inject.h / *_delay_*.h) into build/mips/test/; libng.a is never altered.
 #      Synthetic data only: nothing here reads or copies unit data.
-test-lib-regress: test-uenv-model test-uenv-fault test-uci-race test-clock test-proc-host
+test-lib-regress: test-uenv-model test-uenv-fault test-uci-race test-clock test-proc-host test-slog-drop
+
+# TASKS #812 follow-up: slog.c on a FULL /dev/log queue — a burst, a frozen / killed / absent logd, threads, a fork, a module
+# thread of the supervisor restarted on one structure (src/omci_ngd/ngd_mod.c, linked in: the descriptors stay flat), a module
+# stream ending with the queue full (its count said by its next run, or by the process's report at exit): no slog() call waits,
+# every dropped line is counted and said once in front of the next line taken, a kernel-log line is not a drop. Where a verdict
+# must not depend on the machine's load the producer syncs with the fake logd (it waits until the queue was read).
+# In a fresh network namespace (unshare -rn): net.unix.max_dgram_qlen 10, the unit's — the laptop's 512 would hide every case;
+# the program measures the queue first and is a BROKEN PROBE (rc 2) on any other. Its mutants: test-slog-mutants.
+$(BM)/slog_drop_test: tests/slog_drop_test.c src/omci_ngd/ngd_mod.c src/omci_ngd/ngd_mod.h $(BM)/libng.a $(HDRS)
+	$(CC) $(STATICFL) $(LDSTATIC) -o $@ tests/slog_drop_test.c src/omci_ngd/ngd_mod.c $(BM)/libng.a
+.PHONY: test-slog-drop
+test-slog-drop: $(BM)/slog_drop_test | $(SCRATCH)
+	@unshare -rn true || { echo "test-slog-drop: BROKEN PROBE — no user + network namespace (unshare -rn refused)"; exit 2; }
+	cd $(SCRATCH) && d=slog_drop.$$$$ && unshare -rn $(QEMU) $(abspath $(BM)/slog_drop_test) $$d; \
+	  rc=$$?; rm -rf "./$${d:?}"; exit $$rc
 
 # TASKS #673: proc_spawn always starts its child clean (no signal blocked, every signal at its default) — a NATIVE host build of
 # lib/proc (tests/host_sys_shim.c; qemu-user would hide an inherited mask), run from a thread that blocks every signal:
 # proc_spawn + proc_wait, proc_capture (ocal's fw_setenv path), opt.keep / opt.setsid. Its mutants: test-proc-host-mutate.
 PROC_HOST_SRC := tests/proc_host_test.c lib/proc/proc.c lib/mono/mono.c lib/str/str.c tests/host_sys_shim.c
-$(BH)/proc_host_test: $(PROC_HOST_SRC) $(HDRS) | $(BH)
-	$(HOSTCC) $(HOST_TEST_FL) -o $@ $(PROC_HOST_SRC) -lpthread
+$(BH)/proc_host_test: $(PROC_HOST_SRC) | $(BH)
+	$(HOSTCC) $(HOST_TEST_FL) -DPROC_TEST_HOOKS -o $@ $(PROC_HOST_SRC) -lpthread
 .PHONY: test-proc-host test-proc-host-mutate
 test-proc-host: $(BH)/proc_host_test | $(SCRATCH)
 	d=$$(mktemp -d $(abspath $(SCRATCH))/proc_host.XXXXXX) && $(BH)/proc_host_test $$d; rc=$$?; rm -rf "$${d:?}"; exit $$rc
 test-proc-host-mutate: | $(SCRATCH)
-	d=$(abspath $(SCRATCH))/proc_host_mut.$$$$; python3 tests/proc_host_mutate.py --top $(CURDIR) --work $$d \
-	        --cc "$(HOSTCC) $(HOST_TEST_FL)"; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
+	d=$(abspath $(SCRATCH))/proc_host_mut.$$$$; python3 tests/proc_host_mutate.py --top $(CURDIR) --work $$d; \
+	rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 
 test-uenv-model:
 	python3 tests/protocol_model.py
@@ -353,7 +395,20 @@ test-vexd-only: $(if $(strip $(TOOL)),$(filter $(BM)/$(strip $(TOOL))%,$(VEXD_BI
 	        --stock2 $(BIG)/unpacked/stock2/rootfs --cc $(CC) --readelf $(READELF) --only $(strip $(TOOL)) $(VEXD_ARGS)
 
 # ---- checks ----
-check: check-gen check-test-payloads check-syscall-lint check-spdx check-test-targets
+check: check-gen check-test-payloads check-syscall-lint check-spdx check-test-targets check-hdr-deps
+
+# W1334 T5.4 / T6: no host helper can go stale — every file its compile reads (the compiler's -MM) is a prerequisite once it is
+# built (its depcc.sh-written .d, read above), and one not built compiles through the writer (tools/hdr_deps.py, every target
+# make knows under build/host). build/host/keys_tsv did not depend on profile_fields.h: the agent reference gen_ref.py makes
+# from its output stayed stale while agent_ref_check.py passed.
+# It runs AFTER check-gen: gen_ref.py --check builds build/host/keys_tsv (its own make of that one file), and this check reads
+# build/host. Run beside it under the Makefile's -j, the check read make's prerequisites before the helper's .d existed and its
+# state after (built, .d written) and named every header "NOT a prerequisite" — 2 failed runs in the first 14 of `make check`
+# from an empty build/host (W1334 T12). A prerequisite on the FILE instead would have two makes build it at once.
+.PHONY: check-hdr-deps
+check-hdr-deps: check-gen
+	python3 tools/hdr_deps.py --selftest >/dev/null || python3 tools/hdr_deps.py --selftest
+	python3 tools/hdr_deps.py --under $(BH)
 
 # W912 (2026-10-25): every test target runs in a suite — test-behaviour, test-mutants, a port_scoping/suites list row — or is
 # exempted with its reason (tools/suite_stamp.py TARGET_EXEMPT): `make test` had shown targets broken for days that nothing ran

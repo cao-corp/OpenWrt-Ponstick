@@ -38,6 +38,17 @@ const struct me_class *omci_me_class_find(u16 class_id)
 	return NULL;
 }
 
+bool omcid_class_is_capability(u16 class_id)
+{
+	for (u32 g = 0; g < omcid_group_count(); g++) {
+		const struct omcid_group *grp = __start_omcid_groups[g];
+		for (u32 i = 0; i < grp->nclasses; i++)
+			if (grp->classes[i]->class_id == class_id)
+				return grp->classes[i]->persona_gated;
+	}
+	return false;
+}
+
 void omcid_groups_reset(struct omci_ctx *ctx)
 {
 	for (u32 g = 0; g < omcid_group_count(); g++)

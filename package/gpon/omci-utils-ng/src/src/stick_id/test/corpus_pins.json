@@ -4,13 +4,11 @@
   {
    "match": "_fs_",
    "maker": "unknown",
-   "eeprom": "emulated",
    "why": "FS firmware history: no gSerial, no swlog"
   },
   {
    "match": "_sudo(_|$)",
    "maker": "probably",
-   "eeprom": "undetermined",
    "why": "sudo's Nokia G-010S-P (2026-10-22 .. 11-08 reports): one ALCL mark — Nokia's own G-010S-P firmware version 3FE56853BOPD09 in omci_version, in an env with no stored A0h image (W1169's omci_version_g010sp mark; `unknown`, no factory mark, until W1169); EEPROM undetermined: no stored A0h image",
    "vendor": "ALCL",
    "model": "Nokia G-010S-P"
@@ -18,7 +16,6 @@
   {
    "match": "2026-10-24_daniil_friend",
    "maker": "probably",
-   "eeprom": "undetermined",
    "why": "Daniil's friend's first stick (2026-10-24, CTC OLT): no gSerial, no swlog, an ALCL nSerial — not Daniil's unit (before the `daniil` row); omci_version 3FE56853BOPD09 without a stored A0h image = W1169's ALCL mark (`unknown` until W1169); EEPROM undetermined: no stored A0h image",
    "vendor": "ALCL",
    "model": "Nokia G-010S-P"
@@ -26,55 +23,46 @@
   {
    "match": "2026-11-03_r674_daniil_friend",
    "maker": "probably",
-   "eeprom": "emulated",
    "why": "his r674 reports (China Telecom + Unicom, one unit): another stick — gSerial HWTC, no swlog, the stored A0h image in its env"
   },
   {
    "match": "pedro-live",
    "maker": "probably",
-   "eeprom": "emulated",
    "why": "the live unit: gSerial HWTC, no swlog"
   },
   {
    "match": "anime4000_veip_multivlan|2026-10-17_anime4000_oltstick",
    "maker": "probably",
-   "eeprom": "emulated",
    "why": "gSerial (scrubbed whole), no swlog"
   },
   {
    "match": "_meo_jpatriarca",
    "maker": "probably",
-   "eeprom": "emulated",
    "why": "MEO / Nokia tester (2026-10-28): gSerial HWTC, no swlog (W960)"
   },
   {
    "match": "_kytech",
    "maker": "probably",
-   "eeprom": "emulated",
    "why": "kytechngaming (Turkcell Superonline, Nokia OLT, 2026-11-05 r674): gSerial + sfp_a0_low_128, no swlog — as the live unit's"
   },
   {
    "match": "_laz(_|$)",
    "maker": "factory",
-   "eeprom": "emulated",
    "why": "Laz (Aztelekom, Huawei OLT, 2026-11-04 r674 reports, one unit): gSerial + swlog_0 + recordPointer in its env, as Micallan's"
   },
   {
    "match": "_micallan",
    "maker": "factory",
-   "eeprom": "emulated",
    "why": "Micallan (Huawei OLT, 2026-10-26..28, one unit): gSerial HWTC + swlog_0 (V8R017C00S201) + recordPointer (W960)"
   },
   {
    "match": "wacke|tester2|daniil|anime4000_veip_2|anime4000_veip_voip|r660_anime4000",
    "maker": "factory",
-   "eeprom": "emulated",
    "why": "r660_anime4000: gSerial + swlog (2026-10-26/27)"
   },
   {
    "match": "^2026\\-11\\-04_r674_zjtelecom_zte$",
    "maker": "probably",
-   "eeprom": "emulated",
    "filed": "2026-11-04_r674_zjtelecom_zte",
    "evidence": {
     "board": "likely sps",
@@ -91,7 +79,6 @@
   {
    "match": "^2026\\-11\\-06_r677_anime4000_home$",
    "maker": "factory",
-   "eeprom": "emulated",
    "filed": "2026-11-06_r677_anime4000_home",
    "evidence": {
     "board": "likely sps",
@@ -110,7 +97,6 @@
   {
    "match": "^2026\\-11\\-06_r677_cn_friend2_zte$",
    "maker": "probably",
-   "eeprom": "emulated",
    "filed": "2026-11-06_r677_cn_friend2_zte",
    "evidence": {
     "board": "likely sps",
@@ -127,7 +113,6 @@
   {
    "match": "^2026\\-11\\-08_r679_anime4000_isp$",
    "maker": "unknown",
-   "eeprom": "emulated",
    "filed": "2026-11-08_r679_anime4000_isp",
    "evidence": {
     "board": "likely sps",
@@ -140,14 +125,12 @@
   {
    "match": "^2026\\-11\\-08_r678_cn_friend3_zte$",
    "maker": "unknown",
-   "eeprom": "emulated",
    "board": "unknown",
    "why": "Daniil's friend's third unit (r678, ZTE line, VLAN 41 untagged; Macronix MX25L12845G, single-slot layout): its env holds nSerial, the stored A0h image and goi_config but NO gSerial, no swlog and no maker mark, so neither the maker nor the board can be named (both unknown is the truth); EEPROM emulated (the stored A0h image)"
   },
   {
    "match": "^2026\\-11\\-09_r678_jpatriarca_ptin$",
    "maker": "probably",
-   "eeprom": "emulated",
    "filed": "2026-11-09_r678_jpatriarca_ptin",
    "evidence": {
     "board": "likely sps",
@@ -165,7 +148,6 @@
   {
    "match": "^2026\\-11\\-09_r679_notjones_ptin$",
    "maker": "probably",
-   "eeprom": "emulated",
    "filed": "2026-11-09_r679_notjones_ptin",
    "evidence": {
     "board": "likely sps",
@@ -182,7 +164,6 @@
   {
    "match": "^2026\\-11\\-11_r679_anime4000_zte$",
    "maker": "probably",
-   "eeprom": "emulated",
    "filed": "2026-11-11_r679_anime4000_zte",
    "evidence": {
     "board": "likely sps",
@@ -199,7 +180,6 @@
   {
    "match": "^2026\\-11\\-12_r678_cn_friend4$",
    "maker": "probably",
-   "eeprom": "emulated",
    "filed": "2026-11-12_r678_cn_friend4",
    "evidence": {
     "board": "likely sps",
@@ -210,6 +190,239 @@
     "marks": [
      "the factory serial key gSerial"
     ],
+    "swlog_entries": 0
+   }
+  },
+  {
+   "match": "^2026\\-11\\-10_r679_notjones_ptin_tv$",
+   "maker": "probably",
+   "filed": "2026-11-10_r679_notjones_ptin_tv",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   }
+  },
+  {
+   "match": "^2026\\-11\\-14_r682_ben_dt$",
+   "maker": "factory",
+   "filed": "2026-11-14_r682_ben_dt",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "swlog_0",
+     "swlog_1",
+     "swlog_2",
+     "swlog_3",
+     "swlog_4",
+     "swlog_5"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial",
+     "the factory firmware's upgrade log swlog"
+    ],
+    "swlog_entries": 6
+   }
+  },
+  {
+   "match": "^2026\\-11\\-14_r682_tersine_turknet$",
+   "maker": "unknown",
+   "filed": "2026-11-14_r682_tersine_turknet",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [],
+    "gserial_vendor": null,
+    "marks": [],
+    "swlog_entries": 0
+   }
+  },
+  {
+   "match": "^2026\\-11\\-15_r682_gbember_vivo$",
+   "maker": "factory",
+   "filed": "2026-11-15_r682_gbember_vivo",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "swlog_0"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial",
+     "the factory firmware's upgrade log swlog"
+    ],
+    "swlog_entries": 1
+   }
+  },
+  {
+   "match": "^2026\\-11\\-16_r682_simone_fg1000r$",
+   "maker": "factory",
+   "filed": "2026-11-16_r682_simone_fg1000r",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "swlog_0"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial",
+     "the factory firmware's upgrade log swlog"
+    ],
+    "swlog_entries": 1
+   }
+  },
+  {
+   "match": "^2026\\-11\\-15_r682_gbember_vivo_b$",
+   "maker": "factory",
+   "filed": "2026-11-15_r682_gbember_vivo_b",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "swlog_0"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial",
+     "the factory firmware's upgrade log swlog"
+    ],
+    "swlog_entries": 1
+   }
+  },
+  {
+   "match": "^2026\\-11\\-17_r682_anime4000_zte_veip$",
+   "maker": "probably",
+   "filed": "2026-11-17_r682_anime4000_zte_veip",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   }
+  },
+  {
+   "match": "^2026\\-11\\-20_r682_jpatriarca_reboot$",
+   "maker": "probably",
+   "filed": "2026-11-20_r682_jpatriarca_reboot",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "omci_version"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   }
+  },
+  {
+   "match": "^2026\\-11\\-20_r682_supplier_user_a$",
+   "maker": "probably",
+   "filed": "2026-11-20_r682_supplier_user_a",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   }
+  },
+  {
+   "match": "^2026\\-11\\-20_r682_supplier_user_b$",
+   "maker": "probably",
+   "filed": "2026-11-20_r682_supplier_user_b",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   }
+  },
+  {
+   "match": "^2026\\-11\\-21_r682_thaad_huawei$",
+   "maker": "factory",
+   "filed": "2026-11-21_r682_thaad_huawei",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "omci_version",
+     "swlog_0"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial",
+     "the factory firmware's upgrade log swlog"
+    ],
+    "swlog_entries": 1
+   }
+  },
+  {
+   "match": "^2026\\-11\\-25_r682_anime4000_f6600p$",
+   "maker": "probably",
+   "filed": "2026-11-25_r682_anime4000_f6600p",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   }
+  },
+  {
+   "match": "^2026\\-11\\-26_r682_ds8_omcc160$",
+   "maker": "unknown",
+   "filed": "2026-11-26_r682_ds8_omcc160",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "omci_version"
+    ],
+    "gserial_vendor": null,
+    "marks": [],
+    "swlog_entries": 0
+   }
+  },
+  {
+   "match": "^2026\\-11\\-26_r678_ds8_upload$",
+   "maker": "unknown",
+   "filed": "2026-11-26_r678_ds8_upload",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "omci_version"
+    ],
+    "gserial_vendor": null,
+    "marks": [],
     "swlog_entries": 0
    }
   }

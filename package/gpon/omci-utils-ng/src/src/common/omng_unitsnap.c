@@ -136,15 +136,6 @@ int ue_chip_match(const struct ue_chip *stored, const char *uid_hex)
 }
 
 /* ================================================================================================ build */
-static void put_hex(strbuf *sb, const u8 *b, u32 n)
-{
-	static const char d[] = "0123456789abcdef";
-	for (u32 i = 0; i < n; i++) {
-		sb_putc(sb, d[b[i] >> 4]);
-		sb_putc(sb, d[b[i] & 15]);
-	}
-}
-
 /* a name the "name value" line form can carry, and fw_setenv -s reads back as that name */
 static bool name_ok(const char *n, u32 len)
 {
@@ -227,16 +218,16 @@ int ue_snap_build(strbuf *out, const u8 *data, u32 dlen, const struct ue_chip *c
 	sb_putc(out, '\n');
 	if (chip && chip->known) {
 		sb_printf(out, "# chip %u ", chip->bits);
-		put_hex(out, chip->salt, UE_SALT_LEN);
+		sb_puthex(out, chip->salt, UE_SALT_LEN);
 		sb_putc(out, ' ');
-		put_hex(out, chip->hash, sizeof chip->hash);
+		sb_puthex(out, chip->hash, sizeof chip->hash);
 		sb_putc(out, '\n');
 	} else {
 		sb_puts(out, "# chip none\n");
 	}
 	for (u32 i = 0; i < ns; i++) sb_printf(out, "# skipped %s\n", skipped[i]);
 	sb_printf(out, "# vars %u\n# sha256 ", n);
-	put_hex(out, h, sizeof h);
+	sb_puthex(out, h, sizeof h);
 	sb_putc(out, '\n');
 	sb_putn(out, body, b.len);
 	if (!sb_ok(out)) r = -ENOBUFS;
@@ -386,6 +377,8 @@ const char *ue_snap_get(const struct ue_snap *s, const char *name)
 #include "omng_env.h"
 #include "io/io.h"
 #include "slog/slog.h"
+#include "omng_paths.h"
+#include "omng_release.h"
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -394,19 +387,10 @@ const char *omng_unitsnap_path = OMNG_UNITSNAP_PATH;
 
 void omng_unitsnap_image(char *out, u32 cap)
 {
-	char t[512];
-	out[0] = 0;
-	long n = io_read_file("/etc/peterpon_release", t, sizeof t);
-	if (n <= 0) return;
-	const char *k = strstr(t, "PETERPON_REVISION=");
-	if (!k) return;
-	k += 18;
-	u32 i = 0;
-	while (k[i] && k[i] != '\n' && k[i] != '\'' && k[i] != '"' && i + 1 < cap) {
-		out[i] = (k[i] > 0x20 && k[i] < 0x7f) ? k[i] : '?';
-		i++;
-	}
-	out[i] = 0;
+	/* the value as the one reader gives it (omng_release.h), every byte outside printable ASCII shown as '?' (the line format) */
+	omng_release_get(OMNG_RELEASE, "PETERPON_REVISION", out, cap);
+	for (u32 i = 0; out[i]; i++)
+		if (out[i] <= 0x20 || out[i] >= 0x7f) out[i] = '?';
 }
 
 static void mkdir_parent(const char *path)

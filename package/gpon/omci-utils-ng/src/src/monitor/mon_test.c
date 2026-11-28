@@ -210,8 +210,6 @@ static void t_parsers(void)
 {
 	char b[128];
 	s32 v;
-	mon_first_line("abc\r\ndef", b, sizeof b); CHECK(str_eq(b, "abc"), "first line [%s]", b);
-	mon_first_line("", b, sizeof b); CHECK(b[0] == 0, "empty");
 	CHECK(mon_cli_errorcode("errorcode=-4001 index=10 valid=1 ", &v) && v == -4001, "cop %d", v);
 	CHECK(mon_cli_errorcode("errorcode=0 index=10", &v) && v == 0, "cop 0");
 	CHECK(!mon_cli_errorcode("garbage", &v), "no =");
@@ -224,7 +222,6 @@ static void t_parsers(void)
 	      !mon_ipv4_ok("1.2.3") && !mon_ipv4_ok("1.2.3.4 ") && !mon_ipv4_ok("1.2.3.4.5"), "ipv4");
 	CHECK(!mon_ipv4_ok("010.0.0.1") && !mon_ipv4_ok("10.00.0.1") && mon_ipv4_ok("10.0.0.100"), "N2: no leading zero (octal)");
 	strlcpy(b, "  a b \t\r\n", sizeof b); mon_trim(b); CHECK(str_eq(b, "a b"), "trim [%s]", b);
-	strlcpy(b, " a b\tc\n", sizeof b); mon_rmws(b); CHECK(str_eq(b, "abc"), "rmws [%s]", b);
 }
 
 #define KFEED(k, lit) mon_kcount_feed((k), (lit), (u32)strlen(lit))
@@ -332,11 +329,23 @@ static void t_cfg(void)
 	arena_init(&a, mem, sizeof mem);
 	CHECK(ucf_init(&p, &a, "gpon") == 0 && ucf_parse(&p, txt, (u32)strlen(txt)) == 0, "parse");
 	mon_cfg_from_uci(&c, &p);
-	CHECK(c.vlandebug && !c.sigstatus && c.txstatus, "stock truth rules: '0' disables sigstatus and enables txstatus");
+	CHECK(c.vlandebug && c.sigstatus && !c.txstatus, "flag truth rule (TASKS #774): '0' leaves sigstatus on and txstatus off");
 	CHECK(c.tryreboot && c.totalrebootwait == 5 && c.totalreboottry == 7, "atoi rules %d", c.totalreboottry);
 	CHECK(c.lct_restart_try && c.total_lct_wait == 0 && str_eq(c.trackip1, "10.0.0.1") && !c.trackip2[0], "lct");
 	CHECK(c.los_restore && c.los_window_s == MON_LOS_WINDOW_MIN, "window clamped %u", c.los_window_s);
 	CHECK(!c.cop_reboot, "only '1' enables cop_reboot");
+	arena_init(&a, mem, sizeof mem);
+	ucf_init(&p, &a, "gpon");
+	txt = "config gpon 'onu'\n\toption disable_sigstatus ' 1 '\n\toption enable_txstatus '1'\n";
+	ucf_parse(&p, txt, (u32)strlen(txt));
+	mon_cfg_from_uci(&c, &p);
+	CHECK(!c.sigstatus && c.txstatus, "flag truth rule: '1' disables sigstatus and enables txstatus");
+	arena_init(&a, mem, sizeof mem);
+	ucf_init(&p, &a, "gpon");
+	txt = "config gpon 'onu'\n\toption disable_sigstatus 'yes'\n\toption enable_txstatus 'on'\n";
+	ucf_parse(&p, txt, (u32)strlen(txt));
+	mon_cfg_from_uci(&c, &p);
+	CHECK(c.sigstatus && !c.txstatus, "flag truth rule: a value outside 0|1 is off (the key's form)");
 	mon_cfg_from_uci(&c, NULL);
 	CHECK(c.sigstatus && !c.txstatus && !c.los_restore && c.los_window_s == 600 && !c.cop_reboot, "defaults");
 	arena_init(&a, mem, sizeof mem);

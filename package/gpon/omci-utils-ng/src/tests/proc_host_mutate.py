@@ -5,7 +5,10 @@ replaced) must make its NAMED check of the native host test FAIL; the unmutated 
 `no_attributes` IS the old proc_spawn (posix_spawn with no attributes: the child inherited the calling thread's mask and the
 process's ignored signals).
 
-    proc_host_mutate.py --top <omci-utils-ng> --work <dir> --cc "<host cc + flags>"        (make -C omci-utils-ng test-proc-host)
+    proc_host_mutate.py --top <omci-utils-ng> --work <dir>        (make -C omci-utils-ng test-proc-host-mutate)
+
+The test program is built by the Makefile's OWN rule for build/host/proc_host_test (mutlib.compile_cmd: `make -n`'s compiler
+line, the mutated proc.c swapped in) — no source list or flag set of its own (W1391, TASKS #792).
 
 The runner is tools/mutlib.py (control first, mutants in parallel, caught copies removed). rc 0 every mutant caught · 1 a mutant
 survived · 2 BROKEN PROBE (the control failing included). A mutant whose test DIES (a sanitizer abort, a signal) counts as
@@ -34,13 +37,13 @@ MUTANTS = [
     ("pidfd_abandoned", "if (ready > 2) { close(pfd); pfd = -1; break; }", "if (ready >= 0) { close(pfd); pfd = -1; break; }",
      "the pidfd wait: no back-off sleep while the child runs"),
     # ... the exit report never recorded: a tracer's reap reads as a wait while the child ran (r674's false FAIL)
-    ("exit_never_reported", "\t\t\texited = true;", "\t\t\texited = false;",
+    ("exit_never_reported", "PROC_TEST(exited = true;)", "PROC_TEST(exited = false;)",
      "a zombie not reapable yet (a tracer holds it)"),
     # ... every sleep attributed to an exit report (the detector that tells the two apart, removed)
     ("exit_always_reported", "wait_sleeps_exited += exited;", "wait_sleeps_exited++;",
      "the back-off fallback: its 1-20 ms loop, no sleep attributed to an exit report"),
 ]
-OTHER = ["tests/proc_host_test.c", "lib/mono/mono.c", "lib/str/str.c", "tests/host_sys_shim.c"]
+TARGET = "build/host/proc_host_test"
 
 
 def prepare(a, d, m=None):
@@ -49,9 +52,7 @@ def prepare(a, d, m=None):
     if m:
         mutlib.apply_once(d, mutlib.Mutant(m.name, [("proc.c", n, r) for _, n, r in m.edits]))
     exe = os.path.join(d, "proc_host_test")
-    p = mutlib.sh("%s -Ilib -o %s %s %s -lpthread" % (a.cc, exe, src, " ".join(OTHER)), cwd=a.top)
-    if p.rc:
-        raise mutlib.Broken("build: %s" % p.out[-600:])
+    mutlib.rebuild(a.top, a.base, TARGET, {PROC: src}, exe)
     run = os.path.join(d, "run")
     os.makedirs(run, exist_ok=True)
     return mutlib.sh([exe, run], timeout=120)
@@ -61,10 +62,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--top", required=True)
     ap.add_argument("--work", required=True)
-    ap.add_argument("--cc", required=True)
     ap.add_argument("--only", default="")
     a = ap.parse_args()
     a.top = os.path.abspath(a.top)
+    a.base = mutlib.compile_cmd(a.top, TARGET, PROC)
     muts = mutlib.select([mutlib.Mutant(n, [(PROC, nd, r)], want) for n, nd, r, want in MUTANTS], a.only)
 
     def control(d):

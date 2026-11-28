@@ -20,10 +20,11 @@
  * DATA vs INFERENCE is tagged at each site; the driver-side D6 is in omcid_api_bridge.c.
  */
 #include "omcid.h"
-#include "omcid_uni.h"   /* the tp 4/7/11 legs (UNI group, TASKS #375); the host seam's uci_get (the TP 4 host MAC) */
+#include "omcid_uni.h"   /* the tp 4/7/11 legs (UNI group, TASKS #375); omcid_iphost_netdev_mac (the TP 4 host MAC) */
 #include "omcid_place.h" /* TASKS #672: omcid_bridge_pmapper_resolve's contract */
 #include "omcid_overlay.h" /* TASKS #672: a LOCAL bridge port is not counted for the OLT */
 #include "omcid_misc.h"  /* the ME 49 filter APIs (0x43d1f0 / 0x43d28c / 0x43d0d0) + the ME 79 preassign (0x43ce0c) */
+#include "omcid_persona.h" /* W1334 part M3b: the model's bytes in the module's own companion (46) */
 #include "base/base.h"
 #include <string.h>
 
@@ -104,8 +105,13 @@ static enum omci_result msbp_create(struct omci_ctx *ctx, struct mib *mib, struc
 		result = OMCI_MR_PROC_ERR;
 	if (result == OMCI_MR_OK)
 		result = msbp_update(ctx, mib, me);
-	if (result == OMCI_MR_OK && !mib_me_create(mib, 46, me->instance, NULL))
-		result = OMCI_MR_PROC_ERR;
+	if (result == OMCI_MR_OK) {
+		struct me *bcd = mib_me_create(mib, 46, me->instance, NULL);
+		if (!bcd)
+			result = OMCI_MR_PROC_ERR;
+		else   /* W1334 part M3b: the model's bytes in the module's own companion (omcid_persona.c THE MODULE'S OWN COMPANIONS) */
+			omcid_persona_companion_lay(mib, bcd, bcd->data);   /* persona-mutant:inst_module_made */
+	}
 	if (result != OMCI_MR_OK) {
 		(void)mib_me_delete(mib, me->class_id, me->instance);   /* its shutdown (msbp_shutdown) runs there */
 		dp_create_rsp(rsp, result, 0);
@@ -131,8 +137,10 @@ static const struct me_attr mbcd_attrs[] = {
 /* me_data_read for 46: the two attributes stock2 computes on read (DATA: the get-hook pointers in record 0x462400's
  * attribute descriptors), in attribute order: attr 2 = the parent ME 45's attr 4 Priority (@0x4196c8: mib_me_find(45,
  * instance), me_attr_read(4)); attr 5 = omci_api_bridge_port_count_get (@0x419560 -> 0x445430: 128 bridge-port rows
- * read). The first error ends the read. Into a COPY: stock2 never stores a getter's value. */
-static int mbcd_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
+ * read). The first error ends the read and is returned. Into a COPY: stock2 never stores a getter's value. Run only by the
+ * accessor (omcid_mib.c omcid_me_data_read: a Get — omcid_me_getters_get —, the owner's read-out, an AVC; me_copy: the
+ * upload), which lays the model's bytes after it (W1334 part M6: until then the lay was this getter's own last line) */
+static int mbcd_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
 {
 	struct me *parent = mib_me_find(mib, 45, me->instance);
 	u8 count = 0;
@@ -147,43 +155,6 @@ static int mbcd_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me,
 			count--;
 	data[20] = count;
 	return 0;
-}
-
-static void mbcd_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
-{
-	(void)mbcd_read(ctx, mib, me, data);
-}
-
-/* Get: the whole ME read once per requested attribute that fits the reply (stock2 get_handle_helper 0x429aec -> 0x40acc0 ->
- * me_data_read 0x40ab28), so a Get of attrs 1-8 costs seven 128-row bridge-port walks (attr 8 is past the 25-byte budget:
- * #375 2026-10-14, the differential fuzzer's me45_create_delete_cycle — stock2 896 table reads, ours 128); a pass that
- * fails fails ITS attribute (execution mask, no value), as pq_get. */
-static enum omci_result mbcd_get(struct omci_ctx *ctx, struct mib *mib, struct me *me,
-				 const struct omci_msg *req, struct omci_rsp *rsp)
-{
-	struct me tmp;
-	u16 mask, failed = 0;
-	u32 used = 0, max;
-	if (req->content_len < 2)
-		return omci_generic_get(ctx, mib, me, req, rsp);
-	mask = get_be16(req->content);
-	max = req->extended ? 1959u : OMCI_BASELINE_GET_VALUES_MAX;
-	tmp = *me;
-	for (u8 a = 1; a <= 16; a++) {
-		const struct me_attr *at = NULL;
-		if (!(mask & (u16)(0x8000u >> (a - 1))))
-			continue;
-		for (u8 i = 0; i < me->cls->nattr; i++)
-			if (me->cls->attrs[i].number == a)
-				at = &me->cls->attrs[i];
-		if (at && used + at->size > max)   /* an attribute the class lacks: size 0, still read (omcid_get_read_count) */
-			break;
-		if (mbcd_read(ctx, mib, me, tmp.data) != 0)
-			failed |= (u16)(0x8000u >> (a - 1));
-		else
-			used += at ? at->size : 0u;
-	}
-	return omci_generic_get_failed(ctx, mib, &tmp, req, rsp, failed);
 }
 
 /* ============================================ 47 MAC bridge port configuration data (Bridge port config data) == */
@@ -260,100 +231,34 @@ static enum omci_result mbpcd_update(struct omci_ctx *ctx, struct mib *mib, stru
  * are the literal-pool words @0x41a3fc and @0x41a654 (a scan of stock2's file for 0x004a27a0), so it is never reset —
  * not at MIB reset, not per bridge; copied (a process-lifetime static). */
 static u32 iphost_filter_list = 0xffffffffu;
-/* stock2 .rodata @0x4639f4 (memcpy 6 @0x41a2e6 / @0x41a55a): the MAC used when the read fails or does not parse */
-static const u8 iphost_default_mac[6] = { 0xac, 0x9a, 0x96, 0x00, 0x02, 0x00 };
-/* stock2 .rodata @0x4638e0 (literal @0x41a3f8 / @0x41a658) */
-static const char iphost_mac_cmd[] = "uci get network.host.macaddr";
+/* OMCID-FIX(host mac follows the netdev) (N4, N5; DEVIATIONS §G "MAC one home"): the host MAC that list holds. Every IP-host
+ * port's add puts the host MAC into the ONE list above, so while the list is held its host MAC is one fact. stock2 kept none:
+ * its shutdown removed whatever it read THEN, so after the host MAC changed the remove missed the entry the add had made (it
+ * stayed in the list), and nothing made the filter again until the OLT created the port again — unicast to the module's own
+ * IP host was dropped meanwhile, while the netdev and ME 134 already carried the new MAC. Ours: a port's remove deletes the held
+ * MAC, and when the netdev's MAC moves the list follows it (omcid_bridge_iphost_follow: netifd's `ifup` of host, which comes
+ * after netifd has put a changed MAC on the netdev — omcid_ifevent.c; and a port created while the list is held). */
+static u8 iphost_held[6];
+static bool iphost_held_ok;
 
-/* C strtoul(s, &end, 16): leading white space, one sign, an optional 0x prefix (taken only before a hex digit), the
- * first non-hex character ends it, no digits -> 0 with end = s, overflow -> all ones (stock2 calls uClibc's, 0x402f50) */
-static u32 iphost_strtoul16(const char *s, const char **end)
-{
-	const char *p = s, *dig;
-	u32 v = 0;
-	bool neg = false, ovf = false;
-	while (*p == ' ' || (*p >= '\t' && *p <= '\r'))
-		p++;
-	if (*p == '+' || *p == '-')
-		neg = *p++ == '-';
-	if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X') &&
-	    ((p[2] >= '0' && p[2] <= '9') || (p[2] >= 'a' && p[2] <= 'f') || (p[2] >= 'A' && p[2] <= 'F')))
-		p += 2;
-	dig = p;
-	for (;; p++) {
-		u32 d;
-		if (*p >= '0' && *p <= '9')
-			d = (u32)(*p - '0');
-		else if (*p >= 'a' && *p <= 'f')
-			d = (u32)(*p - 'a' + 10);
-		else if (*p >= 'A' && *p <= 'F')
-			d = (u32)(*p - 'A' + 10);
-		else
-			break;
-		if (v > (0xffffffffu - d) / 16u)
-			ovf = true;
-		else
-			v = v * 16u + d;
-	}
-	if (p == dig) {
-		*end = s;
-		return 0;
-	}
-	*end = p;
-	return ovf ? 0xffffffffu : neg ? 0u - v : v;
-}
-
-/* stock2 @0x41a258 (a command's output into out, at most 64 B): IFXOS_SNPrintf(tmp[129], cmd) (< 1 -> -1), popen(tmp,
- * "r") (NULL -> -1), fread(tmp, 1, 129) (0 -> pclose, -1), pclose, strncpy(out, tmp, 64) -> 0. The output overwrites
- * the command's own bytes and is NOT terminated, so whatever of the command string lies past the output stays in tmp
- * — copied. Ours reads the option through the UNI group's host seam (libuci in-process since 2026-10-14, the `uci get`
- * lookup without the newline; OMCID-FIX(uci get in-process)): stdout = the value + "\n" (INFERENCE: what `uci
- * get` prints; the 6-octet parse below depends on that newline). No value -> -1 (stock2: nothing on stdout, uci's
- * message goes to stderr -> fread 0). */
-static int iphost_mac_cmd_read(char out[65])
-{
-	const struct omcid_uni_host *h = omcid_uni_host_get();
-	char tmp[129], val[129];
-	long n;
-	memset(tmp, 0, sizeof tmp);
-	memcpy(tmp, iphost_mac_cmd, sizeof iphost_mac_cmd);
-	if (!h || !h->uci_get)
-		return -1;
-	memset(val, 0, sizeof val);
-	n = h->uci_get(h->user, "gpon.onu.mgmt_mac", val, sizeof val);
-	if (n <= 0 || val[0] == 0) {
-		memset(val, 0, sizeof val);
-		n = h->uci_get(h->user, iphost_mac_cmd + 8, val, sizeof val);   /* "network.host.macaddr" */
-	}
-	if (n < 0)
-		return -1;
-	if (n > (long)sizeof tmp - 1)
-		n = (long)sizeof tmp - 1;
-	memcpy(tmp, val, (u32)n);
-	tmp[n] = '\n';
-	memset(out, 0, 65);
-	for (u32 i = 0; i < 64u && tmp[i]; i++)   /* strncpy(out, tmp, 64) (+ ours: out[64] stays NUL) */
-		out[i] = tmp[i];
-	return 0;
-}
-
-/* stock2 @0x41a2fc-0x41a352 / @0x41a574-0x41a5d0: mac[0..5] = the host MAC, mac[6..11] = ff:ff:ff:ff:ff:ff. The read
- * fails, or its first byte is NUL, or any of the six strtoul(p, &end, 16) leaves end on a NUL (each octet must be
- * FOLLOWED by a character: `lb v0,0(a0); beqz` @0x41a334) -> the default MAC; each octet is the low byte (sb) and the
- * next starts one character after end. */
+/* mac[0..5] = the host MAC — the one the list holds while it is held, else THE host MAC now — mac[6..11] = ff:ff:ff:ff:ff:ff
+ * (stock2 @0x41a2fc-0x41a352 / @0x41a574-0x41a5d0: the same two).
+ * THE host MAC now — OMCID-FIX(host mac from the netdev) (N3, N5; DEVIATIONS §G "MAC one home"): stock2 took it from `uci get
+ * network.host.macaddr` (popen @0x41a258 of .rodata @0x4638e0; each octet a strtoul(p, &end, 16) that must be followed by a
+ * character), and stock2's .rodata @0x4639f4 ac:9a:96:00:02:00 when the read failed or did not parse. That option is not what
+ * the host netdev carries (netifd ignores it beside the `config device` section of `host` every configuration since r604 has),
+ * so where the two differed the port's DA filter admitted another MAC than the one the IP host answers from. Ours reads the
+ * netdev's own MAC, the one ME 134 attribute 2 reports to the OLT (omcid_uni.h omcid_iphost_netdev_mac) — one source, never
+ * the configuration: a value netifd could not put on the netdev (mod_onu_netdev ignores a zero or multicast address) is not in
+ * force, so the filter does not move to it. A netdev with no MAC set (00:00:00:00:00:00: the driver assigns none at probe)
+ * or no host netdev: the filter admits zero + broadcast — DATA, Linux eth_skb_pkt_type: a frame is the host's iff its
+ * destination equals dev_addr, a zero one included; nothing derived that no netdev carries. */
 static void iphost_macs(u8 mac[12])
 {
-	char buf[65];
-	const char *p = buf, *end;
-	bool ok = iphost_mac_cmd_read(buf) == 0 && buf[0] != 0;
-	for (u32 i = 0; ok && i < 6u; i++) {
-		mac[i] = (u8)iphost_strtoul16(p, &end);
-		if (*end == 0)
-			ok = false;
-		p = end + 1;
-	}
-	if (!ok)
-		memcpy(mac, iphost_default_mac, 6);
+	if (iphost_held_ok && iphost_filter_list != 0xffffffffu)
+		memcpy(mac, iphost_held, 6);
+	else
+		(void)omcid_iphost_netdev_mac(mac);
 	memset(mac + 6, 0xff, 6);
 }
 
@@ -362,17 +267,24 @@ static void iphost_macs(u8 mac[12])
  * static, filter_assign(me_id, bridge_me_id, list_out, is_sa 0, mode 3) (@0x43d0d0, @0x41a38a; error -> -1); the
  * static := list_out. Then filter_preassign_table_update(me_id, f) (@0x43ce0c, @0x41a3c4) with f = attrs 1-8 = 1, attr
  * 9 (ARP) = 0 (stack word 40 = t8, the loop's final `cmp` = 0), attr 10 = 1 (args in order: a2, a3, stack 16-44 ->
- * f[0..9], 0x43ce14-0x43ce3e); error -> -1, else 0. */
-static int iphost_filter_add(struct omci_ctx *ctx, u16 bridge_me_id, u16 me_id)
+ * f[0..9], 0x43ce14-0x43ce3e); error -> -1, else 0.
+ * Ours (OMCID-FIX(host mac follows the netdev)): a list already held follows the netdev's MAC first, so the port joins a list
+ * that holds the MAC the IP host answers from. */
+static int iphost_filter_add(struct omci_ctx *ctx, struct mib *mib, u16 bridge_me_id, u16 me_id)
 {
 	static const u8 f[10] = { 1, 1, 1, 1, 1, 1, 1, 1, 0, 1 };
 	u8 mac[12];
 	u32 list_out = 0xffffffffu;
+	(void)omcid_bridge_iphost_follow(ctx, mib);   /* (nothing when no list is held or the MAC is the same; a failure keeps it) */
 	iphost_macs(mac);
 	for (u32 i = 0; i < 2u; i++) {
 		if (omci_api_mac_bridge_port_filter_table_entry_add(ctx, me_id, iphost_filter_list, mac + 6u * i,
 								    &list_out) != 0)
 			return -1;
+		if (i == 0) {                    /* the list holds this host MAC now (OMCID-FIX(host mac follows the netdev)) */
+			memcpy(iphost_held, mac, 6);
+			iphost_held_ok = true;
+		}
 		if (iphost_filter_list != list_out &&
 		    omci_api_mac_bridge_port_filter_assign(ctx, me_id, bridge_me_id, list_out, 0, 3) != 0)
 			return -1;
@@ -385,7 +297,8 @@ static int iphost_filter_add(struct omci_ctx *ctx, u16 bridge_me_id, u16 me_id)
  * filter_table_entry_remove(me_id, list, mac, &list_out) (@0x43d28c; error -> -1); when list_out differs from list:
  * the static := list_out, and filter_assign(me_id, bridge_me_id, list', 0, mode') with list' = mode' = 0 when list_out
  * is 0xffffffff (the list emptied: the DA filter off), else list' = list_out, mode' = 3 (`addiu v1,v0,1; beqz v1`
- * @0x41a5f6-0x41a5fe); list := list' (error -> -1). 0. */
+ * @0x41a5f6-0x41a5fe); list := list' (error -> -1). 0. (A MAC the list did not hold answers the list unchanged since
+ * OMCID-FIX(mac filter delete not found), omcid_api_misc.c; stock2 re-pointed the port at list 0.) */
 static int iphost_filter_remove(struct omci_ctx *ctx, u16 bridge_me_id, u16 me_id)
 {
 	u8 mac[12];
@@ -403,7 +316,55 @@ static int iphost_filter_remove(struct omci_ctx *ctx, u16 bridge_me_id, u16 me_i
 		if (omci_api_mac_bridge_port_filter_assign(ctx, me_id, bridge_me_id, list, 0, mode) != 0)
 			return -1;
 	}
+	if (iphost_filter_list == 0xffffffffu)
+		iphost_held_ok = false;          /* the list emptied: it holds no host MAC any more */
 	return 0;
+}
+
+/* every IP-host port (ME 47 with TP type 4) of the MIB: its DA filter -> list, mode (stock2's remove rule for a list id the
+ * driver moved, applied to each port of the one list) */
+static int iphost_assign_all(struct omci_ctx *ctx, struct mib *mib, u32 list, u8 mode)
+{
+	for (struct me *m = mib ? mib_me_next(mib, 47, NULL) : NULL; m; m = mib_me_next(mib, 47, m))
+		if (m->data[3] == 4 && omci_api_mac_bridge_port_filter_assign(ctx, m->instance, get_be16(m->data), list, 0, mode) != 0)
+			return -1;
+	return 0;
+}
+
+int omcid_bridge_iphost_follow(struct omci_ctx *ctx, struct mib *mib)
+{
+	u8 now[6];
+	u32 list = iphost_filter_list, out = 0xffffffffu;
+	u16 any = 0xffffu;
+	if (!iphost_held_ok || list == 0xffffffffu)
+		return 0;                        /* no IP-host filter is made: the next port's add takes the netdev's MAC */
+	if (omcid_iphost_netdev_mac(now) != 0)
+		return -2;                       /* the netdev's MAC not read: never a change to a MAC nobody read; the list keeps its own */
+	if (!memcmp(now, iphost_held, 6))
+		return 0;
+	for (struct me *m = mib ? mib_me_next(mib, 47, NULL) : NULL; m; m = mib_me_next(mib, 47, m))
+		if (m->data[3] == 4) {
+			any = m->instance;       /* (the driver calls' me_id is printed only, @0x43d22e) */
+			break;
+		}
+	/* the new MAC first, then the old one out: the list never lacks the host MAC. The ADD keeps the list's id (DATA, 7.5.1
+	 * gpe_mac_filter_add @0x33c84-0x33ca4: the reply's list is the request's unless that is -1), so only the DELETE moves it */
+	if (omci_api_mac_bridge_port_filter_table_entry_add(ctx, any, list, now, &out) != 0)
+		return -1;
+	if (omci_api_mac_bridge_port_filter_table_entry_remove(ctx, any, list, iphost_held, &out) != 0)
+		return -1;                       /* (the held MAC stays: the next ifup swaps again; the new one's row is found) */
+	memcpy(iphost_held, now, 6);
+	if (out != list) {
+		/* DATA, 7.5.1 gpe_mac_filter_delete @0x3ae38-0x3ae50: the list's id moves when the deleted row headed it (the next
+		 * row's index; INFERENCE: the old host MAC, added first, is the usual head) and is -1 when the list emptied — every
+		 * IP-host port of the one list follows (stock2's remove rule: list 0 / mode 0 for an emptied list, else mode 3) */
+		const bool empty = out == 0xffffffffu;
+		iphost_filter_list = out;
+		iphost_held_ok = !empty;
+		if (iphost_assign_all(ctx, mib, empty ? 0 : out, empty ? 0 : 3) != 0)
+			return -1;
+	}
+	return 1;
 }
 
 /* the test seam: the process-lifetime static (stock2 @0x4a27a0) */
@@ -444,7 +405,7 @@ static enum omci_result mbpcd_create(struct omci_ctx *ctx, struct mib *mib, stru
 		return result;
 	}
 	if (me->data[3] == 4)
-		(void)iphost_filter_add(ctx, get_be16(me->data), me->instance);
+		(void)iphost_filter_add(ctx, mib, get_be16(me->data), me->instance);
 	dp_create_rsp(rsp, OMCI_MR_OK, 0);
 	mib_data_sync_bump(mib);
 	return OMCI_MR_OK;
@@ -661,7 +622,11 @@ static const struct me_class me_mbcd = {
 	.data_read = mbcd_data_read,
 	.actions = {
 		[OMCI_ACT_SET] = dp_set,       /* every attribute read-only -> ATTR_FAILED, as the generic set */
-		[OMCI_ACT_GET] = mbcd_get,
+		/* the whole ME read once per requested attribute that fits the reply (stock2 get_handle_helper 0x429aec -> 0x40acc0 ->
+		 * me_data_read 0x40ab28), so a Get of attrs 1-8 costs seven 128-row bridge-port walks (attr 8 is past the 25-byte budget:
+		 * #375 2026-10-14, the differential fuzzer's me45_create_delete_cycle — stock2 896 table reads, ours 128): the accessor's
+		 * Get (omcid_mib.c) */
+		[OMCI_ACT_GET] = omcid_me_getters_get,
 	},
 };
 

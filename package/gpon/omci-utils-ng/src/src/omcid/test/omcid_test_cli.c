@@ -21,8 +21,13 @@
 #include "omcid_table.h"
 #include "omcid_vlan.h"    /* the VLAN tagging filter ioctls (mec 84) */
 #include "omcid_qos.h"     /* omcid_iop_isset (ims) */
+#include "omcid_config.h"  /* the by-name build: THE resolve, the template it names (W1334 part M34) */
+#include "omcid_olt.h"     /* … the kept OLT record's hook */
+#include "omcid_persona.h" /* … the base's own text */
+#include "omcid_profile.h" /* … the profile it resolves, in force */
 #include "str/str.h"
 #include "io/io.h"
+#include <errno.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -1237,6 +1242,96 @@ OMCID_UTEST(t_cli_api_codes);
 bool omcid_test_cli_env(const char *tmpl) { return cli_env(tmpl); }
 bool omcid_test_cli_env_omcc(const char *tmpl, u32 omcc) { return cli_env_at(tmpl, NULL, 0, omcc); }
 bool omcid_test_cli_env_text(const char *text, u32 len, u32 omcc) { return cli_env_at(NULL, text, len, omcc); }
+
+/* W1334 part M34: THE BY-NAME BUILD (omcid_test.h) — the settings resolved by THE resolve, the kept OLT record read at the build
+ * through the daemon's own hook, the template the resolve names (-p) */
+static const char *const *g_bn_uci;
+static const char *g_bn_kept;
+static long bn_uci(void *u, const char *path, char *out, u32 cap)
+{
+	(void)u;
+	for (const char *const *k = g_bn_uci; k && k[0]; k += 2)
+		if (!strcmp(k[0], path))
+			return (long)strlcpy(out, k[1], cap);
+	return -1;
+}
+static int bn_env(void *u, const char *name, char *out, u32 cap)
+{
+	(void)u; (void)name; (void)out; (void)cap;
+	return -1;   /* (no U-Boot variable: no serial — the device is chosen by its name alone) */
+}
+static bool bn_file(void *u, const char *path)
+{
+	(void)u; (void)path;
+	return false;
+}
+static long bn_load(void *u, char *buf, u32 cap)
+{
+	size_t n = g_bn_kept ? strlen(g_bn_kept) : 0;
+	(void)u;
+	if (!n)
+		return -ENOENT;   /* (no record: no OLT kept) */
+	if (n > cap)
+		return -EFBIG;
+	memcpy(buf, g_bn_kept, n);
+	return (long)n;
+}
+static int bn_store(void *u, const char *line, u32 len)
+{
+	(void)u; (void)line; (void)len;
+	return 0;
+}
+static void bn_rereg(void *u, const char *line)
+{
+	(void)u; (void)line;
+}
+static u64 bn_now(void *u)
+{
+	(void)u;
+	return 0;
+}
+static const struct omcid_olt_hooks BN_HOOKS = { NULL, bn_load, bn_store, bn_rereg, bn_now };
+
+void omcid_test_cli_resolve_byname(struct omcid_cfg *c, const char *const *uci)
+{
+	const struct omcid_cfg_io io = { NULL, bn_uci, bn_env, bn_file, NULL, 0 };
+	g_bn_uci = uci;
+	omcid_cfg_resolve(c, 0, &io);
+}
+
+bool omcid_test_cli_env_byname(struct omcid_cfg *c, const char *const *uci, const char *kept)
+{
+	static const char mibs[] = OMCID_CFG_MIBS;
+	char path[96];
+	g_bn_kept = kept;
+	omcid_olt_reset();
+	omcid_olt_hooks_set(&BN_HOOKS);
+	omcid_test_cli_resolve_byname(c, uci);
+	omcid_profile_set(&c->prof);
+	if (c->tmpl_src == OMCID_SRC_PERSONA) {
+		u32 tl = 0;
+		const char *t = omcid_persona_template(c->tmpl, &tl);
+		expect(t && tl, "by name: the template the resolve names is the base's own text, and it is there");
+		return t && tl && cli_env_at(NULL, t, tl, c->prof.omcc_run);
+	}
+	if (strncmp(c->tmpl, mibs, sizeof mibs - 1u) || strlen(c->tmpl + sizeof mibs - 1u) + 6u > sizeof path) {
+		expect(0, "by name: the template the resolve names is a module template (" OMCID_CFG_MIBS "...)");
+		return false;
+	}
+	snprintf(path, sizeof path, "mibs/%s", c->tmpl + sizeof mibs - 1u);
+	return cli_env_at(path, NULL, 0, c->prof.omcc_run);
+}
+
+void omcid_test_cli_env_byname_end(void)
+{
+	cli_env_end();
+	omcid_profile_set(NULL);
+	omcid_olt_hooks_set(NULL);
+	omcid_olt_reset();
+	g_bn_uci = NULL;
+	g_bn_kept = NULL;
+}
+
 const struct omcid_mibfile_res *omcid_test_cli_tmpl_res(void) { return &g_tres; }
 void omcid_test_cli_env_end(void) { cli_env_end(); }
 struct mib *omcid_test_cli_mib(void) { return &g_m; }
@@ -1245,4 +1340,14 @@ const char *omcid_test_cli_req(const char *req)
 {
 	(void)cli_s(req);
 	return g_out;
+}
+/* W1334 part O6j: the OMCI frames the harness's device was handed since the last reset (the first 16) */
+void omcid_test_cli_tx_reset(void) { g_rec.nframes = 0; }
+u32 omcid_test_cli_tx_n(void) { return g_rec.nframes; }
+const u8 *omcid_test_cli_tx(u32 i, u32 *len)
+{
+	if (i >= g_rec.nframes)
+		return NULL;
+	*len = g_rec.flen[i];
+	return g_rec.frames[i];
 }

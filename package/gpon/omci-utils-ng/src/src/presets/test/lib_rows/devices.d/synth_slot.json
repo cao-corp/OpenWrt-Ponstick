@@ -1,0 +1,13 @@
+{
+ "name": "synth_slot",
+ "label": "Synthetic synth_slot",
+ "evidence": "model",
+ "match": [
+  {
+   "vendor_id": "SYNS",
+   "equipment_id_prefix": "SYNTH-SLOT"
+  }
+ ],
+ "model": "synth_slot",
+ "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+}

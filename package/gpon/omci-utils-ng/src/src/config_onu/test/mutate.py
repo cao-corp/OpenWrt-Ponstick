@@ -87,17 +87,18 @@ MUT = [
     # W1036 (R2 #3): the LCT device as netifd uses it — its answer first, then its rule (device, else ifname)
     ('W1036 netifd not asked', 'co_knobs.c', '\tif (co_run_capture(st, out, sizeof out, 10000) == 0) {',
      '\tif (0 && co_run_capture(st, out, sizeof out, 10000) == 0) {', 'sandbox', ['lct_mac_netifd']),
-    # (W1051) W1035 moved the rule into gpon_keys.c gk_lct_device (omcid's -g shares it): the rule's ifname fallback, and
-    # config_onu's read of the ifname spelling that feeds it — each alone loses an ifname-only LCT
-    ('W1036 one spelling (device only)', 'common/gpon_keys.c',
+    # (W1051) W1035 moved the rule into gpon_keys.c gk_lct_device (omcid's -g shares it; N3: its body is omng_mac_home.h
+    # omng_netdev_rule, the MAC rule's netdev reader too): the rule's ifname fallback, and config_onu's read of the ifname
+    # spelling that feeds it — each alone loses an ifname-only LCT
+    ('W1036 one spelling (device only)', 'common/omng_mac_home.h',
      '\tconst char *src = netifd_dev && netifd_dev[0] ? netifd_dev : device ? device : ifname ? ifname : "";',
      '\tconst char *src = netifd_dev && netifd_dev[0] ? netifd_dev : device ? device : "";', 'sandbox', ['reload_lct_ifname']),
     ('W1036 one spelling read (device only)', 'co_knobs.c',
      'has_i = co_uci_get("network.lct.ifname", ci, sizeof ci) == 0;',
      'has_i = 0 && co_uci_get("network.lct.ifname", ci, sizeof ci) == 0;', 'sandbox', ['reload_lct_ifname']),
     # W1036 (R5 #1): the env's LCT address follows network.lct at every apply, never only on a change
-    ('W1036 the env follows only a change', 'config_onu.c', '\tapply_lct_net();\n\tif (user_changed("network.host.macaddr"))',
-     '\tif (0) apply_lct_net();\n\tif (user_changed("network.host.macaddr"))', 'sandbox', ['reload_lct_sync']),
+    ('W1036 the env follows only a change', 'config_onu.c', '\tapply_lct_net();\n\tif (user_changed(INTENT_HOST_MAC))',
+     '\tif (0) apply_lct_net();\n\tif (user_changed(INTENT_HOST_MAC))', 'sandbox', ['reload_lct_sync']),
     ('W1036 a gateway judged without an address', 'config_onu.c', '\tif (addr_ok) {                                  /* the gateway',
      '\tif (ip[0]) {                                  /* the gateway', 'sandbox', ['reload_ip_bad']),
     # W1036 (R2 #4 / #5): factoryreset resets the canonical stores and deletes nPassword
@@ -134,7 +135,7 @@ MUT = [
      '\tif (0 && (u32)n == KC_IN_MAX) {\n', 'keycheck', ['toolong']),
     # W1189 (§1.3): a row list as one line per item — its items counted over its lines, a refused row reported once
     ('W1189 key_check counts no list over its lines', 'config_onu.c', '\t\tif (!first || bad || items <= max)\n\t\t\tcontinue;\n',
-     '\t\tcontinue;\n', 'keycheck', ['rows17', 'rows_joined']),
+     '\t\tcontinue;\n', 'keycheck', ['rows33', 'rows_joined']),
     ('W1189 key_check counts a list with a refused row', 'config_onu.c', '\t\t\t\tbad = bad || refused[j];\n', '',
      'keycheck', ['rows_bad33']),
     # W863 (TASKS #642 (3)): Nokia's short "0x" SLID (ploam_vectors.json "short 0x: …")
@@ -142,6 +143,31 @@ MUT = [
      '\t\t\t\t\tout[i / 2] = (u8)(out[i / 2] * 16 + hex_digit(a[2 + i]));', 'unit', ['unit']),
     ('W863 short 0x across an inner separator', 'co_pure.c', '\t\t\tif (g >= 1 && g < 2 * CO_PLOAM_LEN && !*e) {',
      '\t\t\tif (g >= 1 && g < 2 * CO_PLOAM_LEN) {', 'unit', ['unit']),
+    # N3 (the r682 tester note and its second reader: the MACs' one home, co_pure.h co_mac_home_plan, src/common/omng_mac_home.h):
+    # the interface's copy taken as the value in force over the device section's (G3, the tester's shape: the running MACs would
+    # change); the FIRST section naming the port taken where netifd keeps the last (G9); the sections netifd ignores kept (G9);
+    # the home left unnamed (G1); the resolver reading the copy beside a device section (G13)
+    ('N3 the interface copy wins', 'co_pure.c', '\t\tif (!home_ok && copy_ok) {', '\t\tif (copy_ok) {', 'unit', ['unit']),
+    ('N3 the first device section', 'common/omng_mac_home.h', '\t\t\tlast = (int)i;\n', '\t\t\tif (last < 0) last = (int)i;\n',
+     'unit', ['unit']),
+    ('N3 the ignored sections kept', 'co_pure.c', '\t\tif (s != p->sec && str_eq(s->type, "device")',
+     '\t\tif (0 && s != p->sec && str_eq(s->type, "device")', 'unit', ['unit']),
+    ('N3 the home not named', 'co_pure.c', '\tp->rename = w->anonymous || !str_eq(w->name, p->home);', '\tp->rename = false;',
+     'unit', ['unit']),
+    ('N3 the copy read beside a device section', 'common/omng_mac_home.h', '\t} else if (get) {\n\t\tsnprintf(dk, sizeof dk, "network.%s.macaddr", iface);',
+     '\t}\n\tif (get) {\n\t\tsnprintf(dk, sizeof dk, "network.%s.macaddr", iface);', 'unit', ['unit']),
+    # N4 (N3's second reader): a section already called <netdev>_dev that netifd ignores refused the plan (G14: the home's key on
+    # the ignored section); the copy of another address said as one that was "not in force" (G3); the reset sentence said
+    # whatever the boot loader's ethaddr holds (G3: ethaddr holds another address)
+    ('N4 the named ignored section refuses the plan', 'co_pure.c',
+     '\tif (named && named != w && !(str_eq(named->type, "device") && str_eq(mh_str(named, "name"), netdev))) {',
+     '\tif (named && named != w) {', 'unit', ['unit']),
+    ('N4 the other address not said', 'co_pure.c',
+     '\tconst bool differs = p->iface_mac == CO_MH_IF_DROPPED && p->dropped == CO_MH_DROP_DIFFERS;',
+     '\tconst bool differs = false;', 'unit', ['unit']),
+    ('N4 the reset sentence whatever ethaddr holds', 'co_pure.c',
+     '\t\tif (omng_mac_check(ethaddr, e) == OMNG_MAC_OK && !memcmp(e, p->dropped_mac, 6))',
+     '\t\tif (1)', 'unit', ['unit']),
 ]
 
 

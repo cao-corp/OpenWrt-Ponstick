@@ -60,6 +60,7 @@ enum {
 struct gpon_onu_fifo_header { u32 id, len; } __attribute__((packed));
 #define GPON_ONU_EVENT_MAX (8 + 1024)
 #define GPON_ONU_EVENT_BUF 2048
+_Static_assert(GPON_ONU_EVENT_BUF >= GPON_ONU_EVENT_MAX, "an event buffer holds the largest element the driver copies");
 
 struct gpon_ploam_state { u32 curr_state, previous_state, elapsed_msec; } __attribute__((packed));  /* O0..O7 = 0..7 */
 struct gpon_onu_version { char onu_version[80], fw_version[80], cop_version[80], sce_interface_version[80],
@@ -88,6 +89,9 @@ void gpon_join_init(struct gpon_join *j, char *buf, u32 cap, u32 bound);
 void gpon_join_word(struct gpon_join *j, const char *w, u32 n);
 /* the CLI front ends' whole command: n words (n <= 0: "help"); returns the length sent (strlen of buf) */
 u32 gpon_cli_args(char *buf, u32 cap, u32 bound, int n, char *const *words);
+/* the PLOAM state in mod_onu's /proc/driver/onu/status text ("current state = N"): N (0..255), -1 when absent or unparsable
+ * (mgmt_probe's and us_grant's reader — W1355, TASKS #792 X6: it was one body twice) */
+int gpon_onu_status_state(const char *text);
 
 #if defined(__mips__)
 enum gpon_dev { GPON_ONU, GPON_OPTIC };

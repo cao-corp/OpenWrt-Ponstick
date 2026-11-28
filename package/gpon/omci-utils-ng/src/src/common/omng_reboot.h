@@ -17,8 +17,8 @@
  *                    survives the reboot (pstore keeps the previous boot's console; the logger's BUILD.txt carries it, and
  *                    tester_report.py names the requester from it) — TASKS #661
  *     2c. leave      omng_line_leave_dev(OMNG_LINE_REBOOT) — the ONE deliberate leave of the PON line (omng_line.h, TASKS #672
- *                    (3), #688) with the persona's Dying_Gasp decision as omcid publishes it (omcid.json persona.dying_gasp;
- *                    no document = on): on, in O5, Dying_Gasp x3, ~1 s, then the line off, and a second kernel-log line
+ *                    (3), #688) with the persona's Dying_Gasp decision as omcid publishes it (persona.json, the row
+ *                    dying_gasp of persona.cells[]; no decision = on, its reason one syslog line): on, in O5, Dying_Gasp x3, ~1 s, then the line off, and a second kernel-log line
  *                    "omci-ng: before the reboot: <outcome>, the PON line <state>"; off (persona ma5671a_own) it does nothing,
  *                    as 7.5.1 (the reset stops the light)
  *      3. sync

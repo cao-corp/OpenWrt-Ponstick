@@ -1,0 +1,901 @@
+{
+ "format": "oem-model-1",
+ "id": "technicolor_AFM0003TIM_V1_7_8_220201",
+ "label": "TIM Technicolor AFM0003TIM",
+ "engine": {
+  "family": "realtek",
+  "takes": [
+   "unknown_class",
+   "absent_instance",
+   "answers"
+  ],
+  "src": "DATA (W1300 §4, W1301, W1366 §13-§14): Technicolor's Realtek omci_app (sha256 18b5de84…) with libomci_* and 102 lib/omci/mib_*.so plugins (plugin set 222f5400…), an older luna SDK (V1.9.0, Linux 2.6.30.9, its default rows C structs); read statically, nothing executed"
+ },
+ "identity": {
+  "src": "DATA: port_scoping/scripts/realtek_oem_tables.py --mib-evidence (W1366 §15): the evidence document's cells (W1366_data/technicolor_AFM0003TIM_V1_7_8_220201.evidence.json), as written; 256.4's words added (W1334 §5.3 L6)",
+  "256.1": {
+   "per_unit": "the first 4 bytes of the GPON serial omci_app is given (PON_VENDOR_ID when the setting store holds it: the identity step 0x409484)",
+   "src": "ONT-G 0x40a234 0x40a39c — one instance, 0"
+  },
+  "256.2": {
+   "per_unit": "\"R\" + the driver's version string (HW_HWVER when the setting store holds it)",
+   "src": "ONT-G 0x40a234 0x40a39c — one instance, 0"
+  },
+  "256.4": {
+   "v": 2,
+   "src": "ONT-G 0x40a234 0x40a39c — one instance, 0",
+   "inferred": "The firmware's builder writes 2 here, and its settings hold no other value as shipped; a unit whose settings were changed may report another."
+  },
+  "257.1": {
+   "per_unit": "the driver's device id string (GPON_ONU_MODEL when the setting store holds it)",
+   "src": "ONT-G 0x40a234 0x40a43c — one instance, 0"
+  },
+  "257.2": {
+   "per_unit": "OMCC_VER when the setting store holds it",
+   "src": "ONT-G 0x40a234 0x40a43c — one instance, 0"
+  },
+  "257.3": {
+   "per_unit": "OMCI_VENDOR_PRODUCT_CODE when the setting store holds it",
+   "src": "ONT-G 0x40a234 0x40a43c — one instance, 0"
+  },
+  "7.0.1": {
+   "per_unit": "sw_version<n> of the boot environment (OMCI_SW_VER1 / 2 when the setting store holds it)",
+   "src": "software image 0x40a4f0 0x40a974 — instance 0, unconditional"
+  },
+  "7.0.2": {
+   "per_unit": "sw_commit == n",
+   "src": "software image 0x40a4f0 0x40a974 — instance 0, unconditional"
+  },
+  "7.0.3": {
+   "per_unit": "sw_active == n",
+   "src": "software image 0x40a4f0 0x40a974 — instance 0, unconditional"
+  },
+  "7.0.4": {
+   "per_unit": "sw_valid<n>",
+   "src": "software image 0x40a4f0 0x40a974 — instance 0, unconditional"
+  },
+  "7.1.1": {
+   "per_unit": "sw_version<n> of the boot environment (OMCI_SW_VER1 / 2 when the setting store holds it)",
+   "src": "software image 0x40a4f0 0x40ab8c — instance 1, unconditional"
+  },
+  "7.1.2": {
+   "per_unit": "sw_commit == n",
+   "src": "software image 0x40a4f0 0x40ab8c — instance 1, unconditional"
+  },
+  "7.1.3": {
+   "per_unit": "sw_active == n",
+   "src": "software image 0x40a4f0 0x40ab8c — instance 1, unconditional"
+  },
+  "7.1.4": {
+   "per_unit": "sw_valid<n>",
+   "src": "software image 0x40a4f0 0x40ab8c — instance 1, unconditional"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "DATA (W1366 §14.0, §14.10 control A): the builder makes the PPTP Ethernet UNI 0x0101 (type 0x2f) and no VEIP — 329 is not created (bridge: DEVICE_TYPE 0, no feature 0x13 / 0x17); the tester's own ONT table reads PPTP for this model"
+ },
+ "mib": {
+  "configuration": {
+   "fe": {
+    "v": 0,
+    "kind": "product",
+    "src": "the kernel's /proc/realtek/sys_capability, field 0: 10/100 Ethernet ports (read in the image's kernel, the pin's evidence)"
+   },
+   "ge": {
+    "v": 1,
+    "kind": "product",
+    "src": "the kernel's /proc/realtek/sys_capability, field 1: gigabit Ethernet ports"
+   },
+   "pots": {
+    "v": 0,
+    "kind": "product",
+    "src": "the kernel's /proc/realtek/sys_capability, field 2: POTS ports"
+   },
+   "tconts": {
+    "v": 16,
+    "kind": "product",
+    "src": "the kernel's capacity table: T-CONTs, the OMCC's one taken off (gInfo+0xf0; ONT2-G attribute 7)"
+   },
+   "ds_queues_per_port": {
+    "v": 8,
+    "kind": "product",
+    "src": "the kernel's capacity table: downstream queues per UNI (gInfo+0xfc)"
+   },
+   "gem_ports": {
+    "v": 64,
+    "kind": "product",
+    "src": "the kernel's capacity table: GEM ports, the OMCC's one taken off (ONT2-G attribute 9)"
+   },
+   "device_mode": {
+    "v": 0,
+    "kind": "operator",
+    "src": "DEVICE_TYPE of the image's default configuration: 0 = bridge (runomci.sh's -t bridge; VEIP only in router / hybrid)"
+   },
+   "pon": {
+    "v": 0,
+    "kind": "product",
+    "src": "the PON mode of the default configuration: 0 = GPON (runomci.sh ponSpeed / PON_MODE; the PON cardholder type 0xf8)"
+   },
+   "masks": {
+    "v": "-cb 0x202, -cme 0xc0000, -cr 0x0, -cmc 0x2",
+    "kind": "product",
+    "src": "the feature masks: -cb / -cme as the start script hard-codes them, -cr / -cmc from the default configuration (each checked against the script's text)"
+   },
+   "features": {
+    "v": "0x14, 0x1a, 0x32, 0x33, 0x39",
+    "kind": "product",
+    "src": "the features the plugins the masks load register (feature_api_register) — none of the builder's hooks"
+   },
+   "kernel_features": {
+    "v": [
+     "bdp_00000002.ko"
+    ],
+    "kind": "product",
+    "src": "the kernel feature modules the masks load (each one's registered feature read in its .data)"
+   },
+   "resets": {
+    "v": "242, 350, 370, 373, 65294",
+    "kind": "product",
+    "src": "the classes whose registering plugin stores a reset slot proprietary_list_proc(0) runs"
+   },
+   "driver_gem_block_length": {
+    "v": "0030",
+    "kind": "assumed",
+    "src": "the GEM block length omci_wrapper_getGemBlkLen answers after the builder sets it: taken as the length set (ANI-G attribute 3 = 0x0030); a unit whose driver answers another is not this model"
+   },
+   "setting OMCI_TM_OPT": {
+    "v": null,
+    "kind": "operator",
+    "src": "the setting store's OMCI_TM_OPT: when it holds one, the builder writes it over ONT-G attribute 4 — not read: the row's 02 is the builder's, for a store that holds none"
+   }
+  },
+  "builds": [
+   "technicolor_AFM0003TIM_V1_7_8_220201"
+  ],
+  "evidence": "provisional",
+  "src": "DATA: port_scoping/scripts/realtek_oem_tables.py --mib-classes (the builder's evidence checked on the image and its kernel) — W1375; shape W1334 §5.3 (W1385)",
+  "classes": [
+   {
+    "class": 65534,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "evidence": "provisional",
+    "routine": "OMCI_InitMib 0x40c8d0",
+    "address": "0x40c96c",
+    "rule": "one instance, 0, all zero (OMCI_InitMib only)"
+   },
+   {
+    "class": 65535,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "evidence": "provisional",
+    "routine": "OMCI_InitMib 0x40c8d0",
+    "address": "0x40ca34",
+    "rule": "one instance, 0 (OMCI_InitMib only); attributes from the -iot_* options"
+   },
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "builder 0x40b894",
+    "address": "0x40b96c",
+    "rule": "one instance: the default row's entity id 0"
+   },
+   {
+    "class": 264,
+    "ids": [
+     257
+    ],
+    "values_by_id": {
+     "257": {
+      "3": "00"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "UNI-G 0x409fcc",
+    "address": "0x40a190",
+    "rule": "per Ethernet UNI: slot << 8 | (port + 1); slot 1 for the gigabit kind, gInfo+0x148 for the 10/100 kind (main's 4: no plugin of the masks registers the port remap 0x31)"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "evidence": "provisional",
+    "routine": "PPTP 0x409c14",
+    "address": "0x409d88",
+    "rule": "per Ethernet UNI, the UNI-G's id"
+   },
+   {
+    "class": 277,
+    "ids": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "evidence": "provisional",
+    "routine": "PQ 0x409a20 (downstream)",
+    "address": "0x409b3c",
+    "rule": "downstream: a second counter from 0, gInfo+0xd4 per UNI; related port = UNI << 16 | (n - 1 - k)"
+   },
+   {
+    "class": 277,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783,
+     32784,
+     32785,
+     32786,
+     32787,
+     32788,
+     32789,
+     32790,
+     32791,
+     32792,
+     32793,
+     32794,
+     32795,
+     32796,
+     32797,
+     32798,
+     32799,
+     32800,
+     32801,
+     32802,
+     32803,
+     32804,
+     32805,
+     32806,
+     32807,
+     32808,
+     32809,
+     32810,
+     32811,
+     32812,
+     32813,
+     32814,
+     32815,
+     32816,
+     32817,
+     32818,
+     32819,
+     32820,
+     32821,
+     32822,
+     32823,
+     32824,
+     32825,
+     32826,
+     32827,
+     32828,
+     32829,
+     32830,
+     32831,
+     32832,
+     32833,
+     32834,
+     32835,
+     32836,
+     32837,
+     32838,
+     32839,
+     32840,
+     32841,
+     32842,
+     32843,
+     32844,
+     32845,
+     32846,
+     32847,
+     32848,
+     32849,
+     32850,
+     32851,
+     32852,
+     32853,
+     32854,
+     32855,
+     32856,
+     32857,
+     32858,
+     32859,
+     32860,
+     32861,
+     32862,
+     32863,
+     32864,
+     32865,
+     32866,
+     32867,
+     32868,
+     32869,
+     32870,
+     32871,
+     32872,
+     32873,
+     32874,
+     32875,
+     32876,
+     32877,
+     32878,
+     32879,
+     32880,
+     32881,
+     32882,
+     32883,
+     32884,
+     32885,
+     32886,
+     32887,
+     32888,
+     32889,
+     32890,
+     32891,
+     32892,
+     32893,
+     32894,
+     32895
+    ],
+    "evidence": "provisional",
+    "routine": "PQ 0x409a20 (upstream)",
+    "address": "0x409b3c",
+    "rule": "upstream: 0x8000 + a counter zeroed at the builder's start, 8 per T-CONT; related port = T-CONT << 16 | (7 - k)"
+   },
+   {
+    "class": 253,
+    "ids": [
+     257
+    ],
+    "values": {
+     "4": "00"
+    },
+    "evidence": "provisional",
+    "routine": "PPTP 0x409c14",
+    "address": "0x409e60",
+    "rule": "one per Ethernet UNI, its id"
+   },
+   {
+    "class": 255,
+    "ids": [
+     257
+    ],
+    "not_uploaded": true,
+    "evidence": "provisional",
+    "routine": "PPTP 0x409c14",
+    "address": "0x409f24",
+    "rule": "one per Ethernet UNI, its id (the private Tellion statistics row, the default row: every counter 0)"
+   },
+   {
+    "class": 83,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "UNI helper 0x40b19c",
+    "address": "0x40b6e4",
+    "rule": "one instance, 0"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783
+    ],
+    "per_unit": {
+     "1": "the alloc-id: the builder keeps 0xff in its own T-CONT table (omci_SetTcontInfo(k, id, 0xff)); the row holds the default row's 0x00ff; what a Get answers is not decoded"
+    },
+    "evidence": "provisional",
+    "routine": "T-CONT 0x40ae7c",
+    "address": "0x40af9c",
+    "rule": "0x8000 | k, k < gInfo+0xc8"
+   },
+   {
+    "class": 278,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783
+    ],
+    "evidence": "provisional",
+    "routine": "T-CONT 0x40ae7c",
+    "address": "0x40b084",
+    "rule": "one per T-CONT, its id"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "2": "0010",
+     "3": "0030"
+    },
+    "per_unit": {
+     "1": "SR indication from the driver (omci_wrapper_getUsDBRuStatus)"
+    },
+    "evidence": "provisional",
+    "routine": "UNI helper 0x40b19c",
+    "address": "0x40b7ec",
+    "rule": "one instance, 0x8001"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257
+    ],
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "2": "2f",
+      "3": "01"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "builder 0x40b894",
+    "address": "0x40bc74",
+    "rule": "per UNI kind present: 0x0100 | slot (gigabit 1, 10/100 gInfo+0x148, VEIP 6, POTS 2)"
+   },
+   {
+    "class": 5,
+    "ids": [
+     384
+    ],
+    "values_by_id": {
+     "384": {
+      "1": "f8",
+      "2": "f8",
+      "3": "01"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "builder 0x40b894",
+    "address": "0x40bec0",
+    "rule": "the PON slot, 0x0180 (type 0xf8 GPON: a constant of this builder)"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257
+    ],
+    "values": {
+     "4": "3000202020202020202020202020"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "2": "01",
+      "11": "00",
+      "12": "08",
+      "13": "00"
+     }
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial (gInfo+0x10, 8 bytes)",
+     "5": "its first 4 bytes (the vendor id)"
+    },
+    "evidence": "provisional",
+    "routine": "builder 0x40b894",
+    "address": "0x40bdd0",
+    "rule": "the cardholder's id"
+   },
+   {
+    "class": 6,
+    "ids": [
+     384
+    ],
+    "values": {
+     "4": "3000202020202020202020202020"
+    },
+    "values_by_id": {
+     "384": {
+      "1": "f8",
+      "2": "01",
+      "11": "10",
+      "12": "80",
+      "13": "10"
+     }
+    },
+    "per_unit": {
+     "3": "the unit's GPON serial (gInfo+0x10, 8 bytes)",
+     "5": "its first 4 bytes (the vendor id)"
+    },
+    "evidence": "provisional",
+    "routine": "builder 0x40b894",
+    "address": "0x40bfa8",
+    "rule": "the PON slot, 0x0180"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "per_unit": {
+     "3": "the unit's GPON serial",
+     "10": "the LOID given to omci_app",
+     "11": "the LOID password",
+     "12": "gInfo+0x50"
+    },
+    "evidence": "provisional",
+    "routine": "ONT-G 0x40a234",
+    "address": "0x40a39c",
+    "rule": "one instance, 0"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "values": {
+     "6": "0080",
+     "7": "10",
+     "9": "0040"
+    },
+    "evidence": "provisional",
+    "routine": "ONT-G 0x40a234",
+    "address": "0x40a43c",
+    "rule": "one instance, 0"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "software image 0x40a4f0",
+    "address": "0x40a974",
+    "rule": "instance 0, unconditional"
+   },
+   {
+    "class": 7,
+    "ids": [
+     1
+    ],
+    "evidence": "provisional",
+    "routine": "software image 0x40a4f0",
+    "address": "0x40ab8c",
+    "rule": "instance 1, unconditional"
+   },
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "builder 0x40b894",
+    "address": "0x40c0ec",
+    "rule": "one instance: the default row's entity id 0"
+   },
+   {
+    "class": 340,
+    "ids": [
+     1537
+    ],
+    "evidence": "provisional",
+    "routine": "builder 0x40b894",
+    "address": "0x40c1f4",
+    "rule": "slot (feature 0x27, else 6) << 8 | 1, made whatever the device mode"
+   },
+   {
+    "class": 134,
+    "ids": [
+     0,
+     1,
+     2
+    ],
+    "evidence": "provisional",
+    "routine": "builder 0x40b894",
+    "address": "0x40c2dc",
+    "rule": "0, 1, 2 (the loop bound is the constant 3)"
+   },
+   {
+    "class": 65530,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "43544320"
+    },
+    "per_unit": {
+     "2": "the LOID given to omci_app",
+     "3": "the LOID password",
+     "4": "gInfo+0x50"
+    },
+    "not_uploaded": true,
+    "evidence": "provisional",
+    "routine": "builder 0x40b894",
+    "address": "0x40c3f8",
+    "rule": "one instance, 0"
+   },
+   {
+    "class": 158,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00"
+    },
+    "not_uploaded": true,
+    "evidence": "provisional",
+    "routine": "builder 0x40b894",
+    "address": "0x40c500",
+    "rule": "one instance, 0"
+   },
+   {
+    "class": 133,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "builder 0x40b894",
+    "address": "0x40c5e0",
+    "rule": "one instance, 0"
+   },
+   {
+    "class": 287,
+    "ids": [
+     0
+    ],
+    "per_unit": {
+     "1": "the class ids of every registered table whose StdType lacks 0x10, ascending",
+     "2": "the default row"
+    },
+    "not_uploaded": true,
+    "evidence": "provisional",
+    "routine": "OMCI ME 0x40ac4c",
+    "address": "0x40ade0",
+    "rule": "one instance, 0"
+   },
+   {
+    "class": 65527,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "evidence": "provisional",
+    "routine": "builder 0x40b894",
+    "address": "0x40c820",
+    "rule": "one instance: the default row's entity id 0"
+   },
+   {
+    "class": 242,
+    "ids": [
+     257
+    ],
+    "evidence": "provisional",
+    "routine": "proprietary_list_proc(0) 0x40c860: mib_Me242.so omci_mib_oper_reset",
+    "address": "0x2690",
+    "rule": "one per PPTP Ethernet UNI row (MIB_GetFirst / MIB_GetNext over its table), its id"
+   },
+   {
+    "class": 350,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00020102",
+     "3": "0258",
+     "4": "0100",
+     "13": "0108",
+     "14": "0108",
+     "15": "053977053977"
+    },
+    "evidence": "provisional",
+    "routine": "proprietary_list_proc(0) 0x40c860: mib_Me350.so omci_mib_me_350_oper_reset",
+    "address": "0x2850",
+    "rule": "one instance, 0"
+   },
+   {
+    "class": 370,
+    "ids": [
+     257
+    ],
+    "values": {
+     "1": "0201"
+    },
+    "evidence": "provisional",
+    "routine": "proprietary_list_proc(0) 0x40c860: mib_Me370.so omci_mib_me_370_oper_reset",
+    "address": "0x2648",
+    "rule": "one instance, the constant 0x0101"
+   },
+   {
+    "class": 373,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "03"
+    },
+    "evidence": "provisional",
+    "routine": "proprietary_list_proc(0) 0x40c860: mib_Me373.so omci_mib_me_373_oper_reset",
+    "address": "0x2874",
+    "rule": "one instance, 0; attribute 1 = 3 and parts 1-3 = the plugin's 73-byte constant at 0x2ce0 in 25-byte pieces (an equipment-description text naming another vendor's product; not copied here: it carries a product serial)"
+   },
+   {
+    "class": 65294,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "proprietary_list_proc(0) 0x40c860: mib_MeZteSntp.so omci_zte_sntp_oper_reset",
+    "address": "0x2fe4",
+    "rule": "one instance, 0"
+   },
+   {
+    "class": 49,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "mib_MacBriPortCfgData.so MacBriPortCfgDataDrvCfg",
+    "address": "0x406c",
+    "rule": "none at start; one instance with the id of the ME 47 the OLT creates (operation 4), all other attributes 0, unless its termination point is a PPTP Ethernet UNI whose UNI-G management capability is 1 (0x39a0-0x3a28: returns before the operation) or that has no switch port (0x3b10 -> 0x42e8: returns 1)"
+   },
+   {
+    "class": 50,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "mib_MacBriPortCfgData.so MacBriPortCfgDataDrvCfg",
+    "address": "0x41c8",
+    "rule": "none at start; one instance with the id of the ME 47 the OLT creates (operation 4), all other attributes 0, unless its termination point is a PPTP Ethernet UNI whose UNI-G management capability is 1 (0x39a0-0x3a28: returns before the operation) or that has no switch port (0x3b10 -> 0x42e8: returns 1)"
+   },
+   {
+    "class": 79,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "mib_MacBriPortCfgData.so MacBriPortCfgDataDrvCfg",
+    "address": "0x410c",
+    "rule": "none at start; one instance with the id of the ME 47 the OLT creates (operation 4), all other attributes 0, unless its termination point is a PPTP Ethernet UNI whose UNI-G management capability is 1 (0x39a0-0x3a28: returns before the operation) or that has no switch port (0x3b10 -> 0x42e8: returns 1)"
+   }
+  ],
+  "not_created": [
+   {
+    "class": 53,
+    "when": "the POTS count gInfo+0xc4 is 0 (the kernel's /proc/realtek/sys_capability field 2)",
+    "address": "0x40b64c"
+   },
+   {
+    "class": 80,
+    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the files that name either (omci_app, libomci_mib.so, 37 plugins, 5 feature plugins — W1375) names another table, the instance an OLT's Create / Set names, an operator CLI command, the uncalled omci_mib.cfg loader, or its own plugin's handler re-setting the row it is given (244); the class has no Create in its action word"
+   },
+   {
+    "class": 82,
+    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the files that name either (omci_app, libomci_mib.so, 37 plugins, 5 feature plugins — W1375) names another table, the instance an OLT's Create / Set names, an operator CLI command, the uncalled omci_mib.cfg loader, or its own plugin's handler re-setting the row it is given (244); the class has no Create in its action word"
+   },
+   {
+    "class": 90,
+    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the files that name either (omci_app, libomci_mib.so, 37 plugins, 5 feature plugins — W1375) names another table, the instance an OLT's Create / Set names, an operator CLI command, the uncalled omci_mib.cfg loader, or its own plugin's handler re-setting the row it is given (244); the class has no Create in its action word"
+   },
+   {
+    "class": 91,
+    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the files that name either (omci_app, libomci_mib.so, 37 plugins, 5 feature plugins — W1375) names another table, the instance an OLT's Create / Set names, an operator CLI command, the uncalled omci_mib.cfg loader, or its own plugin's handler re-setting the row it is given (244); the class has no Create in its action word"
+   },
+   {
+    "class": 138,
+    "when": "the POTS count gInfo+0xc4 is 0",
+    "address": "0x40c67c"
+   },
+   {
+    "class": 141,
+    "when": "the POTS count gInfo+0xc4 is 0 (made only beside a PPTP POTS UNI)",
+    "address": "0x40b64c"
+   },
+   {
+    "class": 149,
+    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the files that name either (omci_app, libomci_mib.so, 37 plugins, 5 feature plugins — W1375) names another table, the instance an OLT's Create / Set names, an operator CLI command, the uncalled omci_mib.cfg loader, or its own plugin's handler re-setting the row it is given (244); the class has no Create in its action word"
+   },
+   {
+    "class": 154,
+    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the files that name either (omci_app, libomci_mib.so, 37 plugins, 5 feature plugins — W1375) names another table, the instance an OLT's Create / Set names, an operator CLI command, the uncalled omci_mib.cfg loader, or its own plugin's handler re-setting the row it is given (244); the class has no Create in its action word"
+   },
+   {
+    "class": 240,
+    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the files that name either (omci_app, libomci_mib.so, 37 plugins, 5 feature plugins — W1375) names another table, the instance an OLT's Create / Set names, an operator CLI command, the uncalled omci_mib.cfg loader, or its own plugin's handler re-setting the row it is given (244); the class has no Create in its action word"
+   },
+   {
+    "class": 244,
+    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the files that name either (omci_app, libomci_mib.so, 37 plugins, 5 feature plugins — W1375) names another table, the instance an OLT's Create / Set names, an operator CLI command, the uncalled omci_mib.cfg loader, or its own plugin's handler re-setting the row it is given (244); the class has no Create in its action word"
+   },
+   {
+    "class": 329,
+    "when": "the device mode is bridge (gInfo[0] = 0) and no plugin of the masks registers feature 0x17 or 0x13 (the VEIP arm 0x40b2a8-0x40b458; its cardholder arm 0x40bb00-0x40bb30)",
+    "address": "0x40b2a8"
+   },
+   {
+    "class": 353,
+    "when": "its only creating sites are in lib/features/internal/me_00000020.so (cf_is_enabled, feature 0x20: the builder's hook feature_api(0x20)), which -cme 0xc0000 does not load",
+    "address": "0x40c770"
+   },
+   {
+    "class": 65408,
+    "when": "its only creating site is in lib/features/internal/me_00000400.so (cf_is_enabled, feature 0x28: the builder's hook feature_api(0x28)), which -cme 0xc0000 does not load",
+    "address": "0x40c780"
+   },
+   {
+    "class": 65528,
+    "when": "no routine of the image creates it: every MIB_Set / MIB_Add site of the files that name either (omci_app, libomci_mib.so, 37 plugins, 5 feature plugins — W1375) names another table, the instance an OLT's Create / Set names, an operator CLI command, the uncalled omci_mib.cfg loader, or its own plugin's handler re-setting the row it is given (244); the class has no Create in its action word"
+   },
+   {
+    "class": 65529,
+    "when": "its only creating sites are in lib/features/internal/me_00000040.so (feature 0x23: the builder's hook after the LOID row) and me_00000080.so (cf_apply_customized_onu_type), which -cme 0xc0000 does not load",
+    "address": "0x40c43c"
+   }
+  ]
+ },
+ "tables": {
+  "document": "technicolor_AFM0003TIM_V1_7_8_220201",
+  "src": "DATA: DATA: port_scoping/scripts/realtek_oem_tables.py --oem-tables (each plugin's mibTable_init read statically: TableInfo / AttrInfo / DefRow; the gates; omci_app's rules with their addresses) — W1323. The sha256 is the PLUGIN SET's (the tool's KEY); image firmware_stash/incoming_simone_2026-11-15/raw/ma.zip (firmware/afm0003/; the NAND dump in raw/hsgmiibar (2).zip carves to the same plugin set) (oem_tables/technicolor_AFM0003TIM_V1_7_8_220201.json: the decode's table document, moved from port_scoping/a4_specs/W1366_data/technicolor_AFM0003TIM_V1_7_8_220201.oem-tables.json byte for byte; W1366 §12 / §13)"
+ },
+ "unknown_class_src": "DATA (W1366 §13): unknown_class_4 — OMCI_HandleMsg 0x407ca8-0x407cf4, a class with no registered table -> 4; absent_instance_5 — 0x407cfc-0x407d80, an instance not in the MIB -> 5 (feature 0x2a's arm: me_00000800.so registers it, the shipped -cme 0xc0000 does not load it)",
+ "absent_instance_src": "DATA (W1366 §13): unknown_class_4 — OMCI_HandleMsg 0x407ca8-0x407cf4, a class with no registered table -> 4; absent_instance_5 — 0x407cfc-0x407d80, an instance not in the MIB -> 5 (feature 0x2a's arm: me_00000800.so registers it, the shipped -cme 0xc0000 does not load it)",
+ "answers_src": "DATA (W1366 §13): OMCI_ResponseMsg forces result 0 only while gOmciOmitErrEnable (0x4077a0-0x4077f8), read from OMCI_FAKE_OK at start (0x4091b4-0x4091e4) — compiled-in \"0\" (bin/configd's setting row 0x12c), set by none of its default files: strict",
+ "policy": {
+  "get_undefined": "9_masks"
+ },
+ "policy_src": "DATA (W1366 §13): OMCI_OnGetMsg 0x411620-0x411654 (helper 0x410d84) — the Get answers the attributes whose OptionType has bit 0 or 2 (the table document's defined_options); a requested other one -> 9 with the masks (0x411c60-0x411cf4, content +0x1c / +0x1e)"
+}

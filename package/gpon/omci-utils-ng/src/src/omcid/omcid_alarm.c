@@ -24,6 +24,7 @@
 #include "omcid_pots.h"      /* ME 53's shutting-down step (stock2's "pots_sd" thread) rides on this group's tick */
 #include "omcid_ubusapi.h"   /* TASKS #632 N1.0: bump site B4 + the session.state event */
 #include "omcid_qos.h"       /* omci_api_lport2port: the driver's port map (ctx->portmap) */
+#include "omcid_persona.h"   /* W1334 part O10b: omcid_persona_class_denied — a class the OLT holds no copy of */
 #include "base/base.h"
 #include <string.h>
 #include <errno.h>
@@ -270,10 +271,16 @@ bool omcid_alarm_me_suppressed(const struct me *me)
  * mib_me_create_ex from OMCID_MECREATE_HIDDEN — a template '?' line, the placement overlay's LOCAL instances), bit 16 the
  * ADMIN_LOCK half (omcid_alarm_me_suppressed). W978: until then the NO_UPLOAD half read a per-record copy only a test set,
  * so a hidden instance sent its Alarms and AVCs. */
+/* W1334 part O10b: AN INSTANCE OF A CLASS THE OLT IS TOLD DOES NOT EXIST — the stock ONT's class set leaves it out (the owner's
+ * class row, a model's set) and the policy answers such a class by its own word, its upload holding none of it: the ONE predicate
+ * the upload reads (omcid_persona_class_denied: the dispatcher's own decision, with its exception of a class the model's rows give,
+ * which the upload carries) — announces nothing: no AVC, no alarm or TCA here, no sequence number in omcid_alarm_set, no entry in
+ * Get all alarms. The module's own state stays the module's (the bitmap, the ARC, the stored values): shown again, it is whole */
 static bool me_quiet(struct omci_ctx *ctx, const struct me *me)
 {
 	(void)ctx;
-	return (me->flags & OMCI_ME_F_NO_UPLOAD) || omcid_alarm_me_suppressed(me);
+	return (me->flags & OMCI_ME_F_NO_UPLOAD) || omcid_alarm_me_suppressed(me) ||
+	       omcid_persona_class_denied(me->class_id);   /* request-mutant:quiet_denied */
 }
 
 /* ======================================================================== Alarm message (stock2 alarm_send @0x40a2f0) */
@@ -405,8 +412,8 @@ int omcid_alarm_set(struct omci_ctx *ctx, struct me *me, u8 alarm, bool active)
 			bit_put(tca, alarm, true);
 		return omcid_alarm_send(ctx, me, tca, 0);
 	}
-	if (quiet)
-		return 0;
+	if (quiet || omcid_persona_class_denied(me->class_id))   /* request-mutant:seq_denied */
+		return 0;   /* (part O10b: a class the OLT holds no copy of has no alarm: no number either) */
 	/* the sequence number: 1..255, wrapping 255 -> 1, incremented before every non-ARC-suppressed send
 	 * (stock2 @0x40b3e8-0x40b406; = 4.5.0). A send alarm_send then suppresses (hidden / admin-locked ME) still
 	 * consumes a number — a stock quirk kept faithfully: the OLT sees a gap and resynchronises with Get all alarms,
@@ -462,8 +469,31 @@ int omcid_avc_send(struct omci_ctx *ctx, const struct me *me, u8 attr)
 	}
 	if (!g_enabled)
 		return 0;                       /* stock2 @0x40a218-0x40a250: processing disabled -> not sent, 0 */
+	{
+		/* W1334 part O6j: an AVC names only an attribute the OLT is SHOWN (omcid_mib.c omcid_attr_shown, `defined`). To the OLT
+		 * an attribute it is not shown does not exist — one the stock ONT's record lacks or holds unsupported, or one an
+		 * owner's `=absent` row hides —, and the stock ONT that lacks it never announces it: nothing is sent, 0, as for
+		 * processing disabled above. The write that changed it stands (the value is the module's), and the read above ran,
+		 * so what the driver is asked does not depend on what the OLT is shown. Every AVC names one attribute (the mask
+		 * above): a write over a shown and a hidden one sends the shown one's alone */
+		struct omcid_attr_shown sh;
+		omcid_attr_shown(ctx ? ctx->mib : NULL, me->cls, attr, &sh);
+		if (!sh.defined)   /* request-mutant:avc_shown */
+			return 0;
+	}
 	return notify_emit(ctx, OMCID_MT_AVC, me->class_id, me->instance, c,
 			   g_ext ? size + 2u : OMCI_BASELINE_CONTENT);
+}
+
+int omcid_avc_send_empty(struct omci_ctx *ctx, const struct me *me)
+{
+	u8 c[OMCI_BASELINE_CONTENT];
+	if (!me)
+		return -EINVAL;
+	if (me_quiet(ctx, me) || !g_enabled)
+		return 0;
+	memset(c, 0, sizeof c);
+	return notify_emit(ctx, OMCID_MT_AVC, me->class_id, me->instance, c, g_ext ? 2u : OMCI_BASELINE_CONTENT);
 }
 
 /* the internal write (stock2 me_attr_write @0x40b1d8 -> me_data_write @0x40afd8): the AVC loop @0x40b154-0x40b1a4 sends
@@ -613,6 +643,8 @@ u16 omcid_alarm_snapshot(struct omci_ctx *ctx, struct mib *mib, u8 mode)
 			}
 			if (!has_bitmap(me))
 				continue;       /* stock2 @0x41ffc4: no alarm bitmap */
+			if (omcid_persona_class_denied(me->class_id))   /* request-mutant:gaa_denied */
+				continue;       /* (part O10b: a class the OLT holds no copy of is listed by no Get all alarms) */
 			if (omcid_class_prop(me->class_id) & OMCID_ME_PROP_PM)
 				continue;       /* stock2 @0x41ffec 0x40fe60 (prop & 24): PM classes (TCAs) excluded */
 			r = rec_peek(ctx, me);

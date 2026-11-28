@@ -4,177 +4,114 @@
  "rows": [
   {
    "id": "unit-serial",
-   "kind": "upload_value",
-   "classes": [
-    6,
-    256
-   ],
-   "attrs": [
-    3
-   ],
+   "kind": ["upload_value", "value"],
+   "classes": [6, 256],
+   "attrs": [3],
    "why": "the unit's own serial number (ONU-G and its copy in each circuit pack, attr 3): per unit, never the OEM's (D12)",
    "source": "DATA: MecMgr uploads its EEPROM placeholder (W1137 \u00a71.3 EepEqSerialNumber); ours comes from this unit's GTC (omcid_me_equip.c omcid_equip_volatile_read; the fake driver's zeros in the replay)"
   },
   {
    "id": "unit-mac",
-   "kind": "upload_value",
-   "classes": [
-    134
-   ],
-   "attrs": [
-    2
-   ],
+   "kind": ["upload_value", "value"],
+   "classes": [134],
+   "attrs": [2],
    "why": "the unit's own MAC address (IP host attr 2): per unit (D12)",
    "source": "DATA: MecMgr uploads 02:00:00:00:00:00 (its EthMgr's empty reply, the harness (W1137 \u00a75: no EEPROM, optics, LAN PHY or second image slot; every manager's reply empty)); ours: omcid_me_uni.c"
   },
   {
    "id": "sysuptime",
-   "kind": "upload_value",
-   "classes": [
-    257
-   ],
-   "attrs": [
-    10
-   ],
+   "kind": ["upload_value", "value"],
+   "classes": [257],
+   "attrs": [10],
    "why": "ONU2-G SysUpTime: time since start, a measurement",
    "source": "G.988 9.1.2 attr 10; corpus_gate.py VOLATILE_ATTR_NAMES"
   },
   {
    "id": "ani-g-driver",
-   "kind": "upload_value",
-   "classes": [
-    263
-   ],
-   "attrs": [
-    13,
-    14
-   ],
-   "why": "ANI-G ONU response time and transmit optical level: read from this unit's GTC / optics at every read (the fake driver's 0 in the replay); MecMgr's are its libmib defaults with no PON manager to read (the harness (W1137 \u00a75: no EEPROM, optics, LAN PHY or second image slot; every manager's reply empty))",
-   "source": "omcid_me_equip.c omcid_equip_volatile_read (case 263); DATA: W1137 \u00a72 row 11 / \u00a73.2 (ANI-G, INFERENCE there: hardware not consulted)"
+   "kind": ["upload_value", "value"],
+   "classes": [263],
+   "attrs": [10, 13, 14],
+   "why": "ANI-G optical signal level, ONU response time and transmit optical level (attributes 10, 13, 14): read from this unit's GTC / optics at every Get (the fake driver's values in the replay; 10 and 14 are 0 in the upload, 13 is read there too); MecMgr's are its libmib defaults with no PON manager to read (the harness (W1137 \u00a75: no EEPROM, optics, LAN PHY or second image slot; every manager's reply empty))",
+   "source": "omcid_me_equip.c omcid_equip_volatile_read (case 263: mask 0x0040 / 0x0008 / 0x0004); DATA: W1137 \u00a72 row 11 / \u00a73.2 (ANI-G, INFERENCE there: hardware not consulted); the MecMgr sweep's Get of ANI-G 0x8001 (W1334 \u00a75.3 M1b finding 2)"
   },
   {
    "id": "test-measured",
-   "kind": "test_value",
-   "classes": [
-    263
-   ],
+   "kind": ["test_value"],
+   "classes": [263],
    "why": "the ANI-G self-test readings (types 1 3 5 9 12) are measurements \u2014 the fake driver's in the replay, zeros from MecMgr's harness (no optics); the LIST of reading types is compared and equal (test_layout)",
    "source": "DATA: W1171 harness (Test 263 -> a Test result of types 1, 3, 5, 9, 12, values 0); omcid_me_equip.c omcid_equip_test_result"
   },
   {
    "id": "uni-link-avc",
-   "kind": "notify_missing",
-   "classes": [
-    11
-   ],
-   "actions": [
-    "avc"
-   ],
+   "kind": ["notify_missing"],
+   "classes": [11],
+   "actions": ["avc"],
    "why": "after the MIB reset MecMgr sends an AVC of PPTP 0x0101 (sensed type 47, operational state 1 = disabled, config indication 0): the LAN link state its EthMgr gave \u2014 none in the harness (the harness (W1137 \u00a75: no EEPROM, optics, LAN PHY or second image slot; every manager's reply empty)). This module reports its LAN link through omcid's own UNI path when the fake driver's link changes (it never does in the replay)",
    "source": "DATA: W1171 harness, the frame after MIB reset #1 (0000110a000b01014600 2f 01 00); omcid_me_uni.c"
   },
   {
    "id": "pptp-hardware",
-   "kind": "upload_value",
-   "classes": [
-    11
-   ],
-   "attrs": [
-    1,
-    6,
-    8,
-    10,
-    11
-   ],
+   "kind": ["upload_value", "value"],
+   "classes": [11],
+   "attrs": [1, 6, 8, 10, 11],
    "why": "PPTP Ethernet UNI: expected type 0, operational state (the LAN link's live state; MecMgr's 1 = no link in the harness), max frame size 2000, pause time 0xffff, bridged / IP 0 \u2014 what the driver runs the LAN port with (omci_api_pptp_ethernet_uni_update takes 1, 8, 10, 11); the G-010G-R's 1536 would cut a tagged 1500-byte frame the module carries today (INFERENCE), and sudo's ISAM Sets 2000 itself (trace #452, DATA)",
    "source": "omcid_me_uni.c pptp_update / pptp_init; DATA: W1137 \u00a72 row 28, W1171 harness upload"
   },
   {
    "id": "unig-option-status",
-   "kind": "upload_value",
-   "classes": [
-    264
-   ],
-   "attrs": [
-    1
-   ],
+   "kind": ["upload_value", "value"],
+   "classes": [264],
+   "attrs": [1],
    "why": "UNI-G configuration option status: the G-010G-R uploads 0x000e; omcid checks attribute 1 against stock2's bit-field mask 0x7000 (omcid_validate_tbl.c vd_at_264), which refuses 0x000e when the template creates the ME. The attribute drives nothing here (unig_update acts on attribute 2 only) and no persona fact presents a value other than the one held \u2014 kept 0, a residual (TASKS #748)",
    "source": "DATA: W1137 \u00a72 row 29; omcid_validate.c vd_fails (BF); omcid_me_uni.c unig_update"
   },
   {
    "id": "qos-hardware-ids",
-   "kind": "upload_missing",
-   "classes": [
-    277,
-    278
-   ],
+   "kind": ["upload_missing"],
+   "classes": [277, 278],
+   "instances": [0, 1, 2, 3, 4, 5, 6, 7, 32768, 32769, 32770, 32771, 32772, 32773, 32774, 32775],
    "why": "the G-010G-R's downstream queue ids 0x0000-0x0007 and scheduler ids 0x8000-0x8007 are not this module's: our queue id programs the GPE queue (qid = ME id & 0xff, omcid_api_qos.c \u2014 a DS queue 0x0000-0x0007 would be the same GPE queue as US queue 0x8000-0x8007) and our schedulers are the GPE's tree; sudo's ISAM points its GEM port at the DS queue the upload names (0x0081, trace #440) and sets the US queues it finds (#486-#492)",
    "source": "DATA: W1137 \u00a72 / \u00a73.2 (ME 277 / 278); omcid_api_qos.c:594; persona/g010g_r.ini head"
   },
   {
    "id": "qos-hardware-ids-ours",
-   "kind": "upload_extra",
-   "classes": [
-    277,
-    278
+   "kind": ["upload_extra", "result"],
+   "classes": [277, 278],
+   "instances": [128, 129, 130, 131, 132, 133, 134, 135, 65280, 65281, 65282, 65283, 65284, 65285, 65286, 65287, 65346, 65347],
+   "actions": ["mib_upload_next", "get", "set"],
+   "results": [
+    [5, 0]
    ],
-   "why": "this module's DS queues 0x0080-0x0087 and schedulers 0xff00-0xff07 / 0xff42 / 0xff43 (see qos-hardware-ids)",
-   "source": "data_1g_8q_us1280_ds512.ini (the lines persona/g010g_r.ini keeps)"
+   "why": "this module's DS queues 0x0080-0x0087 and schedulers 0xff00-0xff07 / 0xff42 / 0xff43 (see qos-hardware-ids): we upload them, and a Get or a Set naming one is answered by us (0) and by the G-010G-R as an instance it lacks (5)",
+   "source": "data_1g_8q_us1280_ds512.ini (the lines persona/g010g_r.ini keeps); DATA: the MecMgr sweep (tools/corpus/mecmgr_sweep/: Get / Set of ME 277 0x0080 and ME 278 0xff43, MecMgr 5)"
+  },
+  {
+   "id": "upload-count-qos",
+   "kind": ["upload_count"],
+   "classes": [2],
+   "why": "the MIB upload's message count: ours 213, the G-010G-R's 211 \u2014 the sum of the two upload lists' differences, every ME of them a row above: our ME 277 queues 0x0080-0x0087 (2 messages each, 16) and ME 278 schedulers 0xff00-0xff07 / 0xff42 / 0xff43 (1 each, 10) = 26 (qos-hardware-ids-ours) less the G-010G-R's queues 0x0000-0x0007 (16) and schedulers 0x8000-0x8007 (8) = 24 (qos-hardware-ids): 211 - 24 + 26 = 213. The two product-code records of ME 7 (attribute 5) are in both uploads; the count was equal before W1334 step 2 only because we lacked those two",
+   "source": "W1342 (W1334 \u00a75.2.1 F2): the two upload lists of the MecMgr sessions (W1342/s/upl.py), shown in W1334's build spec, the section of step 2's fix; data_1g_8q_us1280_ds512.ini (our queues and schedulers), W1171's MecMgr upload (the G-010G-R's)"
   },
   {
    "id": "qos-hardware-values",
-   "kind": "upload_value",
-   "classes": [
-    262,
-    277,
-    278
-   ],
+   "kind": ["upload_value", "value"],
+   "classes": [262, 277, 278],
    "why": "the T-CONT / queue / scheduler values our QoS runs on (T-CONT policy 2, the queues' sizes, thresholds, scheduler pointers and drop parameters); the G-010G-R's ALU-mode queues point at no scheduler and its T-CONTs are strict priority (policy 1) \u2014 the module's GPE tree is built from ours (omcid_api_qos.c)",
    "source": "DATA: W1137 \u00a72 (262 / 277 / 278); omcid_me_qos.c, omcid_api_qos.c"
   },
   {
    "id": "upload-shape",
-   "kind": "upload_shape",
+   "kind": ["upload_shape"],
    "why": "our MIB lists each class's instances in id order (stock2's sorted list) and splits an ME over upload messages by stock2's rule; MecMgr walks libmib's tables in its own order; order and split carry no information an OLT keeps (INFERENCE: G.988 defines the upload as the MIB's content)",
    "source": "omcid_mib.c mib_copy_ex / me_copy; DATA: W1137 \u00a72 (MecMgr's 211 messages)"
   },
   {
    "id": "sw-image-slots",
-   "kind": "value",
-   "classes": [
-    7
-   ],
-   "attrs": [
-    1,
-    4
-   ],
-   "why": "ME 7 instance 1 (the second image slot): the harness has no /dev/mtd3 and answers it all zero (the harness (W1137 \u00a75: no EEPROM, optics, LAN PHY or second image slot; every manager's reply empty)); ours presents the owner's configured omcid_version2 (3FE49717AOCK12, sudo's own setting) valid. Instance 0 is equal (3FE49717AOCK38, committed, active, valid) in this run, but a row cannot name an instance: it covers both",
-   "source": "DATA: W1137 \u00a75 (ME 7 #1 validity UNPROVEN); sudo's BUILD gpon.onu.omcid_version2; omcid_me_swimage.c"
-  },
-  {
-   "id": "sw-image-slots-upload",
-   "kind": "upload_value",
-   "classes": [
-    7
-   ],
-   "attrs": [
-    1,
-    4
-   ],
-   "why": "the same as sw-image-slots, in the MIB upload",
-   "source": "see sw-image-slots"
-  },
-  {
-   "id": "sw-image-product-code",
-   "kind": "upload_attr",
-   "classes": [
-    7
-   ],
-   "attrs": [
-    5
-   ],
-   "why": "ME 7 attribute 5 (product code: the G-010G-R uploads CXC 173 3067/1 R1A for slot 0, zeros for slot 1): omcid's ME 7 is stock2's record, attributes 1-4 \u2014 G.988's 5 and 6 are not modelled, and adding them changes ME 7 for every persona and the household (its upload and Gets): a model change outside this persona's facts, a residual (TASKS #748)",
-   "source": "DATA: W1137 \u00a72 row 4, etc/sys.cfg ES_PRO_CODE; src/omcid/me_desc/omcid751_me.json class 7"
+   "kind": ["value", "upload_value"],
+   "classes": [7],
+   "attrs": [1, 4],
+   "why": "ME 7 instance 1 (the second image slot): the harness has no /dev/mtd3 and answers it all zero (the harness (W1137 \u00a75: no EEPROM, optics, LAN PHY or second image slot; every manager's reply empty)); ours presents the owner's configured omcid_version2 (3FE49717AOCK12, sudo's own setting) valid \u2014 in a Get and in the MIB upload. Instance 0 is equal (3FE49717AOCK38, committed, active, valid) in this run, but the row names no instance: it covers both",
+   "source": "DATA: W1137 \u00a75 (the harness's other bank empty: ME 7 #1 all zero); a real G-010G-R unit's saved MIB (W1392 \u00a74 row 5): both banks hold a valid image with its product code, so ME 7 #1 is the unit's own; sudo's BUILD gpon.onu.omcid_version2; omcid_me_swimage.c"
   }
  ]
 }

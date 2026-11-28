@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* sfp_img.c — see sfp_img.h. PURE. */
 #include "sfp_img.h"
-#include "sfp_defaults.h"   /* W922: sfp_a2_serial compares with the default image's serial */
+#include "sfp_defaults.h"   /* the default images' ONE definition (sfp_img.h declares them; W922: sfp_a2_serial compares with A2's serial) */
 #include "base/base.h"
 #include <stdio.h>
 #include <string.h>
@@ -341,15 +341,6 @@ void sfp_checksums(u8 *b, int minor)
 	}
 }
 
-u32 sfp_cc_bad(const u8 *b, int minor)
-{
-	u8 c[96];
-	for (int i = 0; i < 96; i++) c[i] = b[i];
-	sfp_checksums(c, minor);
-	if (minor) return c[95] != b[95] ? SFP_CC_DMI : 0;
-	return (c[63] != b[63] ? SFP_CC_BASE : 0) | (c[95] != b[95] ? SFP_CC_EXT : 0);
-}
-
 u32 sfp_cc_fix(u8 *b, int minor, u8 old[2])
 {
 	u8 t[96];
@@ -363,9 +354,33 @@ u32 sfp_cc_fix(u8 *b, int minor, u8 old[2])
 }
 
 static bool all_zero(const u8 *p, u32 n) { for (u32 i = 0; i < n; i++) if (p[i]) return false; return true; }
-bool sfp_a0_loaded(const u8 *a0) { return !all_zero(a0, 20); }
 bool sfp_thresholds_zero(const u8 *a2) { return all_zero(a2, 40); }
-bool sfp_a2_has_content(const u8 *a2) { return !all_zero(a2, 95); }
+
+/* fn_403998 — SFP-THR-ZERO (W1291; DEVIATIONS §G): `judged` bit pair q = quantity q has a non-zero threshold; its flags are stock's */
+static u16 judged_mask(const u16 thr[4][5])
+{
+	u16 m = 0;
+	for (int q = 0; q < 5; q++)
+		if (thr[0][q] || thr[1][q] || thr[2][q] || thr[3][q]) m |= (u16)(0xC000u >> (2 * q));
+	return m;
+}
+
+u16 sfp_ddm_flags(const u16 thr[4][5], int warn, const u16 v[5])
+{
+	const u16 *hi = thr[warn ? 2 : 0], *lo = thr[warn ? 3 : 1];
+	u16 f = 0;
+	if ((s16)hi[0] < (s16)v[0]) f |= 0x8000;
+	if ((s16)v[0] < (s16)lo[0]) f |= 0x4000;
+	if (hi[1] < v[1]) f |= 0x2000;
+	if (v[1] < lo[1]) f |= 0x1000;
+	if (hi[2] < v[2]) f |= 0x800;
+	if (v[2] < lo[2]) f |= 0x400;
+	if (hi[3] < v[3]) f |= 0x200;
+	if (v[3] < lo[3]) f |= 0x100;
+	if (hi[4] < v[4]) f |= 0x80;
+	if (v[4] < lo[4]) f |= 0x40;
+	return f & judged_mask(thr);
+}
 
 /* D31: the MA5671A factory alarm/warning thresholds, A2[0..39]. PROVENANCE (DATA): the spare unit's stored
  * `sfp_a2_info` (SN <UNIT-GPON-SERIAL>), identical in both CRC-valid copies of every full env dump of it in
@@ -729,13 +744,6 @@ bool sfp_wp_index(u32 index, int *minor, u32 *start)
 	*minor = (int)(index >> 8);
 	*start = index & 0xFF;
 	return true;
-}
-
-int sfp_wp_parse(const char *text)
-{
-	if (!text || !text[0] || str_is(text, "0")) return 0;
-	if (str_is(text, "1")) return 1;
-	return -1;
 }
 
 /* the bounded appender of sfp_wp_runs_fmt (PURE: no formatter call, so the host unit test links no lib/ archive) */

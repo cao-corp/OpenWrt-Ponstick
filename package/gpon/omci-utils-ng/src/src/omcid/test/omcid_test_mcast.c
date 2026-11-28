@@ -16,7 +16,10 @@
 #include "omcid_qos.h"
 #include "omcid_equip.h"
 #include "omcid_alarm.h"   /* the driver-event switch (event 3, the PLOAM state change) */
+#include "omcid_persona.h" /* the class fact in force (t_request_310_preview) */
+#include "omcid_library.h" /* the shipped library's devices (t_request_310_preview) */
 #include "crc32/crc32.h"
+#include "json/json.h"     /* W1334 part T21: whether a compiled table document defines 310.7 */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -710,8 +713,8 @@ static void t_mc_310(void)
 	       "310: the row deleted at OMCC 0xA0");
 	/* attribute 7 Allowed preview groups table (TASKS #629, 8.19.3's record: OMCC mask 0xf00 = 0x300 here): still gated */
 	set_be16(c, 0x0200);
-	expect(act(&ctx, &mib, OMCI_ACT_GET, 310, 0x0102, c, 2) == OMCI_MR_PROC_ERR,
-	       "310: Get of attr 7 at OMCC 0xA0 -> 1 (OMCC-gated)");
+	expect(act(&ctx, &mib, OMCI_ACT_GET, 310, 0x0102, c, 2) == OMCI_MR_ATTR_FAILED,
+	       "310: Get of attr 7 at OMCC 0xA0 -> 9 (OMCC-gated: G.988's answer with no persona, stock2 1 — TASKS #686)");
 	memset(c, 0, 24);
 	set_be16(c, 0x0200); c[2] = 0x40; c[3] = 1;
 	expect(act(&ctx, &mib, OMCI_ACT_SET, 310, 0x0102, c, 24) == OMCI_MR_ATTR_FAILED, "310: Set of attr 7 at OMCC 0xA0 -> 9");
@@ -757,6 +760,136 @@ static void t_mc_310(void)
 	}
 }
 OMCID_UTEST(t_mc_310);
+
+/* the OLT's three requests of ME 310 #0x0102 attribute 7 (Allowed preview groups table) on the bench of t_mc_310: a Get (its
+ * result, attribute mask, the table's size, optional and execution masks), a Get-next of row 0 after it (result) and a Set of one
+ * 22-byte row (result, execution mask) — the frames' own bytes */
+struct preview_ans {
+	u8 get, next, set;
+	u16 get_mask, get_opt, get_exec, set_exec;
+	u32 size;
+};
+static struct preview_ans preview_ask(struct omci_ctx *ctx, struct mib *mib)
+{
+	struct preview_ans a;
+	struct omci_msg r;
+	u8 c[24];
+	memset(&a, 0xff, sizeof a);
+	set_be16(c, 0x0200);
+	if (xfer(ctx, mib, 0x300, OMCI_ACT_GET, 310, 0x0102, c, 2, rsp_buf, &r) == 0) {
+		a.get = r.content[0];
+		a.get_mask = get_be16(r.content + 1);
+		a.size = get_be32(r.content + 3);
+		a.get_opt = get_be16(r.content + 28);
+		a.get_exec = get_be16(r.content + 30);
+	}
+	set_be16(c + 2, 0);
+	a.next = act(ctx, mib, OMCI_ACT_GET_NEXT, 310, 0x0102, c, 4);
+	memset(c, 0, sizeof c);
+	set_be16(c, 0x0200); c[2] = 0x40; c[3] = 1; set_be16(c + 4, 100);
+	if (xfer(ctx, mib, 0x301, OMCI_ACT_SET, 310, 0x0102, c, 24, rsp_buf, &r) == 0) {
+		a.set = r.content[0];
+		a.set_exec = get_be16(r.content + 3);
+	}
+	return a;
+}
+
+/* W1334 part T21: does the device's compiled table document (build/oem_tables/<sha256>.json beside the library — read HERE, by
+ * JSON, not by the loader) name attribute n of class cls in an entry not stated unknown? 1 yes, 0 no, -1 not read (never a pass) */
+static int prev_doc_names(const struct omcid_persona *d, u16 cls, u8 n)
+{
+	static char buf[OMCID_LIB_TABLE_TEXT_MAX + 1u];
+	const char *lf = omcid_test_lib_file(), *sl = strrchr(lf, '/');
+	char path[512];
+	int k = snprintf(path, sizeof path, "%.*soem_tables/", sl ? (int)(sl - lf + 1) : 0, lf);
+	struct jv doc, cl, x, at, y;
+	struct jit it, jt;
+	long len;
+	for (u32 b = 0; b < 32u; b++)
+		k += snprintf(path + k, sizeof path - (size_t)k, "%02x", d->oem_sha[b]);
+	snprintf(path + k, sizeof path - (size_t)k, ".json");
+	len = omcid_test_lib_read(NULL, path, buf, sizeof buf);
+	if (len <= 0 || !jv_strict(buf, (u32)len, 32, true, &doc) || !jv_get(doc, "classes", &cl) || !jit_start(cl, &it))
+		return -1;
+	while (jit_next(&it, NULL, &x)) {
+		if (jv_get_s64(x, "class", -1) != cls || (jv_get(x, "known", &y) && jv_is(y, 'f')) || !jv_get(x, "attrs", &at) ||
+		    !jit_start(at, &jt))
+			continue;
+		while (jit_next(&jt, NULL, &y))
+			if (jv_get_s64(y, "n", 0) == n)
+				return 1;
+	}
+	return 0;
+}
+
+/* W1334 part M4d — ME 310 attribute 7 under EVERY device built on a shipped table document whose document defines it (a RW
+ * table of 22-byte rows — the OEM's ONT has it; W1334 part T21: which documents ship and how many is READ from the library, and
+ * whether a document defines 310.7 from the document itself — a landing edits no line here). The generator restates 310 with it (one view of the
+ * module's class: lib_dist.omcid_model), so the restatement PRESENTS it (omcid_library.c one_class: `present`, valid at every
+ * OMCC version — omcid_mib.c attr_valid_in): at the module's default OMCC 0xA0 the OLT's Get answers the empty table (0, mask
+ * 0x0200, size 0 — OMCID-FIX(msc preview table)'s copy), a Set of a row 0 (accepted, kept nowhere), a Get-next of row 0 3 (an
+ * empty table has no row 0). THE CONTROL, the same bench with no device: attribute 7 is OMCC-gated at 0xA0 — Get 9, Set 9 (as
+ * t_mc_310), Get-next 3. THE MUTANT is a library compiled with the old reader (stock2's model alone: 310.7 left out of every
+ * restatement, the loader marks it ABSENT): run with OMCID_TEST_LIBRARY = such a library, every device answers its
+ * undefined-attribute rule to the Get and 9 to the Set, and this test fails (logged per device below). Named t_request_ (the
+ * OLT's request read by the model's class table: make test-omcid-request runs it); it lives here for t_mc_310's bench */
+static void t_request_310_preview(void)
+{
+	const struct omcid_library *lib = omcid_test_library();
+	u32 ndev = 0, nok = 0, nid = 0, nmeas = 0, nnot = 0, nunread = 0;
+	char t[300];
+	struct mib mib;
+	struct omci_ctx ctx;
+	struct preview_ans a;
+	for (u32 k = 0; lib && k < lib->ndev; k++) {
+		const struct omcid_persona *d = &lib->p[k];
+		const struct omcid_lib_class *lc;
+		bool ok, seen = false;
+		int names;
+		if (!d->oem_id)
+			continue;
+		ndev++;
+		for (u32 i = 0; i < k; i++)   /* (the documents counted as the library names them: a device's first naming) */
+			seen |= lib->p[i].oem_id && !strcmp(lib->p[i].oem_id, d->oem_id);
+		nid += !seen;
+		names = prev_doc_names(d, 310, 7);
+		if (names <= 0) {
+			nunread += names < 0;
+			nnot += names == 0;
+			SAY("  310.7 under %s (%s): %s\n", d->name, d->oem_id, names < 0 ? "its compiled document NOT READ" :
+			    "its document defines no 310.7 — not judged here");
+			continue;
+		}
+		nmeas++;
+		omcid_test_persona_set(d);
+		mfix(&ctx, &mib);
+		bench(&ctx, &mib);
+		lc = omcid_persona_class_fact(310);
+		ok = mk_msc(&ctx, &mib, 0x0102, 0x0001, 0, 0, 0) == OMCI_MR_OK && lc && (lc->present & 0x0200u) &&
+		     !(lc->absent & 0x0200u);
+		a = preview_ask(&ctx, &mib);
+		ok = ok && a.get == OMCI_MR_OK && a.get_mask == 0x0200u && a.size == 0 && a.next == OMCI_MR_PARAM_ERR &&
+		     a.set == OMCI_MR_OK && a.set_exec == 0;
+		nok += ok;
+		SAY("  310.7 under %s (%s): fact present %d absent %d; Get %u mask 0x%04x size %u opt 0x%04x exec 0x%04x; Get-next %u; "
+		    "Set %u exec 0x%04x\n", d->name, d->oem_id, lc ? !!(lc->present & 0x0200u) : -1, lc ? !!(lc->absent & 0x0200u) : -1,
+		    a.get, a.get_mask, a.size, a.get_opt, a.get_exec, a.next, a.set, a.set_exec);
+	}
+	omcid_test_persona_set(NULL);
+	snprintf(t, sizeof t, "310.7: under each of the %u devices built on a shipped table document that defines it (of %u devices "
+		 "on %u documents, as the library holds them; %u not defining it) the restatement presents it — Get 0 (the empty "
+		 "table), Set 0, Get-next of row 0 3", nmeas, ndev, nid, nnot);
+	expect(nid >= 1 && nmeas >= 1 && !nunread && nok == nmeas, t);
+	mfix(&ctx, &mib);
+	bench(&ctx, &mib);
+	(void)mk_msc(&ctx, &mib, 0x0102, 0x0001, 0, 0, 0);
+	a = preview_ask(&ctx, &mib);
+	SAY("  310.7 with no device: Get %u mask 0x%04x opt 0x%04x exec 0x%04x; Get-next %u; Set %u exec 0x%04x\n", a.get, a.get_mask,
+	    a.get_opt, a.get_exec, a.next, a.set, a.set_exec);
+	expect(a.get == OMCI_MR_ATTR_FAILED && a.next == OMCI_MR_PARAM_ERR && a.set == OMCI_MR_ATTR_FAILED,
+	       "310.7: the control — with no device, OMCC-gated at 0xA0: Get 9, Get-next 3, Set 9 (the probe tells the answers apart)");
+}
+OMCID_UTEST(t_request_310_preview);
 
 /* ---------------------------------------------------------------------- ZTE ME 65282 (stock2 0x428768 .. 0x4438f0) == */
 /* the DS translation entry of 0x4438f0 by hand (DATA: the templates @0x4901fc / @0x4901e4 and the byte stores
@@ -940,81 +1073,6 @@ static void t_zte_me(void)
 	       rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 2, 19, 0x7f) == ds, "65282: gone -> 310 programs the DS control again");
 }
 OMCID_UTEST(t_zte_me);
-
-/* an ext-VLAN entry's rules, treatments and count equal another's (the index word aside) */
-static bool ev_same(u32 a, u32 b)
-{
-	return !memcmp(M.ev[a] + EV_OFF_RULE(0), M.ev[b] + EV_OFF_RULE(0), EV_OFF_NUM_VALID + 2u - EV_OFF_RULE(0));
-}
-
-/* #CLONE-DELTA(owner multicast VLAN) (user 2026-11-11, the 19.07 firmware's mvlan / mvlansource as its vlan.sh wrote them):
- * gpon.onu.mcast_vlan on a subscriber whose profile passes the multicast as the OLT sends it (DS control 0) — "A" is the DS
- * control 4 rules with VID A, "A:M" the same rules and the profile's DACL row 0 {the multicast GEM port, VID M, any source,
- * 224.0.1.0-239.255.255.255}, and unset again the OLT's own: no DS rules, the egress pair off (the row stays, as vlan.sh's) */
-static void t_mc_owner_vlan(void)
-{
-	struct mib mib;
-	struct omci_ctx ctx;
-	struct me *ctp, *mgi;
-	const struct omci_mop_inst *mi;
-	u32 ds = 99, d2 = 99, ref = 99;
-	const u8 want[24] = { 0x00, 0x00, 0x0f, 0xa1, 0x0f, 0xa0, 0, 0, 0, 0, 0xe0, 0x00, 0x01, 0x00, 0xef, 0xff, 0xff, 0xff };
-	mfix(&ctx, &mib);
-	bench(&ctx, &mib);
-	(void)omci_api_ani_exception_meter_create(&ctx);
-	(void)mk_mop(&ctx, &mib, 0x0001, 2, 1, 0, 0, 0);   /* US control 1, DS control 0 */
-	expect(mk_msc(&ctx, &mib, 0x0102, 0x0001, 0, 0, 0) == OMCI_MR_OK && rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 4, 27, 1) == 0,
-	       "owner mc: the OLT's DS control 0 -> no DS rules, the egress pair off");
-	/* "45": every multicast VID as 45 = an OLT's DS control 4 (replace the VID) with VID 45 */
-	omci_mcast_owner_vlan_set(&ctx, &mib, 45, -1, 0);
-	expect(omci_api_ext_vlan_idx_get(&ctx, 0x01350102u, 1, &ds) == 0 && ev_num(ds) == 3 &&
-	       rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 4, 27, 1) == 1 && rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 2, 19, 0x7f) == ds,
-	       "owner mc 45: the DS rules programmed, the egress pair on them");
-	expect(omci_api_mcast_ext_vlan_set(&ctx, 0x0777, 1, 0, 0, 4, 45) == 0 && omci_api_ext_vlan_idx_get(&ctx, 0x01350777u, 1, &ref) == 0 &&
-	       ref != ds && ev_same(ds, ref), "owner mc 45: the rules of DS control 4, VID 45");
-	/* the same value again: nothing issued */
-	M.n = 0;
-	omci_mcast_owner_vlan_set(&ctx, &mib, 45, -1, 0);
-	expect(M.n == 0, "owner mc 45 again: nothing issued");
-	/* "45:4000" before any multicast GEM TP: the rules of "45", no DACL row (vlan.sh found no "Multicast GEM TP" either) */
-	omci_mcast_owner_vlan_set(&ctx, &mib, 45, -1, 4000);
-	mi = omci_mcast_mop(0x0001);
-	expect(mi && mi->nd == 0 && omci_api_ext_vlan_idx_get(&ctx, 0x01350102u, 1, &d2) == 0 && ev_same(d2, ref),
-	       "owner mc 45:4000, no ME 281: the DS control 4 rules of VID 45, no DACL row");
-	/* with the multicast GEM IW TP (ME 281 -> ME 268, GEM port 4001): the next 310 update writes vlan.sh's row 0 */
-	ctp = mib_me_create(&mib, 268, 0x0201, NULL);
-	set_be16(ctp->data, 0x0fa1);
-	mgi = mib_me_create(&mib, 281, 0x0501, NULL);
-	set_be16(mgi->data + MGI_D_CTP, 0x0201);
-	omci_mcast_owner_vlan_set(&ctx, &mib, 45, -1, 0);
-	omci_mcast_owner_vlan_set(&ctx, &mib, 45, -1, 4000);
-	mi = omci_mcast_mop(0x0001);
-	expect(mi && mi->nd == 1 && mi->d[0].have[0] && !memcmp(mi->d[0].part[0], want, sizeof want),
-	       "owner mc 45:4000: DACL row 0 = {GEM port 4001, VID 4000, any source, 224.0.1.0-239.255.255.255}");
-	expect(omci_api_ext_vlan_idx_get(&ctx, 0x01350102u, 1, &d2) == 0 && ev_same(d2, ref) &&
-	       rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 4, 27, 1) == 1, "owner mc 45:4000: the DS control 4 rules of VID 45 as well");
-	/* "43@5": DS control 3 with full TCI ((5 << 13) | 43) */
-	omci_mcast_owner_vlan_set(&ctx, &mib, 43, 5, 0);
-	expect(omci_api_mcast_ext_vlan_set(&ctx, 0x0778, 1, 0, 0, 3, (u16)((5u << 13) | 43u)) == 0 &&
-	       omci_api_ext_vlan_idx_get(&ctx, 0x01350778u, 1, &ref) == 0 &&
-	       omci_api_ext_vlan_idx_get(&ctx, 0x01350102u, 1, &d2) == 0 && ev_same(d2, ref),
-	       "owner mc 43@5: the rules of DS control 3 with PCP 5 and VID 43");
-	/* unset: the OLT's DS control 0 again (the egress pair off); the row stays, as vlan.sh's did */
-	omci_mcast_owner_vlan_set(&ctx, &mib, 0, -1, 0);
-	expect(rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 4, 27, 1) == 0 && omci_mcast_mop(0x0001)->nd == 1,
-	       "owner mc unset: the egress pair off again, the DACL row kept");
-	/* kept for an ME 310 to come: a subscriber created after the setting gets it at once */
-	omci_mcast_owner_vlan_set(&ctx, NULL, 45, -1, 0);
-	expect(act(&ctx, &mib, OMCI_ACT_DELETE, 310, 0x0102, NULL, 0) == OMCI_MR_OK &&
-	       mk_msc(&ctx, &mib, 0x0102, 0x0001, 0, 0, 0) == OMCI_MR_OK &&
-	       omci_api_ext_vlan_idx_get(&ctx, 0x01350102u, 1, &ds) == 0 && ev_num(ds) == 3 &&
-	       rowget(&M.cap, OMCID_GPE_TBL_LAN_PORT, 1, 2, 19, 0x7f) == ds, "owner mc: a 310 created later gets the setting");
-	omci_mcast_owner_vlan_set(&ctx, &mib, 0, -1, 0);
-	omci_mcast_owner_igmp_ver_set(2);
-	expect(omci_mcast_owner_igmp_ver_get() == 2, "owner igmp_version set/get");
-	omci_mcast_owner_igmp_ver_set(0);
-}
-OMCID_UTEST(t_mc_owner_vlan);
 
 /* ---------------------------------------------------------------------------------------- the MCC (packets) == */
 static void t_mcc_init(void)
@@ -1895,7 +1953,7 @@ static void nokia_r677_ex(struct omci_ctx *ctx, struct mib *mib, bool pkg_rows)
 	expect(act(ctx, mib, OMCI_ACT_CREATE, 281, 0x0001, c, 11) == OMCI_MR_OK, "nokia r677: ME 281 0x0001 on CTP 0x07ff (#442)");
 	mk_bp47(mib, 0x110a, 0x0101, 6, 0x0001);
 	(void)omci_api_ani_exception_meter_create(ctx);
-	omcid_olt_vendor_set((const u8 *)"ALCL");   /* his OLT-G vendor (masked in the trace; corpus_labels.json: ALCL) — the MCC's
+	omcid_test_olt_row(mib, "ALCL", NULL);   /* his OLT-G vendor (masked in the trace; corpus_labels.json: ALCL) — the MCC's
 						     * VLAN mode is UNAWARE for an ALCL OLT (mop_create_common, stock2 @0x41ce6c) */
 	mop_content(c, 3, 0, 0, 15, 0, 0);
 	expect(act(ctx, mib, OMCI_ACT_CREATE, 309, 0x0101, c, 26) == OMCI_MR_OK, "nokia r677: ME 309 0x0101 IGMPv3 (#462)");
@@ -1995,7 +2053,7 @@ static void t_mcc_nokia_r677(void)
 	/* (d) the same provisioning from a non-ALCL OLT: VLAN-AWARE, the filter row in the FID of VID 99 (the fake: VID + 16) */
 	mfix(&ctx, &mib);
 	nokia_r677(&ctx, &mib);
-	omcid_olt_vendor_set((const u8 *)"\0\0\0\0");
+	omcid_test_olt_row(&mib, "\0\0\0\0", NULL);
 	(void)omci_mcc_vlan_mode_set(&ctx, OMCI_MCC_VLAN_AWARE);   /* what mop_create_common picks for a non-ALCL OLT */
 	n = igmp3(f, 0, 0, 4, IP4(224, 0, 39, 4));
 	expect(omci_mcc_rx(&ctx, f, n) == 1 && (l = nth(OMCID_IOC_GPE_IPV4_MC_FILTER_ADD, 0)) != NULL && lw(l, 4) == 99u + 16u,

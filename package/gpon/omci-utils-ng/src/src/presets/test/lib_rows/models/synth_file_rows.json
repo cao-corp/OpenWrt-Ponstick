@@ -1,0 +1,113 @@
+{
+ "format": "oem-model-1",
+ "id": "synth_file_rows",
+ "label": "Synthetic synth_file_rows",
+ "identity": {
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value",
+  "256.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "256.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "256.4": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "257.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "257.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.3": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.4": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.3": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.4": {
+   "not_known": "synthetic: nothing to settle"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ },
+ "mib": {
+  "file": "synth_file.ini",
+  "classes": [
+   {
+    "class": 264,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 11
+     },
+     {
+      "class": 329
+     }
+    ],
+    "routine": "synth_make_264",
+    "address": "0x1108",
+    "rule": "made at start"
+   },
+   {
+    "class": 48,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "values": {
+     "2": "05"
+    },
+    "routine": "synth_make_48",
+    "address": "0x1109",
+    "rule": "made with its bridge port"
+   },
+   {
+    "class": 303,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 302
+     }
+    ],
+    "values": {
+     "3": "07"
+    },
+    "routine": "synth_make_303",
+    "address": "0x110a",
+    "rule": "made with its MEP"
+   }
+  ],
+  "configuration": {
+   "board": {
+    "v": "synthetic board 1",
+    "kind": "product",
+    "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+   }
+  },
+  "builds": [
+   "SYNTH3"
+  ],
+  "evidence": "model",
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ }
+}

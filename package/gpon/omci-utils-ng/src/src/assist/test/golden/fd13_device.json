@@ -4,58 +4,55 @@
   {
    "applied": false,
    "code": "id.not_applied",
-   "detail": "The module did not send the configured values, so the OLT receives different ones. Restart the module; if this persists, please report it.",
+   "detail": "The module did not send the configured values, so the OLT receives different ones. Restart the module. If this persists, report it from the PON Logger page.",
    "evidence": [
     {
      "code": "ev.identity_sent",
      "facts": {
-      "field": "ont_version",
+      "id": "ont_version",
       "sent": "CC4.B",
       "setting": "CC4.A"
      },
-     "text": "The hardware version: the OLT read \"CC4.B\", and the configured value is \"CC4.A\"."
+     "text": "The OLT read \"CC4.B\", and the module presents \"CC4.A\"."
     },
     {
      "code": "ev.identity_sent",
      "facts": {
-      "field": "sw_version",
+      "id": "sw_version_0",
       "sent": "V0",
       "setting": "V1"
      },
-     "text": "The software version: the OLT read \"V0\", and the configured value is \"V1\"."
+     "text": "The OLT read \"V0\", and the module presents \"V1\"."
     },
     {
      "code": "ev.identity_sent",
      "facts": {
-      "field": "sw_version2",
+      "id": "sw_version_1",
       "sent": "V3",
       "setting": "V2"
      },
-     "text": "The second software version: the OLT read \"V3\", and the configured value is \"V2\"."
+     "text": "The OLT read \"V3\", and the module presents \"V2\"."
     }
    ],
    "facts": {
     "fields": [
      {
-      "field": "ont_version",
-      "from": "device",
-      "option": "ont_version",
+      "from": "model",
+      "id": "ont_version",
       "sent": "CC4.B",
       "seq": 20,
       "setting": "CC4.A"
      },
      {
-      "field": "sw_version",
-      "from": "owner",
-      "option": "omcid_version",
+      "from": "unit",
+      "id": "sw_version_0",
       "sent": "V0",
       "seq": 22,
       "setting": "V1"
      },
      {
-      "field": "sw_version2",
-      "from": "owner",
-      "option": "omcid_version2",
+      "from": "unit",
+      "id": "sw_version_1",
       "sent": "V3",
       "seq": 23,
       "setting": "V2"
@@ -74,6 +71,67 @@
    "severity": "warn",
    "stage": "omci",
    "text": "The OLT received a different identity than the configured one."
+  },
+  {
+   "applied": false,
+   "code": "router.advice",
+   "detail": "The router must run a TV proxy (IGMP proxy) toward the LAN with the TV boxes. Its upstream side is VLAN 200 of the router's connection to the module. The router's firewall must let TV in from the module's side (IGMP, and UDP to 224.0.0.0/4). For TV, the router must use version 2 of the TV protocol (IGMP version 2). The router's LAN switch and Wi-Fi should filter TV (IGMP snooping), so it does not flood every port. It may not be needed. The module cannot check the router.",
+   "evidence": [],
+   "facts": {
+    "advice": [
+     {
+      "evidence": "olt",
+      "internet": false,
+      "kind": "igmp_proxy",
+      "lines": null,
+      "required": true,
+      "services": [
+       "bp:0x0003"
+      ],
+      "tagged": true,
+      "vid": 200
+     },
+     {
+      "evidence": "olt",
+      "kind": "tv_firewall",
+      "lines": null,
+      "net": "224.0.0.0/4",
+      "proto": "igmp",
+      "required": true
+     },
+     {
+      "evidence": "olt",
+      "kind": "igmp_version",
+      "lines": null,
+      "required": true,
+      "services": [
+       "bp:0x0003"
+      ],
+      "v": 2
+     },
+     {
+      "evidence": "olt",
+      "kind": "igmp_snooping",
+      "lines": null,
+      "required": false
+     }
+    ],
+    "device": null,
+    "label": null,
+    "unknown": 0
+   },
+   "fix": {
+    "kind": "none",
+    "label": null,
+    "label_code": "fix.none",
+    "risk": null,
+    "tier": 0,
+    "tier_label": null
+   },
+   "id": "router.advice",
+   "severity": "info",
+   "stage": "service",
+   "text": "The router needs settings of its own on this line."
   }
  ],
  "guard": {

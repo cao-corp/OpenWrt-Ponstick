@@ -27,11 +27,11 @@ OMNG_FL_flash_map  := -DFLASH_MAP_MTD_WRITE=1
 FM_INC  := -I$(FM_DIR) -Isrc/config_onu -Isrc/flash_health -Isrc/common
 FM_DEPS := $(FM_DIR)/fm.h src/config_onu/co_uboot.h src/common/omng_status.h src/common/omng_env.h $(HDRS)
 FM_WORK ?= $(abspath $(SCRATCH))/flash_map
-FM_SBX_SRC := $(OMNG_SRC_flash_map) src/config_onu/co_uboot.c src/common/omng_status.c src/common/omng_env.c src/common/omng_unitsnap.c
+FM_SBX_SRC := $(OMNG_SRC_flash_map) src/config_onu/co_uboot.c src/common/omng_status.c src/common/omng_env.c src/common/omng_unitsnap.c src/common/omng_release.c
 # OpenWrt's mtd (the reference of the JFFS2 settings image)
 FM_MTD_SRC ?= $(BIG)/openwrt-build/openwrt/package/system/mtd/src
 
-$(BH)/fm_test: $(FM_DIR)/test/fm_test.c $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c $(PURE_SRC) $(FM_DEPS) | $(BH)
+$(BH)/fm_test: $(FM_DIR)/test/fm_test.c $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(FM_INC) -o $@ $< $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c $(PURE_SRC)
 $(BM)/fm_test: $(FM_DIR)/test/fm_test.c $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c $(FM_DEPS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(FM_INC) $(LDSTATIC) -o $@ $< $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c $(BM)/libng.a

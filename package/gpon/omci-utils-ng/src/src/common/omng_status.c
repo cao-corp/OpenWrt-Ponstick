@@ -4,6 +4,8 @@
 #include "str/str.h"
 #include "io/io.h"
 #include "mono/mono.h"
+#include "parse/parse.h"
+#include <time.h>
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
@@ -81,6 +83,8 @@ void omng_json_strn(strbuf *sb, const char *s, u32 n)
 	sb_putc(sb, '"');
 }
 
+void omng_json_bool(strbuf *sb, bool v) { sb_puts(sb, v ? "true" : "false"); }
+
 void omng_json_str(strbuf *sb, const char *s)
 {
 	omng_json_strn(sb, s, (u32)strlen(s));
@@ -90,6 +94,21 @@ void omng_json_key(strbuf *sb, const char *key)
 {
 	omng_json_str(sb, key);
 	sb_putc(sb, ':');
+}
+
+void omng_json_kv_u(strbuf *sb, const char *k, u64 v, bool comma)
+{
+	if (comma) sb_putc(sb, ',');
+	omng_json_key(sb, k);
+	sb_printf(sb, "%llu", (unsigned long long)v);
+}
+
+void omng_json_kv_tri(strbuf *sb, const char *k, bool known, bool v)
+{
+	sb_putc(sb, ',');
+	omng_json_key(sb, k);
+	if (known) omng_json_bool(sb, v);
+	else sb_puts(sb, "null");
 }
 
 void omng_env_open(strbuf *sb, const char *tool, const char *version, s32 pid)
@@ -170,6 +189,24 @@ int omng_status_write_mode(const char *path, const char *buf, u32 len, u32 mode)
 int omng_status_write(const char *path, const char *buf, u32 len)
 {
 	return omng_status_write_mode(path, buf, len, OMNG_STATUS_MODE);
+}
+
+u32 omng_cpu_ms(void)
+{
+	struct timespec ts;
+	if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts) < 0) return 0;
+	return (u32)((u64)ts.tv_sec * 1000u + (u64)ts.tv_nsec / 1000000u);
+}
+
+s32 omng_rss_peak_kb(void)
+{
+	char b[4096];
+	if (io_read_file("/proc/self/status", b, sizeof b) <= 0) return -1;
+	const char *p = strstr(b, "VmHWM:");
+	if (!p) return -1;
+	u32 v;
+	if (parse_u32(p + 6, NULL, 10, &v) < 0) return -1;
+	return (s32)v;
 }
 
 int omng_publish(struct omng_pub *p, strbuf *doc, bool force)

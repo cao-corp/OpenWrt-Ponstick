@@ -3,7 +3,7 @@
 # 96-falcon-gpio-switch-idle — W684 P5 (boot cost, 2026-10-04). base-files installs /etc/init.d/gpio_switch (START=94) on every
 # target. Its whole work is `config_foreach load_gpio_switch gpio_switch` over /etc/config/system: export a GPIO and drive it
 # to the configured level, per `config gpio_switch` section. This board ships none (the SFP has no user-switchable GPIO; the
-# pins it has — RX_LOS 5, TX_DISABLE/TX_FAULT, the host lines 39/40, the i2c-gpio 37/38 — belong to the drivers and the vendor
+# pins it has — RX_LOS 5, TX_DISABLE/TX_FAULT, the host lines 39/40 — belong to the drivers and the vendor
 # pin scripts), so the service does nothing here but still costs a procd start + `running` at every boot (r610: 0.76 / 0.77 s
 # procd `took`, init_debug=2) and a reload on every `system` commit. Guarded: acts only when /etc/config/system holds no
 # gpio_switch section — a kept configuration that has one (sysupgrade) keeps the service. A section added later needs

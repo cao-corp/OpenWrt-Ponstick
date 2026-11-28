@@ -77,7 +77,7 @@ bool omcid_overlay_is_local(u16 cls, u16 inst);
 int  omcid_overlay_apply(struct omci_ctx *ctx, struct mib *mib, const struct omcid_ov_set *want);
 /* the first write the last apply could not make: its entry and the core's error code (stock2's omci_error, -7 a refused
  * value, -11 no ME, -13 the driver; 1 = the LOCAL id is the OLT's) */
-struct omcid_ov_refusal { bool any; u8 op, attr; u16 cls, inst; int rc; };
+struct omcid_ov_refusal { bool any; u8 op, attr, rule; u16 cls, inst; int rc; };   /* rule: the refused entry's (TASKS #787) */
 bool omcid_overlay_refusal(struct omcid_ov_refusal *r);
 
 /* ---- the OLT's view ---- */
@@ -158,8 +158,27 @@ struct omcid_ev_frame { u8 ntags; u16 vid[2]; u8 pcp[2]; u8 ety; };
  * *o = *f), -1 = discarded, -2 = a treatment the walk cannot follow (a VID copied from a tag the frame lacks, a third tag; a
  * priority it cannot tell is OMCID_EV_PCP_UNKNOWN in *o), -3 = no such table or it cannot be built */
 int  omcid_ev_walk(struct omci_ctx *ctx, u16 inst, u8 ds, const struct omcid_ev_frame *f, struct omcid_ev_frame *o);
-/* the same over rows alone (their actions in row order: the ME 78 merge's head) */
+/* the same over rows alone (their actions in row order: the ME 78 merge's head, as m78_merge issues them) — -3 for more than
+ * OMCID_EV_WALK_MAX rows (never a walk of part of them) */
+#define OMCID_EV_WALK_MAX 64u
 int  omcid_ev_walk_rows(struct omci_ctx *ctx, const u8 (*rows)[16], u32 n, u8 ds, const struct omcid_ev_frame *f,
 			struct omcid_ev_frame *o);
+
+/* ---- W1334 part KF: R5's judge (omcid_place.c route_how) works on PROGRAMS (struct omcid_ev_prog, omcid_vlan.h) ---- */
+struct omcid_ev_prog;
+/* the program a ME 171 table WOULD run: ME 171 *holder's rows as the OLT left them (an overlay row taken off, the OLT's under
+ * it put back in its place; holder NULL: the three rows a create makes) with `rows` written over them in order AS THE OVERLAY
+ * WRITES A ROW (a row of a held filter in its place, its default flag kept; a new one where the OLT's vendor arm puts it — HWTC
+ * at the head, ALCL / other appended and the table sorted), downstream mode ds_mode, built by the vendor arm without the
+ * owner's rows (named after the choice the judge serves; they go first on whichever ME holds the slot) -> *p. 0, or -3: it
+ * cannot be built (a filter the builder refuses, a 65th rule in a direction, more rows than the judge holds). Writes nothing */
+int  omcid_ev_prog_over(struct omci_ctx *ctx, const u16 *holder, u8 ds_mode, const u8 (*rows)[16], u32 n,
+			struct omcid_ev_prog *p);
+/* `rows` as actions in row order, each direction (the ME 78 merge's head: m78_merge's filter2action, downstream mode 0) */
+int  omcid_ev_prog_rows(struct omci_ctx *ctx, const u8 (*rows)[16], u32 n, struct omcid_ev_prog *p);
+/* frame f through a program, as omcid_ev_walk (first match: the non-default rules in order, then the default ones); *hit (may
+ * be NULL) the action that took it, NULL none */
+int  omcid_ev_prog_walk(const struct omcid_ev_prog *p, u8 ds, const struct omcid_ev_frame *f, struct omcid_ev_frame *o,
+			const u8 **hit);
 
 #endif

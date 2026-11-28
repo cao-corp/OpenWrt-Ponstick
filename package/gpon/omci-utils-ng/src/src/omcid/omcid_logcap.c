@@ -3,6 +3,7 @@
 #include "omcid_logcap.h"
 #include "base/base.h"
 #include <string.h>
+#include <errno.h>
 #include <stdio.h>
 #include <unistd.h>
 
@@ -45,8 +46,10 @@ static void rotate(struct omcid_logcap *l)
 int omcid_logcap_open(struct omcid_logcap *l, const struct omcid_logcap_ops *ops, const char *path, u32 cap)
 {
 	int fd;
-	if (!path || !path[0] || strlen(path) >= OMCID_LOG_PATH_MAX || !ops)
-		return -1;
+	if (!path || !path[0] || !ops)
+		return -EINVAL;
+	if (strlen(path) >= OMCID_LOG_PATH_MAX)
+		return -ENAMETOOLONG;
 	fd = ops->open_trunc(ops->user, path);
 	if (fd < 0)
 		return fd;

@@ -21,7 +21,7 @@
  * value has the leaf's type (int = a number token without '.', 'e', 'E'; num = any number incl. NaN/±Infinity; str; bool;
  * null only for "<type>?"); a list of scalars is kept whole only when every element has the type, a list of objects keeps
  * each item stripped. A repeated key takes its FIRST position and its LAST value (Python's dict).
- * TASKS #523 (W746, 2026-10-09), for model.json and mib.json: ["map", spec] is an object whose keys the producer chooses — a
+ * TASKS #523 (W746, 2026-10-09), for mib.json: ["map", spec] is an object whose keys the producer chooses — a
  * key that DECODES to 1-64 characters of [A-Za-z0-9_.-] keeps its member (printed decoded, as the .uc prints it; a repeated
  * key: first position, last value), any other key drops it; a leaf classed `own` takes its OBJECT's class: kept only when that
  * object's "class" member is a string the mode keeps (diagnostic; with --keep-personal also personal) and its "secret" member
@@ -305,12 +305,15 @@ static const char *decode_printable(struct arena *a, const char *t, u32 tlen, bo
 /* ------------------------------------------------------------------------------------------------ the schema */
 enum { SP_LEAF = 1, SP_LIST, SP_OBJ, SP_MAP };
 enum { B_INT = 1, B_NUM, B_STR, B_BOOL, B_SCALAR };
-enum { C_DIAG = 0, C_PERSONAL, C_SECRET, C_OWN };
+enum { C_DIAG = 0, C_PERSONAL, C_SECRET, C_OWN, C_AUTH };
 struct spec;
 struct skey { const char *name, *tok; u32 nlen, toklen; struct spec *sp; };
 struct spec {
 	u8 kind, base, nullable, diag, state;   /* diag: a leaf KEPT in this run's mode; state: 0 new, 1 compiling, 2 done */
-	u8 cls;                                 /* a leaf's class (C_*); C_OWN: its object's own class decides */
+	u8 cls;                                 /* a leaf's class (C_*); C_OWN: its object's own class decides; C_AUTH (W1334
+	                                           part G1b): a model document's text, its object's verdict decides (auth_ok) */
+	const char *inst;                       /* SP_OBJ: its "__installed__" member path (NULL: none), inst_len bytes */
+	u32 inst_len;
 	struct spec *item;                      /* SP_LIST, SP_MAP */
 	struct skey *keys;                      /* SP_OBJ: every key but __nullable__ (a repeated key: its last value) */
 	u32 nk;
@@ -327,6 +330,7 @@ struct ctx {
 	const char *err;
 	strbuf *out;
 	bool keep_personal;                     /* --keep-personal: personal leaves kept too (secret never) */
+	bool inst;                              /* emitting under an object that says its model document is installed */
 };
 
 static int fail(struct ctx *c, const char *msg) { if (!c->err) c->err = msg; return -1; }
@@ -360,6 +364,7 @@ static int leaf(struct ctx *c, struct spec *sp, const char *v, u32 vl)
 	if (bytes_eq(cls, cl, "diagnostic", 10)) { sp->diag = 1; sp->cls = C_DIAG; }
 	else if (bytes_eq(cls, cl, "personal", 8)) { sp->diag = c->keep_personal; sp->cls = C_PERSONAL; }
 	else if (bytes_eq(cls, cl, "own", 3)) sp->cls = C_OWN;
+	else if (bytes_eq(cls, cl, "authored", 8)) sp->cls = C_AUTH;
 	else if (bytes_eq(cls, cl, "secret", 6)) sp->cls = C_SECRET;
 	else return fail(c, "schema: a leaf with an invalid type or class");
 	if (tl - bl > 1) return fail(c, "schema: an unknown type");     /* "int??" */
@@ -458,6 +463,16 @@ static struct spec *compile_node(struct ctx *c, u32 x, int depth)
 			if (!k.name) { fail(c, "schema: an object key outside printable ASCII"); return NULL; }
 			if (obj_get(d, x, k.name, k.nlen) != m) continue;        /* a repeated key: its last value only */
 			if (bytes_eq(k.name, k.nlen, "__nullable__", 12) || bytes_eq(k.name, k.nlen, "__optional__", 12)) continue;
+			if (bytes_eq(k.name, k.nlen, "__installed__", 13)) {   /* W1334 part G1b: the member path that says it */
+				const struct jn *iv = &d->nd[m];
+				if (iv->kind != J_STR) { fail(c, "schema: \"__installed__\" is not a member path"); return NULL; }
+				const char *ip = decode_printable(&c->a, d->s + iv->off, iv->len, iv->esc, &sp->inst_len);
+				char *kp = ip ? arena_alloc(c->ka, sp->inst_len + 1, 1) : NULL;   /* (kept: the library unmaps the schema's text) */
+				if (!kp) { fail(c, "schema: \"__installed__\" outside printable ASCII"); return NULL; }
+				memcpy(kp, ip, sp->inst_len); kp[sp->inst_len] = 0;
+				sp->inst = kp;
+				continue;
+			}
 			k.sp = compile(c, m, depth + 1);
 			if (!k.sp) return NULL;
 			if (!key_keep(c, &k)) { fail(c, "out of memory"); return NULL; }
@@ -509,17 +524,44 @@ static bool own_ok(const struct ctx *c, u32 obj)
 	return !s || d->nd[s].kind == J_FALSE;
 }
 
-/* a leaf's keep flag in this object: an own leaf follows its object (own), any other its class in this mode */
-static bool leaf_keeps(const struct spec *l, bool own) { return l->cls == C_OWN ? own : l->diag; }
+/* a leaf's keep flag in this object: an own leaf follows its object (own), an authored one its object's verdict (auth), any other
+   its class in this mode */
+static bool leaf_keeps(const struct spec *l, bool own, bool auth) { return l->cls == C_OWN ? own : l->cls == C_AUTH ? auth : l->diag; }
 
-/* status_check._strip's keep flag, decided before anything is printed (own: the enclosing object passed own_ok) */
-static bool keeps(const struct ctx *c, const struct spec *sp, const struct jn *v, bool own)
+/* status_check._installed: object obj says its model document is installed — the member path p (dot-separated) is true */
+static bool installed(const struct ctx *c, u32 obj, const char *p, u32 pl)
 {
-	if (sp->kind == SP_LEAF) return leaf_keeps(sp, own) && type_ok(sp, v);
+	const struct jdoc *d = &c->doc;
+	u32 x = obj;
+	for (u32 i = 0; p && i < pl; ) {
+		u32 j = i;
+		while (j < pl && p[j] != '.') j++;
+		if (!x || d->nd[x].kind != J_OBJ) return false;
+		x = obj_get(d, x, p + i, j - i);
+		i = j + 1;
+	}
+	return p && x && d->nd[x].kind == J_TRUE;
+}
+/* status_check._strip's verdict on an object's authored leaves: this mode keeps personal, or no installed model document above,
+   or the object's own "source" is the shipped library's / the module's ("family", "module") */
+static bool auth_ok(const struct ctx *c, u32 obj)
+{
+	if (c->keep_personal || !c->inst) return true;
+	const struct jdoc *d = &c->doc;
+	u32 s = obj_get(d, obj, "source", 6);
+	if (!s || d->nd[s].kind != J_STR) return false;
+	const char *t = d->s + d->nd[s].off;
+	return key_eq(t, d->nd[s].len, d->nd[s].esc, "family", 6) || key_eq(t, d->nd[s].len, d->nd[s].esc, "module", 6);
+}
+
+/* status_check._strip's keep flag, decided before anything is printed (own: the enclosing object passed own_ok; auth: auth_ok) */
+static bool keeps(const struct ctx *c, const struct spec *sp, const struct jn *v, bool own, bool auth)
+{
+	if (sp->kind == SP_LEAF) return leaf_keeps(sp, own, auth) && type_ok(sp, v);
 	if (sp->kind == SP_LIST) {
 		if (v->kind != J_ARR) return false;
 		if (sp->item->kind != SP_LEAF) return true;
-		if (!leaf_keeps(sp->item, own)) return false;
+		if (!leaf_keeps(sp->item, own, auth)) return false;
 		for (u32 x = v->kid; x; x = c->doc.nd[x].next)
 			if (!type_ok(sp->item, &c->doc.nd[x])) return false;
 		return true;
@@ -530,7 +572,7 @@ static bool keeps(const struct ctx *c, const struct spec *sp, const struct jn *v
 
 static void put_tok(struct ctx *c, const struct jn *v) { sb_putn(c->out, c->doc.s + v->off, v->len); }
 
-static int emit_obj(struct ctx *c, const struct skey *keys, u32 nk, u32 obj);
+static int emit_obj(struct ctx *c, const struct skey *keys, u32 nk, u32 obj, const char *ip, u32 ipl);
 static int emit_map(struct ctx *c, const struct spec *item, u32 obj);
 
 static int emit(struct ctx *c, const struct spec *sp, u32 vi)
@@ -541,7 +583,7 @@ static int emit(struct ctx *c, const struct spec *sp, u32 vi)
 		sb_putc(c->out, '[');
 		bool first = true;
 		for (u32 x = v->kid; x; x = c->doc.nd[x].next) {
-			if (sp->item->kind != SP_LEAF && !keeps(c, sp->item, &c->doc.nd[x], false)) continue;
+			if (sp->item->kind != SP_LEAF && !keeps(c, sp->item, &c->doc.nd[x], false, true)) continue;
 			if (!first) sb_putc(c->out, ',');
 			first = false;
 			if (emit(c, sp->item, x)) return -1;
@@ -551,7 +593,7 @@ static int emit(struct ctx *c, const struct spec *sp, u32 vi)
 	}
 	if (sp->kind == SP_MAP) return emit_map(c, sp->item, vi);
 	if (v->kind == J_NULL) { put_tok(c, v); return 0; }
-	return emit_obj(c, sp->keys, sp->nk, vi);
+	return emit_obj(c, sp->keys, sp->nk, vi, sp->inst, sp->inst_len);
 }
 
 /* a map key: its decoded bytes when they are 1-64 characters of [A-Za-z0-9_.-] (MAP_KEY), else NULL (the member is dropped) */
@@ -588,7 +630,7 @@ static int emit_map(struct ctx *c, const struct spec *item, u32 obj)
 		if (seen) continue;                               /* its value was printed at the first position */
 		u32 last = node[i];
 		for (u32 j = i + 1; j < n; j++) if (kn[j] && bytes_eq(kn[i], kl[i], kn[j], kl[j])) last = node[j];
-		if (!keeps(c, item, &d->nd[last], false)) continue;
+		if (!keeps(c, item, &d->nd[last], false, true)) continue;
 		if (sep) sb_putc(c->out, ',');
 		sep = true;
 		sb_putc(c->out, '"');
@@ -602,7 +644,7 @@ static int emit_map(struct ctx *c, const struct spec *item, u32 obj)
 }
 
 /* an object: each schema key present keeps its FIRST position and takes its LAST value; everything else is dropped */
-static int emit_obj(struct ctx *c, const struct skey *keys, u32 nk, u32 obj)
+static int emit_obj(struct ctx *c, const struct skey *keys, u32 nk, u32 obj, const char *ip, u32 ipl)
 {
 	u32 mark = arena_mark(&c->a);
 	u32 *first = arena_zalloc(&c->a, (nk + 1) * 4, 4), *last = arena_zalloc(&c->a, (nk + 1) * 4, 4);
@@ -622,12 +664,15 @@ static int emit_obj(struct ctx *c, const struct skey *keys, u32 nk, u32 obj)
 		}
 	}
 	bool own = own_ok(c, obj);                            /* for this object's own leaves */
+	bool was = c->inst;                                   /* W1334 part G1b: an installed model document from here down */
+	if (ip && installed(c, obj, ip, ipl)) c->inst = true;
+	bool auth = auth_ok(c, obj);
 	sb_putc(c->out, '{');
 	bool sep = false;
 	for (u32 i = 0; i < np; i++) {
 		const struct skey *k = &keys[order[i]];
 		const struct jn *v = &d->nd[last[order[i]]];
-		if (!keeps(c, k->sp, v, own)) continue;
+		if (!keeps(c, k->sp, v, own, auth)) continue;
 		if (sep) sb_putc(c->out, ',');
 		sep = true;
 		sb_putn(c->out, k->tok, k->toklen);
@@ -635,6 +680,7 @@ static int emit_obj(struct ctx *c, const struct skey *keys, u32 nk, u32 obj)
 		if (emit(c, k->sp, last[order[i]])) return -1;
 	}
 	sb_putc(c->out, '}');
+	c->inst = was;
 	arena_rewind(&c->a, mark);
 	return 0;
 }
@@ -774,7 +820,8 @@ static int strip_body(struct ctx *c, const struct skey *top, u32 nt, const struc
 	strbuf out;
 	sb_init(&out, ob, ocap);
 	c->out = &out;
-	int er = bare ? emit_obj(c, tsp->keys, tsp->nk, c->doc.root) : emit_obj(c, top, nt, c->doc.root);
+	c->inst = false;
+	int er = bare ? emit_obj(c, tsp->keys, tsp->nk, c->doc.root, tsp->inst, tsp->inst_len) : emit_obj(c, top, nt, c->doc.root, NULL, 0);
 	if (er) { *err = c->err ? c->err : "strip failed"; return -1; }
 	sb_putc(&out, '\n');
 	if (!sb_ok(&out)) { *err = "the output does not fit"; return -1; }

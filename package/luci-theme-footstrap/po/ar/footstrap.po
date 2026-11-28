@@ -1,0 +1,618 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-11-15 10:32+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ar\n"
+"Language-Team: ar <LL@li.org>\n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+"X-Peterpon-Template: d6fa0c27b3d17a8e\n"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:422
+msgctxt "footstrap"
+msgid "Accent"
+msgstr "لون التمييز"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:502
+msgctxt "footstrap"
+msgid "As in file"
+msgstr "كما في الملف"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/sysauth.ut:96
+msgid "Authorization Required"
+msgstr "التفويض مطلوب"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:342
+msgctxt "footstrap"
+msgid "Auto"
+msgstr "تلقائي"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:386
+msgctxt "footstrap"
+msgid "Auto-collapse"
+msgstr "طي تلقائي"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:835
+msgctxt "footstrap"
+msgid "Background"
+msgstr "الخلفية"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:189
+#, python-format
+msgctxt "footstrap"
+msgid "Barely visible %s"
+msgstr "بالكاد مرئي %s"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:445
+msgctxt "footstrap"
+msgid "Borders"
+msgstr "الحدود"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/menu-footstrap-common.js:192
+msgid "Buffered"
+msgstr "مخزنة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/menu-footstrap-common.js:192
+msgid "Cached"
+msgstr "مخبأ"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:442
+msgctxt "footstrap"
+msgid "Cards"
+msgstr "البطاقات"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:475
+msgctxt "footstrap"
+msgid "Choose SVG"
+msgstr "اختيار ملف SVG"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:468
+msgctxt "footstrap"
+msgid "Choose image"
+msgstr "اختيار صورة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:39
+#, python-format
+msgctxt "footstrap"
+msgid ""
+"Cleaned before upload: removed %d unsafe element(s) and %d external "
+"reference(s)."
+msgstr "نُظِّف قبل الرفع: أُزيل %d من العناصر غير الآمنة و%d من المراجع الخارجية."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:188
+#, python-format
+msgctxt "footstrap"
+msgid "Clearly visible %s"
+msgstr "واضح تمامًا %s"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-chrome.js:470
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/header.ut:142
+msgid "Collapse menu"
+msgstr "طي القائمة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:486
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:832
+msgctxt "footstrap"
+msgid "Colours"
+msgstr "الألوان"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:361
+msgctxt "footstrap"
+msgid "Compact"
+msgstr "مضغوط"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:676
+msgctxt "footstrap"
+msgid "Confirm reset"
+msgstr "تأكيد إعادة الضبط"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:372
+msgctxt "footstrap"
+msgid "Content width"
+msgstr "عرض المحتوى"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:197
+#, python-format
+msgctxt "footstrap"
+msgid "Contrast %s:1 (WCAG AA wants %s:1 here)"
+msgstr "التباين %s:1 (يتطلب WCAG AA هنا %s:1)"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:443
+msgctxt "footstrap"
+msgid "Controls"
+msgstr "عناصر التحكم"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:33
+msgctxt "footstrap"
+msgid "Could not process the image."
+msgstr "تعذّرت معالجة الصورة."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:655
+msgctxt "footstrap"
+msgid "Could not save the default. Reload the page and try again."
+msgstr "تعذّر حفظ الإعداد الافتراضي. أعد تحميل الصفحة وحاول مرة أخرى."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:425
+msgctxt "footstrap"
+msgid "Danger"
+msgstr "خطر"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:344
+msgctxt "footstrap"
+msgid "Dark"
+msgstr "داكن"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:360
+msgctxt "footstrap"
+msgid "Density"
+msgstr "الكثافة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:483
+msgctxt "footstrap"
+msgid "Dim"
+msgstr "تعتيم"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:191
+#, python-format
+msgctxt "footstrap"
+msgid "Easy to read %s"
+msgstr "سهل القراءة %s"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-chrome.js:470
+msgid "Expand menu"
+msgstr "توسيع القائمة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:507
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:585
+msgctxt "footstrap"
+msgid "File"
+msgstr "ملف"
+
+#: package/luci-theme-footstrap/root/usr/share/luci/menu.d/luci-theme-footstrap.json:3
+msgid "Footstrap"
+msgstr "Footstrap"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:824
+msgctxt "footstrap"
+msgid ""
+"Footstrap theme settings apply at once and are stored permanently in this "
+"browser."
+msgstr "تُطبَّق إعدادات سمة Footstrap فورًا وتُخزَّن بشكل دائم في هذا المتصفح."
+
+#: package/luci-theme-footstrap/root/usr/share/rpcd/acl.d/luci-theme-footstrap.json:3
+msgid ""
+"Footstrap theme settings saved to the router, the login background and "
+"pattern uploads, and the Footstrap settings page"
+msgstr ""
+"إعدادات سمة Footstrap المحفوظة في الموجّه، وملفات خلفية تسجيل الدخول والنقش "
+"المرفوعة، وصفحة إعدادات Footstrap"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:24
+msgid "Go to firmware upgrade..."
+msgstr "انتقل إلى ترقية البرنامج الثابت..."
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:15
+msgid "Go to password configuration..."
+msgstr "انتقل إلى تكوين كلمة المرور ..."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:423
+msgctxt "footstrap"
+msgid "Good"
+msgstr "جيد"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:193
+#, python-format
+msgctxt "footstrap"
+msgid "Hard to read %s — large text only"
+msgstr "صعب القراءة %s — للنص الكبير فقط"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:831
+msgctxt "footstrap"
+msgid "Interface"
+msgstr "الواجهة"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/sysauth.ut:78
+msgid "Invalid username and/or password! Please try again."
+msgstr "اسم المستخدم و / أو كلمة المرور غير صالحة! حاول مرة اخرى."
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:30
+msgid "JavaScript required!"
+msgstr "مطلوب جافا سكريبت!"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:385
+msgctxt "footstrap"
+msgid "Keep open"
+msgstr "إبقاؤها مفتوحة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:363
+msgctxt "footstrap"
+msgid "Large"
+msgstr "كبير"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:336
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:750
+msgctxt "footstrap"
+msgid "Layout"
+msgstr "التخطيط"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:343
+msgctxt "footstrap"
+msgid "Light"
+msgstr "فاتح"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/sysauth.ut:162
+msgid "Log in"
+msgstr "تسجيل الدخول"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/logout.ut:8
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/logout.ut:15
+msgid "Log out"
+msgstr "تسجيل خروج"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/footer.ut:25
+msgid "Lua compatibility mode active"
+msgstr "وضع التوافق مع Lua نشط"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-overview.js:23
+msgid "Memory"
+msgstr "ذاكرة"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/header.ut:139
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/header.ut:150
+msgid "Menu"
+msgstr "القائمة"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:22
+msgid ""
+"No changes to settings will be stored and are lost after rebooting. This "
+"mode should only be used to install a firmware upgrade"
+msgstr ""
+"لن يتم تخزين أي تغييرات على الإعدادات وسيتم فقدانها بعد إعادة التشغيل. يجب "
+"استخدام هذا الوضع فقط لتثبيت ترقية البرنامج الثابت"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:330
+msgctxt "footstrap"
+msgid "No pages found"
+msgstr "لم يُعثر على صفحات"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:12
+msgid "No password set!"
+msgstr "لم يتم تعيين كلمة مرور!"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:362
+msgctxt "footstrap"
+msgid "Normal"
+msgstr "عادي"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:583
+msgctxt "footstrap"
+msgid "Off"
+msgstr "إيقاف"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:241
+msgctxt "footstrap"
+msgid "Pages"
+msgstr "الصفحات"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:155
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:347
+msgctxt "footstrap"
+msgid "Palette"
+msgstr "لوحة الألوان"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/sysauth.ut:108
+msgid "Password"
+msgstr "كلمة المرور"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:493
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:584
+msgctxt "footstrap"
+msgid "Pattern"
+msgstr "النقش"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:34
+msgctxt "footstrap"
+msgid "Please choose an SVG file."
+msgstr "يرجى اختيار ملف SVG."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:541
+msgctxt "footstrap"
+msgid "Please choose an image file."
+msgstr "يرجى اختيار ملف صورة."
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/sysauth.ut:98
+msgid "Please enter your username and password."
+msgstr "الرجاء إدخال اسم المستخدم وكلمة المرور الخاصة بك."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:329
+msgctxt "footstrap"
+msgid "Recently visited"
+msgstr "الصفحات المزارة مؤخرًا"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:470
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:477
+msgctxt "footstrap"
+msgid "Remove"
+msgstr "إزالة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:619
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:686
+msgctxt "footstrap"
+msgid "Reset to built-in"
+msgstr "إعادة إلى الإعدادات المدمجة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:714
+msgctxt "footstrap"
+msgid "Reset to built-in — go back to the look the theme ships with."
+msgstr "إعادة إلى الإعدادات المدمجة — العودة إلى المظهر الذي تأتي به السمة."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:604
+msgctxt "footstrap"
+msgid "Reset to router"
+msgstr "إعادة إلى إعدادات الموجّه"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:712
+msgctxt "footstrap"
+msgid "Reset to router — drop this browser's changes and follow the router."
+msgstr "إعادة إلى إعدادات الموجّه — تجاهل تغييرات هذا المتصفح واتّباع الموجّه."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:376
+msgctxt "footstrap"
+msgid "Rounding"
+msgstr "تدوير الزوايا"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:602
+msgctxt "footstrap"
+msgid "Save to router"
+msgstr "حفظ في الموجّه"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:710
+msgctxt "footstrap"
+msgid ""
+"Save to router — store this look on the router. Browsers with a look of "
+"their own keep it."
+msgstr ""
+"حفظ في الموجّه — تخزين هذا المظهر على الموجّه. المتصفحات التي لها مظهر خاص بها "
+"تحتفظ به."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:720
+msgctxt "footstrap"
+msgid "Saved look"
+msgstr "المظهر المحفوظ"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:644
+msgctxt "footstrap"
+msgid "Saved to router"
+msgstr "تم الحفظ في الموجّه"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:836
+msgctxt "footstrap"
+msgid "Saving"
+msgstr "جارٍ الحفظ"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:484
+msgctxt "footstrap"
+msgid "Scale"
+msgstr "المقياس"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/search.ut:12
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/search.ut:14
+msgid "Search"
+msgstr "بحث"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:235
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:261
+msgctxt "footstrap"
+msgid "Search pages"
+msgstr "البحث في الصفحات"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:236
+msgctxt "footstrap"
+msgid "Search pages…"
+msgstr "البحث في الصفحات…"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:337
+msgctxt "footstrap"
+msgid "Sidebar"
+msgstr "الشريط الجانبي"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:444
+msgctxt "footstrap"
+msgid "Sidebar and bar"
+msgstr "الشريط الجانبي والشريط العلوي"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/header.ut:119
+msgid "Skip to content"
+msgstr "تخطى الى المحتوى"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:330
+msgctxt "footstrap"
+msgid "Start typing to find a page"
+msgstr "ابدأ الكتابة للعثور على صفحة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-overview.js:23
+msgid "Storage"
+msgstr "التخزين"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:485
+msgctxt "footstrap"
+msgid "Strength"
+msgstr "الشدة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:383
+msgctxt "footstrap"
+msgid "Submenus"
+msgstr "القوائم الفرعية"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:833
+msgctxt "footstrap"
+msgid "Surfaces"
+msgstr "الأسطح"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/menu-footstrap-common.js:191
+msgid "Swap free"
+msgstr "ذاكرة التبديل المتاحة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-overview.js:23
+msgid "System"
+msgstr "نظام"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:21
+msgid "System running in recovery (initramfs) mode."
+msgstr "تشغيل النظام في وضع الاسترداد (initramfs)."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-select.js:722
+msgid "Table"
+msgstr "جدول"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:40
+msgctxt "footstrap"
+msgid "That SVG had nothing left once the unsafe parts were removed."
+msgstr "لم يتبقَّ شيء من ملف SVG هذا بعد إزالة الأجزاء غير الآمنة."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:346
+msgctxt "footstrap"
+msgid "That file could not be read."
+msgstr "تعذّرت قراءة هذا الملف."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:426
+msgctxt "footstrap"
+msgid "That file is not a readable image."
+msgstr "هذا الملف ليس صورة قابلة للقراءة."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:32
+msgctxt "footstrap"
+msgid "That file is not an SVG image."
+msgstr "هذا الملف ليس صورة SVG."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:518
+msgctxt "footstrap"
+msgid "That file is too large."
+msgstr "هذا الملف كبير جدًا."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:543
+msgctxt "footstrap"
+msgid "That image is too large."
+msgstr "هذه الصورة كبيرة جدًا."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:380
+#, python-format
+msgctxt "footstrap"
+msgid "The router refused to delete the file (ubus status %d)."
+msgstr "رفض الموجّه حذف الملف (حالة ubus %d)."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:341
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:501
+msgctxt "footstrap"
+msgid "Theme"
+msgstr "السمة"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:13
+msgid ""
+"There is no password set on this router. Please configure a root password to "
+"protect the web interface."
+msgstr ""
+"لا توجد كلمة مرور معينة على هذا الموجه. يرجى تكوين كلمة مرور جذر لحماية "
+"واجهة الويب."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:638
+msgctxt "footstrap"
+msgid ""
+"This browser is not storing preferences (site data is blocked), so a change "
+"here lasts until you reload. Saving as default still works and applies to "
+"every browser."
+msgstr ""
+"هذا المتصفح لا يخزّن التفضيلات (بيانات الموقع محظورة)، لذا يبقى أي تغيير هنا "
+"حتى إعادة تحميل الصفحة. الحفظ كإعداد افتراضي لا يزال يعمل ويُطبَّق على كل "
+"المتصفحات."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:752
+msgctxt "footstrap"
+msgid "This theme is not translated on this router yet."
+msgstr "هذه السمة غير مترجمة على هذا الموجّه بعد."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:395
+msgctxt "footstrap"
+msgid "Tint (router identification)"
+msgstr "الصبغة (لتمييز الموجّه)"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:408
+msgctxt "footstrap"
+msgid "Tint strength"
+msgstr "شدة الصبغة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:194
+#, python-format
+msgctxt "footstrap"
+msgid "Too faint to read %s"
+msgstr "باهت جدًا للقراءة %s"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:338
+msgctxt "footstrap"
+msgid "Top"
+msgstr "أعلى"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/menu-footstrap-common.js:191
+msgid "Total Available"
+msgstr "الإجمالي المتاح"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:31
+msgctxt "footstrap"
+msgid "Upload failed."
+msgstr "فشل الرفع."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:552
+msgctxt "footstrap"
+msgid "Uploading…"
+msgstr "جارٍ الرفع…"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/sysauth.ut:102
+msgid "Username"
+msgstr "اسم المستخدم"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:581
+msgctxt "footstrap"
+msgid "Wallpaper"
+msgstr "الخلفية"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:424
+msgctxt "footstrap"
+msgid "Warning"
+msgstr "تحذير"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:31
+msgid ""
+"You must enable JavaScript in your browser or LuCI will not work properly."
+msgstr "يجب عليك تمكين JavaScript في متصفحك وإلا فلن يعمل LuCI بشكل صحيح."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:444
+msgctxt "footstrap"
+msgid "in the sidebar"
+msgstr "في الشريط الجانبي"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:270
+msgctxt "footstrap"
+msgid "on a card"
+msgstr "على بطاقة"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:443
+msgctxt "footstrap"
+msgid "on a control"
+msgstr "على عنصر تحكم"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:400
+msgctxt "footstrap"
+msgid "on the canvas"
+msgstr "على الخلفية"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:442
+msgctxt "footstrap"
+msgid ""
+"the uploaded file could not be removed either; it is still on the router."
+msgstr "ولم يمكن إزالة الملف المرفوع أيضًا؛ لا يزال على الموجّه."

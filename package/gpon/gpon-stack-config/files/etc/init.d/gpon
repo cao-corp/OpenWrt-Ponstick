@@ -4,7 +4,8 @@
 # lct.sh and lan_link_mode did (S21-S30): the same driver calls, arguments and order, run by `config_onu boot` (omci-utils-ng
 # src/config_onu/boot/; each step in its own forked child, as each script was its own process). Its early half is
 # /etc/init.d/gpon_early (S11).
-#   boot()       `config_onu boot chain` (recover_goi, omci_memory, config_onu init, optic, onu, the EEPROM reload), then
+#   boot()       `config_onu boot chain` (recover_goi, omci_memory, config_onu init, optic, onu — the EEPROM is set up by
+#                gpon_early, or by its monitor in omci_ngd when that loaded nothing: W1291 removed the chain's reload), then
 #                service_started's `config_onu boot lan` (pin_cfg, lan, lct, lan_link_mode)
 #   start / restart  nothing more: the bring-up runs at boot only (GPON_BOOT), never again on a live line
 # The EEPROM monitor (`sfp_i2c -a`, sfp_eeprom.sh's procd instance, D21) was this service's instance `eeprom` until TASKS #657 C6

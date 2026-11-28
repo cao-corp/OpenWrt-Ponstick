@@ -352,6 +352,7 @@ static int refuse(const struct omcid_ov *w, int rc)
 		g_ref.cls = w->cls;
 		g_ref.inst = w->inst;
 		g_ref.attr = w->attr;
+		g_ref.rule = w->rule;
 		g_ref.rc = rc;
 	}
 	return -1;

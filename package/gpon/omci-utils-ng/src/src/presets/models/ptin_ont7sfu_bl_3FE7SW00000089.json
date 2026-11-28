@@ -1,0 +1,590 @@
+{
+ "format": "oem-model-1",
+ "id": "ptin_ont7sfu_bl_3FE7SW00000089",
+ "label": "PT Inovação ONT7-SFU (BroadLight)",
+ "identity": {
+  "src": "DATA: port_scoping/scripts/ptin_ont7_bl.py --evidence (W1417 §11): the evidence document's cells (W1417_data/ptin_ont7sfu_bl_3FE7SW00000089.evidence.json), as written — the Get-side cells CAPTURED on the household line (a recording of this unit: grade model), 256.4 the unit's own display, ME 7 the picture as read (W1430 §2): both versions walked and the six flags from the unit's state area, each `inferred`",
+  "256.1": {
+   "text": "PTIN",
+   "src": "CAPTURED: the household OLT's Get of ONT-G attribute 1 (4 bytes)"
+  },
+  "256.2": {
+   "text": "3NT7SFUC000105",
+   "inferred": "what one unit of this board reported; another unit may carry another board revision",
+   "src": "CAPTURED: the household OLT's Get of ONT-G attribute 2 (14 bytes)"
+  },
+  "256.4": {
+   "v": 1,
+   "src": "the unit's own display (the household OLT never Gets it): the value the Huawei latch sets (0x39658, before the MIB reset); the module runs its own option"
+  },
+  "257.1": {
+   "text": "PTINONT7RF1GE",
+   "inferred": "what one unit of this board reported; another unit may carry another board revision",
+   "src": "CAPTURED: the household OLT's Get of ONT2-G attribute 1 (20 bytes, NUL-padded)"
+  },
+  "257.2": {
+   "v": 128,
+   "src": "CAPTURED: the household OLT's Get of ONT2-G attribute 2 (1 bytes)"
+  },
+  "257.3": {
+   "v": 2,
+   "src": "CAPTURED: the household OLT's Get of ONT2-G attribute 3 (2 bytes)"
+  },
+  "7.0.1": {
+   "text": "3NT7SW0000005F",
+   "inferred": "the build this unit held in its bank A when it was read; the OLT's Gets of it were not printed",
+   "src": "WALKED: the upload-next record of ME 7 #0 (the bank's version file read at load)"
+  },
+  "7.0.2": {
+   "v": 0,
+   "inferred": "read on one unit: the bank in use is each unit's own",
+   "src": "DATA: the unit's state area, is_commited_A, as ptin_gpon_start.sh reads it (the first word of the file)"
+  },
+  "7.0.3": {
+   "v": 0,
+   "inferred": "read on one unit: the bank in use is each unit's own",
+   "src": "DATA: the unit's state area, is_active_A, as ptin_gpon_start.sh reads it (the first word of the file)"
+  },
+  "7.0.4": {
+   "v": 1,
+   "inferred": "read on one unit: the bank in use is each unit's own",
+   "src": "DATA: the unit's state area, is_valid_A, as ptin_gpon_start.sh reads it (the first word of the file)"
+  },
+  "7.1.1": {
+   "text": "3FE7SW00000089",
+   "inferred": "the build this unit held in its bank B when it was read; the OLT's Gets of it were not printed",
+   "src": "WALKED: the upload-next record of ME 7 #1 (the bank's version file read at load)"
+  },
+  "7.1.2": {
+   "v": 1,
+   "inferred": "read on one unit: the bank in use is each unit's own",
+   "src": "DATA: the unit's state area, is_commited_B, as ptin_gpon_start.sh reads it (the first word of the file)"
+  },
+  "7.1.3": {
+   "v": 1,
+   "inferred": "read on one unit: the bank in use is each unit's own",
+   "src": "DATA: the unit's state area, is_active_B, as ptin_gpon_start.sh reads it (the first word of the file)"
+  },
+  "7.1.4": {
+   "v": 1,
+   "inferred": "read on one unit: the bank in use is each unit's own",
+   "src": "DATA: the unit's state area, is_valid_B, as ptin_gpon_start.sh reads it (the first word of the file)"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "DATA (W1417 §2.3, the row document): the walked upload holds the PPTP Ethernet UNI 11 #0x0101 and no VEIP (329 is not in the dispatcher's map); the household OLT Sets 11 #0x0101 and bridges it (captured: W1417 §6.3) — a bridge SFU. Its video UNI 82 #0x0103 is a row of its own (the module carries no RF signal)"
+ },
+ "mib": {
+  "classes": [
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x249f4",
+    "rule": "the MIB upload's records of the class (upload-next seq 0), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     258,
+     385,
+     259
+    ],
+    "values_by_id": {
+     "257": {
+      "1": "18",
+      "2": "18",
+      "3": "01",
+      "4": "2020202020202020202020202020202020202020",
+      "5": "2020202020202020202020202020202020202020",
+      "6": "00",
+      "7": "00"
+     },
+     "258": {
+      "1": "20",
+      "2": "20",
+      "3": "00",
+      "4": "2020202020202020202020202020202020202020",
+      "5": "2020202020202020202020202020202020202020",
+      "6": "00",
+      "7": "00"
+     },
+     "385": {
+      "1": "f8",
+      "2": "f8",
+      "3": "01",
+      "4": "2020202020202020202020202020202020202020",
+      "5": "2020002020202020202020202020202020202020",
+      "6": "00",
+      "7": "00"
+     },
+     "259": {
+      "1": "26",
+      "2": "26",
+      "5": "2020202020202020202020202020202020202020",
+      "6": "00",
+      "7": "00"
+     }
+    },
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x24a80, 0x24b7c, 0x24c74 …",
+    "rule": "the MIB upload's records of the class (upload-next seq 1, 2, 3, 4 …), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     258,
+     385,
+     259
+    ],
+    "values_by_id": {
+     "257": {
+      "1": "18",
+      "2": "01",
+      "6": "01",
+      "7": "00",
+      "8": "00",
+      "9": "2020202020202020202020202020202020202020",
+      "10": "00",
+      "11": "00",
+      "12": "04",
+      "13": "02",
+      "14": "00"
+     },
+     "258": {
+      "1": "20",
+      "2": "00",
+      "6": "00",
+      "7": "00",
+      "8": "00",
+      "9": "2020202020202020202020202020202020202020",
+      "10": "00",
+      "11": "00",
+      "12": "00",
+      "13": "00",
+      "14": "00"
+     },
+     "385": {
+      "1": "f8",
+      "2": "01",
+      "6": "00",
+      "7": "00",
+      "8": "00",
+      "9": "2020202020202020202020202020202020202020",
+      "10": "00",
+      "11": "07",
+      "12": "24",
+      "13": "00",
+      "14": "00"
+     },
+     "259": {
+      "1": "26",
+      "6": "01",
+      "7": "00",
+      "8": "00",
+      "9": "2020202020202020202020202020202020202020",
+      "10": "00",
+      "11": "00",
+      "12": "00",
+      "13": "00",
+      "14": "00"
+     }
+    },
+    "per_unit": {
+     "3": "per unit: read from the unit's description sector at load; the upload carries ONT_SN/hex (the unit's own description sector, read at load); byte by byte the field's bytes 0, 1, 2, 3, 4, 5, 6, 7"
+    },
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x24ef8, 0x25010, 0x25108 …",
+    "rule": "the MIB upload's records of the class (upload-next seq 7, 8, 9, 10 …), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x25944, 0x25a28",
+    "rule": "the MIB upload's records of the class (upload-next seq 19, 20), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x25af0",
+    "rule": "the MIB upload's records of the class (upload-next seq 21), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "values": {
+     "5": "00",
+     "6": "00",
+     "7": "00"
+    },
+    "per_unit": {
+     "3": "per unit: the unit's own GPON serial (length 8 bytes); seen in the capture and the display; the upload carries ONT_SN/hex (the unit's own description sector, read at load); byte by byte the field's bytes 0, 1, 2, 3, 4, 5, 0, 7",
+     "8": "per unit: the operational state at run time (length 1 bytes); seen in the display"
+    },
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x25cd0, 0x25df4",
+    "rule": "the MIB upload's records of the class (upload-next seq 24, 25), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "values": {
+     "4": "01",
+     "5": "01",
+     "6": "0024",
+     "7": "00",
+     "8": "01"
+    },
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x25e9c, 0x25fe8",
+    "rule": "the MIB upload's records of the class (upload-next seq 26, 27), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x260a4, 0x26160, 0x261e4 …",
+    "rule": "the MIB upload's records of the class (upload-next seq 28, 29, 30, 31 …), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "1": "01",
+     "2": "0008",
+     "3": "0030",
+     "4": "00",
+     "6": "05",
+     "7": "09",
+     "8": "00",
+     "9": "00",
+     "11": "00",
+     "12": "00",
+     "15": "00",
+     "16": "00"
+    },
+    "per_unit": {
+     "10": "per unit: the received optical level the unit measures (length 2 bytes); seen in the display",
+     "13": "per unit: the response time the unit reports (length 2 bytes); seen in the display",
+     "14": "per unit: the transmitted optical level the unit measures (length 2 bytes); seen in the display"
+    },
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x264fc",
+    "rule": "the MIB upload's records of the class (upload-next seq 36), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it; attribute 5 not stated: the unit's display shows Whole ONT DBA reporting = 1, a capability the module's hardware lacks (the module's class admits 0 alone) — the module answers its own"
+   },
+   {
+    "class": 277,
+    "ids": [
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783,
+     32784,
+     32785,
+     32786,
+     32787,
+     32788,
+     32789,
+     32790,
+     32791,
+     32792,
+     32793,
+     32794,
+     32795,
+     32796,
+     32797,
+     32798,
+     32799,
+     32800,
+     32801,
+     32802,
+     32803,
+     32804,
+     32805,
+     32806,
+     32807,
+     32808,
+     32809,
+     32810,
+     32811,
+     32812,
+     32813,
+     32814,
+     32815,
+     32816,
+     32817,
+     32818,
+     32819,
+     32820,
+     32821,
+     32822,
+     32823,
+     32824,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x2665c, 0x2665c, 0x2665c …",
+    "rule": "the MIB upload's records of the class (upload-next seq 38, 39, 40, 41 …), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 350,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x279dc",
+    "rule": "the MIB upload's records of the class (upload-next seq 103), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 82,
+    "ids": [
+     259
+    ],
+    "values": {
+     "3": "00",
+     "4": "00",
+     "5": "00"
+    },
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x26f34",
+    "rule": "the MIB upload's records of the class (upload-next seq 110), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 133,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "0000",
+     "2": "0000",
+     "3": "0000"
+    },
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x27078",
+    "rule": "the MIB upload's records of the class (upload-next seq 112), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 65296,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "01",
+     "2": "00",
+     "3": "00000000",
+     "4": "00",
+     "5": "00",
+     "6": "00",
+     "7": "c2031600",
+     "8": "01",
+     "9": "00",
+     "10": "000000000000000000000000"
+    },
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x2710c, 0x271e0",
+    "rule": "the MIB upload's records of the class (upload-next seq 113, 114), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "5054494e",
+     "2": "2020202020202020202020202020202020202020",
+     "3": "3030303030303030303030303030"
+    },
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x27268, 0x2736c",
+    "rule": "the MIB upload's records of the class (upload-next seq 115, 116), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   },
+   {
+    "class": 278,
+    "ids": [
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776
+    ],
+    "evidence": "provisional",
+    "routine": "ptin_omci_ont_data_mib_upload_next",
+    "address": "0x274ec, 0x275a0, 0x27654 …",
+    "rule": "the MIB upload's records of the class (upload-next seq 118, 119, 120, 121 …), walked through the dispatcher from the household's latch; a value only where the capture, the display or a code constant gives it"
+   }
+  ],
+  "not_decoded": [
+   155,
+   264,
+   303,
+   373,
+   65297
+  ],
+  "values_not_decoded": "the MIB upload's 126 records are WALKED, never captured (the module prints none): every uploaded instance is stated, and of its attributes a row states a value only where the household OLT's captured Get answers give it, else the unit's own display, else a constant of the code (the record's own instructions: no walked value between) — each value's source is the evidence's `value_sources`; every other attribute is NOT DECODED (the evidence's `walked`: why, and the walk's bytes where they are not per unit); a recording of this ONT's upload settles them",
+  "configuration": {
+   "olt_type_latch": {
+    "v": 2,
+    "kind": "operator",
+    "src": "DATA: ptin_omci_ont_data_mib_upload 0x2c694-0x2c7d8 (a MIB upload with the latch at -1, i.e. right after a MIB reset, sets 2 \"HUAWEI\"); CAPTURED: the household OLT's first Gets latch it so (W1417 §2.1)"
+   },
+   "hw_version": {
+    "v": "ONT7SFUD105",
+    "kind": "product",
+    "src": "DATA: the description sector's HW_VERSION (the module's sscanf 0x6388), parsed at 0x6498-0x6600 into ptin_config_hw_version"
+   },
+   "sw_version_digit": {
+    "v": "50",
+    "kind": "product",
+    "src": "DATA: the description sector's SW_VERSION"
+   },
+   "ln": {
+    "v": "5.4",
+    "kind": "product",
+    "src": "DATA: the description sector's LN"
+   },
+   "bank": {
+    "v": "B",
+    "kind": "unit",
+    "src": "DATA: the state area as ptin_gpon_start.sh reads it: is_active_B 1, is_commited_B 1"
+   },
+   "assumed_bss_zero": {
+    "v": true,
+    "kind": "assumed",
+    "src": ".bss reads 0 until a walked step writes it (the kernel's module loader zeroes .bss)"
+   },
+   "assumed_data_init": {
+    "v": true,
+    "kind": "assumed",
+    "src": ".data reads its initial bytes until a walked step writes it (the module as loaded)"
+   },
+   "assumed_ret0": {
+    "v": true,
+    "kind": "assumed",
+    "src": "every call the walk does not step into returns 0 (the chip maker's driver calls, the I/O helpers succeed); its effect on memory is not modelled"
+   },
+   "assumed_string_to_binary": {
+    "v": true,
+    "kind": "assumed",
+    "src": "fi_string_to_binary (the chip maker's, imported) on text that is not 2n hex characters (0x5f58: the PLOAM password, which the module reads at the SERIAL's offset) returns n and writes bytes not known — the arm that reads the capabilities (ptin_get_capabilities, opaque: ptin_config+8..11 not known)"
+   },
+   "assumed_flash_window": {
+    "v": true,
+    "kind": "assumed",
+    "src": "a KSEG1 read of 0xbe050000-0xbe05ffff reads the unit's description area as per-unit tokens (the text copy 0x62dc-0x6300, the tables after it); a branch on one is decided on the unit's own byte and counted; any other flash read is not modelled (an unknown value) — 0x3c34-0x3c5c reads 16 bytes at 0xbe02e12c and overwrites them with the sector serial before any use"
+   },
+   "sector_cod_sap": {
+    "not_known": "per unit: length 10, 9{10} — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the description sector (flash 0x50000), the module's sscanf"
+   },
+   "sector_data": {
+    "not_known": "per unit: length 13, 9{8}-9{4} — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the description sector (flash 0x50000), the module's sscanf"
+   },
+   "sector_mac": {
+    "not_known": "per unit: length 17, 9{2}:9{2}:9{2}:9{2}:A9:9{2} — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the description sector (flash 0x50000), the module's sscanf"
+   },
+   "sector_ont_pass": {
+    "not_known": "per unit: length 20, 9{20} — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the description sector (flash 0x50000), the module's sscanf"
+   },
+   "sector_ont_sn": {
+    "not_known": "per unit: length 16, 9{7}A9A9{2}A{3}9 — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the description sector (flash 0x50000), the module's sscanf"
+   },
+   "sector_triplexer_sn": {
+    "not_known": "per unit: length 12, 9{12} — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the description sector (flash 0x50000), the module's sscanf"
+   },
+   "sector_vcc": {
+    "not_known": "per unit: length 5, 9{5} — carried by name, never its bytes",
+    "kind": "unit",
+    "src": "the description sector (flash 0x50000), the module's sscanf"
+   }
+  },
+  "builds": [
+   "3FE7SW00000089"
+  ],
+  "evidence": "provisional",
+  "src": "port_scoping/scripts/ptin_ont7_bl.py --mib-classes: the module's own upload-next driven through its dispatcher from its walked load (WALKED; the count and the addressed instances CAPTURED) — W1417"
+ },
+ "tables": {
+  "document": "ptin_ont7_bl_3FE7SW00000089",
+  "src": "DATA: DATA: port_scoping/scripts/ptin_ont7_bl.py --oem-tables (the dispatcher ptin_proc_omci_message probed per message type and class; each class's Get / Set / Create handler walked per attribute bit) — W1417 (oem_tables/ptin_ont7_bl_3FE7SW00000089.json: the decode's table document, moved from port_scoping/a4_specs/W1417_data/ptin_ont7_bl_3FE7SW00000089.oem-tables.json byte for byte; W1417 §4, §11)"
+ },
+ "unsupported": "success",
+ "unsupported_src": "DATA (the capture, W1417 §2.0 rows 16-21, §5): the dispatcher answers done to what it does not implement — the Sets of 277 and of 79 after its own note `Action not supported:reply_successfuly` (sites 1, 2, 5), the Creates of 311 / 312 / 334 with nothing created, the Gets of 312 (a class it lacks) with mask 0 and no content; ptin_omci_reply_command_not_supported (the only sender of 2 / 4) has no caller. Of the 287 answers captured, 285 are 0 and 2 are 1 (the Sets of ONT-G attribute 6, both rounds), none is 2, 3, 4 or 5",
+ "policy": {
+  "unknown_class": "0"
+ },
+ "policy_src": "DATA (the capture; W1417 §4 row 'anything above 28', §5 'the default answer'; C5 §3): a class outside the dispatcher's map is answered done with nothing — result 0, every content byte zero, a Get's masks 0, a Create making nothing: in the complete round the Set of 79, the 56 Sets of 277, the Creates of 311, 312 and 334 and the ten Gets of FEC PM 312 #0x8001 (the default answer's notes at sites 1, 2 and 5). No Create slot: a Create follows unknown_class (the capture's Creates of 311 / 312 / 334 are answered 0 too)"
+}

@@ -1,0 +1,987 @@
+{
+ "format": "oem-tables-1",
+ "oem": "synthetic",
+ "image": "SYNTH1",
+ "file": "none",
+ "sha256": "687f8e938ef92faf585fe1d6273c65ab4ed6393b6704f63ecb32a0dc54cd952f",
+ "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value",
+ "attrs_whole": true,
+ "classes_whole": true,
+ "defined_options": [
+  1
+ ],
+ "modes": [
+  {
+   "name": "a",
+   "when": {
+    "olt_identified": true,
+    "olt_vendor_not": "ALCL"
+   },
+   "std_types": [
+    0,
+    2
+   ]
+  },
+  {
+   "name": "b",
+   "std_types": [
+    0,
+    11
+   ]
+  }
+ ],
+ "tables": [
+  {
+   "index": 1,
+   "class": 46,
+   "name": "SynthBridgeData",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Mac",
+     "type": "string",
+     "size": 6,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "Priority",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "Root",
+     "type": "string",
+     "size": 8,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "name": "PathCost",
+     "type": "string",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 5,
+     "name": "PortCount",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 6,
+     "name": "RootPort",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 7,
+     "name": "Hello",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 8,
+     "name": "Delay",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "2": "0000",
+    "3": "2020202020202020",
+    "4": "20202020"
+   }
+  },
+  {
+   "index": 2,
+   "class": 256,
+   "name": "SynthOnuG",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Vendor",
+     "type": "string",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "Version",
+     "type": "string",
+     "size": 14,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "Serial",
+     "type": "string",
+     "size": 8,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "name": "Tm",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 5,
+     "name": "Battery",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 6,
+     "name": "Admin",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 7,
+     "name": "Oper",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 8,
+     "name": "Survival",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "1": "414c434c",
+    "2": "2020202020202020202020202020",
+    "6": "01"
+   }
+  },
+  {
+   "index": 3,
+   "class": 262,
+   "name": "SynthTcont",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "AllocId",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "Mode",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "Policy",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "1": "00ff"
+   }
+  },
+  {
+   "index": 4,
+   "class": 65400,
+   "name": "SynthOwn",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Count",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "Tag",
+     "type": "string",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "Word",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "name": "Rate",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 5,
+     "name": "Rows",
+     "type": "table",
+     "size": 8,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 6,
+     "name": "Tail",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "1": "ee",
+    "3": "0102",
+    "4": "00",
+    "6": "5a"
+   }
+  },
+  {
+   "index": 5,
+   "class": 65401,
+   "name": "SynthAluOnly",
+   "std": 11,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Word",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {}
+  },
+  {
+   "index": 6,
+   "class": 65402,
+   "name": "SynthVarA",
+   "std": 2,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Flag",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "1": "01"
+   }
+  },
+  {
+   "index": 7,
+   "class": 65402,
+   "name": "SynthVarB",
+   "std": 11,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Flag",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "1": "02"
+   }
+  },
+  {
+   "index": 8,
+   "class": 253,
+   "name": "SynthPlaceholder",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Word",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "Flag",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "Tag",
+     "type": "string",
+     "size": 4,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ]
+  },
+  {
+   "index": 9,
+   "class": 247,
+   "name": "SynthOther",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Byte",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ]
+  },
+  {
+   "index": 10,
+   "class": 65403,
+   "name": "SynthAluKnown",
+   "std": 11,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Count",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "Word",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ]
+  },
+  {
+   "index": 11,
+   "class": 65404,
+   "name": "SynthNoMode",
+   "std": 13,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Word",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ]
+  },
+  {
+   "index": 12,
+   "class": 65405,
+   "name": "SynthTwoRecNone",
+   "std": 13,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Byte",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "1": "07"
+   }
+  },
+  {
+   "index": 13,
+   "class": 65405,
+   "name": "SynthTwoRecB",
+   "std": 11,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Word",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "Word2",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ]
+  },
+  {
+   "index": 14,
+   "class": 65406,
+   "name": "SynthCompanion",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 256,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Word",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {}
+  },
+  {
+   "index": 15,
+   "class": 171,
+   "name": "SynthExtVlan",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 424,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Type",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "MaxSizeOfOpTbl",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "InputTPID",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "name": "OutputTPID",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 5,
+     "name": "DsMode",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 6,
+     "name": "RxFrmOpTbl",
+     "type": "table",
+     "size": 16,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 7,
+     "name": "Pointer",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 8,
+     "name": "DscpMap2Pbit",
+     "type": "string",
+     "size": 24,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "2": "0020",
+    "3": "8100",
+    "4": "8100"
+   }
+  },
+  {
+   "index": 16,
+   "class": 300,
+   "name": "SynthDot1agMa",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 424,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "MdPointer",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "ShortMaNameFormat",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "ShortMaName1",
+     "type": "string",
+     "size": 25,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "name": "ShortMaName2",
+     "type": "string",
+     "size": 25,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 5,
+     "name": "CcmInterval",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 6,
+     "name": "AssociatedVlans",
+     "type": "string",
+     "size": 24,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 7,
+     "name": "MhfCreation",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 8,
+     "name": "SenderIdPermission",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "2": "01",
+    "7": "01",
+    "8": "01"
+   }
+  },
+  {
+   "index": 17,
+   "class": 79,
+   "name": "SynthBridgeFilterPre",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "defaults": {
+    "1": "01"
+   },
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Filter1",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "Filter2",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "Filter3",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "name": "Filter4",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 5,
+     "name": "Filter5",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 6,
+     "name": "Filter6",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 7,
+     "name": "Filter7",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 8,
+     "name": "Filter8",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 9,
+     "name": "Filter9",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 10,
+     "name": "Filter10",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ]
+  },
+  {
+   "index": 18,
+   "class": 83,
+   "name": "SynthLctUni",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "AdminState",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "1": "01"
+   }
+  }
+ ]
+}

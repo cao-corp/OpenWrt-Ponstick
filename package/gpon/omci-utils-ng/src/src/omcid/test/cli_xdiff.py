@@ -28,10 +28,6 @@ ubusd and `ubus` CLI (R6, as api_xdiff.py: build_dir/.../root-lantiq), stock2's 
                                   (that is omcid_exec_diff's job); the script's steps are, as without a feed.
   --ext-vlan-state                the fake driver keeps the ext-VLAN entries (FIO_GPE_EXT_VLAN_SET/GET round trip, opt-in):
                                   without it a session's SECOND ME 171 fails on the model, not on the daemon (#604)
-  --ours-uci OPTION=VALUE         (repeatable) set /etc/config/gpon section onu OPTION in OUR side's chroot before it starts
-                                  (TASKS #632: `iopmask=0` keeps OUR omcid from running the VLAN recipe ITSELF during a
-                                  --recording feed — its own triggers since N2.3; stock2 has none, so a script that replays
-                                  an injector's requests must meet the MIB the feed alone made)
 
 UCI AND NETIFD (the libuci / libubus step, 2026-10-14; live runs, never a golden file): after the start-up (a pseudo-step
 "@startup": ME 134 / 347's init) and after every step, both sides' /tmp/.uci/network (the libuci delta, never committed)
@@ -266,20 +262,30 @@ def ubus_send_event(sock_path, event, data):
 
 
 # ------------------------------------------------------------------------------------------------- the session driver
-def daemon_pid(root_dir):
-    """the pid whose /proc/<pid>/root is this chroot and that is not a helper (ubusd / usock server)"""
-    want = os.path.realpath(root_dir)
-    for d in os.listdir('/proc'):
-        if not d.isdigit():
+def daemon_pid():
+    """the daemon's host pid: the session's box process (omcid_exec_diff LIVE.pr: unshare, which execs on into the daemon — measured,
+    logs/N5_dbg_pid.log) or the first process under it whose argv names omcid. (Until N5 this matched /proc/<pid>/root against
+    the chroot's host path; since the image box (W919) a box process's root is its own mount namespace's path, so nothing matched
+    and every @netns step answered "(no daemon pid)" — measured 2026-11-25, logs/N5_iphost_follow_run1.log.)"""
+    pr = getattr(ox.LIVE, 'pr', None)
+    if pr is None or pr.poll() is not None:
+        return None
+    todo, seen = [pr.pid], set()
+    while todo:
+        p = todo.pop()
+        if p in seen:
             continue
+        seen.add(p)
         try:
-            if os.path.realpath('/proc/%s/root' % d) != want:
-                continue
-            cmd = open('/proc/%s/cmdline' % d, 'rb').read().split(b'\0')
+            cmd = open('/proc/%d/cmdline' % p, 'rb').read().split(b'\0')
+            kids = []
+            for t in os.listdir('/proc/%d/task' % p):
+                kids += [int(k) for k in open('/proc/%d/task/%s/children' % (p, t)).read().split()]
         except OSError:
             continue
-        if any(b'omcid' in c for c in cmd[:2]):
-            return int(d)
+        if any(b'omcid' in c for c in cmd[:3]):   # (qemu-mips-static -0 /usr/sbin/omcid …: the binfmt interpreter's argv)
+            return p
+        todo += kids
     return None
 
 
@@ -391,12 +397,29 @@ def stock2_iphost(delta):
     return iphost_state(f)
 
 
+def ours_meaning(args):
+    """ours' add_dynamic options in stock2's UCI terms (r684 IH3): netifd's static proto reads ipaddr as a LIST — ours sends one
+    item, stock2's network.host.ipaddr is that string; the DHCP client id goes as netifd's hex text, type 0 + the ONT
+    identifier's bytes (OMCID-FIX(ip host dhcp client id)) — stock2 wrote the identifier's text. Any other form is left as it is
+    (and then differs)."""
+    out = {}
+    for k, v in args.items():
+        if k in ('name', 'device'):
+            continue
+        if k == 'ipaddr' and isinstance(v, list) and len(v) == 1:
+            v = v[0]
+        elif k == 'clientid' and isinstance(v, str) and re.fullmatch(r'00(?:[0-9a-f]{2})+', v):
+            v = bytes.fromhex(v[2:]).decode('latin-1')
+        out[k] = v
+    return out
+
+
 def ours_iphost(calls, state):
     """fold one step's fake-netifd calls into ours' omci_host state (a dict holder: state['v'])"""
     for c in calls or []:
         path, meth, args = c[0], c[1], c[2] if len(c) > 2 else {}
         if path == 'network' and meth == 'add_dynamic' and args.get('name') == 'omci_host':
-            state['v'] = iphost_state({k: v for k, v in args.items() if k not in ('name', 'device')})
+            state['v'] = iphost_state(ours_meaning(args))
         elif path == 'network.interface.omci_host' and meth == 'remove':
             state['v'] = None
     return state['v']
@@ -452,7 +475,7 @@ def run_side(a, build, work, steps, ours):
         via = transport_of(root, 20)              # W914: stock2's FIFO, or OUR `cli` method
         if via is None:
             print('cli_xdiff: %s: the command line (FIFO or `cli`) never answered' % tag)
-        pid = daemon_pid(root)
+        pid = daemon_pid()
         # what the start-up left (ME 134 / 347 init: the UCI delta and the netifd calls) — a pseudo-step of its own
         settle_netifd(ours)
         results.append({'req': b'@startup', 'label': 'startup', 'kind': 'startup', 'reply': b'', 'tx': [], 'io': [],
@@ -515,13 +538,7 @@ def run_side(a, build, work, steps, ours):
     if ours and not os.path.isdir(IMAGE_ROOT):
         broken('the image rootfs %s is missing (OUR side runs the image\'s ubusd and ubus CLI)' % IMAGE_ROOT)
     try:
-        prep = None
-        if ours and getattr(a, 'ours_uci', None):
-            def prep(rt):
-                for kv in a.ours_uci:
-                    k, _, v = kv.partition('=')
-                    ox.uci_set(rt.p('etc/config/gpon'), 'onu', k, v)
-        r, info = ox.session(a, build, work, getattr(a, 'frames', None) or [], tag, ours=ours, prep=prep)
+        r, info = ox.session(a, build, work, getattr(a, 'frames', None) or [], tag, ours=ours)
     finally:
         ox.time = saved
         a.image_ubus = saved_iu
@@ -959,11 +976,29 @@ def selftest():
         (stock2_iphost("network.host.ipaddr='192.168.7.2'\nnetwork.host.netmask='255.255.255.0'\n"
                        "network.host.gateway='192.168.7.1'\n") ==
          ours_iphost([['network', 'add_dynamic', {'name': 'omci_host', 'device': '@host', 'proto': 'static',
-                                                   'ipaddr': '192.168.7.2', 'netmask': '255.255.255.0',
+                                                   'ipaddr': ['192.168.7.2'], 'netmask': '255.255.255.0',
                                                    'gateway': '192.168.7.1'}]], {'v': None}), True, 'iphost static same'),
         (stock2_iphost("network.host.ipaddr='192.168.7.2'\n") ==
-         ours_iphost([['network', 'add_dynamic', {'name': 'omci_host', 'proto': 'static', 'ipaddr': '192.168.7.9',
+         ours_iphost([['network', 'add_dynamic', {'name': 'omci_host', 'proto': 'static', 'ipaddr': ['192.168.7.9'],
                                                    'netmask': '0.0.0.0'}]], {'v': None}), False, 'iphost another address'),
+        # r684 IH4: a changed addressing goes as remove + add_dynamic (netifd drops a live dynamic interface whose config
+        # changes): the fold ends at the last add — stock2's one delta write of the new address
+        (stock2_iphost("network.host.ipaddr='192.168.7.9'\nnetwork.host.netmask='255.255.255.0'\n") ==
+         ours_iphost([['network', 'add_dynamic', {'name': 'omci_host', 'proto': 'static', 'ipaddr': ['192.168.7.2'],
+                                                   'netmask': '255.255.255.0'}],
+                      ['network.interface.omci_host', 'remove', {}],
+                      ['network', 'add_dynamic', {'name': 'omci_host', 'proto': 'static', 'ipaddr': ['192.168.7.9'],
+                                                   'netmask': '255.255.255.0'}]], {'v': None}),
+         True, 'iphost changed: remove then add folds to the new address'),
+        # r684 IH3 (OMCID-FIX(ip host dhcp client id)): ours' hex client id (type 0 + the identifier) means stock2's text
+        (stock2_iphost("network.host.proto='dhcp'\nnetwork.host.clientid='omci-client-0001'\n") ==
+         ours_iphost([['network', 'add_dynamic', {'name': 'omci_host', 'proto': 'dhcp',
+                                                   'clientid': '006f6d63692d636c69656e742d30303031'}]], {'v': None}),
+         True, 'iphost client id: hex of the same identifier'),
+        (stock2_iphost("network.host.proto='dhcp'\nnetwork.host.clientid='omci-client-0001'\n") ==
+         ours_iphost([['network', 'add_dynamic', {'name': 'omci_host', 'proto': 'dhcp',
+                                                   'clientid': '006f6d63692d636c69656e742d30303032'}]], {'v': None}),
+         False, 'iphost client id: another identifier'),
         (stock2_iphost("network.host.proto='dhcp'\n") ==
          ours_iphost([['network', 'add_dynamic', {'name': 'omci_host', 'proto': 'dhcp'}],
                       ['network.interface.omci_host', 'remove', {}]], {'v': None}), False, 'iphost removed vs dhcp'),
@@ -1139,8 +1174,6 @@ def main():
     ap.add_argument('--json', default='')
     ap.add_argument('--recording', default='', help='feed this recorded OLT session first, then run the script')
     ap.add_argument('--snapshot', default='', help="the recording's MIB snapshot (default: beside it)")
-    ap.add_argument('--ours-uci', action='append', default=[], metavar='OPTION=VALUE',
-                    help="OUR side's /etc/config/gpon onu OPTION before it starts (e.g. iopmask=0: no recipe of its own)")
     ap.add_argument('--ext-vlan-state', action='store_true', help='the fake driver keeps the ext-VLAN entries (opt-in; '
                     'without it every ME 171 after the first fails on a harness artefact - omcidev_core.h EXT-VLAN STATE)')
     x = ap.parse_args()
@@ -1156,7 +1189,6 @@ def main():
                               start_timeout=120.0, frame_timeout=20.0, noreply_wait=3.0, max_silent=3, settle=SENT,
                               quiet=4.0, omcc=160)   # omcc: omcid_exec_diff.session's -o (its default, 160) since 2026-10-15
     a.ext_vlan_state = x.ext_vlan_state
-    a.ours_uci = x.ours_uci
     steps = parse_script(x.script)
     work = os.path.realpath(x.work) if x.work else tempfile.mkdtemp(prefix='clixd.', dir='/tmp')
     os.makedirs(work, exist_ok=True)

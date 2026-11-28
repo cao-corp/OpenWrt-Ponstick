@@ -9,8 +9,8 @@
 #include "base/base.h"
 #include <string.h>
 
-static inline bool str_eq(const char *a, const char *b) { return (a && b) ? strcmp(a, b) == 0 : a == b; }  /* NULL-safe */
-static inline bool str_startswith(const char *s, const char *p) { return strncmp(s, p, strlen(p)) == 0; }
+bool str_eq(const char *a, const char *b);   /* NULL-safe strcmp == 0: two NULLs are equal, NULL and a string are not */
+bool str_startswith(const char *s, const char *p);   /* s begins with p */
 
 /* strbuf: a bounded string builder over caller storage. Once an append does not fit, `overflow` latches and every later
  * append is a no-op; the buffer always stays NUL-terminated. Check sb_ok() ONCE at the end. (The layout is the pinned
@@ -27,6 +27,7 @@ void sb_puts(strbuf *sb, const char *s);
 void sb_putn(strbuf *sb, const void *s, u32 n);
 void sb_putu(strbuf *sb, u32 v);                  /* = sb_printf(sb, "%u", v), without the formatter */
 void sb_putu64(strbuf *sb, u64 v);                /* = sb_printf(sb, "%llu", v) */
+void sb_puthex(strbuf *sb, const void *p, u32 n);  /* n bytes as 2n lower-case hex digits, one sb_putc each */
 void sb_printf(strbuf *sb, const char *fmt, ...) ATTR_PRINTF(2, 3);
 void sb_vprintf(strbuf *sb, const char *fmt, va_list ap);   /* all-or-nothing, like sb_putn */
 static inline bool sb_ok(const strbuf *sb) { return !sb->overflow; }

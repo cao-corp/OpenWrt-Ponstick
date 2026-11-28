@@ -8,7 +8,8 @@ layout.
 What the unit's OWN documents say (tick 0600, the newest slow tick — DATA, copied, never retyped):
   `service_map`  omcid's Service Map (r679's omcid): the VEIP set bp:0xe102 / 0xe103 / 0xe104 (VLANs 500 / 400 / 209) delivered,
                  the Ethernet-UNI-1 set bp:0x1102 (VLAN 500, GEM 263) / 0x1103 (VLAN 209, GEM 284) / 0x110b absent_uni, no;
-  `persona`      omcid.json persona (the default policy's record: ME 171 0x0101-0x0104 Creates stored, result 3);
+  `persona`      omcid.json persona (the default policy's record: ME 171 0x0101-0x0104 Creates stored, result 3; its answer
+                 rule as the row the assistant reads, w1071_extract.answer_rule_cells);
   `mib`, `last_errors`  omci_stats.json (times made relative to its newest MIB reset, as w1071_extract.py does);
   `trace`        run-omci_trace (the TEXT recording, deduplicated by record number), its newest 300 records (diagnose.uc
                  TRACE_LAST) reduced as w1071_extract.py reduces them: every downstream request, the upstream answers that
@@ -26,6 +27,10 @@ import argparse
 import json
 import os
 import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from w1071_extract import answer_rule_cells     # noqa: E402  (the answer rule's row, one translation for both extractors)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.abspath(os.path.join(HERE, "../../../../.."))
@@ -137,8 +142,8 @@ def main():
     allrecs = trace_records(os.path.join(d, "run-omci_trace.scrubbed.txt"))
     trace = [reduce(r, t0) for r in allrecs[-TRACE_LAST:] if keep(r)]
     per = om["persona"]
-    persona = {k: per[k] for k in ("accept", "accepted_unapplied", "ignored", "label", "name", "not_applied", "not_delivered",
-                                   "oem")}
+    persona = {k: per[k] for k in ("accepted_unapplied", "ignored", "label", "name", "not_applied", "not_delivered", "oem")}
+    persona["cells"] = answer_rule_cells(per)
     persona["accepted"] = [dict(x, last_s=x["last_s"] - t0) for x in per["accepted"]]
     gpon = {}
     for l in open(os.path.join(d, "BUILD.scrubbed.txt"), encoding="utf-8"):

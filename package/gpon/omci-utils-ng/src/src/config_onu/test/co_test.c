@@ -7,12 +7,14 @@
  */
 #include "co_pure.h"
 #include "../../common/omng_cmdline.h"
-#include "../common/omng_mac.h"
 #include "../common/omng_env.h"
 #include "co_goi.h"
 #include "co_inflate.h"
 #include "uenv/uenv.h"
 #include "str/str.h"
+#include "ucf/ucf.h"
+#include "../../common/omng_mac_home.h"
+#include <stdlib.h>
 #include "arena/arena.h"
 #include "io/io.h"
 #include <string.h>
@@ -429,7 +431,6 @@ static void test_real(int argc, char **argv)
 
 #include "../common/omng_ident.h"
 #include "../sfp_i2c/sfp_img.h"
-#include "../sfp_i2c/sfp_defaults.h"   /* W922: the default A2 serial -g compares with */
 /* D17: the identity text grammar config_onu, omci_ngd and LuCI share, and the stored-EEPROM field
  * read config_onu's "is it already presented" test relies on (sfp_i2c's own codec). Synthetic values only. */
 static void test_ident(void)
@@ -867,7 +868,7 @@ static void test_mac(void)
 {
 	u8 m[6];
 	char b[600];
-	struct co_lct_mac r;
+	struct omng_mac_pick r;
 	static const struct { const char *s; int rc; } k[] = {
 		{ "02:11:22:33:44:55", OMNG_MAC_OK }, { "AC:9A:96:00:02:00", OMNG_MAC_OK }, { "e8:68:19:67:5F:0D", OMNG_MAC_OK },
 		{ "", OMNG_MAC_EMPTY }, { NULL, OMNG_MAC_EMPTY }, { "00:00:00:00:00:00", OMNG_MAC_ZERO },
@@ -903,38 +904,41 @@ static void test_mac(void)
 		omng_mac_derive(base, 0, o);
 		CHECK(o[4] == 0xfd, "derive +0 (host): the base");
 	}
-	/* the resolver */
-	co_lct_mac_resolve("02:aa:bb:cc:dd:01", "02:aa:bb:cc:dd:02", "02:11:22:33:44:55", 2, &r);
+	/* the resolver's order (src/common/omng_mac_home.h omng_mac_resolve; the pick over a configuration: test_mac_home) */
+	omng_mac_resolve("02:aa:bb:cc:dd:01", "02:aa:bb:cc:dd:02", "02:11:22:33:44:55", 2, &r);
 	omng_mac_fmt(r.mac, b, false);
-	CHECK(r.src == CO_MAC_SRC_DEVICE && str_eq(b, "02:aa:bb:cc:dd:01") && !co_lct_mac_note(&r, "lct0", b, sizeof b) && !b[0],
-	      "lct mac: the device section wins (what netifd sets on lct0), nothing logged");
-	co_lct_mac_resolve("", "02:aa:bb:cc:dd:02", "02:11:22:33:44:55", 2, &r);
+	CHECK(r.src == OMNG_MAC_SRC_DEVICE && str_eq(b, "02:aa:bb:cc:dd:01") && !omng_mac_pick_note(&r, "lct", "lct0", b, sizeof b) &&
+	      !b[0], "lct mac: the device section wins (what netifd sets on lct0), nothing logged");
+	omng_mac_resolve("", "02:aa:bb:cc:dd:02", "02:11:22:33:44:55", 2, &r);
 	omng_mac_fmt(r.mac, b, false);
-	CHECK(r.src == CO_MAC_SRC_IFACE && str_eq(b, "02:aa:bb:cc:dd:02") && !co_lct_mac_note(&r, "lct0", b, sizeof b),
-	      "lct mac: no device section (a kept vendor config) -> network.lct.macaddr, nothing logged");
-	co_lct_mac_resolve("00:00:00:00:00:00", "02:aa:bb:cc:dd:02", "02:11:22:33:44:55", 2, &r);
-	CHECK(r.src == CO_MAC_SRC_IFACE && co_lct_mac_note(&r, "lct0", b, sizeof b) &&
+	CHECK(r.src == OMNG_MAC_SRC_IFACE && str_eq(b, "02:aa:bb:cc:dd:02") && !omng_mac_pick_note(&r, "lct", "lct0", b, sizeof b),
+	      "lct mac: no device MAC -> network.lct.macaddr, nothing logged");
+	omng_mac_resolve("00:00:00:00:00:00", "02:aa:bb:cc:dd:02", "02:11:22:33:44:55", 2, &r);
+	CHECK(r.src == OMNG_MAC_SRC_IFACE && omng_mac_pick_note(&r, "lct", "lct0", b, sizeof b) &&
 	      strstr(b, "config device) is all zeros") && strstr(b, "uses network.lct.macaddr") && !strstr(b, "02:"),
 	      "lct mac: an all-zero device MAC is refused, logged without a value: %s", b);
-	co_lct_mac_resolve("", "00:00:00:00:00:00", "02:11:22:33:44:55", 2, &r);
+	omng_mac_resolve("", "00:00:00:00:00:00", "02:11:22:33:44:55", 2, &r);
 	omng_mac_fmt(r.mac, b, false);
-	CHECK(r.src == CO_MAC_SRC_ETHADDR && str_eq(b, "02:11:22:33:46:55"), "lct mac: zero uci MAC -> ethaddr + 2 on octet 5");
-	CHECK(co_lct_mac_note(&r, "lct0", b, sizeof b) && strstr(b, "network.lct.macaddr is all zeros") &&
+	CHECK(r.src == OMNG_MAC_SRC_ETHADDR && str_eq(b, "02:11:22:33:46:55"), "lct mac: zero uci MAC -> ethaddr + 2 on octet 5");
+	CHECK(omng_mac_pick_note(&r, "lct", "lct0", b, sizeof b) && strstr(b, "network.lct.macaddr is all zeros") &&
 	      strstr(b, "derived from the U-Boot ethaddr"), "lct mac: the note: %s", b);
-	co_lct_mac_resolve("ff:ff:ff:ff:ff:ff", "0x", "11:22:33:44:55:66", 2, &r);
+	omng_mac_resolve("ff:ff:ff:ff:ff:ff", "0x", "11:22:33:44:55:66", 2, &r);
 	omng_mac_fmt(r.mac, b, false);
-	CHECK(r.src == CO_MAC_SRC_VENDOR && str_eq(b, "ac:9a:96:00:02:00"),
+	CHECK(r.src == OMNG_MAC_SRC_VENDOR && str_eq(b, "ac:9a:96:00:02:00"),
 	      "lct mac: broadcast device, malformed uci, multicast ethaddr -> the vendor default's derivation");
-	CHECK(co_lct_mac_note(&r, "lct0", b, sizeof b) && strstr(b, "is the broadcast address") &&
+	CHECK(omng_mac_pick_note(&r, "lct", "lct0", b, sizeof b) && strstr(b, "is the broadcast address") &&
 	      strstr(b, "network.lct.macaddr is not of the form") && strstr(b, "ethaddr is a multicast address") &&
 	      strstr(b, "vendor's default"), "lct mac: all three refusals in ONE line: %s", b);
-	co_lct_mac_resolve(NULL, NULL, NULL, 2, &r);
+	omng_mac_resolve(NULL, NULL, NULL, 2, &r);
 	omng_mac_fmt(r.mac, b, false);
-	CHECK(r.src == CO_MAC_SRC_VENDOR && str_eq(b, "ac:9a:96:00:02:00") && !co_lct_mac_note(&r, "lct0", b, sizeof b),
+	CHECK(r.src == OMNG_MAC_SRC_VENDOR && str_eq(b, "ac:9a:96:00:02:00") && !omng_mac_pick_note(&r, "lct", "lct0", b, sizeof b),
 	      "lct mac: nothing set (the live unit's case: no ethaddr) -> the vendor default, as falcon.sh, nothing logged");
-	co_lct_mac_resolve("", "", "02:11:22:33:fe:55", 2, &r);
+	omng_mac_resolve("", "", "02:11:22:33:fe:55", 2, &r);
 	omng_mac_fmt(r.mac, b, false);
-	CHECK(r.src == CO_MAC_SRC_ETHADDR && str_eq(b, "02:11:22:33:fc:55"), "lct mac: the fe guard");
+	CHECK(r.src == OMNG_MAC_SRC_ETHADDR && str_eq(b, "02:11:22:33:fc:55"), "lct mac: the fe guard");
+	omng_mac_resolve(NULL, NULL, "02:11:22:33:44:55", 0, &r);
+	omng_mac_fmt(r.mac, b, false);
+	CHECK(r.src == OMNG_MAC_SRC_ETHADDR && str_eq(b, "02:11:22:33:44:55"), "host mac: nothing configured -> ethaddr + 0");
 	/* every MAC the resolver can print is usable, whatever the inputs */
 	{
 		static const char *const in[] = { NULL, "", "00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff", "01:02:03:04:05:06", "zz",
@@ -942,12 +946,13 @@ static void test_mac(void)
 		u32 bad = 0;
 		for (u32 a = 0; a < ARRAY_LEN(in); a++)
 			for (u32 c = 0; c < ARRAY_LEN(in); c++)
-				for (u32 e = 0; e < ARRAY_LEN(in); e++) {
-					co_lct_mac_resolve(in[a], in[c], in[e], 2, &r);
-					bad += omng_mac_bytes_rc(r.mac) != OMNG_MAC_OK;
-				}
-		CHECK(bad == 0, "lct mac: %u of %u input triples gave an unusable MAC", bad,
-		      (u32)(ARRAY_LEN(in) * ARRAY_LEN(in) * ARRAY_LEN(in)));
+				for (u32 e = 0; e < ARRAY_LEN(in); e++)
+					for (u32 off = 0; off <= 2; off += 2) {
+						omng_mac_resolve(in[a], in[c], in[e], off, &r);
+						bad += omng_mac_bytes_rc(r.mac) != OMNG_MAC_OK;
+					}
+		CHECK(bad == 0, "mac: %u of %u input triples gave an unusable MAC", bad,
+		      (u32)(2 * ARRAY_LEN(in) * ARRAY_LEN(in) * ARRAY_LEN(in)));
 	}
 	/* the command line */
 	/* omng_cmdline_get (src/common, W908 F-K: the ONE model; boot/test/cb_vectors.py holds it to the real awk) */
@@ -960,6 +965,256 @@ static void test_mac(void)
 	CHECK(omng_cmdline_get("ethaddr=1=2 ethaddr=3", "ethaddr", b, sizeof b) && str_eq(b, "1\n3"),
 	      "cmdline: awk's $2 of EVERY token, one per line (the MAC rule then refuses the pair)");
 	CHECK(omng_cmdline_get("ethaddr=a\tb x=1", "ethaddr", b, sizeof b) && str_eq(b, "a\tb"), "cmdline: a tab stays (FS is '=')");
+}
+
+/* THE MACs' ONE HOME (N3: co_pure.h co_mac_home_plan / _apply, src/common/omng_mac_home.h; the r682 tester note "network.@device[0]
+ * .macaddr wins over network.lct.macaddr" and its second reader). Each fixture is an /etc/config/network shape; mh_run plans and
+ * applies BOTH interfaces (lct on lct0, host on host) on one model, as config_onu `mac_home` does under its commit lock, reads
+ * THE resolver's pick of each before and after (omng_mac_pick over the model, ethaddr MH_ETH), then plans again: no change. */
+static char g_mh_mem[512 * 1024];
+#define MH_ETH "02:11:22:33:44:55"
+static void mh_load(ucf_pkg *p, struct arena *a, const char *text)
+{
+	arena_init(a, g_mh_mem, sizeof g_mh_mem);
+	ucf_init(p, a, "network");
+	if (ucf_parse(p, text, (u32)strlen(text))) {
+		printf("BROKEN fixture (line %d)\n", p->err_line);
+		exit(2);
+	}
+}
+/* SEC[.OPT] of the model as `uci get` prints it; "-" when absent */
+static const char *mh_get(const ucf_pkg *p, const char *sec, const char *opt)
+{
+	static char out[8][512];
+	static u32 k;
+	strbuf sb;
+	char *o = out[k++ % 8];
+	sb_init(&sb, o, sizeof out[0]);
+	if (ucf_get_joined(p, sec, opt, &sb) < 0)
+		return "-";
+	return sb_str(&sb);
+}
+static const char *const MH_IF[2] = { "lct", "host" }, *const MH_DEV[2] = { "lct0", "host" };
+static const unsigned MH_OFF[2] = { 2, 0 };
+struct mh_res { struct co_mh_plan pl[2]; char before[2][18], after[2][18]; int src_after[2]; u32 again; };
+static void mh_pick(ucf_pkg *p, int k, char out[18], int *src)
+{
+	struct omng_mac_pick r;
+	omng_mac_pick(omng_ucf_get, p, MH_IF[k], MH_DEV[k], MH_ETH, MH_OFF[k], &r);
+	omng_mac_fmt(r.mac, out, false);
+	if (src) *src = r.src;
+}
+static void mh_run(const char *name, const char *text, ucf_pkg *p, struct arena *a, struct mh_res *m)
+{
+	static struct co_mh_plan again;
+	memset(m, 0, sizeof *m);
+	mh_load(p, a, text);
+	for (int k = 0; k < 2; k++)
+		mh_pick(p, k, m->before[k], NULL);
+	bool ok = true;
+	for (int k = 0; k < 2; k++) {
+		co_mac_home_plan(p, MH_IF[k], MH_DEV[k], &m->pl[k]);
+		ok = ok && co_mac_home_apply(p, &m->pl[k]) >= 0;
+	}
+	CHECK(ok, "mac home %s: the plans apply", name);
+	for (int k = 0; k < 2; k++) {
+		mh_pick(p, k, m->after[k], &m->src_after[k]);
+		co_mac_home_plan(p, MH_IF[k], MH_DEV[k], &again);
+		m->again += co_mac_home_changes(&again);
+	}
+	CHECK(m->again == 0, "mac home %s: a second run changes nothing (%u changes)", name, m->again);
+}
+/* the export of the model (the file the commit writes) */
+static const char *mh_export(const ucf_pkg *p)
+{
+	static char out[16384];
+	strbuf sb;
+	sb_init(&sb, out, sizeof out);
+	return ucf_export(p, &sb) >= 0 ? sb_str(&sb) : "";
+}
+
+#define MH_A "02:aa:bb:cc:dd:01"
+#define MH_B "02:aa:bb:cc:dd:02"
+#define MH_H "02:aa:bb:cc:dd:09"
+#define MH_I "02:aa:bb:cc:dd:0a"
+/* config_generate's own order (package/base-files bin/config_generate: generate_static_network, then per board.json network —
+ * lct, host, host6 — `add network device` + name + macaddr BEFORE `delete network.$1; set network.$1='interface'`) */
+#define MH_LO "config interface 'loopback'\n\toption device 'lo'\n\toption proto 'static'\n\toption ipaddr '127.0.0.1'\n" \
+	"\toption netmask '255.0.0.0'\n\nconfig globals 'globals'\n\toption ula_prefix 'fd00:1:2::/48'\n\n"
+#define MH_DEVSEC(nd, mac) "config device\n\toption name '" nd "'\n\toption macaddr '" mac "'\n\n"
+#define MH_LCT "config interface 'lct'\n\toption device 'lct0'\n\toption proto 'static'\n\toption ipaddr '192.168.1.1'\n" \
+	"\toption netmask '255.255.255.0'\n"
+#define MH_HOST "config interface 'host'\n\toption device 'host'\n\toption proto 'none'\n"
+#define MH_HOST6 "\nconfig interface 'host6'\n\toption device '@host'\n\toption proto 'none'\n"
+/* r682's shape: config_generate's sections, 90-gpon-network's interface copies */
+#define MH_GEN(dl, il, dh, ih) MH_LO MH_DEVSEC("lct0", dl) MH_LCT il "\n" MH_DEVSEC("host", dh) MH_HOST ih MH_HOST6
+#define MH_IFMAC(v) "\toption macaddr '" v "'\n"
+
+static void test_mac_home(void)
+{
+	static struct mh_res m;
+	ucf_pkg p;
+	struct arena a;
+	char line[512];
+	/* G1 — a fresh r684 configuration (config_generate's, no interface copy): both sections renamed IN PLACE, the order and
+	 * every @device[N] index kept, both picks unchanged */
+	mh_run("G1 fresh", MH_GEN(MH_A, "", MH_H, ""), &p, &a, &m);
+	CHECK(m.pl[0].rename && m.pl[1].rename && m.pl[0].iface_mac == CO_MH_IF_NONE && m.pl[1].iface_mac == CO_MH_IF_NONE &&
+	      str_eq(mh_get(&p, "lct0_dev", "macaddr"), MH_A) && str_eq(mh_get(&p, "host_dev", "macaddr"), MH_H) &&
+	      str_eq(mh_get(&p, "@device[0]", "name"), "lct0") && str_eq(mh_get(&p, "@device[1]", "name"), "host") &&
+	      str_eq(p.secs->next->next->name, "lct0_dev"),
+	      "mac home G1: renamed in place, @device[0] still lct0's, @device[1] host's");
+	CHECK(str_eq(m.before[0], m.after[0]) && str_eq(m.before[1], m.after[1]) && str_eq(m.after[0], MH_A) &&
+	      str_eq(m.after[1], MH_H), "mac home G1: the picks unchanged (lct %s, host %s)", m.after[0], m.after[1]);
+	CHECK(co_mac_home_note(&m.pl[0], "LCT", NULL, line, sizeof line) && strstr(line, "network.lct0_dev (named after its port)") &&
+	      !strstr(line, "02:"), "mac home G1: the log line names the home, no value: %s", line);
+	/* G2 — r682 kept settings, the copies equal (90-gpon-network's derivation = config_generate's): copies gone, nothing moves */
+	mh_run("G2 r682 equal", MH_GEN(MH_A, MH_IFMAC(MH_A), MH_H, MH_IFMAC(MH_H)), &p, &a, &m);
+	CHECK(m.pl[0].iface_mac == CO_MH_IF_DROPPED && m.pl[1].iface_mac == CO_MH_IF_DROPPED &&
+	      str_eq(mh_get(&p, "lct", "macaddr"), "-") && str_eq(mh_get(&p, "host", "macaddr"), "-") &&
+	      str_eq(m.before[0], m.after[0]) && str_eq(m.before[1], m.after[1]),
+	      "mac home G2: both copies removed, both picks unchanged");
+	CHECK(m.pl[1].dropped == CO_MH_DROP_SAME && co_mac_home_note(&m.pl[1], "Host", MH_H, line, sizeof line) &&
+	      str_eq(line, "Host MAC: its setting is the device section network.host_dev (named after its port); "
+		     "network.host.macaddr, a copy of the same address, removed."), "mac home G2: %s", line);
+	/* G3 — THE TESTER'S SHAPE, both interfaces: the homes and the copies differ. The device sections were in force (netifd;
+	 * ME 134 reported host's) — they stay; lct's pick unchanged; host's pick is the device section's (the IP-host filter, which
+	 * read the copy on r682, now admits it: N3.md §2 S4) */
+	mh_run("G3 tester differ", MH_GEN(MH_A, MH_IFMAC(MH_B), MH_H, MH_IFMAC(MH_I)), &p, &a, &m);
+	CHECK(m.pl[0].iface_mac == CO_MH_IF_DROPPED && m.pl[1].iface_mac == CO_MH_IF_DROPPED &&
+	      str_eq(mh_get(&p, "lct0_dev", "macaddr"), MH_A) && str_eq(mh_get(&p, "host_dev", "macaddr"), MH_H) &&
+	      str_eq(m.before[0], MH_A) && str_eq(m.after[0], MH_A) && str_eq(m.after[1], MH_H) && str_eq(m.before[1], MH_H),
+	      "mac home G3: the device sections' values kept (lct %s, host %s)", m.after[0], m.after[1]);
+	/* N4 (N3's second reader, N2): the host copy that differed WAS r682's IP-host filter and ethaddr — the line says what it
+	 * held and the key that uses it; its last sentence only when the boot loader's ethaddr holds exactly that address */
+	CHECK(m.pl[1].dropped == CO_MH_DROP_DIFFERS && co_mac_home_note(&m.pl[1], "Host", MH_I, line, sizeof line) &&
+	      str_eq(line, "Host MAC: its setting is the device section network.host_dev (named after its port). "
+		     "network.host.macaddr held a different address than the one the module uses (its device section's) and was "
+		     "removed. To use it, set network.host_dev.macaddr. The boot loader's ethaddr still holds it: a reset to defaults "
+		     "starts from it.") && !strstr(line, "02:") && !strstr(line, "not in force"), "mac home G3: %s", line);
+	CHECK(co_mac_home_note(&m.pl[1], "Host", MH_H, line, sizeof line) && strstr(line, "To use it, set network.host_dev.macaddr.") &&
+	      !strstr(line, "ethaddr"), "mac home G3: ethaddr holds another address -> no reset sentence: %s", line);
+	CHECK(co_mac_home_note(&m.pl[1], "Host", NULL, line, sizeof line) && !strstr(line, "ethaddr"),
+	      "mac home G3: ethaddr not known -> no reset sentence: %s", line);
+	CHECK(co_mac_home_note(&m.pl[1], "Host", "02-AA-BB-CC-DD-0A", line, sizeof line) && !strstr(line, "ethaddr"),
+	      "mac home G3: an ethaddr that is no MAC -> no reset sentence: %s", line);
+	CHECK(co_mac_home_note(&m.pl[1], "Host", "02:AA:BB:CC:DD:0A", line, sizeof line) && strstr(line, "still holds it"),
+	      "mac home G3: the same octets in upper case -> the reset sentence: %s", line);
+	CHECK(m.pl[0].dropped == CO_MH_DROP_DIFFERS && co_mac_home_note(&m.pl[0], "LCT", MH_I, line, sizeof line) &&
+	      strstr(line, "network.lct.macaddr held a different address") && strstr(line, "set network.lct0_dev.macaddr.") &&
+	      !strstr(line, "ethaddr"), "mac home G3 lct: %s", line);
+	/* G4 — the homes hold no MAC (an owner removed it in LuCI), the copies usable: they were in force (lct: r682's resolver
+	 * programmed it; host: omcid's filter admitted it) — they move in; the picks unchanged */
+	mh_run("G4 home empty", MH_LO "config device\n\toption name 'lct0'\n\n" MH_LCT MH_IFMAC(MH_B)
+	       "\nconfig device\n\toption name 'host'\n\n" MH_HOST MH_IFMAC(MH_I), &p, &a, &m);
+	CHECK(m.pl[0].iface_mac == CO_MH_IF_MOVED && m.pl[1].iface_mac == CO_MH_IF_MOVED &&
+	      str_eq(mh_get(&p, "lct0_dev", "macaddr"), MH_B) && str_eq(mh_get(&p, "host_dev", "macaddr"), MH_I) &&
+	      str_eq(mh_get(&p, "lct", "macaddr"), "-") && str_eq(mh_get(&p, "host", "macaddr"), "-") &&
+	      str_eq(m.after[0], MH_B) && str_eq(m.after[1], MH_I), "mac home G4: the copies moved into the homes");
+	/* G5 — unusable homes (zero / multicast), usable copies: moved */
+	mh_run("G5 home unusable", MH_GEN("00:00:00:00:00:00", MH_IFMAC(MH_B), "01:00:5e:00:00:01", MH_IFMAC(MH_I)), &p, &a, &m);
+	CHECK(m.pl[0].iface_mac == CO_MH_IF_MOVED && m.pl[1].iface_mac == CO_MH_IF_MOVED &&
+	      str_eq(mh_get(&p, "lct0_dev", "macaddr"), MH_B) && str_eq(mh_get(&p, "host_dev", "macaddr"), MH_I),
+	      "mac home G5: an unusable home takes the usable copy");
+	/* G6 — nothing usable: the copies go, the homes keep what they had; the picks (the derivation) unchanged */
+	mh_run("G6 nothing usable", MH_GEN("ff:ff:ff:ff:ff:ff", MH_IFMAC("00:00:00:00:00:00"), "zz", MH_IFMAC("02-aa-bb-cc-dd-0a")),
+	       &p, &a, &m);
+	CHECK(m.pl[0].iface_mac == CO_MH_IF_DROPPED && m.pl[1].iface_mac == CO_MH_IF_DROPPED &&
+	      str_eq(mh_get(&p, "lct0_dev", "macaddr"), "ff:ff:ff:ff:ff:ff") && str_eq(mh_get(&p, "host_dev", "macaddr"), "zz") &&
+	      str_eq(m.before[0], m.after[0]) && str_eq(m.after[0], "02:11:22:33:46:55") && str_eq(m.after[1], MH_ETH) &&
+	      m.src_after[1] == OMNG_MAC_SRC_ETHADDR, "mac home G6: nothing usable -> the derivation (lct %s, host %s)", m.after[0],
+	      m.after[1]);
+	CHECK(m.pl[1].dropped == CO_MH_DROP_UNUSABLE && co_mac_home_note(&m.pl[1], "Host", MH_ETH, line, sizeof line) &&
+	      str_eq(line, "Host MAC: its setting is the device section network.host_dev (named after its port); "
+		     "network.host.macaddr, which held no usable address, removed."), "mac home G6: %s", line);
+	/* G7 — NO device section (LuCI's Devices tab removed it, or a configuration older than r604): nothing is made, the file is
+	 * the same, the resolver reads the interfaces' own MACs */
+	mh_run("G7 no device section", MH_LO MH_LCT MH_IFMAC(MH_B) "\toption mtu '1400'\n\n" MH_HOST MH_IFMAC(MH_I), &p, &a, &m);
+	CHECK(!m.pl[0].sec && !m.pl[1].sec && !m.pl[0].why[0] && !m.pl[1].why[0] && str_eq(mh_get(&p, "lct", "macaddr"), MH_B) &&
+	      str_eq(mh_get(&p, "lct", "mtu"), "1400") && str_eq(m.after[0], MH_B) && str_eq(m.after[1], MH_I) &&
+	      m.src_after[0] == OMNG_MAC_SRC_IFACE && m.src_after[1] == OMNG_MAC_SRC_IFACE,
+	      "mac home G7: no device section -> nothing changed, the interfaces' MACs read (netifd's rule)");
+	/* G8 — a device section with 15 more options (the reader's D1: 18 ops dropped the rest of the plan) + a copy: ONE rename,
+	 * every option kept in order */
+	mh_run("G8 many options", MH_LO "config device\n\toption name 'lct0'\n\toption mtu '1500'\n\toption mtu6 '1500'\n"
+	       "\toption txqueuelen '1000'\n\toption ipv6 '1'\n\toption promisc '0'\n\toption rpfilter 'loose'\n"
+	       "\toption acceptlocal '0'\n\toption igmpversion '2'\n\toption mldversion '1'\n\toption neighreachabletime '30000'\n"
+	       "\toption neighgcstaletime '60'\n\toption dadtransmits '1'\n\toption multicast '1'\n\toption sendredirects '1'\n"
+	       "\tlist ipv6_addr 'x'\n\toption macaddr '" MH_A "'\n\n" MH_LCT MH_IFMAC(MH_B), &p, &a, &m);
+	CHECK(strstr(mh_export(&p), "\nconfig device 'lct0_dev'\n\toption name 'lct0'\n\toption mtu '1500'\n\toption mtu6 '1500'\n"
+	      "\toption txqueuelen '1000'\n\toption ipv6 '1'\n\toption promisc '0'\n\toption rpfilter 'loose'\n"
+	      "\toption acceptlocal '0'\n\toption igmpversion '2'\n\toption mldversion '1'\n\toption neighreachabletime '30000'\n"
+	      "\toption neighgcstaletime '60'\n\toption dadtransmits '1'\n\toption multicast '1'\n\toption sendredirects '1'\n"
+	      "\tlist ipv6_addr 'x'\n\toption macaddr '" MH_A "'\n") && !strstr(mh_export(&p), "config device\n") &&
+	      str_eq(mh_get(&p, "lct", "macaddr"), "-") && co_mac_home_changes(&m.pl[0]) == 2 && str_eq(m.after[0], MH_A),
+	      "mac home G8: every option and list kept in order through the rename, the copy removed: %s", mh_export(&p));
+	/* G9 — two sections name each netdev (netifd applies the LAST): the earlier ones deleted, the last renamed, the picks
+	 * (netifd's) unchanged */
+	mh_run("G9 two sections each", MH_LO MH_DEVSEC("lct0", "02:00:00:00:00:11") MH_DEVSEC("host", "02:00:00:00:00:12") MH_LCT
+	       "\n" MH_HOST "\n" MH_DEVSEC("lct0", MH_A) MH_DEVSEC("host", MH_H), &p, &a, &m);
+	CHECK(m.pl[0].dups == 1 && m.pl[1].dups == 1 && str_eq(mh_get(&p, "lct0_dev", "macaddr"), MH_A) &&
+	      str_eq(mh_get(&p, "host_dev", "macaddr"), MH_H) && !strstr(mh_export(&p), "02:00:00:00:00:1") &&
+	      str_eq(m.before[0], MH_A) && str_eq(m.before[1], MH_H) && str_eq(m.after[0], MH_A) && str_eq(m.after[1], MH_H),
+	      "mac home G9: the ignored sections deleted, netifd's renamed: %s", mh_export(&p));
+	CHECK(co_mac_home_note(&m.pl[0], "LCT", NULL, line, sizeof line) && strstr(line, "1 more device section for lct0"),
+	      "mac home G9: %s", line);
+	/* G10 — already so: nothing, nothing logged */
+	mh_run("G10 already so", MH_LO "config device 'lct0_dev'\n\toption name 'lct0'\n\toption macaddr '" MH_A "'\n\n" MH_LCT
+	       "\nconfig device 'host_dev'\n\toption name 'host'\n\toption macaddr '" MH_H "'\n\n" MH_HOST, &p, &a, &m);
+	CHECK(!m.pl[0].sec && !m.pl[1].sec && !co_mac_home_note(&m.pl[0], "LCT", NULL, line, sizeof line), "mac home G10: nothing due");
+	/* G11 — the name lct0_dev taken by another section: lct left as it is (why said), host still done */
+	mh_run("G11 name taken", MH_LO "config interface 'lct0_dev'\n\toption proto 'none'\n\n" MH_DEVSEC("lct0", MH_A) MH_LCT
+	       MH_IFMAC(MH_B) "\n" MH_DEVSEC("host", MH_H) MH_HOST MH_IFMAC(MH_I), &p, &a, &m);
+	CHECK(!m.pl[0].sec && strstr(m.pl[0].why, "not the device section") && str_eq(mh_get(&p, "lct", "macaddr"), MH_B) &&
+	      m.pl[1].sec && str_eq(mh_get(&p, "host_dev", "macaddr"), MH_H) &&
+	      co_mac_home_note(&m.pl[0], "LCT", NULL, line, sizeof line) && strstr(line, "LCT MAC left where it is"),
+	      "mac home G11: %s", line);
+	/* G12 — a netdev the plan cannot name (an alias) / none */
+	mh_load(&p, &a, MH_GEN(MH_A, "", MH_H, ""));
+	co_mac_home_plan(&p, "lct", "@host", &m.pl[0]);
+	co_mac_home_plan(&p, "lct", "", &m.pl[1]);
+	CHECK(!m.pl[0].sec && m.pl[0].why[0] && !m.pl[1].sec && !m.pl[1].why[0], "mac home G12: no plain netdev name -> nothing");
+	/* G13 — the resolver reads the interface's MAC ONLY where no device section names the netdev (netifd's rule): a device
+	 * section without a MAC beside a usable copy -> the copy is not read, the pick is the derivation (the migration moves such
+	 * a copy into the home: G4, so a migrated configuration never has this shape) */
+	mh_load(&p, &a, MH_LO "config device\n\toption name 'host'\n\n" MH_HOST MH_IFMAC(MH_I));
+	mh_pick(&p, 1, line, &m.src_after[1]);
+	CHECK(m.src_after[1] == OMNG_MAC_SRC_ETHADDR && str_eq(line, MH_ETH),
+	      "mac home G13: a device section names host -> network.host.macaddr is not read (%s)", line);
+	/* G14 / G15 — N4 (N3's second reader, N1): a section ALREADY CALLED <netdev>_dev that is a device section of the netdev, but
+	 * not the last one (netifd's): until N4 the plan refused on every run ("not the device section", false) and the home's key
+	 * named the section netifd ignores. It is one of the ignored sections: deleted, the last one renamed in its place; the
+	 * picks (netifd's: the last section's) unchanged */
+	mh_run("G14 named home not in force", MH_LO "config device 'lct0_dev'\n\toption name 'lct0'\n\toption macaddr '"
+	       "02:00:00:00:00:11'\n\n" MH_DEVSEC("lct0", MH_A) MH_LCT "\nconfig device 'host_dev'\n\toption name 'host'\n\toption "
+	       "macaddr '02:00:00:00:00:12'\n\n" MH_HOST "\nconfig device 'myhost'\n\toption name 'host'\n\toption macaddr '" MH_H
+	       "'\n", &p, &a, &m);
+	CHECK(m.pl[0].sec && m.pl[1].sec && !m.pl[0].why[0] && !m.pl[1].why[0] && m.pl[0].dups == 1 && m.pl[1].dups == 1 &&
+	      m.pl[0].rename && m.pl[1].rename && str_eq(mh_get(&p, "lct0_dev", "macaddr"), MH_A) &&
+	      str_eq(mh_get(&p, "host_dev", "macaddr"), MH_H) && str_eq(mh_get(&p, "myhost", NULL), "-") &&
+	      !strstr(mh_export(&p), "02:00:00:00:00:1") && str_eq(m.before[0], MH_A) && str_eq(m.after[0], MH_A) &&
+	      str_eq(m.before[1], MH_H) && str_eq(m.after[1], MH_H),
+	      "mac home G14: the named section netifd ignored deleted, netifd's renamed into its name: %s", mh_export(&p));
+	CHECK(str_eq(mh_get(&p, "@device[0]", "name"), "lct0") && str_eq(mh_get(&p, "@device[1]", "name"), "host") &&
+	      str_eq(mh_get(&p, "@device[2]", NULL), "-"), "mac home G14: one device section per netdev left");
+	CHECK(co_mac_home_note(&m.pl[1], "Host", NULL, line, sizeof line) && strstr(line, "1 more device section for host") &&
+	      strstr(line, "network.host_dev (named after its port)"), "mac home G14: %s", line);
+	/* G15 — the same name on a `config device` of ANOTHER netdev (and one without a name): not this netdev's section — the
+	 * refusal stays, its reason true */
+	mh_run("G15 named home of another netdev", MH_LO "config device 'lct0_dev'\n\toption name 'eth9'\n\n" MH_DEVSEC("lct0", MH_A)
+	       MH_LCT "\nconfig device 'host_dev'\n\n" MH_DEVSEC("host", MH_H) MH_HOST, &p, &a, &m);
+	CHECK(!m.pl[0].sec && !m.pl[1].sec && strstr(m.pl[0].why, "a section named lct0_dev exists that is not the device section of "
+	      "lct0") && strstr(m.pl[1].why, "not the device section of host") && str_eq(mh_get(&p, "lct0_dev", "name"), "eth9") &&
+	      str_eq(m.after[0], MH_A) && str_eq(m.after[1], MH_H), "mac home G15: refused, said why: %s", m.pl[0].why);
+	/* G16 — the home already named, a usable copy of ANOTHER address (written after the migration, e.g. by hand): the line is
+	 * the copy's sentence alone */
+	mh_run("G16 named home, other copy", MH_LO "config device 'host_dev'\n\toption name 'host'\n\toption macaddr '" MH_H
+	       "'\n\n" MH_HOST MH_IFMAC(MH_I), &p, &a, &m);
+	CHECK(m.pl[1].sec && !m.pl[1].rename && !m.pl[1].dups && m.pl[1].dropped == CO_MH_DROP_DIFFERS &&
+	      co_mac_home_note(&m.pl[1], "Host", MH_I, line, sizeof line) &&
+	      str_eq(line, "Host MAC: network.host.macaddr held a different address than the one the module uses (its device "
+		     "section's) and was removed. To use it, set network.host_dev.macaddr. The boot loader's ethaddr still holds it: "
+		     "a reset to defaults starts from it.") && str_eq(m.after[1], MH_H), "mac home G16: %s", line);
 }
 
 int main(int argc, char **argv
@@ -990,6 +1245,7 @@ int main(int argc, char **argv
 	test_boot_values();
 	test_boot_config_values();
 	test_mac();
+	test_mac_home();
 	test_unexport();
 	OUT("co_test (%s): %d pass / %d fail\n",
 #ifdef HOST_TEST

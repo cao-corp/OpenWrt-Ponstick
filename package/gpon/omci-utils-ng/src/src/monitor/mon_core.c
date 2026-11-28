@@ -4,6 +4,7 @@
 #include "str/str.h"
 #include "parse/parse.h"
 #include "ucf/ucf.h"
+#include "../common/gpon_keys.h"   /* W1280: gk_flag, THE flag truth rule */
 #include <string.h>
 #include <signal.h>
 
@@ -32,18 +33,10 @@ void mon_trim(char *s)
 	s[n - a] = 0;
 }
 
-void mon_rmws(char *s)
-{
-	char *w = s;
-	for (const char *r = s; *r; r++)
-		if (*r != ' ' && *r != '\t' && *r != '\r' && *r != '\n') *w++ = *r;
-	*w = 0;
-}
-
 void mon_cfg_defaults(struct mon_cfg *c)
 {
 	memset(c, 0, sizeof *c);
-	c->sigstatus = true;                                  /* stock: active unless disable_sigstatus is set */
+	c->sigstatus = true;                                  /* active unless disable_sigstatus is "1" */
 	c->los_window_s = MON_LOS_WINDOW_DEFAULT;
 }
 
@@ -56,31 +49,32 @@ static void opt_get(const ucf_pkg *p, const char *opt, char *out, u32 cap)
 	mon_trim(out);
 }
 
-static bool is_one(const char *v) { return v[0] == '1' && v[1] == 0; }
 
 void mon_cfg_from_uci(struct mon_cfg *c, const ucf_pkg *p)
 {
 	char v[256];
 	mon_cfg_defaults(c);
 	if (!p) return;
-	opt_get(p, "vlandebug", v, sizeof v); c->vlandebug = is_one(v);
-	opt_get(p, "lct_restart_try", v, sizeof v); c->lct_restart_try = is_one(v);
+	opt_get(p, "vlandebug", v, sizeof v); c->vlandebug = gk_flag("gpon.onu.vlandebug", v);
+	opt_get(p, "lct_restart_try", v, sizeof v); c->lct_restart_try = gk_flag("gpon.onu.lct_restart_try", v);
 	opt_get(p, "total_lct_wait", v, sizeof v); c->total_lct_wait = v[0] ? mon_atoi(v) : 0;
 	opt_get(p, "total_lct_try", v, sizeof v); c->total_lct_try = v[0] ? mon_atoi(v) : 0;
 	opt_get(p, "trackip1", c->trackip1, sizeof c->trackip1);
 	opt_get(p, "trackip2", c->trackip2, sizeof c->trackip2);
-	opt_get(p, "rebootlog", v, sizeof v); c->rebootlog = is_one(v);
-	opt_get(p, "tryreboot", v, sizeof v); c->tryreboot = is_one(v);
+	opt_get(p, "rebootlog", v, sizeof v); c->rebootlog = gk_flag("gpon.onu.rebootlog", v);
+	opt_get(p, "tryreboot", v, sizeof v); c->tryreboot = gk_flag("gpon.onu.tryreboot", v);
 	opt_get(p, "totalrebootwait", v, sizeof v); c->totalrebootwait = mon_atoi(v);
 	opt_get(p, "totalreboottry", v, sizeof v); c->totalreboottry = mon_atoi(v);
-	opt_get(p, "disable_sigstatus", v, sizeof v); c->sigstatus = v[0] == 0;
-	opt_get(p, "enable_txstatus", v, sizeof v); c->txstatus = v[0] != 0;
-	opt_get(p, "los_restore", v, sizeof v); c->los_restore = is_one(v);
+	/* MON-FIX(flag truth): "1" alone sets each flag (gk_flag, the option table's one rule since W1280). stock2's monitor tested `[ -n "$x" ]`, so '0' disabled the LOS
+	 * check and turned the laser auto re-enable ON — the opposite of what it says (TASKS #774, DEVIATIONS §G) */
+	opt_get(p, "disable_sigstatus", v, sizeof v); c->sigstatus = !gk_flag("gpon.onu.disable_sigstatus", v);
+	opt_get(p, "enable_txstatus", v, sizeof v); c->txstatus = gk_flag("gpon.onu.enable_txstatus", v);
+	opt_get(p, "los_restore", v, sizeof v); c->los_restore = gk_flag("gpon.onu.los_restore", v);
 	opt_get(p, "los_restore_window", v, sizeof v);
 	u32 w;
 	if (v[0] && parse_u32_full(v, 10, &w) == 0)
 		c->los_window_s = w < MON_LOS_WINDOW_MIN ? MON_LOS_WINDOW_MIN : w > MON_LOS_WINDOW_MAX ? MON_LOS_WINDOW_MAX : w;
-	opt_get(p, "cop_reboot", v, sizeof v); c->cop_reboot = is_one(v);
+	opt_get(p, "cop_reboot", v, sizeof v); c->cop_reboot = gk_flag("gpon.onu.cop_reboot", v);
 	opt_get(p, "fifo_overflow_action", v, sizeof v);
 	c->fifo_action = str_eq(v, "reboot") ? MON_FIFO_REBOOT : str_eq(v, "log") ? MON_FIFO_LOG : MON_FIFO_RESTART;
 	c->fifo_action_bad = v[0] && !str_eq(v, "restart") && !str_eq(v, "reboot") && !str_eq(v, "log");
@@ -191,17 +185,6 @@ out:
 }
 
 /* ------------------------------------------------------------------------------------------------ parsers */
-void mon_first_line(const char *text, char *out, u32 cap)
-{
-	u32 n = 0;
-	if (!cap) return;
-	while (text[n] && text[n] != '\n') n++;
-	if (n && text[n - 1] == '\r') n--;
-	if (n >= cap) n = cap - 1;
-	memcpy(out, text, n);
-	out[n] = 0;
-}
-
 bool mon_cli_errorcode(const char *reply, s32 *out)
 {
 	const char *eq = strchr(reply, '=');

@@ -3,10 +3,12 @@
 // mirror of `omng agent`. ONE implementation: every method runs `/usr/sbin/omng agent <verb> --json …` and returns its JSON
 // answer (+ `rc`, its exit code); nothing is held in rpcd between calls.
 // NEVER A SHELL WORD FROM A CALLER: the words of a call go NUL-separated into a private temporary file (mkdtemp, 0700) and the
-// command line is fixed text plus that path: `timeout 28 /usr/sbin/omng agent --argv-file <tmp>/argv`. `stdin` (a string) goes
-// to <tmp>/stdin, the program's standard input (a rules file's text: `rules:NAME=@-`).
+// command line is fixed text plus that path: `timeout 28 /usr/sbin/omng agent --argv-file <tmp>/argv`. `stdin` (a string, the
+// `try` method's only: STDIN_VERBS) goes to <tmp>/stdin, the program's standard input — a profile export's text for `try profile:-`
+// (W1264, TASKS #768 item 4; agent.uc bounds and checks it as `try profile:FILE`). Every other method declares `args` alone, so
+// rpcd refuses a `stdin` there (ubus status 2) before this code runs.
 //
-//   ubus call omci.agent <verb> '{"args":["…", …], "stdin"?: "…"}'   verb: help status state events trace live get history
+//   ubus call omci.agent <verb> '{"args":["…", …]}'                   verb: help status state events trace live get history
 //                                                                    report issue inspect wait telemetry (read ACL) · try confirm
 //                                                                    revert extend do run
 //                                                                    (write ACL). rpcd checks the declared argument TYPES before
@@ -58,6 +60,8 @@ const MONITOR = [ 'telemetry' ];
 const MON_TOKEN = (getenv('OMNG_AGENT_ROOT') ?? '') + '/etc/omci_monitor.token';
 const MON_USER = 'omci-monitor';
 const WRITE = [ 'try', 'confirm', 'revert', 'extend', 'do', 'run' ];
+// the methods that take a `stdin` text (W1264): try (profile:-) — nothing else reads standard input
+const STDIN_VERBS = { try: true };
 
 function refusal(code, error) {
 	return { ok: false, code: code, error: error, rc: 2 };
@@ -147,14 +151,15 @@ function deferred(req, verb, words, stdin, shape) {
 }
 
 function method(verb) {
+	const takes_stdin = !!STDIN_VERBS[verb];
 	return {
-		args: { args: [], stdin: 'stdin' },
+		args: takes_stdin ? { args: [], stdin: 'stdin' } : { args: [] },
 		call: function(req) {
 			const a = req.args ?? {};
 			const words = words_of(a.args);
 			if (words == null)
 				return refusal('usage', 'args must be a list of at most 64 strings');
-			return deferred(req, verb, words, (type(a.stdin) == 'string') ? a.stdin : null, null);
+			return deferred(req, verb, words, (takes_stdin && type(a.stdin) == 'string') ? a.stdin : null, null);
 		}
 	};
 }

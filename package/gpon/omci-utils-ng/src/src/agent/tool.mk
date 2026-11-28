@@ -21,7 +21,8 @@
 #   src/agent/rpcd/omci.agent -> /usr/share/rpcd/ucode/omci.agent    (the HTTP door: every method runs `omng agent <verb>
 #   src/agent/rpcd/omci-agent.json -> /usr/share/rpcd/acl.d/          --json`, the words in a file, no shell word from a caller)
 #
-#   make test-agent           test/agent_test.py: the read verbs on a fake status tree (qemu), the reference read by a fresh reader
+#   make test-agent           test/crypt_test.c (the token hash, lib/sha512crypt == crypt() + known answers), then
+#                             test/agent_test.py: the read verbs on a fake status tree (qemu), the reference read by a fresh reader
 #                             (group ref: exit codes, effect classes, units, reply members vs the code), the cursor rules, get's targets
 #                             and its read-clears list against pon_watch.c's own, the write verbs + journal + timer + boot step in
 #                             the image's ucode under qemu (the crash matrix, W945's omcid crash loop reverted with omcid dead and
@@ -41,8 +42,14 @@ TOOL_TESTS += test-agent test-agent-mutants
 .PHONY: test-agent test-agent-mutants test-agent-status
 # (trace_mkring: the events group rebuilds a tester's recording into an omcid log, src/trace/tool.mk; the profile groups run
 # stand-ins for omcid --library-names and omng profile, W1195)
-test-agent: $(BM)/omng $(BM)/trace_mkring | $(SCRATCH)
+test-agent: $(BM)/omng $(BM)/trace_mkring $(BM)/crypt_test | $(SCRATCH)
+	$(QEMU) $(BM)/crypt_test
 	python3 $(AGENT_DIR)/test/agent_test.py $(AGENT_ARGS)
+# crypt_test (W1355, TASKS #792 O1): ag_auth.c's token hash is lib/sha512crypt (musl's SHA-512 crypt, imported) — this pins it to
+# the C library's crypt() bytes and to libxcrypt's known answers
+$(BM)/crypt_test: $(AGENT_DIR)/test/crypt_test.c $(BM)/libng.a $(HDRS) | $(BM)/obj
+	$(CC) $(STATICFL) $(LDSTATIC) -o $@ $(AGENT_DIR)/test/crypt_test.c $(BM)/libng.a
+TOOL_BINS += $(BM)/crypt_test
 test-agent-mutants: $(BM)/omng $(BM)/trace_mkring | $(SCRATCH)
 	python3 $(AGENT_DIR)/test/agent_test.py $(AGENT_ARGS) --mutants
 

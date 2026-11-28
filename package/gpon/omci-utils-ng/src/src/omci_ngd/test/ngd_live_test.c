@@ -263,7 +263,7 @@ static u32 render(char *buf, u32 cap, int ring, u32 last, bool fast, u32 period,
 	}
 	o.ctx = NULL;
 	o.err = 0;
-	ngd_live_body(&o, &L, ring, last, fast, period);
+	ngd_live_body_win(&o, &L, ring, last, 0, fast, period);
 	if (chunk) {
 		small_flush(&o);
 		return o.err || !sb_ok(&o.sb) ? 0 : small_len;
@@ -526,13 +526,13 @@ static void t_parsers(void)
 	u64 a, b;
 	s64 v;
 	char buf[128];
-	expect(ngd_live_stat_cpu(stat, sizeof stat - 1, &a, &b) && b == 1000 && a == 155,
+	expect(ngd_live_stat_cpu_line(stat, sizeof stat - 1, "cpu", &a, &b) && b == 1000 && a == 155,
 	       "live: /proc/stat cpu: total 1000, busy 155 (idle + iowait idle)");
 	expect(ngd_live_stat_u64(stat, sizeof stat - 1, "ctxt", &a) && a == 987654, "live: /proc/stat ctxt");
 	expect(ngd_live_stat_u64(stat, sizeof stat - 1, "intr", &a) && a == 123456, "live: /proc/stat intr total");
 	expect(!ngd_live_stat_u64(stat, sizeof stat - 1, "softirq", &a), "live: /proc/stat absent key");
-	expect(ngd_live_stat_cpu("cpu  1 2 3 4\n", 13, &a, &b) && b == 10 && a == 6, "live: old 4-field cpu line");
-	expect(!ngd_live_stat_cpu("cpu  1 2 x\n", 11, &a, &b), "live: garbage cpu line refused");
+	expect(ngd_live_stat_cpu_line("cpu  1 2 3 4\n", 13, "cpu", &a, &b) && b == 10 && a == 6, "live: old 4-field cpu line");
+	expect(!ngd_live_stat_cpu_line("cpu  1 2 x\n", 11, "cpu", &a, &b), "live: garbage cpu line refused");
 	{	/* per CPU (#535): cpu0 / cpu1 by name; the aggregate "cpu" line is not mistaken for either, nor cpu1 for cpu10 */
 		static const char smp[] = "cpu  300 0 100 1500 100 0 0 0\ncpu0 250 0 80 600 70 0 0 0\ncpu1 50 0 20 900 30 0 0 0\n"
 					  "cpu10 9 9 9 9 9 0 0 0\nintr 1\n";
@@ -598,33 +598,60 @@ static void t_cli_cmd(void)
 	expect(ngd_live_cli_cmd(&c, b, sizeof b) < 0, "live: a never-list verb is refused by the command builder");
 }
 
+/* DESIGN §15 "Allowed" (census classes NONE / IND / MBX; gtcsg ours only, B27). TEST DATA: every command the sampler can send
+ * must be on it — the command tables are fixed at build time, so this check over them is the whole of it; the product never
+ * consults the list (its run-time guard is the never-list, ngd_live_verb_forbidden in ngd_live_cli_cmd) */
+static const char *const allowed_verbs[] = {
+	"lanpsg", "gtctcg", "lantcg", "gpegtcg", "gpeigsg", "gpetgsg", "gtcrg", "psmfsg", "scesg", "gpesg", "bosaasg", "bosasg",
+	"dcdcasg", "callag", "gtcsg", "gpe_sce_counter_get", "opticvg", "vig",
+};
+
+static bool verb_allowed(const char *verb)
+{
+	if (ngd_live_verb_forbidden(verb)) return false;
+	for (u32 i = 0; i < ARRAY_LEN(allowed_verbs); i++)
+		if (str_eq(verb, allowed_verbs[i])) return true;
+	return false;
+}
+
+/* every CLI command the sampler can send: the registry's (each row's, derived) and the inventory's (ngd_live_sys.c sends them
+ * at every SLOW tick: the commands ngd_live.h exports for it) */
+static u32 sampler_cli(const struct ngd_live_cli **out, u32 cap)
+{
+	u32 n = 0;
+	for (u32 r = 0; r < NGD_LIVE_N; r++)
+		if (ngd_live_rows[r].cli && n < cap) out[n++] = ngd_live_rows[r].cli;
+	const struct ngd_live_cli *inv[] = { &ngd_live_cli_scesg, &ngd_live_cli_gtcsg, &ngd_live_cli_gpesg, &ngd_live_cli_opticvg,
+					     &ngd_live_cli_sce_discard };
+	for (u32 i = 0; i < ARRAY_LEN(inv) && n < cap; i++) out[n++] = inv[i];
+	for (u32 i = 0; i < NGD_LIVE_GEMS && n < cap; i++) out[n++] = &ngd_live_cli_gpegtcg[i];
+	return n;
+}
+
 /* DESIGN §15: every verb the sampler can send is on the allowed list and none on the never-list; no reset mask anywhere */
 static void t_gate(void)
 {
 	static const char *const never[] = { "gtcag", "gtc_counter_get", "gpegcg", "lan_counter_get", "psm_counter_get",
 		"gpe_bridge_counter_get", "gtctcr", "lanplsg", "calmr1490g", "gtccg", "gtcpg", "wolcg", "onurg",
 		"gtc_counter_reset", "lan_counter_reset", "cal_mpd_gain_find" };
-	u32 bad = 0, rows_cli = 0, rows_listed = 0;
+	static const struct ngd_live_cli *all[NGD_LIVE_N + 5 + NGD_LIVE_GEMS];
+	u32 bad = 0, n_all = sampler_cli(all, ARRAY_LEN(all)), rows_cli = 0;
 	char b[96];
 	for (u32 i = 0; i < ARRAY_LEN(never); i++) bad += !ngd_live_verb_forbidden(never[i]);
 	expect(bad == 0, "live: gate: every never-list verb is recognised as forbidden");
-	expect(!ngd_live_verb_forbidden("lantcg") && ngd_live_verb_allowed("gtcsg") && !ngd_live_verb_allowed("gtcag") &&
-	       !ngd_live_verb_allowed("gpeeqsg"), "live: gate: the allowed list is a list, not a pattern");
+	expect(!ngd_live_verb_forbidden("lantcg") && verb_allowed("gtcsg") && !verb_allowed("gtcag") &&
+	       !verb_allowed("gpeeqsg"), "live: gate: the allowed list is a list, not a pattern");
 	bad = 0;
-	for (u32 i = 0; i < ngd_live_all_cli_n; i++) {
-		const struct ngd_live_cli *c = ngd_live_all_cli[i];
-		if (!ngd_live_verb_allowed(c->verb) || ngd_live_verb_forbidden(c->verb) || ngd_live_cli_cmd(c, b, sizeof b) < 0)
+	for (u32 i = 0; i < n_all; i++) {
+		const struct ngd_live_cli *c = all[i];
+		if (!verb_allowed(c->verb) || ngd_live_verb_forbidden(c->verb) || ngd_live_cli_cmd(c, b, sizeof b) < 0)
 			bad++;
 		if (c->reset_arg >= 0) bad++;                    /* no command of the sampler takes a reset mask at all */
 	}
 	expect(bad == 0, "live: gate: every command of the sampler is allowed, builds, and has no reset mask");
-	for (u32 r = 0; r < NGD_LIVE_N; r++) {
-		const struct ngd_live_cli *c = ngd_live_rows[r].cli;
-		if (!c) continue;
-		rows_cli++;
-		for (u32 i = 0; i < ngd_live_all_cli_n; i++) rows_listed += ngd_live_all_cli[i] == c;
-	}
-	expect(rows_cli > 0 && rows_cli == rows_listed, "live: gate: every registry command is in the gated list");
+	for (u32 r = 0; r < NGD_LIVE_N; r++) rows_cli += ngd_live_rows[r].cli != NULL;
+	expect(rows_cli > 0 && n_all == rows_cli + 5 + NGD_LIVE_GEMS, "live: gate: the checked list holds every registry command and "
+	       "the inventory's");
 	/* the registry: unique ids, the SLOW columns fit */
 	bad = 0;
 	for (u32 r = 0; r < NGD_LIVE_N; r++)
@@ -978,7 +1005,7 @@ static int emit(const char *dir)
 		bool sl = d[i].ring == NGD_LIVE_RING_SLOW;
 		omng_env_open(&o.sb, sl ? "live_slow" : "live", "test", 42);
 		sb_puts(&o.sb, sl ? ",\"live_slow\":" : ",\"live\":");
-		ngd_live_body(&o, &L, d[i].ring, d[i].last, d[i].fast, d[i].period);
+		ngd_live_body_win(&o, &L, d[i].ring, d[i].last, 0, d[i].fast, d[i].period);
 		omng_env_close(&o.sb, 5, 7);
 		snprintf(path, sizeof path, "%s/%s", dir, d[i].name);
 		if (!sb_ok(&o.sb) || !(f = fopen(path, "w"))) return 2;
@@ -1197,7 +1224,7 @@ static void t_w659(void)
 	}
 	/* gtc_alarm */
 	{
-		static char buf[2048];
+		static char buf[4096];
 		u32 lvl[19] = { 0 }, latch[14] = { 0 }, acks[14] = { 0 }, n;
 		lvl[0] = 1; latch[0] = 1; acks[0] = 3;                 /* sig_fail: now, latched, acked 3 times -> 4 sets */
 		lvl[3] = 0; latch[3] = 1; acks[3] = 0;                 /* loss_of_gem_frame: latched once, not now -> 1 */
@@ -1251,6 +1278,26 @@ static void t_w659(void)
 		}
 		expect(!ngd_live_ga_value(&G, NGD_OP_GA_SETS, "sig_fail", &v) && ngd_live_ga_value(&G, NGD_OP_GA_SETS, "sig_degrade", &w) &&
 		       w == 16, "live: w659: gtc_alarm: an over-long line is skipped whole (never read truncated); 0x hex accepted");
+		{	/* W1282 (DEVIATIONS B55): the FRM_RANGE latch lines at the end, as gtc_ll_alarm_view prints them */
+			const u32 all = 1u << NGD_LIVE_GA_FRM_LAST | 1u << NGD_LIVE_GA_FRM_AGE | 1u << NGD_LIVE_GA_FRM_RESETS |
+					1u << NGD_LIVE_GA_FRM_NOW;
+			n = ga_text(buf, sizeof buf, lvl, latch, acks, 2, -1);
+			n += (u32)snprintf(buf + n, sizeof buf - n, "usistat_minsst_acks=7\nfrm_range_resets=4321\n"
+					   "frm_range_last=0x000027f3\nfrm_range_last_age_ms=612\nfrm_range_now=0x00001a00\n");
+			ngd_live_ga_parse(buf, n, &G);
+			expect(G.frm_have == all && G.frm[NGD_LIVE_GA_FRM_LAST] == 0x27f3u && G.frm[NGD_LIVE_GA_FRM_AGE] == 612u &&
+			       G.frm[NGD_LIVE_GA_FRM_RESETS] == 4321u && G.frm[NGD_LIVE_GA_FRM_NOW] == 0x1a00u &&
+			       ngd_live_ga_value(&G, NGD_OP_GA_SETS, "sig_fail", &v) && v == 5,
+			       "live: w1282: gtc_alarm's frm_range_* lines parsed, the alarm fields unchanged");
+			n = ga_text(buf, sizeof buf, lvl, latch, acks, 2, -1);
+			n += (u32)snprintf(buf + n, sizeof buf - n, "frm_range_resets=0\nfrm_range_now=0xffff0000\n");
+			ngd_live_ga_parse(buf, n, &G);
+			expect(G.frm_have == (1u << NGD_LIVE_GA_FRM_RESETS | 1u << NGD_LIVE_GA_FRM_NOW),
+			       "live: w1282: before the first reset the driver prints no frm_range_last / _last_age_ms");
+			n = ga_text(buf, sizeof buf, lvl, latch, acks, 2, -1);
+			ngd_live_ga_parse(buf, n, &G);
+			expect(G.frm_have == 0, "live: w1282: a driver before B55: no frm_range_* line, no latch");
+		}
 	}
 	{	/* the registry: 47 rows, all FAST from the two views; SLOW only fsqm.peak_used, alarm.any, alarm.sets */
 		u32 ntse = 0, nfq = 0, nlvl = 0, nsets = 0, nk = 0, nother = 0, ks = 0;
@@ -1633,12 +1680,13 @@ static void t_shaper(void)
 	       ngd_sh_cmd(b, sizeof b, "gpeeqg", 256) < 0 && ngd_sh_cmd(b, sizeof b, "gpe_tcont_get", 32) < 0 &&
 	       ngd_sh_cmd(b, sizeof b, "gpe_tcont_get", 31) > 0, "live: shaper: the builder bounds every index (gpetbssg < 256: the read-only bound)");
 	expect(ngd_sh_cmd(b, sizeof b, "gpetbscs", 1) < 0 && ngd_sh_cmd(b, sizeof b, "onurg", 1) < 0 && ngd_sh_cmd(b, sizeof b, NULL, 1) < 0 &&
-	       ngd_sh_cmd(b, sizeof b, "gtcag", 0) < 0 && !ngd_sh_verb_ok("gpe_token_bucket_shaper_cfg_set") && ngd_sh_verb_ok("gpetbssg"),
+	       ngd_sh_cmd(b, sizeof b, "gtcag", 0) < 0 && ngd_sh_cmd(b, sizeof b, "gpe_token_bucket_shaper_cfg_set", 0) < 0 &&
+	       ngd_sh_cmd(b, sizeof b, "gpetbssg", 0) > 0,
 	       "live: shaper: only the table's getters are built");
 	{
 		static const char *const v[] = { "gpe_tcont_get", "gpetbscg", "gpetbsg", "gpeeqcg", "gpeeqg", "gpetbssg" };
 		u32 bad = 0;
-		for (u32 i = 0; i < ARRAY_LEN(v); i++) bad += !ngd_sh_verb_ok(v[i]) || ngd_live_verb_forbidden(v[i]);
+		for (u32 i = 0; i < ARRAY_LEN(v); i++) bad += ngd_sh_cmd(b, sizeof b, v[i], 0) < 0 || ngd_live_verb_forbidden(v[i]);
 		expect(bad == 0, "live: shaper: its six getters, none on the never-list");
 	}
 	/* the throttling verdict */
@@ -1975,6 +2023,120 @@ static void sh_golden(void)
 }
 #endif
 
+/* ---------------------------------------------------------------------------------------------- W1269: the PON tree */
+#include "tree_load_cases.h"
+
+static void tree_o5(struct ngd_tree *T, u64 t, u32 mx)
+{
+	ngd_tree_feed(T, t, 5, true, 0x00260000u | mx, 500u);
+}
+
+static void t_tree(void)
+{
+	struct ngd_tree T;
+	u32 bad = 0;
+	/* the extent: (MAX + 1) x 1000 / 19440, floored; the word's validity */
+	expect(ngd_tree_extent_pm(0x00264befu) == 1000 && ngd_tree_extent_pm(0x000027f3u) == 526 &&
+	       ngd_tree_extent_pm(0x00004b2cu) == 989 && ngd_tree_extent_pm(0x00004b2du) == 990 &&
+	       ngd_tree_extent_pm(0x00000000u) == 0, "live: tree: extent = (MAX + 1) x 1000 / 19440, floored");
+	expect(ngd_tree_extent_pm(0xffff0000u) == NGD_LIVE_NULL && ngd_tree_extent_pm(0x00004bf0u) == NGD_LIVE_NULL &&
+	       ngd_tree_extent_pm(0x00110010u) == NGD_LIVE_NULL && ngd_tree_extent_pm(0x00100010u) == 0,
+	       "live: tree: no BW map since the reset, MAX past the frame, MIN above MAX: null");
+	/* W1282: the value is the driver's latch (gtc_alarm, DEVIATIONS B55) — the sampler sends no register read at all */
+	expect(ngd_live_verb_forbidden("onurg") && ngd_live_verb_forbidden("onu_register_get"),
+	       "live: tree: onurg is forbidden without exception (the latch comes from gtc_alarm)");
+	/* a session: unknown until PIN_N reads over PIN_MS at the frame end, then pinned; one low read makes it varies for good */
+	memset(&T, 0, sizeof T);
+	expect(ngd_tree_class(&T) == NGD_LIVE_NULL, "live: tree: no session before an O5 read: class null");
+	tree_o5(&T, 1000, 0x4bef);
+	expect(T.now_pm == 1000 && ngd_tree_class(&T) == NGD_TREE_UNKNOWN, "live: tree: one read at the frame end is unknown");
+	tree_o5(&T, 1000 + NGD_TREE_PIN_MS - 1u, 0x4bef);
+	expect(ngd_tree_class(&T) == NGD_TREE_UNKNOWN, "live: tree: pinned needs PIN_MS between the first and the last read");
+	tree_o5(&T, 1000 + NGD_TREE_PIN_MS, 0x4b6f);
+	expect(ngd_tree_class(&T) == NGD_TREE_PINNED && T.now_pm == 993, "live: tree: every read at the frame end over PIN_MS: pinned");
+	ngd_tree_feed(&T, 40000, 5, true, 0x00002000u, NGD_TREE_FRESH_MS + 1u);
+	ngd_tree_feed(&T, 40200, 5, false, 0x00002000u, 0u);
+	ngd_tree_feed(&T, 40500, 5, true, 0xffff0000u, 0u);
+	expect(ngd_tree_class(&T) == NGD_TREE_PINNED && T.now_pm == NGD_LIVE_NULL && T.n_valid == 3,
+	       "live: tree: a stale latch (the driver stopped resetting), no latch, or an invalid word is not counted");
+	ngd_tree_feed(&T, 40700, 5, true, 0x00264befu, NGD_TREE_FRESH_MS);
+	expect(T.now_pm == 1000 && T.n_valid == 4, "live: tree: a latch exactly FRESH_MS old still counts");
+	ngd_tree_feed(&T, 41000, -1, true, 0x00000100u, 0u);
+	expect(ngd_tree_class(&T) == NGD_TREE_PINNED && T.now_pm == NGD_LIVE_NULL && T.n_valid == 4,
+	       "live: tree: an unknown PLOAM state neither counts nor ends the session");
+	tree_o5(&T, 42000, 0x2000);
+	expect(ngd_tree_class(&T) == NGD_TREE_VARIES && T.now_pm == 421, "live: tree: a read below the floor: varies");
+	for (u32 i = 0; i < 100; i++) tree_o5(&T, 43000 + 1000u * i, 0x4bef);
+	expect(ngd_tree_class(&T) == NGD_TREE_VARIES, "live: tree: varies is sticky for the session");
+	ngd_tree_feed(&T, 200000, 2, false, 0u, 0u);
+	expect(ngd_tree_class(&T) == NGD_LIVE_NULL && T.now_pm == NGD_LIVE_NULL && ngd_tree_max_pm(&T, 200000) == NGD_LIVE_NULL,
+	       "live: tree: out of O5: class, extent and window null");
+	tree_o5(&T, 201000, 0x4bef);
+	expect(ngd_tree_class(&T) == NGD_TREE_UNKNOWN, "live: tree: a new O5 session starts unknown");
+	memset(&T, 0, sizeof T);
+	tree_o5(&T, 0, 0x4b2d);                           /* 990: the floor itself */
+	tree_o5(&T, NGD_TREE_PIN_MS, 0x4b2d);
+	expect(ngd_tree_class(&T) == NGD_TREE_PINNED, "live: tree: 990 per mille is at the frame end (the floor is not below it)");
+	tree_o5(&T, NGD_TREE_PIN_MS + 1000u, 0x4b2c);    /* 989 */
+	expect(ngd_tree_class(&T) == NGD_TREE_VARIES, "live: tree: 989 per mille is below the floor");
+	/* the rolling window: the highest extent of the reads younger than WIN_MS */
+	memset(&T, 0, sizeof T);
+	tree_o5(&T, 0, 0x4600);                           /* 921 */
+	tree_o5(&T, 10000, 0x2000);                       /* 421 */
+	expect(ngd_tree_max_pm(&T, 10000) == 921 && ngd_tree_max_pm(&T, NGD_TREE_WIN_MS - 1u) == 921 &&
+	       ngd_tree_max_pm(&T, NGD_TREE_WIN_MS) == 421 && ngd_tree_max_pm(&T, 10000 + NGD_TREE_WIN_MS) == NGD_LIVE_NULL,
+	       "live: tree: the window's highest, a read older than WIN_MS dropped");
+	memset(&T, 0, sizeof T);
+	for (u32 i = 0; i < 3u * NGD_TREE_RING; i++) tree_o5(&T, 1000u * i, i == 3u * NGD_TREE_RING - 5u ? 0x3000u : 0x1000u);
+	expect(T.n == NGD_TREE_RING && ngd_tree_max_pm(&T, 1000u * (3u * NGD_TREE_RING - 1u)) == 632,
+	       "live: tree: the window over a wrapped ring");
+	/* the real captures (port_scoping/scripts/tree_load_fixture.py): every capture gets the class read off its values */
+	{
+		static const char *const cls[] = { "unknown", "varies", "pinned" };
+		const char *lid[32];
+		s32 lcls[32];
+		u32 nl = 0, ncap = 0, nv = 0, np = 0;
+		u32 n = (u32)ARRAY_LEN(tree_cases);
+		for (u32 i = 0; i < n;) {
+			u32 j = i;
+			memset(&T, 0, sizeof T);
+			while (j < n && str_eq(tree_cases[j].cap, tree_cases[i].cap)) {
+				ngd_tree_feed(&T, tree_cases[j].t_ms, tree_cases[j].ploam, true, tree_cases[j].word, tree_cases[j].age_ms);
+				j++;
+			}
+			s32 c = ngd_tree_class(&T), e = tree_cases[i].expect;
+			if (c == NGD_LIVE_NULL) c = NGD_TREE_UNKNOWN;     /* a capture that ends out of O5 */
+			if (c != e) {
+				bad++;
+				SAY("info live: tree: capture %s (line %s): %s, expected %s\n", tree_cases[i].cap, tree_cases[i].line,
+				    cls[c], cls[e]);
+			}
+			u32 l = 0;
+			while (l < nl && !str_eq(lid[l], tree_cases[i].line)) l++;
+			if (l == nl && nl < ARRAY_LEN(lid)) { lid[nl] = tree_cases[i].line; lcls[nl++] = NGD_TREE_UNKNOWN; }
+			if (l < nl && (c == NGD_TREE_VARIES || (c == NGD_TREE_PINNED && lcls[l] == NGD_TREE_UNKNOWN))) lcls[l] = c;
+			ncap++;
+			i = j;
+		}
+		for (u32 l = 0; l < nl; l++) { nv += lcls[l] == NGD_TREE_VARIES; np += lcls[l] == NGD_TREE_PINNED; }
+		expect(n >= 200 && ncap >= 80 && nl >= 17, "live: tree: the capture fixture is there (>= 200 reads, 80 captures)");
+		expect(bad == 0, "live: tree: every real capture gets the class read off its values");
+		expect(nv == 5 && np >= 12, "live: tree: 5 lines vary, 12 or more are pinned (W1263 §4.3)");
+		SAY("info live: tree: %u captures, %u lines: %u vary, %u pinned\n", ncap, nl, nv, np);
+	}
+	/* the rows: FAST; the rolling highest and the class kept 24 h, the per-period extent not */
+	{
+		u32 a = row_of("pon.tree_us_pm"), b = row_of("pon.tree_us_max_pm"), c = row_of("pon.tree_us_class");
+		const struct ngd_live_row *R_ = ngd_live_rows;
+		expect(a < NGD_LIVE_N && b < NGD_LIVE_N && c < NGD_LIVE_N && R_[a].src == NGD_LS_TREE && R_[b].src == NGD_LS_TREE &&
+		       R_[c].src == NGD_LS_TREE && R_[a].op == NGD_OP_TREE_NOW && R_[b].op == NGD_OP_TREE_MAX &&
+		       R_[c].op == NGD_OP_TREE_CLASS && R_[a].kind == NGD_LK_GAUGE && R_[b].kind == NGD_LK_STATE &&
+		       R_[c].kind == NGD_LK_STATE && R_[a].per == NGD_LIVE_PER_FAST && R_[b].per == NGD_LIVE_PER_FAST &&
+		       R_[c].per == NGD_LIVE_PER_FAST && !(R_[a].fl & NGD_LIVE_F_SLOW) && (R_[b].fl & NGD_LIVE_F_SLOW) &&
+		       (R_[c].fl & NGD_LIVE_F_SLOW), "live: tree: the three rows' wiring");
+	}
+}
+
 int main(int argc, char **argv)
 {
 	if (argc == 2 && str_eq(argv[1], "--ids")) {
@@ -2012,6 +2174,7 @@ int main(int argc, char **argv)
 	t_tcg();
 	t_shaper();
 	t_gtot();
+	t_tree();
 	SAY("ngd_live_test: %d checks, %d failures\n", checks, fails);
 	return fails ? 1 : 0;
 }

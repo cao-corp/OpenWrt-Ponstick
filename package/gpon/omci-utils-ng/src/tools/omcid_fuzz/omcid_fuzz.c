@@ -504,50 +504,55 @@ static long hk_proc_mtd(void *u, char *buf, u32 cap)
 
 /* one netifd request of the OLT's IP host (TASKS #675, OMCID-FIX(ip host via netifd): `network add_dynamic` / the interface's
  * `remove`, omcid_net_ops.h): the SHAPE omcid_me_uni.c's builders hand the daemon's ubus glue — interface omci_host (ME 134
- * instance 0) or omci_host6 (ME 347); "device" "@host" first; each option one that interface takes (134: proto dhcp [clientid]
- * | static ipaddr netmask [gateway]; 347: proto static | dhcpv6 [clientid] ip6addr [ip6prefix] [ip6gw] [dns]) and at most
- * once; STR = one value, LIST = 1..2; every value present and short (the longest legitimate one: an IPv6 prefix with its
- * length, 43 characters; the ONT identifier is bounded to 25) */
+ * instance 0) or omci_host6 (ME 347); "device" "@host" first; each option a key of omcid_net_ops.h's table, ridden under
+ * a proto the table lists for it (r684 IH3: the table is the one place an option's name, netifd type and protos are known)
+ * and at most once; the interface's proto one it takes (134: dhcp | static; 347: static | dhcpv6); STR = one value, LIST =
+ * 1..2; every value present and short (the longest legitimate one: ME 134's client id as hex, 00 + 25 bytes = 52 characters) */
 static int net_idx(const char *name)
 {
 	return !name ? -1 : !strcmp(name, OMCID_NET_IPHOST) ? 0 : !strcmp(name, OMCID_NET_IPHOST6) ? 1 : -1;
 }
 static int hk_net_set(void *u, const char *name, const struct omcid_net_opt *o, u32 n)
 {
-	static const char *const opts[2][8] = {
-		{ "device", "proto", "clientid", "ipaddr", "netmask", "gateway", NULL },
-		{ "device", "proto", "clientid", "ip6addr", "ip6prefix", "ip6gw", "dns", NULL } };
 	static const char *const protos[2][2] = { { "dhcp", "static" }, { "static", "dhcpv6" } };
 	int w = net_idx(name);
 	u32 seen = 0;
+	const char *proto = NULL;
 	(void)u;
 	if (w < 0 || !o || n < 2 || n > 8) {
 		soft("net-shape", "add_dynamic %s with %u options", name ? name : "?", n);
 		return 0;
 	}
 	S->net_set[w]++;
-	if (!o[0].name || strcmp(o[0].name, "device") || o[0].kind != OMCID_NET_STR || o[0].n != 1 || !o[0].v[0] ||
-	    strcmp(o[0].v[0], OMCID_NET_DEVICE))
+	if (o[0].key != OMCID_NK_DEVICE || o[0].n != 1 || !o[0].v[0] || strcmp(o[0].v[0], OMCID_NET_DEVICE))
 		soft("net-shape", "%s: the first option is not device %s", name, OMCID_NET_DEVICE);
+	for (u32 i = 0; i < n; i++)
+		if (o[i].key == OMCID_NK_PROTO && o[i].n == 1 && o[i].v[0])
+			proto = o[i].v[0];
 	for (u32 i = 0; i < n; i++) {
-		int k = -1;
-		for (int j = 0; o[i].name && opts[w][j]; j++)
-			if (!strcmp(o[i].name, opts[w][j]))
-				k = j;
-		if (k < 0 || (seen & (1u << k)))
-			soft("net-shape", "%s: option %s %s", name, o[i].name ? o[i].name : "?", k < 0 ? "not taken" : "twice");
-		else
-			seen |= 1u << k;
-		if (o[i].kind == OMCID_NET_STR ? o[i].n != 1 : (o[i].kind != OMCID_NET_LIST || o[i].n < 1 || o[i].n > 2))
-			soft("net-shape", "%s: option %s kind %u with %u values", name, o[i].name ? o[i].name : "?", o[i].kind, o[i].n);
+		const struct omcid_net_keydef *d = o[i].key < OMCID_NK_N ? &omcid_net_keys[o[i].key] : NULL;
+		const char *nm = d ? d->name : "?";
+		if (!d || (seen & (1u << o[i].key))) {
+			soft("net-shape", "%s: option %s %s", name, nm, !d ? "not in the table" : "twice");
+			continue;
+		}
+		seen |= 1u << o[i].key;
+		if (proto && strcmp(d->protos, "*")) {
+			const char *p = strstr(d->protos, proto);
+			size_t l = strlen(proto);
+			if (!p || (p != d->protos && p[-1] != ' ') || (p[l] && p[l] != ' '))
+				soft("net-shape", "%s: option %s under proto %s (it rides %s)", name, nm, proto, d->protos);
+		}
+		if (d->kind == OMCID_NET_STR ? o[i].n != 1 : (o[i].n < 1 || o[i].n > 2))
+			soft("net-shape", "%s: option %s kind %u with %u values", name, nm, d->kind, o[i].n);
 		for (u32 v = 0; v < o[i].n && v < 2u; v++)
-			if (!o[i].v[v] || strnlen(o[i].v[v], 64) > 46)
-				soft("net-shape", "%s: option %s value %u missing or longer than 46", name, o[i].name ? o[i].name : "?", v);
-		if (k == 1 && o[i].n == 1 && o[i].v[0] && strcmp(o[i].v[0], protos[w][0]) && strcmp(o[i].v[0], protos[w][1]))
-			soft("net-shape", "%s: proto %s", name, o[i].v[0]);
+			if (!o[i].v[v] || strnlen(o[i].v[v], 64) > 52)
+				soft("net-shape", "%s: option %s value %u missing or longer than 52", name, nm, v);
 	}
-	if (!(seen & 2u))
+	if (!proto)
 		soft("net-shape", "%s: no proto", name);
+	else if (strcmp(proto, protos[w][0]) && strcmp(proto, protos[w][1]))
+		soft("net-shape", "%s: proto %s", name, proto);
 	return 0;
 }
 static int hk_net_remove(void *u, const char *name)
@@ -980,10 +985,10 @@ static void exec_record(char kind, u32 arg, const u8 *b, u32 n)
 		soft("selftest-soft", "the planted soft finding");
 	if (!strcmp(g_selftest, "netshape") && g_step == 3) {
 		/* POSITIVE CONTROL: a request through the daemon's own hook table (omcid_uni_host_get) with an option omci_host
-		 * does not take — net-shape must name it */
-		static const struct omcid_net_opt o[3] = { { "device", OMCID_NET_STR, 1, { OMCID_NET_DEVICE, NULL } },
-							   { "proto", OMCID_NET_STR, 1, { "dhcp", NULL } },
-							   { "ifname", OMCID_NET_STR, 1, { "eth0", NULL } } };
+		 * does not take under its proto (a static address under dhcp) — net-shape must name it */
+		static const struct omcid_net_opt o[3] = { { OMCID_NK_DEVICE, 1, { OMCID_NET_DEVICE, NULL } },
+							   { OMCID_NK_PROTO, 1, { "dhcp", NULL } },
+							   { OMCID_NK_IPADDR, 1, { "10.0.0.1", NULL } } };
 		const struct omcid_uni_host *h = omcid_uni_host_get();
 		if (h && h->net_set)
 			(void)h->net_set(h->user, OMCID_NET_IPHOST, o, 3);

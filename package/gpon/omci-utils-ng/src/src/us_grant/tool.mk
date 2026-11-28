@@ -31,7 +31,7 @@ UG_INC  := -I$(UG_DIR) -Isrc/common
 UG_DEPS := $(UG_DIR)/ug.h src/common/omng_status.h $(HDRS)
 UG_WORK ?= $(abspath $(SCRATCH))/us_grant
 
-$(BH)/ug_test: $(UG_DIR)/test/ug_test.c $(UG_DIR)/ug_core.c src/common/omng_status.c $(PURE_SRC) $(UG_DEPS) | $(BH)
+$(BH)/ug_test: $(UG_DIR)/test/ug_test.c $(UG_DIR)/ug_core.c src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(UG_INC) -o $@ $< $(UG_DIR)/ug_core.c src/common/omng_status.c $(PURE_SRC)
 $(BM)/ug_test: $(UG_DIR)/test/ug_test.c $(UG_DIR)/ug_core.c src/common/omng_status.c $(UG_DEPS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(UG_INC) $(LDSTATIC) -o $@ $< $(UG_DIR)/ug_core.c src/common/omng_status.c $(BM)/libng.a

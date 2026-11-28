@@ -15,9 +15,10 @@ case it lays out a unit root — /etc/config/gpon, the U-Boot env (image version
 set, the templates — and runs:
   r657  = base dump, the EEPROM AS config_onu LEAVES IT (the CO MODEL below: id_anchor at boot, id_apply_field —
           config_onu.c), the rules dir = r657's src/rules/files (+ /etc/config/omci_rules for a case that switched a shipped
-          identity rule on: me6-identity(-space), which the new tree's cp_hw_ver_sync 'all' replaces);
+          identity rule on: me6-identity(-space), which the new tree's card identity 'all' replaces);
   new   = new dump, the SAME EEPROM, the new rules dir (config_onu keeps writing the EEPROM: the anchor of #559 and the HOST's
-          view of A2 page 0x72 — W797);
+          view of A2 page 0x72 — W797); the case's card identity (r657's gpon.onu.cp_hw_ver_sync) is stated where this tree
+          reads it — an item card_identity of a custom profile's `list policy` (O3_RETIRED below);
   new0  = new dump, the EEPROM config_onu found BEFORE (never wrote), for a case whose vendor and equipment id are configured
           and writable: omcid no longer needs config_onu's write.
 Each prints every Get answer of ONU-G (masks over attrs 1-4, 1-9, 10, 11), ONU2-G, every ME 6, ME 7 0/1, ME 65530 and the whole
@@ -73,6 +74,8 @@ VARS = ["HOSTCC", "HOST_TEST_FL", "OMCID_INC", "OMCID_PURE_SRC", "PURE_SRC", "RU
 
 
 # (case name pattern, the line kind, why) — r657 != new is expected on these lines only. Each is a knowing difference.
+# A row: (case-name pattern, why[, run pattern]) — the run pattern (W1334 part O2) narrows a row to the runs of the case that
+# differ (the run tag `case|template|OMCC|A2|boot-or-reload`): a case whose other runs send what r657 sent is declared run by run
 EXPECTED = [
     (r"^pad_equip_long_escape", "ident_pad space + an equipment id of 20 \\xHH escapes (80 characters): r657's rule engine "
      "read the text through omci_ngd's 64-byte buffer and decoded the first 63 characters; omcid decodes the whole text "
@@ -83,12 +86,36 @@ EXPECTED = [
     # (vendor / equipment id: " HWTC " / " HG8245 " are equal here). omcid now reads every option trimmed: "V1", "MOD" space-padded,
     # tm_option 1 (DEVIATIONS §G "The option readers share THE validator's rules")
     (r"^ver__V1_$", "W1036 BLANKS: ont_version ' V1 ' is 'V1' (r657: lib_hook's raw text)"),
-    (r"^pad_both_space$", "W1036 BLANKS: equipment_id ' MOD\\0' with ident_pad space is 'MOD' padded (r657: the rule's raw text)"),
-    (r"^tm__1$", "W1036 BLANKS: tm_option ' 1' is 1 (r657: the rule's text compare missed it)"),
+    (r"^pad_both_space$", "W1036 BLANKS: equipment_id ' MOD\\0' is 'MOD' — and since W1334 part O2 zero-filled: gpon.onu.ident_pad "
+     "is read no more (r657: the rule's raw text, blank-filled)"),
+    # (W1334 part O2: tm__1's row went — gpon.onu.tm_option is read no more, so ' 1' and r657's missed compare send the same: the
+    # template's)
     # W1189 (§1.4 R3 note, §2 G4): a typed software version applies — the switch beside it is gone. A version stored with NO
     # switch at all (never the old page's doing: it wrote the switch with every version) was not sent by r657 and is now
     (r"^sw_noflag$", "W1189: omcid_version 'V1' with no mod_omcid switch stored is presented on ME 7 (r657: the switch absent "
      "= off, the boot loader's image versions)"),
+    # W1334 §5.6 (step 6, part O2): THE OWNER'S TWO LAYERS. C2 ("Unit overrides"): a unit's identity text is taken by THE
+    # validator alone (gk_check, the identity grammar's lo 1) — no value is "not set" by its first byte: a text with a zero byte
+    # before its last, one longer than its field, one of zero bytes only is refused, named, and the next layer applies (here the
+    # module's own: the EEPROM's, the boot loader's versions); r657 sent what its rule engine read of it (cut, or from the 0x00)
+    (r"^(ver__0V1|pad_first0_(nul|empty|space|SPACE)|all_first0|ver_ABCDEFGHIJKLMNOP|sw_long|sw_esc)$",
+     "W1334 §5.6 C2 (part O2): THE validator alone takes a unit's text — a zero byte before its last, a text longer than its "
+     "field, zero bytes only are refused and the module's own applies (r657: the raw text read up to the field / the 0x00)"),
+    # ... and gpon.onu.ident_pad, read no more: a value is typed with its own padding, the model's padding fills what it leaves —
+    # this matrix has no model: zeros. (gpon.onu.tm_option's rows went with part T18: the owner's TM option is the custom
+    # profile's cell 256.4, and the NEW side states the case's value there — O2_CELLS — so it sends what r657 sent)
+    (r"^pad_none_space$", "W1334 §5.6 (part O2): gpon.onu.ident_pad is read no more — the EEPROM's own equipment id keeps its "
+     "bytes, zero-filled (r657: blank-filled) — where the EEPROM holds one (A2 stored, at boot)", r"\|stored\|boot$"),
+    (r"^(pad_(ver|equip)_space|sw12_space|mig_sw_base_off_space|mig_me6s_space|mig_me6_cp1_space|all_all3_space)$",
+     "W1334 §5.6 (part O2): gpon.onu.ident_pad is read no more — the identity texts keep their own bytes, zero-filled (r657: "
+     "blank-filled)"),
+    (r"^pad_long_space$", "W1334 §5.6 (part O2): gpon.onu.ident_pad is read no more — an equipment id of 22 characters no longer "
+     "fits a padding rule that cut it: THE validator refuses it and the EEPROM's applies (r657: cut to 20, blank-filled)"),
+    (r"^equip__0$", "W1334 §5.6 C2 (part O2): an equipment id of zero bytes only is refused and the EEPROM's own applies — "
+     "differs from r657 only where the EEPROM holds another (A2 stored, at boot: r657's config_onu had written its default "
+     "SPGMAC over it)", r"\|stored\|boot$"),
+    (r"^full$", "W1334 §5.6 (part O2): gpon.onu.ident_pad is read no more — the texts zero-filled (r657: ident_pad space; its "
+     "card identity and TM option are the custom profile's, O3_RETIRED / O2_CELLS, and equal r657's)"),
 ]
 
 
@@ -97,6 +124,11 @@ EXPECTED = [
 # 0x0002 added and its value 0, every other byte the same. Matched by its exact form; any other change of the line still FAILs.
 W1163_WHY = ("W1163 (TASKS #736): ME 347's upload carries G.988's attribute 15 (relay agent options, 0) where no persona's OEM lacks "
              "it — a model change, not an identity one")
+
+
+def expected_row(row, name, tag):
+    """an EXPECTED row names this run: its case pattern matches the case and its run pattern (if any) the run tag"""
+    return re.search(row[0], name) is not None and (len(row) < 3 or re.search(row[2], tag) is not None)
 
 
 def w1163_line(la, lb):
@@ -416,7 +448,8 @@ def cases():
         add("cp_%s" % s, {"cp_hw_ver_sync": s, "ont_version": "168D.A"})
         add("cp_%s_cc4a" % s, {"cp_hw_ver_sync": s, "ont_version": "CC4.A"})
         add("cp_%s_all3" % s, {"cp_hw_ver_sync": s, "ont_version": "168D.A", "vendor_id": "HWTC", "equipment_id": "HG8240H5"})
-    # cp_hw_ver_sync 'all' (new) = r657's cp_hw_ver_sync '1' + the shipped-off rules me6-identity and me6-identity-space on
+    # card identity 'all' (new: the custom profile's item, O3_RETIRED) = r657's cp_hw_ver_sync '1' + the shipped-off rules
+    # me6-identity and me6-identity-space on
     on_both = "config rules 'main'\n\toption enabled '1'\n\tlist enable 'me6-identity'\n\tlist enable 'me6-identity-space'\n"
     for (nm, u) in [("all3", {"ont_version": "168D.A", "vendor_id": "HWTC", "equipment_id": "HG8240H5"}),
                     ("all3_space", {"ont_version": "168D.A", "vendor_id": "ZTEG", "equipment_id": "F660", "ident_pad": "space"}),
@@ -501,7 +534,7 @@ def cases():
             ("loid_utf8_late_pw", dict(pw, omci_loid="ABCDEFGHIJKLMNOPQRSTUVWX\u00e9"), "fresh"),
             ("loid_escape", {"omci_loid": "AB\\x41C\\0D"}, "fresh"),        # not the identity grammar: literal
             ("loid_full_pw", dict(pw, omci_loid="HWTC-LOID-77", omci_lpwd="lpw77", vendor_id="HWTC",
-                                  equipment_id="HG8245Q2", ont_version="V5R019C10S125", ident_pad="space",
+                                  equipment_id="HG8245Q2", ont_version="V5R019C10S125",
                                   mod_omcid="1", omcid_version="V5R019C10S125"), "host")]:   # D37 among the identity
         c.append((nm, u, None, u, before))
     # the image's own default identity (gpon-stack-config etc/config/gpon: D17's SPGA / SPGMAC / CC4.A) — every fresh install
@@ -542,10 +575,38 @@ def a2_stored():
     return bytes(b)
 
 
-def uci_text(onu, mib):
+# W1334 §5.6 (step 6, part O3): this tree reads gpon.onu.cp_hw_ver_sync no more — the owner's card identity is the item
+# card_identity of the custom profile's `list policy` (the same texts: 0 | 1 | all; any other is refused there and named, as r657
+# ignored it). The NEW side states the case's value in that home: a section `config profile 'u_im'` with no base (the automatic
+# choice, as the case had) named by gpon.onu.persona; r657 reads the option. Every case's card identity is so compared with
+# r657's answers (part T18: until then the new side carried the dead option and six cases FAILED on it).
+O3_RETIRED = (("cp_hw_ver_sync", "card_identity"),)
+O3_SECTION = "u_im"
+# ... and W1334 §5.6 part O2: gpon.onu.tm_option is read no more — the owner's traffic management option is the custom profile's
+# cell 256.4 (`list cell '256.4=V'`, the same section). Part T18: until then the matrix declared tm_0 / tm_1 / full EXPECTED ("read
+# no more") although the owner's TM option still reaches ONU-G attribute 4 — and its mutant `tm: never presented` survived
+O2_CELLS = (("tm_option", "256.4"),)
+
+
+def uci_text(onu, mib, new=False):
+    onu, items, cells = dict(onu), [], []
+    if new:
+        for opt, item in O3_RETIRED:
+            if opt in onu:
+                items.append("%s=%s" % (item, onu.pop(opt)))
+        for opt, cell in O2_CELLS:
+            if opt in onu:
+                cells.append("%s=%s" % (cell, onu.pop(opt)))
+        if items or cells:
+            if "persona" in onu:
+                broken("a case that sets a retired option names a persona of its own (not modelled)")
+            onu["persona"] = O3_SECTION
     lines = ["config gpon 'onu'", "\toption mib_file '%s'" % mib]
     for k, v in onu.items():
         lines.append("\toption %s '%s'" % (k, v))
+    if items or cells:
+        lines += ["", "config profile '%s'" % O3_SECTION] + ["\tlist policy '%s'" % i for i in items] + \
+            ["\tlist cell '%s'" % c for c in cells]
     return "\n".join(lines) + "\n"
 
 
@@ -590,13 +651,13 @@ def run_dump(binary, root, rules, settings, omcc):
     return r.stdout.splitlines(), None
 
 
-def lay_root(d, mibs, mib, onu, a2, env):
+def lay_root(d, mibs, mib, onu, a2, env, new=False):
     os.makedirs(os.path.join(d, "etc/config"), exist_ok=True)
     os.makedirs(os.path.join(d, "w532"), exist_ok=True)
     os.makedirs(os.path.join(d, "eeprom"), exist_ok=True)
     if not os.path.exists(os.path.join(d, "etc/mibs")):
         os.symlink(mibs, os.path.join(d, "etc/mibs"))
-    open(os.path.join(d, "etc/config/gpon"), "w", encoding="utf-8").write(uci_text(onu, mib))
+    open(os.path.join(d, "etc/config/gpon"), "w", encoding="utf-8").write(uci_text(onu, mib, new))
     open(os.path.join(d, "eeprom/a2.bin"), "wb").write(a2)
     open(os.path.join(d, "w532/env"), "w").write("".join("%s=%s\n" % kv for kv in env.items()))
 
@@ -639,7 +700,7 @@ def one(args, bins, case, mib, omcc, a2name, scenario):
             if side == "r657+pair" and not (d37 or w922):
                 continue
             root = os.path.join(work, side.replace("+", "_"))
-            lay_root(root, args.mibdir, mib, uci, a2, env)
+            lay_root(root, args.mibdir, mib, uci, a2, env, new=side.startswith("new"))
             lines, err = run_dump(binary, root, rules, st, omcc)
             if lines is None:
                 return tag, "BROKEN", "%s: %s" % (side, err)
@@ -684,9 +745,9 @@ def one(args, bins, case, mib, omcc, a2name, scenario):
         if not diffs:
             # a case declared to differ (EXPECTED) that does not: the mechanism the row names is gone — a FAIL, never a PASS
             # (W1165: a dropped trim in omcid's option reader showed only as a PASS here)
-            for pat, why in EXPECTED:
-                if re.search(pat, name):
-                    return tag, "FAIL", "declared to differ from r657 (%s), but sends what r657 sent" % why
+            for row in EXPECTED:
+                if expected_row(row, name, tag):
+                    return tag, "FAIL", "declared to differ from r657 (%s), but sends what r657 sent" % row[1]
             return (tag, "EXPECTED", W1163_WHY + "\n    " + seen_w1163[0]) if seen_w1163 else (tag, "PASS", "")
         if name in R657_PW_AS_LOID and scenario == "reload":
             # an r657 DEFECT ours does not copy: every differing line is r657 carrying the PLOAM password's bytes where
@@ -696,9 +757,9 @@ def one(args, bins, case, mib, omcc, a2name, scenario):
             if bad:
                 return tag, "FAIL", "the r657 PLOAM-as-LOID row differs otherwise:\n    " + "\n    ".join(bad[:6])
             return tag, "EXPECTED", R657_PW_WHY + "\n    " + "\n    ".join(diffs[:6])
-        for pat, why in EXPECTED:
-            if re.search(pat, name):
-                return tag, "EXPECTED", why + "\n    " + "\n    ".join(diffs[:6])
+        for row in EXPECTED:
+            if expected_row(row, name, tag):
+                return tag, "EXPECTED", row[1] + "\n    " + "\n    ".join(diffs[:6])
         return tag, "FAIL", "\n    ".join(diffs[:12])
     finally:
         if not args.keep:
@@ -880,28 +941,35 @@ MUTANTS = [
     # W1036 BLANKS: the ONE trim of omcid's option reader (uget) — the W1036 rows (ver__V1_, pad_both_space, tm__1) must differ
     ("trim: omcid's option reader keeps the blanks", "omcid_config.c", "\tco_trim(out);   /* W1036 (gpon_keys.h BLANKS)",
      "\t(void)out;   /* W1036 (gpon_keys.h BLANKS)"),
-    ("vendor: a first byte 0 not SPGA", "omcid_config.c", "	if (b[0]) {\n		memcpy(out, b, len);", "	if (1) {\n		memcpy(out, b, len);"),
-    ("vendor: a refused value written anyway", "omcid_config.c", "		return OMCID_ID_REFUSED;\n	if (b[0]) {", "		(void)0;\n	if (b[0]) {"),
-    ("pad: the equipment id never padded", "omcid_config.c",
-     "	if (space && r[OMCID_PL_EQUIP] && ident_first(r[OMCID_PL_EQUIP])) {", "	if (0) {"),
-    ("pad: the version never padded", "omcid_config.c",
-     "		if (space && ident_first(r[OMCID_PL_VERSION]))\n			ident_pad_space(r[OMCID_PL_VERSION], id->version, 14);",
-     "		if (0)\n			ident_pad_space(r[OMCID_PL_VERSION], id->version, 14);"),
-    ("pad: trailing zeros kept", "omcid_config.c", "	while (n && !b[n - 1])\n		n--;", ""),
+    # (W1334 part O5c, W1421 B5: "vendor: a first byte 0 not SPGA" and "vendor: a refused value written anyway" went WITH their
+    # code — omcid_config.c ident_field's own refusal and first-byte-0 default, reached only by a blank-only option once THE
+    # validator judged every text, are gone: a text in force is one the validator took, an option of blanks alone is no value;
+    # the unit tests' mutants ident_refused_written / ident_blank_default hold the arm that is left. "pad: trailing zeros kept"
+    # moved to the harness that has a model with space padding: cli_mutants.py persona_pad_trailing_zeros_kept. W1334 §5.6
+    # part O2: "pad: the equipment id / the version never padded" went with gpon.onu.ident_pad — the padding is the MODEL's
+    # alone, and this matrix has no model: omcid_test_resolve.c t_persona_resolve_r3 and cli_mutants persona_pad_* prove it)
     ("tm: never presented", "omcid_me_equip.c", "	if (id && id->tm >= 0)\n		me->data[26] = (u8)id->tm;", "	if (0)\n		me->data[26] = (u8)id->tm;"),
-    ("me6: the CC4.A test dropped", "omcid_config.c", "!str_eq(r[OMCID_PL_VERSION], OMCID_CFG_STOCK_VER)", "1"),
+    ("me6: the CC4.A test dropped", "omcid_config.c", "!str_eq(t[OMCID_PL_VERSION], OMCID_CFG_STOCK_VER)", "1"),
     ("me6: all without the rule", "omcid_config.c",
-     "	if (id->me6 == OMCID_ME6_ALL && r[OMCID_PL_VENDOR] && ident_first(r[OMCID_PL_VENDOR])",
-     "	if (0 && r[OMCID_PL_VENDOR] && ident_first(r[OMCID_PL_VENDOR])"),
+     "	if (id->me6 == OMCID_ME6_ALL && t[OMCID_PL_VENDOR] && t[OMCID_PL_VERSION] && t[OMCID_PL_EQUIP]) {",
+     "	if (0) {"),
+    # (part T18) the card identity's home since W1334 part O3: the custom profile's item card_identity (O3_RETIRED) — the cases
+    # cp_1*, all_* and mig_me6_* must differ when omcid does not read it
+    ("me6: the custom profile's card identity not read", "omcid_config.c",
+     '	if (omcid_prof_from(pr, "card_identity") == OMCID_BY_PROFILE && omcid_prof_policy_states(pr, "card_identity", &card))',
+     "	if (0)"),
     ("me6: vendor not with ONU-G's", "omcid_me_equip.c", "	ident_vendor(me->data + 24);", "	eeprom_id(me->data + 24, 532, 4, \"SPGA\", 4);"),
-    ("sw: image 1 never its own", "omcid_config.c", "		t = o1 ? o1 : o0 ? o0 : b1 ? b1 : b0;", "		t = o0 ? o0 : b1 ? b1 : b0;"),
+    ("sw: image 1 never its own", "omcid_config.c",
+     "	{ \"gpon.onu.omcid_version2\", offsetof(struct omcid_cfg, omcid_version2) },",
+     "	{ \"gpon.onu.omcid_version2x\", offsetof(struct omcid_cfg, omcid_version2) },"),
     # (W1189: "sw: mod_omcid ignored" went with the switch — a typed version applies; what the switch held off is the
     # migration's to delete: w1189_migrate, the rows sw_off / mig_sw_disabled / mig_sw_all_disabled)
-    ("sw: image 1 does not follow image 0", "omcid_config.c", "		t = o1 ? o1 : o0 ? o0 : b1 ? b1 : b0;",
-     "		t = o1 ? o1 : b1 ? b1 : b0;"),
+    ("sw: image 1 does not follow image 0", "omcid_config.c",
+     "				for (u32 k = 0; k < ARRAY_LEN(FALLBACK) && r->from == OMCID_BY_MODULE; k++)",
+     "				for (u32 k = 0; 0 && k < ARRAY_LEN(FALLBACK) && r->from == OMCID_BY_MODULE; k++)"),
     ("sw: a version that decodes to nothing presented", "omcid_config.c",
-     "	const char *o0 = c->omcid_version[0] && !c->prof.label_bad[OMCID_PV_SW0] ? c->omcid_version : NULL;",
-     "	const char *o0 = c->omcid_version[0] ? c->omcid_version : NULL;"),
+     "	return t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:unit_takes */",
+     "	return t[0] != 0;"),
     ("sw: never presented", "omcid_me_swimage.c", "	if (!id || (me->instance >> 8) || !id->sw_set[img] || (g_olt & (1u << img)))", "	if (1)"),
     ("equip: the init reads the EEPROM", "omcid_me_equip.c", "	ident_equip(me->data + 0);", "	eeprom_id(me->data + 0, 512, 20, \"SPGMAC\", 7);"),
     # D37 (W804): the LOID pair UCI first

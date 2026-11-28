@@ -43,8 +43,8 @@ def registry(path):
     if not os.path.isfile(path):
         broken("%s missing" % path)
     lines = open(path, encoding="utf-8").read().split("\n")
-    if not lines or lines[0].strip() != "omng-keys 3":
-        broken("%s is no `config_onu keys` table (header %r, want 'omng-keys 3')" % (path, lines[0][:40] if lines else ""))
+    if not lines or lines[0].strip() != "omng-keys 5":
+        broken("%s is no `config_onu keys` table (header %r, want 'omng-keys 5')" % (path, lines[0][:40] if lines else ""))
     rows = [l.split("\t") for l in lines[1:] if l.split("\t")[0] == KEY]
     if len(rows) != 1 or len(rows[0]) < 8:
         broken("%d %s row(s) with a form and words column in %s" % (len(rows), KEY, path))
@@ -61,17 +61,15 @@ def registry(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--library", required=True, help="the built persona library (build/personas.json)")
-    ap.add_argument("--keys", required=True, help="the output of `config_onu keys` (omng-keys 3)")
+    ap.add_argument("--keys", required=True, help="the output of `config_onu keys` (omng-keys 5)")
     ap.add_argument("--luci")
     a = ap.parse_args()
     if not os.path.isfile(a.library):
         broken("%s missing" % a.library)
     pre = set()
     lib = json.load(open(a.library))
-    for p in lib.get("devices", []) + lib.get("stacks", []):
-        v = p.get("omcc")
-        if isinstance(v, dict):   # a stack's fact: {"v": N, "evidence": ...}
-            v = v.get("v")
+    for p in lib.get("models", []) + lib.get("families", []):   # (library format 4: a model's or a family's cell 257.2)
+        v = ((p.get("cells") or {}).get("257.2") or {}).get("v")
         if isinstance(v, int) and not isinstance(v, bool):
             pre.add(v)
     if not pre:

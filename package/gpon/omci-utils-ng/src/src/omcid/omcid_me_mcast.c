@@ -23,7 +23,8 @@
  */
 #include "omcid_mcast.h"
 #include "omcid_qos.h"     /* omci_api_uni2lan, omcid_iop_isset */
-#include "omcid_equip.h"   /* omcid_omcc_supports, omcid_olt_vendor_id */
+#include "omcid_equip.h"   /* omcid_omcc_supports */
+#include "omcid_vlan.h"    /* omci_olt_vendor_is (W1344: the OLT-G row) */
 #include "omcid_kb_ids.h"   /* the OLT vendor ids, generated from src/kb/kb.json */
 #include "omcid_pool.h"     /* W874: the instances past the static part */
 #include "omcid_place.h"    /* TASKS #740: the owner's TV tags (omcid_place_mc_tags) */
@@ -134,8 +135,8 @@ static enum omci_result create_validate(struct mib *mib, struct me *me, struct o
 	if (!vf)
 		return OMCI_MR_OK;
 	r = vf(mib, me, me->data, &exec);
-	if (r == OMCI_MR_OK && (exec & me->cls->sbc_mask))
-		return create_refuse(mib, me, rsp, OMCI_MR_PARAM_ERR, (u16)(exec & me->cls->sbc_mask));
+	if (r == OMCI_MR_OK && (exec & dp_sbc_layout(me->cls)))   /* (the attributes the Create's content carried) */
+		return create_refuse(mib, me, rsp, OMCI_MR_PARAM_ERR, (u16)(exec & dp_sbc_layout(me->cls)));
 	if (r != OMCI_MR_OK || exec)
 		return create_refuse(mib, me, rsp, OMCI_MR_PROC_ERR, 0);
 	return OMCI_MR_OK;
@@ -392,12 +393,13 @@ static u32 mgi_need(struct omci_ctx *ctx, const struct me *me, u8 attr)
 /* me_data_read for the MIB-upload snapshot (and every me_attr_get): stock2 runs each attribute's get handler — attribute 6's
  * op_state_get @0x41bed0 issues GEM_PORT_GET + the DS row read whatever is uploaded. W874 (hand_w874_bounds.txt k1137: stock2's
  * MIB upload read the op-state of ME 281 0x0fff, ours did not — ours had no data_read): the live value into the copy. */
-static void mgi_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
+static int mgi_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
 {
 	struct me *ctp = mib_me_find(mib, 268, get_be16(me->data + MGI_D_CTP));
 	u8 st = 1;
 	if (ctp && omci_api_gem_interworking_tp_op_state_get(ctx, me->instance, get_be16(ctp->data), &st) == 0)
 		data[MGI_D_OPSTATE] = st;
+	return 0;
 }
 
 static const struct omci_tbl_class mgi_tbl = {
@@ -892,13 +894,13 @@ static enum omci_result mop_create_common(struct omci_ctx *ctx, struct mib *mib,
 	if (ext ? !emop_alloc(me->instance) : !mop_alloc(me->instance))   /* stock2 -4 @0x41cea8 / @0x41df96 -> 6 (W874) */
 		return create_fail(mib, me, rsp, OMCI_MR_DEVICE_BUSY, 0);
 	{
-		const u8 *v = omcid_olt_vendor_id();
-		u8 mode = (omcid_iop_isset(ctx, 0x01u) || memcmp(v, KB_VENDOR_ALCL, 4) == 0) ? OMCI_MCC_VLAN_UNAWARE : OMCI_MCC_VLAN_AWARE;
+		u8 mode = (omcid_iop_isset(ctx, 0x01u) || omci_olt_vendor_is(ctx, KB_VENDOR_ALCL)) ? OMCI_MCC_VLAN_UNAWARE :
+			  OMCI_MCC_VLAN_AWARE;
 		rc = omci_mcc_vlan_mode_set(ctx, mode);
 	}
-	if (rc == 0)
-		rc = ext ? emop_update(ctx, mib, me, me->data, me->cls->sbc_mask)
-			 : mop_update(ctx, mib, me, me->data, me->cls->sbc_mask);
+	if (rc == 0)   /* (me_data_write of the attributes the Create's content carried: dp_sbc_layout) */
+		rc = ext ? emop_update(ctx, mib, me, me->data, dp_sbc_layout(me->cls))
+			 : mop_update(ctx, mib, me, me->data, dp_sbc_layout(me->cls));
 	if (rc != 0)   /* 7.5.1 mib_me_create @0x40c0a6 runs the shutdown of a failed init: mop_shutdown, in create_fail */
 		return create_fail(mib, me, rsp, OMCI_MR_PROC_ERR, 0);
 	return create_ok(mib, rsp);
@@ -1156,37 +1158,6 @@ static int msc_pkg_set(struct omci_msc_inst *in, const u8 *row_in)
  * whole through its getters under its lock (me_data_read 0x40ab28, 26 B @0x41ef52; an error returned as is — 65282 has no
  * getter, so the stored bytes), then 0x4438f0(me_id, LAN, control mode = byte 0, n = byte 1, the rows = bytes 2..25); an
  * error -> -13 "DS ExtVLAN update failed" (@0x41ef94-0x41efa8). */
-/* #CLONE-DELTA(owner multicast VLAN) (user 2026-11-11: the 19.07 firmware's mvlan / mvlansource, as its vlan.sh
- * funWithmVlan did them): with gpon.onu.mcast_vlan set (omci_mcast_owner_vlan_set) the DS leg is the owner's — A (mvlan): DS
- * control 4 (replace the VID, G.988 9.3.27 attribute 16) with VID A, in place of the profile's control AND of a ZTE ME 65282's
- * rows; M (mvlansource) besides: the profile's dynamic ACL row 0 as vlan.sh wrote it (mop_owner_dacl). The US leg (the joins)
- * stays the OLT's. */
-static u16 mc_own_router, mc_own_olt;   /* gpon.onu.mcast_vlan: A, M (0 = none) */
-static s8 mc_own_pcp = -1;              /* gpon.onu.mcast_vlan: @P (-1 = unset, 0..7 = replace TCI) */
-static u8 mc_own_igmp_ver = 0;          /* gpon.onu.igmp_version: 0 = follow OLT, 1..3 = force */
-
-/* vlan.sh's `omci meads 309 $me309 7 40 00 $muti_port $sb309 00 00 00 00 e0 00 01 00 ef ff ff ff 00 00 00 00 00 00`: a Set of
- * the dynamic ACL's row 0 (it replaces the OLT's row 0, as there) = the GEM port of the first multicast GEM IW TP (ME 281 ->
- * its ME 268's port ID), VID M, any source, 224.0.1.0-239.255.255.255, no imputed bandwidth. It admits the operator's
- * multicast VLAN; the VID the router gets is attribute 16's. Through the handler an OLT's Set reaches (mop_acl_set). No
- * multicast GEM TP yet: nothing (vlan.sh: the same), the next 310 update writes it. A 65531 profile: none (vlan.sh: ME 309). */
-static void mop_owner_dacl(struct omci_ctx *ctx, struct mib *mib, u16 prof_id)
-{
-	struct omci_mop_inst *in = mop_inst(prof_id);
-	struct me *mgi = mib_me_next(mib, 281, NULL), *ctp;
-	u8 row[MOP_ROW] = { 0x40, 0x00 };
-	if (!in || !mgi)
-		return;
-	ctp = mib_me_find(mib, 268, get_be16(mgi->data + MGI_D_CTP));
-	if (!ctp)
-		return;
-	memcpy(row + 2, ctp->data, 2);
-	set_be16(row + 4, mc_own_olt);
-	row[10] = 0xe0; row[12] = 0x01;                                  /* 224.0.1.0 */
-	row[14] = 0xef; row[15] = 0xff; row[16] = 0xff; row[17] = 0xff;  /* 239.255.255.255 */
-	(void)mop_acl_set(ctx, mib, in, false, row);
-}
-
 static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
 	struct omci_msc_inst *in = msc_inst(me->instance);
@@ -1235,22 +1206,10 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 	in->us_tci = us_tci;
 	in->ds_ctrl = ds_ctrl;
 	in->ds_tci = ds_tci;
-	if (mc_own_router) {
-		in->owner = true;
-		if (mc_own_pcp >= 0 && mc_own_pcp <= 7) {
-			in->ds_ctrl = ds_ctrl = 3;
-			in->ds_tci = ds_tci = (u16)(((u16)(mc_own_pcp & 7) << 13) | (mc_own_router & 0x0fffu));
-		} else {
-			in->ds_ctrl = ds_ctrl = 4;
-			in->ds_tci = ds_tci = mc_own_router;
-		}
-	}
 	in->rc = omci_api_mcast_ext_vlan_set(ctx, me->instance, (u16)in->lan, us_ctrl, us_tci, ds_ctrl, ds_tci);
 	if (in->rc != 0)
 		return OMCID_MCAST_ERR_DRV;
-	if (mc_own_olt && !ext)
-		mop_owner_dacl(ctx, mib, prof_id);
-	if (zte && !mc_own_router) {
+	if (zte) {
 		u8 zd[OMCID_ME_DATA_MAX];
 		omcid_me_data_read(ctx, mib, zte, zd);
 		if (omci_api_mcast_zte_ext_vlan_set(ctx, me->instance, (u16)in->lan, zd[0], zd[1], zd + 2) != 0)
@@ -1259,37 +1218,6 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 	if (mask & MSC_MOP_BIT)
 		return omci_mcc_port_reset(ctx, me->instance);
 	return 0;
-}
-
-void omci_mcast_owner_vlan_set(struct omci_ctx *ctx, struct mib *mib, u16 router_vid, s8 router_pcp, u16 olt_vid)
-{
-	if (router_pcp < 0 || router_pcp > 7)
-		router_pcp = -1;
-	if (!router_vid) {
-		olt_vid = 0;
-		router_pcp = -1;
-	}
-	if (router_vid == mc_own_router && router_pcp == mc_own_pcp && olt_vid == mc_own_olt)
-		return;
-	mc_own_router = router_vid;
-	mc_own_pcp = router_pcp;
-	mc_own_olt = olt_vid;
-	if (!mib)
-		return;
-	/* M taken away leaves the ACL row it wrote, as vlan.sh did (the OLT's own row 0 is gone; its next Set or registration
-	 * brings it back) */
-	for (struct me *m = mib_me_next(mib, 310, NULL); m; m = mib_me_next(mib, 310, m))
-		(void)msc_update(ctx, mib, m, m->data, 0);
-}
-
-void omci_mcast_owner_igmp_ver_set(u8 ver)
-{
-	mc_own_igmp_ver = (ver >= 1u && ver <= 3u) ? ver : 0u;
-}
-
-u8 omci_mcast_owner_igmp_ver_get(void)
-{
-	return mc_own_igmp_ver;
 }
 
 int omci_mcast_msc_retag(struct omci_ctx *ctx, struct mib *mib, u16 inst)
@@ -1374,7 +1302,7 @@ static enum omci_result msc_create(struct omci_ctx *ctx, struct mib *mib, struct
 		rc = OMCI_API_ERROR;
 	if (rc == 0) {
 		in->lan = lan;
-		rc = msc_update(ctx, mib, me, me->data, me->cls->sbc_mask);
+		rc = msc_update(ctx, mib, me, me->data, dp_sbc_layout(me->cls));   /* (the Create's layout) */
 	}
 	if (rc == 0)
 		rc = omci_mcc_port_reset(ctx, me->instance);
@@ -1469,7 +1397,7 @@ static enum omci_result msm_get(struct omci_ctx *ctx, struct mib *mib, struct me
  * so every read-out showed the counters the OLT's last Get had stored — sudo's r677: join counter 0, no OLT Get of 311 in
  * his session, whatever the multicast core had counted. The live values into the copy; a failing hook leaves its stored
  * value (the read-out has no per-attribute result). */
-static void msm_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
+static int msm_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
 {
 	static const u8 off[3] = { MSM_D_CURBW, MSM_D_JOINS, MSM_D_BWEXC };
 	(void)mib;
@@ -1478,6 +1406,7 @@ static void msm_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me
 		if (omci_mcc_port_monitor_data_get(ctx, me->instance, t, &v) == 0)
 			set_be32(data + off[t], v);
 	}
+	return 0;
 }
 
 /* Create = me_init (DATA: stock2 @0x41f46c): ME type other than 0 -> -1; the ME 47 of the same instance must exist; the data

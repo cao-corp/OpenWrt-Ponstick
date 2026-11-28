@@ -7,8 +7,7 @@
 # upgrade's "Settings renamed …" never reached logread). So when /dev/log is not a socket the line goes to the kernel log as
 # "<PRI>TAG: TEXT" (facility user), which logd imports at its start, and logread shows it; once it is one, `logger` as
 # before. The rule of our C programs' syslog client, omci-utils-ng lib/slog (TASKS #591, W767), in shell.
-# Callers: gpon_config_migrate (uci-defaults 96 and `omng unit_env restore`), uci-defaults 95_uboot_sf_fast, luci-app-gpon's
-# 98_luci-gpon-realtime-shadow. omci-utils-ng src/common/test/say_test.py holds the rule (and its mutants) and fails a
+# Callers: gpon_config_migrate (uci-defaults 96 and `omng unit_env restore`), uci-defaults 95_uboot_sf_fast. omci-utils-ng src/common/test/say_test.py holds the rule (and its mutants) and fails a
 # shell script of ours that runs before logd and logs any other way.
 # $IPKG_INSTROOT (empty on the unit) prefixes the two device paths only, as the uci-defaults' own paths: the tests' seam.
 omng_say() {

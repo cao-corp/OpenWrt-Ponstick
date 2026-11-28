@@ -32,25 +32,64 @@ W922_DEL = ("src/sfp_i2c/sfp_i2c.c",
             "\t\tif (img[232] == 1) {\n\t\t\t(void)ascii_run(img, 191, 215);",
             "\t\tif (img[232] == 1) {\n\t\t\t{ const char *n1[1] = { \"nPassword\" }, *v1[1] = { \"\" }; "
             "env_set(n1, v1, 1, \"get-gpon-sn\", 0); }\n\t\t\t(void)ascii_run(img, 191, 215);")
+# W1363 (TASKS #792 X2): the guard of config_onu, sfp_i2c (and, X3, the monitor) is ONE step of omng_env.c's write sequence
+# (omng_uenv_write), so its "guard off" is one mutant there, and each writer's own mutants are its WIRING: the writer reaching
+# uenv_setvars past the sequence (what a private copy coming back looks like), or arming the one exception it must not
+# (src/common/envwrite_test.py mutates every other step of the sequence)
+SFP_BYPASS = ("src/sfp_i2c/sfp_env.c", "\tr = omng_uenv_write(&g_x, names0, values0, n0, &w);",
+              "\t{ char why0[160]; r = omng_uenv_setvars(&g_x, names0, values0, n0, &w.written, why0, sizeof why0); }")
 MUTANTS = [
     ("w922_g_writes_nserial", "src/sfp_i2c/sfp_i2c.c",
      "\t\tif (r > 0) { OUT(\"nSerial=%s\\n\", sn); return; }",
      "\t\tif (r > 0) { const char *n1[1] = { \"nSerial\" }, *v1[1] = { sn }; env_set(n1, v1, 1, \"get-gpon-sn\", 0); "
      "OUT(\"nSerial=%s\\n\", sn); return; }",
      ("sbx", "cred")),
-    ("sfp_env_guard_off", "src/sfp_i2c/sfp_env.c",
-     "if (omng_env_refuse_delete(names[i], values[i], pv && pv[0])) {",
-     "if (0 && omng_env_refuse_delete(names[i], values[i], pv && pv[0])) {", ("guard",)),
-    ("co_env_guard_off", "src/config_onu/co_sys.c",
-     "if (omng_env_refuse_delete_reset(names[i], values[i], pv && pv[0], pw_clear)) {",
-     "if (0 && omng_env_refuse_delete_reset(names[i], values[i], pv && pv[0], pw_clear)) {", ("guard",)),
+    ("envw_guard_off", "src/common/omng_env.c",
+     "if (omng_env_refuse_delete_reset(names[w->idx[k]], v, pv && pv[0], w->pw_clear)) {",
+     "if (0 && omng_env_refuse_delete_reset(names[w->idx[k]], v, pv && pv[0], w->pw_clear)) {", ("guard",)),
+    ("sfp_env_bypasses_sequence",) + SFP_BYPASS + (("guard",),),
+    ("co_env_bypasses_sequence", "src/config_onu/co_sys.c", "\tr = omng_uenv_write(&g_cx, names, values, n, &w);",
+     "\t{ char why0[160]; r = omng_uenv_setvars(&g_cx, names, values, n, &w.written, why0, sizeof why0); }", ("guard",)),
+    ("sfp_env_arms_pw_clear", "src/sfp_i2c/sfp_env.c", ".accept_deleted = true, .same = same, .ctx = ctx };",
+     ".accept_deleted = true, .pw_clear = true, .same = same, .ctx = ctx };", ("guard",)),
     # W1036 (R2 #5): the PLOAM password's removal exception armed for EVERY config_onu write (it must be co_env_set_pw_clear's
     # only): an ordinary batch could delete an ISP's nPassword again
     ("co_pw_clear_everywhere", "src/config_onu/co_sys.c",
-     "\treturn env_set(names, values, n, false, false);", "\treturn env_set(names, values, n, false, true);", ("guard",)),
-    ("mon_env_guard_off", "src/monitor/monitor.c",
-     "if (omng_env_refuse_delete(names[i], vals[i], pres[i] && cur[i][0])) {",
-     "if (0 && omng_env_refuse_delete(names[i], vals[i], pres[i] && cur[i][0])) {", ("guard",)),
+     "\treturn env_set(names, values, n, false, false, 0, NULL);", "\treturn env_set(names, values, n, false, true, 0, NULL);",
+     ("guard",)),
+    # W1363 (X3): the monitor's write is its own `--env-write` child running the sequence — its wiring mutants. (W1368: the
+    # pre-W1368 "mon_env_arms_pw_clear" is gone — the child refuses every name outside the monitor's table before the env is
+    # opened, so no batch of it can name nPassword: the exception armed there has nothing left to reach; the S1 mutants below
+    # are what keeps it so)
+    ("mon_env_bypasses_sequence", "src/monitor/monitor.c", "\t\tr = omng_uenv_write(&x, names, vals, k, &w);",
+     "\t\t{ char why0[160]; r = omng_uenv_setvars(&x, names, vals, k, &w.written, why0, sizeof why0); }", ("guard",)),
+    # the monitor reads its child's result line: a refusal is -EPERM and nothing counted, a write is the number written
+    ("mon_result_line_ignored", "src/monitor/monitor.c", "\tbool parsed = out && sscanf(out, \"envw ",
+     "\tbool parsed = 0 && out && sscanf(out, \"envw ", ("guard",)),
+    # W1368 S3: a refusal counted as a failure again (the class word not read)
+    ("mon_refusal_counted", "src/monitor/monitor.c", "\tif (parsed && str_eq(res, \"refused\")) {", "\tif (0) {", ("guard",)),
+    # W1368 S1: `--env-write` a generic writer again — any name (two edits: the refusal and the table row it then lacks)
+    ("mon_envw_any_name", [("src/monitor/monitor.c", "if (row < 0 || (MON_ENV[row].only && !str_eq(argv[i + 1], MON_ENV[row].only))) {",
+                            "if (row >= 0 && (MON_ENV[row].only && !str_eq(argv[i + 1], MON_ENV[row].only))) {"),
+                           ("src/monitor/monitor.c", "\t\tif (MON_ENV[row].keep_mac) keep |= 1u << k;",
+                            "\t\tif (row >= 0 && MON_ENV[row].keep_mac) keep |= 1u << k;")], ("guard",)),
+    # W1368 S1: any ethaddr value
+    ("mon_envw_any_value", "src/monitor/monitor.c", "if (row < 0 || (MON_ENV[row].only && !str_eq(",
+     "if (row < 0 || (0 && !str_eq(", ("guard",)),
+    # W1368 S2: the keep-the-MAC condition not handed to the write (the restore decides from an earlier read again)
+    ("mon_keep_mac_not_passed", "src/monitor/monitor.c", "\t\tif (MON_ENV[row].keep_mac) keep |= 1u << k;", "", ("guard",)),
+    # W1368 M1: the monitor starts its child without running omng_env.h 7. with its own switch
+    ("mon_no_child_guard", "src/monitor/monitor.c", "\tint g = omng_env_child_guard(MONITOR_MTD_WRITE, true, dev, sizeof dev);",
+     "\tint g = OMNG_MTD_OK;", ("guard",)),
+    # W1368 S2: config_onu's factoryreset no longer hands the keep-the-MAC condition to the write (cred's w1368_* rows)
+    # W1373: a write child that could not be started counted in env_failures again (MON_CASES spawn_failure_not_counted)
+    ("mon_spawn_failure_counted", "src/monitor/monitor.c", "\tif (!started) {                                   /* nothing ran",
+     "\tif (false) {                                   /* nothing ran", ("guard",)),
+    ("co_reset_keep_mac_not_passed", "src/config_onu/config_onu.c", "co_env_set_pw_clear(nn, vv, k, keep, &kept);",
+     "co_env_set_pw_clear(nn, vv, k, 0, &kept);", ("cred",)),
+    # W1373: the keep bit names ANOTHER row of the batch (what a reorder did to the old positional `1u << 3`)
+    ("co_reset_keep_mac_wrong_row", "src/config_onu/config_onu.c", 'if (strcmp(n[i], "ethaddr") == 0) keep |= 1u << k;',
+     'if (strcmp(n[i], "ethaddr") == 0) keep |= 1u << (k - 1);', ("cred",)),
     ("protected_list_no_nPassword", "src/common/omng_envguard.h",
      '{ "nPassword", "nSerial", "goi_config", "ethaddr" }', '{ "nSerial", "goi_config", "ethaddr" }', ("guard",)),
     # W844 (TASKS #637): the reset's ONE exception dropped — the reset can no longer remove an ISP's PLOAM password (the
@@ -61,8 +100,9 @@ MUTANTS = [
     ("reset_exception_dropped", "src/common/omng_envguard.h",
      "if (reset_armed && omng_env_name_eq(name, OMNG_ENV_RESET_MAY_DELETE)) return false;", "", ("guard",)),
 ]
-# the pre-W523 hazard on today's code: -g deleting nPassword in mode 1 again AND the sfp_i2c writer's guard off
-PRE = ("pre_w523", [W922_DEL, MUTANTS[1][1:4]], ("sbx", "cred", "guard"))
+# the pre-W523 hazard on today's code: -g deleting nPassword in mode 1 again AND the sfp_i2c writer's guard off (W1363: its
+# write past the sequence)
+PRE = ("pre_w523", [W922_DEL, SFP_BYPASS], ("sbx", "cred", "guard"))
 
 
 # W844 (2026-10-21, found running this tool): the binaries are -mdsp since r550, so qemu needs the 34Kf CPU the Makefile exports
@@ -101,8 +141,8 @@ def main():
         log = os.path.join(base, "log.txt")
         B = os.path.join(src, "build", "mips")
         if run(["make", "-s", "build/mips/sfp_i2c.sbx", "build/mips/config_onu", "build/mips/config_onu.sbx",
-                "build/mips/co_omcidstub", "build/mips/co_argrec", "build/mips/envguard_sfp", "build/mips/envguard_co",
-                "build/mips/envguard_mon", "build/mips/envguard_ue"], src, log):
+                "build/mips/config_onu.envtest", "build/mips/co_omcidstub", "build/mips/co_argrec", "build/mips/envguard_sfp",
+                "build/mips/envguard_co", "build/mips/envguard_mon", "build/mips/envguard_ue"], src, log):
             raise mutlib.Broken("the copy does not build; %s" % log)
         rc = {
             "sbx": run(["python3", "src/sfp_i2c/test/sbx_diff.py", "--ours", os.path.join(B, "sfp_i2c.sbx"),
@@ -111,7 +151,8 @@ def main():
                         "--only", "^(g_|w523_)"], src, log),
             # (the arguments of the Makefile's test-config_onu-cred: cred_test grew --sbx / --argrec after this tool was written)
             "cred": run(["python3", "src/config_onu/test/cred_test.py", "--co", os.path.join(B, "config_onu"),
-                         "--sbx", os.path.join(B, "config_onu.sbx"), "--argrec", os.path.join(B, "co_argrec"),
+                         "--sbx", os.path.join(B, "config_onu.sbx"), "--envtest", os.path.join(B, "config_onu.envtest"),
+                         "--argrec", os.path.join(B, "co_argrec"),
                          "--sfp", os.path.join(B, "sfp_i2c.sbx"), "--omcidstub", os.path.join(B, "co_omcidstub"),
                          "--src", os.path.join(src, "src/config_onu"),
                          "--work", os.path.join(src, "build/scratch/config_onu_cred")], src, log),
@@ -136,7 +177,7 @@ def main():
         return mutlib.verdict(all(rc[t] == 1 for t in want), "want FAIL in %s; rc sbx %d cred %d guard %d" % (
             ",".join(want), rc["sbx"], rc["cred"], rc["guard"]))
 
-    todo = [(m[0], [m[1:4]], m[4]) for m in MUTANTS] + [PRE]
+    todo = [(m[0], m[1], m[2]) if isinstance(m[1], list) else (m[0], [m[1:4]], m[4]) for m in MUTANTS] + [PRE]
     muts = mutlib.select([mutlib.Mutant(name, edits, want) for name, edits, want in todo], a.only)
     return mutlib.run("envguard_mutate", muts, one, control=control, work=work, rss_mb=600)
 

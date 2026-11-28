@@ -217,8 +217,8 @@ static void env_facts(struct fm_facts *f)
 	if (omng_uenv_safety(&x, why, sizeof why) != OMNG_ENVSAFE_OK) {
 		strlcpy(f->env_why, why, sizeof f->env_why);
 	} else {
-		/* the slot U-Boot starts next: committed_image, or next_active under a 19.07 mod's select_image (fm.h) */
-		f->committed = fm_next_slot(uget, &x);
+		const char *c = uget(&x, "committed_image");
+		f->committed = str_eq(c, "0") ? 0 : str_eq(c, "1") ? 1 : -1;
 		for (int s = 0; s < 2; s++) {
 			const char *v = uget(&x, s ? "image1_is_valid" : "image0_is_valid");
 			f->valid[s] = str_eq(v, "0") ? 0 : str_eq(v, "1") ? 1 : -1;
@@ -312,7 +312,7 @@ static int env_write(const char *const *names, const char *const *values, u32 n,
 		if (validator_new_errors(&x, names, values, n, ok_slot, fact_ok, first, sizeof first)) {
 			set_err("the boot loader settings would not pass the U-Boot page's checks (%s)", first);
 			omng_uenv_release(&x);
-			J.refuse |= FM_R_VALIDATOR;
+			J.refuse |= OMNG_FR_VALIDATOR;
 			return -EINVAL;
 		}
 	}
@@ -445,7 +445,7 @@ static int mtd_fd(int ri, bool write)
 	    ioctl(fd, MTDIO_GETINFO, &mi) < 0 || mi.type != MTDIO_NORFLASH || mi.size != r->size || mi.erasesize != FM_BLOCK ||
 	    io_read_file(line, t, sizeof t) <= 0 || parse_s64(t, NULL, 10, &off) || off != r->offset) {
 		close(fd);
-		J.refuse |= FM_R_DEVICE;
+		J.refuse |= OMNG_FR_DEVICE;
 		return -ENODEV;
 	}
 	if (h->fd > 0) close(h->fd);
@@ -548,7 +548,7 @@ static void gather(void)
 	}
 }
 
-/* take this job's lock and flash_test's: refusing FM_R_BUSY when either is held */
+/* take this job's lock and flash_test's: refusing OMNG_FR_BUSY when either is held */
 static bool take_locks(void)
 {
 	mkdir(FM_ROOT "/var/lock", 0755);
@@ -560,23 +560,6 @@ static bool take_locks(void)
 }
 
 /* ============================================================================================== the document */
-static void refusals_json(strbuf *sb, u32 bits)
-{
-	sb_putc(sb, '[');
-	bool first = true;
-	for (u32 b = 1; b; b <<= 1)
-		if (bits & b) {
-			if (!first) sb_putc(sb, ',');
-			sb_puts(sb, "{\"code\":");
-			omng_json_str(sb, fm_refusal_name(b));
-			sb_puts(sb, ",\"text\":");
-			omng_json_str(sb, fm_refusal_text(b));
-			sb_putc(sb, '}');
-			first = false;
-		}
-	sb_putc(sb, ']');
-}
-
 static void ival(strbuf *sb, s32 v)
 {
 	if (v < 0) sb_puts(sb, "null");
@@ -627,7 +610,7 @@ static void map_json(strbuf *sb)
 	if (F.lay.kind) sb_putu(sb, F.lay.mks);
 	else sb_puts(sb, "null");
 	sb_puts(sb, ",\"table_matches\":");
-	omng_json_bool(sb, F.lay.kind && !(fm_refusals_common(&F) & FM_R_TABLE) && F.running >= 0);
+	omng_json_bool(sb, F.lay.kind && !(fm_refusals_common(&F) & OMNG_FR_TABLE) && F.running >= 0);
 	sb_puts(sb, ",\"pending\":");
 	if (F.marker) omng_json_str(sb, F.marker_v);
 	else sb_puts(sb, "null");
@@ -642,20 +625,10 @@ static void map_json(strbuf *sb)
 		P[2].off = FM_SLOT0_OFF, P[2].size = fm_slot_size(&F.lay, 0), np = 3;
 		if (F.lay.kind == FM_L_TWO) P[3].off = F.lay.b, P[3].size = fm_slot_size(&F.lay, 1), np = 4;
 	} else {
-		/* a layout this tool does not know (a hand-edited bootcmd, 2026-11-11): the kernel's own slot partitions, by offset, as
-		 * backup_parts() takes them — the page then still shows the slots, and only the size change stays refused */
-		for (u32 i = 0; i < F.nm; i++) {
-			const struct mtd_row *r = &F.m[i];
-			if (r->offset < (s64)FM_SLOT0_OFF) continue;
-			if (!str_eq(r->name, "linux") && !str_eq(r->name, "image0") && !str_eq(r->name, "image1")) continue;
-			u32 k = r->offset == FM_SLOT0_OFF ? 2 : 3;
-			if (!P[k].size) P[k].off = (u32)r->offset, P[k].size = r->size;
-		}
-		np = 4;
+		np = kernel_slots(P, np, 4);
 	}
-	for (u32 i = 0, done = 0; i < np; i++) {
-		if (!P[i].size) continue;
-		if (done++) sb_putc(sb, ',');
+	for (u32 i = 0; i < np; i++) {
+		if (i) sb_putc(sb, ',');
 		sb_puts(sb, "{\"name\":");
 		omng_json_str(sb, P[i].name);
 		sb_printf(sb, ",\"offset\":%u,\"size\":%u,\"mtd\":", P[i].off, P[i].size);
@@ -699,13 +672,13 @@ static void map_json(strbuf *sb)
 	s32 t;
 	u8 op;
 	sb_puts(sb, ",\"refused\":{\"copy\":");
-	refusals_json(sb, fm_copy_decide(&F, 1, &t));               /* 1: the settings' size is known only when the job makes them */
+	omng_fr_json(sb, fm_copy_decide(&F, 1, &t), true);               /* 1: the settings' size is known only when the job makes them */
 	sb_puts(sb, ",\"single\":");
-	refusals_json(sb, fm_layout_decide(&F, true, 0, 1, &op));
+	omng_fr_json(sb, fm_layout_decide(&F, true, 0, 1, &op), true);
 	sb_puts(sb, ",\"factory\":");
-	refusals_json(sb, fm_layout_decide(&F, false, FM_FACTORY_B, 1, &op));
+	omng_fr_json(sb, fm_layout_decide(&F, false, FM_FACTORY_B, 1, &op), true);
 	sb_puts(sb, ",\"boundary\":");
-	refusals_json(sb, fm_refusals_common(&F) | (F.running != 0 ? FM_R_NOT_IMAGE0 : 0) | (F.committed != 0 ? FM_R_COMMITTED : 0));
+	omng_fr_json(sb, fm_refusals_layout(&F), true);
 	sb_puts(sb, "}}");
 }
 
@@ -724,7 +697,7 @@ static void job_json(strbuf *sb)
 	if (J.phase) omng_json_str(sb, J.phase);
 	else sb_puts(sb, "null");
 	sb_puts(sb, ",\"refused\":");
-	refusals_json(sb, J.refuse);
+	omng_fr_json(sb, J.refuse, true);
 	sb_puts(sb, ",\"target\":");
 	ival(sb, J.target);
 	sb_puts(sb, ",\"boundary\":");
@@ -784,7 +757,7 @@ static void text_out(void)
 	io_write_all(1, b, (size_t)n);
 	for (u32 bit = 1; bit; bit <<= 1)
 		if (J.refuse & bit) {
-			n = snprintf(b, sizeof b, "  refused: %s\n", fm_refusal_text(bit));
+			n = snprintf(b, sizeof b, "  refused: %s\n", omng_fr_text(bit));
 			io_write_all(1, b, (size_t)n);
 		}
 }
@@ -964,12 +937,12 @@ static int cmd_copy(bool run, bool settings, bool bg)
 		if (emit(true)) return 2;
 		return J.refuse ? 3 : 0;
 	}
-	if (!J.refuse && !take_locks()) J.refuse |= FM_R_BUSY;
+	if (!J.refuse && !take_locks()) J.refuse |= OMNG_FR_BUSY;
 	u32 jlen = 0;
 	if (!J.refuse) {
-		if (settings && make_archive(&alen, &st)) J.refuse |= FM_R_ARCHIVE;
+		if (settings && make_archive(&alen, &st)) J.refuse |= OMNG_FR_ARCHIVE;
 		jlen = J.refuse ? 0 : jffs2_image(settings, alen, &st, 0);
-		if (!J.refuse && !jlen) J.refuse |= FM_R_ARCHIVE;
+		if (!J.refuse && !jlen) J.refuse |= OMNG_FR_ARCHIVE;
 		J.settings_len = alen;
 		J.settings_blocks = jlen ? jlen / FM_BLOCK - 1 : 0;
 		J.refuse |= fm_copy_decide(&F, alen, &J.target);
@@ -1103,10 +1076,10 @@ static int cmd_layout(bool run, bool single, u32 b, bool bg)
 		if (emit(true)) return 2;
 		return J.refuse ? 3 : 0;
 	}
-	if (!J.refuse && !take_locks()) J.refuse |= FM_R_BUSY;
+	if (!J.refuse && !take_locks()) J.refuse |= OMNG_FR_BUSY;
 	u32 alen = 0;
 	struct stat st;
-	if (!J.refuse && op == FM_OP_SHRINK && make_archive(&alen, &st)) J.refuse |= FM_R_ARCHIVE;
+	if (!J.refuse && op == FM_OP_SHRINK && make_archive(&alen, &st)) J.refuse |= OMNG_FR_ARCHIVE;
 	J.settings_len = alen;
 	if (!J.refuse && op == FM_OP_SHRINK) {
 		/* the new overlay must hold this archive and its restore (fm_overlay_need; W1034 F2: an archive past 193 KB filled a
@@ -1292,7 +1265,7 @@ static int cmd_preinit(void)
 	}
 	if (phase == 1) {
 		/* the kernel still has the old table: the env's layout and the table must agree, and image0 must be larger */
-		if (fm_refusals_common(&F) & (FM_R_TABLE | FM_R_LAYOUT) || b >= F.lay.b) {
+		if (fm_refusals_common(&F) & (OMNG_FR_TABLE | OMNG_FR_LAYOUT) || b >= F.lay.b) {
 			withdraw("the flash layout change cannot start (the partition table is not the expected one)");
 			return 0;
 		}
@@ -1334,7 +1307,7 @@ static int cmd_preinit(void)
 		return 0;
 	}
 	/* phase 2: this start must run the new table */
-	if (F.lay.kind != FM_L_TWO || F.lay.b != b || (fm_refusals_common(&F) & FM_R_TABLE)) {
+	if (F.lay.kind != FM_L_TWO || F.lay.b != b || (fm_refusals_common(&F) & OMNG_FR_TABLE)) {
 		say(LOG_ERR, "the new flash layout is written but this start does not use it; nothing done");
 		return 0;
 	}

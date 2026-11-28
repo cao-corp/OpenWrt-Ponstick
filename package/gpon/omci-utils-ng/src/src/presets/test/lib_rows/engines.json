@@ -1,0 +1,13 @@
+{
+ "about": "the synthetic library's one family (no model takes from it)",
+ "engines": [
+  {
+   "name": "synthfam",
+   "label": "Synthetic family",
+   "maker": "none",
+   "software": "synthetic",
+   "evidence": "provisional",
+   "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+  }
+ ]
+}

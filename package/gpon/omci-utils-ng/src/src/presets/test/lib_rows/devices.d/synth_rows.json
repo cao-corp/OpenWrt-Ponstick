@@ -1,0 +1,13 @@
+{
+ "name": "synth_rows",
+ "label": "Synthetic synth_rows",
+ "evidence": "model",
+ "match": [
+  {
+   "vendor_id": "SYNT",
+   "equipment_id_prefix": "SYNTH-ROWS"
+  }
+ ],
+ "model": "synth_rows",
+ "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+}

@@ -52,7 +52,7 @@ OMNG_GOI_ENGINE := src/optic/optic_cal.c src/goi_decode/gd_core.c src/goi_decode
 # W867 moved the last sealed copies here: config_onu's U-Boot page model (config_onu + unit_env), qos_hw's reply parsers and
 # the driver handle (qos_hw + vlan_hw), the recorder's decoder (omci_trace; omci_rules's too until TASKS #672), otop's helpers
 # (otop + gtop).
-OMNG_SEALED_TO_SHARED := src/config_onu/co_uboot.c src/qos_hw/qh.c src/omci_ngd/ngd_drv.c src/omci_ngd/ngd_live.c \
+OMNG_SEALED_TO_SHARED := src/config_onu/co_uboot.c src/qos_hw/qh.c src/qos_hw/qh_main.c src/omci_ngd/ngd_drv.c src/omci_ngd/ngd_live.c \
                          src/trace/trace_dec.c src/otop/otop_common.c
 OMNG_FLASH_READERS := $(addprefix src/slot_inspect/,si_core.c si_sqfs.c si_erofs.c si_pkg.c si_xz.c) \
                       src/flash_health/fh_core.c src/flash_test/ft_core.c \
@@ -61,7 +61,7 @@ OMNG_FLASH_READERS := $(addprefix src/slot_inspect/,si_core.c si_sqfs.c si_erofs
 #  link kept 0 bytes of it)
 # (TASKS #647, W870: omng linked no rules engine since; TASKS #672, W975: the engine, the recipe executor and their front ends
 #  omci_rules / vlan_injector are deleted — rules_parse.c, kept here for vlan_injector's --replace name check, went with them)
-OMNG_SHARED  := src/common/gpon_keys.c src/common/omng_prof_rows.c src/common/omng_draft.c src/common/omng_intent.c src/common/omng_status.c src/common/omng_reboot.c src/common/omng_line.c src/common/omng_env.c src/common/omng_unitsnap.c src/common/omng_cmdline.c src/pipes/pipe_client.c src/pipes/pipe_cli.c src/pipes/omci_cli_call.c src/sfp_i2c/sfp_img.c \
+OMNG_SHARED  := src/common/omng_gpio.c src/common/gpon_keys.c src/common/gpon_keys_table.c src/common/gpon_keys_tsv.c src/common/gpon_keys_facts.c src/common/omng_service.c src/common/omng_prof_rows.c src/common/omng_draft.c src/common/omng_intent.c src/common/omng_status.c src/common/omng_reboot.c src/common/omng_line.c src/common/omng_env.c src/common/omng_unitsnap.c src/common/omng_release.c src/common/omng_cmdline.c src/pipes/pipe_client.c src/pipes/pipe_cli.c src/pipes/omci_cli_call.c src/sfp_i2c/sfp_img.c \
                 src/common/omng_ubus.c src/common/omng_fwzone.c src/common/omng_fwzone_sys.c \
                 src/top/top_core.c \
                 $(OMNG_GOI_ENGINE) $(OMNG_FLASH_READERS) $(OMNG_SEALED_TO_SHARED) $(SFP_OMNG_SHARED) $(SID_OMNG_SHARED)
@@ -209,6 +209,12 @@ OMNG_INC                  += -Isrc/agent
 # gpon_keys.c, omng_prof_rows.c (the row grammar), omng_status.c and omng_ubus.c are OMNG_SHARED
 OMNG_APPLETS              += profile
 OMNG_INC                  += -Isrc/profile
+
+# TASKS #789 (W1337): `omng lldp_mndp run|once`, the module's LLDP and MNDP announcements on its host link, transmit only
+# (src/lldp_mndp/tool.mk). No symlink: its service /etc/init.d/lldp_mndp runs `/usr/sbin/omng lldp_mndp run` while
+# gpon.onu.lldp_mndp is 1
+OMNG_APPLETS              += lldp_mndp
+OMNG_INC                  += -Isrc/lldp_mndp
 
 # every applet has its list (W917: a list its tool.mk lost, or one read after this file, would link an EMPTY applet)
 $(foreach a,$(OMNG_APPLETS),$(if $(strip $(OMNG_SRC_$(a))),,$(error src/omng/tool.mk: applet '$(a)' has no OMNG_SRC_$(a) - define it in its own tool.mk)))

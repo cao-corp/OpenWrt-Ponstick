@@ -9,19 +9,13 @@
  * it: W812.) The bank chip is the
  * gpiochip whose `label` is "gpio<bank>" (gpio-falcon.c); its `base` and `ngpio` are read at the call.
  * On a kernel with the fixed bases (bank * 32) the answer is the pin itself; with no falcon chip listed at all (a sandbox
- * without gpiochip entries) the pin is taken as its own number. Header-only (static inline): no build list changes for the
- * tools that include it. */
+ * without gpiochip entries) the pin is taken as its own number. The PURE half below is static inline (the host tests and
+ * gpio_test's C mutants build it); the reader of /sys/class/gpio is omng_gpio.c. */
 #ifndef OMNG_GPIO_H
 #define OMNG_GPIO_H
 
 #include "base/base.h"
-#include "io/io.h"
 #include <string.h>
-#include <stdio.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <unistd.h>
-#include <dirent.h>
 
 /* the decimal at s (up to the first non-digit); -1 when there is none */
 static inline long omng_gpio_dec(const char *s)
@@ -72,59 +66,8 @@ static inline long omng_gpio_chip(const char *label, const char *base, const cha
 
 /* the sysfs number of SoC pin `pin` under <root>/sys/class/gpio ("" on the unit): >= 0, or -1 (a falcon bank is listed
  * but none holds the pin, the pin's bank chip cannot be read, or a path does not fit). No falcon bank listed: `pin` itself.
- * (A path that does not fit used to be cut short and read as "no directory" = the pin itself — found by gpio_test's long
- * fixture roots; on the unit the root is "" and every path is short.) */
-static inline long omng_gpio_num_at(const char *root, u32 pin)
-{
-	static u8 dbuf[2048] __attribute__((aligned(8)));
-	char dir[240], p[320], lb[32], bs[16], ng[16];
-	bool falcon = false;
-	long found = -1;
-	int dl = snprintf(dir, sizeof dir, "%s/sys/class/gpio", root);
-	if (dl < 0 || (size_t)dl >= sizeof dir)
-		return -1;
-	int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0);
-	if (fd < 0)
-		return (long)pin;
-	for (;;) {
-		long got = posix_getdents(fd, dbuf, sizeof dbuf, 0);
-		if (got < 0) got = -errno;
-		if (got <= 0)
-			break;
-		for (long o = 0; o + 19 < got;) {
-			u16 reclen;                          /* struct linux_dirent64: ino 8, off 8, reclen 2, type 1, name */
-			memcpy(&reclen, dbuf + o + 16, sizeof reclen);
-			const char *name = (const char *)dbuf + o + 19;
-			if (!reclen)
-				break;
-			o += reclen;
-			if (strncmp(name, "gpiochip", 8) != 0 || strlen(name) > 40)   /* + dir: always fits p */
-				continue;
-			snprintf(p, sizeof p, "%s/%s/label", dir, name);
-			if (io_read_file(p, lb, sizeof lb) <= 0)
-				continue;
-			long bank = omng_gpio_bank(lb);
-			if (bank < 0)
-				continue;
-			falcon = true;
-			if ((u32)bank != pin / 32u)
-				continue;
-			snprintf(p, sizeof p, "%s/%s/base", dir, name);
-			if (io_read_file(p, bs, sizeof bs) <= 0)
-				continue;
-			snprintf(p, sizeof p, "%s/%s/ngpio", dir, name);
-			if (io_read_file(p, ng, sizeof ng) <= 0)
-				continue;
-			found = omng_gpio_line(bs, ng, pin % 32u);
-		}
-	}
-	close(fd);
-	return falcon ? found : (long)pin;
-}
-
-static inline long omng_gpio_num(u32 pin)
-{
-	return omng_gpio_num_at("", pin);
-}
+ * omng_gpio.c (one copy: as a static inline here GCC kept one out-of-line copy per applet; W1355, TASKS #792 O2) */
+long omng_gpio_num_at(const char *root, u32 pin);
+long omng_gpio_num(u32 pin);   /* = omng_gpio_num_at("", pin) */
 
 #endif

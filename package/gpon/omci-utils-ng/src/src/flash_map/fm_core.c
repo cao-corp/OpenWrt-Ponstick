@@ -71,8 +71,7 @@ void fm_layout_parse(fm_get_fn get, const void *ctx, struct fm_layout *l)
 	u32 v;
 	if (!str_eq(G("bootcmd"), "run flash_flash")) BAD("bootcmd");
 	if (!str_eq(G("flash_flash"), "run select_image boot_image")) BAD("flash_flash");
-	if (!str_eq(G("boot_image"), "run boot_image${c_img};") && !str_eq(G("boot_image"), "setenv boot_fail;run boot_image${c_img};"))
-		BAD("boot_image");
+	if (!str_eq(G("boot_image"), "run boot_image${c_img};")) BAD("boot_image");
 	const char *si = G("select_image");
 	if (!si || !strstr(si, "$committed_image") || !strstr(si, "image0_is_valid") || !strstr(si, "image1_is_valid"))
 		BAD("select_image");
@@ -109,19 +108,6 @@ void fm_layout_parse(fm_get_fn get, const void *ctx, struct fm_layout *l)
 	l->kind = FM_L_TWO;
 #undef G
 #undef BAD
-}
-
-s32 fm_next_slot(fm_get_fn get, const void *ctx)
-{
-	const char *si = get(ctx, "select_image"), *c = get(ctx, "committed_image");
-	if (si && strstr(si, "$next_active")) {
-		/* the 19.07 mod's select_image: c_img = next_active unless it is -1 (an unset one makes c_img empty: nothing boots) */
-		const char *na = get(ctx, "next_active");
-		if (str_eq(na, "0")) return 0;
-		if (str_eq(na, "1")) return 1;
-		if (!str_eq(na, "-1")) return -1;
-	}
-	return str_eq(c, "0") ? 0 : str_eq(c, "1") ? 1 : -1;
 }
 
 int fm_mtdparts_text(bool single, u32 b, int slot, char *out, u32 cap)
@@ -189,14 +175,6 @@ s32 fm_running(const struct fm_facts *f)
 	return (i0 >= 0 && i1 == -1) ? 1 : -1;
 }
 
-int fm_slot_mtd(const struct fm_facts *f, int s)
-{
-	s32 r = fm_running(f);
-	if (r < 0) return -1;
-	const struct mtd_row *m = row(f, s == r ? "linux" : (s ? "image1" : "image0"));
-	return m ? (int)m->idx : -1;
-}
-
 /* the kernel's table is the env's layout */
 static bool table_is_layout(const struct fm_facts *f, s32 run)
 {
@@ -213,63 +191,20 @@ static bool table_is_layout(const struct fm_facts *f, s32 run)
 }
 
 /* ============================================================================================== the decisions */
-static const struct {
-	u32 bit;
-	const char *name, *text;
-} REFUSALS[] = {
-	{FM_R_NO_MTD, "no_mtd", "the partition table cannot be read"},
-	{FM_R_RAM_BOOT, "ram_boot", "the module was not started from flash"},
-	{FM_R_RUNNING_UNKNOWN, "running_unknown", "the running slot cannot be determined without doubt"},
-	{FM_R_ENV, "env", "the boot loader settings cannot be read safely"},
-	{FM_R_LAYOUT, "layout_unsupported", "the boot loader's slot settings are not in a form this tool knows"},
-	{FM_R_TABLE, "restart_needed", "the flash layout was changed: restart the module first"},
-	{FM_R_SINGLE, "single_slot", "the single-slot layout has no second slot"},
-	{FM_R_RUNNING_INVALID, "running_invalid", "the running slot is not marked valid"},
-	{FM_R_COMMITTED_OTHER, "committed_other", "the boot loader is set to start the other slot"},
-	{FM_R_RETIRED, "retired", "the other slot was retired after a flash failure"},
-	{FM_R_NO_FIT, "no_fit", "the firmware and the space its settings need do not fit"},
-	{FM_R_SPAN, "span_unknown", "the size of the running firmware cannot be read"},
-	{FM_R_BUSY, "busy", "another flash job or a flash test is running"},
-	{FM_R_PENDING, "pending", "a layout change or a reset to defaults waits for the next start"},
-	{FM_R_NOT_IMAGE0, "not_image0", "a layout change runs only while the module runs from image0"},
-	{FM_R_SAME, "same", "that is the layout in place"},
-	{FM_R_BOUNDARY, "boundary", "the boundary must be on a 64 KiB block inside the flash"},
-	{FM_R_COMMITTED, "committed", "the boot loader must be set to start image0"},
-	{FM_R_ARCHIVE, "settings", "the settings backup could not be made or is too big"},
-	{FM_R_DEVICE, "device", "the flash device is not the one examined"},
-	{FM_R_LOCKED, "write_protected", "the slot is write-protected"},
-	{FM_R_VALIDATOR, "validator", "the boot loader settings would not pass the U-Boot page's checks"},
-	{FM_R_MKS, "kernel_size", "the boot loader's kernel read size would not fit a slot"},
-};
-
-const char *fm_refusal_name(u32 bit)
-{
-	for (u32 i = 0; i < ARRAY_LEN(REFUSALS); i++)
-		if (REFUSALS[i].bit == bit) return REFUSALS[i].name;
-	return "?";
-}
-
-const char *fm_refusal_text(u32 bit)
-{
-	for (u32 i = 0; i < ARRAY_LEN(REFUSALS); i++)
-		if (REFUSALS[i].bit == bit) return REFUSALS[i].text;
-	return "?";
-}
-
 u32 fm_refusals_common(const struct fm_facts *f)
 {
 	u32 r = 0;
-	if (!f->mtd_read) r |= FM_R_NO_MTD;
-	if (!f->root_flash) r |= FM_R_RAM_BOOT;
+	if (!f->mtd_read) r |= OMNG_FR_NO_MTD;
+	if (!f->root_flash) r |= OMNG_FR_RAM_BOOT;
 	s32 run = f->running;
-	if (run < 0) r |= FM_R_RUNNING_UNKNOWN;
-	if (!f->env_read) r |= FM_R_ENV;
-	else if (f->lay.kind == FM_L_UNSUPPORTED) r |= FM_R_LAYOUT;
-	else if (run >= 0 && !table_is_layout(f, run)) r |= FM_R_TABLE;
-	if (f->env_read && (run < 0 || f->valid[run] != 1)) r |= FM_R_RUNNING_INVALID;
-	if (f->ft_busy || f->job_busy) r |= FM_R_BUSY;
-	if (f->marker || f->reset_marker) r |= FM_R_PENDING;
-	if (!f->span) r |= FM_R_SPAN;
+	if (run < 0) r |= OMNG_FR_RUNNING_UNKNOWN;
+	if (!f->env_read) r |= OMNG_FR_ENV;
+	else if (f->lay.kind == FM_L_UNSUPPORTED) r |= OMNG_FR_LAYOUT;
+	else if (run >= 0 && !table_is_layout(f, run)) r |= OMNG_FR_TABLE;
+	r |= omng_fr_running_valid(f->env_read, run, run >= 0 ? f->valid[run] : -1);
+	if (f->ft_busy || f->job_busy) r |= OMNG_FR_BUSY;
+	if (f->marker || f->reset_marker) r |= OMNG_FR_PENDING;
+	if (!f->span) r |= OMNG_FR_SPAN;
 	return r;
 }
 
@@ -294,15 +229,15 @@ u32 fm_copy_decide(const struct fm_facts *f, u32 alen, s32 *target)
 	s32 t = f->running >= 0 ? 1 - f->running : -1;
 	*target = t;
 	if (f->lay.kind == FM_L_SINGLE) {
-		r |= FM_R_SINGLE;
+		r |= OMNG_FR_SINGLE;
 		*target = -1;
 		return r;
 	}
 	if (t < 0 || f->lay.kind != FM_L_TWO) return r;
-	if (f->env_read && (f->committed != f->running)) r |= FM_R_COMMITTED_OTHER;
-	if (f->flash_bad[t]) r |= FM_R_RETIRED;
+	r |= omng_fr_start(f->env_read, f->committed, t, false);
+	if (f->flash_bad[t]) r |= OMNG_FR_RETIRED;
 	u32 tsize = fm_slot_size(&f->lay, t);
-	if (f->span && (f->span > tsize || !fm_overlay_fits(alen, tsize - f->span))) r |= FM_R_NO_FIT;
+	if (f->span && (f->span > tsize || !fm_overlay_fits(alen, tsize - f->span))) r |= OMNG_FR_NO_FIT;
 	return r;
 }
 
@@ -319,43 +254,41 @@ void fm_boundary_range(u32 span, u32 *lo, u32 *hi)
 	*hi = (u32)h;
 }
 
-u32 fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 alen, u8 *op)
+u32 fm_refusals_layout(const struct fm_facts *f)
 {
 	u32 r = fm_refusals_common(f);
+	if (f->running != 0) r |= OMNG_FR_NOT_IMAGE0;
+	return r | omng_fr_start(f->env_read, f->committed, -1, true);
+}
+
+u32 fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 alen, u8 *op)
+{
+	u32 r = fm_refusals_layout(f);
 	*op = FM_OP_NONE;
-	if (f->running != 0) r |= FM_R_NOT_IMAGE0;
-	if (f->env_read && f->committed != 0) r |= FM_R_COMMITTED;
-	if (!single && (b % FM_BLOCK || b <= FM_SLOT0_OFF || b >= FM_FLASH_SIZE)) return r | FM_R_BOUNDARY;
+	if (!single && (b % FM_BLOCK || b <= FM_SLOT0_OFF || b >= FM_FLASH_SIZE)) return r | OMNG_FR_BOUNDARY;
 	if (f->lay.kind == FM_L_UNSUPPORTED) return r;
 	u32 cur = f->lay.b;
 	if (single) *op = f->lay.kind == FM_L_SINGLE ? FM_OP_NONE : FM_OP_SINGLE;
 	else if (f->lay.kind == FM_L_SINGLE) *op = FM_OP_SHRINK;
 	else *op = b == cur ? FM_OP_NONE : b > cur ? FM_OP_GROW : FM_OP_SHRINK;
-	if (*op == FM_OP_NONE) r |= FM_R_SAME;
+	if (*op == FM_OP_NONE) r |= OMNG_FR_SAME;
 	if (f->span) {
 		u64 need = (u64)f->span + (u64)FM_OVERLAY_MIN_BLOCKS * FM_BLOCK;
 		u64 s0 = single ? FM_FLASH_SIZE - FM_SLOT0_OFF : b - FM_SLOT0_OFF, s1 = single ? need : FM_FLASH_SIZE - b;
-		if (s0 < need || s1 < need) r |= FM_R_NO_FIT;
+		if (s0 < need || s1 < need) r |= OMNG_FR_NO_FIT;
 		/* a shrink carries the settings into the new, smaller overlay: it must hold them and their restore */
-		if (*op == FM_OP_SHRINK && s0 >= f->span && !fm_overlay_fits(alen, (u32)(s0 - f->span))) r |= FM_R_NO_FIT;
-		if (!single && (f->lay.mks > s0 || f->lay.mks > s1)) r |= FM_R_MKS;
+		if (*op == FM_OP_SHRINK && s0 >= f->span && !fm_overlay_fits(alen, (u32)(s0 - f->span))) r |= OMNG_FR_NO_FIT;
+		if (!single && (f->lay.mks > s0 || f->lay.mks > s1)) r |= OMNG_FR_MKS;
 	}
 	return r;
 }
 
 /* ============================================================================================== the JFFS2 settings image */
-static u32 jtab[256];
+/* JFFS2's crc32 is the IEEE CRC (reflected poly 0xEDB88320) without the pre- and post-inversion: crc32_ieee's own loop, its
+ * inversions undone (W1355, TASKS #792 X5: this was a second table of the same CRC, built at run time) */
 u32 fm_jffs2_crc(u32 crc, const void *p, u32 n)
 {
-	if (!jtab[1])
-		for (u32 i = 0; i < 256; i++) {
-			u32 c = i;
-			for (int k = 0; k < 8; k++) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-			jtab[i] = c;
-		}
-	const u8 *s = p;
-	while (n--) crc = jtab[(crc ^ *s++) & 0xff] ^ (crc >> 8);
-	return crc;
+	return ~crc32_ieee(~crc, p, n);
 }
 
 /* mtd's generator (package/system/mtd/src/jffs2.c), its control flow kept line for line so the bytes are the same */

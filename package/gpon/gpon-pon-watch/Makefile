@@ -15,11 +15,14 @@
 #     the change and MIB tiers it carries — off; it then still runs ONCE per dark stretch, 5 minutes into it — the fibre-dark
 #     baseline the readiness timeline needs (W1006) — and never while the fibre is lit.
 #   · PERSONAL DATA ONLY WITH CONSENT (D12): pon_watch.main.collect_personal (the LuCI checkbox); off, every file is masked
-#     before it is written. CREDENTIALS (serial digits, PLOAM password, LOID, LOID password, keys) are blanked by the logger
+#     before it is written, and a report file whose own INDEX.txt does not say it was made without consent is removed at the
+#     start (omci-utils-ng's omng_report.h: the line's one spelling and the judge gh_issue reads it with — r684 part RV1). CREDENTIALS (serial digits, PLOAM password, LOID, LOID password, keys) are blanked by the logger
 #     itself in BOTH modes (D38).
 #   · ONE WAY FOR EACH SOURCE (W911, TASKS #658): the omci-ng documents go through omci-utils-ng's stripper LINKED IN
 #     (libomng_strip.a + omng_strip.h, omci-utils-ng's Build/InstallDev; the schema compiled once per start); the identity
-#     export's fields and their classes from its profile_fields.h (TASKS #734: profile.json's allow-list); every child starts
+#     export's fields and their classes from its profile_fields.h (TASKS #734: profile.json's allow-list) and a custom profile's
+#     options' classes, and THE validator their values pass, from the option registry LINKED IN (libomng_keys.a + gpon_keys.h:
+#     each row's report column, gk_check; W1334 part G1b) and the identity grammar's decoder (omng_ident.h); every child starts
 #     through omci-utils-ng's proc_spawn (libomng_proc.a + proc/proc.h: posix_spawn, never fork — W1012, W1021); the syslog comes
 #     from logd's own stream over ubus (libubus); the MIB key from OUR omcid's omcid.json. The selftest is compiled only into the
 #     host test build (-DPW_SELFTEST, port_scoping/scripts/pw_hostbuild.py): this package ships none of it.
@@ -35,7 +38,16 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gpon-pon-watch
 PKG_VERSION:=2.0
-PKG_RELEASE:=68
+PKG_RELEASE:=73
+# W1334 part G1b (the second reader): what the logger COMPILES IN from omci-utils-ng's staging files — the stripper, proc_spawn,
+# THE option validator with the registry (libomng_keys.a: a custom profile's report classes, every `uci show` value judged), the
+# identity decoder and the tables' headers. A change of any re-prepares and rebuilds this package (include/package.mk rdep over
+# PKG_FILE_DEPENDS): a registry change can no longer ship under an old logger. Gate 2ij (pkg_stale_check.py) reads this list
+PKG_FILE_DEPENDS:=$(STAGING_DIR)/usr/include/gpon_keys.h $(STAGING_DIR)/usr/include/omng_ident.h \
+	$(STAGING_DIR)/usr/include/profile_fields.h $(STAGING_DIR)/usr/include/omng_strip.h $(STAGING_DIR)/usr/include/omng_paths.h \
+	$(STAGING_DIR)/usr/include/omng_report.h \
+	$(STAGING_DIR)/usr/include/omng/proc/proc.h $(STAGING_DIR)/usr/include/omng/base/base.h \
+	$(STAGING_DIR)/usr/lib/libomng_keys.a $(STAGING_DIR)/usr/lib/libomng_strip.a $(STAGING_DIR)/usr/lib/libomng_proc.a
 PKG_MAINTAINER:=Pedro Teixeira <pedroteixeira@metric4.io>
 PKG_LICENSE:=GPL-2.0-only
 
@@ -98,7 +110,7 @@ endef
 define Build/Compile
 	$(TARGET_CC) $(TARGET_CPPFLAGS) -I$(STAGING_DIR)/usr/include/omng $(TARGET_CFLAGS) -Wall -Wextra $(TARGET_LDFLAGS) \
 		-DPW_VERSION='"$(PKG_VERSION)-$(PKG_RELEASE)"' \
-		-o $(PKG_BUILD_DIR)/pon_watch $(PKG_BUILD_DIR)/pon_watch.c -lomng_strip -lomng_proc -lubus -lubox -lz
+		-o $(PKG_BUILD_DIR)/pon_watch $(PKG_BUILD_DIR)/pon_watch.c -lomng_strip -lomng_proc -lomng_keys -lubus -lubox -lz
 endef
 
 define Package/gpon-pon-watch/install

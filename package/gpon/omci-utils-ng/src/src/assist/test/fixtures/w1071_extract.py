@@ -9,7 +9,8 @@ The run: tools/corpus/corpus_run.py run --image head on a tree that has persona.
 (port_scoping/tester_logs/<session>, scrubbed by tester_report.py; the OLT-G vendor id put back from corpus_labels.json), its
 `gpon.onu.*` as the report had it or edited in a copy of the report (--corpus): what OUR omcid answers that OLT's recorded frames.
 
-Per case: `persona` (accept, accepted_unapplied, accepted[] — last_s made relative to omcid's newest MIB reset), `service_map`
+Per case: `persona` (`cells` — the answer rule's row `unsupported`, answer_rule_cells —, accepted_unapplied, accepted[] —
+last_s made relative to omcid's newest MIB reset), `service_map`
 (omcid's document, its volatile header dropped), `mib` (omci_stats.json mib: resets, uploads — times relative likewise),
 `last_errors` (omci_stats.json, relative), `trace` (the newest 300 records — the assistant's TRACE_LAST — reduced to what
 diagnose.uc trace_norm reads: every downstream request, the upstream answers that failed or answer a Create of ME 47 / 171; the
@@ -31,6 +32,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NG = os.path.abspath(os.path.join(HERE, "../../../.."))
 TRACE_LAST = 300                 # diagnose.uc TRACE_LAST: the records the assistant reads on the unit
 UNI_CREATE = (47, 171)
+
+
+# W1334 §5.6 (part R2a): the assistant reads the answer rule from its row, persona.cells[id=unsupported].in_force.value
+# (default · refuse · success). A recorded document of an image before r684 states it as `accept` (default · strict ·
+# promiscuous: omcid_profile.c ACC_W, the same rule) — written here as the row, so a fixture holds the form the assistant reads
+ACCEPT_AS_RULE = {"default": "default", "strict": "refuse", "promiscuous": "success"}
+
+
+def answer_rule_cells(per):
+    """the persona's `cells` the assistant reads of the answer rule: its own row `unsupported` (a document of r684 on), else the
+    row of an older document's `accept`"""
+    for c in per.get("cells") or []:
+        if c.get("id") == "unsupported":
+            return [c]
+    return [{"id": "unsupported", "in_force": {"class": "diagnostic", "value": ACCEPT_AS_RULE[per["accept"]], "hex": None,
+                                               "from": "module" if per.get("name") is None else "model"}}]
 
 
 def keep(r):
@@ -81,7 +98,7 @@ def main():
           "gpon": {k: v for k, v in (("uni_type", a.uni_type), ("veip_layout", a.veip_layout), ("pon_slot", a.pon_slot))
                    if v is not None},
           "persona": {"name": per["name"], "label": per["label"], "oem": per["oem"], "not_applied": per["not_applied"],
-                      "accept": per["accept"], "ignored": per["ignored"], "not_delivered": per["not_delivered"],
+                      "cells": answer_rule_cells(per), "ignored": per["ignored"], "not_delivered": per["not_delivered"],
                       "accepted_unapplied": per["accepted_unapplied"], "accepted": acc},
           "mib": {"resets": st["mib"]["resets"], "uploads": st["mib"]["uploads"],
                   "last_upload_s": st["mib"]["last_upload_s"] - t0},

@@ -5,6 +5,7 @@
 'require dom';
 'require tools.gpon as gpon';
 'require tools.pp_theme as ppt';
+'require tools.pp_flash_words as ppfw';
 
 /*
  * Peter-Pon — the flash tools of GPON → Flash (TASKS #638, moved from the U-Boot page by TASKS #671; design port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md
@@ -72,7 +73,7 @@ function injectStyle() {
 		'.ppf-list { margin:.3em 0 .2em; padding-left:1.2em; font-size:13px } .ppf-list li { margin:.15em 0; line-height:1.45 }',
 		'.ppf-list code { font-size:12px }',
 		'.ppf-choice { display:flex; flex-wrap:wrap; gap:.4em 1.2em; margin:.4em 0 } .ppf-choice label { display:inline-flex; align-items:center; gap:.4em }',
-		'.ppf-meter { height:8px; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); overflow:hidden; background:var(--border-color-low, rgba(127,127,127,.2)); margin:.4em 0; max-width:28em }',
+		'.ppf-meter { height:8px; border-radius:999px; overflow:hidden; background:var(--border-color-low, rgba(127,127,127,.2)); margin:.4em 0; max-width:28em }',
 		'.ppf-meter > i { display:block; height:100%; background:var(--primary-color-high, #1976d2); transition:width .4s }',
 		'.ppf-steps { list-style:none; counter-reset:ppf; margin:.4em 0; padding:0 }',
 		'.ppf-steps > li { counter-increment:ppf; position:relative; padding:.6em 0 .7em 2.3em; border-bottom:1px solid var(--border-color-low, rgba(127,127,127,.18)) }',
@@ -83,7 +84,7 @@ function injectStyle() {
 		'.ppf-steps > li.locked::before { opacity:.6 }',	/* only the number: a dimmed step's TEXT failed WCAG contrast in every theme (W853) */
 		'.ppf-steps h5 { margin:0 0 .2em; font-size:1em; font-weight:650 }',
 		'.ppf-blocks { display:grid; grid-template-columns:repeat(auto-fill, minmax(4.6em, 1fr)); gap:4px; margin:.5em 0; max-width:40em }',
-		'.ppf-blocks span { font-size:12px; text-align:center; padding:.25em 0; border-radius:calc(var(--fs-radius-base, 12px) * 6 / 12); border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); ' +
+		'.ppf-blocks span { font-size:12px; text-align:center; padding:.25em 0; border-radius:6px; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); ' +
 			'font-variant-numeric:tabular-nums }',
 		'.ppf-blocks span.ok { border-color:var(--pp-ok-fg, #2e7d32); color:var(--pp-ok-fg, #2e7d32) }',
 		'.ppf-blocks span.failed { border-color:var(--pp-err-fg, #c62828); color:var(--pp-err-fg, #c62828); font-weight:700 }',
@@ -239,29 +240,6 @@ function svReport(d) {
 }
 
 /* ------------------------------------------------------------------ the free image's erase + test (flash_test, §31) */
-function ftRefusal(c, slot, other) {
-	switch (c) {
-	case 'booted': return _('This is the image running now.');
-	case 'committed': return _('This image is chosen to boot next: choose %s to boot next first (above), save, and come back.').format(imageName(other));
-	case 'env': return _('The boot loader settings could not be read.');
-	case 'running_invalid': return _('%s, the one running, is not marked valid: with this one erased too, U-Boot would boot nothing. Mark %s valid first (above).').format(imageName(other), imageName(other));
-	case 'retired': return _('A flash test already found bad blocks in this image: it is no longer used.');
-	case 'ram_boot': return _('This firmware runs from RAM: the flash tools need a firmware started from flash.');
-	case 'busy': return _('A test is already running.');
-	case 'write_protected': return _('The flash is write-protected.');
-	case 'no_slot': return _('This image\'s partition was not found.');
-	case 'booted_unknown':
-	case 'no_uboot_mtdparts':
-	case 'no_mtd':
-	case 'window':
-	case 'mtd0':
-	case 'mtd1':
-	case 'device':
-		return _('The flash layout could not be confirmed, so nothing is written (%s).').format(c);
-	}
-	return c;
-}
-
 function ftWhy(w) {
 	switch (w) {
 	case 'erase_failed': return _('erase failed');
@@ -498,7 +476,7 @@ function tools(o) {
 			const refused = (plan.refused || []).filter(function(c) { return c !== 'busy' || !runningNow; });
 			if (refused.length) {
 				kids.push(E('p', {}, [ _('%s cannot be tested now:').format(imageName(free)) ]));
-				kids.push(E('ul', { 'class': 'ppf-list' }, refused.map(function(c) { return E('li', {}, [ ftRefusal(c, free, running) ]); })));
+				kids.push(E('ul', { 'class': 'ppf-list' }, refused.map(function(c) { return E('li', {}, [ ppfw.text(c) ]); })));
 			}
 			else {
 				const choice = E('div', { 'class': 'ppf-choice', 'role': 'radiogroup', 'aria-label': _('Test') }, [ 'quick', 'full' ].map(function(p) {
@@ -583,7 +561,7 @@ function tools(o) {
 					L.resolveDefault(callFtStart('free', FT.patterns, 'erase'), { error: 'rpc' }).then(function(r) {
 						const d = r && r.flash_test;
 						if (!d || (d.refused || []).length || d.state === 'refused' || d.state === 'failed') {
-							FT.error = d ? ((d.refused || []).map(function(c) { return ftRefusal(c, free, running); }).join(' ') || _('The test did not start.')) : rpcError(r);
+							FT.error = d ? ((d.refused || []).map(function(c) { return ppfw.text(c); }).join(' ') || _('The test did not start.')) : rpcError(r);
 							ftPaint();
 							return;
 						}
@@ -1004,6 +982,5 @@ function tools(o) {
 }
 
 return baseclass.extend({
-	tools: tools,
-	injectStyle: injectStyle
+	tools: tools
 });

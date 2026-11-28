@@ -44,7 +44,7 @@ BAD_FLAG = "--no-such-flag-w855"
 BAD_VERB = "no-such-verb-w855"
 
 # applets whose first argument is a VERB (an unknown one is a usage error, rc 2); omng's verb is the applet name
-VERBS = {"omng", "config_onu", "unit_env", "flash_test", "flash_map", "profile"}
+VERBS = {"omng", "config_onu", "unit_env", "flash_test", "flash_map", "profile", "lldp_mndp"}
 
 # deliberate exceptions: (applet, case) -> reason. case: help | h | bad_flag | bad_verb | bare. A "bare" row is not run (it
 # would not return); every other row is run, and reported STALE once the case keeps the convention.

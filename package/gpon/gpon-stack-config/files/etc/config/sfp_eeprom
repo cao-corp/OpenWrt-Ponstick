@@ -4,8 +4,3 @@ config 'sfp_eeprom' 'default'
 	# vendor_oui / serial_no / datecode / addr_eeprom_0 / addr_eeprom_1 are not shipped — only sfp_eeprom.sh's commented-out
 	# vendor_config / serialnumber_config / eeprom_addr_config read them. The host-facing A0h fields are the a0_* options
 	# (LuCI: ONU Configuration -> Module EEPROM). The migration table gpon_config_migrate removes them from a kept config.
-	# a0_source (SFP-A0-BOARD): who serves A0h (0x50) to the host. 'auto' (default) = the i2c-0 probe, and when nothing
-	# answers, the board (U-Boot board_vendor alcatel/nokia, U-Boot 2015.04 = G-010S-A, or an env without sfp_a0_low_128
-	# and without a Huawei gSerial = G-010S-P) keeps the emulated A0h OFF; 'chip' = always off (the physical EEPROM);
-	# 'emulated' = always at 0x50 (MA5671A / FS behaviour). Read by `sfp_i2c -d yes` at boot: reboot to apply.
-	#option 'a0_source' 'auto'

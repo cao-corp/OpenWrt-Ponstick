@@ -1,0 +1,15 @@
+# hand_w1289_undef.txt — W1289 (TASKS #686, a4_specs/W1289_get_unknown_attribute.md): a Get naming an attribute the class does not
+# define. stock2 (--stock2 unpacked/stock2/rootfs, default --omcc 160) answers each undefined one 1 with every mask 0 (the values of
+# what it did read stay in the value bytes: k1's vendor id). With --ours: OMCID-FIX(get undefined attr) — the fixtures' identity
+# names no maker the persona library has, so ours answers G.988's 9 with the undefined attributes in the optional-attribute mask
+# (ledger entry get-undefined-attr; 2026-11-15: 14 passed, 0 failed, 3 hits). Huawei's official MA5671A omcid (device
+# ma5671a_own) does not start on the fake driver (its ME 11 init fails), so its answer is read from its code (W1289 §1.4).
+# W1293 / W1296: the default arm is unchanged (2026-11-15 re-run: 14 passed, 0 failed, 3 hits); the G-010G-R's own format (quirk
+# get_undefined_attr_9_masks: the attribute mask = what it returns) is fed by hand_w1293_undef_cig.txt with --uci
+# vendor_id=ALCL --uci equipment_id=G-010G-R (ledger_get_undef holds both rules).
+# ONU-G (256) and ONU2-G (257) always exist: no Create needed.
+# TCI ACTION CLASS INSTANCE [CONTENT-HEX]   (actions: 9 Get)
+0x6201  9   256 0x0000 0001  # Get ONU-G attr 16 (ONU-G ends at 13 in 7.5.1's record)
+0x6202  9   256 0x0000 8001  # Get attr 1 (vendor id) + attr 16
+0x6203  9   257 0x0000 0003  # Get ONU2-G attrs 15 + 16 (ONU2-G ends at 14)
+0x6204  9   256 0x0000 8000  # Get attr 1 alone (control: answered 0 by all)

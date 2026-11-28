@@ -19,7 +19,8 @@ of the same repository), unless --pon-watch names it.
 rc 0 equal · 1 a value differs (printed) · 2 BROKEN PROBE (a file or a #define missing: never a pass).
 --selftest: a copy with each value changed must fail, the real pair must pass (rc 0 only if all hold).
 LIMITS: it compares the #define values as written (decimal literals with an optional `u`, string literals); a value set elsewhere
-(pon_watch's --mem-yield-kb / uci mem_yield_kb, --yield-dir, --lock override them at run time — the user's choice) is not seen.
+(pon_watch's --mem-yield-kb / uci mem_yield_kb and --yield-dir override them at run time — the user's choice; a test build's
+--lock too) is not seen.
 """
 import os, re, subprocess, sys, tempfile
 

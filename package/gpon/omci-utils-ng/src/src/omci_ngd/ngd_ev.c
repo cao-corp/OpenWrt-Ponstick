@@ -4,6 +4,7 @@
 #include "ngd_ev.h"
 #include "ngd.h"
 #include "str/str.h"
+#include "sha256/sha256.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -19,6 +20,55 @@ u32 ngd_onu_fifo_bytes(u32 mask)
 void ngd_ev_init(struct ngd_ev *m)
 {
 	memset(m, 0, sizeof *m);
+}
+
+/* ======================================================================================== neighbours (TASKS #786) */
+void ngd_nb_init(struct ngd_nb *nb, const u8 key[32])
+{
+	memset(nb, 0, sizeof *nb);
+	nb->magic = NGD_NB_MAGIC;
+	nb->version = NGD_NB_VERSION;
+	nb->size = (u32)sizeof *nb;
+	memcpy(nb->key, key, sizeof nb->key);
+}
+
+bool ngd_nb_valid(const struct ngd_nb *nb)
+{
+	return nb->magic == NGD_NB_MAGIC && nb->version == NGD_NB_VERSION && nb->size == (u32)sizeof *nb && nb->n <= NGD_NB_N;
+}
+
+/* the keyed digest of a serial: the first 8 bytes of HMAC-SHA256(key, serial) — equal serials, equal tags; the serial itself
+ * is never stored */
+static u64 nb_tag(const struct ngd_nb *nb, const u8 sn[8])
+{
+	struct hmac_sha256 h;
+	u8 d[SHA256_LEN];
+	u64 t = 0;
+	hmac_sha256_init(&h, nb->key, sizeof nb->key);
+	hmac_sha256_update(&h, sn, 8);
+	hmac_sha256_final(&h, d);
+	for (u32 i = 0; i < 8u; i++) t = t << 8 | d[i];
+	explicit_bzero(d, sizeof d);
+	return t;
+}
+
+void ngd_nb_name(struct ngd_nb *nb, const u8 sn[8], char out[8])
+{
+	u64 t = nb_tag(nb, sn);
+	u32 i = 0;
+	while (i < nb->n && nb->tag[i] != t) i++;
+	if (i == nb->n) {
+		if (nb->n >= NGD_NB_N) { memcpy(out, NGD_NB_MORE, sizeof NGD_NB_MORE); return; }
+		nb->tag[nb->n++] = t;
+	}
+	if (i < 26u) {
+		out[0] = (char)('A' + i);
+		out[1] = 0;
+	} else {                                       /* AA..DX: a spreadsheet's column names */
+		out[0] = (char)('A' + i / 26u - 1u);
+		out[1] = (char)('A' + i % 26u);
+		out[2] = 0;
+	}
 }
 
 /* ======================================================================================== names */
@@ -122,6 +172,47 @@ void ngd_ev_seed_state(struct ngd_ev *m, u64 now_ms, u32 curr, u32 prev, u32 ela
 	m->dirty = true;
 }
 
+/* ---- W1288: the gaps (ngd_ev.h) */
+static struct ngd_ev_gap *gap_open_of(struct ngd_ev *m, u32 dev)
+{
+	for (u32 k = 0; k < NGD_EV_GAP_N && k < m->gap_n; k++) {
+		struct ngd_ev_gap *g = &m->gap[(m->gap_n - 1u - k) % NGD_EV_GAP_N];
+		if (g->open && g->dev == dev) return g;
+	}
+	return NULL;
+}
+
+static void gap_push(struct ngd_ev *m, u32 dev, u32 cause, u64 from_ms, u64 to_ms, bool open)
+{
+	struct ngd_ev_gap *g = PUSH(m, gap, gap_n, NGD_EV_GAP_N);
+	memset(g, 0, sizeof *g);
+	g->dev = (u8)dev;
+	g->cause = (u8)cause;
+	g->from_ms = from_ms;
+	g->to_ms = open ? 0 : to_ms;
+	g->open = open;
+	m->dirty = true;
+}
+
+void ngd_ev_gap_open(struct ngd_ev *m, u32 dev, u32 cause, u64 from_ms)
+{
+	if (!gap_open_of(m, dev)) gap_push(m, dev, cause, from_ms, 0, true);
+}
+
+void ngd_ev_gap_close(struct ngd_ev *m, u32 dev, u64 to_ms)
+{
+	struct ngd_ev_gap *g = gap_open_of(m, dev);
+	if (!g) return;
+	g->open = 0;
+	g->to_ms = to_ms < g->from_ms ? g->from_ms : to_ms;
+	m->dirty = true;
+}
+
+void ngd_ev_gap_add(struct ngd_ev *m, u32 dev, u32 cause, u64 from_ms, u64 to_ms)
+{
+	if (!gap_open_of(m, dev)) gap_push(m, dev, cause, from_ms, to_ms < from_ms ? from_ms : to_ms, false);
+}
+
 static void al_push(struct ngd_ev *m, u64 now, u32 source, u32 kind, u32 code, bool set)
 {
 	struct ngd_ev_al *e = PUSH(m, al, al_n, NGD_EV_AL_N);
@@ -209,7 +300,7 @@ static void ploam(struct ngd_ev *m, u64 now, u32 dir, const u8 *p)
 			info(n.info, "valid_bits=%u", c[0]);
 			n.ident_kind = NGD_IDENT_SN; n.ident_len = 8; memcpy(n.ident, c + 1, 8);
 			break;
-		case 0x03:                             /* assigned ONU-ID, serial number[8] */
+		case 0x03:                             /* assigned ONU-ID, serial number[8] (the ONU-ID dropped below unless ours) */
 			info(n.info, "assign=%u", c[0]);
 			n.ident_kind = NGD_IDENT_SN; n.ident_len = 8; memcpy(n.ident, c + 1, 8);
 			break;
@@ -281,13 +372,21 @@ static void ploam(struct ngd_ev *m, u64 now, u32 dir, const u8 *p)
 			break;
 		}
 	}
-	/* ⛔ a downstream serial that is not this ONU's own belongs to a neighbour on the PON: not kept */
+	/* ⛔ a downstream serial that is not this ONU's own belongs to a neighbour on the PON: not kept, nor its ONU-ID (TASKS #786);
+	 * its pseudonym names it (ngd_ev.h "OTHER PEOPLE'S DATA"). The maker code alone outlives the serial, ours and a
+	 * neighbour's alike (TASKS #701; a 4-letter maker code is diagnostic, D40) */
 	if (dir == NGD_DIR_DS && n.ident_kind == NGD_IDENT_SN) {
 		bool own = m->has_own_sn && memcmp(n.ident, m->own_sn, 8) == 0;
-		n.has_maker = 1;                       /* TASKS #701: the maker code alone outlives the serial (ngd_ev.h) */
+		char nb[8] = "";
+		n.has_maker = 1;
 		memcpy(n.maker, n.ident, 4);
+		if (!own) {
+			ngd_nb_name(&m->nb, n.ident, nb);
+			if (id == 0x03u) n.info[0] = 0;    /* the neighbour's ONU-ID */
+		}
 		u32 l = (u32)strlen(n.info);
-		snprintf(n.info + l, NGD_EV_INFO - l, "%starget=%s", l ? " " : "", own ? "self" : m->has_own_sn ? "other" : "unknown");
+		snprintf(n.info + l, NGD_EV_INFO - l, "%starget=%s%s%s", l ? " " : "", own ? "self" : m->has_own_sn ? "other" : "unknown",
+		         own ? "" : " neighbour=", own ? "" : nb);
 		if (!own) {
 			explicit_bzero(n.ident, sizeof n.ident);
 			n.ident_kind = NGD_IDENT_NONE;
@@ -808,6 +907,20 @@ void ngd_ev_json_body(strbuf *sb, const struct ngd_ev *m, const char *version, s
 		ks(sb, "name", ngd_optic_state_name(e->state));
 		sb_putc(sb, '}');
 	}
+	sb_puts(sb, "],\"gaps\":[");             /* W1288: the windows a device's events were not read, newest first */
+	RING_FOR(m, gap_n, NGD_EV_GAP_N, k, i) {
+		static const char *const cause[] = { "overflow", "stall", "unsubscribed" };
+		const struct ngd_ev_gap *g = &m->gap[i];
+		if (k) sb_putc(sb, ',');
+		sb_putc(sb, '{');
+		key(sb, "device", false);
+		omng_json_str(sb, g->dev == 0 ? "onu" : "optic");
+		key(sb, "cause", true);
+		omng_json_str(sb, g->cause < ARRAY_LEN(cause) ? cause[g->cause] : "unknown");
+		ku64(sb, "from_ms", g->from_ms, true);
+		ku64n(sb, "to_ms", !g->open, g->to_ms);
+		sb_putc(sb, '}');
+	}
 	sb_puts(sb, "],\"lost\":{");
 	key(sb, "timeline", false); sb_putu(sb, lost(m->tl_n, NGD_EV_TL_N));
 	ku(sb, "ploam", lost(m->pl_n, NGD_EV_PL_N));
@@ -815,5 +928,6 @@ void ngd_ev_json_body(strbuf *sb, const struct ngd_ev *m, const char *version, s
 	ku(sb, "link", lost(m->lk_n, NGD_EV_LK_N));
 	ku(sb, "optic_states", lost(m->os_n, NGD_EV_OS_N));
 	ku(sb, "ploam_kept", lost(m->plk_n, NGD_EV_PLK_N));
+	ku(sb, "gaps", lost(m->gap_n, NGD_EV_GAP_N));
 	sb_puts(sb, "}}");
 }

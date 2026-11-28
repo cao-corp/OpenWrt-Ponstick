@@ -3,7 +3,11 @@
 """sio_spawn_mutate.py — TASKS #673: sio_spawn_test.c's checks BITE. Each MUTANT below (one needle of src/sfp_i2c/sfp_io_rt.c
 replaced, or of src/omci_ngd/ngd_mod.h's idle reap; lib/proc/proc.c is copied unmutated) must make its NAMED check of the host test FAIL; the unmutated copy must pass every check first.
 
-    sio_spawn_mutate.py --top <omci-utils-ng> --work <dir> --cc "<host cc + flags>"      (make -C omci-utils-ng test-sfp_i2c-spawn)
+    sio_spawn_mutate.py --top <omci-utils-ng> --work <dir>      (make -C omci-utils-ng test-sfp_i2c-spawn-mutate)
+
+The test program is built by the Makefile's OWN rule for build/host/sio_spawn_test (mutlib.compile_cmd: `make -n`'s compiler
+line, the two mutated .c swapped in, the copies' directory first on the include path for ngd_mod.h) — no source list or flag set
+of its own (W1391, TASKS #792).
 
 Each mutant: a copy of the two files with ONE needle replaced (exactly once — else BROKEN PROBE), the test rebuilt from the
 copy with the same command as the control, run in a fresh directory. The runner is tools/mutlib.py (control first, mutants in
@@ -37,18 +41,15 @@ MUTANTS = [
 ]
 # (the child's clean start — no blocked / ignored signal — is lib/proc's: tests/proc_host_test.c and its mutants,
 #  tests/proc_host_mutate.py; this test still checks it on the seam's children, with the unmutated proc.c)
-TEST = "src/sfp_i2c/test/sio_spawn_test.c"
-OTHER = ["lib/mono/mono.c", "lib/str/str.c", "tests/host_sys_shim.c"]
+TARGET = "build/host/sio_spawn_test"
 
 
 def build(a, src_dir, out):
-    """the test from the two files under src_dir (the others from --top); raises Broken on a failed compile"""
-    rt, proc = os.path.join(src_dir, os.path.basename(RT)), os.path.join(src_dir, os.path.basename(PROC))
-    cmd = "%s -Ilib -Isrc/common -Isrc/sfp_i2c -I%s -DHOST_TEST '-DSIO_PROGRAM_PATH=\"./fake_omng\"' -o %s %s %s %s %s -lpthread" % (
-        a.cc, src_dir, out, TEST, rt, proc, " ".join(OTHER))
-    p = mutlib.sh(cmd, cwd=a.top)
-    if p.rc:
-        raise mutlib.Broken("build: %s" % p.out[-600:])
+    """the Makefile's rule for the test, the two files under src_dir swapped in and src_dir first on the include path (its
+    ngd_mod.h copy); raises Broken on a failed compile"""
+    base = a.base.replace(" -I", " -I%s -I" % src_dir, 1)
+    mutlib.rebuild(a.top, base, TARGET, {RT: os.path.join(src_dir, os.path.basename(RT)),
+                                         PROC: os.path.join(src_dir, os.path.basename(PROC))}, out)
 
 
 def prepare(a, d, m=None):
@@ -69,10 +70,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--top", required=True)
     ap.add_argument("--work", required=True)
-    ap.add_argument("--cc", required=True)
     ap.add_argument("--only", default="")
     a = ap.parse_args()
     a.top = os.path.abspath(a.top)
+    a.base = mutlib.compile_cmd(a.top, TARGET, RT)
     muts = [mutlib.Mutant(n, [(f, nd, r)], want) for n, f, nd, r, want in MUTANTS]
     muts = mutlib.select(muts, a.only)
 

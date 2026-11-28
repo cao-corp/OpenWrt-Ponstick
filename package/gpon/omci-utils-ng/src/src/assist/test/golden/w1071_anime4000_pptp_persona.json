@@ -7,11 +7,11 @@
    "detail": "The OLT sees that device's equipment. The module answered 43 requests as that device does and keeps them as sent.",
    "evidence": [],
    "facts": {
-    "accept": "promiscuous",
     "accepted": 43,
     "label": "MEO FGW6 (Altice Labs GR141IG)",
     "name": "fgw6",
-    "not_delivered": []
+    "not_delivered": [],
+    "unsupported": "success"
    },
    "fix": {
     "kind": "none",

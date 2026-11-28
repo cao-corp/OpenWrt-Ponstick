@@ -103,7 +103,7 @@
   "FIO_GPE_EXCEPTION_QUEUE_CFG_SET[00000016]": "00000016000000b5000000010000000000000000",
   "FIO_GPE_EXCEPTION_QUEUE_CFG_SET[00000017]": "00000017000000b0000000000000000000000000",
   "FIO_GPE_EXCEPTION_QUEUE_CFG_SET[0000001c]": "0000001c000000b0000000000000000000000000",
-  "FIO_GPE_EXT_VLAN_CUSTOM_SET[00000000]": "00000000000086dd000000000000000000000000000000000000000000000000",
+  "FIO_GPE_EXT_VLAN_CUSTOM_SET[00000000]": "00000000000000000000000000000000000086dd000000000000000000000000",
   "FIO_GPE_GEM_LOOP_CFG_SET[00000001]": "00000001000000000000000000000000",
   "FIO_GPE_GEM_LOOP_CFG_SET[00000002]": "00000002000000000000000000000000",
   "FIO_GPE_GEM_LOOP_CFG_SET[00000003]": "00000003000000000000000000000000",
@@ -148,7 +148,7 @@
   "FIO_GPE_TCONT_CREATE[00000006]": "0000000600000002",
   "FIO_GPE_TCONT_CREATE[00000007]": "0000000700000002",
   "FIO_GPE_TCONT_SET[00000000]": "0000000000000103000000000000007f",
-  "FIO_GPE_TOD_SYNC_SET[30783030]": "3078303030303030000030303030303000000000",
+  "FIO_GPE_TOD_SYNC_SET[00000000]": "0000000000000000000000000000000000000000",
   "FIO_GPE_TOKEN_BUCKET_SHAPER_CREATE[00000000]": "0000000000000218",
   "FIO_GPE_TOKEN_BUCKET_SHAPER_CREATE[00000001]": "0000000100000000",
   "FIO_GPE_TOKEN_BUCKET_SHAPER_CREATE[00000002]": "0000000200000001",
@@ -213,7 +213,7 @@
   "FIO_GPE_TOKEN_BUCKET_SHAPER_CREATE[0000003d]": "0000003d0000003c",
   "FIO_GPE_TOKEN_BUCKET_SHAPER_CREATE[0000003e]": "0000003e0000003d",
   "FIO_GPE_TOKEN_BUCKET_SHAPER_CREATE[0000003f]": "0000003f0000003e",
-  "FIO_GPE_TOKEN_BUCKET_SHAPER_CREATE[00000040]": "000000400000003f",
+  "FIO_GPE_TOKEN_BUCKET_SHAPER_CREATE[00000043]": "000000430000003f",
   "FIO_GTC_CFG_SET[00000000]": "00000000000000050000000900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
   "FIO_LAN_LOOP_CFG_SET[00000000]": "0000000000000000000000000000000000000000000000000000000000000000",
   "FIO_LAN_PORT_802_1X_AUTH_CFG_SET[00000000]": "0000000000000000",
@@ -221,8 +221,7 @@
   "FIO_LAN_PORT_CFG_SET[00000000]": "0000000000000001ffffffff000000040000000f000000010000000400000005000007d000000001000000030000000000000000",
   "FIO_LAN_PORT_ENABLE[00000000]": "00000000",
   "FIO_ONU_LINE_ENABLE_SET[00000001]": "00000001",
-  "FIO_ONU_TEST_MODE_SET[6f6d6369]": "6f6d63695f646f776e6c6f61645f656e61626c653d3100000000000000000000",
-  "FIO_PSM_CFG_SET[00000000]": "00000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  "FIO_ONU_TEST_MODE_SET[6f6d6369]": "6f6d63695f646f776e6c6f61645f656e61626c653d3100000000000000000000"
  },
  "canon": {
   "bridge_ports": [
@@ -2159,9 +2158,9 @@
  "image": "head",
  "image_why": "BUILD omcid md5 f76445efe805d25691af65a050cb0e87 = r660's (commit cfc03a9e)",
  "inputs": {
-  "mib": "/home/pedro/_code/vibecoding/OpenWRT_MA5671A/port_scoping/tester_logs/2026-10-24_r660_sudo_cig/run-mib.scrubbed.txt",
+  "mib": "/home/pedro/ma5671a_scratch_keep/agents/L_T36/outer/port_scoping/tester_logs/2026-10-24_r660_sudo_cig/run-mib.scrubbed.txt",
   "omcc_gem": 64,
-  "recording": "/home/pedro/_code/vibecoding/OpenWRT_MA5671A/port_scoping/tester_logs/2026-10-24_r660_sudo_cig/run-omci_trace.scrubbed.txt",
+  "recording": "/home/pedro/ma5671a_scratch_keep/agents/L_T36/outer/port_scoping/tester_logs/2026-10-24_r660_sudo_cig/run-omci_trace.scrubbed.txt",
   "rules_uci": {
    "main": {
     "enabled": "1",
@@ -2172,16 +2171,24 @@
   "uci": {
    "asc": "1",
    "disable_rx_los_status": "1",
+   "equipment_id": "G-010G-R",
    "igmp_version": "3",
    "iopmask": "1",
    "lan_policer": "0",
    "lan_watchdog": "0",
    "o1_watchdog": "0",
-   "olt_fw_download": "pretend"
+   "olt_fw_download": "pretend",
+   "omcid_version": "3FE49717AOCK12",
+   "ont_version": "3FE49165BDAA",
+   "vendor_id": "ALCL"
   },
   "user_rules": []
  },
  "label": {
+  "internet": {
+   "router_vid": "untagged"
+  },
+  "internet_source": "the row's needed: 'untagged internet at his router' (DATA)",
   "needed": "untagged internet at his router",
   "needed_source": "port_scoping/ISSUE_SUDO_CIG_OLT.md:127 [F33] ('Internet through the OpenWRT router is working though without having to configure vlan') (DATA)",
   "olt_vendor": "ALCL",
@@ -2200,7 +2207,7 @@
   },
   "feed": "recording",
   "readback": {
-   "file": "/home/pedro/_code/vibecoding/OpenWRT_MA5671A/port_scoping/tester_logs/2026-10-24_r660_sudo_cig/0132.scrubbed.txt",
+   "file": "/home/pedro/ma5671a_scratch_keep/agents/L_T36/outer/port_scoping/tester_logs/2026-10-24_r660_sudo_cig/0132.scrubbed.txt",
    "line": 1447,
    "recipe_doc": true,
    "recipe_starts": [

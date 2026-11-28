@@ -45,9 +45,8 @@
 #define UE_LCT_DEFAULT_ADDR OMNG_LCT_DEFAULT_ADDR      /* src/common/omng_lct.h: the one copy (W861) */
 #define UE_LCT_DEFAULT_MASK OMNG_LCT_DEFAULT_MASK
 /* Q1 — the reset's scope (W844, TASKS #637): EVERYTHING — the settings (the overlay erased), the GPON identity (serial := the
- *   factory serial, the credentials and the EEPROM's identity fields removed) and the LCT address (Q2). 1 = that; there is no
- *   "settings only" verb here (OpenWrt's own `firstboot` is that). One constant so a later answer changes one line. */
-#define UE_RESET_SCOPE_EVERYTHING 1
+ *   factory serial, the credentials and the EEPROM's identity fields removed) and the LCT address (Q2); there is no
+ *   "settings only" verb here (OpenWrt's own `firstboot` is that). */
 /* Q3 — "also erase the other slot" is an OPTION (`reset --other-slot`), OFF unless asked: it is the fallback firmware a buyer
  *   may want. 1 = on by default. */
 #define UE_RESET_OTHER_SLOT_DEFAULT 0

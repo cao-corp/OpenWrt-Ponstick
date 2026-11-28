@@ -14,6 +14,8 @@
  *     "<err>@<N>") come from tests/fakedev_reply.h, shared with ocal_sim.c / top_sim.c (W843).
  * <seq> is a per-process counter from 0, exactly as fakedev's g_seq. Any non-GPON ioctl falls through to the real
  * syscall. Fixed mode only (the optic CLI/-v/-t paths do not fuzz).
+ * RV3: also linked -Wl,--wrap=rename — /fix/reset_in_write kills the program at its rename (a reset inside config_save's
+ * replacement of goi_table_laser_ref.csv); without the fixture the rename is the real one.
  */
 #include "base/base.h"
 #include "str/str.h"
@@ -22,6 +24,7 @@
 #include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <signal.h>
 #include "../../tests/wrap_musl.h"            /* the fakes below wrap musl's functions (TASKS #608 (2), W833) */
 #include "../../tests/fakedev_reply.h"         /* .seq / .bin replies + fix/force "<err>[@N]" (shared with ocal, W843) */
 
@@ -175,3 +178,34 @@ static int fake_ioctl(int fd, u32 req, void *arg)
 }
 
 WM_WRAP_IOCTL(fake_ioctl)
+
+/* RV3: a RESET INSIDE config_save's write of goi_table_laser_ref.csv. With /fix/reset_in_write present, the writer is
+ * killed (SIGKILL: nothing of its own runs after it) where a power cut or a watchdog reset would land at the latest —
+ * every byte written and flushed, the replacement not yet made: the rename (linked -Wl,--wrap=rename; without the fixture the
+ * real rename). cases/optic.py control_config_save_atomic then requires the OLD file whole and the new text beside it. */
+static bool reset_in_write(void) { return access("/fix/reset_in_write", F_OK) == 0; }
+
+static int fake_rename(const char *a, const char *b)
+{
+	if (reset_in_write()) kill(getpid(), SIGKILL);
+	return WM_REAL_RENAME(a, b);
+}
+WM_WRAP_RENAME(fake_rename)
+
+#ifdef OPTIC_SIM_INPLACE
+/* optic_cli_test_mut4 (linked -Wl,--wrap=io_replace_file): the IN-PLACE write config_save used before RV3 — the file opened
+ * with O_TRUNC and written over — with the reset landing inside it (after half the bytes). The save-atomic control MUST catch
+ * it: the file it leaves is cut. */
+int __wrap_io_replace_file(const char *path, const void *data, size_t n, int mode);
+int __wrap_io_replace_file(const char *path, const void *data, size_t n, int mode)
+{
+	(void)mode;
+	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+	if (fd < 0) return -errno;
+	io_write_all(fd, data, n / 2);
+	if (reset_in_write()) kill(getpid(), SIGKILL);
+	io_write_all(fd, (const char *)data + n / 2, n - n / 2);
+	close(fd);
+	return 0;
+}
+#endif

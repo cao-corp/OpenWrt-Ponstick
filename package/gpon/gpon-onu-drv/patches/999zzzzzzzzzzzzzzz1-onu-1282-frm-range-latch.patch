@@ -1,0 +1,121 @@
+Generator: port_scoping/patch_scripts/gen_w1282_frm_range_latch.py (patch_gen.PatchGen; W1282, 2026-11-15), anchors from
+build_dir's src/ with every patch before this one applied.
+
+Subject: onu: latch GTC FRM_RANGE in gtc_frm_reset and show it in the alarm view — #FAITHFUL-DEVIATION(frame range latch), DEVIATIONS B55
+
+WHAT. gtc_frm_reset (7.5.1 @0x57660: BWMT_CTRL |= RST_MIN | RST_MAX, nothing else) first reads GTC FRM_RANGE (gtc+0x2D8:
+MIN SSTART 31:16, MAX SSTOP 15:0 over every BW map since the previous reset) into a file-static latch with the jiffies of the
+read and a since-load count, then does 7.5.1's write unchanged. One read added, no write, no lock, no call, no entry point. A
+typed getter, gtc_ll_frm_range_get (struct gtc_frm_range: the latched word, its age in ms, the count, and the register now),
+feeds four new lines at the end of /proc/driver/onu/gtc_alarm (B39's read-only view): frm_range_resets, frm_range_last and
+frm_range_last_age_ms (both only once a reset happened), frm_range_now.
+WHY. W1277 verdict 6 / TASKS #777 R6: omci_ngd measured the PON tree's upstream allocation (pon.tree_us_*) from a raw onurg
+read of FRM_RANGE and repeated, in userland, the PSM thread's rule for when the driver resets it. The register's reset belongs
+to the driver, so the driver keeps each finished period; the reader takes the whole last period (never a window of random
+age) and judges it fresh from its age, without knowing the PSM states.
+PROOF. gate_653.py P4 (the view: five reads, FRM_RANGE the fifth, no write) and P8 (gtc_frm_reset: 7.5.1's effects plus
+exactly one READ of gtc+0x2D8); rebuild_gate's markers.
+
+diff -urN a/src/drv_onu_ll_gtc.c b/src/drv_onu_ll_gtc.c
+--- a/src/drv_onu_ll_gtc.c	2026-11-15 05:00:41.958878158 +0000
++++ b/src/drv_onu_ll_gtc.c	2026-11-15 05:00:41.959879248 +0000
+@@ -18,6 +18,7 @@
+ #include "ifxos_memory_alloc.h"	/* 999zzzzw4: gtc_dump's per-call BWmap buffer */
+ #include <linux/delay.h>		/* #FAITHFUL-DEVIATION(tcont grant view): usleep_range */
+ #include <linux/ktime.h>		/* #FAITHFUL-DEVIATION(tcont grant view): ktime_get */
++#include <linux/jiffies.h>		/* #FAITHFUL-DEVIATION(frame range latch): jiffies, jiffies_to_msecs */
+ 
+ 
+ 
+@@ -2412,9 +2413,28 @@
+    ⚠ The oracle takes NO arguments and tail-calls the register write, so its return value IS
+    the write's. Our `gtc_w32_mask` is void, which is the same observable behaviour on this
+    platform (reg_w32_mask cannot fail); the void return is deliberate, not an oversight.
++
++   #FAITHFUL-DEVIATION(frame range latch) — DEVIATIONS §B B55, W1282 (TASKS #777 R6): ours first
++   reads GTC_FRM_RANGE (gtc+0x2D8, not a clear-on-read register) into gtc_frm_latch with the
++   jiffies of the read and a count — the whole period that is about to end — so a reader of
++   gtc_ll_frm_range_get gets a finished period, never a window of random age, and needs no copy
++   of the PSM thread's rule for when the reset runs. 7.5.1's write follows unchanged. Writer:
++   the PSM thread only (psm_fsm_thread, CPU0 island); reader: the alarm view (CPU0 island); the
++   kernel is non-preemptible and neither runs in an interrupt, so the three stores are seen
++   together. No lock, no call, no write added.
+ */
++static struct {
++	uint32_t range;		/* GTC_FRM_RANGE as the last reset read it */
++	unsigned long at;	/* jiffies of that read */
++	uint32_t resets;	/* gtc_frm_reset calls since load (0: range / at not set yet) */
++} gtc_frm_latch;
++
+ void gtc_frm_reset(void)
+ {
++	/* #FAITHFUL-DEVIATION(frame range latch) — B55: the finished period, read before the reset */
++	WRITE_ONCE(gtc_frm_latch.range, gtc_r32(upstr_gtc_frm_range));
++	WRITE_ONCE(gtc_frm_latch.at, jiffies);
++	WRITE_ONCE(gtc_frm_latch.resets, gtc_frm_latch.resets + 1U);
+ 	gtc_w32_mask(0, GTC_BWMT_CTRL_RST_MIN | GTC_BWMT_CTRL_RST_MAX,
+ 		     upstr_gtc_bwmt_ctrl);
+ }
+@@ -2932,12 +2952,24 @@
+ 	gtc_dump_view(s, true);
+ }
+ 
++/* #FAITHFUL-DEVIATION(frame range latch) — DEVIATIONS §B B55, W1282: the latch gtc_frm_reset keeps, and the register now
++   (one read of GTC_FRM_RANGE, not clear-on-read). Called on the CPU0 island, as is the only writer (see gtc_frm_reset). */
++void gtc_ll_frm_range_get(struct gtc_frm_range *r)
++{
++	r->resets = READ_ONCE(gtc_frm_latch.resets);
++	r->last = READ_ONCE(gtc_frm_latch.range);
++	r->last_age_ms = r->resets ? jiffies_to_msecs(jiffies - READ_ONCE(gtc_frm_latch.at)) : 0U;
++	r->now = gtc_r32(upstr_gtc_frm_range);
++}
++
+ /* #FAITHFUL-DEVIATION(gtc alarm view) — DEVIATIONS §B B39, TASKS #546 (W638 §7, W653 §2.1 = the format).
+    /proc/driver/onu/gtc_alarm. READ-ONLY: four direct status reads, none clear-on-read (W653 §2.3) — USSTAT, USESTAT,
+    DSCNTRSTAT, MRX3 and BWMB_RD are NOT read, and gtc_ll_alarm_get is not called; no write, no lock, no sleep.
+-   The current values use gtc_alarm_get's own formulas (drv_onu_gtc.c), WITHOUT its acknowledge. */
++   The current values use gtc_alarm_get's own formulas (drv_onu_gtc.c), WITHOUT its acknowledge. A fifth read,
++   GTC_FRM_RANGE, comes with B55's lines at the end (gtc_ll_frm_range_get). */
+ void gtc_ll_alarm_view(struct seq_file *s, const uint32_t ploam_alarm)
+ {
++	struct gtc_frm_range frm;
+ 	uint32_t ds, dsi, usi, bwm, word, cur, any;
+ 	unsigned int i;
+ 
+@@ -2991,6 +3023,13 @@
+ 			   (uint32_t)atomic_read(&gtc_bwmstat_bit_acks[i]));
+ 	/* #FAITHFUL-DEVIATION(gtc alarm view) — B39, TASKS #626: the USISTAT MINSST acknowledges */
+ 	seq_printf(s, "usistat_minsst_acks=%u\n", (uint32_t)atomic_read(&gtc_usistat_minsst_acks));
++	/* #FAITHFUL-DEVIATION(frame range latch) — B55, W1282: the last finished FRM_RANGE period (its age in ms) and the
++	   running one; frm_range_last / _last_age_ms only once gtc_frm_reset has run */
++	gtc_ll_frm_range_get(&frm);
++	seq_printf(s, "frm_range_resets=%u\n", frm.resets);
++	if (frm.resets)
++		seq_printf(s, "frm_range_last=0x%08x\nfrm_range_last_age_ms=%u\n", frm.last, frm.last_age_ms);
++	seq_printf(s, "frm_range_now=0x%08x\n", frm.now);
+ }
+ 
+ /* #FAITHFUL-DEVIATION(tcont grant view) — DEVIATIONS §B B41, TASKS #546 (W638 §6, W654, W653 §6 = the format).
+diff -urN a/src/drv_onu_ll_gtc.h b/src/drv_onu_ll_gtc.h
+--- a/src/drv_onu_ll_gtc.h	2026-11-15 05:00:41.958993224 +0000
++++ b/src/drv_onu_ll_gtc.h	2026-11-15 05:00:41.959944240 +0000
+@@ -640,6 +640,19 @@
+ void gtc_ll_alarm_view(struct seq_file *s, const uint32_t ploam_alarm);
+ 
+ /**
++   #FAITHFUL-DEVIATION(frame range latch) — DEVIATIONS §B B55, W1282: GTC_FRM_RANGE (gtc+0x2D8; MIN SSTART 31:16, MAX
++   SSTOP 15:0, bytes, over every BW map since the last reset) as gtc_frm_reset latched it right before its reset — one
++   whole PSM period — and as it reads now. READ-ONLY (one register read, not clear-on-read).
++*/
++struct gtc_frm_range {
++	uint32_t last;		/* the latched word: the last finished period (valid when resets > 0) */
++	uint32_t last_age_ms;	/* ms since that latch (0 when resets == 0) */
++	uint32_t resets;	/* gtc_frm_reset calls since load */
++	uint32_t now;		/* the register now: the running period, last_age_ms old */
++};
++void gtc_ll_frm_range_get(struct gtc_frm_range *r);
++
++/**
+    #FAITHFUL-DEVIATION(tcont grant view) — /proc/driver/onu/tcont_grant (W653 §6.1): the upstream grant per Alloc-ID,
+    sampled from BWMAPRH/RL. READ-ONLY; SLEEPS ~64-130 ms per call (process context only).
+ */

@@ -86,24 +86,15 @@ bad:
 	return -1;
 }
 
-static void put_hex(strbuf *sb, const u8 *b, u32 n)
-{
-	static const char hx[] = "0123456789abcdef";
-	for (u32 i = 0; i < n; i++) {
-		sb_putc(sb, hx[b[i] >> 4]);
-		sb_putc(sb, hx[b[i] & 15]);
-	}
-}
-
 void co_cred_render(const struct co_cred_rec *r, strbuf *sb)
 {
 	sb_puts(sb, CO_CRED_HDR "\nsalt ");
-	put_hex(sb, r->salt, CO_CRED_SALT);
+	sb_puthex(sb, r->salt, CO_CRED_SALT);
 	sb_putc(sb, '\n');
 	for (int i = 0; i < CO_CRED_N; i++) {
 		sb_puts(sb, co_cred_key[i]);
 		sb_putc(sb, ' ');
-		if (r->set[i]) put_hex(sb, r->dig[i], SHA256_LEN);
+		if (r->set[i]) sb_puthex(sb, r->dig[i], SHA256_LEN);
 		else sb_putc(sb, '-');
 		sb_putc(sb, '\n');
 	}

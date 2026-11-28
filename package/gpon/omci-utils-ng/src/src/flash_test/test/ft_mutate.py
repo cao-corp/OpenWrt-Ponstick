@@ -11,8 +11,9 @@ and the MIPS sandbox are rebuilt from it; the named check must then fail:
   unit           build/host ft_test (its "FAIL ft:<name>" lines)
   <group>.<n>    ft_sbx.py --only <group> against the mutant's sandbox (cut runs every 8th operation here; the full sweep is
                  test-flash_test's)
-The refusal rules each have their own mutant (booted, committed, mtd0, mtd1, window, RAM boot, no mtdparts, the three-way booted
-check, the running slot valid, retired, env, busy) and one SAFETY TWIN removes all three range rules at once: the sandbox must
+The refusal rules each have their own mutant (booted, the start setting — both halves, in src/common/omng_flash_refuse.h, copied
+in beside the tool like omng_flashbad.h —, mtd0, mtd1, window, RAM boot, no mtdparts, the three-way running-slot check, the running
+slot valid, retired, env, busy) and one SAFETY TWIN removes all three range rules at once: the sandbox must
 then see the flash outside the slot change. rc 0 every mutant caught · 1 a mutant survived / the control failed · 2 BROKEN PROBE.
 """
 import argparse, os, re, shutil, subprocess, sys
@@ -20,38 +21,45 @@ import argparse, os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
 import test_slots  # noqa: E402
 
-RANGES = ("\t\t\t\tif (lo < FT_MTD0_END) t->refuse |= FT_R_MTD0;\n"
-          "\t\t\t\tif (lo < FT_MTD1_END && hi > FT_MTD0_END) t->refuse |= FT_R_MTD1;\n"
+RANGES = ("\t\t\t\tif (lo < FT_MTD0_END) t->refuse |= OMNG_FR_MTD0;\n"
+          "\t\t\t\tif (lo < FT_MTD1_END && hi > FT_MTD0_END) t->refuse |= OMNG_FR_MTD1;\n"
           "\t\t\t\t/* W950: the slot as U-Boot's table on the command line places it (the boundary may have moved) */\n"
           "\t\t\t\tbool win = bnd > FT_SLOT0_OFF && bnd < FT_FLASH_END &&\n"
           "\t\t\t\t\t   ((s == 0 && lo == FT_SLOT0_OFF && m->size == bnd - FT_SLOT0_OFF) ||\n"
           "\t\t\t\t\t    (s == 1 && lo == bnd && m->size == FT_FLASH_END - bnd));\n"
-          "\t\t\t\tif (!win || m->erasesize != FT_BLOCK) t->refuse |= FT_R_WINDOW;\n")
+          "\t\t\t\tif (!win || m->erasesize != FT_BLOCK) t->refuse |= OMNG_FR_WINDOW;\n")
+# the shared headers whose rules are the tool's: copied in beside it so a mutant can change them
+SHARED = ("omng_flashbad.h", "omng_flash_refuse.h")
 # (name, file, needle, replacement, the check that must FAIL: "unit:<ft:name>" or "<group>.<name>")
 MUTANTS = [
     # ---- the refusal rules
-    ("no_booted", "ft_core.c", "if (s == t->booted) t->refuse |= FT_R_BOOTED;", "", "refuse.booted"),
-    ("no_booted_unit", "ft_core.c", "if (s == t->booted) t->refuse |= FT_R_BOOTED;", "", "unit:ft:decide.booted"),
-    ("no_committed", "ft_core.c", "else if (f->committed == s) t->refuse |= FT_R_COMMITTED;", "", "refuse.committed"),
-    ("committed_unknown_ok", "ft_core.c", "if (f->committed != 0 && f->committed != 1) t->refuse |= FT_R_COMMITTED;\n\telse ",
-     "", "refuse.committed_unknown"),
-    ("no_mtd0", "ft_core.c", "if (lo < FT_MTD0_END) t->refuse |= FT_R_MTD0;", "", "refuse.mtd0"),
-    ("no_mtd1", "ft_core.c", "if (lo < FT_MTD1_END && hi > FT_MTD0_END) t->refuse |= FT_R_MTD1;", "(void)hi;", "refuse.mtd1"),
+    ("no_booted", "ft_core.c", "if (s == t->booted) t->refuse |= OMNG_FR_BOOTED;", "", "refuse.booted"),
+    ("no_booted_unit", "ft_core.c", "if (s == t->booted) t->refuse |= OMNG_FR_BOOTED;", "", "unit:ft:decide.booted"),
+    ("no_start_rule", "ft_core.c", "\tt->refuse |= omng_fr_start(f->env_read, f->committed, s, false);\n", "",
+     "refuse.starts_target"),
+    ("starts_target_off", "omng_flash_refuse.h", "(committed == target ? OMNG_FR_STARTS_TARGET : 0)", "0", "refuse.starts_target"),
+    ("start_unset_ok", "omng_flash_refuse.h", "\tif (committed != 0 && committed != 1) return OMNG_FR_START_UNSET;\n", "",
+     "refuse.start_unset"),
+    ("no_mtd0", "ft_core.c", "if (lo < FT_MTD0_END) t->refuse |= OMNG_FR_MTD0;", "", "refuse.mtd0"),
+    ("no_mtd1", "ft_core.c", "if (lo < FT_MTD1_END && hi > FT_MTD0_END) t->refuse |= OMNG_FR_MTD1;", "(void)hi;", "refuse.mtd1"),
     ("mtd1_edge", "ft_core.c", "if (lo < FT_MTD1_END && hi > FT_MTD0_END)", "if (lo < FT_MTD0_END && hi > FT_MTD0_END)",
      "unit:ft:decide.mtd1_inside"),
-    ("no_window", "ft_core.c", "if (!win || m->erasesize != FT_BLOCK) t->refuse |= FT_R_WINDOW;", "(void)win;", "refuse.window"),
+    ("no_window", "ft_core.c", "if (!win || m->erasesize != FT_BLOCK) t->refuse |= OMNG_FR_WINDOW;", "(void)win;", "refuse.window"),
     ("no_erasesize", "ft_core.c", "if (!win || m->erasesize != FT_BLOCK)", "if (!win)", "unit:ft:decide.erasesize"),
     ("no_ranges_at_all", "ft_core.c", RANGES, "\t\t\t\t(void)hi;\n", "refuse.mtd0"),
-    ("no_ram_boot", "ft_core.c", "if (!f->mounts_read || !f->root_flash) t->refuse |= FT_R_RAM_BOOT;", "", "refuse.ram_boot"),
-    ("no_cmdline_rule", "ft_core.c", "if (b_cmd < 0) t->refuse |= FT_R_NO_CMDLINE;", "", "refuse.no_mtdparts"),
-    ("trust_linux_name", "ft_core.c", "b_cmd != b_lin || b_lin != b_name", "b_lin != b_name", "refuse.booted_unknown"),
-    ("no_running_valid", "ft_core.c", "if (t->booted < 0 || f->valid[t->booted] != 1) t->refuse |= FT_R_BOOT_INVALID;", "",
+    ("no_ram_boot", "ft_core.c", "if (!f->mounts_read || !f->root_flash) t->refuse |= OMNG_FR_RAM_BOOT;", "", "refuse.ram_boot"),
+    ("no_cmdline_rule", "ft_core.c", "if (b_cmd < 0) t->refuse |= OMNG_FR_NO_CMDLINE;", "", "refuse.no_mtdparts"),
+    ("trust_linux_name", "ft_core.c", "b_cmd != b_lin || b_lin != b_name", "b_lin != b_name", "refuse.running_unknown"),
+    ("no_running_valid", "ft_core.c",
+     "\tt->refuse |= omng_fr_running_valid(f->env_read, t->booted, t->booted >= 0 ? f->valid[t->booted] : -1);\n", "",
+     "refuse.running_invalid"),
+    ("running_valid_ignored", "omng_flash_refuse.h", "env_read && (running == 0 || running == 1) && valid != 1", "false",
      "refuse.running_invalid"),
     ("no_retired", "ft_core.c", "if ((s == 0 || s == 1) && f->flash_bad_present && ft_bad_names(f->flash_bad, s))", "if (0)",
      "refuse.retired"),
-    ("no_env_rule", "ft_core.c", "if (!f->env_read) t->refuse |= FT_R_ENV;", "", "refuse.env"),
-    ("no_busy", "flash_test.c", "if (g_lockfd < 0 || flock(g_lockfd, LOCK_EX | LOCK_NB) < 0) R.t.refuse |= FT_R_BUSY;",
-     "if (g_lockfd < 0) R.t.refuse |= FT_R_BUSY;", "refuse.busy"),
+    ("no_env_rule", "ft_core.c", "if (!f->env_read) t->refuse |= OMNG_FR_ENV;", "", "refuse.env"),
+    ("no_busy", "flash_test.c", "if (g_lockfd < 0 || flock(g_lockfd, LOCK_EX | LOCK_NB) < 0) R.t.refuse |= OMNG_FR_BUSY;",
+     "if (g_lockfd < 0) R.t.refuse |= OMNG_FR_BUSY;", "refuse.busy"),
     ("bad_names_loose", "omng_flashbad.h", "p[5] == (char)('0' + s) &&\n\t       (e - p == 6 || p[6] == ':')", "p[5] == (char)('0' + s)",
      "unit:ft:bad.strict"),
     # ---- the order and the engine
@@ -84,7 +92,7 @@ MUTANTS = [
     ("slow_fails", "ft.h", "#define FT_B_FAILING      0x007fu", "#define FT_B_FAILING      0x067fu", "fault.slow"),
     ("status_never_died", "flash_test.c", "return says_running && !held ? 5 : 0;", "(void)says_running;\n\treturn 0;", "cut.status_died"),
     # W950: the single-slot layout is refused by name, and the window follows the command line's boundary
-    ("single_not_refused", "ft_core.c", "t->refuse |= FT_R_SINGLE | (f->env_read ? 0 : FT_R_ENV);", "(void)0;", "unit:ft:decide.single"),
+    ("single_not_refused", "ft_core.c", "t->refuse |= OMNG_FR_SINGLE | (f->env_read ? 0 : OMNG_FR_ENV);", "(void)0;", "unit:ft:decide.single"),
     ("window_fixed_factory", "ft_core.c", "(s == 1 && lo == bnd && m->size == FT_FLASH_END - bnd)",
      "(s == 1 && lo == FT_SLOT1_OFF && m->size == 0x00800000u)", "unit:ft:decide.moved"),   # (the factory image1: 8 MiB)
     ("w25_claims_ecc", "ft_core.c", "\tif (!r->caps.ecc) {\n\t\tomng_json_str(sb, \"weak_cells\");",
@@ -129,7 +137,8 @@ def one(a, m):
     d = os.path.join(a.work, name)
     src = os.path.join(d, "src")
     shutil.copytree(os.path.join(a.top, "src/flash_test"), src, ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy(os.path.join(a.top, "src/common/omng_flashbad.h"), src)     # found before src/common: "" include, same dir
+    for h in SHARED:
+        shutil.copy(os.path.join(a.top, "src/common", h), src)           # found before src/common: "" include, same dir
     path = os.path.join(src, fn)
     text = open(path).read()
     n = text.count(needle)
@@ -159,7 +168,8 @@ def main():
         return 2
     ctl = os.path.join(a.work, "_control")
     shutil.copytree(os.path.join(a.top, "src/flash_test"), os.path.join(ctl, "src"), ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy(os.path.join(a.top, "src/common/omng_flashbad.h"), os.path.join(ctl, "src"))
+    for h in SHARED:
+        shutil.copy(os.path.join(a.top, "src/common", h), os.path.join(ctl, "src"))
     try:
         bins = build(a, os.path.join(ctl, "src"), os.path.join(ctl, "bin"))
     except RuntimeError as e:

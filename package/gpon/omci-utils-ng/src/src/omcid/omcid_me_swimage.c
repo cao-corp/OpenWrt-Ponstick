@@ -176,7 +176,26 @@ u32 omcid_swimage_running_from_mtd(const char *text)
 	return 0;
 }
 
-/* PRETEND: lay a persisted pretence over the real snapshot — unless the real state moved under it */
+/* OMCID-FIX(identity active image), the pretence half (W1294 follow-up): the ME 7 picture a pretence is MADE ON and checked
+ * against — the picture presented WITHOUT a pretence: a device's ME 7 picture or an identity's (its flags, and the identity's
+ * version text per instance), else the real slots (the module's own picture). stock2 keeps no pretence; until W1294 the basis was
+ * always the REAL state, so under an identity our own sysupgrade (the real slot flips) dropped the OLT's last Activate and the OLT
+ * activated again. Now an identity's pretence survives a change of our real slots and is dropped only when the identity's
+ * versions change or the identity goes (the presented picture differs); the module's own picture still drops it at a real
+ * upgrade or slot switch. Called before pretend_overlay lays the pretence over g_boot. */
+static void presented_basis(struct omcid_swdl_pretend *b)
+{
+	const struct omcid_ident *id = omcid_ident_get();
+	b->basis_active = g_boot.active[1];
+	b->basis_committed = g_boot.committed[1];
+	for (u32 i = 0; i < 2; i++) {
+		b->basis_valid[i] = g_boot.valid[i];
+		memcpy(b->basis_ver[i], id && id->sw_set[i] ? id->sw[i] : g_boot.version[i], OMCID_SWIMAGE_VERSION_LEN);
+	}
+}
+static struct omcid_swdl_pretend g_basis;   /* presented_basis() of the snapshot in force (taken at each boot / reboot read) */
+
+/* PRETEND: lay a persisted pretence over the presented snapshot — unless the picture it was made on moved under it */
 static void pretend_overlay(void)
 {
 	struct omcid_swdl_pretend p;
@@ -185,17 +204,18 @@ static void pretend_overlay(void)
 		return;
 	if (!pretend()) {
 		omcid_oltreq_log(OMCID_LOG_NOTICE, "[omcid] software image: an OLT-image pretence is stored, but "
-				 "gpon.onu.olt_fw_download is refuse: ME 7 reports the real images");
+				 "gpon.onu.olt_fw_download is refuse: ME 7 reports the images without it");
 		return;
 	}
-	same = p.basis_active == g_boot.ractive[1] && p.basis_committed == g_boot.rcommitted[1] &&
-	       p.basis_valid[0] == g_boot.rvalid[0] && p.basis_valid[1] == g_boot.rvalid[1] &&
-	       memcmp(p.basis_ver[0], g_boot.rversion[0], OMCID_SWIMAGE_VERSION_LEN) == 0 &&
-	       memcmp(p.basis_ver[1], g_boot.rversion[1], OMCID_SWIMAGE_VERSION_LEN) == 0;
+	same = p.basis_active == g_basis.basis_active && p.basis_committed == g_basis.basis_committed &&
+	       p.basis_valid[0] == g_basis.basis_valid[0] && p.basis_valid[1] == g_basis.basis_valid[1] &&
+	       memcmp(p.basis_ver[0], g_basis.basis_ver[0], OMCID_SWIMAGE_VERSION_LEN) == 0 &&
+	       memcmp(p.basis_ver[1], g_basis.basis_ver[1], OMCID_SWIMAGE_VERSION_LEN) == 0;
 	if (!same) {
-		/* a real upgrade or slot switch since the OLT's activate: the pretence would now hide a real change */
-		omcid_oltreq_log(OMCID_LOG_NOTICE, "[omcid] software image: the OLT-image pretence is dropped — the real images "
-				 "changed since it was made (a firmware upgrade or a slot switch)");
+		/* the picture it was made on changed since the OLT's activate (the identity's versions, the identity itself, or — with
+		 * no identity version — the unit's own slots): the pretence would now hide that change */
+		omcid_oltreq_log(OMCID_LOG_NOTICE, "[omcid] software image: the OLT-image pretence is dropped — the images it was "
+				 "made on changed since (the identity's software versions, or the module's own firmware slots)");
 		if (g_hooks.pretend_save)
 			(void)g_hooks.pretend_save(g_hooks.user, NULL);
 		return;
@@ -246,18 +266,44 @@ int omcid_swimage_boot_read(void)
 		g_boot.active[img] = g_boot.ractive[img];
 		memcpy(g_boot.version[img], g_boot.rversion[img], OMCID_SWIMAGE_VERSION_LEN);
 	}
+	/* OMCID-FIX(identity active image) (W1294, Tersine's r682 report): an identity's software version (the owner's
+	 * omcid_version, else the base's sample) is the version the ONT RUNS — image 0 presents it, so image 0 is presented running
+	 * and committed, image 1 neither; the slot OUR firmware boots from stays out of the identity. stock2 (0x441ad8) presents the
+	 * real slot flags, and on this module the real slot flips with every upgrade (install.sh writes the free slot): booted from
+	 * image 1, ME 7 told the OLT the ONT ran the SECOND version (omcid_version2), and his OLT activated image 0 to bring back the
+	 * version it wanted (the pretence record: image 0 running + committed, no image of its own). A base with an ME 7 picture
+	 * (sw_images) presents its OEM's flags: the cells in force are laid over this below; the module's own identity (no version
+	 * text) keeps the real ones, as stock2; an OLT pretence is still laid over this below. Every flag is the identity's (W1296
+	 * review): image 1 presents the identity's second version (or the first again), so it is valid too, whatever the other flash
+	 * slot holds (invalid, or no second slot). */
+	{
+		const struct omcid_ident *id = omcid_ident_get();
+		if (id && id->sw_set[0]) {
+			g_boot.committed[0] = g_boot.active[0] = g_boot.valid[0] = 1;
+			g_boot.committed[1] = g_boot.active[1] = 0;
+			g_boot.valid[1] = 1;
+		}
+	}
 	/* TASKS #736: a template device PRESENTS its OEM's images (the FGW6: image 1 3HDMSW00000000 committed + active, image 0
 	 * valid, neither, its version 14 bytes of its RAM — W1062 #67 / #69): the presented picture the pretence lays itself over,
-	 * as over the real one; the real values (r*) stay what the pretence's basis and every log line read */
+	 * as over the real one; the real values (r*) stay what the pretence's basis and every log line read. W1334 §5.6 (part O2):
+	 * EACH FLAG IS THE CELL IN FORCE (the cell loop: the owner's custom profile's 7.I.2-4, else the model's picture), laid over the
+	 * unit's own picture above flag by flag — the value ME 7 STARTS with at the MIB build; the download's state machine (an OLT's
+	 * Activate / Commit, the pretence) moves it afterwards as it moves any flag */
 	for (u32 img = 0; img < 2; img++) {
-		const struct omcid_persona_swimg *ps = omcid_persona_swimage(img);
-		if (!ps)
+		struct omcid_persona_swimg ps;
+		memcpy(ps.version, g_boot.version[img], OMCID_SWIMAGE_VERSION_LEN);
+		ps.committed = g_boot.committed[img];
+		ps.active = g_boot.active[img];
+		ps.valid = g_boot.valid[img];
+		if (!omcid_persona_swimage(img, &ps))
 			continue;
-		memcpy(g_boot.version[img], ps->version, OMCID_SWIMAGE_VERSION_LEN);
-		g_boot.committed[img] = ps->committed;
-		g_boot.active[img] = ps->active;
-		g_boot.valid[img] = ps->valid;
+		memcpy(g_boot.version[img], ps.version, OMCID_SWIMAGE_VERSION_LEN);
+		g_boot.committed[img] = ps.committed;
+		g_boot.active[img] = ps.active;
+		g_boot.valid[img] = ps.valid;
 	}
+	presented_basis(&g_basis);
 	if (g_boot.status == 0)
 		pretend_overlay();
 	return g_boot.status;
@@ -690,6 +736,20 @@ static void swimage_init(struct mib *mib, struct me *me)
 	me->data[OMCID_SWIMAGE_OFF_COMMITTED] = g_boot.committed[img];
 	me->data[OMCID_SWIMAGE_OFF_ACTIVE] = g_boot.active[img];
 	me->data[OMCID_SWIMAGE_OFF_VALID] = g_boot.valid[img];
+	/* W1342 (W1334 step 2, W1333 R1): the OEM's attributes 5 / 6 (product code, image hash) where the class in force has them (a
+	 * derived ME 7: the OEM's class appended to stock2's) — STORED cells, the model's (7.I.5 / 7.I.6), never the pretence's or
+	 * the boot's; a cell the model does not state stays zero */
+	{
+		struct omcid_persona_swcell scv;
+		const struct omcid_persona_swcell *sc = omcid_persona_swcells(img, &scv) ? &scv : NULL;
+		for (u8 i = 0; sc && me->cls && i < me->cls->nattr; i++) {
+			const struct me_attr *at = &me->cls->attrs[i];
+			if (at->number == 5 && sc->has_pc && at->size == sizeof sc->product_code)
+				memcpy(me->data + at->offset, sc->product_code, sizeof sc->product_code);   /* persona-mutant:swcell_pc */
+			if (at->number == 6 && sc->has_hash && at->size == sizeof sc->image_hash)
+				memcpy(me->data + at->offset, sc->image_hash, sizeof sc->image_hash);
+		}
+	}
 	/* a fresh instance has a fresh internal block (stock2 malloc + memset 24 @0x422f92-0x422fbc): idle */
 	cap_stop(img, false, "the ME was re-created (MIB reset)", OMCID_SWDL_WHY_ENDED);
 	memset(&g_dl[img], 0, sizeof g_dl[img]);
@@ -1237,11 +1297,11 @@ static void pretend_make(struct mib *mib, u32 active, u32 committed)
 		memcpy(p.basis_ver, g_pr.basis_ver, sizeof p.basis_ver);
 		p.since_wall_s = g_pr.since_wall_s;
 	} else {
-		p.basis_active = g_boot.ractive[1];
-		p.basis_committed = g_boot.rcommitted[1];
-		p.basis_valid[0] = g_boot.rvalid[0];
-		p.basis_valid[1] = g_boot.rvalid[1];
-		memcpy(p.basis_ver, g_boot.rversion, sizeof p.basis_ver);
+		/* the picture presented without a pretence (presented_basis: the identity's, a device's, else the real slots) */
+		p.basis_active = g_basis.basis_active;
+		p.basis_committed = g_basis.basis_committed;
+		memcpy(p.basis_valid, g_basis.basis_valid, sizeof p.basis_valid);
+		memcpy(p.basis_ver, g_basis.basis_ver, sizeof p.basis_ver);
 		p.since_wall_s = omcid_oltreq_wall();
 	}
 	/* over 0: the OLT activated / committed a REAL slot (no image of its own — sudo's OLT, W868: image 0 already presented its
@@ -1338,7 +1398,9 @@ static enum omci_result swim_commit(struct omci_ctx *ctx, struct mib *mib, struc
 	if (other)
 		other->data[OMCID_SWIMAGE_OFF_COMMITTED] = 0;
 	mib_data_sync_bump(mib);
-	pretend_make(mib, g_pr.valid ? g_pr.active : (g_boot.ractive[1] ? 1u : 0u), img);
+	/* the running image the OLT was shown (a device's picture, an identity's image 0: OMCID-FIX(identity active image)), never
+	 * the slot our firmware boots from */
+	pretend_make(mib, g_pr.valid ? g_pr.active : (g_boot.active[1] ? 1u : 0u), img);
 	if (g_hooks.pretend_save)
 		sv = g_hooks.pretend_save(g_hooks.user, &g_pr);
 	snprintf(line, sizeof line, "[omcid] OLT COMMIT software image %u: PRETENDED — ME 7 reports it committed%s; the U-Boot "
@@ -1372,11 +1434,12 @@ static void swimage_present(const struct me *me, u8 *data)
 	memcpy(data + OMCID_SWIMAGE_OFF_VERSION, id->sw[img], OMCID_SWIMAGE_VERSION_LEN);
 }
 
-static void swimage_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
+static int swimage_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
 {
 	(void)ctx;
 	(void)mib;
 	swimage_present(me, data);
+	return 0;
 }
 
 /* stock2's generic Get (0x42a44d) on the presented copy */

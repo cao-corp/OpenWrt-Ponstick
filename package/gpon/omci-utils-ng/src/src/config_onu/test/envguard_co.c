@@ -24,7 +24,7 @@ int main(int argc, char **argv, char **envp)
 		v[k] = eq + 1;
 		k++;
 	}
-	int r = argc > 1 && !strcmp(argv[1], "pw-clear") ? co_env_set_pw_clear(n, v, k) : co_env_set(n, v, k);
+	int r = argc > 1 && !strcmp(argv[1], "pw-clear") ? co_env_set_pw_clear(n, v, k, 0, NULL) : co_env_set(n, v, k);
 	dprintf(1, "rc=%d\n", r);
 	return 0;
 }

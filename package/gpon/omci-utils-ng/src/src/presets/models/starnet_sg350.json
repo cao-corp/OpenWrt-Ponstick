@@ -1,0 +1,36 @@
+{
+ "format": "oem-model-1",
+ "id": "starnet_sg350",
+ "label": "Star-Net SG350 (V1.3.1)",
+ "engine": {
+  "family": "zte",
+  "takes": [
+   "answers"
+  ],
+  "src": "DATA: ZTE ZXIC gpon_omci stack (102 MEs including ME 247 ont3_g, ME 329 VEIP 0x0601, ME 340 tr069manaser, ME 347 ipv6_host)"
+ },
+ "answers_src": "DATA: ZTE ZXIC gpon_omci stack answers",
+ "identity": {
+  "src": "DATA: live ONT OMCI MIB inspection (ME 256, ME 257, DevInfo SoftwareVer)",
+  "256.1": { "text": "STAR" },
+  "256.2": { "text": "HV1.0.350" },
+  "256.4": { "v": 2 },
+  "257.1": { "text": "SG350" },
+  "257.2": { "v": 160 },
+  "7.0.1": { "text": "V1.3.1" },
+  "7.0.2": { "v": 1 },
+  "7.0.3": { "v": 1 },
+  "7.0.4": { "v": 1 },
+  "7.1.1": { "text": "V1.3.1" },
+  "7.1.2": { "v": 0 },
+  "7.1.3": { "v": 0 },
+  "7.1.4": { "v": 1 }
+ },
+ "service_point": {
+  "not_known": "live MIB dump without OLT line recording; no fixed router_point forced"
+ },
+ "mib": {
+  "not_decoded": "live ONT MIB inspection only; uses module default MIB template",
+  "src": "DATA: live ONT OMCI MIB inspection; no full MIB template override needed"
+ }
+}

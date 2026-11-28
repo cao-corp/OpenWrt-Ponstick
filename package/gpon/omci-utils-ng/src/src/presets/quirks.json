@@ -1,17 +1,10 @@
 {
- "about": "The QUIRK WORDS of the persona library (W1189 §1.2, §5 T2): one row per OEM answer rule the loader knows by name — the word, the code site that implements it once, the library entry it was added for and its task (`task_src`: the task and the work item). A new device that needs a new word adds a row here in the same change; the count of new words per new device is the KPI the user asked to track (test_library.py prints it; profile_fields_check.py clause Q compares the words with the loader's table). Not installed on the unit. `retired`: words the library no longer uses, and what replaced them.",
+ "about": "The BEHAVIOURS of the persona library (W1189 §1.2, §5 T2; W1334 §5.5): one row per OEM behaviour the loader knows by name — the word, the code site that implements it once, the library entry it was added for and its task (`task_src`: the task and the work item). The answer rules that are values of one slot are the typed POLICY (unknown_class, absent_instance, get_undefined, table_with_others: lib_dist.py POLICY), not words. A new device that needs a new behaviour adds a row here in the same change; the count of new words per new device is the KPI the user asked to track (test_library.py prints it). Not installed on the unit. `retired`: words the library no longer uses, and what replaced them.",
  "quirks": [
   {
    "word": "ext_vlan_tpid_8100",
    "what": "a new ME 171 holds input / output TPID 0x8100",
    "site": "src/omcid/omcid_me_vlan.c evcd_create",
-   "added_for": "device fgw6",
-   "task_src": "TASKS #687, W1064"
-  },
-  {
-   "word": "table_get_with_others",
-   "what": "a Get of a table attribute with other attributes answers them all, the table's size in place",
-   "site": "src/omcid/omcid_table.c omci_tbl_get",
    "added_for": "device fgw6",
    "task_src": "TASKS #687, W1064"
   },
@@ -40,22 +33,8 @@
    "word": "ani_g_test_any_select",
    "what": "an ANI-G Test of any select byte runs the self test",
    "site": "src/omcid/omcid_me_equip.c equip_test",
-   "added_for": "stack huawei",
+   "added_for": "family huawei",
    "task_src": "TASKS #735, W1159"
-  },
-  {
-   "word": "unknown_class_4",
-   "what": "a request of a class outside the stock ONT's class set is answered 4, every other content byte 0, before any handler",
-   "site": "src/omcid/omcid_dispatch.c handle",
-   "added_for": "device g010g_r",
-   "task_src": "TASKS #748, W1171"
-  },
-  {
-   "word": "absent_instance_5",
-   "what": "a request other than a Create naming an instance the module neither holds nor stored is answered 5",
-   "site": "src/omcid/omcid_accept.c",
-   "added_for": "device g010g_r",
-   "task_src": "TASKS #748, W1171"
   }
  ],
  "retired": [
@@ -63,6 +42,41 @@
    "word": "cp_version_onu_g",
    "replaced_by": "the device field cp_hw_ver_sync \"1\" (device g010g_r)",
    "task_src": "TASKS #734, W1189 §1.4 R3 note"
+  },
+  {
+   "word": "table_get_with_others",
+   "replaced_by": "the policy slot table_with_others = all of the typed answer policy",
+   "task_src": "TASKS #687, W1064"
+  },
+  {
+   "word": "unknown_class_4",
+   "replaced_by": "the policy slot unknown_class = 4 of the typed answer policy",
+   "task_src": "TASKS #748, W1171"
+  },
+  {
+   "word": "absent_instance_5",
+   "replaced_by": "the policy slot absent_instance = 5 of the typed answer policy",
+   "task_src": "TASKS #748, W1171"
+  },
+  {
+   "word": "get_undefined_attr_1",
+   "replaced_by": "the policy slot get_undefined = 1 of the typed answer policy",
+   "task_src": "TASKS #686, W1289"
+  },
+  {
+   "word": "get_undefined_attr_9_bare",
+   "replaced_by": "the policy slot get_undefined = 9_bare of the typed answer policy",
+   "task_src": "TASKS #686, W1289"
+  },
+  {
+   "word": "get_undefined_attr_9_masks",
+   "replaced_by": "the policy slot get_undefined = 9_masks of the typed answer policy",
+   "task_src": "W1293, W1296"
+  },
+  {
+   "word": "get_undefined_attr_3",
+   "replaced_by": "the policy slot get_undefined = 3 of the typed answer policy",
+   "task_src": "W1303"
   }
  ]
 }

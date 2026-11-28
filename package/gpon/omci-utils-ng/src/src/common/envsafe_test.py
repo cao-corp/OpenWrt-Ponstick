@@ -25,7 +25,7 @@ from image_box import run_root  # noqa: E402  (W929: THE image box)
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = ["envsafe_prog.c", "omng_env.c", "omng_env.h", "omng_envsafe.h", "omng_paths.h"]
+SRC = ["envsafe_prog.c", "omng_env.c", "omng_env.h", "omng_envsafe.h", "omng_envguard.h", "omng_paths.h"]
 ES = 0x10000
 FLAG = "/var/run/omci-ng/uboot_env_unsafe"
 EPROTO = -71

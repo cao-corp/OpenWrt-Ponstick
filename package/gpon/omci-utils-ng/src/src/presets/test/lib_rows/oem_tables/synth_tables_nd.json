@@ -1,0 +1,460 @@
+{
+ "format": "oem-tables-1",
+ "oem": "synthetic",
+ "image": "SYNTH2",
+ "file": "none",
+ "sha256": "155dd52cb945b832b855a885f80b0490d7ee242f87f9f92c497914bf254adcae",
+ "src": "synthetic: the table document of a not-decoded model's build (the image by the class entry, W1334 part M4e) — no real device, no unit's value",
+ "attrs_whole": true,
+ "classes_whole": true,
+ "defined_options": [
+  1
+ ],
+ "modes": [
+  {
+   "name": "standard",
+   "std_types": [
+    0
+   ]
+  }
+ ],
+ "tables": [
+  {
+   "index": 1,
+   "class": 171,
+   "name": "SynthExtVlan",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 424,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "Type",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "MaxSizeOfOpTbl",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "InputTPID",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "name": "OutputTPID",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 5,
+     "name": "DsMode",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 6,
+     "name": "RxFrmOpTbl",
+     "type": "table",
+     "size": 16,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 7,
+     "name": "Pointer",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 8,
+     "name": "DscpMap2Pbit",
+     "type": "string",
+     "size": 24,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "2": "0020",
+    "3": "8100",
+    "4": "8100"
+   }
+  },
+  {
+   "index": 2,
+   "class": 300,
+   "name": "SynthDot1agMa",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 424,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "MdPointer",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "ShortMaNameFormat",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "ShortMaName1",
+     "type": "string",
+     "size": 25,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "name": "ShortMaName2",
+     "type": "string",
+     "size": 25,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 5,
+     "name": "CcmInterval",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 6,
+     "name": "AssociatedVlans",
+     "type": "string",
+     "size": 24,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 7,
+     "name": "MhfCreation",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 8,
+     "name": "SenderIdPermission",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "2": "01",
+    "7": "01",
+    "8": "01"
+   }
+  },
+  {
+   "index": 3,
+   "class": 153,
+   "name": "SynthSipUser",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 424,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "SipAgentPtr",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "UserPartAor",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "DisplayName",
+     "type": "string",
+     "size": 25,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "name": "ReleaseTimer",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 5,
+     "name": "RohTimer",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "3": "53796e746865746963446973706c61794e616d650000000000",
+    "4": "07",
+    "5": "2d"
+   }
+  },
+  {
+   "index": 4,
+   "class": 266,
+   "name": "SynthGemIwTp",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 424,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "GemPortCtpPtr",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "IwOption",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "SvcProfilePtr",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 4,
+     "name": "IwTpPtr",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 5,
+     "name": "PptpCounter",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 6,
+     "name": "OperState",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 7,
+     "name": "GalProfilePtr",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": true,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 8,
+     "name": "GalLoopback",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "1": "0000",
+    "6": "01"
+   }
+  },
+  {
+   "index": 5,
+   "class": 277,
+   "name": "SynthPriQ",
+   "std": 0,
+   "created_by": "onu",
+   "actions": 384,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "QueueCfgOpt",
+     "type": "u8",
+     "size": 1,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 2,
+     "name": "MaxQueueSize",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": false,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    },
+    {
+     "n": 3,
+     "name": "AllocQueueSize",
+     "type": "u16",
+     "size": 2,
+     "read": true,
+     "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": false
+    }
+   ],
+   "defaults": {
+    "1": "01",
+    "2": "0040"
+   }
+  },
+  {
+   "index": 6,
+   "class": 268,
+   "name": "SynthGemCtp",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 168,
+   "attrs": null,
+   "notes": [
+    "attributes not read: synthetic (the entry the layout rule must read as 'not read', W1334 part T29)"
+   ]
+  }
+ ]
+}

@@ -109,9 +109,10 @@ def golden(a):
         ["tse.%d.busy_pm" % n for n in range(6)] + \
         ["fsqm.peak_used", "fsqm.min_free", "fsqm.pool", "fsqm.peak_state", "fsqm.t4u_irqs", "alarm.any"] + \
         ["alarm." + GA_ID.get(f, f) for f in GA_FIELDS] + ["alarm.%s.sets" % GA_ID.get(f, f) for f in GA_FIELDS[:14]] + \
-        ["alarm.sets", "alarm.latch_resets"] + ["cpu.util0_pm", "cpu.util1_pm"]
+        ["alarm.sets", "alarm.latch_resets"] + ["cpu.util0_pm", "cpu.util1_pm"] + \
+        ["pon.tree_us_pm", "pon.tree_us_max_pm", "pon.tree_us_class"]
     # ^ DESIGN §17.2 (phase 5), then W638 (port_scoping/a4_specs/W638_measurable_gaps.md §12), then W659 (TASKS #546: W653's views,
-    #   port_scoping/a4_specs/W659_546_sampler_rows.md), then #535's per-CPU rows (2026-10-07)
+    #   port_scoping/a4_specs/W659_546_sampler_rows.md), then #535's per-CPU rows (2026-10-07), then W1269's PON tree rows (TASKS #771)
     check("golden.contract_ids", sorted(ids) == sorted(want), (sorted(set(want) - set(ids)), sorted(set(ids) - set(want))))
     r = subprocess.run([a.unit, "--emit", work], capture_output=True, text=True)
     if r.returncode != 0:
@@ -167,7 +168,7 @@ PPROOT = {"etc/openwrt_release": "DISTRIB_ID='OpenWrt'\nDISTRIB_RELEASE='SNAPSHO
           # TASKS #657 D1: the vendor's image_version is not ours any more — present here (an older image's), never read
           "proc/sys/kernel/osrelease": "6.12.94\n", "opt/lantiq/image_version": "peterpon-r600\n",
           # W909 (TASKS #658 D3): the IOP version is the release file's; a falcon.sh beside it (an older image's) is never read
-          "etc/peterpon_release": "PETERPON_NAME=Peter-Pon\nPETERPON_REVISION=r1\nPETERPON_IOP_VERSION=Final_v2021_12_28_c2 / 2026.08.14\n",
+          "etc/peterpon_release": 'PETERPON_NAME="Peter-Pon"\nPETERPON_REVISION="r1"\nPETERPON_IOP_VERSION="Final_v2021_12_28_c2 / 2026.08.14"\n',
           "lib/falcon.sh": "#!/bin/sh\nfalcon_version_get() {\n\techo \"not-this-one\"\n}\n",
           "proc/uptime": "12345.67 100.00\n", "proc/modules": "mod_onu 1234 0 - Live 0x0\nmod_optic 99 1 mod_onu, Live 0x0\n",
           "lib/apk/db/installed": "C:x\nP:omci-utils-ng\nV:1.2-r3\nA:mips\n\nP:luci-app-gpon\nV:2026.09.30\n\n"}
@@ -225,7 +226,7 @@ for (let c in CASES) {
 			const conn = loadfile(c[3].fake)()(c[3].dir).connect();
 			r = [];
 			for (let k = 0; k < 2; k++) {
-				const inp = D.collect({ root: c[3].root, ubus: conn, no_trace: true, refresh_model: false });
+				const inp = D.collect({ root: c[3].root, ubus: conn, no_trace: true });
 				push(r, { live: inp.live, live_up: inp.live_up });
 			}
 		} else if (type(c[2]) == 'array') {

@@ -39,11 +39,12 @@ SETTERS = set('''open openat read write close ioctl fcntl flock fsync fdatasync 
 fchmod chmod fchown rename renameat unlink unlinkat mkdir mkdirat mkfifo rmdir access faccessat chdir fchdir readlink posix_getdents
 getdents dup dup2 dup3 pipe pipe2 kill tgkill prctl setsid fork vfork waitpid wait wait4 execve execv execvp setsockopt
 getsockopt recvmsg sendmsg recv recvfrom send sendto socket socketpair connect bind listen accept accept4 shutdown
-clock_gettime clock_nanosleep nanosleep timerfd_create timerfd_settime timerfd_gettime poll ppoll select pselect mmap munmap
+clock_gettime clock_nanosleep nanosleep sigtimedwait sigwaitinfo timerfd_create timerfd_settime timerfd_gettime poll ppoll select pselect mmap munmap
 mprotect msync madvise sigaction sigprocmask signal raise getrandom fstat stat lstat fstatat statfs fstatvfs syscall strtol
 strtoul strtoll strtoull strtod fopen fdopen fclose opendir readdir closedir realpath getcwd mount umount sync_file_range
 eventfd inotify_init1 epoll_create1 epoll_ctl epoll_wait sched_setaffinity sched_getaffinity setpriority getpriority nice
-setrlimit getrlimit sysinfo uname gethostname utimensat futimens symlink link sendfile splice tee mknod umask umount2'''.split())
+setrlimit getrlimit sysinfo uname gethostname utimensat futimens symlink link sendfile splice tee mknod umask umount2 mkstemp
+mkostemp mkdtemp'''.split())
 # calls that never change errno: skipped when looking for the call an errno read reports
 NEUTRAL = set('getpid getppid gettid strlen strnlen strcmp strncmp memcpy memmove memset memcmp memchr strchr strrchr strstr '
               'strlcpy strlcat explicit_bzero str_eq str_startswith'.split())
@@ -70,7 +71,6 @@ LEDGER = [
     ('C1', 'src/onu_cli/onu_cli.c', 'return open(GPON_ONU_DEV, O_RDWR, 0644);', 'the onu CLI starts no child; the vendor\'s flags'),
     ('C1', 'src/optic/optic_cli.c', 'return open(GPON_OPTIC_DEV, O_RDWR, 0644);', 'the optic CLI starts no child; the vendor\'s flags'),
     ('C1', 'src/optic/optic_cli.c', 'out = open(g_logfile, O_WRONLY | O_CREAT | O_TRUNC, 0644);', 'the optic CLI starts no child; the vendor\'s flags'),
-    ('C1', 'src/optic/optic_cal.c', 'open("/etc/optic/goi_table_laser_ref.csv", O_WRONLY | O_CREAT | O_TRUNC, 0644)', 'the optic CLI starts no child; the vendor\'s flags'),
     ('C1', 'src/top/top_core.c', 'c->fd = open(c->dev, O_RDWR, 0644);', 'otop / gtop start no child; the vendor\'s flags'),
     ('C1', 'src/top/top_core.c', 'open("/tmp/gtop.txt", O_WRONLY | O_CREAT | O_TRUNC, 0644)', 'otop / gtop start no child; the vendor\'s flags'),
     ('C1', 'src/top/top_core.c', 'open(sb_str(&sb), O_WRONLY | O_CREAT | O_TRUNC, 0644)', 'otop / gtop start no child; the vendor\'s flags'),

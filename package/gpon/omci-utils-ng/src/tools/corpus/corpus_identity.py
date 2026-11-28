@@ -57,7 +57,9 @@ its measured sessions, the others listed): one class each, best first —
   needs data no one sends    neither
   not measurable             out of the denominator, listed by why: no OMCI recording the replay can use · no configuration in
                              the report (no BUILD: the unit run is not the unit's) · no provisioning reaching the router · reset
-                             loop · the frame walk could not read a side · BROKEN PROBE; corpus_labels.json `unmeasurable` names
+                             loop · the frame walk could not read a side · BROKEN PROBE · settings changed, not recorded (W1334
+                             T37: corpus_run's settings record — a setting changed before the exchange, its value in no record,
+                             so both sides ran settings the line did not run); corpus_labels.json `unmeasurable` names
                              the why where the scorer cannot read it (each with its source)
 BOOT = the run id's suffix (pon_watch.c: the first 8 hex of the kernel's boot_id; the report's SUMMARY `run:` line, a household
 capture's name). LINE = corpus_labels.json `lines` / `line`, else the tester row.
@@ -74,13 +76,17 @@ capture's name). LINE = corpus_labels.json `lines` / `line`, else the tester row
     corpus_identity.py profile  --out D --profile EXPORT SESSION [--trees T | --repo R]
                                 W1203 (W1189 §1.7 intake, tools/corpus/profile_intake.py step 4): the contributor's own session
                                 replayed twice — `unit` = his report's options alone (--config unit), `profile` = the same with
-                                his EXPORT imported as the applet imports it (the installed pair under /etc/omci-ng/profiles,
-                                every option of what the OLT sees removed, the plan's changes with --labels: persona = x_<name>,
-                                the stack rows, the label options) — scored like a unit / identity pair; D/profile_check.json =
+                                his EXPORT imported BY THE PRODUCT'S IMPORTER: the replayed tree's own MIPS `omng profile import
+                                EXPORT --install-only` (its omcid the loader) in an image box whose unit is the session's
+                                options, and the one file it installs (/etc/omci-ng/models/x_<name>.json) laid at that path in
+                                the replay; every option of what the OLT sees removed, the trial's one write: persona =
+                                x_<name> — scored like a unit / identity pair; the profile's replay must RUN the imported model
+                                (its persona record: name x_<name>, local true), else NOT not-worse; D/profile_check.json =
                                 {session, unit, profile, not_worse, why, kpi, answers_acted_on}: not_worse = every service the
                                 unit's run delivers to the router reaches it with the profile, by the same F>O pair; anything
                                 not measurable is NOT not-worse (never a silent pass). Exit 0 not worse · 1 worse / not
-                                measurable · 2 BROKEN PROBE · 3 usage
+                                measurable / the applet refuses the export · 2 BROKEN PROBE (the applet or its box cannot
+                                run: the image's root-lantiq, qemu) · 3 usage
     corpus_identity.py selftest [--live --trees T]                         the scorer's mutants on the stored fixtures (no qemu,
                                 ~2 s); --live also replays the fixture session (qemu, ~3 min): a mutant SETTING must change the
                                 count, and the fixtures must still be what the build gives (--write-fixtures re-pins them)
@@ -487,7 +493,7 @@ KPI_WHY = {
     KPI[3]: "the module cannot work it out, but a router tagging the line's VLAN itself reaches the service identity-only",
     KPI[4]: "neither: the information is on no frame the replay holds (an owner setting stays)"}
 NM_CLASSES = ("no OMCI recording the replay can use", "no configuration in the report", "no provisioning reaching the router",
-              "reset loop", "the frame walk could not read a side", "BROKEN PROBE")
+              "reset loop", "the frame walk could not read a side", "BROKEN PROBE", CR.SETTINGS_APART)
 
 
 def label_lines(name, labels):
@@ -560,6 +566,13 @@ def score_session(name, unit_res, ident_res, keep_res, labels):
         rec["internet"] = None
         why = "unit: %s · identity: %s" % (unit.get("verdict"), ident.get("verdict"))
         return not_measurable(rec, "BROKEN PROBE" if "BROKEN" in why else NM_CLASSES[0], why, um)
+    st = (unit_res or {}).get("settings") or {}
+    if st.get("state") == CR.SETTINGS_APART:
+        # W1334 T37: a setting changed before the exchange and the report records only THAT it changed: both sides ran the
+        # report's start settings, which the line did not run
+        rec["internet"] = None
+        return not_measurable(rec, NM_CLASSES[6], "%s before the exchange: %s (%s)" % (
+            CR.SETTINGS_APART, ", ".join(st.get("not_recorded") or []), ", ".join(st.get("kinds") or [])), um)
     if not uci:
         # the report carries no `uci show gpon` (no BUILD): the unit side is not what the unit ran, so nothing compares
         rec["internet"] = None
@@ -949,6 +962,116 @@ def profile_verdict(rec):
         tok.get("identity", 0), tok.get("unit", 0), ", ".join(map(str, v.get("lost") or [])) or "?")
 
 
+# THE PRODUCT'S IMPORTER (W1334 part R3b): an export is installed exactly as a unit installs it — `omng profile import FILE
+# --install-only --json`, the tree's own MIPS build, in an image box (tools/image_box.py: the image's libraries, the tree's
+# library over /usr/share/omci-ng, the tree's omcid as THE LOADER at /usr/sbin/omcid) — and the one file it writes
+# (/etc/omci-ng/models/x_<name>.json) is what the replay installs at the same path. Never a file this tool writes itself (until
+# R3b the profile mode copied the pair into r682 / r683's directory, which omcid no longer reads, and died there).
+FAKE_ENV = "#!/bin/sh\necho bootdelay=3\n"     # the boot loader's settings: no credential of any unit (the reports hold none)
+
+
+class AppletRefused(Exception):
+    """the applet's import refuses the export (its rc 3 / 4): the reason, in the applet's words"""
+
+
+class AppletBroken(Exception):
+    """the applet could not be run, or answered outside its contract"""
+
+
+def image_rootfs(big):
+    """the image root whose libraries the MIPS programs run on (the profile suite's PF_ROOTFS)"""
+    return os.path.join(big, "openwrt-build", "openwrt", "build_dir", "target-mips_24kc_musl", "root-lantiq")
+
+
+def applet_install(export, omng, omcid, top, onu, work, rootfs):
+    """THE PRODUCT'S IMPORT of `export` into a scratch unit: `omng profile import EXPORT --install-only --json` (omng = a MIPS
+    build; omcid = THE LOADER the applet runs: a MIPS build, or a stand-in script; top = the omci-utils-ng tree whose library
+    build/ and templates src/presets/persona are the unit's /usr/share/omci-ng; onu = the unit's gpon.onu options, which the
+    applet's credential scan reads) -> (name, the installed file copied to WORK/installed/<name>.json, the answer).
+    AppletRefused: the applet refuses it (rc 3: the file, its size, the loader; rc 4: the credential scan); AppletBroken: it
+    could not run, or its answer is outside its contract (src/profile/pf.h)"""
+    sys.path.insert(0, os.path.join(HERE, ".."))
+    from image_box import ImageBox, BoxBroken
+    for what, p in (("the applet (MIPS omng)", omng), ("the loader (omcid)", omcid),
+                    ("the library", os.path.join(top, "build", "personas.json")),
+                    ("the image's root", os.path.join(rootfs, "bin", "busybox"))):
+        if not os.path.exists(p):
+            raise AppletBroken("%s is absent: %s" % (what, p))
+    if os.path.isdir(work):
+        shutil.rmtree(work)
+    lib = os.path.join(work, "lib")
+    os.makedirs(lib)
+    shutil.copyfile(os.path.join(top, "build", "personas.json"), os.path.join(lib, "personas.json"))
+    for sub in ("oem_tables", "mib_rows"):
+        if os.path.isdir(os.path.join(top, "build", sub)):
+            shutil.copytree(os.path.join(top, "build", sub), os.path.join(lib, sub))
+    shutil.copytree(os.path.join(top, "src", "presets", "persona"), os.path.join(lib, "persona"))
+    fw = os.path.join(work, "fw_printenv")
+    with open(fw, "w") as f:
+        f.write(FAKE_ENV)
+    os.chmod(fw, 0o755)
+    os.makedirs(os.path.join(work, "box"))
+    try:
+        box = ImageBox(rootfs, extra_binds=[(omng, "/usr/sbin/omng"), (omcid, "/usr/sbin/omcid"), (lib, "/usr/share/omci-ng"),
+                                            (fw, "/usr/sbin/fw_printenv")], work=os.path.join(work, "box"), netns=True)
+    except BoxBroken as e:
+        raise AppletBroken("no image box: %s" % e)
+    try:
+        # (a value UCI cannot hold in one quoted word — a quote, a line break — is left out: the scan reads the unit's
+        #  credentials, which a report never holds)
+        lines = ["config gpon 'onu'"] + ["\toption %s '%s'" % (k, v) for k, v in sorted(onu.items())
+                                         if not re.search(r"['\n]", str(v))]
+        box.write("etc/config/gpon", "\n".join(lines) + "\n")
+        os.makedirs(box.p("etc/omci-ng"), exist_ok=True)
+        if os.path.isdir(os.path.join(rootfs, "etc", "mibs")):
+            shutil.copytree(os.path.join(rootfs, "etc", "mibs"), box.p("etc/mibs"), dirs_exist_ok=True)
+        with open(export, encoding="utf-8", errors="replace") as f:
+            box.write("tmp/import.ontprofile.json", f.read())
+        r = box.run("/usr/sbin/omng profile import /tmp/import.ontprofile.json --install-only --json", timeout=300)
+        try:
+            ans = json.loads(r.stdout) if (r.stdout or "").strip() else None
+        except ValueError:
+            ans = None
+        why = (ans or {}).get("error") or (r.stderr or "").strip()[-300:]
+        if r.returncode in (3, 4):
+            raise AppletRefused(why)
+        name = (ans or {}).get("name") if isinstance(ans, dict) else None
+        if r.returncode != 0 or not isinstance(ans, dict) or ans.get("ok") is not True or \
+                not re.match(r"^x_[a-z0-9_]+$", str(name)) or ans.get("file") != "/etc/omci-ng/models/%s.json" % name:
+            raise AppletBroken("omng profile import --install-only answered rc %s: %s (%s)" % (
+                r.returncode, (r.stdout or "").strip()[:300], why))
+        got = box.p(ans["file"].lstrip("/"))
+        if not os.path.isfile(got):
+            raise AppletBroken("the applet says it installed %s, and the unit holds no such file" % ans["file"])
+        os.makedirs(os.path.join(work, "installed"))
+        dst = os.path.join(work, "installed", name + ".json")
+        shutil.copyfile(got, dst)
+        return name, dst, ans
+    finally:
+        box.close()
+
+
+def profile_replay_args(uci, onu_b, xname, installed):
+    """the profile run's corpus_run arguments: the unit's options (`uci`) less every option of what the OLT sees (`onu_b` is
+    what is left), the trial's one write (src/profile/pf.h: an import types gpon.onu.persona = the installed name, nothing
+    else) and the file the applet installed, laid where it installed it -> (unset, sets, args)"""
+    onu_b = dict(onu_b, persona=xname)
+    unset = sorted(k for k in uci if k not in onu_b)
+    sets = ["%s=%s" % (k, v) for k, v in sorted(onu_b.items()) if uci.get(k) != v]
+    return unset, sets, sum((["--unset", k] for k in unset), []) + sum((["--set", x] for x in sets), []) + \
+        ["--local-profile", installed]
+
+
+def profile_not_run(pres, xname):
+    """why the profile's replay did NOT run the imported model, or None: its run record's persona must name it and be an
+    installed model (base.local) — a replay that ran another model measured that model"""
+    pe = (pres or {}).get("persona") or {}
+    if pres and pres.get("verdict") == "RUN" and (pe.get("name") != xname or pe.get("local") is not True):
+        return "the profile's replay ran %s (an installed model: %s), not the imported %s" % (pe.get("name"), pe.get("local"),
+                                                                                             xname)
+    return None
+
+
 def cmd_profile(a, labels):
     """W1203 (W1189 §1.7): the contributor's session replayed with his export imported — D/profile_check.json"""
     if len(a.sessions) != 1:
@@ -960,8 +1083,8 @@ def cmd_profile(a, labels):
         doc = jload(a.profile)
     except (OSError, ValueError) as e:
         raise Usage("--profile %s is not JSON: %s" % (a.profile, e))
-    if not isinstance(doc, dict) or doc.get("format") != 3 or doc.get("kind") != "export":
-        raise Usage("--profile %s is not a profile export (format 3, kind export)" % a.profile)
+    if not isinstance(doc, dict) or doc.get("format") != 4 or doc.get("kind") != "export":
+        raise Usage("--profile %s is not a profile export (format 4, kind export)" % a.profile)
     hh = [] if a.no_household else household_dirs(a.household_goldens)
     if s.startswith("household:") and inside_repo(a.out, a.repo):
         raise Usage("--out %s is inside the repository and the session is a household one (D12)" % a.out)
@@ -987,7 +1110,6 @@ def cmd_profile(a, labels):
         return 2
     try:
         binary = RT.build(os.path.join(a.out, "profile_rt"))
-        cr, s2 = RT.stock2_dir()
     except RT.Broken as e:
         return broken(str(e))
     trees = a.trees
@@ -999,20 +1121,16 @@ def cmd_profile(a, labels):
         if rc != 0:
             return broken("corpus_run prepare rc %d (%s)" % (rc, os.path.join(a.out, "prepare.log")))
     tree = os.path.join(trees, "head")
-    # the installed pair: THE applet's installer (pf_import_read)
-    inst = os.path.join(a.out, "profile")
-    if os.path.isdir(inst):
-        shutil.rmtree(inst)
-    os.makedirs(inst)
-    rc, out, err = RT.run(binary, ["install", "--file", os.path.abspath(a.profile), "--dir", inst], "install")
-    if rc:
-        json.dump({"session": s, "unit": None, "profile": None, "not_worse": False,
-                   "why": "the applet's import refuses the export: %s" % err}, open(res_path, "w"), indent=1, sort_keys=True)
-        print("corpus_identity: the applet's import refuses the export: %s" % err)
-        return 1
-    xname = json.loads(out)["name"]
-    locs = sorted(glob.glob(os.path.join(inst, xname + ".*")))
-    # the session's unit configuration (the runner's --config unit), the options of what the OLT sees removed, the plan over it
+    top = os.path.join(tree, "omci-utils-ng")
+    big = CR.big_of(a.repo)
+    # THE PRODUCT'S IMPORTER of the replayed tree: its own MIPS omng and omcid (the loader), built in the prepared tree
+    mk = os.path.join(a.out, "applet_build.log")
+    with open(mk, "w") as f:
+        r = subprocess.run(["make", "-C", top, "-j4", "BIG=" + big, "build/mips/omng", "build/mips/omcid"], stdout=f,
+                           stderr=subprocess.STDOUT)
+    if r.returncode != 0:
+        return broken("the tree's applet and loader did not build (make rc %d, %s)" % (r.returncode, mk))
+    # the session's unit configuration (the runner's --config unit), the options of what the OLT sees removed
     reads = CR.omcid_reads(tree)
     uci, _r, _rec = CR.config_of(inv[s], "unit", (), (), None, reads)
     _rc, out, _e = RT.run(binary, ["olt-keys"], "olt-keys")
@@ -1020,28 +1138,21 @@ def cmd_profile(a, labels):
     if not olt:
         return broken("profile_rt olt-keys printed no key")
     onu_b = {k: v for k, v in uci.items() if "gpon.onu." + k not in olt}
-    lib = os.path.join(tree, "omci-utils-ng", "build", "personas.json")
-    if not os.path.isfile(lib):
-        return broken("the tree's library %s is not built" % lib)
-    root = RT.make_root(os.path.join(a.out, "plan_root"), jload(lib), onu_b, {}, s2)
-    for f in locs:
-        shutil.copyfile(f, os.path.join(root, "etc/omci-ng/profiles", os.path.basename(f)))
-    rc, out, err = RT.run(binary, ["plan", "--root", root, "--file", os.path.abspath(a.profile), "--labels"], "plan")
-    if rc:
-        json.dump({"session": s, "unit": None, "profile": None, "not_worse": False,
-                   "why": "the applet's plan refuses the import: %s" % err}, open(res_path, "w"), indent=1, sort_keys=True)
-        print("corpus_identity: the applet's plan refuses the import: %s" % err)
-        return 1
     try:
-        onu_b = RT.apply_changes(onu_b, [l for l in out.splitlines() if l.strip()])
-    except RT.Broken as e:
+        xname, installed, _ans = applet_install(os.path.abspath(a.profile), os.path.join(top, "build", "mips", "omng"),
+                                                os.path.join(top, "build", "mips", "omcid"), top, onu_b,
+                                                os.path.join(a.out, "applet"), image_rootfs(big))
+    except AppletRefused as e:
+        json.dump({"session": s, "unit": None, "profile": None, "not_worse": False,
+                   "why": "the applet's import refuses the export: %s" % e}, open(res_path, "w"), indent=1, sort_keys=True)
+        print("corpus_identity: the applet's import refuses the export: %s" % e)
+        return 1
+    except AppletBroken as e:
         return broken(str(e))
-    unset = sorted(k for k in uci if k not in onu_b)
-    sets = ["%s=%s" % (k, v) for k, v in sorted(onu_b.items()) if uci.get(k) != v]
+    unset, sets, pargs = profile_replay_args(uci, onu_b, xname, installed)
     hargs = sum((["--household", d] for d in hh), []) if s.startswith("household:") else []
     com = ["--trees", trees, "--image", "head", "--repo", a.repo, "--jobs", "1", "--config", "unit"] + hargs
-    for mode, extra in (("unit", []), ("identity", sum((["--unset", k] for k in unset), []) + sum((["--set", x] for x in sets), [])
-                                       + sum((["--local-profile", f] for f in locs), []))):
+    for mode, extra in (("unit", []), ("identity", pargs)):
         d = os.path.join(a.out, mode)
         if os.path.isdir(d):
             shutil.rmtree(d)
@@ -1054,8 +1165,9 @@ def cmd_profile(a, labels):
     rec = score_session(s, ures, pres, {}, labels)
     ok, why = profile_verdict(rec)
     pe = (pres or {}).get("persona") or {}
-    if pres and pres.get("verdict") == "RUN" and pe.get("name") != xname:
-        ok, why = False, "the profile's replay ran base %s, not the imported %s" % (pe.get("name"), xname)
+    miss = profile_not_run(pres, xname)
+    if miss:
+        ok, why = False, miss
     out_doc = {"session": s, "profile": {"name": xname, "based_on": (doc.get("based_on") or {}).get("name"),
                                          "replay": rec.get("identity"), "persona": pe},
                "unit": {"replay": rec.get("unit"), "persona": (ures or {}).get("persona")},
@@ -1262,6 +1374,19 @@ def selftest(a, labels):
         (passes if ok else fails).append(what)
         print("  %s %s" % ("ok  " if ok else "FAIL", what))
 
+    # 0. THE PROFILE MODE (W1334 part R3b): the replay installs the applet's own file, at the path it installed it, and types
+    #    the trial's one write; a run whose record names another model, or not an installed one, is not the profile's
+    u = {"vendor_id": "ABCD", "equipment_id": "E", "persona": "fgw6", "uvlan": "12"}
+    un, se, pa = profile_replay_args(u, {"uvlan": "12", "persona": "fgw6"}, "x_a", "/w/applet/installed/x_a.json")
+    expect("profile: the identity's options out, persona = the installed name, the applet's file in (%s)" % pa,
+           un == ["equipment_id", "vendor_id"] and se == ["persona=x_a"] and
+           pa[-2:] == ["--local-profile", "/w/applet/installed/x_a.json"] and pa.count("--local-profile") == 1)
+    run_rec = {"verdict": "RUN", "persona": {"name": "x_a", "local": True}}
+    expect("profile: a replay that ran the imported model is the profile's; another model, or a shipped one, is not",
+           profile_not_run(run_rec, "x_a") is None and
+           profile_not_run(dict(run_rec, persona={"name": "fgw6", "local": False}), "x_a") and
+           profile_not_run(dict(run_rec, persona={"name": "x_a", "local": False}), "x_a") and
+           profile_not_run(dict(run_rec, persona={"name": "x_a"}), "x_a"))
     # 1. pure helpers on known answers
     expect("norm: walk / map texts", [norm(x) for x in ("untagged", "untagged pppoe", "prio-tagged", "vid 47", "47", 0, 2007,
                                                         None)] == ["untagged", "untagged", "prio", "47", "47", "prio",
@@ -1308,10 +1433,10 @@ def selftest(a, labels):
            CR.harness_template({"template": "data_4g_8q.ini"})[0] == "data_4g_8q.ini" and
            CR.harness_template({"template": "persona:fgw6"})[0] == CR.HARNESS_DEFAULT_MIB and
            CR.harness_template({})[0] == CR.HARNESS_DEFAULT_MIB)
-    ri = {"uci": {"uvlan": "7"}, "persona_option": "fgw6"}
-    CR.restore_persona(ri)
-    rk = {"uci": {"persona": "g010g_r"}, "persona_option": "fgw6"}
-    CR.restore_persona(rk)
+    ri = {"uci": {"uvlan": "7"}}
+    CR.restore_persona(ri, "fgw6")
+    rk = {"uci": {"persona": "g010g_r"}}
+    CR.restore_persona(rk, "fgw6")
     expect("persona restore: the document's base option fills an absent option, never overrides one",
            ri["uci"].get("persona") == "fgw6" and ri.get("restored") == ["persona"] and rk["uci"]["persona"] == "g010g_r" and
            "restored" not in rk)
@@ -1334,8 +1459,10 @@ def selftest(a, labels):
     expect("config usage: --keep outside identity refused", CR.check_config_args("unit", ["uvlan"], []) is not None and
            CR.check_config_args("identity", ["vendor_id"], []) is not None and CR.check_config_args("identity", [], ["x"])
            is not None and CR.check_config_args("identity", ["uvlan"], ["uvlan=3"]) is None)
-    gk = open(os.path.join(HERE, "..", "..", "src", "common", "gpon_keys.h")).read()
-    rows = set(re.findall(r'\{ "gpon\.onu\.([A-Za-z0-9_]+)"', gk))
+    sys.path.insert(0, os.path.join(HERE, ".."))
+    import gpon_keys_src
+    rows = {r["key"][len("gpon.onu."):] for r in gpon_keys_src.read(os.path.join(HERE, "..", "..", "src", "common", "gpon_keys.h"))
+            if r["key"].startswith("gpon.onu.")}
     expect("every IDENTITY_KEYS name is a gpon_keys.h row", all(k in rows for k in CR.IDENTITY_KEYS))
     # 3. the fixtures: a real session, unit / identity / the mutant setting, from one build (--write-fixtures: replayed first)
     if a.live and a.write_fixtures:
@@ -1357,6 +1484,31 @@ def selftest(a, labels):
            r0["kpi"]["class"] == pin.get("kpi"))
     for k in FIX_KEEPS:
         expect("A MUTANT SETTING CHANGES THE COUNT: %s" % moved(r0, k), moved(r0, k).endswith("MOVES"))
+    # 3b. W1334 T37: the settings in force when the exchange began (corpus_run's synthetic reports) reach the identity-only
+    # mode, and a change the report records only as a fact makes the session not measurable (the fixture session's scores
+    # carrying the synthetic report's settings record) — each case with its mutant: the runner reading the start's settings
+    # again, a boot line read as a change
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        def t36(case, mutant=""):
+            CR.SETTINGS_MUTANT = mutant
+            try:
+                i = CR.session_info(CR.settings_fixture(os.path.join(tmp, mutant or "base"), case), case)
+            finally:
+                CR.SETTINGS_MUTANT = ""
+            u = dict(F["unit"], settings=i["settings"])
+            k = score_session(FIX_SESSION, u, F["identity"], keeps, labels)["kpi"]
+            return (CR.config_of(i, "identity", (), (), {}, None)[0].get("vendor_id"),
+                    k.get("sub") if k["class"] == NOT_MEASURABLE else k["class"])
+        for case, mutant, name, want in (
+                ("recorded", "settings-at-build", "a recorded change before the exchange -> the identity mode runs its value",
+                 ("ZTEG", r0["kpi"]["class"])),
+                ("fact", "settings-at-build", "a change recorded only as a fact -> not measurable, listed apart",
+                 ("ALCL", CR.SETTINGS_APART)),
+                ("unchanged", "settings-boot-lines", "no change -> BUILD's identity, scored as before", ("ALCL", r0["kpi"]["class"]))):
+            got = t36(case)
+            expect("settings: %s %s" % (name, got), got == want)
+            expect("settings: MUTANT %s caught (%s)" % (mutant, case), t36(case, mutant) != want)
     expect("fixture: the --keep runs name the settings (%s)" % r0["verdict_685"]["verdict"],
            r0["verdict_685"].get("had_to_set") == pin.get("had_to_set") ==
            [k for k in FIX_KEEPS if FIX_MOVES[k] == "target"])

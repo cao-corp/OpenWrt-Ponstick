@@ -50,11 +50,6 @@ static const char P_peak[] = ROOT NGD_DIR "/live_peak.bin";      /* W629: the bo
 static const char P_inv[] = ROOT NGD_DIR "/live_inv.json";
 static const char P_gtot[] = ROOT NGD_DIR "/live_gtc.state";    /* W1184: this boot's GTC error totals across a daemon restart */
 static const char P_bootid[] = ROOT "/proc/sys/kernel/random/boot_id";
-/* W900 (TASKS #657 C1, W886 S1): the readers' files the `live` method replaced — no longer written; a copy an older daemon left
- * in this tmpfs (a package upgrade without a reboot) is removed at start, so no reader finds a frozen one */
-static const char *const P_retired[] = { ROOT NGD_DIR "/live_tail.json", ROOT NGD_DIR "/live_fast.json",
-					 ROOT NGD_DIR "/live_slow.json", ROOT NGD_DIR "/live_slow_tail.json",
-					 ROOT NGD_DIR "/live_index", ROOT NGD_DIR "/live.want" };
 static const char P_irq[] = ROOT "/proc/interrupts";
 static const char P_pe[] = ROOT "/proc/driver/onu/pe_live";       /* DEVIATIONS B35 */
 static const char P_onust[] = ROOT "/proc/driver/onu/status";     /* W638 §2: the ISR maxima (no read effect, W366) */
@@ -415,7 +410,7 @@ static bool irqth_ticks(const char *key, u64 *ticks)
 enum { TY_RX, TY_TX, TY_LT, TY_DT, TY_VCC, TY_PLOAM, TY_PSM };
 struct sample_cache {
 	long nstat, nmem, nirq, npe, nonust, ngtca;
-	bool stat_t, mem_t, irq_t, pe_t, onust_t, gtca_t;
+	bool stat_t, mem_t, irq_t, pe_t, onust_t, gtca_t, tree_t;
 	struct ngd_live_pe pe;                        /* (read_raw zeroes every member above pe; pe and ga are parsed on read) */
 	struct ngd_live_ga ga;
 	s8 ty[TY_N];                                  /* 0 untried, 1 ok, -1 failed */
@@ -460,6 +455,48 @@ static const char *cli_get(struct sample_cache *sc, const struct ngd_live_cli *c
 		return NULL;
 	}
 	return n >= 0 ? clibuf : NULL;                /* the cache is full: the reply is valid until the next call */
+}
+
+/* this sample's /proc/driver/onu/gtc_alarm, parsed once (the alarm rows and the PON tree read the same file); false = absent or
+ * empty (the GTC block not mapped) */
+static bool gtca_get(struct sample_cache *sc)
+{
+	if (!sc->gtca_t) {
+		sc->ngtca = read_into(P_gtca, gtcabuf, sizeof gtcabuf);
+		sc->gtca_t = true;
+		if (sc->ngtca > 0) ngd_live_ga_parse(gtcabuf, (u32)sc->ngtca, &sc->ga);
+	}
+	return sc->ngtca > 0;
+}
+
+/* ---- W1269 (TASKS #771) / W1282 (TASKS #777 R6): the PON tree's upstream allocation — the driver's FRM_RANGE latch from
+ * gtc_alarm (DEVIATIONS B55), fed with the PLOAM state of the SAME sample (ty_get caches it: no second ioctl when pon.state
+ * is read in this sample too) ---- */
+static struct ngd_tree tree;
+
+static u32 be32_at(const u8 *b)
+{
+	return (u32)b[0] << 24 | (u32)b[1] << 16 | (u32)b[2] << 8 | b[3];
+}
+
+static void tree_read(struct sample_cache *sc, u64 t_ms)
+{
+	const u32 need = 1u << NGD_LIVE_GA_FRM_LAST | 1u << NGD_LIVE_GA_FRM_AGE;
+	s32 ploam = -1;
+	bool have;
+	if (ty_get(sc, TY_PLOAM) && be32_at(sc->ploam) <= 7u) ploam = (s32)be32_at(sc->ploam);
+	have = gtca_get(sc) && (sc->ga.frm_have & need) == need;
+	ngd_tree_feed(&tree, t_ms, ploam, have, have ? sc->ga.frm[NGD_LIVE_GA_FRM_LAST] : 0u,
+		      have ? sc->ga.frm[NGD_LIVE_GA_FRM_AGE] : 0u);
+}
+
+static bool tree_value(int op, u64 t_ms, s64 *v)
+{
+	s32 x = op == NGD_OP_TREE_NOW ? tree.now_pm : op == NGD_OP_TREE_MAX ? ngd_tree_max_pm(&tree, t_ms) :
+		op == NGD_OP_TREE_CLASS ? ngd_tree_class(&tree) : NGD_LIVE_NULL;
+	if (x == NGD_LIVE_NULL) return false;
+	*v = x;
+	return true;
 }
 
 /* Σ over ingress queues 0..8 of `gpe_sce_counter_get 3 <q>` (MBX; a queue that fails makes the sum null) */
@@ -579,12 +616,11 @@ static void read_raw(const struct ngd_live *X, struct ngd_live_raw *raw, u32 mas
 			ok = w->key && irqth_ticks(w->key, &a);
 			break;
 		case NGD_LS_GTC_ALARM:                    /* one read per sample for all 36 rows */
-			if (!sc.gtca_t) {
-				sc.ngtca = read_into(P_gtca, gtcabuf, sizeof gtcabuf);
-				sc.gtca_t = true;
-				if (sc.ngtca > 0) ngd_live_ga_parse(gtcabuf, (u32)sc.ngtca, &sc.ga);
-			}
-			if (sc.ngtca > 0 && (ok = ngd_live_ga_value(&sc.ga, w->op, w->key, &v))) a = (u64)v;
+			if (gtca_get(&sc) && (ok = ngd_live_ga_value(&sc.ga, w->op, w->key, &v))) a = (u64)v;
+			break;
+		case NGD_LS_TREE:                         /* one read per sample for its three rows */
+			if (!sc.tree_t) { tree_read(&sc, raw->t_ms); sc.tree_t = true; }
+			if ((ok = tree_value(w->op, raw->t_ms, &v))) a = (u64)v;
 			break;
 		default:
 			break;
@@ -1131,8 +1167,6 @@ void ngd_live_begin(u64 now_ms, s32 pid, ngd_live_logf log)
 	inv_refresh();
 	L.peak_due = now_ms + NGD_LIVE_PEAK_MS;
 	drop_begin(now_ms);                               /* TASKS #701 */
-	for (u32 i = 0; i < sizeof P_retired / sizeof P_retired[0]; i++)
-		unlink(P_retired[i]);                      /* W900: an older daemon's readers' files (ENOENT: none) */
 	pub_now();
 }
 

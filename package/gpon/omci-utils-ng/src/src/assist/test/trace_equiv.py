@@ -6,16 +6,14 @@ trace_norm over `omci_trace --json`, so the two selection rules cannot drift.
     trace_equiv.py --rootfs <root-lantiq> --lib <dir of diagnose.uc> --trace <omci_trace> --mkring <trace_mkring>
                    --corpus <port_scoping/tester_logs> --work <abs dir> [-v]
 
-RINGS (each written by trace_mkring with the library's own writer, big-endian like omcid's, run under qemu):
-  golden / off / wrap   trace_mkring's sessions (an ME 148 password, extended and short messages, recording off, 2 laps + 5)
+RECORDINGS (each written by trace_mkring as OUR omcid's log, with omcid's own writer, big-endian, run under qemu — the --json the
+reference reads carries the log's extras, mono_ms / origin; W1352: no version-2 ring any more):
+  golden / off / wrap   trace_mkring's sessions (an ME 148 password, extended and short messages, recording off, 2051 records)
   real330               the golden session's --raw records cycled to 330 (W714's "real300": the ~540 B/record of a real ring)
   tester                EVERY port_scoping/tester_logs/*/run-omci_trace.scrubbed.txt, rebuilt by omci_rules replay's own parser
                         (`trace_mkring text FILE FILL`), each with the unknown bytes 00, ff and 5a (three different results /
                         attribute values where the recording blanked them)
   fixtures              every assistant scenario's recording (assist_test.py SCENARIOS) turned into messages (--raw lines)
-  format 3              (TASKS #632 N2.6) golden / off / wrap and every tester recording (fill 00) ALSO written as OUR
-                        omcid's log (`trace_mkring --v3`, omcid's own writer): the --json the reference reads then carries
-                        format 3's extras, and --assist must still equal trace_norm of it
 VIEWS per ring: --last 300 (what the engine reads) and the whole ring; on some rings also --mask and --since 100.
 CHECKS
   pair      for every (ring, view): `%J` of trace_norm(--json) == `%J` of trace_assist_doc(--assist) — one target-ucode
@@ -173,16 +171,16 @@ def main_run(a, check, verbose=False):
     os.makedirs(W)
     rings = {}                                         # name -> path
 
-    def mk(name, *args, v3=False):
-        p = os.path.join(W, name + ".ring")
-        rc, o, e = R.mips([a.mkring] + (["--v3"] if v3 else []) + [p] + list(args))
+    def mk(name, *args):
+        p = os.path.join(W, name + ".log")
+        rc, o, e = R.mips([a.mkring, p] + list(args))
         if rc:
             return None
         rings[name] = p
         return p
 
     for sc in ("golden", "off", "wrap"):
-        if not mk(sc, sc) or not mk(sc + "3", sc, v3=True):
+        if not mk(sc, sc):
             print("trace_equiv: BROKEN PROBE: trace_mkring %s failed" % sc)
             return 2
     # real330: the golden session's records cycled (seq / clock renumbered)
@@ -212,9 +210,6 @@ def main_run(a, check, verbose=False):
         for fill in ("00", "ff", "5a"):
             if mk("t_%s_%s" % (lab, fill), "text", path, fill):
                 tnames.append(lab)
-        if not mk("t3_%s_00" % lab, "text", path, "00", v3=True):     # TASKS #632 N2.6: the same messages in omcid's log
-            print("trace_equiv: BROKEN PROBE: trace_mkring --v3 text %s failed" % lab)
-            return 2
     # the assistant's fixture recordings (assist_test.py builders), each distinct one once
     sys.path.insert(0, HERE)
     import assist_test as T                            # noqa: E402
@@ -276,7 +271,7 @@ def main_run(a, check, verbose=False):
     check(rc == 2 and out == b"", "trace_equiv rc: --assist with --json is a usage error (rc %d; W855: usage errors are rc 2)" % rc)
     # collect end to end: the REAL omci_trace (and one that refuses --assist: no --json fallback since W910) in a root
     croots = []
-    for kind, ring in (("real", rings.get("t3_%s_00" % tnames[-1])), ("old", rings.get("t_%s_00" % tnames[-1])),
+    for kind, ring in (("real", rings.get("t_%s_00" % tnames[-1])), ("old", rings.get("t_%s_00" % tnames[-1])),
                        ("off", rings["off"])):
         r = os.path.join(W, "root_" + kind)
         os.makedirs(os.path.join(r, "var/run/omci-ng"))

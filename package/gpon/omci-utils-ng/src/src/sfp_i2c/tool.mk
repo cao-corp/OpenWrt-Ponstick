@@ -10,8 +10,9 @@
 #   make test-sfp_i2c         gates + unit tests (host ASan/UBSan, MIPS/qemu) + the floating-point differential (OUR musl /
 #                             libgcc float code, sfp_flt.h, TASKS #617) against stock2's own uClibc/libm/libgcc_s, its
 #                             display differences pinned row by row (test/fp_display_ledger.txt) + the stock-vs-ours sandbox differential
-#                             + D22's `-P enable` in the same sandbox (test/proc_enable_test.py), with SFP-A0-CHIP's
-#                             physical-EEPROM scenarios (TASKS #640, W842: `-d yes` switches the emulated A0h off)
+#                             + D22's `-P enable` in the same sandbox (test/proc_enable_test.py): the census of the router's bus
+#                             -> each bank (SFP-TC-SHARE, W1291) and the monitor's own set-up when the early step loaded nothing
+#                             (W1298 §8 B2)
 #                             + D31's boot-time restore of all-zero stored thresholds (test/thr_restore_test.py)
 #                             + IO4's A0h vendor fields from sfp_eeprom a0_* (test/a0v_test.py, W680)
 #                             + #623's A0h byte 12 from the host lane, the EEPROM only (the same test/a0v_test.py, br_* groups)
@@ -24,10 +25,14 @@
 #                             tests of `host_reads` and `vpe1` must catch each (~2 min; not in `make test`)
 #   make test-sfp_i2c-wp-mutate           TASKS #624 (SFP-WP): six mutants of sfp_img.c (img_test section 14) and ten of
 #                             sfp_i2c.c / sfp_daemon.c / sfp_img.c (named sbx_diff rows) — not in `make test`
-#   make test-sfp_i2c-procenable-mutate   SFP-A0-CHIP (TASKS #640, W842; W1169; W1244 SFP-A0-SRC): the mutants of sfp_i2c.c in
-#                             proc_enable_test.py's MUTANTS (no A0h switch-off, no re-probe, no `-P enable` exemption, the record,
-#                             the 0x51-0x57 scan, the reuse; W1244: no wait after a failed try, the A0h source switch ignored /
-#                             not validated / never refused) must each fail a named scenario (~8 min; not in `make test`)
+#   make test-sfp_i2c-procenable-mutate   SFP-TC-SHARE (W1291; W1244 SFP-A0-SRC; W1298 §8 B2): the mutants of sfp_i2c.c and
+#                             sfp_daemon.c in proc_enable_test.py's MUTANTS (the census ignored, an unknown bank served blind, an
+#                             OFF bank loaded, `-P enable` after a failed load, the A0h source switch ignored / not validated / its
+#                             two refusals by the measurement, the reload's, the chip's A0h read cut to 255 bytes, a blank chip at
+#                             0x50 not served / not detected / judged by one byte, the warning beside an invalid one dropped or
+#                             always given (RV3), the monitor never
+#                             / always setting the EEPROM up, the monitor enabling an empty EEPROM) must each fail a named scenario
+#                             (~55 min, measured 2026-11-27; not in `make test`)
 #   make test-sfp_i2c-thrjson-mutate      TASKS #545 (W646): seven mutants of sfp_thr.c (img_test) and three of sfp_daemon.c
 #                             (sandbox scenarios) — the tests of the status `thresholds` object must catch each (~1.5 min)
 #
@@ -57,14 +62,12 @@ OMNG_SRC_sfp_i2c := $(SFP_DIR)/sfp_main.c
 # the sandbox build below, where `-a` runs it on the same module host (-DSFP_DAEMON_SBX); the sfp_i2c applet's -a says where it runs
 SFP_DAEMON      := $(SFP_DIR)/sfp_daemon.c
 SFP_PURE    := $(SFP_DIR)/sfp_img.c $(SFP_APPLET_PURE)
-SFP_SYS     := $(SFP_APPLET_SYS) $(SFP_DAEMON) src/common/omng_status.c src/common/omng_env.c
-# W1244 (SFP-A0-SRC): sfp_eeprom.default.a0_source is checked by THE validator (gk_check and the grammars it calls) and its 'chip' is
-# refused on a module stick_id's core knows has no chip (sid_core.c + its reader sid_read.c, uboot_inspect's sha256) — in omng these
-# are OMNG_SHARED; the sandbox build links them here
-SFP_SYS     += src/common/gpon_keys.c src/common/omng_prof_rows.c src/common/omng_intent.c src/config_onu/co_pure.c \
-               src/stick_id/sid_core.c src/stick_id/sid_read.c src/uboot_inspect/ui_core.c src/uboot_inspect/ui_hash.c
-SFP_HDRS    := $(wildcard $(SFP_DIR)/*.h) $(wildcard src/stick_id/*.h) src/common/gpon_keys.h src/common/omng_status.h src/common/omng_envguard.h src/common/omng_reboot.h src/common/omng_gpio.h \
-               src/common/omng_env.h $(HDRS)
+SFP_SYS     := $(SFP_APPLET_SYS) $(SFP_DAEMON) src/common/omng_gpio.c src/common/omng_status.c src/common/omng_env.c
+# W1244 (SFP-A0-SRC): sfp_eeprom.default.a0_source is checked by THE validator (gk_check and the grammars it calls); since W1291 its
+# guard is the census of the router's bus (sfp_rd.c), no longer stick_id's board verdict
+SFP_SYS     += src/common/gpon_keys.c src/common/gpon_keys_table.c src/common/omng_prof_rows.c src/common/omng_intent.c src/config_onu/co_pure.c
+SFP_HDRS    := $(wildcard $(SFP_DIR)/*.h) src/common/gpon_keys.h src/common/omng_status.h src/common/omng_envguard.h src/common/omng_reboot.h src/common/omng_gpio.h \
+               src/common/omng_env.h src/common/omng_paths.h $(HDRS_gpon_keys) $(HDRS_co_pure) $(HDRS_omng_env) $(HDRS)
 SFP_FAKEDEV := $(TOP)/port_scoping/omci_utils/sandbox_w472/fakedev.c
 SFP_STOCK2  ?= $(BIG)/unpacked/stock2/rootfs
 SFP_OBIN    := $(BM)/sfp_oracle
@@ -82,17 +85,17 @@ $(BM)/obj/sfp_fakedev.o: $(SFP_FAKEDEV) | $(BM)/obj
 	@# .sbx they never shadow the C library's for the rest of the program (sfp_io_fake.c calls them by these names)
 	$(CROSS)objcopy $(foreach f,open close ioctl kill select,--redefine-sym $(f)=fdv_$(f)) $@.tmp $@ && rm -f $@.tmp
 $(BM)/sfp_i2c.sbx: $(SFP_PURE) $(SFP_SYS) $(SFP_DIR)/sfp_io_fake.c $(BM)/obj/sfp_fakedev.o $(SFP_HDRS) $(BM)/libng.a \
-                   src/omci_ngd/ngd_mod.c src/omci_ngd/ngd_mod.h
+                   src/omci_ngd/ngd_mod.c src/omci_ngd/test/ngd_mod_host.c src/omci_ngd/ngd_mod.h
 	$(CC) $(STATICFL) -I$(SFP_DIR) -Isrc/common -Isrc/omci_ngd -Isrc/config_onu -Isrc/stick_id -Isrc/uboot_inspect -DSFP_I2C_MTD_WRITE=0 \
 	      -DSFP_DAEMON_SBX $(LDSTATIC) -o $@.full \
-	      $(SFP_PURE) $(SFP_SYS) src/omci_ngd/ngd_mod.c $(SFP_DIR)/sfp_io_fake.c $(BM)/obj/sfp_fakedev.o $(BM)/libng.a -lm -lpthread
+	      $(SFP_PURE) $(SFP_SYS) src/omci_ngd/ngd_mod.c src/omci_ngd/test/ngd_mod_host.c $(SFP_DIR)/sfp_io_fake.c $(BM)/obj/sfp_fakedev.o $(BM)/libng.a -lm -lpthread
 	$(STRIP) -o $@ $@.full
 
 # ---- unit tests (PURE code) ----
 # (TASKS #617: test/sf_host_test.c — sfp_sf.c's soft-float against the x86 SSE unit — left with sfp_sf.c; the operations it
 #  covered are now libgcc's, compared with stock2's libgcc_s by test-sfp_i2c-fp. The host fp_cli left too: a glibc/x86 build
 #  of the float code tests the host's libraries, not the musl/libgcc ones omng ships — fp_cli is MIPS only.)
-$(BH)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(SFP_HDRS) | $(BH)
+$(BH)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -I$(SFP_DIR) -o $@ $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c -lm
 $(BM)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(SFP_HDRS) $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(SFP_DIR) $(LDSTATIC) -o $@ $(SFP_DIR)/test/img_test.c \
@@ -127,14 +130,14 @@ test-sfp_i2c: check-sfp_i2c test-sfp_i2c-unit test-sfp_i2c-mtdguard test-sfp_i2c
 # signal, no zombie left, the waited form's SIGTERM effective. The mutants (sio_spawn_mutate.py) prove the seam's checks bite;
 # proc_spawn's own clean start is test-proc-host's (and its mutants').
 SIO_SPAWN_SRC := $(SFP_DIR)/test/sio_spawn_test.c $(SFP_DIR)/sfp_io_rt.c lib/proc/proc.c lib/mono/mono.c lib/str/str.c tests/host_sys_shim.c
-$(BH)/sio_spawn_test: $(SIO_SPAWN_SRC) $(SFP_HDRS) $(HDRS) src/omci_ngd/ngd_mod.h | $(BH)
+$(BH)/sio_spawn_test: $(SIO_SPAWN_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -Isrc/common -I$(SFP_DIR) -Isrc/omci_ngd -DHOST_TEST '-DSIO_PROGRAM_PATH="./fake_omng"' -o $@ $(SIO_SPAWN_SRC) -lpthread
 .PHONY: test-sfp_i2c-spawn test-sfp_i2c-spawn-mutate
 test-sfp_i2c-spawn: $(BH)/sio_spawn_test | $(SCRATCH)
 	d=$$(mktemp -d $(abspath $(SCRATCH))/sio_spawn.XXXXXX) && $(BH)/sio_spawn_test $$d; rc=$$?; rm -rf "$${d:?}"; exit $$rc
 test-sfp_i2c-spawn-mutate: | $(SCRATCH)
-	d=$(abspath $(SCRATCH))/sio_spawn_mut.$$$$; python3 $(SFP_DIR)/test/sio_spawn_mutate.py --top $(CURDIR) --work $$d \
-	        --cc "$(HOSTCC) $(HOST_TEST_FL)"; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
+	d=$(abspath $(SCRATCH))/sio_spawn_mut.$$$$; python3 $(SFP_DIR)/test/sio_spawn_mutate.py --top $(CURDIR) --work $$d; \
+	rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 
 check-sfp_i2c: $(BM)/sfp_i2c $(BM)/sfp_i2c.sbx $(BM)/omng.full
 	python3 tools/check_static.py --readelf $(READELF) $(BM)/sfp_i2c $(BM)/sfp_i2c.sbx

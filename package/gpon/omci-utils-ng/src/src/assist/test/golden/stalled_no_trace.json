@@ -4,7 +4,7 @@
   {
    "applied": false,
    "code": "id.olt_checks_identity",
-   "detail": "Copy the maker, model and software version of the operator's own device into this module. Each attempt is visible to the OLT.",
+   "detail": "Choose the model of the operator's own device. A value no listed model gives is set on the configuration page, under What the OLT sees. Each attempt is visible to the OLT. The change is a trial: it stays if the line stays up, otherwise it is undone.",
    "evidence": [
     {
      "code": "ev.stall",
@@ -26,26 +26,16 @@
    },
    "fix": {
     "ask": [
-     "vendor_id",
-     "equipment_id",
-     "ont_version",
-     "omcid_version"
-    ],
-    "device_fields": [
-     "persona",
-     "omcid_version2"
+     "persona"
     ],
     "effect": "reregister",
     "kind": "ask",
-    "label": "Enter the details of the operator's device",
-    "label_code": "fix.enter_identity",
+    "label": "Choose the model of the operator's device",
+    "label_code": "fix.choose_model",
     "observe_first": false,
-    "optional": [
-     "omcid_version"
-    ],
     "risk": "needs_info",
     "tier": 2,
-    "tier_label": "Needs information from you"
+    "tier_label": "Needs a value to be entered"
    },
    "id": "id.olt_checks_identity",
    "severity": "err",

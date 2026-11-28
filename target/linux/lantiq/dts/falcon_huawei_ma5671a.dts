@@ -1,0 +1,247 @@
+#include "falcon.dtsi"
+#include "falcon_sflash-16m.dtsi"
+
+/*
+ * Huawei MA5671A (FALC ON GPON SFP stick, 64 MB RAM, 16 MB SPI-NOR) -- the board this
+ * image is built for (TASKS #541, user 2026-10-03: one OpenWrt device profile and one DTS
+ * per stick; Device/huawei_ma5671a in image/falcon.mk). The hardware description below is
+ * the one upstream's generic falcon_lantiq_falcon-sfp.dts carried in this tree through
+ * r605, moved here unchanged: the compiled DTB differs from r605's ONLY in the root
+ * model and compatible (port_scoping/DEVIATIONS.md section G, "one device profile per stick")
+ * and, since W684, in the flash node's compatible (JEDEC auto-detect only; see the end of this file).
+ *
+ * compatible: "huawei,ma5671a" first -- OpenWrt's board_name is the FIRST compatible
+ * string (lib/preinit/02_sysinfo), and every board test of ours (board.d 02_network /
+ * 05_compat-version, uci-defaults 90/91, uboot-envtools) matches it. "lantiq,falcon-sfp"
+ * stays as the class fallback, as upstream's EASY98035 boards list it; sysupgrade from an
+ * r605-or-older image (board_name lantiq,falcon-sfp) is accepted through SUPPORTED_DEVICES.
+ */
+
+/ {
+	/*
+	 * #FAITHFUL-105: the leading "SFP - " is LOAD-BEARING, not cosmetic. Do not
+	 * "tidy" it away. W1291: the words after it are the board FAMILY's — stock
+	 * 7.5.x's own "Lantiq Falcon SFP Stick" — because this one image runs on the
+	 * Huawei MA5671A, the Nokia G-010S-P and the Nokia G-010S-A alike; the stick's
+	 * model is a DETECTION (omng stick_id), which the boot writes into
+	 * /tmp/sysinfo/model (OpenWrt's place: `ubus call system board`, LuCI). Until
+	 * W1291 it read "Huawei MA5671A" on every board (a G-010S-A said MA5671A).
+	 *
+	 * /lib/falcon.sh falcon_board_name() resolves the board through a 3-level
+	 * fallback: (1) boardname= on /proc/cmdline, else (2) the "machine" field of
+	 * /proc/cpuinfo, else (3) /proc/device-tree/model. For (2) and (3) it takes the
+	 * FIRST WORD, lowercases it, and maps "sfp" -> "SFP" / "mdu" -> "MDU".
+	 *
+	 * Measured on the LIVE flash-booted stock unit (2026-07-29, read-only):
+	 *     /proc/cmdline           has machtype=SFP and NO boardname= at all
+	 *     /proc/cpuinfo machine : "SFP - Lantiq Falcon SFP Stick"
+	 *     /proc/device-tree/model "SFP - Lantiq Falcon SFP Stick"
+	 *     falcon_board_name    -> SFP   ports -> 1   default lct -> lct0
+	 * So stock does NOT rely on a boardname bootarg; it relies on its model string
+	 * starting with the word "SFP". U-Boot's addmisc only appends ethaddr, machtype,
+	 * ignore_loglevel, vpe1_load_addr, vpe1_mem, mem and mtdparts -- never boardname.
+	 * (Careful: do not write the vpe1 pair with a glob here; the two characters that
+	 * would follow "vpe1_" close this comment, and DTS is preprocessed by cpp.)
+	 *
+	 * With upstream's "Lantiq Falcon SFP Stick" the first word is "lantiq", which
+	 * matches no case arm, so falcon_board_name returns "lantiq" and the defaults
+	 * take over: falcon_get_number_of_lan_ports -> 4 (not 1) and
+	 * falcon_default_lct_get -> lct3 (not lct0). Our ramboot masks this because
+	 * ramboot_bootargs.txt passes boardname=SFP explicitly and level (1) wins -- so
+	 * the bug is invisible on the bench and would appear only once FLASHED, where
+	 * bootargs come from U-Boot.
+	 * On MIPS both fallback levels come from this ONE property:
+	 * arch/mips/kernel/prom.c:47 __dt_setup_arch() does
+	 * mips_set_machine_name(of_flat_dt_get_machine_name()), i.e. the DT root model,
+	 * and proc.c prints that as cpuinfo "machine".
+	 *
+	 * Fixing the model (rather than adding a boardname bootarg) is the faithful
+	 * option: falcon_board_name resolves to stock's "SFP" on all three levels (only
+	 * the first word is read, so the stick's name after "SFP - " changes nothing
+	 * there), it needs no U-Boot env write (mtd1 is READ-ONLY, always), and it leaves
+	 * the ramboot bootarg redundant instead of load-bearing. build_verify.sh check 7e
+	 * asserts the "SFP - " prefix on the compiled DTB.
+	 */
+	model = "SFP - Lantiq Falcon SFP Stick";
+	compatible = "huawei,ma5671a", "lantiq,falcon-sfp", "lantiq,falcon";
+
+	aliases {
+		spi0 = &ebu_cs0;
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x4000000>;  // 64M at 0x0
+	};
+
+	/*
+	 * TASKS #565 (W725, 2026-10-07): RAMOOPS — keeps the previous boot's last kernel messages across a WATCHDOG reset, the one
+	 * episode that otherwise leaves nothing but "Last Reboot Cause: Watchdog". DRAM survives that reset (measured on the spare:
+	 * 10 of 16 tagged pages read back intact by U-Boot). 0x3800000 (56 MiB, 64 KiB) holds a tag that survived; it is clear of
+	 * U-Boot (code at 0x83fc8000, its malloc/stack below it — a tag at 0x03f94000 was zeroed), of U-Boot's uImage buffer
+	 * (0x80F00000, up to 2 MiB) and of the kernel's load address. Console 32 KiB + two 16 KiB oops/panic records; no ECC.
+	 * The stock env's mem=63M ends at 0x3f00000, so the region is inside Linux's memory and reserved here.
+	 */
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		ramoops@3800000 {
+			compatible = "ramoops";
+			reg = <0x3800000 0x10000>;
+			console-size = <0x8000>;
+			record-size = <0x4000>;
+			pmsg-size = <0x0>;
+			ecc-size = <0x0>;
+		};
+	};
+
+	/*
+	 * The three SoC clock domains, as the VENDOR device tree declares them (stock2's kernel, DT extracted
+	 * 2026-09-23: cpu 400 MHz, io 200 MHz — the watchdog's clock there — and fpi 100 MHz). Descriptive:
+	 * the 6.12 lantiq arch code derives its clocks from the sys1/sysgpe controllers and has no common-clock
+	 * consumer for these, so they change nothing at runtime; they are here so the board description is
+	 * complete (user, 2026-09-23: "anything that is hardware should be defined, even if we are not using it").
+	 */
+	clocks {
+		compatible = "simple-bus";
+
+		cpu_clk: cpu {
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+			clock-frequency = <400000000>;
+			clock-output-names = "cpu";
+		};
+
+		io_clk: io {
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+			clock-frequency = <200000000>;
+			clock-output-names = "io";
+		};
+
+		fpi_clk: fpi {
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+			clock-frequency = <100000000>;
+			clock-output-names = "fpi";
+		};
+	};
+
+	/*
+	 * W1291: no GPIO I2C bus on GPIO 37/38 (the i2c-gpio-0 node until r683). Stock built it (`insmod i2c-gpio-custom
+	 * bus0=0,37,38,5`) for sfp_i2c's check for an EEPROM chip; that check measured the wrong bus — the G-010S-P's chip is
+	 * on the router's wires (GPIO 39/40), not on 37/38 — and is gone: mod_sfp_i2c asks the router's own bus before its
+	 * engine starts (its census). Nothing else used /dev/i2c-0.
+	 */
+
+	pinctrl {
+		compatible = "lantiq,pinctrl-falcon";
+
+		asc0_func1: func1 {
+			func1_tx {
+				lantiq,pins = "io32";
+				lantiq,mux = <1>;
+				lantiq,output = <0>;
+			};
+			func1_rx {
+				lantiq,pins = "io33";
+				lantiq,mux = <0>;
+			};
+		};
+		asc0_func2: func2 {
+			func2_tx {
+				lantiq,pins = "io32";
+				lantiq,mux = <0>;
+			};
+			func2_rx {
+				lantiq,pins = "io33";
+				lantiq,mux = <1>;
+				lantiq,input = <0>;
+			};
+		};
+		asc0_func3: func3 {
+			func3_tx {
+				lantiq,pins = "io32";
+				lantiq,mux = <1>;
+				lantiq,output = <0>;
+			};
+			func3_rx {
+				lantiq,pins = "io33";
+				lantiq,mux = <1>;
+				lantiq,input = <0>;
+			};
+		};
+	};
+
+	pinselect-asc0 {
+		compatible = "lantiq,pinselect-asc0";
+		pinctrl-names = "asc0", "func1", "func2", "func3";
+		pinctrl-0 = <&asc0_pins>;
+		pinctrl-1 = <&asc0_func1>;
+		pinctrl-2 = <&asc0_func2>;
+		pinctrl-3 = <&asc0_func3>;
+	};
+};
+
+/*
+ * Both ICUs (TASKS #535, W707). falcon.dtsi lists only ICU0 ("Number of ICUs isn't known"); the SoC has one per VPE,
+ * 0x1F880200 for VPE0 and 0x1F880300 for VPE1 (measured: the vendor sfp_i2c firmware routes GPIO1 to VPE1 through
+ * ICU1 IM1, 0x1F880330). An SMP kernel maps one per possible CPU (arch/mips/lantiq/irq.c icu_of_init panics without
+ * it); a UP kernel uses the first only.
+ */
+&icu0 {
+	reg = <0x80200 0xc8>, <0x80300 0xc8>;
+};
+
+&serial0 {
+	pinctrl-names = "default";
+	/* use "empty" pinctrl to leave setting from u-boot enabled */
+	pinctrl-0 = < >;
+};
+
+/* W1298: the SoC's I2C master would own GPIO 39/40 — the pins mod_sfp_i2c's census and its EEPROM engine drive; no driver may bind */
+&i2c {
+	status = "disabled";
+};
+
+/*
+ * The SPI-NOR chip is identified by JEDEC READ ID alone on this board (W684, 2026-10-04). The shared
+ * falcon_sflash-16m.dtsi names "spansion,s25fl129p0" first, so the SPI device's modalias is "s25fl129p0"
+ * and spi-nor looks that part up by name, then auto-detects anyway and warns when the two differ
+ * (drivers/mtd/spi-nor/core.c spi_nor_get_flash_info: "found %s, expected %s", then `info = jinfo` --
+ * the JEDEC answer is used, the named part changes nothing). Measured: the LIVE unit carries a Winbond
+ * ("found w25q128, expected s25fl129p0", r605 2026-10-03) and the SPARE a Spansion S25FL128S ("found
+ * s25fl128s1", r610 2026-10-04) -- two MA5671A units, two chips, neither the named one. With
+ * "jedec,spi-nor" alone the modalias is "spi-nor" and spi_nor_probe passes no name (auto-detect only):
+ * the same part is chosen, without the warning. build_verify.sh check 7a still holds (the fallback is
+ * the whole list now). The eval boards that share the dtsi keep upstream's per-part names.
+ */
+&ebu_cs0 {
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		/*
+		 * W734 (TASKS #580, user decision 2026-10-08: 100 MHz, no option): SCK 100 MHz (EBU 100 MHz / 1)
+		 * for every operation - direct-mapped Dual Output Read 3Bh, FAST_READ, status/ID reads, page
+		 * program, erases, register writes - except READ 03h, 4READ 13h and RES ABh, which the datasheets
+		 * cap at 50 MHz and run at EBU 100 MHz / 2 (drivers/spi/spi-falcon.c, kernel patch 913).
+		 * Datasheets: S25FL128S (the spare's part) Table 48 - 3Bh 104 MHz, PP/erase/WREN/RDSR/RDID
+		 * 133 MHz, 03h/13h/ABh 50 MHz; W25Q128FV (the live unit's) - fC1 104 MHz for all instructions
+		 * except fR 50 MHz for 03h. Measured on the spare: 3Bh 1-1-2 at 100 MHz CRC-exact over 7 MiB
+		 * (W733 §B); 1 MiB erase + page program + read-back at 100 MHz CRC-exact twice (W734 §1.1).
+		 * The eval boards that share falcon_sflash-16m.dtsi keep its 80 MHz (= 50 MHz).
+		 */
+		spi-max-frequency = <100000000>;
+		/*
+		 * W737: four RX lines - the flash's IO2/IO3 reach the EBU's AD2/AD3 on this board (the spare, U-Boot:
+		 * Quad Output Read 6Bh 1-1-4 through the window CRC-exact over 6.7 MiB at 25 and 100 MHz, 19 MB/s
+		 * against 3Bh's 9.7 MB/s). spi-nor then selects 6Bh for reads and sets the part's quad enable bit by
+		 * the part's own method (S25FL128S CR1 bit 1, W25Q128 SR2 bit 1: non-volatile, written once); the
+		 * driver compares 256 bytes read 3Bh and 6Bh before using quad and stays on 3Bh if they differ.
+		 * TX stays one line: page program, erase and register writes run 1-1-1 (the chip's program time
+		 * dominates a write, W736).
+		 */
+		spi-rx-bus-width = <4>;
+	};
+};

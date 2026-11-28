@@ -13,12 +13,19 @@
 
 #define XZ_DEC_MICROLZMA
 
+/* the CRC32 is lib/crc32's (W1355, TASKS #792 X5): XZ_INTERNAL_CRC32 0 is xz.h's switch for an external one (the kernel's
+ * crc32_le in a kernel build; xz_stream.h maps xz_crc32 onto it there). xz_crc32(buf, size, crc) is the IEEE CRC continued
+ * from crc, pre- and post-inverted — crc32_ieee(crc, buf, size) exactly; vendored xz_crc32.c (its own table) is not carried. */
+#define XZ_INTERNAL_CRC32 0
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
 #include "xz.h"
+#include "crc32/crc32.h"
+#define xz_crc32(buf, size, crc) crc32_ieee((crc), (buf), (size))
 
 void *si_xz_alloc(size_t n);
 #define kmalloc(size, flags) si_xz_alloc(size)

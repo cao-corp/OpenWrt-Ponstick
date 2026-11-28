@@ -1,0 +1,180 @@
+{
+ "format": "oem-model-1",
+ "id": "synth_rows_cfg2",
+ "label": "Synthetic synth_rows_cfg2",
+ "identity": {
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value",
+  "256.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "256.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "256.4": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "257.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "257.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.3": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.4": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.3": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.4": {
+   "not_known": "synthetic: nothing to settle"
+  }
+ },
+ "service_point": {
+  "class": 329,
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ },
+ "mib": {
+  "classes": [
+   {
+    "class": 65400,
+    "ids": [
+     7
+    ],
+    "values": {
+     "1": "07"
+    },
+    "per_unit": {
+     "2": "what the unit holds",
+     "6": "what the unit counts"
+    },
+    "routine": "synth_make_65400",
+    "address": "0x10f78",
+    "rule": "made at start"
+   },
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "per_unit": {
+     "1": "the MIB data sync the module keeps"
+    },
+    "routine": "synth_make_2",
+    "address": "0x1002",
+    "rule": "made at start"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "values": {
+     "5": "00",
+     "7": "00",
+     "8": "00"
+    },
+    "per_unit": {
+     "3": "the unit's serial number"
+    },
+    "routine": "synth_make_256",
+    "address": "0x1100",
+    "rule": "made at start"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "values": {
+     "4": "01",
+     "5": "01",
+     "6": "0040",
+     "7": "08",
+     "8": "01",
+     "9": "0020",
+     "11": "007f",
+     "12": "06",
+     "13": "0002",
+     "14": "0001"
+    },
+    "per_unit": {
+     "10": "the time since the module started"
+    },
+    "routine": "synth_make_257",
+    "address": "0x1101",
+    "rule": "made at start"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "routine": "synth_make_7",
+    "address": "0x1102",
+    "rule": "made at start"
+   },
+   {
+    "class": 79,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "synth_make_79",
+    "address": "0x1206",
+    "rule": "made with its bridge port",
+    "per_unit": {
+     "2": "what the unit's port holds",
+     "3": "what the unit's port holds",
+     "4": "what the unit's port holds",
+     "5": "what the unit's port holds",
+     "6": "what the unit's port holds",
+     "7": "what the unit's port holds",
+     "8": "what the unit's port holds",
+     "9": "what the unit's port holds",
+     "10": "what the unit's port holds"
+    }
+   }
+  ],
+  "values_not_decoded": "the synthetic decode read attribute 1; 3 and 4 are the class's defaults",
+  "configuration": {
+   "board": {
+    "v": "synthetic board 1",
+    "kind": "product",
+    "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+   },
+   "profile": {
+    "v": "operator two",
+    "kind": "operator",
+    "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+   }
+  },
+  "builds": [
+   "SYNTH1"
+  ],
+  "evidence": "model",
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ },
+ "tables": {
+  "document": "synth_tables",
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ }
+}

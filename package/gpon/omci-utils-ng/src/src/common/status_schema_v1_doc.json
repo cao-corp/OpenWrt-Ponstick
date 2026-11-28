@@ -1,5 +1,5 @@
 {
- "_doc": "status_schema_v1_doc.json — the DOCUMENTATION layer of status_schema_v1.json (W1004, TASKS #669): for every tool of the schema, where its document comes from (src: a file under /var/run/omci-ng, or the command that prints it), its writer (w), its refresh cadence (cad) and a one-line meaning (m); per field (by the path the agent reference prints: a.b, [] list item, {} map value) a unit (u), a value set (v) or a meaning (m) where the name and type do not say it. Units by name suffix are in `units` (the reference applies them to int / number / scalar fields). A separate file, not keys inside the schema: the schema ships to the unit and the logger's stripper compiles it at every start (omng_strip.c), so text an AI reader needs stays on the build host and reaches the unit only inside the generated reference (src/agent/GUIDE.md, written by src/agent/ref/gen_ref.py). Gate 2kt (port_scoping/scripts/agent_ref_check.py) fails a tool of the schema without an entry here, an entry for a tool the schema lacks, and a field note whose path the schema lacks. Every note is PRINTED (W1210): one on a member that has no row of its own (a plain object, a list) gets a `PATH o` row; a shared object's notes (`defs`) follow it where it is inlined. A member no producer fills is not documented here: it is removed from the schema with its readers (STATUS_SCHEMA.md §2 rule 4, W1224). `retired`: schema tools no program on the image writes (older reports only).",
+ "_doc": "status_schema_v1_doc.json — the DOCUMENTATION layer of status_schema_v1.json (W1004, TASKS #669): for every tool of the schema, where its document comes from (src: a file under /var/run/omci-ng, or the command that prints it), its writer (w), its refresh cadence (cad) and a one-line meaning (m); per field (by the path the agent reference prints: a.b, [] list item, {} map value) a unit (u), a value set (v) or a meaning (m) where the name and type do not say it. Units by name suffix are in `units` (the reference applies them to int / number / scalar fields). A separate file, not keys inside the schema: the schema ships to the unit and the logger's stripper compiles it at every start (omng_strip.c), so text an AI reader needs stays on the build host and reaches the unit only inside the generated reference (src/agent/GUIDE.md, written by src/agent/ref/gen_ref.py). Gate 2kt (port_scoping/scripts/agent_ref_check.py) fails a tool of the schema without an entry here, an entry for a tool the schema lacks, and a field note whose path the schema lacks. Every note is PRINTED (W1210): one on a member that has no row of its own (a plain object, a list) gets a `PATH o` row; a shared object's notes (`defs`) follow it where it is inlined. A member no producer fills is not documented here: it is removed from the schema with its readers (STATUS_SCHEMA.md §2 rule 4, W1224).",
  "units": {
   "kbps": "kbit/s",
   "pps": "packets/s",
@@ -21,12 +21,6 @@
   "ma": "mA",
   "v": "V",
   "c": "C"
- },
- "retired": {
-  "engine": "the compatibility engine's automatic tier (removed)",
-  "ngd_rules": "the rules language (removed)",
-  "recipe": "the VLAN recipe runner (removed)",
-  "model": "the service model (replaced by service_map)"
  },
  "tools": {
   "cred_change": {
@@ -94,7 +88,10 @@
      "v": "0-7"
     },
     "eeprom_addr[2]": {
-     "m": "I2C addresses A0h, A2h (255 = emulation off)"
+     "m": "I2C addresses A0h, A2h as the module answers now: the address = served; 128 + the address = not decided yet (the router has not read); 255 = off (another device answers)"
+    },
+    "eeprom_state[2]": {
+     "m": "A0h, A2h in words: served / not decided yet (the router has not read) / off (another device answers the router there)"
     },
     "ddm.raw[5]": {
      "m": "raw DDM words: temperature vcc bias tx rx"
@@ -161,6 +158,20 @@
     "optic_states[].name": {
      "v": "boot|init|config|table_init|table_calc|nomode|reset|modechange|calibrate|run|measure|pll_error"
     },
+    "gaps": {
+     "m": "the windows in which a device's events were not read while this omci_ngd ran (none of them is counted by a ring's lost), newest first, the newest 8 (older ones: lost.gaps)"
+    },
+    "gaps[].device": {
+     "v": "onu|optic",
+     "m": "onu: the PLOAM states and messages, ONU alarms and link events; optic: the optic states and alarms"
+    },
+    "gaps[].cause": {
+     "v": "overflow|stall|unsubscribed",
+     "m": "overflow = the driver's overflow flag on a read (it counts no element): from the previous read through omci_ngd's own pause, open for the rest of the boot once the overflow cap gave the handle up; stall = the guardian suspended the handles while omci_ngd did not read; unsubscribed = the handle went down until the next subscription"
+    },
+    "gaps[].to_ms": {
+     "m": "null = still open: the device's events are not being read now"
+    },
     "gtc": {
      "m": "the last GTC status event (pee = physical equipment error from the OLT); null: none yet"
     }
@@ -195,6 +206,16 @@
     },
     "m[\"alarm.gem_lof.sets\"][]": {
      "m": "times loss of GEM delineation was latched since the GTC started (acknowledges + the open latch); a change between two samples = a new event"
+    },
+    "m[\"pon.tree_us_pm\"][]": {
+     "m": "how far into the 125-us upstream frame the OLT's allocations to ALL ONUs on this fibre tree reached, in the busiest frame of the driver's last finished period (it keeps one per reset, about once a second); what the OLT hands out, not traffic (idle-filled grants count); null out of O5, before the driver's first reset, or while its reset has stopped (power saving)"
+    },
+    "m[\"pon.tree_us_max_pm\"][]": {
+     "m": "the highest pon.tree_us_pm of the last 60 s (in live_slow: the minute's highest) - the figure to quote; read it with pon.tree_us_class"
+    },
+    "m[\"pon.tree_us_class\"][]": {
+     "m": "what the figure can say on this OLT: 0 = not known yet (fewer than 2 values over 30 s), 1 = varies (the OLT allocates on demand: the figure follows the tree's upstream demand), 2 = pinned (this OLT hands out the whole upstream frame every second whatever the load: no load figure exists here - never report it as a full or busy tree); one value below 990 permille makes it 1 for the rest of the O5 session; null out of O5",
+     "v": "0-2"
     }
    }
   },
@@ -233,6 +254,13 @@
     },
     "gtc_totals.fec_uncorrectable_codewords": {
      "m": "FEC codewords with errors the FEC could not correct (lost data)"
+    },
+    "m[\"pon.tree_us_max_pm\"][]": {
+     "m": "the highest pon.tree_us_pm of the last 60 s (in live_slow: the minute's highest) - the figure to quote; read it with pon.tree_us_class"
+    },
+    "m[\"pon.tree_us_class\"][]": {
+     "m": "what the figure can say on this OLT: 0 = not known yet (fewer than 2 values over 30 s), 1 = varies (the OLT allocates on demand: the figure follows the tree's upstream demand), 2 = pinned (this OLT hands out the whole upstream frame every second whatever the load: no load figure exists here - never report it as a full or busy tree); one value below 990 permille makes it 1 for the rest of the O5 session; null out of O5",
+     "v": "0-2"
     }
    }
   },
@@ -405,7 +433,13 @@
    "src": "/var/run/omci-ng/flash_test.json",
    "w": "omng flash_test",
    "cad": "while a test runs",
-   "m": "a flash test of a free slot"
+   "m": "a flash test of a free slot",
+   "fields": {
+    "refused[]": {
+     "v": "no_mtd|ram_boot|no_uboot_mtdparts|running_unknown|no_slot|booted|env|single_slot|running_invalid|start_unset|starts_target|retired|mtd0|mtd1|window|busy|device|write_protected",
+     "m": "why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_map; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; the text output prints its sentence"
+    }
+   }
   },
   "flash_map": {
    "src": "/var/run/omci-ng/flash_map.json",
@@ -528,6 +562,10 @@
     "untagged": {
      "m": "how the router's untagged frames are handled at the router point: the OLT's rule or the owner's PVID (the module never chooses a VLAN for them)"
     },
+    "conflicts[].source": {
+     "v": "olt|owner|module",
+     "m": "whose intent the module could not place: olt = a rule or set-up the OLT sent; owner = a setting made on this module (gpon.onu.uvlan / tvlan / mgmt_vlan); module = a rule the module adds itself (passing the OLT's VLANs to the router) or its own limit; text = the engine's technical reason"
+    },
     "untagged.source": {
      "v": "none|olt|owner",
      "m": "olt = as the OLT set up the router's port (its VLAN rule, its filter, or no VLAN operation: unchanged), whether or not a service takes them; owner = the PVID setting (uvlan); none = no bridge at the router's port yet"
@@ -562,12 +600,12 @@
      "m": "the router-side > operator-side VLAN pairs the OLT's own rules give the service ([] = none reaches it)"
     },
     "services[].decision": {
-     "v": "passed|translated|routed|stored_only|owner_override|not_delivered",
-     "m": "what the module did: passed = VLANs cross unchanged; translated = a rule changes the VLAN; routed = the OLT put it on a point the module lacks; stored_only = the OLT's request was kept, not carried out; owner_override = a setting of the owner's decides"
+     "v": "passed|translated|routed|admitted|stored_only|owner_override|not_delivered",
+     "m": "what the module did: passed = VLANs cross unchanged; translated = a rule changes the VLAN; routed = the OLT put it on a point the module lacks; admitted = the OLT gave it no port at the router's point, so the module added its VLAN to the router port's VLAN filter (it reaches the router as the OLT sends it); stored_only = the OLT's request was kept, not carried out; owner_override = a setting of the owner's decides"
     },
     "services[].reason": {
-     "v": "needs_uni|needs_phone|needs_rf|module_ip_host|no_bridge|no_router_point|no_gem_port|olt_incomplete|owner_setting|no_vlan_match|duplicate_upstream|not_realised|unknown",
-     "m": "why a service is not delivered (null when it is): needs_uni = a UNI the module lacks; needs_phone = the operator's VoIP kept at the module's IP host (no phone port); needs_rf = RF video (no RF output); module_ip_host = it ends at the module's own IP host and stays there (ip_host.kept says why)"
+     "v": "needs_uni|needs_phone|needs_rf|module_ip_host|mgmt_vlan|router_filter|same_vlan|other_bridge|no_bridge|no_router_point|no_gem_port|olt_incomplete|owner_setting|no_vlan_match|duplicate_upstream|not_realised|unknown",
+     "m": "why a service is not delivered (null when it is): needs_uni = a UNI the module lacks, and the router has no port at all; same_vlan = it is in a bridge the router is not in, and the router gets every VLAN of it from the service named in why; other_bridge = it is in a bridge the router is not in, with a VLAN the router's bridge does not carry; needs_phone = the operator's VoIP kept at the module's IP host (no phone port); needs_rf = RF video (no RF output); module_ip_host = it ends at the module's own IP host and stays there (ip_host.kept says why); mgmt_vlan = its VLAN is the owner's management VLAN, which the module ends (a uvlan / tvlan naming it lifts that); router_filter = the router port's VLAN filter cannot take its VLAN (not by the VLAN alone, or full); duplicate_upstream = two services take its VLAN"
     },
     "services[].purpose": {
      "v": "internet|tv|voice|management|unknown",
@@ -741,7 +779,7 @@
    "src": "/var/run/omci-ng/omcid.json",
    "w": "omcid",
    "cad": "at each start and after every MIB template load (start, OLT MIB reset)",
-   "m": "omcid's configuration, MIB template and edits, identity presented, OLT identity, MIB state, re-registrations",
+   "m": "omcid's configuration, MIB template and edits, identity presented, OLT identity, MIB state, re-registrations (the identity in force: persona.json)",
    "fields": {
     "mib_state.resets.olt": {
      "m": "MIB resets by the OLT since omcid started"
@@ -750,73 +788,25 @@
      "m": "the OLT's maker code as hex (4 ASCII letters, e.g. HWTC Huawei, ALCL Nokia, ZTEG ZTE)"
     },
     "omcc_version.value": {
-     "m": "the OMCI version omcid runs (gpon.onu.omcc_version, else 160); the OLT reads persona.presented[omcc]"
+     "m": "the OMCI version omcid runs (gpon.onu.omcc_version, else 160); the OLT reads persona.json persona.cells[] row omcc, in_force"
     },
     "omcc_version.source": {
      "v": "uci|default|argv"
     },
     "omcc_version.rejected": {
-     "m": "an omcc_version text omcid does not know: ignored as if empty"
+     "m": "a stored omcc_version omcid does not know, named by the validator's words (never its text): ignored as if empty"
     },
-    "persona.name": {
-     "m": "the BASE: the stock ONT model in force (the identity's device, or gpon.onu.persona's); null = none"
+    "log.level_rejected": {
+     "m": "a stored omci_log_level that is not a level, named by the validator's words (never its text): omcid uses level 3"
     },
-    "persona.key": {
-     "m": "what the OLT sees, resolved (values, shape, answer facts): equal keys = the same profile; model_key = the same without the label values; base.key = the device entry's own content"
+    "identity.vendor_id": {
+     "m": "gpon.onu.vendor_id as read where the validator takes it; null when absent or refused (owner.json names a refused one)"
     },
-    "persona.base.by": {
-     "v": "owner|identity|none",
-     "m": "who chose the base; base.option = gpon.onu.persona as read (rejected: it names no device, the identity chooses)"
+    "identity.ont_version": {
+     "m": "gpon.onu.ont_version as read where the validator takes it; null when absent or refused (owner.json names a refused one)"
     },
-    "persona.base.identity_match": {
-     "m": "false = the base is not the device the configured vendor id / equipment id name: the OLT may refuse the module; null = no base, or one that names no identity"
-    },
-    "persona.stack.by": {
-     "v": "owner|device|serial|none",
-     "m": "who chose the OMCI software family: gpon.onu.persona_stack, the base's own, the serial's maker code"
-    },
-    "persona.presented[]": {
-     "m": "one row per value the OLT reads (id; me = where): value / hex = what it gets (null: only the running module knows), from = who gives it, base = what applies without the owner's option, runs = what the module itself runs where that differs"
-    },
-    "persona.presented[].from": {
-     "v": "owner|device|stack|module"
-    },
-    "persona.shape": {
-     "m": "the MIB the OLT uploads: from owner (gpon.onu.mib_file) | device (the base's template) | module; unused[] = shape options set that do not apply, and why"
-    },
-    "persona.accept": {
-     "v": "default|strict|promiscuous",
-     "m": "default = a write it cannot carry out answered done and kept, a probe of an absent item answered as present; strict = omcid's own answers; promiscuous = success, nothing kept (accept_from: who chose)"
-    },
-    "persona.dying_gasp": {
-     "m": "a reboot of the module is announced to the OLT with a PLOAM Dying_Gasp first (dying_gasp_from: who chose); a re-registration never sends one"
-    },
-    "persona.facts[]": {
-     "m": "every answer fact the base (scope device) and the stack state: kind, n, items (words / class ids) or rows (a refusal / fixed-answer table), evidence, applied, why not"
-    },
-    "persona.facts[].why": {
-     "v": "provisional|set aside|shape not in force|the device answers by its own rule|the device states its own|no class set is stated with it|the answer rule is the owner's choice"
-    },
-    "persona.changes[]": {
-     "m": "every option of the owner's that changes what the OLT sees (a row option: one entry per item): uci, value, field, state, why; changes_n = the applied ones; changes_more = row items the file leaves out (status lists all)"
-    },
-    "persona.changes[].state": {
-     "v": "applied|same|refused|unused"
-    },
-    "persona.router_advice[]": {
-     "m": "what the router must do outside OMCI for this base (shown; the module applies none)"
-    },
-    "persona.library.local[]": {
-     "m": "each file of the owner's local profiles (/etc/omci-ng/profiles/): loaded, or error = why it is not in the library (it costs no other profile)"
-    },
-    "persona.accepted_unapplied": {
-     "m": "requests answered done or as present without being carried out since the profile came into force; by design, not a fault: the OLT received success"
-    },
-    "persona.accepted[].result": {
-     "m": "the answer omcid would have given; the OLT received success, never this"
-    },
-    "persona.refused[]": {
-     "m": "writes the module drives and could not fit (cause driver, memory, mib_full); the OLT received result unless the answer rule is promiscuous; the service that needs it is not delivered"
+    "identity.equipment_id": {
+     "m": "gpon.onu.equipment_id as read where the validator takes it; null when absent or refused (owner.json names a refused one)"
     },
     "start.dying_gasp_result": {
      "v": "off",
@@ -851,7 +841,7 @@
      "m": "in-process re-registrations since this omcid started (active: one runs now)"
     },
     "reregistrations.last.by": {
-     "m": "config_onu | luci | SIGHUP | olt-fw-activate | a caller's label"
+     "m": "config_onu | luci | SIGHUP | olt-fw-activate | olt-change (the OLT's maker changed the stock ONT's mode) | a caller's label"
     },
     "reregistrations.last.reasons[]": {
      "m": "the options that made it (empty: an explicit re-register)"
@@ -882,31 +872,132 @@
     "mib_state.data_sync": {
      "m": "the MIB data sync counter (ME 2 attribute 1)"
     },
-    "persona.evidence.match": {
+    "omci.requests": {
+     "m": "omci.down / requests / answers / send_failed since this omcid started: requests moving with no answers = omcid stuck (the monitor restarts it)"
+    }
+   }
+  },
+  "persona": {
+   "src": "/var/run/omci-ng/persona.json",
+   "w": "omcid",
+   "cad": "with omcid.json, at the same writes: each start, every MIB template load, every change of omcid's facts",
+   "m": "the identity omcid shows the OLT: the model in force and its layers, every value the OLT reads and who gives it (the owner's settings as read are owner.json's), the answer rule, the Dying Gasp decision, what was answered without being carried out",
+   "fields": {
+    "name": {
+     "m": "the BASE: the stock ONT model in force (the identity's device, or gpon.onu.persona's); null = none"
+    },
+    "key": {
+     "m": "what the OLT sees, resolved (values, shape, answer facts): equal keys = the same profile; model_key = the same without the label values; base.key = the device entry's own content"
+    },
+    "base.by": {
+     "v": "owner|identity|none",
+     "m": "who chose the base; base.option = gpon.onu.persona as read where the validator takes it (rejected: it names no device - its value then null, never quoted - or no section; the identity chooses)"
+    },
+    "base.table": {
+     "m": "the device chosen (by the identity or gpon.onu.persona) whose OEM table document did not load: device = its label, error = why; no device persona is in force until it loads (null = none failed)"
+    },
+    "base.identity_match": {
+     "m": "false = the base is not the device the configured vendor id / equipment id name: the OLT may refuse the module; null = no base, or one that names no identity"
+    },
+    "base.instances": {
+     "m": "whose instances the OLT is shown and what the model knows of the stock ONT's own: source oem (the model's text is the shape in force, or rows it states are in force) | module (the module's own); known rows | text | no (what the model document holds); held = rows it states are held back (provisional, on a model the identity chose; or an installed model's rows of a class its profile did not have in force where it was exported); words = the model's own words on what its decode did not read (null = none); null = no model in force"
+    },
+    "family.by": {
+     "v": "model|serial",
+     "m": "what gives the family layer (the OMCI software family the module answers as, under the model): the model's own, else the serial's maker code; the family is never the owner's choice (persona.family null: no family layer)"
+    },
+    "base.ident_pad": {
+     "v": "nul|space",
+     "m": "the padding the label texts are laid with for the OLT (the model's; nul where no model states one): space fills what a text leaves with blanks, every label but the vendor id — the label cells' hex show it laid"
+    },
+    "cells[]": {"m": "one row per single-valued setting the OLT is shown or the module answers by, in the tables' order (the attribute cells, the shape, the answer policy): the RESOLVED half only — a row's name, form, group and help are key_forms' (config_onu keys), joined by id"},
+    "cells[].id": {"m": "the row of PROFILE_FIELDS (a cell or a shape row) or of PROFILE_POLICY (a policy row)"},
+    "cells[].model": {"m": "what the layers under the owner give: value as an owner would type it, hex = the bytes the OLT reads — a label's as laid, its field filled by the padding in force (blanks under a model's ident_pad space, but the vendor id) — null where the row is no attribute or the value is not known"},
+    "cells[].model.class": {"v": "diagnostic|personal", "m": "the report class of this half's value and hex (the table's report column; a policy row: diagnostic): the half carries it so that a report without consent keeps a diagnostic value and drops a personal one"},
+    "cells[].model.state": {"v": "value|per unit|not known", "m": "per unit = each unit holds its own; not known = no layer states it and words says why"},
+    "cells[].model.source": {"v": "model|family|module", "m": "which layer gives it: the model in force, its family, or the module's own value"},
+    "cells[].model.inferred": {"m": "the value is taken from another unit, another operator or a naming rule, not read from this model: these words say which; null = read"},
+    "cells[].owner": {"m": "the owner's own value of the row, null = none: store unit (a gpon.onu option) or profile (an item of the custom profile in use); value his text as typed, hex as the module lays it (as cells[].model.hex)"},
+    "cells[].owner.class": {"v": "diagnostic|personal", "m": "the report class of this half's value and hex (as cells[].model.class)"},
+    "cells[].in_force": {"m": "what the module presents or runs: value, hex and from (unit, profile, model, family or module: whose value it is); a label's hex and the OMCC version the identity in force presents, as the OLT reads them"},
+    "cells[].in_force.class": {"v": "diagnostic|personal", "m": "the report class of this half's value and hex (as cells[].model.class)"},
+    "cells[].same": {"m": "true = the owner's value equals what the layers under him give in force (his fact switches counted: what would apply were his value removed), by meaning — a label's by its bytes as laid for the OLT; false = it replaces it — the one carrier of an owner's value that replaces the model's; null = no owner value. The row omcc: true only where his version is also the module's own run, 160 (his version is the one the module runs, a model's is presented only)"},
+    "cells[].runs": {"m": "what the module itself runs where that differs from what it presents (the traffic management option: template; the OMCC version: the version run, 160 where a model's or a family's other version is presented); null = the same"},
+    "base.profile": {"m": "the custom profile in use (the section gpon.onu.persona names): name u_NAME, label the owner's text, base the model it is made on (auto, generic or a model's name) — a label or base null when none is set or THE validator refuses it (owner.json names a refused one); null = none"},
+    "facts[].switch": {"v": "+|-", "m": "the owner's switch of this layer and kind (the custom profile's list fact): + applies a provisional statement (why provisional), - sets it aside; null = none"},
+    "mode": {
+     "m": "what the stock ONT does per OLT maker: the mode in force of the model's modes (else the family's), decided on the OLT the module keeps and fixed at each MIB build; a new OLT whose mode differs makes the module re-register into it, as the stock ONT restarts; null = no persona in force states modes"
+    },
+    "mode.from": {
+     "v": "model|family"
+    },
+    "mode.mib_known": {
+     "m": "false = the model does not know this mode's MIB: its text of another mode is uploaded as it is"
+    },
+    "mode.kept_olt": {
+     "m": "the identification the mode in force was decided on (a family's list: as kept now; a model's: as its last MIB build read it): the OLT's vendor id and version as hex (a request that identifies names no version: spaces; four spaces = an OLT that names no vendor); null = none yet"
+    },
+    "mode.kept_olt.by": {
+     "m": "what identified the OLT: olt_g = its own OLT-G Set (its vendor id); set N / create N = a request on ME N that only that maker's OLTs send (the model's or family's identify rule)"
+    },
+    "mode.changed_s": {
+     "m": "when this omcid last stored a new OLT (monotonic seconds); null = not since its start"
+    },
+    "facts[]": {
+     "m": "every answer fact the layers state (scope model: the base; family: the family layer): kind, n, items (words / class ids) or rows (a refusal / fixed-answer table), evidence, applied, why not"
+    },
+    "facts[].why": {
+     "v": "provisional|set aside|shape not in force|the profile answers by its own rule|the model states its own|no class set is stated with it|the answer rule is the owner's choice|the model leaves it|not in force where the profile was exported"
+    },
+    "router_advice[]": {
+     "m": "what the router must do outside OMCI for this base (shown; the module applies none)"
+    },
+    "library.local[]": {
+     "m": "each local profile document of the owner (/etc/omci-ng/models/x_<name>.json): loaded, or error = why it is not in the library (it costs no other profile); a file of another name is not listed"
+    },
+    "accepted_unapplied": {
+     "m": "requests answered done or as present without being carried out since the profile came into force; by design, not a fault: the OLT received success"
+    },
+    "accepted[].result": {
+     "m": "the answer omcid would have given; the OLT received success, never this"
+    },
+    "refused[]": {
+     "m": "writes the module drives and could not fit (cause driver, memory, mib_full); the OLT received result unless the answer rule is promiscuous; the service that needs it is not delivered"
+    },
+    "evidence.match": {
      "v": "model|maker|provisional",
      "m": "the base's evidence: model = the original device's own recorded answers; maker = its family's; provisional = unproven, used only when chosen by name; evidence.lines = lines it is proven on"
     },
-    "persona.shape.from": {
-     "v": "owner|device|module"
+    "facts[].kind": {
+     "v": "policy|known_classes|absent_classes|success_classes|refusals|fixed_answers|classes|ext_lengths|sink_classes|router_point|sw_images|test_readings|me_types|instances|omcc",
+     "m": "policy = the answer policy a layer states: items SLOT=WORD (unknown_class=4, absent_instance=5, get_undefined=1|3|9_bare|9_masks, table_with_others=all) and the behaviours by name, in the vocabulary's order (the slots, then the behaviours); an item of the custom profile's list policy replaces one slot or behaviour of it, a switch of its list fact names the kind"
     },
-    "persona.facts[].kind": {
-     "v": "quirks|known_classes|absent_classes|success_classes|refusals|fixed_answers|classes|ext_lengths|sink_classes|router_point|sw_images|test_readings|me_types|omcc"
-    },
-    "persona.facts[].evidence": {
+    "facts[].evidence": {
      "v": "model|maker|provisional"
     },
-    "persona.refused[].cause": {
+    "refused[].cause": {
      "v": "driver|memory|mib_full"
     },
-    "persona.router_advice[].kind": {
+    "router_advice[].kind": {
      "v": "wan_vlan|wan_proto|dhcp_vendor_class|dhcp_client_id|wan_mac_gateway|igmp_version|mtu",
      "m": "a row carries its kind's own members; required = the line needs it"
     },
-    "persona.not_delivered[].class": {
-     "m": "items the OLT can set up and read back that the module only stores"
+    "not_delivered[].class": {
+     "m": "items the OLT has set up (an ME in the MIB, or a stored request) that the module only stores"
+    }
+   }
+  },
+  "owner": {
+   "src": "/var/run/omci-ng/owner.json",
+   "w": "omcid",
+   "cad": "with omcid.json and persona.json, at the same writes",
+   "m": "the owner's settings as read: every option of the owner's that is part of what the OLT sees, and every item of the custom profile in use, with what became of each; a text the option's validator refuses is named by its option and place, never shown",
+   "fields": {
+    "changes[]": {
+     "m": "one row per option set (but gpon.onu.persona: persona.json base.option) and per item of each list of the custom profile, in the list's order, and one more per list naming the items past its most: uci (the option or the list), n (the item's place in its list from 0; null for an option), value (the text only where the validator takes it, else null), field (the row of the identity it changes; null where it names none), state, why; changes_n = the applied ones"
     },
-    "omci.requests": {
-     "m": "omci.down / requests / answers / send_failed since this omcid started: requests moving with no answers = omcid stuck (the monitor restarts it)"
+    "changes[].state": {
+     "v": "applied|same|refused|unused"
     }
    }
   },
@@ -987,7 +1078,7 @@
     },
     "rule": {
      "v": "default|strict|promiscuous",
-     "m": "the answer rule in force (doc:omcid persona)"
+     "m": "the answer rule in force, in this document's own words (doc:persona: the persona.cells[] row unsupported, in_force: default | refuse | success)"
     },
     "retransmitted": {
      "m": "the same TCI again (an answer lost or late)"
@@ -1033,31 +1124,29 @@
    "src": "/var/run/omci-ng/library.json",
    "w": "omcid",
    "cad": "at each load of the persona library",
-   "m": "the devices and stacks gpon.onu.persona / persona_stack may name, and the words a row option takes",
+   "m": "the devices gpon.onu.persona may name, the families, and the words a row option takes",
    "fields": {
     "devices[].name": {
      "m": "what gpon.onu.persona and try profile:NAME take (besides auto and generic)"
     },
-    "devices[].evidence": {
-     "v": "model|maker|provisional"
-    },
+    "devices[].family": {"m": "the family the model states (a name of families[]); null = it states none and the unit's serial decides"},
+    "devices[].grade": {"v": "model|maker|provisional", "m": "the model's evidence grade; an installed model document is provisional"},
     "devices[].lines": {
      "m": "lines it is proven on"
-    },
-    "devices[].template": {
-     "m": "it brings its own MIB template"
     },
     "devices[].auto": {
      "m": "the configured vendor / equipment ID chooses it without being named"
     },
-    "devices[].local": {
-     "m": "an installed export (/etc/omci-ng/profiles/x_NAME.json): name and label only"
+    "devices[].installed": {"m": "an installed model document (omng profile import), not one the firmware ships: its oem, lines, operators, router advice and cells are not listed (they are its owner's)"},
+    "devices[].service_point": {"m": "where the model delivers service: class 11 (PPTP) or 329 (VEIP); null with words when its own MIB layout states none; null itself when the model states no shape (the module's own port type, or the owner's choice)"},
+    "devices[].cells[]": {"m": "the cells the model states, what the picker ranks, groups and searches by (id, value, state): a row's name and cell are key_forms', joined by id; a model's hex, words and inferred are the model in force's or a draft's (persona.cells[].model), never the index's"},
+    "devices[].cells[].state": {"v": "value|per unit|not known"},
+    "devices[].instances": {
+     "m": "what the model knows of the stock ONT's own instances: known rows | text | no (a model's own words are in its rows, read for the model in force: persona.json persona.base.instances.words)"
     },
-    "stacks[].prefixes[]": {
-     "m": "the serial maker codes whose default stack it is"
-    },
-    "quirks[]": {
-     "m": "quirks[] / facts[] / actions[] = the words the persona_quirk, persona_fact and persona_answer rows take"
+    "families[]": {"m": "every OMCI software family of the library: name (what an entry's family names), label, maker, software"},
+    "actions[]": {
+     "m": "actions[] = the ACTION words an answer row of the custom profile's list answer takes"
     }
    }
   },
@@ -1106,8 +1195,28 @@
     "board.converted": {
      "m": "true = this board's U-Boot with the flash map and boot settings of its layout conversion (the G-010S-A after g010sa.sh): the map is that conversion's, never another board's"
     },
-    "eeprom.bus_acks[]": {
-     "m": "the addresses 0x50-0x57 that answered the boot's EEPROM check on the module's own I2C bus (i2c-0, GPIO 37/38); null = not recorded"
+    "eeprom.verdict": {
+     "v": "chip|emulated|undecided|not_measured",
+     "m": "from the EEPROM driver's check of the router's own I2C bus at start, before the emulation answered: chip = another device answers at 0x50, emulated = nothing does, undecided = no clear answer, not_measured = no check, or one that could not drive the bus (in both the emulation listens and decides on the router's first read)"
+    },
+    "eeprom.basis": {
+     "v": "census|none"
+    },
+    "eeprom.census": {
+     "m": "what answered the router's I2C bus at start: a0 = address 0x50, a2 = 0x51, each free|occupied|unknown; null = the driver measured nothing"
+    },
+    "eeprom.chip_valid": {
+     "m": "the A0h bytes read from the device at 0x50: true = SFF-8472 module data with a right checksum, false = not; null = nothing read"
+    },
+    "user_set.chip_vendor": {
+     "m": "the physical EEPROM chip's own vendor name and part number (chip_pn) as it presents them to the router (A0h bytes 20-35 / 40-55): only when eeprom.verdict is chip; whatever its seller programmed, so it never names the board"
+    },
+    "eeprom.contention": {
+     "m": "[A0h, A2h]: transactions in which another device drove the I2C line while the emulated EEPROM answered (the emulation stopped and listened again)"
+    },
+    "safety": {
+     "v": "collision|ok|unknown",
+     "m": "collision = on one bank a contention followed by two foreign ACKs (another device answers there); ok = checked, no such case; unknown = no check"
     }
    }
   },
@@ -1264,10 +1373,10 @@
      "m": "omci_ngd restarted while the record was open: entries of that gap are missing"
     },
     "records[].ploam[].info": {
-     "m": "the decode; an Assign_ONU-ID / Serial_Number_Mask / Disable_Serial_Number adds target=self|other|unknown: whether the serial was this module's"
+     "m": "the decode; an Assign_ONU-ID / Serial_Number_Mask / Disable_Serial_Number adds target=self|other|unknown: whether the serial was this module's; another module is named neighbour=A, B … (the order this boot first saw it: the same module, the same letter), never by its ONU-ID or maker"
     },
     "records[].ploam[].maker": {
-     "m": "the 4-letter maker code of the serial the message carried (never the serial)"
+     "m": "the 4-letter maker code of the serial the message carried, this module's or another's (never the serial)"
     },
     "records[].ploam[].dir": {
      "v": "ds|us"
@@ -1283,6 +1392,17 @@
  },
  "defs": {
   "assist_facts": {
+   "advice[].kind": {
+    "v": "wan_vlan|wan_proto|dhcp_vendor_class|dhcp_client_id|wan_mac_gateway|igmp_version|mtu|igmp_proxy|tv_firewall|mld_version|igmp_snooping",
+    "m": "router.advice: one row per thing the router must do, from every source; one kind may have several rows (one TV proxy per VLAN)"
+   },
+   "advice[].evidence": {
+    "v": "olt|model|maker|provisional",
+    "m": "router.advice: the row's source: olt = the OLT's set-up of this line (the TV rows), else the device entry's grade; for each kind only the strongest source's rows are kept, in this order"
+   },
+   "advice[].replaces": {
+    "m": "router.advice: the weaker source's rows of this kind that gave way to this one (its evidence and its own values), on the kind's first row; absent when none"
+   },
    "asked": {
     "m": "omcid.accepted: the OLT's questions about items the module does not have, answered as a device that has them would"
    },
@@ -1303,6 +1423,12 @@
    },
    "door": {
     "v": "goi_config|uboot|slot|identity|wipe"
+   }
+  },
+  "fm_refusal": {
+   "code": {
+    "v": "no_mtd|ram_boot|running_unknown|env|layout_unsupported|restart_needed|single_slot|running_invalid|start_unset|starts_target|retired|no_fit|span_unknown|busy|pending|not_image0|start_not_image0|same|boundary|settings|device|validator|kernel_size",
+    "m": "why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_test; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; text = the table's English sentence"
    }
   }
  }

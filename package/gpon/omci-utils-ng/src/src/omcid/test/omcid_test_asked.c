@@ -18,6 +18,8 @@
  *                     lately; the record's size (printed: the memory it costs)
  *   t_asked_doc       the document: the envelope, the section == the ubus method's members, valid for status_check.py (on the
  *                     host with OMCID_STATUS_JSON: the fixture `make test-omcid-status` validates)
+ *   t_asked_installed under an INSTALLED model naming classes with its own texts: every class name is omcid's own (no text
+ *                     of the installed document in the document)
  */
 #include "omcid_test.h"
 #include "omcid_asked.h"
@@ -31,6 +33,7 @@
 #include "omcid_vlan.h"
 #include "omcid_rbjson.h"
 #include "str/str.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -80,7 +83,6 @@ static int as_issue(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
 
 static void afix(const struct omcid_persona *p)
 {
-	static const u8 zero4[4];
 	struct omcid_oltreq_hooks h;
 	omcid_test_persona_set(NULL);
 	omcid_test_persona_set(p);
@@ -90,7 +92,6 @@ static void afix(const struct omcid_persona *p)
 	K.fake = true;
 	g_fail_cmd = 0;
 	C.dev_issue = as_issue;
-	omcid_olt_vendor_set(zero4);
 	omcid_omcc_version_set(0xa0);
 	omci_tbl_clock_set(NULL);
 	omcid_svc_doc_at(NULL);
@@ -220,7 +221,7 @@ static void t_asked_answers(void)
 	}
 	/* the stock ONT's reasons */
 	afix(NULL);
-	omcid_test_stack_set(omcid_persona_stack_of("HWTC"));
+	omcid_test_stack_set(omcid_persona_family_of("HWTC"));
 	memset(c, 0, sizeof c);
 	expect(olt(OMCI_ACT_CREATE, 350, 1, c, 0) == OMCI_MR_NOT_SUPPORTED && (r = row(350, OMCI_ACT_CREATE, OMCID_ASK_REFUSED)) &&
 	       r->why == OMCID_WHY_OEM_REFUSES && r->result == OMCI_MR_NOT_SUPPORTED,
@@ -527,3 +528,87 @@ static void t_asked_doc(void)
 	afix_done();
 }
 OMCID_UTEST(t_asked_doc);
+
+/* ------------------------------------------------------------------------------------------------ an installed model */
+/* W1334 part O6g: under an INSTALLED model (a local document, /etc/omci-ng/models/x_<name>.json, whose text is whoever made the
+ * file's), the document's class names are omcid's own — the compiled model (omcid_model_find), never the classes the installed
+ * document names. So olt_asked.json says nothing about where its model comes from and its names stay diagnostic: the document
+ * renders no text the loader took (W1432 §8). Planted: synthetic contact-like names on a class of the model's own (65001) and
+ * on its restatement of a class omcid models (256); the positive control: the persona in force holds both texts */
+#define AI_OWN "ZQ Contact61 zq.person61@example.invalid +00 5550161"
+#define AI_RST "ZQ Contact62 zq.person62@example.invalid +00 5550162"
+#define AI_DIR "ASKED_LOCAL/"
+static const char AI_DOC[] = "{'format': 4, 'device': {'name': 'x_zq', 'label': 'x', 'evidence': 'provisional', "
+			     "'classes': [{'class': 65001, 'name': '" AI_OWN "', 'creatable': true, "
+			     "'attrs': [{'n': 1, 'size': 2, 'access': 'RW'}]}, {'class': 256, 'name': '" AI_RST "'}]}}";
+static long ai_read(void *user, const char *path, char *buf, u32 cap)
+{
+	size_t n = sizeof AI_DOC - 1u;
+	if (strncmp(path, AI_DIR, sizeof AI_DIR - 1u))
+		return omcid_test_lib_read(user, path, buf, cap);
+	if (strcmp(path + sizeof AI_DIR - 1u, "x_zq.json"))
+		return -ENOENT;
+	if (n >= cap)
+		return -EFBIG;
+	memcpy(buf, AI_DOC, n + 1u);
+	for (char *s = buf; *s; s++)
+		if (*s == '\'')
+			*s = '"';
+	return omcid_test_fmt4(buf, cap);
+}
+static long ai_list(void *user, const char *dir, char *names, u32 cap)
+{
+	static const char f[] = "x_zq.json";
+	(void)user;
+	if (strcmp(dir, AI_DIR))
+		return -ENOENT;
+	if (cap < sizeof f)
+		return -EFBIG;
+	memcpy(names, f, sizeof f);
+	return (long)sizeof f;
+}
+
+static void t_asked_installed(void)
+{
+	static char doc[OMCID_ASKED_DOC_CAP];
+	const struct omcid_library *l;
+	const struct omcid_persona *p = NULL;
+	bool own = false, rst = false;
+	u32 len;
+	u8 c[4] = { 0x80, 0x00, 0x00, 0x01 };
+	omcid_test_lib_sweep();
+	l = omcid_test_lib_load(NULL, AI_DIR, ai_read, ai_list);
+	for (u32 i = 0; l && i < l->n; i++)
+		if (str_eq(l->p[i].name, "x_zq"))
+			p = &l->p[i];
+	for (u32 i = 0; p && i < p->nclasses; i++) {
+		own = own || (p->classes[i].cls.class_id == 65001 && str_eq(p->classes[i].cls.name, AI_OWN));
+		rst = rst || (p->classes[i].cls.class_id == 256 && str_eq(p->classes[i].cls.name, AI_RST));
+	}
+	expect(p && p->local && own && rst, "asked installed: the control — the installed model in force names its own class and "
+					     "its restatement of ONU-G with the planted texts");
+	for (u32 i = 0; !(p && own && rst) && l && i < l->nlocal; i++)
+		SAY("  local %s: loaded %d %s\n", l->local[i].file, l->local[i].loaded, l->local[i].error);
+	if (!p) {
+		omcid_test_lib_sweep();
+		return;
+	}
+	afix(p);
+	(void)olt(OMCI_ACT_CREATE, 65001, 1, c + 2, 2);
+	(void)olt(OMCI_ACT_SET, 65001, 1, c, sizeof c);
+	(void)olt_get(65001, 1, 0x8000);
+	(void)olt_get(256, 0, 0xc000);
+	len = omcid_asked_doc(doc, sizeof doc, 42, 1042);
+	expect(len > 0 && strstr(doc, "\"class\":65001,") && strstr(doc, "\"persona\":\"x_zq\""),
+	       "asked installed: the OLT's requests of the model's class are recorded under the installed model");
+	if (!strstr(doc, "\"class\":65001,"))
+		SAY("  %s\n", doc);
+	expect(len > 0 && !strstr(doc, "ZQ Contact") && !strstr(doc, "example.invalid") && !strstr(doc, "5550"),
+	       "asked installed: no class name of the installed document is in olt_asked.json (asked[] and expects[])");
+	expect(strstr(doc, "{\"class\":256,\"name\":\"ONU-G\",\"read\":") && strstr(doc, "{\"class\":65001,\"name\":null,\"read\":") &&
+	       strstr(doc, "{\"class\":65001,\"name\":null,\"action\":\"set\""),
+	       "asked installed: every name is omcid's own — ONU-G's the module's model's, the model's own class none");
+	afix_done();
+	omcid_test_lib_sweep();
+}
+OMCID_UTEST(t_asked_installed);

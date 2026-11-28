@@ -9,6 +9,8 @@
  *        a read pops) needs --read-clears, which says the agent knows (the reason is printed). */
 #define _GNU_SOURCE
 #include "ag.h"
+#include "../common/omng_paths.h"
+#include "../common/omng_release.h"
 #include "io/io.h"
 #include "arena/arena.h"
 #include "parse/parse.h"
@@ -17,6 +19,8 @@
 #include "../common/omng_status.h"
 #include "../common/omng_ubus.h"
 #include "../common/gpon_keys.h"
+#include "../common/gpon_keys_facts.h"   /* W1334 part R4: the facts of a key — config_onu key_facts prints the same */
+#include "../common/omng_service.h"      /* W1334 part R4b: service:NAME — config_onu service_state prints the same */
 #include "ag_verbs.h"
 #include <dirent.h>
 #include <errno.h>
@@ -48,15 +52,24 @@ static bool doc_live(struct jv d)
  * would read the newest sample of live_now.json, which without a LuCI page watching is the last 1-s sample of the last page
  * session, 16 h old on the unit W1094 read — while the Connection assistant read -18.5 dBm). One rule, diagnose.uc stage_light's:
  * sfp_i2c's DDM word (0.1 uW units; 1 is its floor for a zero reading) from its running daemon's document, else the monitor's raw
- * RSSI word (mW = raw / 2^17, sfp_i2c's own conversion); a raw 0 is "not measured", never "dark". -> the source's name, or NULL */
+ * RSSI word (mW = raw / 2^17, sfp_i2c's own conversion); a raw 0 is "not measured", never "dark". -> the source's name, or NULL.
+ * ONE copy in the applet (W1288): state's pon.rx_dbm and telemetry's optic.rx_dbm both call it (telemetry had its own) */
 #define RSSI_MW_DIV 131072.0
-static const char *rx_power(struct jv sfp, struct jv mon, double *dbm)
+const char *ag_rx_mw(struct jv sfp, struct jv mon, double *mw)
 {
 	s64 d4 = doc_live(sfp) ? jv_get_s64(sfp, "sfp_i2c.ddm.raw.4", -1) : -1;
 	s64 raw = doc_live(mon) ? jv_get_s64(mon, "monitor.optic.rx_power_raw", -1) : -1;
-	if (d4 > 1) { *dbm = 10.0 * log10((double)d4 / 10000.0); return "sfp_i2c"; }
-	if (raw > 0) { *dbm = 10.0 * log10((double)raw / RSSI_MW_DIV); return "monitor"; }
+	if (d4 > 1) { *mw = (double)d4 / 10000.0; return "sfp_i2c"; }
+	if (raw > 0) { *mw = (double)raw / RSSI_MW_DIV; return "monitor"; }
 	return NULL;
+}
+
+/* a power in mW as dBm, 1 decimal rounded half away from zero (the assistant's round1); null when there is no reading */
+void ag_put_dbm(strbuf *sb, double mw, bool have)
+{
+	if (!have || !(mw > 0.0)) { sb_puts(sb, "null"); return; }
+	double d = 10.0 * log10(mw);
+	sb_printf(sb, "%.1f", (d < 0 ? -1.0 : 1.0) * floor(fabs(d) * 10.0 + 0.5) / 10.0);
 }
 
 static void put_num_or_null(strbuf *sb, struct jv d, const char *path)
@@ -72,20 +85,6 @@ static void put_val_or_null(strbuf *sb, struct jv d, const char *path)
 	struct jv v;
 	if (d.n && jv_get(d, path, &v)) jv_put(sb, v);
 	else sb_puts(sb, "null");
-}
-
-void ag_release_value(const char *key, char *out, u32 cap)
-{
-	static char b[2048];
-	out[0] = 0;
-	if (io_read_file(ag_p("/etc/peterpon_release"), b, sizeof b) <= 0) return;
-	u32 kl = (u32)strlen(key);
-	for (char *p = b; p && *p;) {
-		char *nl = strchr(p, '\n');
-		if (nl) *nl = 0;
-		if (!strncmp(p, key, kl) && p[kl] == '=') { strlcpy(out, p + kl + 1, cap); return; }
-		p = nl ? nl + 1 : NULL;
-	}
 }
 
 /* the booting slot: U-Boot names the booting partition "linux" and the other "image0" / "image1" (CLAUDE.md flash map) */
@@ -107,26 +106,6 @@ static s64 meminfo_kb(const char *key)
 	p += strlen(key);
 	while (*p == ' ' || *p == ':') p++;
 	return strtoll(p, NULL, 10);
-}
-
-/* a UCI value under the root (the sandbox's /etc/config): 0 and out, or -errno */
-int ag_uci_value(const char *pkg, const char *sec, const char *opt, char *out, u32 cap)
-{
-	static char file[64 * 1024];
-	static u8 mem[96 * 1024] __attribute__((aligned(8)));
-	char cd[300], sd[300];
-	struct arena a;
-	ucf_pkg p;
-	strbuf sb;
-	snprintf(cd, sizeof cd, "%s/etc/config", ag_root());
-	snprintf(sd, sizeof sd, "%s/tmp/.uci", ag_root());
-	struct ucf_dirs d = { cd, sd };
-	arena_init(&a, mem, sizeof mem);
-	out[0] = 0;
-	int r = ucf_load(&p, &a, pkg, &d, file, sizeof file);
-	if (r) return r;
-	sb_init(&sb, out, cap);
-	return ucf_get_joined(&p, sec, opt, &sb);
 }
 
 /* ---------------------------------------------------------------------------------------------------- services digest */
@@ -263,7 +242,7 @@ int ag_state(int argc, char **argv)
 	strbuf sb;
 	sb_init(&sb, ob, sizeof ob);
 	char rev[64], boot[48], tmp[128];
-	ag_release_value("PETERPON_REVISION", rev, sizeof rev);
+	omng_release_get(ag_p(OMNG_RELEASE), "PETERPON_REVISION", rev, sizeof rev);
 	ag_boot_id(boot, sizeof boot);
 	boot[8] = 0;
 	u64 up = ag_uptime_ms();
@@ -305,11 +284,9 @@ int ag_state(int argc, char **argv)
 		sb_printf(&sb, "%u", n);
 	} else sb_puts(&sb, "null");
 	sb_puts(&sb, ",\"rx_dbm\":");
-	double dbm = 0;
-	const char *rx_src = rx_power(sfp, mon, &dbm);
-	/* (round half away from zero to 1 decimal, as the assistant's round1) */
-	if (rx_src) sb_printf(&sb, "%.1f", (dbm < 0 ? -1.0 : 1.0) * floor(fabs(dbm) * 10.0 + 0.5) / 10.0);
-	else sb_puts(&sb, "null");
+	double rx_mw = 0;
+	const char *rx_src = ag_rx_mw(sfp, mon, &rx_mw);
+	ag_put_dbm(&sb, rx_mw, rx_src != NULL);
 	sb_puts(&sb, ",\"rx_source\":");
 	if (rx_src) omng_json_str(&sb, rx_src); else sb_puts(&sb, "null");
 	sb_puts(&sb, "}");
@@ -364,17 +341,18 @@ int ag_state(int argc, char **argv)
 	/* the logger */
 	bool pw_ok = pw.n && ag_pid_alive(jv_get_s64(pw, "pid", 0));
 	struct stat st;
-	char consent[8];
-	sb_printf(&sb, ",\"logger\":{\"running\":%s,\"consent\":", pw_ok ? "true" : "false");
-	sb_puts(&sb, ag_uci_value("pon_watch", "main", "collect_personal", consent, sizeof consent) == 0 && str_eq(consent, "1")
-		? "true" : "false");
+	/* RV1b: the report's personal data and path from the logger's own document (the running logger's mode), never the UCI option:
+	 * an option changed and not applied yet says the opposite of the file */
+	char rp[200];
+	const int pd = ag_report_of(pw, rp, sizeof rp);
+	sb_printf(&sb, ",\"logger\":{\"running\":%s,\"personal_data\":\"%s\"", pw_ok ? "true" : "false", ag_pd_name(pd));
 	/* the report's age on the MONOTONIC clock: pon_watch.json's pack_up is /proc/uptime when the logger last packed (the same
 	 * clock as ag_uptime_ms). Until W993 this was time(NULL) - the file's mtime — a wall-clock age that the unit's first NTP
 	 * step of every boot moves (W988: 22,382 s for a 670-s-old pack). null: no report file, or no pack by the logger whose
 	 * document this is (a restarted logger's pack_up is -1 until its own first pack) */
 	sb_puts(&sb, ",\"pack_age_s\":");
 	s64 pack_up = pw.n ? jv_get_s64(pw, "pack_up", -1) : -1;
-	if (pack_up >= 0 && stat(ag_p(AG_REPORT), &st) == 0 && up / 1000u >= (u64)pack_up)
+	if (pack_up >= 0 && stat(ag_p(rp), &st) == 0 && up / 1000u >= (u64)pack_up)
 		sb_printf(&sb, "%lld", (long long)(up / 1000u - (u64)pack_up));
 	else sb_puts(&sb, "null");
 	sb_puts(&sb, "}");
@@ -445,64 +423,6 @@ int ag_state(int argc, char **argv)
 /* ------------------------------------------------------------------------------------------------------------------ get */
 static char g_val[64 * 1024];
 
-static bool has_secret(const char *key)
-{
-	for (u32 i = 0; i < GPON_KEYS_N; i++)
-		if (str_eq(GPON_KEYS[i].key, key)) return (GPON_KEYS[i].flags & GK_SECRET) != 0;
-	return false;
-}
-
-static const struct gpon_key *key_row(const char *key)
-{
-	for (u32 i = 0; i < GPON_KEYS_N; i++)
-		if (str_eq(GPON_KEYS[i].key, key)) return &GPON_KEYS[i];
-	return NULL;
-}
-
-/* AN OPTION THE REGISTRY DOES NOT KNOW is said, never guessed (W1001 F3: an invented option read as a `live` change). The packages
- * whose every reader the registry lists — gpon_keys_check.py K3 proves "every key a reader reads has a row" over the sources —
- * are gpon and sfp_eeprom's section default: an option of theirs without a row is read by nothing. Any other package (network,
- * firewall, …) has readers outside the registry (netifd, …): there the answer is "not known here". */
-#define NOTE_NONE    "no program reads this option (it is not in the module's option registry): changing it changes nothing"
-#define NOTE_UNKNOWN "not in the module's option registry: what a change of it does is not known here"
-static bool registry_covers(const char *key)
-{
-	return str_startswith(key, "gpon.") || str_startswith(key, "sfp_eeprom.default.");
-}
-
-/* the facts of a key: {effect, owner, trigger, secret, note, format, meaning, default, also[]} — an unknown key's effect is `none` (a covered package) or
- * `unknown`, with the note that says so; `also`: what a change of it changes elsewhere (gpon_keys.h GPON_KEY_ALSO) */
-static void put_key_facts(strbuf *sb, const struct gpon_key *k, const char *key)
-{
-	sb_puts(sb, "{\"effect\":");
-	if (k) omng_json_str(sb, k->effect); else omng_json_str(sb, registry_covers(key) ? "none" : "unknown");
-	sb_puts(sb, ",\"owner\":");
-	if (k) omng_json_str(sb, k->owner); else sb_puts(sb, "null");
-	sb_puts(sb, ",\"trigger\":");
-	if (k) omng_json_str(sb, k->trigger); else sb_puts(sb, "null");
-	sb_printf(sb, ",\"secret\":%s,\"note\":", k && (k->flags & GK_SECRET) ? "true" : "false");
-	if (k) sb_puts(sb, "null"); else omng_json_str(sb, registry_covers(key) ? NOTE_NONE : NOTE_UNKNOWN);
-	/* W1024 (W1022 14, 15): what the option means and which values it takes — the registry's format table (GPON_KEY_FORM, W1023)
-	 * and its ONE formatter, gk_format_text; the validator that refuses a value is the same table (try's dry run asks it) */
-	const struct gpon_key_form *f = k ? gk_form(key) : NULL;
-	char fmt[256];
-	sb_puts(sb, ",\"format\":");
-	if (f) { gk_format_text(f, fmt, sizeof fmt); omng_json_str(sb, fmt); } else sb_puts(sb, "null");
-	sb_puts(sb, ",\"meaning\":");
-	if (f && f->meaning) omng_json_str(sb, f->meaning); else sb_puts(sb, "null");
-	sb_puts(sb, ",\"default\":");
-	if (f && f->def) omng_json_str(sb, f->def); else sb_puts(sb, "null");
-	sb_puts(sb, ",\"also\":[");
-	bool first = true;
-	for (u32 i = 0; k && i < GPON_KEY_ALSO_N; i++)
-		if (str_eq(GPON_KEY_ALSO[i].key, key)) {
-			if (!first) sb_putc(sb, ',');
-			first = false;
-			omng_json_str(sb, GPON_KEY_ALSO[i].also);
-		}
-	sb_puts(sb, "]}");
-}
-
 /* uci:CFG[.SEC[.OPT]] */
 static int get_uci(strbuf *sb, const char *spec)
 {
@@ -535,12 +455,12 @@ static int get_uci(strbuf *sb, const char *spec)
 		if (r == 0) omng_json_str(sb, g_val); else sb_puts(sb, "null");
 		char k[200];
 		snprintf(k, sizeof k, "%s.%s.%s", pkg, sec, opt);
-		const struct gpon_key *row = key_row(k);
-		sb_printf(sb, ",\"secret\":%s,\"key\":", has_secret(k) ? "true" : "false");
-		if (row) put_key_facts(sb, row, k); else sb_puts(sb, "null");
-		if (!row && registry_covers(k)) {          /* (a typo shows here; a network option is no news: `key:` says that one) */
+		const struct gpon_key *row = gk_row(k);
+		sb_printf(sb, ",\"secret\":%s,\"key\":", row && (row->flags & GK_SECRET) ? "true" : "false");
+		if (row) gk_key_facts_json(sb, row, k); else sb_puts(sb, "null");
+		if (!row && gk_registry_covers(k)) {       /* (a typo shows here; a network option is no news: `key:` says that one) */
 			sb_puts(sb, ",\"note\":");
-			omng_json_str(sb, NOTE_NONE);
+			omng_json_str(sb, GK_NOTE_NONE);
 		}
 		return 0;
 	}
@@ -576,14 +496,14 @@ static int get_uci(strbuf *sb, const char *spec)
 
 static int get_key(strbuf *sb, const char *k)
 {
-	const struct gpon_key *row = key_row(k);
+	const struct gpon_key *row = gk_row(k);
 	sb_printf(sb, ",\"ok\":true,\"known\":%s,\"value\":", row ? "true" : "false");
-	put_key_facts(sb, row, k);
+	gk_key_facts_json(sb, row, k);
 	sb_puts(sb, ",\"reader\":");
 	if (row) omng_json_str(sb, row->reader); else sb_puts(sb, "null");
 	if (!row) {
 		sb_puts(sb, ",\"note\":");
-		omng_json_str(sb, registry_covers(k) ? NOTE_NONE : NOTE_UNKNOWN);
+		omng_json_str(sb, gk_registry_covers(k) ? GK_NOTE_NONE : GK_NOTE_UNKNOWN);
 	}
 	return 0;
 }
@@ -685,111 +605,12 @@ static int get_me(strbuf *sb, const char *spec)
 	return 0;
 }
 
-/* the member NAME of object o, by its exact key (jv_get reads a dot as a path step: "omcid.sh" is one key here) */
-static bool member(struct jv o, const char *name, struct jv *out)
-{
-	struct jit it;
-	struct jv k;
-	char kb[96];
-	if (!jit_start(o, &it)) return false;
-	while (jit_next(&it, &k, out))
-		if (jv_str(k, kb, sizeof kb) && str_eq(kb, name)) return true;
-	return false;
-}
-
-/* the program an instance runs (its command's first word, the directory cut): omcid for "/usr/sbin/omcid" */
-static bool cmd_is(struct jv inst, const char *prog)
-{
-	char c0[160];
-	if (!jv_get_str(inst, "command.0", c0, sizeof c0)) return false;
-	const char *b = strrchr(c0, '/');
-	return str_eq(b ? b + 1 : c0, prog);
-}
-
-/* service:NAME — PROCD'S VIEW (W1024; W1022 21-24: `service:omcid` read "stopped" while omcid ran — its procd service is
- * omcid.sh — and `service:nosuchthing` read ok / stopped). ONE call of procd's whole list (root-relative ubus: the tests' fake
- * answers in the sandbox). NAME is a procd service, or the program one of its instances runs (omcid -> omcid.sh: value.service
- * names it). Neither, and no init script either: an error naming the services procd has. try's service: changes read the
- * same (agent.uc service_of runs this target). */
+/* service:NAME — PROCD'S VIEW (W1024; W1022 21-24): src/common/omng_service.c, the ONE reader — `config_onu service_state`
+ * prints the same, and the journal (agent.uc service_of) reads it there, never through this door (W1334 part R4b) */
 static int get_service(strbuf *sb, const char *name)
 {
-	for (const char *c = name; *c; c++)
-		if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_' || *c == '-' || *c == '.')) {
-			sb_puts(sb, ",\"ok\":false,\"error\":\"not a service name\"");
-			return AG_USAGE;
-		}
-	const char *av[] = { ag_p(AG_UBUS), "-t", "5", "call", "service", "list", "{}", NULL };
-	int st = 0;
-	bool trunc = false;
-	long n = proc_capture_ex(av, NULL, PROC_NULL, g_val, sizeof g_val - 1, 20000, &st, &trunc);
-	g_val[n > 0 ? n : 0] = 0;
-	struct stat sst;
-	char init[160];
-	snprintf(init, sizeof init, "/etc/init.d/%s", name);
-	bool has_init = stat(ag_p(init), &sst) == 0;
-	struct jv r = jv_at(g_val, g_val + strlen(g_val)), svc, insts, in, key, run;
-	if (n <= 0 || !WIFEXITED(st) || WEXITSTATUS(st) || trunc || !r.n) {
-		if (!has_init) {
-			sb_printf(sb, ",\"ok\":false,\"error\":\"procd did not answer, and there is no init script /etc/init.d/%s\"", name);
-			return AG_REFUSED;
-		}
-		sb_puts(sb, ",\"ok\":true,\"value\":{\"service\":");
-		omng_json_str(sb, name);
-		sb_puts(sb, ",\"init_script\":true,\"state\":null,\"note\":\"procd did not answer\"}");
-		return 0;
-	}
-	/* the service itself, else the service with an instance running program NAME */
-	char svcname[96];
-	strlcpy(svcname, name, sizeof svcname);
-	bool found = member(r, name, &svc);
-	if (!found) {
-		struct jit it, ii;
-		if (jit_start(r, &it))
-			while (!found && jit_next(&it, &key, &svc))
-				if (jv_get(svc, "instances", &insts) && jit_start(insts, &ii))
-					while (jit_next(&ii, NULL, &in))
-						if (cmd_is(in, name)) {
-							found = jv_str(key, svcname, sizeof svcname);
-							break;
-						}
-	}
-	if (!found && !has_init) {
-		static char list[2048];
-		strbuf l;
-		struct jit it;
-		sb_init(&l, list, sizeof list);
-		if (jit_start(r, &it))
-			while (jit_next(&it, &key, NULL)) {
-				char k[96];
-				if (jv_str(key, k, sizeof k)) { sb_puts(&l, l.len ? " " : ""); sb_puts(&l, k); }
-			}
-		static char msg[2400];
-		snprintf(msg, sizeof msg, "no service %s: procd runs no service and no program of that name (its services: %.*s)", name,
-			 (int)l.len, l.buf);
-		sb_puts(sb, ",\"ok\":false,\"error\":");
-		omng_json_str(sb, msg);
-		return AG_REFUSED;
-	}
-	snprintf(init, sizeof init, "/etc/init.d/%s", svcname);
-	has_init = stat(ag_p(init), &sst) == 0;
-	u32 running = 0, total = 0;
-	if (found && jv_get(svc, "instances", &insts)) {
-		struct jit it;
-		if (jit_start(insts, &it))
-			while (jit_next(&it, NULL, &in)) {
-				bool b = false;
-				total++;
-				if (jv_get(in, "running", &run) && jv_bool(run, &b) && b) running++;
-			}
-	}
-	const char *state = running ? "running" : total ? "crash-loop or stopped" : "stopped";
-	sb_puts(sb, ",\"ok\":true,\"value\":{\"service\":");
-	omng_json_str(sb, svcname);
-	sb_printf(sb, ",\"init_script\":%s,\"state\":\"%s\",\"instances\":%u,\"running\":%u,\"procd\":",
-		  has_init ? "true" : "false", state, total, running);
-	if (found) jv_put(sb, svc); else sb_puts(sb, "null");
-	sb_putc(sb, '}');
-	return 0;
+	int r = omng_service_read(sb, ag_root(), name);
+	return r == OMNG_SVC_USAGE ? AG_USAGE : r == OMNG_SVC_REFUSED ? AG_REFUSED : 0;
 }
 
 static int get_driver(strbuf *sb, int argc, char **argv, int *used, bool read_clears)
@@ -839,6 +660,44 @@ static int get_driver(strbuf *sb, int argc, char **argv, int *used, bool read_cl
 	return 0;
 }
 
+/* TASKS #764 (W1274): the owner's GitHub login (gh_issue's token, a pending login's device code) is the owner's credential on
+ * ANOTHER service — write access to every public repository of the owner's account — not a value of this module: no read verb
+ * returns it, whatever path names it (a symlink, a hard link: compared by device + inode). (A `run` is the owner's root shell:
+ * it reads any file, this one included — the reference says so.) */
+static bool is_gh_secret(const char *full)
+{
+	static const char *const secret[] = { OMNG_GH_TOKEN, OMNG_GH_PENDING };
+	struct stat a, b;
+	if (stat(full, &a)) return false;
+	for (u32 i = 0; i < ARRAY_LEN(secret); i++)
+		if (!stat(ag_p(secret[i]), &b) && a.st_dev == b.st_dev && a.st_ino == b.st_ino) return true;
+	return false;
+}
+
+/* W1334 part R2b (W1429): the status documents `get file:` reads at their own bound (a document is at most MAX - 1 bytes: its
+ * writer's buffer keeps one byte for the terminator) — every other file at 64 KiB (g_val). Named by device + inode, as the
+ * owner's GitHub login is: a link to one (/tmp/run/omci-ng/…) is the same document */
+static const struct { const char *path; u32 max; } FILE_DOCS[] = {
+	{ OMNG_OMCID_DOC, OMNG_OMCID_DOC_MAX },
+	{ OMNG_PERSONA_DOC, OMNG_PERSONA_DOC_MAX },
+	{ OMNG_OWNER_DOC, OMNG_OWNER_DOC_MAX },
+	{ AG_D_LIBRARY, AG_LIBRARY_DOC_MAX },
+};
+#define FILE_DOC_TEXT_MAX AG_LIBRARY_DOC_MAX    /* the largest of them (get's human form holds one value of it) */
+_Static_assert(OMNG_OMCID_DOC_MAX <= FILE_DOC_TEXT_MAX && OMNG_PERSONA_DOC_MAX <= FILE_DOC_TEXT_MAX &&
+	       OMNG_OWNER_DOC_MAX <= FILE_DOC_TEXT_MAX, "FILE_DOC_TEXT_MAX is the largest document bound");
+_Static_assert(FILE_DOC_TEXT_MAX <= AG_JV_FILE_MAX, "a document bound fits the growing reader");
+
+/* the bound of the status document at full (0: none of them) */
+static u32 file_doc_max(const char *full)
+{
+	struct stat a, b;
+	if (stat(full, &a)) return 0;
+	for (u32 i = 0; i < ARRAY_LEN(FILE_DOCS); i++)
+		if (!stat(ag_p(FILE_DOCS[i].path), &b) && a.st_dev == b.st_dev && a.st_ino == b.st_ino) return FILE_DOCS[i].max;
+	return 0;
+}
+
 static int get_file(strbuf *sb, const char *path, bool read_clears)
 {
 	const char *why = NULL;
@@ -846,12 +705,39 @@ static int get_file(strbuf *sb, const char *path, bool read_clears)
 		sb_puts(sb, ",\"ok\":false,\"error\":\"an absolute path is needed\"");
 		return AG_USAGE;
 	}
+	if (is_gh_secret(ag_p(path))) {
+		sb_puts(sb, ",\"ok\":false,\"error\":\"the owner's GitHub login is never read through this API (inspect -- gh_issue "
+			"status says whether the module has one)\"");
+		return AG_REFUSED;
+	}
 	if (str_startswith(path, "/proc/driver/onu/") && ag_read_clears_proc(path + 17, &why) && !read_clears) {
 		char m[300];
 		snprintf(m, sizeof m, "reading %s changes the driver's state (%s); pass --read-clears if you mean it", path, why);
 		sb_puts(sb, ",\"ok\":false,\"needs\":\"--read-clears\",\"error\":");
 		omng_json_str(sb, m);
 		return AG_NEED_ACK;
+	}
+	u32 dmax = file_doc_max(ag_p(path));
+	if (dmax) {
+		static struct ag_fbuf db;
+		long dn = ag_read_grow(ag_p(path), &db);
+		if (dn >= 0 && (u64)dn >= dmax) {
+			sb_printf(sb, ",\"ok\":false,\"error\":\"%ld bytes: larger than this status document can be (at most %u bytes); "
+				  "read it over ssh\"", dn, dmax - 1u);
+			return AG_REFUSED;
+		}
+		if (dn == -EFBIG) {
+			sb_printf(sb, ",\"ok\":false,\"error\":\"larger than this status document can be (at most %u bytes); read it over "
+				  "ssh\"", dmax - 1u);
+			return AG_REFUSED;
+		}
+		if (dn < 0) {
+			sb_printf(sb, ",\"ok\":true,\"exists\":false,\"value\":null,\"note\":\"%s\"", strerror((int)-dn));
+			return 0;
+		}
+		sb_puts(sb, ",\"ok\":true,\"exists\":true,\"value\":");
+		omng_json_strn(sb, db.p, (u32)dn);
+		return 0;
 	}
 	long n = io_read_file(ag_p(path), g_val, sizeof g_val);
 	if (n == -EFBIG) {
@@ -867,9 +753,11 @@ static int get_file(strbuf *sb, const char *path, bool read_clears)
 	return 0;
 }
 
-/* profile: (W1195, W1189 §1.5, §1.8) — the module's identity to the OLT as omcid resolved it: omcid.json's `persona` member,
- * verbatim (version 2: base, stack, evidence, presented[], shape, facts[], changes[], router_advice[]), and writer_running =
- * that omcid is the one running (false: the member is the last one a stopped omcid wrote). The owner's changes are gpon.onu
+/* profile: (W1195, W1189 §1.5, §1.8) — the module's identity to the OLT as omcid resolved it: persona.json's `persona` member
+ * (W1408: the identity's own document), verbatim (version 2: base, family, evidence, cells[] — every value with whose it is —,
+ * facts[], router_advice[]: STATUS_SCHEMA §24.1; what became of each of the owner's settings is owner.json's, doc:owner — W1419
+ * P1), and writer_running = the omcid that wrote it is the one running (false: the member is the last one a
+ * stopped omcid wrote). The owner's changes are gpon.onu
  * options (try uci:), a whole profile is try profile:NAME|FILE — help profile */
 static int get_profile(strbuf *sb, const char *rest)
 {
@@ -880,11 +768,11 @@ static int get_profile(strbuf *sb, const char *rest)
 			"get file:/var/run/omci-ng/library.json)\"");
 		return AG_USAGE;
 	}
-	long n = ag_read_grow(ag_p(AG_D_OMCID), &db);
+	long n = ag_read_grow(ag_p(AG_D_PERSONA), &db);
 	d = n > 0 ? jv_at(db.p, db.p + n) : (struct jv){ NULL, 0 };
-	if (!jv_get(d, "omcid.persona", &p)) {
+	if (!jv_get(d, "persona", &p)) {
 		sb_puts(sb, ",\"ok\":true,\"exists\":false,\"value\":null,\"writer_running\":null,\"note\":\"omcid has written no "
-			"profile yet (omcid.json absent or without persona)\"");
+			"profile yet (persona.json absent or without persona)\"");
 		return 0;
 	}
 	s64 pid = jv_get_s64(d, "pid", 0);
@@ -1216,7 +1104,7 @@ int ag_get(int argc0, char **argv0)
 	sb_init(&h, tb, sizeof tb);
 	if (jv_get(d, "values", &arr) && jit_start(arr, &it))
 		while (jit_next(&it, NULL, &row)) {
-			static char s[64 * 1024];
+			static char s[FILE_DOC_TEXT_MAX];   /* (one value: a status document get file: reads whole, at most) */
 			char t[512];
 			jv_get_str(row, "target", t, sizeof t);
 			sb_puts(&h, t);

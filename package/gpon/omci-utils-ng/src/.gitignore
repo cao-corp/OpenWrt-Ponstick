@@ -1,3 +1,6 @@
 # build output, incl. the test scratch dirs (synthetic data only: the runtime tests READ the spare mtd1 dump in place
 # from device_backup/ and never copy it — DECISIONS D12(4), REVIEW_RT_ENV D2)
 build/
+# W1310 M3: a crashed qemu-user guest leaves its core in the working directory (twelve were committed once): never tracked
+qemu_*.core
+core*

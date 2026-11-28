@@ -4,7 +4,6 @@
 #include "../common/omng_env.h"   /* THE env open/lock/buffers and THE MTD guard (r626 D4); the installed path (W487 F2) */
 #include "uenv/uenv.h"
 #include "sfp_img.h"
-#include "../common/omng_envguard.h"
 #include "str/str.h"
 #include "parse/parse.h"
 #include "io/io.h"
@@ -129,147 +128,101 @@ static void stats_bump(int what, const char *key)
 }
 void env_count_refused(const char *key) { stats_bump(1, key); }
 
-/* ------------------------------------------------------------------------------------------ MTD guard */
-/* omng_env.h's ONE guard (r626 D4): a char-device env is written only by the drop-in build (SFP_I2C_MTD_WRITE=1), running
- * as EXACTLY /usr/sbin/omng — "<path> (deleted)", the running daemon after an in-place upgrade of that file, is accepted
- * and logged once (config_onu refuses it) — and only to the mtdN /proc/mtd calls "uboot_env". The texts below are this
+/* ------------------------------------------------------------------------------------------ the write */
+/* omng_env.h's ONE write sequence (W1363): the credential guard, the simulation, the tripwire, the MTD guard (a char-device
+ * env is written only by the drop-in build, SFP_I2C_MTD_WRITE=1, running as EXACTLY /usr/sbin/omng — "<path> (deleted)", the
+ * running daemon after an in-place upgrade of that file, is accepted and logged once; config_onu refuses it — and only to
+ * the mtdN /proc/mtd calls "uboot_env"), the env-safety verdict and the write. The texts and the counts below are this
  * program's (its tests read them). */
-static int mtd_guard(void)
+/* the sequence's parameters for this program: its switch, and the "(deleted)" exe of the running daemon accepted (also what
+ * test/mtd_guard_test.c runs the MTD step with) */
+static struct omng_uenv_wr sfp_wr(env_same_fn same, void *ctx)
 {
-	static bool deleted_logged;
-	for (u32 i = 0; i < g_env.cfg.ndev; i++) {
-		const struct uenv_dev *d = &g_env.cfg.dev[i];
-		bool deleted = false;
-		int g = omng_mtd_guard_dev(d->path, d->is_chr, SFP_I2C_MTD_WRITE, true, &deleted);
-		if (deleted && !deleted_logged) {
-			deleted_logged = true;
-			slog(LOG_NOTICE, OMNG_PROGRAM_PATH " was replaced while this process runs; env writes stay allowed.");
-		}
-		switch (g) {
-		case OMNG_MTD_OK: continue;
-		case OMNG_MTD_SWITCH:
-			/* constant-folded: the shipped build (switch = 1) carries no copy of this text — check-sfp_i2c asserts it */
-			slog(LOG_WARNING, "U-Boot environment on %s not written: %s.", d->path,
-				  SFP_I2C_MTD_WRITE ? "" : "this build has MTD writes disabled");
-			break;
-		case OMNG_MTD_EXE:
-			slog(LOG_WARNING, "U-Boot environment on %s not written: not running as " OMNG_PROGRAM_PATH ".",
-				  d->path);
-			break;
-		case OMNG_MTD_NOTMTD:
-			slog(LOG_WARNING, "U-Boot environment not written: %s is not an /dev/mtdN device.", d->path);
-			break;
-		default:
-			slog(LOG_WARNING, "U-Boot environment not written: %s is not the uboot_env partition.", d->path);
-			break;
-		}
-		return -EPERM;
-	}
-	return 0;
+	struct omng_uenv_wr w = { .mtd_switch = SFP_I2C_MTD_WRITE, .accept_deleted = true, .same = same, .ctx = ctx };
+	return w;
 }
 
-static bool in_batch(const char *entry, const char *const *names, u32 n)
+static void mtd_refusal(const struct omng_uenv_wr *w)
 {
-	for (u32 i = 0; i < n; i++) {
-		size_t l = strlen(names[i]);
-		if (!strncmp(entry, names[i], l) && entry[l] == '=') return true;
+	switch (w->mtd_verdict) {
+	case OMNG_MTD_SWITCH:
+		/* constant-folded: the shipped build (switch = 1) carries no copy of this text — check-sfp_i2c asserts it */
+		slog(LOG_WARNING, "U-Boot environment on %s not written: %s.", w->mtd_path,
+			  SFP_I2C_MTD_WRITE ? "" : "this build has MTD writes disabled");
+		break;
+	case OMNG_MTD_EXE:
+		slog(LOG_WARNING, "U-Boot environment on %s not written: not running as " OMNG_PROGRAM_PATH ".", w->mtd_path);
+		break;
+	case OMNG_MTD_NOTMTD:
+		slog(LOG_WARNING, "U-Boot environment not written: %s is not an /dev/mtdN device.", w->mtd_path);
+		break;
+	default:
+		slog(LOG_WARNING, "U-Boot environment not written: %s is not the uboot_env partition.", w->mtd_path);
+		break;
 	}
-	return false;
 }
 
 int env_update(const char *const *names0, const char *const *values0, u32 n0, const char *why, bool *written,
 	       env_same_fn same, void *ctx)
 {
-	bool wr = false;
+	static bool deleted_logged;
 	if (written) *written = false;
 	env_invalidate();
 	int r = open_locked();
 	if (r) {
 		slog(LOG_ERR, "U-Boot environment not written (%s): cannot read it (error %d).", why, r);
-		stats_bump(2, names0[0]);
+		stats_bump(1, names0[0]);                 /* nothing opened for writing: a refusal, not a failure (W1368) */
 		return ENV_EUNREADABLE;
 	}
-	/* the keys whose stored value is NOT equivalent (same() under this lock, on this read) */
-	const char *names[8], *values[8];
-	u32 n = 0;
-	for (u32 i = 0; i < n0 && n < 8; i++) {
-		const char *cur = same ? uenv_getvar(&g_env, names0[i]) : 0, *val = values0[i];
-		if (cur && same(i, cur, ctx, &val)) continue;
-		names[n] = names0[i];
-		values[n] = val;                       /* W862: the callback's value, when it built one from the stored */
-		n++;
+	/* same(): the keys whose stored value is equivalent leave the batch, under this lock, on this read (W488 F9, W862) */
+	struct omng_uenv_wr w = sfp_wr(same, ctx);
+	r = omng_uenv_write(&g_x, names0, values0, n0, &w);
+	const char *first = w.nb ? names0[w.idx[0]] : names0[0];
+	if (w.exe_deleted && !deleted_logged) {
+		deleted_logged = true;
+		slog(LOG_NOTICE, OMNG_PROGRAM_PATH " was replaced while this process runs; env writes stay allowed.");
 	}
-	/* W523 credential guard (omng_envguard.h): never DELETE nPassword / nSerial / goi_config / ethaddr. The tripwire
-	 * below guards the variables OUTSIDE the batch; this one guards the ones IN it — the -g mode-1 delete of nPassword
-	 * passed the tripwire because it was in the batch. The whole write is refused, like a tripwire hit. */
-	for (u32 i = 0; i < n; i++) {
-		const char *pv = uenv_getvar(&g_env, names[i]);
-		if (omng_env_refuse_delete(names[i], values[i], pv && pv[0])) {
-			slog(LOG_ERR, "U-Boot environment not written (%s): it would delete %s (credential guard).", why,
-				  names[i]);
-			stats_bump(1, names[i]);
-			r = -EPERM;
-			goto out;
+	switch (w.step) {
+	case OMNG_UENV_WR_OK:
+		if (w.written) {
+			char keys[160];
+			strbuf sb;
+			sb_init(&sb, keys, sizeof keys);
+			for (u32 k = 0; k < w.nb; k++) sb_printf(&sb, "%s%s", k ? "," : "", names0[w.idx[k]]);
+			slog(LOG_NOTICE, "U-Boot environment written (%s): %s", why, keys);
+			stats_bump(0, names0[w.idx[w.nb - 1]]);
 		}
-	}
-	u32 hdr = g_env.redundant ? 5 : 4, dlen = g_env.envsize - hdr;
-	const u8 *cur = g_env.img[g_env.current] + hdr;
-	u8 *sim = g_env.work + hdr;
-	bool any = false;
-	if (!n) goto out;
-	memcpy(g_env.work, g_env.img[g_env.current], g_env.envsize);
-	for (u32 i = 0; i < n && !r; i++) {
-		bool ch = false;
-		r = uenv_set(sim, dlen, names[i], values[i], &ch);
-		any |= ch;
-	}
-	if (r) {
+		break;
+	case OMNG_UENV_WR_GUARD:
+		slog(LOG_ERR, "U-Boot environment not written (%s): it would delete %s (credential guard).", why,
+			  names0[w.idx[w.at]]);
+		first = names0[w.idx[w.at]];
+		break;
+	case OMNG_UENV_WR_FIT:
 		slog(LOG_ERR, "U-Boot environment not written (%s): the new values do not fit (error %d).", why, r);
-		stats_bump(2, names[0]);
-		goto out;
+		break;
+	case OMNG_UENV_WR_TRIPWIRE:
+		slog(LOG_ERR, "U-Boot environment not written (%s): %s would change (tripwire).", why, w.var);
+		break;
+	case OMNG_UENV_WR_MTD:
+		mtd_refusal(&w);
+		break;
+	case OMNG_UENV_WR_UNSAFE:
+		slog(LOG_ERR, "U-Boot environment not written (%s): %s.", why, w.why);
+		break;
+	case OMNG_UENV_WR_REFUSED:
+		slog(LOG_ERR, "U-Boot environment not written (%s): it cannot be written (error %d).", why, r);
+		break;
+	default:
+		slog(LOG_ERR, "U-Boot environment write failed (%s): error %d.", why, r);
+		break;
 	}
-	if (!any) goto out;                     /* S1/S4: nothing changes -> no erase, no write */
-	/* tripwire: every variable outside the batch (goi_config above all) must survive byte-identical */
-	for (const char *e = uenv_next(cur, dlen, NULL); e; e = uenv_next(cur, dlen, e)) {
-		if (in_batch(e, names, n)) continue;
-		const char *eq = strchr(e, '=');
-		if (!eq) continue;
-		char nm[128];
-		strlcpy(nm, e, MIN(sizeof nm, (size_t)(eq - e + 1)));
-		const char *nv = uenv_get(sim, dlen, nm);
-		if (!nv || !str_eq(nv, eq + 1)) {
-			slog(LOG_ERR, "U-Boot environment not written (%s): %s would change (tripwire).", why, nm);
-			stats_bump(2, names[0]);
-			r = -EIO;
-			goto out;
-		}
-	}
-	r = mtd_guard();
-	if (r) { stats_bump(1, names[0]); goto out; }
-	{
-		char unsafe[160];
-		unsafe[0] = 0;
-		/* 2026-10-17 (omng_envsafe.h): refused whole when the env is not the copy U-Boot boots, or not where the config says */
-		r = omng_uenv_setvars(&g_x, names, values, n, &wr, unsafe, sizeof unsafe);
-		if (r == -EPROTO)
-			slog(LOG_ERR, "U-Boot environment not written (%s): %s.", why, unsafe);
-	}
-	if (r) {
-		if (r != -EPROTO)
-			slog(LOG_ERR, "U-Boot environment write failed (%s): error %d.", why, r);
-		stats_bump(2, names[0]);
-	} else if (wr) {
-		char keys[160];
-		strbuf sb;
-		sb_init(&sb, keys, sizeof keys);
-		for (u32 i = 0; i < n; i++) sb_printf(&sb, "%s%s", i ? "," : "", names[i]);
-		slog(LOG_NOTICE, "U-Boot environment written (%s): %s", why, keys);
-		stats_bump(0, names[n - 1]);
-	}
-out:
+	/* W1368: refused (nothing written, the media untouched) vs FAILED (the media may have been touched) — omng_env.h's ONE
+	 * classification; until W1368 a fit / tripwire / env-safety refusal was counted as a failure */
+	if (w.step != OMNG_UENV_WR_OK) stats_bump(omng_uenv_wr_outcome(&w) == OMNG_UENV_OUT_FAILED ? 2 : 1, first);
 	close_locked();
 	env_invalidate();
-	if (written) *written = wr;
+	if (written) *written = w.written;
 	return r;
 }
 

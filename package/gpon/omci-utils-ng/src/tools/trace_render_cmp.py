@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""trace_render_cmp.py — TEST ONLY: omci_trace renders a format-3 recording (OUR omcid's log, TASKS #632 N2.6) EXACTLY as it
-rendered the format-2 recording (lib_hook's ring) of the same messages, except the DECLARED differences.
+"""trace_render_cmp.py — TEST ONLY: omci_trace renders two recordings of the same messages (OUR omcid's logs, e.g. two omcid
+builds fed one OLT session: omcid_exec_diff --ours-b) EXACTLY alike, except the DECLARED differences.
 
     trace_render_cmp.py --trace OMCI_TRACE [--qemu QEMU] OLD NEW [--json-report FILE] [--quiet]
 
-OLD = a format-2 ring, NEW = a format-3 log of the same session (the same messages in the same order — e.g. one OLT session
-fed to an omcid before N2.6 and to this one). omci_trace (one binary: the reader under test reads both) renders both in every
+OLD, NEW = two omcid logs of the same session (the same messages in the same order). (Until W1352 OLD could be the old hook
+library's version-2 ring — the rules below still name its differences; omci_trace no longer reads it.) omci_trace renders both in every
 mode — text, --json, --raw, --assist, --pcap - and the --mask form of each — and every record the two hold IN COMMON (by seq)
 must render byte for byte the same once the declared differences are normalised (DESIGN_N2_POLICY_STAGE.md §2.11,
 IMPL_P1_RECORDER.md §3):
@@ -16,8 +16,7 @@ IMPL_P1_RECORDER.md §3):
      JSON ring's slots / created_s and format 3's "format" / "bytes"; --assist's "held" / "total" / "count"
   D3 a message longer than 48 bytes: format 2 kept 48 ("[N bytes, first 48 kept]", flag 0x01), format 3 keeps it whole — its
      record is compared on the header line without the marker (text), on seq / dir / len (JSON, raw, pcap) only
-  D4 a record with a before-image: format 3's "      [before: …]" line (text) and "before" / "before_secret_mask" (JSON) — dropped
-     (counted); format 3's "mono_ms" / "origin" on every JSON record — dropped, on BOTH sides when OLD is a format-3 log too
+  D4 format 3's "mono_ms" / "origin" on every JSON record — dropped, on BOTH sides when OLD is a format-3 log too
      (two omcid builds after N2.6, `omcid_exec_diff --ours-b`: their own clocks; TASKS #632 N2.5, W825)
   D5 the records held: format 3 may hold OLDER records than format 2's 1023 slots — only seqs both hold are compared, and
      format 2 may hold none that format 3 lacks
@@ -28,7 +27,7 @@ import argparse, json, os, re, struct, subprocess, sys
 T_CLOCK = re.compile(r"^(#\d+ )t=\d+s ")
 HOLDS = re.compile(r"\(it holds the last \d+\)")
 SHOWN = re.compile(r"^# omci_trace: \d+ record\(s\) shown, ")
-TRUNC_MARK = re.compile(r" \[(\d+) bytes, first 48 kept\]")
+TRUNC_MARK = re.compile(r" \[(\d+) bytes, first \d+ kept\]")
 REC_HDR = re.compile(r"^#(\d+) ")
 
 
@@ -41,8 +40,8 @@ def run(trace, qemu, path, args):
 
 
 def text_blocks(out):
-    """{seq: [lines]} of a text rendering (the header line apart), before lines dropped (counted)"""
-    blocks, cur, before = {}, None, 0
+    """{seq: [lines]} of a text rendering (the header line apart)"""
+    blocks, cur = {}, None
     lines = out.decode("latin-1").split("\n")
     head = lines[0] if lines and lines[0].startswith("# omci_trace:") else None
     for ln in lines[1 if head else 0:]:
@@ -50,18 +49,16 @@ def text_blocks(out):
         if m:
             cur = int(m.group(1))
             blocks[cur] = [T_CLOCK.sub(r"\1t=? ", ln)]
-        elif ln.startswith("      [before: "):
-            before += 1
         elif cur is not None and ln:
             blocks[cur].append(ln)
     if head:
         head = HOLDS.sub("(it holds the last ?)", SHOWN.sub("# omci_trace: ? record(s) shown, ", head))
-    return head, blocks, before
+    return head, blocks
 
 
 def cmp_text(a, b, diffs, mode):
-    ha, ba, _ = text_blocks(a)
-    hb, bb, nbefore = text_blocks(b)
+    ha, ba = text_blocks(a)
+    hb, bb = text_blocks(b)
     if ha != hb:
         diffs.append((mode, "header", ha, hb))
     common = sorted(set(ba) & set(bb))
@@ -75,7 +72,7 @@ def cmp_text(a, b, diffs, mode):
             continue
         if x != y:
             diffs.append((mode, s, "\n".join(x), "\n".join(y)))
-    return len(common), nbefore
+    return len(common)
 
 
 def cmp_raw(a, b, diffs, mode):
@@ -113,11 +110,9 @@ def cmp_json(a, b, diffs, mode):
         diffs.append((mode, "header", json.dumps(ha, sort_keys=True), json.dumps(hb, sort_keys=True)))
     for s in sorted(set(ra) - set(rb)):
         diffs.append((mode, s, json.dumps(ra[s]), "(not in the new recording)"))
-    nb = 0
     for s in sorted(set(ra) & set(rb)):
         x, y = dict(ra[s]), dict(rb[s])
-        nb += "before" in y
-        for k in ("mono_ms", "origin", "before", "before_secret_mask"):
+        for k in ("mono_ms", "origin"):
             y.pop(k, None)
             x.pop(k, None)                                # (OLD a format-3 log too — two omcid builds, W825: the same rule)
         x["clock_s"] = y["clock_s"] = "?"
@@ -126,7 +121,7 @@ def cmp_json(a, b, diffs, mode):
             y = {k: y.get(k) for k in ("seq", "dir", "len", "tci", "type", "class", "inst")}
         if x != y:
             diffs.append((mode, s, json.dumps(ra[s], sort_keys=True), json.dumps(rb[s], sort_keys=True)))
-    return len(set(ra) & set(rb)), nb
+    return len(set(ra) & set(rb))
 
 
 def cmp_assist(a, b, diffs, mode):
@@ -179,7 +174,7 @@ def cmp_pcap(a, b, seqs_a, seqs_b, diffs, mode):
 
 
 def compare(trace, qemu, old, new, workdir=None):
-    """(ok, report): report = {mode: compared records, 'before_lines': n, 'diffs': [...], 'broken': None|why}"""
+    """(ok, report): report = {mode: compared records, 'diffs': [...], 'broken': None|why}"""
     rep = {"diffs": [], "broken": None}
     seqs = {}
     for path, tag in ((old, "old"), (new, "new")):
@@ -202,9 +197,9 @@ def compare(trace, qemu, old, new, workdir=None):
                 rep["diffs"].append((name, "rc", str(ra), str(rb)))
                 continue
             if mode == "text":
-                rep[name], rep["before_lines"] = cmp_text(oa, ob, rep["diffs"], name)
+                rep[name] = cmp_text(oa, ob, rep["diffs"], name)
             elif mode == "json":
-                rep[name], rep["json_before"] = cmp_json(oa, ob, rep["diffs"], name)
+                rep[name] = cmp_json(oa, ob, rep["diffs"], name)
             elif mode == "raw":
                 rep[name] = cmp_raw(oa, ob, rep["diffs"], name)
             elif mode == "assist":
@@ -235,10 +230,10 @@ def main():
     for d in rep["diffs"][:40]:
         print("DIFF %s seq %s\n  old: %s\n  new: %s" % d)
     if not a.quiet or not ok:
-        print("trace_render_cmp: %s — %d old / %d new records, %d in common; compared per mode: %s; declared: %d before line(s)"
+        print("trace_render_cmp: %s — %d old / %d new records, %d in common; compared per mode: %s"
               % ("EQUAL" if ok else "DIFFERENT (%d)" % len(rep["diffs"]), rep["old_records"], rep["new_records"], rep["common"],
                  ", ".join("%s %d" % (k, v) for k, v in rep.items() if isinstance(v, int) and k not in
-                           ("old_records", "new_records", "common", "before_lines", "json_before")), rep.get("before_lines", 0)))
+                           ("old_records", "new_records", "common"))))
     sys.exit(0 if ok else 1)
 
 

@@ -1,0 +1,176 @@
+{
+ "format": "oem-model-1",
+ "id": "synth_hand",
+ "label": "Synthetic synth_hand",
+ "identity": {
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value",
+  "256.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "256.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "256.4": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "257.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "257.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.3": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.4": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.3": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.4": {
+   "not_known": "synthetic: nothing to settle"
+  }
+ },
+ "service_point": {
+  "class": 329,
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ },
+ "mib": {
+  "classes": [
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "routine": "synth_make_2",
+    "address": "0x3002",
+    "rule": "made at start"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "routine": "synth_make_256",
+    "address": "0x3100",
+    "rule": "made at start"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "values": {
+     "4": "01",
+     "5": "01",
+     "8": "01"
+    },
+    "routine": "synth_make_257",
+    "address": "0x3101",
+    "rule": "made at start"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "routine": "synth_make_7",
+    "address": "0x3102",
+    "rule": "made at start"
+   },
+   {
+    "class": 65410,
+    "ids": [
+     1,
+     2
+    ],
+    "values": {
+     "1": "07"
+    },
+    "values_by_id": {
+     "2": {
+      "2": "abcd"
+     }
+    },
+    "routine": "synth_make_65410",
+    "address": "0x3410",
+    "rule": "made at start — a class the model itself defines (its own class entry: no table document, omcid does not model it)"
+   },
+   {
+    "class": 65410,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 256
+     }
+    ],
+    "values": {
+     "2": "1234"
+    },
+    "routine": "synth_make_65410",
+    "address": "0x3411",
+    "rule": "beside ONU-G, its id — the model's own class again, as a parent row"
+   }
+  ],
+  "configuration": {
+   "board": {
+    "v": "synthetic board 6",
+    "kind": "product",
+    "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+   }
+  },
+  "builds": [
+   "SYNTH6"
+  ],
+  "evidence": "model",
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ },
+ "classes": [
+  {
+   "class": 65410,
+   "name": "Synthetic own class",
+   "evidence": "model",
+   "src": "synthetic: a class the model itself defines (W1334 part M11) — no real device, no unit's value",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "a1",
+     "size": 1,
+     "access": "R"
+    },
+    {
+     "n": 2,
+     "name": "a2",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "a3",
+     "size": 4,
+     "access": "R"
+    }
+   ],
+   "defaults": [
+    {
+     "n": 3,
+     "hex": "00000005"
+    }
+   ]
+  }
+ ]
+}

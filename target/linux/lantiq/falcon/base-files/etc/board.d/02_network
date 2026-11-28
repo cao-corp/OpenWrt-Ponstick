@@ -11,8 +11,8 @@ lantiq_setup_interfaces()
 	local board="$1"
 
 	case "$board" in
-	# lantiq,falcon-sfp is the board_name of upstream's generic profile, every image of ours through r605 and again
-	# since 2026-11-10; huawei,ma5671a was #541's per-stick profile (r606 - r678). Every board test of ours lists both.
+	# #541: huawei,ma5671a is Device/huawei_ma5671a's board_name (its DTS's first compatible); lantiq,falcon-sfp is
+	# upstream's generic profile, which every image of ours through r605 was. Every board test of ours lists both.
 	huawei,ma5671a|\
 	lantiq,falcon-sfp)
 		# ⛔ THE BOARD HAS NO `eth0`. The generic arm below declares lan on eth0, which does
@@ -25,9 +25,9 @@ lantiq_setup_interfaces()
 		# ⛔ AND THE LOGICAL NETWORK IS NAMED `lct`, NOT `lan` — #370, 2026-09-09. It is
 		#    named for a BOOT reason, not a preference: the GPON programs address it by that name
 		#    and nothing else works if it is renamed —
-		#      `config_onu boot lan`       `ifup lct`, network.lct.device -> LAN_PORT index,
-		#                                  network.lct.macaddr -> the punt-path unicast filter
-		#      OUR omcid                   network.lct.device -> its LCT port; network.{lct,host}.macaddr
+		#      `config_onu boot lan`       `ifup lct`, network.lct.device -> LAN_PORT index; the lct0 device
+		#                                  section's macaddr -> the punt-path unicast filter
+		#      OUR omcid                   network.lct.device -> its LCT port; the host device section's macaddr
 		#      config_onu, unit_env and the LuCI pages (network.lct / network.host)
 		#    Declaring it `lan` instead would also make config_generate build a br-lan BRIDGE
 		#    over lct0 (generate_network forces ports for the network called "lan"), which is
@@ -95,8 +95,9 @@ lantiq_setup_macs()
 		#    falcon_mac_get had (falcon.sh left the image, TASKS #658 D3). An invalid/absent ethaddr gives the
 		#    vendor's ac:9a:96:00:00:00 base — the LIVE unit reads that today: normal, not a fault.
 		# ⚠ these land as separate `config device` sections keyed on the PORT name (generate_network), NOT as
-		#   network.<iface>.macaddr — which is why /etc/uci-defaults/90-gpon-network writes the
-		#   network.lct.macaddr / network.host.macaddr the GPON programs read.
+		#   network.<iface>.macaddr. Each section IS that interface's MAC's one home (netifd honours it; the migration
+		#   table names them network.lct0_dev and network.host_dev; every reader asks omci-utils-ng's one resolver,
+		#   src/common/omng_mac_home.h).
 		local lct_mac host_mac
 		lct_mac=$(/usr/sbin/omng config_onu mac lct0 2>/dev/null)
 		host_mac=$(/usr/sbin/omng config_onu mac host 2>/dev/null)

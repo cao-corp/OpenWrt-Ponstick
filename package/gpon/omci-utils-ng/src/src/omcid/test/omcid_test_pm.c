@@ -531,12 +531,13 @@ static void t_pm_gem(void)
 	 * (the live end state's Get 341: stock2 one pair per attribute) */
 	expect(fev(PM_IOC_GEM_COUNTER_GET, 3) >= 0 && fev(PM_IOC_GEM_COUNTER_GET, 4) < 0,
 	       "341: Get-current-data of attrs 3-6 reads the counters four times");
-	/* an attribute the class lacks (341 has 7 since TASKS #629; stock2's 6): result 1, and its size-0 descriptor still costs
-	 * one whole-ME read (the live end state's Get 341 mask 0x0200 on stock2: one GTC + GEM counter pair) — attr 8 now */
+	/* an attribute the class lacks (341 has 7 since TASKS #629; stock2's 6): its size-0 descriptor still costs one whole-ME
+	 * read (the live end state's Get 341 mask 0x0200 on stock2: one GTC + GEM counter pair) — attr 8 now; with no persona
+	 * the answer is G.988's 9 with the attribute in the optional-attribute mask (stock2: 1 — TASKS #686, omcid_get_result) */
 	F.n = 0;
 	get(OMCI_ACT_GET, 341, 0x0300, 0x0100, &r);
-	expect(r.content[0] == OMCI_MR_PROC_ERR && fev(PM_IOC_GEM_COUNTER_GET, 0) >= 0 && fev(PM_IOC_GEM_COUNTER_GET, 1) < 0,
-	       "341: Get of attr 8 (absent) -> 1 after one counter read");
+	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 28) == 0x0100 && fev(PM_IOC_GEM_COUNTER_GET, 0) >= 0 &&
+	       fev(PM_IOC_GEM_COUNTER_GET, 1) < 0, "341: Get of attr 8 (absent) -> 9, optional mask 0x0100, after one counter read");
 	/* OMCID-FIX(gem ctp pmhd key errors): attribute 7 Encryption key errors — the live unit's Huawei OLT's Get and Get
 	 * current data (mask 0x0200, x12 refused with 1 in the r605 recording) answer 0, mask 0x0200, the 4-byte value 0 (7.5.1
 	 * counts no key error), after the one GTC + GEM counter read the whole-ME read costs. A planted non-zero byte at the
@@ -574,6 +575,156 @@ static void t_pm_gem(void)
 	       "267 delete: GTC reset {0x8000,1}, GEM reset {17 (OMCID-FIX: stock2 index 0), 15, 1}");
 }
 OMCID_UTEST(t_pm_gem);
+
+/* ============================================ W1297: a persona's PM class from its OEM's tables (the G-010G-R's ME 65281) */
+#include "omcid_persona.h"
+#include "omcid_ubusapi.h"   /* omcid_mib_origin */
+#include "omcid_olt.h"       /* W1344: the kept OLT, the modes */
+/* W1344: the OLT's OLT-G Set — this session's row (vendor, release), then the update's call: the kept record (the modes take it
+ * at the next MIB build) */
+static void pm_olt(const char *vendor, const u8 *version)
+{
+	omcid_test_olt_row(&E.mib, vendor, version);
+	omcid_olt_set(&E.mib);
+}
+
+static void t_persona_w1297_pm(void)
+{
+	static const u8 v0406[14] = { 4, 6 }, v0408[14] = { 4, 8 };
+	const struct omcid_persona *g = omcid_persona_find("g010g_r");
+	struct omci_msg r;
+	struct pf_ans *a;
+	const struct me *m;
+	const u64 rxf = 0x000000a1000000a2ull, rxb = 0x000000b1000000b2ull, txf = 0x000000c1000000c2ull,
+		  txb = 0x000000d1000000d2ull, m40 = 0xffffffffffull;
+	expect(g != NULL, "w1297 pm: the library has the G-010G-R");
+	if (!g)
+		return;
+	omcid_test_persona_set(NULL);
+	omcid_test_persona_set(g);
+	omcid_olt_reset();   /* W1344: no OLT kept: the build fixes the G-010G-R's last mode, alu */
+	env();
+	(void)omcid_mib_origin(&E.mib, OMCID_ORIGIN_OLT);
+	/* two GEM ports (CTPs 0x0300 / 0x0301 -> gpix 17 / 18), each answering the same counters: the sum is twice them */
+	for (u16 k = 0; k < 2; k++) {
+		struct me *ctp = mib_me_create(&E.mib, 268, (u16)(0x0300 + k), NULL);
+		expect(ctp && omci_qos_map_explicit(&E.ctx, QOS_MAP_GEMCTP, (u16)(0x0300 + k), ((1100u + k) << 16) | (17u + k)) ==
+			      OMCI_API_SUCCESS, "w1297 pm: a CTP and its map entry");
+	}
+	(void)mib_me_create(&E.mib, 268, 0x0302, NULL);   /* a CTP not mapped yet: carries no traffic, adds nothing */
+	a = ans(PM_IOC_GEM_COUNTER_GET, 3, 8);
+	put64w(a->img, 0, rxf);
+	put64w(a->img, 2, rxb);
+	put64w(a->img, 4, txf);
+	put64w(a->img, 6, txb);
+	/* the OLT not identified: CIG's rule gives the 40-bit table (0x6d needs an ALCL OLT-G of version 04 06) */
+	expect(create_pm(65281, 1, 0) == OMCI_MR_OK && (m = mib_me_find(&E.mib, 65281, 1)) != NULL &&
+	       omcid_persona_lib_of(m->cls) && omcid_persona_lib_of(m->cls)->pm && m->cls->data_size == 39,
+	       "w1297 pm: Create 65281 under the G-010G-R, OLT not identified -> its 40-bit layout (Alu47GemPortPmData, 39 B)");
+	F.n = 0;
+	get(OMCI_ACT_GET, 65281, 1, 0xbc00, &r);
+	expect(r.content[0] == OMCI_MR_OK && get_be16(r.content + 1) == 0xbc00 && get_be32(r.content + 4) == 0 &&
+	       get_be32(r.content + 8) == 0 && ben(r.content + 12, 5) == ((2 * rxf) & m40) &&
+	       ben(r.content + 17, 5) == 0 && nev(PM_IOC_GEM_COUNTER_GET) >= 2,
+	       "w1297 pm: Get 0xbc00 -> 0, lost 0 / 0, received packets = the sum of every GEM port's rx frames (40-bit), received "
+	       "blocks 0 (MecMgr's word 0x10: no counter of this driver), the driver's previous interval read per port");
+	expect(fev(PM_IOC_GEM_COUNTER_GET, 0) >= 0 && F.ev[fev(PM_IOC_GEM_COUNTER_GET, 0)].w[2] == 0,
+	       "w1297 pm: a Get reads the previous interval (curr 0)");
+	F.n = 0;
+	get(OMCI_ACT_GET_CURRENT, 65281, 1, 0x0280, &r);
+	expect(r.content[0] == OMCI_MR_OK && get_be16(r.content + 1) == 0x0280 && ben(r.content + 3, 5) == 0 &&
+	       ben(r.content + 8, 5) == ((2 * txf) & m40) && fev(PM_IOC_GEM_COUNTER_GET, 0) >= 0 &&
+	       F.ev[fev(PM_IOC_GEM_COUNTER_GET, 0)].w[2] == 1,
+	       "w1297 pm: Get current data 0x0280 -> transmitted blocks 0 (word 0x1c: no counter here), transmitted packets = tx frames, the current "
+	       "interval (curr 1)");
+	get(OMCI_ACT_GET, 65281, 1, 0x0030, &r);
+	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && get_be16(r.content + 28) == 0x0030,
+	       "w1297 pm: Get 0x0030 (attributes 11-12, which its layout lacks) -> 9, optional-attribute mask 0x0030");
+	/* the OLT identifies itself as an ALCL of release 04 06: CIG's table 0x6d (the 32-bit counters) is the class now (W1344:
+	 * the release read from this session's OLT-G row; ALCL is the alu mode in force: nothing to re-register) */
+	pm_olt("ALCL", v0406);
+	expect(omcid_olt_stats()->reregs == 0, "olt mode: an ALCL OLT kept under the alu mode in force -> no re-registration");
+	get(OMCI_ACT_GET, 65281, 1, 0x8000, &r);
+	expect(r.content[0] == OMCI_MR_UNKNOWN_ME_INST,
+	       "w1297 pm: under the 04 06 release the 40-bit ME is another table's -> 5 (MecMgr's one table per class)");
+	expect(create_pm(65281, 2, 0) == OMCI_MR_OK && (m = mib_me_find(&E.mib, 65281, 2)) != NULL &&
+	       m->cls->data_size == 35, "w1297 pm: Create 65281 under ALCL 04 06 -> the 32-bit layout (AluGemPortPmData, 35 B)");
+	get(OMCI_ACT_GET, 65281, 2, 0x0800, &r);
+	expect(r.content[0] == OMCI_MR_OK && get_be16(r.content + 1) == 0x0800 && get_be32(r.content + 3) == (u32)(2 * rxf),
+	       "w1297 pm: its received packets: the low 32 bits of the sum");
+	pm_olt("ALCL", v0408);
+	expect(create_pm(65281, 3, 0) == OMCI_MR_OK && mib_me_find(&E.mib, 65281, 3)->cls->data_size == 39,
+	       "w1297 pm: another ALCL release (04 08) -> the 40-bit layout again");
+	/* W1299 F2: an OLT request re-points a variant class to its release's entry; the next MIB rebuild restores the build's */
+	pm_olt("ALCL", v0406);
+	get(OMCI_ACT_GET, 65308, 0x0101, 0x8000, &r);
+	expect(r.content[0] == OMCI_MR_UNKNOWN_ME_INST && mib_class_lookup(&E.mib, 65308)->data_size == 51,
+	       "w1297 variant: under ALCL 04 06 an OLT request of 65308 meets the HPNA PM entry (51 B)");
+	(void)mib_reset_ex(&E.ctx, &E.mib, true);
+	expect(mib_class_lookup(&E.mib, 65308)->data_size == 16,
+	       "w1299 rebuild: the MIB reset restores 65308's build entry (the ONU-created EFM table, 16 B) for the template");
+	(void)omcid_mib_origin(&E.mib, OMCID_ORIGIN_OLT);
+	/* W1299 F3: a class of the persona's own under omcid's number (65282 AluEthPmData `replaces` ZTE's EMOP) answers by ITS
+	 * layout: attributes 1 and 3 are read-only there (EMOP's model row would make them writable) */
+	{
+		u8 c3[8] = { 0 };
+		expect(create_pm(65282, 7, 0) == OMCI_MR_OK, "w1299 replaces: Create 65282 (the OEM's PM class)");
+		c3[0] = 0x80;
+		c3[2] = 5;
+		expect(req(OMCI_ACT_SET, 65282, 7, c3, 3, &r) == 0 && r.content[0] == OMCI_MR_ATTR_FAILED,
+		       "w1299 replaces: Set 65282 attribute 1 (IntEndTime, R in the OEM's layout) -> 9");
+		c3[0] = 0x20;
+		expect(req(OMCI_ACT_SET, 65282, 7, c3, 6, &r) == 0 && r.content[0] == OMCI_MR_ATTR_FAILED,
+		       "w1299 replaces: Set 65282 attribute 3 (TxUsPkts, R) -> 9");
+	}
+	/* W1299 F8, W1344: CIG's mode is the OLT it KEPT (MecMgr's vendor type, rewritten by its OLT-G handler; the unit restarts
+	 * into it, W1137) — on an identified non-ALCL OLT the ALU classes are not the stack's (4, unknown_class_4) and its
+	 * Huawei-mode classes are; not identified / ALCL: ALU mode. The mode is fixed at each MIB build: a new maker's OLT
+	 * re-registers (the stand-in for the restart), and until then the class set stays the mode's */
+	omcid_olt_reset();
+	(void)mib_reset_ex(&E.ctx, &E.mib, true);
+	(void)omcid_mib_origin(&E.mib, OMCID_ORIGIN_OLT);
+	get(OMCI_ACT_GET, 65296, 0, 0x8000, &r);
+	expect(r.content[0] == OMCI_MR_UNKNOWN_ME_INST && omcid_persona_known(65296) && !omcid_persona_known(289),
+	       "w1299 mode: the OLT not identified -> ALU mode (65296 known: an absent instance 5; 289 not the stack's)");
+	pm_olt("HWTC", v0406);
+	expect(omcid_olt_stats()->reregs == 1 && omcid_persona_known(65296) && !omcid_persona_known(289),
+	       "olt mode: a Huawei OLT's OLT-G Set -> the G-010G-R re-registers (once); until the build the ALU mode holds");
+	pm_olt("HWTC", v0406);
+	expect(omcid_olt_stats()->reregs == 1 && omcid_olt_stats()->stores == 1,
+	       "olt mode: the same OLT again -> nothing stored, no second re-registration");
+	(void)mib_reset_ex(&E.ctx, &E.mib, true);   /* the re-registration's build */
+	(void)omcid_mib_origin(&E.mib, OMCID_ORIGIN_OLT);
+	get(OMCI_ACT_GET, 65296, 0, 0x8000, &r);
+	expect(r.content[0] == OMCI_MR_UNKNOWN_ME && !omcid_persona_known(65281) && omcid_persona_known(289) &&
+	       omcid_persona_known(256),
+	       "w1299 mode: a Huawei OLT (HWTC kept) -> CIG's Huawei mode: 65296 / 65281 unknown (4), 289 the stack's, ONU-G kept");
+	pm_olt("ALCL", v0408);
+	(void)mib_reset_ex(&E.ctx, &E.mib, true);
+	(void)omcid_mib_origin(&E.mib, OMCID_ORIGIN_OLT);
+	expect(omcid_olt_stats()->reregs == 2 && omcid_persona_known(65296) && !omcid_persona_known(289),
+	       "w1299 mode: an ALCL OLT -> ALU mode again (one more re-registration)");
+	/* the validity rule reads the persona (absent = the class lacks it: a Get answers the undefined-attribute rule) */
+	expect(!omcid_attr_valid(&E.ctx, 5, 6) && !omcid_attr_valid(&E.ctx, 5, 9) && omcid_attr_valid(&E.ctx, 5, 5) &&
+	       !omcid_attr_valid(&E.ctx, 256, 13) && omcid_attr_valid(&E.ctx, 256, 11),
+	       "w1297 validity: the G-010G-R's cardholder lacks 6-9, its ONU-G 13 (option 0xff); ONU-G 11 is valid at 0xA0");
+	{
+		const struct omcid_persona *d = omcid_persona_find("dlink_dpn_fx3060v");
+		omcid_test_persona_set(NULL);
+		omcid_test_persona_set(d);
+		expect(d && omcid_attr_valid(&E.ctx, 263, 13) && omcid_persona_class_fact(263) &&
+		       (omcid_persona_class_fact(263)->not_uploaded & 0x0008) && !(omcid_persona_class_fact(263)->absent & 0x0008),
+		       "w1297 validity: the DPN-FX3060V's ANI-G 13 is only left out of its upload (not_uploaded): still valid");
+	}
+	/* W1306 M2: the G-010G-R matches the padded equipment id a real unit most likely holds, and the typed plain one */
+	expect(omcid_library_attach(omcid_persona_match("ALCL", "__________G-010G-R__"), NULL, 0) == g &&
+	       omcid_library_attach(omcid_persona_match("ALCL", "G-010G-R"), NULL, 0) == g &&
+	       omcid_library_attach(omcid_persona_match("ALCL", "_G-010G-R"), NULL, 0) != g,
+	       "w1306 match: ALCL with '__________G-010G-R__' or 'G-010G-R' chooses the G-010G-R (not another padding)");
+	omcid_olt_reset();
+	omcid_test_persona_set(NULL);
+}
+OMCID_UTEST(t_persona_w1297_pm);
 
 /* ================================================================================= 312 FEC, 276 GAL, 343 energy */
 static void t_pm_gtc_psm(void)
@@ -643,9 +794,20 @@ static void t_pm_get_errors(void)
 	get(OMCI_ACT_GET, 89, 1, 0xe000, &r);
 	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && get_be16(r.content + 30) == 0xe000,
 	       "Get with the counter read failing: result 9, attr mask 0, exec mask = requested");
-	get(OMCI_ACT_GET, 89, 1, 0x1000, &r);   /* attribute 4: 89 has 3 */
-	expect(r.content[0] == OMCI_MR_PROC_ERR && get_be16(r.content + 1) == 0 && get_be16(r.content + 30) == 0,
-	       "Get of an attribute the class lacks: result 1, every mask 0");
+	get(OMCI_ACT_GET, 89, 1, 0x1000, &r);   /* attribute 4: 89 has 3 (TASKS #686: no persona -> G.988's answer; stock2 1) */
+	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && get_be16(r.content + 28) == 0x1000 &&
+	       get_be16(r.content + 30) == 0, "Get of an attribute the class lacks: result 9, optional mask = it, execution mask 0");
+	/* the PM Get answers by the same rule (omcid_get_result): the Huawei stack 9 with every mask 0, ma5671a_own stock2's 1 */
+	omcid_test_stack_set(omcid_persona_family_of("HWTC"));
+	get(OMCI_ACT_GET, 89, 1, 0x1000, &r);
+	expect(r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && get_be16(r.content + 28) == 0 &&
+	       get_be16(r.content + 30) == 0, "Get of an attribute the class lacks, the Huawei stack: result 9, every mask 0");
+	omcid_test_stack_set(NULL);
+	omcid_test_persona_set(omcid_persona_find("ma5671a_own"));
+	get(OMCI_ACT_GET, 89, 1, 0x1000, &r);
+	expect(r.content[0] == OMCI_MR_PROC_ERR && get_be16(r.content + 1) == 0 && get_be16(r.content + 28) == 0 &&
+	       get_be16(r.content + 30) == 0, "Get of an attribute the class lacks, ma5671a_own: result 1, every mask 0 (stock2)");
+	omcid_test_persona_set(NULL);
 	{
 		u8 c[4];
 		set_be16(c, 0x2000);

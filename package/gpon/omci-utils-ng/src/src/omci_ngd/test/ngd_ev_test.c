@@ -190,7 +190,8 @@ static void t_ploam(void)
 	       "ev: Acknowledge names the acknowledged type only");
 	expect(has(d, "\"name\":\"PON-ID\",\"onu_id\":255,\"secret\":false,\"info\":\"type=0x21 tx_power=300\",\"ident\":\"PON\\\\x5c7\\\\x01\""),
 	       "ev: PON-ID: text ident escaped");
-	expect(has(d, "\"info\":\"ctrl=disable_one target=other\",\"ident\":null"), "ev: Disable_Serial_Number decoded");
+	expect(has(d, "\"info\":\"ctrl=disable_one target=other neighbour=A\",\"ident\":null"),
+	       "ev: Disable_Serial_Number decoded; the other module named by its pseudonym (TASKS #786)");
 	expect(!has(d, "ABCD") && !leaks(d, c_dsn + 1, 8), "ev: another ONU's serial is not kept");
 	expect(has(d, "\"info\":\"port=291 enable=1\""), "ev: Configure_Port-ID decoded");
 	expect(has(d, "\"dir\":\"us\",\"id\":1,\"name\":\"Serial_Number_ONU\",\"onu_id\":255,\"secret\":false,\"info\":\"gem=1 power=0\",\"ident\":\"<UNIT-GPON-SERIAL>\""),
@@ -202,8 +203,57 @@ static void t_ploam(void)
 	ngd_ev_init(&m);
 	n = ploam_el(b, NGD_ONU_EV_PLOAM_DS, 0xff, 0x03, c_sn); ngd_ev_onu(&m, 1, b, n, false);
 	d = render(&m);
-	expect(has(d, "\"info\":\"assign=3 target=unknown\",\"ident\":null") && !has(d, "HWTC"),
-	       "ev: a downstream serial before our own is known is not kept");
+	expect(has(d, "\"info\":\"target=unknown neighbour=A\",\"ident\":null") && !has(d, "HWTC") && !has(d, "assign=3"),
+	       "ev: a downstream serial before our own is known is not kept — nor its ONU-ID (TASKS #786)");
+	/* TASKS #786: other modules are named by pseudonyms — in the order this boot saw them, the same module the same letter,
+	 * never an ONU-ID, a maker code or a serial byte; our own Assign_ONU-ID keeps its number and maker */
+	{
+		static const u8 own[10] = { 'Z', 'Q', 'T', 'C', 0x11, 0x22, 0x33, 0x44, 0x12, 0x34 };
+		static const u8 nb1[8] = { 'N', 'B', 'R', 'X', 0x5a, 0x6b, 0x7c, 0x8d };
+		static const u8 nb2[8] = { 'Y', 'W', 'Q', 'V', 0x01, 0x02, 0x03, 0x04 };
+		static const u8 key[32] = { 7 };
+		ngd_ev_init(&m);
+		ngd_nb_init(&m.nb, key);
+		u8 c[10] = { 0 };
+		t = 500;
+		n = ploam_el(b, NGD_ONU_EV_PLOAM_US, 0xff, 0x01, own); ngd_ev_onu(&m, t++, b, n, false);
+		c[0] = 41; memcpy(c + 1, nb1, 8); n = ploam_el(b, NGD_ONU_EV_PLOAM_DS, 0xff, 0x03, c); ngd_ev_onu(&m, t++, b, n, false);
+		c[0] = 42; memcpy(c + 1, nb2, 8); n = ploam_el(b, NGD_ONU_EV_PLOAM_DS, 0xff, 0x03, c); ngd_ev_onu(&m, t++, b, n, false);
+		c[0] = 7; memcpy(c + 1, own, 8); n = ploam_el(b, NGD_ONU_EV_PLOAM_DS, 0xff, 0x03, c); ngd_ev_onu(&m, t++, b, n, false);
+		c[0] = 43; memcpy(c + 1, nb1, 8); n = ploam_el(b, NGD_ONU_EV_PLOAM_DS, 0xff, 0x03, c); ngd_ev_onu(&m, t++, b, n, false);
+		c[0] = 0x00; memcpy(c + 1, nb2, 8); n = ploam_el(b, NGD_ONU_EV_PLOAM_DS, 0xff, 0x06, c); ngd_ev_onu(&m, t++, b, n, false);
+		d = render(&m);
+		expect(m.pl_n == 6 && str_eq(m.pl[1].info, "target=other neighbour=A") && str_eq(m.pl[2].info, "target=other neighbour=B") &&
+		       str_eq(m.pl[3].info, "assign=7 target=self") && str_eq(m.pl[4].info, "target=other neighbour=A") &&
+		       str_eq(m.pl[5].info, "ctrl=enable_one target=other neighbour=B") && m.nb.n == 2,
+		       "ev: neighbours named in the order seen, the same module the same letter across message types (TASKS #786)");
+		expect(m.pl[3].has_maker && !memcmp(m.pl[3].maker, "ZQTC", 4) && m.pl[1].has_maker && !memcmp(m.pl[1].maker, "NBRX", 4) &&
+		       m.pl[2].has_maker && !memcmp(m.pl[2].maker, "YWQV", 4) && m.pl[5].has_maker && !memcmp(m.pl[5].maker, "YWQV", 4),
+		       "ev: every entry keeps its serial's maker code, ours and a neighbour's (D40: diagnostic)");
+		expect(!has(d, "assign=41") && !has(d, "assign=42") && !has(d, "assign=43") && !leaks(d, nb1 + 4, 4) && !leaks(d, nb2 + 4, 4),
+		       "ev: no neighbour ONU-ID or serial byte in the document");
+		/* the same key, a fresh table (a daemon restarted without its file): the same order gives the same letters; another
+		 * key keeps the order too (letters are positions, the key only hides the table's tags) */
+		struct ngd_nb t1, t2;
+		static const u8 nbkey2[32] = { 9 };
+		char a[8], bb[8];
+		ngd_nb_init(&t1, key); ngd_nb_init(&t2, nbkey2);
+		ngd_nb_name(&t1, nb2, a); ngd_nb_name(&t2, nb2, bb);
+		expect(str_eq(a, "A") && str_eq(bb, "A") && t1.tag[0] != t2.tag[0] && ngd_nb_valid(&t1),
+		       "ev: a pseudonym is a position; the stored tag depends on the boot's key");
+		/* past 26: two letters; past the table: "more" (a fresh table) */
+		ngd_nb_init(&t1, key);
+		for (u32 i = 0; i < NGD_NB_N + 2u; i++) {
+			u8 sn[8] = { 'Q', 'Q', 'Q', 'Q', (u8)(i >> 8), (u8)i, 0x55, 0xaa };
+			ngd_nb_name(&t1, sn, a);
+			if (i == 25u) expect(str_eq(a, "Z"), "ev: the 26th neighbour is Z");
+			if (i == 26u) expect(str_eq(a, "AA"), "ev: the 27th neighbour is AA");
+			if (i == NGD_NB_N - 1u) expect(str_eq(a, "DX"), "ev: the table's last neighbour is DX");
+			if (i == NGD_NB_N) expect(str_eq(a, NGD_NB_MORE) && t1.n == NGD_NB_N, "ev: past the table, \"more\" (the table stays bounded)");
+		}
+		t1.n = NGD_NB_N + 1u;
+		expect(!ngd_nb_valid(&t1), "ev: a table read back with a count past its cap is refused");
+	}
 	/* a run of the same type is one entry with the latest decode */
 	ngd_ev_init(&m);
 	for (u32 i = 0; i < 10; i++) {
@@ -348,7 +398,7 @@ static void t_rings(void)
 	const char *d = render(&m);
 	expect(has(d, "\"timeline\":[{\"mono_ms\":99,\"state\":99,") && has(d, "{\"mono_ms\":68,\"state\":68,") &&
 	       !has(d, "\"mono_ms\":67,\"state\":67,"), "ev: timeline keeps the newest 32");
-	expect(has(d, "\"lost\":{\"timeline\":68,\"ploam\":0,\"alarms\":68,\"link\":0,\"optic_states\":0,\"ploam_kept\":0}"), "ev: lost counts");
+	expect(has(d, "\"lost\":{\"timeline\":68,\"ploam\":0,\"alarms\":68,\"link\":0,\"optic_states\":0,\"ploam_kept\":0,\"gaps\":0}"), "ev: lost counts");
 	/* alternating DS/US PLOAM: no coalescing, the ring holds 48 */
 	ngd_ev_init(&m);
 	for (u32 i = 0; i < 60; i++) {
@@ -368,6 +418,38 @@ static void t_rings(void)
 	for (u32 i = 1; i <= 50; i++) ngd_ev_optic(&m, 1000 + 55 * i, b, n);
 	expect(!m.dirty && m.servo_ticks == 51, "ev: servo ticks alone change nothing");
 	expect(!ngd_ev_tick(&m, 4000) && ngd_ev_tick(&m, 1000 + 55 * 50 + 5000) && !m.servo_active, "ev: servo_active clears");
+}
+
+/* W1288 (TASKS #702): the gaps — one open window per device, a stall inside an open window is part of it, a closed window
+ * rendered with both ends, an open one with to_ms null, the ring bound counted in lost.gaps */
+static void t_gaps(void)
+{
+	static struct ngd_ev m;
+	ngd_ev_init(&m);
+	m.dirty = false;
+	ngd_ev_gap_open(&m, 0, NGD_GAP_OVERFLOW, 1000);
+	expect(m.dirty && m.gap_n == 1, "gaps: an overflow opens the ONU's window");
+	ngd_ev_gap_open(&m, 0, NGD_GAP_UNSUBSCRIBED, 1500);          /* the cap's dev_down inside the overflow's window */
+	ngd_ev_gap_add(&m, 0, NGD_GAP_STALL, 1200, 1300);            /* a stall inside it */
+	expect(m.gap_n == 1, "gaps: a failure or a stall inside an open window is part of it (no second entry)");
+	ngd_ev_gap_add(&m, 1, NGD_GAP_STALL, 1200, 1300);            /* the optic handle's own stall */
+	ngd_ev_gap_close(&m, 0, 4000);
+	ngd_ev_gap_close(&m, 1, 9000);                               /* nothing open on the optic: nothing */
+	const char *d = render(&m);
+	expect(has(d, "\"gaps\":[{\"device\":\"optic\",\"cause\":\"stall\",\"from_ms\":1200,\"to_ms\":1300},"
+		   "{\"device\":\"onu\",\"cause\":\"overflow\",\"from_ms\":1000,\"to_ms\":4000}]"),
+	       "gaps: rendered newest first, the overflow closed at its re-enable, the optic stall whole");
+	ngd_ev_gap_open(&m, 1, NGD_GAP_UNSUBSCRIBED, 5000);
+	d = render(&m);
+	expect(has(d, "{\"device\":\"optic\",\"cause\":\"unsubscribed\",\"from_ms\":5000,\"to_ms\":null}"),
+	       "gaps: an open window has to_ms null (the device is not read now)");
+	ngd_ev_gap_close(&m, 1, 4000);                                /* an end before the start is held at the start */
+	d = render(&m);
+	expect(has(d, "\"cause\":\"unsubscribed\",\"from_ms\":5000,\"to_ms\":5000}"), "gaps: a window never ends before it began");
+	for (u32 i = 0; i < 10; i++) ngd_ev_gap_add(&m, 1, NGD_GAP_STALL, 10000 + i, 10000 + i);
+	d = render(&m);
+	expect(m.gap_n == 13 && has(d, "\"ploam_kept\":0,\"gaps\":5}") && !has(d, "\"from_ms\":1000,"),
+	       "gaps: the newest 8 kept, the rest counted in lost.gaps");
 }
 
 /* the largest document: every ring full, every number at its maximum, every escapable byte escaped */
@@ -418,7 +500,9 @@ static void t_size(void)
 		m.lk[i] = (struct ngd_ev_lk){ ~(u64)0, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu,
 					      0xffffffffu, NGD_LK_BRIDGE_PORT_TCA, 0x1f, { 0 } };
 	for (u32 i = 0; i < NGD_EV_OS_N; i++) m.os[i] = (struct ngd_ev_os){ ~(u64)0, 10 };
-	m.tl_n = m.pl_n = m.al_n = m.lk_n = m.os_n = m.plk_n = 0xffffffffu;
+	/* W1288: every gap at its longest ("optic", "unsubscribed", both times 20 digits) */
+	for (u32 i = 0; i < NGD_EV_GAP_N; i++) m.gap[i] = (struct ngd_ev_gap){ ~(u64)0, ~(u64)0, 1, NGD_GAP_UNSUBSCRIBED, 0, 0 };
+	m.tl_n = m.pl_n = m.al_n = m.lk_n = m.os_n = m.plk_n = m.gap_n = 0xffffffffu;
 	/* every PLOAM entry at its longest, in either form: a decode (above), or a credential (TASKS #521) */
 	for (u32 form = 0; form < 2; form++) {
 		if (form)
@@ -506,7 +590,7 @@ static void t_kept(void)
 	expect(has(d, "\"ploam_kept\":[{\"mono_ms\":27,\"last_ms\":27,\"count\":1,\"dir\":\"us\",\"id\":9,\"name\":\"Acknowledge\",") &&
 	       has(d, "{\"mono_ms\":12,\"last_ms\":12,\"count\":1,\"dir\":\"ds\",\"id\":10,\"name\":\"Assign_Alloc-ID\",\"onu_id\":3,"
 		      "\"secret\":false,\"info\":\"alloc=0 type=0\",\"ident\":null,\"credential\":null}],\"alarms\":") &&
-	       has(d, "\"lost\":{\"timeline\":0,\"ploam\":52,\"alarms\":0,\"link\":0,\"optic_states\":0,\"ploam_kept\":0}"),
+	       has(d, "\"lost\":{\"timeline\":0,\"ploam\":52,\"alarms\":0,\"link\":0,\"optic_states\":0,\"ploam_kept\":0,\"gaps\":0}"),
 	       "ev: ploam_kept json: newest first, the ploam shape, lost.ploam_kept");
 	/* r605: O5 -> O6 (LOS: no message), the OLT's Deactivate_ONU-ID, O6 -> O2, then a re-activation burst of 60 entries */
 	ngd_ev_init(&m);
@@ -533,7 +617,7 @@ static void t_kept(void)
 	}
 	d = render(&m);
 	expect(m.plk_n == 152 && kept_has(&m, 151) && kept_has(&m, 120) && !kept_has(&m, 119) &&
-	       has(d, "\"optic_states\":0,\"ploam_kept\":120}"), "ev: the kept ring is bounded (32, the newest), losses counted");
+	       has(d, "\"optic_states\":0,\"ploam_kept\":120,\"gaps\":0}"), "ev: the kept ring is bounded (32, the newest), losses counted");
 }
 
 /* W629: the optic getters seed the optics fields once per subscription; events override; servo is derived */
@@ -687,6 +771,7 @@ int main(void)
 	t_state_alarm_link();
 	t_bad();
 	t_rings();
+	t_gaps();
 	t_size();
 	t_seed();
 	t_lazy();

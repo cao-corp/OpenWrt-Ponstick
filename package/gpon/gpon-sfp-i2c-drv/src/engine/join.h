@@ -38,66 +38,96 @@ static JOIN_CONST unsigned char JP[9] = { 0, 1, 0, 1, 0, 0, 0, JOIN_WILD, JOIN_W
 struct join {
 	unsigned char obs[10];
 	unsigned int n, own, late;	/* own / late: bitmasks of alignments still consistent */
+	unsigned int bits;		/* the symbols seen, the latest in bit 0 (W1298: the address byte without a loop) */
 };
+
+/* W1298 (B1): the decision is INCREMENTAL. jt_own[i][v] / jt_late[i][v] = the alignments s that still fit when the symbol seen at
+ * position i is v (own: JP[s+i] matches; late: also the unanswered ACK slot, read 1, at s + i == 9) — built once from JP by
+ * join_tables() (the engine's data_init; join_test after it mutates JP), so a fed symbol costs two ANDs and a few compares
+ * instead of re-fitting every alignment over every symbol seen (305-507 instructions between two looks on the target, nine
+ * times per transaction — longer than a 400-kHz phase: W1298 §8.2). The verdicts are join_fits' exactly (join_test). */
+static unsigned short jt_own[10][2], jt_late[10][2];
+static unsigned char jt_pref[10];	/* jt_pref[s] = JP[1..s-1] as bits: the part of the address byte alignment s never saw */
+
+static inline void join_tables(void)
+{
+	unsigned int i, v, s;
+
+	for (i = 0; i < 10; i++)
+		for (v = 0; v < 2; v++) {
+			unsigned short o = 0, l = 0;
+
+			for (s = 0; s <= 8; s++) {
+				if (s + i < 9 && (JP[s + i] == JOIN_WILD || JP[s + i] == v)) {
+					o |= (unsigned short)(1u << s);
+					l |= (unsigned short)(1u << s);
+				} else if (s + i == 9 && v == 1) {
+					l |= (unsigned short)(1u << s);	/* late: the unanswered ACK slot reads 1 */
+				}
+			}
+			jt_own[i][v] = o;
+			jt_late[i][v] = l;
+		}
+	for (s = 0; s < 10; s++) {
+		unsigned int pf = 0;
+
+		for (i = 1; i < s && i <= 8; i++)
+			pf = (pf << 1) | (JP[i] == JOIN_WILD ? 0 : JP[i]);
+		jt_pref[s] = (unsigned char)pf;
+	}
+}
+
+static inline void join_take(struct join *j, int sym)
+{
+	unsigned int i = j->n, v = sym ? 1 : 0;
+
+	j->obs[j->n++] = (unsigned char)v;
+	j->bits = (j->bits << 1) | v;
+	if (i < 10) {
+		j->own &= jt_own[i][v];
+		j->late &= jt_late[i][v];
+	} else {
+		j->own = j->late = 0;
+	}
+}
+
+/* after join_init and after each fed symbol: the address byte, JOIN_MORE, or a refusal (the masks are already filtered) */
+static inline int join_decide(struct join *j)
+{
+	unsigned int done, s;
+
+	if (!j->own)
+		return JOIN_NOMATCH;
+	done = j->n <= 9 ? j->own & (1u << (9 - j->n)) : 0;	/* the alignment that has seen its whole byte now */
+	if (!done)
+		return j->n >= 9 ? JOIN_AMBIG : JOIN_MORE;
+	if (j->own != done || j->late)
+		return JOIN_AMBIG;
+	s = 9 - j->n;			/* bits 1..8 of the byte: JP's prefix the alignment never saw, then the symbols seen */
+	if (!s)
+		return (int)(j->bits & 0xFF);
+	return (int)(((unsigned int)jt_pref[s] << (9 - s)) | (j->bits & ((1u << (9 - s)) - 1)));
+}
+
+static inline int join_feed(struct join *j, int sym)
+{
+	join_take(j, sym);
+	return join_decide(j);
+}
 
 /* entry_high: entry inside a high phase (sym = its SDA level); otherwise a low phase (sym ignored) */
 static inline void join_init(struct join *j, int entry_high, int sym)
 {
 	j->n = 0;
+	j->bits = 0;
+	j->late = 0x1FCu;			/* t = 2..8 */
 	if (entry_high) {
-		j->obs[j->n++] = sym;
 		j->own = sym ? 1u << 1 : 1u << 0;
+		join_take(j, sym);
 	} else {
 		j->own = 1u << 1;
 	}
-	j->late = 0x1FCu;			/* t = 2..8 */
 }
 
-static inline int join_fits(unsigned int s, const unsigned char *obs, unsigned int n, int late)
-{
-	unsigned int i, len = 9 - s + (late ? 1 : 0);
-
-	if (n > len)
-		return 0;
-	for (i = 0; i < n; i++) {
-		unsigned char e = (s + i < 9) ? JP[s + i] : 1;	/* late: the unanswered ACK slot reads 1 */
-
-		if (e != JOIN_WILD && e != obs[i])
-			return 0;
-	}
-	return 1;
-}
-
-/* after join_init and after each fed symbol: the address byte, JOIN_MORE, or a refusal */
-static inline int join_decide(struct join *j)
-{
-	unsigned int s, done = 0, i;
-	int a = 0;
-
-	for (s = 0; s <= 8; s++) {
-		if ((j->own & (1u << s)) && !join_fits(s, j->obs, j->n, 0))
-			j->own &= ~(1u << s);
-		if ((j->late & (1u << s)) && !join_fits(s, j->obs, j->n, 1))
-			j->late &= ~(1u << s);
-		if ((j->own & (1u << s)) && s + j->n == 9)
-			done |= 1u << s;
-	}
-	if (!j->own)
-		return JOIN_NOMATCH;
-	if (!done)
-		return j->n >= 9 ? JOIN_AMBIG : JOIN_MORE;
-	if (j->own != done || j->late)
-		return JOIN_AMBIG;
-	s = __builtin_ctz(done);
-	for (i = 1; i <= 8; i++)
-		a = (a << 1) | (i < s ? JP[i] : j->obs[i - s]);
-	return a;
-}
-
-static inline int join_feed(struct join *j, int sym)
-{
-	j->obs[j->n++] = sym;
-	return join_decide(j);
-}
 
 #endif

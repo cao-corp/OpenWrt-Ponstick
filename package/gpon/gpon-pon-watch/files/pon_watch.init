@@ -30,7 +30,8 @@ start_service() {
 	local pack_file pack_level pack_every plan_file mem_yield_kb
 	config_load pon_watch
 	config_get en main enabled
-	[ "${en:-1}" = "0" ] && return 0
+	# the flag rule is the option table's (gpon_keys FORM.def "1|", gk_flag, TASKS #777 R3): absent or "1" = runs, anything else = off
+	case "${en:-1}" in 1) ;; *) return 0 ;; esac
 
 	config_get interval main interval
 	config_get slow_divisor main slow_divisor
@@ -97,9 +98,11 @@ pw_started() {
 
 # A commit of /etc/config/pon_watch (LuCI's PON Logger page saves with LuCI's own Save & Apply since D39, W816 — this reload is
 # the only path that applies the consent switch) restarts a STARTED logger with the new options (pw_started: running, or one
-# procd keeps respawning): its first tick re-packs the report in the new mode. A STOPPED logger stays stopped — a Save & Apply is
-# not a Start — and when consent is withdrawn its report on disk is re-packed without the runs recorded with it
-# (pon_watch --pack-only: consent_purge).
+# procd keeps respawning): the new logger, started without consent, removes a report file that does not say it was made without
+# it (pon_watch.c report_purge) before it says "personal":0, and its first tick re-packs the report in the new mode. A STOPPED
+# logger stays stopped — a Save & Apply is not a Start — and when consent is withdrawn its report on disk is removed the same way
+# and re-packed without the runs recorded with it (pon_watch --pack-only: report_purge, consent_purge) — the removal also when no
+# log directory is left to pack (--pack-only then ends at the missing directory, after it).
 reload_service() {
 	if service_running || pw_started; then
 		stop
@@ -112,6 +115,6 @@ reload_service() {
 	[ "$cp" = "1" ] && return 0
 	config_get dir main dir /tmp/pon_watch
 	pack=$(uci -q get pon_watch.main.pack_file) || pack=/tmp/pon_report.tgz
-	[ -n "$pack" ] && [ -d "$dir" ] && /usr/sbin/pon_watch --pack-only --dir "$dir" --pack "$pack" >/dev/null 2>&1
+	[ -n "$pack" ] && /usr/sbin/pon_watch --pack-only --dir "$dir" --pack "$pack" >/dev/null 2>&1
 	return 0
 }

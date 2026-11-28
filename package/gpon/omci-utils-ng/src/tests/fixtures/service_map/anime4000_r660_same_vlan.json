@@ -1,0 +1,874 @@
+{
+ "_source": {
+  "what": "r684 (part PG1): the Service Map OUR omcid's compile WROTE at the end of corpus_run.py's replay (corpus_run.py prepare --labels head at 479742d3c, then run --image head --config identity 2026-10-26_r660_anime4000_veip) of 2026-10-26_r660_anime4000_veip (anime4000's two-point line: the OLT set up UNI-1's bridge 0x0101 — VLANs 500 / 209 and a broadcast — beside the VEIP's 0x0e01) with the identity only: the VEIP's services routed to the router's port, UNI-1's three not delivered with reason same_vlan (the router already gets 500 / 209 from bp:0xe102 / bp:0xe104), the multicast service on no bridge. pid nulled."
+ },
+ "tool": "service_map",
+ "v": 1,
+ "pid": null,
+ "mib_gen": 1,
+ "compiled_ms": 963872431,
+ "router_point": {
+  "class": 11,
+  "inst": 257,
+  "source": "routed",
+  "held": false,
+  "why": "the OLT put its services (3) on VEIP 0x0e01, which this module does not have: they reach the router through this point",
+  "plan": [
+   {
+    "port": 257,
+    "bridge": 257,
+    "class": 11,
+    "inst": 257,
+    "present": true,
+    "services": 2
+   },
+   {
+    "port": 258,
+    "bridge": 258,
+    "class": 11,
+    "inst": 258,
+    "present": false,
+    "services": 0
+   },
+   {
+    "port": 259,
+    "bridge": 259,
+    "class": 11,
+    "inst": 259,
+    "present": false,
+    "services": 0
+   },
+   {
+    "port": 260,
+    "bridge": 260,
+    "class": 11,
+    "inst": 260,
+    "present": false,
+    "services": 0
+   },
+   {
+    "port": 3585,
+    "bridge": 3585,
+    "class": 329,
+    "inst": 3585,
+    "present": false,
+    "services": 3
+   }
+  ]
+ },
+ "lan": {
+  "bridge": 3585,
+  "port": 61440,
+  "rule": "R5"
+ },
+ "untagged": {
+  "source": "olt",
+  "olt_vid": null,
+  "pcp": null,
+  "why": "as the OLT set up the router's port: its rule for untagged frames reaches no service; the OLT's VLANs reach the router as it sent them"
+ },
+ "service_check": {
+  "state": "off",
+  "proto": null,
+  "vid": null,
+  "requests": 0,
+  "answers": 0,
+  "since_s": null,
+  "watch_on": false,
+  "reason": null
+ },
+ "services": [
+  {
+   "id": "bp:0x1102",
+   "bridge": 257,
+   "ani": {
+    "me47": 4354,
+    "port_num": 2,
+    "class": 130,
+    "inst": 4354
+   },
+   "gems": [
+    263
+   ],
+   "gem_ports": [
+    {
+     "id": 263,
+     "ctp": 263,
+     "direction": "both",
+     "tcont": {
+      "inst": 32768,
+      "alloc_id": 263
+     },
+     "pbits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "queue": {
+      "inst": 32768,
+      "priority": 0,
+      "weight": 0,
+      "policy": "weighted"
+     },
+     "rate_up": null,
+     "rate_down": null
+    }
+   ],
+   "mc": false,
+   "us": [],
+   "ds": [],
+   "role": "unicast",
+   "delivered": "no",
+   "why": "the router already gets VLAN 500 from another service (bridge port 0xe102). The OLT set it up for two ports of its own device",
+   "rules": [],
+   "absent_uni": false,
+   "igmp": null,
+   "traffic": null,
+   "stored": false,
+   "plan": {
+    "point": {
+     "class": 11,
+     "inst": 257,
+     "present": true
+    },
+    "any": false,
+    "vids": [
+     500
+    ],
+    "olt": []
+   },
+   "decision": "not_delivered",
+   "reason": "same_vlan",
+   "purpose": "unknown",
+   "purpose_src": null,
+   "router": null,
+   "delivery": {
+    "choice": "none",
+    "by": "engine",
+    "olt_vid": null
+   },
+   "ip_host": null
+  },
+  {
+   "id": "bp:0x1103",
+   "bridge": 257,
+   "ani": {
+    "me47": 4355,
+    "port_num": 3,
+    "class": 130,
+    "inst": 4355
+   },
+   "gems": [
+    284
+   ],
+   "gem_ports": [
+    {
+     "id": 284,
+     "ctp": 284,
+     "direction": "both",
+     "tcont": {
+      "inst": 32772,
+      "alloc_id": 285
+     },
+     "pbits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "queue": {
+      "inst": 32804,
+      "priority": 4,
+      "weight": 0,
+      "policy": "weighted"
+     },
+     "rate_up": null,
+     "rate_down": null
+    }
+   ],
+   "mc": false,
+   "us": [],
+   "ds": [],
+   "role": "unicast",
+   "delivered": "no",
+   "why": "the router already gets VLAN 209 from another service (bridge port 0xe104). The OLT set it up for two ports of its own device",
+   "rules": [],
+   "absent_uni": false,
+   "igmp": null,
+   "traffic": null,
+   "stored": false,
+   "plan": {
+    "point": {
+     "class": 11,
+     "inst": 257,
+     "present": true
+    },
+    "any": false,
+    "vids": [
+     209
+    ],
+    "olt": []
+   },
+   "decision": "not_delivered",
+   "reason": "same_vlan",
+   "purpose": "unknown",
+   "purpose_src": null,
+   "router": null,
+   "delivery": {
+    "choice": "none",
+    "by": "engine",
+    "olt_vid": null
+   },
+   "ip_host": null
+  },
+  {
+   "id": "bp:0x110b",
+   "bridge": 257,
+   "ani": {
+    "me47": 4363,
+    "port_num": 11,
+    "class": 266,
+    "inst": 2046
+   },
+   "gems": [
+    2046
+   ],
+   "gem_ports": [
+    {
+     "id": 2046,
+     "ctp": 2046,
+     "direction": "down",
+     "tcont": null,
+     "pbits": [],
+     "queue": null,
+     "rate_up": null,
+     "rate_down": null
+    }
+   ],
+   "mc": false,
+   "us": [],
+   "ds": [],
+   "role": "broadcast",
+   "delivered": "no",
+   "why": "the router already gets VLANs 209, 500 from another service (bridge port 0xe10b). The OLT set them up for two ports of its own device",
+   "rules": [],
+   "absent_uni": false,
+   "igmp": null,
+   "traffic": null,
+   "stored": false,
+   "plan": {
+    "point": {
+     "class": 11,
+     "inst": 257,
+     "present": true
+    },
+    "any": false,
+    "vids": [
+     209,
+     500
+    ],
+    "olt": []
+   },
+   "decision": "not_delivered",
+   "reason": "same_vlan",
+   "purpose": "unknown",
+   "purpose_src": null,
+   "router": null,
+   "delivery": {
+    "choice": "none",
+    "by": "engine",
+    "olt_vid": null
+   },
+   "ip_host": null
+  },
+  {
+   "id": "bp:0xe102",
+   "bridge": 3585,
+   "ani": {
+    "me47": 57602,
+    "port_num": 2,
+    "class": 130,
+    "inst": 57602
+   },
+   "gems": [
+    264
+   ],
+   "gem_ports": [
+    {
+     "id": 264,
+     "ctp": 264,
+     "direction": "both",
+     "tcont": {
+      "inst": 32769,
+      "alloc_id": 264
+     },
+     "pbits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "queue": {
+      "inst": 32776,
+      "priority": 0,
+      "weight": 0,
+      "policy": "weighted"
+     },
+     "rate_up": null,
+     "rate_down": null
+    }
+   ],
+   "mc": false,
+   "us": [
+    {
+     "router_vid": 500,
+     "olt_vid": 500,
+     "pcp": null
+    }
+   ],
+   "ds": [
+    {
+     "olt_vid": 500,
+     "router_vid": 500
+    }
+   ],
+   "role": "unicast",
+   "delivered": "yes",
+   "why": "reachable from the router point both ways",
+   "rules": [],
+   "absent_uni": false,
+   "igmp": null,
+   "traffic": null,
+   "stored": false,
+   "plan": {
+    "point": {
+     "class": 329,
+     "inst": 3585,
+     "present": false
+    },
+    "any": false,
+    "vids": [
+     500
+    ],
+    "olt": [
+     {
+      "router_vid": 500,
+      "olt_vid": 500
+     }
+    ]
+   },
+   "decision": "routed",
+   "reason": null,
+   "purpose": "unknown",
+   "purpose_src": null,
+   "router": {
+    "vid": 500,
+    "pcp": null
+   },
+   "delivery": {
+    "choice": "tagged",
+    "by": "engine",
+    "olt_vid": 500
+   },
+   "ip_host": null
+  },
+  {
+   "id": "bp:0xe103",
+   "bridge": 3585,
+   "ani": {
+    "me47": 57603,
+    "port_num": 3,
+    "class": 130,
+    "inst": 57603
+   },
+   "gems": [
+    283
+   ],
+   "gem_ports": [
+    {
+     "id": 283,
+     "ctp": 283,
+     "direction": "both",
+     "tcont": {
+      "inst": 32771,
+      "alloc_id": 284
+     },
+     "pbits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "queue": {
+      "inst": 32798,
+      "priority": 6,
+      "weight": 0,
+      "policy": "weighted"
+     },
+     "rate_up": null,
+     "rate_down": null
+    }
+   ],
+   "mc": false,
+   "us": [
+    {
+     "router_vid": 400,
+     "olt_vid": 400,
+     "pcp": null
+    }
+   ],
+   "ds": [
+    {
+     "olt_vid": 400,
+     "router_vid": 400
+    }
+   ],
+   "role": "unicast",
+   "delivered": "yes",
+   "why": "reachable from the router point both ways",
+   "rules": [],
+   "absent_uni": false,
+   "igmp": null,
+   "traffic": null,
+   "stored": false,
+   "plan": {
+    "point": {
+     "class": 329,
+     "inst": 3585,
+     "present": false
+    },
+    "any": false,
+    "vids": [
+     400
+    ],
+    "olt": [
+     {
+      "router_vid": 400,
+      "olt_vid": 400
+     }
+    ]
+   },
+   "decision": "routed",
+   "reason": null,
+   "purpose": "unknown",
+   "purpose_src": null,
+   "router": {
+    "vid": 400,
+    "pcp": null
+   },
+   "delivery": {
+    "choice": "tagged",
+    "by": "engine",
+    "olt_vid": 400
+   },
+   "ip_host": null
+  },
+  {
+   "id": "bp:0xe104",
+   "bridge": 3585,
+   "ani": {
+    "me47": 57604,
+    "port_num": 4,
+    "class": 130,
+    "inst": 57604
+   },
+   "gems": [
+    285
+   ],
+   "gem_ports": [
+    {
+     "id": 285,
+     "ctp": 285,
+     "direction": "both",
+     "tcont": {
+      "inst": 32773,
+      "alloc_id": 286
+     },
+     "pbits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "queue": {
+      "inst": 32812,
+      "priority": 4,
+      "weight": 0,
+      "policy": "weighted"
+     },
+     "rate_up": null,
+     "rate_down": null
+    }
+   ],
+   "mc": false,
+   "us": [
+    {
+     "router_vid": 209,
+     "olt_vid": 209,
+     "pcp": null
+    }
+   ],
+   "ds": [
+    {
+     "olt_vid": 209,
+     "router_vid": 209
+    }
+   ],
+   "role": "unicast",
+   "delivered": "yes",
+   "why": "reachable from the router point both ways",
+   "rules": [],
+   "absent_uni": false,
+   "igmp": null,
+   "traffic": null,
+   "stored": false,
+   "plan": {
+    "point": {
+     "class": 329,
+     "inst": 3585,
+     "present": false
+    },
+    "any": false,
+    "vids": [
+     209
+    ],
+    "olt": [
+     {
+      "router_vid": 209,
+      "olt_vid": 209
+     }
+    ]
+   },
+   "decision": "routed",
+   "reason": null,
+   "purpose": "unknown",
+   "purpose_src": null,
+   "router": {
+    "vid": 209,
+    "pcp": null
+   },
+   "delivery": {
+    "choice": "tagged",
+    "by": "engine",
+    "olt_vid": 209
+   },
+   "ip_host": null
+  },
+  {
+   "id": "bp:0xe10b",
+   "bridge": 3585,
+   "ani": {
+    "me47": 57611,
+    "port_num": 11,
+    "class": 266,
+    "inst": 2046
+   },
+   "gems": [
+    2046
+   ],
+   "gem_ports": [
+    {
+     "id": 2046,
+     "ctp": 2046,
+     "direction": "down",
+     "tcont": null,
+     "pbits": [],
+     "queue": null,
+     "rate_up": null,
+     "rate_down": null
+    }
+   ],
+   "mc": false,
+   "us": [],
+   "ds": [
+    {
+     "olt_vid": 500,
+     "router_vid": 500
+    },
+    {
+     "olt_vid": 400,
+     "router_vid": 400
+    },
+    {
+     "olt_vid": 209,
+     "router_vid": 209
+    }
+   ],
+   "role": "broadcast",
+   "delivered": "yes",
+   "why": "downstream only (a broadcast GEM port): its filter admits the router point's VLANs listed",
+   "rules": [],
+   "absent_uni": false,
+   "igmp": null,
+   "traffic": null,
+   "stored": false,
+   "plan": {
+    "point": {
+     "class": 329,
+     "inst": 3585,
+     "present": false
+    },
+    "any": false,
+    "vids": [
+     209,
+     400,
+     500
+    ],
+    "olt": [
+     {
+      "router_vid": 500,
+      "olt_vid": 500
+     },
+     {
+      "router_vid": 400,
+      "olt_vid": 400
+     },
+     {
+      "router_vid": 209,
+      "olt_vid": 209
+     }
+    ]
+   },
+   "decision": "routed",
+   "reason": null,
+   "purpose": "unknown",
+   "purpose_src": null,
+   "router": {
+    "vid": 500,
+    "pcp": null
+   },
+   "delivery": {
+    "choice": "vlan",
+    "by": "engine",
+    "olt_vid": null
+   },
+   "ip_host": null
+  },
+  {
+   "id": "mc:0x0001",
+   "bridge": null,
+   "ani": {
+    "me47": null,
+    "port_num": null,
+    "class": 281,
+    "inst": 1
+   },
+   "gems": [
+    2047
+   ],
+   "gem_ports": [
+    {
+     "id": 2047,
+     "ctp": 2047,
+     "direction": "down",
+     "tcont": null,
+     "pbits": [],
+     "queue": null,
+     "rate_up": null,
+     "rate_down": null
+    }
+   ],
+   "mc": true,
+   "us": [],
+   "ds": [
+    {
+     "olt_vid": "any",
+     "router_vid": null
+    }
+   ],
+   "role": "multicast",
+   "delivered": "unknown",
+   "why": "the multicast GEM port is on no bridge (no bridge port of TP type 6)",
+   "rules": [],
+   "absent_uni": false,
+   "igmp": {
+    "subscriber": null,
+    "profile": null,
+    "version": null,
+    "us_ctrl": null,
+    "ds_ctrl": null,
+    "groups": 0
+   },
+   "traffic": {
+    "state": "unknown",
+    "reason": "no_bridge_port",
+    "forwarded": null,
+    "arrived": null,
+    "sent": null,
+    "since_s": null,
+    "checked_s": null,
+    "channels": null
+   },
+   "stored": false,
+   "plan": {
+    "point": null,
+    "any": false,
+    "vids": [],
+    "olt": []
+   },
+   "decision": "not_delivered",
+   "reason": "no_bridge",
+   "purpose": "tv",
+   "purpose_src": "multicast",
+   "router": null,
+   "delivery": {
+    "choice": null,
+    "by": "engine",
+    "olt_vid": null
+   },
+   "ip_host": null
+  }
+ ],
+ "tconts": [],
+ "local": {
+  "untag": null,
+  "tvlan": [],
+  "mgmt_vid": null,
+  "mgmt_delivered": null,
+  "mgmt_placed": null,
+  "mgmt_why": null,
+  "mgmt_reason": null,
+  "refused": []
+ },
+ "overlay": [
+  {
+   "op": "local",
+   "class": 47,
+   "inst": 61440,
+   "attr": null,
+   "rule": "R5",
+   "note": "the router point's bridge port (the OLT's services are on VEIP 0x0e01)"
+  },
+  {
+   "op": "local",
+   "class": 171,
+   "inst": 61440,
+   "attr": null,
+   "rule": "R5",
+   "note": "the VLAN operation of VEIP 0x0e01 (ME 171 0x0e01) at the router point"
+  },
+  {
+   "op": "attr",
+   "class": 171,
+   "inst": 61440,
+   "attr": 3,
+   "rule": "R5",
+   "note": "the VLAN operation of VEIP 0x0e01 (ME 171 0x0e01) at the router point"
+  },
+  {
+   "op": "attr",
+   "class": 171,
+   "inst": 61440,
+   "attr": 4,
+   "rule": "R5",
+   "note": "the VLAN operation of VEIP 0x0e01 (ME 171 0x0e01) at the router point"
+  },
+  {
+   "op": "attr",
+   "class": 171,
+   "inst": 61440,
+   "attr": 5,
+   "rule": "R5",
+   "note": "the VLAN operation of VEIP 0x0e01 (ME 171 0x0e01) at the router point"
+  },
+  {
+   "op": "attr",
+   "class": 171,
+   "inst": 61440,
+   "attr": 8,
+   "rule": "R5",
+   "note": "the VLAN operation of VEIP 0x0e01 (ME 171 0x0e01) at the router point"
+  },
+  {
+   "op": "row",
+   "class": 171,
+   "inst": 61440,
+   "attr": 6,
+   "rule": "R5",
+   "note": "the VLAN operation of VEIP 0x0e01 (ME 171 0x0e01) at the router point"
+  },
+  {
+   "op": "row",
+   "class": 171,
+   "inst": 61440,
+   "attr": 6,
+   "rule": "R5",
+   "note": "the VLAN operation of VEIP 0x0e01 (ME 171 0x0e01) at the router point"
+  },
+  {
+   "op": "row",
+   "class": 171,
+   "inst": 61440,
+   "attr": 6,
+   "rule": "R5",
+   "note": "the VLAN operation of VEIP 0x0e01 (ME 171 0x0e01) at the router point"
+  },
+  {
+   "op": "row",
+   "class": 171,
+   "inst": 61440,
+   "attr": 6,
+   "rule": "R5",
+   "note": "the VLAN operation of VEIP 0x0e01 (ME 171 0x0e01) at the router point"
+  },
+  {
+   "op": "row",
+   "class": 171,
+   "inst": 61440,
+   "attr": 6,
+   "rule": "R5",
+   "note": "the VLAN operation of VEIP 0x0e01 (ME 171 0x0e01) at the router point"
+  },
+  {
+   "op": "row",
+   "class": 171,
+   "inst": 61440,
+   "attr": 6,
+   "rule": "R5",
+   "note": "the VLAN operation of VEIP 0x0e01 (ME 171 0x0e01) at the router point"
+  }
+ ],
+ "conflicts": [],
+ "unknown": [
+  {
+   "class": 171,
+   "inst": 3585,
+   "field": "row padding",
+   "raw": 2
+  },
+  {
+   "class": 171,
+   "inst": 3585,
+   "field": "row padding",
+   "raw": 3
+  },
+  {
+   "class": 171,
+   "inst": 3585,
+   "field": "row padding",
+   "raw": 4
+  }
+ ],
+ "updated_s": 963872
+}

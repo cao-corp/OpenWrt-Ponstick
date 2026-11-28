@@ -10,11 +10,11 @@
  *
  * KEPT CURRENT three ways (any of them alone is enough for its case):
  *   · WRITE-THROUGH: omng_env.c calls omng_env_written_hook after every env write that landed; /usr/sbin/omng installs
- *     omng_unitsnap_after_write there for every applet (src/omng/omng.c), so each config_onu / sfp_i2c / unit_env write refreshes
- *     the file. The hook runs under the env lock with the image just written; it never reads the flash door (the chip line of
- *     the file is kept as it is);
+ *     omng_unitsnap_after_write there for every applet (src/omng/omng.c), so each config_onu / sfp_i2c / unit_env / monitor /
+ *     ocal write refreshes the file (the monitor's and ocal's since W1363). The hook runs under the env lock with the image just
+ *     written; it never reads the flash door (the chip line of the file is kept as it is);
  *   · AT BOOT: /etc/init.d/unit_env runs `omng unit_env snapshot` (the chip line verified, a write only when the text changed —
- *     the writers outside omng: platform.sh's max_kernel_size, the monitor, omcid and goi_store_uboot.sh are fw_setenv spawns);
+ *     the writers outside omng: platform.sh's max_kernel_size, omcid and goi_store_uboot.sh are fw_setenv spawns);
  *   · BEFORE EVERY BACKUP: /lib/upgrade/unit_env.sh puts the same command in sysupgrade's sysupgrade_init_conffiles hooks.
  *
  * FORMAT (text, uboot-envtools' `fw_setenv -s` script form after a '#' header, which that tool skips):

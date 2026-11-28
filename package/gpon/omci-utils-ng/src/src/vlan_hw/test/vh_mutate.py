@@ -64,13 +64,14 @@ MUTANTS = [
     ("us_ev_enable_bit", "src/vlan_hw/vh.c", "\t\tbool en = B(us[0], 15);", "\t\tbool en = B(us[0], 14);", "sbx", "vh.section:gem_ports"),
     ("ds_ev_index_bits", "src/vlan_hw/vh.c", 'put_ev(sb, "ext_vlan", en, F(ds[2], 13, 7), true, F(ds[2], 10, 2));',
      'put_ev(sb, "ext_vlan", en, F(ds[2], 12, 7), true, F(ds[2], 10, 2));', "sbx", "vh.section:gem_ports"),
-    ("dead_ignored", "src/vlan_hw/vh.c", "\t\tio->dead = true;\n", "", "sbx", "vh.vanish"),
+    ("dead_ignored", "src/qos_hw/qh.c", "\t\tio->dead = true;                                  /* the device went away: stop, say so */\n", "",
+     "sbx", "vh.vanish"),
     ("unnamed_mask_wide", "src/vlan_hw/vh.c", "#define RULE_W1_NAMED 0xE3FBFFFFu", "#define RULE_W1_NAMED 0xE3FFFFFFu", "sbx", "vh.rules_decoded"),
     ("ethertype_first_of_many", "src/vlan_hw/vh.c", 'ne == 1 ? ETHN[eth[0]] : NULL', 'ne >= 1 ? ETHN[eth[0]] : NULL', "sbx", "vh.rules_decoded"),
     ("inner_filter_on_single", "src/vlan_hw/vh.c", 'put_u_or_null(sb, "inner_vid", n == 2 && in.vid_en, in.vid);',
      'put_u_or_null(sb, "inner_vid", in.vid_en, in.vid);', "sbx", "vh.rules_decoded"),
-    ("nodev_rc0", "src/vlan_hw/vlan_hw.c", "\t\trc = 2;\n", "", "sbx", "vh.nodev_rc2"),
-    ("usage_rc0", "src/vlan_hw/vlan_hw.c", "\treturn 2;\n}\n\nstatic long call", "\treturn 0;\n}\n\nstatic long call", "sbx",
+    ("nodev_rc0", "src/qos_hw/qh_main.c", "\t\trc = 2;\n", "", "sbx", "vh.nodev_rc2"),
+    ("usage_rc0", "src/qos_hw/qh_main.c", "\treturn 2;\n}\n\nstatic long call", "\treturn 0;\n}\n\nstatic long call", "sbx",
      "vh.usage_rc2:--nope"),
 ]
 
@@ -94,7 +95,7 @@ def build_and_run(a, d, where):
         raise Broken("vh_mutate: BROKEN: host build\n" + out[-1500:])
     if where == "unit":
         return sh(unit, d)
-    rc, out = sh("%s -o %s src/vlan_hw/vlan_hw.c src/vlan_hw/vh.c %s" % (a.mips_cc, sbx, a.mips_lib), d)
+    rc, out = sh("%s -o %s src/vlan_hw/vlan_hw.c src/vlan_hw/vh.c src/qos_hw/qh_main.c %s" % (a.mips_cc, sbx, a.mips_lib), d)
     if rc:
         raise Broken("vh_mutate: BROKEN: MIPS build\n" + out[-1500:])
     root = os.path.join(d, "sbxroot")

@@ -103,13 +103,16 @@ static int check(int quiet)
 
 int main(void)
 {
+	join_tables();
 	int fails = check(0), ctl;
 	unsigned char saved = JP[3];
 
 	/* D: corrupt the pattern (bit 5 of 0xA0 read as 0) — clause A must catch it */
 	JP[3] = 0;
+	join_tables();
 	ctl = check(1);
 	JP[3] = saved;
+	join_tables();
 	printf("A/B/C: %s · D (corrupted pattern caught): %s\n", fails ? "FAIL" : "ok", ctl ? "ok" : "FAIL — the test is blind");
 	return (fails || !ctl) ? 1 : 0;
 }

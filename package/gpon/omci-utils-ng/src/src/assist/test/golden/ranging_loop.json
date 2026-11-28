@@ -4,7 +4,7 @@
   {
    "applied": false,
    "code": "reg.ranging_loop",
-   "detail": "If the serial number is right and the fibre is good, the operator's registration may be running out of time. Check the fibre and the distance first. An advanced setting can give each attempt longer, but it rarely helps.",
+   "detail": "If the serial number and the fibre are fine, each registration attempt may time out before the OLT completes it. Check the fibre and its length first.",
    "evidence": [
     {
      "code": "ev.ranging_loop",

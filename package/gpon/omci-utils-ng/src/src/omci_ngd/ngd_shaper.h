@@ -92,8 +92,6 @@ struct ngd_sh {
 	u32 tc_reg[NGD_SH_TCONTS], tc_pre[NGD_SH_TCONTS];
 };
 
-/* the verbs this module may send (getters, oracle class NONE / IND) */
-bool ngd_sh_verb_ok(const char *verb);
 /* "<verb> <arg>" into buf: its length, or -1 = refused (a verb not in the table, a never-list verb, an index out of its
  * table's range — gpe_tcont_get < 32, every other verb < 256 — or no room) */
 int ngd_sh_cmd(char *buf, u32 cap, const char *verb, u32 arg);

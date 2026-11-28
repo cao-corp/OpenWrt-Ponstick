@@ -10,14 +10,15 @@
  *
  * WHAT IT DRAWS: a GRAPH IN STAGES. A stage is one column (wide screens) or one row (narrow screens) holding one or more
  * boxes; links join boxes by id. A chain OLT → ONU → LAN is three stages of one box; OLT → T-CONT → GEM ports → mapper →
- * bridge → LAN is the same call with more stages and several boxes in a stage.
+ * bridge → LAN is the same call with more stages and several boxes in a stage. A name written gsvg.x is exported; a bare name is
+ * this file's own (no page calls it — W1391).
  *
  *   gsvg.mount(container, spec) -> { update(spec), svg() }   draw into <container> at ITS width, again on every resize
- *   gsvg.render(spec, width)    -> <svg>                     one drawing at a given pixel width (no resize handling)
- *   gsvg.chain(nodes, links)    -> spec                      stages of one node each; links[i] joins nodes[i] and nodes[i+1]
- *   gsvg.layout(spec, width)    -> geometry                  PURE: { vertical, width, height, boxes{id:{x,y,w,h}}, links[] }
+ *   render(spec, width)         -> <svg>                     one drawing at a given pixel width (no resize handling)
+ *   chain(nodes, links)         -> spec                      stages of one node each; links[i] joins nodes[i] and nodes[i+1]
+ *   layout(spec, width)         -> geometry                  PURE: { vertical, width, height, boxes{id:{x,y,w,h}}, links[] }
  *   gsvg.fit(text, px, fontPx)  -> text                      PURE: cut with "…" to fit px (CJK counts as a full em)
- *   gsvg.wrap(text, px, fontPx) -> [ line, … ]               PURE: wrap at spaces (anywhere between CJK characters)
+ *   wrap(text, px, fontPx, bold) -> [ line, … ]              PURE: wrap at spaces (anywhere between CJK characters)
  *
  * LANES (the Connection page): the operator's OLT ═ fibre ═ this module ─ cable ─ the router, with one coloured lane per SERVICE of
  * omcid's Service Map (TASKS #672) running across all three; on each lane a pill says what the operator's side carries ("VLAN 724"), a
@@ -26,15 +27,17 @@
  * broadcast — never a guessed "Internet": the OLT does not say. The tooltip adds the GEM ports and what the delivery state means.
  *   gsvg.serviceLanes(map, o)   -> spec { kind:'lanes', … }  PURE: service_map.json (W970 §2.2) -> lanes; o = { olt/onu/router:
  *                                                            { title, subtitle, status, tip }, fibre/cable: { label, status }, title }
- *   gsvg.laneLayout(spec, width)-> geometry                  PURE; render()/mount() draw a spec whose kind is 'lanes'
+ *   laneLayout(spec, width)     -> geometry                  PURE; render()/mount() draw a spec whose kind is 'lanes'
  *   gsvg.laneFlow(root, rates, fmt)                          the live traffic on the drawn lanes: dots run along a lane, faster as its
  *                                                            rate grows; the router's third shows fmt(down, up) (TASKS #700)
  *   THE ENGINE'S THREE COLUMNS (TASKS #700, the user 2026-11-04: "designing the display the same way the engine works"): under each
  *   lane one caption per third — what the OLT set up (its GEM ports, the point it bound them to: the VEIP, the Ethernet port, or a port
  *   this module lacks — router_point.plan[]) · what the module decided (rerouted to its port, a local setting) · what the router gets (the
  *   live rate). A service the OLT set up that the module does not deliver runs from the OLT and STOPS at the module ("not delivered"),
- *   its reason under the router's third.
- *   gsvg.flashLayout(spec, width) -> geometry                PURE; render()/mount() draw a spec whose kind is 'flash' (TASKS #497:
+ *   its reason under the router's third. A caption WRAPS inside its third and a pill's text inside its pill, which grows (the
+ *   coordinator's review 2026-11-18: a phone cannot hover for the rest of a cut one); the live rate keeps two lines where its
+ *   longest form (RATE_SAMPLE) does not fit one.
+ *   flashLayout(spec, width)    -> geometry                  PURE; render()/mount() draw a spec whose kind is 'flash' (TASKS #497:
  *                                                            the flash partitions, each slot's kernel, U-Boot's read window)
  *   CURVES (TASKS #539, the calibration page): kind 'curves' = y over x for a few series, with axes, a "now" marker and a hover
  *   readout (a guide line + the series' values at the nearest x, also on keyboard focus with ← →):
@@ -303,7 +306,7 @@ function chain(nodes, links, extra) {
 
 /* <text> as lines of at most <px> at <fontPx>: breaks at spaces, and anywhere between CJK characters, never before CJK closing
  * punctuation (which may then pass the width by one character); a word longer than a line is cut with "…" (fit) */
-function wrap(text, px, fontPx) {
+function wrap(text, px, fontPx, bold) {
 	const toks = String(text == null ? '' : text).match(/[⺀-ￜ]|[^\s⺀-ￜ]+|\s+/g) || [];
 	const lines = [];
 	let cur = '';
@@ -319,12 +322,12 @@ function wrap(text, px, fontPx) {
 			cur = next;
 			return;
 		}
-		if (textWidth(next, fontPx) <= px || cur.trim() === '') {
-			cur = (textWidth(next, fontPx) <= px) ? next : fit(next, px, fontPx);
+		if (textWidth(next, fontPx, bold) <= px || cur.trim() === '') {
+			cur = (textWidth(next, fontPx, bold) <= px) ? next : fit(next, px, fontPx, bold);
 			return;
 		}
 		lines.push(cur.replace(/\s+$/, ''));
-		cur = (textWidth(t, fontPx) <= px) ? t : fit(t, px, fontPx);
+		cur = (textWidth(t, fontPx, bold) <= px) ? t : fit(t, px, fontPx, bold);
 	});
 	if (cur.trim() !== '')
 		lines.push(cur.replace(/\s+$/, ''));
@@ -351,17 +354,6 @@ function sideVids(svc, key) {
 			out.push(k);
 	});
 	return out;
-}
-
-/* a service's two sides as the lane names them: { r, o, rest }. A local VLAN translation on a service the OLT passes at any VLAN
- * (tvlan 6:47 beside the OLT's any→any row) gives both sides a VLAN AND "any"; "any VLAN" then hid the pair the owner set
- * (2026-11-11), so the pair is named and rest says the other VLANs still pass. "any" on one side only (the OLT sets one VLAN
- * whatever the router sends) stays as it is */
-function laneSides(svc) {
-	const r = sideVids(svc, 'router_vid'), o = sideVids(svc, 'olt_vid');
-	const both = r.length > 1 && o.length > 1 && r.indexOf('any') >= 0 && o.indexOf('any') >= 0;
-	const no = function(x) { return x !== 'any'; };
-	return both ? { r: r.filter(no), o: o.filter(no), rest: true } : { r: r, o: o, rest: false };
 }
 
 function sideText(v) {
@@ -496,6 +488,12 @@ function purposeName(p) {
 	return null;
 }
 
+/* the same-VLAN reason names what its lane shows: one VLAN, or several (a broadcast of the other port carries them all) */
+function sameVlanText(svc) {
+	const n = (svc && svc.plan && Array.isArray(svc.plan.vids)) ? svc.plan.vids.length : 1;
+	return (n > 1) ? _('the router already gets these VLANs from other services') : _('the router already gets this VLAN from another service');
+}
+
 /* why a service the OLT set up does not reach the router (W1090: services[].reason, a code) -> { text, normal }: normal = what this
  * module never delivers (no phone port, no RF output, the operator's own management of its ONT) — information, not a fault */
 function reasonText(code, svc) {
@@ -511,6 +509,12 @@ function reasonText(code, svc) {
 	case 'owner_setting': return { text: _('a local VLAN setting replaced it'), normal: false };
 	case 'no_vlan_match': return { text: _('no VLAN from the router reaches it'), normal: false };
 	case 'duplicate_upstream': return { text: _('two services take the same VLAN'), normal: false };
+	/* r684 (the delivery line): one router port — a VLAN the router already gets from a service of the router's bridge, a service
+	 * the OLT set up for another port of its ONT model; the exit rule's two refusals */
+	case 'same_vlan': return { text: sameVlanText(svc), normal: true };
+	case 'other_bridge': return { text: _('set up for another port of the operator\'s ONT'), normal: true };
+	case 'mgmt_vlan': return { text: _('ends at the module: it is the management VLAN set here'), normal: true };
+	case 'router_filter': return { text: _('the VLAN filter of the router\'s port cannot take it'), normal: false };
 	case 'not_realised': return { text: _('kept, not carried out'), normal: true };
 	}
 	return { text: (svc && svc.absent_uni) ? _('needs an Ethernet port this module does not have') : _('does not reach the router'), normal: !!(svc && svc.absent_uni) };
@@ -548,7 +552,12 @@ function serviceLanes(map, o) {
 	let tone = 0;
 	const lanes = svcs.map(function(svc) {
 		const kind = (svc.mc || svc.role === 'multicast') ? 'tv' : 'other';
-		const sides = laneSides(svc), r = sides.r, ov = sides.o;
+		const cut = svc.absent_uni || svc.delivered === 'no';
+		/* a service that does not reach the router is in no VLAN rule of the router's port, so it has no rows: its operator VLANs
+		 * are the ones of the OLT's plan (services[].plan.vids) — never "?" for a VLAN the map names */
+		const ov0 = sideVids(svc, 'olt_vid');
+		const pv = (cut && !ov0.length && svc.plan && Array.isArray(svc.plan.vids)) ? svc.plan.vids.map(vidKey).filter(function(k) { return k != null; }) : [];
+		const r = sideVids(svc, 'router_vid'), ov = ov0.length ? ov0 : pv;
 		/* a TV lane runs downstream: the operator's VLAN taken off is "− tag" there, not the upstream "+ tag" (W1140 O4) */
 		const op0 = laneOp(r, ov);
 		const op = (kind === 'tv') ? ((op0 === 'add') ? 'remove' : (op0 === 'remove') ? 'add' : op0) : op0;
@@ -559,6 +568,7 @@ function serviceLanes(map, o) {
 			: (svc.role === 'broadcast') ? _('Broadcast')
 			: (r.length === 1 && r[0] !== 'any') ? ((r[0] === 'u') ? _('Untagged at the router') : (r[0] === 'p') ? _('Priority-tagged at the router')
 				: _('VLAN %d at the router').format(+r[0]))
+			: (cut && pv.length === 1 && /^[0-9]+$/.test(pv[0])) ? _('Operator VLAN %d').format(+pv[0])
 			: _('Service %d').format(tone + 1);
 		const gems = gemText(svc.gems);
 		/* a service the OLT set up for an Ethernet port this module does not have (absent_uni) is neither working nor broken here */
@@ -588,13 +598,13 @@ function serviceLanes(map, o) {
 				: (st === 'ok') ? ((kind === 'tv' || svc.role === 'broadcast') ? _('Delivered: it reaches the router.')
 					: _('Delivered both ways: the router\'s traffic reaches the operator on this service, and the replies come back.'))
 				: (st === 'err') ? _('Not delivered: the findings below say what is missing.')
+				: (cut && why0) ? _('It does not reach the router: %s.').format(why0.text)
 				: _('Not known yet whether this service reaches the router.')
 		].filter(function(x) { return x; }).join('\n');
 		titles[String(svc.id)] = title;
 		/* TASKS #700 — the engine's three columns under the lane: what the OLT set up (its GEM ports and the point it bound them
 		 * to) · what the module decided (rerouted / a local setting) · what the router gets (the live rate, or why nothing) */
 		const bind = laneBinding(map, svc);
-		const cut = svc.absent_uni || svc.delivered === 'no';
 		const where = !bind ? null : !bind.present ? _('on a port this module lacks')
 			: (bind.cls === 329) ? _('on the VEIP') : (bind.cls === 11) ? _('on the Ethernet port') : null;
 		const plan = gems ? (where ? _('GEM %s · %s').format(gems, where) : _('GEM %s').format(gems)) : (where || '');
@@ -602,15 +612,22 @@ function serviceLanes(map, o) {
 		const decision = cut ? null
 			: (svc.decision === 'routed' || (svc.decision == null && bind && !bind.present)) ? _('rerouted to its port')
 			: (svc.decision === 'owner_override' || (svc.decision == null && laneLocal(map, ov))) ? _('local setting')
+			: (svc.decision === 'admitted') ? _('passed on by the module')
 			: (svc.decision === 'passed' && olt && !olt.length && op !== 'unknown') ? _('passed on for the router')
 			: null;
 		const why = cut ? why0.text : null;
 		return { id: String(svc.id), members: [ String(svc.id) ], kind: kind, tone: (kind === 'other') ? (tone++ % 3) : 0,
 			title: title, name: title, left: sideText(ov), right: cut ? '' : sideText(r), mid: cut ? _('not delivered') : vlanOp(op), op: op,
-			dir: (kind === 'tv') ? 'down' : 'both', status: st, tip: tip, gems: gems,
-			text: laneSentence(kind, r, ov, op) + (sides.rest ? ' ' + _('Other VLANs pass unchanged.') : ''),
-			cut: cut, plan: plan, planHl: !!(bind && !bind.present), decision: decision, why: why };
+			dir: (kind === 'tv') ? 'down' : 'both',
+			text: (pv.length && pv.every(function(k) { return /^[0-9]+$/.test(k); })) ? _('The operator carries this service on %s.').format(sideText(pv))
+				: laneSentence(kind, r, ov, op),
+			status: st, tip: tip, gems: gems,
+			cut: cut, plan: plan, planHl: !!(bind && !bind.present), decision: decision, why: why,
+			aside: !!(cut && (svc.absent_uni || (why0 && why0.normal))) };
 	});
+	/* what the router gets comes first: a service that is not delivered by design (another port of the operator's ONT, a VLAN the
+	 * router already gets, …) is information and goes after the services in use — each keeps its own colour */
+	lanes.sort(function(a, b) { return (a.aside ? 1 : 0) - (b.aside ? 1 : 0); });
 	const spec = {
 		kind: 'lanes',
 		title: o.title || _('What the OLT provisioned'),
@@ -632,11 +649,14 @@ function serviceLanes(map, o) {
 	return spec;
 }
 
-const LANE = { R: 24, TOP: 8, LINE: 17, TITLE: 14, PILL: 12, SENT: 13, EDGE: 8, INDENT: 24, CAP: 11.5 };
+const LANE = { R: 24, TOP: 8, LINE: 17, TITLE: 14, PILL: 12, SENT: 13, EDGE: 8, INDENT: 24, CAP: 11.5, CAPLINE: 14 };
+/* the live rate's longest form under the router's third (the Connection page's ratePair): the lines its caption keeps */
+const RATE_SAMPLE = '↓ 999.9 Mbit/s · ↑ 999.9 Mbit/s';
 
 /* geometry of a lanes spec drawn <width> px wide (PURE): { width, height, xs: [3 x], ends: [{x, y, r, title, subtitle}],
  * links: [{x1, x2, y, label}], lanes: [{ y, lineY, title, text: [lines], left: {x, w, text}, right: {…}, mid: {x, w, text} }],
- * pillars: { y1, y2 } } — the same layout at every width (fixed font sizes); texts cut ("…") or wrapped to fit */
+ * pillars: { y1, y2 } } — the same layout at every width (fixed font sizes); texts cut ("…") or wrapped to fit (a lane's captions
+ * and sentence wrap; caps[].lines, rateLines: the lines kept for the live rate) */
 function laneLayout(spec, width) {
 	const W = Math.max(280, Math.floor(width || 640));
 	const E0 = LANE.EDGE, R = LANE.R;
@@ -664,30 +684,34 @@ function laneLayout(spec, width) {
 	const lanes = ((spec && spec.lanes) || []).map(function(l) {
 		const ly = { y: y, full: l };
 		ly.title = fit(l.title, W - 2 * E0 - LANE.INDENT, LANE.TITLE, true);
-		ly.lineY = y + 34;
 		const midW = Math.min(cw - 16, Math.max(40, textWidth(l.mid || '', LANE.PILL, true) + 18));
-		ly.mid = { x: xs[1], w: midW, text: fit(l.mid || '', midW - 10, LANE.PILL, true) };
+		ly.mid = { x: xs[1], w: midW, lines: wrap(l.mid || '', midW - 10, LANE.PILL, true) };
 		const room = function(a, b) { return Math.max(24, (b - a) - midW / 2 - 18); };
 		const lw = Math.min(room(lx[0], xs[1]), textWidth(l.left || '', LANE.PILL, true) + 18);
 		const rw = Math.min(room(xs[1], lx[1]), textWidth(l.right || '', LANE.PILL, true) + 18);
 		ly.x0 = lx[0];
 		ly.x2 = lx[1];
-		ly.left = { x: (lx[0] + xs[1] - midW / 2) / 2, w: lw, text: fit(l.left || '', lw - 10, LANE.PILL, true) };
-		ly.right = { x: (xs[1] + midW / 2 + lx[1]) / 2, w: rw, text: fit(l.right || '', rw - 10, LANE.PILL, true) };
+		ly.left = { x: (lx[0] + xs[1] - midW / 2) / 2, w: lw, lines: wrap(l.left || '', lw - 10, LANE.PILL, true) };
+		ly.right = { x: (xs[1] + midW / 2 + lx[1]) / 2, w: rw, lines: wrap(l.right || '', rw - 10, LANE.PILL, true) };
+		/* a pill's text wraps and the pill grows: the lane line moves down by half the growth, what is under it by all of it */
+		const grow = (Math.max(1, ly.left.lines.length, ly.right.lines.length, ly.mid.lines.length) - 1) * LANE.CAPLINE;
+		ly.lineY = y + 34 + grow / 2;
 		/* TASKS #700: one caption under each third — the OLT's plan, the module's decision, what the router gets (a cut lane:
-		 * why it gets nothing) — each cut to its third */
+		 * why it gets nothing) — each wrapped inside its third; the lane grows by the lines of its longest one */
 		const third = Math.max(40, (lx[1] - lx[0]) / 3 - 8);
-		ly.capY = ly.lineY + 24;
+		ly.capY = ly.lineY + 24 + grow / 2;
 		ly.caps = [
-			{ x: ly.left.x, text: fit(l.plan || '', third, LANE.CAP), hl: !!l.planHl },
-			{ x: xs[1], text: fit(l.decision || '', third, LANE.CAP), hl: true },
-			{ x: ly.right.x, text: fit(l.cut ? (l.why || '') : '', third, LANE.CAP), hl: false, rate: !l.cut }
+			{ x: ly.left.x, lines: wrap(l.plan || '', third, LANE.CAP), hl: !!l.planHl },
+			{ x: xs[1], lines: wrap(l.decision || '', third, LANE.CAP), hl: true },
+			{ x: ly.right.x, lines: wrap(l.cut ? (l.why || '') : '', third, LANE.CAP), hl: false, rate: !l.cut }
 		];
+		ly.rateLines = (!l.cut && textWidth(RATE_SAMPLE, LANE.CAP) > third) ? 2 : 1;
+		const capN = Math.max.apply(null, ly.caps.map(function(c) { return c.rate ? ly.rateLines : Math.max(1, c.lines.length); }));
 		ly.third = third;
 		ly.cutX = xs[1] - midW / 2;
 		ly.text = wrap(l.text || '', W - 2 * E0 - LANE.INDENT, LANE.SENT);
-		ly.textY = ly.lineY + 46;
-		ly.h = 34 + 46 + Math.max(0, ly.text.length - 1) * LANE.LINE + 22;
+		ly.textY = ly.lineY + 46 + grow / 2 + (capN - 1) * LANE.CAPLINE;
+		ly.h = 34 + 46 + grow + (capN - 1) * LANE.CAPLINE + Math.max(0, ly.text.length - 1) * LANE.LINE + 22;
 		y += ly.h;
 		return ly;
 	});
@@ -776,10 +800,6 @@ function el(tag, attrs, kids) {
 	for (const k in (attrs || {}))
 		if (attrs[k] != null)
 			e.setAttribute(k, attrs[k]);
-	/* a rounded box follows the theme's rounding as the pages' CSS does (footstrap --fs-radius-base, default 12): the CSS rx
-	 * property wins over the attribute, which stays for a browser without it; under another theme the 12px fallback keeps it */
-	if (tag === 'rect' && attrs && +attrs.rx > 0)
-		e.style.setProperty('rx', 'calc(var(--fs-radius-base, 12px) * ' + (+attrs.rx) + ' / 12)');
 	(kids || []).forEach(function(c) {
 		if (c != null)
 			e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
@@ -896,9 +916,10 @@ function iconAt(name, cx, cy, px, cls) {
 }
 
 function pill(p, y, cls) {
+	const n = Math.max(1, p.lines.length), h = 22 + (n - 1) * LANE.CAPLINE;
 	return el('g', { 'class': 'pill ' + (cls || '') }, [
-		el('rect', { 'x': (p.x - p.w / 2).toFixed(1), 'y': y - 11, 'width': p.w.toFixed(1), 'height': 22, 'rx': 11 }),
-		el('text', { 'x': p.x.toFixed(1), 'y': y + 4, 'text-anchor': 'middle' }, [ p.text ])
+		el('rect', { 'x': (p.x - p.w / 2).toFixed(1), 'y': (y - h / 2).toFixed(1), 'width': p.w.toFixed(1), 'height': h, 'rx': 11 }),
+		el('text', { 'x': p.x.toFixed(1), 'y': (y + 4 - (n - 1) * LANE.CAPLINE / 2).toFixed(1), 'text-anchor': 'middle' }, capLines(p.x, p.lines))
 	]);
 }
 
@@ -1004,9 +1025,10 @@ function renderLanes(spec, width) {
 			g.appendChild(pill(ly.mid, y, 'op'));
 		}
 		ly.caps.forEach(function(c) {
-			if (c.text || c.rate)
+			if (c.lines.length || c.rate)
 				g.appendChild(el('text', { 'class': 'cap' + (c.hl ? ' hl' : ''), 'x': c.x.toFixed(1), 'y': ly.capY, 'text-anchor': 'middle',
-					'data-lane-rate': c.rate ? l.id : null, 'data-w': c.rate ? ly.third.toFixed(0) : null }, [ c.text ]));
+					'data-lane-rate': c.rate ? l.id : null, 'data-w': c.rate ? ly.third.toFixed(0) : null, 'data-n': c.rate ? String(ly.rateLines) : null },
+					capLines(c.x, c.lines)));
 		});
 		ly.text.forEach(function(t, i) {
 			g.appendChild(el('text', { 'class': 'sent', 'x': LANE.EDGE + LANE.INDENT, 'y': ly.textY + i * LANE.LINE }, [ t ]));
@@ -1021,6 +1043,11 @@ function renderLanes(spec, width) {
 		});
 	}
 	return svg;
+}
+
+/* a caption's lines as tspans under its x (the first on the text's own y, each next LANE.CAPLINE lower) */
+function capLines(x, lines) {
+	return lines.map(function(t, i) { return el('tspan', { 'x': x.toFixed(1), 'dy': i ? LANE.CAPLINE : 0 }, [ t ]); });
 }
 
 /* TASKS #700: the live traffic on the lanes drawn inside <root>: rates = { <lane id>: { down, up } } (kbit/s, null = not counted),
@@ -1043,7 +1070,14 @@ function laneFlow(root, rates, fmt) {
 		});
 		const t = fmt ? fmt(r.down, r.up) : null;
 		root.querySelectorAll('.cap[data-lane-rate="' + sel + '"]').forEach(function(c) {
-			c.textContent = t ? fit(t, +c.getAttribute('data-w') || 120, LANE.CAP) : '';
+			/* wrapped into the lines its lane keeps for it (data-n); the last cut with "…" only past them */
+			const w = +c.getAttribute('data-w') || 120, n = Math.max(1, +c.getAttribute('data-n') || 1);
+			let ls = t ? wrap(t, w, LANE.CAP) : [];
+			if (ls.length > n)
+				ls = ls.slice(0, n - 1).concat([ fit(ls.slice(n - 1).join(' '), w, LANE.CAP) ]);
+			while (c.firstChild)
+				c.removeChild(c.firstChild);
+			capLines(+c.getAttribute('x') || 0, ls).forEach(function(s) { c.appendChild(s); });
 		});
 	});
 }
@@ -1385,9 +1419,9 @@ function skStyle() {
 		/* legend + card */
 		'.sk-leg { display:flex; flex-wrap:wrap; align-items:center; gap:.3em 1.1em; font-size:12.5px; margin:.35em 0 0; color:var(--sk-muted) }',
 		'.sk-leg span { display:inline-flex; align-items:center; gap:.4em; white-space:nowrap }',
-		'.sk-sw { width:18px; height:6px; border-radius:calc(var(--fs-radius-base, 12px) * 3 / 12); flex:none }',
+		'.sk-sw { width:18px; height:6px; border-radius:3px; flex:none }',
 		'.sk-tip { position:absolute; z-index:6; pointer-events:none; min-width:12em; max-width:min(22em, calc(100% - 8px)); box-sizing:border-box; ' +
-			'padding:.55em .75em .6em; border-radius:calc(var(--fs-radius-base, 12px) * 10 / 12); font-size:12.5px; line-height:1.45; background:var(--sk-bg); color:var(--sk-fg); ' +
+			'padding:.55em .75em .6em; border-radius:10px; font-size:12.5px; line-height:1.45; background:var(--sk-bg); color:var(--sk-fg); ' +
 			'border:1px solid var(--sk-border); box-shadow:0 8px 24px var(--sk-shadow) }',
 		'.sk-tip[hidden] { display:none } .sk-tip b { display:block; font-weight:650; margin:0 0 .2em }',
 		'.sk-tip table { border-collapse:collapse; width:100% } .sk-tip td { padding:.08em 0; vertical-align:top }',
@@ -1454,7 +1488,7 @@ function skWorst(levels) {
 function skEeprom(v) {
 	return (v === 'emulated') ? _('emulated by the EEPROM engine (thread context 2)')
 		: (v === 'chip') ? _('A physical EEPROM chip answers the router.')
-		: (v === 'undetermined') ? _('Whether the EEPROM is emulated could not be decided.')
+		: (v === 'undecided') ? _('Not decided yet: it listens and decides on the router\'s first read.')
 		: (v === 'not_measured') ? _('Not measured in this start.')
 		: '—';
 }
@@ -2030,22 +2064,13 @@ function skArrow(x, y, dx, dy, cls) {
 
 return baseclass.extend({
 	stick: stick,
-	flashLayout: flashLayout,
 	serviceLanes: serviceLanes,
 	laneBrief: laneBrief,
-	servicesText: servicesText,
 	purposeName: purposeName,
 	laneFlow: laneFlow,
 	vidKey: vidKey,
 	vlanText: sideText,
-	laneSides: laneSides,
-	laneLayout: laneLayout,
-	wrap: wrap,
-	render: render,
 	mount: mount,
-	chain: chain,
-	layout: layout,
 	fit: fit,
-	textWidth: textWidth,
 	el: el
 });

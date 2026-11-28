@@ -43,9 +43,9 @@ static enum omci_result create_validate(struct mib *mib, struct me *me, struct o
 	if (!vf)
 		return OMCI_MR_OK;
 	r = vf(mib, me, me->data, &exec);
-	if (r == OMCI_MR_OK && (exec & me->cls->sbc_mask)) {
+	if (r == OMCI_MR_OK && (exec & dp_sbc_layout(me->cls))) {   /* (the attributes the Create's content carried) */
 		(void)mib_me_discard(mib, me->class_id, me->instance);   /* refused before mib_me_create: no shutdown */
-		create_rsp(rsp, OMCI_MR_PARAM_ERR, (u16)(exec & me->cls->sbc_mask));
+		create_rsp(rsp, OMCI_MR_PARAM_ERR, (u16)(exec & dp_sbc_layout(me->cls)));
 		return OMCI_MR_PARAM_ERR;
 	}
 	if (r != OMCI_MR_OK || exec) {
@@ -275,9 +275,9 @@ static bool ev_ds_keys(const u8 *ds, const u16 *vids, u32 nv)
 }
 
 /* where the table's actions go: the driver (rec NULL: action_add, as stock2), or a record of them in issue order (the
- * placement's walk, omcid_ev_walk: what the program would leave in the sets, without a write) */
-struct ev_rec { u32 nus, nds; u8 us[OMCID_EXT_VLAN_RULES][EVA_SIZE], ds[OMCID_EXT_VLAN_RULES][EVA_SIZE]; };
-static int ev_emit(struct omci_ctx *ctx, struct ev_rec *rec, u32 key, u8 ds, u32 entry, const u8 *a)
+ * placement's walk, omcid_ev_walk, and R5's judge, omcid_ev_prog_over: what the program would leave in the sets, without a
+ * write — struct omcid_ev_prog, omcid_vlan.h) */
+static int ev_emit(struct omci_ctx *ctx, struct omcid_ev_prog *rec, u32 key, u8 ds, u32 entry, const u8 *a)
 {
 	if (!rec)
 		return omci_api_ext_vlan_action_add(ctx, key, ds, entry, a);
@@ -293,9 +293,11 @@ static int ev_emit(struct omci_ctx *ctx, struct ev_rec *rec, u32 key, u8 ds, u32
 
 /* program every row, in idx order, into the US and DS ext-VLAN entries after clearing them: the shared tail of the three
  * vendor arms (DATA: hwtc @0x415cf0-0x415e36, alcl @0x416004-0x4161e4, comm @0x416386-0x416650) — the owner's rows first
- * (OMCID-FIX(owner delivery first), above). rec: NULL = the driver; else the actions are only recorded (nothing cleared or
- * written; in->own untouched). Returns 0 or -13 / an api error. */
-static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, enum ev_vendor vendor, struct ev_rec *rec)
+ * (OMCID-FIX(owner delivery first), above; `owners` false: none, R5's judge — they are named after the choice it serves).
+ * rec: NULL = the driver; else the actions are only recorded (nothing cleared or written; in->own untouched). Returns 0 or
+ * -13 / an api error. */
+static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, enum ev_vendor vendor, struct omcid_ev_prog *rec,
+			 bool owners)
 {
 	u32 key = omci_ext_vlan_key(171, in->me_id), us_i = 0, ds_i = 0, nown, nv = 0;
 	u8 own[OMCID_EV_OWN_MAX][16];
@@ -305,7 +307,7 @@ static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, e
 	/* the rows in idx order: order(k) = the LAST row (in list order) whose idx is k, NULL none — the array the program
 	 * walked until W874, without its 128-row stack bound */
 #define order(k) ev_at_idx(in, (k))
-	nown = ev_owner_rows(ctx, in, own, vids, &nv);
+	nown = owners ? ev_owner_rows(ctx, in, own, vids, &nv) : 0;
 	if (rec) {
 		rec->nus = rec->nds = 0;
 	} else {
@@ -376,12 +378,12 @@ static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, e
 
 static int ev_program(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, enum ev_vendor vendor)
 {
-	return ev_program_to(ctx, in, ds_mode, vendor, NULL);
+	return ev_program_to(ctx, in, ds_mode, vendor, NULL, true);
 }
 
-static enum ev_vendor ev_vendor_now(void)
+static enum ev_vendor ev_vendor_now(struct omci_ctx *ctx)
 {
-	return omci_olt_vendor_is(KB_VENDOR_HWTC) ? EV_HWTC : omci_olt_vendor_is(KB_VENDOR_ALCL) ? EV_ALCL : EV_COMM;
+	return omci_olt_vendor_is(ctx, KB_VENDOR_HWTC) ? EV_HWTC : omci_olt_vendor_is(ctx, KB_VENDOR_ALCL) ? EV_ALCL : EV_COMM;
 }
 
 static void ev_insert(struct ev_inst *in, u32 pos, const u8 *row, u8 def)
@@ -484,11 +486,11 @@ static int ev_entry_set(struct omci_ctx *ctx, struct ev_inst *in, const u8 *row,
 		 * another service's rule, or none (rule >= num), and leaves the deleted service's rule in the engine until the next
 		 * add re-programs the table. Ours re-programs the whole table, exactly as every add does — the end state is the one
 		 * stock reaches whenever the numbers happen to line up. A DEVIATIONS §G row is due when our omcid ships. */
-		return ev_program(ctx, in, ds_mode, omci_olt_vendor_is(KB_VENDOR_HWTC) ? EV_HWTC :
-					       omci_olt_vendor_is(KB_VENDOR_ALCL) ? EV_ALCL : EV_COMM) != 0 ? -13 : 0;
+		return ev_program(ctx, in, ds_mode, omci_olt_vendor_is(ctx, KB_VENDOR_HWTC) ? EV_HWTC :
+					       omci_olt_vendor_is(ctx, KB_VENDOR_ALCL) ? EV_ALCL : EV_COMM) != 0 ? -13 : 0;
 	}
 
-	vendor = omci_olt_vendor_is(KB_VENDOR_HWTC) ? EV_HWTC : omci_olt_vendor_is(KB_VENDOR_ALCL) ? EV_ALCL : EV_COMM;
+	vendor = omci_olt_vendor_is(ctx, KB_VENDOR_HWTC) ? EV_HWTC : omci_olt_vendor_is(ctx, KB_VENDOR_ALCL) ? EV_ALCL : EV_COMM;
 	/* TASKS #672 (W1030 F4): the overlay's row (OURS) and the OLT's row it puts back (RESTORE) take the place of the row of
 	 * their filter key on EVERY vendor — its list position and default flag kept. HWTC's REPLACE is the arm of the OLT's own
 	 * writes: through it an overlay row over the OLT's untagged default moved to the head as a non-default, so the OLT's table
@@ -741,7 +743,7 @@ static int vtfd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 		return -14;
 	memset(tci, 0, sizeof tci);
 	memcpy(tci, nd, (u32)count * 2u);
-	if (omci_olt_vendor_is(KB_VENDOR_ALCL)) {
+	if (omci_olt_vendor_is(ctx, KB_VENDOR_ALCL)) {
 		struct me *bp = mib_me_find(mib, 47, me->instance);
 		const struct me_attr *at = bp ? omci_tbl_attr(bp->cls, 3) : NULL;
 		u8 tp;
@@ -1063,7 +1065,7 @@ void omcid_ev_owner_sync(struct omci_ctx *ctx, u16 inst)
 	n = ev_owner_rows(ctx, in, own, vids, &nv);
 	if (n == in->nown && !memcmp(own, in->own, n * 16u))
 		return;
-	(void)ev_program(ctx, in, in->ds_mode, ev_vendor_now());
+	(void)ev_program(ctx, in, in->ds_mode, ev_vendor_now(ctx));
 }
 
 /* one action against a frame (the GPE's rule + treatment, as tools/frame_walk reads a vlan_hw row: W642 §1.1-1.3 — the fields
@@ -1138,41 +1140,138 @@ static int ev_act_treat(const u8 *a, const struct omcid_ev_frame *f, struct omci
 }
 
 /* first match over n actions: the non-default rules in row order, then the default ones (frame_walk H-EXT-ORDER, its base
- * reading; DATA for two non-default rules: W966's LAN egress 64/65) */
-static int ev_walk_acts(const u8 (*acts)[EVA_SIZE], u32 n, const struct omcid_ev_frame *f, struct omcid_ev_frame *o)
+ * reading; DATA for two non-default rules: W966's LAN egress 64/65); *hit the action that took the frame (NULL: none) */
+static int ev_walk_acts(const u8 (*acts)[EVA_SIZE], u32 n, const struct omcid_ev_frame *f, struct omcid_ev_frame *o,
+			const u8 **hit)
 {
 	for (u32 pass = 0; pass < 2u; pass++)
 		for (u32 i = 0; i < n; i++)
-			if (acts[i][EVA_VALID] && (acts[i][EVA_DEF] != 0) == (pass == 1u) && ev_act_match(acts[i], f))
+			if (acts[i][EVA_VALID] && (acts[i][EVA_DEF] != 0) == (pass == 1u) && ev_act_match(acts[i], f)) {
+				if (hit)
+					*hit = acts[i];
 				return ev_act_treat(acts[i], f, o);
+			}
+	if (hit)
+		*hit = NULL;
 	*o = *f;
 	return 0;
 }
 
-int omcid_ev_walk(struct omci_ctx *ctx, u16 inst, u8 ds, const struct omcid_ev_frame *f, struct omcid_ev_frame *o)
+int omcid_ev_prog_walk(const struct omcid_ev_prog *p, u8 ds, const struct omcid_ev_frame *f, struct omcid_ev_frame *o,
+		       const u8 **hit)
 {
-	static struct ev_rec rec;
-	struct ev_inst *in = ev_inst(inst);
-	if (!in || in->sink || ev_program_to(ctx, in, in->ds_mode, ev_vendor_now(), &rec) != 0)
-		return -3;
-	return ds ? ev_walk_acts((const u8 (*)[EVA_SIZE])rec.ds, rec.nds, f, o) : ev_walk_acts((const u8 (*)[EVA_SIZE])rec.us, rec.nus, f, o);
+	return ds ? ev_walk_acts((const u8 (*)[EVA_SIZE])p->ds, p->nds, f, o, hit) :
+		    ev_walk_acts((const u8 (*)[EVA_SIZE])p->us, p->nus, f, o, hit);
 }
 
-int omcid_ev_walk_rows(struct omci_ctx *ctx, const u8 (*rows)[16], u32 n, u8 ds, const struct omcid_ev_frame *f,
-		       struct omcid_ev_frame *o)
+int omcid_ev_walk(struct omci_ctx *ctx, u16 inst, u8 ds, const struct omcid_ev_frame *f, struct omcid_ev_frame *o)
 {
-	static u8 acts[OMCID_EV_OWN_MAX][EVA_SIZE];
-	u32 k = 0;
-	for (u32 r = 0; r < n && k < OMCID_EV_OWN_MAX; r++) {
+	static struct omcid_ev_prog rec;
+	struct ev_inst *in = ev_inst(inst);
+	if (!in || in->sink || ev_program_to(ctx, in, in->ds_mode, ev_vendor_now(ctx), &rec, true) != 0)
+		return -3;
+	return omcid_ev_prog_walk(&rec, ds, f, o, NULL);
+}
+
+int omcid_ev_prog_rows(struct omci_ctx *ctx, const u8 (*rows)[16], u32 n, struct omcid_ev_prog *p)
+{
+	p->nus = p->nds = 0;
+	if (n > OMCID_EV_WALK_MAX)
+		return -3;
+	for (u32 r = 0; r < n; r++) {
 		u32 fv[EVF_NUM];
 		u8 a_ds[EVA_SIZE], a_us[EVA_SIZE];
 		ev_filter(rows[r], fv);
 		if (omci_api_ext_vlan_filter2action(ctx, 0, fv, a_ds, a_us) != 0)
 			return -3;
-		if ((ds ? a_ds : a_us)[EVA_VALID])
-			memcpy(acts[k++], ds ? a_ds : a_us, EVA_SIZE);
+		if (a_us[EVA_VALID])
+			memcpy(p->us[p->nus++], a_us, EVA_SIZE);
+		if (a_ds[EVA_VALID])
+			memcpy(p->ds[p->nds++], a_ds, EVA_SIZE);
 	}
-	return ev_walk_acts((const u8 (*)[EVA_SIZE])acts, k, f, o);
+	return 0;
+}
+
+int omcid_ev_walk_rows(struct omci_ctx *ctx, const u8 (*rows)[16], u32 n, u8 ds, const struct omcid_ev_frame *f,
+		       struct omcid_ev_frame *o)
+{
+	static struct omcid_ev_prog p;
+	if (omcid_ev_prog_rows(ctx, rows, n, &p) != 0)
+		return -3;
+	return omcid_ev_prog_walk(&p, ds, f, o, NULL);
+}
+
+/* W1334 part KF: R5's judge — a table as it WOULD be programmed (omcid_ev_prog_over, omcid_overlay.h). The rows are kept in a
+ * scratch instance of their own (the holder's OLT rows, then the written ones), ordered as the vendor arm orders them */
+#define EV_HYP_ROWS (2u * OMCID_EV_WALK_MAX + 3u)
+static struct ev_row ev_hyp_r[EV_HYP_ROWS];
+static struct ev_inst ev_hyp;
+
+static void ev_hyp_order(enum ev_vendor vendor)
+{
+	if (vendor == EV_HWTC) {
+		for (u32 k = 0; k < ev_hyp.n; k++)
+			ev_hyp.r[k].idx = k;
+	}
+}
+
+/* one row written as the overlay writes it (ev_entry_set, the module's rows: a row of a held filter in its place, its default
+ * flag kept; a new one at the head on HWTC, else at the tail) -> 0, -3 no room */
+static int ev_hyp_put(const u8 *row, u8 def, enum ev_vendor vendor)
+{
+	u32 k;
+	for (k = 0; k < ev_hyp.n; k++)
+		if (ev_key_cmp(ev_hyp.r[k].data, row) == 0) {
+			memcpy(ev_hyp.r[k].data, row, 16);
+			return 0;
+		}
+	if (ev_hyp.n >= EV_HYP_ROWS)
+		return -3;
+	ev_insert(&ev_hyp, vendor == EV_HWTC && !def ? 0 : ev_hyp.n, row, def);
+	return 0;
+}
+
+int omcid_ev_prog_over(struct omci_ctx *ctx, const u16 *holder, u8 ds_mode, const u8 (*rows)[16], u32 n,
+		       struct omcid_ev_prog *p)
+{
+	enum ev_vendor vendor = ev_vendor_now(ctx);
+	const struct ev_inst *in = NULL;
+	p->nus = p->nds = 0;
+	if (holder && (!(in = ev_inst(*holder)) || in->sink))
+		return -3;
+	memset(&ev_hyp, 0, sizeof ev_hyp);
+	ev_hyp.used = true;
+	ev_hyp.me_id = holder ? *holder : 0xffffu;
+	ev_hyp.ds_mode = ds_mode;
+	ev_hyp.r = ev_hyp_r;
+	if (in) {
+		/* the OLT's rows in their places: an overlay row taken off (the OLT's under it put back), one of its own dropped */
+		for (u32 k = 0; k < in->n; k++) {
+			const struct ev_row *r = &in->r[k];
+			if (r->ours && !r->has_olt)
+				continue;
+			if (ev_hyp.n >= EV_HYP_ROWS)
+				return -3;
+			ev_hyp_r[ev_hyp.n] = *r;
+			if (r->ours)
+				memcpy(ev_hyp_r[ev_hyp.n].data, r->olt, 16);
+			ev_hyp_r[ev_hyp.n].ours = ev_hyp_r[ev_hyp.n].has_olt = 0;
+			if (r->def)
+				ev_hyp.ndef++;
+			ev_hyp.n++;
+		}
+	} else {
+		for (u32 d = 0; d < 3u; d++)
+			if (ev_hyp_put(ev_defaults[d], 1, vendor) != 0)
+				return -3;
+	}
+	for (u32 r = 0; r < n; r++)
+		if (!ev_is_delete(rows[r]) && ev_hyp_put(rows[r], 0, vendor) != 0)
+			return -3;
+	ev_hyp_order(vendor);
+	if (vendor != EV_HWTC && ev_sort(&ev_hyp) != 0)
+		return -3;
+	return ev_program_to(ctx, &ev_hyp, ds_mode, vendor, p, false) != 0 ? -3 : 0;
 }
 
 /* ================================================================================ the static me_class tables = */

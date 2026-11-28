@@ -97,9 +97,9 @@ int sio_handover(const char *fields, int wait_ms)
 	}
 	return detach(argv, "config_onu host_identity (the router's EEPROM write)");
 }
-int sio_sleep_ms(u32 ms) { return mono_sleep_ms(ms); }
 int sio_poll(struct pollfd *fds, u32 n, int timeout_ms) { int r = poll(fds, n, timeout_ms); return r < 0 ? -errno : r; }
 long sio_read_vpe1_stats(char *buf, u32 cap) { return io_read_file(SFP_VPE1_STATS_PATH, buf, cap); }
+long sio_read_chip_a0(u8 *buf, u32 cap) { return io_read_file(SFP_CHIP_A0_PATH, (char *)buf, cap); }   /* W1291 */
 int sio_write_file(const char *path, const char *text)
 {
 	int fd = open(path, O_WRONLY | O_CLOEXEC, 0);

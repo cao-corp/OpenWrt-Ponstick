@@ -22,7 +22,8 @@ int omng_ubus_call_ex(const char *obj, const char *method, const char *json, u32
 		      bool *truncated, int *spawn_err);
 
 /* the string member `key` of that JSON reply (top level or not: the first `"key": "`), unescaped into out (at most cap-1
- * bytes + NUL): its length, or -1 when there is none. \uXXXX below 0x80 is that byte, above it UTF-8. */
+ * bytes + NUL): its length, or -1 when there is none or an escape is no character. \uXXXX is its character's UTF-8 bytes
+ * (lib/json jv_esc_utf8, the one reading). */
 long omng_json_member_str(const char *doc, const char *key, char *out, u32 cap);
 /* the unsigned number member `key`: true and *v, or false */
 bool omng_json_member_u32(const char *doc, const char *key, u32 *v);

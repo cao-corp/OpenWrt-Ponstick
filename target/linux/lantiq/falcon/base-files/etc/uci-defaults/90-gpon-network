@@ -7,13 +7,15 @@
 # WHY A uci-defaults SCRIPT AND NOT board.d:
 #   board.d feeds /etc/board.json, and config_generate's generate_network() reads exactly seven
 #   keys out of it — device, macaddr, metric, protocol, ipaddr, netmask, vlan. Anything else in
-#   the json is DROPPED. The GPON programs read two options that are not in that set:
-#     * network.lct.macaddr  — `config_onu boot lan` (its lct step) -> onu lan_port_mac_cfg_set = the LAN_PORT row-0
-#                              mac_address, the unicast filter inbound frames are matched against.
-#                              Getting this wrong took inbound RX on lct0 to ZERO (r350).
-#                              config_generate puts a MAC on a separate `config device` section,
-#                              never on the interface, so it cannot produce this field.
-#     * network.host.macaddr — read by OUR omcid (the IP host ME, omcid_me_bridge.c) and config_onu.
+#   the json is DROPPED.
+#   No MAC address is written here (a tester's r682 note, "network.@device[0].macaddr wins over network.lct.macaddr", and its
+#   second reader): the one home of the LCT's and of the host interface's MAC is the `config device` section config_generate
+#   makes for each netdev from board.d's ucidef_set_interface_macaddr — the one netifd puts on the netdev and LuCI's Network ›
+#   Interfaces › Devices edits. Every reader asks the one resolver (omci-utils-ng src/common/omng_mac_home.h): `config_onu
+#   boot`'s lct step programs the LAN_PORT unicast filter from it (getting the filter wrong took inbound RX on lct0 to ZERO,
+#   r350), omcid the IP host port's MAC filter, config_onu the U-Boot ethaddr. The migration table (96_gpon_config_migrate,
+#   row 10) names each section after its port, network.lct0_dev and network.host_dev. Until r682 this script also wrote
+#   network.lct.macaddr and network.host.macaddr, which netifd ignores beside those sections.
 #   The lct interface's netdev is named by `device` alone (board.d: config_generate writes it); W911 (TASKS #658 D3) stopped
 #   writing the legacy `ifname 'lct0'` beside it — every reader takes `device` first, and the only reader of `ifname` alone was
 #   a vendor image's, which no supported path returns to.
@@ -33,19 +35,6 @@
 
 case "$(board_name)" in huawei,ma5671a|lantiq,falcon-sfp) ;; *) exit 0 ;; esac   # #541: both board names
 
-_mac() {			# echo a valid colon-form MAC or nothing
-	local m
-	# the unit's MAC for a netdev, derived from the U-Boot ethaddr on the kernel command line (src/common/omng_mac.h, the
-	# rule stock2's /lib/falcon.sh falcon_mac_get had: W908 — one implementation, in C; falcon.sh left the image, TASKS #658 D3)
-	m=$(/usr/sbin/omng config_onu mac "$1" 2>/dev/null)
-	case "$m" in
-		[0-9a-fA-F][0-9a-fA-F]:*:*:*:*:[0-9a-fA-F][0-9a-fA-F]) echo "$m" ;;
-	esac
-}
-
-lct_mac=$(_mac lct0)
-host_mac=$(_mac host)
-
 # No DHCP / RA service belongs on this board (2026-09-23, "remove all the bogus entries"): dnsmasq's package-default
 # /etc/config/dhcp ships `dhcp lan` + `dhcp wan` sections for networks that do not exist here (ours are lct / host), and
 # the lct port faces the HOST's network, where a DHCP server of ours must never answer. Deleting the two sections leaves
@@ -55,9 +44,6 @@ host_mac=$(_mac host)
 # no DHCP, RA or DHCPv6 server on lct0. gate_fw_zones.py D proves it on the image's own dnsmasq init.)
 uci -q delete dhcp.lan
 uci -q delete dhcp.wan
-
-[ -n "$lct_mac" ]  && uci -q set network.lct.macaddr="$lct_mac"
-[ -n "$host_mac" ] && uci -q set network.host.macaddr="$host_mac"
 
 # Normalise the address to the plain dotted-quad + netmask form.
 # REASON (boot, not cosmetic): config_generate writes `list ipaddr '192.168.1.1/24'`, but

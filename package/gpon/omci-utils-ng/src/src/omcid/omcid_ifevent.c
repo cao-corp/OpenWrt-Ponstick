@@ -5,8 +5,8 @@
  *
  * WHY: stock2's omcid (DATA, decoded 2026-10-14, omcid_cli.h has the chain with its addresses) re-reads ME 134 (IP host
  * config data) attributes 9..15 — the CURRENT address / mask / gateway / DNS / domain / host name — when netifd reports
- * `ifup` of "host" (instance 0) or "lan" (instance 1) — ours: of the OLT's dynamic interface OMCID_NET_IPHOST (instance 0;
- * OMCID-FIX(ip host via netifd)) — and the OLT chose DHCP (attribute 1 bit 0), and announces each that
+ * `ifup` of "host" (instance 0) or "lan" (instance 1) — ours: of the OLT's dynamic interface OMCID_NET_IPHOST (THE IP host,
+ * omcid_me_uni.c: OMCID-FIX(ip host via netifd), OMCID-FIX(one ip host)) — and the OLT chose DHCP (attribute 1 bit 0), and announces each that
  * changed to the OLT with an AVC (all seven carry 'A': src/omcid/me_desc/omcid751_me.json). Without the listener the OLT
  * learns the ONU's DHCP address only by polling ME 134 — the management (TR-069) IP an OLT looks for (#604).
  *
@@ -14,14 +14,16 @@
  * then me_data_write of an image = me->data + that one value). stock2's getters fill a copy and leave me->data alone, so
  * the stored attributes 9..15 are what the last such write stored (or the ME's init: zeros — iph_init — plus uci
  * network.<if>.host_name for 15, unset in the shipped config). OUR UNI group refreshes me->data on every read
- * (iph_refresh), so the comparison runs against a SHADOW of stock2's stored values, per instance: zero after a MIB build
- * or reset (the group reset hook below), set by each update here and by a `meads` on the ME (omcid_ifevent_stored).
+ * (iph_refresh), so the comparison runs against a SHADOW of stock2's stored values — ONE, THE IP host's (the only instance an
+ * ifup reaches; stock2 kept one per instance 0 / 1): zero after a MIB build or reset (the group reset hook below) or when THE IP
+ * host is another instance than the shadow's, set by each update here and by a `meads` on it (omcid_ifevent_stored).
  * OMCID-FIX(ifevent host name baseline): a uci host_name configured before the MIB build is NOT in the shadow (stock2
  * would announce the first ifup's 25 zero bytes once); the shipped config sets none.
  */
 #include "omcid_cli.h"
 #include "omcid_uni.h"     /* omcid_iphost_link_up, OMCID_NET_IPHOST */
 #include "omcid_alarm.h"   /* omcid_avc_send, omcid_class_avc_mask */
+#include "omcid_misc.h"    /* omcid_bridge_iphost_follow */
 #include "str/str.h"
 #include <string.h>
 
@@ -52,13 +54,14 @@ bool omcid_ubus_iface_event(const char *type, const char *iface, const char *act
 #define IF_LAST  15u
 static struct {
 	bool valid;
+	u16 inst;                            /* the instance the values are THE IP host's of */
 	u8 v[IF_LAST - IF_FIRST + 1][25];
-} g_shadow[2];
+} g_shadow;
 
 static void shadow_reset(struct omci_ctx *ctx)
 {
 	(void)ctx;
-	memset(g_shadow, 0, sizeof g_shadow);
+	memset(&g_shadow, 0, sizeof g_shadow);
 }
 
 /* a class-less registration: only the reset hook (MIB build with ctx NULL, every MIB reset) */
@@ -73,24 +76,25 @@ static const struct me_attr *attr_of(const struct me *me, u8 n)
 	return NULL;
 }
 
-static u8 *shadow_of(const struct me *me, u8 n)
+static u8 *shadow_of(struct mib *mib, const struct me *me, u8 n)
 {
-	if (me->class_id != 134u || me->instance > 1u || n < IF_FIRST || n > IF_LAST)
-		return NULL;
-	if (!g_shadow[me->instance].valid) {
-		memset(g_shadow[me->instance].v, 0, sizeof g_shadow[0].v);   /* the init image (see the file head) */
-		g_shadow[me->instance].valid = true;
+	if (!me || me != omcid_iphost_me(mib) || n < IF_FIRST || n > IF_LAST)
+		return NULL;                                     /* THE IP host's alone (omcid_me_uni.c) */
+	if (!g_shadow.valid || g_shadow.inst != me->instance) {
+		memset(g_shadow.v, 0, sizeof g_shadow.v);       /* the init image (see the file head) */
+		g_shadow.valid = true;
+		g_shadow.inst = me->instance;
 	}
-	return g_shadow[me->instance].v[n - IF_FIRST];
+	return g_shadow.v[n - IF_FIRST];
 }
 
-void omcid_ifevent_stored(const struct me *me, const u8 *image)
+void omcid_ifevent_stored(struct mib *mib, const struct me *me, const u8 *image)
 {
-	if (me->class_id != 134u || me->instance > 1u)
+	if (me != omcid_iphost_me(mib))
 		return;
 	for (u8 n = IF_FIRST; n <= IF_LAST; n++) {
 		const struct me_attr *a = attr_of(me, n);
-		u8 *s = shadow_of(me, n);
+		u8 *s = shadow_of(mib, me, n);
 		if (a && s && a->size <= 25u && a->offset + a->size <= OMCID_ME_DATA_MAX)
 			memcpy(s, image + a->offset, a->size);
 	}
@@ -102,7 +106,7 @@ static int attr_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 
 {
 	static u8 image[OMCID_ME_DATA_MAX];
 	const struct me_attr *a = attr_of(me, n);
-	u8 live[25], *s = shadow_of(me, n);
+	u8 live[25], *s = shadow_of(mib, me, n);
 	u16 bit = (u16)(0x8000u >> (n - 1u)), exec = 0;
 	if (!a || !s || a->size > sizeof live)
 		return -7;
@@ -126,26 +130,20 @@ static int attr_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, u8 
 int omcid_ifevent(struct omci_ctx *ctx, struct mib *mib, const char *ifname, bool up)
 {
 	struct me *me;
-	u16 inst;
 	u8 opt = 0;
 	if (!up)
 		return 0;                                        /* @0x40874e: only up */
 	/* OMCID-FIX(ip host via netifd): the OLT's addressing is netifd's dynamic interface OMCID_NET_IPHOST, so ITS ifup is the
-	 * one that carries a DHCP lease (stock2 ran the DHCP on "host" itself) and refreshes instance 0 too. The ifup of "host"
+	 * one that carries a DHCP lease (stock2 ran the DHCP on "host" itself) and refreshes THE IP host too. The ifup of "host"
 	 * (stock2's key, kept: the device's addresses are read again) is also its carrier back after an O5 loss, when netifd has
-	 * removed the dynamic interfaces: it hands them over again first. "lan" (instance 1) has no interface in ours
-	 * (omcid_me_uni.c iph_ifname). */
-	if (str_eq(ifname, "host")) {
+	 * removed the dynamic interfaces: it hands them over again first. "lan" (stock2's instance 1) is no interface of ours. */
+	if (str_eq(ifname, "host"))
 		omcid_iphost_link_up(mib);
-		inst = 0;
-	} else if (str_eq(ifname, OMCID_NET_IPHOST)) {
-		inst = 0;
-	} else {
+	else if (!str_eq(ifname, OMCID_NET_IPHOST))
 		return -16;                                      /* 0x40a5b8 -> 0xffff -> -16 */
-	}
-	me = mib_me_find(mib, 134, inst);
-	/* OMCID-FIX(ip hosts option): an instance gpon.onu.ip_hosts added has no interface ("lan" is not its): as absent */
-	if (!me || (me->flags & OMCI_ME_F_NO_IF))
+	/* OMCID-FIX(one ip host): the instance is THE IP host (omcid_me_uni.c), stock2's the interface's number; none -> as absent */
+	me = omcid_iphost_me(mib);
+	if (!me)
 		return -11;
 	if (omcid_me_attr_get(ctx, mib, me, 1, &opt, 1) != 0)
 		return -7;
@@ -157,4 +155,14 @@ int omcid_ifevent(struct omci_ctx *ctx, struct mib *mib, const char *ifname, boo
 			return rc;                                   /* `bnez v0` after each (@0x4087d2..0x408856) */
 	}
 	return 0;
+}
+
+/* OMCID-FIX(host mac follows the netdev) (N5): netifd's `ifup` of interface host — the moment a changed host MAC is on the netdev
+ * (omcid_cli.h) — makes the IP host's MAC filter follow it. Only `host`: the interface whose device is the netdev ME 134 reads
+ * (iph_ifname); the OLT's dynamic omci_host rides on it (@host) and is handed over again by the arm above. */
+int omcid_ifevent_follow(struct omci_ctx *ctx, struct mib *mib, const char *ifname, bool up)
+{
+	if (!up || !str_eq(ifname, "host"))
+		return 0;
+	return omcid_bridge_iphost_follow(ctx, mib);
 }

@@ -17,19 +17,33 @@ static const struct omng_board_goi BOARD_GOI_tw[] = {
 	{ NULL, NULL, NULL },
 };
 static const struct omng_board_pin BOARD_PINS_cig[] = {
-	{ NULL, NULL, NULL },
+	{ "tx_fault", "2", NULL },
+	{ "mod_def", "32", "ASC_TX" },
 };
 static const struct omng_board_goi BOARD_GOI_cig[] = {
-	{ NULL, NULL, NULL },
+	{ "global", "Temp_IntCorr_AlarmYellow_Set", "390" },
+	{ "global", "Temp_IntCorr_AlarmYellow_Clear", "370" },
+	{ "global", "Temp_IntCorr_AlarmRed_Set", "420" },
+	{ "global", "Temp_IntCorr_AlarmRed_Clear", "400" },
+	{ "ranges", "TableTemp_ExtCorr_Min", "200" },
+	{ "ranges", "TableTemp_ExtNom_Min", "177" },
+	{ "ranges", "TableTemp_IntCorr_Min", "200" },
+	{ "ranges", "TableTemp_IntNom_Min", "177" },
+	{ "transmit_power", "P0_0", "180" },
+	{ "transmit_power", "P1_0", "3820" },
+	{ "measurement", "Tscal_ref", "0.550" },
+	{ "measurement", "Tbosa_source", "0" },
+	{ "measurement", "V0K_Tref", "1200" },
+	{ "bosa", "LoopMode", "2" },
 };
 
 static const struct omng_board_row BOARDS[] = {
 	{ "sps", "Source Photonics SPS-34-24T-HP-TDFO", "2011.12-lantiq-gpon-1.2.24", { "01e9bd915148c8f4ad80f7dffc63b5c4421e9f26da37cc123b20b87433c2e193" }, 1,
 	  BOARD_PINS_sps, 0, false, "1", BOARD_GOI_sps, 0, true, false },
-	{ "tw", "T&W (Zyxel PMG3000-D20B)", "2011.12-lantiq-gpon-1.2.16-svn24575", { "60102688269c84da4e1a0d890f131ea533d5fb4aca0f29c6a7c26243508f556d" }, 1,
+	{ "tw", "T&W (Zyxel PMG3000-D20B)", "2011.12-lantiq-gpon-1.2.16-svn24575", { "7be053bff786651ca160285bd275fbb93a19a937d0137d715b2365172b37bb1e", "e7abc5af0c769c7a5f94fc54467b8c44c9a704b1b6c7390e113a5eee9cc89582", "60102688269c84da4e1a0d890f131ea533d5fb4aca0f29c6a7c26243508f556d" }, 3,
 	  BOARD_PINS_tw, 0, false, "1", BOARD_GOI_tw, 0, true, false },
 	{ "cig", "CIG (Nokia G-010S-A)", "2015.04-lantiq-gpon-1.3.6.1", { "c6c461ede9f5d9f3fd8117452a0e9c97e01bb29be40a9e4a2df4e9d39216a837" }, 1,
-	  BOARD_PINS_cig, 0, false, "1", BOARD_GOI_cig, 0, true, false },
+	  BOARD_PINS_cig, 2, true, "3", BOARD_GOI_cig, 14, false, true },
 };
 #define NBOARDS (sizeof BOARDS / sizeof BOARDS[0])
 

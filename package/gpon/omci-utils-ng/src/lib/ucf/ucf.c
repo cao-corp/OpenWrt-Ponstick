@@ -247,6 +247,24 @@ int ucf_delete(ucf_pkg *p, const char *sec, const char *opt)
 	return 1;
 }
 
+/* uci_rename of a SECTION (libuci list.c uci_rename: the element's name replaced, `anonymous` cleared) — the section keeps its
+ * place in the package, its options and their order, so every @type[N] index stays what it was. Stricter than libuci, which
+ * renames onto a name another section holds: -EEXIST then (the package would have two sections answering one name). */
+int ucf_rename(ucf_pkg *p, const char *sec, const char *name)
+{
+	if (!name || !ucf_valid_name(name)) return -EINVAL;
+	ucf_sec *s = ucf_find_sec(p, sec);
+	if (!s) return -ENOENT;
+	if (!s->anonymous && str_eq(s->name, name)) return 0;
+	for (ucf_sec *x = p->secs; x; x = x->next)
+		if (x != s && str_eq(x->name, name)) return -EEXIST;
+	char *nn = arena_strdup(p->a, name);
+	if (!nn) return -ENOMEM;
+	s->name = nn;
+	s->anonymous = false;
+	return 1;
+}
+
 int ucf_add_list(ucf_pkg *p, const char *sec, const char *opt, const char *value)
 {
 	if (!opt || !value || !ucf_valid_name(opt) || !valid_text(value)) return -EINVAL;
@@ -743,8 +761,7 @@ static int resolve_target(const char *path, char *out, u32 cap)
 	return sb_ok(&sb) ? 0 : -ENAMETOOLONG;
 }
 
-int ucf_commit_ops(const char *pkg, const struct ucf_op *ops, u32 nops, const struct ucf_dirs *d,
-			     struct arena *a, bool *changed)
+int ucf_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, const struct ucf_dirs *d, struct arena *a, bool *changed)
 {
 	char path[256], dpath[256], tmp[288], target[256];
 	strbuf sb;
@@ -808,18 +825,9 @@ int ucf_commit_ops(const char *pkg, const struct ucf_op *ops, u32 nops, const st
 		goto out;
 	}
 
-	for (u32 i = 0; i < nops; i++) {
-		const struct ucf_op *o = &ops[i];
-		switch (o->op) {
-		case UCF_SET: r = ucf_set(&p, o->sec, o->opt, o->val); break;
-		case UCF_DELETE: r = ucf_delete(&p, o->sec, o->opt); if (r == -ENOENT) r = 0; break;
-		case UCF_ADD_LIST: r = ucf_add_list(&p, o->sec, o->opt, o->val); break;
-		case UCF_DEL_LIST: r = ucf_del_list(&p, o->sec, o->opt, o->val); if (r == -ENOENT) r = 0; break;
-		default: r = -EINVAL;
-		}
-		if (r < 0) goto out;         /* nothing written: the transaction is all-or-nothing */
-		if (r > 0) dirty = true;
-	}
+	r = edit ? edit(&p, ctx) : 0;   /* on the model read UNDER the lock, the pending delta applied */
+	if (r < 0) goto out;             /* nothing written: the transaction is all-or-nothing */
+	if (r > 0) dirty = true;
 	r = 0;
 	if (!dirty) goto out;
 
@@ -871,6 +879,35 @@ out:
 	if (dfd >= 0) close(dfd);
 	if (fd >= 0) close(fd);             /* releases the flock */
 	return r;
+}
+
+struct ops_ctx { const struct ucf_op *ops; u32 n; };
+
+static int ops_edit(ucf_pkg *p, void *ctx)
+{
+	const struct ops_ctx *c = ctx;
+	bool dirty = false;
+	for (u32 i = 0; i < c->n; i++) {
+		const struct ucf_op *o = &c->ops[i];
+		int r;
+		switch (o->op) {
+		case UCF_SET: r = ucf_set(p, o->sec, o->opt, o->val); break;
+		case UCF_DELETE: r = ucf_delete(p, o->sec, o->opt); if (r == -ENOENT) r = 0; break;
+		case UCF_ADD_LIST: r = ucf_add_list(p, o->sec, o->opt, o->val); break;
+		case UCF_DEL_LIST: r = ucf_del_list(p, o->sec, o->opt, o->val); if (r == -ENOENT) r = 0; break;
+		default: r = -EINVAL;
+		}
+		if (r < 0) return r;
+		if (r > 0) dirty = true;
+	}
+	return dirty ? 1 : 0;
+}
+
+int ucf_commit_ops(const char *pkg, const struct ucf_op *ops, u32 nops, const struct ucf_dirs *d,
+			     struct arena *a, bool *changed)
+{
+	struct ops_ctx c = { ops, nops };
+	return ucf_commit_edit(pkg, ops_edit, &c, d, a, changed);
 }
 
 /* TASKS #493 / #574: see ucf.h "GROWING BUFFERS" */

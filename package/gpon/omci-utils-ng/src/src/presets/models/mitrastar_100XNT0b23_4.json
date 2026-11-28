@@ -1,0 +1,1263 @@
+{
+ "format": "oem-model-1",
+ "id": "mitrastar_100XNT0b23_4",
+ "label": "Vivo MitraStar GPT-2742GX4X5v6",
+ "engine": {
+  "family": "mitrastar",
+  "takes": [
+   "unknown_class",
+   "absent_instance"
+  ],
+  "src": "DATA: W1324 §2 — MitraStar's MOS (userfs/bin/mosapp, its libmos.so built in MitraStar's sysapps/mos tree), started by usr/etc/init.d/init_mosapp.sh in router mode; not EcoNet's own omci and not Lantiq's omcid line"
+ },
+ "identity": {
+  "src": "DATA (W1324 §3.3): ONU-G vendor id MSTC (OntVendorId 0x4D535443); ONU-G version and ONU2-G equipment id both the Brazilian configuration's OnuVersion GPT2742GX4X5 (meDefaultOnuGCreate copies its first 14 bytes, meDefaultOnu2GCreate its first 20, NUL-padded); the software versions are the sw_images'",
+  "256.1": {
+   "text": "MSTC"
+  },
+  "256.2": {
+   "text": "GPT2742GX4X5"
+  },
+  "256.4": {
+   "v": 2,
+   "src": "DATA (W1324 §3.3): meDefaultOnuGCreate (0xa1bbc-0xa1bd4) — traffic management option 2 while TEF2016 = 1 (both the default and the Brazilian configuration), else 0"
+  },
+  "257.1": {
+   "text": "GPT2742GX4X5"
+  },
+  "257.2": {
+   "v": 161,
+   "src": "DATA (W1324 §3.3): meDefaultOnu2GCreate (0xa3dd8-0xa3e04) — the configuration's OMCCversion, else 0xA1; none of the three shipped configurations sets it"
+  },
+  "7.0.1": {
+   "hex": "323030584e543062310000000000",
+   "src": "DATA (W1324 §3.4): ME 7 instance 0 = tclinux (the dump's slot at 0xC0000), instance 1 = tclinux_slave (0x5AC0000). Each version is its image tag's 14-byte version field, NUL-padded (wrapperUnifyFirmwareParsingONUVesion, libwrapper 0x12988-0x129a4: 200XNT0b1 / 100XNT0b1 in the dump) — when both tags carry the same version the one not running is rewritten with a leading '2' (wrapperSwupgardSwVersionGet 0x13848-0x139a0), so the standby image reads 200XNT0b1 beside the running 100XNT0b1. Active = the image of the higher tag sequence (getImageVersion, libfw_utils 0x3588: 0x01000001 vs 0x01000002), committed = the active one unless the boot is a trial (wrapperSwupgardSwStatusGet 0x13de4-0x13e5c); valid = a readable tag. The two images' states are this dump's (versions only — no unit identity); an owner's configured software version still wins for attribute 1"
+  },
+  "7.0.2": {
+   "v": 0
+  },
+  "7.0.3": {
+   "v": 0
+  },
+  "7.0.4": {
+   "v": 1
+  },
+  "7.1.1": {
+   "hex": "313030584e543062310000000000"
+  },
+  "7.1.2": {
+   "v": 1
+  },
+  "7.1.3": {
+   "v": 1
+  },
+  "7.1.4": {
+   "v": 1
+  }
+ },
+ "service_point": {
+  "class": 329,
+  "src": "DATA (W1324 §3.3, W1331 S2): the gateway's MOS runs in router mode (init_mosapp.sh `-m router`), VeipCount 1 in both of its configurations, meDefaultVeipCreate — its OLT provisions the services on the VEIP. Presented in the module's VEIP layout (the OEM's own instance and slot wait for the MIB per class). THE REPLAY of the contributor's r682 session (W1324 §4, W1331 §4): with the identity alone the same services reach the router both ways (VLAN 10 and 20, the multicast GEM, no finding) and the OLT's plan is applied as it configured the VEIP — router point 329, the multicast service under the OLT's own ME 309 profile; with the owner's own UNI type set (his line) no axis differs"
+ },
+ "mib": {
+  "configuration": {
+   "country_code": {
+    "v": "0xD0",
+    "kind": "operator",
+    "src": "getCountryCode == 208 (0xD0) makes UpdatemosuserconfigByCountry 0x56810 copy /etc/mosuserconfig_BR over /etc/mosuserconfig at MOS boot-up; the Vivo unit's running configuration holds X_5067F0_Ext_CountryCode D0 (W1357 §4.1)"
+   },
+   "mosuserconfig": {
+    "v": "mosuserconfig_BR",
+    "kind": "operator",
+    "src": "the user configuration userConfigSet 0x1277c parses once (main 0x10090): every count, slot number, OLT flag and identity default the routines read (W1357 §4.2-§4.3; the values are in the evidence document) — no other writer of those variables exists in mosapp or its libraries"
+   },
+   "mib_reset": {
+    "v": "after a MIB reset",
+    "kind": "assumed",
+    "src": "mibObjectDefaultCreate runs at start and again after every MIB reset; the downstream priority queues' related port reads 0x0000+k / 0x0000 only at the very first start (pptpEthernetUniInstanceIdInit / veipInstanceIdInit not yet set) — the rows are the post-reset form, which an OLT reads after its MIB reset (INFERENCE: W1357 §1 item 2)"
+   }
+  },
+  "builds": [
+   "GL_g2.5_100XNT0b23_4"
+  ],
+  "evidence": "provisional",
+  "src": "DATA: port_scoping/scripts/mos_oem_tables.py --mib-classes --config mosuserconfig_BR — W1357, reshaped by W1384; no executed image and no recording of this gateway exist (W1324 §5)",
+  "classes": [
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "values": {
+     "5": "00",
+     "6": "01",
+     "7": "00",
+     "8": "00",
+     "9": "00",
+     "10": "000000000000000000000000000000000000000000000000",
+     "11": "000000000000000000000000",
+     "12": "00",
+     "13": "0001"
+    },
+    "per_unit": {
+     "3": "the unit's 8-byte GPON serial number (wrapperSerialNumGet)"
+    },
+    "routine": "meDefaultOnuGCreate",
+    "address": "0xa1aa8",
+    "rule": "one instance, 0",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x13096c)"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "values": {
+     "4": "01",
+     "5": "01",
+     "6": "0080",
+     "7": "08",
+     "8": "01",
+     "9": "0020",
+     "10": "00000000",
+     "11": "007d",
+     "12": "00",
+     "13": "0039",
+     "14": "0001"
+    },
+    "routine": "meDefaultOnu2GCreate",
+    "address": "0xa3cec",
+    "rule": "one instance, 0",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x1309e0)"
+   },
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00"
+    },
+    "routine": "meDefaultOnuDataCreate",
+    "address": "0xa5534",
+    "rule": "one instance, 0",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130a54)"
+   },
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "20202020",
+     "2": "2020202020202020202020202020202020202020",
+     "3": "0000000000000000000000000000",
+     "4": "0000000000000000000000000000"
+    },
+    "routine": "meDefaultOltGCreate",
+    "address": "0x659dc",
+    "rule": "one instance, 0",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130ac8)"
+   },
+   {
+    "class": 5,
+    "ids": [
+     259,
+     257,
+     384,
+     260,
+     261,
+     262
+    ],
+    "values": {
+     "3": "00",
+     "4": "2020202020202020202020202020202020202020",
+     "5": "2020202020202020202020202020202020202020",
+     "6": "00",
+     "7": "00",
+     "8": "00",
+     "9": "00"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "2": "2f"
+     },
+     "259": {
+      "1": "20",
+      "2": "20"
+     },
+     "260": {
+      "1": "30",
+      "2": "30"
+     },
+     "261": {
+      "1": "27",
+      "2": "27"
+     },
+     "262": {
+      "1": "28",
+      "2": "28"
+     },
+     "384": {
+      "1": "f8",
+      "2": "f8"
+     }
+    },
+    "routine": "meDefaultCardholderCreate",
+    "address": "0x62074",
+    "rule": "one per slot of slotConfigInit (1..slotCount): 0x0100 + the slot number",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130b3c)"
+   },
+   {
+    "class": 6,
+    "ids": [
+     259,
+     257,
+     384,
+     260,
+     261,
+     262
+    ],
+    "values": {
+     "4": "2020202020202020202020202020",
+     "6": "00",
+     "7": "01",
+     "8": "00",
+     "9": "2020202020202020202020202020202020202020",
+     "10": "00",
+     "11": "00",
+     "12": "00",
+     "13": "00",
+     "14": "00000000"
+    },
+    "values_by_id": {
+     "257": {
+      "1": "2f",
+      "2": "04"
+     },
+     "259": {
+      "1": "20",
+      "2": "02"
+     },
+     "260": {
+      "1": "30",
+      "2": "01",
+      "11": "00",
+      "12": "08",
+      "13": "02"
+     },
+     "261": {
+      "1": "27",
+      "2": "01"
+     },
+     "262": {
+      "1": "28",
+      "2": "00"
+     },
+     "384": {
+      "1": "f8",
+      "2": "01",
+      "11": "20",
+      "12": "80",
+      "13": "08"
+     }
+    },
+    "per_unit": {
+     "3": "the unit's 8-byte GPON serial number (wrapperSerialNumGet 0x63884)",
+     "5": "the first 4 bytes of that serial number"
+    },
+    "routine": "meDefaultCircuitPackCreate",
+    "address": "0x63854",
+    "rule": "one per slot of slotConfigInit (1..slotCount): 0x0100 + the slot number",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130bb0)"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "routine": "meDefaultTcontCreate",
+    "address": "0x6f914",
+    "rule": "0x8000 + k, k < TcontCount",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130c24)"
+   },
+   {
+    "class": 277,
+    "ids": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39,
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783,
+     32784,
+     32785,
+     32786,
+     32787,
+     32788,
+     32789,
+     32790,
+     32791,
+     32792,
+     32793,
+     32794,
+     32795,
+     32796,
+     32797,
+     32798,
+     32799,
+     32800,
+     32801,
+     32802,
+     32803,
+     32804,
+     32805,
+     32806,
+     32807,
+     32808,
+     32809,
+     32810,
+     32811,
+     32812,
+     32813,
+     32814,
+     32815,
+     32816,
+     32817,
+     32818,
+     32819,
+     32820,
+     32821,
+     32822,
+     32823,
+     32824,
+     32825,
+     32826,
+     32827,
+     32828,
+     32829,
+     32830,
+     32831
+    ],
+    "routine": "meDefaultPriorityQueueCreate",
+    "address": "0xa7854",
+    "rule": "downstream 0.. (EthPortCount + VeipCount) x PriorityQueueCountPerEthPort - 1, then upstream 0x8000 + t x PriorityQueueCountPerTcont + q (t < TcontCount); attribute 6 = (port << 16) | q, port = the PPTP Ethernet UNI / VEIP / T-CONT it serves, as made at every MIB reset — at the very first start the downstream ports read 0 + k (pptpEthernetUniInstanceIdInit / veipInstanceIdInit are set by the UNI routines, which run later)",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130c98)"
+   },
+   {
+    "class": 278,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "routine": "meDefaultTrafficSchedulerCreate",
+    "address": "0xa95d8",
+    "rule": "0x8000 + k, k < TrafficSchedulerCount; attribute 1 = the T-CONT of the same id",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130d0c)"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "routine": "meDefaultSoftwareImageCreate",
+    "address": "0x75f40",
+    "rule": "instances 0 and 1 (the loop bound is 1, not ImageCount)",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130d80)"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "2": "0008",
+     "3": "0030",
+     "4": "01",
+     "5": "00",
+     "6": "05",
+     "7": "09",
+     "8": "00",
+     "9": "00",
+     "11": "38",
+     "12": "10",
+     "13": "0000",
+     "15": "81",
+     "16": "81"
+    },
+    "per_unit": {
+     "1": "wrappeSrIndicationDecide (1 when it fails)",
+     "10": "the received optical power (wrapperRxOpticalPowerGet), 0 when it fails",
+     "14": "the transmitted optical power (wrapperTxOpticalPowerGet), 0x00ff when it fails"
+    },
+    "routine": "meDefaultAniGCreate",
+    "address": "0x85ea8",
+    "rule": "(SlotNoPon << 8) + 1 when PonPortCount > 0 (0 when FiberhomeOlt and BRZL2020)",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130df4)"
+   },
+   {
+    "class": 53,
+    "ids": [
+     769,
+     770
+    ],
+    "values": {
+     "1": "00",
+     "2": "0000",
+     "3": "00",
+     "4": "00",
+     "5": "00",
+     "6": "00",
+     "7": "d8",
+     "8": "d8",
+     "9": "01",
+     "10": "00",
+     "11": "0000"
+    },
+    "routine": "meDefaultPptpPotsUniCreate",
+    "address": "0xaa3cc",
+    "rule": "(SlotNoPots << 8) + 1 + k, k < PotsPortCount; each followed by a UNI-G of the same id",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130e68)"
+   },
+   {
+    "class": 340,
+    "ids": [
+     1025
+    ],
+    "values": {
+     "1": "00",
+     "2": "ffff",
+     "3": "ffff"
+    },
+    "routine": "meDefaultBbftr069mngsrvCreate",
+    "address": "0x73560",
+    "rule": "(SlotNoVeip << 8) + 1, one instance, when VeipCount > 0",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130edc)"
+   },
+   {
+    "class": 134,
+    "ids": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    "values": {
+     "1": "00",
+     "3": "00000000000000000000000000000000000000000000000000",
+     "4": "00000000",
+     "5": "00000000",
+     "6": "00000000",
+     "7": "00000000",
+     "8": "00000000",
+     "9": "00000000",
+     "10": "00000000",
+     "11": "00000000",
+     "12": "00000000",
+     "13": "00000000",
+     "14": "00000000000000000000000000000000000000000000000000",
+     "15": "00000000000000000000000000000000000000000000000000"
+    },
+    "per_unit": {
+     "2": "the unit's MAC address (wrapperMacAddressGet) with its last byte + 1 (no carry)"
+    },
+    "routine": "meDefaultIpHostConfigDataCreate",
+    "address": "0x66c84",
+    "rule": "k, k < IpHostCount",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130f50)"
+   },
+   {
+    "class": 138,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "01",
+     "2": "01",
+     "3": "00000005",
+     "4": "00",
+     "5": "ffff",
+     "6": "00",
+     "7": "00",
+     "8": "00000000000000000000000000000000000000000000000000"
+    },
+    "routine": "meDefaultVoipConfigDataCreate",
+    "address": "0x9f71c",
+    "rule": "one instance, 0 (made whatever the POTS count)",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x130fc4)"
+   },
+   {
+    "class": 329,
+    "ids": [
+     1025
+    ],
+    "routine": "meDefaultVeipCreate",
+    "address": "0xca634",
+    "rule": "(SlotNoVeip << 8) + 1 + k, k < VeipCount",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x131038)"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257,
+     258,
+     259,
+     260
+    ],
+    "routine": "meDefaultPptpEthernetUniCreate",
+    "address": "0xb7958",
+    "rule": "(SlotNoEth << 8) + 1 + k, k < EthPortCount (then XgEthPortCount from SlotNoXGEth); each followed by a UNI-G",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x1310ac)"
+   },
+   {
+    "class": 318,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "8000",
+     "2": "0000",
+     "3": "0000",
+     "4": "ffff",
+     "5": "ffff",
+     "6": "00",
+     "7": "00",
+     "8": "0000",
+     "9": "0000",
+     "10": "00000000",
+     "11": "00000000"
+    },
+    "routine": "meDefaultFileTransferControllerCreate",
+    "address": "0xf0564",
+    "rule": "one instance, 0",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x131120)"
+   },
+   {
+    "class": 141,
+    "ids": [
+     769,
+     770
+    ],
+    "values": {
+     "1": "0000",
+     "2": "00",
+     "3": "00",
+     "4": "0000",
+     "5": "0000",
+     "6": "302e302e302e30000000000000000000000000000000000000",
+     "7": "302e302e302e30000000000000000000000000000000000000"
+    },
+    "routine": "meDefaultVoipLineStatusCreate",
+    "address": "0xf1828",
+    "rule": "(SlotNoPots << 8) + 1 + k, k < PotsPortCount",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x131194)"
+   },
+   {
+    "class": 297,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00",
+     "2": "00000000000000000000000000000000",
+     "3": "00000000000000000000000000000000",
+     "4": "00000000000000000000000000000000",
+     "5": "00000000000000000000000000000000",
+     "6": "00000000000000000000000000000000",
+     "7": "00000000000000000000000000000000",
+     "8": "00000000000000000000000000000000",
+     "9": "00000000000000000000000000000000"
+    },
+    "routine": "meDefaultPortMappingPkgCreate",
+    "address": "0xf2874",
+    "rule": "one instance, 0",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x131208)"
+   },
+   {
+    "class": 287,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "routine": "meDefaultOmciCreate",
+    "address": "0xf4960",
+    "rule": "one instance, 0",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x13127c)"
+   },
+   {
+    "class": 158,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00",
+     "2": "00000000000000000000000000000000000000000000000000"
+    },
+    "not_uploaded": true,
+    "routine": "meDefaultOnuRemoteDebugCreate",
+    "address": "0xf7748",
+    "rule": "one instance, 0",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x1312f0)"
+   },
+   {
+    "class": 133,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "0000",
+     "2": "0000",
+     "3": "0000",
+     "4": "0000",
+     "5": "0000",
+     "6": "0000",
+     "7": "0000",
+     "8": "0000",
+     "9": "0000",
+     "10": "0000",
+     "11": "0000"
+    },
+    "routine": "meDefaultOnuPowerSheddingCreate",
+    "address": "0xf8608",
+    "rule": "one instance, 0",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x131364)"
+   },
+   {
+    "class": 83,
+    "ids": [
+     1281
+    ],
+    "not_uploaded": true,
+    "routine": "meDefaultPptpLctUniCreate",
+    "address": "0xfca50",
+    "rule": "(SlotNoLct << 8) + 1 + k, k < LctCount; each followed by a UNI-G",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x1313d8)"
+   },
+   {
+    "class": 306,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00",
+     "2": "07"
+    },
+    "routine": "meDefaultDot1agChassisManagementInfoCreate",
+    "address": "0xb5f44",
+    "rule": "one instance, 0",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x13144c)"
+   },
+   {
+    "class": 91,
+    "ids": [
+     1537,
+     1538,
+     1539,
+     1540,
+     1541,
+     1542,
+     1543,
+     1544
+    ],
+    "values": {
+     "1": "00",
+     "2": "0000",
+     "3": "0000000000000000",
+     "4": "0000000000000000",
+     "5": "00000000000000000000000000000000",
+     "6": "00",
+     "7": "00"
+    },
+    "routine": "meDefaultPptp802D11UniCreate",
+    "address": "0x1160a4",
+    "rule": "(SlotNoWlan << 8) + k, k = 1..WlanPortCount; each followed by a UNI-G",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x1315a8)"
+   },
+   {
+    "class": 332,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "00000000000000000000000000000000",
+     "3": "00",
+     "4": "00",
+     "8": "00",
+     "9": "00",
+     "10": "00000000000000000000000000000000",
+     "12": "0000"
+    },
+    "routine": "meDefaultEnhancedSecurityControlCreate",
+    "address": "0x11b2a0",
+    "rule": "one instance, 0",
+    "src": "W1357 §3 (mibObjectDefaultCreate 0x13161c)"
+   },
+   {
+    "class": 288,
+    "ids": [
+     2,
+     5,
+     6,
+     7,
+     11,
+     24,
+     45,
+     46,
+     47,
+     48,
+     49,
+     50,
+     51,
+     52,
+     53,
+     58,
+     68,
+     75,
+     78,
+     79,
+     82,
+     83,
+     84,
+     89,
+     90,
+     91,
+     130,
+     131,
+     133,
+     134,
+     135,
+     136,
+     137,
+     138,
+     139,
+     140,
+     141,
+     142,
+     143,
+     144,
+     145,
+     146,
+     148,
+     150,
+     151,
+     152,
+     153,
+     157,
+     158,
+     171,
+     256,
+     257,
+     262,
+     263,
+     264,
+     266,
+     267,
+     268,
+     272,
+     273,
+     274,
+     276,
+     277,
+     278,
+     280,
+     281,
+     287,
+     288,
+     296,
+     297,
+     298,
+     299,
+     300,
+     301,
+     302,
+     303,
+     304,
+     305,
+     306,
+     307,
+     309,
+     310,
+     311,
+     312,
+     318,
+     321,
+     322,
+     329,
+     330,
+     332,
+     334,
+     340,
+     341,
+     342,
+     425,
+     426
+    ],
+    "not_uploaded": true,
+    "routine": "meDefaultManagedEntityCreate",
+    "address": "0xf597c",
+    "rule": "one per class of the class set (the instance id is the class number), made once by main after the defaults; mibObjectClear 0x12d1f0 skips class 288 at a MIB reset",
+    "src": "W1357 §3 (main 0x1076c)"
+   },
+   {
+    "class": 264,
+    "ids": [
+     769,
+     770,
+     257,
+     258,
+     259,
+     260,
+     1281,
+     1537,
+     1538,
+     1539,
+     1540,
+     1541,
+     1542,
+     1543,
+     1544
+    ],
+    "values": {
+     "1": "0000",
+     "2": "00",
+     "3": "00",
+     "4": "0000"
+    },
+    "routine": "meUniGCreate",
+    "address": "0xcc22c",
+    "rule": "one per PPTP the start makes (ME 53, 11, 83, 91), the same id; every attribute 0",
+    "src": "W1357 §3 (called by the PPTP routines of ME 53, 11, 83 and 91 after each create)"
+   },
+   {
+    "class": 46,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     }
+    ],
+    "routine": "meMacBridgeConfigDataSelfCreate",
+    "address": "0xe95cc",
+    "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
+    "src": "W1357 §3.4"
+   },
+   {
+    "class": 48,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "not_uploaded": true,
+    "routine": "meDefaultMacBridgePortDesignationDataCreate",
+    "address": "0xc1e78",
+    "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
+    "src": "W1357 §3.4"
+   },
+   {
+    "class": 49,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "not_uploaded": true,
+    "routine": "meMacBrPortFilterTableDataCreate",
+    "address": "0xd19dc",
+    "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
+    "src": "W1357 §3.4"
+   },
+   {
+    "class": 50,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "not_uploaded": true,
+    "routine": "meDefaultMacBridgePortBridgeTableDataCreate",
+    "address": "0xc26e0",
+    "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
+    "src": "W1357 §3.4"
+   },
+   {
+    "class": 79,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "meDefaultMacBridgePortFilterPreassignTableCreate",
+    "address": "0xef1b8",
+    "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
+    "src": "W1357 §3.4"
+   },
+   {
+    "class": 301,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     },
+     {
+      "class": 130
+     }
+    ],
+    "not_uploaded": true,
+    "routine": "meDot1agDefaultMdLevelCreate",
+    "address": "0xaff5c",
+    "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
+    "src": "W1357 §3.4"
+   },
+   {
+    "class": 305,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     },
+     {
+      "class": 130
+     }
+    ],
+    "not_uploaded": true,
+    "routine": "meDot1agCfmStackCreate",
+    "address": "0xb5174",
+    "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
+    "src": "W1357 §3.4"
+   },
+   {
+    "class": 303,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 302
+     }
+    ],
+    "not_uploaded": true,
+    "routine": "meDot1agMepStatusCreate",
+    "address": "0xb37cc",
+    "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
+    "src": "W1357 §3.4"
+   },
+   {
+    "class": 304,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 302
+     }
+    ],
+    "not_uploaded": true,
+    "routine": "meDot1agMepCcmDatabaseCreate",
+    "address": "0xb457c",
+    "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
+    "src": "W1357 §3.4"
+   },
+   {
+    "class": 75,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 68
+     }
+    ],
+    "routine": "meIpStaticRoutesCreate",
+    "address": "0x10e270",
+    "rule": "none at start; one instance, with the parent's instance id (the request's instance field, ntohs at +6), each time the OLT creates the parent",
+    "src": "W1357 §3.4"
+   }
+  ],
+  "not_created": [
+   {
+    "class": 82,
+    "when": "the routine returns before any create while videoCount = 0; mosuserconfig_BR sets 0",
+    "address": "0xf996c"
+   },
+   {
+    "class": 90,
+    "when": "the routine returns before any create while videoCount = 0; mosuserconfig_BR sets 0",
+    "address": "0xfabe4"
+   },
+   {
+    "class": 247,
+    "when": "the routine runs only when zteOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131fa0"
+   },
+   {
+    "class": 253,
+    "when": "the routine runs only when zteOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131fa0"
+   },
+   {
+    "class": 350,
+    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange2 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131894"
+   },
+   {
+    "class": 351,
+    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange2 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131894"
+   },
+   {
+    "class": 353,
+    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange2 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131894"
+   },
+   {
+    "class": 367,
+    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange2 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131894"
+   },
+   {
+    "class": 373,
+    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange2 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131894"
+   },
+   {
+    "class": 65294,
+    "when": "the routine runs only when zteOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131fa0"
+   },
+   {
+    "class": 65296,
+    "when": "the routine runs only when aluOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x13226c"
+   },
+   {
+    "class": 65297,
+    "when": "the routine runs only when aluOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x13226c"
+   },
+   {
+    "class": 65302,
+    "when": "the routine runs only when aluOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x13226c"
+   },
+   {
+    "class": 65306,
+    "when": "the routine runs only when zteOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131fa0"
+   },
+   {
+    "class": 65307,
+    "when": "the routine runs only when zteOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131fa0"
+   },
+   {
+    "class": 65312,
+    "when": "the routine runs only when aluOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x13226c"
+   },
+   {
+    "class": 65314,
+    "when": "the routine runs only when zteOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131fa0"
+   },
+   {
+    "class": 65321,
+    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x132464"
+   },
+   {
+    "class": 65322,
+    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x132464"
+   },
+   {
+    "class": 65323,
+    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x132464"
+   },
+   {
+    "class": 65324,
+    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x132464"
+   },
+   {
+    "class": 65325,
+    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x132464"
+   },
+   {
+    "class": 65326,
+    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x132464"
+   },
+   {
+    "class": 65327,
+    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x132464"
+   },
+   {
+    "class": 65328,
+    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x132464"
+   },
+   {
+    "class": 65329,
+    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x132464"
+   },
+   {
+    "class": 65338,
+    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x132464"
+   },
+   {
+    "class": 65347,
+    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x132464"
+   },
+   {
+    "class": 65361,
+    "when": "the routine runs only when fiberhomeOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x132464"
+   },
+   {
+    "class": 65400,
+    "when": "the routine runs only when bbaOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131724"
+   },
+   {
+    "class": 65401,
+    "when": "the routine runs only when bbaOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131724"
+   },
+   {
+    "class": 65402,
+    "when": "the routine runs only when bbaOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131724"
+   },
+   {
+    "class": 65408,
+    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131894"
+   },
+   {
+    "class": 65409,
+    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131894"
+   },
+   {
+    "class": 65414,
+    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131894"
+   },
+   {
+    "class": 65415,
+    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131894"
+   },
+   {
+    "class": 65501,
+    "when": "the routine runs only when calixOlt != 0 (mosuserconfig_BR: 0)",
+    "address": "0x13169c"
+   },
+   {
+    "class": 65530,
+    "when": "the routine runs only when huaweiOlt != 0 (mosuserconfig_BR: 1) and OltSupportPrivateMERange3 != 0 (mosuserconfig_BR: 0)",
+    "address": "0x131894"
+   }
+  ]
+ },
+ "policy": {
+  "behaviours": [
+   "cp_type_any"
+  ]
+ },
+ "policy_src": "DATA: the decode's own rows (W1357_data/mitrastar_100XNT0b23_4.mib.json; W1357 §3): the gateway makes its cardholders (ME 5, meDefaultCardholderCreate 0x62074) and circuit packs (ME 6, meDefaultCircuitPackCreate 0x63854) one per slot, and those of slots 5 and 6 (#261, #262) hold plug-in types 39 and 40 (attribute 1 = 0x27, 0x28) — types outside the module's list, which its class refuses at the build: the stock ONT holds a card of any type",
+ "tables": {
+  "document": "mitrastar_100XNT0b23_4",
+  "src": "DATA (W1324 §3): the class set and layouts from mosapp's own tables (oem_tables/mitrastar_100XNT0b23_4.json, written by port_scoping/scripts/mos_oem_tables.py; one mode: the shipped configuration switches no private range on). NOT CARRIED: the OEM's MIB template — the module's shape is presented (mosapp builds its MIB in code, 73 meDefault*Create routines not decoded: W1324 §6), and with it router_point (the gateway's is the VEIP, 329: mosapp runs with -m router, VeipCount 1 — the loader takes a router point only with a template of the device's own)"
+ },
+ "unknown_class_src": "DATA (W1324 §3.2): unknown_class_4 — frontendHandler answers a class mibMeDefGet (0x12b180) finds no descriptor for with 4 (0x5e0fc-0x5e160): with the shipped configuration the private ranges are off, so 240-255, 350-399 and 65280-65535 are unknown as well as 343 (Energy consumption PM: no descriptor at all), 347, 65529; absent_instance_5 — a missing instance -> 5 in every Get / Set handler (meOnuGGet 0xa27dc-0xa27e8), every Delete. Its undefined-attribute answer (3, or 9 for an attribute of the class's G.988-optional mask) has no word of the library: omcid's own rule",
+ "absent_instance_src": "DATA (W1324 §3.2): unknown_class_4 — frontendHandler answers a class mibMeDefGet (0x12b180) finds no descriptor for with 4 (0x5e0fc-0x5e160): with the shipped configuration the private ranges are off, so 240-255, 350-399 and 65280-65535 are unknown as well as 343 (Energy consumption PM: no descriptor at all), 347, 65529; absent_instance_5 — a missing instance -> 5 in every Get / Set handler (meOnuGGet 0xa27dc-0xa27e8), every Delete. Its undefined-attribute answer (3, or 9 for an attribute of the class's G.988-optional mask) has no word of the library: omcid's own rule",
+ "refusals": [
+  {
+   "class": 332,
+   "actions": [
+    "create",
+    "delete",
+    "set",
+    "get",
+    "get_next",
+    "get_current_data",
+    "test",
+    "set_table"
+   ],
+   "result": 2
+  }
+ ],
+ "refusals_src": "DATA (W1324 §3.2): frontendHandler (0x5e164-0x5e1dc) answers every request to ME 332 (Enhanced security control) with 2 after its handler ran ('received EnhabcedSecurityControl ME, response cmd unsupported')"
+}

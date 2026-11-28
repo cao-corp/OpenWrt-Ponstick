@@ -10,8 +10,8 @@ fuzz of OUR omcid's PURE tier (build/host/omcid_fuzz, ASan + UBSan).
        hang  a step that never returns -> "FATAL ... TIMEOUT"
        leak  an ME created behind the dispatcher's back during a Create/Delete storm -> SOFT storm-me-leak
        soft  a planted soft finding with --strict-soft -> rc 1
-       netshape  a netifd request with an option omci_host does not take, through the daemon's own hook table -> SOFT
-             net-shape, rc 1 (the detector of the OLT's IP-host path, OMCID-FIX(ip host via netifd), W1029)
+       netshape  a netifd request with an option omci_host does not take under its proto (a static address under dhcp),
+             through the daemon's own hook table -> SOFT net-shape, rc 1 (the detector of the OLT's IP-host path, OMCID-FIX(ip host via netifd), W1029)
      and the BROKEN-PROBE path: an unknown argument and a missing template -> rc 2.
   2. A clean run: --seed 375, 12 episodes (two storms), with the tester-recording prefixes when --prefix is given; rc 0 and
      no soft finding outside KNOWN below.
@@ -97,7 +97,7 @@ def main():
     check("control soft: rc 1 with --strict-soft", rc == 1 and "selftest-soft" in out, out[-400:])
     rc, out = run([a.fuzz, "--seed", "9", "--selftest", "netshape", "--out", os.path.join(a.out, "st_netshape")], top)
     check("control netshape: rc 1, SOFT net-shape naming the option", rc == 1 and
-          re.search(r"SOFT net-shape +x\d+ .*option ifname not taken", out) is not None, out[-400:])
+          re.search(r"SOFT net-shape +x\d+ .*option ipaddr under proto dhcp", out) is not None, out[-400:])
     rc, out = run([a.fuzz, "--no-such-flag"], top)
     check("BROKEN PROBE: an unknown argument -> rc 2", rc == 2, out[-200:])
     rc, out = run([a.fuzz, "--iters", "1", "--template", "/nonexistent.ini", "--out", os.path.join(a.out, "st_bad")], top)

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """mutate_trace.py — the OMCI recording (TASKS #486 P1) is load-bearing: each mutant removes or bends ONE behaviour of the
-writer, the credential rule and its marks (ring version 2, TASKS #521), the reader, the decoder, the CLI, the library's send/receive wiring or omci_ngd's side, and a NAMED
-assertion must fail. TASKS #632 N2.6: also OUR omcid's own log (format 3) — its writer and snapshot protocol (src/common/omci_log.h),
-omcid's record points and setting (omcid_sys_log.c, omcid_sys_hook.c, omcid_sys_pol.c) and the reader's format-3
-path (kinds unit / hook / equiv / cli). TASKS #632 step 3 (W830): src/omci_io is gone — the credential rule is
-src/common/omci_cred.h, the format-2 ring writer (lib_hook's) survives only as the reader's test fixture
-(src/trace/test/ring2_writer.c: its mutants keep the fixture honest), omio_entry.c's OMIO_POL arm is omcid_sys_hook.c; the
-lib_hook.so-arm mutants are re-aimed at omcid's arm or RETIRED with a verdict (RETIRED below). TEST ONLY.
+writer, the credential rule and its marks (TASKS #521), the reader, the decoder, the CLI, omcid's record points or omci_ngd's side,
+and a NAMED assertion must fail. The recording is OUR omcid's own log (format 3, TASKS #632 N2.6) — its writer and snapshot
+protocol (src/common/omci_log.h), omcid's record points and setting (omcid_sys_log.c, omcid_sys_hook.c) and the reader (kinds
+unit / hook / equiv / cli). TASKS #632 step 3 (W830): the credential rule is src/common/omci_cred.h; omio_entry.c's OMIO_POL
+arm is omcid_sys_hook.c. W1352: the version-2 ring (its test writer, its reader) is gone — its mutants are re-aimed at omcid's
+log or RETIRED with a verdict (RETIRED below). TEST ONLY.
 
     mutate_trace.py --top <omci-utils-ng> --work <abs dir ending in /build/scratch/trace_mut> --make-vars "<VAR=val ...>"
                     [--only name,name]
@@ -21,7 +20,6 @@ rc 0 every mutant caught · 1 a mutant survived · 2 broken probe. The only dele
 """
 import argparse, os, shutil, subprocess, sys
 
-O = "src/trace/test/ring2_writer.c"   # (TASKS #632 step 3: omio.c's format-2 writer, kept as the reader's fixture)
 H = "src/common/omci_cred.h"          # (TASKS #632 step 3: omio.h's credential rule)
 E = "src/omcid/omcid_hook.c"          # (TASKS #632 step 3: omio_entry.c's OMIO_POL arm — OUR omcid's hook; its pure half since TASKS #658 F19)
 D = "src/trace/trace_dec.c"
@@ -71,7 +69,7 @@ MUTANTS = [
      "unit", "FAIL R16 [6 attr 3]"),          # R17 takes its sizes from the same table: a wrong SIZE is R16's to see
     ("walk_disagrees_with_rule", [(H, "return (((sec | ~known) & 0xffffu) >> (16u - a)) & 1u;",
                                    "return ((((sec | ~known) & 0xffffu) >> (16u - a)) & 1u) || (cls == 6u && a == 9u);")],
-     "unit", "FAIL R17 the ring's walk marks exactly"),
+     "unit", "FAIL R17 the rule's walk marks exactly"),
     ("crc_kept", [(H, "\tif (f && !ext) omio_tr_mark(map, 44u, OMIO_TRACE_MSG, lim);", "\t(void)0;")],
      "unit", "FAIL R1 [256 attr 3]"),
     ("padding_kept", [(H, "\t\tomio_tr_mark(map, off, end, lim);\n\t\treturn f | (z != 0);", "\t\treturn f | (z != 0);")],
@@ -81,17 +79,11 @@ MUTANTS = [
     ("foreign_dev_kept", [(H, "\tif (b[3] != OMIO_DEV_BASE && b[3] != OMIO_DEV_EXT) return omio_tr_mark(map, 8, lim, lim);",
                            "\tif (b[3] != OMIO_DEV_BASE && b[3] != OMIO_DEV_EXT) return 0;")],
      "unit", "FAIL R10e"),
-    # the marks (the ring keeps the real bytes; D38, W815: the writer marks NOTHING, the export reader marks and masks)
-    ("writer_marks_again", [(O, "\tif (n >= 4u && m[3] == OMIO_DEV_EXT) flags |= OMIO_TRF_EXT;\n\ttr_store(t, dir, m, n, len, flags, st);",
-                             "\tif (n >= 4u && m[3] == OMIO_DEV_EXT) flags |= OMIO_TRF_EXT;\n"
-                             "\tif (n >= 6u && m[4] == 1u && m[5] == 0u) flags |= OMIO_TRF_SECRET;\n\ttr_store(t, dir, m, n, len, flags, st);")],
-     "unit", "FAIL R0b the writer marks nothing"),
-    ("writer_drops_credential_class", [(O, "\tif (n >= 4u && m[3] == OMIO_DEV_EXT) flags |= OMIO_TRF_EXT;\n\ttr_store(t, dir, m, n, len, flags, st);",
-                                        "\tif (n >= 4u && m[3] == OMIO_DEV_EXT) flags |= OMIO_TRF_EXT;\n"
-                                        "\tif (n >= 6u && m[4] == 1u && m[5] == 0u) return;\n\ttr_store(t, dir, m, n, len, flags, st);")],
+    # the marks (the log keeps the real bytes; D38, W815: the export reader marks and masks)
+    ("writer_drops_credential_class", [(L, "\tif (!__atomic_load_n(&h->enabled, __ATOMIC_RELAXED) || !m || !seq)\n\t\treturn 0;",
+                                        "\tif (!__atomic_load_n(&h->enabled, __ATOMIC_RELAXED) || !m || !seq ||\n"
+                                        "\t    (len >= 6u && m[4] == 1u && m[5] == 0u))\n\t\treturn 0;")],
      "unit", "FAIL R0 every message of the rule's table is recorded with its REAL bytes"),
-    ("reader_ignores_writer_flag", [(D, "\tif (r->flags & OMIO_TRF_SECRET) r->secret = 1;\n", "")],
-     "unit", "FAIL R14 a writer-flagged record"),
     ("reader_mask_no_op", [(D, "\t\tif (r->smap[i]) r->msg[i] = 0;", "\t\t(void)0;")],
      "unit", "FAIL R13 the reader's marks = the export's rule"),
     ("text_attr_tag_lost", [(D, "\tif (secret) sb_puts(sb, TRC_SECRET_TAG);      /* the LAST thing on the line", "\tif (0) sb_puts(sb, TRC_SECRET_TAG);      /* the LAST thing on the line")],
@@ -111,23 +103,7 @@ MUTANTS = [
     ("cli_mask_ignored", [(C, "\tif (mask) trc_mask(&rec);\n", "")],
      "cli", "FAIL canary.none_in_masked_outputs"),
     # the writer
-    ("wrap_wrong_slot", [(O, "struct omio_trace_rec *r = &t->rec[k % OMIO_TRACE_SLOTS];",
-                          "struct omio_trace_rec *r = &t->rec[k % (OMIO_TRACE_SLOTS - 1u)];")],
-     "unit", "FAIL wrap:"),
-    ("enabled_ignored", [(O, "\tif (!__atomic_load_n(&t->hdr.enabled, __ATOMIC_RELAXED)) return;\n", "")],
-     "unit", "FAIL enabled 0: the library writes nothing"),
-    ("ext_flag_lost", [(O, "\tif (n >= 4u && m[3] == OMIO_DEV_EXT) flags |= OMIO_TRF_EXT;\n", "")],
-     "unit", "FAIL ext: an extended message longer than 48 bytes"),
-    ("trunc_flag_lost", [(O, "\tif (len > OMIO_TRACE_MSG) flags |= OMIO_TRF_TRUNC;\n", "")],
-     "unit", "FAIL ext: an extended message longer than 48 bytes"),
     # the reader
-    ("reader_no_second_check", [(D, "\t\tif (s2 != s1) { skip++; continue; }", "\t\t(void)s2;")],
-     "unit", "FAIL torn: a slot being written"),
-    ("reader_accepts_any_seq", [(D, "\t\tif (s1 != n + 1u) { skip++; continue; }", "\t\tif (s1 == 0u) { skip++; continue; }")],
-     "unit", "FAIL torn: a slot being written"),
-    ("reader_since_off_by_one", [(D, "\t\tif (since >= head) start = head;\n\t\telse if (since > start) start = since;",
-                                  "\t\tif (since >= head) start = head;\n\t\telse if (since > start) start = since + 1u;")],
-     "unit", "FAIL --since S: only records with seq > S"),
     # (TASKS #632 N2.6: omci_trace's own selection, both formats — trc_select)
     ("select_since_off_by_one", [(D, "\t\tif (since >= s->w1) start = s->w1;\n\t\telse if (since > start) start = since;",
                                   "\t\tif (since >= s->w1) start = s->w1;\n\t\telse if (since > start) start = since + 1u;")],
@@ -169,18 +145,13 @@ MUTANTS = [
      "unit", "FAIL L13 log: the walk stops at a record whose size disagrees"),
     # the reader's format-3 path (trace_dec.c)
     # (cut coherently — n, the copy and the zero fill together: n alone would underflow the fill and crash, not assert)
-    ("reader_v3_cut_48", [(D, "\t\tr->n = e.len > OMIO_TRACE_MSG ? e.len : OMIO_TRACE_MSG;\n\t\tmemcpy(r->msg, e.msg, e.len);\n"
-                              "\t\tmemset(r->msg + e.len, 0, r->n - e.len);",
-                           "\t\tr->n = OMIO_TRACE_MSG;\n\t\tmemcpy(r->msg, e.msg, e.len < OMIO_TRACE_MSG ? e.len : OMIO_TRACE_MSG);\n"
-                           "\t\tif (e.len < OMIO_TRACE_MSG) memset(r->msg + e.len, 0, OMIO_TRACE_MSG - e.len);")],
+    ("reader_v3_cut_48", [(D, "\tr->n = e.len > OMIO_TRACE_MSG ? e.len : OMIO_TRACE_MSG;\n\tmemcpy(r->msg, e.msg, e.len);\n"
+                              "\tmemset(r->msg + e.len, 0, r->n - e.len);",
+                           "\tr->n = OMIO_TRACE_MSG;\n\tmemcpy(r->msg, e.msg, e.len < OMIO_TRACE_MSG ? e.len : OMIO_TRACE_MSG);\n"
+                           "\tif (e.len < OMIO_TRACE_MSG) memset(r->msg + e.len, 0, OMIO_TRACE_MSG - e.len);")],
      "unit", "FAIL L11 reader: an extended ONU-G message of 100 bytes"),
-    ("reader_before_not_masked", [(D, "\t\tif (r->bsmap[i]) r->before[i] = 0;", "\t\t(void)0;")],
-     "unit", "FAIL L10b reader: masked, the before line holds no"),
-    ("reader_before_line_lost", [(D, "\tif (r->bn) {                                     /* TASKS #632 N2.6: the message as omcid made it",
-                                  "\tif (0) {                                     /* TASKS #632 N2.6: the message as omcid made it")],
-     "unit", "FAIL L9 reader: format 3 renders every record exactly as format 2"),
-    ("reader_v3_json_extras_lost", [(D, "\tif (r->fmt == 3) {                               /* TASKS #632 N2.6: omcid's log",
-                                     "\tif (0) {                               /* TASKS #632 N2.6: omcid's log")],
+    ("reader_v3_json_extras_lost", [(D, "\t{                                                 /* TASKS #632 N2.6: omcid's log",
+                                     "\tif (0) {                                         /* TASKS #632 N2.6: omcid's log")],
      "cli", "FAIL v3.golden.json"),
     # OUR omcid's record points (omio_entry.c, OMIO_POL) and its writer (omcid_sys_log.c); hook_test
     ("omcid_down_not_recorded", [(E, "\trec_recv(ex.p_data, ex.length);                     /* TASKS #632 N2.6: into the owner's log */", "\t(void)rec_recv;")],
@@ -271,6 +242,19 @@ MUTANTS = [
 
 # mutants retired, each with its verdict (never dropped silently)
 RETIRED = {
+    "writer_marks_again": "W1352: its arm (the version-2 ring writer flagging OMIO_TRF_SECRET) is gone with the ring; omcid's log "
+                          "reader drops the flag on read (trc_get) and marks by the rule alone (R13)",
+    "reader_ignores_writer_flag": "W1352: the reader's fail-closed honouring of a writer's SECRET flag (format 2 before W815) is "
+                                  "gone with the format; its check R14 went with it",
+    "wrap_wrong_slot": "W1352: the version-2 ring writer is gone; the log's wrap is log_no_release / log_no_pad's (L5)",
+    "enabled_ignored": "W1352: the version-2 ring writer is gone; the log's twin is log_enabled_ignored (L4)",
+    "ext_flag_lost": "W1352: the version-2 ring writer is gone; omcid's log takes the EXT flag from omcid_sys_log.c",
+    "trunc_flag_lost": "W1352: the version-2 ring writer's 48-byte cut is gone (the log keeps a message whole up to OLOG_MSG_MAX)",
+    "reader_no_second_check": "W1352: the version-2 ring's slot protocol (trc_collect / trc_load's format-2 arm) is gone; the "
+                              "log's snapshot recheck is log_snapshot_no_recheck (L6)",
+    "reader_accepts_any_seq": "W1352: as reader_no_second_check",
+    "reader_since_off_by_one": "W1352: trc_collect (the format-2 array reader) is gone; the selection's twin is "
+                               "select_since_off_by_one (L12)",
     "changed_always": "TASKS #672 (W975): the policy stage that rewrote an answer (`chg &= RS_CHG`) is deleted — no writer sets "
                       "OMIO_TRF_CHANGED, and its killer (test-omcid-hook-equiv) went with it; W1008",
     "changed_never": "TASKS #672 (W975): as changed_always — the arm it bent is deleted; W1008",

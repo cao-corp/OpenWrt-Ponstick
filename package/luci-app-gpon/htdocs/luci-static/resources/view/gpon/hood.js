@@ -132,21 +132,21 @@ function injectStyle() {
 		'.pph { min-width:0 }',
 		'.pph-hero { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:.6em 1.2em; margin:0 0 .9em }',
 		'.pph-hero h2 { margin:0 0 .25em } .pph-hero p { margin:0; line-height:1.5; max-width:46em }',
-		'.pph-stick { border-radius:calc(var(--fs-radius-base, 12px) * 18 / 12); padding:.9em 1em .7em; margin:0 0 1em; min-width:0; box-sizing:border-box; ' +
+		'.pph-stick { border-radius:18px; padding:.9em 1em .7em; margin:0 0 1em; min-width:0; box-sizing:border-box; ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.28)); background:var(--background-color-high, transparent) }',
 		'.pph-stick .pph-hint { font-size:12px; color:var(--pp-muted-fg, #5f6b7a); margin:.4em 0 0; text-align:center }',
 		'.pph .ppw-tiles { margin-bottom:1em }',
 		/* the MT picture */
 		'.pph-mt { display:grid; grid-template-columns:1fr 1fr; gap:.6em; font-size:12.5px }',
-		'.pph-vpe { border-radius:var(--fs-radius-base, 12px); padding:.6em .7em; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); min-width:0 }',
+		'.pph-vpe { border-radius:12px; padding:.6em .7em; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); min-width:0 }',
 		'.pph-vpe b { display:block; font-size:13.5px } .pph-vpe span { display:block; color:var(--pp-muted-fg, #5f6b7a); line-height:1.4; overflow-wrap:anywhere }',
 		'.pph-vpe.on { border-color:var(--primary-color-high, #1976d2); background:color-mix(in srgb, var(--primary-color-high, #1976d2) 7%, transparent) }',
 		'.pph-vpe.fw { border-color:var(--success-color-high, #2e7d32); background:color-mix(in srgb, var(--success-color-high, #2e7d32) 7%, transparent) }',
 		'.pph-tcs { display:flex; gap:.35em; margin-top:.45em; flex-wrap:wrap }',
-		'.pph-tc { font-size:11px; font-weight:600; padding:.1em .45em; border-radius:calc(var(--fs-radius-base, 12px) * 6 / 12); border:1px solid currentColor; color:var(--pp-muted-fg, #5f6b7a) }',
+		'.pph-tc { font-size:11px; font-weight:600; padding:.1em .45em; border-radius:6px; border:1px solid currentColor; color:var(--pp-muted-fg, #5f6b7a) }',
 		'.pph-tc.idle { color:var(--pp-muted-fg, #5f6b7a); border-style:dashed }',
 		'.pph-ways { display:grid; grid-template-columns:repeat(4, 1fr); gap:3px; margin:.3em 0 .4em }',
-		'.pph-way { height:30px; border-radius:calc(var(--fs-radius-base, 12px) * 6 / 12); display:flex; align-items:center; justify-content:center; font-size:11.5px; font-weight:600; ' +
+		'.pph-way { height:30px; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:11.5px; font-weight:600; ' +
 			'color:var(--on-primary-color, #fff); background:var(--primary-color-high, #1976d2) }',
 		/* #531: every way holds both programs' code — the left half in Linux's colour, the right in the EEPROM firmware's */
 		'.pph-way.sh { padding:0; overflow:hidden; background:none }',
@@ -155,7 +155,7 @@ function injectStyle() {
 		'.pph-way.sh > span.fw { color:var(--pp-bg, #fff); background:var(--pp-ok-fg, #1b6e2e) }',
 		/* the packet processors */
 		'.pph-pes { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:.5em }',
-		'.pph-pe { position:relative; border-radius:var(--fs-radius-base, 12px); padding:.55em .6em .5em; min-width:0; overflow:hidden; ' +
+		'.pph-pe { position:relative; border-radius:12px; padding:.55em .6em .5em; min-width:0; overflow:hidden; ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.35)) }',
 		'.pph-pe .pph-pf { position:absolute; left:0; bottom:0; right:0; height:0; background:color-mix(in srgb, var(--primary-color-high, #1976d2) 22%, transparent); ' +
 			'transition:height .5s cubic-bezier(.2,.8,.2,1) }',
@@ -193,7 +193,7 @@ function injectStyle() {
 		'.pph-ed-c { font-family:monospace; font-size:11.5px; overflow-wrap:anywhere; word-break:break-all; white-space:pre-wrap }',
 		'.pph-ed-fold > summary { cursor:pointer } .pph-ed-fold[open] > summary > code { display:none }',
 		'.pph-shs { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap:.8em; margin:.6em 0 }',
-		'.pph-sh { border-radius:var(--fs-radius-base, 12px); padding:.65em .85em; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); min-width:0 }',
+		'.pph-sh { border-radius:12px; padding:.65em .85em; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); min-width:0 }',
 		'.pph-subh { margin:1.1em 0 .2em; font-size:14px; font-weight:650 }',
 		'.pph-subh2 { margin:.9em 0 .1em; font-size:13px; font-weight:650 }',
 		'.pph-rng { font-size:11px; color:var(--pp-muted-fg, inherit); white-space:nowrap; font-variant-numeric:tabular-nums }',
@@ -202,7 +202,7 @@ function injectStyle() {
 		'.pph-mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums }',
 		'@media (max-width: 560px) { .pph-macs .pph-opt { display:none } .pph-macs th, .pph-macs td { padding:4px 6px } }',
 		'.pph-als-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:6px; margin:4px 0 6px }',
-		'.pph-al { border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); border-radius:calc(var(--fs-radius-base, 12px) * 10 / 12); padding:.4em .6em; min-width:0; font-size:12.5px }',
+		'.pph-al { border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); border-radius:10px; padding:.4em .6em; min-width:0; font-size:12.5px }',
 		'.pph-al b { display:block; font-weight:600; overflow-wrap:anywhere } .pph-al .pph-als { font-weight:650 } .pph-al .pph-aln { float:right; color:var(--pp-muted-fg, inherit) }',
 		'.pph-al.on { border-color:var(--pp-err-fg, #c62828); background:color-mix(in srgb, var(--pp-err-fg, #c62828) 10%, transparent) } .pph-al.on .pph-als { color:var(--pp-err-fg, #c62828) }',
 		'.pph-al.new { border-color:var(--pp-warn-fg, #ef6c00); background:color-mix(in srgb, var(--pp-warn-fg, #ef6c00) 10%, transparent) }',
@@ -211,19 +211,18 @@ function injectStyle() {
 		'.pph-sh h4 .mut { color:var(--pp-muted-fg, inherit); font-weight:normal; font-size:12px }',
 		'.pph-sh h4 { margin:0 0 .35em; font-size:13.5px; display:flex; flex-wrap:wrap; gap:.4em; align-items:center }',
 		'.pph-fill { display:grid; grid-template-columns:auto 1fr auto; gap:.25em .6em; align-items:center; font-size:12px; margin:.35em 0 }',
-		'.pph-fill > .bar { height:8px; border-radius:calc(var(--fs-radius-base, 12px) * 4 / 12); overflow:hidden; background:color-mix(in srgb, currentColor 10%, transparent) }',
+		'.pph-fill > .bar { height:8px; border-radius:4px; overflow:hidden; background:color-mix(in srgb, currentColor 10%, transparent) }',
 		'.pph-fill > .bar > span { display:block; height:100%; background:var(--pp-info-fg, #2b6cb0) }',
 		'.pph-fill > .n { font-variant-numeric:tabular-nums; text-align:right }',
 		'.pph-slots { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:.8em; margin:.8em 0 }',
-		'.pph-slot { border-radius:var(--fs-radius-base, 12px); padding:.7em .85em; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); min-width:0 }',
+		'.pph-slot { border-radius:12px; padding:.7em .85em; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); min-width:0 }',
 		'.pph-slot h4 { display:flex; flex-wrap:wrap; align-items:center; gap:.4em; margin:0 0 .4em; font-size:1em }',
-		'.pph-code { font-family:monospace; font-size:12px; line-height:1.5; padding:.55em .7em; border-radius:calc(var(--fs-radius-base, 12px) * 8 / 12); overflow-wrap:anywhere; ' +
+		'.pph-code { font-family:monospace; font-size:12px; line-height:1.5; padding:.55em .7em; border-radius:8px; overflow-wrap:anywhere; ' +
 			'background:color-mix(in srgb, currentColor 6%, transparent) }',
-		'.pph-chips { display:flex; flex-wrap:wrap; gap:.3em } .pph-chips span { font-size:12px; font-family:monospace; padding:.1em .5em; border-radius:calc(var(--fs-radius-base, 12px) * 6 / 12); ' +
+		'.pph-chips { display:flex; flex-wrap:wrap; gap:.3em } .pph-chips span { font-size:12px; font-family:monospace; padding:.1em .5em; border-radius:6px; ' +
 			'background:color-mix(in srgb, currentColor 7%, transparent) }',
-		'.pph pre.gpon-mono { max-height:26em; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere }',
-		'.pph-procs td { vertical-align:middle } .pph-procs td.pph-pbar { width:40%; min-width:5em } .pph-pt { height:8px; border-radius:calc(var(--fs-radius-base, 12px) * 4 / 12); background:color-mix(in srgb, currentColor 8%, transparent); overflow:hidden }',
-		'.pph-pt i { display:block; height:100%; border-radius:calc(var(--fs-radius-base, 12px) * 4 / 12) } .pph-sub { font-size:12px; color:var(--pp-muted-fg, #5f6b7a) }',
+		'.pph-procs td { vertical-align:middle } .pph-procs td.pph-pbar { width:40%; min-width:5em } .pph-pt { height:8px; border-radius:4px; background:color-mix(in srgb, currentColor 8%, transparent); overflow:hidden }',
+		'.pph-pt i { display:block; height:100%; border-radius:4px } .pph-sub { font-size:12px; color:var(--pp-muted-fg, #5f6b7a) }',
 		'@media (max-width: 600px) { .pph-stick { padding:.6em .5em .5em } .pph-big span { font-size:1.7em } .pph-pes { grid-template-columns:repeat(2, minmax(0, 1fr)) } ' +
 			'.pph-tl li { grid-template-columns:4.6em minmax(0, 1fr) } .pph-tl li span:last-child { grid-column:1 / -1 } }',
 		'@media (prefers-reduced-motion: reduce) { .pph-pe .pph-pf { transition:none } }'
@@ -291,7 +290,7 @@ return view.extend({
 			L.resolveDefault(gpon.callInfo(), {}),
 			L.resolveDefault(gpon.callStatus(), {}),
 			L.resolveDefault(ppg.callSoftware(), {}),
-			ppg.release()
+			gpon.release()
 		]);
 	},
 
@@ -415,7 +414,7 @@ return view.extend({
 				return { id: id, node: node, st: st, n: n };
 			});
 			dom.content(this.alBox, [ E('div', { 'class': 'pph-als-grid' }, this.alCells.map(function(c) { return c.node; })),
-				E('p', { 'class': 'ppg-note' }, [ _('Red: active now. Amber: latched — set at least once and still flagged (the module keeps GTC counter latches until the link restarts; clearing them would hide the alarm from the OLT). Counts are since the GTC last started.') ]) ]);
+				E('p', { 'class': 'ppg-note' }, [ _('Red: active now. Amber: occurred since the link started and still flagged; it clears when the link restarts. Counts are since the link started.') ]) ]);
 		}
 		this.alCells.forEach(function(c) {
 			const on = self.v(c.id), sets = self.v(c.id + '.sets');
@@ -479,7 +478,7 @@ return view.extend({
 			[ _('Coprocessor microcode'), inv.cop_versions || null, _('The six table-search coprocessors: FID, FWD, TAG, TBL, MSF, EXT.') ],
 			[ _('Table search engines busy'), tse.some(function(x) { return x !== null; })
 				? tse.map(function(x, t) { return t + ': ' + (x === null ? '—' : ppm.format('tse.' + t + '.busy_pm', x)); }).join(' · ') : null,
-				_('An experiment: the share of samples in which each engine\'s status bit did not read idle. If all six read fully busy with no traffic, the bit is not an activity signal.') ],
+				_('Experimental: how often each engine reported busy. If all six read fully busy without traffic, this reading means nothing.') ],
 			[ _('Tables'), _('9 ingress queues · 256 egress queues · 72 egress ports · 128 schedulers · 256 shapers · 32 T-CONTs') ]
 		]));
 	},
@@ -569,6 +568,13 @@ return view.extend({
 			[ _('ONU-ID'), onuId !== null ? String(onuId) : null, _('The number the operator gave this module when it registered.') ],
 			[ _('Most upstream granted'), (gp && typeof gp.v === 'number') ? ppm.format('pon.us_grant_kbps', gp.v) : null,
 				_('The highest upstream rate the OLT has granted this module since start-up (over one second). Run a speed test to see the subscription\'s upload rate.') ],
+			/* #771 (W1269): the fibre tree's upstream ALLOCATION (aggregate, all modules) — shown only where it follows demand (class 1);
+			   on an OLT that schedules the whole frame every period (class 2) there is no figure, by the user's trust rule */
+			[ _('Upstream allocated on the fibre'), (function(c, v) {
+				return (c === 1 && typeof v === 'number') ? _('%s at the last minute\'s peak').format(ppm.format('pon.tree_us_max_pm', v))
+					: (c === 2) ? _('Not measurable on this line') : null;
+			})(this.v('pon.tree_us_class'), this.v('pon.tree_us_max_pm')),
+				_('How much of the fibre\'s upstream the OLT hands out to all modules on it, at the last minute\'s peak. It is allocation, not traffic: a busy fibre reads high. Some OLTs schedule the full upstream every second, busy or idle; on those no figure is shown.') ],
 			[ _('Equalisation delay'), ppm.format('gtc.eqd', this.v('gtc.eqd')), _('The equalisation delay the OLT assigned, so every ONU\'s bursts arrive on time.') ],
 			[ _('Downstream FEC'), dsFec != null ? (dsFec ? _('On') : _('Off')) : null,
 				_('Forward error correction on the downstream — the operator\'s OLT decides whether to use it.') ],
@@ -677,7 +683,7 @@ return view.extend({
 	/* #545: the Light in window with the levels this unit and the router act on (▼ the stick, ▲ the router), a legend, and every
 	 * level in a table (the ones outside the bar too) */
 	lightIn: function() {
-		const w = ppg.dbmWindow({ live: this.P, id: 'optic.rx_nw', title: _('The ITU-T class B+ window: the receiver works from −28 to −8 dBm.') });
+		const w = ppg.dbmWindow({ live: this.P, id: 'optic.rx_nw', title: _('Normal range for this receiver: −28 to −8 dBm (ITU-T class B+). Outside it the connection may fail.') });
 		this.lightLeg = E('div', {}, [ gpon.lightLegend([]) ]);
 		this.lightLevels = E('div');
 		const self = this;
@@ -695,7 +701,7 @@ return view.extend({
 		const age = o.laser_age_s;
 		dom.content(this.optKv, ppg.kv([
 			[ _('Wavelengths'), _('1490 nm down · 1310 nm up') ],
-			[ _('Receiver window (class B+)'), '−28 … −8 dBm' ],
+			[ _('Receiver window (class B+)'), ppt.minus() + '28 … ' + ppt.minus() + '8 dBm' ],
 			[ _('Transmitter window (class B+)'), '+0.5 … +5 dBm' ],
 			/* #531 (W629): read from the optics driver when omci_ngd subscribes (state, mode, laser age, the pin wiring), then kept
 			   up to date by its events; the two pin LEVELS have no driver call, so they are known only once an event reports them */
@@ -747,7 +753,7 @@ return view.extend({
 		}
 		const self = this, dd = d.ddm || {};
 		const fx = function(v, n, u) { return typeof v === 'number' ? v.toFixed(n) + ' ' + u : '—'; };
-		const dbmOf = function(mw) { return typeof mw === 'number' && mw > 0 ? (10 * Math.log10(mw)).toFixed(1).replace('-', '−') + ' dBm' : (mw === 0 ? _('No light') : '—'); };
+		const dbmOf = function(mw) { return typeof mw === 'number' && mw > 0 ? ppt.signed((10 * Math.log10(mw)).toFixed(1)) + ' dBm' : (mw === 0 ? _('No light') : '—'); };
 		const row = function(l, host, ours) { return E('tr', {}, [ E('td', {}, [ l ]), E('td', { 'class': 'n' }, [ host ]), E('td', { 'class': 'n' }, [ ours ]) ]); };
 		const ddm = E('div', { 'class': 'pph-scroll' }, [ E('table', { 'class': 'pph-tbl' }, [
 			E('tr', {}, [ E('th', {}, [ '' ]), E('th', {}, [ _('The router reads') ]), E('th', {}, [ _('Inside the module now') ]) ]),
@@ -1019,7 +1025,7 @@ return view.extend({
 		const fls = /^0120184d0([01])80$/i.exec(f.jedec_id || '');
 		dom.content(this.norKv, ppg.kv([
 			[ _('Flash chip'), f.label ? (f.jedec_id ? _('%s (JEDEC %s)').format(f.label, f.jedec_id) : f.label) : null,
-				fls ? _('As the kernel identified it from its full six-byte ID. U-Boot\'s boot log calls the same chip %s. Its older list stops at the fifth ID byte; only the sixth (80) marks the newer FL-S family.').format(fls[1] === '1' ? 'S25FL129P_64K' : 'S25FL129P_256K')
+				fls ? _('As the kernel identified the chip; U-Boot names it %s.').format(fls[1] === '1' ? 'S25FL129P_64K' : 'S25FL129P_256K')
 					: _('As the kernel identified it when it started.') ],
 			[ _('Read/write clock'), typeof n.sck_mhz === 'number' ? _('%s MHz').format(n.sck_mhz) : null,
 				_('Read from the flash controller\'s registers. Reads and writes both run at this clock (only a few rarely used commands run at 50 MHz). U-Boot reads the kernel at 100 MHz as well, and falls back to its stock speed if that read fails its checksum.') ],
@@ -1037,7 +1043,7 @@ return view.extend({
 			return;
 		}
 		const env = st.env || {}, h = st.health || {}, hs = h.slots || [];
-		const mks = /^(0[xX])?[0-9a-fA-F]{1,8}$/.test(env.max_kernel_size || '') ? parseInt(env.max_kernel_size, 16) : null;
+		const mks = ub.parseHex(env.max_kernel_size);   /* the number U-Boot reads (W1186: 0x form included) */
 		const offs = [ 0xC0000, 0x800000 ];
 		const parts = [
 			{ id: 'uboot', label: 'U-Boot', sub: '256 KiB', offs: 0, size: 0x40000 },
@@ -1074,9 +1080,8 @@ return view.extend({
 				[ _('Holds'), f.present ? gpon.slotKindText(v.kind) : _('not found') ],
 				[ _('Image name'), f.name || null ],
 				[ _('Built'), typeof f.time === 'number' ? new Date(f.time * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : null ],
-				[ _('Kernel'), f.kernel ? mib(f.kernel) : null ],
-				[ _('Root filesystem'), f.rootfs ? mib(f.rootfs) : null ],
-				[ _('Checked'), f.present ? (f.ok ? _('bootable') : (f.reason ? gpon.slotReasonText(f.reason) : _('not bootable'))) : null ]
+				[ _('Kernel'), v.kernel ? mib(v.kernel) : null ],
+				[ _('Checked'), f.present ? (v.ok ? _('bootable') : (v.reason || _('not bootable'))) : null ]
 			]), self.insp.part(s) ]);
 		});
 		cards.unshift(this.ubootCard());
@@ -1252,10 +1257,10 @@ return view.extend({
 				E('div', { 'class': 'ppg-grid' }, [
 					ppg.box(_('Module Identity'), [ ppg.kv([
 						[ _('GPON SN'), info.gpon_sn, _('The serial number stored in this module\'s U-Boot environment (what the OLT receives).') ],
-						[ _('LOID'), info.loid, _('The LOID omcid sends: the one saved on the ONU Configuration page, else the one in the U-Boot environment.') ],
+						[ _('LOID'), info.loid, _('The LOID the module sends: the one saved on the ONU Configuration page, else the one stored in the module.') ],
 						[ _('LOID Password'), gpon.secret(info.loid_pwd), null ],
 						[ _('PLOAM Password'), gpon.secret((info.ploam_pwd != null && info.ploam_pwd_fmt === 'hex') ? _('%s (hex)').format(info.ploam_pwd) : info.ploam_pwd),
-						  _('Decoded from the hex value nPassword in the U-Boot environment.') ],
+						  _('The PLOAM password stored in the module.') ],
 						[ _('Firmware'), info.firmware, _('The firmware image running on this module.') ],
 							[ _('Active Partition'), info.active_bank, _('The flash partition the module booted from ("ram" when booted from RAM).') ]
 					]) ]),

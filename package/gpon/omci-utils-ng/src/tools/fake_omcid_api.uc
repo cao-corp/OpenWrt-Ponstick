@@ -27,10 +27,23 @@ return function(DIR) {
 
 	function copy(x) { return json(sprintf('%J', x)); }
 
+	// r684 part IH1: mib.state's `iphost` (omcid_me_uni.c THE IP HOST) — the dump's own `iphost` when the test gives one, else the
+	// rule as far as a dump can show it: the lowest ME 134 instance uploaded, else the lowest (a dump carries no "no interface"
+	// flag: a test of an ip_hosts instance names its iphost); null with no ME 134
+	function iphost_of(d) {
+		if (exists(d, 'iphost')) return d.iphost;
+		let best = null;
+		for (let me in (d.mes ?? []))
+			if (me['class'] == 134 && (best == null || ((me.upload != 'no') != (best.upload != 'no') ? me.upload != 'no' : me.inst < best.inst)))
+				best = me;
+		return best ? best.inst : null;
+	}
+
 	function mib_state(S) {
 		let d = S.dump ?? {};
 		let r = { ok: true, gen: d.gen ?? 1, seq: d.seq ?? 0, data_sync: d.data_sync ?? 0, me_count: d.me_count ?? length(d.mes ?? []),
-			omcc: d.omcc ?? 160, quiet_ms: 600000, last_reset: { mono_ms: 1000, by: 'start' }, upload: { active: false, last_mono_ms: 0 } };
+			omcc: d.omcc ?? 160, quiet_ms: 600000, last_reset: { mono_ms: 1000, by: 'start' }, upload: { active: false, last_mono_ms: 0 },
+			iphost: iphost_of(d) };
 		for (let k, v in (S.mib_state ?? {})) r[k] = v;
 		return r;
 	}

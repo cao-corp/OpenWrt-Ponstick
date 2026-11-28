@@ -1,0 +1,307 @@
+{
+ "format": 1,
+ "about": "THE MecMgr SWEEP'S REGISTER (W1334 \u00a75.3 M1b finding 2, \u00a75.8 part T3): every difference oem_answer_diff.py leaves OPEN when the sweep fixture (this directory) is replayed through omcid under the G-010G-R identity and diffed with oem_ledgers/cig_g010gr.json. `oem_answer_diff.py diff ... --expect-open mecmgr_sweep/open_rows.json` is rc 0 iff the OPEN set equals these rows: a difference not here is NEW, a row no difference matches is STALE. A debt register: a row leaves in the commit that closes it, and no row is ever added to make a run pass. Each row's cause was derived from the data (the table document's actions word, MecMgr's and our answers, the run's Create of the same instance).",
+ "causes": {
+  "alu-44": {
+   "what": "a Create or a Set of the six classes 803-808: MecMgr answers under entity class 44, 00 0N in the content; not decoded"
+  },
+  "single": {
+   "what": "an answer of one MecMgr handler that no table word explains; not decoded"
+  },
+  "companion": {
+   "what": "a Set of a companion instance MecMgr makes itself with its parent's Create (ME 49 and ME 50 with ME 47, ME 305 with ME 45, instance 0x0f01): MecMgr refuses the OLT's own Create of it (2) and its Set then finds it (0 for 49, 2 for 50 and 305, whose tables lack the Set); the module refuses that Create too and does not make the companion, so the Set finds no instance (5)",
+   "closes": "the model's companion instances: the mechanism that makes them with their parent (W1334 \u00a75.8 part M3) and the CIG model's rows 49 and 50 parent of 47, 305 parent of 45 (part M5)"
+  },
+  "ro-set": {
+   "what": "a Set of a read-only attribute (the class has no writable one: the sweep sets its first) of an instance the OLT created of a class the module has no handler of: MecMgr answers 0; the module 9 (attribute failed) since part M33, whose store lays such an instance on its class entry's layout (attribute 1 read-only) and hands the Set its class refuses to the model's answer rule (omcid_accept.c, served_rule), where before it kept the bytes and answered 0 \u2014 measured: the sweep's 496 requests in the daemon before and after M33's merge, this one answer moved",
+   "closes": "the engine's, after r684: a class whose stock answers a Set of a read-only attribute 0 (the `actions` word / the class's own Set rule)"
+  }
+ },
+ "rows": [
+  {
+   "kind": "result",
+   "action": "set",
+   "class": 46,
+   "inst": 3841,
+   "attr": null,
+   "seq": 100,
+   "upload": null,
+   "detail": "0 vs 9",
+   "cause": "single",
+   "question": "MecMgr refused the Create of ME 46 0x0f01 (2) yet answers this Set of attribute 1 with 0: which instance does its Set handler look up, and does it store the value? (read MecMgr's ME 46 Set handler)"
+  },
+  {
+   "kind": "result",
+   "action": "set",
+   "class": 49,
+   "inst": 3841,
+   "attr": null,
+   "seq": 112,
+   "upload": null,
+   "detail": "0 vs 5",
+   "cause": "companion"
+  },
+  {
+   "kind": "result",
+   "action": "set",
+   "class": 50,
+   "inst": 3841,
+   "attr": null,
+   "seq": 118,
+   "upload": null,
+   "detail": "2 vs 5",
+   "cause": "companion"
+  },
+  {
+   "kind": "result",
+   "action": "get",
+   "class": 158,
+   "inst": 0,
+   "attr": null,
+   "seq": 358,
+   "upload": null,
+   "detail": "0 vs 9",
+   "cause": "single",
+   "question": "ME 158 attribute 2: MecMgr answers the Get (0), we refuse it (9): what does its Get return there? (read MecMgr's ME 158 Get handler)"
+  },
+  {
+   "kind": "result",
+   "action": "get",
+   "class": 158,
+   "inst": 0,
+   "attr": null,
+   "seq": 360,
+   "upload": null,
+   "detail": "6 vs 0",
+   "cause": "single",
+   "question": "ME 158 attribute 3: MecMgr answers the Get 6 (device busy), we answer 0: what makes it busy? (read MecMgr's ME 158 Get handler)"
+  },
+  {
+   "kind": "result",
+   "action": "create",
+   "class": 158,
+   "inst": 3841,
+   "attr": null,
+   "seq": 362,
+   "upload": null,
+   "detail": "1 vs 0",
+   "cause": "single",
+   "question": "The table takes a Create of ME 158 and the ONT holds its own instance: MecMgr answers 1 (processing error) where we answer 0: what does its Create handler refuse? (read MecMgr's ME 158 Create handler)"
+  },
+  {
+   "kind": "result",
+   "action": "set",
+   "class": 257,
+   "inst": 0,
+   "attr": null,
+   "seq": 414,
+   "upload": null,
+   "detail": "0 vs 3",
+   "cause": "single",
+   "question": "ONU2-G attributes 5, 12 and 14 set to zero: MecMgr takes it (0), we refuse it (3, parameter error): which value check do we make that MecMgr does not? (read MecMgr's ME 257 Set handler)"
+  },
+  {
+   "kind": "result",
+   "action": "set",
+   "class": 506,
+   "inst": 3841,
+   "attr": null,
+   "seq": 666,
+   "upload": null,
+   "detail": "5 vs 0",
+   "cause": "single",
+   "question": "MecMgr created ME 506 0x0f01 (0) yet answers its Set 5 (unknown instance): where does its Create keep the instance, and which lookup does its Set make? (read both handlers)"
+  },
+  {
+   "kind": "result",
+   "action": "set",
+   "class": 612,
+   "inst": 3841,
+   "attr": null,
+   "seq": 714,
+   "upload": null,
+   "detail": "0 vs 9",
+   "cause": "ro-set"
+  },
+  {
+   "kind": "content",
+   "action": "create",
+   "class": 803,
+   "inst": 3841,
+   "attr": null,
+   "seq": 730,
+   "upload": null,
+   "detail": "0003000000000000 vs 0000000000000000",
+   "cause": "alu-44",
+   "question": "MecMgr answers a Create and a Set of ME 803 under entity class 44 with 00 03 in the content: which handler answers it, and what does the content mean? (read MecMgr's dispatch and that handler)"
+  },
+  {
+   "kind": "content",
+   "action": "set",
+   "class": 803,
+   "inst": 3841,
+   "attr": null,
+   "seq": 732,
+   "upload": null,
+   "detail": "0003000000000000 vs 0000000000000000",
+   "cause": "alu-44",
+   "question": "MecMgr answers a Create and a Set of ME 803 under entity class 44 with 00 03 in the content: which handler answers it, and what does the content mean? (read MecMgr's dispatch and that handler)"
+  },
+  {
+   "kind": "content",
+   "action": "create",
+   "class": 804,
+   "inst": 3841,
+   "attr": null,
+   "seq": 736,
+   "upload": null,
+   "detail": "0004000000000000 vs 0000000000000000",
+   "cause": "alu-44",
+   "question": "MecMgr answers a Create and a Set of ME 804 under entity class 44 with 00 04 in the content: which handler answers it, and what does the content mean? (read MecMgr's dispatch and that handler)"
+  },
+  {
+   "kind": "content",
+   "action": "set",
+   "class": 804,
+   "inst": 3841,
+   "attr": null,
+   "seq": 738,
+   "upload": null,
+   "detail": "0004000000000000 vs 0000000000000000",
+   "cause": "alu-44",
+   "question": "MecMgr answers a Create and a Set of ME 804 under entity class 44 with 00 04 in the content: which handler answers it, and what does the content mean? (read MecMgr's dispatch and that handler)"
+  },
+  {
+   "kind": "content",
+   "action": "create",
+   "class": 805,
+   "inst": 3841,
+   "attr": null,
+   "seq": 742,
+   "upload": null,
+   "detail": "0005000000000000 vs 0000000000000000",
+   "cause": "alu-44",
+   "question": "MecMgr answers a Create and a Set of ME 805 under entity class 44 with 00 05 in the content: which handler answers it, and what does the content mean? (read MecMgr's dispatch and that handler)"
+  },
+  {
+   "kind": "content",
+   "action": "set",
+   "class": 805,
+   "inst": 3841,
+   "attr": null,
+   "seq": 744,
+   "upload": null,
+   "detail": "0005000000000000 vs 0000000000000000",
+   "cause": "alu-44",
+   "question": "MecMgr answers a Create and a Set of ME 805 under entity class 44 with 00 05 in the content: which handler answers it, and what does the content mean? (read MecMgr's dispatch and that handler)"
+  },
+  {
+   "kind": "content",
+   "action": "create",
+   "class": 806,
+   "inst": 3841,
+   "attr": null,
+   "seq": 748,
+   "upload": null,
+   "detail": "0006000000000000 vs 0000000000000000",
+   "cause": "alu-44",
+   "question": "MecMgr answers a Create and a Set of ME 806 under entity class 44 with 00 06 in the content: which handler answers it, and what does the content mean? (read MecMgr's dispatch and that handler)"
+  },
+  {
+   "kind": "content",
+   "action": "set",
+   "class": 806,
+   "inst": 3841,
+   "attr": null,
+   "seq": 750,
+   "upload": null,
+   "detail": "0006000000000000 vs 0000000000000000",
+   "cause": "alu-44",
+   "question": "MecMgr answers a Create and a Set of ME 806 under entity class 44 with 00 06 in the content: which handler answers it, and what does the content mean? (read MecMgr's dispatch and that handler)"
+  },
+  {
+   "kind": "content",
+   "action": "create",
+   "class": 807,
+   "inst": 3841,
+   "attr": null,
+   "seq": 754,
+   "upload": null,
+   "detail": "0007000000000000 vs 0000000000000000",
+   "cause": "alu-44",
+   "question": "MecMgr answers a Create and a Set of ME 807 under entity class 44 with 00 07 in the content: which handler answers it, and what does the content mean? (read MecMgr's dispatch and that handler)"
+  },
+  {
+   "kind": "content",
+   "action": "set",
+   "class": 807,
+   "inst": 3841,
+   "attr": null,
+   "seq": 756,
+   "upload": null,
+   "detail": "0007000000000000 vs 0000000000000000",
+   "cause": "alu-44",
+   "question": "MecMgr answers a Create and a Set of ME 807 under entity class 44 with 00 07 in the content: which handler answers it, and what does the content mean? (read MecMgr's dispatch and that handler)"
+  },
+  {
+   "kind": "content",
+   "action": "create",
+   "class": 808,
+   "inst": 3841,
+   "attr": null,
+   "seq": 760,
+   "upload": null,
+   "detail": "0008000000000000 vs 0000000000000000",
+   "cause": "alu-44",
+   "question": "MecMgr answers a Create and a Set of ME 808 under entity class 44 with 00 08 in the content: which handler answers it, and what does the content mean? (read MecMgr's dispatch and that handler)"
+  },
+  {
+   "kind": "content",
+   "action": "set",
+   "class": 808,
+   "inst": 3841,
+   "attr": null,
+   "seq": 762,
+   "upload": null,
+   "detail": "0008000000000000 vs 0000000000000000",
+   "cause": "alu-44",
+   "question": "MecMgr answers a Create and a Set of ME 808 under entity class 44 with 00 08 in the content: which handler answers it, and what does the content mean? (read MecMgr's dispatch and that handler)"
+  },
+  {
+   "kind": "result",
+   "action": "create",
+   "class": 65296,
+   "inst": 3841,
+   "attr": null,
+   "seq": 844,
+   "upload": null,
+   "detail": "1 vs 0",
+   "cause": "single",
+   "question": "The table takes a Create of ME 65296 and the ONT holds its own instance: MecMgr answers 1 (processing error) where we answer 0: what does its Create handler refuse? (read MecMgr's ME 65296 Create handler)"
+  },
+  {
+   "kind": "result",
+   "action": "create",
+   "class": 65302,
+   "inst": 3841,
+   "attr": null,
+   "seq": 892,
+   "upload": null,
+   "detail": "1 vs 0",
+   "cause": "single",
+   "question": "The table takes a Create of ME 65302 and the ONT holds its own instance: MecMgr answers 1 (processing error) where we answer 0: what does its Create handler refuse? (read MecMgr's ME 65302 Create handler)"
+  },
+  {
+   "kind": "result",
+   "action": "create",
+   "class": 65304,
+   "inst": 3841,
+   "attr": null,
+   "seq": 908,
+   "upload": null,
+   "detail": "1 vs 0",
+   "cause": "single",
+   "question": "The table takes a Create of ME 65304 and the ONT holds its own instance: MecMgr answers 1 (processing error) where we answer 0: what does its Create handler refuse? (read MecMgr's ME 65304 Create handler)"
+  }
+ ]
+}

@@ -25,9 +25,12 @@
  * Simple / Expert mode (TASKS #518): isExpert · loadMode · modeSwitch · expertNote — the "mode" block after switchCtl.
  *
  * Controls (W1225 §4.1, W1229): chip · evidenceChips · foldText · dialog (THE way to open a dialog) · searchList · pickButton;
- * trials and live lines (W1234): trialOf · trialBar · callAgentConfirm / callAgentRevert · announce · undoLine · latest; the
+ * trials and live lines (W1234): trialOf · trialBusyText · trialBar · announce · undoLine · latest; the
  * route strip (W1227): personaShort · lineStages · route · openTab · onTab · followUntil — their blocks before saveFile.
  * The row grammar of the identity's rows both ways (W1234): rowParse · rowFormat · rowWords — in KEYS-PURE, beside the validator.
+ * The identity's cells and its one-time notice (W1345, W1401): cellRow · cellCoord · identityRows · identityRowOf · layerWords ·
+ * overridesNote · identityHow · identityNotice — their block after pickButton; the identity's static tables: profileTables, cellName, profileGroup, onuDraws, identityPlace
+ * (beside keyText).
  */
 
 const callStatus   = rpc.declare({ object: 'luci.gpon', method: 'status' });
@@ -39,7 +42,6 @@ const callClockInfo = rpc.declare({ object: 'luci.gpon', method: 'clock_info' })
 const callGoi      = rpc.declare({ object: 'luci.gpon', method: 'goi' });
 const callGoiStore = rpc.declare({ object: 'luci.gpon', method: 'goi_store' });
 const callSlot     = rpc.declare({ object: 'luci.gpon', method: 'slot' });
-const callIdentity = rpc.declare({ object: 'luci.gpon', method: 'identity' });
 const callSlotSwitch = rpc.declare({ object: 'luci.gpon', method: 'slot_switch', params: [ 'confirm' ], nobatch: true });   /* confirm 'switch' */
 const callLoggerStatus = rpc.declare({ object: 'luci.gpon', method: 'logger_status' });
 /* omcid's Service Map (STATUS_SCHEMA §39; the Connection, Under the hood, Realtime and ONU Configuration pages) and the MIB
@@ -54,11 +56,27 @@ const callOmcidState = rpc.declare({ object: 'luci.gpon', method: 'omcid_state' 
 /* W1189 (TASKS #734, §1.8): the ONT identity — what the OLT sees (omcid.json persona, version 2), the library's picker list, and
  * the four actions (export, the import's plan and trial, remove; D39: buttons, never a Save). A param left undefined is not sent
  * (rpcd refuses a JSON null: gate 2kk) */
-const callProfileGet = rpc.declare({ object: 'luci.gpon', method: 'profile_get' });
+const callProfileGet = rpc.declare({ object: 'luci.gpon', method: 'profile_get', params: [ 'known_key' ] });
+
+/* THE read of what the OLT sees (luci.gpon profile_get; the review of 2026-11-18, item 10 — one way, as mib_get's known_key): held =
+ * the answer this page holds (null: none) -> Promise of { running, persona, key } — the plugin answers "unchanged" without reading
+ * persona.json while held.key is still the file's and omcid's, and the held persona is kept (the SAME object: a page comparing two
+ * answers sees no change). null when the plugin did not answer */
+function profileGet(held) {
+	const k = (held && typeof held.key === 'string' && held.key !== '') ? held.key : undefined;
+	return L.resolveDefault(callProfileGet(k), null).then(function(r) {
+		if (!r || typeof r !== 'object' || r.error)
+			return null;
+		if (r.unchanged === true && k != null && r.key === k)
+			return held;
+		return { running: !!r.running, persona: (r.persona && typeof r.persona === 'object') ? r.persona : null,
+			key: (typeof r.key === 'string') ? r.key : null };
+	});
+}
 const callProfileLibrary = rpc.declare({ object: 'luci.gpon', method: 'profile_library' });
 const callProfileExport = rpc.declare({ object: 'luci.gpon', method: 'profile_export', params: [ 'operator', 'country' ] });
 const callProfileImportPlan = rpc.declare({ object: 'luci.gpon', method: 'profile_import_plan', params: [ 'text' ] });
-const callProfileImportTry = rpc.declare({ object: 'luci.gpon', method: 'profile_import_try', params: [ 'text', 'labels' ], nobatch: true });
+const callProfileImportTry = rpc.declare({ object: 'luci.gpon', method: 'profile_import_try', params: [ 'text' ], nobatch: true });
 const callProfileRemove = rpc.declare({ object: 'luci.gpon', method: 'profile_remove', params: [ 'name' ], nobatch: true });
 /* W1206 §1.1: the agent API's page answer (omci-utils-ng's rpcd omci.agent; ACL luci-app-gpon read) — ONU Configuration reads its
  * `open` experiment: an imported profile on trial says so. Both arguments left undefined (rpcd's defaults) */
@@ -70,17 +88,17 @@ const callUiModeSet = rpc.declare({ object: 'luci.gpon', method: 'ui_mode_set', 
 function injectStyle() {
 	/* the theme adapter (tools/pp_theme.js): the tokens and --pp-* text colours this CSS reads */
 	if (!ppt.css('gpon', [
-		'.gpon-tip-badge { display:inline-block; margin-left:.35em; padding:0 .3em; font-size:85%; ' +
-			'line-height:1.3; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); cursor:help; font-weight:normal; color:var(--pp-muted-fg, #666); ' +
+		'.gpon-tip-badge { display:inline-block; margin-inline-start:.35em; padding:0 .3em; font-size:85%; ' +
+			'line-height:1.3; border-radius:.7em; cursor:help; font-weight:normal; color:var(--pp-muted-fg, #666); ' +
 			'border:1px solid currentColor; vertical-align:middle; user-select:none }',
 		'.gpon-tip-badge:hover, .gpon-tip-badge:focus { color:inherit; outline:none }',
 		'.cbi-tooltip.gpon-tip { white-space:pre-line; max-width:min(32em, calc(100vw - 2em)); ' +
-			'line-height:1.4; padding:.5em .7em; font-weight:normal; text-align:left }',
+			'line-height:1.4; padding:.5em .7em; font-weight:normal; text-align:start }',
+		/* right-to-left (footstrap dir=rtl, TASKS #775): LuCI places a shown tooltip by an inline `left`, but the theme's hidden
+		   position is inset-inline-start = `right` there, and with both set the browser drops `left` — every tooltip stayed off-screen */
+		'html[dir=rtl] .cbi-tooltip.gpon-tip[style] { right:auto }',
 		'.gpon-kv { width:100% } .gpon-kv .td:first-child { width:33%; font-weight:bold }',
-		'.gpon-mono { font-family:monospace; white-space:pre; overflow:auto; max-height:28em; ' +
-			'padding:.8em; border-radius:calc(var(--fs-radius-base, 12px) * 4 / 12); font-size:12px; line-height:1.35; ' +
-			'background:#1a1a1a; color:#f0f0f0; border:1px solid #444 }',
-		'.gpon-badge { display:inline-block; padding:.1em .6em; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); font-size:90%; ' +
+		'.gpon-badge { display:inline-block; padding:.1em .6em; border-radius:1em; font-size:90%; ' +
 			'color:#fff; background:#6e6e6e }',
 		'.gpon-badge.ok { background:#2e7d32 } .gpon-badge.warn { background:#b45309 } ' +
 			'.gpon-badge.err { background:#c62828 }',
@@ -283,8 +301,8 @@ function ploamNotation(bytes) {
 /* IDENT-GRAMMAR BEGIN — the ONU identity text grammar (D17, TASKS #462, W510). The SAME rules as omci-utils-ng
  * src/common/omng_ident.h, which config_onu (the EEPROM fields), omci_ngd (the ONU-G version) and the migration use:
  *   "\0" = one 0x00 byte, "\xHH" = one byte (two hex digits, either case), any other character stands for itself;
- *   a value shorter than its field is padded with 0x00. identRender is the inverse (trailing 0x00 dropped; bytes outside
- *   0x20..0x7e and the backslash as "\xNN"), so what the page shows decodes back to the same bytes.
+ *   a value shorter than its field is padded with 0x00. The pages decode (the field validator, the apply notice's comparison);
+ *   none renders bytes back as a text, so the grammar's inverse is the C's alone (omng_ident_render).
  * port_scoping/scripts/ident_grammar_check.py runs these functions (headless chromium) against the C header's. */
 function identNext(s, i) {
 	if (s.charAt(i) === '\\' && s.charAt(i + 1) === '0')
@@ -315,26 +333,35 @@ function identDecode(text, len) {
 	return { bytes: bytes, n: n, fits: fits, tailZero: tailZero };
 }
 
-function identRender(bytes) {
-	let end = bytes.length, out = '';
-	while (end > 0 && !bytes[end - 1])
-		end--;
-	for (let i = 0; i < end; i++) {
-		const c = bytes[i];
-		out += (c < 0x20 || c > 0x7e || c === 0x5c) ? '\\x' + ('0' + c.toString(16)).slice(-2) : String.fromCharCode(c);
-	}
-	return out;
-}
-
-/* "535047" -> [0x53, 0x50, 0x47], 0x00-padded (or cut) to len */
-/* #531 / #541: the stick this image was built for — the device tree's `model` (one OpenWrt device profile per stick), as
- * `ubus call system board` reports it; never a file. One request per document. stickName(): the model as words ("Huawei
- * MA5671A"); '' when unknown. The DT convention "SFP - …" of the generic falcon board loses its prefix. */
+/* `ubus call system board` — its `model` is /tmp/sysinfo/model, which the boot writes from stick_id's detected model (W1291; the
+ * device tree's own model is the image's family name). One request per document. stickName(): the model as words ("Nokia
+ * G-010S-P"); '' when unknown. The DT convention "SFP - …" of the family name loses its prefix. */
 let boardP = null;
 function board() {
 	if (!boardP)
 		boardP = L.resolveDefault(callBoard(), {});
 	return boardP;
+}
+/* THE LuCI-side reader of the release files (W1391, TASKS #792): releaseOf(text) parses one — KEY=value lines, a value bare or in
+ * ' or " quotes — into an object (null for no text); release() is the running image's /etc/peterpon_release through it, read once
+ * per document (null when unreadable). Lenient on purpose: another slot's release file may come from an older image whose values
+ * were bare (W1337); omci-utils-ng's omng_release (strict os-release(5)) reads the running image's on the unit side. */
+function releaseOf(text) {
+	if (typeof text !== 'string' || !text)
+		return null;
+	const out = {};
+	text.split('\n').forEach(function(l) {
+		const m = l.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)=(?:'([^']*)'|"([^"]*)"|(\S*))\s*$/);
+		if (m)
+			out[m[1]] = m[2] != null ? m[2] : (m[3] != null ? m[3] : m[4]);
+	});
+	return Object.keys(out).length ? out : null;
+}
+let releaseP = null;
+function release() {
+	if (!releaseP)
+		releaseP = L.resolveDefault(fs.read('/etc/peterpon_release'), null).then(releaseOf);
+	return releaseP;
 }
 /* W728/W729: the flash part as the kernel probed it (luci.gpon flash_part: spi-nor's sysfs) — the two sticks of this project carry
  * different parts (Spansion S25FL128S, Winbond W25Q128), so no page may name one from memory. One request per document. */
@@ -347,7 +374,7 @@ function flashPart() {
 /* U-Boot builds we know by the md5 of the bytes U-Boot uses (W636: both units carry this one, byte for byte). Under the hood's U-Boot
  * card and the U-Boot page's boot loader check read it; null = not a build we know. */
 const KNOWN_UBOOT = {
-	'md5:1bf0ea96adfcf22eaa622f8a345d0576': _('Huawei MA5671A — the stock boot loader')
+	'md5:1bf0ea96adfcf22eaa622f8a345d0576': _('the stock boot loader of the Source Photonics board (as on this project\'s two units)')
 };
 function ubootBuild(md5) {
 	return (md5 && KNOWN_UBOOT[md5]) || null;
@@ -360,44 +387,6 @@ function clockInfo() {
 		clockP = L.resolveDefault(callClockInfo(), {});
 	return clockP;
 }
-/* TASKS #640: the commercial model a stick_id document points at — the board family's models whose EEPROM fits what was measured
- * (`board.fits`), narrowed by the maker's factory marks (`maker.name`, factory or probably), or the only one that fits; null when the
- * document does not single one out (an FS unit and an MA5671A share the family and the emulated EEPROM). Never from user-set values. */
-function stickModel(sid, brd) {
-	if (sid && sid.stick_id)
-		sid = sid.stick_id;
-	const bd = sid && sid.board, mk = sid && sid.maker;
-	const hname = String((brd && brd.hostname) || '');
-	if (!bd || (bd.verdict !== 'certain' && bd.verdict !== 'likely')) {
-		if (hname === 'Alcatel-Lucent') return 'Alcatel-Lucent G-010S-P';
-		if (hname === 'NOKIA') return 'Nokia G-010S-A';
-		return null;
-	}
-
-	if (bd.id === 'sps') {
-		const eep = (sid && sid.eeprom && sid.eeprom.verdict) || '';
-		if (eep === 'chip' || hname === 'Alcatel-Lucent')
-			return 'Alcatel-Lucent G-010S-P';
-		if (eep === 'emulated') {
-			if (mk && mk.name === 'FS') return 'FS GPON-ONU-34-20BI';
-			return 'Huawei MA5671A';
-		}
-	} else if (bd.id === 'cig' || hname === 'NOKIA') {
-		return 'Nokia G-010S-A';
-	} else if (bd.id === 'tw') {
-		return 'Zyxel PMG3000-D20B';
-	}
-
-	const fits = Array.isArray(bd.fits) ? bd.fits.filter(function(f) { return typeof f === 'string' && f !== ''; }) : [];
-	if (mk && (mk.verdict === 'factory' || mk.verdict === 'probably') && mk.name) {
-		const w = String(mk.name).toLowerCase();
-		const hit = fits.filter(function(f) { return f.toLowerCase().indexOf(w) === 0; });
-		if (hit.length === 1)
-			return hit[0];
-	}
-	return fits.length === 1 ? fits[0] : null;
-}
-
 function stickName(b) {
 	return String((b && b.model) || '').replace(/^SFP\s*-\s*/, '').trim();
 }
@@ -410,29 +399,20 @@ function stickId() {
 		stickIdP = L.resolveDefault(callStickId(), null);
 	return stickIdP;
 }
-/* W1063: the stick's name as the pages show it — stick_id's model when it singles one out (stickModel), else the board family it
- * names (`board.name`), else '' (a board it does not recognise). Only without a stick_id document (the read failed) does the device
- * tree's model (what this firmware was built for: stickName(b)) stand in. r = stickId()'s answer, b = board()'s. */
+/* W1063: the stick's name as the pages show it — stick_id's model (`board.model`: the ONE place it is decided, W1169) when it
+ * singles one out, else the board family it names (`board.name`), else '' (a board it does not recognise). Without a stick_id
+ * document (the read failed) the system's model stands in (the same detection, written at boot). r = stickId()'s answer, b =
+ * board()'s. */
 function stickTitle(r, b) {
 	const d = r && r.stick_id;
 	if (!d)
 		return stickName(b);
-	return stickModel(d, b) || String((d.board && d.board.name) || '');
+	return String((d.board && (d.board.model || d.board.name)) || '');
 }
-/* W1063: the EEPROM verdict of a stickId() answer ('chip' · 'emulated' · 'undetermined' · 'not_measured'), null without a document */
+/* W1063: the EEPROM verdict of a stickId() answer ('chip' · 'emulated' · 'undecided' · 'not_measured'), null without a document */
 function stickEeprom(r) {
-	const sid = (r && r.stick_id) ? r.stick_id : r;
-	const e = sid && sid.eeprom;
+	const e = r && r.stick_id && r.stick_id.eeprom;
 	return (e && typeof e.verdict === 'string') ? e.verdict : null;
-}
-
-function hexBytes(hex, len) {
-	const out = [];
-	for (let i = 0; i < len; i++) {
-		const h = String(hex || '').substr(2 * i, 2);
-		out.push(/^[0-9A-Fa-f]{2}$/.test(h) ? parseInt(h, 16) : 0);
-	}
-	return out;
 }
 
 /* An identity value as the OLT will receive it into a `maxbytes` field (omci-utils-ng gpon_keys.c gk_check, kind GKF_IDENT,
@@ -628,22 +608,6 @@ function kIntent(kind, a, s) {
 		const v = s === '' ? 0 : kNum(s, +a[1]);
 		return (s === '' || (v !== null && v >= +a[0])) ? null : { code: 'mgmt' };
 	}
-	/* gpon.onu.mcast_vlan (omng_intent.c omcid_intent_mcast_parse): "A[@P]" or "A[@P]:M", A/M a VLAN a[0]..a[1], optional P 0..7 */
-	if (kind === 'mcast') {
-		s = kTrim(s);
-		if (s === '')
-			return null;
-		const c = s.indexOf(':');
-		const vid = function(t) { const v = kNum(kTrim(t), +a[1]); return v !== null && v >= +a[0]; };
-		const routerSide = function(t) {
-			const at = t.indexOf('@');
-			if (at < 0)
-				return vid(t);
-			const p = kNum(kTrim(t.slice(at + 1)), 7);
-			return p !== null && vid(t.slice(0, at));
-		};
-		return (c < 0 ? routerSide(s) : (routerSide(s.slice(0, c)) && vid(s.slice(c + 1)))) ? null : { code: 'mcast' };
-	}
 	const vmax = +a[1], pmax = +a[2], most = +a[3];
 	const groups = s.split(',').filter(function(g) { return g !== ''; });   /* strtok_r: no empty group */
 	let n = 0;
@@ -696,10 +660,12 @@ function kA0(sub, len, v) {
 }
 
 /* W1189 (TASKS #734) — THE row grammar of the owner's identity changes, omci-utils-ng src/common/omng_prof_rows.c
- * omng_prow_parse, step for step. The quirk / action / fact words come from the option's form (gk_form_spec: prow:KIND:MAX:WORDS,
- * '|' separated — the C tables themselves); the access and scope words are the grammar's own, as in the C. */
-const K_ACCESS = [ 'r', 'rw', 'absent', 'present' ], K_SCOPE = [ 'device', 'stack' ];
-const K_ROW_KINDS = [ 'quirk', 'answer', 'attr', 'class', 'fact' ];
+ * omng_prow_parse, step for step. The action words and the switches' KINDs and LAYERs come from the option's form (gk_form_spec:
+ * prow:KIND:MAX:WORDS[:LAYERS], '|' separated — the C tables themselves); the access words are the grammar's own, as in the C. The
+ * kinds are the custom profile's row lists (gpon.@profile.KIND; `fact` = the C's OMNG_PROW_SWITCH); its policy items are
+ * NAME=VALUE of their own forms (ppolicy, kIdList), not rows of this grammar. */
+const K_ACCESS = [ 'r', 'rw', 'absent', 'present' ];
+const K_ROW_KINDS = [ 'class', 'attr', 'answer', 'fact' ];
 /* W1208: the actions an answer row may key on an attribute MASK (omng_prof_rows.c omng_prow_action_masked) */
 const K_MASKED = [ 'set', 'get', 'get_next', 'get_current_data', 'set_table' ];
 
@@ -718,28 +684,25 @@ function kRowNum(s, i, maxdig, max) {
 
 /* W1234 — THE row grammar BOTH WAYS, omng_prof_rows.c step for step (one parser: the validator below, the ONT Profile page's
  * block editors and the Connection page's ledger links all read a row through it):
- *   rowParse(kind, text, words) -> the parts, or null where omng_prow_parse refuses the text:
- *     quirk  { kind, on, word }                          +WORD | -WORD
+ *   rowParse(kind, text, words, layers) -> the parts, or null where omng_prow_parse refuses the text:
  *     answer { kind, cls, action, inst, mask, result }   CLASS.ACTION[.INSTANCE][/MASK]=RESULT (inst null = every instance,
  *                                                        mask 0 = any mask)
  *     attr   { kind, cls, attr, access }                 CLASS.N=r | rw | absent | present
  *     class  { kind, cls, access }                       CLASS=absent | present
- *     fact   { kind, on, scope, word }                   +SCOPE.FACT | -SCOPE.FACT
- *   words: the kind's vocabulary (the quirk, action or fact words of the option's form, gk_form_spec — the C tables themselves);
- *   omitted: rowWords(kind)
+ *     fact   { kind, on, scope, word }                   +LAYER.KIND | -LAYER.KIND (W1334 §5.6: the custom profile's
+ *                                                        switches, scope the LAYER)
+ *   words: the kind's vocabulary (the action words, or the switches' KINDs, of the option's form, gk_form_spec — the C tables
+ *   themselves); omitted: rowWords(kind). layers (fact only): the LAYERs of the prow:fact:MAX:KINDS:LAYERS form; omitted:
+ *   rowWords('layer')
  *   rowFormat(parts) -> the CANONICAL text, omng_prow_format's (no leading zero, a mask as /0x and four lower-case digits), or ''
- *   for parts it would not write
- *   rowWords(kind) -> a kind's vocabulary from the module's forms (quirk, answer = the actions, fact; [] before loadKeyForms);
- *   'access' and 'scope': the grammar's own
+ *   for parts it would not write (a switch's LAYER is judged against rowWords('layer'): '' before loadKeyForms)
+ *   rowWords(kind) -> a kind's vocabulary from the module's forms (answer = the actions, fact = the KINDs, layer = the LAYERs; []
+ *   before loadKeyForms); 'access': the grammar's own
  * luci_key_forms_check.py R pins both directions against the C (omng_prow_parse / omng_prow_format) on the shared vectors. */
-function rowParse(kind, text, words) {
+function rowParse(kind, text, words, layers) {
 	const s = String(text == null ? '' : text);
 	const w = Array.isArray(words) ? words : rowWords(kind);
 	switch (kind) {
-	case 'quirk':                           /* +WORD | -WORD */
-		if ((s.charAt(0) !== '+' && s.charAt(0) !== '-') || w.indexOf(s.slice(1)) < 0)
-			return null;
-		return { kind: kind, on: s.charAt(0) === '+', word: s.slice(1) };
 	case 'answer': {                        /* CLASS.ACTION[.INSTANCE][/MASK]=RESULT */
 		let n = kRowNum(s, 0, 5, 65535);
 		if (!n || s.charAt(n.i) !== '.')
@@ -786,9 +749,9 @@ function rowParse(kind, text, words) {
 			return null;
 		return { kind: kind, cls: n.v, access: s.slice(n.i + 1) };
 	}
-	case 'fact': {                          /* +SCOPE.FACT | -SCOPE.FACT */
-		const dot = s.indexOf('.');
-		if ((s.charAt(0) !== '+' && s.charAt(0) !== '-') || dot < 0 || K_SCOPE.indexOf(s.slice(1, dot)) < 0 ||
+	case 'fact': {                          /* W1334 §5.6: +LAYER.KIND | -LAYER.KIND */
+		const dot = s.indexOf('.'), sc = Array.isArray(layers) ? layers : rowWords('layer');
+		if ((s.charAt(0) !== '+' && s.charAt(0) !== '-') || dot < 0 || sc.indexOf(s.slice(1, dot)) < 0 ||
 		    w.indexOf(s.slice(dot + 1)) < 0)
 			return null;
 		return { kind: kind, on: s.charAt(0) === '+', scope: s.slice(1, dot), word: s.slice(dot + 1) };
@@ -803,8 +766,6 @@ function rowFormat(p) {
 	if (!p || typeof p !== 'object')
 		return '';
 	switch (p.kind) {
-	case 'quirk':
-		return (typeof p.word === 'string' && p.word !== '') ? (p.on ? '+' : '-') + p.word : '';
 	case 'answer': {
 		if (!num(p.cls, 65535) || typeof p.action !== 'string' || p.action === '' || !num(p.result, 9) || p.result === 8)
 			return '';
@@ -817,33 +778,68 @@ function rowFormat(p) {
 	case 'class':
 		return (num(p.cls, 65535) && K_ACCESS.indexOf(p.access) >= 2) ? p.cls + '=' + p.access : '';
 	case 'fact':
-		return (K_SCOPE.indexOf(p.scope) >= 0 && typeof p.word === 'string' && p.word !== '') ? (p.on ? '+' : '-') + p.scope + '.' + p.word : '';
+		return (rowWords('layer').indexOf(p.scope) >= 0 && typeof p.word === 'string' && p.word !== '') ? (p.on ? '+' : '-') + p.scope + '.' + p.word : '';
 	}
 	return '';
 }
 
 /* gpon_keys.c GKF_PROW: items separated by ONE space (a C reader gets the list joined so), each through the row grammar, at
- * most MAX of them; a = [ KIND, MAX, WORDS… ] of the form */
+ * most MAX of them; a = [ KIND, MAX, WORDS[, LAYERS] ] of the form (W1334 §5.6: prow:fact:MAX:KINDS:LAYERS = the custom
+ * profile's switches +LAYER.KIND, each LAYER.KIND at most once — gk_list_item_id) */
 function kRows(a, v) {
 	const kind = a[0], max = +a[1];
-	const words = a.slice(2).join(':').split('|').filter(function(w) { return w !== ''; });
+	const words = String(a[2] || '').split('|').filter(function(w) { return w !== ''; });
+	const layers = (a.length > 3) ? String(a[3]).split('|').filter(function(w) { return w !== ''; }) : null;
 	if (K_ROW_KINDS.indexOf(kind) < 0)
 		return { code: 'kind' };
 	if (!kPrintable(v) || v.charAt(0) === ' ' || v.charAt(v.length - 1) === ' ')
 		return { code: 'prow_space' };
-	const items = v.split(' ');
+	const items = v.split(' '), seen = {};
 	for (let i = 0; i < items.length; i++) {
 		if (items[i] === '')
 			return { code: 'prow_space' };
-		if (items[i].length >= 96 || rowParse(kind, items[i], words) === null)
+		const p = (items[i].length >= 96) ? null : rowParse(kind, items[i], words, layers);
+		if (p === null)
 			return { code: 'prow_row', text: items[i] };
+		if (layers && i < 32) {
+			const id = p.scope + '.' + p.word;
+			if (seen[id])
+				return { code: 'list_twice', text: id };
+			seen[id] = true;
+		}
 	}
 	return items.length > max ? { code: 'prow_many', n: items.length } : null;
 }
 
-/* gpon_keys.c gk_persona_name_ok: a library name — 1-24 of a-z 0-9 _, a letter first, never auto / generic */
-function kPersonaName(v) {
-	return /^[a-z][a-z0-9_]{0,23}$/.test(v) && v !== 'auto' && v !== 'generic';
+/* W1334 §5.6: a custom profile's cells and policy items — gpon_keys.c GKF_PCELL / GKF_PPOLICY: a = [ MAX, ID=FORM;ID=FORM… ] of the
+ * form (pcell:MAX:… / ppolicy:MAX:…), every ID it may name with the form of its value; items separated by ONE space, each
+ * ID=VALUE with a value of that form (keyCheck), never empty, each ID at most once, an item at most `most` bytes (a cell's 127:
+ * GK_PCELL_ITEM_MAX; a policy item is a row of the row grammar, 95), at most MAX items. code: the refusal's code of a bad item */
+function kIdList(a, v, code, most) {
+	const max = +a[0], forms = {};
+	String(a.slice(1).join(':')).split(';').forEach(function(e) {
+		const q = e.indexOf('=');
+		if (q > 0)
+			forms[e.slice(0, q)] = e.slice(q + 1);
+	});
+	if (!kPrintable(v) || v.charAt(0) === ' ' || v.charAt(v.length - 1) === ' ')
+		return { code: 'prow_space' };
+	const items = v.split(' '), seen = {};
+	for (let i = 0; i < items.length; i++) {
+		const it = items[i], q = it.indexOf('=');
+		if (it === '')
+			return { code: 'prow_space' };
+		const id = (q > 0) ? it.slice(0, q) : null, val = (q > 0) ? it.slice(q + 1) : '';
+		if (kBytes(it).length > most || id === null || !Object.prototype.hasOwnProperty.call(forms, id) || val === '' ||
+		    keyCheck(forms[id], val, null) !== null)
+			return { code: code, text: it };
+		if (i < 32) {
+			if (seen[id])
+				return { code: 'list_twice', text: id };
+			seen[id] = true;
+		}
+	}
+	return items.length > max ? { code: 'list_many', n: items.length, max: max } : null;
 }
 
 function keyCheck(spec, value, rel) {
@@ -858,6 +854,10 @@ function keyCheck(spec, value, rel) {
 		return kNumHex(v, +a[0], +a[1]) ? null : no('uint');
 	case 'enum':
 		return (a.join(':').split('|').indexOf(v) >= 0) ? null : no('enum');
+	case 'enumi': {                         /* W1334 part O5c: the word in any case (gpon_keys.c enum_find: ASCII A-Z only) */
+		const low = function(t) { return t.replace(/[A-Z]/g, function(c) { return c.toLowerCase(); }); };
+		return a.join(':').split('|').some(function(w) { return low(w) === low(v); }) ? null : no('enum');
+	}
 	case 'word':
 		return (kPrintable(v) && v.indexOf(' ') < 0) ? null : no('word');
 	case 'text':
@@ -866,11 +866,17 @@ function keyCheck(spec, value, rel) {
 		if (!/^[A-Za-z0-9._@:+=%,\/^-]*$/.test(v))
 			return no('safe_char');
 		return v.length <= +a[0] ? null : no('safe_long');
-	case 'file':
-		return (kPrintable(v) && !/[\/ \t]/.test(v) && v !== '.' && v !== '..' && v.length <= +a[0]) ? null : no('file');
+	case 'file':                            /* W1334 part O5c: a blank inside a name taken, never at either end; never a path */
+		return (kPrintable(v) && v.indexOf('/') < 0 && v.charAt(0) !== ' ' && v.charAt(v.length - 1) !== ' ' && v !== '.' &&
+			v !== '..' && v.length <= +a[0]) ? null : no('file');
 	case 'ident': {
 		const c = identCheck(v, +a[0]);
-		return c ? no(c) : null;
+		if (c)
+			return no(c);
+		/* W1334 §5.6 C2 (ident:N:1, the six common cells' options): no value is "not set" — zero bytes only refused */
+		if (a.length > 2 || (a.length > 1 && a[1] !== '1'))
+			return { code: 'kind' };           /* (an ident form of another flag: gk_form_check's UNKNOWN) */
+		return (a[1] === '1' && identDecode(v, +a[0]).bytes[0] === 0) ? no('ident_empty') : null;
 	}
 	case 'serial':
 		return kSerial(b) ? null : no('serial');
@@ -883,12 +889,12 @@ function keyCheck(spec, value, rel) {
 	case 'uvlan':
 	case 'tvlan':
 	case 'mgmt':
-	case 'mcast':
 		return kIntent(f.kind, a, b);
 	case 'ipv4':
 		return kIPv4(v, a[0] === 'prefix') ? null : no('ipv4');
-	case 'mac':
-		return /^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$/.test(v) ? null : no('mac');
+	case 'mac':                             /* gpon_keys.c GKF_MAC (omng_mac_check): a netdev's unicast MAC — not all zeros, no group bit */
+		return (/^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$/.test(v) && !(parseInt(v.substr(0, 2), 16) & 1) &&
+			!/^(00:){5}00$/.test(v)) ? null : no('mac');
 	case 'a0':
 		return kA0(a[0], +a[1], v);
 	case 'br': {
@@ -896,17 +902,21 @@ function keyCheck(spec, value, rel) {
 			return null;
 		return (/^[0-9]{1,3}$/.test(v) && +v >= +a[0] && +v <= +a[1]) ? null : no('br');
 	}
-	case 'pstack':                          /* W1189: a stack of the installed library (its names, '|' separated) */
-		return (kPersonaName(v) && a.join(':').split('|').indexOf(v) >= 0) ? null : no('enum');
-	case 'prow':                            /* W1189: the owner's rows (persona_quirk / _answer / _attr / _class / _fact) */
+	case 'prow':                            /* the custom profile's rows (gpon.@profile.class / attr / answer / fact) */
 		return kRows(a, v);
+	case 'pcell':                           /* W1334 §5.6: a custom profile's cells, COORD=VALUE (GK_PCELL_ITEM_MAX 127) */
+		return kIdList(a, v, 'pcell_row', 127);
+	case 'ppolicy':                         /* W1334 §5.6: a custom profile's answer policy, NAME=WORD (a row: 95) */
+		return kIdList(a, v, 'ppolicy_row', 95);
+	case 'hex':                             /* W1334 §5.5: exactly N bytes as 2N hex digits (an image hash, 7.I.6) */
+		return new RegExp('^[0-9A-Fa-f]{' + (2 * +a[0]) + '}$').test(v) ? null : no('hex');
 	}
 	return no('kind');                      /* a kind this page does not know: refused, never waved through */
 }
 
 /* each row kind's notation (omng_prof_rows.h), shown in a refusal as written — not words to translate */
-const ROW_SHAPE = { quirk: '+WORD / -WORD', answer: 'CLASS.ACTION=RESULT / CLASS.ACTION.INSTANCE=RESULT / CLASS.ACTION[.INSTANCE]/MASK=RESULT',
-	attr: 'CLASS.N=r / rw / absent / present', class: 'CLASS=absent / present', fact: '+SCOPE.FACT / -SCOPE.FACT' };
+const ROW_SHAPE = { answer: 'CLASS.ACTION=RESULT / CLASS.ACTION.INSTANCE=RESULT / CLASS.ACTION[.INSTANCE]/MASK=RESULT',
+	attr: 'CLASS.N=r / rw / absent / present', class: 'CLASS=absent / present', fact: '+LAYER.KIND / -LAYER.KIND' };
 
 /* the page's words for a refusal (the codes keyCheck returns; numbers from the option's form) */
 function keyRefusal(spec, r) {
@@ -927,25 +937,30 @@ function keyRefusal(spec, r) {
 	case 'ploam_hex_char': return _('Hex: only the digits 0-9 and a-f, in pairs that may be separated by spaces or colons.');
 	case 'ploam_hex_len': return _('Hex: 20 hex digits (10 bytes), or 0x followed by fewer, padded with zeros.');
 	/* TASKS #707 (W1109): what the stock firmware sent for any other code — the refusal's second sentence (gpon_keys.c's too) */
-	case 'omcc': return _('Enter a known OMCC version: 128-134, 150, 160-164 or 176-180. For any other code the stock firmware sent 130 (0x82).');
+	case 'omcc': return _('Enter a known OMCC version: 128-134, 150, 160-164 or 176-180.');
 	case 'uvlan': return _('Enter a VLAN ID from 0 to 4094, or "u".');
 	case 'tvlan_many': return _('At most 16 pairs (%d given).').format(r.n);
 	case 'tvlan_pair': return _('Invalid entry "%s". Use pairs such as 2:41,3:43,4:u,5:44@5 (VLAN 0-4094, "u" = untagged, "@0-8" = priority).').format(r.text);
 	case 'mgmt': return _('Enter a VLAN ID from 1 to 4094.');
-	case 'mcast': return _('Enter a VLAN ID from 1 to 4094 (optionally @0-7 priority), or router[@0-7]:operator such as 43@5:40.');
-	case 'ipv4': return (a[0] === 'prefix')
-		? _('Enter an IPv4 address with optional prefix length, such as 192.168.100.2/24 (no leading zeros).')
-		: _('Enter an IPv4 address such as 192.168.1.1 (no leading zeros, no prefix length).');
+	case 'ipv4': return _('Enter an IPv4 address such as 192.168.1.1 (no leading zeros, no prefix length).');
 	case 'a0_text': return _('1 to %d printable characters, not starting with a space.').format(+a[1]);
 	case 'a0_oui': return _('Three hex bytes, e.g. 00:E0:4C.');
 	case 'a0_date': return _('YYMMDD, optionally followed by a 1-2 character lot code.');
 	case 'br': return _('Empty, "factory", or a number from 1 to 255 (units of 100 Mbit/s).');
-	/* W1153: gpon.onu.persona — a device this module's persona library does not have; W1189: persona_stack likewise */
+	/* W1153: gpon.onu.persona — a device this module's persona library does not have */
 	case 'enum': return _('Choose one of the values in the list.');
 	/* W1189: a list of the owner's identity rows (the shapes are the grammar's notation, omng_prof_rows.h) */
 	case 'prow_space': return _('Separate the rows with one space.');
-	case 'prow_row': return _('"%s" is not a row of this list. Rows are written %s.').format(r.text, ROW_SHAPE[a[0]] || a[0]);
+	case 'prow_row': return _('"%s" is not a row of this list. Rows are written %s.').format(r.text,
+		ROW_SHAPE[a[0]] || a[0]);
 	case 'prow_many': return _('At most %d rows (%d given).').format(+a[1], r.n);
+	/* W1334 §5.6: a custom profile's cells and policy items, and the at-most-once rule of its lists */
+	case 'ident_empty': return _('Zero bytes only is no value: switch the value off to send the model\'s.');
+	case 'pcell_row': return _('"%s" is not a value of this profile. Each is written CELL=VALUE (for example 257.3=340), in that cell\'s own form, a space inside a text as "\\x20"; the values of "What the OLT sees" are set on the unit itself.').format(r.text);
+	case 'ppolicy_row': return _('"%s" is not a policy item. Each is written NAME=WORD, with one of that row\'s words.').format(r.text);
+	case 'list_twice': return _('"%s" is named twice; each is named at most once.').format(r.text);
+	case 'list_many': return _('At most %d items (%d given).').format(r.max, r.n);
+	case 'hex': return _('Exactly %d bytes, written as %d hex digits.').format(+a[0], 2 * +a[0]);
 	}
 	return _('Expecting: %s').format(String(spec));   /* (luci-base's words) a kind no field of ours uses: luci_key_forms_check S */
 }
@@ -956,18 +971,20 @@ function keyRefusal(spec, r) {
  * setting that silently does nothing. Only a value is refused: an empty field (the option removed) stores nothing. */
 let keyForms = null;
 
-/* W1234: a row kind's vocabulary, from the module's forms (prow:KIND:MAX:WORDS): quirk -> the quirk words, answer -> the action
- * words, fact -> the fact words; attr / access -> r rw absent present; class -> absent present; scope -> device stack */
+/* a row kind's vocabulary, from the module's forms of the custom profile's lists (W1334 §5.6: gpon.@profile.KIND = prow:KIND:MAX:
+ * WORDS): answer -> the action words; attr / access -> r rw absent present; class -> absent present; fact -> the KINDs a switch
+ * names; layer -> its LAYERs (model family) */
 function rowWords(kind) {
 	if (kind === 'attr' || kind === 'access')
 		return K_ACCESS.slice();
 	if (kind === 'class')
 		return K_ACCESS.slice(2);
-	if (kind === 'scope')
-		return K_SCOPE.slice();
-	const spec = keyForms ? keyForms['gpon.onu.persona_' + kind] : null;
+	/* W1334 §5.6: 'layer' — the switches' LAYERs, the fact form's last field (prow:fact:MAX:KINDS:LAYERS) */
+	const spec = keyForms ? keyForms['gpon.@profile.' + (kind === 'layer' ? 'fact' : kind)] : null;
 	const a = spec ? keyForm(spec).a : [];
-	return (a[0] === kind) ? a.slice(2).join(':').split('|').filter(function(w) { return w !== ''; }) : [];
+	if (kind === 'layer')
+		return (a[0] === 'fact' && a.length > 3) ? String(a[3]).split('|').filter(function(w) { return w !== ''; }) : [];
+	return (a[0] === kind) ? String(a[2] || '').split('|').filter(function(w) { return w !== ''; }) : [];
 }
 
 /* THE field validator: option `key` of the registry (config.section.option); rel(section_id) -> the related options' values. A
@@ -977,18 +994,177 @@ function vKey(key, rel) {
 		if (!keyForms)
 			return (value == null || value === '') ? true :
 				_('The module\'s rules for this field could not be read. Reload the page before saving.');
-		const spec = keyForms[key];
+		const spec = keyForms[typeKey(key)];
 		if (!spec)
 			return true;
 		const r = keyCheck(spec, value, rel ? rel(section_id) : null);
 		return r ? keyRefusal(spec, r) : true;
 	};
 }
+
+/* W1334 §5.6: a custom profile's option (gpon.u_NAME.OPTION, NAME 1-22 of a-z0-9_) is a row of the registry under its TYPE key
+ * gpon.@profile.OPTION; any other key is its own */
+function typeKey(key) {
+	const m = /^gpon\.u_[a-z0-9_]{1,22}\.([A-Za-z0-9_]+)$/.exec(String(key));
+	return m ? 'gpon.@profile.' + m[1] : String(key);
+}
+
+/* a validator of a VALUE by its form string alone (a row of persona.cells[] / key_forms profile tables carries `form`, the very
+ * string an option of that form has) -> (value) -> true | the refusal */
+function vForm(spec) {
+	return function(value) {
+		if (spec == null || spec === '')
+			return true;
+		const r = keyCheck(spec, value, null);
+		return r ? keyRefusal(spec, r) : true;
+	};
+}
 /* KEYS-PURE END */
+
+/* W1265 (TASKS #767): the options' help texts, from the same answer (luci.gpon key_forms: `config_onu keys`' detail column —
+ * gpon_keys.h GPON_KEY_GUIDE, the ONE home of each text, which the AI-agent reference also reads); a bit option's switches are its
+ * identity row's bits[] (profileTables: GPON_KEY_BITS' rows). A text is English in the table and translated here at run time: its
+ * msgid is extracted from the generated msgids/gpon_keytext.js (gate key_guide.py). Without an answer a help text is '' (the page
+ * shows no tooltip) and a bit option has no switches. An option's own label (W1334 K2c, `labels`: the one option a first-boot
+ * notice row can name, gpon.onu.persona) is translated the same way. */
+let keyTexts = null, keyDefs = null, keyProfile = null, keyLabels = null;
+
+/* option `key`'s help text: part i (a text the page splits around its own lines), or every part, one per line */
+function keyText(key, i) {
+	const t = keyTexts ? keyTexts[key] : null;
+	if (typeof t !== 'string' || t === '')
+		return '';
+	const parts = t.split('\f');
+	if (i != null)
+		return (parts[i] != null) ? _(parts[i]) : '';
+	return parts.map(function(p) { return _(p); }).join('\n');
+}
+
+/* W1345 / W1401 (W1334 §5.5 "THE TABLES the pages and the agent read", §5.6 "key_forms"): the identity's static tables from the same
+ * answer (`config_onu keys` at omng-keys 5, served with omcid down) — { groups[] {id, title, lead}, cells[], facts[] {kind, name,
+ * help} } — the texts translated at run time as keyText's. A cell row as served: { id, kind (attribute | shape | policy), cell (the
+ * coordinate | null), name, group, form, common, store (unit | profile), home (the option, or cell:COORD / policy:KEY), help, words[]
+ * {word, label} (a policy row's), bits[] {bit, known, label} (iop_mask's) }; each row gains `place`, where the page writes it: a
+ * unit row's home option { store: 'unit', uci }, a profile row's item of the custom profile (§5.6: `list cell` COORD=VALUE, `list
+ * policy` NAME=WORD) { store: 'profile', list, key } — whatever option the step before that home still names — and `overridable`
+ * (a row with a home). null without an answer (the pages then say so, never a table of their own) */
+function profileTables() {
+	const p = keyProfile;
+	if (!p)
+		return null;
+	const tr = function(t) { return (typeof t === 'string' && t !== '') ? _(t) : ''; };
+	const place = function(c) {
+		if (c.store === 'unit')
+			return /^[a-z_]+\.[A-Za-z0-9_@]+\.[A-Za-z0-9_]+$/.test(String(c.home || '')) ? { store: 'unit', uci: String(c.home) } : null;
+		if (c.store !== 'profile')
+			return null;
+		return (c.kind === 'policy') ? { store: 'profile', list: 'policy', key: String(c.id) }
+			: c.cell ? { store: 'profile', list: 'cell', key: String(c.cell) } : null;
+	};
+	return {
+		groups: (Array.isArray(p.groups) ? p.groups : []).map(function(g) { return Object.assign({}, g, { title: tr(g.title), lead: tr(g.lead) }); }),
+		cells: (Array.isArray(p.cells) ? p.cells : []).filter(function(c) { return c && c.id; }).map(function(c) {
+			const at = place(c);
+			return Object.assign({}, c, { name: tr(c.name), help: tr(c.help), place: at, overridable: !!at,
+				words: (Array.isArray(c.words) ? c.words : []).map(function(w) { return { word: String(w.word), label: tr(w.label) || String(w.word) }; }),
+				bits: (Array.isArray(c.bits) ? c.bits : []).map(function(b) { return { bit: +b.bit, known: !!b.known, label: tr(b.label) }; }) });
+		}),
+		facts: (Array.isArray(p.facts) ? p.facts : []).map(function(f) { return Object.assign({}, f, { name: tr(f.name), help: tr(f.help) }); })
+	};
+}
+
+/* W1401 (W1334 §5.6 "persona.cells[]"): every row of the identity — the static half (profileTables, in the tables' order) joined BY
+ * ID with the resolved half omcid gives (persona.cells[]: { id, class, model, owner, in_force, same, runs }; the status, or
+ * profile_resolve's persona for a draft). A row omcid does not give (omcid down) has model / owner / in_force null. [] without the
+ * tables */
+function identityRows(persona) {
+	const t = profileTables();
+	if (!t)
+		return [];
+	const by = {};
+	((persona && Array.isArray(persona.cells)) ? persona.cells : []).forEach(function(r) { if (r && r.id != null) by[String(r.id)] = r; });
+	return t.cells.map(function(c) {
+		const r = by[String(c.id)] || {};
+		return Object.assign({}, c, { 'class': r['class'] || null, model: r.model || null, owner: r.owner || null,
+			in_force: r.in_force || null, same: r.same === true, runs: (r.runs != null) ? r.runs : null });
+	});
+}
+
+/* the name of the identity's row `id` (profileTables, translated), or '' — where a document names a row by its id alone (the
+ * first-boot notice's place, the Connection assistant's identity evidence) */
+function cellName(id) {
+	const row = ((profileTables() || {}).cells || []).filter(function(c) { return String(c.id) === String(id); })[0];
+	return (row && row.name) ? row.name : '';
+}
+
+/* the tables' group `id` ({ id, title, lead }, translated), or {} without the tables — a page's words for a group (the custom
+ * profiles' "Custom profiles") are its title */
+function profileGroup(id) {
+	return ((profileTables() || {}).groups || []).filter(function(g) { return g && g.id === id; })[0] || {};
+}
+
+/* the row of the identity whose home is option `uci` (a unit row), or null */
+function identityRowOf(persona, uci) {
+	return identityRows(persona).filter(function(c) { return c.place && c.place.store === 'unit' && c.place.uci === uci; })[0] || null;
+}
+
+/* THE rows ONU Configuration › What the OLT sees draws (its six common rows and the shape question, gpon.onu.uni_type): their one
+ * home; the ONT Profile page shows them read-only with a link there */
+function onuDraws(c) {
+	const h = (c && c.place) || {};
+	return !!(c && (c.common || (h.store === 'unit' && h.uci === 'gpon.onu.uni_type')));
+}
+
+/* WHERE a place of the identity is set (the one-time notice's "Where it is set now"): place { kind: cell | group | option, id } ->
+ * { label, path, href } — label: the page's own name for it (a cell's name, a group's title, an option's label); path: the page
+ * and its tab or section ("GPON › ONT Profile › Answers"), href: a link there; path / href null where the pages draw it nowhere.
+ * A cell ONU Configuration draws (onuDraws) and the operator's ONT model are on its What the OLT sees tab; every other cell on the
+ * ONT Profile page in its group's section; a group in its own section (the custom profiles' list: #ppg-custom). null for a place
+ * the tables do not hold */
+function identityPlace(p) {
+	if (!p || typeof p !== 'object')
+		return null;
+	const t = profileTables() || { groups: [], cells: [] }, id = String(p.id);
+	const onu = { path: [ _('GPON'), _('ONU Configuration'), _('What the OLT sees') ].join(' › '), href: L.url('admin/gpon/config_onu') + '#ident' };
+	const inProfile = function(g) {
+		return g ? { path: [ _('GPON'), _('ONT Profile'), g.title ].join(' › '),
+			href: L.url('admin/gpon/profile') + '#ppg-' + ((g.id === 'profiles') ? 'custom' : g.id) } : { path: null, href: null };
+	};
+	const group = function(gid) { return t.groups.filter(function(g) { return String(g.id) === String(gid); })[0] || null; };
+	let label = '', at = { path: null, href: null };
+	if (p.kind === 'cell') {
+		const c = t.cells.filter(function(x) { return String(x.id) === id; })[0];
+		label = c ? c.name : '';
+		at = !c ? at : onuDraws(c) ? onu : inProfile(group(c.group));
+	}
+	else if (p.kind === 'group') {
+		const g = group(id);
+		label = g ? g.title : '';
+		at = inProfile(g);
+	}
+	else if (p.kind === 'option') {
+		const l = keyLabels ? keyLabels[id] : null;
+		label = (typeof l === 'string' && l !== '') ? _(l) : '';
+		const row = t.cells.filter(function(c) { return c.place && c.place.store === 'unit' && c.place.uci === id; })[0];
+		if (id === 'gpon.onu.persona' || (row && onuDraws(row)))
+			at = onu;
+	}
+	return label ? { label: label, path: at.path, href: at.href } : null;
+}
+
+/* #777 R3 (W1280): an option's default forms from the module's table (null = absent; the first = the shipped value) */
+function keyDef(key) {
+	const d = keyDefs ? keyDefs[key] : null;
+	return Array.isArray(d) ? d : [ null ];
+}
 
 function loadKeyForms() {
 	return L.resolveDefault(callKeyForms(), {}).then(function(r) {
 		keyForms = (r && r.forms && typeof r.forms === 'object') ? r.forms : null;
+		keyTexts = (keyForms && r.texts && typeof r.texts === 'object') ? r.texts : null;
+		keyDefs = (keyForms && r.defs && typeof r.defs === 'object') ? r.defs : null;
+		keyProfile = (keyForms && r.profile && typeof r.profile === 'object') ? r.profile : null;
+		keyLabels = (keyForms && r.labels && typeof r.labels === 'object') ? r.labels : null;
 		return keyForms;
 	});
 }
@@ -1086,7 +1262,8 @@ function oltText(info) {
 /* TASKS #751 (sudo): the same message again — Copy pressed three times — raises ONE banner that counts ("Copied ×3"), not a stack of
  * them; a banner the user dismissed is gone, so the next one starts again at 1 */
 const notes = {};
-function notify(ok, text) {
+/* code: an optional page code on the notification (data-code), for the render probes (W1286: never its English) */
+function notify(ok, text, code) {
 	const key = (ok ? 'i:' : 'd:') + text, n = notes[key];
 	if (n && document.body.contains(n.node)) {
 		n.count++;
@@ -1095,6 +1272,8 @@ function notify(ok, text) {
 	}
 	const badge = E('span', { 'class': 'gpa-note-count', 'style': 'margin-left:.5em; opacity:.75; font-weight:600' }, []);
 	const node = ui.addNotification(null, E('p', {}, [ text, badge ]), ok ? 'info' : 'danger');
+	if (code && node)
+		node.setAttribute('data-code', code);
 	notes[key] = { node: node, badge: badge, count: 1 };
 	return node;
 }
@@ -1111,7 +1290,7 @@ function notify(ok, text) {
 /* APPLY-PURE BEGIN — run by port_scoping/scripts/luci_apply_check.py (headless chromium, stub uci / map / _) */
 /* the one sentence every re-registering option carries (Q1: say it before the user saves) */
 function omcidRestartText() {
-	return _('Save & Apply makes the ONU register with the OLT again: omcid keeps running and rebuilds its settings, and service stops until the OLT has set it up again (usually within a minute; it depends on the OLT).');
+	return _('Save & Apply makes the module register with the OLT again: the connection stops until the OLT has set it up again, typically within a minute.');
 }
 
 /* the declared effect of changing <config.section.option>: 'reregister' | 'live' | 'next_boot' | another name the backend
@@ -1187,7 +1366,7 @@ function optionName(opt) {
 		pon_slot: _('Ethernet Port Slot'), ip_hosts: _('IP Hosts'), mib_file: _('MIB Template'), persona: _('Model'),
 		persona_accept: _('Answer Rule'), persona_quirk: _('Quirks'), persona_answer: _('Answer Rows'), persona_attr: _('Attribute Rows'),
 		persona_class: _('Class Rows'), persona_fact: _('Fact Rows'), persona_dying_gasp: _('Dying Gasp'),
-		persona_stack: _('Software family'), omci_iop_mask: _('Compatibility switches')
+		omci_iop_mask: _('Compatibility switches')
 	}[opt];
 	return n || null;
 }
@@ -1318,7 +1497,7 @@ function applyNoticeWatch(map, caps, root, box) {
 function omcidRestartNow(why) {
 	return new Promise(function(resolve) {
 		dialog({ title: _('Re-register with the OLT'),
-			body: E('p', {}, [ _('The ONU registers with the OLT again; omcid keeps running. Service stops until the OLT has set it up again (usually within a minute; it depends on the OLT).') ]),
+			body: E('p', {}, [ _('The module registers with the OLT again: the connection stops until the OLT has set it up again, typically within a minute.') ]),
 			onClose: function() { resolve(false); },
 			actions: [ { label: _('Cancel'), cancel: true },
 				{ label: _('Re-register'), cls: 'cbi-button-apply important', fn: function(d) { resolve(true); d.close(); } } ] });
@@ -1407,7 +1586,7 @@ function rebootDialog(title, text, reason) {
  *   hero({ state, icon, title, text, actions: [node] })    the one-sentence state of the page, with its primary button(s)
  *   stepper(stations, { selected, onSelect, label })  -> { node, select(id) }   the metro-map journey; station =
  *       { id, label, state, caption, icon, panel: node|fn }; state = ok | warn | err | wait | unknown | info
- *   findingCard({ id, severity, title, meaning, why: [node|text], tech, risk: node, action: { label, run },
+ *   findingCard({ id, code, severity, title, meaning, why: [node|text], tech, risk: node, action: { label, run },
  *                 status: 'open' | 'applied' | 'observe', statusText, extra: [node], undo: { label, run } })  -> <article>
  *   riskBadge(tier, kind)                    -> chip: 0 safe · 1 provider can notice (tested first) · 2 ask = needs your
  *                                               provider's box · 2 other = the stick reconnects
@@ -1457,10 +1636,9 @@ const ICONS = {
 	agent: '<rect x="4" y="7.5" width="16" height="12" rx="3"/><path d="M12 3.5v4M9 12.8v.2M15 12.8v.2M9.5 16.3h5M2 12.5v3M22 12.5v3"/>',
 	person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
 	chevron: '<path d="M6 9.5l6 6 6-6"/>',
-	/* W1234 (the ONT Profile page): Add · a model's locked facts · Keep as a profile · Upload */
+	/* W1234 (the ONT Profile page): Add · a model's locked facts · Upload */
 	plus: '<path d="M12 5v14M5 12h14"/>',
 	lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>',
-	bookmark: '<path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/>',
 	upload: '<path d="M12 16V5M7 9.5l5-5 5 5M5 20h14"/>',
 	/* the nameplate the module carries (W1227: what the OLT reads; the summary card and the route strip) */
 	plate: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10.3h11M6.5 13.8h6.5"/>'
@@ -1507,7 +1685,7 @@ function injectAssistStyle() {
 		'@media (prefers-reduced-motion: reduce) { .gpa-flash { animation:none } }',
 		'.gpa-icon { display:block; flex:none }',
 		/* hero */
-		'.gpa-hero { display:flex; gap:1.1em; align-items:flex-start; padding:1.25em 1.4em; margin:0 0 1.4em; border-radius:calc(var(--fs-radius-base, 12px) * 14 / 12); ' +
+		'.gpa-hero { display:flex; gap:1.1em; align-items:flex-start; padding:1.25em 1.4em; margin:0 0 1.4em; border-radius:14px; ' +
 			'border:1px solid var(--gpa-c); border-color:color-mix(in srgb, var(--gpa-c) 45%, transparent); ' +
 			'background:transparent; background:color-mix(in srgb, var(--gpa-c) 10%, transparent) }',
 		'.gpa-hero-icon { flex:none; width:60px; height:60px; border-radius:50%; background:var(--gpa-c); color:var(--gpa-on); ' +
@@ -1527,7 +1705,7 @@ function injectAssistStyle() {
 		'.gpa-steps { display:grid; grid-template-columns:repeat(var(--gpa-n, 5), minmax(0, 1fr)); column-gap:0; row-gap:0; margin:.4em 0 1.4em }',
 		'.gpa-st { position:relative; display:flex; flex-direction:column; align-items:center; gap:.2em; background:none !important; ' +
 			'border:0 !important; box-shadow:none !important; color:inherit !important; font:inherit; cursor:pointer; padding:.2em .3em .7em; ' +
-			'text-align:center; min-width:0; grid-row:1; margin:0; border-radius:calc(var(--fs-radius-base, 12px) * 10 / 12) }',
+			'text-align:center; min-width:0; grid-row:1; margin:0; border-radius:10px }',
 		'.gpa-st:focus-visible { outline:2px solid var(--primary-color-high, #1976d2); outline-offset:2px }',
 		'.gpa-st::before, .gpa-st::after { content:""; position:absolute; top:calc(.2em + 23px); height:4px; margin-top:-2px; ' +
 			'background:var(--text-color-low, #ccc); opacity:.55; z-index:0 }',
@@ -1552,7 +1730,7 @@ function injectAssistStyle() {
 			'text-decoration-color:var(--gpa-c) }',
 		/* (2026-10-26: `anywhere` shrank the column's min-content and split ordinary words — "Multicast (us|ually TV)" — the label's rule) */
 		'.gpa-st-cap { font-size:88%; line-height:1.3; color:var(--pp-muted-fg, #666); hyphens:auto; -webkit-hyphens:auto; overflow-wrap:break-word }',
-		'.gpa-st-panel { grid-row:2; grid-column:1 / -1; border-radius:var(--fs-radius-base, 12px); padding:1em 1.2em; margin-top:.3em; ' +
+		'.gpa-st-panel { grid-row:2; grid-column:1 / -1; border-radius:12px; padding:1em 1.2em; margin-top:.3em; ' +
 			'border:1px solid var(--gpa-c); border-color:color-mix(in srgb, var(--gpa-c) 40%, transparent); ' +
 			'background:transparent; background:color-mix(in srgb, var(--gpa-c) 7%, transparent) }',
 		'.gpa-st-panel[hidden] { display:none }',
@@ -1569,14 +1747,14 @@ function injectAssistStyle() {
 			' .gpa-st-cap { flex-basis:100% }' +
 			' .gpa-st::before, .gpa-st::after { left:27px !important; right:auto !important; width:4px; height:auto; margin:0 }' +
 			' .gpa-st::before { top:0; bottom:50% } .gpa-st::after { top:50%; bottom:0 }' +
-			' .gpa-st-panel { grid-row:auto; margin:0 0 0 27px; border-radius:0 var(--fs-radius-base, 12px) var(--fs-radius-base, 12px) 0; border-width:0 0 0 4px; ' +
+			' .gpa-st-panel { grid-row:auto; margin:0 0 0 27px; border-radius:0 12px 12px 0; border-width:0 0 0 4px; ' +
 			'   border-left-color:var(--gpa-c); padding:.75em .9em .85em 1.4em }' +
 			' .gpa-hero { padding:1em; gap:.8em } .gpa-hero-icon { width:46px; height:46px } .gpa-hero-icon .gpa-icon { width:26px; height:26px }' +
 			' .gpa-hero-title { font-size:1.22em }' +
 		' }',
 		/* finding cards */
 		'.gpa-cards { display:flex; flex-direction:column; gap:.9em }',
-		'.gpa-card { position:relative; border-radius:var(--fs-radius-base, 12px); padding:1em 1.2em 1em 1.5em; overflow:hidden; ' +
+		'.gpa-card { position:relative; border-radius:12px; padding:1em 1.2em 1em 1.5em; overflow:hidden; ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); background:var(--background-color-high, transparent) }',
 		'.gpa-card::before { content:""; position:absolute; left:0; top:0; bottom:0; width:6px; background:var(--gpa-c) }',
 		'.gpa-card-head { display:flex; align-items:flex-start; gap:.65em; flex-wrap:wrap }',
@@ -1588,11 +1766,11 @@ function injectAssistStyle() {
 		'.gpa-testing { display:inline-flex; align-items:center; gap:.35em; font-weight:600; color:var(--pp-info-fg, #1976d2) }',
 		/* risk chips */
 		'.gpa-risk { display:inline-flex; align-items:center; gap:.35em; font-size:85%; line-height:1.3; padding:.2em .7em .2em .5em; ' +
-			'border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); border:1px solid var(--gpa-c); color:inherit; ' +
+			'border-radius:1em; border:1px solid var(--gpa-c); color:inherit; ' +
 			'background:transparent; background:color-mix(in srgb, var(--gpa-c) 12%, transparent) }',
 		'.gpa-risk .gpa-icon { width:1.1em; height:1.1em; color:var(--gpa-c) }',
 		/* notices */
-		'.gpa-notice { display:flex; gap:.9em; align-items:flex-start; border-radius:var(--fs-radius-base, 12px); padding:1em 1.2em; margin:0 0 1em; ' +
+		'.gpa-notice { display:flex; gap:.9em; align-items:flex-start; border-radius:12px; padding:1em 1.2em; margin:0 0 1em; ' +
 			'border:1px solid var(--gpa-c); border-color:color-mix(in srgb, var(--gpa-c) 45%, transparent); ' +
 			'background:transparent; background:color-mix(in srgb, var(--gpa-c) 8%, transparent) }',
 		'.gpa-notice-icon { flex:none; width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center; ' +
@@ -1605,7 +1783,7 @@ function injectAssistStyle() {
 		/* details */
 		'details.gpa-details { margin:.5em 0 }',
 		'details.gpa-details > summary { cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:.4em; ' +
-			'font-weight:600; padding:.2em 0; border-radius:calc(var(--fs-radius-base, 12px) * 4 / 12) }',
+			'font-weight:600; padding:.2em 0; border-radius:4px }',
 		'details.gpa-details > summary::-webkit-details-marker { display:none }',
 		'details.gpa-details > summary::before { content:""; width:.5em; height:.5em; border-right:2px solid currentColor; ' +
 			'border-bottom:2px solid currentColor; transform:rotate(-45deg); transition:transform .15s; margin:0 .25em 0 .1em }',
@@ -1614,9 +1792,9 @@ function injectAssistStyle() {
 		'details.gpa-details > .gpa-details-body { padding:.4em 0 .2em 1.3em }',
 		/* switch */
 		'.gpa-switch { display:inline-flex; align-items:center; gap:.6em; cursor:pointer; font-weight:600 }',
-		'.gpa-switch input { appearance:none; -webkit-appearance:none; width:44px; height:24px; border-radius:var(--fs-radius-base, 12px); margin:0; ' +
+		'.gpa-switch input { appearance:none; -webkit-appearance:none; width:44px; height:24px; border-radius:12px; margin:0; ' +
 			'position:relative; cursor:pointer; background:var(--text-color-low, #bbb); transition:background .15s; flex:none; border:0 }',
-		'.gpa-switch input::after { content:""; position:absolute; left:3px; top:3px; width:18px; height:18px; border-radius:calc(var(--fs-radius-base, 12px) * 9 / 12); ' +
+		'.gpa-switch input::after { content:""; position:absolute; left:3px; top:3px; width:18px; height:18px; border-radius:50%; ' +
 			'background:#fff; transition:left .15s; box-shadow:0 1px 2px rgba(0,0,0,.3) }',
 		'.gpa-switch input:checked { background:var(--success-color-high, #2e7d32) } .gpa-switch input:checked::after { left:23px }',
 		'.gpa-switch input:focus-visible { outline:2px solid var(--primary-color-high, #1976d2); outline-offset:2px }',
@@ -1679,6 +1857,7 @@ function stepper(stations, o) {
 			'type': 'button', 'class': 'gpa-st gpa-s-' + st + ' gpa-c' + (i + 1) + (i === 0 ? ' gpa-first' : '') + (i === n - 1 ? ' gpa-last' : '') +
 				((i > 0 && stations[i - 1].state === 'ok') ? ' gpa-in' : '') + ((st === 'ok' && i < n - 1) ? ' gpa-out' : ''),
 			'style': 'grid-column:' + (i + 1),   /* the phone query overrides it (!important) */
+			'data-st': s.id,                     /* the station's id, for the render probes (W1286) */
 			'aria-controls': pid, 'aria-expanded': 'false',
 			'aria-label': _('Step %d of %d: %s — %s').format(i + 1, n, s.label, stateWord(st)) + (s.caption ? ' (' + s.caption + ')' : ''),
 			'click': function() { select(s.id, false); },
@@ -1729,7 +1908,7 @@ function notice(kind, content, o) {
 	injectAssistStyle();
 	o = o || {};
 	const st = kind || 'info';
-	return E('div', { 'class': 'gpa-notice gpa-s-' + st, 'role': (st === 'err' || st === 'warn') ? 'alert' : 'note' }, [
+	return E('div', { 'class': 'gpa-notice gpa-s-' + st, 'role': (st === 'err' || st === 'warn') ? 'alert' : 'note', 'data-code': o.code || null }, [
 		E('div', { 'class': 'gpa-notice-icon' }, [ icon(o.icon || (st === 'shield' ? 'shield' : STATE_ICON[st]) || 'info', 24) ]),
 		E('div', { 'class': 'gpa-notice-body' }, [
 			o.title ? E('div', { 'class': 'gpa-notice-title' }, [ o.title ]) : ''
@@ -1767,7 +1946,7 @@ function nwDbm(nw) {
 	return (v > 0 && isFinite(v)) ? 10 * Math.log10(v / 1e6) : null;
 }
 function dbmLabel(d) {
-	return (d < 0 ? '−' : '') + Math.abs(d).toFixed(1) + ' dBm';
+	return ppt.signed(d.toFixed(1)) + ' dBm';
 }
 
 /* sfp_i2c.json's receive-power thresholds (W646: sfp_i2c.thresholds.rx_power.{high_alarm,low_alarm,high_warning,low_warning} =
@@ -1836,18 +2015,18 @@ function injectLightStyle() {
 		'.gpl-m.st::before { bottom:0; border-top:7px solid var(--gpl-c, currentColor) }',
 		'.gpl-m.rt::before { top:0; border-bottom:7px solid var(--gpl-c, currentColor) }',
 		'.gpl-m.err { --gpl-c:var(--pp-err-fg, #c0392b) } .gpl-m.warn { --gpl-c:var(--pp-warn-fg, #a86a00) }',
-		'.gpl-m:focus-visible { outline:2px solid currentColor; outline-offset:1px; border-radius:calc(var(--fs-radius-base, 12px) * 2 / 12) }',
+		'.gpl-m:focus-visible { outline:2px solid currentColor; outline-offset:1px; border-radius:2px }',
 		'.gpl-leg { font-size:12px; color:var(--pp-muted-fg, inherit); margin:.2em 0 0; line-height:1.5 }',
 		'.gpl-leg b { font-weight:600 } .gpl-leg .gpl-k { display:inline-block; width:0; height:0; margin:0 .3em 0 .1em; vertical-align:middle; ' +
 			'border-left:5px solid transparent; border-right:5px solid transparent }',
 		'.gpl-leg .gpl-k.st { border-top:7px solid currentColor } .gpl-leg .gpl-k.rt { border-bottom:7px solid currentColor }',
 		'.gpl-bar { position:relative; height:40px; margin:.4em 0 .2em; max-width:34em }',
-		'.gpl-trk { position:absolute; left:0; right:0; top:9px; height:8px; border-radius:calc(var(--fs-radius-base, 12px) * 4 / 12); overflow:hidden; background:color-mix(in srgb, currentColor 9%, transparent) }',
+		'.gpl-trk { position:absolute; left:0; right:0; top:9px; height:8px; border-radius:4px; overflow:hidden; background:color-mix(in srgb, currentColor 9%, transparent) }',
 		'.gpl-z { position:absolute; top:0; bottom:0 }',
 		'.gpl-z.ok { background:color-mix(in srgb, var(--pp-ok-fg, #2e7d32) 30%, transparent) }',
 		'.gpl-z.warn { background:color-mix(in srgb, var(--pp-warn-fg, #a86a00) 30%, transparent) }',
 		'.gpl-z.err { background:color-mix(in srgb, var(--pp-err-fg, #c0392b) 26%, transparent) }',
-		'.gpl-mk { position:absolute; top:5px; width:5px; height:16px; margin-left:-2.5px; border-radius:calc(var(--fs-radius-base, 12px) * 3 / 12); background:currentColor }',
+		'.gpl-mk { position:absolute; top:5px; width:5px; height:16px; margin-left:-2.5px; border-radius:3px; background:currentColor }',
 		'.gpl-tk { position:absolute; top:26px; font-size:11px; color:var(--pp-muted-fg, inherit); transform:translateX(-50%); white-space:nowrap; font-variant-numeric:tabular-nums }',
 		'.gpl-tab td, .gpl-tab th { padding:.15em .8em .15em 0; text-align:left; vertical-align:top } .gpl-tab td:last-child { white-space:nowrap; font-variant-numeric:tabular-nums }'
 	]));
@@ -1872,8 +2051,8 @@ function lightLegend(list) {
 	injectLightStyle();
 	const st = (list || []).some(function(k) { return k.who === 'stick'; }), rt = (list || []).some(function(k) { return k.who === 'router'; });
 	if (!st && !rt)
-		return E('p', { 'class': 'gpl-leg' }, [ _('The coloured zones are the ITU-T class B+ window (−28 … −8 dBm).') ]);
-	const kids = [ _('Coloured zones: the ITU-T class B+ window.') + ' ' ];
+		return E('p', { 'class': 'gpl-leg' }, [ _('The coloured zones are the normal range for this receiver: −28 to −8 dBm (ITU-T class B+).') ]);
+	const kids = [ _('Coloured zones: the normal receive range (ITU-T class B+).') + ' ' ];
 	if (st) kids.push(E('span', { 'class': 'gpl-k st', 'aria-hidden': 'true' }), _('the module\'s own levels') + (rt ? ' · ' : ''));
 	if (rt) kids.push(E('span', { 'class': 'gpl-k rt', 'aria-hidden': 'true' }), _('the router\'s levels'));
 	kids.push(' ' + _('(point at a mark, or Tab to it, for its name)'));
@@ -1886,12 +2065,12 @@ function lightBar(o) {
 	const lo = -36, hi = -4;
 	const pos = function(d) { return ((Math.max(lo, Math.min(hi, d)) - lo) / (hi - lo) * 100).toFixed(2) + '%'; };
 	const zones = [ [ lo, -28, 'err' ], [ -28, -24, 'warn' ], [ -24, -8, 'ok' ], [ -8, hi, 'err' ] ];
-	const bar = E('div', { 'class': 'gpl-bar', 'title': _('The ITU-T class B+ window: the receiver works from −28 to −8 dBm.') }, [
+	const bar = E('div', { 'class': 'gpl-bar', 'title': _('Normal range for this receiver: −28 to −8 dBm (ITU-T class B+). Outside it the connection may fail.') }, [
 		E('div', { 'class': 'gpl-trk' }, zones.map(function(z) {
 			return E('span', { 'class': 'gpl-z ' + z[2], 'style': 'left:' + pos(z[0]) + ';right:calc(100% - ' + pos(z[1]) + ')' });
 		})),
 		E('span', { 'class': 'gpl-tk', 'style': 'left:' + pos(-28) }, [ '−28' ]),
-		E('span', { 'class': 'gpl-tk', 'style': 'left:' + pos(-8) }, [ '−8 dBm' ])
+		E('span', { 'class': 'gpl-tk', 'style': 'left:' + pos(-8) }, [ ppt.minus() + '8 dBm' ])
 	]);
 	if (o && o.dbm != null && isFinite(+o.dbm))
 		bar.appendChild(E('span', { 'class': 'gpl-mk', 'style': 'left:' + pos(+o.dbm), 'title': dbmLabel(+o.dbm) }));
@@ -1957,7 +2136,9 @@ function findingCard(f) {
 			f.action.icon ? icon(f.action.icon, 18) : '', f.action.label ]));
 	if (f.undo)
 		acts.push(E('button', { 'class': 'btn cbi-button-neutral gpa-btn', 'click': f.undo.run }, [ icon('undo', 18), f.undo.label || _('Undo') ]));
-	return E('article', { 'class': 'gpa-card gpa-s-' + sev, 'id': tid, 'aria-labelledby': tid + '-t', 'tabindex': '-1' }, [
+	/* data-code / data-status: the finding's code and apply state, for the render probes (W1286: never its English) */
+	return E('article', { 'class': 'gpa-card gpa-s-' + sev, 'id': tid, 'aria-labelledby': tid + '-t', 'tabindex': '-1',
+		'data-code': f.code || null, 'data-status': f.status || null }, [
 		E('div', { 'class': 'gpa-card-head' }, [
 			icon(sev === 'err' ? 'cross' : (sev === 'info' ? 'info' : 'alert'), 22),
 			E('h4', { 'class': 'gpa-card-title', 'id': tid + '-t' }, [ f.title ]),
@@ -2081,7 +2262,23 @@ function adviceSentence(a) {
 	case 'wan_mac_gateway':
 		return _('Use the MAC address of the operator\'s router on the router\'s WAN.');
 	case 'igmp_version':
-		return (n('v') === 2 || n('v') === 3) ? _('For TV, use IGMP version %d.').format(n('v')) : null;
+		return (n('v') >= 1 && n('v') <= 3) ? _('For TV, use IGMP version %d.').format(n('v')) : null;
+	/* TASKS #772 (W1272): router.tv's rows — what the router needs on a line whose Service Map delivers TV */
+	case 'mld_version':
+		return (n('v') === 1 || n('v') === 2) ? _('For IPv6 TV, use MLD version %d.').format(n('v')) : null;
+	case 'igmp_proxy':
+		if (x.internet === true)
+			return _('Run an IGMP proxy from the internet connection, which also carries the TV, to the LAN with the TV boxes.');
+		if (x.tagged === false)
+			return _('Run an IGMP proxy from the connection to the module, without a VLAN tag, to the LAN with the TV boxes.');
+		if (x.tagged === true && n('vid') != null)
+			return _('Run an IGMP proxy from VLAN %d of the connection to the module to the LAN with the TV boxes.').format(n('vid'));
+		return _('Run an IGMP proxy from the connection to the module, on the VLANs the TV arrives on, to the LAN with the TV boxes.');
+	case 'tv_firewall':
+		return (x.proto === 'igmp') ? _('Let TV in from the module\'s side in the firewall: IGMP, and UDP to 224.0.0.0/4.')
+			: (x.proto === 'mld') ? _('Let IPv6 TV in from the module\'s side in the firewall: MLD, and UDP to ff00::/8.') : null;
+	case 'igmp_snooping':
+		return _('Turn on IGMP snooping on the LAN switch and Wi-Fi, so TV reaches only the devices that watch it.');
 	case 'mtu':
 		return (n('bytes') != null) ? _('MTU %d.').format(n('bytes')) : null;
 	}
@@ -2096,6 +2293,9 @@ function adviceItem(a) {
 		kids.push(' ', E('span', { 'class': 'gpa-muted' }, [ _('(may not be needed)') ]));
 	if (a.evidence === 'provisional')
 		kids.push(' ', E('span', { 'class': 'gpa-muted' }, [ _('(not yet confirmed)') ]));
+	/* #777 R1: this line's set-up overrode what the device itself does (facts.advice[].replaces) */
+	if (Array.isArray(a.replaces) && a.replaces.length)
+		kids.push(' ', E('span', { 'class': 'gpa-muted' }, [ _('(the OLT\'s set-up of this line overrides the device\'s own)') ]));
 	return E('li', { 'data-advice': String(a.kind), 'style': 'color:inherit' }, kids);
 }
 
@@ -2103,11 +2303,11 @@ function adviceItem(a) {
  * One home each; every page of ours that needs one of these calls it here.
  *   chip(state, icon, text)                  -> the one chip: a word with an icon, never colour alone (state = ok | warn | err |
  *                                               info | wait)
- *   evidenceChips({ match, from, lines, local }, { quiet })  -> [node]   a model's evidence in words. Full (the summary card,
+ *   evidenceChips({ match, from, lines }, { quiet })  -> [node]   a model's evidence in words. Full (the summary card,
  *       the chooser's detail pane): one badge per source of a confirmed model (from: firmware / recording; none stated =
- *       firmware), "From the maker's firmware", the warning "Not yet confirmed on a line", "Made on this module", "Works on N
- *       lines". quiet (the chooser's rows): the POSITIVE badges only — "Confirmed", "From the maker's firmware", "Works on N
- *       lines", "Made on this module" — and "Not yet confirmed" as muted text for a provisional model on no line (83 of 87
+ *       firmware), "From the maker's firmware", the warning "Not yet confirmed on a line", "Works on N lines". quiet (the
+ *       chooser's rows): the POSITIVE badges only — "Confirmed", "From the maker's firmware", "Works on N lines" — and "Not yet
+ *       confirmed" as muted text for a provisional model on no line (83 of 87
  *       models in 2026-11: a mark on everything marks nothing)
  *   foldText(s)                              -> { text, tight }   the search form of a text: lower case, diacritics folded;
  *                                               tight = its letters and digits only ("HG-8245" -> "hg8245")
@@ -2125,8 +2325,10 @@ function adviceItem(a) {
  *   searchList({ label, placeholder, filter, items, status, onActive, onChoose, max })  -> { node, input, select, refresh(), active() }
  *       a search box that owns one flat listbox (combobox / listbox / option roles; ↓ ↑ move the active option without leaving the
  *       box, Home / End once an option is active, Enter chooses it, a click chooses it; the active row scrolled into view; one
- *       polite live line, 300 ms after typing stops). items(query, filterValue) -> [{ id, section, node, name }] (section: a
- *       heading drawn before the first item of each section, role presentation; name: the option's accessible name);
+ *       polite live line, 300 ms after typing stops). items(query, filterValue) -> [{ id, section, node, name, lead, sectionNote }]
+ *       (section: a heading drawn before the first item of each section, role presentation — lead: true draws it as a plain
+ *       sentence in bold, not a label; sectionNote: a line under the heading in the count line's helper style; name: the option's
+ *       accessible name);
  *       filter: { label, options: [[value, text]], value } = a native <select> beside the box; status(shown, total) -> the line;
  *       max (default 50) = the rows drawn; onChoose(item, again) — again = the item was already the chosen one
  *   pickButton({ id, label, text, sub, onOpen })  -> { node, button, set(text, sub) }   the closed state of a chooser: a button
@@ -2153,6 +2355,8 @@ function injectCtlStyle() {
 			'border-radius:8px; padding:.2em 0; overscroll-behavior:contain }',
 		'.gpa-sl-sec { padding:.6em .85em .2em; font-size:80%; font-weight:700; letter-spacing:.04em; text-transform:uppercase; ' +
 			'color:var(--pp-muted-fg, #666) }',
+		'.gpa-sl-sec.gpa-sl-lead { font-size:92%; font-weight:600; letter-spacing:normal; text-transform:none; color:inherit; line-height:1.4 }',
+		'.gpa-sl-sec-note { padding:0 .85em .3em; font-size:90%; color:var(--pp-muted-fg, #666); line-height:1.4 }',
 		'.gpa-sl-opt { padding:.45em .85em .45em calc(.85em - 3px); cursor:pointer; border-left:3px solid transparent; line-height:1.35 }',
 		'.gpa-sl-opt.gpa-sl-act { background:transparent; background:color-mix(in srgb, var(--primary-color-high, #1976d2) 9%, transparent); ' +
 			'outline:1px dotted var(--pp-muted-fg, #666); outline-offset:-2px }',
@@ -2211,11 +2415,9 @@ function evidenceChips(ev, o) {
 		out.push(chip('info', 'info', _('From the maker\'s firmware')));
 	else if (e.match === 'provisional' && !quiet)
 		out.push(chip('warn', 'alert', _('Not yet confirmed on a line')));
-	if (e.local)
-		out.push(chip('info', 'stick', _('Made on this module')));
 	if (lines >= 1)
 		out.push(chip('ok', 'globe', N_(lines, 'Works on %d line', 'Works on %d lines').format(lines)));
-	if (quiet && e.match === 'provisional' && lines < 1 && !e.local)
+	if (quiet && e.match === 'provisional' && lines < 1)
 		out.push(E('span', { 'class': 'gpa-muted gpa-small' }, [ _('Not yet confirmed') ]));
 	return out;
 }
@@ -2463,7 +2665,9 @@ function searchList(o) {
 		items.forEach(function(it, i) {
 			if (it.section && it.section !== sec) {
 				sec = it.section;
-				kids.push(E('div', { 'class': 'gpa-sl-sec', 'role': 'presentation' }, [ it.section ]));
+				kids.push(E('div', { 'class': 'gpa-sl-sec' + (it.lead ? ' gpa-sl-lead' : ''), 'role': 'presentation' }, [ it.section ]));
+				if (it.sectionNote)
+					kids.push(E('div', { 'class': 'gpa-sl-sec-note', 'role': 'presentation' }, [ it.sectionNote ]));
 			}
 			const n = E('div', { 'class': 'gpa-sl-opt', 'role': 'option', 'id': uid + '-o' + i, 'aria-selected': it.id === chosen ? 'true' : 'false',
 				'aria-label': it.name || null, 'data-id': String(it.id),
@@ -2555,17 +2759,532 @@ function pickButton(o) {
 	return { node: node, button: button, set: set };
 }
 
+/* ------------------------------------------------------------------ the identity's cells and its one-time notice (W1345: the r684
+ * identity pages' design §1, §4, §6; the backend contract W1334 §5.5 "THE TABLES", §5.6 "Status and the page", §5.5.1) — ONE home
+ * each; the words name the owner's two layers "this unit" (the six common values) and "the custom profile" (the rest), never a
+ * second or first person:
+ *   cellRow(cell, o)        -> node   ONE row of the identity, as identityRows joins it (the tables' static half — id, kind, cell,
+ *                            name, group, form, common, store, words, bits, place { store: unit | profile, uci | list + key },
+ *                            overridable — and omcid's resolved half: model { value, hex, state: value | per unit | not known,
+ *                            source: model | family | module, words, inferred }, owner { value, hex, store } | null, in_force
+ *                            { value, hex, from: unit | profile | model | family | module }, same). A ui widget is bound to the
+ *                            node (L.dom.findClassInstance), so LuCI's form reads it as any field: its value is the value at the
+ *                            row's ONE home — '' while the switch is off (the option or item deleted), the owner's value while it
+ *                            is on; on with nothing set is refused.
+ *                            o = { home: this page edits the row (the switch "Set on this unit" / "Set in the custom profile", when
+ *                            the row is overridable), value: the value stored at the home (null: none), validate(value) -> true |
+ *                            text (an option's vKey; default: the row's own form, vForm), choices: [[value, label]] (default: a
+ *                            policy row's words, else an enum form's values), bits: [{bit, label, known}] (a number drawn as
+ *                            switches: iop_mask), help, head: false where a form draws the name (cellCoord), expert: the
+ *                            coordinate and the bytes of a value that is not printable, link: { href, text } where this page is
+ *                            NOT the home (the value in force, whose it is, the link), none: where this page is not the home, a
+ *                            text said INSTEAD of a value in force and its badge (a row with no value the OLT reads now: the IP
+ *                            host's MAC with no IP host shown to the OLT, or not known), id }. A row without `model` (omcid not
+ *                            running) says the model's value is not known now.
+ *   identityRows(persona)   -> [ row ]   the tables' rows in their order, each joined by id with persona.cells[]
+ *   identityRowOf(persona, uci) -> row | null   the unit row whose home is that option
+ *   cellName(id)            -> text   the name of the tables' row `id` ('' without it): a document naming a row by id alone
+ *   layerWords(from, pe)    -> { tag, note } | null   WHOSE a value is (in_force.from), the one set of words of every page: the
+ *                            badge ("this unit", "custom profile", "model", "family", "module") and the note after a value ("(set
+ *                            on ONU Configuration)", "(from <the model>)", "(from the <family> family)" …; '' for the module's)
+ *   cellSourceText(model)   -> text   where a row's model value comes from, in the rows' words ("from the model", "from the
+ *                            model's family", "from the model — inferred", "from this unit (…)", "not known for this model", "the
+ *                            module's own (…)")
+ *   cellCoord(opt, cell, expert) -> opt   a form option drawn by cellRow: its title is the row's name; in Expert mode the
+ *                            coordinate goes after it, small and muted
+ *   cellsReplacing(persona) -> [ { id, owner, model } ]   THE rows whose owner's value replaces the model's: persona.cells[] with
+ *                            `same` false (W1419: no overrides[] in the status; the import plan's overrides[] is the same list for
+ *                            the file's model) — every "replaces the model's in N places" and every list of them counts this
+ *   factHeld(f)             -> bool   a fact the layers hold but do not apply: `why` = provisional (W1419: no facts[].held)
+ *   overridesNote(o)        -> node | null   the owner's values that replace the model's ({ id, owner { value, hex, store }, model
+ *                            { value, hex, state, words } } rows, each named by its id's row of the tables): o.persona — their
+ *                            number (cellsReplacing; o.link: a link to the ONT Profile page); o.list — each one named with both
+ *                            values in one sentence (a model picked); o.plan — their number, then one line each (a file uploaded)
+ *   identityHow()           -> node   THE long explanation, "How identity works", collapsed (design §3.2, §6.F: ONE text, two doors)
+ *   identityNotice(doc)     -> node | null   THE one-time notice "Identity settings were reset by this update" from luci.gpon
+ *                            identity_notice (config_onu notice --json): { pending, rows: [ { kind, label, was_on, now, gone,
+ *                            place: { kind: cell | group | option, id } | null, value: text | [text…] } ], more }; null when
+ *                            none is pending. "Where it is set now" names the place by the page's own label and, under it, the page path
+ *                            as a link there (identityPlace); `now` only for a row with no place; nothing for a place the tables do not hold. "Dismiss" = identity_notice_dismiss
+ *                            (config_onu notice --dismiss), then the notice goes. The old values are shown ONLY in its table —
+ *                            never in a log line, a status text or a notification
+ *   callIdentityNotice      luci.gpon identity_notice (the notice's dismissal is the component's own)
+ *   callIpHost              luci.gpon iphost (r684 part IM1): the module's own IP host's MAC address as the OLT reads it now —
+ *                            { running, present, mac, error? } (the plugin's IPHOST block)
+ * ⚠ LIMITATIONS: "same as the model" is omcid's word for the SAVED value (cell.same): it is shown while the field holds that value
+ *   and left out once it is edited (the page does not compare a typed value with the model's). A value "not printable" is one
+ *   with a byte outside 0x20..0x7e once its trailing 0x00 padding is cut (from its hex; without one, a \0 / \xNN escape in its
+ *   text). The notice's labels and "where set now" texts are config_onu's English
+ *   table, translated at run time where a catalogue holds them. */
+const callIdentityNotice = rpc.declare({ object: 'luci.gpon', method: 'identity_notice' });
+const callIpHost = rpc.declare({ object: 'luci.gpon', method: 'iphost' });
+const callIdentityNoticeDismiss = rpc.declare({ object: 'luci.gpon', method: 'identity_notice_dismiss', nobatch: true });
+
+function injectCellStyle() {
+	ppt.css('gpa-cell', [
+		'.gpon-cell { display:flex; flex-direction:column; gap:.3em; min-width:0; max-width:100% }',
+		'.gpon-cell-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:.2em .6em; font-weight:600 }',
+		'.gpon-cell-coord { font-size:80%; font-weight:normal; color:var(--pp-muted-fg, #666); margin-inline-start:.4em }',
+		'.gpon-cell-line { display:flex; flex-wrap:wrap; align-items:center; gap:.3em .7em; min-width:0 }',
+		'.gpon-cell-line > input[type="text"], .gpon-cell-line > select { flex:0 1 22em; min-width:0; max-width:100%; box-sizing:border-box }',
+		/* the model's value, read-only and greyed (design §1): drawn on the page's own background in the muted text colour, which
+		 * the theme adapter keeps readable there (an opacity or a grey on the input's own background failed contrast in footstrap) */
+		'.gpon-cell-line > input.gpon-cell-model { background:transparent !important; background-image:none !important; ' +
+			'border-style:dashed !important; box-shadow:none !important; color:var(--pp-muted-fg, #5f6b7a) !important }',
+		/* (the words in the theme's text face: footstrap sets its fields' face to its monospace one) */
+		'.gpon-cell-src, .gpon-cell .gpa-switch, .gpon-cell-bits label { font-family:var(--fs-font-sans, inherit) }',
+		'.gpon-cell-src { font-size:90%; color:var(--pp-muted-fg, #666); overflow-wrap:anywhere }',
+		'.gpon-cell-src code, .gpon-cell-in code { overflow-wrap:anywhere; word-break:break-word; white-space:normal }',
+		'.gpon-cell-hex { font-size:85%; color:var(--pp-muted-fg, #666); overflow-wrap:anywhere }',
+		'.gpon-cell-bits { display:flex; flex-direction:column; gap:.2em }',
+		'.gpon-cell-bits label { display:inline-flex; align-items:center; gap:.4em; cursor:pointer; font-weight:normal }',
+		/* the notice's table: three columns, stacked on a phone (logical properties: right-to-left safe) */
+		'.gpon-idn-t { width:100%; border-collapse:collapse; margin:.5em 0 }',
+		'.gpon-idn-t th, .gpon-idn-t td { text-align:start; vertical-align:top; padding:.3em .5em; overflow-wrap:anywhere; ' +
+			'border-bottom:1px solid var(--border-color-low, rgba(127,127,127,.25)) }',
+		'.gpon-idn-t td code { white-space:pre-wrap; overflow-wrap:break-word }',
+		'.gpon-idn-t ul { margin:0; padding-inline-start:1.1em } .gpon-idn-t li { color:inherit }',
+		'.gpon-idn-was { display:block; font-size:88%; color:var(--pp-muted-fg, #666) }',
+		'.gpon-idn-t a.gpon-idn-path { font-weight:normal; color:var(--pp-muted-fg, #666); text-decoration:underline }',
+		'@media (max-width: 600px) { .gpon-idn-t thead { display:none } .gpon-idn-t tr, .gpon-idn-t td { display:block } ' +
+			'.gpon-idn-t td { border:0; padding:.15em 0 } .gpon-idn-t tr { padding:.4em 0; ' +
+			'border-bottom:1px solid var(--border-color-low, rgba(127,127,127,.25)) } ' +
+			'.gpon-idn-t td[data-th]::before { content:attr(data-th) ": "; font-weight:600 } }'
+	], injectAssistStyle);
+}
+
+/* a value the OLT reads is "not printable" when a byte outside 0x20..0x7e is left once its trailing 0x00 padding is cut */
+function cellBinary(v) {
+	if (!v)
+		return false;
+	if (typeof v.hex === 'string' && v.hex !== '' && /^([0-9a-fA-F]{2})*$/.test(v.hex)) {
+		const b = v.hex.match(/../g) || [];
+		while (b.length && b[b.length - 1] === '00')
+			b.pop();
+		return b.some(function(x) { const n = parseInt(x, 16); return n < 0x20 || n > 0x7e; });
+	}
+	return /\\(x[0-9a-fA-F]{2}|0)/.test(String(v.value == null ? '' : v.value).replace(/(\\0)+$/, ''));
+}
+
+/* a value as words: its choice's label where the row has one */
+function cellText(v, choices) {
+	const t = (v && v.value != null) ? String(v.value) : '';
+	const hit = (choices || []).filter(function(c) { return String(c[0]) === t; })[0];
+	return hit ? String(hit[1]) : t;
+}
+
+/* a value as the row shows it: its text (empty: "(empty)"), its bytes beside it in Expert mode when it is not printable */
+function cellValue(v, expert, choices) {
+	const t = cellText(v, choices);
+	const out = [ E('code', {}, [ t !== '' ? t : _('(empty)') ]) ];
+	if (expert && cellBinary(v))
+		out.push(E('span', { 'class': 'gpon-cell-hex' }, [ _('hex %s').format(String(v.hex || '')) ]));
+	return out;
+}
+
+/* WHOSE A VALUE IS — the ONE set of words for every page (W1334 §5.6 "whose value it is": in_force.from unit | profile | model | family
+ * | module — also the Connection assistant's id.not_applied fields[].from, part R2a):
+ * -> { tag: the short badge ("this unit", "custom profile", "model", "family", "module"), note: the source after a value, in
+ * parentheses, with the persona's names where it gives them ("(set on ONU Configuration)", "(from MODEL)", "(from the FAMILY
+ * family)"; '' for the module's own) } | null for a word this page does not know */
+function layerWords(from, pe) {
+	const fam = (pe && pe.family && typeof pe.family === 'object') ? pe.family : null;
+	switch (from) {
+	case 'unit': return { tag: _('this unit'), note: _('(set on ONU Configuration)') };
+	case 'profile': return { tag: _('custom profile'), note: _('(from the custom profile)') };
+	case 'model': return { tag: _('model'), note: (pe && pe.name) ? _('(from %s)').format(String(pe.label || pe.name)) : _('(from the model)') };
+	case 'family': return { tag: _('family'), note: (fam && (fam.label || fam.name)) ? _('(from the %s family)').format(String(fam.label || fam.name))
+		: _('(from the model\'s family)') };
+	case 'module': return { tag: _('module'), note: '' };
+	}
+	return null;
+}
+
+/* where the model's value comes from, in words (design §1, §7.5; W1334 §5.6: model.source model | family | module) */
+/* the words of a module value that say MORE than the value and the badge: the table's `module` column where it names WHERE the value
+ * comes from ("the EEPROM's, else SPGA", "the boot loader's image0_version", "the template's", "the unit's"); '' where they are the
+ * value itself again ("Off", "stock", "1", "none", "automatic", a policy word) — the coordinator's review of W1c, G */
+function moduleWords(m) {
+	const w = String((m && m.words) == null ? '' : m.words).trim();
+	return (/^the /.test(w) && !/^the module's own/.test(w)) ? w : '';
+}
+
+function cellSource(m) {
+	m = m || {};
+	if (m.state === 'per unit')
+		return _('from this unit (%s)').format(String(m.words || ''));
+	if (m.state === 'not known')
+		return _('not known for this model');
+	if (m.source === 'module')
+		return moduleWords(m) ? _('the module\'s own (%s)').format(moduleWords(m)) : _('the module\'s own');
+	if (m.source === 'family')
+		return m.inferred ? _('from the model\'s family — inferred') : _('from the model\'s family');
+	return m.inferred ? _('from the model — inferred') : _('from the model');
+}
+
+/* the same as a node: an inferred value carries its words as a tip (design §7.5) */
+function cellSourceNode(m) {
+	const t = cellSource(m), w = (m && m.inferred) ? ((typeof m.inferred === 'string') ? m.inferred : m.words) : null;
+	return E('span', { 'class': 'gpon-cell-src' }, (w != null && w !== '') ? [ t, ' ', tipBadge(String(w)) ] : [ t ]);
+}
+
+/* on a page that is not the row's home, the source line under the value and its badge (cellWhose): shown only where it says
+ * more than the value and the badge (the coordinator's review, 2026-11-18) — a per-unit or not-known value, an inferred one, the
+ * module's own with words of the table that name more than the value shown; never "the module's own" under the badge "module"
+ * (alone, or with words that repeat the value and the phrase: "the module's own (pptp, the module's own)"), nor "from the model's
+ * family" under "family" */
+function cellSourceAdds(c) {
+	const m = c.model, inForce = c.in_force || c.model || {}, f = inForce.from;
+	if (!m || !(f === 'model' || f === 'family' || f === 'module' || !f))
+		return false;
+	if (m.state !== 'value' || m.inferred)
+		return true;
+	if (m.source === 'module')
+		return f !== 'module' || moduleWords(m) !== '';
+	return m.source === 'family' && f !== 'family';
+}
+
+/* W1432 §4.1: where the module RUNS another value than the one the OLT reads (cells[].runs: the OMCC version, the traffic
+ * management option — a model's or a family's announced, the module's own run), ONE muted line saying both: a number by its value,
+ * a word as "its own"; null when `runs` is null or the value is this unit's */
+function cellRuns(c) {
+	const f = (c.in_force || {}).from, v = String((c.in_force || {}).value == null ? '' : c.in_force.value);
+	if (c.runs == null || c.runs === '' || !(f === 'model' || f === 'family'))
+		return null;
+	const n = /^[0-9]+$/.test(String(c.runs)) ? String(c.runs) : null;
+	return E('div', { 'class': 'gpon-cell-src', 'data-runs': String(c.runs) }, [ n != null
+		? _('Announced to the OLT: %s · the module runs %s').format(v, n) : _('Announced to the OLT: %s · the module runs its own').format(v) ]);
+}
+
+/* whose the value in force is (on a page that is not the row's home): in_force.from */
+function cellWhose(c) {
+	const w = layerWords((c.in_force || {}).from, null);
+	return w ? w.tag : _('model');
+}
+
+/* the cell's coordinate ("257.2"), small and muted: Expert mode only (design §1) */
+function coordNode(cell) {
+	return E('small', { 'class': 'gpon-cell-coord' }, [ String(cell.cell) ]);
+}
+
+function cellCoord(opt, cell, expert) {
+	if (!expert || !cell || !cell.cell)
+		return opt;
+	injectCellStyle();
+	const render = opt.render;
+	opt.render = function(/* ... */) {
+		return Promise.resolve(render.apply(this, arguments)).then(function(el) {
+			const label = (el && el.querySelector) ? el.querySelector('.cbi-value-title') : null;
+			if (label)
+				label.insertBefore(coordNode(cell), label.querySelector('.gpon-tip-badge'));
+			return el;
+		});
+	};
+	return opt;
+}
+
+/* the switch's words: the row's home store (design §1) */
+function cellSwitchText(c) {
+	return ((c.place || {}).store === 'profile') ? _('Set in the custom profile') : _('Set on this unit');
+}
+
+const CellWidget = ui.AbstractElement.extend({
+	__init__: function(cell, o) {
+		this.cell = cell || {};
+		this.o = o || {};
+		this.options = { optional: true, validate: L.bind(this.check, this) };
+		this.typed = (this.o.value == null) ? '' : String(this.o.value);
+		this.choices = Array.isArray(this.o.choices) && this.o.choices.length ? this.o.choices
+			: (Array.isArray(this.cell.words) && this.cell.words.length) ? this.cell.words.map(function(w) { return [ w.word, w.label ]; })
+			: /^enumi?$/.test(keyForm(this.cell.form).kind) ? keyForm(this.cell.form).a.join(':').split('|').map(function(w) { return [ w, w ]; }) : null;
+	},
+
+	/* the field's validator: off = nothing to check; on and empty = refused; else the home's own form */
+	check: function(value) {
+		if (!this.sw || !this.sw.checked)
+			return true;
+		if (value == null || value === '')
+			return _('Type a value, or switch this off to use the model\'s.');
+		return this.o.validate ? this.o.validate(value) : vForm(this.cell.form)(value);
+	},
+
+	modelLine: function(on) {
+		const m = this.cell.model, kids = [];
+		if (!m)
+			return [ E('span', { 'class': 'gpon-cell-src' }, [ _('The GPON service is not running: the model\'s value is not known now.') ]) ];
+		if (!on)
+			return [ cellSourceNode(m), cellRuns(this.cell) || '' ];
+		kids.push(E('span', { 'class': 'gpon-cell-src' }, (m.state === 'value' && m.source !== 'module')
+			? [ _('Model:'), ' ' ].concat(cellValue(m, this.o.expert, this.choices)) : [ _('Model:'), ' ', cellSource(m) ]));
+		if (this.cell.same === true && this.getTyped() === String(this.o.value == null ? '' : this.o.value))
+			kids.push(chip('info', null, _('same as the model')));
+		return kids;
+	},
+
+	/* the editor's current value, whatever its kind */
+	getTyped: function() {
+		if (this.bitBoxes) {
+			let n = (this.typed !== '' && /^[0-9]+$/.test(this.typed)) ? (+this.typed & ~this.bitMask) >>> 0 : 0;
+			this.bitBoxes.forEach(function(b) { if (b.checked) n = (n | +b.value) >>> 0; });
+			return String(n);
+		}
+		return this.inp.value;
+	},
+
+	draw: function() {
+		const on = !!(this.sw && this.sw.checked);
+		const m = this.cell.model;
+		/* (style, not the hidden attribute: the themes' input rules override [hidden]) */
+		this.edit.style.display = on ? '' : 'none';
+		this.ro.style.display = on ? 'none' : '';
+		this.ro.value = (m && m.state !== 'not known' && m.value != null) ? cellText(m, this.choices) : '';
+		this.ro.placeholder = (m && m.state === 'value' && m.value === '') ? _('(empty)') : '';
+		L.dom.content(this.below, this.modelLine(on));
+		L.dom.content(this.hexBox, (!on && m && m.state === 'value' && this.o.expert && cellBinary(m)) ? [ _('hex %s').format(String(m.hex || '')) ] : []);
+	},
+
+	changed: function() {
+		this.typed = this.getTyped();
+		if (this.bitBoxes)
+			this.inp.value = this.typed;             /* the hidden field the validator reads */
+		this.draw();
+		this.node.setAttribute('data-changed', 'true');
+		this.triggerValidation();
+		this.node.dispatchEvent(new CustomEvent('widget-change', { bubbles: true }));
+	},
+
+	/* the editor by the row's form: a choice list, the switches of a number's bits, else a text field */
+	editor: function() {
+		const self = this, c = this.cell, o = this.o;
+		const label = String(c.name || c.cell || c.id || '');
+		if (Array.isArray(o.bits) && o.bits.length) {
+			const cur = /^[0-9]+$/.test(this.typed) ? +this.typed : 0;
+			this.bitMask = 0;
+			this.bitBoxes = o.bits.map(function(b) {
+				self.bitMask = (self.bitMask | b.bit) >>> 0;
+				const cb = E('input', { 'type': 'checkbox', 'value': String(b.bit), 'data-bit': String(b.bit) });
+				cb.checked = (cur & b.bit) !== 0;
+				cb.addEventListener('change', function() { self.changed(); });
+				return cb;
+			});
+			/* the hidden field the validator watches carries the number */
+			this.inp = E('input', { 'type': 'hidden', 'id': o.id ? 'widget.' + o.id : null, 'value': this.typed });
+			return E('div', { 'class': 'gpon-cell-bits', 'role': 'group', 'aria-label': label }, this.bitBoxes.map(function(cb, i) {
+				const b = o.bits[i];
+				return E('label', {}, [ cb, b.label, ' ', E('code', {}, [ '0x' + ('0' + b.bit.toString(16)).slice(-2) ]),
+					b.known ? '' : E('span', { 'class': 'gpon-cell-src' }, [ _('What this switch does is only partly known.') ]) ]);
+			}).concat([ this.inp ]));
+		}
+		if (this.choices) {
+			const list = this.choices.slice();
+			if (this.typed !== '' && !list.some(function(x) { return String(x[0]) === self.typed; }))
+				list.push([ this.typed, this.typed ]);
+			this.inp = E('select', { 'class': 'cbi-input-select', 'id': o.id ? 'widget.' + o.id : null, 'aria-label': label },
+				[ E('option', { 'value': '' }, [ _('Choose a value') ]) ].concat(list.map(function(x) {
+					return E('option', { 'value': String(x[0]) }, [ String(x[1]) ]); })));
+			this.inp.value = this.typed;
+			this.inp.addEventListener('change', function() { self.typed = self.inp.value; self.draw(); });
+			return this.inp;
+		}
+		this.inp = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'id': o.id ? 'widget.' + o.id : null, 'value': this.typed,
+			'spellcheck': 'false', 'autocomplete': 'off', 'aria-label': label });
+		this.inp.addEventListener('input', function() { self.typed = self.inp.value; self.draw(); });
+		return this.inp;
+	},
+
+	render: function() {
+		injectCellStyle();
+		const self = this, c = this.cell, o = this.o;
+		const head = (o.head === false) ? '' : E('div', { 'class': 'gpon-cell-head' }, [ E('span', {}, [ String(c.name || c.cell || c.id || '') ]),
+			(o.expert && c.cell) ? coordNode(c) : '', o.help ? tipBadge(o.help) : '' ]);
+		if (!o.home) {
+			/* not this row's home: the value in force, whose it is, the link to the home */
+			const inForce = c.in_force || c.model || {};
+			/* (o.none: no value the OLT reads now — its text instead of a value and a badge) */
+			this.node = E('div', { 'class': 'gpon-cell', 'id': o.id || null, 'data-cell': c.cell || c.id || null, 'data-home': 'no' }, [ head,
+				E('div', { 'class': 'gpon-cell-line gpon-cell-in' }, (o.none != null) ? [ E('span', { 'class': 'gpon-cell-src', 'data-none': '' }, [ o.none ]) ]
+					: cellValue(inForce, o.expert, this.choices).concat([ chip('info', null, cellWhose(c)) ])),
+				cellSourceAdds(c) ? E('div', {}, [ cellSourceNode(c.model) ]) : '',
+				cellRuns(c) || '',
+				o.link ? E('div', { 'class': 'gpon-cell-src' }, [ E('a', { 'href': o.link.href }, [ o.link.text ]) ]) : '' ]);
+			L.dom.bindClassInstance(this.node, this);
+			return this.node;
+		}
+		this.edit = this.editor();
+		this.ro = E('input', { 'type': 'text', 'class': 'cbi-input-text gpon-cell-model', 'readonly': '', 'tabindex': '-1',
+			'aria-label': _('The model\'s value') });
+		this.below = E('div', { 'class': 'gpon-cell-line' });
+		this.hexBox = E('span', { 'class': 'gpon-cell-hex' });
+		this.sw = null;
+		const swNode = (c.overridable !== false) ? switchCtl(this.typed !== '', cellSwitchText(c), function(on) {
+			self.changed();
+			if (on)
+				self.inp.focus();
+		}) : null;
+		if (swNode) {
+			this.sw = swNode.querySelector('input');
+			swNode.setAttribute('data-sw', 'own');
+		}
+		this.node = E('div', { 'class': 'gpon-cell', 'id': o.id || null, 'data-cell': c.cell || c.id || null, 'data-home': 'yes' }, [ head,
+			swNode || '', E('div', { 'class': 'gpon-cell-line' }, [ this.ro, this.edit, this.hexBox ]), this.below ]);
+		this.setUpdateEvents(this.inp, 'keyup', 'blur', 'change');
+		this.setChangeEvents(this.inp, 'change');
+		L.dom.bindClassInstance(this.node, this);
+		this.draw();
+		return this.node;
+	},
+
+	getValue: function() {
+		return (this.sw && this.sw.checked) ? this.getTyped() : '';
+	},
+
+	setValue: function(v) {
+		const t = (v == null) ? '' : String(v);
+		if (!this.inp)
+			return;
+		this.typed = t;
+		if (this.bitBoxes) {
+			const n = /^[0-9]+$/.test(t) ? +t : 0;
+			this.bitBoxes.forEach(function(b) { b.checked = (n & +b.value) !== 0; });
+		}
+		this.inp.value = t;
+		if (this.sw) {
+			this.sw.checked = (t !== '');
+			this.sw.setAttribute('aria-checked', this.sw.checked ? 'true' : 'false');
+		}
+		this.draw();
+		this.triggerValidation();
+	}
+});
+
+function cellRow(cell, o) {
+	return new CellWidget(cell, o).render();
+}
+
+/* THE rows whose owner's value replaces the model's (W1419): persona.cells[] with `same` false, as { id, owner, model } */
+function cellsReplacing(pe) {
+	return ((pe && Array.isArray(pe.cells)) ? pe.cells : []).filter(function(c) { return c && c.same === false; })
+		.map(function(c) { return { id: c.id, owner: c.owner || null, model: c.model || null }; });
+}
+
+/* a fact the layers hold and do not apply (W1419: `why` = provisional — no `held` member) */
+function factHeld(f) {
+	return !!(f && f.why === 'provisional');
+}
+
+/* one override in ONE form: its name (the tables' row of its id) and both values — "Vendor ID — set here: HWTC · the model's: ALCL";
+ * a model half with no value (the module's own, not known): its source in words */
+function overrideText(ov) {
+	const t = profileTables();
+	const row = ((t && t.cells) || []).filter(function(c) { return String(c.id) === String(ov.id); })[0];
+	const m = ov.model || {}, name = String((row && row.name) || ov.id || ''), mine = String(((ov.owner || {}).value) == null ? '' : ov.owner.value);
+	return _('%s — set here: %s · the model\'s: %s').format(name, mine,
+		(m.state === 'value' && m.value != null && m.value !== '') ? String(m.value) : cellSource(m));
+}
+
+/* the owner's values that replace the model's (design §2.3) -> node | null */
+function overridesNote(o) {
+	o = o || {};
+	injectCellStyle();
+	if (Array.isArray(o.list)) {
+		const items = o.list.filter(function(ov) { return ov && ov.owner; }).map(overrideText);
+		return items.length ? E('p', { 'class': 'gpon-cell-src gpon-ov', 'data-ov': 'draft' }, [
+			_('These values stay and replace the new model\'s: %s.').format(items.join(', ')) ]) : null;
+	}
+	const rows = Array.isArray(o.plan) ? o.plan.filter(function(ov) { return ov && ov.owner; }) : cellsReplacing(o.persona);
+	const n = rows.length;
+	if (!n)
+		return null;
+	const line = N_(n, 'Values set on this module replace the model\'s in %d place.', 'Values set on this module replace the model\'s in %d places.').format(n);
+	if (Array.isArray(o.plan))
+		return E('div', { 'class': 'gpon-ov', 'data-ov': 'plan' }, [ E('p', {}, [ line ]),
+			E('ul', {}, rows.map(function(ov) { return E('li', { 'data-ov-id': String(ov.id) }, [ overrideText(ov) ]); })) ]);
+	return E('p', { 'class': 'gpon-cell-src gpon-ov', 'data-ov': 'saved' }, [ line,
+		o.link ? ' ' : '', o.link ? E('a', { 'href': L.url('admin/gpon/profile') }, [ _('ONT Profile ›') ]) : '' ]);
+}
+
+/* how identity works (design §3.2): what the OLT does with it, the layers and which wins, the shipped models, the credentials,
+ * "per unit" / "not known", how to go back — collapsed */
+function identityHow() {
+	return details(_('How identity works'), [
+		E('p', {}, [ _('The OLT reads the module\'s identity (its maker, model and versions) and decides from it which services it sets up.') ]),
+		E('p', {}, [ _('Each value comes from one of three layers. A value set on this unit wins over the custom profile, and the custom profile wins over the model.') ]),
+		E('p', {}, [ _('The shipped models are never changed. The values set on this module are kept beside them and replace them only where one is set.') ]),
+		E('p', {}, [ _('The serial number, the PLOAM password, the LOID and its password are not part of the identity. They are set on ONU Configuration › Authentication and no model or profile changes them.') ]),
+		E('p', {}, [ _('A value "from this unit" belongs to this module, not to the model. "Not known for this model" means no record states the model\'s value: the model\'s family\'s or the module\'s own is sent.') ]),
+		E('p', {}, [ _('To go back, switch a value off: the model\'s value applies again. Deleting the custom profile returns every value it holds to the model\'s.') ])
+	], { 'class': 'gpon-how' });
+}
+
+/* the one-time notice (design §4): its title, its lead, its table, Dismiss */
+function identityNotice(doc) {
+	const d = doc || {};
+	const rows = Array.isArray(d.rows) ? d.rows.filter(function(x) { return x && typeof x === 'object'; }) : [];
+	if (d.pending !== true || !rows.length)
+		return null;
+	injectCellStyle();
+	const H = [ _('Setting'), _('Old value'), _('Where it is set now') ];
+	/* a place: its label, and under it — column 1's small grey line — the page path, a link there (identityPlace) */
+	const where = function(p) {
+		const w = identityPlace(p);
+		if (!w)
+			return [ '' ];
+		return [ E('span', {}, [ w.label ]), w.path ? E('a', { 'class': 'gpon-idn-was gpon-idn-path', 'href': w.href }, [ w.path ]) : '' ];
+	};
+	const tr = function(x) {
+		const vals = (Array.isArray(x.value) ? x.value : [ x.value ]).filter(function(t) { return t != null; })
+			.map(function(t) { return E('code', {}, [ String(t) ]); });
+		const was = (x.was_on != null && x.was_on !== '') ? E('span', { 'class': 'gpon-idn-was' }, [ _(String(x.was_on)) ]) : '';
+		const now = (x.place && typeof x.place === 'object') ? where(x.place)
+			: [ (x.now != null && x.now !== '') ? _(String(x.now))
+			: (x.gone != null && x.gone !== '') ? _('Not set any more: %s').format(_(String(x.gone))) : '' ];
+		return E('tr', {}, [
+			E('td', { 'data-th': H[0] }, [ E('strong', {}, [ _(String(x.label || '')) ]), was ]),
+			E('td', { 'data-th': H[1] }, (vals.length > 1) ? [ E('ul', {}, vals.map(function(n) { return E('li', {}, [ n ]); })) ] : vals),
+			E('td', { 'data-th': H[2] }, now) ]);
+	};
+	const err = E('div', { 'aria-live': 'polite' });
+	let node = null;
+	const btn = E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-neutral', 'data-act': 'dismiss' }, [ _('Dismiss') ]);
+	btn.addEventListener('click', function() {
+		btn.disabled = true;
+		L.resolveDefault(callIdentityNoticeDismiss(), null).then(function(r) {
+			if (r && r.ok === true) {
+				const row = node.closest ? node.closest('.cbi-value') : null;
+				node.remove();
+				if (row)
+					row.hidden = true;
+				announce(_('The notice is dismissed.'));
+				return;
+			}
+			btn.disabled = false;
+			L.dom.content(err, [ E('p', {}, [ _('Not dismissed: %s').format(String((r && r.error) || _('no answer'))) ]) ]);
+		});
+	});
+	const more = +d.more || 0;
+	node = notice('warn', [
+		E('p', {}, [ _('This version stores identity settings differently. The settings below were removed and are not applied. Set them again where shown if the line needs them.') ]),
+		E('table', { 'class': 'gpon-idn-t' }, [ E('thead', {}, [ E('tr', {}, H.map(function(h) { return E('th', { 'scope': 'col' }, [ h ]); })) ]),
+			E('tbody', {}, rows.map(tr)) ]),
+		more ? E('p', { 'class': 'gpa-small' }, [ N_(more, '%d more is not shown here: "omng config_onu notice" on the module lists every one.',
+			'%d more are not shown here: "omng config_onu notice" on the module lists every one.').format(more) ]) : '',
+		E('div', { 'class': 'gpa-trial-acts' }, [ btn ]), err ], { title: _('Identity settings were reset by this update'), code: 'identity-notice' });
+	node.classList.add('gpon-idn');
+	return node;
+}
+
 /* ------------------------------------------------------------------ trials, announcements, undo lines, settled calls (W1234,
  * W1225 §4.1) — one home each:
  *   trialOf(page, match)       -> { id, until, op } | null   the journal's OPEN experiment (omci.agent page's answer, or its
  *                                `open`) in its trial, when match(op) claims it — default: the identity's (an imported profile,
  *                                note "import x_…"; the ONT Profile page's try, note "the ONT profile page"; any change of
  *                                gpon.onu.persona). until = the clock time it ends (revert_in_s from now; null = not known)
+ *   trialText(until, held)     -> text   what a trial does — the ONE text of it (trialBar's; the Connection page's line beside an
+ *                                identity fix on trial: held, no until)
  *   trialBar(t, o)             -> node   that experiment as ONE bar: until when and what then happens (o.held: the trial is kept
  *                                if the line stays up — every trial of the profile; else it undoes itself unless kept), o.list
  *                                (nodes: what it changed), "Keep now" / "Undo now" (omci.agent confirm / revert), then how it
  *                                ended; o.title, o.onDone(verb, reply) — the page reads the journal again there
- *   callAgentConfirm / callAgentRevert   omci.agent confirm / revert { args: [ id ] }
  *   announce(text)             one polite live region per page (a screen reader hears "Added: …", "Removed: …")
  *   undoLine(text, onUndo, ms) -> { node, cancel() }   a line that stands where an item was removed — "Removed: X · Undo" — for
  *                                ms (default 8 s); Undo runs onUndo and takes the line away
@@ -2596,14 +3315,30 @@ function hhmm(d) {
 	return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function trialText(until, held) {
+	return until ? (held ? _('On trial until %s: kept then if the line stays up, else undone.') : _('Undoes itself at %s unless kept.')).format(hhmm(until))
+		: (held ? _('On trial: kept if the line stays up, else undone.') : _('Undoes itself unless kept.'));
+}
+
+/* the journal's refusal while another change is on trial (code experiment-open) in the pages' words: its own reason is the command
+ * line's ("… or add to it with --join E7"); on a page that trial is kept or undone on its trial bar. id: the open experiment's id
+ * when the reply carries it, else the journal's open one (omci.agent page). -> Promise of the sentence */
+function trialBusyText(id) {
+	const say = function(x) {
+		return x ? _('Another change is on trial (%s): keep or undo it first.').format(String(x)) : _('Another change is on trial: keep or undo it first.');
+	};
+	if (id)
+		return Promise.resolve(say(id));
+	return L.resolveDefault(callAgentPage(), null).then(function(p) { return say(p && p.open && p.open.id); });
+}
+
 function trialBar(t, o) {
 	injectCtlStyle();
 	o = o || {};
 	const out = E('div', { 'class': 'gpa-trial-out', 'aria-live': 'polite' });
 	if (!t)
 		return E('div', { 'class': 'gpa-trial' });
-	const when = t.until ? (o.held ? _('On trial until %s: kept then if the line stays up, else undone.') : _('Undoes itself at %s unless kept.')).format(hhmm(t.until))
-		: (o.held ? _('On trial: kept if the line stays up, else undone.') : _('Undoes itself unless kept.'));
+	const when = trialText(t.until, o.held);
 	let btns = [];
 	const act = function(verb) {
 		btns.forEach(function(b) { b.disabled = true; });
@@ -2720,7 +3455,7 @@ function personaShort(pa) {
 		return null;
 	if (pa.name && (pa.label || pa.oem))
 		return String(pa.label || pa.oem).replace(/\s*\(.*$/, '');
-	const mk = (pa.stack && pa.stack.maker) || null;
+	const mk = (pa.family && pa.family.maker) || null;          /* (W1334 §5.5: persona.stack is persona.family) */
 	return mk ? _('%s ONT', 'an ONT of that maker').format(String(mk)) : null;
 }
 
@@ -2737,9 +3472,11 @@ function lineStages(d) {
 	const s1 = { id: 'basic', label: _('Authentication'), state: st1, caption: cap1,
 		cap2: d.expert ? [ _('serial number', 'sent to the OLT') ].concat(creds.password ? [ _('password', 'sent to the OLT') ] : [],
 			creds.loid ? [ _('LOID', 'sent to the OLT') ] : []).join(' + ') : null };
+	/* the value in force of an identity row (W1334 §5.6: persona.cells[] replaced presented[]) */
 	const pres = function(id) {
-		const r = (pe && Array.isArray(pe.presented)) ? pe.presented.filter(function(x) { return x && x.id === id; })[0] : null;
-		return (r && r.value != null && r.value !== '') ? String(r.value) : null;
+		const r = (pe && Array.isArray(pe.cells)) ? pe.cells.filter(function(x) { return x && x.id === id; })[0] : null;
+		const v = r && r.in_force ? r.in_force.value : null;
+		return (v != null && v !== '') ? String(v) : null;
 	};
 	const mismatch = !!(pe && pe.base && pe.base.identity_match === false);
 	const st2 = !pe ? 'unknown' : mismatch ? 'warn' : d.trial ? 'info' : (st1 === 'ok') ? 'ok' : 'wait';
@@ -2813,8 +3550,15 @@ function injectRouteStyle() {
 			'background:var(--background-color-high); font-weight:700; line-height:1.25; overflow-wrap:break-word; min-width:3.5em; min-height:1.25em }',
 		'.gpa-s-unknown .gpa-rt-plate { border-style:dashed }',
 		'.gpa-rt-s2 .gpa-rt-ln.gpa-rt-l { right:50% } .gpa-rt-s2 .gpa-rt-ln.gpa-rt-r { left:50% }',
+		/* a name that wraps makes the nameplate's track taller (never the plate spilling over the label below it): the plate hangs
+		 * from the top, its first line centred on the line, which stays at the height of the other stages' (half their 44 px); the
+		 * one-line plate is 1.65em + 4 px high, so its top is 22 px - .825em - 2 px; 6 px below for the module drawn behind it */
+		'.gpa-rt-s2 > .gpa-rt-trk { height:auto; min-height:44px; box-sizing:border-box; align-items:flex-start; padding-bottom:6px }',
+		'.gpa-rt-s2 .gpa-rt-ln { top:22px } .gpa-rt-s2 .gpa-rt-fig { margin-top:calc(22px - .825em - 2px) }',
 		/* the services on the cable: one bar per lane, in the lanes' own colours */
-		'.gpa-rt-lanes { position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:4px; z-index:1 }',
+		/* (centred by auto margins, not a transform: the entrance sweep's scaleX would replace a translateY and drop the lanes half
+		 * their height onto the stage's label while it runs) */
+		'.gpa-rt-lanes { position:absolute; left:0; right:0; top:0; bottom:0; margin:auto 0; height:max-content; display:flex; flex-direction:column; gap:4px; z-index:1 }',
 		'.gpa-rt-lane { position:relative; height:4px; border-radius:2px; background:var(--lc); transform-origin:left center }',
 		'.gpa-rt-lane.lt-0 { --lc:var(--pp-lane-0) } .gpa-rt-lane.lt-1 { --lc:var(--pp-lane-1) } ' +
 			'.gpa-rt-lane.lt-2 { --lc:var(--pp-lane-2) } .gpa-rt-lane.lk-tv { --lc:var(--pp-lane-tv) }',
@@ -2849,7 +3593,12 @@ function injectRouteStyle() {
 		/* a phone: the ends are icons, the expert-only lines go (they stay in each button's label) */
 		'@media (max-width: 640px) { .gpa-rt-row { grid-template-columns:28px minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr) 28px } ' +
 			'.gpa-rt-endl, .gpa-rt-wide { display:none } .gpa-rt-narrow { display:inline } .gpa-route { padding:.5em .35em .45em; margin-bottom:.8em } ' +
-			'.gpa-rt-trk { height:36px } .gpa-rt-ic, .gpa-rt-mark { width:28px; height:28px } .gpa-rt-plate { padding:.1em .4em; font-size:90% } ' +
+			'.gpa-rt-trk { height:36px } .gpa-rt-ic, .gpa-rt-mark { width:28px; height:28px } .gpa-rt-plate { padding:.1em .3em; font-size:80% } ' +
+			/* (the plate shrinks before it wraps — 80 %, the module behind it 4 px off — so a two-word name keeps the drawing within
+			 * its 130 px on every theme; one line is .8 × 1.45em + 4 px high) */
+			'.gpa-rt-fig { max-width:calc(100% - 8px) } .gpa-rt-body { left:4px; top:4px; right:-4px; bottom:-4px } ' +
+			'.gpa-rt-s2 > .gpa-rt-trk { height:auto; min-height:36px; padding-bottom:4px } .gpa-rt-s2 .gpa-rt-ln { top:18px } ' +
+			'.gpa-rt-s2 .gpa-rt-fig { margin-top:calc(18px - .58em - 2px) } ' +
 			'.gpa-rt-lb { font-size:85% } .gpa-rt-cap { font-size:80% } .gpa-rt-hint { font-size:90%; margin-top:.4em } .gpa-rt-foot { font-size:85% } }'
 	], injectAssistStyle);
 }
@@ -3052,19 +3801,18 @@ function saveFile(name, data, mime) {
  * [rows] | ""}; a param left undefined is not sent (rpcd refuses a JSON null: gate 2kk) */
 const callProfilePreview = rpc.declare({ object: 'luci.gpon', method: 'profile_preview', params: [ 'set' ] });
 const callProfileTry = rpc.declare({ object: 'luci.gpon', method: 'profile_try', params: [ 'set', 'dry', 'i_understand' ], nobatch: true });
-const callProfileKeep = rpc.declare({ object: 'luci.gpon', method: 'profile_keep', params: [ 'label', 'replace' ], nobatch: true });
 const callOltAsked = rpc.declare({ object: 'luci.gpon', method: 'olt_asked' });
 
 return baseclass.extend({
 	callProfilePreview: callProfilePreview,
 	callProfileTry: callProfileTry,
-	callProfileKeep: callProfileKeep,
 	callOltAsked: callOltAsked,
 	callStatus: callStatus,
 	callInfo: callInfo,
 	board: board,
+	release: release,
+	releaseOf: releaseOf,
 	stickName: stickName,
-	stickModel: stickModel,
 	stickId: stickId,
 	stickTitle: stickTitle,
 	stickEeprom: stickEeprom,
@@ -3073,12 +3821,10 @@ return baseclass.extend({
 	clockInfo: clockInfo,
 	callGoi: callGoi,
 	callGoiStore: callGoiStore,
-	callSlot: callSlot,
-	callIdentity: callIdentity,
 	callSlotSwitch: callSlotSwitch,
 	callLoggerStatus: callLoggerStatus,
 	callServices: callServices,
-	callProfileGet: callProfileGet,
+	profileGet: profileGet,
 	callOmcidState: callOmcidState,
 	callProfileLibrary: callProfileLibrary,
 	callProfileExport: callProfileExport,
@@ -3093,16 +3839,9 @@ return baseclass.extend({
 	omcidRestartText: omcidRestartText,
 	applyEffect: applyEffect,
 	applyText: applyText,
-	reregDone: reregDone,
-	ruleFires: ruleFires,
-	restartReasons: restartReasons,
 	optionName: optionName,
-	rebootAfter: rebootAfter,
-	applyNoticeContent: applyNoticeContent,
-	pendingEffects: pendingEffects,
 	applyNoticeWatch: applyNoticeWatch,
 	omcidRestartNow: omcidRestartNow,
-	restartAndWait: restartAndWait,
 	rebootDialog: rebootDialog,
 	injectStyle: injectStyle,
 	tip: tip,
@@ -3110,12 +3849,11 @@ return baseclass.extend({
 	vSafe: vSafe,
 	vKey: vKey,
 	loadKeyForms: loadKeyForms,
+	keyText: keyText,
+	keyDef: keyDef,
 	ploamBytes: ploamBytes,
 	ploamHex: ploamHex,
 	ploamNotation: ploamNotation,
-	identDecode: identDecode,
-	identRender: identRender,
-	hexBytes: hexBytes,
 	ponState: ponState,
 	ponBadge: ponBadge,
 	slotReasonText: slotReasonText,
@@ -3138,7 +3876,6 @@ return baseclass.extend({
 	lightLegend: lightLegend,
 	lightBar: lightBar,
 	lightTable: lightTable,
-	nwDbm: nwDbm,
 	riskBadge: riskBadge,
 	notice: notice,
 	details: details,
@@ -3148,7 +3885,6 @@ return baseclass.extend({
 	modeSwitch: modeSwitch,
 	expertNote: expertNote,
 	saveFile: saveFile,
-	adviceSentence: adviceSentence,
 	adviceItem: adviceItem,
 	mibLink: mibLink,
 	chip: chip,
@@ -3157,10 +3893,27 @@ return baseclass.extend({
 	dialog: dialog,
 	searchList: searchList,
 	pickButton: pickButton,
+	cellRow: cellRow,
+	cellCoord: cellCoord,
+	overridesNote: overridesNote,
+	cellsReplacing: cellsReplacing,
+	factHeld: factHeld,
+	cellSourceText: cellSource,
+	identityRows: identityRows,
+	identityRowOf: identityRowOf,
+	onuDraws: onuDraws,
+	cellName: cellName,
+	profileGroup: profileGroup,
+	layerWords: layerWords,
+	identityHow: identityHow,
+	profileTables: profileTables,
+	identityNotice: identityNotice,
+	callIdentityNotice: callIdentityNotice,
+	callIpHost: callIpHost,
 	trialOf: trialOf,
+	trialText: trialText,
+	trialBusyText: trialBusyText,
 	trialBar: trialBar,
-	callAgentConfirm: callAgentConfirm,
-	callAgentRevert: callAgentRevert,
 	announce: announce,
 	undoLine: undoLine,
 	latest: latest,

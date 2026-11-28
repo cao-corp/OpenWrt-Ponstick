@@ -47,10 +47,9 @@ def render():
         mp = ', '.join('{ ' + ', '.join(str(k) for k in m) + ' }' for m in maps) or '{ 0 }'
         np = ', '.join(str(len(m)) for m in maps) or '0'
         L.append('\t{ %s, %s, %s,' % (c(b['id']), c(b['name']), c(b.get('uboot_release'))))
-        L.append('\t  { %s }, { %s }, { %s }, { %s }, %d,' % (', '.join(c(m['name']) for m in b['models']),
+        L.append('\t  { %s }, { %s }, { %s }, %d,' % (', '.join(c(m['name']) for m in b['models']),
                                                   ', '.join(c(m['eeprom']) for m in b['models']),
-                                                  ', '.join(c(m.get('vendor')) for m in b['models']),
-                                                  ', '.join(c(m.get('a0_pn')) for m in b['models']), len(b['models'])))
+                                                  ', '.join(c(m.get('vendor')) for m in b['models']), len(b['models'])))
         L.append('\t  { %s }, %d,' % (', '.join(c(h) for h in b['uboot_sha256']) or 'NULL', len(b['uboot_sha256'])))
         cv = b.get('converted')             # W1183: the board's converted layout (map + exact env values)
         if cv:

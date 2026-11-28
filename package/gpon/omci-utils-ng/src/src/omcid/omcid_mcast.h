@@ -221,13 +221,6 @@ int omci_api_mcast_ext_vlan_clear(struct omci_ctx *ctx, u16 me_id, u16 lan);
  * subscriber — key 0xff02 << 16 | me_id in map 40: a mapped entry unmapped and deleted (its error returned) — then the LAN
  * port's EGRESS MC ext-VLAN pair set to (0, 0) (@0x44650c), whether or not a ZTE entry existed */
 int omci_api_mcast_zte_ext_vlan_clear(struct omci_ctx *ctx, u16 me_id, u16 lan);
-/* gpon.onu.mcast_vlan as omcid_svc_intent_set hands it (#CLONE-DELTA(owner multicast VLAN), omcid_me_mcast.c msc_update):
- * router_vid A (every multicast VID replaced by A; 0 = the OLT's multicast VLAN handling), olt_vid M (the operator's multicast
- * VLAN, written into the profile's dynamic ACL row 0 as the 19.07 vlan.sh's mvlansource; 0 = none). A change programs every
- * ME 310's multicast ext-VLAN again at once (mib NULL: kept for the ME 310s to come) */
-void omci_mcast_owner_vlan_set(struct omci_ctx *ctx, struct mib *mib, u16 router_vid, s8 router_pcp, u16 olt_vid);
-void omci_mcast_owner_igmp_ver_set(u8 ver);
-u8   omci_mcast_owner_igmp_ver_get(void);
 /* 310's update, after the MC ext-VLAN set, when a ZTE ME 65282 of the profile's instance exists (stock2 @0x4438f0): that ME's
  * control mode (1 / 2 = a template; else the LAN port's egress pair (0, 0)), its n translation rows (4 B each) as the DS MC
  * ext-VLAN entry of key 0xff02 << 16 | me_id, then the egress pair (1, index). -1 = no index / n >= 7 / n rows do not fit. */

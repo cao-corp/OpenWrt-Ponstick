@@ -4,10 +4,13 @@
  * HTTP only through `run`, a write verb recorded as an experiment and door-scanned).
  *
  * THE TABLE is AG_READS (ag_verbs.h, generated from ref/agent_ref.in's @read records — the same records print the inspect
- * topic): a program runs only with the words its record accepts — a flag it lists, an option with a value of its type (a number,
- * a word, one of a set), its positional (/dev/mtdN, or one of a set). Anything else is rc 2 naming the word: a program's write
- * forms (omci_assist apply, omci_trace --pcap, omci_mib --build, flash_map copy) are simply not in the table, so they go through
- * `run`, recorded. Nothing is journalled; argv only (no shell); PATH is lib/proc's.
+ * topic): a program runs only with the words one of its records accepts — a flag it lists, an option with a value of its type (a
+ * number, a word, one of a set, an absolute path), its positionals in order (/dev/mtdN, one of a set, an absolute path), and every
+ * flag the record REQUIRES (W1264, TASKS #768 item 3: `flash_map copy plan`, `unit_env reset --plan`, `profile import FILE --plan`
+ * are reads only with their plan word — the same program's write forms are other words). A program may have several records
+ * (one per read-only form); `--help` alone is accepted for every program of the table (each prints its usage). Anything else is
+ * rc 2 naming the word: a program's write forms (omci_assist apply, omci_trace --pcap, omci_mib --build, flash_map copy run) are
+ * simply not in the table, so they go through `run`, recorded. Nothing is journalled; argv only (no shell); PATH is lib/proc's.
  * The answer: {program, argv, exit, duration_ms, truncated, stdout (≤ 192 KiB), stdout_json, stderr_tail (≤ 2 KiB)} — rc 0
  * even when the program failed (read exit), as `run`. stdout_json (W1067: Wacke's agent wrote two helpers to unwrap omci_assist's
  * and vlan_hw's JSON from the stdout string): the output itself as a JSON value when it is whole (not truncated, not stopped at
@@ -75,16 +78,47 @@ static bool mtd_ok(const char *w)
 	return !strncmp(w, "/dev/mtd", 8) && w[8] && parse_u32_full(w + 8, 10, &x) == 0 && x < 64;
 }
 
-/* the program's words against its record: NULL, or why the word is refused (*bad = the word) */
+/* an absolute path of plain characters, no ".." component, at most 255 bytes (a file the read only reads) */
+static bool path_ok(const char *w)
+{
+	size_t n = strlen(w);
+	if (w[0] != '/' || n > 255) return false;
+	for (const char *c = w; *c; c++)
+		if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || strchr("_.,:@+/-", *c)))
+			return false;
+	return !strstr(w, "/../") && !(n >= 3 && !strcmp(w + n - 3, "/.."));
+}
+
+/* the k-th positional spec of a record's list ("e:copy e:plan", "mtd", "path"): copied into out, false past the last */
+static bool pos_spec(const char *list, u32 k, char *out, size_t cap)
+{
+	const char *p = list;
+	for (u32 i = 0; p && *p; i++) {
+		const char *e = strchr(p, ' ');
+		size_t n = e ? (size_t)(e - p) : strlen(p);
+		if (i == k) {
+			if (n >= cap) return false;
+			memcpy(out, p, n);
+			out[n] = '\0';
+			return true;
+		}
+		p = e ? e + 1 : NULL;
+	}
+	return false;
+}
+
+/* the program's words against ONE record: NULL, or why the word is refused (*bad = the word) */
 static const char *words_ok(const struct ag_read *r, int n, char **w, const char **bad)
 {
-	bool pos_seen = false;
+	u32 npos = 0, seen = 0;
+	char spec[160];
 	for (int i = 0; i < n; i++) {
 		*bad = w[i];
 		u32 k;
 		for (k = 0; k < r->nopts && !str_eq(w[i], r->opts[k].name); k++) {}
 		if (k < r->nopts) {
 			const struct ag_rd_opt *o = &r->opts[k];
+			seen |= 1u << (k & 31u);
 			if (o->kind == AGR_FLAG) continue;
 			if (i + 1 >= n) return "needs a value";
 			const char *v = w[++i];
@@ -93,17 +127,21 @@ static const char *words_ok(const struct ag_read *r, int n, char **w, const char
 			if (o->kind == AGR_U32 && parse_u32_full(v, 10, &x)) return "is not a number";
 			if (o->kind == AGR_WORD && !word_ok(v)) return "is not a plain word (letters, digits, _.,:@+- ; at most 64)";
 			if (o->kind == AGR_ENUM && !one_of(v, o->vals)) return "is not one of the accepted values";
+			if (o->kind == AGR_PATH && !path_ok(v)) return "is not an absolute path of plain characters";
 			continue;
 		}
-		if (w[i][0] != '-' && r->pos && !pos_seen) {
-			bool ok = str_eq(r->pos, "mtd") ? mtd_ok(w[i]) : one_of(w[i], r->pos + 2);
-			if (!ok) return str_eq(r->pos, "mtd") ? "is not a /dev/mtdN device" : "is not one of the accepted words";
-			pos_seen = true;
+		if (w[i][0] != '-' && r->pos && pos_spec(r->pos, npos, spec, sizeof spec)) {
+			bool ok = str_eq(spec, "mtd") ? mtd_ok(w[i]) : str_eq(spec, "path") ? path_ok(w[i]) : one_of(w[i], spec + 2);
+			if (!ok) return str_eq(spec, "mtd") ? "is not a /dev/mtdN device" : str_eq(spec, "path") ?
+				"is not an absolute path of plain characters" : "is not one of the accepted words";
+			npos++;
 			continue;
 		}
 		return "is not an argument this read accepts (a write form goes through omng agent run)";
 	}
-	if (r->pos && !pos_seen) { *bad = r->name; return "needs its required argument"; }
+	if (r->pos && pos_spec(r->pos, npos, spec, sizeof spec)) { *bad = r->name; return "needs its required argument"; }
+	for (u32 k = 0; k < r->nopts; k++)
+		if (r->opts[k].req && !(seen & (1u << (k & 31u)))) { *bad = r->opts[k].name; return "is required for this read"; }
 	return NULL;
 }
 
@@ -122,7 +160,7 @@ int ag_inspect(int argc, char **argv)
 			       "(the programs: omng agent help inspect)");
 	const char *prog = argv[dd + 1];
 	const struct ag_read *rd = NULL;
-	for (u32 i = 0; i < ARRAY_LEN(AG_READS); i++)
+	for (u32 i = 0; i < ARRAY_LEN(AG_READS) && !rd; i++)
 		if (str_eq(prog, AG_READS[i].name)) rd = &AG_READS[i];
 	if (!rd) {
 		static char list[1024];
@@ -134,8 +172,20 @@ int ag_inspect(int argc, char **argv)
 	}
 	const char *bad = NULL;
 	int pn = argc - dd - 2;
-	const char *why = words_ok(rd, pn, argv + dd + 2, &bad);
-	if (why) return ag_fail(AG_USAGE, json, "usage", "inspect %s: '%s' %s (help inspect)", prog, bad, why);
+	const char *why = NULL;
+	/* --help alone: every program prints its usage (W1264: the syntax of a write form, read before it is run) */
+	if (!(pn == 1 && str_eq(argv[dd + 2], "--help"))) {
+		/* the first record of this program that accepts every word; the refusal is the first record's */
+		const char *bad1 = NULL, *why1 = NULL;
+		bool ok = false;
+		for (u32 i = 0; i < ARRAY_LEN(AG_READS) && !ok; i++) {
+			if (!str_eq(prog, AG_READS[i].name)) continue;
+			why = words_ok(&AG_READS[i], pn, argv + dd + 2, &bad);
+			if (!why) { rd = &AG_READS[i]; ok = true; }
+			else if (!why1) { why1 = why; bad1 = bad; }
+		}
+		if (!ok) return ag_fail(AG_USAGE, json, "usage", "inspect %s: '%s' %s (help inspect)", prog, bad1, why1);
+	}
 	/* argv: an applet of omng, or the program itself */
 	const char *av[72];
 	int k = 0;

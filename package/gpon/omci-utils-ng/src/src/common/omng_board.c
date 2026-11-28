@@ -87,3 +87,4 @@ u32 omng_board_goi_text(const struct omng_board_row *b, const char *def, u32 len
 	}
 	return sb_ok(&sb) ? (u32)sb.len : 0;
 }
+

@@ -55,6 +55,12 @@ static const struct ag_opt AGO_issue[] = {
 	{ "--kind", AGO_STR, 0, 0 },
 	{ "--last", AGO_U32, 0, 50 },
 	{ "--wait", AGO_U32, 0, 120 },
+	{ "--submit", AGO_FLAG, 0, 0 },
+	{ "--accept-one-way=github", AGO_FLAG, 0, 0 },
+	{ "--country", AGO_STR, 0, 0 },
+	{ "--isp", AGO_STR, 0, 0 },
+	{ "--ont", AGO_STR, 0, 0 },
+	{ "--olt-maker", AGO_STR, 0, 0 },
 };
 static const struct ag_opt AGO_inspect[] = {
 	{ "--timeout", AGO_U32, 1, 25 },
@@ -65,124 +71,199 @@ static const struct ag_opt AGO_wait[] = {
 };
 
 /* the inspect verb's programs (agent_ref.in @read): only these words run (help inspect) */
-enum { AGR_FLAG, AGR_U32, AGR_WORD, AGR_ENUM };
-struct ag_rd_opt { const char *name; u8 kind; const char *vals; };    /* AGR_ENUM: vals "a|b" */
-struct ag_read { const char *name, *run, *pos; const struct ag_rd_opt *opts; u32 nopts; };   /* run "omng" = an applet; pos NULL, "mtd" or "e:a|b" */
-static const struct ag_rd_opt AGR_omci_assist[] = {
-	{ "--json", AGR_FLAG, NULL },
+enum { AGR_FLAG, AGR_U32, AGR_WORD, AGR_ENUM, AGR_PATH };
+struct ag_rd_opt { const char *name; u8 kind; const char *vals; bool req; };    /* AGR_ENUM: vals "a|b"; req: the form needs it */
+struct ag_read { const char *name, *run, *pos; const struct ag_rd_opt *opts; u32 nopts; };   /* run "omng" = an applet; pos NULL or its positionals in order, space-separated: "mtd", "path", "e:a|b" */
+static const struct ag_rd_opt AGR_omci_assist_0[] = {
+	{ "--json", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_omci_mib[] = {
-	{ "--json", AGR_FLAG, NULL },
-	{ "--text", AGR_FLAG, NULL },
-	{ "--list", AGR_FLAG, NULL },
-	{ "--share", AGR_FLAG, NULL },
+static const struct ag_rd_opt AGR_omci_mib_1[] = {
+	{ "--json", AGR_FLAG, NULL, false },
+	{ "--text", AGR_FLAG, NULL, false },
+	{ "--list", AGR_FLAG, NULL, false },
+	{ "--share", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_omci_trace[] = {
-	{ "--json", AGR_FLAG, NULL },
-	{ "--assist", AGR_FLAG, NULL },
-	{ "--raw", AGR_FLAG, NULL },
-	{ "--mask", AGR_FLAG, NULL },
-	{ "--no-mask", AGR_FLAG, NULL },
-	{ "--since", AGR_U32, NULL },
-	{ "--last", AGR_U32, NULL },
+static const struct ag_rd_opt AGR_omci_trace_2[] = {
+	{ "--json", AGR_FLAG, NULL, false },
+	{ "--assist", AGR_FLAG, NULL, false },
+	{ "--raw", AGR_FLAG, NULL, false },
+	{ "--mask", AGR_FLAG, NULL, false },
+	{ "--no-mask", AGR_FLAG, NULL, false },
+	{ "--since", AGR_U32, NULL, false },
+	{ "--last", AGR_U32, NULL, false },
 };
-static const struct ag_rd_opt AGR_vlan_hw[] = {
-	{ "--gem-ids", AGR_WORD, NULL },
-	{ "--gem-max", AGR_U32, NULL },
+static const struct ag_rd_opt AGR_vlan_hw_3[] = {
+	{ "--gem-ids", AGR_WORD, NULL, false },
+	{ "--gem-max", AGR_U32, NULL, false },
 };
-static const struct ag_rd_opt AGR_qos_hw[] = {
-	{ "--gem-ids", AGR_WORD, NULL },
-	{ "--gem-max", AGR_U32, NULL },
+static const struct ag_rd_opt AGR_qos_hw_4[] = {
+	{ "--gem-ids", AGR_WORD, NULL, false },
+	{ "--gem-max", AGR_U32, NULL, false },
 };
-static const struct ag_rd_opt AGR_us_grant[] = {
-	{ "--window", AGR_U32, NULL },
-	{ "--no-split", AGR_FLAG, NULL },
+static const struct ag_rd_opt AGR_us_grant_5[] = {
+	{ "--window", AGR_U32, NULL, false },
+	{ "--no-split", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_mgmt_probe[] = {
-	{ "--window", AGR_U32, NULL },
-	{ "--vlan", AGR_U32, NULL },
-	{ "--json", AGR_FLAG, NULL },
+static const struct ag_rd_opt AGR_mgmt_probe_6[] = {
+	{ "--window", AGR_U32, NULL, false },
+	{ "--vlan", AGR_U32, NULL, false },
+	{ "--json", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_flash_health[] = {
-	{ "--json", AGR_FLAG, NULL },
-	{ "--scan", AGR_ENUM, "none|linux|all" },
+static const struct ag_rd_opt AGR_flash_health_8[] = {
+	{ "--json", AGR_FLAG, NULL, false },
+	{ "--scan", AGR_ENUM, "none|linux|all", false },
 };
-static const struct ag_rd_opt AGR_slot_inspect[] = {
-	{ "--slot", AGR_ENUM, "0|1" },
+static const struct ag_rd_opt AGR_slot_inspect_9[] = {
+	{ "--slot", AGR_ENUM, "0|1", false },
 };
-static const struct ag_rd_opt AGR_stick_id[] = {
-	{ "--json", AGR_FLAG, NULL },
+static const struct ag_rd_opt AGR_stick_id_11[] = {
+	{ "--json", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_flash_map[] = {
-	{ "--json", AGR_FLAG, NULL },
+static const struct ag_rd_opt AGR_flash_map_12[] = {
+	{ "--json", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_logread[] = {
-	{ "-e", AGR_WORD, NULL },
-	{ "-l", AGR_U32, NULL },
+static const struct ag_rd_opt AGR_flash_map_13[] = {
+	{ "--json", AGR_FLAG, NULL, false },
+	{ "--no-settings", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_profile[] = {
-	{ "--json", AGR_FLAG, NULL },
+static const struct ag_rd_opt AGR_flash_map_14[] = {
+	{ "--json", AGR_FLAG, NULL, false },
+	{ "--boundary", AGR_U32, NULL, false },
+	{ "--factory", AGR_FLAG, NULL, false },
+	{ "--single", AGR_FLAG, NULL, false },
+};
+static const struct ag_rd_opt AGR_flash_map_15[] = {
+	{ "--json", AGR_FLAG, NULL, true },
+	{ "--plan", AGR_FLAG, NULL, false },
+	{ "--sums", AGR_FLAG, NULL, false },
+	{ "--part", AGR_ENUM, "all|uboot_env|uboot|image0|image1", false },
+};
+static const struct ag_rd_opt AGR_flash_test_16[] = {
+	{ "--slot", AGR_ENUM, "free|0|1", false },
+	{ "--patterns", AGR_WORD, NULL, false },
+	{ "--json", AGR_FLAG, NULL, false },
+};
+static const struct ag_rd_opt AGR_slot_verify_17[] = {
+	{ "--slot", AGR_ENUM, "running|free|0|1", false },
+	{ "--no-ecc", AGR_FLAG, NULL, false },
+	{ "--timeout-ms", AGR_U32, NULL, false },
+	{ "--compare", AGR_PATH, NULL, false },
+	{ "--json", AGR_FLAG, NULL, false },
+};
+static const struct ag_rd_opt AGR_unit_env_18[] = {
+	{ "--archive", AGR_PATH, NULL, false },
+	{ "--json", AGR_FLAG, NULL, false },
+};
+static const struct ag_rd_opt AGR_unit_env_19[] = {
+	{ "--json", AGR_FLAG, NULL, false },
+};
+static const struct ag_rd_opt AGR_unit_env_20[] = {
+	{ "--plan", AGR_FLAG, NULL, true },
+	{ "--full", AGR_FLAG, NULL, false },
+	{ "--json", AGR_FLAG, NULL, false },
+};
+static const struct ag_rd_opt AGR_unit_env_21[] = {
+	{ "--plan", AGR_FLAG, NULL, true },
+	{ "--other-slot", AGR_FLAG, NULL, false },
+	{ "--json", AGR_FLAG, NULL, false },
+};
+static const struct ag_rd_opt AGR_omci_qos_prov_22[] = {
+	{ "--json", AGR_FLAG, NULL, false },
+	{ "--text", AGR_FLAG, NULL, false },
+	{ "--no-hw", AGR_FLAG, NULL, false },
+	{ "--iop-mask", AGR_U32, NULL, false },
+};
+static const struct ag_rd_opt AGR_logread_23[] = {
+	{ "-e", AGR_WORD, NULL, false },
+	{ "-l", AGR_U32, NULL, false },
+};
+static const struct ag_rd_opt AGR_profile_24[] = {
+	{ "--json", AGR_FLAG, NULL, false },
+	{ "--operator", AGR_WORD, NULL, false },
+	{ "--country", AGR_WORD, NULL, false },
+};
+static const struct ag_rd_opt AGR_profile_25[] = {
+	{ "--json", AGR_FLAG, NULL, false },
+};
+static const struct ag_rd_opt AGR_profile_26[] = {
+	{ "--plan", AGR_FLAG, NULL, true },
+	{ "--json", AGR_FLAG, NULL, false },
 };
 static const struct ag_read AG_READS[] = {
-	{ "omci_assist", "/usr/bin/omci_assist", NULL, AGR_omci_assist, ARRAY_LEN(AGR_omci_assist) },
-	{ "omci_mib", "/usr/bin/omci_mib", NULL, AGR_omci_mib, ARRAY_LEN(AGR_omci_mib) },
-	{ "omci_trace", "omng", NULL, AGR_omci_trace, ARRAY_LEN(AGR_omci_trace) },
-	{ "vlan_hw", "omng", NULL, AGR_vlan_hw, ARRAY_LEN(AGR_vlan_hw) },
-	{ "qos_hw", "omng", NULL, AGR_qos_hw, ARRAY_LEN(AGR_qos_hw) },
-	{ "us_grant", "omng", NULL, AGR_us_grant, ARRAY_LEN(AGR_us_grant) },
-	{ "mgmt_probe", "omng", NULL, AGR_mgmt_probe, ARRAY_LEN(AGR_mgmt_probe) },
+	{ "omci_assist", "/usr/bin/omci_assist", NULL, AGR_omci_assist_0, ARRAY_LEN(AGR_omci_assist_0) },
+	{ "omci_mib", "/usr/bin/omci_mib", NULL, AGR_omci_mib_1, ARRAY_LEN(AGR_omci_mib_1) },
+	{ "omci_trace", "omng", NULL, AGR_omci_trace_2, ARRAY_LEN(AGR_omci_trace_2) },
+	{ "vlan_hw", "omng", NULL, AGR_vlan_hw_3, ARRAY_LEN(AGR_vlan_hw_3) },
+	{ "qos_hw", "omng", NULL, AGR_qos_hw_4, ARRAY_LEN(AGR_qos_hw_4) },
+	{ "us_grant", "omng", NULL, AGR_us_grant_5, ARRAY_LEN(AGR_us_grant_5) },
+	{ "mgmt_probe", "omng", NULL, AGR_mgmt_probe_6, ARRAY_LEN(AGR_mgmt_probe_6) },
 	{ "goi_decode", "omng", NULL, NULL, 0 },
-	{ "flash_health", "omng", NULL, AGR_flash_health, ARRAY_LEN(AGR_flash_health) },
-	{ "slot_inspect", "omng", "mtd", AGR_slot_inspect, ARRAY_LEN(AGR_slot_inspect) },
+	{ "flash_health", "omng", NULL, AGR_flash_health_8, ARRAY_LEN(AGR_flash_health_8) },
+	{ "slot_inspect", "omng", "mtd", AGR_slot_inspect_9, ARRAY_LEN(AGR_slot_inspect_9) },
 	{ "uboot_inspect", "omng", NULL, NULL, 0 },
-	{ "stick_id", "omng", NULL, AGR_stick_id, ARRAY_LEN(AGR_stick_id) },
-	{ "flash_map", "omng", "e:show|status", AGR_flash_map, ARRAY_LEN(AGR_flash_map) },
-	{ "logread", "/sbin/logread", NULL, AGR_logread, ARRAY_LEN(AGR_logread) },
-	{ "profile", "omng", "e:export|list", AGR_profile, ARRAY_LEN(AGR_profile) },
+	{ "stick_id", "omng", NULL, AGR_stick_id_11, ARRAY_LEN(AGR_stick_id_11) },
+	{ "flash_map", "omng", "e:show|status", AGR_flash_map_12, ARRAY_LEN(AGR_flash_map_12) },
+	{ "flash_map", "omng", "e:copy e:plan", AGR_flash_map_13, ARRAY_LEN(AGR_flash_map_13) },
+	{ "flash_map", "omng", "e:layout e:plan", AGR_flash_map_14, ARRAY_LEN(AGR_flash_map_14) },
+	{ "flash_map", "omng", "e:backup", AGR_flash_map_15, ARRAY_LEN(AGR_flash_map_15) },
+	{ "flash_test", "omng", "e:plan|status", AGR_flash_test_16, ARRAY_LEN(AGR_flash_test_16) },
+	{ "slot_verify", "omng", NULL, AGR_slot_verify_17, ARRAY_LEN(AGR_slot_verify_17) },
+	{ "unit_env", "omng", "e:plan", AGR_unit_env_18, ARRAY_LEN(AGR_unit_env_18) },
+	{ "unit_env", "omng", "e:calgate e:status", AGR_unit_env_19, ARRAY_LEN(AGR_unit_env_19) },
+	{ "unit_env", "omng", "e:envtest|rebuild", AGR_unit_env_20, ARRAY_LEN(AGR_unit_env_20) },
+	{ "unit_env", "omng", "e:reset", AGR_unit_env_21, ARRAY_LEN(AGR_unit_env_21) },
+	{ "omci_qos_prov", "/usr/bin/omci_qos_prov", NULL, AGR_omci_qos_prov_22, ARRAY_LEN(AGR_omci_qos_prov_22) },
+	{ "logread", "/sbin/logread", NULL, AGR_logread_23, ARRAY_LEN(AGR_logread_23) },
+	{ "profile", "omng", "e:export", AGR_profile_24, ARRAY_LEN(AGR_profile_24) },
+	{ "profile", "omng", "e:list", AGR_profile_25, ARRAY_LEN(AGR_profile_25) },
+	{ "profile", "omng", "e:import path", AGR_profile_26, ARRAY_LEN(AGR_profile_26) },
 	{ "apk", "/usr/bin/apk", "e:info", NULL, 0 },
 };
 
 /* the status documents (status_schema_v1.json tools + _doc.json src; TASKS #702 item 1): get doc:NAME takes the help doc.NAME
- * topic's name; file = its file under /var/run/omci-ng without .json (NULL: no such file — src says where it comes from) */
+ * topic's name; file = its file under /var/run/omci-ng without .json; src = where a document that is NO file (file NULL)
+ * comes from — a file's src is its path, derived from file (NULL here: W1355, TASKS #792 X7) */
 struct ag_doc { const char *name, *file, *src; };
 static const struct ag_doc AG_DOCS[] = {
-	{ "cred_change", "cred_change", "/var/run/omci-ng/cred_change.json" },
-	{ "monitor", "monitor", "/var/run/omci-ng/monitor.json" },
-	{ "sfp_i2c", "sfp_i2c", "/var/run/omci-ng/sfp_i2c.json" },
-	{ "omci_ngd", "ngd", "/var/run/omci-ng/ngd.json" },
-	{ "ngd_events", "events", "/var/run/omci-ng/events.json" },
-	{ "live", "live_now", "/var/run/omci-ng/live_now.json" },
+	{ "cred_change", "cred_change", NULL },
+	{ "monitor", "monitor", NULL },
+	{ "sfp_i2c", "sfp_i2c", NULL },
+	{ "omci_ngd", "ngd", NULL },
+	{ "ngd_events", "events", NULL },
+	{ "live", "live_now", NULL },
 	{ "live_slow", NULL, "omng agent live (ubus call omci_ngd live, watch false)" },
-	{ "live_inv", "live_inv", "/var/run/omci-ng/live_inv.json" },
+	{ "live_inv", "live_inv", NULL },
 	{ "qos_hw", NULL, "omng qos_hw --json" },
 	{ "vlan_hw", NULL, "omng vlan_hw --json" },
 	{ "slot_inspect", NULL, "omng slot_inspect /dev/mtdN --json" },
 	{ "uboot_inspect", NULL, "omng uboot_inspect --json" },
-	{ "mib", "mib", "/var/run/omci-ng/mib.json" },
+	{ "mib", "mib", NULL },
 	{ "qos_prov", NULL, "omci_qos_prov --json" },
 	{ "us_grant", NULL, "omng us_grant --json" },
 	{ "mgmt_probe", NULL, "omng mgmt_probe --json" },
 	{ "flash_health", NULL, "omng flash_health --json" },
-	{ "flash_test", "flash_test", "/var/run/omci-ng/flash_test.json" },
-	{ "flash_map", "flash_map", "/var/run/omci-ng/flash_map.json" },
-	{ "service_map", "service_map", "/var/run/omci-ng/service_map.json" },
-	{ "tv", "tv", "/var/run/omci-ng/tv.json" },
+	{ "flash_test", "flash_test", NULL },
+	{ "flash_map", "flash_map", NULL },
+	{ "service_map", "service_map", NULL },
+	{ "tv", "tv", NULL },
 	{ "slot_verify", NULL, "/var/run/omci-ng/slot_verify.SLOT.json" },
-	{ "omcid", "omcid", "/var/run/omci-ng/omcid.json" },
-	{ "omci_stats", "omci_stats", "/var/run/omci-ng/omci_stats.json" },
-	{ "olt_requests", "olt_requests", "/var/run/omci-ng/olt_requests.json" },
-	{ "olt_asked", "olt_asked", "/var/run/omci-ng/olt_asked.json" },
-	{ "library", "library", "/var/run/omci-ng/library.json" },
+	{ "omcid", "omcid", NULL },
+	{ "persona", "persona", NULL },
+	{ "owner", "owner", NULL },
+	{ "omci_stats", "omci_stats", NULL },
+	{ "olt_requests", "olt_requests", NULL },
+	{ "olt_asked", "olt_asked", NULL },
+	{ "library", "library", NULL },
 	{ "unit_env", NULL, "omng unit_env plan --json" },
 	{ "unit_env_vars", NULL, "omng unit_env plan --json" },
-	{ "unit_env_reset", "unit_env_reset", "/var/run/omci-ng/unit_env_reset.json" },
-	{ "unit_env_envtest", "unit_env_envtest", "/var/run/omci-ng/unit_env_envtest.json" },
+	{ "unit_env_reset", "unit_env_reset", NULL },
+	{ "unit_env_envtest", "unit_env_envtest", NULL },
 	{ "unit_env_calgate", NULL, "omng unit_env calgate --json" },
 	{ "stick_id", NULL, "omng stick_id --json" },
-	{ "boot", "boot", "/var/run/omci-ng/boot.json" },
+	{ "boot", "boot", NULL },
 	{ "assist", NULL, "omci_assist --json" },
-	{ "agent", "agent", "/var/run/omci-ng/agent.json" },
-	{ "drops", "drops", "/var/run/omci-ng/drops.json" },
+	{ "agent", "agent", NULL },
+	{ "drops", "drops", NULL },
 };
 
 static const struct ag_verb VERBS[] = {
@@ -195,7 +276,7 @@ static const struct ag_verb VERBS[] = {
 	{ "get", "TARGET... [--read-clears] [--json]", false, false, false, AGO_get, ARRAY_LEN(AGO_get) },
 	{ "history", "[--last N] [--id EID] [--json]", false, false, false, AGO_history, ARRAY_LEN(AGO_history) },
 	{ "report", "[--wait S] [--json]", false, false, false, AGO_report, ARRAY_LEN(AGO_report) },
-	{ "issue", "--symptom TEXT [--kind bug|feature] [--last N] [--wait S] [--json]", false, false, false, AGO_issue, ARRAY_LEN(AGO_issue) },
+	{ "issue", "--symptom TEXT [--kind bug|feature] [--last N] [--wait S] [--submit] [--accept-one-way=github] [--country TEXT] [--isp TEXT] [--ont TEXT] [--olt-maker TEXT] [--json]", false, false, false, AGO_issue, ARRAY_LEN(AGO_issue) },
 	{ "inspect", "-- PROGRAM ARGS... [--timeout S] [--json]", false, false, false, AGO_inspect, ARRAY_LEN(AGO_inspect) },
 	{ "wait", "--until TEXT [--timeout S] [--json]", false, false, false, AGO_wait, ARRAY_LEN(AGO_wait) },
 	{ "telemetry", "[--json]", false, false, false, NULL, 0 },

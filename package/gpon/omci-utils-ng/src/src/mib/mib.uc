@@ -24,12 +24,11 @@
 //   the MIB template omcid built its MIB from: since TASKS #619 our omcid's /var/run/omci-ng/omcid.json (STATUS_SCHEMA §24 —
 //     mib.path, the template FILE, plus mib.edits, what omcid's transform stage changed: ids moved by pon_slot / veip_layout,
 //     the VEIP pointer, the related ports, the identity bytes, the IP host instances gpon.onu.ip_hosts added), applied here to
-//     the file's lines; for an older omcid (no
-//     document of its pid) `-p FILE` of its running command line, /proc/<pid>/cmdline — omcid.sh's already-patched working
-//     copy. Which MEs are the template's (and `?` = hidden from the MIB upload), and their template values;
+//     the file's lines (the document of the RUNNING omcid only: its pid, the one omcid process — omcid_running). Which MEs are
+//     the template's (and `?` = hidden from the MIB upload), and their template values;
 //   the OMCI recording, through the `omci_trace` CLI's printed TEXT (never the recording's bytes, so a change of its format —
 //     TASKS #521, and #632 N2.6's own log of omcid's — cannot break this reader; a line's trailing " [secret]" / " [masked]"
-//     markers are accepted, a "[before: …]" line under a changed message is passed over);
+//     markers are accepted);
 //   omci_ngd's ngd.json (the MIB-reset counter of the cache key). (TASKS #672: vlan_injector's records — vi_bridge_port,
 //     vi_ds_split —, recipe.json and omcid.json's recipe cycle went with the recipe executor and vlan_injector, and the key's
 //     md / spawns / recipe_mtime — null since — with them, W1224);
@@ -51,6 +50,7 @@ const DEF = {
 	trace: '/usr/sbin/omci_trace', cache: '/var/run/omci-ng/mib.json',
 	lock: '/var/run/omci-ng/mib.lock', ngd: '/var/run/omci-ng/ngd.json', proc: '/proc',
 	omcid_doc: '/var/run/omci-ng/omcid.json', service_map: '/var/run/omci-ng/service_map.json',
+	persona_doc: '/var/run/omci-ng/persona.json',   // W1408: omcid's identity document (the member `persona`, STATUS_SCHEMA §24.1)
 	omci_stats: '/var/run/omci-ng/omci_stats.json',
 };
 const HISTORY_MAX = 24;                  // per ME, newest first (the count of all is history_total)
@@ -66,8 +66,9 @@ const SECRET_ALL = { '65530': true, '148': true, '250': true, '65296': true, '65
 const SECRET_ATTRS = { '256': { '3': true, '10': true, '11': true }, '247': { '10': true }, '6': { '3': true } };
 // THE DATA CLASS of every attribute (D12, DECISIONS.md, second amended note — user decision 2026-10-01): the provider's SERVICE
 // STRUCTURE is `diagnostic` (ME pointers and TP types, GEM / T-CONT / alloc ids, VLAN filters and extended VLAN rules, mapper and
-// queue settings, classes and instances); `personal` = identity strings (the GPON serial; the vendor / equipment / version
-// strings of ONU-G 256, ONU2-G 257, circuit pack 6, software image 7; all of OLT-G 131), MAC and IP addresses, the LOID;
+// queue settings, classes and instances; and — DECISIONS D40, user 2026-11-17 — the 4-letter MAKER CODES: ONU-G 256/1, circuit pack
+// 6/5, OLT-G 131/1); `personal` = identity strings (the GPON serial; the equipment / version strings of ONU-G 256, ONU2-G 257,
+// circuit pack 6, software image 7; the rest of OLT-G 131), MAC and IP addresses, the LOID;
 // `secret` (always personal too) = the CREDENTIALS above (D38). DIAG lists the diagnostic classes: true = every attribute, an object =
 // every attribute but the listed ones (those are personal). An attribute of a class NOT listed is personal (fail closed: a
 // vendor ME, a VoIP or debug ME). The document carries the class on every value, so a stripper needs no table of its own.
@@ -77,12 +78,14 @@ const SECRET_ATTRS = { '256': { '3': true, '10': true, '11': true }, '247': { '1
 // 46/3 (designated root: a MAC), 309/11 (querier IP), 329/3 (interdomain name) were KEPT by the logger without consent.
 // Changed here then: 7/5-6, 257/3, 281/9-16, 65529/1 personal (the logger's), 158/311/425 listed (2-3 / 5-16 personal).
 const DIAG = {
-	'2': true, '5': { '4': true, '5': true }, '6': { '3': true, '4': true, '5': true, '9': true },
+	'2': true, '5': { '4': true, '5': true }, '6': { '3': true, '4': true, '9': true },
 	'7': { '1': true, '5': true, '6': true }, '11': true,
 	'24': true, '45': true, '46': { '1': true, '3': true }, '47': { '10': true }, '48': { '1': true }, '51': true, '52': true,
 	'78': true, '79': true, '83': true, '84': true, '89': true, '130': true, '133': true, '136': true, '158': { '2': true, '3': true },
 	'160': true, '171': true,
-	'256': { '1': true, '2': true, '3': true, '10': true, '11': true }, '257': { '1': true, '3': true }, '262': true, '263': true,
+	'131': { '2': true, '3': true, '4': true, '5': true, '6': true, '7': true, '8': true, '9': true, '10': true, '11': true, '12': true,
+		'13': true, '14': true, '15': true, '16': true },
+	'256': { '2': true, '3': true, '10': true, '11': true }, '257': { '1': true, '3': true }, '262': true, '263': true,
 	'264': true, '266': true, '267': true, '268': true, '272': true, '273': true, '274': true, '276': true, '277': true, '278': true,
 	'280': true, '281': { '9': true, '10': true, '11': true, '12': true, '13': true, '14': true, '15': true, '16': true },
 	'297': true, '309': { '11': true }, '310': true,
@@ -266,12 +269,11 @@ function value_of(a, raw) {
 // NOT in the key: the dump is a snapshot, dated
 // ================================================================================================================
 // TASKS #632 N1.2: the key from omcid's API — the generation pair names one MIB state (DESIGN_N1 §2.1: gen moves at every build,
-// seq at every operation that may store); the text keeps its two later fields — recipe.json's mtime (TASKS #672 deleted it: the
-// literal 'x' holds its place, so the text keeps its shape) and the md5 of the module's own MEs; omci_ngd's MIB-reset counter is
+// seq at every operation that may store) and the md5 of the module's own MEs; omci_ngd's MIB-reset counter is
 // kept in `parts` as before (gen covers its MIB resets). The MIB-quiet window (W760) is omcid's own clock now: quiet_ms < 15 s = settling,
 // whichever reset it was (the OLT's, the CLI's, a re-registration's, omcid's start build).
 function key_api_text(parts) {
-	return sprintf('g%d.%d:x:%s', parts.gen, parts.seq, substr(parts.ours ?? '', 0, 8));
+	return sprintf('g%d.%d:%s', parts.gen, parts.seq, substr(parts.ours ?? '', 0, 8));
 }
 // W986: the MEs the MODULE made — the LOCAL instances of omcid's overlay (the Service Map's overlay[] entries with op "local":
 // the placement compile's own MEs, in the hidden 0xF000-0xF0FF range, never uploaded to the OLT; STATUS_SCHEMA §39). The ONE
@@ -297,7 +299,9 @@ function key_api(opts, ctx, st) {
 			settle_ms: ctx.settle_ms, ctx, api: true };
 	}
 	let parts = { mib_sync: st.data_sync, resets: ns ? ns.resets : null, ours: digest.md5(ours), gen: st.gen, seq: st.seq };
-	return { key: key_api_text(parts), parts, ctx, api: true, local };
+	// r684 part IH1 (TASKS #825): THE IP host — the ME 134 instance omcid binds to the host interface (mib.state `iphost`,
+	// omcid_me_uni.c); it moves only with gen, so it is no part of the key
+	return { key: key_api_text(parts), parts, ctx, api: true, local, iphost: (type(st.iphost) == 'int') ? st.iphost : null };
 }
 
 function key(opts, ctx) {
@@ -446,46 +450,50 @@ function tpl_bytes_conv(t, size, fmt) {
 	return h;
 }
 
-// -> { path, edits } (edits: omcid.json's mib.edits, or null: the file is the MIB as omcid loaded it), '' (omcid without a
-// template), null (omcid not running). TASKS #619: the document wins when it is THIS omcid's (its pid); else the argv.
-function omcid_template(opts) {
-	if (opts.template != null) return { path: opts.template, edits: null };     // test seam: a path
-	let pd = P(opts, 'proc');
+// THE RUNNING omcid and its status document, read ONCE per build (build_locked; W1353, TASKS #792 U1: omcid_template and
+// stored_mes each walked /proc and read omcid.json until then) -> { pid, doc } (doc: omcid.json's `omcid` section when its envelope
+// pid is the running omcid's, else null), or null (omcid not running). The document's pid is tried first (one /proc read); only
+// when it is not a running omcid is /proc walked. `omcid -h` (a help run) is not the daemon.
+function omcid_running(opts) {
+	let pd = P(opts, 'proc'), d = rdjson(P(opts, 'omcid_doc'));
+	let ok = type(d) == 'object' && d.tool == 'omcid' && type(d.pid) == 'int' && type(d.omcid) == 'object';
+	let is_omcid = (pid) => {
+		let a = split(fs.readfile(pd + '/' + pid + '/cmdline') ?? '', '\u0000'), a0 = a[0] ?? '';
+		return (a0 == 'omcid' || substr(a0, -6) == '/omcid') && index(a, '-h') < 0;
+	};
+	if (ok && d.pid > 0 && is_omcid(d.pid)) return { pid: d.pid, doc: d.omcid };
 	for (let e in (fs.lsdir(pd) ?? [])) {
 		let pid = int(e);
-		if (type(pid) != 'int' || sprintf('%d', pid) != e) continue;
-		let cl = fs.readfile(pd + '/' + e + '/cmdline');
-		if (!cl) continue;
-		let a = split(cl, '\u0000'), a0 = a[0] ?? '';
-		if (a0 != 'omcid' && substr(a0, -6) != '/omcid') continue;
-		let d = rdjson(P(opts, 'omcid_doc')), m = (type(d) == 'object' && d.tool == 'omcid' && d.pid == pid &&
-							       type(d.omcid) == 'object') ? d.omcid.mib : null;
-		if (type(m) == 'object' && type(m.path) == 'string' && m.path != '')
-			return { path: m.path, edits: (type(m.edits) == 'object') ? m.edits : null };
-		for (let i = 1; i + 1 < length(a); i++) if (a[i] == '-p') return { path: a[i + 1], edits: null };
-		return '';                                                          // omcid without -p (an older one): no template file
+		if (type(pid) != 'int' || sprintf('%d', pid) != e || !is_omcid(pid)) continue;
+		return { pid, doc: null };                                          // (a document of another pid: not this omcid's)
 	}
-	return null;                                                                // omcid not running
+	return null;
+}
+
+// -> { path, edits } (edits: omcid.json's mib.edits, or null: the file is the MIB as omcid loaded it), '' (omcid running, its
+// document not written yet or naming no template), null (omcid not running). TASKS #619: the RUNNING omcid's document is the one
+// source (W1353: the command-line `-p FILE` of an omcid before #619 is gone — omcid and this file ship together)
+function omcid_template(opts, om) {
+	if (opts.template != null) return { path: opts.template, edits: null };     // test seam: a path
+	if (om == null) return null;                                                // omcid not running
+	let m = om.doc ? om.doc.mib : null;
+	if (type(m) == 'object' && type(m.path) == 'string' && m.path != '')
+		return { path: m.path, edits: (type(m.edits) == 'object') ? m.edits : null };
+	return '';
 }
 
 // W1101 (TASKS #699; W1100 W8): what omcid STORED — its default policy answered a Create / Set / Set table the module cannot carry
 // out as done and kept it in its store (omcid_accept.c THE STORE: never in the MIB, never in the upload; STATUS_SCHEMA §24
 // persona.accepted[]). A pointer to such an instance is not dangling: its link reads `exists` 2 and sec.stored lists it. Read
-// from omcid.json of the RUNNING omcid only (its pid, as omcid_template reads the document); the current set-up's entries (the
+// from persona.json (W1408) of the RUNNING omcid only (its envelope pid = omcid_running's); the current set-up's entries (the
 // store is cleared at every MIB rebuild, the record outlives it: `last_s` at or after omci_stats.json mib.last_reset_s, the same
 // clock — no counters or no last_s: every entry); the store's two kinds of an instance the module lacks — CREATED (create) and
 // CONFIGURED (set / set_table) — never a probe (answered, never stored) or a delete. -> { "c/i": { class, inst, actions, count } }
 const STORE_ACTS = { create: true, set: true, set_table: true };
-function stored_mes(opts) {
-	let out = {}, pd = P(opts, 'proc'), pid = null;
-	for (let e in (fs.lsdir(pd) ?? [])) {
-		let n = int(e);
-		if (type(n) != 'int' || sprintf('%d', n) != e) continue;
-		let a0 = split(fs.readfile(pd + '/' + e + '/cmdline') ?? '', '\u0000')[0] ?? '';
-		if (a0 == 'omcid' || substr(a0, -6) == '/omcid') { pid = n; break; }
-	}
-	let d = (pid != null) ? rdjson(P(opts, 'omcid_doc')) : null;
-	let p = (type(d) == 'object' && d.tool == 'omcid' && type(d.omcid) == 'object' && d.pid == pid) ? d.omcid.persona : null;
+function stored_mes(opts, om) {
+	let out = {};
+	let pd = om ? rdjson(P(opts, 'persona_doc')) : null;
+	let p = (type(pd) == 'object' && pd.tool == 'omcid' && pd.pid == om.pid && type(pd.persona) == 'object') ? pd.persona : null;
 	if (type(p) != 'object' || type(p.accepted) != 'array') return out;
 	let st = rdjson(P(opts, 'omci_stats')), lr = (type(st) == 'object' && type(st.omci_stats) == 'object' &&
 		type(st.omci_stats.mib) == 'object' && type(st.omci_stats.mib.last_reset_s) == 'int') ? st.omci_stats.mib.last_reset_s : null;
@@ -526,12 +534,12 @@ function apply_edits(mes, ed) {
 	return out;
 }
 
-function read_template(opts, tbl) {
-	let tm = omcid_template(opts), path = (type(tm) == 'object') ? tm.path : tm;
+function read_template(opts, tbl, om) {
+	let tm = omcid_template(opts, om), path = (type(tm) == 'object') ? tm.path : tm;
 	let t = { path: path, readable: false, entries: 0, hidden: 0, error: null };
 	let mes = {};
 	if (path == null) { t.error = 'omcid is not running'; return [ t, mes ]; }
-	if (path == '') { t.error = 'omcid runs without -p (no template file)'; return [ t, mes ]; }
+	if (path == '') { t.error = 'omcid has not published its template yet (omcid.json)'; return [ t, mes ]; }
 	let txt = fs.readfile((opts.root ?? '') + path);
 	if (txt == null) { t.error = 'cannot read ' + path; return [ t, mes ]; }
 	t.readable = true;
@@ -572,8 +580,8 @@ function read_template(opts, tbl) {
 //   "#<seq> t=<s>s <up|down> <OLT>ONU|ONU>OLT> tci=0x<4> <Type words> request|response class <c> (<name>) inst 0x<4>
 //    [uploads ME …] [result <r> (<name>)] [mask 0x<4>] [upload commands N] [markers…]"
 //   then "      attr <n> <name> = <value>" lines for the record's attributes; markers end the line: [extended],
-//   [<n> bytes, first 48 kept], [changed by a rule: as sent], [not sent: the answer to a message the OLT did not send],
-//   [not sent: dropped by a notification rule], [masked], [secret] (TASKS #521: the LAST thing on a line).
+//   [<n> bytes, first 48 kept], [not sent: the answer to a message the OLT did not send], [no answer: omcid did not answer it],
+//   [masked], [secret] (TASKS #521: the LAST thing on a line).
 //   "# omci_trace: N record(s) shown, W written since the ring was created (it holds the last H), …; recording ON|OFF"
 // ================================================================================================================
 const TYPES = { 'Create': 4, 'Delete': 6, 'Set': 8, 'Get': 9, 'Get all alarms': 11, 'Get all alarms next': 12, 'MIB upload': 13,
@@ -615,8 +623,6 @@ function rec_line(l) {
 	r.action = TYPES[words];
 	r.upload = index(l, ' uploads ME ') > 0;
 	r.injected = index(l, '[not sent: the answer') > 0;
-	r.dropped = index(l, '[not sent: dropped') > 0;
-	r.changed = index(l, '[changed by a rule') > 0;
 	r.secret = substr(l, -9) == ' [secret]';
 	r.masked = index(l, ' [masked]') > 0;
 	return r;
@@ -629,24 +635,23 @@ function pair(st, r) {
 	if (r.upload) return;
 	if (r.dir == 'down' && r.kind == 'request') {
 		let e = { seq: r.seq, t: r.t, type: r.type, action: r.action, class: r.cls, inst: r.inst, mask: r.mask, from: 'olt',
-			result: null, attrs: r.attrs, changed: false, secret: r.secret };
+			result: null, attrs: r.attrs, secret: r.secret };
 		st.pend[r.tci] = e;
 		push(st.events, e);
 	} else if (r.dir == 'up' && r.kind == 'response') {
 		let e = st.pend[r.tci];
 		if (e && !r.injected && e.class == r.cls && e.inst == r.inst) {
 			e.result = r.result;
-			e.changed = r.changed;
 			e.rseq = r.seq;
 			if (length(r.attrs)) e.reply = r.attrs;
 			delete st.pend[r.tci];
 		} else {
 			push(st.events, { seq: r.seq, t: r.t, type: r.type, action: r.action, class: r.cls, inst: r.inst, mask: r.mask,
-				from: r.injected ? 'ours' : 'unpaired', result: r.result, attrs: r.attrs, changed: r.changed, secret: r.secret });
+				from: r.injected ? 'ours' : 'unpaired', result: r.result, attrs: r.attrs, secret: r.secret });
 		}
 	} else if (r.dir == 'up') {
 		push(st.events, { seq: r.seq, t: r.t, type: r.type, action: r.action, class: r.cls, inst: r.inst, mask: r.mask,
-			from: 'onu', result: null, attrs: r.attrs, changed: false, secret: r.secret });
+			from: 'onu', result: null, attrs: r.attrs, secret: r.secret });
 	}
 }
 
@@ -970,7 +975,8 @@ function build_locked(opts, m, ctx, k, sec, err, cache_path) {
 	}
 
 	lap('pipe');
-	let tr = read_template(opts, tbl), tpl = tr[0], tplmes = tr[1];
+	let om = omcid_running(opts);
+	let tr = read_template(opts, tbl, om), tpl = tr[0], tplmes = tr[1];
 	lap('template');
 	let rr = read_recording(opts), rec = rr[0], events = rr[1];
 	rr = null;
@@ -1015,7 +1021,6 @@ function build_locked(opts, m, ctx, k, sec, err, cache_path) {
 		if (length(x.t) < HISTORY_MAX) {
 			let h = { seq: e.seq, t: e.t, type: e.type, from: e.from, result: e.result, result_name: (e.result != null) ? (RESULTS[e.result] ?? null) : null,
 				mask: e.mask, attrs: map(e.attrs, (a) => hline(e.class, a)) };
-			if (e.changed) h.changed = true;
 			if (e.secret) h.secret = true;
 			if (e.reply) h.reply = map(e.reply, (a) => hline(e.class, a));
 			push(x.t, sprintf('%J', h));
@@ -1172,7 +1177,7 @@ function build_locked(opts, m, ctx, k, sec, err, cache_path) {
 	// ---- links (G.988 pointers + same-id belonging): [from class, from inst, attr (0 = same id), to class, to inst, exists]
 	// exists: 1 the ME is in the MIB · 2 (W1101) it is not, and omcid STORED it (stored_mes: answered done, never applied) —
 	// not a dangling pointer · 0 a dangling pointer
-	let L = sec.links, stored = stored_mes(opts);
+	let L = sec.links, stored = stored_mes(opts, om);
 	let link = (me, n, to, ti, nullable) => {
 		if (ti == null || ti == 0xffff) return;
 		let tk = to + '/' + ti, ex = mes[tk] ? 1 : stored[tk] ? 2 : 0;
@@ -1238,7 +1243,7 @@ function produce(opts) {
 	let cache_path = exists(opts, 'cache') ? opts.cache : DEF.cache;
 	let errors = [], err = (code, c, i, text) => push(errors, { code, class: c, inst: i, text });
 	let sec = { version: VERSION, complete: false, cached: false, stale: false, built_s: uptime_s(), build_ms: null,
-		cache_key: null, key: null, mib_sync: null, me_count: null, omcc: null, tm_option: null,
+		cache_key: null, key: null, mib_sync: null, me_count: null, omcc: null, tm_option: null, iphost: null,
 		template: null, recording: null, ours: null, counts: {}, secret_rule: { all: sort(map(keys(SECRET_ALL), (x) => int(x)),
 		(a, b) => a - b), attrs: secret_attrs() }, classes: {}, mes: [], links: [], refused: [], stored: [], errors };
 	let k = key(opts, ctx);
@@ -1251,6 +1256,7 @@ function produce(opts) {
 	sec.cache_key = k.key;
 	sec.key = k.parts;
 	sec.mib_sync = k.parts.mib_sync;
+	sec.iphost = k.iphost;
 	if (!opts.force && cache_path) {
 		let old = cached_parts(opts, cache_path), oh = old ? old.head : null;
 		if (oh && oh.mib.version == VERSION && oh.mib.complete && oh.mib.cache_key == k.key) {

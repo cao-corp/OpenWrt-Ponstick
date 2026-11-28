@@ -27,22 +27,29 @@
  *                   same by the rate (below), and only its deadline reverts it. Laz's r674 E1 / E2 were reverted 15-20 s
  *                   after the apply for the loop they were trying to stop — the resets of a loop already running
  *   heartbeat       --heartbeat S: no `omng agent` call for S seconds (the agent lost the module), on the monotonic clock
- *   refused         (TASKS #679 c) a CREDENTIAL trial (the journal's `credential`, agent.uc: the serial, the PLOAM password, the
- *                   LOID pair): the OLT's FIRST REJECTION after the apply. The driver's state + previous state, once the line has
- *                   moved since this timer started (the state it found then may be the old credential's), give the CANDIDATE: a
- *                   fall to O2 from O3 / O4 / O5 — `close … --trigger refused` asks THE attempt rule (fixes.uc
- *                   attempt_rejections) how many CONSECUTIVE real rejections the change has met (a Deactivate / Disable after our
+ *   refused         (TASKS #679 c) a CREDENTIAL trial (the journal's `judge` holds credential — the option table's judge column,
+ *                   W1280: the serial, the PLOAM password, the LOID pair): the OLT's FIRST REJECTION after the apply. The
+ *                   driver's state + previous state, once the line has moved since this timer started (the state it found
+ *                   then may be the old credential's), give the CANDIDATE: a fall to O2 from O3 / O4 / O5 — `close …
+ *                   --trigger refused` asks THE attempt rule (fixes.uc attempt_rejections) how many CONSECUTIVE real
+ *                   rejections the change has met (a Deactivate / Disable after our
  *                   Password, its LOID verdict, none accepted between them) and reverts only at REJECT_K (4: one more than the
  *                   3 windows MEO's Nokia rejected a CORRECT password for); fewer = the trial goes on (asked again
  *                   AG_REJECT_ASKS times AG_REJECT_RETRY_S apart: omci_ngd's record of the message may come a moment after the
  *                   state). O7 reverts by itself (`--trigger disabled`: no window will come). A rejected
  *                   credential repeats in every discovery window until it is taken back (W1050 §4.3). A credential trial's O5 grace
  *                   is the rule's outcome window (AG_CRED_GRACE_S): an OLT may take minutes to admit a correct one
- *   service         (TASKS #692, W1090) a ROUTER-SIDE trial (the journal's `router_side`, agent.uc: uvlan, tvlan, mgmt_vlan):
+ *   service         (TASKS #692, W1090) a ROUTER-SIDE trial (the journal's `judge` holds router: uvlan, tvlan, mgmt_vlan):
  *                   omcid's service-level check of that change (service_map.json service_check, armed at or after the apply)
  *                   reads `unanswered` — the router asked (DHCP / PPPoE) at least twice in its window and got no answer. Its
  *                   `answered` makes the verdict `better` instead of `held` (such a change never moves the line, so the PLOAM
  *                   state alone always read held); `unavailable` (W1112: omcid could not watch on this image) is neither
+ *   tv              (W1264, TASKS #766 item 2) a TV DELIVERY trial (the journal's `judge` holds tv: gpon.onu.mc_vlan): TV
+ *                   reached the router at the apply (the journal's before.tv.reached_router) and, in the running omcid's tv.json,
+ *                   the router's LAN port's multicast frame total (services[].traffic.to_router_packets) has not grown for
+ *                   AG_TV_QUIET_S across two counter reads after the apply while the router still holds a channel
+ *                   (watching.channels > 0). The PLOAM state never moves for such a change: without TV evidence its verdict is
+ *                   `pending` (closed `undecided`, never kept by --keep-if-held); held / better need TV frames at the router since
  * THE COOL-DOWN AT THE DEADLINE (TASKS #679 b): the deadline's close is `--trigger deadline`; while the apply's outcome is not
  * known (fixes.uc attempt_gate: neither accepted nor refused, younger than 10 min) agent.uc answers AG_NEED_ACK and the timer calls
  * again every AG_COOLDOWN_RETRY_S — a revert is an automated re-registration too. Every other trigger reverts at once.
@@ -88,13 +95,19 @@
 #define AG_CRED_GRACE_S     600u       /* a credential trial's O5 grace: fixes.uc COOLDOWN_S (not being admitted is no rejection) */
 #define AG_REJECT_ASKS      3u         /* a refusal candidate the rule calls "not rejected": asked this often, then dropped */
 #define AG_REJECT_RETRY_S   5u
+#define AG_TV_QUIET_S       50u        /* a TV trial: no TV frame at the router for this long, across two counter reads (tv.json
+                                        * reads its counters every 60 s, every 10 s while LuCI watches) */
 
 struct tstate {
 	char id[24], boot[48];
 	s64 deadline, applied;
-	bool keep_if_held, was_o5, omcid_was, credential;
-	bool router_side;           /* W1090: the change is what the router's frames meet (uvlan / tvlan / mgmt_vlan) */
-	bool svc_answered;          /* ... and omcid's check saw the router's request answered since */
+	bool keep_if_held, was_o5, omcid_was;
+	u32 judge;                  /* the trial's judge classes: bit i = JCLASS[i] (below) */
+	bool svc_answered;          /* router: omcid's check saw the router's request answered since the apply */
+	int tv_before;              /* tv: TV reached the router at the apply: 1 yes, 0 no, -1 not known */
+	bool tv_base_have;          /* the first counter read after the apply (its total and its read time, omcid's mono s) */
+	s64 tv_base_pk, tv_base_rs;
+	bool tv_after;              /* TV frames reached the router since that read */
 	bool before_synced;         /* the journal's line at the apply was synced (O2-O7) */
 	bool synced;                /* ... or this timer has seen it synced since: the O1 trigger is armed */
 	u64 o1_since_ms;            /* when the line entered O1 (0 = not in O1) */
@@ -120,6 +133,34 @@ struct tstate {
 	u64 beat_ms;                /* when that change was seen, on the monotonic clock (W1032 F14) */
 	const char *verdict;
 };
+
+/* THE JUDGE CLASSES (W1280, W1283 — TASKS #777 R3, W1277 note 3c): the journal's `judge` words, written by agent.uc from the
+ * option table's judge column (gpon_keys.h; a U-Boot credential's from agent.uc ENV_CRED). One row per class with its own
+ * trigger and its own evidence: observe() and judge() dispatch on the rows of the trial's classes, never on a class by name.
+ *   o5_grace_s / o5_why  the class's O5 grace (0: AG_O5_GRACE_S) — the longest of the trial's classes applies
+ *   line      right after the PLOAM state is read: the reason to revert now (*trigger set), or NULL
+ *   watch     after the common triggers: the class's own evidence read, the reason to revert now, or NULL
+ *   evidence  what that evidence says of the verdict (enum jev: the strongest of the trial's classes wins) */
+enum jev { JE_NONE, JE_BETTER, JE_HELD, JE_WAITING };   /* no say · better · held (not better) · not seen yet: pending */
+struct jclass {
+	const char *name;
+	u32 o5_grace_s;
+	const char *o5_why;
+	const char *(*line)(struct tstate *t, int ploam, int prev, u32 stamp, const char **trigger);
+	const char *(*watch)(struct tstate *t, s64 pid);
+	enum jev (*evidence)(const struct tstate *t);
+};
+static const char *cred_line(struct tstate *t, int ploam, int prev, u32 stamp, const char **trigger);
+static const char *router_watch(struct tstate *t, s64 pid);
+static enum jev router_evidence(const struct tstate *t);
+static const char *tv_observe(struct tstate *t, s64 pid);
+static enum jev tv_evidence(const struct tstate *t);
+static const struct jclass JCLASS[] = {
+	{ "credential", AG_CRED_GRACE_S, "the line left O5 and was not back within 10 minutes", cred_line, NULL, NULL },
+	{ "router", 0, NULL, NULL, router_watch, router_evidence },
+	{ "tv", 0, NULL, NULL, tv_observe, tv_evidence },
+};
+#define JC_HAS(t, i) (((t)->judge >> (i)) & 1u)
 
 static bool beat_mtime(struct timespec *ts)
 {
@@ -207,11 +248,123 @@ static bool load(struct tstate *t)
 	b = false;
 	t->omcid_was = jv_get(d, "before.omcid_running", &v) && jv_bool(v, &b) && b;
 	t->before_omcid_pid = jv_get_s64(d, "before.omcid_pid", 0);
+	/* W1280 (TASKS #777 R3): the trial's judge classes — the journal's `judge`, written by agent.uc from the option table's judge
+	 * column (gpon_keys.h; a U-Boot credential's from agent.uc ENV_CRED): a bit per JCLASS row */
+	t->judge = 0;
+	struct jit it;
+	struct jv jk, jc;
+	if (jv_get(d, "judge", &v) && jit_start(v, &it))
+		while (jit_next(&it, &jk, &jc)) {
+			char cls[16];
+			if (!jv_str(jc, cls, sizeof cls)) continue;
+			for (u32 i = 0; i < ARRAY_LEN(JCLASS); i++)
+				if (str_eq(cls, JCLASS[i].name)) t->judge |= 1u << i;
+		}
 	b = false;
-	t->credential = jv_get(d, "credential", &v) && jv_bool(v, &b) && b;
-	b = false;
-	t->router_side = jv_get(d, "router_side", &v) && jv_bool(v, &b) && b;
+	t->tv_before = (jv_get(d, "before.tv.reached_router", &v) && jv_bool(v, &b)) ? (b ? 1 : 0) : -1;
 	return true;
+}
+
+/* W1264 (TASKS #766 item 2): the running omcid's tv.json — the router's LAN port's multicast frame total (one counter for every TV
+ * service: the first service that carries it), when omcid read it (mono s), and the channels the router holds. false = none */
+static bool tv_read(s64 pid, s64 *pk, s64 *rs, s64 *ch)
+{
+	static struct ag_fbuf b;
+	struct jv d = jv_file_grow(ag_p(AG_D_TV), &b);
+	if (!d.n || jv_get_s64(d, "pid", 0) != pid)
+		return false;
+	for (u32 i = 0; i < 8; i++) {
+		char path[64];
+		snprintf(path, sizeof path, "services.%u.traffic.to_router_packets", i);
+		struct jv v;
+		if (!jv_get(d, path, &v)) break;
+		if (!jv_s64(v, pk)) continue;
+		snprintf(path, sizeof path, "services.%u.traffic.read_s", i);
+		*rs = jv_get_s64(d, path, -1);
+		*ch = jv_get_s64(d, "watching.channels", 0);
+		return *rs >= 0;
+	}
+	return false;
+}
+
+/* a TV trial's observation: the reason to revert now, or NULL (t->tv_after once TV frames reached the router since the apply) */
+static const char *tv_observe(struct tstate *t, s64 pid)
+{
+	s64 pk = 0, rs = -1, ch = 0;
+	if (pid <= 0 || !tv_read(pid, &pk, &rs, &ch) || rs * 1000 + 999 < t->applied)
+		return NULL;                                    /* (no read since the apply yet) */
+	if (!t->tv_base_have || pk < t->tv_base_pk) {          /* (the first read after the apply, or a counter made again) */
+		t->tv_base_have = true;
+		t->tv_base_pk = pk;
+		t->tv_base_rs = rs;
+		return NULL;
+	}
+	if (pk > t->tv_base_pk) {
+		t->tv_after = true;
+		return NULL;
+	}
+	if (t->tv_before == 1 && !t->tv_after && ch > 0 && rs - t->tv_base_rs >= (s64)AG_TV_QUIET_S)
+		return "TV stopped reaching the router after the change: no TV frame at its port for 50 seconds while it still holds a channel";
+	return NULL;
+}
+
+/* tv: held / better only once TV frames reached the router after the change (better when TV did not reach it at the apply) */
+static enum jev tv_evidence(const struct tstate *t)
+{
+	return !t->tv_after ? JE_WAITING : (t->tv_before == 1) ? JE_HELD : JE_BETTER;
+}
+
+/* credential: the refusal trigger (the header's `refused`) — a refusal counts only once the line moved after this timer's first
+ * look */
+static const char *cred_line(struct tstate *t, int ploam, int prev, u32 stamp, const char **trigger)
+{
+	if (ploam < 0) return NULL;
+	if (!t->base_have) {
+		t->base_have = true;
+		t->base_st = ploam;
+		t->base_prev = prev;
+		t->base_stamp = stamp;
+	} else if (ploam != t->base_st || prev != t->base_prev || stamp != t->base_stamp) t->moved = true;
+	if (t->moved && ploam == 7) {
+		*trigger = "disabled";
+		return "the OLT refused the new credentials: it switched the module off (O7)";
+	}
+	if (t->moved && ploam == 2 && prev >= 3 && prev <= 5) {
+		*trigger = "refused";
+		return "the OLT refused the new credentials";
+	}
+	return NULL;
+}
+
+/* router: the SERVICE (TASKS #692, W1090) — a router-side change the router's own requests show working or not: omcid watched
+ * them since the change (its service-level check): asked and never answered = revert at once (no OLT re-registration is
+ * involved: no trigger, as the omcid / O1 ones); answered = better (the line itself never moves for such a change, so the PLOAM
+ * verdict alone always read "held") */
+static const char *router_watch(struct tstate *t, s64 pid)
+{
+	char cs[16];
+	if (pid > 0 && svc_check(pid, t->applied, cs, sizeof cs)) {
+		if (str_eq(cs, "unanswered"))
+			return "the router's DHCP / PPPoE requests got no answer after the change";
+		if (str_eq(cs, "answered")) t->svc_answered = true;
+	}
+	return NULL;
+}
+static enum jev router_evidence(const struct tstate *t)
+{
+	return t->svc_answered ? JE_BETTER : JE_NONE;
+}
+
+/* the strongest evidence of the trial's classes (JE_NONE: none has a say) */
+static enum jev class_evidence(const struct tstate *t)
+{
+	enum jev e = JE_NONE;
+	for (u32 i = 0; i < ARRAY_LEN(JCLASS); i++)
+		if (JC_HAS(t, i) && JCLASS[i].evidence) {
+			enum jev c = JCLASS[i].evidence(t);
+			if (c > e) e = c;
+		}
+	return e;
 }
 
 static void write_verdict(const char *v)
@@ -303,6 +456,7 @@ static void measure_before(struct tstate *t)
 static const char *judge(const struct tstate *t, u64 now, int ploam)
 {
 	bool st = settled(t, now);
+	enum jev ev = class_evidence(t);                        /* (a class whose evidence is not seen yet holds the verdict pending) */
 	if (loop_before(t)) {
 		/* the rates: the loop's before, the resets since the line settled; compared once the old rate would have brought 2 */
 		u64 w = AG_RESETS_WINDOW_S * 1000u, obs = st ? now - (t->window_ms + AG_SETTLE_S * 1000u) : 0;
@@ -310,12 +464,16 @@ static const char *judge(const struct tstate *t, u64 now, int ploam)
 		if (need < AG_SETTLE_S * 1000u) need = AG_SETTLE_S * 1000u;
 		if (!t->window_ms) return ploam < 0 ? "no-signal" : "pending";
 		if (!st || obs < need) return "settling";
+		if (ev == JE_WAITING) return "pending";
 		return (ploam == 5 && (u64)t->after_n * w * 2u <= (u64)t->before_n * obs) ? "better" : "same";
 	}
 	if (t->was_o5) {
 		if (t->window_ms && !st) return "settling";
-		return (ploam == 5 && st && !t->after_n) ? (t->svc_answered ? "better" : "held") : "pending";
+		if (!(ploam == 5 && st && !t->after_n)) return "pending";
+		return ev == JE_WAITING ? "pending" : ev == JE_BETTER ? "better" : "held";
 	}
+	if (ev == JE_WAITING)
+		return ploam < 0 ? "no-signal" : "pending";
 	if (ploam == 5 && t->o5_since_ms && now - t->o5_since_ms >= AG_BETTER_S * 1000u && st && !t->after_n) return "better";
 	if (ploam == 5 && t->o5_since_ms) return "settling";
 	return ploam < 0 ? "no-signal" : "pending";
@@ -348,22 +506,17 @@ static const char *observe(struct tstate *t, u64 now, const char **trigger)
 	int prev = -1;
 	u32 stamp = 0;
 	int ploam = ploam_now(&prev, &stamp);
-	/* the credential trigger (above): a refusal counts only once the line moved after this timer's first look */
-	if (t->credential && ploam >= 0) {
-		if (!t->base_have) {
-			t->base_have = true;
-			t->base_st = ploam;
-			t->base_prev = prev;
-			t->base_stamp = stamp;
-		} else if (ploam != t->base_st || prev != t->base_prev || stamp != t->base_stamp) t->moved = true;
-		if (t->moved && ploam == 7) {
-			*trigger = "disabled";
-			return "the OLT refused the new credentials: it switched the module off (O7)";
+	/* the classes' line triggers (credential: the OLT's refusal) */
+	u32 grace = AG_O5_GRACE_S;
+	const char *grace_why = "the line left O5 and was not back within 60 seconds";
+	for (u32 i = 0; i < ARRAY_LEN(JCLASS); i++) {
+		if (!JC_HAS(t, i)) continue;
+		if (JCLASS[i].o5_grace_s > grace) {
+			grace = JCLASS[i].o5_grace_s;
+			grace_why = JCLASS[i].o5_why;
 		}
-		if (t->moved && ploam == 2 && prev >= 3 && prev <= 5) {
-			*trigger = "refused";
-			return "the OLT refused the new credentials";
-		}
+		const char *w = JCLASS[i].line ? JCLASS[i].line(t, ploam, prev, stamp, trigger) : NULL;
+		if (w) return w;
 	}
 	/* the O1 trigger (above): a run of O1 readings; O0 / unknown break it (no revert on a state that cannot be read) */
 	if (ploam >= 2 || t->before_synced) t->synced = true;
@@ -400,8 +553,8 @@ static const char *observe(struct tstate *t, u64 now, const char **trigger)
 	if (t->restarts >= AG_OMCID_RESTARTS) return "omcid restarted 3 times since the change";
 	if (t->synced && t->o1_since_ms && now - t->o1_since_ms >= AG_O1_S * 1000u)
 		return "the line lost downstream sync (O1: no light reaches the module, or its optics) for 30 seconds";
-	if (t->was_o5 && t->o5_lost_ms && now - t->o5_lost_ms >= (t->credential ? AG_CRED_GRACE_S : AG_O5_GRACE_S) * 1000u)
-		return t->credential ? "the line left O5 and was not back within 10 minutes" : "the line left O5 and was not back within 60 seconds";
+	if (t->was_o5 && t->o5_lost_ms && now - t->o5_lost_ms >= grace * 1000u)
+		return grace_why;
 	u32 inwin = 0;
 	for (u32 i = 0; i < t->nreset; i++)
 		if (now - t->reset_t[i] <= AG_RESETS_WINDOW_S * 1000u) inwin++;
@@ -419,17 +572,10 @@ static const char *observe(struct tstate *t, u64 now, const char **trigger)
 	}
 	if (!t->beat_ms) t->beat_ms = now ? now : 1;
 	if (t->heartbeat_s && now - t->beat_ms >= (u64)t->heartbeat_s * 1000u) return "the agent stopped calling (heartbeat)";
-	/* the SERVICE (TASKS #692, W1090): a router-side change the router's own requests show working or not — omcid watched
-	 * them since the change (its service-level check): asked and never answered = revert at once (no OLT re-registration
-	 * is involved: no trigger, as the omcid / O1 ones); answered = better (the line itself never moves for such a change, so
-	 * the PLOAM verdict alone always read "held") */
-	if (t->router_side && pid > 0) {
-		char cs[16];
-		if (svc_check(pid, t->applied, cs, sizeof cs)) {
-			if (str_eq(cs, "unanswered"))
-				return "the router's DHCP / PPPoE requests got no answer after the change";
-			if (str_eq(cs, "answered")) t->svc_answered = true;
-		}
+	/* the classes' own evidence (router: the service; tv: TV at the router) */
+	for (u32 i = 0; i < ARRAY_LEN(JCLASS); i++) {
+		const char *cw = JC_HAS(t, i) && JCLASS[i].watch ? JCLASS[i].watch(t, pid) : NULL;
+		if (cw) return cw;
 	}
 	t->verdict = judge(t, now, ploam);
 	return NULL;
@@ -492,8 +638,8 @@ int ag_timer(int argc, char **argv)
 		t.before_synced = fresh.before_synced;
 		t.omcid_was = fresh.omcid_was;
 		t.before_omcid_pid = fresh.before_omcid_pid;
-		t.credential = fresh.credential;
-		t.router_side = fresh.router_side;
+		t.judge = fresh.judge;
+		t.tv_before = fresh.tv_before;
 		u64 now = ag_uptime_ms();
 		const char *wt = NULL;
 		const char *w = observe(&t, now, &wt);

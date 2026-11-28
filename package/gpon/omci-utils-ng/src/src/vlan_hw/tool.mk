@@ -24,13 +24,13 @@ VH_HDRS := $(VH_DIR)/vh.h src/qos_hw/qh.h src/common/omng_status.h src/omci_ngd/
 VH_LIB  := src/qos_hw/qh.c src/omci_ngd/ngd_live.c
 VH_WORK ?= $(abspath $(SCRATCH))/vlan_hw
 
-$(BH)/vh_test: $(VH_DIR)/test/vh_test.c $(VH_DIR)/vh.c $(VH_LIB) src/common/omng_status.c $(PURE_SRC) $(VH_HDRS) | $(BH)
+$(BH)/vh_test: $(VH_DIR)/test/vh_test.c $(VH_DIR)/vh.c $(VH_LIB) src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(VH_INC) -o $@ $< $(VH_DIR)/vh.c $(VH_LIB) src/common/omng_status.c $(PURE_SRC)
 $(BM)/vh_test: $(VH_DIR)/test/vh_test.c $(VH_DIR)/vh.c $(VH_LIB) src/common/omng_status.c $(VH_HDRS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(VH_INC) $(LDSTATIC) -o $@ $< $(VH_DIR)/vh.c $(VH_LIB) src/common/omng_status.c $(BM)/libng.a
-$(BM)/vlan_hw.sbx: $(OMNG_SRC_vlan_hw) $(VH_LIB) src/omci_ngd/ngd_drv.c src/common/omng_status.c $(VH_HDRS) \
+$(BM)/vlan_hw.sbx: $(OMNG_SRC_vlan_hw) $(VH_LIB) src/qos_hw/qh_main.c src/omci_ngd/ngd_drv.c src/common/omng_status.c $(VH_HDRS) \
                    $(BM)/libng.a
-	$(CC) $(STATICFL) $(VH_INC) -DNGD_SANDBOX $(LDSTATIC) -o $@ $(OMNG_SRC_vlan_hw) $(VH_LIB) src/omci_ngd/ngd_drv.c \
+	$(CC) $(STATICFL) $(VH_INC) -DNGD_SANDBOX $(LDSTATIC) -o $@ $(OMNG_SRC_vlan_hw) $(VH_LIB) src/qos_hw/qh_main.c src/omci_ngd/ngd_drv.c \
 	      src/common/omng_status.c $(BM)/libng.a
 
 TOOL_BINS  += $(BM)/vh_test $(BM)/vlan_hw.sbx

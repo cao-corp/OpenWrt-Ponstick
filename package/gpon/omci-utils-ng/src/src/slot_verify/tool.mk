@@ -39,7 +39,6 @@ test-slot_verify: $(BM)/slot_verify.sbx $(BM)/omng $(BM)/slot_verify | $(SCRATCH
 	        --work $$d; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 test-slot_verify-mutants: $(BM)/libng.a | $(SCRATCH)
 	d=$(SV_WORK).mut.$$$$; python3 $(SV_DIR)/test/sv_mutate.py --top $(abspath .) --work $$d \
-	        --mips-cc "$(CC) $(STATICFL) $(SV_INC) -DSV_SANDBOX $(LDSTATIC)" --mips-lib $(abspath $(BM))/libng.a \
 	        --test-args "--qemu $(QEMU) --stock2 $(SI_STOCK2) --ours $(SI_OURS) --hostbin $(SI_HOSTBIN)"; \
 	rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 

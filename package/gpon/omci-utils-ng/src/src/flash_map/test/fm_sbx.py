@@ -385,7 +385,7 @@ def g_show(a):
     rc, out, err = u.run(["show", "--json"])
     m = (u.doc(out) or {}).get("map")
     check("show.image1", m and m["running"] == 1 and m["partitions"][3]["running"] is True and
-          [r["code"] for r in m["refused"]["single"]] == ["not_image0", "committed"], m and m["refused"])
+          [r["code"] for r in m["refused"]["single"]] == ["not_image0", "start_not_image0"], m and m["refused"])
     # single
     u = Unit(a, "shows", make_flash(("single", FLASH)))
     rc, out, err = u.run(["show", "--json"])
@@ -399,11 +399,23 @@ def g_show(a):
     m = (u.doc(out) or {}).get("map")
     check("show.unsupported", m and m["layout"]["kind"] == "unsupported" and m["layout"]["why"] == "addmtdparts1" and
           "layout_unsupported" in [r["code"] for r in m["refused"]["copy"]], m and m["layout"])
-    # the slots still listed, from the kernel's own table (2026-11-11: a hand-edited bootcmd left U-Boot and env only)
-    ps = (m or {}).get("partitions") or []
-    check("show.unsupported.slots", [p["name"] for p in ps] == ["uboot", "uboot_env", "image0", "image1"] and
-          (ps[2]["offset"], ps[2]["size"], ps[2]["mtd"], ps[2]["running"]) == (0xC0000, 0x740000, 2, True) and
-          (ps[3]["offset"], ps[3]["size"]) == (0x800000, 0x800000) and ps[3]["mtd"] is not None, ps)
+    # W1238: a layout this tool does not know still shows the slots, as the kernel's table has them (booted image0: mtd2 "linux"
+    # at S0, mtd6 "image1" at FACT — write_tree's rows), each marked from_kernel; the backup reads exactly those parts. The image
+    # span stays unknown on such a layout (it is measured inside a slot the env declares), as fit.image_span says
+    parts = (m or {}).get("partitions") or []
+    want = [("uboot", 0, 0x40000, 0, None), ("uboot_env", 0x40000, 0x80000, 1, None), ("image0", S0, FACT - S0, 2, True),
+            ("image1", FACT, FLASH - FACT, 6, True)]
+    got = [(x.get("name"), x.get("offset"), x.get("size"), x.get("mtd"), x.get("from_kernel")) for x in parts]
+    check("show.unsupported_slots", got == want and parts[2].get("running") is True and parts[3].get("running") is False and
+          parts[2].get("image_span") is None and m["fit"]["image_span"] is None, (got, parts[2:]))
+    rc, out, err = u.run(["backup", "--plan", "--json"])
+    try:
+        bp = [(x["name"], x["offset"], x["size"]) for x in json.loads(out)["flash_map"]["backup"]["parts"]]
+    except Exception:
+        bp = None
+    check("show.unsupported_backup_same", rc == 0 and bp is not None and sorted(bp) == sorted(g[:3] for g in got), (bp, got))
+    rc, out, err = u.run(["show"])
+    check("show.unsupported_text", rc == 0 and "from the kernel's partitions: image0 7424 KiB, image1 8192 KiB" in out, out)
 
 
 def copy_ok(u, before, src, dst, dst_size, archive, name):
@@ -466,7 +478,8 @@ def g_copy(a):
     check("copy.archive_fail", rc == 3 and j and [r["code"] for r in j["job"]["refused"]] == ["settings"] and u.flash() == before, (rc, out[-300:]))
     # refusals
     REF = [("single", dict(layout=("single", FLASH)), ["single_slot"]),
-           ("committed_other", dict(env_pairs=base_env(committed="1")), ["committed_other"]),
+           ("starts_target", dict(env_pairs=base_env(committed="1")), ["starts_target"]),
+           ("start_unset", dict(env_pairs=base_env(committed="2")), ["start_unset"]),
            ("retired", dict(env_pairs=base_env(extra={"flash_bad": "image1:4"})), ["retired"]),
            ("pending", dict(env_pairs=base_env(extra={"pp_layout": "shrink:800000:1:100:00000000"})), ["pending"]),
            ("reset_pending", dict(env_pairs=base_env(extra={"pp_reset": "0"})), ["pending"]),
@@ -474,8 +487,9 @@ def g_copy(a):
            ("unsupported", dict(env_pairs=base_env(extra={"bootcmd": "run select_image boot_image"})), ["layout_unsupported", "span_unknown"])]
     for name, kw, want in REF:
         f = make_flash(**kw)
-        # committed_other / running_invalid: image0 runs although U-Boot would now pick image1 (a state reached since the start)
-        u = Unit(a, "copyref_" + name, f, force=0 if name in ("committed_other", "running_invalid") else None)
+        # starts_target / start_unset / running_invalid: image0 runs although U-Boot would now pick image1 or the env names no
+        # slot (a state reached since the start)
+        u = Unit(a, "copyref_" + name, f, force=0 if name in ("starts_target", "start_unset", "running_invalid") else None)
         if name == "running_invalid":
             want = ["running_invalid"]
         before = u.flash()
@@ -613,17 +627,16 @@ def g_layout(a):
     check("layout.single.no_copy", rc == 3, rc)
     shrink_flow(a, u, FACT, "layout.single_back")
     # refusals
-    REF = [("not_image0", make_flash(running=1), ["--single"], ["not_image0", "committed"]),
-           ("committed", make_flash(env_pairs=base_env(committed="1")), ["--single"], ["committed_other", "committed"]),
+    REF = [("not_image0", make_flash(running=1), ["--single"], ["not_image0", "start_not_image0"]),
+           ("start_not_image0", make_flash(env_pairs=base_env(committed="1")), ["--single"], ["start_not_image0"]),
+           ("start_unset", make_flash(env_pairs=base_env(committed="2")), ["--single"], ["start_unset"]),
            ("same", make_flash(), ["--factory"], ["same"]),
            ("unaligned", make_flash(), ["--boundary", "%d" % (0x908000 // 1024)], ["boundary"]),
            ("no_fit", make_flash(), ["--boundary", "%d" % (0x930000 // 1024)], ["no_fit"]),
            ("pending", make_flash(env_pairs=base_env(extra={"pp_reset": "0"})), ["--single"], ["pending"])]
     for name, f, opt, want in REF:
-        # committed 1 with image0 running: U-Boot's normal pick is image1 now (committed_image moved since the start)
-        u = Unit(a, "lref_" + name, f, force=0 if name == "committed" else None)
-        if name == "committed":
-            want = ["committed"]
+        # committed 1 (or no slot) with image0 running: U-Boot's normal pick is image1 now (committed_image moved since the start)
+        u = Unit(a, "lref_" + name, f, force=0 if name in ("start_not_image0", "start_unset") else None)
         before = u.flash()
         rc, out, err = u.run(["layout", "run", "--go"] + opt + ["--json"])
         j = u.doc(out)

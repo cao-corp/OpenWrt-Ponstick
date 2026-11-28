@@ -102,14 +102,12 @@ static u32 count_cmd(u32 cmd)
 
 static void vfix(struct omci_ctx *ctx, struct mib *mib)
 {
-	static const u8 zero4[4];
 	memset(&V, 0, sizeof V);
 	V.tf_next = 7;
 	mib_init(mib);
 	cap_ctx(ctx, mib, &V.cap);
 	V.cap.fake = true;
 	ctx->dev_issue = vlan_issue;
-	omcid_olt_vendor_set(zero4);
 	omcid_omcc_version_set(0xa0);    /* the IOP mask is ctx->iop_mask: 0 in cap_ctx's ctx */
 	omci_tbl_clock_set(NULL);
 }
@@ -337,7 +335,7 @@ static void t_vlan171_hwtc(void)
 	struct omci_ctx ctx;
 	u8 b[16], c2[16], b2[16];
 	vfix(&ctx, &mib);
-	omcid_olt_vendor_set((const u8 *)"HWTC");
+	omcid_test_olt_row(&mib, "HWTC", NULL);
 	mk_bport(&ctx, &mib, 0x0201, 1, 5, 0, 2);
 	(void)ev171_create(&ctx, &mib, 0x0201, 0, 0x0201);
 	row_pass(b, 100);
@@ -361,7 +359,7 @@ static void t_vlan171_alcl(void)
 	static struct mib mib;
 	struct omci_ctx ctx;
 	vfix(&ctx, &mib);
-	omcid_olt_vendor_set((const u8 *)"ALCL");
+	omcid_test_olt_row(&mib, "ALCL", NULL);
 	mk_bport(&ctx, &mib, 0x0201, 1, 5, 0, 2);
 	(void)ev171_create(&ctx, &mib, 0x0201, 0, 0x0201);
 	expect(ev_num(0) == 3 && ev_num(1) == 4, "171 alcl: 3 US rules, 4 DS rules (one IOP rule)");
@@ -841,7 +839,7 @@ static void t_vlan84_variants(void)
 	struct omci_ctx ctx;
 	static const u16 t1[] = { 0x0064 }, t0[] = { 0x0000 };
 	vfix(&ctx, &mib);
-	omcid_olt_vendor_set((const u8 *)"ALCL");
+	omcid_test_olt_row(&mib, "ALCL", NULL);
 	mk_bport(&ctx, &mib, 0x0301, 5, 6, 3, 9);       /* ALCL arm: TP type 5 (GEM IWTP) */
 	(void)vt84(&ctx, &mib, OMCI_ACT_CREATE, 0x0301, t1, 1, 0x10, 0);
 	expect(V.tf_create[0][1] == 2 && V.tf_create[0][2] == 100 && V.tf_create[0][3] == 0,

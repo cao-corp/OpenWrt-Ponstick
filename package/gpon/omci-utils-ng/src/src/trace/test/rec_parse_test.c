@@ -52,6 +52,7 @@ static void make(struct trc_rec *r, u32 seq, u32 shape, u16 cls)
 {
 	u8 *m = r->msg;
 	memset(r, 0, sizeof *r);
+	r->n = 48;                                   /* a baseline message as the reader holds it */
 	r->seq = seq;
 	r->clock_s = rnd() % 5000u;
 	for (u32 i = 0; i < 48; i++) m[i] = (u8)rnd();

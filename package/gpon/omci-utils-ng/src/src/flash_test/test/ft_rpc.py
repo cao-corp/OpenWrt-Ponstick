@@ -207,7 +207,7 @@ def run(a, full, work, block=None):
         os.makedirs(os.path.join(d, "run"))
         open(os.path.join(d, "mode"), "w").write(mode + "\n")
         open(os.path.join(d, "answer.json"), "w").write(json.dumps(ftdoc()) + "\n")
-        open(os.path.join(d, "refused.json"), "w").write(json.dumps(ftdoc(state="refused", refused=["committed"])) + "\n")
+        open(os.path.join(d, "refused.json"), "w").write(json.dumps(ftdoc(state="refused", refused=["starts_target"])) + "\n")
         open(os.path.join(d, "wrong.json"), "w").write(json.dumps(ftdoc("uboot_inspect")) + "\n")
         open(os.path.join(d, "sv.json"), "w").write(json.dumps(svdoc()) + "\n")
         stub = os.path.join(d, "stub")
@@ -267,7 +267,7 @@ def evaluate(res):
           calls("start_args") == "flash_test run --go --background --json --slot free --patterns 00",
           {n: calls(n) for n in ("plan_default", "plan_args", "plan_list", "start_default", "start_args")})
     check("rpc.doc_passed", out("plan_default") == ftdoc() and out("start_default") == ftdoc() and
-          out("plan_refused") == ftdoc(state="refused", refused=["committed"]), (out("plan_default"), out("plan_refused")))
+          out("plan_refused") == ftdoc(state="refused", refused=["starts_target"]), (out("plan_default"), out("plan_refused")))
     check("rpc.status", out("status_finished") == {"state": "finished", "doc": ftdoc()} and
           out("status_running") == {"state": "running", "doc": ftdoc()} and out("status_died") == {"state": "died", "doc": ftdoc()}
           and out("status_none") == {"state": "none", "doc": None},

@@ -20,6 +20,7 @@
     "ZNTS": { "name": "Zhone", "src": "INFERENCE: model.uc's and connection.js's tables before E4" },
     "ISKT": { "name": "Iskratel", "src": "INFERENCE: model.uc's table before E4" },
     "SMBS": { "name": "Sercomm", "src": "INFERENCE: model.uc's table before E4" },
+    "SCOM": { "name": "Sercomm", "src": "DATA: the Sercomm FG1000R image V1.03.30.038 (TIM): its hardware default PON_VENDOR_ID SCOM (etc/config_default_hs.xml), read by omci_app into the ONU-G vendor id (W1323 §1); the Italian ONT sheet's Sercomm rows (FG1000R, FGS202, Glasfaser 2, Vodafone Station 6: vendor SCOM, W1300 §5 F); an ONT maker, no OLT of its own" },
     "BDCM": { "name": "BDCOM", "src": "DATA: ISPC10 C10-16 (Zaram's bdcom-generic profile: vendor BDCM for BDCOM OLTs) — model.uc's table had said Broadcom" },
     "TMBB": { "name": "Tibit", "src": "INFERENCE: model.uc's table before E4" },
     "RTKG": { "name": "Realtek", "src": "DATA: ISPC3/ISPC4 (libmib.so's RTKG / HWTC / ZTEG presets)" },
@@ -32,7 +33,8 @@
     "GPON": { "name": "generic", "src": "DATA: ISPC5 §5b (Generic / Universal: 00, 20202020, GPON)" },
     "ECIT": { "name": "ECI Telecom", "src": "DATA: CIG MecMgr (3FE49717AOCK38) compares the OLT-G vendor id with ECIT (\"VendorId is ECIT, MappingMode=%d\"); its libmib's ME 65280 \"Ont-g ECI Enhancement\" is std type 9 (TASKS #642, W851)" },
     "PTIN": { "name": "Altice Labs (PT Inovacao)", "src": "DATA: a PTIN OLT on a MEO line Sets OLT-G attribute 1 = PTIN (W1062, firmware_stash/ptin/captures, record #545); the FGW6 firmware's OLT-vendor branch strncmps OLT-G with PTIN (W1061 §6.2); the FGW6's own ONU-G vendor id (W1062 §1)" },
-    "ENTR": { "name": "Ericsson", "src": "DATA: CIG MecMgr @0x45c594 / 0x45c754 (3FE49717AOCK38): an OLT-G vendor id ENTR switches it to its Ericsson (EES) mode (\"for Blu-Castle Ericsson olt …\"); sys.cfg EXPECT_VENDOR_ID [EES] = Ericsson (TASKS #642, W851)" }
+    "ENTR": { "name": "Ericsson", "src": "DATA: CIG MecMgr @0x45c594 / 0x45c754 (3FE49717AOCK38): an OLT-G vendor id ENTR switches it to its Ericsson (EES) mode (\"for Blu-Castle Ericsson olt …\"); sys.cfg EXPECT_VENDOR_ID [EES] = Ericsson (TASKS #642, W851)" },
+    "LEOX": { "name": "Leox", "src": "DATA: the Leox LXT-010S-H images V3.3.4L6 / V3.3.4L7 (W1308 §3.3, re-read by W1309): configd and mib carry the compiled-in default vendor id LEOX (configd @0x99b4, mib @0x73b4), omci_app stores L-E-O-X as the ONU's vendor id (@0x405b98-0x405bdc) and LeoLabs' etc/scripts/vendor_set changes it; an ONT maker (Realtek RTL9601C stick), no OLT of its own" }
   },
   "olt_keyed_from": 65280,
   "olt_keyed_src": "DATA: ISPC12_zte_onu.md §4.3 / Z12-10 (W683) — vendor-private class numbers from 65280 up COLLIDE between makers (ZTE, Nokia and DASAN each use 65295, 65296, 65297, 65305, 65306 for different MEs). From this class on an owners row applies only when the OLT is that row's maker; with the OLT unknown (or a row without a maker) the answer is vendor-specific, maker unknown — never a maker picked by the class alone.",

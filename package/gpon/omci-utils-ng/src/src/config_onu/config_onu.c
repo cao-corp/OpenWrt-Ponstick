@@ -31,6 +31,7 @@
 #include "mono/mono.h"
 #include "proc/proc.h"
 #include "slog/slog.h"
+#include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
@@ -43,12 +44,13 @@
 #include <dirent.h>
 #include "../common/omng_reboot.h"
 #include "../common/gpon_keys.h"
+#include "../common/gpon_keys_facts.h"   /* W1334 part R4: key_facts */
+#include "../common/omng_service.h"      /* W1334 part R4b: service_state */
 
 #include "../common/omng_ident.h"
 #include "../common/omng_loid.h"
 #include "../common/omng_gpio.h"
-#include "../common/omng_mac.h"
-#include "../common/omng_intent.h"
+#include "../common/omng_mac_home.h"   /* THE MAC rule and its resolver (N3) */
 #include "../common/omng_cmdline.h"
 #include "../common/omng_env.h"
 #include "../common/omng_status.h"
@@ -228,7 +230,7 @@ static void apply_ploam_password(bool init)
 	co_uci_get("gpon.onu.ploam_password_fmt", f, sizeof f);
 	int r = co_ploam_bytes(f, v, nb);
 	if (r < 0) {
-		co_log("Ploam Password not written: the configured value is not valid (%s).", co_ploam_error(r));
+		co_log("PLOAM password not written: the configured value is not valid (%s).", co_ploam_error(r));
 	} else if (r == CO_PW_EMPTY) {
 		if (!init && clear_allowed("Ploam Password")) {     /* #574 */
 			co_log("Clearing %s.", "Ploam Password");
@@ -340,22 +342,24 @@ void co_cmd_lct_env(void)
  * lct0 keeps 00:00:00:00:00:00 while the lct step programs the filter with it (no LuCI, no SSH) — and a malformed one (dashes, no
  * separators) makes falcon.sh fall back to ac:9a:96:00:00:00, the same MAC on every unit. Such a value (src/common/omng_mac.h)
  * is now never written: the unit keeps its ethaddr and ONE line says why (without the value — D12). A usable one is written
- * in the canonical upper-case colon form (stock2 upper-cased it too). */
+ * in the canonical upper-case colon form (stock2 upper-cased it too).
+ * N3 (#CLONE-DELTA(MAC one home)): the host MAC is the CONFIGURED one THE resolver reads (src/common/omng_mac_home.h: the
+ * home network.host_dev.macaddr — the device section netifd puts on the netdev and LuCI's Devices tab edits — else
+ * network.host.macaddr where no device section names host). A derived MAC (nothing configured) is never written: ethaddr is
+ * what it is derived from. */
 static void apply_host_mac(void)
 {
-	char v[CO_V], old[CO_V], canon[18];
-	u8 m[6];
-	int rc;
-	co_uci_get("network.host.macaddr", v, sizeof v);
-	if (!v[0])
-		return;
-	rc = omng_mac_check(v, m);
-	if (rc != OMNG_MAC_OK) {
-		co_log("Host MAC Address not written to the U-Boot environment: network.host.macaddr is %s; the unit keeps its "
-		       "MAC.", omng_mac_why(rc));
+	char old[CO_V], canon[18], dev[64];
+	struct omng_mac_pick r;
+	co_mac_pick("host", 0, NULL, dev, sizeof dev, &r, false);
+	if (!omng_mac_configured(&r)) {
+		int rc = r.dev_idx >= 0 ? r.rc[0] : r.rc[1];
+		if (rc < 0)
+			co_log("Host MAC Address not written to the U-Boot environment: %s is %s; the unit keeps its MAC.",
+			       r.dev_idx >= 0 ? "the device section of host" : "network.host.macaddr", omng_mac_why(rc));
 		return;
 	}
-	omng_mac_fmt(m, canon, true);
+	omng_mac_fmt(r.mac, canon, true);
 	co_env_get("ethaddr", old, sizeof old);
 	co_upper(old);
 	if (!str_eq(canon, old)) {      /* the same octets in another notation are rewritten canonically: falcon.sh reads ':' only */
@@ -368,9 +372,10 @@ static void apply_host_mac(void)
 /* `config_onu lct_mac [netdev]` — the SANDBOX build's (W908: lct.sh, its caller, is retired; the boot's step C and the Save &
  * Apply resolve the MAC in process; sandbox/diffrun.sh's lct_mac scenarios still reach it alone) (Daniil's tester report,
  * 2026-10-17): prints the ONE MAC lct.sh programs into
- * the LAN_PORT unicast filter AND sets on the LCT netdev — co_lct_mac_resolve's order (co_pure.h): the netdev's own
- * `config device` section (what netifd sets on the kernel netdev whenever it exists), network.lct.macaddr, the derivation
- * from the kernel command line's ethaddr= (falcon_mac_get's +2 on octet 5), the vendor default's derivation. Only a usable
+ * the LAN_PORT unicast filter AND sets on the LCT netdev — THE resolver's order (src/common/omng_mac_home.h omng_mac_pick): the
+ * netdev's own `config device` section (what netifd sets on the kernel netdev whenever it exists), network.lct.macaddr only
+ * where no device section names the netdev, the derivation from the kernel command line's ethaddr= (falcon_mac_get's +2 on
+ * octet 5), the vendor default's derivation. Only a usable
  * MAC (src/common/omng_mac.h) is ever printed; when a SET candidate before the chosen one was refused, ONE syslog line says
  * which and why (no value). netdev: the argument, else network.lct.device, else lct0.
  * Exit 0 with the MAC on stdout. Writes nothing. */
@@ -502,6 +507,63 @@ static int co_fw_zones(const char *only, bool quiet)
 	return 0;
 }
 
+/* `config_onu mac_home` (N3: the r682 tester note "network.@device[0].macaddr wins over network.lct.macaddr" and its second
+ * reader): every interface of ours with a MAC setting (lct, host: src/common/omng_mac_home.h OMNG_MAC_IFACES) gets its MAC's ONE
+ * home — the `config device` section of its netdev, named `<netdev>_dev` — with the MAC in force kept (co_pure.h
+ * co_mac_home_plan: the rule, the shapes). Row 10 of the migration table (files/gpon_config_migrate) runs it: the first boot of
+ * every image, fresh or with kept settings, and every configuration restore.
+ * ONE transaction for both interfaces: the plan is decided on /etc/config/network as read UNDER the commit's lock
+ * (co_uci_commit_edit) and made on that same model, so what is logged is what was written. Nothing written when nothing is due.
+ * The log lines name options, never a MAC (D12). 0 · 1 a change was due and could not be saved (logged) · 2 usage. */
+struct mh_job { char netdev[OMNG_MAC_IFACES_N][64]; struct co_mh_plan plan[OMNG_MAC_IFACES_N]; };
+
+static int mh_edit(ucf_pkg *p, void *ctx)
+{
+	struct mh_job *j = ctx;
+	int n = 0;
+	for (u32 k = 0; k < OMNG_MAC_IFACES_N; k++) {
+		co_mac_home_plan(p, OMNG_MAC_IFACES[k].iface, j->netdev[k], &j->plan[k]);
+		int r = co_mac_home_apply(p, &j->plan[k]);
+		if (r < 0)
+			return r;
+		n += r;
+	}
+	return n;
+}
+
+static int cmd_mac_home(void)
+{
+	static struct mh_job j;
+	char line[512];
+	bool changed = false;
+	memset(&j, 0, sizeof j);
+	if (co_uci_pkg_err("network"))
+		return 0;                                      /* no /etc/config/network: no interface to give a MAC home */
+	for (u32 k = 0; k < OMNG_MAC_IFACES_N; k++) {
+		if (str_eq(OMNG_MAC_IFACES[k].iface, "lct"))
+			co_lct_device(j.netdev[k], sizeof j.netdev[k], false);   /* netifd's device, else its rule (W1036) */
+		else
+			omng_mac_iface_netdev(co_cfg_get, NULL, OMNG_MAC_IFACES[k].iface, j.netdev[k], sizeof j.netdev[k]);
+	}
+	int r = co_uci_commit_edit("network", mh_edit, &j, &changed);
+	if (r < 0)
+		return 1;                                      /* logged by co_uci_commit_edit: nothing was written */
+	/* N4: the boot loader's ethaddr as it is now (after a restore's env transaction too: unit_env runs the table after it) —
+	 * the line says a reset to defaults starts from a removed address only when ethaddr holds exactly that one */
+	char eth[CO_V] = "";
+	bool have_eth = false;
+	for (u32 k = 0; k < OMNG_MAC_IFACES_N && !have_eth; k++)
+		if (changed && j.plan[k].iface_mac == CO_MH_IF_DROPPED && j.plan[k].dropped == CO_MH_DROP_DIFFERS)
+			have_eth = co_env_get("ethaddr", eth, sizeof eth) == 0;
+	for (u32 k = 0; k < OMNG_MAC_IFACES_N; k++)
+		if ((changed || !j.plan[k].sec) &&
+		    co_mac_home_note(&j.plan[k], OMNG_MAC_IFACES[k].label, have_eth ? eth : NULL, line, sizeof line))
+			co_log("%s", line);
+	explicit_bzero(eth, sizeof eth);
+	explicit_bzero(&j, sizeof j);
+	return 0;
+}
+
 /* `config_onu fw_reach [--json]` (W1005): where TCP 22 / 80 / 443 (ssh, LuCI, the agent API) are accepted from, per the
  * committed firewall configuration (common/omng_fwzone.h, its limits). Writes nothing. 0, 1 when /etc/config/network cannot
  * be read, 2 on a wrong command line. */
@@ -524,6 +586,268 @@ static int cmd_fw_reach(int argc, char **argv)
 	if (json) omng_fw_reach_json(&r, &sb); else omng_fw_reach_text(&r, &sb);
 	dprintf(1, "%s\n", sb_str(&sb));
 	return 0;
+}
+
+/* `config_onu notice [--json|--dismiss]` (W1334 §5.5.1): the one-time notice of the identity settings an upgrade or a restore
+ * reset — the record OMNG_IDENTITY_RESET the migration table wrote (files/gpon_config_migrate, row 9), READ AND NOTHING ELSE: no
+ * ubus, no UCI, no omcid (it answers with the line down and omcid stopped). A line of the record is kind TAB label TAB was_on TAB
+ * now TAB place TAB value, each field escaped by the record's rule (notice_unesc: any value whole, a newline in it included);
+ * consecutive lines of one setting (the same kind, label, was_on, now and place) are ONE row, its lines its values in order (a
+ * list option's items). At most NOTICE_ROWS rows; a row past that bound, a row holding a value longer than NOTICE_VALUE bytes
+ * (decoded) and a line that is not six fields, not escaped by the rule or whose place is not one of the three forms are not
+ * shown and are counted in `more` — never cut (no released image wrote the record: r682, the last release, has no row 9, so a
+ * line of another layout is not the writer's). `now` beginning "gone: " is the row's `gone` (the other of the two null).
+ * `place` (W1334 K2c) is the row of the identity's tables that `now` names, so that a page names it by its own label: the
+ * record's "cell:ID" / "group:ID" / "option:KEY" is {kind: "cell" | "group" | "option", id} (a `cell` / `group` row of `config_onu
+ * keys`, or an option row by its own label column), "-" null (the row is gone, or its place is no row of those tables). The text answer shows `now` alone. Kind `carried` (W1334 K2b, the owner 2026-11-19: the table's carry
+ * row) is a setting whose value was KEPT — it is in the custom profile now, `now` naming where; the text lists those rows first,
+ * under their own heading, the reset ones after. --dismiss removes the record (rc 0 also when there is none).
+ * Who may show a value: this command (the owner's shell) and the unit's own page (rpcd luci.gpon identity_notice) — never
+ * syslog, a status document or the agent API.  rc 0 · 1 the record cannot be read or removed (the reason on stderr) · 2 usage */
+/* THE RECORD: written by the migration table (files/gpon_config_migrate, row 9 — its IDENTITY_RECORD names the same path:
+ * test/migrate_test.py T checks the two equal), root's, 0600; read out and removed only here. Under /etc/omci-ng: kept by a
+ * sysupgrade and in the owner's own backup; it holds the values the settings had, so no collector reads it — the logger's two
+ * files of /etc/omci-ng are pinned by gate 2hs (pon_plan_check.py (f), which reads this define). Its one home: config_onu is its
+ * one reader and writer's partner (W1334 §5.5.1: no other part of omci-utils-ng names it) */
+#define OMNG_IDENTITY_RESET "/etc/omci-ng/identity_reset"
+enum { NOTICE_ROWS = 64, NOTICE_VALUE = 512, NOTICE_TEXT = 65536 };
+struct notice_row {
+	const char *kind, *label, *was, *now, *place;
+	u32 v0, nv;             /* its values: notice_val[v0 .. v0 + nv) */
+	bool over;              /* a value longer than NOTICE_VALUE: the row is not shown (counted in `more`) */
+};
+static const char notice_usage[] =
+	"usage: config_onu notice [--json|--dismiss]\n"
+	"  the identity settings this firmware reset or kept at an upgrade or a restore: each one's name on the\n"
+	"  earlier firmware's pages, the value it had and where the same thing is set now (or why it is gone)\n"
+	"  --json     the same as one JSON object {pending, rows [{kind, label, was_on, now, gone, place, value}],\n"
+	"             more}; place {kind, id} names the row of `config_onu keys` that now is: a cell, a group or\n"
+	"             an option (null: none)\n"
+	"  --dismiss  remove the notice (exit 0 also when there is none)\n"
+	"exit 0 · 1 the notice cannot be read or removed · 2 a wrong command line\n";
+
+/* THE RECORD'S ONE ESCAPE RULE, read (its writer: files/gpon_config_migrate rec_esc; the vectors both are tested on:
+ * test/record_escape.json): a field holds any byte but NUL — a backslash, a TAB, a newline and a carriage return written as
+ * the two characters \\ \t \n \r. Decodes s in place; false = a backslash before any other character or last: the line is
+ * not the writer's (counted in `more`, never shown) */
+static bool notice_unesc(char *s)
+{
+	char *o = s;
+	for (; *s; s++) {
+		if (*s != '\\') {
+			*o++ = *s;
+			continue;
+		}
+		switch (*++s) {
+		case '\\': *o++ = '\\'; break;
+		case 't': *o++ = '\t'; break;
+		case 'n': *o++ = '\n'; break;
+		case 'r': *o++ = '\r'; break;
+		default: return false;          /* (the end of the field too) */
+		}
+	}
+	*o = 0;
+	return true;
+}
+
+/* a record's place field: "-" (none) or KIND:ID — KIND cell, group or option, ID one or more of a-z 0-9 _ . (a row id of
+ * `config_onu keys`: a cell's or group's id, an option's key); *id = the ID, NULL for "-". false = not one of the forms (the
+ * line is not the writer's) */
+static bool notice_place(const char *s, const char **kind, const char **id)
+{
+	static const char *const kinds[] = { "cell", "group", "option" };
+	*kind = *id = NULL;
+	if (str_eq(s, "-"))
+		return true;
+	for (u32 i = 0; i < ARRAY_LEN(kinds); i++) {
+		const size_t n = strlen(kinds[i]);
+		if (strncmp(s, kinds[i], n) || s[n] != ':' || !s[n + 1])
+			continue;
+		for (const char *p = s + n + 1; *p; p++)
+			if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '_' || *p == '.'))
+				return false;
+		*kind = kinds[i];
+		*id = s + n + 1;
+		return true;
+	}
+	return false;
+}
+
+static void notice_str(strbuf *sb, const char *k, const char *v)
+{
+	omng_json_key(sb, k);
+	if (v)
+		omng_json_str(sb, v);
+	else
+		sb_puts(sb, "null");
+}
+
+static int cmd_notice(int argc, char **argv)
+{
+	static char text[NOTICE_TEXT];
+	/* every value: a six-field line holds at least five tabs, a place and its end, so the record holds fewer than NOTICE_TEXT / 4 */
+	static const char *notice_val[NOTICE_TEXT / 4 + 1];
+	/* the answer: every byte of the record at most once per row or value, escaped at most as \u00XX (6 bytes), plus each row's
+	 * and each value's punctuation (per value no more than the six-field line it came from; per row its place's two keys) */
+	static char out[6 * NOTICE_TEXT + NOTICE_ROWS * 192 + 64];
+	static struct notice_row rows[NOTICE_ROWS];
+	struct notice_row past, *cur = NULL;
+	const char *mode = argc > 2 ? argv[2] : "";
+	u32 nr = 0, nval = 0, more = 0;
+	long n;
+	strbuf sb;
+	if (argc == 3 && (str_eq(mode, "--help") || str_eq(mode, "-h"))) {
+		dprintf(1, "%s", notice_usage);
+		return 0;
+	}
+	if (argc > 3 || (argc == 3 && !str_eq(mode, "--json") && !str_eq(mode, "--dismiss"))) {
+		dprintf(2, "config_onu notice: unknown argument '%s'\n%s", argc > 3 ? argv[3] : mode, notice_usage);
+		return 2;
+	}
+	if (str_eq(mode, "--dismiss")) {
+		if (unlink(OMNG_IDENTITY_RESET) == 0 || errno == ENOENT)
+			return 0;
+		dprintf(2, "config_onu notice: the notice cannot be removed: %s\n", strerror(errno));
+		return 1;
+	}
+	n = io_read_file(OMNG_IDENTITY_RESET, text, sizeof text);
+	if (n < 0 && n != -ENOENT) {
+		dprintf(2, "config_onu notice: the notice cannot be read: %s\n",
+			n == -EFBIG ? "it is larger than 64 KiB" : strerror((int)-n));
+		return 1;
+	}
+	memset(&past, 0, sizeof past);
+	for (char *l = n > 0 ? text : NULL; l && *l;) {
+		char *e = strchr(l, '\n'), *f[6];
+		const char *pk, *pid;
+		u32 k = 0;
+		if (e)
+			*e = 0;
+		f[k++] = l;
+		for (char *p = l; *p && k < 6; p++)
+			if (*p == '\t') {
+				*p = 0;
+				f[k++] = p + 1;
+			}
+		bool ok = k == 6;
+		for (u32 i = 0; ok && i < 6; i++)
+			ok = notice_unesc(f[i]);
+		ok = ok && notice_place(f[4], &pk, &pid);
+		if (ok) {
+			if (!cur || !str_eq(cur->kind, f[0]) || !str_eq(cur->label, f[1]) || !str_eq(cur->was, f[2]) ||
+			    !str_eq(cur->now, f[3]) || !str_eq(cur->place, f[4])) {
+				if (nr < NOTICE_ROWS) {
+					cur = &rows[nr++];
+				} else {
+					cur = &past;            /* a row past the bound: counted once, its values not kept */
+					more++;
+				}
+				const u32 v0 = cur == &past ? 0 : nval;
+				memset(cur, 0, sizeof *cur);
+				cur->kind = f[0], cur->label = f[1], cur->was = f[2], cur->now = f[3], cur->place = f[4], cur->v0 = v0;
+			}
+			if (cur != &past) {
+				if (strlen(f[5]) > NOTICE_VALUE || nval >= ARRAY_LEN(notice_val))
+					cur->over = true;
+				else
+					notice_val[nval++] = f[5], cur->nv++;
+			}
+		} else if (*l) {
+			more++;                         /* a line that is not six fields, not escaped by the rule or with another place:
+			                                 * counted, not shown */
+		}
+		l = e ? e + 1 : NULL;
+	}
+	for (u32 i = 0; i < nr; i++)
+		more += rows[i].over;
+	sb_init(&sb, out, sizeof out);
+	if (str_eq(mode, "--json")) {
+		bool first = true;
+		sb_printf(&sb, "{\"pending\":%s,\"rows\":[", nr || more ? "true" : "false");
+		for (u32 i = 0; i < nr; i++) {
+			const struct notice_row *r = &rows[i];
+			const bool gone = !strncmp(r->now, "gone: ", 6);
+			if (r->over)
+				continue;
+			sb_puts(&sb, first ? "{" : ",{");
+			first = false;
+			notice_str(&sb, "kind", r->kind);
+			sb_putc(&sb, ',');
+			notice_str(&sb, "label", r->label);
+			sb_putc(&sb, ',');
+			notice_str(&sb, "was_on", r->was);
+			sb_putc(&sb, ',');
+			notice_str(&sb, "now", gone ? NULL : r->now);
+			sb_putc(&sb, ',');
+			notice_str(&sb, "gone", gone ? r->now + 6 : NULL);
+			{
+				const char *pk, *pid;
+				(void)notice_place(r->place, &pk, &pid);          /* (taken when the line was read) */
+				sb_puts(&sb, ",\"place\":");
+				if (pk) {
+					sb_putc(&sb, '{');
+					notice_str(&sb, "kind", pk);
+					sb_putc(&sb, ',');
+					notice_str(&sb, "id", pid);
+					sb_putc(&sb, '}');
+				} else {
+					sb_puts(&sb, "null");
+				}
+			}
+			sb_puts(&sb, ",\"value\":");
+			if (r->nv == 1) {
+				omng_json_str(&sb, notice_val[r->v0]);
+			} else {
+				sb_putc(&sb, '[');
+				for (u32 k = 0; k < r->nv; k++) {
+					if (k)
+						sb_putc(&sb, ',');
+					omng_json_str(&sb, notice_val[r->v0 + k]);
+				}
+				sb_putc(&sb, ']');
+			}
+			sb_putc(&sb, '}');
+		}
+		sb_printf(&sb, "],\"more\":%u}\n", (unsigned)more);
+	} else if (!nr && !more) {
+		sb_puts(&sb, "No identity settings were reset by this firmware.\n");
+	} else {
+		/* the kept rows (kind carried) first, under their own heading; then the reset ones (also the heading when nothing
+		 * else is shown) */
+		bool said = false;
+		for (u32 pass = 0; pass < 2; pass++) {
+			bool head = false;
+			for (u32 i = 0; i < nr; i++) {
+				const struct notice_row *r = &rows[i];
+				const bool kept = str_eq(r->kind, "carried"), gone = !strncmp(r->now, "gone: ", 6);
+				if (r->over || kept != (pass == 0))
+					continue;
+				if (!head)
+					sb_puts(&sb, kept ? "Identity settings this firmware kept (they apply as before; each is set where named now):\n" :
+						"Identity settings this firmware reset (not carried over; set them again where named):\n");
+				head = said = true;
+				sb_printf(&sb, "  %s (on %s) was:", r->label, r->was);
+				for (u32 k = 0; k < r->nv; k++)
+					sb_printf(&sb, " '%s'", notice_val[r->v0 + k]);
+				if (kept)
+					sb_printf(&sb, "\n    kept: now on %s\n", r->now);
+				else if (gone)
+					sb_printf(&sb, "\n    no longer a setting: %s\n", r->now + 6);
+				else
+					sb_printf(&sb, "\n    now on %s\n", r->now);
+			}
+		}
+		if (!said)
+			sb_puts(&sb, "Identity settings this firmware reset (not carried over; set them again where named):\n");
+		if (more)
+			sb_printf(&sb, "  (%u more not shown; " OMNG_IDENTITY_RESET " holds them)\n", (unsigned)more);
+		sb_puts(&sb, "Remove this notice: omng config_onu notice --dismiss\n");
+	}
+	if (!sb_ok(&sb)) {
+		dprintf(2, "config_onu notice: the notice does not fit the answer\n");
+		return 1;
+	}
+	return io_write_str(1, sb_str(&sb)) < 0 ? 1 : 0;
 }
 
 static void apply_mgmt_vlan(void)
@@ -695,93 +1019,25 @@ static void apply_lct_vlan(bool live_reload)
 	}
 }
 
-static void apply_mgmt_mac(void)
+/* Sync gpon.onu.mgmt_mac to r684's single host MAC home (network.host_dev.macaddr)
+ * so netifd, ME 134, and omcid_bridge_iphost_follow all stay in sync live. */
+static void apply_mgmt_mac(bool live_reload)
 {
-	char v[CO_V], raw[18], cur[32];
-	u8 m[6];
-	int rc;
-	if (co_uci_pkg_err("gpon"))
-		return;
+	char v[CO_V], canon[24];
+	u8 mac[6];
+
 	co_uci_get("gpon.onu.mgmt_mac", v, sizeof v);
 	if (!v[0])
 		return;
-	rc = omng_mac_check(v, m);
-	if (rc != OMNG_MAC_OK) {
-		co_log("Management MAC not applied: gpon.onu.mgmt_mac is %s.", omng_mac_why(rc));
+	if (parse_mac(v, mac) != 0 || (mac[0] & 1u) ||
+	    (mac[0] == 0 && mac[1] == 0 && mac[2] == 0 && mac[3] == 0 && mac[4] == 0 && mac[5] == 0)) {
+		co_log("Management MAC not applied: \"%s\" is not a valid unicast MAC.", v);
 		return;
 	}
-	omng_mac_fmt(m, raw, false);
-	long n = io_read_file("/sys/class/net/host/address", cur, sizeof cur - 1);
-	if (n < 0)
-		return;
-	cur[n] = 0;
-	while (n > 0 && (cur[n - 1] == '\n' || cur[n - 1] == '\r')) cur[--n] = 0;
-	if (!str_eq(cur, raw)) {
-		const char *argv[] = { "/sbin/ip", "link", "set", "dev", "host", "address", raw, NULL };
-		if (co_run(argv, 10000) == 0)
-			co_log("Management MAC: set host netdev MAC to %s.", raw);
-		else
-			co_log("Management MAC: failed to set host netdev MAC to %s.", raw);
-	}
-}
-
-static void apply_host_vlans(bool live_reload)
-{
-	char hv[CO_V], mv[CO_V], sec[48], key[96], vid_s[16], devname[32];
-	struct omcid_intent in;
-	bool net_changed = false;
-
-	if (co_uci_pkg_err("gpon"))
-		return;
-	co_uci_get("gpon.onu.mgmt_vlan", mv, sizeof mv);
-	co_uci_get("gpon.onu.host_vlans", hv, sizeof hv);
-	(void)omcid_svc_intent_parse(NULL, NULL, mv, &in);
-	(void)omcid_intent_host_vlans_parse(hv, &in);
-
-	/* remove stale network.host_vlan_<vid> device sections no longer in gpon.onu.host_vlans */
-	struct ucf_big bn = { 0 };
-	struct arena an;
-	ucf_pkg net;
-	if (co_uci_load_own("network", &net, &an, &bn) == 0) {
-		for (const ucf_sec *s = net.secs; s; s = s->next) {
-			if (!str_eq(s->type, "device") || !str_startswith(s->name, "host_vlan_"))
-				continue;
-			u32 svid = 0;
-			bool keep = false;
-			if (parse_u32_full(s->name + 10, 10, &svid) == 0) {
-				for (u8 i = 0; i < in.n_host_vids; i++)
-					if (in.host_vids[i] == (u16)svid) keep = true;
-			}
-			if (!keep) {
-				snprintf(key, sizeof key, "network.%s", s->name);
-				co_uci_delete(key);
-				net_changed = true;
-			}
-		}
-	}
-	ucf_big_free(&bn);
-
-	/* reconcile 802.1Q virtual NIC device host.<vid> for each configured VID */
-	for (u8 i = 0; i < in.n_host_vids; i++) {
-		u16 vid = in.host_vids[i];
-		snprintf(sec, sizeof sec, "network.host_vlan_%u", (unsigned)vid);
-		snprintf(vid_s, sizeof vid_s, "%u", (unsigned)vid);
-		snprintf(devname, sizeof devname, "host.%u", (unsigned)vid);
-		if (uci_set_if_diff(sec, "device")) net_changed = true;
-		snprintf(key, sizeof key, "%s.type", sec);
-		if (uci_set_if_diff(key, "8021q")) net_changed = true;
-		snprintf(key, sizeof key, "%s.ifname", sec);
-		if (uci_set_if_diff(key, "host")) net_changed = true;
-		snprintf(key, sizeof key, "%s.vid", sec);
-		if (uci_set_if_diff(key, vid_s)) net_changed = true;
-		snprintf(key, sizeof key, "%s.name", sec);
-		if (uci_set_if_diff(key, devname)) net_changed = true;
-	}
-
-	if (net_changed) {
-		if (co_uci_commit("network") < 0) return;
-		co_log("PON host virtual NICs reconciled (%u VLAN%s).", (unsigned)in.n_host_vids,
-		       in.n_host_vids == 1 ? "" : "s");
+	snprintf(canon, sizeof canon, "%02x:%02x:%02x:%02x:%02x:%02x",
+		 mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+	if (uci_set_if_diff("network.host_dev.macaddr", canon)) {
+		co_log("Management MAC: synced gpon.onu.mgmt_mac to network.host_dev.macaddr (%s).", canon);
 		if (live_reload) {
 			const char *nr[] = { "/bin/ubus", "-t", "5", "call", "network", "reload", NULL };
 			(void)co_run(nr, 10000);
@@ -896,7 +1152,7 @@ static bool goi_import_pending(void)
 {
 	char ow[CO_V];
 	co_uci_get("gpon.goi.overwrite", ow, sizeof ow);
-	if (!str_eq(ow, "1")) return false;
+	if (!gk_flag("gpon.goi.overwrite", ow)) return false;
 	int r = co_uci_get("gpon.goi.goivalue", g_goival, sizeof g_goival);
 	return r == 2 || g_goival[0];                 /* too long: cmd_update_goi refuses it, saying why */
 }
@@ -958,11 +1214,11 @@ static void cmd_switch_asc(void)
 	char ae[CO_V], asc[CO_V];
 	co_env_get("asc0", ae, sizeof ae);
 	co_uci_get("gpon.onu.asc", asc, sizeof asc);
-	if (!str_eq(ae, "0") && str_eq(asc, "1")) {
+	if (!str_eq(ae, "0") && gk_flag("gpon.onu.asc", asc)) {
 		co_log("Enabling TTL console, reboot required ...");
 		set_env1("asc0", "0");
 	}
-	if (str_eq(ae, "0") && !str_eq(asc, "1")) {
+	if (str_eq(ae, "0") && !gk_flag("gpon.onu.asc", asc)) {
 		co_log("Disabling TTL console, reboot required ...");
 		set_env1("asc0", co_board()->asc0_off);
 	}
@@ -973,12 +1229,12 @@ static void cmd_init_asc(void)
 	char ae[CO_V], asc[CO_V];
 	co_env_get("asc0", ae, sizeof ae);
 	co_uci_get("gpon.onu.asc", asc, sizeof asc);
-	if (str_eq(ae, "0") && !str_eq(asc, "1")) {
+	if (str_eq(ae, "0") && !gk_flag("gpon.onu.asc", asc)) {
 		co_log("TTL console enabled, syncing system config ...");
 		co_uci_set("gpon.onu.asc", "1");
 		co_uci_commit("gpon.onu.asc");
 	}
-	if (!str_eq(ae, "0") && str_eq(asc, "1")) {
+	if (!str_eq(ae, "0") && gk_flag("gpon.onu.asc", asc)) {
 		co_log("TTL console disabled, syncing system config ...");
 		co_uci_delete("gpon.onu.asc");
 		co_uci_commit("gpon.onu.asc");
@@ -1018,7 +1274,7 @@ static void cmd_reboot_delay(void)
 	char direct[CO_V], wait[CO_V];
 	co_uci_get("gpon.onu.rebootdirect", direct, sizeof direct);
 	co_uci_get("gpon.onu.rebootwait", wait, sizeof wait);
-	if (str_eq(direct, "1") && wait[0]) {
+	if (gk_flag("gpon.onu.rebootdirect", direct) && wait[0]) {
 		co_log("Reboot enabled, waiting ...");
 		co_dbg_exec("reboot -d %s &", wait);
 		if (!co_digits(wait)) {                     /* FIX F1: stock pasted it into a shell line */
@@ -1070,7 +1326,10 @@ static const char *const INTENT_CRED[4] = { "gpon.onu.nSerial", "gpon.onu.omci_l
 					    "gpon.onu.ploam_password" };
 static const char *const INTENT_ACT[2] = { "gpon.onu.rebootdirect", "gpon.onu.rebootwait" };
 static const char *const INTENT_ANCH[2] = { "gpon.onu.ont_version", "gpon.onu.omcid_version" };
-static const char *const INTENT_NET[1] = { "network.host.macaddr" };
+/* N3: the host's CONFIGURED MAC (omng_mac_home.h omng_mac_pick: the home's, else the interface's where no device section names
+ * host), recorded under the home's key — act_val of the key the resolver reads (intent_val) */
+#define INTENT_HOST_MAC "network.host_dev.macaddr"
+static const char *const INTENT_NET[1] = { INTENT_HOST_MAC };
 static char g_intent[1024];
 static bool g_intent_ok;
 
@@ -1131,6 +1390,19 @@ static void act_val(const char *key, char *out, size_t cap)
 	snprintf(out, cap, "v:%08x:%u", crc32_ieee(0, v, strlen(v)), (u32)strlen(v));
 }
 
+/* the record's value of key: act_val, except the host MAC, whose key is the one THE resolver reads (N3) */
+static void intent_val(const char *key, char *out, size_t cap)
+{
+	if (str_eq(key, INTENT_HOST_MAC)) {
+		struct omng_mac_pick r;
+		char dev[64];
+		co_mac_pick("host", 0, NULL, dev, sizeof dev, &r, false);
+		act_val(r.path[0] ? r.path : INTENT_HOST_MAC, out, cap);
+		return;
+	}
+	act_val(key, out, cap);
+}
+
 /* has the Reboot Once pair changed since this boot last acted on it? (no record = compared with "absent") */
 static bool act_changed(void)
 {
@@ -1161,7 +1433,7 @@ static void intent_save(void)
 		sb_printf(&sb, "%s=%s\n", INTENT_ANCH[i], v);
 	}
 	for (u32 i = 0; i < ARRAY_LEN(INTENT_NET); i++) {
-		act_val(INTENT_NET[i], v, sizeof v);
+		intent_val(INTENT_NET[i], v, sizeof v);
 		sb_printf(&sb, "%s=%s\n", INTENT_NET[i], v);
 	}
 	mkdir("/var/run", 0755);
@@ -1268,7 +1540,7 @@ static void anchors_persist(bool may_clear)
 		strbuf sb;
 		sb_init(&sb, names, sizeof names);
 		for (u32 i = 0; i < k; i++) sb_printf(&sb, "%s%s", i ? ", " : "", n[i]);
-		if ((pw_clear ? co_env_set_pw_clear(n, v, k) : co_env_set(n, v, k)) == 0)
+		if ((pw_clear ? co_env_set_pw_clear(n, v, k, 0, NULL) : co_env_set(n, v, k)) == 0)
 			co_log("U-Boot environment: %s updated from /etc/config/gpon.", names);
 	}
 	explicit_bzero(cfg, sizeof cfg);
@@ -1595,19 +1867,28 @@ static void id_sync_ver_env(bool ont_ch, bool omcid_ch)
  *                              `next_boot`. LuCI's texts and its pre-save warning are computed from it; omcid's plan
  *                              (omcid_rl_plan) re-registers for exactly the reregister rows it owns (the gate: ident_test
  *                              apply_rules_decl + omcid_test t_rl_plan, one row per key; gpon_keys_check.py over the table).
- *   `config_onu keys`          the WHOLE table, TSV under the header "omng-keys 3": key, trigger, effect, owner, reader,
- *                              flags, then from GPON_KEY_FORM each option's FORM for a program (gk_form_spec — W1025: rpcd
- *                              luci.gpon key_forms serves this column, and LuCI's field validators read it: ONE registry),
- *                              its format in words and its meaning (W1023).
- *   `config_onu key_check`     THE validator (src/common/gpon_keys.c gk_check) for a writer that is not C (W1023: LuCI's rpcd,
+ *   `config_onu keys`          the WHOLE option table, TSV under the header "omng-keys 4" (gpon_keys.h THE KEY TABLE AS
+ *                              TEXT: every column of a row, its FORM for a program — gk_form_spec, W1025: rpcd luci.gpon
+ *                              key_forms serves it, and LuCI's field validators read it: ONE registry —, the owner's detail
+ *                              the pages show, the agent's texts, W1280's kind / def / judge / also at the end; then one
+ *                              `bit` row per bit of a bit option).
+ *   `config_onu key_facts KEY…` the named options' facts as one JSON object (W1334 part R4: gpon_keys_facts.c, the printer of
+ *                              `omng agent get key:` — the agent API's journal reads them here, never through the API's door).
+ *   `config_onu service_state NAME` one service as procd sees it (W1334 part R4b: src/common/omng_service.c, the reader of `omng
+ *                              agent get service:` — the journal reads it here; root: OMNG_AGENT_ROOT, a test's sandbox).
+ *   `config_onu key_check`    THE validator (src/common/gpon_keys.c gk_check) for a writer that is not C (W1023: LuCI's rpcd,
  *                              a shell script): KEY=VALUE lines on stdin (a credential never on argv), each checked with the
  *                              others as the related values (ploam_password's format), else the stored configuration's; a
- *                              row list (W1189: gpon.onu.persona_quirk …) takes one KEY=ITEM line per item, its items
+ *                              row list (a list option) takes one KEY=ITEM line per item, its items
  *                              counted over all its lines; one TSV line per value that is not accepted ("refused" or
  *                              "unknown", the key, the plain reason — a credential's value never in it); rc 0 every value
  *                              accepted (or unknown), 1 one
  *                              refused, 2 nothing checked: a line that is not KEY=VALUE, more than 1024 lines or 128 KiB,
- *                              a NUL byte, unreadable input (W1036: a batch is checked whole or not at all).
+ *                              a NUL byte, unreadable input (W1036: a batch is checked whole or not at all). A cell row's
+ *                              home cell:COORD (W1334 §5.5: `config_onu keys`' cell rows) is checked by that row's form
+ *                              (gpon_keys.c gk_form_check). W1334 §5.6: a custom profile's option gpon.u_NAME.OPTION is
+ *                              judged by its TYPE key's row (gk_row), and in its cells, policy items and switches a COORD /
+ *                              NAME / LAYER.KIND is named once over every line of its key too (the later line refused).
  *   `config_onu omcid_restart_process [by]` a PROCESS restart (`/etc/init.d/omcid.sh restart`) — the monitor's, for an omcid
  *                              that answers nothing (a hung one never answers ubus); the new process re-registers by itself
  *                              (its start-time line cycle, R6). The two stall labels save what the old omcid was doing first.
@@ -1723,10 +2004,10 @@ static int cmd_apply_rules(void)
 	return io_write_all(1, out, sb.len) == (long)sb.len ? 0 : 1;
 }
 
-/* W1153 / W1189 (§2 G9): the names gpon.onu.persona and gpon.onu.persona_stack may take (gpon_keys.h GKF_PERSONA, GKF_PSTACK) —
- * THE loader's: `omcid --library-names` ("d DEVICE" / "s STACK" lines), the library a start of omcid would load now (the shipped
- * library + the local profiles), asked once per run and only when a value needs it. No omcid, no library, an answer too long or
- * not names: none known — the validator then takes only auto / generic for the device and only an empty stack */
+/* W1153 / W1189 (§2 G9): the names gpon.onu.persona and a custom profile's base may take (gpon_keys.h GKF_PERSONA) — THE
+ * loader's: `omcid --library-names` ("d DEVICE" lines), the library a start of omcid would load now (the shipped library + the
+ * local profiles), asked once per run and only when a value needs it. No omcid, no library, an answer too long or not names:
+ * none known — the validator then takes only auto / generic */
 static void library_names_load(void)
 {
 	static bool done;
@@ -1743,32 +2024,82 @@ static void library_names_load(void)
 	(void)gk_library_names_set(out);
 }
 
-/* `keys` (TASKS #621 Step 4): the whole key table, one row per line, tab-separated — key, trigger, effect, owner, reader,
- * flags (decl / secret / luci / olt joined by ',', or '-'). For port_scoping/scripts/gpon_keys_check.py and a human. Static —
- * except the forms of gpon.onu.persona and gpon.onu.persona_stack, which name the installed library's devices and stacks
- * (W1153, W1189: library_names_load) */
+/* `keys` (TASKS #621 Step 4): the whole option table, one row per line, tab-separated — gpon_keys.h THE KEY TABLE AS TEXT
+ * (gpon_keys_tsv.c gk_keys_tsv, W1280: the one printer, which the agent reference's generator also runs through its host build).
+ * For port_scoping/scripts/gpon_keys_check.py, key_guide.py, rpcd luci.gpon key_forms and a human. Static — except the form of
+ * gpon.onu.persona, which names the installed library's devices (W1153: library_names_load) */
 static int cmd_keys(void)
 {
-	static char out[128 * 1024], fm[2 * GK_PERSONA_LIST_MAX + 256], sp[GK_PERSONA_LIST_MAX + 64];
-	strbuf sb;
+	static char out[384 * 1024];
+	size_t n;
 	library_names_load();
-	sb_init(&sb, out, sizeof out);
-	sb_puts(&sb, "omng-keys 3\n");
-	for (u32 i = 0; i < GPON_KEYS_N; i++) {
-		const struct gpon_key *k = &GPON_KEYS[i];
-		char fl[40];
-		snprintf(fl, sizeof fl, "%s%s%s%s", k->flags & GK_DECL ? "decl," : "", k->flags & GK_SECRET ? "secret," : "",
-			    k->flags & GK_LUCI ? "luci," : "", k->flags & GK_OLT ? "olt," : "");
-		size_t fn = strlen(fl);
-		if (fn) fl[fn - 1] = 0;
-		const struct gpon_key_form *f = gk_form(k->key);
-		gk_format_text(f, fm, sizeof fm);
-		gk_form_spec(f, sp, sizeof sp);
-		sb_printf(&sb, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", k->key, k->trigger, k->effect, k->owner, k->reader,
-			  fn ? fl : "-", sp[0] ? sp : "-", fm[0] ? fm : "-", f ? f->meaning : "-");
+	if (!gk_keys_tsv(out, sizeof out, &n))
+		return 1;
+	return io_write_all(1, out, n) == (long)n ? 0 : 1;
+}
+
+/* W1334 part R4: `key_facts KEY…` — each named option's facts as one JSON object {KEY: facts, …}: gpon_keys_facts.c, THE printer
+ * `omng agent get key:` answers with, so the agent API's journal (agent.uc key_facts: the option's effect, owner, judge class and
+ * credential flag its plan and its rails read) reads the option table here, never through the API's own door — which the API's
+ * switch closes. The facts of the table alone (no library is loaded: `get key:`'s bytes); an option without a row gets the
+ * registry's answer. rc 0 printed · 1 the answer does not fit · 2 a usage error (no KEY, over KF_MAX, a KEY over 200 bytes) */
+#define KF_MAX 64
+static int cmd_key_facts(int argc, char **argv)
+{
+	static char out[512 * 1024];
+	strbuf sb;
+	if (argc < 3 || argc - 2 > KF_MAX) {
+		dprintf(2, "config_onu key_facts: give 1 to %u option names (CONFIG.SECTION.OPTION)\n", KF_MAX);
+		return 2;
 	}
-	if (!sb_ok(&sb)) return 1;
-	return io_write_all(1, out, sb.len) == (long)sb.len ? 0 : 1;
+	sb_init(&sb, out, sizeof out);
+	sb_putc(&sb, '{');
+	for (int i = 2; i < argc; i++) {
+		if (strlen(argv[i]) > 200) {
+			dprintf(2, "config_onu key_facts: an option name over 200 bytes\n");
+			return 2;
+		}
+		if (i > 2) sb_putc(&sb, ',');
+		omng_json_str(&sb, argv[i]);
+		sb_putc(&sb, ':');
+		gk_key_facts_json(&sb, gk_row(argv[i]), argv[i]);
+	}
+	sb_puts(&sb, "}\n");
+	if (!sb_ok(&sb)) {
+		dprintf(2, "config_onu key_facts: the answer does not fit %u bytes\n", (unsigned)sizeof out);
+		return 1;
+	}
+	return io_write_all(1, sb.buf, sb.len) == (long)sb.len ? 0 : 1;
+}
+
+/* W1334 part R4b: `service_state NAME` — one service as procd sees it, {"name":NAME,"ok":…,"value":{…}|"error":…}:
+ * src/common/omng_service.c, THE reader `omng agent get service:` answers with, so the agent API's journal (agent.uc service_of:
+ * a service change's plan and the state its revert is decided on) reads procd here, never through the API's door. The root of
+ * /bin/ubus and /etc/init.d is OMNG_AGENT_ROOT's (the journal passes its own: a test's sandbox; unset on the unit).
+ * rc 0 read · 1 not read (procd did not answer and no init script, or no such service: the error says which) · 2 usage */
+static int cmd_service_state(int argc, char **argv)
+{
+	static char out[96 * 1024];
+	strbuf sb;
+	if (argc != 3) {
+		dprintf(2, "config_onu service_state: give one service name\n");
+		return 2;
+	}
+	sb_init(&sb, out, sizeof out);
+	sb_puts(&sb, "{\"name\":");
+	omng_json_str(&sb, argv[2]);
+	int r = omng_service_read(&sb, getenv("OMNG_AGENT_ROOT"), argv[2]);
+	sb_puts(&sb, "}\n");
+	if (!sb_ok(&sb)) {
+		dprintf(2, "config_onu service_state: the answer does not fit %u bytes\n", (unsigned)sizeof out);
+		return 1;
+	}
+	if (io_write_all(1, sb.buf, sb.len) != (long)sb.len) return 1;
+	if (r == OMNG_SVC_USAGE) {                      /* (the answer above says so too: the journal reads it there) */
+		dprintf(2, "config_onu service_state: not a service name: %s\n", argv[2]);
+		return 2;
+	}
+	return r == OMNG_SVC_OK ? 0 : 1;
 }
 
 /* W1023: `config_onu key_check` (the doc above). The related values: the batch's own, else the stored configuration's.
@@ -1781,6 +2112,43 @@ static int cmd_keys(void)
 static struct { char *k, *v; } g_kc[KC_MAX];
 static u32 g_kcn;
 static char g_kc_cfg[1024];
+static const char *kc_get(void *u, const char *key);
+/* one line: an option by THE validator; a cell row's home cell:COORD (W1334 §5.5: the cells no option sets) by its row's form
+ * (gk_form_check — its own form, else its option's) */
+static int kc_check(const char *k, const char *v, char *why, size_t cap)
+{
+	if (!strncmp(k, "cell:", 5)) {
+		static char sp[GK_PERSONA_LIST_MAX + 64];
+		if (gk_cell_form(k + 5, sp, sizeof sp, NULL))
+			return gk_form_check(k, sp, v, why, cap);
+		snprintf(why, cap, "%s: not a cell this module knows", k);
+		return GK_UNKNOWN;
+	}
+	return gk_check(k, v, kc_get, NULL, why, cap);
+}
+
+/* the first item identity (gk_list_item_id) the items of a and of b (one space between items) share, into dup */
+static void kc_dup(const struct gpon_key *f, const char *a, const char *b, char *dup, size_t cap)
+{
+	char x[GK_PCELL_ITEM_MAX + 1], y[GK_PCELL_ITEM_MAX + 1], ix[24], iy[24];
+	for (const char *p = a; *p; p += strspn(p, " ")) {
+		size_t l = strcspn(p, " ");
+		snprintf(x, sizeof x, "%.*s", (int)l, p);
+		p += l;
+		if (!gk_list_item_id(f, x, ix, sizeof ix))
+			continue;
+		for (const char *q = b; *q; q += strspn(q, " ")) {
+			size_t m = strcspn(q, " ");
+			snprintf(y, sizeof y, "%.*s", (int)m, q);
+			q += m;
+			if (gk_list_item_id(f, y, iy, sizeof iy) && str_eq(ix, iy)) {
+				snprintf(dup, cap, "%s", ix);
+				return;
+			}
+		}
+	}
+}
+
 static const char *kc_get(void *u, const char *key)
 {
 	(void)u;
@@ -1834,23 +2202,41 @@ static int cmd_key_check(void)
 		if (!nl) break;
 		l = nl + 1;
 	}
-	for (u32 i = 0; i < g_kcn; i++)   /* W1153 / W1189: a device or stack name is checked against the installed library's */
-		if ((str_eq(g_kc[i].k, "gpon.onu.persona") && g_kc[i].v[0] && !str_eq(g_kc[i].v, "auto") &&
-		     !str_eq(g_kc[i].v, "generic")) || (str_eq(g_kc[i].k, "gpon.onu.persona_stack") && g_kc[i].v[0]))
+	/* W1153: a device name is checked against the installed library's. W1419 S4 (part O5b): for every line whose row is of the
+	 * persona kind — gpon.onu.persona and a custom profile's base, gpon.u_NAME.base (gpon_keys.h gk_needs_library) —, never by
+	 * the key's name (a profile on a shipped model was refused here) */
+	for (u32 i = 0; i < g_kcn; i++)
+		if (gk_needs_library(g_kc[i].k, g_kc[i].v))
 			library_names_load();
 	static bool refused[KC_MAX];
 	for (u32 i = 0; i < g_kcn; i++) {
 		char why[320];
-		int r = gk_check(g_kc[i].k, g_kc[i].v, kc_get, NULL, why, sizeof why);
+		int r = kc_check(g_kc[i].k, g_kc[i].v, why, sizeof why);
 		refused[i] = r == GK_REFUSED;
 		if (r == GK_OK) continue;
 		dprintf(1, "%s\t%s\t%s\n", r == GK_REFUSED ? "refused" : "unknown", g_kc[i].k, why);
 		if (r == GK_REFUSED) rc = 1;
 	}
+	/* W1334 §5.6: a custom profile's cells, policy items and switches name a COORD / NAME / LAYER.KIND once (gpon_keys.h
+	 * gk_list_item_id) — over every line of its key too (each line's own items gk_check judged); the later line reports */
+	for (u32 i = 0; i < g_kcn; i++) {
+		const struct gpon_key *f = gk_row(g_kc[i].k);
+		char dup[24] = "";
+		if (!gk_list_max(f) || refused[i])
+			continue;
+		for (u32 j = 0; j < i && !dup[0]; j++)
+			if (str_eq(g_kc[j].k, g_kc[i].k) && !refused[j])
+				kc_dup(f, g_kc[j].v, g_kc[i].v, dup, sizeof dup);
+		if (!dup[0])
+			continue;
+		dprintf(1, "refused\t%s\t%s: %s is named twice (at most once in a list)\n", g_kc[i].k, g_kc[i].k, dup);
+		refused[i] = true;
+		rc = 1;
+	}
 	/* W1189: a row list (gpon_keys.h GKF_PROW) may come as one line per item — its items are counted over every line of its key
 	 * (the first of them reports), unless a line of that key was refused already */
 	for (u32 i = 0; i < g_kcn; i++) {
-		unsigned max = gk_list_max(gk_form(g_kc[i].k)), items = 0;
+		unsigned max = gk_list_max(gk_row(g_kc[i].k)), items = 0;
 		bool first = true, bad = false;
 		if (!max)
 			continue;
@@ -1936,7 +2322,7 @@ static bool user_changed(const char *key)
 	char now[48], was[48];
 	intent_get(key, was, sizeof was);
 	if (!was[0]) return false;
-	act_val(key, now, sizeof now);
+	intent_val(key, now, sizeof now);
 	return !str_eq(now, was);
 }
 
@@ -2035,7 +2421,7 @@ static void creds_reconcile(bool *loid, bool *pw)
 	co_uci_get("gpon.onu.ploam_password_fmt", fmt, sizeof fmt);
 	int r = co_ploam_bytes(fmt, raw, st[2].field);
 	if (r < 0) {
-		co_log("Ploam Password not written: the configured value is not valid (%s).", co_ploam_error(r));
+		co_log("PLOAM password not written: the configured value is not valid (%s).", co_ploam_error(r));
 	} else if (r == CO_PW_EMPTY) {
 		if (cred_removed(st[2].key)) {
 			st[2].kind = CR_CLEAR;
@@ -2117,12 +2503,12 @@ static void creds_reconcile(bool *loid, bool *pw)
  * reload — it reports the value it presents in omcid.json (omcc_version) and logs the same refusal. */
 static void omcc_coherence(void)
 {
-	char v[CO_V], why[160];
+	char v[CO_V], why[192];
 	co_uci_get("gpon.onu.omcc_version", v, sizeof v);
 	if (co_omcc_check(v, why, sizeof why) == 0)
 		return;
-	co_log("Identity not applied as configured: %s. omcid ignores it, as if the field were empty; to send what the stock "
-	       "firmware sent, enter 130.", why);
+	co_log("Identity not applied as configured: %s. The GPON service ignores it, as if the field were empty; to send what the "
+	       "original firmware sent, enter 130.", why);
 	g_rc = 1;
 }
 
@@ -2140,7 +2526,7 @@ static void omcc_coherence(void)
  *   the EEPROM (A2)       fields 6-11 cleared — equipment id, vendor id, GPON serial, LOID, LOID password, PLOAM password
  *                         (`sfp_i2c -i6..-i11 -s ""`, each rewriting env sfp_a2_info)
  *   the U-Boot env        ONE write: ipaddr / netmask := the defaults, gatewayip deleted, ethaddr := ac:9a:96:00:00:00 only when
- *                         the current one is absent or no MAC (FIX F13), nSerial := the factory serial (`sfp_i2c -g`, the
+ *                         the current one is absent or no MAC (FIX F13; decided by the write itself, W1368), nSerial := the factory serial (`sfp_i2c -g`, the
  *                         cleared image's), nPassword DELETED (R2 #5: the one form of "none"; the boot then registers the
  *                         vendor default), omci_loid / omci_lpwd / nOntVersion / nOmcidVersion deleted
  * No reboot, no driver call, no omcid reload: the running line keeps its registration until the next start. A configuration
@@ -2181,22 +2567,17 @@ static void cmd_factory_reset(void)
 	 * NO gateway — stock wrote 192.168.1.10 and Huawei's 192.168.2.0, the network address of another subnet, which lct.sh
 	 * copied into network.lct.gateway at every boot */
 	const char *v[4] = { OMNG_LCT_DEFAULT_ADDR, OMNG_LCT_DEFAULT_MASK, "", "ac:9a:96:00:00:00" };
-	/* FIX F13 (orchestrator 2026-09-25, same principle as D8: per-unit factory data is never destroyed): stock
-	 * overwrote the unit's own MAC with ac:9a:96:00:00:00. A current ethaddr that parses as a MAC is kept; an
-	 * absent or unparsable one still gets stock's value. */
-	char eth[CO_V];
-	u8 mac[6];
-	u32 nv = 4;
-	if (co_env_get("ethaddr", eth, sizeof eth) == 0 && parse_mac(eth, mac) == 0) {
-		nv = 3;
-		co_log("Factory reset keeps this unit's ethaddr %s.", eth);
-	}
 	/* W922 (TASKS #657 D2 step 2): the credentials' env anchors, as a configuration without any leaves them — the factory
 	 * serial of the cleared image, no PLOAM password (deleted: R2 #5), no LOID pair, no version anchors */
 	static char fac[64];
 	const char *nn[10], *vv[10];
-	u32 k = 0;
-	for (u32 i = 0; i < nv; i++) nn[k] = n[i], vv[k++] = v[i];
+	u32 k = 0, keep = 0;
+	for (u32 i = 0; i < 4; i++) {
+		/* F13 below: the keep-this-MAC bit is the ethaddr ROW's, taken from its name where the batch is built — a
+		 * reordered batch moves the bit with the row (W1373) */
+		if (strcmp(n[i], "ethaddr") == 0) keep |= 1u << k;
+		nn[k] = n[i], vv[k++] = v[i];
+	}
 	factory_serial(fac);                             /* W1036: THE env form (co_sn_config), never -g's notation */
 	if (fac[0]) nn[k] = "nSerial", vv[k++] = fac;
 	nn[k] = "nPassword", vv[k++] = "";
@@ -2204,8 +2585,18 @@ static void cmd_factory_reset(void)
 	nn[k] = "omci_lpwd", vv[k++] = "";
 	nn[k] = ANCHOR_ONT_ENV, vv[k++] = "";
 	nn[k] = ANCHOR_OMCID_ENV, vv[k++] = "";
-	co_env_set_pw_clear(nn, vv, k);                  /* FIX F4: one write instead of four */
+	/* FIX F13 (orchestrator 2026-09-25, same principle as D8: per-unit factory data is never destroyed): stock overwrote the
+	 * unit's own MAC with ac:9a:96:00:00:00. A current ethaddr that parses as a MAC is kept; an absent or unparsable one still
+	 * gets stock's value. W1368: the WRITE decides it (keep_mac = the ethaddr row's bit, above), on its own read under its
+	 * lock — never a read of ours before it, which another writer could change, or which could fail and pass for "no MAC" */
+	u32 kept = 0;
+	co_env_set_pw_clear(nn, vv, k, keep, &kept);     /* FIX F4: one write instead of four */
 	explicit_bzero(fac, sizeof fac);
+	if (kept & keep) {
+		char eth[CO_V];
+		if (co_env_get("ethaddr", eth, sizeof eth) == 0) co_log("Factory reset keeps this unit's ethaddr %s.", eth);
+		else co_log("Factory reset keeps this unit's ethaddr.");
+	}
 	intent_save();          /* the starting point of the next Save & Apply: the configuration this verb left */
 }
 
@@ -2233,16 +2624,15 @@ static void cmd_reload(void)
 		/* #604: reconcile network.mgmt against gpon.onu.mgmt_vlan (it also self-heals a user edit/delete). Inside gpon_ok: a
 		 * GPON read failure must not tear it down (apply_mgmt_vlan re-checks too). */
 		apply_mgmt_vlan();
-		apply_mgmt_mac();
-		apply_host_vlans(true);
 		apply_lct_vlan(true);
+		apply_mgmt_mac(true);
 		if (goi_import_pending()) cmd_update_goi();     /* D39: the calibration import, at the Save & Apply that committed it */
 	}
 	/* #418 / W1036: the LCT address / netmask / gateway -> the env, always (network.lct is the ONE source: apply_lct_net); the
 	 * host MAC when the user CHANGED it since the last init / reload (the intent record: ethaddr is the unit's own MAC, which a
 	 * configuration that names none must not overwrite — the section header). Each writes only what differs from the env. */
 	apply_lct_net();
-	if (user_changed("network.host.macaddr")) apply_host_mac();
+	if (user_changed(INTENT_HOST_MAC)) apply_host_mac();
 	/* ---- 2 driver knobs (co_knobs.h). An unreadable gpon file reads as "every option absent": the knobs that read it would
 	 * switch things off (#574) — only the two LCT steps, which read network, run then. */
 	if (gpon_ok) {
@@ -2481,9 +2871,8 @@ static void cmd_init(void)
 	co_pins(CO_PINS_LOS, NULL);                     /* the LOS half (co_knobs.c, F9: by name), as at every boot */
 	cmd_init_asc();
 	apply_mgmt_vlan();      /* #604: reconcile network.mgmt at boot so a preset mgmt_vlan (or a lost interface) is restored */
-	apply_mgmt_mac();       /* apply custom gpon.onu.mgmt_mac to host netdev if configured */
-	apply_host_vlans(false);/* reconcile PON-side 802.1Q host.<vid> virtual NIC devices */
 	apply_lct_vlan(false);  /* reconcile network.lct_vlan / lct_vlan_dev at boot before netifd brings up interfaces */
+	apply_mgmt_mac(false);
 	intent_save();          /* TASKS #621 Step 4: the starting point of this boot's Save & Applies (credential clears, Reboot Once) */
 }
 
@@ -2512,7 +2901,11 @@ static const char co_usage[] =
 	"                      environment into /etc/config/gpon\n"
 	"  keys                the option table: every gpon / network / sfp option, what a change does, which\n"
 	"                      source file reads it, the values it takes and what it means (tab-separated)\n"
-	"  key_check           check option values before they are stored: KEY=VALUE lines on standard input,\n"
+	"  key_facts KEY...    the same facts of the named options as one JSON object (what omng agent get key:\n"
+	"                      answers); exit 2 = no option named, more than 64, or a name over 200 bytes\n"
+	"  service_state NAME  one service as procd sees it, as JSON (what omng agent get service: answers);\n"
+	"                      exit 1 = not read (no such service, or procd did not answer), 2 = no name given\n"
+	"  key_check         check option values before they are stored: KEY=VALUE lines on standard input,\n"
 	"                      one line per item of a list option;\n"
 	"                      prints one line per value the module would refuse (exit 1), nothing when all pass;\n"
 	"                      exit 2 = nothing checked (a line that is not KEY=VALUE, over 1024 lines or 128 KiB)\n"
@@ -2525,10 +2918,15 @@ static const char co_usage[] =
 	"  mac NAME            the module's MAC address for port NAME (host, lct0, lan1, wan)\n"
 	"  fw_reach [--json]   which interfaces reach ssh (22) and the web interface (80, 443) through the firewall\n"
 	"  fw_zones            list the module's interfaces in the firewall zones (lct in lan; host, host6, mgmt in wan)\n"
+	"  mac_home            keep the MAC address of the LCT and of the host interface in the device section of its port\n"
+	"                      (network.lct0_dev, network.host_dev), the one the network service uses, moving the\n"
+	"                      interface's own macaddr there when that one was in use\n"
 	"  omcid_capture       save what the running omcid is doing to /var/run/omci-ng/omcid_stall.txt\n"
 	"  uboot_state         the U-Boot settings LuCI shows, as JSON\n"
 	"  uboot_set NAME VAL  set one of them;  uboot_undo  put the last change back\n"
 	"  uboot_check FILE    what uboot_set would say about FILE's changes, nothing written\n"
+	"  notice [--json|--dismiss]  the identity settings this firmware reset at an upgrade or a restore, with the\n"
+	"                      value each had and where it is set now; --dismiss removes the notice\n"
 	"Run by the system: boot (the GPON start-up), init and update (when the service stops), cred_check\n"
 	"  (omcid's start), apply_rules (LuCI), omcid_restart_process (the monitor), uboot_sf (the first\n"
 	"  boot after an upgrade), host_identity (the EEPROM service, when the router writes the module's identity)\n"
@@ -2568,10 +2966,12 @@ int main(int argc, char **argv, char **envp)
 		dprintf(1, "%s", co_usage);
 		return 0;
 	}
+	if (str_eq(argv[1], "notice"))                  /* W1334 §5.5.1: the record alone — before the log and the UCI read */
+		return cmd_notice(argc, argv);
 	co_log_init();
 	char vd[CO_V];
 	co_uci_get("gpon.onu.vlandebug", vd, sizeof vd);
-	co_debug = str_eq(vd, "1");
+	co_debug = gk_flag("gpon.onu.vlandebug", vd);
 	const char *c = argv[1];
 #ifdef CONFIG_ONU_SANDBOX
 	int sr = co_sbx_verb(c, argc, argv);
@@ -2586,9 +2986,13 @@ int main(int argc, char **argv, char **envp)
 	else if (str_eq(c, "mac")) return cmd_mac(argc > 2 ? argv[2] : NULL);   /* W908: the unit's MAC for the shell */
 	else if (str_eq(c, "fw_zones")) return argc == 2 ? co_fw_zones(NULL, false) : (dprintf(2, "usage: config_onu fw_zones\n"), 2);
 	else if (str_eq(c, "fw_reach")) return cmd_fw_reach(argc, argv);   /* W1005: where ssh / the web are reachable from */
+	else if (str_eq(c, "mac_home"))                                /* N3: the MACs' one home (the migration table's row 10) */
+		return argc == 2 ? cmd_mac_home() : (dprintf(2, "usage: config_onu mac_home\n"), 2);
 	else if (str_eq(c, "apply_rules")) return cmd_apply_rules();   /* TASKS #465: I1, the declaration for LuCI */
 	else if (str_eq(c, "keys")) return cmd_keys();                 /* TASKS #621 Step 4: the whole key table (the gate) */
 	else if (str_eq(c, "key_check")) return cmd_key_check();       /* W1023: THE validator for a writer that is not C */
+	else if (str_eq(c, "key_facts")) return cmd_key_facts(argc, argv);   /* W1334 R4: an option's facts, for the agent API's journal */
+	else if (str_eq(c, "service_state")) return cmd_service_state(argc, argv);   /* W1334 R4b: procd's view, for the journal */
 	else if (str_eq(c, "omcid_restart_process"))                   /* TASKS #620: the monitor's process restart */
 		return cmd_omcid_restart_process(argc > 2 ? argv[2] : NULL);
 	else if (str_eq(c, "omcid_capture")) return cmd_omcid_capture(argc > 2 ? argv[2] : NULL);   /* TASKS #583 */

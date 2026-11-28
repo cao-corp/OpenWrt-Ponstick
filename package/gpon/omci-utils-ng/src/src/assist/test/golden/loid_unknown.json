@@ -34,7 +34,7 @@
     ],
     "risk": "needs_info",
     "tier": 2,
-    "tier_label": "Needs information from you"
+    "tier_label": "Needs a value to be entered"
    },
    "id": "id.loid",
    "severity": "err",

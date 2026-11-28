@@ -553,7 +553,8 @@ function adapt() {
 	Object.keys(d.set).forEach(function(k) { decl.push('--' + k + ':' + d.set[k]); });
 	Object.keys(d.pp).forEach(function(k) { decl.push('--' + k + ':' + d.pp[k]); });
 	Object.keys(LANES).forEach(function(k) { decl.push('--pp-lane-' + k + ':' + LANES[k]); });
-	styleEl.textContent = '#view, #modal_overlay { ' + decl.join('; ') + ' }';
+	/* every drawing here is laid out in coordinates: right-to-left (footstrap dir=rtl, TASKS #775) must not flip its labels' anchors */
+	styleEl.textContent = '#view, #modal_overlay { ' + decl.join('; ') + ' } html[dir=rtl] #view svg, html[dir=rtl] #modal_overlay svg { direction:ltr }';
 	styleEl.setAttribute('data-reliable', d.reliable ? '1' : '0');
 	document.head.appendChild(styleEl);
 	adapted = d;
@@ -800,16 +801,25 @@ function on(target, type, fn, opts) {
 /* adapt as soon as the library loads (every view requires it through tools.gpon), so no first paint uses the #fff fallbacks */
 adapt();
 
+/* a number's minus sign (U+2212) — in right-to-left pages (footstrap dir=rtl, TASKS #775) led by a left-to-right mark, or the
+ * bidirectional algorithm moves it behind the number ("dBm 18.2−"); left-to-right pages get the bare sign, so no text changes there */
+function minus() {
+	return (typeof document !== 'undefined' && document.documentElement && document.documentElement.dir === 'rtl') ? '\u200e\u2212' : '\u2212';
+}
+/* "-19.8" / "−19.8" -> the same with minus(); anything else unchanged */
+function signed(s) {
+	s = String(s);
+	return (s.charAt(0) === '-' || s.charAt(0) === '\u2212') ? minus() + s.substring(1) : s;
+}
+
 return baseclass.extend({
 	css: css,
+	minus: minus,
+	signed: signed,
 	adapt: adapt,
 	tokens: tokens,
 	watch: watch,
 	on: on,
 	reducedMotion: reducedMotion,
-	fieldLook: fieldLook,
-	alpha: alpha,
-	contrast: contrast,
-	safeText: safeText,
-	parse: parse
+	fieldLook: fieldLook
 });

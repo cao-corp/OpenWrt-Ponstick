@@ -28,6 +28,7 @@
 #include "omcid_ubusapi.h" /* TASKS #632 N1.0: bump site B1 + the frame's events (omcid_api_frame_done) */
 #include "omci_wire.h"     /* TASKS #632 N2.4: omio_injection_tci, the injection ids' one definition */
 #include "omcid_asked.h"   /* W1158: an OLT retransmission counted in the ledger */
+#include "omcid_olt.h"     /* W1334 §5.4.1: the OLT's request read by the identification */
 #include "base/base.h"
 #include <string.h>
 
@@ -192,7 +193,8 @@ int omcid_core_handle(struct omci_ctx *ctx, struct mib *mib, const u8 *frame, u3
 	const u8 *again;
 	u32 again_len;
 	int rc;
-	if (ctx && omci_parse(frame, len, &m) == 0 && m.mic_bad)
+	bool parsed = omci_parse(frame, len, &m) == 0;
+	if (ctx && parsed && m.mic_bad)
 		ctx->run.mic_bad++;   /* (the extended-format latch is msg_handle's: omcid_notify_rx) */
 	/* a retransmission (the TCI of the last answered request of its priority): the cached response again, NOT executed
 	 * (stock2 service_retransmission 0x409dc8, before the dispatch @0x40a074; omcid.h) */
@@ -230,6 +232,11 @@ int omcid_core_handle(struct omci_ctx *ctx, struct mib *mib, const u8 *frame, u3
 	} else if (rc < 0 && log) {
 		log("msg_handle: %d", rc);
 	}
+	/* W1334 §5.4.1 (part I1): THE IDENTIFICATION reads the OLT's request once it is answered — its MIB reset opens one, a rule of
+	 * the walk's `identify` list identifies (omcid_olt.h; nothing without a persona stating modes). A retransmission above is
+	 * no new request */
+	if (parsed)
+		omcid_olt_request(mib, &m);
 	omcid_api_frame_done(ctx, mib, frame, len, rsp, rc);   /* TASKS #632 N1.0: B1 + the frame's events */
 	return 0;
 }

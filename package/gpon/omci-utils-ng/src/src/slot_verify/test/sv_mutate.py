@@ -4,8 +4,10 @@
 src/slot_verify, or of the directory walk / decode cache it added to src/slot_inspect, replaced) must make its NAMED check of
 sv_test.py FAIL; the unmutated copy must pass every group the mutants use first.
 
-    sv_mutate.py --top <omci-utils-ng> --work <dir> --mips-cc "<cc + sandbox flags + includes + link>" --mips-lib <libng.a>
-                 --test-args "--qemu Q --stock2 DIR --ours IMG --hostbin DIR"
+    sv_mutate.py --top <omci-utils-ng> --work <dir> --test-args "--qemu Q --stock2 DIR --ours IMG --hostbin DIR"
+
+The sandbox program is built by the Makefile's OWN rule for build/mips/slot_verify.sbx (mutlib.compile_cmd: `make -n`'s
+compiler line, every source of the copied directories swapped in) — no source list or flag set of its own (W1391, TASKS #792).
 
 The runner is tools/mutlib.py (control first, needles exactly once, mutants in parallel, caught mutants' trees removed).
 rc 0 every mutant caught · 1 a mutant survived · 2 BROKEN PROBE (the control failing included).
@@ -41,26 +43,23 @@ MUTANTS = [
     ("running_guessed", "slot_verify/slot_verify.c", "if (str_eq(want, \"running\")) slot = t.booted;",
      "if (str_eq(want, \"running\")) slot = 0;", "slot.running_unknown"),
     ("erased_not_empty", "slot_verify/sv_core.c", "if (has_err(s, \"slot_erased\")) return \"empty\";", "", "slot.erased"),
-    ("readonly_broken", "slot_verify/slot_verify.c", "struct dev d = { open(path, O_RDONLY | O_CLOEXEC | O_LARGEFILE) };",
-     "struct dev d = { open(path, O_RDWR | O_CLOEXEC | O_LARGEFILE) };", "misc.read_only"),
+    ("readonly_broken", "slot_verify/slot_verify.c", "struct si_dev d = { open(path, O_RDONLY | O_CLOEXEC | O_LARGEFILE) };",
+     "struct si_dev d = { open(path, O_RDWR | O_CLOEXEC | O_LARGEFILE) };", "misc.read_only"),
 ]
 
-SRC = ["slot_verify/slot_verify.c", "slot_verify/sv_core.c", "slot_inspect/si_core.c", "slot_inspect/si_sqfs.c",
-       "slot_inspect/si_erofs.c", "slot_inspect/si_pkg.c", "slot_inspect/si_xz.c", "flash_test/ft_core.c",
-       "flash_health/fh_core.c", "common/omng_status.c", "common/omng_env.c"]
-DIRS = ["slot_verify", "slot_inspect", "flash_test", "flash_health", "common"]
+TARGET = "build/mips/slot_verify.sbx"
+DIRS = ["slot_verify", "slot_inspect", "flash_test", "flash_health", "common"]     # what a mutant may edit, copied whole
 
 
 def build(a, src, out):
+    """the Makefile's rule, every src/<DIRS>/*.c it names compiled from the copy under src"""
     os.makedirs(out, exist_ok=True)
     sbx = os.path.join(out, "slot_verify.sbx")
-    cc = a.mips_cc
-    for dname in DIRS:
-        cc = cc.replace("-Isrc/%s " % dname, "-I%s/%s " % (src, dname)).replace("-Isrc/%s/" % dname, "-I%s/%s/" % (src, dname))
-    p = mutlib.sh("%s -o %s %s %s" % (cc, sbx, " ".join(os.path.join(src, f) for f in SRC), a.mips_lib), cwd=a.top)
-    if p.rc:
-        raise mutlib.Broken("does not build: " + p.out[-800:])
-    return sbx
+    swaps = {t: os.path.join(src, t[len("src/"):]) for t in a.base.split()
+             if t.endswith(".c") and t.split("/")[:2][-1] in DIRS and t.startswith("src/")}
+    if not swaps:
+        raise mutlib.Broken("the rule for %s names no source under %s" % (TARGET, DIRS))
+    return mutlib.rebuild(a.top, a.base, TARGET, swaps, sbx)
 
 
 def run_group(a, sbx, group, work):
@@ -80,10 +79,11 @@ def copy_src(a, dst, m=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    for k in ("--top", "--work", "--mips-cc", "--mips-lib", "--test-args"):
+    for k in ("--top", "--work", "--test-args"):
         ap.add_argument(k, required=True)
     ap.add_argument("--only", default="", help="name,name: only these mutants (the control runs their groups)")
     a = ap.parse_args()
+    a.base = mutlib.compile_cmd(a.top, TARGET, "src/slot_verify/slot_verify.c")
     muts = mutlib.select([mutlib.Mutant(m[0], [(m[1], m[2], m[3])], m) for m in MUTANTS], a.only)
 
     def control(d):

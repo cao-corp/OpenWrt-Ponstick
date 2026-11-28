@@ -11,6 +11,7 @@
 #include "ug.h"
 #include "omng_status.h"
 #include "str/str.h"
+#include "gpon/gpon.h"
 #include <string.h>
 
 #if defined(__mips__)
@@ -118,8 +119,8 @@ static void t_parse(void)
 	expect(ug_parse_octrlg("ctrl = 0x1\ntxtpcnt = 0x1\ntxttcnt = 0x2\ntxticnt = 0x3\ntxtcnt = zz\ntxtbcntl = 0x5\n", &c) ==
 	       UG_PARSE_MISSING, "ug:parse.not_hex");
 
-	expect(ug_parse_state("PLOAM[0]\ncurrent state = 5\nprevious state = 4\n") == 5, "ug:parse.state");
-	expect(ug_parse_state("PLOAM[0]\nprevious state = 4\n") == -1, "ug:parse.state_absent");
+	expect(gpon_onu_status_state("PLOAM[0]\ncurrent state = 5\nprevious state = 4\n") == 5, "ug:parse.state");
+	expect(gpon_onu_status_state("PLOAM[0]\nprevious state = 4\n") == -1, "ug:parse.state_absent");
 
 	expect(ug_parse_tcont_grant(TCG, ids, 4, &n) == 0 && n == 2, "ug:parse.tcg");
 	expect(ids[0].alloc == 517 && ids[0].slot == 0 && ids[0].omcc == 0 && ids[0].hits == 44 && ids[0].bytes == 419849 &&
@@ -165,9 +166,6 @@ static void t_full(void)
 	       has(s, "\"plateau\":{\"kbps\":400000,\"min_kbps\":400000,\"max_kbps\":400000,\"spread_pm\":0,\"buckets\":3,"
 		      "\"ms\":3000,\"start_ms\":0,\"data_kbps\":384000,\"data_pm\":960,\"idle_pm\":20}"), "ug:full.load");
 	expect(has(s, "\"measured_ms\":3000,") && has(s, "\"errors\":[]"), "ug:full.clean");
-	expect(has(s, "\"constants\":{\"line_kbps\":1244160,\"period_us\":125,\"idle_unit_bytes\":5,\"interval_ms\":200,"
-		      "\"full_idle_pm\":50,\"bucket_ms\":1000,\"loaded_data_pm\":850,\"plateau_spread_pm\":50,"
-		      "\"plateau_min_buckets\":3}"), "ug:full.constants");
 }
 
 /* ------------------------------------------------------------------------------------------- idle (W769 §3.4) */

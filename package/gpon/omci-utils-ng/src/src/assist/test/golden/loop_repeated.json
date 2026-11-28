@@ -4,7 +4,7 @@
   {
    "applied": false,
    "code": "omci.reset_loop",
-   "detail": "Each time, the OLT reads item 350 (attribute 7), rejects the module's answer and asks again. It is a Huawei-specific item. Download the message recording and send it with a report, so support for it can be added.",
+   "detail": "Each time, the OLT reads item 350 (attribute 7), rejects the module's answer and sends the request again. It is a Huawei-specific item. Download the message recording and send it with a report, so support for it can be added.",
    "evidence": [
     {
      "code": "ev.reset_loop",
@@ -96,6 +96,11 @@
   "missing": [],
   "not_running": []
  },
+ "loops": {
+  "deactivations": 0,
+  "refused_writes": 0,
+  "reset_loop": true
+ },
  "olt": {
   "equipment_id": "MA5800-X7",
   "known": true,
@@ -110,19 +115,6 @@
   "records": 21
  },
  "refusals": [],
- "remedies": {
-  "matched": [],
-  "signals": {
-   "deactivations": 0,
-   "refused_writes": 0,
-   "reset_loop": true
-  },
-  "table": {
-   "active": 0,
-   "error": null,
-   "rows": 1
-  }
- },
  "stages": [
   {
    "code": "light.ok",

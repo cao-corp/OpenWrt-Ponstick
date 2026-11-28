@@ -38,7 +38,7 @@ FH_LUCI_PLUGIN ?= $(BIG)/openwrt-build/openwrt/package/luci-app-gpon/root/usr/sh
 FH_LUCI_ACL ?= $(BIG)/openwrt-build/openwrt/package/luci-app-gpon/root/usr/share/rpcd/acl.d/luci-app-gpon.json
 FH_UCODE_ROOT ?= $(STAGING_DIR)/target-mips_24kc_musl/root-lantiq
 
-$(BH)/fh_test: $(FH_DIR)/test/fh_test.c $(FH_DIR)/fh_core.c src/common/omng_status.c $(PURE_SRC) $(FH_DEPS) | $(BH)
+$(BH)/fh_test: $(FH_DIR)/test/fh_test.c $(FH_DIR)/fh_core.c src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(FH_INC) -o $@ $< $(FH_DIR)/fh_core.c src/common/omng_status.c $(PURE_SRC)
 $(BM)/fh_test: $(FH_DIR)/test/fh_test.c $(FH_DIR)/fh_core.c src/common/omng_status.c $(FH_DEPS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(FH_INC) $(LDSTATIC) -o $@ $< $(FH_DIR)/fh_core.c src/common/omng_status.c $(BM)/libng.a

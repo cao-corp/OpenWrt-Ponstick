@@ -28,6 +28,7 @@
 #include "ucf/ucf.h"
 #include "uenv/uenv.h"
 #include "mtd/mtd.h"
+#include "json/json.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -144,6 +145,60 @@ static void edge_free(u8 *p) { (void)p; }
 /* lib/gpon/cli_join.c — the vendor CLIs' argument join (gpon.h "the CLI text"; W917, #658 F-Q) against a model written out
  * here: each word + one space; "help" for no word; the running-total bound drops the first word that reaches it and every later
  * one; the bound clamped to the buffer */
+/* lib/json jv_str — ONE READING OF AN ESCAPED CHARACTER (W1334 part M7 (a0)): every \uXXXX is its character's UTF-8 bytes
+ * (U+0080-U+07FF two bytes, a surrogate pair one four-byte character); a lone surrogate or a cut escape is no string; raw bytes
+ * are kept as they are. The same reading in common/omng_ubus.c (jv_esc_utf8) */
+static void test_json(void)
+{
+	static const struct { const char *json, *want; } T[] = {
+		{ "\"A\\u0041\"", "AA" },
+		{ "\"Caf\\u00e9\"", "Caf\xc3\xa9" },
+		{ "\"\\u00e7\\u00f1\\u00c3\"", "\xc3\xa7\xc3\xb1\xc3\x83" },
+		{ "\"\\u0080\\u07ff\"", "\xc2\x80\xdf\xbf" },
+		{ "\"\\u0800\\u2014\\uffff\"", "\xe0\xa0\x80\xe2\x80\x94\xef\xbf\xbf" },
+		{ "\"\\ud83d\\ude00!\"", "\xf0\x9f\x98\x80!" },
+		{ "\"\\udbff\\udfff\"", "\xf4\x8f\xbf\xbf" },
+		{ "\"raw \xc3\xa7 \xe2\x80\x94\"", "raw \xc3\xa7 \xe2\x80\x94" },
+		{ "\"\\ud800\"", NULL }, { "\"\\udc00x\"", NULL }, { "\"\\ud800\\u0041\"", NULL },
+		{ "\"\\u00\"", NULL }, { "\"\\u00g9\"", NULL },
+	};
+	SECTION("json");
+	for (size_t i = 0; i < sizeof T / sizeof T[0]; i++) {
+		char out[64];
+		struct jv v = jv_at(T[i].json, T[i].json + strlen(T[i].json));
+		bool ok = jv_str(v, out, sizeof out);
+		CHECK(T[i].want ? ok && !strcmp(out, T[i].want) : !ok, "jv_str case %u (%s): %s", (unsigned)i, T[i].json,
+		      ok ? "read" : "no string");
+	}
+	{
+		char out[4];
+		struct jv v = jv_at("\"ab\\u00e9\"", "\"ab\\u00e9\"" + 10);
+		CHECK(!jv_str(v, out, sizeof out), "jv_str: a character that does not fit is no string (cap 4: ab + two bytes + NUL)");
+	}
+	/* jv_bytes — BYTES CARRIED AS CHARACTERS (sfp_daemon.c json_esc's form): every character below U+0100 its byte, escaped or
+	 * spelt as itself; a NUL is a byte; a character at or above U+0100 is no byte string */
+	{
+		static const struct { const char *json; const char *want; long n; } B[] = {
+			{ "\"ZQ\\u00e9A0\"", "ZQ\xe9" "A0", 5 },                  /* a byte 0x80-0xff, escaped */
+			{ "\"ZQ\xc3\xa9" "A0\"", "ZQ\xe9" "A0", 5 },               /* the same byte spelt as the character itself */
+			{ "\"a\\u0000b\\u00ff\"", "a\0b\xff", 4 },              /* a NUL inside, 0xff */
+			{ "\"\\u0080\xc2\x80\"", "\x80\x80", 2 },
+			{ "\"\\u0100\"", NULL, -1 }, { "\"\xe2\x80\x94\"", NULL, -1 }, { "\"\\ud83d\\ude00\"", NULL, -1 },
+			{ "\"\\u00g0\"", NULL, -1 },
+		};
+		for (size_t i = 0; i < sizeof B / sizeof B[0]; i++) {
+			u8 out[16];
+			struct jv v = jv_at(B[i].json, B[i].json + strlen(B[i].json));
+			long n = jv_bytes(v, out, sizeof out);
+			CHECK(n == B[i].n && (n < 0 || !memcmp(out, B[i].want, (size_t)n)), "jv_bytes case %u: %ld bytes (want %ld)",
+			      (unsigned)i, n, B[i].n);
+		}
+		u8 two[2];
+		struct jv v = jv_at("\"abc\"", "\"abc\"" + 5);
+		CHECK(jv_bytes(v, two, sizeof two) == -1, "jv_bytes: more bytes than cap is no byte string");
+	}
+}
+
 static void test_cli_join(void)
 {
 	SECTION("cli join");
@@ -567,6 +622,22 @@ static void test_uci(const char *etc)
 	CHECK(ucf_set(&p, "onu", "bad-opt", "v") == -EINVAL, "invalid option name refused");
 	CHECK(ucf_set(&p, "onu", "x", "a\x01" "b") == -EINVAL, "control char refused");
 	CHECK(ucf_set(&p, "onu", "q", "it's") == 1, "value with quote");
+	/* N3: ucf_rename — the section becomes named where it stands; @type[N] and the options' order are kept */
+	{
+		ucf_sec *pin1 = ucf_find_sec(&p, "@pin[1]");
+		const char *pin1o = pin1 && pin1->opts ? pin1->opts->name : NULL;
+		CHECK(pin1 && pin1->anonymous && ucf_rename(&p, "@pin[1]", "pin_b") == 1 && ucf_find_sec(&p, "@pin[1]") == pin1 &&
+		      ucf_find_sec(&p, "pin_b") == pin1 && !pin1->anonymous && pin1->opts && str_eq(pin1->opts->name, pin1o),
+		      "rename: an anonymous section named in place (@pin[1] the same section, options kept)");
+		CHECK(ucf_rename(&p, "pin_b", "pin_b") == 0, "rename: already so = no change");
+		CHECK(ucf_rename(&p, "@pin[0]", "pin_b") == -EEXIST && ucf_find_sec(&p, "@pin[0]")->anonymous,
+		      "rename: onto another section's name refused, nothing changed");
+		CHECK(ucf_rename(&p, "@pin[0]", "bad-name") == -EINVAL && ucf_rename(&p, "nosuch", "x") == -ENOENT,
+		      "rename: invalid name / missing section");
+		sb_init(&o, out, sizeof out);
+		ucf_export(&p, &o);
+		CHECK(strstr(out, "\nconfig pin 'pin_b'\n") != NULL, "rename: exported as a named section");
+	}
 	sb_init(&o, out, sizeof out);
 	ucf_export(&p, &o);
 	CHECK(strstr(out, "\toption q 'it'\\''s'\n") != NULL, "quote escaped as '\\''");
@@ -1302,6 +1373,23 @@ static void test_syslog(void)
 	slog_set_socket("/dev/log");
 }
 
+/* N3: ucf_commit_edit probes */
+struct edit_seen { char asc[16]; int calls; };
+static int edit_probe(ucf_pkg *p, void *ctx)
+{
+	struct edit_seen *e = ctx;
+	const ucf_opt *o = ucf_find_opt(ucf_find_sec(p, "onu"), "asc");
+	strlcpy(e->asc, o && o->vals ? o->vals->v : "", sizeof e->asc);
+	e->calls++;
+	return ucf_set(p, "onu", "seen", e->asc);
+}
+static int edit_fail(ucf_pkg *p, void *ctx)
+{
+	(void)ctx;
+	ucf_set(p, "onu", "asc", "99");
+	return -E2BIG;
+}
+
 static void test_uci_files(void)
 {
 	SECTION("uci-files");
@@ -1356,6 +1444,28 @@ static void test_uci_files(void)
 	CHECK(r == -ENOENT && !changed && st.st_ino == ino, "failed transaction writes nothing");
 	arena_init(&a, g_arena_mem, sizeof g_arena_mem);
 	CHECK(ucf_commit_ops("nopkg", ops, 1, &dirs, &a, &changed) == -ENOENT, "missing package: ENOENT, no file created");
+	/* N3: ucf_commit_edit — the change decided on the model read under the lock (a delta another writer left is in it) */
+	{
+		static const char D2[] = "gpon.onu.asc='6'\n";
+		CHECK(io_replace_file(dp, D2, sizeof D2 - 1, 0600) == 0, "edit: a pending delta written");
+		struct edit_seen es = { "", 0 };
+		arena_init(&a, g_arena_mem, sizeof g_arena_mem);
+		r = ucf_commit_edit("gpon", edit_probe, &es, &dirs, &a, &changed);
+		arena_init(&a, g_arena_mem, sizeof g_arena_mem);
+		ucf_load(&pk, &a, "gpon", &dirs, fb, sizeof fb);
+		CHECK(r == 0 && changed && str_eq(es.asc, "6") && es.calls == 1 && str_eq(ucf_get(&pk, "onu", "seen"), "6"),
+		      "edit: sees the delta, its change committed (%d, asc %s)", r, es.asc);
+		stat(p, &st);
+		ino = st.st_ino;
+		arena_init(&a, g_arena_mem, sizeof g_arena_mem);
+		r = ucf_commit_edit("gpon", edit_fail, NULL, &dirs, &a, &changed);
+		stat(p, &st);
+		CHECK(r == -E2BIG && !changed && st.st_ino == ino, "edit: an edit that fails writes nothing (%d)", r);
+		arena_init(&a, g_arena_mem, sizeof g_arena_mem);
+		r = ucf_commit_edit("gpon", edit_probe, &es, &dirs, &a, &changed);
+		stat(p, &st);
+		CHECK(r == 0 && !changed && st.st_ino == ino, "edit: no change = file not rewritten");
+	}
 	(void)out;
 	/* reader waits for the writer's lock (bounded) */
 	int lfd = open(p, O_RDONLY | O_CLOEXEC, 0);
@@ -1843,6 +1953,7 @@ int main(int argc, char **argv
 	test_sha256();
 	test_mtd();
 	test_cli_join();
+	test_json();
 #ifndef HOST_TEST
 	test_getrandom();
 	test_files();

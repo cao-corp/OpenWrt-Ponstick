@@ -34,7 +34,7 @@ import host_starve as HS  # noqa: E402  (W858: the timed mips.real_rate row)
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATUS_CHECK = os.path.join(HERE, "..", "..", "common", "status_check.py")
 CANARY = "ZZUGCANARY7731"
-LINE_BPS, LINE_KBPS, FPS, IDLE, IV_MS = 155520000, 1244160, 8000, 5, 200
+LINE_BPS, LINE_KBPS, FPS, IDLE = 155520000, 1244160, 8000, 5
 STALL_US, FULL_PM = 20000000, 50
 BUCKET_US, LOADED_PM, SPREAD_PM, MIN_BUCKETS = 1000000, 850, 50, 3
 LIVE = os.path.join(HERE, "fixtures", "US_GRANT_live_r639_20261009.txt")
@@ -227,9 +227,6 @@ def model(samples, window_ms, s0=5, s1=5, signal_at=None, ids=None, split=True):
         "allocs_per_125us_pm": rnd(acc["allocs"] * 10 ** 9, acc["dt"] * FPS) if have else None,
         "bytes_per_alloc": rnd(acc["grant"], acc["allocs"]) if have and acc["allocs"] else None,
         "spread_kbps": {"min": min(acc["kb"]), "max": max(acc["kb"])} if have else None,
-        "constants": {"line_kbps": LINE_KBPS, "period_us": 1000000 // FPS, "idle_unit_bytes": IDLE, "interval_ms": IV_MS,
-                      "full_idle_pm": FULL_PM, "bucket_ms": BUCKET_US // 1000, "loaded_data_pm": LOADED_PM,
-                      "plateau_spread_pm": SPREAD_PM, "plateau_min_buckets": MIN_BUCKETS},
     }
     if acc["stalled"]:
         errs.add("stalled")

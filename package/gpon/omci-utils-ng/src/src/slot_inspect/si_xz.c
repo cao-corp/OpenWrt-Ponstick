@@ -31,7 +31,6 @@ void *si_xz_alloc(size_t n)
 #pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 #pragma GCC diagnostic ignored "-Wunused-function"
-#include "xz-embedded/xz_crc32.c"
 #include "xz-embedded/xz_dec_stream.c"
 #include "xz-embedded/xz_dec_lzma2.c"
 #include "base/base.h"

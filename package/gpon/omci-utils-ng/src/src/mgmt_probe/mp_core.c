@@ -44,16 +44,6 @@ int mp_parse_netdev(const char *text, const char *dev, struct mp_ctr *c)
 	return -1;
 }
 
-int mp_parse_state(const char *text)
-{
-	const char *p = strstr(text, "current state = "), *e;
-	u32 v;
-	if (!p) return -1;
-	p += 16;
-	if (parse_u32(p, &e, 10, &v) || e == p || v > 255) return -1;
-	return (int)v;
-}
-
 u64 mp_rx(const struct mp_run *r)
 {
 	if (r->windowed && r->delta_ok) return r->c1.rx_packets - r->c0.rx_packets;
@@ -195,13 +185,6 @@ void mp_render(strbuf *sb, const struct mp_run *r)
 	omng_json_str(sb, r->iface);
 	sb_puts(sb, ",\"device\":");
 	omng_json_str(sb, r->device);
-
-	sb_puts(sb, ",\"port\":{\"lan_port\":");
-	sb_putu(sb, MP_LAN_PORT);
-	key_u64(sb, "epn", MP_EPN);
-	sb_puts(sb, ",\"netdev\":");
-	omng_json_str(sb, r->device);
-	sb_putc(sb, '}');
 
 	sb_puts(sb, ",\"fibre\":{\"ploam_state\":");
 	if (r->state >= 0) sb_putu(sb, (u32)r->state);

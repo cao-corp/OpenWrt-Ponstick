@@ -11,7 +11,7 @@ document with the rc the real program gives, garbage, another tool's document, a
                 --json`, `layout plan --json --boundary N|--factory|--single`, `status --json`, `backup --plan --json`)
   doc_passed    the applet's document is the answer (a refused plan / start too: rc 3 is an answer)
   status        rc 0 finished · 4 running · 5 died · 1 + "null" none
-  backup_plan   { plan, exec: the cgi-exec command, filename: <hostname>-flash-<date>.tar (the hostname as the plugin reads it) }
+  backup_plan   { plan, exec: the cgi-exec command, filename: ma5671a-flash-<date>.tar }
   bad_args      a start without its confirm word, a settings that is not a bool, a boundary not a multiple of 64 / outside the
                 flash / a string, two layouts at once, none, an unknown part, a shell payload — {error:'bad_args'}, the applet NOT run
   no_injection  the payloads (`touch <case>/INJECTED`) left no marker
@@ -21,8 +21,9 @@ document with the rc the real program gives, garbage, another tool's document, a
   static        the block runs processes only through omng_doc (no popen / system / fw_setenv / mtd / writefile)
   slot_switch   (W1039) slot_switch refuses without confirm "switch" before config_onu runs, and answers config_onu switch's rc 1
                 (a flash job holds the slots) as that — the method's text with slot_state / exec_argv / run stubbed
-  slot_names    the plugin's slot_names() (behind slot, slot_switch, uboot_state) on four /proc/mtd tables: image0 / image1
-                running, a moved boundary, the single-slot layout (image0 runs, no other slot, single = true)
+  slot_names    the plugin's slot_names() (behind slot, slot_switch, uboot_state, slot_inspect — the one reader of the layout,
+                W1353) on five /proc/mtd tables: image0 / image1 running, a moved boundary, the single-slot layout (image0 runs,
+                no other slot, single = true) at two sizes; with each slot's mtd device
 rc 0 pass · 1 a check failed / a mutant survived · 2 BROKEN PROBE.
 LIMITS: methods called directly, not through rpcd (gate 2kk covers rpcd's typing); the stub is not the applet (fm_sbx.py is);
 cgi-io's exec itself is not run here (its ACL match is: the grant strings are compared exactly).
@@ -219,10 +220,8 @@ def evaluate(res):
           and out("status_none") == {"state": "none", "doc": None},
           {n: out(n) for n in ("status_finished", "status_running", "status_died", "status_none")})
     bp = out("backup_plan")
-    # the plugin names the file after /proc/sys/kernel/hostname (qemu-user: the host's), [^A-Za-z0-9._-] runs as "_"
-    HOST = re.sub(r"[^A-Za-z0-9._-]+", "_", open("/proc/sys/kernel/hostname").read().strip()) or "falcon-sfp"
     check("rpc.backup_plan", bp.get("plan") == PLAN["backup"] and bp.get("exec") == EXEC and
-          re.match(r"^" + re.escape(HOST) + r"-flash-\d{8}-\d{4}\.tar$", bp.get("filename") or "") is not None, (HOST, bp))
+          re.match(r"^ma5671a-flash-\d{8}-\d{4}\.tar$", bp.get("filename") or "") is not None, bp)
     check("rpc.bad_args", all(out(n) == {"error": "bad_args"} and calls(n) == "" for n in BAD),
           {n: (out(n), calls(n)) for n in BAD if out(n) != {"error": "bad_args"} or calls(n)})
     check("rpc.no_injection", not INJECTED, sorted(INJECTED))
@@ -236,13 +235,17 @@ SLOT_TABLES = {
     "image1": [("uboot", 0x40000), ("uboot_env", 0x80000), ("image0", 0x740000), ("linux", 0x800000), ("rootfs", 0x500000)],
     "moved": [("uboot", 0x40000), ("uboot_env", 0x80000), ("linux", 0x840000), ("image1", 0x700000)],
     "single": [("uboot", 0x40000), ("uboot_env", 0x80000), ("linux", 0xF40000), ("kernel", 0x1f0000), ("rootfs_data", 0x8b0000)],
+    # W1353 (TASKS #792 U2): the single-slot layout is known by its NAMES, never by a size (a smaller flash's "linux")
+    "single_other_size": [("uboot", 0x40000), ("uboot_env", 0x80000), ("linux", 0x740000), ("kernel", 0x1f0000)],
 }
-SLOT_WANT = {"image0": ["image0", "image1", False], "image1": ["image1", "image0", False], "moved": ["image0", "image1", False],
-             "single": ["image0", None, True]}
+# [current, other, single, devs (the mtd of slot 0, of slot 1 — gpon_tools' slot_inspect reads them, W1353)]
+SLOT_WANT = {"image0": ["image0", "image1", False, ["mtd2", "mtd4"]], "image1": ["image1", "image0", False, ["mtd2", "mtd3"]],
+             "moved": ["image0", "image1", False, ["mtd2", "mtd3"]], "single": ["image0", None, True, ["mtd2", None]],
+             "single_other_size": ["image0", None, True, ["mtd2", None]]}
 
 
 def slot_names_check(a, full, work):
-    """luci.gpon's slot_names() (the slot / slot_switch / uboot_state source) on four /proc/mtd tables: the single-slot layout
+    """luci.gpon's slot_names() (the slot / slot_switch / uboot_state source) on five /proc/mtd tables: the single-slot layout
     runs image0 with no other slot (W950)"""
     plug = full.split("\n// @@ luci.gpon TOOLS module @@\n")[0]
     m = re.search(r"^function slot_names\(\) \{\n.*?^\}\n", plug, re.M | re.S)
@@ -268,7 +271,7 @@ def slot_names_check(a, full, work):
     except ValueError:
         check("rpc.slot_names", False, p.stderr[-300:])
         return
-    got = {k: [v.get("current"), v.get("other"), v.get("single")] for k, v in res.items()}
+    got = {k: [v.get("current"), v.get("other"), v.get("single"), v.get("devs")] for k, v in res.items()}
     check("rpc.slot_names", got == SLOT_WANT and all(v["flash"] is True for v in res.values()), got)
 
 

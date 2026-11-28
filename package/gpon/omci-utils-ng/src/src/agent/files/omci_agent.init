@@ -12,7 +12,7 @@
 # follow its own switch, omci_agent.main.monitor (off by default; independent of the API's).
 # START=12: right after gpon_early (S11, whose step A has already reverted an experiment an unannounced reboot left open), so a
 # trial kept for the one reboot it announced has its timer again.
-# The switch: a Save of omci_agent.main.enabled = 0 (LuCI) reverts an open experiment (`omng agent off`: it reverts only while
+# The switch: a Save of omci_agent.main.enabled = 0 (LuCI) reverts the API's open experiment (`omng agent off`: it reverts only while
 # the switch IS off, and the history names the switch as the closer — never a caller's word).
 
 START=12

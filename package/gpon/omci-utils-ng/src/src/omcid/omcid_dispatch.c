@@ -89,11 +89,44 @@ static struct mib *g_olt_mib;
 static struct omcid_asked_obs g_ob;
 static bool g_ob_on;
 
+/* W1334 part M22: THE WORD 0 CARRIES OUT WHAT THE MODULE HOLDS (handle: the unknown-class branch). The policy word 0 answers an
+ * OLT request on a class outside the stock ONT's class set "done", with nothing (W1334 C5); the word decides that ANSWER, never the
+ * module's own work: a Set, Set table or Delete addressed to an instance the module holds (one the OLT sees: no LOCAL overlay
+ * instance, no hidden companion) of a class the module keeps (omcid_module_keeps: engine-owned, module-made or a handler group's)
+ * goes on to the class as with no model, and finish() then answers it exactly as the word does (result 0, every other byte 0; the
+ * MIB data sync one step whether or not the class took it). What the module lacks — a Create, an instance it does not hold, a
+ * class it does not keep — stays the word's: answered 0, nothing made or kept. The word 4 is untouched: the stock ONT tells the OLT
+ * the write failed, and a write carried out behind a refusal would leave the module's state other than the OLT's (C5 §2) */
+static bool g_carry0;   /* this request is carried out under the word 0 (msg_handle saves it around a nested frame) */
+static bool unknown0_carries(struct mib *mib, const struct omci_msg *m)
+{
+	struct me *me;
+	if (m->action != OMCI_ACT_SET && m->action != OMCI_ACT_SET_TABLE && m->action != OMCI_ACT_DELETE)   /* persona-mutant:cu_carried_write */
+		return false;
+	if (!omcid_module_keeps(m->class_id))
+		return false;
+	me = mib_me_find(mib, m->class_id, m->instance);
+	return me && !omcid_overlay_is_local(m->class_id, m->instance) &&
+	       !omcid_persona_companion_hidden(mib, me);
+}
+
 /* the answer framed: an OLT frame's extended answer first takes the stock ONT's content length (TASKS #745,
  * omcid_persona_ext_shape) — every path below ends here */
 static int finish(struct omci_rsp *rsp, u8 *out, u32 cap, u32 *out_len)
 {
 	int rc;
+	if (g_carry0 && g_olt_msg) {   /* persona-mutant:cu_carried_answer (part M22: carried out under the word 0 — its answer) */
+		bool took = rsp->clen && rsp->content[0] == OMCI_MR_OK;
+		g_carry0 = false;
+		omci_rsp_start(rsp, g_olt_msg);
+		omci_rsp_put_u8(rsp, (u8)OMCI_MR_OK);
+		if (!took) {
+			mib_data_sync_bump(g_olt_mib);   /* (the class did not count it: the OLT's MIB copy holds it all the same) */
+			g_ob.fixed = true;               /* (the ledger: the stock ONT's own answer, not carried out — as_oem) */
+		}
+		g_failed = false;
+		g_ob.result = omcid_asked_result(g_ob.action, rsp);
+	}
 	if (g_olt_msg)
 		omcid_persona_ext_shape(g_olt_msg, rsp);
 	g_olt_msg = NULL;
@@ -106,12 +139,37 @@ static int result_only(struct omci_rsp *rsp, u8 result, u8 *out, u32 cap, u32 *o
 {
 	omci_rsp_put_u8(rsp, result);
 	g_ob.own = omcid_asked_result(g_ob.action, rsp);
-	if (g_olt_msg && omcid_persona_answer(g_olt_mib, g_olt_msg, rsp)) {
+	if (g_olt_msg && !g_carry0 && omcid_persona_answer(g_olt_mib, g_olt_msg, rsp)) {   /* (M22: the word answers, nothing kept) */
 		g_failed = false;   /* answered success (a persona's rule or the default policy's, TASKS #689) */
 		g_ob.rewritten = true;
+		g_ob.kept = omcid_accept_took();   /* (W1334 part M33, N1: the store kept what it wrote) */
 	}
 	g_ob.result = omcid_asked_result(g_ob.action, rsp);
 	return finish(rsp, out, cap, out_len);
+}
+
+/* W1334 C2 (TASKS #804; §5.3 M1b finding 2): does the stock ONT refuse this request as one its class does not take? The policy
+ * slot absent_action = 2 in force (its source: the executed MecMgr sweep — the G-010G-R answers 2 to every Create of a class
+ * whose table lacks the Create bit, an instance it holds included, and to every Set of an instance it holds of a class whose
+ * table lacks the Set bit) and the class's entry in force (omcid_persona_class_fact: its mode, its release) carries its table's
+ * `actions` word without the request's action. A Set is judged once its instance is found — its ME as the OLT sees it (me; the
+ * transient ME 287 counts, a LOCAL overlay instance is absent to the OLT), or one the default policy's store answers as present;
+ * MecMgr looks the instance up first. A class with no word is never judged. Nothing is read before the slot: under a policy
+ * without it (no device, a family alone, any other model) the dispatcher goes on as it did */
+static bool action_absent(const struct omci_msg *m, const struct me *me, const struct me *transient, bool unheld)
+{
+	const struct omcid_lib_class *lc;
+	bool found;
+	if (m->action != OMCI_ACT_CREATE && m->action != OMCI_ACT_SET)
+		return false;
+	if (omcid_persona_slot(OMCID_POL_ABSENT_ACTION) != OMCID_AA_2)   /* request-mutant:aa_slot */
+		return false;
+	lc = omcid_persona_class_fact(m->class_id);
+	if (!lc || !lc->act_word || (lc->actions & (1u << (m->action - 1u))))   /* request-mutant:aa_word */
+		return false;
+	found = m->action == OMCI_ACT_SET && ((me && (me == transient || !omcid_overlay_is_local(m->class_id, m->instance))) ||
+					      unheld);   /* (W1334 part M33: an instance the rows state, the module not holding it, as held) */
+	return m->action == OMCI_ACT_CREATE || found || omcid_accept_kind(m->class_id, m->instance, NULL) != 0;   /* request-mutant:aa_found */
 }
 
 static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_len, u8 *rsp, u32 rsp_cap)
@@ -122,8 +180,10 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 	const struct me_class *cls;
 	me_action_fn handler;
 	u32 out_len = 0;
+	u8 uword = 0;   /* W1334 C5: the policy's word for a class outside the stock ONT's class set (omcid_persona_unknown) */
 
-	bool olt;
+	bool olt, made = false;   /* made: the dispatcher made the instance for this Create (W1334 part M4b) */
+	bool unheld = false;      /* W1334 part M33: an instance a row in force states, the module not holding it (the model's rule) */
 	g_failed = true;
 	g_olt_msg = NULL;
 	if (!mib || !req || !rsp)
@@ -187,20 +247,95 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 		}
 	}
 
-	/* TASKS #748 (W1171): a stock ONT whose stack refuses a class outside its class set before any handler (quirk
-	 * unknown_class_4: CIG's MecMgr — its receive path looks the class up in libmib's tables and answers 4, every other byte
-	 * 0, for every message type: W1171's harness, Get / Set / Create / Delete / Get current data of 336, 297, 48, 79, 65529,
-	 * 347 and 287) — answered so whatever the module holds of the class (its own ME 287 included); nothing carried out */
-	if (olt && omcid_persona_quirk(OMCID_PQ_UNKNOWN_CLASS_4) && !omcid_persona_known(m.class_id))
+	/* TASKS #748 (W1171): a stock ONT whose stack answers a class outside its class set before any handler, by the policy's word
+	 * (omcid_persona_unknown: unknown_class, a Create by create_unknown_class's own word where it states one) — answered so
+	 * whatever the module holds of the class (its own ME 287 included); nothing carried out.
+	 * 4: CIG's MecMgr — its receive path looks the class up in libmib's tables and answers 4, every other byte 0, for every
+	 * message type (W1171's harness, Get / Set / Create / Delete / Get current data of 336, 297, 48, 79, 65529, 347 and 287).
+	 * 0 (W1334 C5): DONE WITH NOTHING — the household ONT's own answer to a class its firmware lacks (its capture: the Gets of FEC
+	 * PM 312 answered 0 with mask 0): result 0, every other byte 0 — no attribute, no mask —, nothing kept or created, never the
+	 * answer rule over it (it is no refusal); a write so answered counts in the MIB data sync, as the fixed answer's does (the
+	 * OLT's MIB copy now holds it). The ledger reads it as the stock ONT's own answer (as_oem) */
+	if (olt && omcid_persona_unknown(m.class_id, m.action, &uword)) {   /* request-mutant:cu_answer */
+		if (uword != OMCID_UC_0)   /* request-mutant:cu_zero */
+			return result_only(&r, (u8)OMCI_MR_UNKNOWN_ME, rsp, rsp_cap, &out_len);
+		/* W1334 part M22: THE WORD DECIDES THE ANSWER, NEVER THE MODULE'S OWN WORK — under 0 a write to an instance the module
+		 * holds of a class it keeps goes on to its class (carried out as with no model); finish() answers it the word's 0 */
+		g_carry0 = unknown0_carries(mib, &m);   /* persona-mutant:cu_carried */
+		if (!g_carry0) {
+			omci_rsp_put_u8(&r, (u8)OMCI_MR_OK);
+			g_failed = false;
+			if (m.action == OMCI_ACT_CREATE || m.action == OMCI_ACT_DELETE || m.action == OMCI_ACT_SET ||
+			    m.action == OMCI_ACT_SET_TABLE)
+				mib_data_sync_bump(mib);   /* request-mutant:cu_sync */
+			g_ob.fixed = true;
+			g_ob.own = g_ob.result = omcid_asked_result(m.action, &r);
+			return finish(&r, rsp, rsp_cap, &out_len);
+		}
+	}
+	/* W1334 §5.3 (part M2): a class registered FOR THE MIB ALONE — a row of the model's in force names it and no table of the mode
+	 * in force holds it (omcid_persona_mib_alone) — is stored and uploaded, and every OLT request naming it is answered as for a
+	 * class the stock ONT does not know: omcid's answer to a class it lacks, the answer rule over it (outside the stock ONT's
+	 * class set: nothing faked or stored) */
+	if (olt && omcid_persona_mib_alone(m.class_id))   /* persona-mutant:inst_alone_answered */
 		return result_only(&r, (u8)OMCI_MR_UNKNOWN_ME, rsp, rsp_cap, &out_len);
+
+	/* W1310: the class's own message-level answer, before the instance (struct me_class.front: the stock ONT's parser's checks;
+	 * ME 441's are Nokia's) — the OEM's answer as it is, no answer rule over it */
+	if (olt) {
+		const struct me_class *fc = mib_class_lookup(mib, m.class_id);
+		if (fc && fc->front && fc->front(&m, &r)) {
+			g_failed = r.clen && r.content[0] != OMCI_MR_OK;
+			g_ob.own = g_ob.result = omcid_asked_result(m.action, &r);
+			return finish(&r, rsp, rsp_cap, &out_len);
+		}
+	}
 
 	me  = mib_me_find(mib, m.class_id, m.instance);
 	cls = mib_class_lookup(mib, m.class_id);
+	/* W1297, W1344: a class the stock ONT lays out per mode or OLT release (the G-010G-R's cig / alu classes, its 65281 / 65291
+	 * / 65293 / 65308: libmib's MIB_AluIsTableOnCurVersion, read off this session's OLT-G row) — the OLT's request meets the
+	 * entry in force: the MIB creates with it from now on, and an ME made under another release's entry is another table's,
+	 * absent here (MecMgr's MIB_GetTableIndexByClassId picks ONE table per class, @0x16d20) */
+	if (olt && omcid_persona_variants(m.class_id)) {
+		const struct me_class *v = omcid_persona_class(m.class_id);
+		if (v && v != cls && mib_class_repoint(mib, m.class_id, v))
+			cls = v;
+		if (me && v && me->cls != v)
+			me = NULL;
+	}
+	/* W1334 §5.3 THE MECHANISM "`parent`" (part M3b): a companion the module's own code made that no row in force gives, of a class
+	 * the model decodes, is the module's alone — an OLT request other than a Create naming it meets no instance, as one naming an
+	 * instance the stock ONT lacks (omcid_persona.c THE MODULE'S OWN COMPANIONS; a Create still finds it there) */
+	if (olt && me && m.action != OMCI_ACT_CREATE && omcid_persona_companion_hidden(mib, me))   /* persona-mutant:inst_hidden_answered */
+		me = NULL;
 	/* ME 287 (OMCI) has no MIB instance: stock2 serves instance 0 from a transient ME (msg_handle 0x4096de;
 	 * omcid_me_selfdesc.c) */
 	if (!me && m.action != OMCI_ACT_CREATE && omcid_selfdesc_transient(cls, m.class_id, m.instance, &transient))
 		me = &transient;
 
+	/* W1334 C2 (TASKS #804): THE REQUEST THE CLASS DOES NOT TAKE — answered 2 (command not supported) before the class and before
+	 * the default policy's store, the answer rule never over it: nothing carried out, nothing stored, no data-sync step. A Set
+	 * once its instance is found (an ME as the OLT sees it — a LOCAL overlay instance is absent to it, below —, or the store's)
+	 * — one the module lacks stays the closure's (5) */
+	/* W1435 §2.3, W1334 part M33 (D2): AN INSTANCE A MODEL'S ROWS STATE THAT THE MODULE DOES NOT HOLD ANSWERS EVERY REQUEST AS A
+	 * HELD INSTANCE OF ITS CLASS DOES (the stock ONT holds it) — under the model's own answer rule: the store serves its values
+	 * (the Get family and the Sets its class takes, below); every other request is answered here as on an instance the module holds
+	 * (omcid_accept_unheld_answer: a Create 7, nothing stored; a request the class has no handler for 2; one its handler would carry
+	 * out, which the module cannot at an instance it does not have, 1), the model's rule over it as over a held instance's */
+	unheld = olt && !me && cls && omcid_persona_replaces_policy() &&
+		 omcid_persona_row_unheld(mib, m.class_id, m.instance);   /* persona-mutant:unheld_as_held */
+	if (olt && action_absent(&m, me, &transient, unheld)) {
+		omci_rsp_put_u8(&r, (u8)OMCI_MR_NOT_SUPPORTED);
+		g_ob.own = g_ob.result = omcid_asked_result(m.action, &r);
+		return finish(&r, rsp, rsp_cap, &out_len);
+	}
+
+	if (unheld) {
+		u8 ua = omcid_accept_unheld_answer(cls, m.action);
+		if (ua != 0xff)
+			return result_only(&r, ua, rsp, rsp_cap, &out_len);
+	}
 	/* TASKS #689 (W1066): THE DEFAULT POLICY — a request on what the module STORED for the OLT (an entity it created and the
 	 * module could not, an instance it configured that the module lacks) is answered from the store (omcid_accept.c); a probe
 	 * of a configured-only one falls through to omcid's own answer. No persona selected only; OLT frames only. */
@@ -249,6 +384,7 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 			omcid_resource_mark(OMCID_RES_MIB);   /* W1079: no room for the ME (a resource refusal, never answered done) */
 			return result_only(&r, OMCI_MR_PROC_ERR, rsp, rsp_cap, &out_len);
 		}
+		made = true;
 	}
 
 	handler = me->cls ? me->cls->actions[m.action] : NULL;
@@ -289,7 +425,18 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 			mib->ctx = ctx;
 		if (view)
 			omcid_overlay_view_begin(me);
+		/* W1334 §5.3 THE CLASS'S INITIAL IMAGE (part M4b, moment (a)): an OLT's Create made the instance with its class's own init
+		 * data (above) — the class entry's defaults over it, then the class's handler: the content by the Create's layout, the
+		 * validation, the update, the answer, each on that one image (omcid_persona.c) */
+		if (olt && made)
+			(void)omcid_persona_image_lay(me->cls, m.class_id, m.instance, 0, me->data);   /* persona-mutant:image_create */
 		hr = handler(ctx, mib, me, mp, &r);
+		/* W1334 §5.3 THE MECHANISM "`parent`" (part M3a): an OLT Create its class carried out — the instance stands in the
+		 * MIB; a Create the class refused left none, and the default policy's store that keeps it is no MIB — gets the
+		 * companions the model's rows make beside it, before the answer (omcid_persona.c THE COMPANIONS A ROW MAKES) */
+		if (olt && m.action == OMCI_ACT_CREATE && hr == OMCI_MR_OK &&
+		    mib_me_find(mib, m.class_id, m.instance))   /* persona-mutant:inst_companion_stored */
+			omcid_persona_companions_made(ctx, mib, m.class_id, m.instance);
 		if (view)
 			omcid_overlay_view_end(me);
 		if (oset)
@@ -316,9 +463,10 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 	/* W1164: the stock ONT refuses the value (omcid_set_perm: a persona `refuse` rule) — its answer stands, no answer rule
 	 * rewrites it (the default policy would store a refused value and answer it done) */
 	g_ob.oem_value = g_olt_msg && omcid_persona_value_take();
-	if (g_olt_msg && !g_ob.oem_value && omcid_persona_answer(mib, &m, &r)) {
+	if (g_olt_msg && !g_ob.oem_value && !g_carry0 && omcid_persona_answer(mib, &m, &r)) {   /* (M22: the word answers) */
 		g_failed = false;
 		g_ob.rewritten = true;
+		g_ob.kept = omcid_accept_took();
 	}
 	g_ob.result = omcid_asked_result(m.action, &r);
 	return finish(&r, rsp, rsp_cap, &out_len);
@@ -329,10 +477,12 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 int msg_handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_len, u8 *rsp, u32 rsp_cap)
 {
 	struct omcid_asked_obs prev = g_ob;   /* (a frame handled inside another's handling keeps the outer one's record) */
-	bool prev_on = g_ob_on;
+	bool prev_on = g_ob_on, prev_carry = g_carry0;
 	int rc;
 	g_ob_on = false;
+	g_carry0 = false;
 	rc = handle(ctx, mib, req, req_len, rsp, rsp_cap);
+	g_carry0 = prev_carry;
 	if (g_ob_on) {
 		g_ob.cause = omcid_resource_cause();
 		omcid_asked_note(&g_ob);

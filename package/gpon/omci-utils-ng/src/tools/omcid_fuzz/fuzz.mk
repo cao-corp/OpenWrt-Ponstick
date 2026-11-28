@@ -20,7 +20,7 @@ OMCID_DIFFFUZZ_ARGS ?= --sequences 4 --frames 40
 OMCID_SOAK_ARGS     ?= --loops 5
 OFUZZ_STOCK2        ?= $(STOCK2_ROOT)
 
-$(BH)/omcid_fuzz: $(OFUZZ_DIR)/omcid_fuzz.c $(OMCID_PURE_SRC) $(OMCID_HDRS) | $(BH)
+$(BH)/omcid_fuzz: $(OFUZZ_DIR)/omcid_fuzz.c $(OMCID_PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(OMCID_INC) -Isrc -o $@ $(OFUZZ_DIR)/omcid_fuzz.c $(OMCID_PURE_SRC) $(PURE_SRC)
 
 .PHONY: omcid-fuzz-bin test-omcid-fuzz-smoke test-omcid-fuzz-repro test-omcid-fuzz-long test-omcid-difffuzz test-omcid-soak

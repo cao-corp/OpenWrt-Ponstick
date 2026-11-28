@@ -11,6 +11,7 @@
  *     t=<s> doc=<0|1> pid=<n> down=<n> req=<n> rsp=<n> drv=<n|-> verdict=<-|A|B>
  * with the verdict's own figures after an A / B. Driven by tools/omcid_exec_diff/api_xdiff.py --checks stuck. rc 0. */
 #include "mon_core.h"
+#include "../common/omng_status.h"   /* OMNG_OMCID_DOC_MAX: the monitor's bound */
 #include "parse/parse.h"
 #include "io/io.h"
 #include "mono/mono.h"
@@ -18,7 +19,7 @@
 #include <stdio.h>
 #include <signal.h>
 
-static char doc[16384], st[8192];
+static char doc[OMNG_OMCID_DOC_MAX], st[8192];   /* omcid.json read with the monitor's bound (omng_status.h) */
 
 static bool drv_read(const char *path, u32 *v)
 {

@@ -30,14 +30,6 @@
 #include <stdio.h>
 #include <sys/socket.h>
 
-static bool all_zero(const u8 *p, u32 n)
-{
-	for (u32 i = 0; i < n; i++)
-		if (p[i])
-			return false;
-	return true;
-}
-
 /* ================================================================================= attribute tables (DATA) */
 static const struct me_attr pptp_attrs[] = {
 	{  1, 1,  0, 1, 1, "Expected type" },
@@ -531,21 +523,73 @@ static void veip_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 }
 
 /* =================================================================== the UCI read and netifd helpers (134 and 347) == */
-/* stock2's ip_host_ifname_get @0x4183a0: instance 0 -> "host", 1 -> "lan" (table @0x4606a0); any other instance trips
- * assert("instance_id < 2") (0x460570) — an ABORT of the daemon. OMCID-FIX(ip host ifname assert): ours answers NULL and
- * every caller treats that instance as having no interface (the update already returns early for it, @0x4183ec).
- * OMCID-FIX(ip hosts option): an instance gpon.onu.ip_hosts added (OMCI_ME_F_NO_IF, W866 — TASKS #633 MT1) has no interface
- * either. OMCID-FIX(ip host via netifd): instance 1 has none either — stock2's "lan" binding would let an OLT's Set
- * rewrite and restart the LAN side, and our image has no network.lan (the logical LAN is lct, board.d 02_network); the stick
- * carries no IP stack for a provider's extra connection (its router does). Such an instance is answered and stores what the
- * OLT sets, nothing more. Instance 0 is the UCI section `host` (the init reads it: the owner's configuration) and the
- * DEVICE `host` (the Get hooks read the kernel's view of it); the OLT's addressing goes to netifd's dynamic interface
- * OMCID_NET_IPHOST on that device (omcid_net_ops.h). */
-static const char *iph_ifname(const struct me *me)
+/* ================================================================================================ THE IP HOST ====
+ * stock2 binds an IP host by its NUMBER — ip_host_ifname_get @0x4183a0: instance 0 -> "host", 1 -> "lan" (table @0x4606a0), any
+ * other trips assert("instance_id < 2") (0x460570), an ABORT of the daemon (OMCID-FIX(ip host ifname assert): ours never asserts).
+ * OMCID-FIX(one ip host) (r684 part IH1, TASKS #825): ONE ME 134 instance is THE IP HOST of the module, bound to the `host`
+ * interface — its UCI section (the init reads the owner's values) and its DEVICE (the Get hooks read the kernel's view: the MAC,
+ * the current addresses); the OLT's addressing of it goes to netifd's dynamic interface OMCID_NET_IPHOST on that device
+ * (omcid_net_ops.h, OMCID-FIX(ip host via netifd)). THE RULE, one for every MIB: the lowest-numbered instance the OLT is SHOWN
+ * (in the MIB upload: omcid_me_uploaded, the snapshot's own test) that can have an interface, else the lowest one that can have
+ * one. It cannot when gpon.onu.ip_hosts added it (OMCI_ME_F_NO_IF, OMCID-FIX(ip hosts option)) or its template line is
+ * inactive ('*': no hook runs). Under the module templates and almost every model that is instance 0; under the PTIN-family
+ * models the operator's gateway uploads ONE IP host, instance 1, carrying its own MAC (W1062 FGW6, W1235 GR141DG) — bound by the
+ * same rule. Every other instance is answered and stores what the OLT sets, bound to nothing: stock2's "lan" binding would let
+ * an OLT's Set rewrite and restart the LAN side (our image has no network.lan; the logical LAN is lct, board.d 02_network), and
+ * the stick carries no IP stack for a provider's extra connection (its router does) — the OEMs' several IP hosts are several
+ * hosts, each its own MAC and addressing (W1334_parts/IH1.md §0), which one netdev cannot be. ME 347 binds every instance (ip6h_*).
+ * WHO DECIDES (stored in struct mib: iphost / iphost_bound): a 134's init claims it when it ranks first among the instances made
+ * so far (a build's inits read network.host into the instance they always did); every MIB build settles it over the whole MIB
+ * (omcid_iphost_settle, mib_reset_ex — an instance the rest of the build ranked first takes it there, with the init's read);
+ * an instance it leaves holds what an unbound one holds (iph_move: its image as built with no interface, the OLT's interface
+ * removed if its addressing was in force — struct mib `iphost_handed`, the one fact the host's carrier back reads);
+ * the bound instance's shutdown drops it, and at a single Delete — never in a teardown of the MIB (struct mib `teardown`,
+ * mib_destroy_ex) — the next one by the rule is bound, and what the OLT wrote into it is handed to netifd at once (iph_shutdown).
+ * WHO READS IT: iph_ifname (every 134 hook below), omcid_iphost_link_up, omcid_ifevent (the instance an ifup refreshes, its
+ * shadow), the placement's management VLAN (omcid_place.c: its LOCAL ME 47 / 171 point at it), the ip_hosts count (omcid_mibfile.c), omcid's API (mib.state / mib.dump `iphost`: rpcd luci.gpon iphost, the MIB page). */
+static bool iph_can_bind(const struct me *me)
 {
-	if (me->flags & OMCI_ME_F_NO_IF)
-		return NULL;
-	return me->instance == 0 ? "host" : NULL;
+	return me && me->class_id == 134u && !(me->flags & (OMCI_ME_F_NO_IF | OMCI_ME_F_INACTIVE));
+}
+
+/* a ranks before b (both can bind): the one shown first, then the lower number */
+static bool iph_before(struct mib *mib, const struct me *a, const struct me *b)
+{
+	bool sa = omcid_me_uploaded(mib, a), sb = omcid_me_uploaded(mib, b);
+	return sa != sb ? sa : a->instance < b->instance;
+}
+
+/* THE RULE over the MIB as it stands (`skip`, an instance going away, left out) */
+static struct me *iph_pick(struct mib *mib, const struct me *skip)
+{
+	struct me *best = NULL;
+	for (struct me *me = mib_me_next(mib, 134, NULL); me; me = mib_me_next(mib, 134, me))
+		if (me != skip && iph_can_bind(me) && (!best || iph_before(mib, me, best)))
+			best = me;
+	return best;
+}
+
+struct me *omcid_iphost_pick(struct mib *mib)
+{
+	return mib ? iph_pick(mib, NULL) : NULL;
+}
+
+struct me *omcid_iphost_me(struct mib *mib)
+{
+	struct me *me = mib && mib->iphost_bound ? mib_me_find(mib, 134, mib->iphost) : NULL;
+	return iph_can_bind(me) ? me : NULL;
+}
+
+static void iph_bind(struct mib *mib, const struct me *me)
+{
+	mib->iphost_bound = me != NULL;
+	mib->iphost = me ? me->instance : 0;
+}
+
+/* "host" for THE IP host, NULL for every other instance (no interface) */
+static const char *iph_ifname(const struct mib *mib, const struct me *me)
+{
+	return mib && mib->iphost_bound && iph_can_bind(me) && me->instance == mib->iphost ? "host" : NULL;
 }
 
 /* OMCID-FIX(ip host via netifd) (TASKS #675, port_scoping/a4_specs/W1019_iphost_netifd.md): stock2 wrote the OLT's
@@ -608,61 +652,40 @@ static bool parse_quad(const char *s, u8 out[4])
 }
 
 /* ============================================================================== 134 IP host config data ==== */
-/* The OLT's IPv4 addressing of instance 0 as netifd options (OMCID-FIX(ip host via netifd)), from an attribute image:
- * IP options bit 0 (DHCP) -> proto dhcp + the ONT identifier as clientid when not empty; clear (static) with a non-zero IP
- * address -> proto static, ipaddr, netmask, gateway when non-zero; static with no address -> none (false: remove). Field
- * offsets DATA (stock2's map @0x4a2808: the update's s0+7+61/65/69/73/77/81): ONT identifier attr 3 at 7, IP address attr 4 at
- * 32, mask attr 5 at 36, gateway attr 6 at 40. The Host name (attr 15) is never sent: stock2's setter never stored a
- * non-empty one (host_name's maxlen word @0x4a2910 is 0), and nothing reads it (netifd's dhcp.sh reads `hostname`).
- * OMCID-FIX(ip host strlen): stock2 takes strlen() of the 25-byte ONT identifier with no bound; ours bounds it to 25. */
-struct iph_cfg {
-	char cid[26], ip[16], nm[16], gw[16];
-	struct omcid_net_opt o[6];
-	u32 n;
-};
+/* The OLT's IPv4 addressing of THE IP host as netifd options: omcid_iph_cfg_build (omcid_net_cfg.c — the options, their
+ * offsets, the client id's form). */
 
-static void quad(char *out, u32 cap, const u8 *a)
+/* hand an OLT Set's addressing of THE IP host to netifd (or remove the interface when it holds none); struct mib
+ * `iphost_handed` says which (r684 part IH2: what the host's carrier back hands over again) */
+static void iph_apply(struct mib *mib, const u8 *nd)
 {
-	snprintf(out, cap, "%u.%u.%u.%u", a[0], a[1], a[2], a[3]);   /* the ucimap ip format "%d.%d.%d.%d" @0x47eee0 */
-}
-
-static bool iph_cfg_build(struct iph_cfg *c, const u8 *nd)
-{
-	c->n = 0;
-	memcpy(c->cid, nd + 7, 25);
-	c->cid[25] = 0;
-	c->o[c->n++] = (struct omcid_net_opt){ "device", OMCID_NET_STR, 1, { OMCID_NET_DEVICE, NULL } };
-	if (nd[0] & 1u) {
-		c->o[c->n++] = (struct omcid_net_opt){ "proto", OMCID_NET_STR, 1, { "dhcp", NULL } };
-		if (c->cid[0])
-			c->o[c->n++] = (struct omcid_net_opt){ "clientid", OMCID_NET_STR, 1, { c->cid, NULL } };
-		return true;
-	}
-	if (all_zero(nd + 32, 4))
-		return false;                                    /* static with no address: no interface */
-	quad(c->ip, sizeof c->ip, nd + 32);
-	quad(c->nm, sizeof c->nm, nd + 36);
-	c->o[c->n++] = (struct omcid_net_opt){ "proto", OMCID_NET_STR, 1, { "static", NULL } };
-	c->o[c->n++] = (struct omcid_net_opt){ "ipaddr", OMCID_NET_STR, 1, { c->ip, NULL } };
-	c->o[c->n++] = (struct omcid_net_opt){ "netmask", OMCID_NET_STR, 1, { c->nm, NULL } };
-	if (!all_zero(nd + 40, 4)) {
-		quad(c->gw, sizeof c->gw, nd + 40);
-		c->o[c->n++] = (struct omcid_net_opt){ "gateway", OMCID_NET_STR, 1, { c->gw, NULL } };
-	}
-	return true;
-}
-
-/* hand an image's addressing to netifd (or remove the interface when it holds none) */
-static void iph_apply(const u8 *nd)
-{
-	struct iph_cfg c;
-	if (iph_cfg_build(&c, nd))
+	struct omcid_iph_cfg c;
+	mib->iphost_handed = omcid_iph_cfg_build(&c, nd);
+	if (mib->iphost_handed)
 		net_set(OMCID_NET_IPHOST, c.o, c.n);
 	else
 		net_remove(OMCID_NET_IPHOST);
 }
 
-/* me_update (DATA: stock2 @0x4183d0). Instance >= 1 (ours: no interface, above): nothing. Nothing either unless the mask
+/* the OLT's interface removed (THE IP host goes, or moves): nothing of the OLT's addressing is in force */
+static void iph_unhand(struct mib *mib)
+{
+	net_remove(OMCID_NET_IPHOST);
+	mib->iphost_handed = false;
+}
+
+/* THE IP host's stored addressing handed to netifd (nothing when it holds none): the host's carrier back while it is in force,
+ * and a pass-on (iph_shutdown) */
+static void iph_hand_stored(struct mib *mib, const struct me *me)
+{
+	struct omcid_iph_cfg c;
+	if (omcid_iph_cfg_build(&c, me->data)) {
+		net_set(OMCID_NET_IPHOST, c.o, c.n);
+		mib->iphost_handed = true;
+	}
+}
+
+/* me_update (DATA: stock2 @0x4183d0). An instance with no interface (every one but THE IP host, above): nothing. Nothing either unless the mask
  * holds an attribute it writes (mask & ~0x40fa: IP options, ONT identifier, IP address, mask, gateway, primary/secondary DNS,
  * domain, host name — DNS, domain and host name are in the mask test but never sent). Then stock2's UCI write + ifup; ours:
  * the image's addressing to netifd (iph_apply, OMCID-FIX(ip host via netifd)). At init (the MIB build, a MIB reset's
@@ -672,49 +695,50 @@ static int iph_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 {
 	(void)ctx;
 	/* TASKS #717 (W1123): whether the OLT itself configured this IP host's addressing — its Set naming IP options (attr 1) or
-	 * the IP address (attr 4) left DHCP on or an address (OMCI_ME_F_OLT_ADDR, read by the placement: omcid_place.h R8). Before
-	 * the interface test: an instance with no interface is still the OLT's to address */
+	 * the IP address (attr 4) left DHCP on or an address — the addressing the builder hands netifd, omcid_iph_addressed —
+	 * (OMCI_ME_F_OLT_ADDR, read by the placement: omcid_place.h R8; ME 347's on the same terms, ip6h_update). Before the
+	 * interface test: an instance with no interface is still the OLT's to address */
 	if (!initializing && mib && mib->origin == OMCID_ORIGIN_OLT && (mask & 0x9000u)) {
-		if ((nd[0] & 1u) || !all_zero(nd + 32, 4))
+		if (omcid_iph_addressed(nd))
 			me->flags |= OMCI_ME_F_OLT_ADDR;
 		else
 			me->flags &= ~OMCI_ME_F_OLT_ADDR;
 	}
-	if (!iph_ifname(me))
+	if (!iph_ifname(mib, me))
 		return 0;
 	if ((mask & 0xbf06u) == 0)
 		return 0;
 	if (initializing)
 		return 0;
-	iph_apply(nd);
+	iph_apply(mib, nd);
 	return 0;
 }
 
 /* netifd's `ifup` of interface `host` (its carrier back — host's carrier follows O5): netifd REMOVES a dynamic interface whose
  * link went down (interface.c: IFC_REMOVE on teardown of a dynamic interface), so the OLT's addressing is handed over again
- * from the ME's stored attributes (omcid_ifevent.c calls this). Nothing when the OLT configured none. */
+ * from the ME's stored attributes (omcid_ifevent.c calls this) — only while the OLT's addressing of THE IP host is in force
+ * (struct mib `iphost_handed`, r684 part IH2): nothing when the OLT configured none, nor for an image the init read (the owner's
+ * network.host: the init is not the OLT's, iph_update). */
 void omcid_iphost_link_up(struct mib *mib)
 {
-	struct me *me = mib_me_find(mib, 134, 0);
-	if (me && iph_ifname(me)) {
-		struct iph_cfg c;
-		if (iph_cfg_build(&c, me->data))
-			net_set(OMCID_NET_IPHOST, c.o, c.n);
-	}
+	struct me *me = omcid_iphost_me(mib);   /* THE IP host (above) */
+	if (me && mib->iphost_handed)
+		iph_hand_stored(mib, me);
 	omcid_ip6host_link_up(mib);
 }
 
 /* me_init (DATA: stock2 @0x418574): the attributes start zero; for instance 0/1 the network.<ifname> section is read: ipaddr
  * -> IP address, netmask -> Mask, gateway -> Gateway, host_name -> Host name, clientid -> ONT identifier (proto is NOT read:
- * IP options stays 0); then me_data_write with every attribute (so the update writes UCI and runs ifup).
+ * IP options stays 0); then me_data_write with every attribute (so the update writes UCI and runs ifup). Ours reads
+ * network.host for THE IP host alone (OMCID-FIX(one ip host): the instance claims it here when it ranks first — iph_image
+ * is also what omcid_iphost_settle writes into an instance the rest of a build ranked first).
  * OMCID-FIX(ip host init strcpy): stock2 strcpy()s host_name / clientid into the 25-byte attributes with no bound — a
  * longer UCI value overflows the on-stack image (122 B) of the ME. Ours copies at most 25 bytes. */
-static int iph_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *init)
+static int iph_image(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	u8 buf[OMCID_ME_DATA_MAX];
-	const char *ifn = iph_ifname(me);
+	const char *ifn = iph_ifname(mib, me);
 	u16 exec;
-	(void)init;   /* stock2 ignores the template's values (`134 0` carries none) */
 	memset(buf, 0, sizeof buf);
 	if (ifn) {
 		static const struct { const char *opt; u16 off; } q[] = { { "ipaddr", 32 }, { "netmask", 36 }, { "gateway", 40 } };
@@ -734,15 +758,65 @@ static int iph_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const 
 	return uni_data_write(ctx, mib, me, buf, all_attrs_mask(me->cls), true, &exec);
 }
 
+/* THE IP HOST moves to `to` (a claim, the settle; NULL: none). The instance it leaves holds what an unbound instance holds — its
+ * image as an instance with no interface is built (no network.host value of the owner's stays in it) — and nothing of the OLT's
+ * addressing stays in force for it on netifd (r684 part IH2) */
+static void iph_move(struct omci_ctx *ctx, struct mib *mib, struct me *to)
+{
+	struct me *from = omcid_iphost_me(mib);
+	iph_bind(mib, to);
+	if (!from || from == to)
+		return;
+	if (mib->iphost_handed)
+		iph_unhand(mib);
+	(void)iph_image(ctx, mib, from);   /* (unbound now: iph_ifname reads no interface) */
+}
+
+static int iph_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *init)
+{
+	struct me *cur = omcid_iphost_me(mib);
+	(void)init;   /* stock2 ignores the template's values (`134 0` carries none) */
+	if (mib && iph_can_bind(me) && (!cur || iph_before(mib, me, cur)))
+		iph_move(ctx, mib, me);   /* THE IP HOST claimed (above) */
+	return iph_image(ctx, mib, me);
+}
+
+/* the end of every MIB build (mib_reset_ex): THE IP HOST by the rule over the whole MIB. A claim the rest of the build overtook
+ * (an instance shown, or numbered lower, made after it) moves to the instance the rule picks, which gets the init's read of
+ * network.host; the instance left is re-imaged as unbound (iph_move; in a shipped build the init's claim always stands: IH1.md §3) */
+void omcid_iphost_settle(struct omci_ctx *ctx, struct mib *mib)
+{
+	struct me *want = iph_pick(mib, NULL);
+	if (want == omcid_iphost_me(mib) && (want != NULL) == mib->iphost_bound)
+		return;
+	iph_move(ctx, mib, want);
+	if (want)
+		(void)iph_image(ctx, mib, want);
+}
+
 /* me_shutdown (DATA: stock2 @0x418308 -> @0x428a88): stock2 reverted the WHOLE "network" package (every unsaved network
  * delta, the owner's too). Ours: the OLT's dynamic interface removed at once — a MIB reset, a Delete or omcid's exit takes
  * the OLT's address off the stick (OMCID-FIX(ip host via netifd)); nothing else in network is touched. */
 static void iph_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
-	(void)ctx; (void)mib;
-	if (!iph_ifname(me))
-		return;   /* OMCID-FIX(ip hosts option): an instance with no interface handed nothing to netifd */
-	net_remove(OMCID_NET_IPHOST);
+	(void)ctx;
+	if (!iph_ifname(mib, me))
+		return;   /* OMCID-FIX(one ip host): an instance with no interface handed nothing to netifd */
+	iph_unhand(mib);
+	/* THE IP HOST goes with it. In a teardown of the MIB (mib_destroy_ex: the exit, a re-registration, a MIB reset — the next
+	 * build settles it) none is bound anew: every instance after it would take the binding in turn and remove omci_host again
+	 * (r684 part IH2). At a single Delete (the MIB lives on: the command pipe's — ME 134 has no OLT Create / Delete) the next one
+	 * by the rule is bound, and what the OLT wrote into it is in force at once: the IP host the OLT is shown is the one it
+	 * addressed, and a Set of the value it already holds would be no update (uni_data_write), so waiting for the OLT's next Set
+	 * could leave its addressing running nowhere for good (r684 part IH2, the pass-on) */
+	if (mib->teardown) {
+		iph_bind(mib, NULL);
+		return;
+	}
+	me = iph_pick(mib, me);
+	iph_bind(mib, me);
+	if (me)
+		iph_hand_stored(mib, me);
 }
 
 /* /etc/resolv.conf (DATA: stock2 @0x418170): after the line "# Interface <ifname>" ("# Interface %64s" 0x4604e4), the n-th
@@ -904,6 +978,18 @@ static void route_gw(const char *ifn, u8 out[4])
 	}
 }
 
+/* THE IP host's MAC: the host netdev's own (SIOCGIFHWADDR "host", iph_ifname's one interface) — what ME 134 and ME 347 attribute 2
+ * report to the OLT (and 347's DUID-LL), and what ME 47 TP type 4's destination-MAC filter admits (omcid_me_bridge.c,
+ * OMCID-FIX(host mac from the netdev)): one read for all. 0 = read; -1 = no host netdev to read (mac zeroed). */
+int omcid_iphost_netdev_mac(u8 mac[6])
+{
+	const struct omcid_uni_host *h = omcid_uni_host_get();
+	if (h && h->if_hwaddr && h->if_hwaddr(h->user, "host", mac) == 0)
+		return 0;
+	memset(mac, 0, 6);
+	return -1;
+}
+
 /* the 134 get hooks (DATA, each @ the address in the file header): 2 MAC = SIOCGIFHWADDR of the interface; 9/10 (DHCP: IP
  * options bit 0) = SIOCGIFADDR / SIOCGIFNETMASK, (static) = the IP address / Mask attributes; 11 = (DHCP) /proc/net/route,
  * (static) Gateway; 12/13 = (DHCP) resolv.conf, (static) Primary / Secondary DNS; 14 = the resolv.conf search domain (either
@@ -911,15 +997,15 @@ static void route_gw(const char *ifn, u8 out[4])
 static void iph_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, u16 mask)
 {
 	const struct omcid_uni_host *h = omcid_uni_host_get();
-	const char *ifn = iph_ifname(me);
+	const char *ifn = iph_ifname(mib, me);
 	u8 *d = me->data;
 	bool dhcp = (d[0] & 1u) != 0;
-	(void)ctx; (void)mib;
+	(void)ctx;
 	if (!ifn)
 		return;
-	if ((mask & 0x4000u) && h && h->if_hwaddr) {
+	if (mask & 0x4000u) {
 		u8 mac[6];
-		if (h->if_hwaddr(h->user, ifn, mac) == 0)
+		if (omcid_iphost_netdev_mac(mac) == 0)   /* (ifn is "host": iph_ifname's one interface) */
 			memcpy(d + 1, mac, 6);
 	}
 	for (int which = 0; which < 2; which++) {
@@ -960,44 +1046,7 @@ static void iph_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, u1
 }
 
 /* ============================================================================== 347 IPv6 host config data == */
-/* the IPv6 text forms (INFERENCE: what uClibc's inet_ntop/inet_pton print/accept — RFC 4291 text, the longest run of >= 2
- * zero groups compressed, lower-case hex, the BSD v4-tail forms ::a.b.c.d / ::ffff:a.b.c.d) */
-void omcid_v6_fmt(char *out, u32 cap, const u8 a[16])
-{
-	u16 w[8];
-	int best = -1, blen = 0;
-	strbuf sb;
-	for (int i = 0; i < 8; i++)
-		w[i] = (u16)(a[2 * i] << 8 | a[2 * i + 1]);
-	for (int i = 0; i < 8;) {
-		int j = i;
-		while (j < 8 && w[j] == 0)
-			j++;
-		if (j - i > blen) {
-			blen = j - i;
-			best = i;
-		}
-		i = j > i ? j : i + 1;
-	}
-	if (blen < 2)
-		best = -1;
-	sb_init(&sb, out, cap);
-	for (int i = 0; i < 8; i++) {
-		if (i == best) {
-			sb_puts(&sb, i == 0 ? "::" : ":");
-			i += blen - 1;
-			continue;
-		}
-		if (best == 0 && i == 6 && (blen == 6 || (blen == 5 && w[5] == 0xffffu))) {
-			sb_printf(&sb, "%u.%u.%u.%u", a[12], a[13], a[14], a[15]);
-			break;
-		}
-		sb_printf(&sb, "%x", w[i]);
-		if (i < 7)
-			sb_putc(&sb, ':');
-	}
-}
-
+/* an IPv6 address from its text (what omcid_v6_fmt, omcid_net_cfg.c, prints; the UCI values the init reads) */
 static bool v6_parse(const char *s, u8 out[16])
 {
 	u16 w[8];
@@ -1123,63 +1172,25 @@ static int ip6h_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, const
  * netifd's dynamic interface OMCID_NET_IPHOST6 on @host (the prefix as netifd's "ip6prefix <prefix>/<length>";
  * OMCID-FIX(ipv6 prefixlen int): stock2 wrote a heap address as the length); bit 0 clear, or static with no address
  * (netifd's static proto refuses an interface with none) -> no interface. At init nothing: OMCID-FIX(ip host init no stage). */
-struct ip6h_cfg {
-	char cid[26], a6[48], pfx[56], gw6[48], d1[48], d2[48];
-	struct omcid_net_opt o[8];
-	u32 n;
-};
-
-static bool ip6h_cfg_build(struct ip6h_cfg *c, const u8 *nd)
-{
-	bool st = (nd[0] & 6u) == 0;
-	c->n = 0;
-	if (!(nd[0] & 1u) || (st && all_zero(nd + 48, 16)))
-		return false;
-	c->o[c->n++] = (struct omcid_net_opt){ "device", OMCID_NET_STR, 1, { OMCID_NET_DEVICE, NULL } };
-	c->o[c->n++] = (struct omcid_net_opt){ "proto", OMCID_NET_STR, 1, { st ? "static" : "dhcpv6", NULL } };
-	if (nd[7]) {
-		memcpy(c->cid, nd + 7, 25);                      /* OMCID-FIX(ip host strlen): bounded to 25 */
-		c->cid[25] = 0;
-		c->o[c->n++] = (struct omcid_net_opt){ "clientid", OMCID_NET_STR, 1, { c->cid, NULL } };
-	}
-	if (!st)
-		return true;
-	omcid_v6_fmt(c->a6, sizeof c->a6, nd + 48);
-	c->o[c->n++] = (struct omcid_net_opt){ "ip6addr", OMCID_NET_LIST, 1, { c->a6, NULL } };
-	if (!all_zero(nd + 194, 16) && nd[193] != 0) {
-		char p[48];
-		omcid_v6_fmt(p, sizeof p, nd + 194);
-		snprintf(c->pfx, sizeof c->pfx, "%s/%u", p, nd[193]);
-		c->o[c->n++] = (struct omcid_net_opt){ "ip6prefix", OMCID_NET_LIST, 1, { c->pfx, NULL } };
-	}
-	if (!all_zero(nd + 64, 16)) {
-		omcid_v6_fmt(c->gw6, sizeof c->gw6, nd + 64);
-		c->o[c->n++] = (struct omcid_net_opt){ "ip6gw", OMCID_NET_STR, 1, { c->gw6, NULL } };
-	}
-	if (!all_zero(nd + 80, 16) || !all_zero(nd + 96, 16)) {
-		struct omcid_net_opt d = { "dns", OMCID_NET_LIST, 0, { NULL, NULL } };
-		if (!all_zero(nd + 80, 16)) {
-			omcid_v6_fmt(c->d1, sizeof c->d1, nd + 80);
-			d.v[d.n++] = c->d1;
-		}
-		if (!all_zero(nd + 96, 16) && (all_zero(nd + 80, 16) || memcmp(nd + 80, nd + 96, 16) != 0)) {
-			omcid_v6_fmt(c->d2, sizeof c->d2, nd + 96);
-			d.v[d.n++] = c->d2;
-		}
-		c->o[c->n++] = d;
-	}
-	return true;
-}
-
 static int ip6h_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask, bool initializing)
 {
-	struct ip6h_cfg c;
-	(void)ctx; (void)mib; (void)me;
+	struct omcid_ip6h_cfg c;
+	(void)ctx;
+	/* whether the OLT itself configured this IPv6 host's addressing, on ME 134's terms (iph_update): its Set naming IP options
+	 * (attr 1) or the IPv6 address (attr 5) left the addressing the builder hands netifd — the enable bit with DHCPv6, or static
+	 * with an address (omcid_ip6h_addressed). The placement holds its VLAN back as ME 134's (omcid_place.c host_me: an IP-host
+	 * port naming no ME 134 names a ME 347; omcid_place.h R8 clause 3) — the review of r684 (LATER-4) found no writer for 347 */
+	if (!initializing && mib && mib->origin == OMCID_ORIGIN_OLT && (mask & 0x8800u)) {
+		if (omcid_ip6h_addressed(nd))
+			me->flags |= OMCI_ME_F_OLT_ADDR;
+		else
+			me->flags &= ~OMCI_ME_F_OLT_ADDR;
+	}
 	if ((mask & 0xaf08u) == 0)
 		return 0;
 	if (initializing)
 		return 0;
-	if (ip6h_cfg_build(&c, nd))
+	if (omcid_ip6h_cfg_build(&c, nd))
 		net_set(OMCID_NET_IPHOST6, c.o, c.n);
 	else
 		net_remove(OMCID_NET_IPHOST6);
@@ -1189,9 +1200,9 @@ static int ip6h_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 /* `host` up again (omcid_iphost_link_up): the OLT's IPv6 addressing handed over again from the first ME 347 that holds one */
 void omcid_ip6host_link_up(struct mib *mib)
 {
-	struct ip6h_cfg c;
+	struct omcid_ip6h_cfg c;
 	for (struct me *me = mib_me_next(mib, 347, NULL); me; me = mib_me_next(mib, 347, me))
-		if (ip6h_cfg_build(&c, me->data)) {
+		if (omcid_ip6h_cfg_build(&c, me->data)) {
 			net_set(OMCID_NET_IPHOST6, c.o, c.n);
 			return;
 		}
@@ -1213,9 +1224,9 @@ static void ip6h_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, u
 	const struct omcid_uni_host *h = omcid_uni_host_get();
 	u8 *d = me->data;
 	(void)ctx; (void)mib;
-	if ((mask & 0x4000u) && h && h->if_hwaddr) {
+	if (mask & 0x4000u) {
 		u8 mac[6];
-		if (h->if_hwaddr(h->user, "host", mac) == 0)
+		if (omcid_iphost_netdev_mac(mac) == 0)
 			memcpy(d + 1, mac, 6);
 	}
 	if ((mask & 0x1000u) && h && h->if_ll6) {
@@ -1236,7 +1247,7 @@ static void ip6h_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, u
 			memset(duid, 0, sizeof duid);
 			duid[1] = 3;
 			duid[3] = 1;
-			if (h && h->if_hwaddr && h->if_hwaddr(h->user, "host", duid + 4) == 0)
+			if (omcid_iphost_netdev_mac(duid + 4) == 0)
 				memcpy(d + 168, duid, 25);
 		}
 	}

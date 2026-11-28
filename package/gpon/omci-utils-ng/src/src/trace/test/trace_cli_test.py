@@ -5,41 +5,37 @@
     trace_cli_test.py --qemu qemu-mips-static --trace <omci_trace> --mkring <trace_mkring> --golden <dir> --work <abs dir>
                       [--update]
 
-The rings are written by trace_mkring (the library's own writer and credential marks, MIPS: big-endian like omcid's) and read by
-the SHIPPED omci_trace binary, both under qemu. Checks (each named; rc 0 all pass, 1 a failure, 2 broken probe):
-  golden    text, --json, --raw and --assist (W714 P1) of the `golden` session equal the reviewed files in <golden>/ byte
-            for byte (--update
-            rewrites them: review the diff before committing); --json parses, its records match --raw record by record
+The recordings are OUR omcid's log, written by trace_mkring (omcid's own writer, MIPS: big-endian like omcid's) and read by
+the SHIPPED omci_trace binary, both under qemu (W1352: the version-2 ring of the old hook library, and the checks that compared
+format 3's rendering with it, went with omci_trace's reader of it). Checks (each named; rc 0 all pass, 1 a failure, 2 broken
+probe):
+  golden    text, --json, --raw and --assist (W714 P1) of the `golden` session equal the reviewed files <golden>/trace3.* byte
+            for byte — the rendering pinned (--update rewrites them: review the diff before committing); --json parses, its
+            records match --raw record by record
   pcap      --pcap FILE and --pcap - (stdout): libpcap header, one frame per record, ethertype 0x88B5, the direction in
-            the MAC addresses, the payload = the recorded bytes, orig_len = the real length of a truncated message
-  canary    (ring version 2, TASKS #521) the session's canaries (serial number, ME 148 password) ARE in the default text /
+            the MAC addresses, the payload = the recorded bytes (the whole message, 48 at least)
+  canary    (TASKS #521) the session's canaries (serial number, ME 148 password) ARE in the default text /
             --json / --raw output, and only where marked: every text/raw line holding one (as text or hex) ends with
             " [secret]", every JSON record whose hex holds one has "secret": true and a secret_mask covering each of its
             bytes, every JSON attribute holding one has "secret": true; NONE in --mask text / --json / --raw / --pcap; the
             DEFAULT --pcap holds them (D38, W815: nothing on the unit masks — until W815 a pcap was masked by default)
-  select    --last / --since on a wrapped ring (2 laps + 5): counts and seq ranges
-  off       a ring with recording off: exit 0, header says OFF, the records written before are shown
-  exit      missing file / bad magic / too small = 2 with a plain line naming the file on stderr and nothing on stdout; usage
+  select    --since past the newest: an empty JSON document
+  off       a log with recording off: exit 0, header says OFF, the records written before are shown; --json, --assist
+  exit      missing file / bad magic / too small = 2 with a plain line naming the file on stderr ("not an OMCI recording" for
+            the latter two) and nothing on stdout; usage
             errors = 2 naming the bad argument, --help = 0 on stdout, an unwritable --pcap = 3 WITH a message (W855)
   keep.*    (TASKS #737, W1157) the logs omcid KEEPS, made by `trace_mkring keep` from a --raw session (exact bytes) through
             omcid's own machine: the first pin's header and records (its 60-s pre-roll, nothing after the silence), the latest
             pin, the refused log (distinct, the Test request's bytes on its --hex line, an unanswered request, a credential's
             bytes masked by --mask and marked without), --json's "kept", --hex refused with --json
-  v3.*      (TASKS #632 N2.6) the same omci_trace on OUR omcid's log (format 3, trace_mkring --v3, omcid's own writer):
-            v3.golden.* — text / --json / --raw / --assist equal the reviewed files <golden>/trace3.* byte for byte;
-            v3.render_equal.* — tools/trace_render_cmp.py: every record of the golden / off / wrap / changed sessions renders
-            exactly as format 2 rendered the same messages, but the declared differences (a CONTROL must fail: one byte of a
-            format-3 message changed); v3.canary.* — the canaries kept and marked by default and NONE in any --mask output,
-            including one in a before-image and one past byte 48 of an extended message; v3.select.* — a wrapped log holds
-            more than 1023 records, consecutive up to the newest, --last / --since; v3.off.*; v3.pcap.* — one frame per record,
-            a long message whole; v3.exit.* — a bad magic / too small = 2
+  v3.*      (TASKS #632 N2.6) what omcid's log adds: v3.golden.json_extras — every record's mono_ms and origin, an extended
+            message whole; v3.canary.* — the `changed` session's canaries kept and marked by default and NONE in any --mask
+            output, including one past byte 48 of an extended message, and none from a record's before-image slot (never
+            read); v3.select.* — a wrapped log holds more than 1023 records, consecutive up to the newest, --last / --since,
+            the header's count; v3.pcap.* — one frame per record, a long message whole
 The only delete: <work>, after a check that it is an absolute path under a build/scratch directory.
 """
 import argparse, json, os, shutil, struct, subprocess, sys
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
-import trace_render_cmp  # noqa: E402  (TASKS #632 N2.6)
 
 FAILS, PASSES = [], []
 CANARIES = [b"CANARYSN", b"CANARYS", b"CANARYAUTH", b"CANARYLPWD12"]
@@ -73,7 +69,7 @@ def main():
         return subprocess.run([a.qemu] + argv, capture_output=True, timeout=120, input=stdin)
 
     def ring(scen):
-        p = os.path.join(W, scen + ".ring")
+        p = os.path.join(W, scen + ".log")
         r = run([a.mkring, p, scen])
         if r.returncode:
             broken("trace_mkring %s rc %d" % (scen, r.returncode))
@@ -84,8 +80,8 @@ def main():
 
     g = ring("golden")
     outs = {}
-    for mode, args, fname in (("text", [], "trace.txt"), ("json", ["--json"], "trace.json"), ("raw", ["--raw"], "trace.raw"),
-                              ("assist", ["--assist"], "trace.assist")):
+    for mode, args, fname in (("text", [], "trace3.txt"), ("json", ["--json"], "trace3.json"), ("raw", ["--raw"], "trace3.raw"),
+                              ("assist", ["--assist"], "trace3.assist")):
         r = trace("--file", g, *args)
         if r.returncode:
             broken("omci_trace %s rc %d: %s" % (mode, r.returncode, r.stderr[-300:]))
@@ -124,7 +120,7 @@ def main():
         check("golden.json_version_2", doc.get("version") == 2 and doc.get("masked") is False, {k: doc.get(k) for k in ("version", "masked")})
         check("golden.json_result_names", by[18]["result"] == 7 and by[18]["result_name"] == "instance exists" and
               by[25]["result_name"] == "unknown ME" and by[25]["class_name"] is None, (by.get(18), by.get(25)))
-        check("golden.json_flags", "changed" not in by[26] and by[27]["extended"] and by[27]["truncated"] and by[27]["len"] == 60,
+        check("golden.json_flags", "changed" not in by[26] and by[27]["extended"] and not by[27]["truncated"] and by[27]["len"] == 60,
               (by.get(26), by.get(27)))
     # pcap
     pf = os.path.join(W, "golden.pcap")
@@ -143,9 +139,9 @@ def main():
             ts, us, incl, orig = struct.unpack(">IIII", b[off:off + 16])
             fr = b[off + 16:off + 16 + incl]
             rw = raw[k]
-            want_orig = 14 + int(rw[3]) if int(rw[3]) > 48 else 62
+            want = 14 + max(int(rw[3]), 48)                        # the whole message, 48 bytes at least
             up = rw[2] == "up"
-            good = good and incl == 62 and orig == want_orig and ts == int(rw[1]) and \
+            good = good and incl == want and orig == want and ts == int(rw[1]) and \
                 fr[12:14] == b"\x88\xb5" and fr[14:] == bytes.fromhex(rw[5]) and \
                 fr[0:6] == (b"\x02\x00\x00OLT" if up else b"\x02\x00\x00ONU") and \
                 fr[6:12] == (b"\x02\x00\x00ONU" if up else b"\x02\x00\x00OLT")
@@ -153,7 +149,7 @@ def main():
             k += 1
         check("pcap.frames", good and k == len(raw) == 29, "frames %d raw %d" % (k, len(raw)))
         outs["pcap"] = b
-    # canaries (ring version 2): kept and marked in the default outputs, absent from every masked one
+    # canaries (TASKS #521): kept and marked in the default outputs, absent from every masked one
     def holds(body):
         return any(c in body or c.hex().encode() in body.lower() for c in CANARIES)
     for mode in ("text", "raw"):
@@ -192,19 +188,9 @@ def main():
     r = trace("--file", g, "--mask", "--json")
     check("canary.mask_json_says_masked", r.returncode == 0 and json.loads(r.stdout).get("masked") is True and
           json.loads(r.stdout)["records"][5]["masked"] is True, r.stdout[:200])
-    # --last / --since on a wrapped ring
+    # --since past the newest record of a wrapped log (the wrapped log's selection: v3.select.*)
     w = ring("wrap")
-    r = trace("--file", w, "--raw")
-    seqs = [int(l.split()[0]) for l in r.stdout.decode().splitlines()]
-    total = 2 * 1023 + 5
-    check("select.wrapped_holds_1023", r.returncode == 0 and seqs == list(range(total - 1022, total + 1)),
-          (len(seqs), seqs[:2], seqs[-2:]))
-    r = trace("--file", w, "--raw", "--last", "7")
-    seqs = [int(l.split()[0]) for l in r.stdout.decode().splitlines()]
-    check("select.last_7", seqs == list(range(total - 6, total + 1)), seqs)
-    r = trace("--file", w, "--raw", "--since", str(total - 3))
-    seqs = [int(l.split()[0]) for l in r.stdout.decode().splitlines()]
-    check("select.since", seqs == [total - 2, total - 1, total], seqs)
+    total = 2051
     r = trace("--file", w, "--json", "--since", str(total))
     check("select.since_head_empty_json", r.returncode == 0 and json.loads(r.stdout)["records"] == [], r.stdout[:200])
     # recording off
@@ -214,7 +200,7 @@ def main():
           r.stdout[:300])
     r = trace("--file", o, "--json")
     check("off.json_enabled_false", r.returncode == 0 and json.loads(r.stdout)["ring"]["enabled"] is False)
-    # W714 P1: --assist on a ring with recording off = trace_norm's "off" document, the ring's count as `held`
+    # W714 P1: --assist on a log with recording off = trace_norm's "off" document, the log's count as `held`
     r = trace("--file", o, "--assist")
     check("off.assist_off", r.returncode == 0 and r.stdout ==
           b'{"assist":1,"available":false,"reason":"off","records":[],"held":3}\n', r.stdout[:200])
@@ -232,8 +218,8 @@ def main():
     for scen, label in (("badmagic", "bad_magic"), ("small", "too_small")):
         p = ring(scen)
         r = trace("--file", p)
-        check("exit.%s_is_2" % label, r.returncode == 2 and p.encode() in r.stderr and b"BROKEN PROBE" not in r.stderr
-              and r.stdout == b"", (r.returncode, r.stderr[-200:]))
+        check("exit.%s_is_2" % label, r.returncode == 2 and p.encode() in r.stderr and b"not an OMCI recording" in r.stderr and
+              b"BROKEN PROBE" not in r.stderr and r.stdout == b"", (r.returncode, r.stderr[-200:]))
     r = trace("--file", os.path.join(W, "absent"))
     check("exit.missing_is_2", r.returncode == 2 and b"No such file" in r.stderr and b"BROKEN PROBE" not in r.stderr
           and r.stdout == b"", (r.returncode, r.stderr))
@@ -266,54 +252,30 @@ def main():
 
 
 def v3_suite(a, W, run, trace, holds):
-    """TASKS #632 N2.6: format 3 (OUR omcid's log) through the same omci_trace"""
-    def log(scen, v3=True):
-        p = os.path.join(W, scen + (".log" if v3 else ".ring"))
-        r = run([a.mkring] + (["--v3"] if v3 else []) + [p, scen])
+    """TASKS #632 N2.6: what omcid's log adds, through the same omci_trace"""
+    def log(scen):
+        p = os.path.join(W, scen + ".v3.log")
+        r = run([a.mkring, p, scen])
         if r.returncode:
-            broken("trace_mkring %s%s rc %d" % ("--v3 " if v3 else "", scen, r.returncode))
+            broken("trace_mkring %s rc %d" % (scen, r.returncode))
         return p
     g = log("golden")
-    outs = {}
-    for mode, args, fname in (("text", [], "trace3.txt"), ("json", ["--json"], "trace3.json"), ("raw", ["--raw"], "trace3.raw"),
-                              ("assist", ["--assist"], "trace3.assist")):
-        r = trace("--file", g, *args)
-        if r.returncode:
-            broken("omci_trace (format 3) %s rc %d: %s" % (mode, r.returncode, r.stderr[-300:]))
-        outs[mode] = r.stdout
-        gp = os.path.join(a.golden, fname)
-        if a.update:
-            open(gp, "wb").write(r.stdout)
-            print("updated %s (review the diff)" % gp)
-        if not os.path.exists(gp):
-            broken("no golden file %s (run with --update, then REVIEW it)" % gp)
-        check("v3.golden.%s" % mode, r.stdout == open(gp, "rb").read())
-    doc = json.loads(outs["json"])
+    r = trace("--file", g, "--json")
+    if r.returncode:
+        broken("omci_trace --json rc %d: %s" % (r.returncode, r.stderr[-300:]))
+    doc = json.loads(r.stdout)
     by = {x["seq"]: x for x in doc["records"]}
-    check("v3.golden.json_extras", doc["ring"].get("format") == 3 and "changed" not in by[26] and by[26].get("before") and
-          by[26]["before"][16:18] == "03" and by[27]["extended"] and not by[27]["truncated"] and by[27]["len"] == 60 and
+    check("v3.golden.json_extras", "changed" not in by[26] and "before" not in by[26] and
+          by[27]["extended"] and not by[27]["truncated"] and by[27]["len"] == 60 and
           len(by[27]["hex"]) == 120 and all(x.get("origin") == "olt" and x.get("mono_ms") == x["clock_s"] * 1000
                                             for x in doc["records"]),
           (by.get(26), by.get(27)))
-    # every rendering equal to format 2's, but the declared differences (tools/trace_render_cmp.py D1-D5)
-    for scen in ("golden", "off", "wrap", "changed"):
-        ok, rep_ = trace_render_cmp.compare(a.trace, a.qemu, log(scen, False), log(scen))
-        check("v3.render_equal.%s" % scen, ok and not rep_["broken"], rep_["broken"] or rep_["diffs"][:3])
-    # the control: one byte of one message changed in the format-3 golden — the comparison must FAIL
-    bad = os.path.join(W, "golden_bad.log")
-    b = bytearray(open(g, "rb").read())
-    at = b.find(bytes.fromhex("0400f8000000f8000000000f800000000324"))        # the ME 171 row of record 19
-    if at < 0:
-        broken("control: the ME 171 row is not in the format-3 golden")
-    b[at + 17] ^= 0x01
-    open(bad, "wb").write(bytes(b))
-    ok, rep_ = trace_render_cmp.compare(a.trace, a.qemu, log("golden", False), bad)
-    check("v3.render_equal.control_fails", not ok and not rep_["broken"] and any(d[1] == 19 for d in rep_["diffs"]),
-          rep_["diffs"][:2])
-    # canaries: kept and marked by default (a before-image's and one past byte 48 included), none in any masked output
+    # canaries: kept and marked by default (one past byte 48 included), none in any masked output
     c = log("changed")
     for path in (g, c):
-        for mode in ("text", "raw"):
+        # (the changed session's text shows no canary: its serial canary sits only in the before-image slot, which is not read,
+        # and CANARYTAIL past byte 48 only in the hex — its raw rendering carries it)
+        for mode in (("text", "raw") if path == g else ("raw",)):
             r = trace("--file", path, *(["--raw"] if mode == "raw" else []))
             with_c = [l for l in r.stdout.split(b"\n") if holds(l) or b"CANARYTAIL".hex().encode() in l.lower()]
             check("v3.canary.%s_%s_kept_and_marked" % (os.path.basename(path), mode),
@@ -330,9 +292,8 @@ def v3_suite(a, W, run, trace, holds):
         check("v3.canary.%s_none_in_masked_outputs" % os.path.basename(path), not leak, leak)
     r = trace("--file", c, "--json")
     d = {x["seq"]: x for x in json.loads(r.stdout)["records"]}
-    sm = d[1].get("before_secret_mask") or ""
-    check("v3.canary.before_image_marked", d[1].get("before") and b"CANARYSN".hex() in d[1]["before"] and
-          sm[22:38] == "ff" * 8 and d[1]["secret"], d.get(1))
+    check("v3.canary.before_image_slot_not_read", "before" not in d[1] and b"CANARYSN".hex().encode() not in r.stdout.lower()
+          and b"CANARYSN" not in r.stdout, d.get(1))
     check("v3.canary.extended_whole_and_marked", d[2]["len"] == 300 and len(d[2]["hex"]) == 600 and
           (d[2].get("secret_mask") or "")[560:580] == "ff" * 10 and d[3]["secret"] is False and
           "OLTGVISIBL".encode().hex() in d[3]["hex"], (d.get(2, {}).get("len"), d.get(3, {}).get("secret")))
@@ -351,11 +312,6 @@ def v3_suite(a, W, run, trace, holds):
     r = trace("--file", w)
     check("v3.select.header_holds", r.returncode == 0 and ("it holds the last %d)" % len(seqs)).encode() in r.stdout and
           ("%d written" % total).encode() in r.stdout, r.stdout[:200])
-    o = log("off")
-    r = trace("--file", o)
-    check("v3.off.header_and_records", r.returncode == 0 and b"recording OFF" in r.stdout and r.stdout.count(b"\n#") == 3)
-    r = trace("--file", o, "--assist")
-    check("v3.off.assist_off", r.stdout == b'{"assist":1,"available":false,"reason":"off","records":[],"held":3}\n', r.stdout)
     # pcap: one frame per record; a long message whole (incl == orig == 14 + len), the ms in the microseconds
     r = trace("--file", c, "--pcap", "-")
     b, off, fr = r.stdout, 24, []
@@ -365,10 +321,6 @@ def v3_suite(a, W, run, trace, holds):
         off += 16 + incl
     check("v3.pcap.frames_whole", r.returncode == 0 and off == len(b) and [x[2] for x in fr] == [62, 314, 314] and
           [x[3] for x in fr] == [62, 314, 314] and [x[0] for x in fr] == [300, 301, 302], fr)
-    for scen, label in (("badmagic", "bad_magic"), ("small", "too_small")):
-        r = trace("--file", log(scen))
-        check("v3.exit.%s_is_2" % label, r.returncode == 2 and b"not an OMCI recording" in r.stderr and r.stdout == b"",
-              (r.returncode, r.stderr[-200:]))
     keep_suite(a, W, run, trace, holds)
 
 

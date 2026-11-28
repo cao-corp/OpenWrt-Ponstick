@@ -37,10 +37,14 @@ The schema itself is checked at import: every leaf must read "<type>|<class>" wi
 personal]), not the function: a marker planted in every personal field must be gone (kept with --keep-personal), one
 planted in every secret field must be gone in both, every diagnostic value must be kept, an unknown key must be dropped.
 Library use: validate_text(text, tool, canaries) / validate_doc(obj, tool, canaries) -> list of error strings;
+persona_of_dir(dir) -> (persona, pid, file): THE host reader of a status directory's identity in force (persona.json; an older
+image's omcid.json member); persona_of_doc(doc) -> the member of ONE such document (a report's line), by the same rule;
+owner_of_dir(dir) -> (owner, pid, file) / owner_of_doc(doc) -> owner: THE host reader of the owner's settings as read
+(owner.json's member `owner` {changes, changes_n}; an older image's: the members inside its persona — W1419 P1);
 strip_personal(doc, tool, keep_personal=False) -> a new document; remove_secrets(doc, tool) -> a copy without the values
 of the `secret` fields (everything else, unknown keys included, kept: what the leak checks then scan);
 field_paths(tool, cls) -> the schema paths of one class.
-SCHEMA FORMS (TASKS #523, W746, 2026-10-09 — for model.json and mib.json; every stripper implements each one):
+SCHEMA FORMS (TASKS #523, W746, 2026-10-09 — for mib.json; every stripper implements each one):
   ["map", spec]       an object whose KEYS the producer chooses (class numbers, attribute numbers): each value is spec; a key
                       that is not 1-64 characters of [A-Za-z0-9_.-] is dropped by the stripper and reported by the validator
                       (keys are structure, never data — a map must not be keyed by a personal value). Paths read `x{}`.
@@ -48,11 +52,16 @@ SCHEMA FORMS (TASKS #523, W746, 2026-10-09 — for model.json and mib.json; ever
                       keeps (diagnostic; with --keep-personal also personal) AND the object has no `secret` member other
                       than false (a `secret: true` object loses every own value in BOTH modes). The object must class its
                       `class` member diagnostic. mib.json carries the class on every value (STATUS_SCHEMA.md §17).
+  "<type>|authored"   (W1334 part G1b, W1432 §8) a free text of a MODEL DOCUMENT: kept as diagnostic, but WHERE THE DOCUMENT SAYS
+                      ITS MODEL IS INSTALLED (an enclosing object's "__installed__": "PATH" names a member path of that object
+                      that is true: persona's base.local, a library entry's installed) only with --keep-personal — text of
+                      whoever made the file — unless the leaf's own object's `source` is "family" or "module" (the shipped
+                      library's / the module's words under an installed model stay)
   type "scalar"       any JSON string, number or bool (with ? also null) — a value whose type the producer varies (mib `v`)
   "__optional__": true  an object whose members may be absent (the validator does not report a missing one); the strippers
                       ignore the key, as they ignore "__nullable__"
-  top-level "bare"    tools whose document IS the section, with no envelope (model.json: written by model.uc, read by name
-                      by LuCI, the assistant and the logger — status_check validates and strips it as the section itself)
+  top-level "bare"    tools whose document IS the section, with no envelope (assist, service_map, tv, library: status_check
+                      validates and strips it as the section itself)
   top-level "hex_ok"  schema paths whose strings are bytes as hex BY DESIGN (mib raw values, alarm bitmaps, md5 key parts):
                       the validator's >= 32-hex heuristic skips them (validator only; the strippers do not read it)
 LIMITS: a canary is found only in the forms listed (verbatim, lowercase/uppercase hex of its bytes); a secret
@@ -69,13 +78,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = json.load(open(os.path.join(HERE, "status_schema_v1.json")))
 FORBIDDEN_KEY = re.compile(r"loid|passw|pwd|goi|secret|frame|payload|psk", re.I)
 HEXDUMP = re.compile(r"^[0-9a-fA-F]{32,}$")
-# (TASKS #672, W978) documents whose producer is deleted — the rules engine (ngd_rules), the recipe executor (recipe), the
-# compatibility engine (engine), the service model (model): their v1 schema sections, TOOLS rows and D12 pins stay (an older
-# report still validates; W1224 removed the dead members of the LIVE documents only), but `--all` no longer asks a run for them
-RETIRED = ("ngd_rules", "recipe", "engine", "model")
-TOOLS = ("monitor", "sfp_i2c", "omci_ngd", "ngd_events", "ngd_rules", "recipe", "live", "live_slow", "live_inv", "qos_hw",
-         "slot_inspect", "uboot_inspect", "vlan_hw", "engine", "model", "mib", "cred_change", "qos_prov", "us_grant",
+TOOLS = ("monitor", "sfp_i2c", "omci_ngd", "ngd_events", "live", "live_slow", "live_inv", "qos_hw",
+         "slot_inspect", "uboot_inspect", "vlan_hw", "mib", "cred_change", "qos_prov", "us_grant",
          "mgmt_probe", "flash_health", "omcid",      # omcid = omcid.json (TASKS #619); olt_requests = olt_requests.json (#622)
+         "persona",                                  # persona = OUR omcid's persona.json: the identity in force, the member
+                                                     # `persona` (W1408 ruling 8, STATUS_SCHEMA §24.1; its envelope's tool is
+                                                     # its writer's, omcid: the schema's "writer")
+         "owner",                                    # owner = OUR omcid's owner.json: the owner's settings as read, the
+                                                     # member `owner` {changes[], changes_n} (W1419 P1, STATUS_SCHEMA §24.3;
+                                                     # its envelope's tool omcid too)
          "olt_requests", "omci_stats",
          "olt_asked",                                # olt_asked = OUR omcid's olt_asked.json: every OLT request and how the
                                                      # module answered it, the OLT's expectations per class (TASKS #738, W1158,
@@ -105,13 +116,11 @@ TOOLS = ("monitor", "sfp_i2c", "omci_ngd", "ngd_events", "ngd_rules", "recipe", 
                                                      # document; STATUS_SCHEMA §41): the OLT's set-up, the router's
                                                      # groups (personal: group / source / client addresses), measured
                                                      # mgmt_probe = `omng mgmt_probe`'s document: does the mgmt-VLAN
-                                                     # ngd_events = omci_ngd's events.json (step 2d); ngd_rules = its
-                                                     # rules.json; recipe = vlan_injector's recipe.json (TASKS #464 phase 1 /
-                                                     # phase 2); live = omci_ngd's live_now.json and its `live`
+                                                     # ngd_events = omci_ngd's events.json (step 2d); live =
+                                                     # omci_ngd's live_now.json and its `live`
                                                      # method's FAST documents, live_slow = that method's SLOW ones (W900:
                                                      # no file), live_inv = its live_inv.json (TASKS #498, STATUS_SCHEMA
-                                                     # §12, §34); model = omci_model's
-                                                     # model.json (a BARE document), mib = omci_mib's mib.json (TASKS #523)
+                                                     # §12, §34); mib = omci_mib's mib.json (TASKS #523)
                                                      # cred_change = config_onu's cred_change.json: did a GPON credential
                                                      # change since the previous boot — booleans only (TASKS #572, W747)
                                                      # us_grant = `omng us_grant` on stdout: the upstream the OLT
@@ -124,14 +133,22 @@ TOOLS = ("monitor", "sfp_i2c", "omci_ngd", "ngd_events", "ngd_rules", "recipe", 
                                                      # counters, refusals and refusal tally (TASKS #632 N2.7, §27)
                                                      # stick_id = `omng stick_id --json` on stdout: which stick this is —
                                                      # board, EEPROM, maker history (TASKS #640, W847, §33)
-CLASSES = ("diagnostic", "personal", "secret", "own")   # secret: a credential a document keeps for LuCI (TASKS #521) —
-                                                    # removed by every stripper in every mode, masked by every exporter;
-                                                    # own: the class is the value's OBJECT's `class` member (TASKS #523)
+CLASSES = ("diagnostic", "personal", "secret", "own", "authored")   # secret: a credential a document keeps for LuCI
+                                                    # (TASKS #521) — removed by every stripper in every mode, masked by every
+                                                    # exporter; own: the class is the value's OBJECT's `class` member (TASKS
+                                                    # #523); authored (W1334 part G1b, W1432 §8): a free text of a MODEL
+                                                    # DOCUMENT — diagnostic, but personal where the document says its model is
+                                                    # INSTALLED (an object's `__installed__` names the bool member that says it:
+                                                    # persona.base.local, a library entry's installed): text of whoever made
+                                                    # the file — unless the leaf's object's `source` is "family" or "module"
+                                                    # (the shipped library's / the module's own words)
 TYPES = ("int", "num", "str", "bool", "scalar")
 BARE = tuple(SCHEMA.get("bare", []))                # tools whose document is the section itself (no envelope)
+WRITER = dict(SCHEMA.get("writer", {}))             # W1408: a document whose envelope `tool` names its WRITER (persona -> omcid)
 HEX_OK = tuple(SCHEMA.get("hex_ok", []))            # schema paths of hex-by-design strings (the validator's hex rule skips)
 MAP_KEY = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")     # a ["map", spec] key the strippers keep (structure, never data)
-DUNDER = ("__nullable__", "__optional__")           # schema markers, never document keys
+DUNDER = ("__nullable__", "__optional__", "__installed__")   # schema markers, never document keys
+SHIPPED_SOURCES = ("family", "module")              # an `authored` leaf's object whose words are not the document's own
 
 
 def _leaf(spec):
@@ -300,7 +317,7 @@ def validate_doc(doc, tool, canaries=()):
     errs = []
     if not isinstance(doc, dict):
         return ["not a JSON object"]
-    if tool in BARE:                   # model.json: the document IS the section (no envelope, no key order rule)
+    if tool in BARE:                   # a bare document IS the section (no envelope, no key order rule)
         _conform(SCHEMA["tools"][tool], doc, tool, errs)
         clean = remove_secrets(doc, tool)
         _walk_secrets(_hex_ok_nulled(clean, tool), "", errs)
@@ -312,8 +329,8 @@ def validate_doc(doc, tool, canaries=()):
         errs.append("uptime_s, updated_s must be the last two keys (got %s)" % list(doc)[-2:])
     if doc.get("schema") != "omci-ng/1":
         errs.append("schema %r" % doc.get("schema"))
-    if doc.get("tool") != tool:
-        errs.append("tool %r, want %r" % (doc.get("tool"), tool))
+    if doc.get("tool") != WRITER.get(tool, tool):
+        errs.append("tool %r, want %r" % (doc.get("tool"), WRITER.get(tool, tool)))
     for k, spec in SCHEMA["envelope"].items():
         if k in doc and not _type_ok(spec, doc[k]):
             errs.append("envelope %s: %r is not %s" % (k, doc[k], spec))
@@ -386,26 +403,36 @@ def _own_ok(v, keep_cls):
     return isinstance(v.get("class"), str) and v["class"] in keep_cls and v.get("secret", False) is False
 
 
-def _leaf_keeps(spec, keep_cls, own):
+def _leaf_keeps(spec, keep_cls, own, auth=True):
     c = _leaf(spec)[1]
-    return own if c == "own" else c in keep_cls
+    return own if c == "own" else auth if c == "authored" else c in keep_cls
 
 
-def _strip(spec, v, keep_cls=("diagnostic",), own=False):
+def _installed(spec, v):
+    """the object v says its model document is installed: its spec's `__installed__` names a member path of v that is true"""
+    p = spec.get("__installed__") if isinstance(spec, dict) else None
+    for k in (p.split(".") if isinstance(p, str) else []):
+        v = v.get(k) if isinstance(v, dict) else None
+    return p is not None and v is True
+
+
+def _strip(spec, v, keep_cls=("diagnostic",), own=False, inst=False, auth=True):
     """(keep, value): only fields of a class in keep_cls survive (never `secret`: no mode keeps it); an `own` leaf survives
-    when its OBJECT passes _own_ok (own, decided by the caller); a value of the wrong shape is dropped (fail closed) — at a
-    leaf too: a kept leaf keeps its value only when the value has the leaf's type (W509: until then an object or a string
-    under a diagnostic int leaf was copied whole, personal data inside it included)"""
+    when its OBJECT passes _own_ok (own, decided by the caller); an `authored` leaf when auth (decided by its object: not under
+    an installed model document, or its object's source the shipped library's, or this mode keeps personal; inst = under an
+    installed one); a value of the wrong shape is dropped (fail closed) — at a leaf too: a kept leaf keeps its value only when
+    the value has the leaf's type (W509: until then an object or a string under a diagnostic int leaf was copied whole,
+    personal data inside it included)"""
     spec = _resolve(spec)
     if isinstance(spec, str):
-        return (True, v) if _leaf_keeps(spec, keep_cls, own) and _type_ok(spec, v) else (False, None)
+        return (True, v) if _leaf_keeps(spec, keep_cls, own, auth) and _type_ok(spec, v) else (False, None)
     if _is_map(spec):
         if not isinstance(v, dict):
             return False, None
         out = {}
         for k, x in v.items():
             if MAP_KEY.match(k):
-                keep, y = _strip(spec[1], x, keep_cls)
+                keep, y = _strip(spec[1], x, keep_cls, inst=inst)
                 if keep:
                     out[k] = y
         return True, out
@@ -414,10 +441,10 @@ def _strip(spec, v, keep_cls=("diagnostic",), own=False):
         if not isinstance(v, list):
             return False, None
         if isinstance(item, str):
-            return (True, v) if _leaf_keeps(item, keep_cls, own) and all(_type_ok(item, x) for x in v) else (False, None)
+            return (True, v) if _leaf_keeps(item, keep_cls, own, auth) and all(_type_ok(item, x) for x in v) else (False, None)
         out = []
         for x in v:
-            keep, y = _strip(item, x, keep_cls)
+            keep, y = _strip(item, x, keep_cls, inst=inst)
             if keep:
                 out.append(y)
         return True, out
@@ -427,9 +454,11 @@ def _strip(spec, v, keep_cls=("diagnostic",), own=False):
         return False, None
     out = {}
     o = _own_ok(v, keep_cls)
+    inst = inst or _installed(spec, v)
+    a = "personal" in keep_cls or not inst or v.get("source") in SHIPPED_SOURCES
     for k, x in v.items():
         if k in spec and k not in DUNDER:
-            keep, y = _strip(spec[k], x, keep_cls, o)
+            keep, y = _strip(spec[k], x, keep_cls, o, inst, a)
             if keep:
                 out[k] = y
     return True, out
@@ -559,6 +588,74 @@ def _secret_values(spec, v, out, sec=False):
             if k in spec and k not in DUNDER:
                 _secret_values(spec[k], x, out, s2)
     return out
+
+
+def persona_of_doc(doc):
+    """the identity in force held by ONE of omcid's documents (W1408): persona.json's member `persona`, or — an older image's
+    report — the member inside omcid.json's omcid section; None for a document that is not omcid's (envelope tool) or holds
+    none. persona_of_dir's rule for a document already parsed (a pon_watch file's line)"""
+    if not isinstance(doc, dict) or doc.get("tool") != "omcid":
+        return None
+    for path in (("persona",), ("omcid", "persona")):
+        v = doc
+        for k in path:
+            v = v.get(k) if isinstance(v, dict) else None
+        if isinstance(v, dict):
+            return v
+    return None
+
+
+def persona_of_dir(d):
+    """THE ONE host reader of a status directory's identity in force (W1334 §5.6 THE STATUS DOCUMENTS, ruling 5; W1408): the
+    member `persona` of <d>/persona.json — omcid's identity document since r684 (STATUS_SCHEMA §24.1) —, else, for an older
+    image's report or tree, the member inside <d>/omcid.json's omcid section, where it lived until then (recorded data keeps
+    its shape). -> (persona, pid, file): the member (a dict), the envelope's pid of the document it came from, that document's
+    file name — (None, None, None) when neither document holds one. A document that does not parse, or is not omcid's
+    (envelope tool), counts as absent."""
+    for name in ("persona.json", "omcid.json"):
+        try:
+            with open(os.path.join(d, name), encoding="utf-8") as f:
+                doc = json.load(f)
+        except (OSError, ValueError):
+            continue
+        v = persona_of_doc(doc)
+        if v is not None:
+            return v, doc.get("pid"), name
+    return None, None, None
+
+
+def owner_of_doc(doc):
+    """THE ONE host reader of THE OWNER'S SETTINGS AS READ in one document or answer (W1334 §5.6 THE STATUS DOCUMENTS (2),
+    W1419 P1; STATUS_SCHEMA §24.3): its member `owner` {changes[], changes_n} — owner.json's (envelope tool omcid), and the
+    member of the same name of `ubus call omcid status` / `profile_resolve` and of a host tool's resolve line (profile_rt: no
+    envelope) —; where it holds none, an older image's report or tree: the members changes[] / changes_n of the `persona` it
+    holds (persona_of_doc's rule for a document with an envelope; the member `persona` of an answer or a line), where they
+    lived until r684 (recorded data keeps its shape). -> {"changes": [...], "changes_n": N} or None (none held; a document of
+    another tool)"""
+    if not isinstance(doc, dict) or doc.get("tool", "omcid") != "omcid":
+        return None
+    if isinstance(doc.get("owner"), dict):
+        return doc["owner"]
+    pe = persona_of_doc(doc) if "tool" in doc else doc.get("persona")
+    if isinstance(pe, dict) and isinstance(pe.get("changes"), list):
+        return {"changes": pe["changes"], "changes_n": pe.get("changes_n")}
+    return None
+
+
+def owner_of_dir(d):
+    """THE ONE host reader of a status directory's owner's settings as read (W1419 P1): the member `owner` of <d>/owner.json,
+    else — an older image's report or tree — the changes inside its persona (persona.json's, else omcid.json's: owner_of_doc's
+    rule). -> (owner, pid, file) as persona_of_dir; (None, None, None) when no document holds them"""
+    for name in ("owner.json", "persona.json", "omcid.json"):
+        try:
+            with open(os.path.join(d, name), encoding="utf-8") as f:
+                doc = json.load(f)
+        except (OSError, ValueError):
+            continue
+        v = owner_of_doc(doc)
+        if v is not None:
+            return v, doc.get("pid"), name
+    return None, None, None
 
 
 def validate_text(text, tool, canaries=()):
@@ -810,12 +907,13 @@ def strip_selftest(base, tool, per_tool=False):
 # report without consent), identity strings stay personal. Pinned here so a schema edit cannot quietly move either way:
 # (tool, schema path, class it must have). selftest_synthetic checks the class AND the stripper's behaviour on it.
 D12_PINS = [
-    # W1189 / W1197: the library document — a device's label is personal (a local profile's is the owner's own text, and the
-    # list has one class per member); what the library offers (names, stacks, the samples of the shipped devices) diagnostic
+    # W1189 / W1197: the library document — a device's label is personal (an installed model's is the owner's own text, and
+    # the list has one class per member); what the library offers (names, families, the cells the shipped models state — an
+    # installed model lists none: W1334 §5.6, part O6a) diagnostic
     ("library", "devices[].label", "personal"),
     ("library", "devices[].name", "diagnostic"),
-    ("library", "devices[].label_values.vendor_id", "diagnostic"),
-    ("library", "stacks[].label", "diagnostic"),
+    ("library", "devices[].cells[].value", "diagnostic"),
+    ("library", "families[].label", "diagnostic"),
     # W1150: the TV document — what the household WATCHES (its joined groups, the router's address) is personal; the operator's
     # CONFIGURATION (the allowed channel ranges, their servers, the querier) is service structure, diagnostic — the same class
     # the MIB's ME 309 ACL attributes have (one rule, 2026-11-07); counts and measured rates stay in a report without consent
@@ -834,17 +932,6 @@ D12_PINS = [
     ("cred_change", "cred_change.serial.changed", "diagnostic"),
     ("cred_change", "cred_change.logical_id.set", "diagnostic"),
     ("cred_change", "cred_change.logical_id_auth.was_set", "diagnostic"),
-    # TASKS #523: model.json (bare) — the service structure kept, the ONU's / OLT's identity strings personal
-    ("model", "services[].gem_port", "diagnostic"),
-    ("model", "services[].vlan.vids[]", "diagnostic"),
-    ("model", "tconts[].alloc_id", "diagnostic"),
-    ("model", "qos.gem_ports[].port_id", "diagnostic"),
-    ("model", "uni[].kind", "diagnostic"),
-    ("model", "onu.vendor_id", "personal"),
-    ("model", "onu.equipment_id", "personal"),
-    ("model", "onu.sw[].version", "personal"),
-    ("model", "olt.vendor_id", "personal"),
-    ("model", "olt.equipment_id", "personal"),
     # mib.json: the structure fixed, every VALUE classed by its own `class` member (mib.uc DIAG)
     ("mib", "mib.mes[].class", "diagnostic"),
     ("mib", "mib.mes[].inst", "diagnostic"),
@@ -863,12 +950,13 @@ D12_PINS = [
     ("flash_test", "flash_test.env.flash_bad", "diagnostic"),
     ("slot_verify", "slot_verify.rootfs.unreadable_paths[]", "diagnostic"),
     # TASKS #640 (W847): stick_id — the verdicts and the reduced codes (a maker's vendor code, a MAC's OUI) are diagnostic;
-    # the user-set values it shows (the nSerial vendor code — it can name the operator — the EEPROM text, image names) personal
+    # the user-set values it shows (the EEPROM text, image names) personal; the nSerial's 4-letter vendor code diagnostic (D40)
     ("stick_id", "stick_id.maker.verdict", "diagnostic"),
     ("stick_id", "stick_id.maker.gserial_vendor", "diagnostic"),
     ("stick_id", "stick_id.user_set.mac_oui", "diagnostic"),
-    ("stick_id", "stick_id.user_set.nserial_vendor", "personal"),
+    ("stick_id", "stick_id.user_set.nserial_vendor", "diagnostic"),
     ("stick_id", "stick_id.user_set.eeprom_vendor", "personal"),
+    ("stick_id", "stick_id.user_set.chip_pn", "personal"),           # TASKS #783: the chip's own text, user class too
     ("stick_id", "stick_id.user_set.image0_version", "personal"),
     # TASKS #619: omcid.json — the identity texts (and the identity bytes the MIB build wrote) personal; the MIB's structure
     # (template, slot, ids moved) diagnostic
@@ -877,39 +965,52 @@ D12_PINS = [
     ("omcid", "omcid.mib.edits.moved[].to", "diagnostic"),
     ("omcid", "omcid.mib.template", "diagnostic"),
     # TASKS #734 (W1189, the version-2 `persona`): a label value is identity (personal), a model value service structure
-    # (diagnostic) — a presented row and a change carry their class themselves (the `own` form); the key covers the label
-    # values, model_key leaves them out; the serial stays a credential: only its maker code is there, and that is personal
-    ("omcid", "omcid.persona.key", "personal"),
-    ("omcid", "omcid.persona.model_key", "diagnostic"),
-    ("omcid", "omcid.persona.presented[].value", "own"),
-    ("omcid", "omcid.persona.presented[].hex", "own"),
-    ("omcid", "omcid.persona.presented[].base", "own"),
-    ("omcid", "omcid.persona.presented[].from", "diagnostic"),
-    ("omcid", "omcid.persona.changes[].value", "own"),
-    ("omcid", "omcid.persona.changes[].state", "diagnostic"),
-    ("omcid", "omcid.persona.base.matched.vendor_id", "personal"),
-    ("omcid", "omcid.persona.stack.serial_maker_code", "personal"),
-    # W1189 package C2 (version 2 alone): the base's label is personal (a local profile's is the owner's own text); the stack
-    # in force is a library name, not the serial (its maker code above is the personal member); a fact's rows and a row
-    # option's state are service structure
-    ("omcid", "omcid.persona.label", "personal"),
-    ("omcid", "omcid.persona.name", "diagnostic"),
-    ("omcid", "omcid.persona.stack.name", "diagnostic"),
-    ("omcid", "omcid.persona.facts[].rows[].class", "diagnostic"),
-    ("omcid", "omcid.persona.changes_more", "diagnostic"),
+    # (diagnostic) — each half of a cells[] row and a change carry their class themselves (the `own` form; W1418 B1: a row's
+    # halves, model / owner / in_force); the key covers the label values, model_key leaves them out; the serial stays a
+    # credential: only its maker code is there, and that is personal
+    ("persona", "persona.key", "personal"),
+    ("persona", "persona.model_key", "diagnostic"),
+    ("persona", "persona.cells[].model.value", "own"),
+    ("persona", "persona.cells[].model.hex", "own"),
+    ("persona", "persona.cells[].owner.value", "own"),
+    ("persona", "persona.cells[].in_force.value", "own"),
+    ("persona", "persona.cells[].in_force.hex", "own"),
+    ("persona", "persona.cells[].in_force.from", "diagnostic"),
+    ("persona", "persona.cells[].id", "diagnostic"),
+    # W1419 P1: the owner's settings as read, owner.json — a change carries its value's class itself (`own`: the row's report
+    # class; personal where it names no row); the rows' structure diagnostic
+    ("owner", "owner.changes[].value", "own"),
+    ("owner", "owner.changes[].state", "diagnostic"),
+    ("owner", "owner.changes[].n", "diagnostic"),
+    ("owner", "owner.changes[].uci", "diagnostic"),
+    ("persona", "persona.base.matched.vendor_id", "diagnostic"),   # D40: a maker code (the configured vendor id)
+    ("persona", "persona.base.matched.equipment_id_prefix", "personal"),
+    ("persona", "persona.serial_maker_code", "diagnostic"),  # D40: the serial's first four
+    # W1189 package C2 (version 2 alone): the base's label is personal (a local profile's is the owner's own text); the family
+    # in force is a library name, not the serial; a fact's rows and a row option's state are service structure
+    ("persona", "persona.label", "personal"),
+    ("persona", "persona.name", "diagnostic"),
+    ("persona", "persona.family.name", "diagnostic"),
+    ("persona", "persona.facts[].rows[].class", "diagnostic"),
     ("qos_hw", "qos_hw.tconts[].alloc_id", "diagnostic"),       # structure: the provider's Alloc-ID
     ("qos_hw", "qos_hw.gem_ports[].id", "diagnostic"),           # structure: the provider's GEM port ID
-    ("recipe", "recipe.runs[].writes[].request", "diagnostic"),  # structure: the service writes (ME, instance, VLAN rule)
     ("sfp_i2c", "sfp_i2c.identity.gpon_sn", "secret"),           # D38 (W815): the GPON serial is a CREDENTIAL — never in a report
     ("omcid", "omcid.identity.presented.logical[]", "secret"),   # D38 (W815): the LOID pair omcid presents, in clear on the unit
     ("sfp_i2c", "sfp_i2c.identity.vendor_sn", "personal"),       # identity: the A0h vendor serial (IO4 W680: user-settable)
     ("sfp_i2c", "sfp_i2c.identity_original.vendor_sn", "personal"),   # IO4: the A0h serial before the first change
     ("omci_ngd", "omci_ngd.olt.equipment_id", "personal"),       # identity: OLT-G
+    ("omci_ngd", "omci_ngd.olt.vendor_id", "diagnostic"),        # D40: the OLT's maker code
+    ("omcid", "omcid.olt.vendor_id", "diagnostic"),              # D40
+    ("omcid", "omcid.olt.equipment_id", "personal"),
+    ("omcid", "omcid.identity.vendor_id", "diagnostic"),         # D40: the vendor id the module sends
+    ("omcid", "omcid.identity.equipment_id", "personal"),
+    ("monitor", "monitor.olt_vendor", "diagnostic"),             # D40: the OLT's maker code as hex
     ("ngd_events", "ngd_events.ploam[].credential.hex", "secret"),
     ("ngd_events", "ngd_events.ploam_kept[].credential.hex", "secret"),   # #538 b: the kept ring, the same rule
     ("ngd_events", "ngd_events.ploam_kept[].ident", "personal"),
     # TASKS #701 (W1097): a drop record keeps a serial's MAKER CODE only (the 4 letters the logger's cred_mask keeps in both
-    # consent modes) and the decode's target=self|other — never the serial, an ident or a credential: all diagnostic
+    # consent modes; diagnostic, D40) and the decode's target=self|other — never a serial, an ident or a credential; another
+    # module is named by its pseudonym (neighbour=A …, TASKS #786), never by its ONU-ID: all diagnostic
     ("drops", "drops.records[].ploam[].maker", "diagnostic"),
     ("drops", "drops.records[].ploam[].info", "diagnostic"),
     ("drops", "drops.records[].omci[].mask", "diagnostic"),
@@ -926,8 +1027,7 @@ D12_PINS = [
     ("olt_requests", "olt_requests.sw_download.capture_mem_kb", "diagnostic"),
     ("olt_requests", "olt_requests.counts.remote_debug_commands", "diagnostic"),
     # TASKS #632 N2.3 (W821): the remote-control writes (ngd.json olt_remote until N2.3): the OLT's vendor id personal, as it
-    # was there; the rules' mib-quiet diagnostic (rules.json: older images' reports — TASKS #672 deleted the policy stage, and
-    # omcid.json's recipe cycle with it)
+    # was there
     ("olt_requests", "olt_requests.remote_control.items[].olt", "personal"),
     ("olt_requests", "olt_requests.remote_control.items[].class", "diagnostic"),
     # TASKS #738 (W1158): what the OLT asked and how the module answered — classes, actions, answers, result codes, counts, the
@@ -936,7 +1036,6 @@ D12_PINS = [
     ("olt_asked", "olt_asked.asked[].instances[]", "diagnostic"),
     ("olt_asked", "olt_asked.expects[].read{}", "diagnostic"),
     ("olt_asked", "olt_asked.expects[].test_select[]", "diagnostic"),
-    ("ngd_rules", "ngd_rules.settings.mib_quiet_ms", "diagnostic"),
 ]
 
 
@@ -1013,7 +1112,7 @@ def synthetic_doc(tool):
         return o
     if tool in BARE:
         return val(SCHEMA["tools"][tool])
-    return {"schema": "omci-ng/1", "tool": tool, "version": "synthetic", "pid": 1, tool: val(SCHEMA["tools"][tool]),
+    return {"schema": "omci-ng/1", "tool": WRITER.get(tool, tool), "version": "synthetic", "pid": 1, tool: val(SCHEMA["tools"][tool]),
             "uptime_s": 0, "updated_s": 0}
 
 
@@ -1024,7 +1123,104 @@ def selftest_synthetic():
         errs = validate_doc(d, tool, ["NOCANARYHERE"])
         print("status_check: synthetic %-9s %s" % (tool, "OK" if not errs else "FAIL: " + "; ".join(errs[:3])))
         bad += bool(errs) + strip_selftest(d, tool)
-    return bad + d12_pin_selftest()
+    return bad + d12_pin_selftest() + persona_reader_selftest() + owner_reader_selftest()
+
+
+def persona_reader_selftest():
+    """persona_of_dir / persona_of_doc on known answers (W1408): persona.json read; an older image's omcid.json member read;
+    persona.json wins over the older member; another tool's document, a document without the member, and an empty directory
+    give nothing"""
+    import tempfile
+    env = {"schema": "omci-ng/1", "tool": "omcid", "uptime_s": 0, "updated_s": 0}
+    cases = [("persona.json", {"persona.json": dict(env, pid=7, persona={"v": 2, "name": "new"})}, ("new", 7, "persona.json")),
+             ("an older image's omcid.json", {"omcid.json": dict(env, pid=8, omcid={"persona": {"v": 2, "name": "old"}})},
+              ("old", 8, "omcid.json")),
+             ("persona.json beside an older member", {"persona.json": dict(env, pid=7, persona={"v": 2, "name": "new"}),
+                                                      "omcid.json": dict(env, pid=8, omcid={"persona": {"name": "old"}})},
+              ("new", 7, "persona.json")),
+             ("today's omcid.json alone (no member)", {"omcid.json": dict(env, pid=8, omcid={"olt": {}})}, (None, None, None)),
+             ("another tool's document", {"persona.json": dict(env, tool="monitor", pid=9, persona={"name": "x"})},
+              (None, None, None)),
+             ("an empty directory", {}, (None, None, None))]
+    bad = 0
+    for what, files, want in cases:
+        with tempfile.TemporaryDirectory() as d:
+            for n, doc in files.items():
+                with open(os.path.join(d, n), "w", encoding="utf-8") as f:
+                    json.dump(doc, f)
+            pe, pid, name = persona_of_dir(d)
+        got = ((pe or {}).get("name"), pid, name)
+        ok = got == want
+        bad += not ok
+        print("status_check: persona reader %-38s %s" % (what, "OK" if ok else "FAIL: got %r, want %r" % (got, want)))
+    return bad
+
+
+def owner_reader_selftest():
+    """owner_of_dir / owner_of_doc on known answers (W1419 P1): owner.json read; an older image's persona.json changes read, and
+    an older one's omcid.json member's; owner.json wins over an older persona's rows; a host tool's line (no envelope) by its
+    `owner`, an older tree's line by its persona's rows; another tool's document, a persona without rows, an empty directory
+    give nothing"""
+    import tempfile
+    env = {"schema": "omci-ng/1", "tool": "omcid", "uptime_s": 0, "updated_s": 0}
+    new = {"changes": [{"uci": "gpon.onu.vendor_id", "n": None}], "changes_n": 1}
+    oldp = {"v": 2, "changes": [{"uci": "gpon.onu.pon_slot"}], "changes_n": 0}
+    cases = [("owner.json", {"owner.json": dict(env, pid=7, owner=new)}, ("gpon.onu.vendor_id", 7, "owner.json")),
+             ("an older image's persona.json rows", {"persona.json": dict(env, pid=8, persona=oldp)},
+              ("gpon.onu.pon_slot", 8, "persona.json")),
+             ("an older image's omcid.json member", {"omcid.json": dict(env, pid=9, omcid={"persona": oldp})},
+              ("gpon.onu.pon_slot", 9, "omcid.json")),
+             ("owner.json beside an older persona's rows", {"owner.json": dict(env, pid=7, owner=new),
+                                                            "persona.json": dict(env, pid=8, persona=oldp)},
+              ("gpon.onu.vendor_id", 7, "owner.json")),
+             ("today's persona.json alone (no rows)", {"persona.json": dict(env, pid=8, persona={"v": 2})}, (None, None, None)),
+             ("another tool's document", {"owner.json": dict(env, tool="monitor", pid=9, owner=new)}, (None, None, None)),
+             ("an empty directory", {}, (None, None, None))]
+    bad = 0
+    for what, files, want in cases:
+        with tempfile.TemporaryDirectory() as d:
+            for n, doc in files.items():
+                with open(os.path.join(d, n), "w", encoding="utf-8") as f:
+                    json.dump(doc, f)
+            ow, pid, name = owner_of_dir(d)
+        got = ((((ow or {}).get("changes") or [{}])[0]).get("uci"), pid, name)
+        ok = got == want
+        bad += not ok
+        print("status_check: owner reader %-40s %s" % (what, "OK" if ok else "FAIL: got %r, want %r" % (got, want)))
+    for what, line, want in (("a host tool's line", {"persona": {"v": 2}, "owner": new}, "gpon.onu.vendor_id"),
+                             ("an older tree's line", {"persona": oldp}, "gpon.onu.pon_slot"),
+                             ("a line with neither", {"persona": {"v": 2}}, None)):
+        ow = owner_of_doc(line)
+        got = (((ow or {}).get("changes") or [{}])[0]).get("uci")
+        ok = got == want
+        bad += not ok
+        print("status_check: owner reader %-40s %s" % (what, "OK" if ok else "FAIL: got %r, want %r" % (got, want)))
+    return bad
+
+
+# ---- the schema's leaf paths (persona_fixtures.py: every leaf of persona.json carried by one of its fixtures) -----------
+def _deref(spec, defs):
+    return defs.get(spec[1:], spec) if isinstance(spec, str) and spec.startswith("$") else spec
+
+
+def _leaf_paths(spec, path, defs, opt_only=False):
+    """the leaf paths of a section; opt_only: only those inside an `__optional__` object (another kind's member of a union
+    list, rule 6: a fixture set need not carry each)"""
+    out = []
+    def walk(s, p, opt):
+        s = _deref(s, defs)
+        if isinstance(s, str):
+            if opt or not opt_only:
+                out.append(p)
+        elif isinstance(s, list):
+            walk(s[1], p + ("{}" if _is_map(s) else "[]"), opt)
+        elif isinstance(s, dict):
+            o2 = opt or bool(s.get("__optional__"))
+            for k, v in s.items():
+                if k not in DUNDER:
+                    walk(v, p + "." + k if p else k, o2)
+    walk(spec, path, False)
+    return out
 
 
 def main():
@@ -1059,8 +1255,6 @@ def main():
     jobs = []
     if a.all:
         for t in TOOLS:
-            if t in RETIRED:
-                continue
             jobs.append((t, os.path.join(a.all, t, t + ".json"), os.path.join(a.all, t, t + ".canaries"), []))
             d = os.path.join(a.all, t)
             for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:

@@ -8,6 +8,7 @@
 'require tools.gpon_svg as gsvg';
 'require tools.pp_flash as ppf';
 'require tools.pp_slots as pps';
+'require tools.pp_flash_words as ppfw';
 
 /*
  * GPON › Flash (OURS; TASKS #671, the user 2026-10-28; backend W950 — omci-utils-ng src/flash_map, rpcd luci.gpon flash_*).
@@ -51,35 +52,10 @@ function btn(cls, icon, label, fn, disabledWhy) {
 	return b;
 }
 
-/* a refusal in words: the backend's codes (omci-utils-ng flash_map fm_core.c REFUSALS) put in the page's language; an unknown
- * code shows the backend's own (English) text */
+/* a refusal in words: the flash tools' one table (omci-utils-ng src/common/omng_flash_refuse.h), its page words generated into
+ * tools/pp_flash_words.js; a code that table does not have shows the backend's own (English) text */
 function refusalText(r) {
-	switch (r && r.code) {
-	case 'no_mtd': return _('The partition table cannot be read.');
-	case 'ram_boot': return _('The module was not started from flash.');
-	case 'running_unknown': return _('Which firmware is running cannot be determined.');
-	case 'env': return _('The boot settings cannot be read safely.');
-	case 'layout_unsupported': return _('The boot loader\'s slot settings are in a form this page does not know.');
-	case 'restart_needed': return _('The flash layout was changed: restart the module first.');
-	case 'single_slot': return _('With one slot there is no other slot.');
-	case 'running_invalid': return _('The running firmware is not marked valid.');
-	case 'committed_other': return _('The module is set to start the other firmware next.');
-	case 'retired': return _('The other slot was retired after a flash failure.');
-	case 'no_fit': return _('The firmware and the space its settings need do not fit.');
-	case 'span_unknown': return _('The size of the running firmware cannot be read.');
-	case 'busy': return _('Another flash job or a flash test is running.');
-	case 'pending': return _('A change of the slot sizes or a reset to defaults waits for the next start.');
-	case 'not_image0': return _('The sizes can be changed only while the module runs from image0.');
-	case 'same': return _('That is the layout in place.');
-	case 'boundary': return _('The boundary must be on a 64 KiB block inside the flash.');
-	case 'committed': return _('The module must be set to start image0.');
-	case 'settings': return _('The settings backup could not be made, or it is too big.');
-	case 'device': return _('The flash device is not the one examined.');
-	case 'write_protected': return _('The slot is write-protected.');
-	case 'validator': return _('The boot settings would not pass the Boot loader page\'s checks.');
-	case 'kernel_size': return _('The boot loader\'s kernel read size would not fit a slot.');
-	}
-	return String((r && (r.text || r.code)) || '');
+	return ppfw.text(r && r.code, r && r.text);
 }
 
 /* the first refusal's text for an action (map.refused.<action>), or null = allowed now */
@@ -139,13 +115,13 @@ function injectStyle() {
 		'.gfm .gfm-map { width:100%; min-height:120px; margin:.6em 0 }',
 		'.gfm .gfm-panel { margin:.4em 0 1em }',
 		'.gfm .gfm-tags { display:inline-flex; gap:.4em; margin-left:.6em; vertical-align:middle; flex-wrap:wrap; align-items:center }',
-		'.gfm .gfm-tag { display:inline-block; font-size:.72rem; line-height:1.5; font-weight:600; padding:0 .6em; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); ' +
+		'.gfm .gfm-tag { display:inline-block; font-size:.72rem; line-height:1.5; font-weight:600; padding:0 .6em; border-radius:999px; ' +
 			'border:1px solid var(--gpa-c, currentColor) }',
 		/* bootstrap draws list items in a grey that fails contrast on white (W952: pp_flash's step lists); the text colour of the
 		   card they sit in instead — the rule the U-Boot page carried for the same lists */
 		'#view .gfm :is(ul, ol):not(.cbi-tabmenu):not(.cbi-dropdown *):not(.dropdown-menu) > li { color:inherit }',
 		'.gfm .gfm-row { display:flex; flex-wrap:wrap; gap:.6em; align-items:center; margin:.6em 0 }',
-		'.gfm .gfm-bar { height:10px; border-radius:calc(var(--fs-radius-base, 12px) * 5 / 12); background:var(--background-color-low, rgba(127,127,127,.18)); overflow:hidden; margin:.5em 0 }',
+		'.gfm .gfm-bar { height:10px; border-radius:5px; background:var(--background-color-low, rgba(127,127,127,.18)); overflow:hidden; margin:.5em 0 }',
 		'.gfm .gfm-bar > span { display:block; height:100%; background:var(--primary-color-high, #1976d2) }',
 		'.gfm .gfm-size { display:flex; gap:1em; flex-wrap:wrap; align-items:center; margin:.4em 0 }',
 		'.gfm .gfm-size input[type="range"] { flex:1 1 16em; min-width:12em }',
@@ -304,7 +280,7 @@ return view.extend({
 		const self = this;
 		return L.resolveDefault(callBackupPlan(), null).then(function(pl) {
 			const all = (name === 'all');
-			const base = (pl && pl.filename) ? pl.filename.replace(/\.tar$/, '') : 'falcon-sfp-flash';
+			const base = (pl && pl.filename) ? pl.filename.replace(/\.tar$/, '') : 'ma5671a-flash';
 			const args = all ? [ 'flash_map', 'backup' ] : [ 'flash_map', 'backup', '--part', name ];
 			const wait = gpon.dialog({ title: _('Preparing the download'), body: E('p', { 'class': 'spinning' }, [ _('Reading the flash…') ]) });
 			return fs.exec_direct(OMNG, args, 'blob').then(function(blob) {

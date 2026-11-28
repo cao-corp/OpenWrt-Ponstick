@@ -64,7 +64,7 @@ static inline void ngd_mod_reap_idle(struct ngd_mod *m)    /* (the comment above
  * whose reader left — ocal's ack — gets EPIPE instead of ending the whole process). */
 void ngd_mod_process_init(void);
 
-/* A SANDBOX's whole program (TEST BUILDS: sfp_i2c.sbx -a, ocal_test): the process holds just this module, as it did when the
+/* A SANDBOX's whole program (TEST BUILDS ONLY, defined in test/ngd_mod_host.c: sfp_i2c.sbx -a, ocal_test): the process holds just this module, as it did when the
  * module was its own process — SIGUSR1 / SIGUSR2 / SIGHUP forwarded to it; SIGTERM / SIGINT / SIGQUIT forwarded and the module
  * joined (stoppable) or the signal taken with its default action (not stoppable: rc 143 / 130 / 131, the old process's);
  * SIGTRAP ignored as the EEPROM monitor's process did. Returns the module's exit code. The supervisor's host is omci_ngd's own

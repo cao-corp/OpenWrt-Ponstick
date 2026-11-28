@@ -15,7 +15,10 @@ exactly once, a mutant does not compile, the control fails, or a compile command
   rd_mutate.py --make-dir <omci-utils-ng> --mut-dir <scratch dir> --work <…/build/scratch/sfp_i2c_sandbox> --sandbox <sandbox_w472>
   (make test-sfp_i2c-rdmap-mutate; ~2 min, not part of `make test`, like the other -mutate targets)
 """
-import argparse, os, re, shlex, subprocess, sys
+import argparse, os, re, subprocess, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
+import mutlib  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -59,20 +62,20 @@ SBX_MUTANTS = [
 
 
 def compile_cmd(mk, target, src_rel):
-    p = subprocess.run(["make", "-s", "-n", "--no-print-directory", "-W", src_rel, target], cwd=mk, stdout=subprocess.PIPE,
-                       stderr=subprocess.STDOUT, universal_newlines=True)
-    cmd = " ".join(l.rstrip("\\").strip() for l in p.stdout.splitlines() if l.strip())
-    m = re.search(r"(\S*gcc .*?-o %s(?:\.full)? .*?)(?:;|$| \S*strip )" % re.escape(target), cmd)
-    if p.returncode or not m or (" %s " % src_rel) not in m.group(1) + " ":
-        return None, p.stdout[-1500:]
-    return m.group(1).strip(), None
+    """mutlib.compile_cmd (THE reader of make's compiler line, W1391) as (line, None) or (None, why)"""
+    try:
+        return mutlib.compile_cmd(mk, target, src_rel), None
+    except mutlib.Broken as e:
+        return None, str(e)
 
 
 def build(mk, base, src_rel, target, msrc, mbin):
-    c = (base + " ").replace(" %s " % src_rel, " %s " % msrc)
-    c = re.sub(r"-o %s(\.full)? " % re.escape(target), "-o %s " % mbin, c)
-    b = subprocess.run(shlex.split(c), cwd=mk, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    return b.returncode == 0, b.stdout.decode(errors="replace")[-800:]
+    """mutlib.rebuild with src_rel swapped for msrc, as (built, why)"""
+    try:
+        mutlib.rebuild(mk, base, target, {src_rel: msrc}, mbin)
+        return True, ""
+    except mutlib.Broken as e:
+        return False, str(e)[-800:]
 
 
 def run_quiet(cmd, cwd):

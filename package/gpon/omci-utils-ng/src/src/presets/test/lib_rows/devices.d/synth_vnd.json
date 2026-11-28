@@ -1,0 +1,7 @@
+{
+ "name": "synth_vnd",
+ "label": "Synthetic synth_vnd",
+ "evidence": "provisional",
+ "model": "synth_vnd",
+ "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+}

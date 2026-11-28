@@ -20,6 +20,8 @@
 #include "omcid_equip.h"   /* omci_api_sync_time (one copy) */
 #include "omcid_alarm.h"   /* omcid_notify_extended: the notification-format latch (ctx+4420) */
 #include "omcid_pool.h"     /* W874: the PM contexts past the static part */
+#include "omcid_persona.h"  /* W1293: the G-010G-R answer format (policy get_undefined 9_masks); W1297: a persona's PM class
+                             * (omcid_persona_lib_of: its attributes' sources) */
 #include "base/base.h"
 #include <string.h>
 #include <sys/socket.h>
@@ -436,6 +438,41 @@ static int me_attr_u(struct mib *mib, u16 cls, u16 inst, u8 n, u32 *v)
 	return 0;
 }
 
+/* ===================================================================== W1297: a persona's PM class (omcid_pm.h) */
+static const char *const PMSRC_WORD[OMCID_PMSRC__N] = { NULL, "gem.rx_frames.sum", "gem.tx_frames.sum" };
+
+const char *omcid_pm_source_word(u8 id) { return id < OMCID_PMSRC__N ? PMSRC_WORD[id] : NULL; }
+
+/* each attribute with a source reads the sum over every GEM port network CTP with a GEM port (its map entry; one not mapped yet
+ * carries no traffic, as a port that sent MecMgr no indication adds nothing), at its width */
+static int persona_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, bool curr, u8 *data)
+{
+	const struct omcid_lib_class *lc = omcid_persona_lib_of(me->cls);
+	u64 sum[OMCID_PMSRC__N] = { 0 };
+	bool need = false;
+	if (!lc || !lc->pm)
+		return 0;
+	for (u8 n = 1; n <= 16; n++)
+		need |= lc->src[n - 1] != OMCID_PMSRC_NONE;
+	for (struct me *g = need ? mib_me_next(mib, 268, NULL) : NULL; g; g = mib_me_next(mib, 268, g)) {
+		u32 gpix, lost = 0;
+		u64 txf = 0, rxf = 0, rxb = 0, txb = 0;
+		if (omci_pm_gemctp_gpix(ctx, g->instance, &gpix) != 0)
+			continue;
+		if (omci_api_gem_port_pmhd_cnt_get(ctx, gpix, false, curr, &txf, &rxf, &rxb, &txb, &lost) != 0)
+			return PM_ERR_DRV;
+		sum[OMCID_PMSRC_GEM_RXF_SUM] += rxf;
+		sum[OMCID_PMSRC_GEM_TXF_SUM] += txf;
+	}
+	for (u8 n = 3; n <= 16; n++) {
+		const struct me_attr *a = attr_of(me->cls, n);
+		u8 s = lc->src[n - 1];
+		if (a && s)
+			wrn(data + a->offset, a->size, sum[s] & (a->size >= 8 ? ~0ull : ((1ull << (8u * a->size)) - 1u)));
+	}
+	return 0;
+}
+
 static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, bool curr, u8 *data, struct pm_slot *s)
 {
 	u64 o[14];
@@ -574,7 +611,7 @@ static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 		return 0;
 	}
 	default:
-		return 0;
+		return persona_fetch(ctx, mib, me, curr, data);
 	}
 }
 
@@ -963,7 +1000,7 @@ static enum omci_result pm_set(struct omci_ctx *ctx, struct mib *mib, struct me 
 			goto out;
 		}
 		if (v & mask) {
-			omcid_set_rsp(rsp, OMCI_MR_PARAM_ERR, (u16)(~v & omcid_me_nsup_mask(me->cls)), (u16)(v & mask));
+			omcid_set_rsp(rsp, OMCI_MR_PARAM_ERR, (u16)(~v & omcid_me_nsup_mask(mib, me->cls)), (u16)(v & mask));
 			return OMCI_MR_PARAM_ERR;
 		}
 	}
@@ -1018,7 +1055,8 @@ static int pm_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, bool
  * each re-running the refresh (me_data_read -> pm_interval_update -> the counters get: the live end state's Get 341 mask
  * 0xbc00, stock2 five GTC + GEM counter pairs, ours one until 2026-10-15); a failed read fails ITS attribute; the first
  * attribute past the budget ends the walk unreported. Any execution bit -> result 9 with
- * attribute mask 0 (or 1 with every mask 0 when a lacking attribute is among them — the class's invalid-attribute mask).
+ * attribute mask 0; a lacking attribute among them (the class's invalid-attribute mask: stock2 1 with every mask 0) is
+ * answered by the stock ONT's rule (omcid_me_base.c omcid_get_result, TASKS #686).
  * Attribute 1 is the volatile interval end time (pm_interval_end_time_get @0x40f644: 0 in continuous mode); 334/425's
  * attribute 2 reads the PM control block (get handler @0x40fb58). Baseline: result, mask, values, opt mask @28, exec @30;
  * extended: result, mask, opt, exec, values. */
@@ -1027,8 +1065,8 @@ static enum omci_result pm_get(struct omci_ctx *ctx, struct mib *mib, struct me 
 {
 	u8 vals[OMCI_EXT_CONTENT_MAX], src[OMCID_ME_DATA_MAX];
 	u32 nv = 0, used = 0, max = req->extended ? 1959u : OMCI_BASELINE_GET_VALUES_MAX;
-	u16 mask, amask = 0, exec = 0, failed = 0, valid, nsup;
-	bool curr = req->action == OMCI_ACT_GET_CURRENT, invalid = false;
+	u16 mask, amask = 0, exec = 0, failed = 0, undef = 0, opt, valid;
+	bool curr = req->action == OMCI_ACT_GET_CURRENT;
 	struct pm_slot *s;
 	u8 result;
 	if (req->content_len < 2) {
@@ -1039,7 +1077,6 @@ static enum omci_result pm_get(struct omci_ctx *ctx, struct mib *mib, struct me 
 	}
 	mask = get_be16(req->content);
 	valid = mib ? omcid_me_valid_mask(mib, me->cls) : 0xFFFFu;
-	nsup = omcid_me_nsup_mask(me->cls);
 	for (u8 n = 1; n <= 16; n++) {       /* the pre-check 0x429630 */
 		u16 bit = (u16)(0x8000u >> (n - 1));
 		const struct me_attr *a;
@@ -1047,10 +1084,12 @@ static enum omci_result pm_get(struct omci_ctx *ctx, struct mib *mib, struct me 
 			continue;
 		a = attr_of(me->cls, n);
 		if (!a || !(valid & bit)) {
-			exec |= bit;
-			invalid = true;
-		} else if ((nsup & bit) || !a->readable) {
-			exec |= bit;
+			undef |= bit;            /* TASKS #686: answered by the stock ONT's rule (omcid_get_result) */
+		} else {
+			struct omcid_attr_shown sh;   /* W1342: what the OLT is shown (TASKS #782) */
+			omcid_attr_shown(mib, me->cls, n, &sh);
+			if (!sh.defined || !sh.readable)
+				exec |= bit;
 		}
 	}
 	for (u8 n = 1; n <= 16; n++) {       /* get_handle_helper: one refresh per requested attribute that fits */
@@ -1081,6 +1120,8 @@ static enum omci_result pm_get(struct omci_ctx *ctx, struct mib *mib, struct me 
 		a = attr_of(me->cls, n);
 		if (!a)
 			continue;                   /* flagged by the pre-check */
+		if (omcid_persona_slot(OMCID_POL_GET_UNDEFINED) == OMCID_GU_9_MASKS && ((undef | exec) & bit))
+			continue;                   /* W1293: MecMgr's walk takes only the valid attributes (omcid_get_result) */
 		if (nv + a->size > max)
 			break;
 		if (failed & bit) {
@@ -1091,15 +1132,11 @@ static enum omci_result pm_get(struct omci_ctx *ctx, struct mib *mib, struct me 
 		nv += a->size;
 		amask |= bit;
 	}
-	result = exec ? (invalid ? (u8)OMCI_MR_PROC_ERR : (u8)OMCI_MR_ATTR_FAILED) : (u8)OMCI_MR_OK;
-	if (exec)
-		amask = 0;
-	if (invalid)
-		exec = 0;
+	result = omcid_get_result(mask, undef, exec, &amask, &opt, &exec);
 	omci_rsp_put_u8(rsp, result);
 	omci_rsp_put_be16(rsp, amask);
 	if (req->extended) {
-		omci_rsp_put_be16(rsp, 0);
+		omci_rsp_put_be16(rsp, opt);
 		omci_rsp_put_be16(rsp, exec);
 		omci_rsp_put_bytes(rsp, vals, nv);
 	} else {
@@ -1107,7 +1144,7 @@ static enum omci_result pm_get(struct omci_ctx *ctx, struct mib *mib, struct me 
 		omci_rsp_put_bytes(rsp, vals, nv);
 		memset(pad, 0, sizeof pad);
 		omci_rsp_put_bytes(rsp, pad, OMCI_BASELINE_GET_VALUES_MAX - nv);
-		omci_rsp_put_be16(rsp, 0);
+		omci_rsp_put_be16(rsp, opt);
 		omci_rsp_put_be16(rsp, exec);
 	}
 	return (enum omci_result)result;
@@ -1249,6 +1286,16 @@ static const struct me_class me_thr2 = { .class_id = PM_CLS_THR2, .name = "Thres
 	.nattr = (u8)ARRAY_LEN(thr2_attrs), .data_size = 28, .sbc_mask = 0xfe00u, .shutdown_ex = pm_shutdown,
 	.actions = { [OMCI_ACT_CREATE] = pm_create, [OMCI_ACT_DELETE] = omcid_generic_delete, [OMCI_ACT_SET] = pm_set,
 		     [OMCI_ACT_GET] = pm_get } };
+
+/* W1297: a persona's PM class (the library loader, omcid_library.c `pm`) takes every PM class's actions and shutdown */
+void omcid_pm_persona_class(struct me_class *cls)
+{
+	static const struct me_class pm_like = { .actions = PM_ACTIONS(pm_get) };
+	for (u32 a = 0; a < OMCI_ACTIONS_NUM; a++)
+		if (pm_like.actions[a])
+			cls->actions[a] = pm_like.actions[a];
+	cls->shutdown_ex = pm_shutdown;
+}
 
 static const struct me_class *const pm_classes[] = {
 	&me_eth_pmhd, &me_bridge_pmhd, &me_bp_pmhd, &me_eth_pmhd2, &me_iphost_mon, &me_gem_pmhd, &me_thr1, &me_thr2,

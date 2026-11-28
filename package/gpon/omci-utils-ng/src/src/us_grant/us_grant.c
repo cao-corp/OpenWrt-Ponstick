@@ -18,6 +18,7 @@
 #include "ug.h"
 #include "omng_status.h"
 #include "str/str.h"
+#include "gpon/gpon.h"
 #include "parse/parse.h"
 #include "io/io.h"
 #include "mono/mono.h"
@@ -126,7 +127,7 @@ static int state_now(u32 n, struct ug_run *r)
 		r->errors |= UG_E_NO_STATUS;
 		return -1;
 	}
-	int s = ug_parse_state(status_buf);
+	int s = gpon_onu_status_state(status_buf);
 	if (s < 0) r->errors |= UG_E_NO_STATUS;
 	return s;
 }

@@ -164,11 +164,19 @@ int omci_api_mac_bridge_port_filter_table_entry_add(struct omci_ctx *ctx, u16 me
 }
 
 /* stock2 omci_api_mac_bridge_port_filter_table_entry_remove @0x43d28c: the same with FIO_GPE_MAC_FILTER_DELETE
- * 0xc00a0541 (literal @0x43d324). */
+ * 0xc00a0541 (literal @0x43d324); success -> *list_out = reply word 0 (@0x43d304-0x43d30a).
+ * OMCID-FIX(mac filter delete not found): the driver answers a MAC it did not delete with {0, 0} and success (DATA, 7.5.1
+ * gpe_mac_filter_delete @0x3ae00-0x3ae10: the search failed -> out[0] = out[1] = 0, return 0; the same after a failed delete
+ * command, @0x3ae38). Word 0 alone reads that as "the list moved to 0", and both callers (ME 47 TP type 4's filter, ME 49's
+ * rows) then re-point the port's filter at list 0 — another list, or none. A real delete never answers {0, 0} for a list
+ * other than 0 (its word 1 is the row it found, and a found row 0 that was not the head keeps the list's id: @0x3ae48-0x3ae50),
+ * so ours reads {0, 0} as "nothing deleted, the list as it was"; for list 0 both readings are list 0. Our driver answers the
+ * same (drv_onu_gpe.c gpe_mac_filter_delete). */
 int omci_api_mac_bridge_port_filter_table_entry_remove(struct omci_ctx *ctx, u16 me_id, u32 list_in, const u8 mac[6],
 							u32 *list_out)
 {
 	struct gpe_mac_filter_io io;
+	u32 row;
 	int rc;
 	(void)me_id;
 	memset(&io, 0, sizeof io);
@@ -177,7 +185,8 @@ int omci_api_mac_bridge_port_filter_table_entry_remove(struct omci_ctx *ctx, u16
 	rc = omci_api_issue(ctx, OMCID_IOC_GPE_MAC_FILTER_DELETE, &io, OMCID_SZ_MAC_FILTER_IN);
 	if (rc != 0)
 		return rc;
-	*list_out = io.index;
+	memcpy(&row, io.mac, 4);         /* the reply's word 1 (bytes 4-7 of the buffer): the row the MAC was found at */
+	*list_out = io.index == 0 && row == 0 ? list_in : io.index;
 	return OMCI_API_SUCCESS;
 }
 

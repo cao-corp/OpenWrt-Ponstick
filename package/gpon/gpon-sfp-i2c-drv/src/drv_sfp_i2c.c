@@ -60,6 +60,11 @@
 
 #include "drv_sfp_i2c.h"
 #include "sfp_i2c_tc.h"       /* #FAITHFUL-DEVIATION(sfp_i2c tc engine): ours, SECTION 5c */
+#include <linux/mm.h>		/* #FAITHFUL-DEVIATION(sfp_i2c window guard): region_intersects, REGION_DISJOINT (TASKS #793) */
+#include <linux/ioport.h>	/* IORESOURCE_SYSTEM_RAM, IORES_DESC_NONE */
+#include "sfp_tc_window.h"
+#include <linux/delay.h>	/* #FAITHFUL-DEVIATION(sfp_i2c host census): ours, SECTION 5d */
+#include <linux/ktime.h>
 
 #define SFP_I2C_NAME    "sfp_i2c"
 
@@ -129,6 +134,13 @@ static struct device *sfp_i2c_dev[SFP_I2C_INSTANCES];
  * range literal at 8 independent sites — it is NOT mod_onu's -5, and translating it is an ABI break.
  * ============================================================================================== */
 
+/* #FAITHFUL-DEVIATION(sfp_i2c bank loaded) (W1291, DEVIATIONS §G "SFP-TC-SHARE"): per instance, whether userland has loaded
+ * its content since the module loaded — a write of at least 256 bytes from offset 0 (what a load does: 640 from the stored
+ * image, 256 / 384 the built-in defaults). NOT 96: userland's checksum rewrite is 96 bytes from 0 (A0h CC_BASE/CC_EXT, A2h
+ * CC_DMI), and a `-s` before any load would then read as loaded and store the unloaded region (W1298 §9, sbx_diff s0_unloaded). Shown as `loaded:` in the stats view, the one place userland
+ * asks "is it loaded?" — it used to judge that from the bytes and a marker file of its own. 7.5.1 keeps no such state. */
+static u8 sfp_bank_loaded[SFP_I2C_INSTANCES];
+
 /* nr 0 — write a run of bytes into the emulated EEPROM.  size_in 644 = 4-byte header + 640 data. */
 static int i2c_eeprom_set(struct sfp_i2c_instance *inst, u8 *in, u8 *out)
 {
@@ -148,6 +160,8 @@ static int i2c_eeprom_set(struct sfp_i2c_instance *inst, u8 *in, u8 *out)
 	/* len == 0 is legal and is a no-op, including when offs == 0x280. */
 	for (i = 0; i < len; i++)
 		inst->data[offs + i] = in[sizeof(*h) + i];
+	if (!offs && len >= 256)	/* #FAITHFUL-DEVIATION(sfp_i2c bank loaded) */
+		sfp_bank_loaded[inst == &i2c_slave_dev->inst[1]] = 1;
 
 	/* ⚠ NO write-protect consultation, NO dirty flag, NO cursor touch — mechanically verified as
 	 * the complete access set of this function. That asymmetry with the byte-level write path is
@@ -800,7 +814,7 @@ static u8 __maybe_unused i2c_eeprom_read_next_byte(struct sfp_i2c_instance *inst
  * SECTION 5b — /proc/driver/sfp_i2c/stats: the engine's counters. OURS ONLY.
  *
  * #FAITHFUL-DEVIATION(sfp_i2c stats view) — DEVIATIONS §B B37, TASKS #546, W652; since W915 the engine's view alone.
- * 7.5.1 has no /proc file and imports no proc/seq_file symbol. This is a READ-ONLY view of OUR engine's 96-byte header at
+ * 7.5.1 has no /proc file and imports no proc/seq_file symbol. This is a READ-ONLY view of OUR engine's header (sfp_i2c_tc.h, 152 bytes since W1307) at
  * load address + SFP_TC_HDR_OFF (sfp_i2c_tc.h), printed by sfp_tc_stats_show (SECTION 5c): `engine: tc …`, `load_addr`,
  * on SMP the pin IRQ's counters, then `state: present` + the engine's counters (read until two copies agree, `consistent`)
  * — or `state: not present` when the engine is not running. The view's first form read the W647 measurement copy of the
@@ -810,10 +824,105 @@ static u8 __maybe_unused i2c_eeprom_read_next_byte(struct sfp_i2c_instance *inst
  *   (DEVIATIONS §F F-VPE1-RAM), so the read touches no kernel data.
  * ============================================================================================== */
 
+/* ================================================================================================
+ * SECTION 5d — the host-bus census. OURS ONLY.
+ *
+ * #FAITHFUL-DEVIATION(sfp_i2c host census) — DEVIATIONS §G "SFP-TC-SHARE", W1291. Does another device answer 0x50 (A0h) or 0x51
+ * (A2h) on the HOST's I2C bus (GPIO 39/40)? Asked once in init, after the pins are ours and BEFORE the engine is loaded — so the
+ * module itself answers nothing — and where 0x50 answers, that device's A0h bytes 0-255 read (what the router gets from it).
+ * Published in /proc/driver/sfp_i2c/stats (host_census · host_a0 · host_a2 · host_tries · host_a0_read: no personal byte) and,
+ * the chip's own bytes (a vendor serial among them), in the root-only /proc/driver/sfp_i2c/chip_a0 (256 bytes, absent unless
+ * read). `sfp_i2c -d yes` sets each bank from it: free = serve, occupied = OFF, unknown = LISTEN (sfp_i2c_tc.h). The G-010S-P's
+ * chip is on these wires and NOT on i2c-0 (W1291 §1). The algorithm, its read-only and multi-master rules: sfp_host_probe.h
+ * (and its host test, test/host_probe_test.c, gate 2jn clause H). 7.5.1 drives these pins only from its engine, as a slave.
+ * ============================================================================================== */
+#define GPIO1_PHYS		0x1E800100u	/* GPIO1 (pins 32-63): the census reads its pads, SECTION 5c its interrupt registers */
+#define GPIO1_IN		0x04
+#define HP_SDA(c, rel)	sfp_hp_line(i2c_slave_dev->gpio_sda, (rel))
+#define HP_SCL(c, rel)	sfp_hp_line(i2c_slave_dev->gpio_scl, (rel))
+#define HP_GET_SDA(c)	sfp_hp_pad(i2c_slave_dev->gpio_sda)
+#define HP_GET_SCL(c)	sfp_hp_pad(i2c_slave_dev->gpio_scl)
+#define HP_DELAY(c, us)	sfp_hp_delay(us)
+#define HP_NOW(c)	((unsigned long)ktime_to_us(ktime_get()))
+static unsigned long sfp_hp_flags;
+#define HP_IRQ_OFF(c)	local_irq_save(sfp_hp_flags)
+#define HP_IRQ_ON(c)	local_irq_restore(sfp_hp_flags)
+
+/* open drain: released = input (the host's pull-up), low = output 0. W1307 F-C1: a refused call is said (once) — the census's
+ * positive control (sfp_host_probe.h hp_begin) then reads the line at the pad and calls the census "not measured" */
+static void sfp_hp_line(unsigned int gpio, int rel)
+{
+	int r = rel ? gpio_direction_input(gpio) : gpio_direction_output(gpio, 0);
+
+	if (r)
+		pr_warn_once("[%s] the census could not set GPIO %u (%d)\n", SFP_I2C_NAME, gpio, r);
+}
+
+/* W1307 F-C1: the line AT THE PAD — GPIO1's IN register, as the engine reads it (gpiolib answers an output's latch, so a drive
+ * that never reached the wire would read as done). The pins are GPIO1's (39/40, the SFP edge); a pin outside it reads high,
+ * which the control takes for a drive that did not arrive */
+static void __iomem *sfp_hp_gpio1;
+
+static int sfp_hp_pad(unsigned int gpio)
+{
+	if (!sfp_hp_gpio1 || gpio / 32 != 1)
+		return 1;
+	return !!(__raw_readl(sfp_hp_gpio1 + GPIO1_IN) & BIT(gpio & 31));
+}
+
+static void sfp_hp_delay(unsigned long us)
+{
+	if (us >= 1000)
+		usleep_range(us, us + 100);	/* the gaps between tries: no reason to spin */
+	else
+		udelay(us);
+}
+
+#include "sfp_host_probe.h"
+
+static struct hp_result sfp_hp_res;
+
+static void __init sfp_hp_run(void)
+{
+	struct hp_result *r = &sfp_hp_res;
+
+	sfp_hp_gpio1 = ioremap(GPIO1_PHYS, 0x80);
+	hp_probe(NULL, r);
+	hp_release(NULL);	/* both pins inputs again: the engine sets them up itself */
+	if (sfp_hp_gpio1)
+		iounmap(sfp_hp_gpio1);
+	sfp_hp_gpio1 = NULL;
+	r->ran = 1;
+	if (r->nodrive)
+		pr_warn("[%s] the router's I2C bus before the emulation: not measured — the census's own START did not reach "
+			"the pins\n", SFP_I2C_NAME);
+	else
+		pr_info("[%s] the router's I2C bus before the emulation: 0x50 %s, 0x51 %s (%u tr%s%s)\n", SFP_I2C_NAME,
+			hp_verdict_name(r->verdict[0]), hp_verdict_name(r->verdict[1]), r->tries, r->tries == 1 ? "y" : "ies",
+			r->stuck ? ", a device holds the clock" : r->busy == r->tries ? ", the bus never idle" : "");
+}
+
 static int sfp_i2c_stats_show(struct seq_file *m, void *v)
 {
+	const struct hp_result *r = &sfp_hp_res;
+
 	(void)v;
 	sfp_tc_stats_show(m);
+	/* #FAITHFUL-DEVIATION(sfp_i2c host census) */
+	seq_printf(m, "host_census: %s\nhost_a0: %s acks %u naks %u\nhost_a2: %s acks %u naks %u\n"
+		   "host_tries: %u lost %u busy %u stuck %u\nhost_a0_read: %s\nloaded: %u %u\n",
+		   !r->ran ? "not run" : r->nodrive ? "not measured" : "ran",
+		   hp_verdict_name(r->verdict[0]), r->acks[0], r->naks[0], hp_verdict_name(r->verdict[1]), r->acks[1], r->naks[1],
+		   r->tries, r->lost, r->busy, r->stuck, r->a0_read ? "yes" : "no", sfp_bank_loaded[0], sfp_bank_loaded[1]);
+	return 0;
+}
+
+/* the chip's A0h as the census read it (root only: it carries the chip's vendor serial) */
+static int sfp_i2c_chip_a0_show(struct seq_file *m, void *v)
+{
+	(void)v;
+	if (sfp_hp_res.a0_read)
+		seq_write(m, sfp_hp_res.a0, sizeof(sfp_hp_res.a0));
 	return 0;
 }
 
@@ -824,6 +933,8 @@ static void sfp_i2c_stats_create(void)
 
 	if (!d || !proc_create_single("stats", 0444, d, sfp_i2c_stats_show))
 		pr_err("[%s] no /proc/driver/sfp_i2c/stats\n", SFP_I2C_NAME);
+	if (d && !proc_create_single("chip_a0", 0400, d, sfp_i2c_chip_a0_show))	/* sfp_i2c host census */
+		pr_err("[%s] no /proc/driver/sfp_i2c/chip_a0\n", SFP_I2C_NAME);
 }
 
 
@@ -841,7 +952,7 @@ static void sfp_i2c_stats_create(void)
  * vpe1_sw_start / vpe1_sw_stop — is not ported, the vendor blob is not shipped, and the kernel builds no APRP loader.
  *
  * What this section does, under Linux's control (the engine itself writes only GPIO1's atomic set/clear registers):
- *   · validates the image header (sfp_i2c_tc.h): magic, version, linked at THIS load address, mem_size within the 8 KiB
+ *   · validates the image header (sfp_i2c_tc.h): magic, version, linked at THIS load address, mem_size within the 16 KiB
  *     still hidden from Linux there (SFP_TC_WINDOW, F-VPE1-RAM — NOT vpe1_mem's 1 MiB, most of which Linux took back);
  *   · copies it to the load address (KSEG0, hidden from Linux: DEVIATIONS F-VPE1-RAM), zeroes bss + stack, flushes;
  *   · GPIO1 pin 7 (SDA) falling-edge capture, VPE1's ICU IM1 bit 5 (GPIO1 -> IP3) — what the vendor main() wrote itself;
@@ -884,7 +995,6 @@ static void __iomem *tc_gpio1;		/* SMP: GPIO1, for the handler's IRNENCLR / IRNE
 static unsigned long tc_sda_irqs, tc_sda_rearms;	/* SMP: handler entries; of those, re-arms (the engine read IDLE) */
 
 
-#define GPIO1_PHYS		0x1E800100u
 #define GPIO1_EXINTCR0		0x18
 #define GPIO1_IRNCR		0x20
 #define GPIO1_IRNCFG		0x2C
@@ -1028,6 +1138,13 @@ static int sfp_tc_load(u32 load_addr)
 	const struct sfp_tc_hdr *h;
 	int ret = -EINVAL;
 
+	/* #FAITHFUL-DEVIATION(sfp_i2c window guard) — DEVIATIONS B57, TASKS #793: no byte of the window may be System RAM
+	 * (sfp_tc_window.h) — a boot line whose mem= covers it gave that memory to Linux */
+	if (!sfp_tc_window_free(CPHYSADDR(load_addr), SFP_TC_WINDOW)) {
+		pr_err("[%s] engine not started: its memory at 0x%08lx is Linux's RAM (the boot command line's mem= covers it; the "
+		       "stock line is mem=63M)\n", SFP_I2C_NAME, (unsigned long)CPHYSADDR(load_addr));
+		return -EBUSY;
+	}
 	if (request_firmware(&fw, SFP_TC_FW_NAME, sfp_i2c_dev[0])) {
 		pr_err("[%s] Error loading engine: %s!\n", SFP_I2C_NAME, SFP_TC_FW_NAME);
 		return -ENOENT;
@@ -1039,7 +1156,7 @@ static int sfp_tc_load(u32 load_addr)
 		       fw->size >= SFP_TC_HDR_OFF + 4 ? h->magic : 0);
 		goto out;
 	}
-	/* ⚠ the bound is the WINDOW still hidden from Linux (8 KiB, F-VPE1-RAM), not vpe1_mem (1 MiB): the kernel took the rest
+	/* ⚠ the bound is the WINDOW still hidden from Linux (16 KiB, F-VPE1-RAM), not vpe1_mem (1 MiB): the kernel took the rest
 	 * back, so a larger image would be copied over Linux's own RAM */
 	if (h->link != load_addr || h->image_size != fw->size || h->mem_size < h->image_size ||
 	    h->mem_size > min_t(u32, vpe1_get_max_mem(0), SFP_TC_WINDOW)) {
@@ -1155,11 +1272,18 @@ static void sfp_tc_stats_show(struct seq_file *m)
 	}
 	seq_printf(m, "state: present\nengine_state: %s\nwakes: %u\nstarts: %u\ntxn: %u\nnomatch: %u\nrd_bytes: %u\nwr_bytes: %u\n"
 		   "timeouts: %u\njoined_late: %u\nrefused: %u\nbusy_ticks: %u\nbusy_max_ticks: %u\nseq: %u\nconsistent: %s\n"
-		   "count_hz: %u\nwp_refused: %u\nstrays: %u\nclock_only: %u\nbit7_joins: %u\n",
+		   "count_hz: %u\nwp_refused: %u\nstrays: %u\nclock_only: %u\nbit7_joins: %u\n"
+		   "foreign_ack: %u %u\nlisten_free: %u %u\nlisten_undecided: %u %u\ncontention: %u %u\nheld: %u\n"
+		   "bank: %02x %02x\naways: %u\naway_peak: %u\nmargin_min: %d\n",
 		   a.state == SFP_TC_ST_IDLE ? "idle" : a.state == SFP_TC_ST_BUSY ? "busy" : "boot", a.wakes, a.starts, a.txn,
 		   a.nomatch, a.rd_bytes, a.wr_bytes, a.timeouts, a.joined_late, a.refused, a.busy_ticks, a.busy_max, a.seq,
 		   ok ? "yes" : "no", mips_hpt_frequency, a.wp_refused,	/* SFP-TC-WP (#624): host bytes wp[] refused */
-		   a.strays, a.clock_only, a.bit7_joins);		/* SFP-TC-OWN (#761, W1239) */
+		   a.strays, a.clock_only, a.bit7_joins,		/* SFP-TC-OWN (#761, W1239) */
+		   a.foreign_ack[0], a.foreign_ack[1], a.listen_free[0], a.listen_free[1],	/* SFP-TC-SHARE (W1291): */
+		   a.listen_undecided[0], a.listen_undecided[1], a.contention[0], a.contention[1],	/* per bank, A0h A2h */
+		   a.held, a.bank[0] & 0xFF, a.bank[1] & 0xFF,
+		   /* W1307 R-5: the own-clock rule's calibration, Count ticks — margin_min -1 = no gap measured yet */
+		   a.aways, a.away_peak, a.margin_min == 0xFFFFFFFFu ? -1 : (int)a.margin_min);		/* W1298: holds seen; what each bank answers now */
 }
 
 /* ================================================================================================
@@ -1318,6 +1442,10 @@ static __attribute__((__noipa__)) int __init sfp_i2c_init(void)
 	 * the oracle's own line; no failure here makes init return nonzero (the oracle's four did not either).
 	 * Changed: a zero address no longer goes on to start anything — 7.5.1 ran its CP0 triple and vpe1_sw_start(0) anyway
 	 * (W36 D1); there is nothing to start without an image at a known address, so it says so and stops. */
+	/* #FAITHFUL-DEVIATION(sfp_i2c host census) (W1291, SECTION 5d): the router's bus asked before anything of ours can
+	 * answer on it; userland sets each bank from the result (serve / OFF / LISTEN) */
+	sfp_hp_run();
+
 	tc_smp = num_possible_cpus() > 1;
 	tc_vpe = SFP_TC_VPE;
 	load_addr = vpe1_get_load_addr(0);
@@ -1363,6 +1491,11 @@ static __attribute__((__noipa__)) void __exit sfp_i2c_exit(void)
 
 	sfp_tc_stop();		/* #FAITHFUL-DEVIATION(sfp_i2c one engine): the engine's stop, where 7.5.1 called vpe1_sw_stop(0);
 				 * a no-op when it never started */
+	/* SFP-TC-SHARE (W1307 F-A5, DEVIATIONS §G): TC2 halted mid-transaction may leave SDA driven low (its ACK, a 0 bit) — the
+	 * router's bus held low until the next insmod's census, for good if that insmod fails. Both pins released before they are
+	 * freed (gpio_free leaves a direction as it is). 7.5.1 frees them as they are. */
+	gpio_direction_input(i2c_slave_dev->gpio_sda);
+	gpio_direction_input(i2c_slave_dev->gpio_scl);
 	ltq_sysctl_deactivate(SFP_I2C_SYSCTL_MODULE, SFP_I2C_SYSCTL_MASK);
 
 	for (i = 0; i < SFP_I2C_INSTANCES; i++)

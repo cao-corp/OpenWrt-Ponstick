@@ -27,8 +27,6 @@
 #include "str/str.h"
 
 #define MP_VERSION          "1"
-#define MP_LAN_PORT         4u          /* W779 §1.3: ME 47 TP type 4 (IP host) → GPE LAN port 4 */
-#define MP_EPN              68u         /* W779 §1.4: LAN port 4 → EPN = 4 + 0x40 = 0x44 = 68 (CPU-egress port 0) */
 #define MP_DEV_DEFAULT      "host"      /* W779 §2.1: mod_onu_netdev's ANI-side CPU netdev */
 #define MP_IFACE_DEFAULT    "mgmt"      /* W779 §5.1: the dedicated netifd interface on device `host` */
 #define MP_O5               5           /* the ranged/operational PLOAM state */
@@ -43,8 +41,6 @@ struct mp_ctr {
 };
 /* parse the /proc/net/dev text for the device named `dev`; sets c->present. 0 found, -1 not found (c zeroed). */
 int mp_parse_netdev(const char *text, const char *dev, struct mp_ctr *c);
-/* "current state = N" of /proc/driver/onu/status; -1 when absent/unparsable */
-int mp_parse_state(const char *text);
 
 /* the link/lease state of the device (one read-only SIOCGIF* query) */
 struct mp_link {

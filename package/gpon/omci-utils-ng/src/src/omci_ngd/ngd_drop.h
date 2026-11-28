@@ -14,8 +14,10 @@
  * T + NGD_DROP_MAX_MS) — so the 13:28 event's two exits 11 s apart are ONE record. Then it CLOSES and never changes again.
  *   · the O-state timeline; PLOAM messages BOTH ways (downstream and the ONU's own upstream ones), each with its count and last
  *     time, its decode (`info`: for an Assign_ONU-ID / Serial_Number_Mask / Disable_Serial_Number also target=self|other, i.e.
- *     whether the serial was this ONU's) and its MAKER CODE (the serial's 4-letter vendor id) — never a serial, an ident, or a
- *     credential byte: a Password / Encryption_Key entry keeps its name and `secret: true`, nothing of its content;
+ *     whether the serial was this ONU's — another module named by its pseudonym, neighbour=A …, TASKS #786) and its MAKER
+ *     CODE (the serial's 4-letter vendor id, ours or a neighbour's: diagnostic, D40) — never a serial, an ident, another
+ *     module's ONU-ID, or a credential byte: a Password / Encryption_Key entry keeps its name and `secret: true`, nothing of
+ *     its content;
  *   · alarms (ONU and optic), link / LAN events, optic FSM states;
  *   · the OMCI messages of the window from omcid's log (omci.log): one entry per message — time, direction, TCI, action, AR/AK,
  *     class, instance, result (an answer), attribute mask (a Get / Set) and who made it — the CONTENTS are not frozen (they can

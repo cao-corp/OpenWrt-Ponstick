@@ -55,11 +55,11 @@ OMNG_SRC_unit_env := $(addprefix $(UE_DIR)/,unit_env.c ue_core.c ue_envtest.c)
 OMNG_FL_unit_env          := -DUNIT_ENV_MTD_WRITE=1
 UE_INC   := -I$(UE_DIR) -Isrc/common -Isrc/config_onu -Isrc/sfp_i2c
 # the modules unit_env shares (OMNG_SHARED / OMNG_GOI_ENGINE in omng); UE_PURE = the applet without its main file + them
-UE_SHARED := src/common/omng_unitsnap.c src/config_onu/co_uboot.c src/config_onu/co_pure.c src/sfp_i2c/sfp_img.c \
+UE_SHARED := src/common/omng_unitsnap.c src/common/omng_release.c src/common/gpon_keys_table.c src/config_onu/co_uboot.c src/config_onu/co_pure.c src/sfp_i2c/sfp_img.c \
              src/config_onu/co_goi.c src/config_onu/co_inflate.c src/common/omng_cmdline.c src/common/omng_board.c
 UE_PURE  := $(filter-out %/unit_env.c,$(OMNG_SRC_unit_env)) $(UE_SHARED)
 UE_DEPS  := $(UE_DIR)/ue.h src/common/omng_board.h src/common/omng_board_gen.h src/common/omng_lct.h src/common/omng_unitsnap.h src/common/omng_envguard.h src/config_onu/co_uboot.h src/sfp_i2c/sfp_img.h \
-            src/config_onu/co_pure.h src/config_onu/co_goi.h $(HDRS)
+            src/config_onu/co_pure.h src/config_onu/co_goi.h $(HDRS_co_pure) $(HDRS)
 UE_WORK  ?= $(abspath $(SCRATCH))/unit_env
 UE_ROOT  ?= $(STAGING_DIR)/target-mips_24kc_musl/root-lantiq
 # the platform hook that hands a restore to `omng unit_env restore` (inner tree, W841_inner_unit_env.patch)
@@ -72,7 +72,7 @@ UE_UROOT  ?= $(BIG)/openwrt-build/openwrt/build_dir/target-mips_24kc_musl/root-l
 # runs it after the preinit run, as the sandbox build config_onu.vie limited to step C
 UE_CO     ?= $(abspath $(BM))/config_onu.vie
 
-$(BH)/ue_test: $(UE_DIR)/test/ue_test.c $(UE_PURE) $(UE_DEPS) $(PURE_SRC) | $(BH)
+$(BH)/ue_test: $(UE_DIR)/test/ue_test.c $(UE_PURE) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(UE_INC) -o $@ $< $(UE_PURE) $(PURE_SRC)
 $(BM)/ue_test: $(UE_DIR)/test/ue_test.c $(UE_PURE) $(UE_DEPS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(UE_INC) $(LDSTATIC) -o $@ $< $(UE_PURE) $(BM)/libng.a

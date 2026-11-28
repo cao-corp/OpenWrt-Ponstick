@@ -1,0 +1,627 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-09-30 19:12+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ms\n"
+"Language-Team: ms <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+"X-Peterpon-Template: d6fa0c27b3d17a8e\n"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:422
+msgctxt "footstrap"
+msgid "Accent"
+msgstr "Aksen"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:502
+msgctxt "footstrap"
+msgid "As in file"
+msgstr "Seperti dalam fail"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/sysauth.ut:96
+msgid "Authorization Required"
+msgstr "Kebenaran Diperlukan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:342
+msgctxt "footstrap"
+msgid "Auto"
+msgstr "Automatik"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:386
+msgctxt "footstrap"
+msgid "Auto-collapse"
+msgstr "Kuncup automatik"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:835
+msgctxt "footstrap"
+msgid "Background"
+msgstr "Latar belakang"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:189
+#, python-format
+msgctxt "footstrap"
+msgid "Barely visible %s"
+msgstr "Hampir tidak kelihatan %s"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:445
+msgctxt "footstrap"
+msgid "Borders"
+msgstr "Garis sempadan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/menu-footstrap-common.js:192
+msgid "Buffered"
+msgstr "Ditimbal"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/menu-footstrap-common.js:192
+msgid "Cached"
+msgstr "Dalam cache"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:442
+msgctxt "footstrap"
+msgid "Cards"
+msgstr "Kad"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:475
+msgctxt "footstrap"
+msgid "Choose SVG"
+msgstr "Pilih SVG"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:468
+msgctxt "footstrap"
+msgid "Choose image"
+msgstr "Pilih imej"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:39
+#, python-format
+msgctxt "footstrap"
+msgid ""
+"Cleaned before upload: removed %d unsafe element(s) and %d external "
+"reference(s)."
+msgstr ""
+"Dibersihkan sebelum muat naik: %d elemen tidak selamat dan %d rujukan luaran "
+"telah dibuang."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:188
+#, python-format
+msgctxt "footstrap"
+msgid "Clearly visible %s"
+msgstr "Jelas kelihatan %s"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-chrome.js:470
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/header.ut:142
+msgid "Collapse menu"
+msgstr "Kuncupkan menu"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:486
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:832
+msgctxt "footstrap"
+msgid "Colours"
+msgstr "Warna"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:361
+msgctxt "footstrap"
+msgid "Compact"
+msgstr "Padat"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:676
+msgctxt "footstrap"
+msgid "Confirm reset"
+msgstr "Sahkan tetapan semula"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:372
+msgctxt "footstrap"
+msgid "Content width"
+msgstr "Lebar kandungan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:197
+#, python-format
+msgctxt "footstrap"
+msgid "Contrast %s:1 (WCAG AA wants %s:1 here)"
+msgstr "Kontras %s:1 (WCAG AA memerlukan %s:1 di sini)"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:443
+msgctxt "footstrap"
+msgid "Controls"
+msgstr "Kawalan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:33
+msgctxt "footstrap"
+msgid "Could not process the image."
+msgstr "Imej tidak dapat diproses."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:655
+msgctxt "footstrap"
+msgid "Could not save the default. Reload the page and try again."
+msgstr "Lalai tidak dapat disimpan. Muat semula halaman dan cuba lagi."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:425
+msgctxt "footstrap"
+msgid "Danger"
+msgstr "Bahaya"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:344
+msgctxt "footstrap"
+msgid "Dark"
+msgstr "Gelap"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:360
+msgctxt "footstrap"
+msgid "Density"
+msgstr "Kepadatan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:483
+msgctxt "footstrap"
+msgid "Dim"
+msgstr "Kemalapan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:191
+#, python-format
+msgctxt "footstrap"
+msgid "Easy to read %s"
+msgstr "Mudah dibaca %s"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-chrome.js:470
+msgid "Expand menu"
+msgstr "Kembangkan menu"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:507
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:585
+msgctxt "footstrap"
+msgid "File"
+msgstr "Fail"
+
+#: package/luci-theme-footstrap/root/usr/share/luci/menu.d/luci-theme-footstrap.json:3
+msgid "Footstrap"
+msgstr "Footstrap"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:824
+msgctxt "footstrap"
+msgid ""
+"Footstrap theme settings apply at once and are stored permanently in this "
+"browser."
+msgstr ""
+"Tetapan tema Footstrap berkuat kuasa serta-merta dan disimpan secara kekal "
+"dalam pelayar ini."
+
+#: package/luci-theme-footstrap/root/usr/share/rpcd/acl.d/luci-theme-footstrap.json:3
+msgid ""
+"Footstrap theme settings saved to the router, the login background and "
+"pattern uploads, and the Footstrap settings page"
+msgstr ""
+"Tetapan tema Footstrap yang disimpan pada router, muat naik latar belakang "
+"log masuk dan corak, serta halaman tetapan Footstrap"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:24
+msgid "Go to firmware upgrade..."
+msgstr "Pergi ke naik taraf perisian tegar..."
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:15
+msgid "Go to password configuration..."
+msgstr "Pergi ke konfigurasi kata laluan..."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:423
+msgctxt "footstrap"
+msgid "Good"
+msgstr "Baik"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:193
+#, python-format
+msgctxt "footstrap"
+msgid "Hard to read %s — large text only"
+msgstr "Sukar dibaca %s — teks besar sahaja"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:831
+msgctxt "footstrap"
+msgid "Interface"
+msgstr "Antara muka"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/sysauth.ut:78
+msgid "Invalid username and/or password! Please try again."
+msgstr "Nama pengguna dan/atau kata laluan tidak sah! Sila cuba lagi."
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:30
+msgid "JavaScript required!"
+msgstr "JavaScript diperlukan!"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:385
+msgctxt "footstrap"
+msgid "Keep open"
+msgstr "Kekal terbuka"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:363
+msgctxt "footstrap"
+msgid "Large"
+msgstr "Besar"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:336
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:750
+msgctxt "footstrap"
+msgid "Layout"
+msgstr "Susun atur"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:343
+msgctxt "footstrap"
+msgid "Light"
+msgstr "Cerah"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/sysauth.ut:162
+msgid "Log in"
+msgstr "Log masuk"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/logout.ut:8
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/logout.ut:15
+msgid "Log out"
+msgstr "Log keluar"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/footer.ut:25
+msgid "Lua compatibility mode active"
+msgstr "Mod keserasian Lua aktif"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-overview.js:23
+msgid "Memory"
+msgstr "Ingatan"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/header.ut:139
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/header.ut:150
+msgid "Menu"
+msgstr "Menu"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:22
+msgid ""
+"No changes to settings will be stored and are lost after rebooting. This "
+"mode should only be used to install a firmware upgrade"
+msgstr ""
+"Tiada perubahan tetapan akan disimpan dan akan hilang selepas but semula. "
+"Mod ini hanya patut digunakan untuk memasang naik taraf perisian tegar"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:330
+msgctxt "footstrap"
+msgid "No pages found"
+msgstr "Tiada halaman ditemui"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:12
+msgid "No password set!"
+msgstr "Tiada kata laluan ditetapkan!"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:362
+msgctxt "footstrap"
+msgid "Normal"
+msgstr "Biasa"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:583
+msgctxt "footstrap"
+msgid "Off"
+msgstr "Mati"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:241
+msgctxt "footstrap"
+msgid "Pages"
+msgstr "Halaman"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:155
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:347
+msgctxt "footstrap"
+msgid "Palette"
+msgstr "Palet"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/sysauth.ut:108
+msgid "Password"
+msgstr "Kata laluan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:493
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:584
+msgctxt "footstrap"
+msgid "Pattern"
+msgstr "Corak"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:34
+msgctxt "footstrap"
+msgid "Please choose an SVG file."
+msgstr "Sila pilih fail SVG."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:541
+msgctxt "footstrap"
+msgid "Please choose an image file."
+msgstr "Sila pilih fail imej."
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/sysauth.ut:98
+msgid "Please enter your username and password."
+msgstr "Sila masukkan nama pengguna dan kata laluan anda."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:329
+msgctxt "footstrap"
+msgid "Recently visited"
+msgstr "Dilawati baru-baru ini"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:470
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:477
+msgctxt "footstrap"
+msgid "Remove"
+msgstr "Buang"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:619
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:686
+msgctxt "footstrap"
+msgid "Reset to built-in"
+msgstr "Tetap semula ke asal"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:714
+msgctxt "footstrap"
+msgid "Reset to built-in — go back to the look the theme ships with."
+msgstr "Tetap semula ke asal — kembali kepada rupa asal tema ini."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:604
+msgctxt "footstrap"
+msgid "Reset to router"
+msgstr "Tetap semula ke router"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:712
+msgctxt "footstrap"
+msgid "Reset to router — drop this browser's changes and follow the router."
+msgstr "Tetap semula ke router — buang perubahan pelayar ini dan ikut router."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:376
+msgctxt "footstrap"
+msgid "Rounding"
+msgstr "Bucu bulat"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:602
+msgctxt "footstrap"
+msgid "Save to router"
+msgstr "Simpan ke router"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:710
+msgctxt "footstrap"
+msgid ""
+"Save to router — store this look on the router. Browsers with a look of "
+"their own keep it."
+msgstr ""
+"Simpan ke router — simpan rupa ini pada router. Pelayar yang mempunyai rupa "
+"sendiri mengekalkannya."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:720
+msgctxt "footstrap"
+msgid "Saved look"
+msgstr "Rupa yang disimpan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:644
+msgctxt "footstrap"
+msgid "Saved to router"
+msgstr "Disimpan ke router"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:836
+msgctxt "footstrap"
+msgid "Saving"
+msgstr "Penyimpanan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:484
+msgctxt "footstrap"
+msgid "Scale"
+msgstr "Skala"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/search.ut:12
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/search.ut:14
+msgid "Search"
+msgstr "Cari"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:235
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:261
+msgctxt "footstrap"
+msgid "Search pages"
+msgstr "Cari halaman"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:236
+msgctxt "footstrap"
+msgid "Search pages…"
+msgstr "Cari halaman…"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:337
+msgctxt "footstrap"
+msgid "Sidebar"
+msgstr "Bar sisi"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:444
+msgctxt "footstrap"
+msgid "Sidebar and bar"
+msgstr "Bar sisi dan bar"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/header.ut:119
+msgid "Skip to content"
+msgstr "Langkau ke kandungan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-search.js:330
+msgctxt "footstrap"
+msgid "Start typing to find a page"
+msgstr "Mula menaip untuk mencari halaman"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-overview.js:23
+msgid "Storage"
+msgstr "Storan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:485
+msgctxt "footstrap"
+msgid "Strength"
+msgstr "Kekuatan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:383
+msgctxt "footstrap"
+msgid "Submenus"
+msgstr "Submenu"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:833
+msgctxt "footstrap"
+msgid "Surfaces"
+msgstr "Permukaan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/menu-footstrap-common.js:191
+msgid "Swap free"
+msgstr "Swap bebas"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-overview.js:23
+msgid "System"
+msgstr "Sistem"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:21
+msgid "System running in recovery (initramfs) mode."
+msgstr "Sistem sedang berjalan dalam mod pemulihan (initramfs)."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-select.js:722
+msgid "Table"
+msgstr "Jadual"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:40
+msgctxt "footstrap"
+msgid "That SVG had nothing left once the unsafe parts were removed."
+msgstr ""
+"SVG itu tidak mempunyai apa-apa lagi selepas bahagian yang tidak selamat "
+"dibuang."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:346
+msgctxt "footstrap"
+msgid "That file could not be read."
+msgstr "Fail itu tidak dapat dibaca."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:426
+msgctxt "footstrap"
+msgid "That file is not a readable image."
+msgstr "Fail itu bukan imej yang boleh dibaca."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:32
+msgctxt "footstrap"
+msgid "That file is not an SVG image."
+msgstr "Fail itu bukan imej SVG."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:518
+msgctxt "footstrap"
+msgid "That file is too large."
+msgstr "Fail itu terlalu besar."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:543
+msgctxt "footstrap"
+msgid "That image is too large."
+msgstr "Imej itu terlalu besar."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:380
+#, python-format
+msgctxt "footstrap"
+msgid "The router refused to delete the file (ubus status %d)."
+msgstr "Router enggan memadam fail itu (status ubus %d)."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:341
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:501
+msgctxt "footstrap"
+msgid "Theme"
+msgstr "Tema"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:13
+msgid ""
+"There is no password set on this router. Please configure a root password to "
+"protect the web interface."
+msgstr ""
+"Tiada kata laluan ditetapkan pada router ini. Sila konfigurasikan kata "
+"laluan root untuk melindungi antara muka web."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:638
+msgctxt "footstrap"
+msgid ""
+"This browser is not storing preferences (site data is blocked), so a change "
+"here lasts until you reload. Saving as default still works and applies to "
+"every browser."
+msgstr ""
+"Pelayar ini tidak menyimpan keutamaan (data laman disekat), jadi perubahan "
+"di sini kekal sehingga anda memuat semula. Menyimpan sebagai lalai masih "
+"berfungsi dan terpakai pada setiap pelayar."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:752
+msgctxt "footstrap"
+msgid "This theme is not translated on this router yet."
+msgstr "Tema ini belum diterjemahkan pada router ini."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:395
+msgctxt "footstrap"
+msgid "Tint (router identification)"
+msgstr "Rona (pengenalan router)"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:408
+msgctxt "footstrap"
+msgid "Tint strength"
+msgstr "Kekuatan rona"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:194
+#, python-format
+msgctxt "footstrap"
+msgid "Too faint to read %s"
+msgstr "Terlalu pudar untuk dibaca %s"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:338
+msgctxt "footstrap"
+msgid "Top"
+msgstr "Atas"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/menu-footstrap-common.js:191
+msgid "Total Available"
+msgstr "Jumlah Tersedia"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:31
+msgctxt "footstrap"
+msgid "Upload failed."
+msgstr "Muat naik gagal."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:552
+msgctxt "footstrap"
+msgid "Uploading…"
+msgstr "Memuat naik…"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/sysauth.ut:102
+msgid "Username"
+msgstr "Nama pengguna"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:581
+msgctxt "footstrap"
+msgid "Wallpaper"
+msgstr "Kertas dinding"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:424
+msgctxt "footstrap"
+msgid "Warning"
+msgstr "Amaran"
+
+#: package/luci-theme-footstrap/ucode/template/themes/footstrap/partials/notices.ut:31
+msgid ""
+"You must enable JavaScript in your browser or LuCI will not work properly."
+msgstr ""
+"Anda mesti mendayakan JavaScript dalam pelayar anda, jika tidak LuCI tidak "
+"akan berfungsi dengan betul."
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:444
+msgctxt "footstrap"
+msgid "in the sidebar"
+msgstr "di bar sisi"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:270
+msgctxt "footstrap"
+msgid "on a card"
+msgstr "pada kad"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:443
+msgctxt "footstrap"
+msgid "on a control"
+msgstr "pada kawalan"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-appearance.js:400
+msgctxt "footstrap"
+msgid "on the canvas"
+msgstr "pada kanvas"
+
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-assets.js:442
+msgctxt "footstrap"
+msgid ""
+"the uploaded file could not be removed either; it is still on the router."
+msgstr ""
+"fail yang dimuat naik juga tidak dapat dibuang; ia masih ada pada router."

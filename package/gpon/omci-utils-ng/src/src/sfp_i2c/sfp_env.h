@@ -10,12 +10,15 @@
  *     episode. Stock's fw_printenv BLOCKS on the lock (flock without LOCK_NB); ours waits up to env_lock_wait_ms
  *     (ENV_LOCK_WAIT_CLI_MS for the verbs and the daemon's start-up, ENV_LOCK_WAIT_LOOP_MS inside the daemon loop);
  *   · a WRITE is one batched, locked read-modify-write per call, only when some value really changes (S1/S4: an
- *     unchanged value or the delete of an absent key costs nothing), with a tripwire (every other variable, incl.
- *     goi_config, must be byte-identical afterwards) and the MTD guard; env_update adds a per-key "the stored value
+ *     unchanged value or the delete of an absent key costs nothing), with the credential guard, a tripwire (every other
+ *     variable, incl. goi_config, must be byte-identical afterwards) and the MTD guard — omng_env.h's write sequence
+ *     (omng_uenv_write), ONE copy with config_onu's since W1363; env_update adds a per-key "the stored value
  *     is equivalent" callback evaluated under the SAME lock and the SAME read (the masked image compare: one env
  *     load per save instead of two — W488 F9), which may also hand back the value to write (W862);
  *   · every write and every refusal is counted in /var/run/omci-ng/sfp_i2c.env (published in the status file) and
- *     logged to syslog (never a value that could be a secret).
+ *     logged to syslog (never a value that could be a secret): `refused` = nothing written and the flash untouched (every
+ *     step of the sequence that refuses, an env that cannot be read), `failures` = a write that failed after it touched
+ *     the flash — omng_env.h's ONE classification (omng_uenv_wr_outcome, W1368).
  * THE SINGLE MTD SWITCH: SFP_I2C_MTD_WRITE (set in src/sfp_i2c/tool.mk only). 1 = the drop-in may erase/write the
  * env when /etc/fw_env.config names an MTD character device AND this process runs as exactly /usr/sbin/omng (or that path
  * "(deleted)" after an in-place upgrade) AND /proc/mtd calls that mtdN "uboot_env" — src/common/omng_env.h's ONE guard,

@@ -6,11 +6,13 @@ omcid_exec_diff.py mode. TEST ONLY.
             the harness's --fallback (`make test-omcid-fallback-mutants`)
   record    gpon.onu.omci_record obeyed at the start and at a reload (W1011, record_apply) — the harness's --record-setting
             (`make test-omcid-record-mutants`)
+  logtarget an unopenable log target never stops the daemon (OMCID-FIX(log target fallback), log_target_open) — the harness's
+            --log-target (`make test-omcid-logtarget-mutants`)
   envopen   one U-Boot env open per phase (TASKS #732, W1147, env_phase_begin / _end, hook_env_get_raw) — the harness's
             --env-opens on its config-change step (`make test-omcid-envopen-mutants`)
 
     fallback_mutants.py --top <omci-utils-ng> --work <abs dir ending in /build/scratch/omcid_<set>_mut> --stock2 <rootfs>
-                        [--set fallback|record|envopen] [--make-vars "<VAR=val ...>"] [--only name,name] [--list]
+                        [--set fallback|record|logtarget|envopen] [--make-vars "<VAR=val ...>"] [--only name,name] [--list]
 
 Each mutant breaks ONE property in a COPY of the tree (src, lib, tools, tests, Makefile, build/mips with its mtimes), the
 instrumented daemon is rebuilt there (`make omcid-xdiff-bin`) and omcid_exec_diff.py runs the set's mode on it (the hand feed,
@@ -26,12 +28,15 @@ import argparse, os, shutil, subprocess, sys
 
 MAIN = "src/omcid/omcid_main.c"
 # the harness mode of each set (its omcid_exec_diff.py flag)
-SETS = {"fallback": ["--fallback"], "record": ["--record-setting"],
+SETS = {"fallback": ["--fallback"], "record": ["--record-setting"], "logtarget": ["--log-target"],
         "envopen": ["--reload", "gpon.onu.omcc_version=162", "--reload-only", "--env-opens"]}
 FALLBACK = [
     # the start ends as stock2's did (no fallback): the daemon never reaches its loop, the host link stays off
     ("no_start_fallback", MAIN, "\t\tif (rc && g_cfg.from_uci)\n\t\t\trc = start_fallback(rc);",
      "\t\tif (rc && g_cfg.from_uci && 0)\n\t\t\trc = start_fallback(rc);", "fallback start: the daemon reached its receive loop"),
+    # W1334 part M34: the same, judged on the owner's PROFILE whose template cannot be built (fb_profile)
+    ("no_start_fallback_profile", MAIN, "\t\tif (rc && g_cfg.from_uci)\n\t\t\trc = start_fallback(rc);",
+     "\t\tif (rc && g_cfg.from_uci && 0)\n\t\t\trc = start_fallback(rc);", "fallback profile: the daemon reached its receive loop"),
     # a failed reload build is not rebuilt at all: the daemon runs on with no MIB (the reload answers failed)
     ("no_reload_fallback", MAIN, "\tif (!g_cfg.from_uci && !g_rr_adopt)\n\t\treturn rc;",
      "\tif (1)\n\t\treturn rc;", "fallback reload: refused, re-registered"),
@@ -59,6 +64,29 @@ RECORD = [
     ("record_not_read_at_reload", MAIN, "\t\trecord_apply();\n\t\t/* TASKS #672 (W970", "\t\t/* TASKS #672 (W970",
      "record switched off by the reload: the recording says off"),
 ]
+LOGTARGET = [
+    # stock2's start: a log target it cannot open ends the daemon (no OMCI at all)
+    ("start_exits", MAIN, "(NULL -> -3, unused) */\n\tlog_target_open(g_opts.log_path);\n",
+     "(NULL -> -3, unused) */\n\tif (omcid_logcap_open(&g_log, &g_log_ops, g_opts.log_path, OMCID_LOG_CAP) < 0)\n\t\treturn 0;\n",
+     "log target at the start: the daemon reaches its receive loop"),
+    # the reload's old private handling: the failed target leaves the previous one in place, silently falling back nowhere
+    ("reload_private", MAIN, "\t\t\tlog_target_open(g_opts.log_path);",
+     "\t\t\t(void)omcid_logcap_open(&g_log, &g_log_ops, g_opts.log_path, OMCID_LOG_CAP);",
+     "log target at a reload: ONE plain syslog line"),
+    # no default target: the log goes nowhere but syslog after a failure
+    ("no_default", MAIN, "\t\trd = omcid_logcap_open(&g_log, &g_log_ops, OMCID_CFG_LOG_FILE, OMCID_LOG_CAP);",
+     "\t\trd = -2;", "log target at the start: ONE plain syslog line"),
+    # the line is not said
+    ("silent", MAIN, "\t\tsay(\"[omcid] The log cannot be written to %s (%s): it goes to %s instead.\", want, strerror(-rc), "
+     "g_log.path);", "\t\t(void)want;",
+     "log target at the start: ONE plain syslog line"),
+    # a reload back onto the file it already writes re-opens it (emptied: the earlier lines lost)
+    ("reopen_empties", MAIN, "\trc = g_log.fd >= 0 && str_eq(g_log.path, want) ? 0 : omcid_logcap_open(",
+     "\trc = 0 ? 0 : omcid_logcap_open(", "log target reload onto the file: the file is kept"),
+    # omcid.json names the requested target, not the one written
+    ("doc_requested", MAIN, "\tg_doc.log_in_use = g_log.fd >= 0 ? g_log.path : \"\";", "",
+     "log target at the start: omcid.json log.target is the file written"),
+]
 ENVOPEN = [
     # the start's reads open the env one by one again (the configuration, the software images: 10 opens at the hand start)
     ("no_start_phase", MAIN, "\tenv_phase_begin();   /* TASKS #732: the start's env reads", "\t/* TASKS #732: the start's env reads",
@@ -72,7 +100,7 @@ ENVOPEN = [
     # the phases kept but their snapshot never read: every read opens the env itself (W906 F16's per-variable opens)
     ("snapshot_unused", MAIN, "\tif (g_envsnap_depth) {\n", "\tif (0) {\n", "env opens: rl_old opened the U-Boot env"),
 ]
-MUTANTS = {"fallback": FALLBACK, "record": RECORD, "envopen": ENVOPEN}
+MUTANTS = {"fallback": FALLBACK, "record": RECORD, "logtarget": LOGTARGET, "envopen": ENVOPEN}
 
 
 class Broken(Exception):

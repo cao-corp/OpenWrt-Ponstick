@@ -1,0 +1,44 @@
+{
+ "format": "oem-tables-1",
+ "oem": "synthetic",
+ "image": "SYNTHNW",
+ "file": "none",
+ "sha256": "add033f3f8f341e5fba6956c289ed49d1f9308840fa863f2626a7570ce931d1c",
+ "src": "synthetic: a table document whose attribute lists are NOT whole (W1427 V1, part M20) — its 171 lists 1-5 and 8, so omcid's 6 (a table) and 7 (set by the Create) are not read, never absent — no real device, no unit's value",
+ "attrs_whole": false,
+ "classes_whole": true,
+ "defined_options": [
+  1
+ ],
+ "modes": [
+  {
+   "name": "standard",
+   "std_types": [
+    0
+   ]
+  }
+ ],
+ "tables": [
+  {
+   "index": 1,
+   "class": 171,
+   "name": "SynthExtVlan",
+   "std": 0,
+   "created_by": "olt",
+   "actions": 424,
+   "attrs": [
+    {"n": 1, "name": "Type", "type": "u8", "size": 1, "read": true, "write": true, "sbc": true, "option": 1, "avc": false},
+    {"n": 2, "name": "MaxSizeOfOpTbl", "type": "u16", "size": 2, "read": true, "write": false, "sbc": false, "option": 1, "avc": false},
+    {"n": 3, "name": "InputTPID", "type": "u16", "size": 2, "read": true, "write": true, "sbc": false, "option": 1, "avc": false},
+    {"n": 4, "name": "OutputTPID", "type": "u16", "size": 2, "read": true, "write": true, "sbc": false, "option": 1, "avc": false},
+    {"n": 5, "name": "DsMode", "type": "u8", "size": 1, "read": true, "write": true, "sbc": false, "option": 1, "avc": false},
+    {"n": 8, "name": "DscpMap2Pbit", "type": "string", "size": 24, "read": true, "write": true, "sbc": false, "option": 1, "avc": false}
+   ],
+   "defaults": {
+    "2": "0020",
+    "3": "8100",
+    "4": "8100"
+   }
+  }
+ ]
+}

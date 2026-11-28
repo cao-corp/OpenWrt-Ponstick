@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* sfp_io.h — the ONE seam between sfp_i2c and its devices (/dev/sfp_eeprom0|1, /dev/optic0, /dev/onu0,
- * /dev/i2c-0) plus the unit's reboot. Two implementations, chosen at link time:
+/* sfp_io.h — the ONE seam between sfp_i2c and its devices (/dev/sfp_eeprom0|1, /dev/optic0, /dev/onu0, mod_sfp_i2c's
+ * /proc/driver/sfp_i2c view) plus the unit's reboot. Two implementations, chosen at link time:
  *   sfp_io_rt.c    THE DROP-IN: raw o32 syscalls (open/close/ioctl/poll); its children (the reboot, config_onu) are spawned,
  *                  never forked (TASKS #673);
  *   sfp_io_fake.c  THE SANDBOX BUILD ONLY (build/mips/sfp_i2c.sbx): routes the same calls into W472's fakedev.c
@@ -36,10 +36,6 @@ int sio_handover(const char *fields, int wait_ms);
 void sio_reap(void);
 /* poll(2) over fds; the sandbox build maps device fds onto fakedev's select model. timeout_ms -1 = forever. */
 int sio_poll(struct pollfd *fds, u32 n, int timeout_ms);
-/* W1244 (SFP-A0-SRC): wait ms milliseconds, the whole time (a signal does not end it) — the EEPROM check's gap after a failed try.
- * sfp_io_rt.c = mono_sleep_ms; sfp_io_fake.c sleeps the same and appends "SLEEP ms=<ms>" to fakedev's log (the sandbox tests read
- * where the wait falls between the I2C transfers; sbx_diff drops the line: stock never waits). 0 or -errno. */
-int sio_sleep_ms(u32 ms);
 /* write a small text file (sysfs), no shell: 0 or -errno */
 int sio_write_file(const char *path, const char *text);
 /* read mod_sfp_i2c's /proc/driver/sfp_i2c/stats (DEVIATIONS §B B37; TASKS #546, W652) into buf (NUL-terminated): the length
@@ -47,5 +43,10 @@ int sio_write_file(const char *path, const char *text);
  * scenario writes one: the daemon then publishes `vpe1` null, like a module without the view). */
 #define SFP_VPE1_STATS_PATH "/proc/driver/sfp_i2c/stats"
 long sio_read_vpe1_stats(char *buf, u32 cap);
+/* SFP-TC-SHARE (W1291): mod_sfp_i2c's /proc/driver/sfp_i2c/chip_a0 — the A0h bytes 0-255 its census read from another device at
+ * 0x50 on the router's bus (root only, absent or empty unless read): the length or -errno. sfp_io_fake.c reads the sandbox's
+ * /cfg/w472/state/chip_a0. */
+#define SFP_CHIP_A0_PATH "/proc/driver/sfp_i2c/chip_a0"
+long sio_read_chip_a0(u8 *buf, u32 cap);
 
 #endif

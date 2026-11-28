@@ -111,9 +111,15 @@ static long io_uci_get(void *user, const char *path, char *out, u32 cap)
 	long n;
 	int rc;
 	(void)user;
+	/* "pkg.sec.opt" -> the option; "pkg.sec" -> the section's TYPE, as `uci get` and the daemon's glue answer it (this tree's
+	 * omcid finds the custom profile section by its type, omcid_config.c — W1334 §5.6; mibdump.c's getter, the same rule; r657's
+	 * omcid never asks for a type). W1334 part T18: until then a type query answered "absent", so no custom profile was ever
+	 * found here and the matrix could not state the card identity where this tree reads it */
 	dot1 = strchr(path, '.');
 	dot2 = dot1 ? strchr(dot1 + 1, '.') : NULL;
-	if (!dot1 || !dot2 || (size_t)(dot1 - path) >= sizeof pk)
+	if (!dot2)
+		dot2 = dot1 ? dot1 + strlen(dot1) : NULL;
+	if (!dot1 || (size_t)(dot1 - path) >= sizeof pk)
 		return -1;
 	memcpy(pk, path, (size_t)(dot1 - path));
 	pk[dot1 - path] = 0;
@@ -133,13 +139,14 @@ static long io_uci_get(void *user, const char *path, char *out, u32 cap)
 	{
 		char sec[64], opt[64];
 		size_t sl = (size_t)(dot2 - dot1 - 1);
-		if (sl >= sizeof sec || strlen(dot2 + 1) >= sizeof opt)
+		if (sl >= sizeof sec || (*dot2 && strlen(dot2 + 1) >= sizeof opt))
 			return -1;
 		memcpy(sec, dot1 + 1, sl);
 		sec[sl] = 0;
-		strcpy(opt, dot2 + 1);
+		if (*dot2)
+			strcpy(opt, dot2 + 1);
 		idd_sb_init(&sb, out, cap);
-		rc = idd_ucf_get_joined(&p, sec, opt, &sb);
+		rc = idd_ucf_get_joined(&p, sec, *dot2 ? opt : NULL, &sb);
 	}
 	if (rc < 0) {
 		out[0] = 0;
@@ -407,7 +414,13 @@ int main(int argc, char **argv)
 	static struct mib m;
 	static struct omci_ctx ctx;
 	static char *cargv[64];
-	static const struct omcid_cfg_io io = { NULL, io_uci_get, io_env_get, io_is_file, NULL };   /* no netifd (W1035) */
+	/* THE TWO TREES' configuration readers (W1334 part O9c: the base build broke on O6i / O6j's members): r657's struct
+	 * omcid_cfg_io has neither the netifd hook (W1035) nor the command line's -o (O6i) */
+#ifdef IDD_RULES
+	static struct omcid_cfg_io io = { NULL, io_uci_get, io_env_get, io_is_file };
+#else
+	static struct omcid_cfg_io io = { NULL, io_uci_get, io_env_get, io_is_file, NULL, 0 };   /* no netifd (W1035) */
+#endif
 	struct omcid_equip_hooks eh;
 	struct omcid_swimage_hooks sh;
 	const char *rules = NULL, *settings = NULL;
@@ -440,6 +453,9 @@ int main(int argc, char **argv)
 		fprintf(stderr, "omcid_identdump: the options end the daemon (help / version / a bad value)\n");
 		return 2;
 	}
+#ifndef IDD_RULES
+	io.omcc_argv = g_opts.omcc;   /* (W1334 part O6i: the command line's -o, THE RUN where it gives one) */
+#endif
 	omcid_cfg_resolve(&g_cfg, g_opts.given, &io);
 	if (g_cfg.from_uci) {
 		static char *uargv[OMCID_CFG_ARGV_MAX + 64];
@@ -464,7 +480,11 @@ int main(int argc, char **argv)
 	ctx.dev_issue_optic = dev_optic;
 	ctx.dev_issue_fd = dev_issue;
 	omcid_run_defaults(&ctx);
-	omcid_omcc_set(&ctx, g_opts.omcc);
+#ifdef IDD_RULES
+	omcid_omcc_set(&ctx, g_opts.omcc);   /* (r657's daemon: the -o of the options its configuration resolved) */
+#else
+	omcid_omcc_set(&ctx, g_cfg.prof.omcc_run);   /* (the daemon's: THE RUN, W1334 part O6j) */
+#endif
 	ctx.iop_mask = g_opts.iop_mask;
 	ctx.run.lct_port = g_opts.lct_port;
 	ctx.run.tmpl_load = tmpl_load;
@@ -476,8 +496,10 @@ int main(int argc, char **argv)
 	memset(&sh, 0, sizeof sh);
 	sh.proc_mtd = h_mtd;
 	omcid_swimage_hooks_set(&sh);
-#ifdef OMCID_ID_VENDOR_DEFAULT
-	omcid_ident_set(g_cfg.from_uci ? &g_cfg.id : NULL);   /* TASKS #621: the identity omcid sets, as the daemon */
+#ifndef IDD_RULES   /* this tree (no rules module): TASKS #621, the identity omcid sets, as the daemon. W1334 part O5c: the test
+		    * read OMCID_ID_VENDOR_DEFAULT, which left with ident_field — the rules module is the one thing r657 has and this
+		    * tree has not (above) */
+	omcid_ident_set(g_cfg.from_uci ? &g_cfg.id : NULL);
 #endif
 	rc = omci_api_init_seq(&ctx);
 	if (rc == 0)

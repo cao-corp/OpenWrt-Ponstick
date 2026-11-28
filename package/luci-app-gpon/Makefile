@@ -25,7 +25,8 @@
 #        without a reboot by config_onu's pins (a Save & Apply; at boot `config_onu boot`'s host_pin step) (DEVIATIONS B24 / §G).
 #      · #CLONE-DELTA(user: D17 identity truthfulness) TASKS #462: no "Custom ONT Identity" checkbox — the vendor ID,
 #        equipment ID and ONT version ARE what the OLT receives (defaults SPGA / SPGMAC / CC4.A, what omcid always sent),
-#        each shown with what omcid presents now (luci.gpon identity, read-only); DEVIATIONS §G.
+#        each a row of What the OLT sees beside the model's own value (omcid's persona.cells, W1345: the owner's value only
+#        behind its switch "Use my own value"); DEVIATIONS §G.
 #      · TASKS #465 (W519, user decisions Q1-Q7 2026-09-25): every "reboot to apply" text says what Save & Apply really
 #        does, from the backend's own declaration (`config_onu apply_rules` via luci.gpon apply_caps; interface:
 #        port_scoping/REBOOT_ON_CONFIG_REPORT.md §6); the ONU page asks before a Save & Apply that restarts omcid; the
@@ -71,7 +72,7 @@
 
 include $(TOPDIR)/rules.mk
 
-LUCI_TITLE:=GPON ONU configuration (Lantiq Falcon SFP)
+LUCI_TITLE:=GPON ONU configuration (Lantiq/MA5671A)
 LUCI_DESCRIPTION:=ONU identity/VLAN/interoperability, optical calibration and module status pages for \
 	the Lantiq GPON ONU stack, from the stock2 donor image, as a JavaScript LuCI app.
 # +gpon-stack-config pulls gpon-stack-bin and the kmods transitively (#325), so menuconfig cannot select

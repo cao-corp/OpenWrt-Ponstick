@@ -130,6 +130,12 @@ struct uenv {
 	int current;
 	u32 flags;
 	bool overlap;          /* the two copies overlap on one object: readable, never written (difference 7) */
+	/* W1368: the last uenv_setvars / uenv_setimage reached the media (the target copy's unlock / erase began). false after an error =
+	 * it returned before anything on the media changed (.flags, overlapping copies, a char device without
+	 * UENV_ALLOW_MTD_WRITE, a copy that cannot be opened for writing or is not the object uenv_open read, a value that does
+	 * not fit): a refusal, nothing written. true after an error = a failed write (the media was touched; the return code and
+	 * uenv's contract say which copy both readers use). */
+	bool touched;
 	int lockfd;
 	const char *lockpath;
 };

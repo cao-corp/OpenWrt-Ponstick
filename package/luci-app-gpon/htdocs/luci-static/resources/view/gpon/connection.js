@@ -32,9 +32,7 @@
  *      never a card: the box is its one home;
  *   4. FINDINGS: one card per problem, with its meaning, "Why we think so", a button saying what it does and its risk;
  *      identity questions open a guided form (where to find each value on the operator's equipment; the ONE picker of the
- *      device library, W1189); id.not_applied's evidence lines say where each value comes from (its fields[].from, W1189),
- *      and a remedy the module will not offer because the owner set one of its options says so in one line (remedies.matched[]
- *      why owner_value);
+ *      device library, W1189); id.not_applied's evidence lines say where each value comes from (its fields[].from, W1189);
  *   5. PROTECTION: when the OLT tried to install its firmware (#485's guard blocked it), or when the guard is off — its state
  *      and a link to ONU Configuration, where the setting is saved (D39, W816);
  *   6. SPEEDS AND PRIORITIES (collapsed; TASKS #498 phase 5): what the OLT set up for QoS — services → GEM ports (p-bits) →
@@ -72,9 +70,6 @@ function why(x) {
 		'no-fix': _('there is nothing to change for this'),
 		'bad-value': _('the module does not accept that value'),
 		'already-applied': _('it is already in place; undo it first'),
-		'trial-open': _('another trial is still running; wait for it to end or undo it'),
-		'trial-failed': _('the trial could not start'),
-		'no-trials': _('this firmware cannot run trials'),
 		'write-failed': _('a setting could not be saved; nothing was changed'),
 		'not-applied': _('it is not in place'),
 		'changed-since': _('a setting was changed since; undo would overwrite it')
@@ -117,7 +112,7 @@ function dbmText(x) {
 	if (x == null || x === '' || isNaN(+x))
 		return null;
 	const v = +x;
-	return (v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + ' dBm';
+	return ppt.signed(v.toFixed(1)) + ' dBm';
 }
 
 /* received optical power -> a word a person understands (GPON class B+: overload −8 dBm, sensitivity −27/−28 dBm) */
@@ -443,7 +438,7 @@ function findingWords(fd) {
 		break;
 	case 'id.password':
 		w.title = _('The OLT rejected the registration password');
-		w.meaning = _('Some operators check a password when the module registers. It must be the one they gave you.');
+		w.meaning = _('Some operators check a password when the module registers. Enter the one the operator supplied.');
 		w.action = _('Enter the password');
 		break;
 	case 'id.olt_checks_identity':
@@ -460,7 +455,7 @@ function findingWords(fd) {
 		if (x.maker_refuses) {   /* TASKS #664 / W1101: the device the module answers as refuses it the same way — information, nothing to do */
 			if (num(x['class']) === 441) {
 				w.title = _('The OLT reads the module\'s restart history');
-				w.meaning = _('The OLT asked for the module\'s restart history (item 441). The operator\'s own device does not have it either and answers the same way, so this has no effect.');
+				w.meaning = _('The OLT asked for the module\'s restart history. The operator\'s own ONT does not keep one either and answers the same way: no effect.');
 			}
 			else {
 				w.title = _('The OLT requests an item the operator\'s own device does not have either');
@@ -470,40 +465,34 @@ function findingWords(fd) {
 		}
 		/* W1119 B6: the OEM rule answers everything the OLT asks about as present, so an "unknown item" answer here is the device's own
 		   (own / oem) or one the module could not place (other) — never "an entity this module does not implement" */
-		w.title = (x.why === 'own' || x.why === 'oem') ? _('The OLT requests an entity this module does not implement')
-			: _('The module answered "unknown item" to entity %d').format(num(x['class']));
+		w.title = (x.why === 'own') ? _('The OLT requests an item this module does not have')
+			: (x.why === 'oem') ? _('The OLT requests an item the operator\'s own ONT does not have either')
+			: _('The module answered "unknown item" for OMCI entity %d').format(num(x['class']));
 		/* facts.owner 'vendor-specific' = a vendor range whose maker is not known (diagnose.uc class_owner): no maker to name */
 		const maker = (x.owner && x.owner !== 'vendor-specific') ? x.owner : null;
 		/* W695: a standard class carries its G.988 name (facts.g988_name, null for a vendor class) */
 		const what = (typeof x.g988_name === 'string' && x.g988_name && num(x['class']) != null)
-			? _('The OLT requested "%s" (standard entity %d).').format(x.g988_name, num(x['class']))
-			: maker ? _('The OLT requested entity %d, specific to %s.').format(num(x['class']), maker)
-			: _('The OLT requested entity %d.').format(num(x['class']));
+			? _('The OLT requested "%s" (OMCI entity %d).').format(x.g988_name, num(x['class']))
+			: maker ? _('The OLT requested OMCI entity %d, specific to %s.').format(num(x['class']), maker)
+			: _('The OLT requested OMCI entity %d.').format(num(x['class']));
 		/* W1101: facts.why — own (the module's own serial: its own firmware's answers), oem (the stock ONT's facts), other (store full …) */
-		const said = (x.why === 'own') ? _('The module answers as its own firmware does: it does not have this entity.')
-			: (x.why === 'oem') ? _('The device the module answers as does not have it either.')
+		const said = (x.why === 'own') ? _('The module answers as its own firmware does: it does not have this item.')
+			: (x.why === 'oem') ? _('The operator\'s own ONT, which the module answers as, does not have it either.')
 			: null;
 		w.meaning = what + ' ' + (said ? said + ' ' : '') + (x.harmless
-			? _('The service does not depend on this entity.')
-			: _('If the service does not work, download the report from the PON Logger page and send it.'));
+			? _('The service does not depend on this item.')
+			: _('If the service does not work, report it from the PON Logger page.'));
 		break;
 	}
 	case 'omci.reset_loop': {   /* W943: the OLT restarts the set-up right after one answer it rejects */
 		w.title = _('The OLT restarts the set-up over one answer');
 		const cls = num(x['class']);
-		const what = (typeof x.g988_name === 'string' && x.g988_name) ? _('Each time, the OLT restarted right after requesting "%s" (standard entity %d).').format(x.g988_name, cls)
-			: (x.owner && x.owner !== 'vendor-specific') ? _('Each time, the OLT restarted right after requesting entity %d, specific to %s.').format(cls, x.owner)
-			: _('Each time, the OLT restarted right after requesting entity %d.').format(cls);
+		const what = (typeof x.g988_name === 'string' && x.g988_name) ? _('Each time, the OLT restarted right after requesting "%s" (OMCI entity %d).').format(x.g988_name, cls)
+			: (x.owner && x.owner !== 'vendor-specific') ? _('Each time, the OLT restarted right after requesting OMCI entity %d, specific to %s.').format(cls, x.owner)
+			: _('Each time, the OLT restarted right after requesting OMCI entity %d.').format(cls);
 		w.meaning = what + ' ' + _('Download the report from the PON Logger page and send it, so support for it can be added.');
 		break;
 	}
-	case 'omci.remedy':   /* TASKS #697 (W1096): a row of the closed remedy table matches the failing line */
-		w.title = _('The module knows a change that may stop this');
-		w.meaning = (num(x.revert_after_s) != null)
-			? _('It changes how the module answers the OLT. The module tries it for %d minutes and keeps it only if the line then holds.').format(Math.max(1, Math.round(num(x.revert_after_s) / 60)))
-			: _('It changes how the module answers the OLT. The module keeps it only if the line then holds.');
-		w.action = _('Try the change');
-		break;
 	case 'svc.vlans_passed': {
 		const v = Array.isArray(x.vids) ? x.vids.filter(function(n) { return num(n) != null; }) : [];
 		w.title = N_(v.length, 'The operator\'s VLAN %s reaches the router tagged, as it is', 'The operator\'s VLANs %s reach the router tagged, as they are').format(v.join(', '));
@@ -520,10 +509,20 @@ function findingWords(fd) {
 			: _('Nothing travels on the extra set-up, so no action is needed.');
 		break;
 	}
+	case 'svc.same_vlan': {   /* r684 (part K2): services the OLT set up for another port of its ONT model whose VLANs the router
+		                         already gets from the services delivered, and whose GEM ports carry no frames — information */
+		const n = Array.isArray(x.duplicates) && x.duplicates.length ? x.duplicates.length : 1;
+		const v = vids.filter(function(k) { return num(k) != null; });
+		const nv = v.length;
+		w.title = N_(n, 'The OLT also set up a service for another port of the operator\'s ONT', 'The OLT also set up %d services for another port of the operator\'s ONT').format(n);
+		w.meaning = nv ? N_(nv, 'VLAN %s already reaches the router through the services the module delivers. Nothing travels on the extra set-up, so no action is needed.', 'VLANs %s already reach the router through the services the module delivers. Nothing travels on the extra set-up, so no action is needed.').format(v.join(', '))
+			: _('Nothing travels on the extra set-up, so no action is needed.');
+		break;
+	}
 	case 'me.unknown_instance':
 		w.title = _('The operator expects the Ethernet port under another number');
-		w.meaning = decidedBy(x) ? _('It looks for the port where this module does not put it.') + ' ' + decidedBy(x)
-			: _('It looks for the port where this module does not put it. The module can use the number it expects.');
+		w.meaning = decidedBy(x) ? _('The OLT looks for the Ethernet port under a number this module does not use.') + ' ' + decidedBy(x)
+			: _('The OLT looks for the Ethernet port under a number this module does not use. The module can use that number instead.');
 		w.action = (num(x.slot) != null) ? _('Use port number %d').format(num(x.slot)) : _('Use the number the OLT expects');
 		break;
 	case 'me.uni_type':
@@ -555,7 +554,7 @@ function findingWords(fd) {
 		else {
 			w.title = nr ? N_(nr, 'The module refused %d other request of the OLT', 'The module refused %d other requests of the OLT').format(nr)
 				: _('The module refused other requests of the OLT');
-			w.meaning = _('No other finding explains them. If a service does not work, download the report from the PON Logger page and send it.');
+			w.meaning = _('No other finding explains them. If a service does not work, report it from the PON Logger page.');
 		}
 		break;
 	}
@@ -585,9 +584,24 @@ function findingWords(fd) {
 		}
 		break;
 	}
-	case 'svc.conflict':   /* TASKS #672: a local VLAN setting the compile could not place on the OLT's services */
-		w.title = _('A local VLAN setting cannot be applied');
-		w.meaning = _('It does not fit the services the OLT set up, so the module could not place it. Check the VLAN settings on the ONU Configuration page.');
+	case 'svc.conflict':   /* TASKS #672, #787: a rule the compile could not place — who set it is the Service Map's conflicts[].source
+	                          (olt · module · owner; none: a map written before r684) */
+		if (x.source === 'olt') {
+			w.title = _('The OLT set up a VLAN rule the module cannot place exactly as sent');
+			w.meaning = _('This is the OLT\'s own rule, not a setting on this module. Each service\'s own line says whether it reaches the router.');
+		}
+		else if (x.source === 'module') {
+			w.title = _('The module cannot apply a VLAN rule of its own');
+			w.meaning = _('The module adds such rules itself, beyond what the OLT sent. It is not a setting on this module. Each service\'s own line says whether it reaches the router.');
+		}
+		else if (x.source === 'owner') {
+			w.title = _('A VLAN setting made on this module cannot be applied');
+			w.meaning = _('It does not fit the services the OLT set up. The ONU Configuration page says why it is not in force.');
+		}
+		else {
+			w.title = _('A VLAN rule cannot be placed on the OLT\'s services');
+			w.meaning = _('The service overview does not say who set it.');
+		}
 		break;
 	case 'mgmt.not_delivered':   /* TASKS #672: local.mgmt_delivered false */
 		w.title = _('The management VLAN does not reach the module');
@@ -598,12 +612,12 @@ function findingWords(fd) {
 	case 'mgmt.vlan_local':
 		/* W784 (#604): information only — a management VLAN terminates on the stick */
 		w.title = _('The management VLAN stays on the module');
-		w.meaning = _('You set a management VLAN, so the module handles it here. By default it tries to get an address on that VLAN. For now its traffic stays on the module and does not go to the LAN.');
+		w.meaning = _('A management VLAN is set, so the module handles it: by default it requests an address on it. Its traffic stays on the module and does not reach the LAN.');
 		break;
 	case 'omcid.not_answering':
 		/* TASKS #583 (W740): the model build got no answer from omcid; the monitor restarts it by itself */
-		w.title = _('omcid does not answer');
-		w.meaning = _('It handles the OLT configuration. The module restarts it by itself; check again in a minute. If this stays, restart the module.');
+		w.title = _('The GPON service does not answer');
+		w.meaning = _('It handles everything the OLT sets up. The module restarts it by itself: check again in a minute. If this persists, restart the module.');
 		break;
 	case 'omcid.persona': {
 		/* TASKS #687 (W1064): omcid answers the OLT as the operator's own device; the owner is told what that means */
@@ -657,13 +671,13 @@ function findingWords(fd) {
 		break;
 	case 'fw.guard_off':
 		w.title = _('Firmware protection is off');
-		w.meaning = _('If the OLT pushes a firmware image, it would replace this one.');
+		w.meaning = _('This firmware still never installs the operator\'s firmware; only this extra safety net is off.');
 		w.action = _('Turn protection back on');
 		break;
 	case 'reg.ranging_loop':
 		/* #599 FD5 (W774): the OLT keeps starting ranging and falling back; info only, no apply (gpon.ploam.ploam_timeout_1 is Expert-only) */
 		w.title = _('The OLT keeps starting this module\'s registration without completing it');
-		w.meaning = _('If the serial number is right and the fibre is good, the operator\'s registration may be running out of time. Check the fibre and the distance first. An advanced setting can give each attempt longer, but it rarely helps.');
+		w.meaning = _('If the serial number and the fibre are fine, each registration attempt may time out before the OLT completes it. Check the fibre and its length first.');
 		break;
 	case 'me.ip_hosts':
 		/* #599 MT1 (W774): a ZTE OLT provisions ME 134 instances the bridging stick does not have — info only */
@@ -682,7 +696,7 @@ function findingWords(fd) {
 	case 'ploam.alloc_reorder':
 		/* #599 (W773 §5): a re-ranging re-sent the same upload channels in a new order; info only, the stick matches 7.5.1 */
 		w.title = _('The OLT reordered this module\'s upstream channels after a reconnection');
-		w.meaning = _('This module handles the new order the same way the original firmware does. If the upload stops working after a reconnection, download the report from the PON Logger page and send it.');
+		w.meaning = _('This module handles the new order the same way the original firmware does. If the upload stops working after a reconnection, report it from the PON Logger page.');
 		break;
 	default:
 		w.known = false;
@@ -698,13 +712,13 @@ function evidenceWords(e) {
 	const x = (e && e.facts) || {}, n = function(k) { return num(x[k]); };
 	switch (e && e.code) {
 	case 'ev.identity_sent': {
-		/* E5 (W685, FD13): one value the OLT read (as sent) next to the setting */
-		const label = { vendor_id: _('The maker code'), ont_version: _('The hardware version'), equipment_id: _('The model'),
-			sw_version: _('The software version'), sw_version2: _('The second software version') }[x.field];
-		return label ? _('%s: the OLT read "%s", and the configured value is "%s".').format(label, String(x.sent != null ? x.sent : ''),
+		/* E5 (W685, FD13): one value the OLT read (as sent) next to the one the module presents, the row named by the tables (its
+		   `id`: a row of persona.cells[], part R2a) */
+		const label = gpon.cellName(x.id);
+		return label ? _('%s: the OLT read "%s", and the module presents "%s".').format(label, String(x.sent != null ? x.sent : ''),
 			String(x.setting != null ? x.setting : '')) : null;
 	}
-	case 'ev.sn_no_id': return _('The module announced its serial number, but the operator never gave it a connection number.');
+	case 'ev.sn_no_id': return _('The module announced its serial number, but the OLT never gave it its number on the fibre (ONU-ID).');
 	case 'ev.password_then_stop': return _('The OLT requested the password, then deregistered the module immediately after the response.');
 	case 'ev.loid_verdict': return (n('status') === 4) ? _('The OLT checked the LOID and reported that another device already uses it.')
 		: (n('status') === 3) ? _('The OLT checked the LOID and reported that its password is wrong.')
@@ -712,7 +726,6 @@ function evidenceWords(e) {
 	case 'ev.stall': return _('The OLT stopped sending configuration and has been silent for over a minute.');
 	case 'ev.identity_reads': return _('Just before it stopped, it read this module\'s make, model and software version.');
 	case 'ev.no_recording': return _('No recording of the messages is available, so this is a likely cause, not a certain one.');
-	case 'ev.remedy': return _('A recorded line shows it working.');
 	case 'ev.reset_loop': return (n('resets') != null && n('window_s') != null)
 		? _('The OLT restarted the set-up %d times in the last %d minutes.').format(n('resets'), Math.max(1, Math.round(n('window_s') / 60))) : null;
 	case 'ev.reset_resent': return (n('sends') != null) ? _('The OLT sent that request %d times before giving up.').format(n('sends')) : null;
@@ -746,7 +759,7 @@ function evidenceWords(e) {
 	case 'ev.header_clip': return (n('bits') != null) ? _('The OLT requested a %d-bit upstream burst preamble; the limit is 1024.').format(n('bits')) : null;   /* #599 W773 §4.8 */
 	case 'ev.alloc_reorder': return (n('count') != null) ? N_(n('count'), 'The operator re-sent %d upload channel in a new order after a reconnection.', 'The operator re-sent %d upload channels in a new order after a reconnection.').format(n('count')) : null;   /* #599 W773 §5 */
 	case 'ev.guard_setting': return _('The protection setting is off.');
-	case 'ev.omcid_no_answer': return _('omcid gave no answer within 1.5 seconds.');   /* TASKS #583 */
+	case 'ev.omcid_no_answer': return _('The GPON service gave no answer within 1.5 seconds.');   /* TASKS #583 */
 	/* W681 (#526) */
 	case 'ev.veip_pointer': return (n('slot') != null) ? _('The module refused VLAN settings for a virtual port in slot %d (no such port here).').format(n('slot'))
 		: null;
@@ -781,6 +794,12 @@ function riskKey(fix) {
 	return (t === 0 || t === 1) ? t : 2;
 }
 
+/* an identity fix on trial (CODES.md §0 applied_mode / applied_fixes[].mode `trial`: the journal keeps it while the line stays up,
+ * else undoes it; Undo is the page's own) — its one line beside the applied fix */
+function trialLine() {
+	return E('span', { 'class': 'gpa-small gpa-muted', 'style': 'display:block', 'data-trial': '' }, [ gpon.trialText(null, true) ]);
+}
+
 /* 'open' | 'applied' — from the finding's `applied` (CODES.md §0) */
 function applyState(f) {
 	return (f && f.applied) ? 'applied' : 'open';
@@ -795,7 +814,7 @@ function cardFindings(list) {
 		/* a QUIET finding (#716, CODES.md §0 `quiet`: omcid.persona, omcid.accepted, a harmless omci.other_refused) is never a card:
 		   the Services section's answer-rule line and its quiet lines say it (decision Q24: one place) */
 		.filter(function(x) { return x.f && !x.f.quiet && x.f.code !== 'fw.push_blocked' && x.f.code !== 'fw.guard_off' && x.f.code !== 'olt.remote_control' &&
-			x.f.code !== 'router.advice'; })
+			x.f.code !== 'router.advice'; })   /* it lives in "What the router must do" */
 		.sort(function(a, b) {
 			const ap = applyState(a.f) === 'applied' ? 1 : 0, bp = applyState(b.f) === 'applied' ? 1 : 0;
 			if (ap !== bp) return ap - bp;
@@ -1093,32 +1112,30 @@ function adjWords(rule) {
 
 /* CONN-PURE END */
 
-/* where a person finds each value an identity question asks for, and its validator: the module's own (gpon.vKey; the password is
- * typed as text — fixes.uc writes it in the unit's notation) */
+/* where a person finds each value a question of the assistant asks for, and its validator: the module's own (gpon.vKey; the
+ * password is typed as text — fixes.uc writes it in the unit's notation). W1345 (design §6.B): the values the OLT reads are NOT
+ * asked here — the Connection page carries no second editor of them: the model is named (the picker, `persona`) and a typed
+ * value is set on its home, ONU Configuration › What the OLT sees, whose help says where it is found on the operator's ONT */
 const ASK_FIELDS = {
 	nSerial: { label: _('Serial number'), where: _('On the sticker under the operator\'s ONT, next to "GPON SN" or "SN". It looks like HWTC1234ABCD.'),
 		placeholder: 'HWTC1234ABCD', validate: gpon.vKey('gpon.onu.nSerial') },
 	ploam_password: { label: _('Registration password'), where: _('The operator supplies it with the contract. It is also called PLOAM password, SLID or registration ID.'),
 		validate: gpon.vKey('gpon.onu.ploam_password', function() { return { 'gpon.onu.ploam_password_fmt': 'text' }; }), password: true },
 	omci_loid: { label: _('LOID (line ID)'), where: _('Some operators give a LOID and its password with the contract.'), validate: gpon.vKey('gpon.onu.omci_loid') },
-	omci_lpwd: { label: _('LOID password'), where: _('Given together with the LOID.'), validate: gpon.vKey('gpon.onu.omci_lpwd'), password: true },
-	vendor_id: { label: _('Vendor code'), where: _('The first 4 letters of the serial number on the operator\'s ONT, e.g. HWTC for Huawei.'),
-		placeholder: 'HWTC', validate: gpon.vKey('gpon.onu.vendor_id') },
-	equipment_id: { label: _('Model'), where: _('On the sticker of the operator\'s ONT, e.g. HG8245H.'), placeholder: 'HG8245H', validate: gpon.vKey('gpon.onu.equipment_id') },
-	ont_version: { label: _('Hardware version'), where: _('On the web page of the operator\'s ONT, under Device Information.'), validate: gpon.vKey('gpon.onu.ont_version') },
-	omcid_version: { label: _('Software version'), where: _('On the web page of the operator\'s ONT, next to "Software version", e.g. V5R019C10S125. If you cannot find it, leave it empty: it is then not changed.'),
-		validate: gpon.vKey('gpon.onu.omcid_version') },
+	omci_lpwd: { label: _('LOID password'), where: _('Given together with the LOID.'), validate: gpon.vKey('gpon.onu.omci_lpwd'), password: true }
 };
 
-/* W1189 (§1.8, the ONE picker): the library device's label value (library.json devices[].label_values) each form field shows */
-const DEVICE_MAP = { vendor_id: 'vendor_id', equipment_id: 'equipment_id', ont_version: 'ont_version', omcid_version: 'sw_version' };
-
-/* W1242 (W1241 S2, W1228 C3): a device picked in the identity form is NAMED, never copied — the fix takes its name as `persona`
- * (fix.device_fields, CODES.md fix.enter_identity) and fixes.uc writes only the label values the owner typed (model_named: an empty
- * label option presents the device's own value). -> the device's value of form field n, '' when it has none */
-function deviceValue(d, n) {
-	const v = d ? (d.label_values || {})[DEVICE_MAP[n]] : null;
-	return (v == null) ? '' : String(v);
+/* the options whose home is ONU Configuration › What the OLT sees (W1334 §5.6: the rows `common` stored on the unit — the identity's
+ * own table, key_forms' profile tables, gpon.identityRows): the assistant may still ask for one (its fix path is the step-6
+ * coder's), the page never draws a field for it */
+function identityHomes(persona) {
+	const out = {};
+	gpon.identityRows(persona).forEach(function(c) {
+		const u = (c.common && c.place && c.place.store === 'unit') ? /^gpon\.onu\.([A-Za-z0-9_]+)$/.exec(String(c.place.uci || '')) : null;
+		if (u)
+			out[u[1]] = true;
+	});
+	return out;
 }
 
 function injectStyle() {
@@ -1232,6 +1249,8 @@ function notInForceWhy(rec) {
 	case 'olt_control': return _('The OLT\'s TV settings use a VLAN rule the module does not support.');
 	/* TASKS #757 (W1187): held, but the router would not receive the VLAN in the chosen form (omcid's walk of the rules) */
 	case 'not_received': return _('With the VLAN rules now in place, the router would not receive this service in the chosen way.');
+	/* r684 (part V1): the router's own port cannot admit the VLAN the entry names */
+	case 'filter_refuses': return _('The VLAN filter of the router\'s port cannot take this VLAN.');
 	}
 	return (rec && rec.why) || '';
 }
@@ -1274,7 +1293,7 @@ return view.extend({
 		/* the "What the OLT asked" ledger (the largest document of the poll) is drawn in Expert mode only: asked for there only */
 		const mode = gpon.loadMode();
 		return Promise.all([ L.resolveDefault(callAssist(false), { error: 'failed' }), L.resolveDefault(gpon.callServices(), { error: 'failed' }),
-			mode, L.resolveDefault(callOltReq(), null), gpon.loadKeyForms(), L.resolveDefault(gpon.callProfileGet(), null),
+			mode, L.resolveDefault(callOltReq(), null), gpon.loadKeyForms(), gpon.profileGet(null),
 			L.resolveDefault(uci.load('gpon').then(function() { return true; }), false), L.resolveDefault(callTv(), null),
 			mode.then(function(expert) { return (expert === true) ? L.resolveDefault(gpon.callOltAsked(), null) : null; }) ]);
 	},
@@ -1481,7 +1500,7 @@ return view.extend({
 		 * first, so it shows also before the OLT has set up any service, where it matters most */
 		const pa = this.persona;
 		if (pa && typeof pa === 'object') {
-			const pmk = (pa.stack && pa.stack.maker) || null;
+			const pmk = (pa.family && pa.family.maker) || null;
 			const who = (pa.name && (pa.label || pa.oem)) ?_('The module answers the OLT as %s does.').format(String(pa.label || pa.oem))
 				: pmk ? _('The module answers the OLT as an ONT made by %s does: everything the OLT asks for is assumed present unless that maker\'s ONTs lack it.').format(String(pmk))
 				: _('The module answers the OLT as the operator\'s own device would: everything the OLT asks for is assumed present.');
@@ -1551,7 +1570,7 @@ return view.extend({
 		const box = E('div', { 'class': 'gpc-diagram' });
 		sec.appendChild(box);
 		this.mounts.push([ box, spec ]);
-		sec.appendChild(P(_('One coloured line per service: the operator\'s VLAN on the left, the router\'s on the right, what the module does in between. Point at a line for its GEM ports and state.'), 'gpa-muted gpa-small gpc-note'));
+		sec.appendChild(P(_('One coloured line per service: the operator\'s VLAN on the left, the router\'s on the right, what the module does in between. Point at a line for its fibre channels (GEM ports) and its state.'), 'gpa-muted gpa-small gpc-note'));
 		/* TASKS #700 / #717: WHAT THE ROUTER GETS, per service, under its line — what the router sends / receives (W1090 `router`);
 		 * a service with a VLAN of its own (delivery.olt_vid, W1123) says who chose that (the module or the owner) and offers
 		 * Change…, which stages the owner's choice for Save & Apply. A delivered service without a choice is listed only when it says
@@ -1674,17 +1693,24 @@ return view.extend({
 	 * sentence per row of a kind this page knows (gpon.js adviceItem; an unknown kind is left out, as the assistant counts it);
 	 * nothing without that finding */
 	renderRouterAdvice: function() {
+		/* TASKS #777 R1 (W1279): ONE finding — the device's rows (what the operator checks outside the fibre) and this line's rows (from
+		   the OLT's own set-up, evidence 'olt'), already merged by kind on one precedence; a row that overrode the device's says so */
 		const f = (this.ok() && Array.isArray(this.doc.findings) ? this.doc.findings : []).filter(function(x) { return x && x.code === 'router.advice'; })[0];
 		const rows = (f && f.facts && Array.isArray(f.facts.advice)) ? f.facts.advice : [];
-		const items = rows.map(function(a) { return gpon.adviceItem(a); }).filter(function(x) { return x; });
-		if (!items.length)
+		const item = function(a) { return gpon.adviceItem(a); };
+		const dev = rows.filter(function(a) { return a && a.evidence !== 'olt'; }).map(item).filter(function(x) { return x; });
+		const line = rows.filter(function(a) { return a && a.evidence === 'olt'; }).map(item).filter(function(x) { return x; });
+		if (!dev.length && !line.length)
 			return '';
 		return E('div', { 'class': 'gpc-sec', 'data-sec': 'router' }, [
 			E('h3', {}, [ gpon.icon('router', 22), _('What the router must do') ]),
-			P(_('The operator checks these outside the fibre link. The module cannot do them: set them on the router.')),
-			E('ul', { 'class': 'gpc-advice' }, items),
+			dev.length ? P(_('The operator checks these outside the fibre link. The module cannot do them: set them on the router.')) : '',
+			dev.length ? E('ul', { 'class': 'gpc-advice', 'data-advice-group': 'device' }, dev) : '',
+			line.length ? P(_('From the OLT\'s set-up of this line, the router also needs:')) : '',
+			line.length ? E('ul', { 'class': 'gpc-advice', 'data-advice-group': 'line' }, line) : '',
 			P(_('Not checked by the module.'), 'gpa-small gpa-muted') ]);
 	},
+
 
 	/* W1119 B1/B5 (#716): what answering as the operator's device means here, quietly at the end of Services — the settings kept as
 	 * sent (omcid.accepted) and the refused requests no service uses (omci.other_refused, its evidence lines one click away). By
@@ -1889,14 +1915,14 @@ return view.extend({
 		const words = function(c) { return !c ? _('automatic') : (c.choice === 'untagged') ? _('untagged (no VLAN)') : _('VLAN %d').format(c.vid); };
 		const same = (!staged && !applied) || (staged && applied && staged.choice === applied.choice && staged.vid === applied.vid);
 		if (!same)
-			return E('p', { 'class': 'gpa-small gpc-pending' }, [ _('TV to the router: %s').format(words(staged)), ' ',
+			return E('p', { 'class': 'gpa-small gpc-pending', 'data-tv-choice': 'staged' }, [ _('TV to the router: %s').format(words(staged)), ' ',
 				E('span', { 'class': 'gpa-muted gpa-small' }, [ _('(after Save & Apply)') ]) ]);
 		if (!applied)
 			return '';
 		if (ch.in_force === false)
-			return E('p', { 'class': 'gpa-small gpc-pending' }, [ _('The TV choice (%s) is not in force: %s').format(words(applied),
+			return E('p', { 'class': 'gpa-small gpc-pending', 'data-tv-choice': 'refused', 'data-reason': ch.reason || null }, [ _('The TV choice (%s) is not in force: %s').format(words(applied),
 				notInForceWhy(ch) || _('the module could not put it in force.')) ]);
-		return E('p', { 'class': 'gpa-small' }, [ _('TV to the router: %s').format(words(applied)), ' ',
+		return E('p', { 'class': 'gpa-small', 'data-tv-choice': 'in-force' }, [ _('TV to the router: %s').format(words(applied)), ' ',
 			E('span', { 'class': 'gpa-muted gpa-small' }, [ _('(local setting)') ]) ]);
 	},
 
@@ -1907,24 +1933,15 @@ return view.extend({
 		const list = cardFindings(this.doc.findings);
 		const sec = E('div', { 'class': 'gpc-sec' }, [ E('h3', {}, [ gpon.icon('alert', 22), _('What we found'),
 			list.length ? E('span', { 'class': 'gpc-count' }, [ String(list.length) ]) : '' ]) ]);
-		/* W1189 / W1206 §3 (CODES.md §0 remedies): a remedy of the table matches this line but changes an option the owner set —
-		 * the module leaves the owner's value, and says so in one line */
-		const rm = (this.doc.remedies && Array.isArray(this.doc.remedies.matched)) ? this.doc.remedies.matched : [];
-		const kept = rm.some(function(r) { return r && r.why === 'owner_value'; })
-			? P(_('The module knows a change that may stop this.') + ' ' + _('This option was set on this module, so the module leaves it.'), 'gpa-small gpa-muted gpc-remedy-kept') : '';
 		if (!list.length) {
 			const allOk = heroOf(this.doc, this.ctx()).state === 'ok';
 			sec.appendChild(allOk
 				? gpon.notice('ok', [ P(_('Nothing to fix. The page checks again every 10 seconds.')) ], { title: _('No problems found') })
 				: gpon.notice('info', [ P(_('The later steps are checked once the step above works. The page checks again every 10 seconds.')) ],
 					{ title: _('Nothing more to fix here yet') }));
-			if (kept)
-				sec.appendChild(kept);
 			return sec;
 		}
 		sec.appendChild(E('div', { 'class': 'gpa-cards' }, list.map(L.bind(this.card, this))));
-		if (kept)
-			sec.appendChild(kept);
 		return sec;
 	},
 
@@ -1951,24 +1968,12 @@ return view.extend({
 					E('span', { 'style': 'flex:1 1 12em' }, [ w.known ? (w.action || w.title) : a.id,
 						/* #559: the Undo says WHAT the change answered — the OMCI item (ME class) when the id carries it */
 						(typeof fx['class'] === 'number') ? E('span', { 'class': 'gpa-small gpa-muted' }, [ ' · ', _('item %d').format(fx['class']) ]) : '',
-						when ? E('span', { 'class': 'gpa-small gpa-muted' }, [ ' · ', when ]) : '' ]),
+						when ? E('span', { 'class': 'gpa-small gpa-muted' }, [ ' · ', when ]) : '',
+						(a.mode === 'trial') ? trialLine() : '' ]),
 					btn('cbi-button-neutral', 'undo', _('Undo'), ui.createHandlerFn(self, 'undoFinding', { id: a.id, code: a.code, facts: fx }))
 				]);
 			}))
 		]);
-	},
-
-	/* W1189 / W1206 §3: who gives an identity value the OLT read differently (id.not_applied facts.fields[].from: omcid.json
-	 * persona.presented[].from) — "(from DEVICE)", "(from the FAMILY family)", "(set on ONU Configuration)"; '' when unknown */
-	fromWords: function(from) {
-		const pa = this.persona || {}, st = pa.stack || {};
-		if (from === 'owner')
-			return _('(set on ONU Configuration)');
-		if (from === 'device' && gpon.personaShort(pa) && pa.name)
-			return _('(from %s)').format(String(pa.label || gpon.personaShort(pa)));
-		if (from === 'stack' && (st.label || st.name))
-			return _('(from the %s family)').format(String(st.label || st.name));
-		return '';
 	},
 
 	card: function(f) {
@@ -1976,18 +1981,23 @@ return view.extend({
 		const fix = f.fix || null, rk = riskKey(fix);
 		const fromOf = {};
 		if (f.code === 'id.not_applied' && f.facts && Array.isArray(f.facts.fields))
-			f.facts.fields.forEach(function(x) { if (x && x.field) fromOf[x.field] = x.from; });
+			f.facts.fields.forEach(function(x) { if (x && x.id) fromOf[x.id] = x.from; });
 		const why = (Array.isArray(f.evidence) ? f.evidence : []).map(function(e) {
 			const t = evidenceWords(e) || ((e && e.text) ? String(e.text) : null);
-			const src = (t && e && e.code === 'ev.identity_sent' && e.facts) ? self.fromWords(fromOf[e.facts.field]) : '';
+			/* where the value in force comes from (id.not_applied facts.fields[].from, joined to the evidence by the row's `id`), in the
+			 * identity's ONE set of words (gpon.layerWords: "(set on ONU Configuration)", "(from MODEL)", "(from the FAMILY family)";
+			 * none for the module's) */
+			const lw = (t && e && e.code === 'ev.identity_sent' && e.facts) ? gpon.layerWords(fromOf[e.facts.id], self.persona || null) : null;
+			const src = lw ? lw.note : '';
 			return (t && src) ? t + ' ' + src : t; }).filter(function(x) { return x; });
 		const status = applyState(f);
 		const action = fixable(f) ? { label: w.action, icon: (fix.kind === 'ask') ? 'person' : 'wrench', run: ui.createHandlerFn(this, 'applyFinding', f) } : null;
 		const undo = (status === 'applied') ? { label: _('Undo'), run: ui.createHandlerFn(this, 'undoFinding', f) } : null;
 		return gpon.findingCard({
-			id: f.id, severity: f.severity, title: w.title, meaning: w.meaning, why: why,
+			id: f.id, code: f.code, severity: f.severity, title: w.title, meaning: w.meaning, why: why,
 			risk: (rk != null && status !== 'applied') ? this.riskChip(fix) : null,
-			status: status, statusText: (status === 'applied') ? _('Applied') : null, action: action, undo: undo, extra: null
+			status: status, statusText: (status === 'applied') ? _('Applied') : null, action: action, undo: undo,
+			extra: (status === 'applied' && f.applied_mode === 'trial') ? [ trialLine() ] : null
 		});
 	},
 
@@ -2014,7 +2024,7 @@ return view.extend({
 		if (rk === 2 || effect === 'reregister')
 			body.push(P(_('The module re-registers with the OLT: the internet stops for up to a minute. This can be undone.')));
 		else if (rk === 'power')
-			body.push(P(_('The OLT sees the module\'s launch power change while the module has no ONU-ID. Nothing else changes. This can be undone.')));
+			body.push(P(_('While the module is not yet registered, the OLT sees its transmit power change. Nothing else changes. This can be undone.')));
 		else if (effect === 'reboot')
 			body.push(P(_('The change takes effect after the next restart of the module. It can be undone.')));
 		else
@@ -2039,16 +2049,16 @@ return view.extend({
 				return gpon.notify(false, _('The connection assistant is not installed in this firmware.'));
 			if (r && r.code === 'attempt-limit')
 				return self.attemptLimit(f, values, r.result || {});
+			/* the journal's own reason is the command line's (--join): the page's words, the open trial named */
+			if (r && r.code === 'experiment-open')
+				return gpon.trialBusyText(null).then(function(t) { gpon.notify(false, t); });
 			if (r && r.code === 'needs-values' && f.fix.kind === 'ask')
 				return self.askForm(f);
 			if (!r || !r.ok)
 				return gpon.notify(false, _('The change was not made: %s').format(why(r)));
 			if (r.code === 'unchanged')
 				return gpon.notify(true, _('Nothing to change: the module already uses these values.'));
-			if (r.code === 'trial' && num(r.revert_in_s) != null)
-				gpon.notify(true, _('Trying the change for %d minutes: it is undone unless the line holds.').format(Math.max(1, Math.round(num(r.revert_in_s) / 60))));
-			else
-				gpon.notify(true, _('Done: %s').format(w.action));
+			gpon.notify(true, _('Done: %s').format(w.action));
 			if (r.warning)
 				gpon.notify(false, _('Note from the assistant: %s').format(r.warning));
 			return self.refresh(true);
@@ -2100,8 +2110,12 @@ return view.extend({
 	askForm: function(f) {
 		const self = this, w = findingWords(f);
 		const fix = f.fix, title = w.action;
-		const names = (Array.isArray(fix.ask) ? fix.ask : []).filter(function(n) { return ASK_FIELDS[n]; });
-		const unknown = (Array.isArray(fix.ask) ? fix.ask : []).filter(function(n) { return !ASK_FIELDS[n] && /^[A-Za-z_]{1,32}$/.test(n); });
+		/* W1345 (design §6.B): a value the OLT reads is never a field here; the model is named (`persona`) */
+		const homes = identityHomes(this.persona);
+		const asked = (Array.isArray(fix.ask) ? fix.ask : []);
+		const idAsked = asked.filter(function(n) { return homes[n]; });
+		const names = asked.filter(function(n) { return ASK_FIELDS[n]; });
+		const unknown = asked.filter(function(n) { return !ASK_FIELDS[n] && !homes[n] && n !== 'persona' && /^[A-Za-z_]{1,32}$/.test(n); });
 		/* fix.optional (P5): a field that may stay empty — empty = that value is not changed; every other field is required
 		 * (P3 fixes.uc answers needs-values without it) */
 		const optional = {};
@@ -2112,7 +2126,7 @@ return view.extend({
 				'autocomplete': 'off', 'spellcheck': 'false', 'class': 'cbi-input-text' });
 			const err = E('div', { 'class': 'gpc-err', 'aria-live': 'polite' });
 			const optMark = E('span', { 'class': 'gpc-opt' }, [ optional[n] ? ' ' + _('(optional)') : '' ]);
-			inputs[n] = { input: inp, err: err, spec: spec, optional: !!optional[n], covered: false, optMark: optMark };
+			inputs[n] = { input: inp, err: err, spec: spec, optional: !!optional[n], optMark: optMark };
 			return E('div', { 'class': 'gpc-field' }, [
 				E('label', { 'for': 'gpc-ask-' + n }, [ spec.label, optMark ]), inp,
 				E('div', { 'class': 'gpc-where', 'id': 'gpc-ask-' + n + '-w' }, [ gpon.icon('info', 16), spec.where ]), err
@@ -2126,73 +2140,57 @@ return view.extend({
 		form.appendChild(presetBox);
 		names.forEach(function(n) { form.appendChild(field(n, ASK_FIELDS[n])); });
 		unknown.forEach(function(n) { form.appendChild(field(n, { label: n, where: _('The assistant requires this value.'), validate: gpon.vSafe(64) })); });
-		const idNames = names.filter(function(n) { return DEVICE_MAP[n]; });
-		/* W1189 (§1.8), W1229 (W1225 §2): THE model chooser (tools/pp_models.js) in its fill mode — the library's devices that carry
-		 * label values, a row per model, read when the chooser opens; it opens OVER this form (gpon.dialog stack) and "Use this
-		 * model" hands the device back. W1242 (W1241 S2): offered only when the fix takes a device's name (fix.device_fields
-		 * `persona`); the device picked is NAMED, never copied: its values become the empty fields' placeholders, each field it
-		 * has a value for may stay empty (the device presents its own), and the form sends the name with the values the owner
-		 * typed — what ONU Configuration's chooser does */
-		const takesDevice = Array.isArray(fix.device_fields) && fix.device_fields.indexOf('persona') >= 0;
+		/* THE model chooser (tools/pp_models.js) in its fill mode — it opens OVER this form (gpon.dialog stack) and "Use this model"
+		 * hands the model back: the fix receives its NAME (`persona`, the one identity value this step sets: a base choice) */
+		const takesModel = asked.indexOf('persona') >= 0 || (Array.isArray(fix.device_fields) && fix.device_fields.indexOf('persona') >= 0);
+		const modelErr = E('div', { 'class': 'gpc-err', 'aria-live': 'polite' });
 		let chosen = null;
-		if (idNames.length && takesDevice) {
-			const also = E('div', { 'class': 'gpc-preset-also' });
-			const fillFrom = function(p) {
-				chosen = p || null;
-				dom.content(also, []);
-				idNames.forEach(function(n) {
-					const v = deviceValue(chosen, n), x = inputs[n];
-					x.input.placeholder = (v !== '') ? v : (x.spec.placeholder || '');
-					x.covered = (v !== '');
-					x.optMark.textContent = (x.optional || x.covered) ? ' ' + _('(optional)') : '';
-				});
-				if (!p) return;
-				const lines = [ E('div', { 'class': 'gpc-where' }, [ gpon.icon('info', 16), _('The module then answers the OLT as this device. A field left empty keeps the device\'s value; a value typed replaces it.') ]) ];
-				/* W681 (#526 PS3): an entry whose source does not name the box's model (no equipment ID among its label
-				 * values): the field stays required, and the person is told to type it */
-				if (deviceValue(p, 'equipment_id') === '' && inputs.equipment_id)
-					lines.push(E('div', { 'class': 'gpc-where' }, [ gpon.icon('info', 16), _('This entry has no model: type it from the sticker on the operator\'s ONT.') ]));
-				/* (the public-summary notice of a provisional entry is the chooser's detail pane's: seen before it is used) */
-				dom.content(also, lines);
-			};
-			const typed = function(n) { return inputs[n] ? String(inputs[n].input.value || '').trim() : ''; };
-			const presented = function(id) {
-				const r = (self.persona && Array.isArray(self.persona.presented)) ? self.persona.presented.filter(function(x) { return x && x.id === id; })[0] : null;
-				return (r && r.value != null) ? String(r.value) : '';
-			};
-			const pb = gpon.pickButton({ id: 'gpc-ask-preset', label: _('The operator\'s ONT model'), text: _('— enter the values by hand —'),
+		if (takesModel) {
+			const pb = gpon.pickButton({ id: 'gpc-ask-preset', label: _('The operator\'s ONT model'), text: _('— choose a model —'),
 				onOpen: function(button) {
-					const pst = (self.persona && self.persona.stack) || {};
+					const fam = (self.persona && self.persona.family) || {};
+					const inForce = function(id) {
+						const r = (self.persona && Array.isArray(self.persona.cells)) ? self.persona.cells.filter(function(x) { return x && x.id === id; })[0] : null;
+						return (r && r.in_force && r.in_force.value != null) ? String(r.in_force.value) : '';
+					};
 					ppm.open({ mode: 'fill', stack: true, opener: button, value: chosen ? String(chosen.name) : '', persona: self.persona,
-						ctx: { vid: typed('vendor_id') || presented('vendor_id'), eid: typed('equipment_id') || presented('equipment_id'),
-							stack: (pst.by === 'serial') ? pst.name : null },
+						ctx: { vid: inForce('vendor_id'), eid: inForce('equipment_id'), family: (fam.by === 'serial') ? fam.name : null },
 						onUse: function(r) {
 							if (!r.device)
 								return;
-							fillFrom(r.device);
+							chosen = r.device;
+							modelErr.textContent = '';
 							pb.set(String(r.device.label || r.device.name), null);
 						} });
 				} });
 			dom.content(presetBox, [ E('label', { 'for': 'gpc-ask-preset' }, [ _('The operator\'s ONT model') ]), pb.node,
-				E('div', { 'class': 'gpc-where' }, [ gpon.icon('info', 16), _('Pick it to use its values: they show in the empty fields below. Check them against the operator\'s ONT.') ]), also ]);
+				E('div', { 'class': 'gpc-where' }, [ gpon.icon('info', 16), _('The module then answers the OLT as this model.') ]), modelErr ]);
 		}
+		/* the values the OLT reads: set on their one home (its help says where each is found on the operator's ONT) */
+		if (takesModel || idAsked.length)
+			form.appendChild(E('div', { 'class': 'gpc-where gpc-id-home' }, [ gpon.icon('info', 16), E('span', {}, [
+				_('A value no listed model gives (Vendor ID, Equipment ID, versions) is set on ONU Configuration › What the OLT sees.') + ' ',
+				E('a', { 'href': L.url('admin/gpon/config_onu') + '#ident' }, [ _('Open What the OLT sees') ]) ]) ]));
 		const submit = function() {
 			const values = {};
 			let bad = false;
 			Object.keys(inputs).forEach(function(n) {
 				const x = inputs[n], v = String(x.input.value || '').trim();
-				const ok = (v === '' && !x.optional && !x.covered && names.length + unknown.length > 1) ? _('Enter this value.')
+				const ok = (v === '' && !x.optional && names.length + unknown.length > 1) ? _('Enter this value.')
 					: x.spec.validate ? x.spec.validate(null, v) : true;
 				if (ok !== true) { x.err.textContent = ok; bad = true; }
 				else x.err.textContent = '';
 				if (v !== '') values[n] = v;
 			});
-			/* the chosen device's name (W1242: with only the values typed) */
+			/* the chosen model's name */
 			if (chosen)
 				values.persona = String(chosen.name);
 			if (!bad && !Object.keys(values).length) {
 				const first = inputs[Object.keys(inputs)[0]];
-				if (first) first.err.textContent = _('Enter at least one value.');
+				if (first)
+					first.err.textContent = _('Enter at least one value.');
+				else
+					modelErr.textContent = _('Choose a model.');
 				bad = true;
 			}
 			if (bad)
@@ -2201,15 +2199,22 @@ return view.extend({
 			self.runApply(f, values, false);
 		};
 		const effect = fix.effect;
-		form.appendChild(E('div', {}, [ this.riskChip(fix) ]));
-		if (effect === 'reregister')
-			form.appendChild(P(_('Applying makes the module re-register with the OLT: the internet stops for up to a minute.'), 'gpa-small'));
-		else if (effect === 'reboot')
-			form.appendChild(P(_('The change takes effect after the next restart of the module. It can be undone.'), 'gpa-small'));
+		/* nothing to enter: every value asked is one the OLT reads and no model is asked — the form only points at the values'
+		 * one home, so it has nothing to apply and says nothing about applying: one button, Close (an Apply here did nothing
+		 * the owner could see) */
+		const nothing = !takesModel && !Object.keys(inputs).length;
+		if (!nothing) {
+			form.appendChild(E('div', {}, [ this.riskChip(fix) ]));
+			if (effect === 'reregister')
+				form.appendChild(P(_('Applying makes the module re-register with the OLT: the internet stops for up to a minute.'), 'gpa-small'));
+			else if (effect === 'reboot')
+				form.appendChild(P(_('The change takes effect after the next restart of the module. It can be undone.'), 'gpa-small'));
+		}
 		/* D39 (W816): an assistant fix is an ACTION, so its button is not labelled like LuCI's footer Save */
 		gpon.dialog({ title: title, body: form,
-			actions: [ { label: _('Cancel'), cancel: true, cls: 'gpa-btn cbi-button-neutral' },
-				{ label: (effect === 'reregister') ? _('Apply and reconnect') : _('Apply'), icon: 'check', cls: 'cbi-button-action important', fn: function() { submit(); } } ] });
+			actions: nothing ? [ { label: _('Close'), cancel: true, cls: 'gpa-btn cbi-button-neutral' } ]
+				: [ { label: _('Cancel'), cancel: true, cls: 'gpa-btn cbi-button-neutral' },
+				    { label: (effect === 'reregister') ? _('Apply and reconnect') : _('Apply'), icon: 'check', cls: 'cbi-button-action important', fn: function() { submit(); } } ] });
 	},
 
 	/* -------------------------------------------------------- remote control (#600) */
@@ -2386,8 +2391,8 @@ return view.extend({
 		const g = this.guard();
 		return E('div', { 'class': 'gpc-guard' }, [
 			E('p', {}, [ E('strong', {}, [ _('Extra safety net against firmware from the operator') ]) ]),
-			P(g.enabled ? _('On: no program on the module can write firmware to its flash or choose which firmware starts.')
-				: _('Off: only the safety net is off. This firmware still never installs the operator\'s firmware.'), 'gpa-small gpa-muted'),
+			P(g.enabled ? _('On: the GPON service cannot write firmware to flash or choose which firmware starts.')
+				: _('Off: only the safety net is off. The module still never installs the operator\'s firmware.'), 'gpa-small gpa-muted'),
 			E('p', {}, [ E('a', { 'href': L.url('admin/gpon/config_onu') }, [ _('Change it on GPON → ONU Configuration ›') ]) ])
 		]);
 	},
@@ -2433,9 +2438,9 @@ return view.extend({
 		}
 		if (!g.enabled)
 			return E('div', { 'class': 'gpc-sec' }, [ gpon.notice('warn', [
-				P(_('This firmware still never installs the operator\'s firmware; only the second line of defence is off.')),
+				P(_('The module still never installs the operator\'s firmware; only the second line of defence is off.')),
 				this.guardState()
-			], { title: _('The firmware safety net is off'), icon: 'shieldoff' }) ]);
+			], { title: _('The firmware safety net is off'), icon: 'shieldoff', code: 'fw_guard_off' }) ]);
 		return '';
 	},
 
@@ -2575,7 +2580,7 @@ return view.extend({
 				bar.querySelectorAll('button').forEach(function(x) { x.setAttribute('aria-pressed', String(x === ev.currentTarget)); });
 			} }, [ b[1] ]);
 		}));
-		const kids = [ P(_('Every request the OLT has sent since omcid started, and how the module answered it. Answers kept or given as the operator\'s device are the engine\'s choice, not faults.'), 'gpa-small gpa-muted'),
+		const kids = [ P(_('Every request the OLT has sent since the GPON service started, and how the module answered it. Answers kept, or given as the operator\'s ONT gives them, are deliberate, not faults.'), 'gpa-small gpa-muted'),
 			bar, tbl ];
 		/* what the OLT checks: per item, the settings it reads and writes and the tests it runs (numbers: the MIB page names them) */
 		const ex = Array.isArray(a.expects) ? a.expects.filter(function(c) {
@@ -2667,7 +2672,7 @@ return view.extend({
 							sv.traffic.sent != null ? sv.traffic.sent : '-') + (sv.traffic.reason ? ' (%s)'.format(sv.traffic.reason) : '') : null, true ],
 					[ _('GEM ports'), gp.length ? gp.map(function(g) {
 						return [ 'GEM %d'.format(g.id), g.direction, g.tcont ? 'T-CONT 0x%04x alloc %s'.format(g.tcont.inst, g.tcont.alloc_id != null ? g.tcont.alloc_id : '-') : null,
-							Array.isArray(g.pbits) ? 'p-bits %s'.format(g.pbits.join(',')) : null,
+							Array.isArray(g.pbits) && g.pbits.length ? 'p-bits %s'.format(g.pbits.join(',')) : null,
 							g.queue ? 'queue 0x%04x %s prio %s w %s'.format(g.queue.inst, g.queue.policy || '', g.queue.priority, g.queue.weight) : null,
 							rate(g.rate_up) ? 'up ' + rate(g.rate_up) : null, rate(g.rate_down) ? 'down ' + rate(g.rate_down) : null
 						].filter(function(x) { return x; }).join(' · ');
@@ -2731,9 +2736,11 @@ return view.extend({
 	refresh: function(force) {
 		const self = this;
 		return Promise.all([ L.resolveDefault(callAssist(!!force), { error: 'failed' }), L.resolveDefault(gpon.callServices(), { error: 'failed' }),
-			L.resolveDefault(callOltReq(), null), L.resolveDefault(gpon.callProfileGet(), null), L.resolveDefault(callTv(), null),
+			L.resolveDefault(callOltReq(), null), gpon.profileGet(self.pg), L.resolveDefault(callTv(), null),
 			self.expert ? L.resolveDefault(gpon.callOltAsked(), null) : null ]).then(function(r) {
-			/* profile_get (W1189): the persona omcid answers the OLT as — what this page draws of it */
+			/* profile_get (W1189): the persona omcid answers the OLT as — what this page draws of it; the page's held answer goes with
+			 * the ask, and an unchanged document comes back as that same answer, unread (gpon.profileGet) */
+			self.pg = r[3];
 			const key = JSON.stringify([ assistKey(r[0]), r[1], r[2], (r[3] && r[3].persona) || null, tvKey(r[4]), askKey(r[5]) ]);
 			if (!force && key === self.key)
 				return;
@@ -2754,6 +2761,7 @@ return view.extend({
 		this.map = data[1];
 		this.expert = data[2] === true;
 		this.oltreq = data[3];
+		this.pg = data[5];
 		this.persona = (data[5] && data[5].persona) || null;
 		this.tv = data[7];
 		this.asked = data[8];

@@ -68,7 +68,12 @@ Scenarios (each a sequence on one root; after EVERY step the env is read back):
                --work <abs dir ending in /build/scratch/config_onu_cred> [--only RE] [--keep]
   (each scenario on its own <work>/root/<name>, scenarios in parallel under tools/test_slots.py's pool — TASKS #512;
    --keep keeps those roots; OMNG_TEST_SLOTS=1 runs them one by one in order)
-rc 0 all PASS · 1 a FAIL · 2 BROKEN PROBE (a program did not run, or the control saw no env write)
+  loaded_unit_takes_save_path / unloaded_unit_takes_patch_path   the CONTROL of the fixture (W1311): a "loaded" unit is one
+                         sfp_i2c reads as loaded — the driver's per-bank flag, fakedev's loaded.bin, set here as `-d yes`'s load
+                         sets it — so its -s stores the image read from the EEPROM; an unloaded one patches the stored image
+
+rc 0 all PASS · 1 a FAIL · 2 BROKEN PROBE (a program did not run, the control saw no env write, or the fixture's load state is
+not the one sfp_i2c reads)
 """
 import argparse, os, random, re, shutil, struct, subprocess, sys, time, zlib
 
@@ -148,7 +153,8 @@ def build_root(R, a, sc):
     for d in ("etc/config", "etc/init.d", "dev", "proc", "tmp", "var/lock", "var/run/omci-ng", "cfg/w472/state",
               "cfg/w472/canned", "usr/sbin", "usr/libexec/omci-ng", "bin"):
         os.makedirs(os.path.join(R, d))
-    for src, dst in ((a.sbx if sc.get("sbx") else a.co, "usr/sbin/config_onu"), (a.sfp, "usr/sbin/sfp_i2c"),
+    co = a.envtest if sc.get("envtest") else a.sbx if sc.get("sbx") else a.co
+    for src, dst in ((co, "usr/sbin/config_onu"), (a.sfp, "usr/sbin/sfp_i2c"),
                      (a.omcidstub, "etc/init.d/omcid.sh"), (a.argrec, "bin/ubus")):
         shutil.copy(src, os.path.join(R, dst))
         os.chmod(os.path.join(R, dst), 0o755)
@@ -165,6 +171,9 @@ def build_root(R, a, sc):
     envargs = list(sc.get("envx", [])) + ["sfp_a2_info=" + a2text,
                                           "sfp_a0_low_128=" + it.sfp_encode("sfp_a0_low_128", a0)]
     subprocess.run([sys.executable, a.mkenv, os.path.join(R, "dev/envfile")] + envargs, check=True)
+    if "envalt" in sc:                              # W1368: the env another writer leaves (src/common/envtest_wrap.c `swap`)
+        subprocess.run([sys.executable, a.mkenv, os.path.join(R, "dev/envfile.alt")] + list(sc["envalt"]) + envargs[
+            len(sc.get("envx", [])):], check=True)
     open(os.path.join(R, "etc/fw_env.config"), "w").write("/dev/envfile 0x0 0x10000 0x10000\n"
                                                            "/dev/envfile 0x40000 0x10000 0x10000\n")
     for m, img in ((0, a0), (1, a2)):             # the EEPROM as `-d yes` left it (or zeros: the S60 boot case)
@@ -172,6 +181,12 @@ def build_root(R, a, sc):
         if sc.get("loaded", True):
             inst[1:1 + 640] = img
         open(os.path.join(R, "cfg/w472/state/inst%d.bin" % m), "wb").write(inst)
+    # W1311: -d yes's load also sets the driver's per-bank `loaded` flag (fakedev keeps it in loaded.bin, sfp_io_fake.c shows
+    # it in the stats view), and since W1291 that flag ALONE tells sfp_i2c a bank was loaded (sfp_region_loaded) — the bytes
+    # no longer do. Without it every "loaded" scenario ran sfp_i2c's -s-before-load path (patch_stored_image); the control
+    # loaded_unit_takes_save_path below fails as BROKEN PROBE when the fixture and the program disagree again
+    if sc.get("loaded", True):
+        open(os.path.join(R, "cfg/w472/state/loaded.bin"), "wb").write(b"\x01\x01")
     open(os.path.join(R, "etc/config/gpon"), "w").write(it.uci_file(it.DEFAULT) + sc.get("extra", ""))
     for p, data in sc.get("files", {}).items():      # W762: the driver model and the canned CLI answers (config_onu.sbx)
         open(os.path.join(R, p.lstrip("/")), "wb").write(data)
@@ -253,6 +268,18 @@ def scenarios():
     # nPassword (a factory/ISP password the W523 bug deleted at every -g of such a unit)
     units = {"pw": dict(a2=a2_img(pw=b"ABCDEFGHIJ"), envx=["omci_loid=", "omci_lpwd="]),
              "loid": dict(a2=a2_img(pw=b"loidA".ljust(24, b"\0") + b"lpwdA", mode=1), envx=[])}
+    # W1311, the CONTROL of the fixture itself (a FAIL here = BROKEN PROBE): every scenario but the loaded=False ones claims a
+    # unit whose EEPROM `-d yes` loaded, so sfp_i2c's -s must take the SAVE path (the image read from the driver, stored) and
+    # never the -s-before-load path (the stored image patched). One owned byte (A2[300], nobody's run-time byte) differs
+    # between the live EEPROM and the stored image: saved = it reaches the env; patched = it does not. Both sides measured, so
+    # a fixture that stops modelling what sfp_region_loaded reads (W1291 moved it from the bytes to the driver's flag) shows here
+    MOVED = [(300, b"\xa5")]
+    L.append(dict(units["pw"], name="loaded_unit_takes_save_path", steps=[
+        ("ddm", MOVED, set(), []),
+        ("sfp", ["-i8", "-s", "HWTC12345678"], set(), [("_a2at", (300, 0xa5))])]))
+    L.append(dict(units["pw"], name="unloaded_unit_takes_patch_path", loaded=False, steps=[
+        ("ddm", MOVED, set(), []),
+        ("sfp", ["-i8", "-s", "HWTC12345678"], set(), [("_a2at", (300, units["pw"]["a2"][300]))])]))
     for u, fx in units.items():
         # the shipped program's verbs; W908 (#658): stock2's ignore / disable / switchasc / initasc / rebootcause / rebootnum /
         # reboot left the product (init and reload run them) — their functions still run alone in config_onu.sbx (co_sbx_verb)
@@ -335,7 +362,30 @@ def scenarios():
     L += w922_scenarios(units)
     L += ploam_scenarios()
     L += live_scenarios()
+    L += w1368_scenarios()
     return L
+
+
+MAC, VENDOR = "e8:68:19:00:00:01", "ac:9a:96:00:00:00"     # mkenv_ng's ethaddr; stock's restore value
+
+
+def w1368_scenarios():
+    """W1368 S2: factoryreset keeps a valid ethaddr whatever an EARLIER read said — the write decides it on its own read, under
+    its lock (omng_env.h keep_mac). config_onu.envtest (config_onu.sbx + src/common/envtest_wrap.c): `failopen` = the
+    process's first env read fails; `noeth` = a read of ethaddr gives no MAC once; `swap` = another writer puts a valid MAC in place just before the write's lock (the env had none).
+    The control: no MAC anywhere -> stock's value is written."""
+    fr = ALLOW["verb_factoryreset"]
+    return [
+        dict(name="w1368_reset_first_read_fails", envtest=True, files={"/tmp/envtest.failopen": b""}, steps=[
+            ("co", "factoryreset", fr, [("ethaddr", MAC), ("_fired", "failopen")])]),
+        dict(name="w1368_reset_first_read_no_mac", envtest=True, files={"/tmp/envtest.noeth": b""}, steps=[
+            ("co", "factoryreset", fr, [("ethaddr", MAC), ("_fired", "noeth")])]),
+        dict(name="w1368_reset_mac_written_before_the_write", envtest=True, envx=["ethaddr="], envalt=[],
+             files={"/tmp/envtest.swap": b""}, steps=[
+                 ("co", "factoryreset", fr | {"ethaddr"}, [("ethaddr", MAC), ("_fired", "swap")])]),
+        dict(name="w1368_reset_no_mac_gets_vendor", envtest=True, envx=["ethaddr="], steps=[
+            ("co", "factoryreset", fr | {"ethaddr"}, [("ethaddr", VENDOR)])]),
+    ]
 
 
 def w862_scenarios(spare, units, creds):
@@ -648,7 +698,7 @@ def one(sc, a, R):
     start = parse_env(envf)
     if start is None:
         return "BROKEN", "the synthetic env does not parse", 0
-    why, prev, writes = [], start, 0
+    why, prev, writes, unfired = [], start, 0, []
     raw_prev = open(envf, "rb").read()
     for kind, arg, allow, want in sc["steps"]:
         rc = step(R, kind, arg)
@@ -668,6 +718,10 @@ def one(sc, a, R):
             if k == "_rc":
                 if rc != v:
                     why.append("rc %d after %s (want %d)" % (rc, label, v))
+            elif k == "_fired":                     # W1368: envtest_wrap.c's trigger must have fired (checked below)
+                lp = os.path.join(R, "tmp/envtest.log")
+                if v not in (open(lp).read().split() if os.path.exists(lp) else []):
+                    unfired.append("the %s trigger never fired after %s" % (v, label))
             elif k == "_nowrite":
                 if wrote:
                     why.append("%s wrote the env (want no write)" % label)
@@ -679,7 +733,12 @@ def one(sc, a, R):
                 got = None if a2 is None or len(a2) < 233 else (a2[232], a2[191:201] if v[1] is not None else None)
                 if got != v:
                     why.append("stored A2 (mode, A2[191..200]) = %r after %s (want %r)" % (got, label, v))
-            elif k == "_a2dev":                      # W1036 (W1044 O1): the auth-mode byte A2[232] in the EEPROM itself (the fake driver)
+            elif k == "_a2at":                       # W1311: (offset, value) of one byte of the STORED A2
+                a2 = a2_stored(cur)
+                got = None if a2 is None or len(a2) <= v[0] else a2[v[0]]
+                if got != v[1]:
+                    why.append("stored A2[%d] = %r after %s (want %r)" % (v[0], got, label, v[1]))
+            elif k == "_a2dev":                    # W1036 (W1044 O1): the auth-mode byte A2[232] in the EEPROM itself (the fake driver)
                 ip = os.path.join(R, "cfg/w472/state/inst1.bin")
                 dv = open(ip, "rb").read() if os.path.exists(ip) else b""
                 got = dv[1 + 232] if len(dv) > 1 + 232 else None
@@ -736,13 +795,16 @@ def one(sc, a, R):
         prev = cur
     if not a.keep:
         shutil.rmtree(R, ignore_errors=True)
-    return ("FAIL" if why else "PASS"), "; ".join(why), writes
+    if unfired and not why:                         # a PASS its trigger never reached proves nothing
+        return "BROKEN", "; ".join(unfired), writes
+    return ("FAIL" if why else "PASS"), "; ".join(why + unfired), writes
 
 
 def main():
     ap = argparse.ArgumentParser()
     for k in ("co", "sbx", "sfp", "omcidstub", "argrec", "src", "work"):
         ap.add_argument("--" + k, required=True)
+    ap.add_argument("--envtest", default="", help="config_onu.envtest (W1368's w1368_* scenarios need it)")
     ap.add_argument("--only", default="")
     ap.add_argument("--keep", action="store_true")
     a = ap.parse_args()
@@ -757,6 +819,10 @@ def main():
             return 2
     os.makedirs(a.work, exist_ok=True)
     sel = [sc for sc in scenarios() if not (a.only and not re.search(a.only, sc["name"]))]
+    if any(sc.get("envtest") for sc in sel) and not os.path.isfile(a.envtest):
+        print("cred_test: BROKEN PROBE: --envtest (build/mips/config_onu.envtest) is needed by %s" % ", ".join(
+            sc["name"] for sc in sel if sc.get("envtest")))
+        return 2
     # TASKS #512: every scenario on its own root (<work>/root/<name>: the env FILE, the fake EEPROM state, /proc and the
     # stub log live in it), at most the pool's size at once; printed afterwards in scenario order, stopping where the
     # serial loop stopped (a BROKEN scenario, the control)
@@ -775,6 +841,11 @@ def main():
         # the control: the bench sequence must WRITE the env (the LOID reached it), else "nothing deleted" is vacuous
         if sc["name"] == "bench_loid_set_clear" and writes < 2:
             print("cred_test: BROKEN PROBE (the bench sequence wrote the env %d times: sfp_i2c never ran?)" % writes)
+            return 2
+        # W1311: the fixture's loaded / unloaded units must be what sfp_i2c sees (sfp_region_loaded), else every loaded
+        # scenario measures the -s-before-load path instead
+        if sc["name"] in ("loaded_unit_takes_save_path", "unloaded_unit_takes_patch_path") and v != "PASS":
+            print("cred_test: BROKEN PROBE (the fixture's EEPROM load state is not the one sfp_i2c reads: %s)" % why)
             return 2
         fails += v != "PASS"
     if not a.keep:

@@ -74,6 +74,11 @@
   ],
   "not_running": []
  },
+ "loops": {
+  "deactivations": 0,
+  "refused_writes": 0,
+  "reset_loop": true
+ },
  "olt": {
   "equipment_id": "MA5800-X7",
   "known": true,
@@ -281,19 +286,6 @@
    "text": "The module refused this request. The message recording has the details."
   }
  ],
- "remedies": {
-  "matched": [],
-  "signals": {
-   "deactivations": 0,
-   "refused_writes": 0,
-   "reset_loop": true
-  },
-  "table": {
-   "active": 0,
-   "error": null,
-   "rows": 1
-  }
- },
  "stages": [
   {
    "code": "light.ok",

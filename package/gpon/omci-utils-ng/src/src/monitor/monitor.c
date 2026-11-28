@@ -10,8 +10,9 @@
  * tick: the driver is read with ioctls on long-lived fds of /dev/onu0 and /dev/optic0, the kernel log from
  * /dev/kmsg, UCI and the U-Boot env natively. Processes are spawned (execve with an argv vector, never a shell
  * string) only for: `ubus call omcid me.get` (the OLT type's two reads, until it is known, at most 30 attempts per process,
- * as stock's omci_pipe meadg), ping (only with the LCT option on), fw_setenv (only when a value CHANGES), and the reboot
- * paths (`ubus call omcid cli` for stock's `omci_pipe meas 256 0 6 1` before a COP reboot — W914).
+ * as stock's omci_pipe meadg), ping (only with the LCT option on), an env write (only when a value CHANGES: this program's
+ * own `--env-write`, W1363), and the reboot paths (`ubus call omcid cli` for stock's `omci_pipe meas 256 0 6 1` before a
+ * COP reboot — W914).
  *
  * STOCK CADENCE KEPT: a "tick" is 1 s, or 2 s when the LOS check is active and finds the signal present (stock's
  * `sleep(1)` before its edge re-read); the O5 block runs every 5 ticks, LCT/FIFO/COP every 15, all of them at tick 0.
@@ -32,6 +33,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
+#include <limits.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <poll.h>
@@ -46,14 +48,19 @@
 #include "mon_core.h"
 #include "omng_status.h"
 #include "omng_lct.h"
-#include "omng_envguard.h"
-#include "omng_mac.h"
+#include "omng_mac_home.h"   /* THE MAC rule: the restore writes each MAC into its home (N3) */
 #include "omng_cmdline.h"
 #include "omng_ubus.h"
 #include "omng_env.h"
 #include "omng_reboot.h"
 #include "omng_single.h"
 #include "../common/omng_paths.h"
+
+/* THE SINGLE MTD SWITCH of the monitor's env write (W1363): 1 in the shipped program (src/monitor/tool.mk OMNG_FL_monitor), 0 in
+ * every test build — omng_env.h's guard writes a char-device env only with it on */
+#ifndef MONITOR_MTD_WRITE
+#error "MONITOR_MTD_WRITE is the monitor's single MTD-write switch; set it (0 or 1) in src/monitor/tool.mk"
+#endif
 
 #define MON_VERSION "omci-utils-ng monitor 1.3+image"   /* 1.2: gpon.onu.fifo_overflow_action (#465); 1.3: stuck check per omcid instance + "answers no OMCI" (W757) */
 
@@ -72,7 +79,9 @@
  * `omci_pipe meadg` child each. No -t: the job's own bound (6 s) ends it. */
 #define B_UBUS "/bin/ubus"
 #define B_DEBUG OMNG_BIN_DEBUG
-#define B_FW_SETENV "/usr/sbin/fw_setenv"
+/* W1363: the env write runs in a child — the INSTALLED program's monitor applet (`--env-write`), whatever binary this process is;
+ * W1368: so THIS process's MTD switch and installed-program check gate the start of that child (env_child_may_write) */
+#define B_ENVW OMNG_BIN_MONITOR
 #define P_ONU_STATUS "/proc/driver/onu/status"      /* mod_onu's "OMCI downstream = N" (TASKS #583) */
 #define B_CONFIG_ONU OMNG_BIN_CONFIG_ONU   /* `omcid_restart_process`: omcid's PROCESS restart (TASKS #620) */
 
@@ -186,7 +195,7 @@ static struct {
 	char env_reboottry[32], env_rebootcause[32];
 	bool env_known;
 	u32 env_writes;
-	u32 env_failures;                          /* F8: fw_setenv invocations that failed (each may have erased first) */
+	u32 env_failures;                          /* F8: env writes that failed (each may have erased first) */
 	char last_env_write[64];
 	u32 spawns;
 	char last_action[64];
@@ -264,7 +273,7 @@ static bool fsig_eq(const struct fsig *a, const struct fsig *b) { return memcmp(
  *     FIFO action), and the next good write is read at once.
  * A lock time-out (another writer held /etc/config/gpon for 5 s) is retried at the next tick; any other failure waits for the
  * file to change (cfg_maybe_reload's signature). */
-#define CONF_ARENA (128 * 1024)                  /* the first arena of a commit (uci_set_one) */
+#define CONF_ARENA (128 * 1024)                  /* the first arena of a commit (restore_macs) */
 static int cfg_load(void)
 {
 	struct ucf_big b = { 0 };
@@ -409,7 +418,7 @@ static void copy_one_click(void)
 /* How long a program the monitor runs may take: WALL-CLOCK seconds, never M.tick_ms-scaled (W808). M.tick_ms is the length
  * of one MONITOR second (its tick, its waits and windows): 1000 in the shipped binary, shorter only on monitor_sim's fast
  * sandbox clock (MON_SIM_TICK_MS) — and a fake clock speeds up the monitor, never the programs it starts. At the sandbox's
- * 20-ms tick fw_setenv's 30-s bound was 600 ms of real time: on a loaded host "fw_setenv rebootcause failed (-145)"
+ * 20-ms tick the env write's 30-s bound was 600 ms of real time: on a loaded host "fw_setenv rebootcause failed (-145)"
  * (ETIMEDOUT) and the cause was never written. Shipped: the same bounds as before (tick 1000). The reboot sequence's own
  * bounds follow the same rule (omng_reboot.c child_ms). */
 static int child_ms(u32 s) { return (int)(s * 1000u); }
@@ -446,20 +455,28 @@ static void job_finish(struct job *j, bool timed_out)
 	j->done(j, timed_out ? -ETIMEDOUT : st);
 }
 
-static void job_fd_cb(void *ctx, int fd, short rev)
+/* read what the child's pipe holds now into j->out (past its room: read and dropped); the last read's result: 0 = EOF,
+ * -EAGAIN = nothing more now, another -errno = an error */
+static long job_drain(struct job *j)
 {
-	struct job *j = ctx;
 	for (;;) {
 		char tmp[256];
 		u32 room = (u32)sizeof j->out - 1 - j->len;
-		long n = room ? read(fd, j->out + j->len, room) : read(fd, tmp, sizeof tmp);
+		long n = room ? read(j->fd, j->out + j->len, room) : read(j->fd, tmp, sizeof tmp);
 		if (n < 0) n = -errno;   /* W833: the drain branch was musl's read already, so its EAGAIN read as an end (-1) */
 		if (n > 0) { if (room) j->len += (u32)n; continue; }
 		if (n == -EINTR) continue;
-		if (n == -EAGAIN && !(rev & (POLLHUP | POLLERR))) return;
-		break;                                          /* EOF, error, or hang-up with nothing left */
+		return n;
 	}
-	job_finish(j, false);
+}
+
+static void job_fd_cb(void *ctx, int fd, short rev)
+{
+	struct job *j = ctx;
+	(void)fd;
+	long n = job_drain(j);
+	if (n == -EAGAIN && !(rev & (POLLHUP | POLLERR))) return;
+	job_finish(j, false);                               /* EOF, error, or hang-up with nothing left */
 }
 
 static void job_timeout_cb(void *ctx, int id)
@@ -479,7 +496,7 @@ static int job_start(const char *const argv[], u32 timeout_s, job_done_fn done)
 }
 
 /* wait_on_fail: when the loop cannot take the job, WAIT for the child (up to timeout_s, then TERM/KILL as proc_wait
- * does) instead of killing it at once — for a child that must not be interrupted (fw_setenv: an env write) */
+ * does) instead of killing it at once — for a child that must not be interrupted (an env write) */
 static int job_start_ex(const char *const argv[], u32 timeout_s, job_done_fn done, bool wait_on_fail)
 {
 	struct job *j = NULL;
@@ -501,8 +518,9 @@ static int job_start_ex(const char *const argv[], u32 timeout_s, job_done_fn don
 	if ((r < 0 || j->timer < 0) && wait_on_fail) {
 		if (r >= 0) evloop_del_fd(&M.loop, j->fd);
 		if (j->timer >= 0) evloop_timer_cancel(&M.loop, j->timer);
+		int st = proc_wait(j->pid, child_ms(timeout_s));   /* the pipe stays open: its line is read once it has exited */
+		(void)job_drain(j);
 		close(j->fd);
-		int st = proc_wait(j->pid, child_ms(timeout_s));
 		j->on = false;
 		j->out[j->len] = 0;
 		j->done(j, st);
@@ -529,24 +547,50 @@ static void jobs_kill_all(void)
 }
 
 /* ---------------------------------------------------------------------------------------------- U-Boot env */
-/* READ natively (uenv: same lock as fw_printenv, never writes). WRITE through the image's own fw_setenv, and only
- * the variables whose value CHANGES (batched with `fw_setenv -s` when more than one): #395 — stock2's 2018.03
- * fw_setenv rewrites mtd1 even for an unchanged value (W467 §4.4), so the skip must happen here. */
+/* READ natively (uenv: same lock as fw_printenv, never writes), and compare FIRST: only the variables whose value CHANGES are
+ * written (#395 — stock2's 2018.03 fw_setenv rewrote mtd1 even for an unchanged value, W467 §4.4).
+ * WRITE (W1363, TASKS #792 X3): in a CHILD — `/usr/sbin/omng`'s monitor applet at its installed path, `monitor --env-write NAME
+ * VALUE …`, posix_spawn'ed through the job slots like every child, so the loop never waits on a sector erase (D3) — which runs
+ * omng_env.h's ONE write sequence (omng_uenv_write: the credential guard, the simulation, the tripwire, the MTD guard, the
+ * env-safety verdict and the write, config_onu's and sfp_i2c's too) and prints one result line for this process to count and
+ * log. Until W1363 it was the image's own fw_setenv (a W476 choice made while the in-process MTD write had not run on
+ * hardware: IMPL_MONITOR.md §3 item 6), outside that sequence.
+ * W1368: the child is the INSTALLED program, whose own MTD guard passes on the unit whatever process started it — so THIS
+ * process, the one that decides to write, runs omng_env.h 7. (the guard config_onu runs before its sfp_i2c children) with its
+ * own MONITOR_MTD_WRITE before it starts any child: a monitor that may not write mtd1 (a test build, a copy under /tmp)
+ * starts none. And the child is the monitor's own interface, not a generic writer: it takes only the names of MON_ENV below
+ * (the ONE table the callers name their variables by), ethaddr only with the value the restore writes. */
+/* THE monitor's U-Boot variables (W1368): a caller names a variable by its row; `--env-write` refuses any other name — and for
+ * a row with `only` any other value — before the env is opened. keep_mac: written only where the STORED value is not a MAC
+ * (per-unit factory data is never destroyed: F13-equivalent) — decided by the write sequence on its own read under its lock
+ * (omng_env.h keep_mac), never by a read of ours before it. */
+enum mon_ev { EV_REBOOTTRY, EV_REBOOTCAUSE, EV_IPADDR, EV_NETMASK, EV_GATEWAYIP, EV_ETHADDR, EV_N };
+static const struct mon_envvar { const char *name, *only; bool keep_mac; } MON_ENV[EV_N] = {
+	[EV_REBOOTTRY] = { "reboottry", NULL, false },
+	[EV_REBOOTCAUSE] = { "rebootcause", NULL, false },
+	[EV_IPADDR] = { "ipaddr", NULL, false },
+	[EV_NETMASK] = { "netmask", NULL, false },
+	[EV_GATEWAYIP] = { "gatewayip", NULL, false },
+	[EV_ETHADDR] = { "ethaddr", "ac:9a:96:00:00:00", true },      /* stock's restore value (vendor MAC) */
+};
+
+static int mon_env_row(const char *name)
+{
+	for (int i = 0; i < EV_N; i++) if (str_eq(name, MON_ENV[i].name)) return i;
+	return -1;
+}
+
 /* r626 D4: through omng_env (the shared open: images mapped for the read and unmapped after, /var/lock created first) */
-static int env_read(const char *const *names, char vals[][128], bool *present, u32 n, char *unsafe, u32 ucap)
+static int env_read(const char *const *names, char vals[][128], bool *present, u32 n)
 {
 	struct omng_uenv x = { .mem = NULL };
 	int r = omng_uenv_open(&x, NULL, NULL, 0, false, OMNG_UENV_RT_LOCK, NULL);
-	if (unsafe && ucap) unsafe[0] = 0;
 	if (r == 0) {
 		for (u32 i = 0; i < n; i++) {
 			const char *v = uenv_getvar(&x.e, names[i]);
 			present[i] = v != NULL;
 			strlcpy(vals[i], v ? v : "", 128);
 		}
-		/* 2026-10-17 (omng_envsafe.h): the verdict for a later write — not the copy U-Boot boots, or not where
-		 * /etc/fw_env.config says (a non-Huawei stick's layout) */
-		if (unsafe && ucap && omng_uenv_safety(&x, unsafe, ucap) == OMNG_ENVSAFE_OK) unsafe[0] = 0;
 	}
 	omng_uenv_release(&x);
 	return r;
@@ -554,119 +598,211 @@ static int env_read(const char *const *names, char vals[][128], bool *present, u
 
 static void env_note_known(const char *name, const char *val)
 {
-	if (str_eq(name, "reboottry")) strlcpy(M.env_reboottry, val, sizeof M.env_reboottry);
-	if (str_eq(name, "rebootcause")) strlcpy(M.env_rebootcause, val, sizeof M.env_rebootcause);
+	if (str_eq(name, MON_ENV[EV_REBOOTTRY].name)) strlcpy(M.env_reboottry, val, sizeof M.env_reboottry);
+	if (str_eq(name, MON_ENV[EV_REBOOTCAUSE].name)) strlcpy(M.env_rebootcause, val, sizeof M.env_rebootcause);
 }
 
-/* The env as it is, against the wanted values: idx[] = the variables that CHANGE (*nc of them). 0, or -errno when the env
- * is unreadable or a change would delete a credential (W523, omng_envguard.h) — nothing is written then. */
-static int env_check(const char *const *names, const char *const *vals, u32 n, u32 idx[8], u32 *nc)
+/* The env as it is, against the wanted values: idx[] = the variables that CHANGE (*nc of them); *kept = the keep_mac rows whose
+ * stored value is a MAC — omng_env_is_mac, the write sequence's own rule, here only so that no child is started for a value
+ * the write would keep (the write decides again on its own read). 0, or -errno when the env is unreadable — nothing is
+ * written then. Every rule of the write itself (the credential guard above all, W523) is the child's, under its own lock. */
+static int env_check(const u8 *ev, const char *const *vals, u32 n, u32 idx[8], u32 *nc, u32 *kept)
 {
+	const char *names[8];
 	char cur[8][128];
 	bool pres[8];
-	*nc = 0;
+	*nc = *kept = 0;
 	if (n > 8) return -EINVAL;
-	char unsafe[160];
-	int r = env_read(names, cur, pres, n, unsafe, sizeof unsafe);
+	for (u32 i = 0; i < n; i++) names[i] = MON_ENV[ev[i]].name;
+	int r = env_read(names, cur, pres, n);
 	if (r) {
 		LOG(LOG_ERR, "[unified_monitor] U-Boot env unreadable (%d): not writing %s", r, names[0]);
 		return r;
 	}
 	for (u32 i = 0; i < n; i++) {
 		env_note_known(names[i], cur[i]);
-		/* W523 credential guard (omng_envguard.h): never DELETE a present nPassword / nSerial / goi_config / ethaddr */
-		if (omng_env_refuse_delete(names[i], vals[i], pres[i] && cur[i][0])) {
-			LOG(LOG_ERR, "[unified_monitor] U-Boot env not written: it would delete %s (credential guard)", names[i]);
-			return -EPERM;
+		if (MON_ENV[ev[i]].keep_mac && pres[i] && omng_env_is_mac(cur[i])) {
+			*kept |= 1u << i;
+			continue;
 		}
 		/* a delete ("" — W861's gatewayip) of an absent variable is no change: nothing to write */
 		if (vals[i][0] ? !pres[i] || !str_eq(cur[i], vals[i]) : pres[i]) idx[(*nc)++] = i;
 	}
-	if (*nc && unsafe[0]) {                                /* a change would be written: only to a safe env */
-		LOG(LOG_ERR, "[unified_monitor] U-Boot env not written: %s (%s)", unsafe, names[idx[0]]);
-		*nc = 0;
-		return -EPROTO;
-	}
 	return 0;
 }
 
-/* fw_setenv's result `st` (a wait status, or -errno) for the nc changed variables idx[]: counted and published. Returns
- * nc, or -errno. */
-static int env_written(const char *const *names, const char *const *vals, const u32 *idx, u32 nc, int st)
+static const char *mtd_text(int v)
 {
-	if (st < 0 || !WIFEXITED(st) || WEXITSTATUS(st) != 0) {
-		/* F8 (W490): counted, because a fw_setenv that fails after its erase has still written mtd1 (#395) */
-		if (st != -ENOENT) M.env_failures++;
-		LOG(LOG_ERR, "[unified_monitor] fw_setenv %s failed (%d)", names[idx[0]], st);
+	switch (v) {
+	/* constant-folded: the shipped monitor (switch = 1) carries no copy of this text — test-monitor-gates asserts it */
+	case OMNG_MTD_SWITCH: return MONITOR_MTD_WRITE ? "" : "this build has MTD writes disabled";
+	case OMNG_MTD_EXE: return "not running as " OMNG_PROGRAM_PATH;
+	case OMNG_MTD_NOTMTD: return "it is not an /dev/mtdN device";
+	default: return "it is not the uboot_env partition";
+	}
+}
+
+/* W1368: may THIS monitor start an env write child at all? omng_env.h 7. with its own switch ("(deleted)" accepted: the running
+ * daemon after an in-place upgrade). 0, or -EPERM logged as a refusal (not counted: nothing was written, no child started). */
+static int env_child_may_write(const char *first)
+{
+	char dev[96];
+	int g = omng_env_child_guard(MONITOR_MTD_WRITE, true, dev, sizeof dev);
+	if (g == OMNG_MTD_OK) return 0;
+	if (dev[0])
+		LOG(LOG_ERR, "[unified_monitor] U-Boot env not written (%s): this monitor may not write %s (%s)", first, dev,
+		    mtd_text(g));
+	else
+		LOG(LOG_ERR, "[unified_monitor] U-Boot env not written (%s): /etc/fw_env.config cannot be read to show it is not "
+		    "an MTD (%s)", first, mtd_text(g));
+	return -EPERM;
+}
+
+/* every write's first step, the batch's and the asynchronous single variable's: the compare-first read, then — something to
+ * write — whether this monitor may start the child at all. 0 with *nc > 0 = start it; 0 with *nc == 0 = nothing to write;
+ * < 0 = unreadable or refused (logged; nothing started, nothing counted). */
+static int env_plan(const u8 *ev, const char *const *vals, u32 n, u32 idx[8], u32 *nc, u32 *kept)
+{
+	int r = env_check(ev, vals, n, idx, nc, kept);
+	if (r || !*nc) return r;
+	return env_child_may_write(MON_ENV[ev[idx[0]]].name);
+}
+
+/* the child's command line for the nc changed variables idx[]: argv[] (room for 2 + 2 x 8 + 1) */
+static void envw_argv(const char *argv[], const u8 *ev, const char *const *vals, const u32 *idx, u32 nc)
+{
+	u32 k = 0;
+	argv[k++] = B_ENVW;
+	argv[k++] = "--env-write";
+	for (u32 i = 0; i < nc; i++) {
+		argv[k++] = MON_ENV[ev[idx[i]]].name;
+		argv[k++] = vals[idx[i]];
+	}
+	argv[k] = NULL;
+}
+
+/* The child's result: `st` (a wait status, or -errno) and its one stdout line (env_write_child)
+ *   envw <ok|refused|failed> <reason> rc=<n> written=<0|1> at=<i> mtd=<verdict> kept=<hex> text=<rest of the line>
+ * W1368: the outcome is the line's FIRST word, from a fixed set — omng_env.h's ONE classification: ok (written, or nothing to
+ * write), refused (nothing written, the flash untouched), failed (the flash may have been touched); every number comes before
+ * the one free text, which is last, so no variable name, path or sentence can shift a field. Only `failed` (and a child that
+ * gave no readable line: it may have died mid-write) is counted in env_failures; a child that could not even be STARTED
+ * (`started` false: no pipe, no program, the spawn refused — W1373) touched nothing and is logged with its cause, like a
+ * refusal, never counted. Logged in this program's words; *kept (may be NULL) |= the batch bits whose stored MAC the write
+ * kept. Returns nc, or -errno. */
+static int env_written(const u8 *ev, const char *const *vals, const u32 *idx, u32 nc, bool started, int st, const char *out,
+		       u32 *kept)
+{
+	char res[16] = "", why[16] = "", text[200] = "";
+	int rc = 0, wr = 0, mtd = 0, pos = 0;
+	unsigned at = 0, kp = 0;
+	const char *first = MON_ENV[ev[idx[0]]].name;
+	if (!started) {                                   /* nothing ran: the flash untouched — not a failure (F8) */
+		LOG(LOG_ERR, "[unified_monitor] U-Boot env not written: the write could not be started (%d) (%s)", st, first);
 		return st < 0 ? st : -EIO;
 	}
-	M.env_writes++;                                       /* one fw_setenv invocation = one mtd1 write */
-	snprintf(M.last_env_write, sizeof M.last_env_write, "%s%s@%u", names[idx[0]], nc > 1 ? "+" : "", now_s());
-	for (u32 i = 0; i < nc; i++) env_note_known(names[idx[i]], vals[idx[i]]);
-	return (int)nc;
-}
-
-/* Returns the number of variables written (0 = all unchanged), or -errno. Never writes when the env is unreadable.
- * Synchronous: a write still in flight from env_set1_async is finished first (one writer at a time, in order). */
-static int env_set(const char *const *names, const char *const *vals, u32 n)
-{
-	u32 idx[8], nc;
-	env_job_settle();
-	int r = env_check(names, vals, n, idx, &nc);
-	if (r) return r;
-	if (!nc) return 0;
-	int st;
-	if (nc == 1) {
-		const char *argv[] = { B_FW_SETENV, names[idx[0]], vals[idx[0]], NULL };
-		st = spawn_wait(argv, 30);
-	} else {
-		char path[64], body[512];
-		strbuf sb;
-		snprintf(path, sizeof path, "/tmp/.monitor_env.%d", getpid());
-		sb_init(&sb, body, sizeof body);
-		for (u32 i = 0; i < nc; i++) sb_printf(&sb, "%s %s\n", names[idx[i]], vals[idx[i]]);
-		int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-		if (fd < 0) fd = -errno;
-		if (fd < 0 && fd == -EEXIST) { unlink(path); fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-		if (fd < 0) fd = -errno; }
-		if (fd < 0 || !sb_ok(&sb)) { if (fd >= 0) close(fd); return fd < 0 ? fd : -E2BIG; }
-		long w = io_write_all(fd, sb.buf, sb.len);
-		close(fd);
-		const char *argv[] = { B_FW_SETENV, "-s", path, NULL };
-		st = w < 0 ? (int)w : spawn_wait(argv, 30);
-		unlink(path);
+	bool parsed = out && sscanf(out, "envw %15s %15s rc=%d written=%d at=%u mtd=%d kept=%x text=%n", res, why, &rc, &wr, &at,
+				    &mtd, &kp, &pos) == 7 && pos > 0;
+	if (parsed) {
+		strlcpy(text, out + pos, sizeof text);
+		text[strcspn(text, "\n")] = 0;
+		for (u32 b = 0; b < nc && b < 8; b++)
+			if (kept && ((kp >> b) & 1u)) *kept |= 1u << idx[b];
 	}
-	return env_written(names, vals, idx, nc, st);
+	bool exited0 = st >= 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+	if (parsed && str_eq(res, "ok") && exited0) {
+		if (wr) {                                     /* one env write = one mtd1 write */
+			M.env_writes++;
+			snprintf(M.last_env_write, sizeof M.last_env_write, "%s%s@%u", first, nc > 1 ? "+" : "", now_s());
+		}
+		for (u32 i = 0; i < nc; i++) if (!((kp >> i) & 1u)) env_note_known(MON_ENV[ev[idx[i]]].name, vals[idx[i]]);
+		return (int)nc;
+	}
+	if (parsed && str_eq(res, "refused")) {           /* refused before anything was written: not a failure (F8) */
+		int e = rc < 0 ? rc : -EPERM;
+		if (str_eq(why, "unreadable"))
+			LOG(LOG_ERR, "[unified_monitor] U-Boot env unreadable (%d): not writing %s", rc, first);
+		else if (str_eq(why, "guard"))
+			/* W523 credential guard (omng_envguard.h): never DELETE a present nPassword / nSerial / goi_config / ethaddr */
+			LOG(LOG_ERR, "[unified_monitor] U-Boot env not written: it would delete %s (credential guard)",
+			    at < nc ? MON_ENV[ev[idx[at]]].name : first);
+		else if (str_eq(why, "fit"))
+			LOG(LOG_ERR, "[unified_monitor] U-Boot env not written: the new values do not fit (%d) (%s)", rc, first);
+		else if (str_eq(why, "tripwire"))
+			LOG(LOG_ERR, "[unified_monitor] U-Boot env not written: %s would change (tripwire)", text);
+		else if (str_eq(why, "mtd"))
+			LOG(LOG_ERR, "[unified_monitor] U-Boot env on %s not written: %s", text, mtd_text(mtd));
+		else if (str_eq(why, "unsafe"))
+			/* 2026-10-17 (omng_envsafe.h): not the copy U-Boot boots, or not where /etc/fw_env.config says (a non-Huawei
+			 * stick's layout) */
+			LOG(LOG_ERR, "[unified_monitor] U-Boot env not written: %s (%s)", text, first);
+		else
+			LOG(LOG_ERR, "[unified_monitor] U-Boot env not written: it cannot be written (%d) (%s)", rc, first);
+		return e;
+	}
+	/* F8 (W490): counted, because a write that fails after touching the flash has still written mtd1 (#395) — and so is a
+	 * child that gave no readable line (it may have died mid-write); a child never started returned above */
+	int e = parsed && rc < 0 ? rc : st < 0 ? st : -EIO;
+	M.env_failures++;
+	LOG(LOG_ERR, "[unified_monitor] U-Boot env write of %s failed (%d)", first, e);
+	return e;
 }
 
-static int env_set1(const char *name, const char *val)
+/* Returns the number of variables written (0 = all unchanged), or -errno. Never writes when the env is unreadable, and starts
+ * no child when this monitor may not write (env_child_may_write). Synchronous: a write still in flight from env_set1_async is
+ * finished first (one writer at a time, in order). *kept (may be NULL): the batch bits whose stored MAC is kept. */
+static int env_set(const u8 *ev, const char *const *vals, u32 n, u32 *kept)
 {
-	const char *n[1] = { name }, *v[1] = { val };
-	return env_set(n, v, 1);
+	u32 idx[8], nc = 0, k0 = 0;
+	env_job_settle();
+	int r = env_plan(ev, vals, n, idx, &nc, &k0);
+	if (kept) *kept = k0;
+	if (r || !nc) return r;
+	const char *argv[2 + 2 * 8 + 1];
+	char out[512];
+	int st = INT_MIN;                 /* proc_capture_ex leaves *status untouched when nothing ran (no pipe, the spawn) */
+	envw_argv(argv, ev, vals, idx, nc);
+	dbg_cmd(argv);
+	long c = proc_capture_ex(argv, NULL, PROC_INHERIT, out, sizeof out, child_ms(30), &st, NULL);
+	bool started = st != INT_MIN;
+	if (started) M.spawns++;
+	if (c < 0) {                      /* started: st is the wait's -errno already; not started: the spawn's */
+		st = (int)c;
+		out[0] = 0;
+	}
+	return env_written(ev, vals, idx, nc, started, st, out, kept);
+}
+
+static int env_set1(u8 ev, const char *val)
+{
+	const u8 e[1] = { ev };
+	const char *v[1] = { val };
+	return env_set(e, v, 1, NULL);
 }
 
 /* D3 (r626, W715 P9a): ONE variable written WITHOUT blocking the tick. The env is read and compared at once (as env_set
- * does: same guard, same compare-first rule); a change runs fw_setenv as a job of the event loop, so the 1-s LOS sampler
- * keeps its cadence through the NOR sector erase (0.5-2 s) — before r626 the LOS check skipped those seconds, and the
- * restore gesture reads a gap in its confirmation as "not observed" (F1). The result reaches `done` exactly as env_set's
- * return value would: number written, or -errno. Returns that value at once when nothing had to be started (0 =
- * unchanged, < 0 = refused/failed), or 1 = started (`done` runs later — or has run already if the loop could not take the
- * job). Every synchronous env_set, every reboot path and a stop wait for a write in flight (env_job_settle). */
+ * does: the same env_plan); a change runs the env write child as a job of the event
+ * loop, so the 1-s LOS sampler keeps its cadence through the NOR sector erase (0.5-2 s) — before r626 the LOS check skipped
+ * those seconds, and the restore gesture reads a gap in its confirmation as "not observed" (F1). The result reaches `done`
+ * exactly as env_set's return value would: number written, or -errno. Returns that value at once when nothing had to be
+ * started (0 = unchanged, < 0 = refused/failed), or 1 = started (`done` runs later — or has run already if the loop could not
+ * take the job). Every synchronous env_set, every reboot path and a stop wait for a write in flight (env_job_settle). */
 typedef void (*env_done_fn)(int r);
 static struct {
 	struct job *j;                                        /* the job in flight, or NULL */
-	char name[32], val[128];
+	u8 ev;
+	char val[128];
 	env_done_fn done;
 	u64 deadline_ms;                                      /* the same 30-s bound as the synchronous write */
 } EJ;
 
 static void env_job_done(struct job *j, int status)
 {
-	(void)j;
-	const char *n[1] = { EJ.name }, *v[1] = { EJ.val };
+	const u8 e[1] = { EJ.ev };
+	const char *v[1] = { EJ.val };
 	u32 idx[1] = { 0 };
 	EJ.j = NULL;
-	int r = env_written(n, v, idx, 1, status);
+	int r = env_written(e, v, idx, 1, true, status, j->out, NULL);
 	if (EJ.done) EJ.done(r);
 }
 
@@ -676,42 +812,113 @@ static void env_job_settle(void)
 	if (!j || !j->on) return;
 	u64 now = mono_ms();
 	evloop_del_fd(&M.loop, j->fd);
-	close(j->fd);
 	evloop_timer_cancel(&M.loop, j->timer);
+	/* the pipe stays open until the child has exited: it prints its result line just before (a closed pipe would kill it
+	 * with SIGPIPE mid-report), and the line is read after */
 	int st = proc_wait(j->pid, EJ.deadline_ms > now ? (int)(EJ.deadline_ms - now) : 0);
+	(void)job_drain(j);
+	close(j->fd);
 	j->on = false;
 	j->out[j->len] = 0;
 	j->done(j, st);
 }
 
-static int env_set1_async(const char *name, const char *val, env_done_fn done)
+static int env_set1_async(u8 ev, const char *val, env_done_fn done)
 {
-	const char *n[1] = { name }, *v[1] = { val };
-	u32 idx[8], nc;
+	const u8 e[1] = { ev };
+	const char *v[1] = { val };
+	u32 idx[8], nc = 0, kept;
 	env_job_settle();
-	if (strlen(name) >= sizeof EJ.name || strlen(val) >= sizeof EJ.val) return env_set1(name, val);
-	int r = env_check(n, v, 1, idx, &nc);
+	if (strlen(val) >= sizeof EJ.val) return env_set1(ev, val);
+	int r = env_plan(e, v, 1, idx, &nc, &kept);
 	if (r || !nc) return r;
-	strlcpy(EJ.name, name, sizeof EJ.name);
+	EJ.ev = ev;
 	strlcpy(EJ.val, val, sizeof EJ.val);
 	EJ.done = done;
-	const char *argv[] = { B_FW_SETENV, EJ.name, EJ.val, NULL };
+	const char *argv[2 + 2 + 1];
+	const char *ev1[1] = { EJ.val };
+	u32 i0[1] = { 0 };
+	envw_argv(argv, e, ev1, i0, 1);
 	int slot = -1;
 	for (int i = 0; i < MAX_JOBS; i++) if (!M.jobs[i].on) { slot = i; break; }
 	if (slot < 0) {                                       /* every job slot busy: the synchronous write, as before r626 */
 		EJ.done = NULL;
-		int st = spawn_wait(argv, 30);
-		return env_written(n, v, idx, nc, st);
+		return env_set1(ev, val);
 	}
 	EJ.j = &M.jobs[slot];                                 /* job_start takes the first free slot: this one */
 	EJ.deadline_ms = mono_ms() + (u64)child_ms(30);
 	r = job_start_ex(argv, 30, env_job_done, true);
-	if (r < 0) {                                          /* not started (no fw_setenv, no pipe): done never runs */
+	if (r < 0) {                                          /* not started (no program, no pipe): done never runs */
 		EJ.j = NULL;
 		EJ.done = NULL;
-		return env_written(n, v, idx, nc, r);
+		return env_written(e, v, idx, nc, false, r, NULL, NULL);
 	}
 	return 1;                                             /* started; or r == 1: finished at once and done has run */
+}
+
+/* the child's one stdout line (env_written); a free text's control characters are printed as '?' (a variable name holds any
+ * byte but '=' and NUL) */
+static int envw_report(const char *res, const char *why, int rc, bool written, u32 at, int mtd, u32 kept, const char *text)
+{
+	char t[200], line[320];
+	u32 i = 0;
+	for (; text && text[i] && i < sizeof t - 1; i++) t[i] = (unsigned char)text[i] < 0x20 || text[i] == 0x7f ? '?' : text[i];
+	t[i] = 0;
+	int l = snprintf(line, sizeof line, "envw %s %s rc=%d written=%d at=%u mtd=%d kept=%x text=%s\n", res, why, rc,
+			 written ? 1 : 0, at, mtd, kept, t);
+	if (l > 0) io_write_all(1, line, (size_t)l < sizeof line ? (size_t)l : sizeof line - 1);
+	return str_eq(res, "ok") ? 0 : 1;
+}
+
+/* `monitor --env-write NAME VALUE [NAME VALUE …]` (W1363): THE env write of this program, in the child env_set /
+ * env_set1_async start — omng_env.h's write sequence on an env opened here, locked (uenv's own 10-s wait, as the read). W1368:
+ * the monitor's own interface — only MON_ENV's names, ethaddr only with the restore's value, anything else refused before the
+ * env is opened; ethaddr written only where the stored value is not a MAC (keep_mac, decided by the sequence). The monitor is
+ * a long-running daemon: "/usr/sbin/omng (deleted)" (an in-place upgrade of the file) is accepted by the MTD guard, as for
+ * sfp_i2c's. Prints one line for the parent (env_written) and exits 0 when the sequence ended without a refusal or a failure
+ * (written or nothing to write), 1 otherwise, 2 on a usage error. Never a credential's value on the line. */
+static int env_write_child(int argc, char **argv)
+{
+	const char *names[8], *vals[8];
+	u32 k = 0, keep = 0;
+	if (argc < 2 || argc % 2 || argc / 2 > 8) {
+		dprintf(2, "monitor: --env-write takes 1 to 8 NAME VALUE pairs\n");
+		return 2;
+	}
+	for (int i = 0; i < argc; i += 2) {
+		int row = mon_env_row(argv[i]);
+		if (row < 0 || (MON_ENV[row].only && !str_eq(argv[i + 1], MON_ENV[row].only))) {
+			dprintf(2, "monitor: --env-write: %s %s; nothing written\n", argv[i],
+				row < 0 ? "is not a variable the monitor writes" : "takes only the value the monitor writes");
+			return envw_report("refused", row < 0 ? "name" : "value", -EPERM, false, k, 0, 0, argv[i]);
+		}
+		if (MON_ENV[row].keep_mac) keep |= 1u << k;
+		names[k] = argv[i];
+		vals[k++] = argv[i + 1];
+	}
+	struct omng_uenv x = { .mem = NULL, .lockfd = -1 };
+	struct omng_uenv_wr w = { .mtd_switch = MONITOR_MTD_WRITE, .accept_deleted = true, .keep_mac = keep };
+	int r = omng_uenv_open(&x, NULL, NULL, MONITOR_MTD_WRITE ? UENV_ALLOW_MTD_WRITE : 0, true, OMNG_UENV_RT_LOCK, NULL);
+	int ret;
+	if (r) {
+		ret = envw_report("refused", "unreadable", r, false, 0, 0, 0, "");
+	} else {
+		static const char *const why[] = { [OMNG_UENV_WR_OK] = "written", [OMNG_UENV_WR_GUARD] = "guard",
+			[OMNG_UENV_WR_FIT] = "fit", [OMNG_UENV_WR_TRIPWIRE] = "tripwire", [OMNG_UENV_WR_MTD] = "mtd",
+			[OMNG_UENV_WR_UNSAFE] = "unsafe", [OMNG_UENV_WR_WRITE] = "write", [OMNG_UENV_WR_REFUSED] = "device" };
+		static const char *const out[] = { [OMNG_UENV_OUT_OK] = "ok", [OMNG_UENV_OUT_REFUSED] = "refused",
+			[OMNG_UENV_OUT_FAILED] = "failed" };
+		r = omng_uenv_write(&x, names, vals, k, &w);
+		int o = omng_uenv_wr_outcome(&w);
+		const char *res = r && o == OMNG_UENV_OUT_OK ? "failed" : out[o];   /* a code without a step: never "ok" */
+		const char *wy = (u32)w.step < ARRAY_LEN(why) && why[w.step] ? why[w.step] : "write";
+		if (w.step == OMNG_UENV_WR_OK && !w.written) wy = "unchanged";
+		const char *text = w.step == OMNG_UENV_WR_TRIPWIRE ? w.var : w.step == OMNG_UENV_WR_MTD && w.mtd_path ? w.mtd_path
+				   : w.step == OMNG_UENV_WR_UNSAFE ? w.why : "";
+		ret = envw_report(res, wy, r, w.written, w.step == OMNG_UENV_WR_GUARD ? w.idx[w.at] : 0, w.mtd_verdict, w.kept, text);
+	}
+	omng_uenv_release(&x);
+	return ret;
 }
 
 /* ---------------------------------------------------------------------------------------------- kernel log */
@@ -886,8 +1093,9 @@ static void reboottry_fn(void)
 	M.reboottrynum++;
 	char n[16];
 	snprintf(n, sizeof n, "%d", M.reboottrynum);
-	const char *names[] = { "reboottry", "rebootcause" }, *vals[] = { n, "1" };
-	env_set(names, vals, 2);
+	static const u8 ev[] = { EV_REBOOTTRY, EV_REBOOTCAUSE };
+	const char *vals[] = { n, "1" };
+	env_set(ev, vals, 2, NULL);
 	reboot_now("reboot-not-o5", "the PON link did not reach operation (O5) within the reboot wait (gpon.onu.tryreboot)");
 }
 
@@ -895,7 +1103,7 @@ static void fifo_reboot(u32 count)
 {
 	LOG(LOG_EMERG, "[monitomcid] CRITICAL: FIFO[device] overflow count %u, rebooting...", count);
 	if (M.cfg.rebootlog) debug_and_copy();
-	env_set1("rebootcause", "2");
+	env_set1(EV_REBOOTCAUSE, "2");
 	do_sync();
 	msleep_s(1);
 	reboot_now("reboot-fifo-overflow", "the OMCI message queue from the driver overflowed "
@@ -911,78 +1119,95 @@ static void cop_reboot(s32 err)
 	const char *argv[] = { B_UBUS, "call", "omcid", "cli", "{\"line\":\"meas 256 0 6 1\\n\"}", NULL };
 	spawn_wait(argv, 10);
 	msleep_s(10);
-	env_set1("rebootcause", "4");
+	env_set1(EV_REBOOTCAUSE, "4");
 	do_sync();
 	char text[96];
 	snprintf(text, sizeof text, "the packet engine reported error %d (gpon.onu.cop_reboot)", (int)err);
 	reboot_now("reboot-cop", text);
 }
 
-static void uci_set_one(const char *pkg, const char *sec, const char *opt, const char *val)
+/* the restore's MACs (N3, #CLONE-DELTA(MAC one home)): each interface of ours with a MAC setting (lct, host: omng_mac_home.h
+ * OMNG_MAC_IFACES) gets the unit's MAC for its port — omng_mac_unit: this boot's ethaddr= on the kernel command line + the port's
+ * offset, the vendor base when that ethaddr is no usable MAC (W908, #658, one way: until then /lib/falcon.sh's falcon_mac_get
+ * ran in a shell) — written into the MAC's ONE HOME: the `config device` section netifd uses for the interface's netdev
+ * (omng_mac_home_find), without one the interface's own macaddr, which netifd reads then. Decided on /etc/config/network as read
+ * under the commit's lock, both interfaces in ONE commit. On an HGU (/etc/config/.hgu: no LCT — stock's falcon_default_lct_get
+ * gave falcon_mac_get nothing to derive) the LCT's MAC is left as it is (N11: never deleted because no MAC was derived). */
+struct rm_job { const char *eth; bool hgu; };
+
+static int restore_macs_edit(ucf_pkg *p, void *ctx)
 {
-	if (!val[0]) {                                        /* N11: never DELETE the option because no MAC was derived */
-		LOG(LOG_WARNING, "[monit_optic] no value for %s.%s.%s: left unchanged", pkg, sec, opt);
-		return;
+	struct rm_job *j = ctx;
+	int n = 0;
+	for (u32 k = 0; k < OMNG_MAC_IFACES_N; k++) {
+		const struct omng_mac_iface *f = &OMNG_MAC_IFACES[k];
+		char nd[64], sec[24], mac[18];
+		unsigned char m[6];
+		if (j->hgu && str_eq(f->iface, "lct"))
+			continue;
+		omng_mac_iface_netdev(omng_ucf_get, p, f->iface, nd, sizeof nd);
+		int idx = omng_mac_home_find(omng_ucf_get, p, nd, NULL);
+		if (idx >= 0)
+			snprintf(sec, sizeof sec, "@device[%d]", idx);
+		else if (ucf_find_sec(p, f->iface))
+			strlcpy(sec, f->iface, sizeof sec);
+		else
+			continue;                                  /* no such interface: nothing has its MAC */
+		(void)omng_mac_unit(j->eth, f->offset, m);
+		omng_mac_fmt(m, mac, false);
+		int r = ucf_set(p, sec, "macaddr", mac);
+		if (r < 0)
+			return r;
+		n += r;
 	}
+	return n;
+}
+
+static void restore_macs(const char *cmdline_eth, bool hgu)
+{
 	/* #574: the commit's arena grows like the reads' (a commit holds ~4 copies of the package's largest value: ucf.h);
-	 * ucf_commit_ops writes nothing before its export succeeded, so a retry starts from the same file */
+	 * ucf_commit_edit writes nothing before its export succeeded, so a retry starts from the same file */
 	struct ucf_big b = { 0 };
-	struct ucf_op op = { UCF_SET, sec, opt, val };
+	struct rm_job j = { cmdline_eth, hgu };
 	bool ch;
 	int r = -ENOMEM;
 	while (ucf_grow(&b.arena, &b.arena_cap, NULL, CONF_ARENA, UCF_ARENA_MAX)) {
 		struct arena a;
 		arena_init(&a, b.arena, b.arena_cap);
-		r = ucf_commit_ops(pkg, &op, 1, NULL, &a, &ch);
+		r = ucf_commit_edit("network", restore_macs_edit, &j, NULL, &a, &ch);
 		if (r >= 0 || !(a.failed || r == -ENOMEM || r == -ENOBUFS)) break;
 	}
-	if (r) LOG(LOG_WARNING, "[monit_optic] uci set %s.%s.%s failed (%d)", pkg, sec, opt, r);
+	if (r) LOG(LOG_WARNING, "[monit_optic] the restore's MAC addresses not saved (%d)", r);
+	if (hgu) LOG(LOG_WARNING, "[monit_optic] no LCT on this unit (HGU): its MAC left unchanged");
 	ucf_big_free(&b);
 }
 
-/* the unit's MAC for a port, as config_onu's LCT step and `config_onu mac` give it (src/common/omng_mac.h omng_mac_unit): this
- * boot's ethaddr= on the kernel command line + the port's offset, the vendor base when that ethaddr is no usable MAC — W908
- * (#658, one way): until then /lib/falcon.sh's falcon_mac_get ran in a shell, whose derivation from a zero or multicast ethaddr
- * was then refused here (the option kept what it had); THE rule never derives one. */
-static void restore_mac(const char *sec, const char *cmdline_eth, unsigned offset)
+/* the restore's env batch (its own function: envguard_mon runs exactly it). W861 (DEVIATIONS §G "LCT gateway"): the LCT address
+ * of every reset to defaults (src/common/omng_lct.h, the user's Q2) and NO gateway ("" = deleted) — stock wrote 192.168.1.10 and
+ * Huawei's 192.168.2.0, the network address of another subnet. F13-equivalent (orchestrator 2026-09-25; config_onu's
+ * `factoryreset` rule): per-unit factory data is never destroyed — ethaddr gets stock's ac:9a:96:00:00:00 only where the
+ * stored value is not a MAC, which the WRITE decides on its own read under its lock (MON_ENV keep_mac, W1368): never a read of
+ * ours before it, which another writer could change, or which could fail and pass for "no MAC". Returns env_set's result. */
+static int restore_env(void)
 {
-	unsigned char m[6];
-	char mac[18];
-	(void)omng_mac_unit(cmdline_eth, offset, m);
-	omng_mac_fmt(m, mac, false);
-	uci_set_one("network", sec, "macaddr", mac);
+	static const u8 ev[] = { EV_IPADDR, EV_NETMASK, EV_GATEWAYIP, EV_ETHADDR };
+	const char *vals[] = { OMNG_LCT_DEFAULT_ADDR, OMNG_LCT_DEFAULT_MASK, "", MON_ENV[EV_ETHADDR].only };
+	u32 kept = 0;
+	int r = env_set(ev, vals, ARRAY_LEN(ev), &kept);
+	if (kept & (1u << 3))
+		LOG(LOG_NOTICE, "[monit_optic] Restore keeps this unit's ethaddr.");   /* N7: no MAC in syslog (D12) */
+	return r;
 }
 
 static void do_restore(void)
 {
 	LOG(LOG_NOTICE, "[monit_optic] Restoring default settings and rebooting ...");
-	const char *names[] = { "ipaddr", "netmask", "gatewayip", "ethaddr" };
-	/* W861 (DEVIATIONS §G "LCT gateway"): the LCT address of every reset to defaults (src/common/omng_lct.h, the user's Q2) and
-	 * NO gateway ("" = deleted) — stock wrote 192.168.1.10 and Huawei's 192.168.2.0, the network address of another subnet */
-	const char *vals[] = { OMNG_LCT_DEFAULT_ADDR, OMNG_LCT_DEFAULT_MASK, "", "ac:9a:96:00:00:00" };
-	/* F13-equivalent (orchestrator 2026-09-25; config_onu's `factoryreset` rule, same parser): per-unit factory data
-	 * is never destroyed. A current ethaddr that parses as a MAC (parse_mac, as config_onu) is KEPT; an absent or
-	 * unparsable one still gets stock's ac:9a:96:00:00:00. */
-	u32 nv = 4;
-	{
-		const char *en[1] = { "ethaddr" };
-		char ev[1][128];
-		bool ep[1];
-		u8 mac[6];
-		if (env_read(en, ev, ep, 1, NULL, 0) == 0 && ep[0] && parse_mac(ev[0], mac) == 0) {
-			nv = 3;
-			LOG(LOG_NOTICE, "[monit_optic] Restore keeps this unit's ethaddr.");   /* N7: no MAC in syslog (D12) */
-		}
-	}
-	env_set(names, vals, nv);
+	(void)restore_env();
 	static char cl[4096];
 	char eth[64];
 	if (io_read_file("/proc/cmdline", cl, sizeof cl) < 0) cl[0] = 0;
 	(void)omng_cmdline_get(cl, "ethaddr", eth, sizeof eth);
-	/* falcon_default_lct_get: no LCT on an HGU (/etc/config/.hgu) — its "" gave falcon_mac_get nothing to derive */
-	if (access("/etc/config/.hgu", F_OK) == 0) uci_set_one("network", "lct", "macaddr", "");
-	else restore_mac("lct", eth, 2);
-	restore_mac("host", eth, 0);
+	restore_macs(eth, access("/etc/config/.hgu", F_OK) == 0);
 	explicit_bzero(eth, sizeof eth);
 	const char *pw[] = { "passwd", "-d", "root", NULL };
 	spawn_wait(pw, 15);
@@ -1196,7 +1421,7 @@ static void reboottry_reset(void)
 	if (EJ.j) return;
 	if (M.env_backoff && (s32)(t - M.env_retry_at) < 0) return;
 	if (M.env_checked && ++M.o5_since_env < MON_ENV_RECHECK_CHECKS) return;
-	int r = env_set1_async("reboottry", "0", reboottry_result);
+	int r = env_set1_async(EV_REBOOTTRY, "0", reboottry_result);
 	if (r != 1) reboottry_result(r);
 }
 
@@ -1445,8 +1670,6 @@ static void fifo_check(void)
  * doc_tick: at most once a second while OMCI flows), so a hung omcid — stopped, blocked, spinning outside its loop — leaves it
  * standing, while a slow one keeps moving it. Read whole every tick (~4 KB, open/read/close): no mapping, no process. */
 #define B_OMCID OMNG_BIN_OMCID
-#define P_OMCID_DOC OMNG_STATUS_DIR "/omcid.json"
-#define STK_DOC_MAX 16384u                                      /* omcid_main.c doc_write's buffer */
 
 /* true while `pid` is an omcid: /proc/<pid>/exe resolves to B_OMCID (or that binary replaced under it, "… (deleted)").
  * False once it has exited — a zombie's exe no longer resolves, a reaped pid has no directory, a reused pid names another
@@ -1464,8 +1687,8 @@ static bool stk_omcid_is(int pid)
 /* omcid.json -> the counts and the pid it names (false: no document, not OUR omcid's, or without `omci` — an older omcid) */
 static bool stk_doc(struct mon_stuck_in *in, s32 *pid)
 {
-	static char b[STK_DOC_MAX];
-	long n = io_read_file(P_OMCID_DOC, b, sizeof b);
+	static char b[OMNG_OMCID_DOC_MAX];                          /* omcid.json's bound (omng_status.h) */
+	long n = io_read_file(OMNG_OMCID_DOC, b, sizeof b);
 	if (n <= 0) return false;                                   /* (-EFBIG: larger than omcid ever writes — not read) */
 	return mon_stuck_doc(b, (u32)n, in, pid);
 }
@@ -1511,7 +1734,7 @@ static bool stuck_act(const char *head, const char *what)
 	if (M.cfg.fifo_action == MON_FIFO_REBOOT) {
 		LOG(LOG_EMERG, "[monitomcid] CRITICAL: omcid %s (%s), rebooting...", head, what);
 		if (M.cfg.rebootlog) debug_and_copy();
-		env_set1("rebootcause", "2");                 /* stock's FIFO-overflow cause: the same condition */
+		env_set1(EV_REBOOTCAUSE, "2");                 /* stock's FIFO-overflow cause: the same condition */
 		do_sync();
 		msleep_s(1);
 		reboot_now("reboot-omcid-stuck", "omcid stopped handling the OLT's OMCI messages (gpon.onu.fifo_overflow_action=reboot)");
@@ -1892,7 +2115,10 @@ static const char mon_usage[] =
 	"PLOAM state, loss of signal and the laser's transmit status, writes " P_STATUS "\n"
 	"and acts as the monitor options in /etc/config/gpon say. Only one runs at a time: a second start is\n"
 	"refused. To restart it: /etc/init.d/monitor restart\n"
-	"  -h, --help   show this text\n";
+	"  -h, --help   show this text\n"
+	"  --env-write NAME VALUE ...   (internal) the monitor's own U-Boot environment write, which it runs as a child:\n"
+	"               only the variables the monitor writes; an empty VALUE deletes. Exit 0 = written or nothing to\n"
+	"               write, 1 = refused or failed\n";
 #define P_LOCK OMNG_SINGLE_DIR "/monitor.lock"
 
 int main(int argc, char **argv, char **envp);
@@ -1900,6 +2126,7 @@ int main(int argc, char **argv, char **envp)
 {
 	(void)envp;
 	if (argc > 1) {
+		if (!strcmp(argv[1], "--env-write")) return env_write_child(argc - 2, argv + 2);
 		if (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h")) {
 			dprintf(1, "%s", mon_usage);
 			return 0;
@@ -1939,10 +2166,10 @@ int main(int argc, char **argv, char **envp)
 	mon_trim(b);
 	M.reboottrynum = b[0] ? mon_atoi(b) : 0;
 	{
-		const char *names[] = { "reboottry", "rebootcause" };
+		const char *names[] = { MON_ENV[EV_REBOOTTRY].name, MON_ENV[EV_REBOOTCAUSE].name };
 		char vals[2][128];
 		bool pres[2];
-		if (env_read(names, vals, pres, 2, NULL, 0) == 0) {
+		if (env_read(names, vals, pres, 2) == 0) {
 			strlcpy(M.env_reboottry, vals[0], sizeof M.env_reboottry);
 			strlcpy(M.env_rebootcause, vals[1], sizeof M.env_rebootcause);
 			M.env_known = true;

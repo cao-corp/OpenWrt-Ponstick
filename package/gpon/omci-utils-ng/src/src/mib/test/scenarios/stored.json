@@ -1,5 +1,5 @@
 {
- "about": "synthetic (W1101, TASKS #699): the dangling line with omcid's record of what its default policy STORED (omcid.json persona.accepted[]): GEM IW TP 0x0099 created, bridge port 0x4444 set \u2014 pointers to them are not dangling; T-CONT 0x8009 only probed and bridge port 0x7777 stored before the newest MIB reset stay dangling",
+ "about": "synthetic (W1101, TASKS #699): the dangling line with omcid's record of what its default policy STORED (persona.json persona.accepted[]): GEM IW TP 0x0099 created, bridge port 0x4444 set \u2014 pointers to them are not dangling; T-CONT 0x8009 only probed and bridge port 0x7777 stored before the newest MIB reset stay dangling",
  "hidden": [],
  "mib": [
   [
@@ -230,8 +230,7 @@
    {
     "1": "20 20 20 20",
     "2": "20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20",
-    "3": "20 20 20 20 20 20 20 20 20 20 20 20 20 20",
-    "4": "30 78 30 30 30 30 30 30 30 30 30 30 30 30"
+    "3": "20 20 20 20 20 20 20 20 20 20 20 20 20 20"
    }
   ],
   [
@@ -2192,56 +2191,51 @@
   "uptime_s": 0,
   "version": "t"
  },
- "omcid_doc": {
-  "omcid": {
-   "config": "uci",
-   "persona": {
-    "accept": "default",
-    "accepted": [
-     {
-      "action": "create",
-      "class": 266,
-      "count": 1,
-      "instance": 153,
-      "last_s": 100,
-      "result": 3
-     },
-     {
-      "action": "set",
-      "class": 47,
-      "count": 2,
-      "instance": 17476,
-      "last_s": 100,
-      "result": 5
-     },
-     {
-      "action": "set_table",
-      "class": 47,
-      "count": 1,
-      "instance": 17476,
-      "last_s": 101,
-      "result": 5
-     },
-     {
-      "action": "get",
-      "class": 262,
-      "count": 1,
-      "instance": 32777,
-      "last_s": 100,
-      "result": 5
-     },
-     {
-      "action": "create",
-      "class": 47,
-      "count": 1,
-      "instance": 30583,
-      "last_s": 10,
-      "result": 3
-     }
-    ],
-    "accepted_unapplied": 6
-   },
-   "version": 1
+ "persona_doc": {
+  "persona": {
+   "accepted": [
+    {
+     "action": "create",
+     "class": 266,
+     "count": 1,
+     "instance": 153,
+     "last_s": 100,
+     "result": 3
+    },
+    {
+     "action": "set",
+     "class": 47,
+     "count": 2,
+     "instance": 17476,
+     "last_s": 100,
+     "result": 5
+    },
+    {
+     "action": "set_table",
+     "class": 47,
+     "count": 1,
+     "instance": 17476,
+     "last_s": 101,
+     "result": 5
+    },
+    {
+     "action": "get",
+     "class": 262,
+     "count": 1,
+     "instance": 32777,
+     "last_s": 100,
+     "result": 5
+    },
+    {
+     "action": "create",
+     "class": 47,
+     "count": 1,
+     "instance": 30583,
+     "last_s": 10,
+     "result": 3
+    }
+   ],
+   "accepted_unapplied": 6
   },
   "pid": 4242,
   "schema": "omci-ng/1",

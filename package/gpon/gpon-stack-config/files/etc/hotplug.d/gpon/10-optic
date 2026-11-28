@@ -5,21 +5,27 @@
 
 # #CLONE-DELTA(10-optic tidied, W911 / TASKS #658, 2026-10-25): stock2's `# move me to etc/hotplug.d/gpon` (it is there) and its
 #   `. /lib/functions.sh` are gone — hotplug-call sources functions.sh before every handler, and nothing here uses it.
+# #CLONE-DELTA(10-optic calls the program, W1334 H1, 2026-11-25): r663-r682 had the wrapper `optic()` run `optic` by its bare
+#   name (W932's /usr layout; stock2 wrote /opt/lantiq/bin/optic) — inside a function of that name the call is the function
+#   itself, so every 12 h of laser operation the TIMESTAMP event forked shells until the unit ran out of memory and the
+#   watchdog reset it. The wrapper is `optic_config_save` now (no function here bears the name of a command it runs: gate
+#   shell_selfcall_check.py); it keys on optic's exit code (config_save prints no `errorcode=`), and a failure is said once in
+#   the system log (procd sends a handler's output to /dev/null). Stock2's commented-out echo lines are gone.
 
 if [ "$DEVICENAME" != "optic" ]; then
 	return
 fi
 
-optic() {
-	#echo "optic $*"
-	result=`optic $*`
-	#echo "result $result"
-	status=${result%% *}
-	key=$(echo $status | cut -d= -f1)
-	val=$(echo $status | cut -d= -f2)
-	if [ "$key" == "errorcode" -a "$val" != "0" ]; then
-		echo "optic $* failed: $result"
-	fi
+. /lib/functions/omng_say.sh
+
+optic_config_save() {
+	local out rc nl='
+'
+	out=$(optic config_save 2>&1)
+	rc=$?
+	[ "$rc" -eq 0 ] && return 0
+	out=${out%%$nl*}
+	omng_say optic "Saving the laser table to /etc/optic failed (exit code $rc): ${out:-no message}" err
 }
 
 optic_timestamp() {
@@ -29,11 +35,9 @@ optic_timestamp() {
 if [ "$TIMESTAMP" ]; then
 echo timestamp update: -$TIMESTAMP- > /dev/console
 	optic_timestamp $TIMESTAMP
-	optic config_save
+	optic_config_save
 fi
 
 # #CLONE-DELTA(10-optic parses, 2026-10-15): stock2's file ended in an `if … then` whose body was only comments — a syntax error
 #   in every POSIX shell (`sh -n`: "fi" unexpected), so ash aborted the sourced script there on every optic hotplug event. The
 #   block did nothing (its LED writes were commented out); it is removed. The timestamp/config_save part above is unchanged.
-
-#echo optic hotplug event... > /dev/console

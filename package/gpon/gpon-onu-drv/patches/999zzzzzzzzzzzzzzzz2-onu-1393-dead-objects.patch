@@ -1,0 +1,154 @@
+Generator: port_scoping/patch_scripts/gen_w1393_dead_code.py onu-objects (patch_gen.PatchGen; W1393, 2026-11-17),
+anchors from the driver src/ with every patch before this one applied.
+
+Subject: onu: delete mc_engine_lock, reg_lock and gpe_exception_profile_setup_dev, which nothing used (W1393)
+
+WHAT. drv_onu_linux.c loses the mc_engine_lock object and reg_lock (DEFINE_SPINLOCK); drv_onu_gpe.c loses the
+mc_engine_lock extern and gpe_exception_profile_setup_dev (an 8-byte tail call to gpe_exception_profile_setup) with its
+forward declaration. The comments that still described mc_engine_lock as a live, distinct oracle lock are rewritten:
+linux.c's "Two distinct locks, matching the oracle" contradicted gpe.c's own note -- 7.5.1's (ctrl+0x2d94)+0xe93c site is
+$LC16 = "&ctrl->gpe_fwd_lock", i.e. ONE object, which 999zzzza4 had already reduced to gpe_fwd_lock.
+WHY. TASKS #792 area A. On the r684 build all three have 0 incoming relocations (refs.py, sym_refs 0, re_callees NONE) and
+no use in our source (999zzzza4 removed mc_engine_lock's; W330 reg_lock's; gpe_exception_profile_setup_dev's two callers
+moved to gpe_exception_profile_setup).
+ORACLE. No symbol of any of the three names in the six 7.5.1 modules; 7.5.1's gpe_exception_profile_setup is kept.
+No DEVIATIONS row (ours-only, unused); behaviour unchanged.
+PROOF. patch -p1 --dry-run --fuzz=0; the module links; hardening_equiv --all (W1393 §4).
+
+diff -urN a/src/drv_onu_gpe.c b/src/drv_onu_gpe.c
+--- a/src/drv_onu_gpe.c	2026-11-17 23:21:21.101050033 +0000
++++ b/src/drv_onu_gpe.c	2026-11-17 23:21:21.147156031 +0000
+@@ -157,8 +157,9 @@
+    arm branches straight past `jal local_bh_disable' to the CP0-Count stamp -- so nothing below
+    changes what runs, only which profiler slot is stamped and what the call graph looks like. */
+ extern onu_lock_t gpe_cfg_lock;			/* oracle global_onu_locks+0xd8 */
+-/* ⛔⛔ mc_engine_lock IS A DUPLICATE OF `ctrl->gpe_fwd_lock`. ONE ORACLE OBJECT, TWO
+-   REPRESENTATIONS IN OUR TREE -- and the second one was ours-only.
++/* ⛔⛔ mc_engine_lock WAS A DUPLICATE OF `ctrl->gpe_fwd_lock`. ONE ORACLE OBJECT, TWO
++   REPRESENTATIONS IN OUR TREE -- and the second one was ours-only. (Its object and this extern were
++   deleted by W1393 once nothing used them; the lesson below stays.)
+    The comment on the old declaration already said `(ctrl+0x2d94)+0xe93c, $LC16`, and
+    `$LC16` resolves in 7.5.1's OWN .rodata (@0xE5C0) to the string "&ctrl->gpe_fwd_lock"
+    -- the same +0xe93c the semaphore added in r306 represents. So this spinlock and that
+@@ -177,7 +178,6 @@
+    the four ipv6 verbs and ipv4 filter_add), as the oracle has one body per handler.)
+    ⛔ Do NOT reintroduce it as "extra safety": two objects for one lock is how two
+    callers end up excluding each other on different things. */
+-extern onu_lock_t mc_engine_lock;		/* oracle (ctrl+0x2d94)+0xe93c, $LC16 */
+ /* #FAITHFUL-999zzzzk4 (task #348): the oracle's slot 11 (global_onu_locks+0x108), 6 sites, all in the
+    MAC-filter trio.  Object defined in drv_onu_linux.c by 999zzzzk0, uninitialised like every
+    other global slot (the oracle names none of them -- W238 §1).  Mode 1 = no exclusion. */
+@@ -419,8 +419,6 @@
+ /* #FAITHFUL-AUDIT default-exc: forward decl (the RMW worker is defined later in this file) */
+ enum onu_errorcode gpe_exception_profile_setup(struct onu_control *ctrl, uint32_t profile,
+ 	uint32_t ing_set, uint32_t ing_clr, uint32_t egr_set, uint32_t egr_clr);
+-enum onu_errorcode gpe_exception_profile_setup_dev(struct onu_device *p_dev, uint32_t profile,
+-	uint32_t ing_set, uint32_t ing_clr, uint32_t egr_set, uint32_t egr_clr);
+ enum onu_errorcode gpe_exception_profile_curr_cfg_get(struct onu_control *ctrl, uint32_t profile,
+ 	uint32_t *p_ing, uint32_t *p_egr);
+ 
+@@ -2683,10 +2681,10 @@
+  *   defines below compute them the same way every other ONU_GPE_*_TABLE_ID
+  *   macro is computed, so they can be deleted verbatim if proper defines
+  *   land in include/drv_onu_resource_gpe_tables.h later.
+- * - Locks: ipv6_reduction_lock / mc_engine_lock declared extern near this
+- *   file's other lock externs (top of file) and defined+initialized in
+- *   drv_onu_linux.c, mirroring the oracle's own two distinct lock sites
+- *   (global_onu_locks+0x150, and (ctrl+0x2d94)+0xe93c) -- do NOT merge them.
++ * - Locks: ipv6_reduction_lock (oracle global_onu_locks+0x150) declared extern
++ *   near this file's other lock externs (top of file) and defined in
++ *   drv_onu_linux.c. The oracle's (ctrl+0x2d94)+0xe93c site is ctrl->gpe_fwd_lock
++ *   (mc_engine_lock was that lock under a second name; deleted, W1393).
+  *
+  * Known, explicitly-flagged open gaps (NOT fabricated as verified, kept as
+  * honest placeholders -- see the resolution report for the full reasoning):
+@@ -4910,7 +4908,7 @@
+ /* ===========================================================================
+  * §10. THE 9 ABI STUBS. Signatures copied verbatim from drv_onu_abi751_
+  * stubs.c (grep-confirmed this session). mc_engine_lock is gone (it was
+- * gpe_fwd_lock under a second name, see its declaration).  The two
++ * gpe_fwd_lock under a second name, see the note near the top of this file).  The two
+  * gpe_ipv6_reduction_* handlers take gpe_fwd_lock around their one worker
+  * call -- #FAITHFUL-FIX(table27 refcount lock), W461; 7.5.1 takes none there.
+  * The slot-14 ipv6_reduction_lock inside ipv6_reduction_use_row/unuse_entry
+@@ -5138,7 +5136,7 @@
+ 	_onu_lock_get(&ctrl->gpe_fwd_lock, "&ctrl->gpe_fwd_lock");	/* @0x387e0 */
+ 	/* #FAITHFUL-999zzzza4: the mc_engine_lock nest is GONE. It was THE SAME ORACLE
+ 	   OBJECT as ctrl->gpe_fwd_lock, which this function holds across the call below --
+-	   see the note at the mc_engine_lock declaration. */
++	   see the mc_engine_lock note near the top of this file. */
+ 	/* #FAITHFUL-999zzzzl8 (W267, task #353): buf[0xc] IS THREADED NOW, and buf[0x4]/buf[0x8]
+ 	   swap roles.  ORACLE @0x387e8-0x38804 loads buf+0x4, buf+0x8 and buf+0xc into a1/a2/a3
+ 	   with `lwl/lwr' and puts buf+0x10 into the 5th (stack) argument slot; the worker bounds
+@@ -5210,7 +5208,7 @@
+ 	_onu_lock_get(&ctrl->gpe_fwd_lock, "&ctrl->gpe_fwd_lock");	/* @0x3826c */
+ 	/* #FAITHFUL-999zzzza4: the mc_engine_lock nest is GONE. It was THE SAME ORACLE
+ 	   OBJECT as ctrl->gpe_fwd_lock, which this function holds across the call below --
+-	   see the note at the mc_engine_lock declaration. */
++	   see the mc_engine_lock note near the top of this file. */
+ 	ret = commit_long_fwd_row(p_dev, key16, bridge_index, fid,
+ 				  true /* port_op: OR-merge, RESOLVED item 1 */,
+ 				  0 /* include_enable_bits: hard-zeroed by this caller */,
+@@ -5295,7 +5293,7 @@
+ 	_onu_lock_get(&ctrl->gpe_fwd_lock, "&ctrl->gpe_fwd_lock");	/* @0x38144 */
+ 	/* #FAITHFUL-999zzzza4: the mc_engine_lock nest is GONE. It was THE SAME ORACLE
+ 	   OBJECT as ctrl->gpe_fwd_lock, which this function holds across the call below --
+-	   see the note at the mc_engine_lock declaration. */
++	   see the mc_engine_lock note near the top of this file. */
+ 	ret = commit_long_fwd_row(p_dev, key16, gate[1] /* bridge_index */, fid,
+ 				  true /* port_op: OR-merge, RESOLVED item 1 */,
+ 				  0 /* include_enable_bits: hard-zeroed by this caller */,
+@@ -5461,7 +5459,7 @@
+ 
+ 	/* #FAITHFUL-999zzzza4: the mc_engine_lock nest is GONE. It was THE SAME ORACLE
+ 	   OBJECT as ctrl->gpe_fwd_lock, which this function holds from the lookup on --
+-	   see the note at the mc_engine_lock declaration. */
++	   see the mc_engine_lock note near the top of this file. */
+ 	/* #FAITHFUL-999zzzzi3 the FULL argument set, read off ORACLE @0x379bc-0x37a38.
+ 	 * Stack slot -> our parameter, five of which independently confirm the
+ 	 * mapping this file already used for the IPv6 twin:
+@@ -20489,17 +20487,6 @@
+ 	return ret;
+ }
+ 
+-/* The p_dev-taking form both pre-existing callers use. One line, so the split cannot drift. */
+-enum onu_errorcode
+-gpe_exception_profile_setup_dev(struct onu_device *p_dev,
+-			    uint32_t profile,
+-			    uint32_t ing_set, uint32_t ing_clr,
+-			    uint32_t egr_set, uint32_t egr_clr)
+-{
+-	return gpe_exception_profile_setup(p_dev->ctrl, profile,
+-					      ing_set, ing_clr, egr_set, egr_clr);
+-}
+-
+ /* #FAITHFUL 999zzzq: the READ half, which net_lan_promisc_mode_enable needs to SAVE the mask
+    before it overwrites it. Same descriptor as the RMW above (id 78, instance 0x3F,
+    index = profile). The oracle reads both words and its promisc caller DISCARDS the egress
+diff -urN a/src/drv_onu_linux.c b/src/drv_onu_linux.c
+--- a/src/drv_onu_linux.c	2026-11-17 23:21:21.100939776 +0000
++++ b/src/drv_onu_linux.c	2026-11-17 23:21:21.103862579 +0000
+@@ -419,11 +419,10 @@
+ onu_lock_t tmu_lock;
+ onu_lock_t enqueue_lock;
+ /* #FAITHFUL-PORT (task #65, multicast engine): ipv6_reduction_lock guards the (26,27) COP-table
+-   pair (oracle global_onu_locks+0x150); mc_engine_lock serializes 7 of the 9 multicast ABI
+-   functions (oracle (ctrl+0x2d94)+0xe93c, $LC16). Two distinct locks, matching the oracle's own
+-   two distinct lock sites -- see port_scoping/MULTICAST_PORT_DRAFT.c header item 3. */
++   pair (oracle global_onu_locks+0x150). The oracle's other multicast lock site, (ctrl+0x2d94)+0xe93c
++   ($LC16 = "&ctrl->gpe_fwd_lock"), is ctrl->gpe_fwd_lock: the ours-only mc_engine_lock that stood
++   here for it had no user left since 999zzzza4 and is deleted (W1393; see drv_onu_gpe.c). */
+ onu_lock_t ipv6_reduction_lock;
+-onu_lock_t mc_engine_lock;
+ /* #FAITHFUL-999zzzzk0 (task #348) -- THE THREE global_onu_locks SLOTS THAT HAD NO OBJECT AT ALL.
+    The oracle's lock objects are the 16 x 24 B slots of `global_onu_locks' (.bss+0x25838, W238
+    §2.5).  Our port had an object for 13 of them; three had none, so 44 of the oracle's 201 spin
+@@ -617,8 +616,6 @@
+ 	{ (void **)&sys1, ONU_SYS1_BASE, ONU_SYS1_SIZE, "onu|sys1", true}
+ };
+ 
+-DEFINE_SPINLOCK(reg_lock);
+-
+ int reg_dump_enable;
+ 
+ #if (LINUX_VERSION_CODE < KERNEL_VERSION(2,6,33))

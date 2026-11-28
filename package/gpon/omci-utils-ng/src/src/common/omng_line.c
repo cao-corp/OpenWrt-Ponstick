@@ -3,6 +3,8 @@
 #include "base/base.h"
 #include <string.h>
 #include "omng_line.h"
+#include "omng_status.h"   /* OMNG_PERSONA_DOC, OMNG_PERSONA_DOC_MAX (W1408) */
+#include "json/json.h"     /* W1334 part R1: the identity document walked to its one row */
 
 const char *omng_line_why_name(enum omng_line_why why)
 {
@@ -100,35 +102,47 @@ int omng_line_leave(const struct omng_line_ops *ops, enum omng_line_why why, boo
 	return r->rc;
 }
 
-/* omcid.json is OUR renderer's text (omcid_rb: no white space, the key order fixed): the envelope's "tool":"omcid", and ONE
- * `"dying_gasp":` member with a JSON boolean (omcid_persona_render). Every other leave-related member is named otherwise
- * (`dying_gasp_result`: a word in quotes), so the boolean-valued "dying_gasp" is the persona's. */
+/* W1334 part R1 (§5.6 "THE ANSWER RULE AND THE DYING GASP RULE HAVE ONE CARRIER EACH: THEIR ROWS"): the decision is the row
+ * `dying_gasp` of persona.cells[] — its in_force.value, on | off (what the module runs; `model` is what the layers under the
+ * owner give, never the decision). The document is first checked to be ONE whole JSON text (a cut or a corrupt file decides
+ * nothing: a truncated document could still hold the row before its cut), then walked by lib/json to that one row: the
+ * members before `cells` and the rows before it are skipped as spans, never interpreted. */
 int omng_line_doc_dying_gasp(const char *doc, u32 len)
 {
-	static const char tool[] = "\"tool\":\"omcid\"", key[] = "\"dying_gasp\":";
-	if (!doc || len < sizeof tool) return -1;
-	const char *end = doc + len;
-	bool ours = false;
-	for (const char *p = doc; p + sizeof tool - 1 <= end && !ours; p++)
-		ours = !memcmp(p, tool, sizeof tool - 1);
-	if (!ours) return -1;                              /* line-mutant:doc-tool */
-	for (const char *p = doc; p + sizeof key - 1 < end; p++) {
-		if (memcmp(p, key, sizeof key - 1)) continue;
-		const char *v = p + sizeof key - 1;
-		if (end - v >= 4 && !memcmp(v, "true", 4)) return 1;
-		if (end - v >= 5 && !memcmp(v, "false", 5)) return 0;   /* line-mutant:doc-false */
+	struct jv d, whole, cells, row;
+	struct jit it;
+	char w[16];
+	if (!doc || !len) return OMNG_LINE_DOC_BAD;
+	d = jv_at(doc, doc + len);
+	if (!jv_strict(doc, len, 32, true, &whole)) return OMNG_LINE_DOC_BAD;            /* line-mutant:doc-valid */
+	if (!jv_get_str(d, "tool", w, sizeof w) || strcmp(w, "omcid")) return OMNG_LINE_DOC_BAD;   /* line-mutant:doc-tool */
+	if (!jv_get(d, "persona.cells", &cells) || !jit_start(cells, &it)) return OMNG_LINE_DOC_NO_ROW;
+	while (jit_next(&it, NULL, &row)) {
+		if (!jv_get_str(row, "id", w, sizeof w) || strcmp(w, "dying_gasp")) continue;   /* line-mutant:doc-row */
+		if (!jv_get_str(row, "in_force.value", w, sizeof w)) return OMNG_LINE_DOC_NO_ROW;   /* line-mutant:doc-inforce */
+		if (!strcmp(w, "on")) return 1;
+		if (!strcmp(w, "off")) return 0;                                       /* line-mutant:doc-false */
+		return OMNG_LINE_DOC_NO_ROW;
 	}
-	return -1;
+	return OMNG_LINE_DOC_NO_ROW;
 }
 
 #if defined(__mips__)
 #include "io/io.h"
+#include <errno.h>
 
-bool omng_line_dying_gasp_wanted(const char *path)
+bool omng_line_dying_gasp_wanted(const char *path, const char **why)
 {
-	static char b[OMNG_LINE_DOC_MAX];
-	long n = path ? io_read_file(path, b, sizeof b) : -1;
-	int w = n > 0 ? omng_line_doc_dying_gasp(b, (u32)n) : -1;
+	static char b[OMNG_PERSONA_DOC_MAX];
+	const char *no = NULL;
+	long n = path ? io_read_file(path, b, sizeof b) : -ENOENT;
+	int w = n > 0 ? omng_line_doc_dying_gasp(b, (u32)n) : OMNG_LINE_DOC_BAD;
+	if (n == -ENOENT) no = "there is no identity document: omcid has not written one";
+	else if (n == -EFBIG) no = "the identity document is larger than omcid ever writes one";
+	else if (n <= 0) no = "the identity document could not be read";
+	else if (w == OMNG_LINE_DOC_BAD) no = "the identity document is not omcid's, or not a whole JSON text";
+	else if (w == OMNG_LINE_DOC_NO_ROW) no = "the identity document holds no Dying Gasp setting";
+	if (why) *why = no;
 	return w < 0 ? OMNG_LINE_DYING_GASP_NO_PERSONA : w == 1;
 }
 

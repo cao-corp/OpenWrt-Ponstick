@@ -18,6 +18,8 @@
 #include "omcid_svc.h"     /* TASKS #672: the `services` method's document */
 #include "omcid_tv.h"      /* W1150: the `tv` method's document */
 #include "omcid_asked.h"   /* W1158: the `olt_asked` method's document */
+#include "omcid_uni.h"     /* r684 part IH1: THE IP host (mib.state iphost) */
+#include "omcid_olt.h"     /* W1344: omcid.json olt, the OLT's identity's one owner */
 #include "omci_cred.h"    /* the recorder's credential rule (omio_tr_whole) — ONE rule for the ring, the dump, the events */
 #include "../common/omci_cli.h"   /* W914: the `cli` method's contract */
 #include "../common/omng_draft.h"   /* W1230: the draft's bound (the glue's copy is OMCID_API_SET_MAX) */
@@ -42,18 +44,15 @@ void omcid_api_set_sink(const struct omcid_ev_sink *sink) { g_sink = sink; }
 
 /* TASKS #632 N1.1 (DESIGN_N1 §2.5): the low-change facts the status document carries beside the configuration, for the
  * readers that cannot speak ubus (the static omng programs, the logger — pon_watch's MIB key, N1.5) and for `status` (rpcd's
- * OLT maker, N1.1): session (the driver's PLOAM state event), the MIB resets by who asked (omcid_mib_reset_noted), and the
+ * OLT maker, N1.1): session (the driver's PLOAM state event) and the MIB resets by who asked (omcid_mib_reset_noted); the
  * OLT-G the OLT Set (omcid_api_frame_done — every successful Set of ME 131, baseline and extended, the attributes its mask
- * names). Kept whether or not anybody subscribed; NOT reset by a MIB reset (the OLT-G a provider Set stays known until it
- * Sets another — what omci_ngd's /tmp/hook_olt_type held until TASKS #632 N2.3); gone with the process. */
+ * names) is the OLT's identity's one owner's (W1344: omcid_olt.h omcid_olt_facts_*). Kept whether or not anybody subscribed;
+ * gone with the process. */
 static struct {
 	bool ploam_known;
 	u32 ploam, ploam_prev;
 	u64 ploam_ms;
 	u32 resets[OMCID_RESET_BY_N];
-	bool olt_set[3];                 /* vendor id (1), equipment id (2), version (3): Set by the OLT since the start */
-	u8 olt_vendor[4], olt_equip[20], olt_version[14];
-	u64 olt_ms;
 } g_facts;
 
 /* TASKS #632 step 3 (W830): the OMCI flow through omcid — what the monitor's stuck check reads (omcid.json / status `omci`,
@@ -204,35 +203,6 @@ void omcid_mib_reset_noted(struct mib *m, u64 t)
 }
 
 /* ============================================================================ N1.1: the facts omcid.json publishes */
-/* the stored OLT-G attributes the OLT's Set named (mask bits 15 / 14 / 13 = attributes 1 / 2 / 3) */
-static void facts_olt(struct mib *mib, u16 inst, u16 mask)
-{
-	struct me *me = mib_me_find(mib, 131, inst);
-	static const u8 size[3] = { 4, 20, 14 };
-	u8 *dst[3] = { g_facts.olt_vendor, g_facts.olt_equip, g_facts.olt_version };
-	if (!me || !me->cls)
-		return;
-	for (u8 n = 1; n <= 3; n++) {
-		if (!(mask & (0x8000u >> (n - 1u))))
-			continue;
-		for (u8 i = 0; i < me->cls->nattr; i++)
-			if (me->cls->attrs[i].number == n && me->cls->attrs[i].size == size[n - 1u] &&
-			    me->cls->attrs[i].offset + me->cls->attrs[i].size <= OMCID_ME_DATA_MAX) {
-				memcpy(dst[n - 1u], me->data + me->cls->attrs[i].offset, size[n - 1u]);
-				g_facts.olt_set[n - 1u] = true;
-			}
-	}
-	g_facts.olt_ms = now_ms();
-}
-
-static void facts_hex(const struct omcid_rb_ops *rb, const char *key, const u8 *b, u32 n, bool known)
-{
-	if (known)
-		rb->hex(rb->u, key, b, n);
-	else
-		rb->null(rb->u, key);
-}
-
 /* the facts as members of the omcid section: "session":{…},"mib_state":{…},"olt":{…},"omci":{…} and the
  * detectors (STATUS_SCHEMA §24) — through the reply builder: the file's text and `status` from this one renderer (W906) */
 void omcid_api_facts_render(const struct omcid_rb_ops *rb, const struct mib *mib)
@@ -266,16 +236,7 @@ void omcid_api_facts_render(const struct omcid_rb_ops *rb, const struct mib *mib
 	omcid_rb_unum(rb, "last_mono_ms", mib->upload_ms);
 	rb->table_close(rb->u);
 	rb->table_close(rb->u);
-	rb->table_open(rb->u, "olt");
-	rb->boolean(rb->u, "known", g_facts.olt_set[0]);
-	facts_hex(rb, "vendor_id", g_facts.olt_vendor, 4, g_facts.olt_set[0]);
-	facts_hex(rb, "equipment_id", g_facts.olt_equip, 20, g_facts.olt_set[1]);
-	facts_hex(rb, "version", g_facts.olt_version, 14, g_facts.olt_set[2]);
-	if (g_facts.olt_set[0] || g_facts.olt_set[1] || g_facts.olt_set[2])
-		omcid_rb_unum(rb, "set_mono_ms", g_facts.olt_ms);
-	else
-		rb->null(rb->u, "set_mono_ms");
-	rb->table_close(rb->u);
+	omcid_olt_facts_render(rb);   /* W1344: the OLT's identity's one owner (omcid_olt.h) */
 	/* TASKS #632 step 3: the OMCI flow (g_omci above) — the monitor's liveness signal; it rewrites omcid.json at most once a
 	 * second while OMCI flows (doc_tick), so a hung omcid leaves it standing while the driver's count moves */
 	rb->table_open(rb->u, "omci");
@@ -332,26 +293,27 @@ static void ev_upload(struct mib *mib, const char *phase)
 }
 
 /* olt.identity (DESIGN_N1 §2.3): the OLT-G (131) the OLT just Set — baseline AND extended (a FIX of lib_hook's datagram,
- * which ignores 0x0B: OMIO §4.2 risk 1, R5) — its stored vendor id (1), equipment id (2), version (3). PERSONAL (D12):
- * events stay on the unit (§2.6) */
+ * which ignores 0x0B: OMIO §4.2 risk 1, R5) — its vendor id (1), equipment id (2), version (3) as the engine took them (W1334
+ * part M23, omcid_olt_named: the row where the class in force takes the write, else the note of the OLT's request — never the
+ * module's own row the write did not reach). PERSONAL (D12): events stay on the unit (§2.6) */
 static void ev_olt_identity(struct mib *mib, u16 inst, u16 mask)
 {
 	const struct omcid_rb_ops *rb;
-	struct me *me = mib_me_find(mib, 131, inst);
-	static const char *const names[] = { "vendor_id", "equipment_id", "version" };
-	if (!me || !me->cls || !(rb = ev_begin(OMCID_EV_OBJ_MAIN)))
+	struct omcid_olt_id id;
+	u8 equip[20];
+	if (!mib_me_find(mib, 131, inst) || !(rb = ev_begin(OMCID_EV_OBJ_MAIN)))
 		return;
-	for (u8 n = 1; n <= 3; n++)
-		for (u8 i = 0; i < me->cls->nattr; i++)
-			if (me->cls->attrs[i].number == n && me->cls->attrs[i].offset + me->cls->attrs[i].size <= OMCID_ME_DATA_MAX)
-				rb->hex(rb->u, names[n - 1], me->data + me->cls->attrs[i].offset, me->cls->attrs[i].size);
+	omcid_olt_named(mib, &id, equip);
+	rb->hex(rb->u, "vendor_id", id.vendor, sizeof id.vendor);
+	rb->hex(rb->u, "equipment_id", equip, sizeof equip);
+	rb->hex(rb->u, "version", id.version, sizeof id.version);
 	rb->u32(rb->u, "inst", inst);
 	rb->u32(rb->u, "mask", mask);
 	rb->u64(rb->u, "mono_ms", now_ms());
 	/* TASKS #632 N2.7 (W828): who sent the Set (the provider's OLT, or an rmr / simulate replay) and whether the OLT has named
 	 * its vendor since omcid started (omcid.json olt.known) — omci_ngd's `olt` trigger and ngd.json olt take only the OLT's */
 	rb->str(rb->u, "origin", omcid_origin_name(mib->origin));
-	rb->boolean(rb->u, "known", g_facts.olt_set[0]);
+	rb->boolean(rb->u, "known", omcid_olt_facts_known());
 	ev_send(OMCID_EV_OBJ_MAIN, "olt.identity");
 }
 
@@ -392,12 +354,19 @@ void omcid_api_frame_done(struct omci_ctx *ctx, struct mib *mib, const u8 *req, 
 	omcid_mib_touch(mib, !ok ? OMCID_CHG_NONE : act == OMCI_ACT_CREATE ? OMCID_CHG_CREATE :
 				  act == OMCI_ACT_DELETE ? OMCID_CHG_DELETE : act == OMCI_ACT_SET ? OMCID_CHG_SET :
 				  act == OMCI_ACT_SET_TABLE ? OMCID_CHG_TABLE : OMCID_CHG_NONE, cls, inst, mask);
-	if (ok && cls == 131 && act == OMCI_ACT_SET) {
-		/* N1.1: omcid.json olt — kept whether or not anybody listens, from the OLT's own frames only (the frames the
-		 * in-process hook sees: an rmr / simulate replay is the CLI's, not the provider's) */
-		if (mib->origin == OMCID_ORIGIN_OLT)
-			facts_olt(mib, inst, mask);
-		ev_olt_identity(mib, inst, mask);
+	if (cls == 131 && act == OMCI_ACT_SET) {
+		/* W1334 part M23: what the ENGINE took of the Set (omcid_olt_g_frame: a request of its own class; the attributes its
+		 * identity now holds as the OLT wrote them), never "an answer 0 went out" — a Set answered 0 that nothing kept said
+		 * "known" with the module's four spaces. A Set naming none of 1-3 counts when it was answered 0 (the newest Set) */
+		u16 held = 0;
+		bool taken = omcid_olt_g_frame(&held);
+		if (taken && (ok || held)) {   /* persona-mutant:olt_g_facts_answer */
+			/* N1.1: omcid.json olt — kept whether or not anybody listens, from the OLT's own frames only (the frames the
+			 * in-process hook sees: an rmr / simulate replay is the CLI's, not the provider's) */
+			if (mib->origin == OMCID_ORIGIN_OLT)
+				omcid_olt_facts_note(mib, held, now_ms());
+			ev_olt_identity(mib, inst, mask);
+		}
 	}
 }
 
@@ -533,6 +502,16 @@ static void m_mib_state(struct mib *mib, const struct omcid_rb_ops *rb)
 	rb->boolean(rb->u, "active", mib->copy_num != 0 && mib->copy_expire_ms != 0);
 	rb->u64(rb->u, "last_mono_ms", mib->upload_ms);
 	rb->table_close(rb->u);
+	/* r684 part IH1 (TASKS #825), OMCID-FIX(one ip host): THE IP host — the ME 134 instance bound to the host interface (omcid_me_uni.c), null for none:
+	 * what a reader asks me.get for (rpcd luci.gpon iphost, the MIB page), never instance 0 by number. It moves only with a MIB
+	 * build or an ME 134 created / deleted, each of which moves gen / seq */
+	{
+		const struct me *ih = omcid_iphost_me(mib);
+		if (ih)
+			rb->u32(rb->u, "iphost", ih->instance);
+		else
+			rb->null(rb->u, "iphost");
+	}
 }
 
 /* ======================================================================================= mib.dump */

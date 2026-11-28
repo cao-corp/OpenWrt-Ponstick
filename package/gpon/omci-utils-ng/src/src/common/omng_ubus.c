@@ -4,6 +4,7 @@
  * omci_simulate, the agent). MIPS. */
 #include "omng_ubus.h"
 #include "proc/proc.h"
+#include "json/json.h"
 #include <string.h>
 #include <stdio.h>
 #include <sys/wait.h>
@@ -68,25 +69,17 @@ long omng_json_member_str(const char *doc, const char *key, char *out, u32 cap)
 			char e = *p++;
 			if (!e) break;
 			c = e == 'n' ? '\n' : e == 't' ? '\t' : e == 'r' ? '\r' : e == 'b' ? '\b' : e == 'f' ? '\f' : (u8)e;
-			if (e == 'u') {
-				u32 v = 0, k;
-				for (k = 0; k < 4 && *p; k++, p++) {
-					char h = *p;
-					v = v << 4 | (u32)(h <= '9' ? h - '0' : (h | 0x20) - 'a' + 10);
+			if (e == 'u') {   /* (the one reading of an escaped character: lib/json jv_esc_utf8, W1334 part M7 (a0)) */
+				char b[4];
+				u32 used = 0, nb = jv_esc_utf8(p, p + strnlen(p, 10), b, &used);
+				if (!nb)
+					return -1;
+				if (n + nb < cap) {
+					memcpy(out + n, b, nb);
+					n += nb;
 				}
-				if (v >= 0x80 && v < 0x800) {               /* the plan's texts are ASCII + the em dash / ellipsis */
-					if (n + 2 < cap) { out[n++] = (char)(0xc0 | v >> 6); out[n++] = (char)(0x80 | (v & 0x3f)); }
-					continue;
-				}
-				if (v >= 0x800) {
-					if (n + 3 < cap) {
-						out[n++] = (char)(0xe0 | v >> 12);
-						out[n++] = (char)(0x80 | ((v >> 6) & 0x3f));
-						out[n++] = (char)(0x80 | (v & 0x3f));
-					}
-					continue;
-				}
-				c = v;
+				p += used;
+				continue;
 			}
 		}
 		if (n + 1 < cap) out[n++] = (char)c;

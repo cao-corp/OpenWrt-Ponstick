@@ -12,6 +12,7 @@
 #include "omcid_equip.h"
 #include "omcid_alarm.h"   /* the ARC timer (omcid_alarm_tick / _next_deadline) */
 #include "omcid_cli.h"     /* omcid_ifevent (W866: the ifup listener vs an ip_hosts instance) */
+#include "omcid_reload.h"  /* omcid_rereg_teardown (r684 part IH2: the re-registration's teardown of ME 134) */
 #include "base/base.h"
 #include "str/str.h"
 #include <string.h>
@@ -75,6 +76,7 @@ struct hostrec {
 	u8 ll6[16];
 	const char *resolv;
 	const char *route;
+	u32 net_opts, net_bad;   /* r684 IH3: options handed, and those not of the form omcid_net_ops.h's table gives their key */
 };
 static struct hostrec g_hr;
 
@@ -91,21 +93,51 @@ static void rec(const char *fmt, ...)
 	va_end(ap);
 	g_hr.n++;
 }
+/* r684 IH3: each option checked against omcid_net_ops.h's table — a key of the table, its value count right for its kind
+ * (STR one, LIST one or two), and the request's proto among the ones the key rides (test/netifd_box/netifd_box.py --policy checks the
+ * table itself against netifd's own policies) */
+static bool proto_listed(const char *protos, const char *proto)
+{
+	u32 n = (u32)strlen(proto);
+	if (str_eq(protos, "*"))
+		return true;
+	for (const char *p = protos; *p; ) {
+		const char *e = strchr(p, ' ');
+		u32 l = e ? (u32)(e - p) : (u32)strlen(p);
+		if (l == n && memcmp(p, proto, n) == 0)
+			return true;
+		p += l + (e ? 1u : 0u);
+	}
+	return false;
+}
 static int h_net_set(void *user, const char *name, const struct omcid_net_opt *o, u32 n)
 {
 	char line[160];
 	strbuf sb;
+	const char *proto = "";
 	(void)user;
+	for (u32 i = 0; i < n; i++)
+		if (o[i].key == OMCID_NK_PROTO && o[i].n == 1 && o[i].v[0])
+			proto = o[i].v[0];
 	sb_init(&sb, line, sizeof line);
 	sb_printf(&sb, "dynamic %s", name);
 	for (u32 i = 0; i < n; i++) {
-		if (o[i].kind == OMCID_NET_LIST) {
-			sb_printf(&sb, " %s=[", o[i].name);
+		g_hr.net_opts++;
+		if (o[i].key >= OMCID_NK_N) {
+			g_hr.net_bad++;
+			sb_printf(&sb, " ?%u", o[i].key);
+			continue;
+		}
+		const struct omcid_net_keydef *d = &omcid_net_keys[o[i].key];
+		if ((d->kind == OMCID_NET_LIST ? (o[i].n < 1 || o[i].n > 2) : o[i].n != 1) || !proto_listed(d->protos, proto))
+			g_hr.net_bad++;
+		if (d->kind == OMCID_NET_LIST) {
+			sb_printf(&sb, " %s=[", d->name);
 			for (u32 k = 0; k < o[i].n && k < 2u; k++)
 				sb_printf(&sb, "%s%s", k ? "," : "", o[i].v[k]);
 			sb_putc(&sb, ']');
 		} else {
-			sb_printf(&sb, " %s=%s", o[i].name, o[i].v[0]);
+			sb_printf(&sb, " %s=%s", d->name, o[i].v[0]);
 		}
 	}
 	rec("%s", line);
@@ -732,20 +764,30 @@ static void t_uni_iphost(void)
 	g_hr.n = 0;
 	v[0] = 1;
 	expect(set134(&ctx, &mib, 0, 0x8000, v, 1, &r) == OMCI_MR_OK, "134 Set IP options 1 -> OK");
-	expect(cmd_is(0, "dynamic omci_host device=@host proto=dhcp clientid=a-client-id-of-thirty-cha") && g_hr.n == 1,
-	       "134 DHCP: netifd's dynamic interface omci_host, proto dhcp + the ONT id as clientid; no UCI, no ifup");
-	/* the ONT identifier with a quote, 25 characters with no NUL: handed as is, bounded (OMCID-FIX(ip host strlen)) */
+	expect(cmd_is(0, "dynamic omci_host device=@host proto=dhcp clientid=00612d636c69656e742d69642d6f662d7468697274792d636861") && g_hr.n == 1,
+	       "134 DHCP: netifd's dynamic interface omci_host, proto dhcp + the ONT id as clientid (00 + its bytes as hex, "
+	       "OMCID-FIX(ip host dhcp client id)); no UCI, no ifup");
+	/* the ONT identifier with a quote, 25 characters with no NUL: all 25 handed, no more (OMCID-FIX(ip host strlen)) */
 	g_hr.n = 0;
 	memcpy(v, "ab'cdefghijklmnopqrstuvwxy", 25);
 	expect(set134(&ctx, &mib, 0, 0x2000, v, 25, &r) == OMCI_MR_OK &&
-	       cmd_is(0, "dynamic omci_host device=@host proto=dhcp clientid=ab'cdefghijklmnopqrstuvwx"),
-	       "134 ONT id: the raw string (no shell), 25 bytes taken, no over-read");
+	       cmd_is(0, "dynamic omci_host device=@host proto=dhcp clientid=00616227636465666768696a6b6c6d6e6f707172737475767778"),
+	       "134 ONT id: its bytes as hex (no shell), 25 bytes taken, no over-read");
+	/* r684 IH3: a byte outside ASCII and the NUL that ends the identifier: type 0 + every byte before it, as hex */
+	g_hr.n = 0;
+	memset(v, 0, 25);
+	memcpy(v, "\xff\"\x01\0A", 5);
+	expect(set134(&ctx, &mib, 0, 0x2000, v, 25, &r) == OMCI_MR_OK &&
+	       cmd_is(0, "dynamic omci_host device=@host proto=dhcp clientid=00ff2201"),
+	       "134 ONT id: type 0 + every byte up to its NUL as hex (a byte outside ASCII, a quote)");
+	memcpy(v, "ab'cdefghijklmnopqrstuvwxy", 25);
+	(void)set134(&ctx, &mib, 0, 0x2000, v, 25, &r);
 	/* static with a gateway */
 	g_hr.n = 0;
 	{
 		u8 st[13] = { 0, 192, 168, 7, 2, 255, 255, 255, 0, 192, 168, 7, 1 };
 		expect(set134(&ctx, &mib, 0, 0x9c00, st, 13, &r) == OMCI_MR_OK &&
-		       cmd_is(0, "dynamic omci_host device=@host proto=static ipaddr=192.168.7.2 netmask=255.255.255.0 "
+		       cmd_is(0, "dynamic omci_host device=@host proto=static ipaddr=[192.168.7.2] netmask=255.255.255.0 "
 			      "gateway=192.168.7.1") && g_hr.n == 1, "134 static + gateway: the address handed to netifd");
 		/* static with no address: no interface (removed), never 0.0.0.0 */
 		u8 z[13] = { 0 };
@@ -777,7 +819,7 @@ static void t_uni_iphost(void)
 	/* host's carrier back (netifd removed the dynamic interface with the link): handed over again from the stored ME */
 	g_hr.n = 0;
 	expect(omcid_ifevent(&ctx, &mib, "host", true) == 0 && g_hr.n == 1 &&
-	       cmd_is(0, "dynamic omci_host device=@host proto=dhcp clientid=ab'cdefghijklmnopqrstuvwx"),
+	       cmd_is(0, "dynamic omci_host device=@host proto=dhcp clientid=00616227636465666768696a6b6c6d6e6f707172737475767778"),
 	       "134 link up: ifup of host hands the OLT's interface over again");
 	/* the get hooks, DHCP mode (options 1): the DEVICE host, and netifd's block of omci_host in resolv.conf */
 	g_hr.mac[0] = 0xac; g_hr.mac[5] = 0x07;
@@ -815,11 +857,17 @@ static void t_uni_iphost(void)
 	g_hr.n = 0;
 	expect(mib_me_delete_ex(&ctx, &mib, me->class_id, me->instance) == OMCI_MR_OK && cmd_is(0, "remove omci_host") && g_hr.n == 1,
 	       "134 destroy: the dynamic interface removed, nothing reverted");
-	/* instance 1 (stock2: network.lan) and instance 2: no interface (OMCID-FIX(ip host via netifd), (ip host ifname assert)) */
+	expect(omcid_iphost_me(&mib) == NULL, "134 destroy: no IP host left, none bound");
+	/* OMCID-FIX(one ip host): beside THE IP host (instance 0 again), instance 1 (stock2: network.lan) and instance 2 have no
+	 * interface (OMCID-FIX(ip host via netifd), (ip host ifname assert)) */
+	me = NULL;
+	expect(tmpl_create(&ctx, &mib, 134, 0, NULL, 0, false, &me) == OMCI_MR_OK && me && omcid_iphost_me(&mib) == me,
+	       "134 instance 0 made again: THE IP host");
 	g_hr.n = 0;
 	uci_fixture("network.lan.ipaddr", "10.9.9.9");
-	expect(tmpl_create(&ctx, &mib, 134, 1, NULL, 0, false, &me) == OMCI_MR_OK && g_hr.n == 0 && me && me->data[32] == 0,
-	       "134 instance 1 -> no interface: network.lan not read, nothing handed over");
+	expect(tmpl_create(&ctx, &mib, 134, 1, NULL, 0, false, &me) == OMCI_MR_OK && g_hr.n == 0 && me && me->data[32] == 0 &&
+	       omcid_iphost_me(&mib) && omcid_iphost_me(&mib)->instance == 0,
+	       "134 instance 1 beside 0 -> no interface: no network section read, nothing handed over, 0 stays THE IP host");
 	v[0] = 1;
 	expect(set134(&ctx, &mib, 1, 0x8000, v, 1, &r) == OMCI_MR_OK && g_hr.n == 0 && me->data[0] == 1,
 	       "134 instance 1 Set: stored, nothing handed to netifd (the OLT never rewrites the LAN side)");
@@ -829,8 +877,233 @@ static void t_uni_iphost(void)
 	set_be16(c, 0x4000);
 	expect(xfer(&ctx, &mib, 4, OMCI_ACT_GET, 134, 2, c, 2, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK,
 	       "134 instance 2 Get: answered (stock2 would abort on its assert)");
+	expect(g_hr.net_opts >= 20 && g_hr.net_bad == 0,
+	       "134: every option handed to netifd is a key of omcid_net_ops.h's table with its kind's value count, under a proto "
+	       "the key rides (r684 IH3)");
 }
 OMCID_UTEST(t_uni_iphost);
+
+/* r684 part IH1 (TASKS #825), OMCID-FIX(one ip host): a MIB that shows the OLT IP host 1 alone — the PTIN-family models' (the
+ * operator's gateway uploads one IP host, instance 1, with its own MAC) — binds IP host 1 to the host interface: its init reads
+ * network.host, its MAC is the netdev's at a Get AND in the MIB upload, the OLT's DHCP / static Set is handed to netifd, the
+ * host's ifup hands it over again and an ifup of omci_host refreshes it. THE RULE ranks a shown instance before a hidden one and
+ * never binds an added (NO_IF) one; the bound one's Delete passes the binding on (outside a teardown). Each "instance 0" site
+ * reverted fails here (cli_mutants.py iphost_one_*) */
+static void t_uni_iphost_one(void)
+{
+	static const u8 zero[OMCID_ME_DATA_MAX];
+	struct mib mib;
+	struct omci_ctx ctx;
+	struct omci_msg r;
+	struct me *me = NULL, *h0 = NULL, *h2 = NULL;
+	u8 v[26], c[2], rsp[OMCI_FRAME_MAX];
+	int err = 0;
+	env(&ctx, &mib);
+	uci_fixture("network.host.ipaddr", "10.1.2.3");
+	/* the PTIN-family template: `134 1`, its only ME 134 */
+	expect(tmpl_create(&ctx, &mib, 134, 1, NULL, 0, false, &me) == OMCI_MR_OK && me && omcid_iphost_me(&mib) == me,
+	       "134 only instance 1, shown: THE IP host");
+	expect(me && me->data[32] == 10 && me->data[35] == 3 && g_hr.n == 0,
+	       "134/1 THE IP host: its init reads network.host, hands netifd nothing");
+	omcid_iphost_settle(&ctx, &mib);
+	expect(omcid_iphost_me(&mib) == me && me->data[32] == 10, "134/1: the build's settle keeps it (no second read)");
+	/* the MAC the OLT reads: the netdev's, at a Get and in the MIB upload */
+	g_hr.mac[0] = 0xac; g_hr.mac[1] = 0x9a; g_hr.mac[5] = 0x11;
+	set_be16(c, 0x4000);
+	expect(xfer(&ctx, &mib, 2, OMCI_ACT_GET, 134, 1, c, 2, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
+	       r.content[3] == 0xac && r.content[4] == 0x9a && r.content[8] == 0x11,
+	       "134/1 Get attribute 2: the host netdev's MAC (SIOCGIFHWADDR host)");
+	memset(me->data + 1, 0, 6);
+	g_hr.mac[5] = 0x12;
+	expect(mib_copy_ex(&ctx, &mib) == 0 && me->data[1] == 0xac && me->data[6] == 0x12,
+	       "134/1 MIB upload: the snapshot reads the netdev's MAC into it (not the stored zero)");
+	/* the OLT's addressing goes to netifd */
+	g_hr.n = 0;
+	v[0] = 1;
+	expect(set134(&ctx, &mib, 1, 0x8000, v, 1, &r) == OMCI_MR_OK && g_hr.n == 1 &&
+	       cmd_is(0, "dynamic omci_host device=@host proto=dhcp"), "134/1 Set DHCP: handed to netifd as omci_host");
+	{
+		u8 st[13] = { 0, 192, 168, 7, 2, 255, 255, 255, 0, 0, 0, 0, 0 };
+		g_hr.n = 0;
+		expect(set134(&ctx, &mib, 1, 0x9c00, st, 13, &r) == OMCI_MR_OK && g_hr.n == 1 &&
+		       cmd_is(0, "dynamic omci_host device=@host proto=static ipaddr=[192.168.7.2] netmask=255.255.255.0"),
+		       "134/1 Set static: the address handed to netifd");
+	}
+	v[0] = 1;
+	(void)set134(&ctx, &mib, 1, 0x8000, v, 1, &r);
+	/* the host's carrier back hands it over again; omci_host's lease refreshes IP host 1's current values */
+	g_hr.n = 0;
+	g_hr.addr[0] = 100; g_hr.addr[3] = 9;
+	expect(omcid_ifevent(&ctx, &mib, "host", true) == 0 && g_hr.n == 1 && cmd_is(0, "dynamic omci_host device=@host proto=dhcp"),
+	       "134/1 link up: ifup of host hands IP host 1's addressing over again");
+	expect(me->data[52] == 100 && me->data[55] == 9, "134/1 ifup: its current address refreshed from the host device");
+	g_hr.addr[3] = 10;
+	expect(omcid_ifevent(&ctx, &mib, OMCID_NET_IPHOST, true) == 0 && me->data[55] == 10,
+	       "134/1 ifup of omci_host: IP host 1's current address follows the lease");
+	/* an added (NO_IF) instance 0 ranks nowhere; a hidden one ranks after a shown one */
+	h0 = mib_me_create_ex(&ctx, &mib, 134, 0, OMCID_MECREATE_ACTIVE | OMCID_MECREATE_NO_IF, zero, &err);
+	expect(h0 && omcid_iphost_me(&mib) == me && omcid_iphost_pick(&mib) == me,
+	       "134/0 added by ip_hosts (NO_IF) beside 1: 1 stays THE IP host");
+	expect(mib_me_delete_ex(&ctx, &mib, 134, 0) == OMCI_MR_OK, "134/0 NO_IF deleted");
+	g_hr.n = 0;
+	expect(tmpl_create(&ctx, &mib, 134, 0, NULL, 0, true, &h0) == OMCI_MR_OK && h0 && omcid_iphost_me(&mib) == me &&
+	       g_hr.n == 0, "134/0 hidden ('?') made beside a shown 1: 1 stays THE IP host, nothing handed over");
+	expect(mib_me_delete_ex(&ctx, &mib, 134, 0) == OMCI_MR_OK && g_hr.n == 0, "134/0 hidden deleted: nothing removed");
+	/* the bound one's Delete (no teardown): the next by the rule is bound, the OLT's interface removed once */
+	expect(tmpl_create(&ctx, &mib, 134, 2, NULL, 0, false, &h2) == OMCI_MR_OK && h2 && omcid_iphost_me(&mib) == me,
+	       "134/2 made beside 1: 1 stays THE IP host");
+	g_hr.n = 0;
+	expect(mib_me_delete_ex(&ctx, &mib, 134, 1) == OMCI_MR_OK && g_hr.n == 1 && cmd_is(0, "remove omci_host") &&
+	       omcid_iphost_me(&mib) == h2, "134/1 deleted: omci_host removed once, IP host 2 bound next");
+	(void)mib_me_delete_ex(&ctx, &mib, 134, 2);
+	/* the old PTIN-family template's form: a hidden 0 made first, then a shown 1 — 1 ranks first */
+	me = h0 = NULL;
+	expect(tmpl_create(&ctx, &mib, 134, 0, NULL, 0, true, &h0) == OMCI_MR_OK && h0 && omcid_iphost_me(&mib) == h0,
+	       "hidden 134/0 alone: THE IP host by the second arm (none shown)");
+	expect(tmpl_create(&ctx, &mib, 134, 1, NULL, 0, false, &me) == OMCI_MR_OK && me && omcid_iphost_me(&mib) == me &&
+	       me->data[32] == 10, "then a shown 134/1: it ranks first, claims THE IP host and reads network.host");
+	omcid_iphost_settle(&ctx, &mib);
+	expect(omcid_iphost_me(&mib) == me, "the build's settle: IP host 1 (shown) stays bound");
+}
+OMCID_UTEST(t_uni_iphost_one);
+
+/* r684 part IH2: A TEARDOWN BINDS NOTHING ANEW. Every teardown of the MIB (mib_destroy_ex: the exit, a re-registration, a MIB
+ * reset's) removes the OLT's interface ONCE, as the base did for its one interface (DATA, the base c9e0c3431 measured with these
+ * shapes: `[remove omci_host]` alone in each — logs/IH2_rd_probe_c9e0c3431.log; IH1's 51e2a0497 sent three: every instance took
+ * the binding in turn); a single Delete of the bound instance still passes it on (t_uni_iphost_one). Shapes: the D-Link's (0, 1, 2
+ * shown) made 0-1-2 and 2-1-0; teardowns: the exit's, the re-registration's, the MIB reset's, an exit after the OLT's DHCP */
+static void t_uni_iphost_teardown(void)
+{
+	static const char *const how[] = { "exit", "re-registration", "MIB reset", "exit after an OLT DHCP" };
+	struct mib mib;
+	struct omci_ctx ctx;
+	struct omci_msg r;
+	u8 v[2] = { 1, 0 };
+	for (int s = 0; s < 2; s++)
+		for (int t = 0; t < 4; t++) {
+			char what[128];
+			env(&ctx, &mib);
+			for (int k = 0; k < 3; k++)
+				(void)tmpl_create(&ctx, &mib, 134, (u16)(s ? 2 - k : k), NULL, 0, false, NULL);
+			if (t == 3)
+				(void)set134(&ctx, &mib, 0, 0x8000, v, 1, &r);
+			g_hr.n = 0;
+			if (t == 1)
+				omcid_rereg_teardown(&ctx, &mib);
+			else if (t == 2)
+				(void)mib_reset_ex(&ctx, &mib, true);
+			else
+				(void)mib_destroy_ex(&ctx, &mib);
+			snprintf(what, sizeof what, "134 teardown: three IP hosts made %s, the %s: omci_host removed once, as the base",
+				 s ? "2-1-0" : "0-1-2", how[t]);
+			expect(g_hr.n == 1 && cmd_is(0, "remove omci_host"), what);
+			if (t != 2) {
+				snprintf(what, sizeof what, "134 teardown: three IP hosts made %s, after the %s: none bound",
+					 s ? "2-1-0" : "0-1-2", how[t]);
+				expect(omcid_iphost_me(&mib) == NULL && !mib.iphost_bound, what);
+			}
+		}
+	/* the MIB lives on after a teardown: a single Delete of the bound one passes it on again */
+	{
+		struct me *h1 = NULL;
+		env(&ctx, &mib);
+		for (u16 k = 0; k < 3; k++)
+			(void)tmpl_create(&ctx, &mib, 134, k, NULL, 0, false, NULL);
+		(void)mib_destroy_ex(&ctx, &mib);
+		for (u16 k = 0; k < 3; k++)
+			(void)tmpl_create(&ctx, &mib, 134, k, NULL, 0, false, k == 1 ? &h1 : NULL);
+		g_hr.n = 0;
+		expect(mib_me_delete_ex(&ctx, &mib, 134, 0) == OMCI_MR_OK && g_hr.n == 1 && cmd_is(0, "remove omci_host") &&
+		       h1 && omcid_iphost_me(&mib) == h1, "134 teardown: after a teardown, a single Delete of the bound 0 passes it on to 1");
+	}
+}
+OMCID_UTEST(t_uni_iphost_teardown);
+
+/* r684 part IH2: WHEN THE IP HOST MOVES. (1) The instance it leaves holds what an unbound instance holds — its image as built with
+ * no interface — at a claim (a hidden 0 that claimed first, then a shown 1: the reader's P2) and at the build's settle; a move while
+ * the OLT's addressing of the left one was in force removes it from netifd. (2) A pass-on (a single Delete of the bound one) hands
+ * netifd what the OLT wrote into the new IP host at once — the OLT re-sending the same value would be no update. (3) The host's
+ * carrier back hands only the OLT's addressing in force, never an image the init read (the owner's network.host) */
+static void t_uni_iphost_move(void)
+{
+	static const u8 zero[OMCID_ME_DATA_MAX];
+	struct mib mib;
+	struct omci_ctx ctx;
+	struct omci_msg r;
+	struct me *h0 = NULL, *h1 = NULL;
+	u8 v[2] = { 1, 0 };
+	/* (1) at a claim */
+	env(&ctx, &mib);
+	uci_fixture("network.host.ipaddr", "10.1.2.3");
+	uci_fixture("network.host.netmask", "255.255.255.0");
+	uci_fixture("network.host.clientid", "owner-client-id");
+	expect(tmpl_create(&ctx, &mib, 134, 0, NULL, 0, true, &h0) == OMCI_MR_OK && h0 && omcid_iphost_me(&mib) == h0 &&
+	       h0->data[32] == 10 && h0->data[7] == 'o', "134 move: a hidden 0 alone claims THE IP host and reads network.host");
+	g_hr.n = 0;
+	expect(tmpl_create(&ctx, &mib, 134, 1, NULL, 0, false, &h1) == OMCI_MR_OK && h1 && omcid_iphost_me(&mib) == h1 &&
+	       h1->data[32] == 10 && h1->data[7] == 'o', "134 move: a shown 1 then claims it, with the init's read of network.host");
+	expect(h0 && memcmp(h0->data, zero, h0->cls->data_size) == 0 && g_hr.n == 0,
+	       "134 move: the hidden 0 it left holds an unbound instance's image (no owner address, no client id), nothing to netifd");
+	/* (1) at the settle: 0 claimed at its init, 1 beside it, 0 hidden from the upload later in the build */
+	env(&ctx, &mib);
+	uci_fixture("network.host.ipaddr", "10.1.2.3");
+	h0 = h1 = NULL;
+	(void)tmpl_create(&ctx, &mib, 134, 0, NULL, 0, false, &h0);
+	(void)tmpl_create(&ctx, &mib, 134, 1, NULL, 0, false, &h1);
+	expect(h0 && h1 && omcid_iphost_me(&mib) == h0 && h0->data[32] == 10 && h1->data[32] == 0,
+	       "134 move: 0 and 1 shown: 0 THE IP host with the owner's read, 1 unbound");
+	if (h0)
+		h0->flags |= OMCI_ME_F_NO_UPLOAD;
+	g_hr.n = 0;
+	omcid_iphost_settle(&ctx, &mib);
+	expect(h1 && omcid_iphost_me(&mib) == h1 && h1->data[32] == 10, "134 move: the settle binds the shown 1, with the owner's read");
+	expect(h0 && memcmp(h0->data, zero, h0->cls->data_size) == 0 && g_hr.n == 0,
+	       "134 move: the settle's left 0 holds an unbound instance's image, nothing to netifd");
+	/* (1) a move while the OLT's addressing of the left one is in force (a command-pipe Create ranking first) */
+	env(&ctx, &mib);
+	h0 = h1 = NULL;
+	(void)tmpl_create(&ctx, &mib, 134, 1, NULL, 0, false, &h1);
+	(void)set134(&ctx, &mib, 1, 0x8000, v, 1, &r);
+	g_hr.n = 0;
+	expect(tmpl_create(&ctx, &mib, 134, 0, NULL, 0, false, &h0) == OMCI_MR_OK && h0 && omcid_iphost_me(&mib) == h0 &&
+	       g_hr.n == 1 && cmd_is(0, "remove omci_host"), "134 move: a move removes the OLT's interface the left one had in force");
+	g_hr.n = 0;
+	expect(omcid_ifevent(&ctx, &mib, "host", true) == 0 && g_hr.n == 0,
+	       "134 move: a move: the host's carrier back hands nothing for the new IP host (no OLT addressing of it)");
+	/* (2) the pass-on: the OLT's DHCP stored in 1 while it was not THE IP host, then 0 (bound, addressed) deleted */
+	env(&ctx, &mib);
+	h0 = h1 = NULL;
+	(void)tmpl_create(&ctx, &mib, 134, 0, NULL, 0, false, &h0);
+	(void)tmpl_create(&ctx, &mib, 134, 1, NULL, 0, false, &h1);
+	g_hr.n = 0;
+	expect(set134(&ctx, &mib, 1, 0x8000, v, 1, &r) == OMCI_MR_OK && g_hr.n == 0 && h1 && h1->data[0] == 1,
+	       "134 pass-on: the OLT's DHCP on unbound 1 stored, nothing to netifd");
+	(void)set134(&ctx, &mib, 0, 0x8000, v, 1, &r);
+	g_hr.n = 0;
+	expect(mib_me_delete_ex(&ctx, &mib, 134, 0) == OMCI_MR_OK && omcid_iphost_me(&mib) == h1 && g_hr.n == 2 &&
+	       cmd_is(0, "remove omci_host") && cmd_is(1, "dynamic omci_host device=@host proto=dhcp"),
+	       "134 pass-on: 0 deleted, 1 bound and the DHCP the OLT wrote into it handed to netifd at once");
+	g_hr.n = 0;
+	expect(omcid_ifevent(&ctx, &mib, "host", true) == 0 && g_hr.n == 1 && cmd_is(0, "dynamic omci_host device=@host proto=dhcp"),
+	       "134 pass-on: the host's carrier back hands IP host 1's addressing again");
+	g_hr.n = 0;
+	expect(set134(&ctx, &mib, 1, 0x8000, v, 1, &r) == OMCI_MR_OK && g_hr.n == 0,
+	       "134 pass-on: the OLT re-sending the same DHCP is no update (why the pass-on hands it)");
+	/* (3) the host's carrier back with no OLT addressing: the init's read of the owner's address is not handed */
+	env(&ctx, &mib);
+	uci_fixture("network.host.ipaddr", "10.1.2.3");
+	uci_fixture("network.host.netmask", "255.255.255.0");
+	h0 = NULL;
+	(void)tmpl_create(&ctx, &mib, 134, 0, NULL, 0, false, &h0);
+	g_hr.n = 0;
+	expect(h0 && h0->data[32] == 10 && omcid_ifevent(&ctx, &mib, "host", true) == 0 && g_hr.n == 0,
+	       "134 init image: host up hands nothing (the init's read of network.host is the owner's, not the OLT's)");
+	(void)set134(&ctx, &mib, 0, 0x8000, v, 1, &r);
+	g_hr.n = 0;
+	expect(omcid_ifevent(&ctx, &mib, "host", true) == 0 && g_hr.n == 1 && cmd_is(0, "dynamic omci_host device=@host proto=dhcp"),
+	       "134 init image: after the OLT's DHCP, host up hands it");
+}
+OMCID_UTEST(t_uni_iphost_move);
 
 /* TASKS #674 / #675: a boot and a MIB reset leave the UCI store alone and netifd without the OLT's interface; an OLT Set
  * reaches netifd and never the UCI store; the reset takes it away */
@@ -846,7 +1119,7 @@ static void t_uni_iphost_boot(void)
 	expect(tmpl_create(&ctx, &mib, 134, 0, NULL, 0, false, &me) == OMCI_MR_OK && me && g_hr.n == 0,
 	       "134 boot on the shipped config: nothing staged, nothing handed to netifd");
 	expect(set134(&ctx, &mib, 0, 0x9c00, st, 13, &r) == OMCI_MR_OK && g_hr.n == 1 &&
-	       cmd_is(0, "dynamic omci_host device=@host proto=static ipaddr=10.0.0.5 netmask=255.0.0.0 gateway=10.0.0.1"),
+	       cmd_is(0, "dynamic omci_host device=@host proto=static ipaddr=[10.0.0.5] netmask=255.0.0.0 gateway=10.0.0.1"),
 	       "134 boot: the OLT's Set goes to netifd as interface omci_host");
 	g_hr.n = 0;
 	expect(mib_me_delete_ex(&ctx, &mib, 134, 0) == OMCI_MR_OK && g_hr.n == 1 && cmd_is(0, "remove omci_host"),
@@ -955,6 +1228,17 @@ static void t_uni_ip6host(void)
 		       cmd_is(0, "dynamic omci_host6 device=@host proto=static ip6addr=[2001:db8::5] ip6prefix=[2001:db8:1::/64] "
 			      "dns=[2001:db8::53]"), "347 DNS primary == secondary -> one item");
 	}
+	/* r684 IH3: the ONU identifier rides DHCPv6 only — a static request carries no clientid (netifd's static proto reads none) */
+	{
+		u8 id[2 + 25];
+		memset(id, 0, sizeof id);
+		set_be16(id, 0x2000);   /* attribute 3: ONU identifier (data +7) */
+		memcpy(id + 2, "ont-six", 7);
+		g_hr.n = 0;
+		expect(xfer(&ctx, &mib, 7, OMCI_ACT_SET, 347, 1, id, sizeof id, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
+		       g_hr.n == 1 && strstr(g_hr.cmd[0], " proto=static ") && !strstr(g_hr.cmd[0], "clientid"),
+		       "347 static + an ONU identifier: no clientid (it rides DHCPv6)");
+	}
 	/* IP options above 0x0f -> PARAM_ERR */
 	set_be16(c, 0x8000);
 	c[2] = 0x10;
@@ -986,6 +1270,9 @@ static void t_uni_ip6host(void)
 	g_hr.n = 0;
 	expect(mib_me_delete_ex(&ctx, &mib, 347, 1) == OMCI_MR_OK && cmd_is(0, "remove omci_host6") && g_hr.n == 1,
 	       "347 destroy: the dynamic interface removed, nothing reverted");
+	expect(g_hr.net_opts >= 10 && g_hr.net_bad == 0,
+	       "347: every option handed to netifd is a key of omcid_net_ops.h's table with its kind's value count, under a proto "
+	       "the key rides (r684 IH3)");
 	/* features 0x300 -> visible */
 	host_install(0x100);
 	expect(tmpl_create(&ctx, &mib, 347, 2, NULL, 0, false, &me) == OMCI_MR_OK && !(me->flags & OMCID_ME_F_HIDDEN),

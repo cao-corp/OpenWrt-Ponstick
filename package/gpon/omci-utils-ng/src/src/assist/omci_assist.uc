@@ -186,7 +186,7 @@ function result_text(r) {
 	s += '\n';
 	for (let c in (r.changes ?? []))
 		s += sprintf('  %s: %s -> %s\n', c.option, c.from ?? '(not set)', c.to ?? '(not set)');
-	if (r.effect == 'reregister') s += '  The module re-registers with the OLT now (the ONU re-registers; omcid keeps running).\n';
+	if (r.effect == 'reregister') s += '  The module re-registers with the OLT now; the GPON service keeps running.\n';
 	if (r.effect == 'reboot') s += '  The change takes effect after the next restart of the module.\n';
 	if (r.warning) s += '  Warning: ' + r.warning + '\n';
 	return s;
@@ -203,7 +203,7 @@ if (o.verb == 'report') {
 }
 if (o.verb == 'explain') {
 	const doc = D.run(ropts);
-	const x = F.explain(o.id, doc, o.root);
+	const x = F.explain(o.id, doc);
 	if (!x) {
 		warn(sprintf('omci_assist: no current finding has the id %s\n', o.id));
 		exit(1);

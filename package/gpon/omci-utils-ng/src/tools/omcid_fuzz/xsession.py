@@ -72,16 +72,15 @@ def session(a, build, work, frames, tag, ours=None, sample=False, on_frame=None)
     usock = UsockServer(root.p("tmp/omci_usock"), os.path.join(work, tag + ".usock.cmds"))
     helpers = []
     if True:   # both daemons: OUR omcid is a ubus client too since 2026-10-14 (its interface events and netifd's ifup)
-        hp = oxd.box_of(root.R).popen(["/sbin/ubusd"], wrap=NICE, stdin=subprocess.DEVNULL,
-                                      stdout=open(os.path.join(work, tag + ".ubusd.out"), "wb"), stderr=subprocess.STDOUT,
-                                      env={"PATH": "/bin:/sbin:/usr/bin", "QEMU_CPU": oxd.QCPU})
-        helpers.append(hp)
-        if not oxd.wait_for(lambda: os.path.exists(root.p("var/run/ubus.sock")) or hp.poll() is not None, 30) or \
-                not os.path.exists(root.p("var/run/ubus.sock")):
-            os.killpg(hp.pid, signal.SIGKILL)
+        # (image_box.start_ubusd: returned once it answers — W1286)
+        try:
+            helpers.append(oxd.image_box.start_ubusd(oxd.box_of(root.R), sock="var/run/ubus.sock", timeout=30, wrap=NICE,
+                                                     log=os.path.join(work, tag + ".ubusd.out"),
+                                                     env={"PATH": "/bin:/sbin:/usr/bin", "QEMU_CPU": oxd.QCPU}))
+        except oxd.image_box.BoxBroken as e:
             sink.close()
             usock.close()
-            raise RuntimeError("stock2 ubusd did not start (exit %s)" % hp.poll())
+            raise RuntimeError("stock2 ubusd did not start: %s" % e)
     mfd, sfd = pty.openpty()
     links = [("exc", "02:00:00:00:00:01"), ("host", "ac:9a:96:00:02:00"), ("lct0", "ac:9a:96:00:04:00")]
     setup = "; ".join("%s link add %s address %s type dummy && %s link set %s up" % (oxd.IP, n, m, oxd.IP, n) for n, m in links)

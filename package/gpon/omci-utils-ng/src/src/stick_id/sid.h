@@ -8,27 +8,25 @@
  *           different rows = conflicting (both shown). W1183: a row's `converted` layout (the G-010S-A layout conversion,
  *           g010sa.sh) — S1 names the row AND the flash map is the conversion's AND the env holds the conversion's values
  *           (exact) = certain, `converted` true; the map alone (or without the env values) stays conflicting
- *   eeprom  a physical SFF EEPROM on the module or the SoC's emulation: ONLY the boot-time probe `sfp_i2c -d yes` already made
- *           (its record /var/run/omci-ng/sfp_i2c.hw_eeprom, this boot's boot_id; W1169: + `acks=`, the addresses 0x50..0x57 that
- *           answered on i2c-0, and the result `other` — a device there that is no SFF EEPROM: undetermined) — never a second
- *           probe of the bus; without a
- *           record of this boot, the A0h address the sfp_i2c daemon read at its start (sfp_i2c.json `eeprom_addr[0]`: 255 = off =
- *           a chip serves A0h, 0x50 = emulated) with basis `a0_address`; else not_measured. "emulated" only when the env also
- *           holds the stored A0h image (sfp_a0_low_128); without it `undetermined` (W1060: a G-010S-P's chip is not always seen
- *           by the probe, and its env holds no such image). Never inferred from the maker
+ *   eeprom  a physical EEPROM on the module or the SoC's emulation: mod_sfp_i2c's census of the ROUTER's I2C bus, taken in its init
+ *           before the emulation existed (W1291; /proc/driver/sfp_i2c/stats host_a0 / host_a2): 0x50 occupied = chip · free =
+ *           emulated · unknown = undecided · no census, or one that could not drive the bus (W1307 F-C1) = not_measured (in
+ *           both the emulation LISTENS at that address and decides on the router's own address byte). Never a probe of its
+ *           own, never inferred from the maker, the env or a model name
  *   maker   factory history: the FACTORY-class env marks of sticks.json `marks` (key names and their factory values only),
  *           counted per vendor: two or more marks of one vendor and none of another = factory · one = probably · marks of two
  *           vendors = conflicting (all listed, no label) · none = unknown (an FS unit and a board that never ran its maker's
  *           firmware read the same: say so)
- *   safety  a chip present AND our emulated A0h at 0x50 = both answer the host at one address (STICK_IDENTIFICATION.md §4.1;
- *           W842 switches A0h off when the probe finds a chip, so this should never be seen — reported if it is)
- *   model   W1169 (TASKS #749): the ONE name to call this unit by — an exact part number in a physical EEPROM (models[].a0_pn),
- *           else the board's model that fits the EEPROM verdict AND the maker's vendor, else the only fit. Its basis says which
- *           (eeprom_identity / maker / eeprom). A part number that names another board is reported as a conflict, not applied.
- *           `built_for` stays the device tree's model, a fact about this firmware image, never about the board.
- * USER-class values (anyone can set them: the nSerial vendor code, the MAC's OUI, an emulated EEPROM's text, image names,
- * preboot) are SHOWN in `user_set` and never move a verdict. The physical chip's mirrored vendor / part number is separate
- * hardware evidence and is used only when the EEPROM verdict is chip. Only a vendor code or an OUI ever leaves a serial or MAC.
+ *   safety  collision = on one bank the engine's collision guard saw another device drive SDA while it answered (stats
+ *           `contention`) AND two foreign ACKs followed (W1298: one contention alone may be a timing accident); with a census
+ *           otherwise ok; else unknown
+ *   model   W1169 (TASKS #749): the ONE name to call this unit by — the board's model that fits the EEPROM verdict AND the maker's
+ *           vendor (sticks.json models[].vendor), else the only model that fits, else none (the board's name stands); its basis
+ *           says which (maker / eeprom). The agent's issue draft and LuCI name the unit by it, and the boot writes it into
+ *           /tmp/sysinfo/model (OpenWrt's own place: `ubus call system board`, LuCI's Status) — the device tree's model is the
+ *           image's family name, never a board's (W1291)
+ * USER-class values (anyone can set them: the nSerial vendor code, the MAC's OUI, the EEPROM text, image names, preboot) are
+ * SHOWN in `user_set` and never move a verdict. Only a vendor code or an OUI ever leaves a serial or a MAC (D12/D38).
  *
  * PURE tier (no system call): the host tests build it with ASan/UBSan. Inputs are byte runs the caller read; nothing is kept
  * beyond the caller's buffers. */
@@ -57,7 +55,6 @@ struct sid_board_row {
 	const char *models[SID_MAX_MODELS];
 	const char *model_eeprom[SID_MAX_MODELS];   /* chip | emulated | unknown (consistent with either) */
 	const char *model_vendor[SID_MAX_MODELS];   /* W1169: the maker's vendor id (kb.json), NULL = none known */
-	const char *model_a0_pn[SID_MAX_MODELS];    /* the physical EEPROM's normalized part number, NULL = not registered */
 	u32 nmodels;
 	const char *sha[SID_MAX_SHA];
 	u32 nsha;
@@ -105,19 +102,14 @@ struct sid_in {
 	u32 cmdline_len;
 	/* S4: the env */
 	bool env_readable;
-	const char *env_source;            /* "uenv" | "text" */
 	const struct sid_kv *env;
 	u32 nenv;
 	bool env_cut;                      /* more than SID_MAX_ENV entries */
-	/* S3 */
-	const char *hw_rec;                /* /var/run/omci-ng/sfp_i2c.hw_eeprom (may be NULL) */
-	u32 hw_rec_len;
-	const char *boot_id;               /* this boot's id (NUL-terminated; may be NULL) */
-	const char *sfp_json;              /* /var/run/omci-ng/sfp_i2c.json (may be NULL) */
-	u32 sfp_json_len;
-	/* what this firmware was built for: /proc/device-tree/model (may be NULL) */
-	const char *dt_model;
-	u32 dt_model_len;
+	/* S3: mod_sfp_i2c's view (W1291) */
+	const char *sfp_stats;             /* /proc/driver/sfp_i2c/stats (may be NULL) */
+	u32 sfp_stats_len;
+	const u8 *chip_a0;                 /* /proc/driver/sfp_i2c/chip_a0: the A0h bytes the census read at 0x50 (may be NULL) */
+	u32 chip_a0_len;
 	const char *errs[SID_MAX_ERRS];    /* the caller's error codes (static strings) */
 	u32 nerrs;
 };
@@ -137,22 +129,16 @@ struct sid_out {
 	u32 nparts;
 	const char *mtdparts;              /* the mtdparts= value (points into cmdline) */
 	u32 mtdparts_len;
-	bool built_for_differs;            /* the DT model names none of the matched row's models */
 	const char *model;                 /* W1169: the model to call this unit by (a row's models[] entry), NULL none */
-	const char *model_basis;           /* eeprom_identity (the physical part number) | maker | eeprom (the only fit) | NULL */
+	const char *model_basis;           /* maker (it fits, and its vendor is the maker's) | eeprom (the only fit) | NULL */
 	/* eeprom */
-	const char *eeprom_verdict;        /* chip | emulated | undetermined | not_measured */
-	const char *eeprom_basis;          /* boot_probe | a0_address | none */
-	const char *probe;                 /* the record's result chip | none | nobus | other, NULL when no record of this boot */
-	const char *record;                /* this_boot | other_boot | malformed | absent */
-	s32 rec_a0;                        /* the A0h address the record says -d yes left, -1 unknown */
-	s32 json_a0;                       /* sfp_i2c.json eeprom_addr[0], -1 unknown */
-	s32 rec_acks;                      /* W1169: the record's acks= (bit n = 0x50 + n answered on i2c-0), -1 absent (r678 form) */
-	bool physical_identity;            /* the mirrored physical A0h named a part number; never taken from an emulated A0h */
-	char physical_vendor[17], physical_pn[17];
+	const char *eeprom_verdict;        /* chip | emulated | undecided | not_measured */
+	const char *eeprom_basis;          /* census | none */
+	const char *census[2];             /* free | occupied | unknown, NULL = no census (0x50, 0x51) */
+	s32 chip_valid;                    /* the census's A0h bytes: 1 = an SFF-8472 A0h with a right CC_BASE, 0 = not, -1 none read */
+	u32 contention[2];                 /* the engine's collision guard (A0h, A2h) */
 	/* safety */
-	const char *safety;                /* ok | collision | unknown (a chip with our A0h address unknown, or an undetermined
-					    * EEPROM beside our A0h) | not_applicable */
+	const char *safety;                /* collision | ok | unknown */
 	/* maker */
 	const char *maker_verdict;         /* factory | probably | conflicting | unknown */
 	const char *maker_vendor;          /* the vendor id of the verdict (factory/probably), else NULL */
@@ -169,15 +155,16 @@ struct sid_out {
 	/* the EEPROM text from the env's stored A0h image (sfp_a0_low_128; NULL = absent / undecodable) */
 	char eeprom_vendor[17], eeprom_pn[17];
 	bool eeprom_text;
+	/* TASKS #783 (W1312 T3): the chip's own vendor name and part number (A0h bytes 20-35 / 40-55 of the census's read at 0x50),
+	 * on a chip board only (eeprom verdict chip); USER-class like the env's text: shown, never weighed. Never its serial (68-83) */
+	char chip_vendor[17], chip_pn[17];
+	bool chip_text;
 	const char *errs[SID_MAX_ERRS];
 	u32 nerrs;
 };
 
 /* record an error code once (static string) */
 void sid_error(struct sid_out *o, const char *code);
-/* "name=value\n" lines (fw_printenv's output, or a capture reduced to vendor codes) -> kv (values point into text).
- * Lines without '=' or with an empty name are skipped. Returns the count (<= cap); *cut when more were there. */
-u32 sid_env_parse_text(const char *text, u32 len, struct sid_kv *kv, u32 cap, bool *cut);
 /* the value of key k (NULL when absent); *vl its length */
 const char *sid_env_get(const struct sid_in *in, const char *k, u32 *vl);
 /* mtdparts=<id>:<part>,<part>… from a /proc/cmdline text: the partition sizes (KiB; '-' = the rest). Returns the number
@@ -185,19 +172,6 @@ const char *sid_env_get(const struct sid_in *in, const char *k, u32 *vl);
 u32 sid_mtdparts(const char *cmdline, u32 len, struct sid_mtdpart *parts, u32 cap, const char **val, u32 *vlen);
 /* run the three verdicts and the safety line */
 void sid_eval(const struct sid_in *in, struct sid_out *o);
-/* W1244 (sfp_i2c's sfp_eeprom.default.a0_source): the model of a board this unit CERTAINLY is that has NO EEPROM chip — the board
- * verdict certain (U-Boot and its flash map both name the row), the maker verdict factory (two or more factory marks of one vendor,
- * none of another), exactly one of the row's models carrying that vendor, and that model `emulated` in sticks.json (today: the
- * MA5671A on a Huawei-marked Source Photonics board). Never from the EEPROM verdict — the check this answer overrules is the one
- * input it must not rest on — and never from a USER-class value. NULL otherwise (an FS unit: no factory marks; a likely board; a
- * maker whose model has a chip or is unknown). */
-const char *sid_chipless_model(const struct sid_out *o);
-/* W1244, its mirror (sfp_i2c refuses sfp_eeprom.default.a0_source 'emulated' on it): the model of a board this unit CERTAINLY is on
- * which EVERY model has a physical EEPROM chip — the board verdict certain and every model of the row `chip` in sticks.json (today:
- * the CIG board, the Nokia G-010S-A). The board alone decides: never the EEPROM verdict, never a USER-class value, and never the
- * maker marks — the ALCL marks that would name a G-010S-P on the Source Photonics board count only in an env WITHOUT a stored A0h
- * image (sticks.json `without`), the env heuristic this answer must not rest on. NULL otherwise. */
-const char *sid_chip_model(const struct sid_out *o);
 
 struct sid_cost { u32 cost_ms; s32 pid; u32 uptime_s, updated_s; };
 /* the omci-ng/1 document (tool stick_id) */

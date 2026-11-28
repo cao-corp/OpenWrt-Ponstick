@@ -145,7 +145,7 @@ static void t_api_basics(void)
 	req0(&r, OMCID_API_SERVICES);
 	expect(str_eq(api(&r), "{\"tool\":\"service_map\",\"v\":1,\"pid\":null,\"mib_gen\":null,\"compiled_ms\":null,\"router_point\":null,"
 			      "\"lan\":null,\"untagged\":null,\"service_check\":null,\"services\":[],\"tconts\":[],"
-			      "\"local\":{\"untag\":null,\"tvlan\":[],\"mcast\":null,\"mgmt_vid\":null,"
+			      "\"local\":{\"untag\":null,\"tvlan\":[],\"mgmt_vid\":null,"
 			      "\"mgmt_delivered\":null,\"mgmt_placed\":null,\"mgmt_why\":null,\"mgmt_reason\":null,\"refused\":[]},\"overlay\":[],\"conflicts\":[],\"unknown\":[],\"updated_s\":null}"),
 	       "api: services before any compile = the empty Service Map document");
 	omcid_test_cli_env_end();
@@ -469,6 +469,55 @@ static void t_api_me_get_vs_meadg(void)
 	omcid_test_cli_env_end();
 }
 OMCID_UTEST(t_api_me_get_vs_meadg);
+
+/* r684 part IM1 (TASKS #824): the read rpcd luci.gpon `iphost` makes for ONU Configuration › What the OLT sees — me.get
+ * {134, 0, attrs [2]} — answers the host NETDEV's MAC (the cli env's seam: ac:9a:96:00:02:00), uploaded, whatever the ME's
+ * stored image held before the read: a value written into the image (the pipe's meads, which an OLT Set of this read-only
+ * attribute cannot do) is not what the OLT reads, and the read does not answer it */
+static void t_api_iphost_mac(void)
+{
+	static struct omcid_api_req r;
+	const char *s;
+	if (!omcid_test_cli_env("mibs/data_1g_8q_us1280_ds512.ini"))
+		return;
+	omcid_api_set_env(&g_env);
+	omcid_api_set_sink(NULL);
+	expect(str_startswith(omcid_test_cli_req("meads 134 0 2 11 22 33 44 55 66\n"), "errorcode=0"),
+	       "api: IM1 ME 134/0's stored attribute 2 set to 11:22:33:44:55:66 through the pipe");
+	req0(&r, OMCID_API_ME_GET);
+	r.cls = 134;
+	r.have = OMCID_AH_ATTRS;
+	r.nattrs = 1;
+	r.attrs[0] = 2;
+	s = api(&r);
+	expect(has(s, "\"ok\":true") && has(s, "\"upload\":\"yes\"") && has(s, "\"2\":{\"raw\":\"ac9a96000200\"}") &&
+	       !has(s, "112233445566"), "api: IM1 me.get {134, 0, [2]} = the host netdev's MAC, uploaded — never the stored bytes");
+	req0(&r, OMCID_API_ME_GET);
+	r.cls = 134;
+	r.inst = 1;
+	expect(has(api(&r), "\"errorcode\":-11"), "api: IM1 me.get 134/1 on a template with IP host 0 alone -> -11 (no_me)");
+	/* r684 part IH1 (TASKS #825): mib.state names THE IP host (omcid_me_uni.c) — 0 here; a MIB that shows the OLT IP host 1
+	 * alone (made here through the pipe: 0 deleted, 1 created) names 1, and me.get {134, 1, [2]} answers the netdev's MAC */
+	req0(&r, OMCID_API_MIB_STATE);
+	expect(has(api(&r), "\"iphost\":0"), "api: IH1 mib.state iphost 0 (the module template's IP host)");
+	expect(str_startswith(omcid_test_cli_req("med 134 0\n"), "errorcode=0"), "api: IH1 ME 134/0 deleted through the pipe");
+	req0(&r, OMCID_API_MIB_STATE);
+	expect(has(api(&r), "\"iphost\":null"), "api: IH1 mib.state iphost null (no IP host left)");
+	expect(str_startswith(omcid_test_cli_req("mec 134 1\n"), "errorcode=0"), "api: IH1 ME 134/1 created through the pipe");
+	req0(&r, OMCID_API_MIB_STATE);
+	expect(has(api(&r), "\"iphost\":1"), "api: IH1 mib.state iphost 1 (the one IP host shown)");
+	req0(&r, OMCID_API_ME_GET);
+	r.cls = 134;
+	r.inst = 1;
+	r.have = OMCID_AH_ATTRS;
+	r.nattrs = 1;
+	r.attrs[0] = 2;
+	s = api(&r);
+	expect(has(s, "\"ok\":true") && has(s, "\"upload\":\"yes\"") && has(s, "\"2\":{\"raw\":\"ac9a96000200\"}"),
+	       "api: IH1 me.get {134, 1, [2]} = the host netdev's MAC (IP host 1 bound to the host interface)");
+	omcid_test_cli_env_end();
+}
+OMCID_UTEST(t_api_iphost_mac);
 
 /* TASKS #632 N1.1 (DESIGN_N1 §2.5): the facts omcid.json and `status` carry — session (the PLOAM state event), mib_state
  * (gen, data sync, the resets by who asked, the newest one), olt (the OLT-G an OLT-origin Set stored: the attributes its mask

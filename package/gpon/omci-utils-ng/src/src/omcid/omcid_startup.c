@@ -158,7 +158,7 @@ static int opt_arm(struct omcid_opts *o, char c, const char *arg, strbuf *out)
 	case 'l':
 		if (!arg) return bad(out, "Missing", c);
 		if (!*arg) return bad(out, "Invalid", c);
-		o->log_path = arg;   /* opened by the daemon; stock2 fopen(.., "w") here, "Can't open log file" -> exit */
+		o->log_path = arg;   /* opened by the daemon (omcid_main.c log_target_open: never an exit); stock2 fopen(.., "w") here, "Can't open log file" -> exit */
 		o->given |= OMCID_OPT_L;
 		return 0;
 	case 'o':

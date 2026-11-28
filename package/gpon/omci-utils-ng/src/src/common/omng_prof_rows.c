@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* omng_prof_rows.c — THE ROW GRAMMAR of the owner's identity changes: the parser, the formatter and the three word tables
- * (omng_prof_rows.h; TASKS #734, W1189 §1.3 / §1.8). PURE: no syscall, no omcid header.
+/* omng_prof_rows.c — THE ROW GRAMMAR of the owner's identity changes: the parser and the formatter (omng_prof_rows.h; TASKS
+ * #734, W1189 §1.3 / §1.8; W1334 §5.6). PURE: no syscall, no omcid header.
  *
- * ONE VOCABULARY. The action words are the ledger's (omcid_asked.c omcid_asked_action_name), the quirk words the library
- * loader's (omcid_library.c gives each its OMCID_PQ_* bit), the fact words the kinds a persona_fact row may switch. Every
- * reader of a row calls omng_prow_parse; nothing else spells a word (the omcid unit test ties each table to its user:
- * omcid_test_persona.c t_persona_rows).
+ * ONE VOCABULARY. The action words are the ledger's (omcid_asked.c omcid_asked_action_name); the policy's names and words, the
+ * fact kinds and the cell rows are profile_fields.h's tables (PROFILE_POLICY, PROFILE_FACTS, PROFILE_FIELDS) — read here, never
+ * copied. Every reader of a row calls omng_prow_parse; nothing else spells a word (the omcid unit test ties each table to its
+ * user: omcid_test_persona.c t_persona_rows).
  *
  * NUMBERS: 1-5 decimal digits (an attribute number: 1-2), no sign, no blank — the agent's `answer:` grammar, kept (a leading
  * zero is taken; omng_prow_format writes none, so the canonical text of a row is one text). An answer's MASK (W1208) is 0x and
@@ -13,29 +13,84 @@
  * A REFUSAL's reason (why) is one plain sentence of at most 160 characters: the option validator shows it after the item
  * (gpon_keys.c: `<option>: the row "<item>" is refused: <why>`), the page and the agent pass it on. */
 #include "omng_prof_rows.h"
+#include "profile_fields.h"   /* W1334 §5.6: the policy rows and their words, the fact kinds, the cell rows (no list of our own) */
 #include <stdio.h>
 #include <string.h>
 
-static const char *const QUIRK_WORDS[] = { "ext_vlan_tpid_8100", "table_get_with_others", "cp_vendor_from_mib", "cp_type_any",
-					   "dyn_pwr_later", "ani_g_test_any_select", "unknown_class_4", "absent_instance_5",
-					   NULL };
 static const char *const ACTION_WORDS[] = { "create", "delete", "set", "get", "get_next", "get_current_data", "set_table",
 					    "test", NULL };
-static const char *const FACT_WORDS[] = { "known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers",
-					  "classes", "quirks", "ext_lengths", "omcc", NULL };
 static const char *const ACCESS_WORDS[] = { "r", "rw", "absent", "present", NULL };   /* OMNG_PA_* */
-static const char *const SCOPE_WORDS[] = { "device", "stack", NULL };                 /* OMNG_PS_* */
 
-const char *const *omng_prow_quirk_words(void) { return QUIRK_WORDS; }
 const char *const *omng_prow_action_words(void) { return ACTION_WORDS; }
-const char *const *omng_prow_fact_words(void) { return FACT_WORDS; }
 
-static unsigned words_n(const char *const *w)
+/* ---- W1334 §5.6 (step 6): the custom profile's switches and policy items ---- */
+static const char *const LAYER_WORDS[] = { "model", "family", NULL };                /* OMNG_PL_* */
+const char *const *omng_prow_layer_words(void) { return LAYER_WORDS; }
+
+const char *omng_prow_switch_word(unsigned i)
 {
-	unsigned n = 0;
-	while (w[n])
-		n++;
-	return n;
+	for (size_t k = 0; k < PROFILE_FACTS_N; k++)
+		if (PROFILE_FACTS[k].sw && !i--)
+			return PROFILE_FACTS[k].kind;
+	for (size_t k = 0; k < PROFILE_FIELDS_N; k++)
+		if (PROFILE_FIELDS[k].cell && !i--)
+			return PROFILE_FIELDS[k].id;
+	return NULL;
+}
+
+const char *omng_prow_switch_kind(const struct omng_prow *r)
+{
+	if (!r || r->kind != OMNG_PROW_SWITCH)
+		return "";
+	if (r->pick == OMNG_SW_CELL)
+		return r->word < PROFILE_FIELDS_N && PROFILE_FIELDS[r->word].cell ? PROFILE_FIELDS[r->word].id : "";
+	return r->word < PROFILE_FACTS_N && PROFILE_FACTS[r->word].sw ? PROFILE_FACTS[r->word].kind : "";
+}
+
+/* the KIND s[0..n) of a switch -> r's pick and word (a fact kind a switch may name: its row, which IS the kind; else a cell
+ * row: its index in PROFILE_FIELDS); false = neither */
+static bool switch_at(const char *s, size_t n, struct omng_prow *r)
+{
+	for (size_t k = 0; k < PROFILE_FACTS_N; k++)
+		if (PROFILE_FACTS[k].sw && strlen(PROFILE_FACTS[k].kind) == n && !memcmp(PROFILE_FACTS[k].kind, s, n)) {
+			r->pick = OMNG_SW_KIND;
+			r->word = (unsigned char)k;
+			return true;
+		}
+	for (size_t k = 0; k < PROFILE_FIELDS_N; k++)
+		if (PROFILE_FIELDS[k].cell && strlen(PROFILE_FIELDS[k].id) == n && !memcmp(PROFILE_FIELDS[k].id, s, n)) {
+			r->pick = OMNG_SW_CELL;
+			r->word = (unsigned char)k;
+			return true;
+		}
+	return false;
+}
+
+bool omng_num_parse(const char *s, unsigned *out)
+{
+	unsigned long long x = 0;
+	unsigned base = 10, n = 0;
+	if (!s)
+		return false;
+	if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+		base = 16;
+		s += 2;
+	}
+	for (; *s; s++, n++) {
+		unsigned d;
+		if (*s >= '0' && *s <= '9') d = (unsigned)(*s - '0');
+		else if (base == 16 && *s >= 'a' && *s <= 'f') d = (unsigned)(*s - 'a' + 10);
+		else if (base == 16 && *s >= 'A' && *s <= 'F') d = (unsigned)(*s - 'A' + 10);
+		else return false;
+		x = x * base + d;
+		if (x > 0xffffffffull)
+			return false;
+	}
+	if (!n)
+		return false;
+	if (out)
+		*out = (unsigned)x;
+	return true;
 }
 
 /* the word s[0..n) in the table: its index, or -1 */
@@ -69,19 +124,6 @@ static bool no(char *why, size_t cap, const char *text)
 	if (why && cap)
 		snprintf(why, cap, "%s", text);
 	return false;
-}
-
-/* +WORD | -WORD */
-static bool quirk_row(const char *s, struct omng_prow *r, char *why, size_t cap)
-{
-	int w;
-	if (s[0] != '+' && s[0] != '-')
-		return no(why, cap, "a quirk is written +WORD (apply it) or -WORD (set it aside)");
-	if ((w = word_at(QUIRK_WORDS, s + 1, strlen(s + 1))) < 0)
-		return no(why, cap, "its word is not a quirk the module knows");
-	r->on = s[0] == '+';
-	r->word = (unsigned char)w;
-	return true;
 }
 
 bool omng_prow_action_masked(unsigned action)
@@ -183,19 +225,50 @@ static bool class_row(const char *s, struct omng_prow *r, char *why, size_t cap)
 	return true;
 }
 
-/* +SCOPE.FACT | -SCOPE.FACT */
-static bool fact_row(const char *s, struct omng_prow *r, char *why, size_t cap)
+/* W1334 §5.6: +LAYER.KIND | -LAYER.KIND (a custom profile's `list fact`) */
+static bool switch_row(const char *s, struct omng_prow *r, char *why, size_t cap)
 {
 	const char *dot = strchr(s, '.');
-	int sc, f;
-	if ((s[0] != '+' && s[0] != '-') || !dot || (sc = word_at(SCOPE_WORDS, s + 1, (size_t)(dot - s - 1))) < 0)
-		return no(why, cap, "a fact switch is written +SCOPE.FACT (apply it) or -SCOPE.FACT (set it aside), SCOPE device or "
-			  "stack");
-	if ((f = word_at(FACT_WORDS, dot + 1, strlen(dot + 1))) < 0)
-		return no(why, cap, "its FACT is not a fact name the module knows");
+	int ly;
+	if ((s[0] != '+' && s[0] != '-') || !dot || (ly = word_at(LAYER_WORDS, s + 1, (size_t)(dot - s - 1))) < 0)
+		return no(why, cap, "a switch is written +LAYER.KIND (apply what the layer holds) or -LAYER.KIND (set it aside), "
+			  "LAYER model or family");
+	if (!switch_at(dot + 1, strlen(dot + 1), r))
+		return no(why, cap, "its KIND is neither a kind of fact nor a cell the module knows");
 	r->on = s[0] == '+';
-	r->scope = (unsigned char)sc;
-	r->word = (unsigned char)f;
+	r->scope = (unsigned char)ly;
+	return true;
+}
+
+/* W1334 §5.6: NAME=WORD | NAME=VALUE (a custom profile's `list policy`) — VALUE of the row's form, a `num:LO:HI` one */
+static bool policy_row(const char *s, struct omng_prow *r, char *why, size_t cap)
+{
+	const char *eq = strchr(s, '=');
+	const struct profile_policy *p = NULL;
+	unsigned i, lo = 0, hi = 0, v = 0;
+	for (i = 0; eq && i < PP__N; i++)
+		if (strlen(PROFILE_POLICY[i].name) == (size_t)(eq - s) && !memcmp(PROFILE_POLICY[i].name, s, (size_t)(eq - s))) {
+			p = &PROFILE_POLICY[i];
+			break;
+		}
+	if (!p)
+		return no(why, cap, "a policy item is written NAME=WORD, NAME a row of the answer policy");
+	r->word = (unsigned char)i;
+	if (!eq[1])
+		return no(why, cap, "its WORD is missing (leave the item out to use the model's)");
+	if (p->words) {
+		int w = profile_policy_word(p, eq + 1);
+		if (w < 0)
+			return no(why, cap, "its WORD is not one of that row's words");
+		r->pick = (unsigned char)w;
+		return true;
+	}
+	if (!p->form || sscanf(p->form, "num:%u:%u", &lo, &hi) != 2)
+		return no(why, cap, "that row takes a value of a form this grammar does not read");
+	if (!omng_num_parse(eq + 1, &v) || v < lo || v > hi)
+		return no(why, cap, "its value is not a number of that row's range (decimal, or hex after 0x)");
+	r->pick = OMNG_PICK_VALUE;
+	r->num = v;
 	return true;
 }
 
@@ -210,11 +283,11 @@ bool omng_prow_parse(enum omng_prow_kind kind, const char *item, struct omng_pro
 	if (!item)
 		item = "";
 	switch (kind) {
-	case OMNG_PROW_QUIRK:  ok = quirk_row(item, &r, why, cap); break;
 	case OMNG_PROW_ANSWER: ok = answer_row(item, &r, why, cap); break;
 	case OMNG_PROW_ATTR:   ok = attr_row(item, &r, why, cap); break;
 	case OMNG_PROW_CLASS:  ok = class_row(item, &r, why, cap); break;
-	case OMNG_PROW_FACT:   ok = fact_row(item, &r, why, cap); break;
+	case OMNG_PROW_POLICY: ok = policy_row(item, &r, why, cap); break;
+	case OMNG_PROW_SWITCH: ok = switch_row(item, &r, why, cap); break;
 	default:               ok = no(why, cap, "not a kind of row"); break;
 	}
 	if (ok && out)
@@ -230,10 +303,6 @@ void omng_prow_format(const struct omng_prow *r, char *out, size_t cap)
 	if (!r)
 		return;
 	switch (r->kind) {
-	case OMNG_PROW_QUIRK:
-		if (r->word < words_n(QUIRK_WORDS))
-			snprintf(out, cap, "%c%s", r->on ? '+' : '-', QUIRK_WORDS[r->word]);
-		break;
 	case OMNG_PROW_ANSWER:
 	{
 		char inst[8] = "", mask[8] = "";
@@ -254,10 +323,20 @@ void omng_prow_format(const struct omng_prow *r, char *out, size_t cap)
 		if (r->access == OMNG_PA_ABSENT || r->access == OMNG_PA_PRESENT)
 			snprintf(out, cap, "%u=%s", (unsigned)r->cls, ACCESS_WORDS[r->access]);
 		break;
-	case OMNG_PROW_FACT:
-		if (r->scope <= OMNG_PS_STACK && r->word < words_n(FACT_WORDS))
-			snprintf(out, cap, "%c%s.%s", r->on ? '+' : '-', SCOPE_WORDS[r->scope], FACT_WORDS[r->word]);
+	case OMNG_PROW_SWITCH:
+		if (r->scope <= OMNG_PL_FAMILY && omng_prow_switch_kind(r)[0])
+			snprintf(out, cap, "%c%s.%s", r->on ? '+' : '-', LAYER_WORDS[r->scope], omng_prow_switch_kind(r));
 		break;
+	case OMNG_PROW_POLICY: {
+		char w[32];
+		if (r->word >= PP__N)
+			break;
+		if (r->pick == OMNG_PICK_VALUE)
+			snprintf(out, cap, "%s=%u", PROFILE_POLICY[r->word].name, r->num);   /* a num value: decimal */
+		else if (profile_list_item(PROFILE_POLICY[r->word].words, r->pick, w, sizeof w))
+			snprintf(out, cap, "%s=%s", PROFILE_POLICY[r->word].name, w);
+		break;
+	}
 	default:
 		break;
 	}

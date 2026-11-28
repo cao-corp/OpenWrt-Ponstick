@@ -1,27 +1,30 @@
 omng agent: API for an AI agent on this GPON ONT SFP module (a Lantiq FALC ON stick, Peter-Pon OpenWrt firmware; which board: help about). Text = records; each topic opens with L: (its legend; "-" = none/absent).
 RULE: change the module ONLY via `omng agent try` (a trial: reverts by itself unless `omng agent confirm`). A refusal that needs the owner's consent (rc 3: a one-way door, a re-registration limit) says what to ask the owner, the sentence to tell them, then the flag: pass it only after the owner agrees.
 Read topics: omng agent help TOPIC[,TOPIC...] (--all = all; --json). HTTP: omci.agent help {"args":["TOPIC"]}. Index (L: topic bytes scope):
-start 2360 the first calls and the last ones (workflow)
-about 5707 what the module is: two sides, five stages, who does what
-inspect 2436 read-only programs (beyond get): what each shows, its arguments; run with omng agent inspect
-verbs 21934 every verb: arguments, options, exit codes, reply codes, side effects
+start 2662 the first calls and the last ones (workflow)
+actions 7565 every LuCI button and the agent's call that does the same: route, door, undo
+about 5788 what the module is: two sides, five stages, who does what
+inspect 5345 read-only programs (beyond get): what each shows, its arguments; run with omng agent inspect
+verbs 24531 every verb: arguments, options, exit codes, reply codes, side effects
 exit 1655 exit codes and the reply envelope
-profile 6212 the module's identity to the OLT (the profile): base, stack, changes, row grammar, fields
-targets 3296 what get reads and try writes (TARGET grammar)
-safety 17048 the trial: what reverts it, verdicts, doors, attempt limit, privacy
-keys 9069 every option of the module's registry: effect of a change, owner, format
-keys.meaning 16566 what each option of the registry means (and its default)
-docs 9008 every status document: what it holds, source, writer, cadence (fields: doc.NAME)
-events 3058 omng agent events: every kind and its fields
-assist 16718 the Connection assistant's codes: stages, findings, evidence, fixes, results
-diagnose 8639 symptom -> what to read -> what it means (analysis order: light, registration, OMCI, services, traffic)
-issue 1554 drafting a GitHub issue for the firmware's maintainers (omng agent issue)
-http 3200 the same API over HTTP (no ssh): login, call, methods, the error codes you meet
-monitor 5448 the read-only monitoring key (Home Assistant, Prometheus): switch, login, the one call, examples
-files 1999 where things are on the module
+profile 19105 the module's identity to the OLT (the profile): base, family, changes, whose value, row grammar, fields
+reset 4270 identity settings an upgrade or restore reset or kept: names, where each is set now
+targets 4413 what get reads and try writes (TARGET grammar)
+safety 20314 the trial: what reverts it, verdicts, doors, attempt limit, privacy
+keys 10115 every option of the module's registry: effect of a change, owner, format
+keys.meaning 16651 what each option of the registry means (and its default)
+keys.guide 39852 when to change an option, what to read after, what a wrong value costs; every bit of a bit option
+docs 9933 every status document: what it holds, source, writer, cadence (fields: doc.NAME)
+events 3837 omng agent events: every kind and its fields
+assist 16977 the Connection assistant's codes: stages, findings, evidence, fixes, results
+diagnose 10066 symptom -> what to read -> what it means (analysis order: light, registration, OMCI, services, traffic)
+issue 3145 drafting a GitHub issue for the firmware's maintainers (omng agent issue)
+http 3436 the same API over HTTP (no ssh): login, call, methods, the error codes you meet
+monitor 5557 the read-only monitoring key (Home Assistant, Prometheus): switch, login, the one call, examples
+files 1942 where things are on the module
 terms 2295 GPON / G.988 terms: O-states, PLOAM messages, OMCI actions and results, optic states
 me 3724 OMCI managed-entity class names (G.988) the recording decoder knows
-doc.NAME (bytes): doc.cred_change(695) doc.monitor(1256) doc.sfp_i2c(3463) doc.omci_ngd(936) doc.ngd_events(3242) doc.live(3577) doc.live_slow(3471) doc.live_inv(663) doc.qos_hw(1499) doc.vlan_hw(3593) doc.slot_inspect(782) doc.uboot_inspect(867) doc.mib(3143) doc.qos_prov(2196) doc.us_grant(1445) doc.mgmt_probe(1156) doc.flash_health(2423) doc.flash_test(1090) doc.flash_map(1745) doc.service_map(12342) doc.tv(5953) doc.slot_verify(1105) doc.omcid(11265) doc.omci_stats(1837) doc.olt_requests(3451) doc.olt_asked(2326) doc.library(1276) doc.unit_env(761) doc.unit_env_vars(422) doc.unit_env_reset(774) doc.unit_env_envtest(823) doc.unit_env_calgate(395) doc.stick_id(1778) doc.boot(702) doc.assist(2663) doc.agent(2910) doc.drops(3111) doc.defs(9555)
+doc.NAME (bytes): doc.cred_change(695) doc.monitor(1254) doc.sfp_i2c(3755) doc.omci_ngd(943) doc.ngd_events(4034) doc.live(4615) doc.live_slow(4106) doc.live_inv(663) doc.qos_hw(1499) doc.vlan_hw(3593) doc.slot_inspect(782) doc.uboot_inspect(867) doc.mib(3140) doc.qos_prov(2196) doc.us_grant(1235) doc.mgmt_probe(1120) doc.flash_health(2423) doc.flash_test(1604) doc.flash_map(4846) doc.service_map(13345) doc.tv(5953) doc.slot_verify(1105) doc.omcid(5789) doc.persona(10714) doc.owner(962) doc.omci_stats(1837) doc.olt_requests(3451) doc.olt_asked(2425) doc.library(2347) doc.unit_env(761) doc.unit_env_vars(422) doc.unit_env_reset(774) doc.unit_env_envtest(823) doc.unit_env_calgate(395) doc.stick_id(2858) doc.boot(702) doc.assist(2546) doc.agent(2910) doc.drops(3282) doc.defs(10479)
 
 [start] the first calls and the last ones (workflow)
 L: n step cmd why
@@ -30,16 +33,57 @@ L: n step cmd why
 3 omng agent events --since 0 | this boot's timeline, oldest first; keep `cursor`, pass it back; --wait 20 = long-poll; lost[] = what its sources no longer hold
 3b omng agent live | the minute history (24 h): traffic, light, PON state, errors, alarms; --from-ms T for a moment (help verbs)
 4 omng agent history | earlier experiments + outcome (open one last, OPEN). Never repeat a failed attempt.
-5 omng agent inspect -- omci_assist --json | the Connection assistant's diagnosis (codes: help assist); `omng agent run -- omci_assist apply ID` applies a finding's fix (prefer it to a hand-made change)
+5 omng agent inspect -- omci_assist --json | the Connection assistant's diagnosis (codes: help assist); `omng agent run -- omci_assist apply ID` applies a finding's fix (prefer it to a hand-made change; revert EID or `run -- omci_assist undo ID` takes it back)
+5b [actions] | what each LuCI button does through this API (route, door, undo); the read-only plans and every program's --help: help inspect
 6 [diagnose] | symptom -> reads -> meaning
 7 omng agent try CHANGE --dry-run | old values, effect, side effects (also), door / refusal, costs (re-registrations, can it get a verdict); nothing written
 8 omng agent try CHANGE | the trial (help safety); watch: wait --until O5,provisioned --timeout 25, events --since CURSOR --wait 20, status (verdict)
 9 omng agent confirm | keep what worked; omng agent revert = undo now
-end omng agent report | the logger packs /tmp/pon_report.tgz now; tell the user the file (LuCI PON Logger: download; or ssh root@MODULE cat /tmp/pon_report.tgz > pon_report.tgz; scp needs -O: no SFTP server) and to send it to the firmware's maintainers
-bug omng agent issue --symptom "the user's words" | drafts a GitHub issue (help issue); search the existing issues first; the USER submits it
-end switch off | remind the user to switch agent access off (LuCI PON Logger, or uci set omci_agent.main.enabled=0; uci commit omci_agent; /etc/init.d/omci_agent reload); switching off reverts an open trial
+end omng agent report | the logger packs /tmp/pon_report.tgz now; tell the user the file (LuCI PON Logger: download; or ssh root@MODULE cat /tmp/pon_report.tgz > pon_report.tgz; scp needs -O: no SFTP server) and to send it to the firmware's maintainers — when its personal_data is not masked, privately, never on a public page
+bug omng agent issue --symptom "the user's words" | drafts a GitHub issue (help issue); search the existing issues first; posted only with --submit and the owner's go
+end switch off | remind the user to switch agent access off (LuCI PON Logger, or uci set omci_agent.main.enabled=0; uci commit omci_agent; /etc/init.d/omci_agent reload); switching off reverts your open trial
 never leave a trial open | confirm what works, revert the rest
 never send the user elsewhere for an answer | this module replaces the operator's ONT: every answer is in the module
+
+[actions] every LuCI button and the agent's call that does the same: route, door, undo
+L: KEY | LuCI page > control | the agent's route | door | undo. KEY = the LuCI method (luci.gpon.M, omci.agent.M) or file grant it uses. door: trial = try (reverts by itself unless confirm; revert EID later) · accept:DOOR = a one-way door (help safety: ask the owner, then --accept-one-way=DOOR) · run = recorded; revertible when help safety run.save names it (revert EID) · action = do (recorded, not undoable) · read = no change · owner = the owner's own control (ask them). Settings: every LuCI option is try uci:CFG.SEC.OPT=V (help keys)
+luci.gpon.goi_store | Optical Calibration > Save System Calibration to U-Boot | run --accept-one-way=goi_config -- /usr/libexec/omci-ng/goi_store_uboot.sh | accept:goi_config | - (it writes only where the boot loader holds no calibration)
+luci.gpon.slot_switch | Flash > Start this one | run --accept-one-way=slot -- config_onu switch | accept:slot | the same command again (what boots is never a trial)
+luci.gpon.logger_control | PON Logger > Start / Stop, Start at boot | start / stop: try service:pon_watch=running|stopped (+ uci:pon_watch.main.enabled=1 when it reads 0); at boot: run -- /etc/init.d/pon_watch enable|disable | trial; run | revert EID (the start at boot: run.save.boot)
+luci.gpon.logger_pack | PON Logger > Download report | omng agent report | read | -
+luci.gpon.omcid_restart | ONU Configuration > Re-register Now | omng agent do reregister | action | - (a re-registration: attempt-counted)
+luci.gpon.reboot | Reboot | omng agent do reboot [--why TEXT] | action | - (an --across-reboot trial survives it once; never try uci:gpon.onu.rebootdirect)
+luci.gpon.assist_apply | Connection > a finding's fix | run -- omci_assist apply ID [--set OPT=VALUE]... | run | revert EID (runs omci_assist undo ID)
+luci.gpon.assist_undo | Connection > Undo a fix | run -- omci_assist undo ID [--force], or revert EID of the run that applied it | run | the fix again
+luci.gpon.guard_set | Connection > the firmware guard on / off | try uci:gpon.onu.olt_fw_guard=1|0 | trial | revert EID
+luci.gpon.uboot_apply | Boot loader > Apply | try env:NAME=V; a slot / wipe variable: run --accept-one-way=slot|wipe -- fw_setenv NAME V | trial; accept:slot / accept:wipe | revert EID (a run's fw_setenv too: run.save.env)
+luci.gpon.uboot_undo | Boot loader > Undo last change | revert EID (the agent's own change); LuCI's own undo: run --accept-one-way=slot -- config_onu uboot_undo | trial; accept:slot | -
+luci.gpon.ui_mode_set | Simple / Expert switch | the owner's: LuCI's switch also swaps the menu (try uci:gpon.ui.expert=0|1 changes only the option) | owner | -
+luci.gpon.mib_refresh | MIB > Refresh | inspect -- omci_mib --json | read | -
+luci.gpon.clock_sync | Overview > set the module's clock from the browser | run -- date -u -s 'YYYY-MM-DD hh:mm:ss' (when a reply's clock.synced is false) | run | - (time moves on; NTP corrects it)
+luci.gpon.olt_fw_forget | Connection > forget the OLT software-image pretence | run -- rm /etc/omci-ng/olt_fw.state, then omng agent do restart:omcid | run | revert EID (run.save.olt_fw), then do restart:omcid
+luci.gpon.olt_fw_image_delete | Connection, PON Logger > delete the captured OLT image | run -- rm /tmp/olt_fw/olt_image.bin | run | - (RAM only: the OLT sends it again)
+luci.gpon.unit_env_reset | System > Backup / Flash > Perform reset | run --accept-one-way=wipe -- omng unit_env reset --go (--other-slot: also --accept-one-way=slot) | accept:wipe | revert EID before the next start (reset --cancel)
+luci.gpon.unit_env_reset_cancel | Perform reset > Cancel | revert EID of the reset's run, or run -- omng unit_env reset --cancel | run | -
+luci.gpon.unit_env_calgate_download | Flash > Boot settings test > download the calibration | run -- omng unit_env calgate download --out /tmp/goi_config.txt --json | run | run -- omng unit_env calgate clear
+luci.gpon.unit_env_calgate_verify | Flash > Boot settings test > verify the copy | run -- omng unit_env calgate verify FILE --json | run | run -- omng unit_env calgate clear
+luci.gpon.unit_env_envtest | Flash > Boot settings test / repair | run --accept-one-way=goi_config -- omng unit_env envtest|rebuild --go [--full] (after the calibration gate; plan: help inspect) | accept:goi_config | - (mtd1 rewritten block by block; the module stays startable)
+luci.gpon.flash_test_start | Flash > Erase test of the free slot | run --accept-one-way=slot -- omng flash_test run --go [--slot free|0|1] [--patterns quick|full] [--background] | accept:slot | - (the slot ends erased; a failing one is retired)
+luci.gpon.flash_copy_start | Flash > Copy the running firmware here | run --accept-one-way=slot -- omng flash_map copy run --go [--no-settings] [--background] | accept:slot | -
+luci.gpon.flash_layout_start | Flash > Slot sizes / single slot | run --accept-one-way=slot -- omng flash_map layout run --go with one of --boundary KIB, --factory, --single | accept:slot | -
+luci.gpon.profile_import_try | ONT Profile > Upload | try profile:FILE (a file on the module), or try profile:- with the export's text on standard input (HTTP: the try method's "stdin") | trial (door identity for an answer row of ME 2 / 7 / 256 / 257) | revert EID
+luci.gpon.profile_remove | ONT Profile > Installed from a profile file > Remove | run -- omng profile remove NAME | run | revert EID (run.save.profiles)
+luci.gpon.profile_try | ONT Profile > Try it first / Use it now | try uci:gpon.onu.OPTION=V ... or try profile:NAME | trial | revert EID
+luci.gpon.identity_notice_dismiss | ONT Profile, ONU Configuration > the one-time notice's Dismiss | run -- omng config_onu notice --dismiss | run | - (the record of the reset values is removed; omng config_onu notice --json then shows nothing pending)
+luci.gpon.gh_send | Report a problem > Send to GitHub (action submit) / No internet: the prefilled link (action fallback) | submit: issue --submit --accept-one-way=github --symptom TEXT [--kind bug|feature] [--country --isp --ont --olt-maker] (help issue); fallback: issue (the draft's fallback.new_issue_url: the user opens it and attaches the report) | accept:github (submit) / read (fallback) | - (the owner deletes the issue / gist on GitHub)
+luci.gpon.gh_login_start | Report a problem > Log in to GitHub | run -- /usr/libexec/omci-ng/gh_issue login start (the owner enters the code at github.com/login/device) | run | gh_issue logout
+luci.gpon.gh_login_poll | Report a problem > (the login, while it waits for the code) | run -- /usr/libexec/omci-ng/gh_issue login poll, at its interval_s | run | gh_issue logout
+luci.gpon.gh_logout | Report a problem > Log out of GitHub | run -- /usr/libexec/omci-ng/gh_issue logout (and the owner revokes on GitHub: its revoke_url) | run | - (log in again)
+omci.agent.confirm | the trial bar > Keep | omng agent confirm | trial | revert EID
+omci.agent.revert | the trial bar > Undo now | omng agent revert | trial | -
+exec:/usr/sbin/omng flash_map backup | Flash > Full backup, a partition's backup | ssh root@MODULE omng flash_map backup [--part P] > backup.tar (ssh only: an archive is megabytes, past an HTTP reply's bound); its plan / checksums: inspect -- flash_map backup --json --plan|--sums | read | -
+file:/tmp/pp_compare.bin | Flash > Verify > compare with an image (its upload) | the image put on the module over ssh (scp -O), then inspect -- slot_verify --compare /tmp/FILE | read | -
+cgi-io.upload | the uploads above | over ssh: scp -O FILE root@MODULE:/tmp/; a profile's text: try profile:- | read | -
 
 [about] what the module is: two sides, five stages, who does what
 L: k v
@@ -52,7 +96,7 @@ stage.2 registration: PLOAM states O1..O7 (help terms); O5 = registered and work
 stage.3 OMCI: the OLT reads the module's identity (ONU-G, ONU2-G, software image) and writes its MIB (managed entities)
 stage.4 services: omcid compiles the OLT's MIB into the Service Map (GEM ports, T-CONTs, VLAN rules, the router point) and programs the packet engine
 stage.5 traffic: frames pass between fibre and router
-d.omcid OMCI daemon: answers the OLT, owns the MIB (template /etc/mibs, OLT edits), writes omcid.json, omci_stats.json, service_map.json, tv.json, olt_requests.json, olt_asked.json, the OMCI recording omci.log; ubus object omcid
+d.omcid OMCI daemon: answers the OLT, owns the MIB (template /etc/mibs, OLT edits), writes omcid.json, persona.json (the identity in force), owner.json (the owner's settings as read), omci_stats.json, service_map.json, tv.json, olt_requests.json, olt_asked.json, the OMCI recording omci.log; ubus object omcid
 d.omci_ngd status daemon: ngd.json (doc:omci_ngd), events.json (doc:ngd_events: PLOAM state / message, alarm, link, optic rings), drops.json (doc:drops: a record frozen at every exit from O5 and every host-link drop), live_now.json (doc:live, the newest 1-s sample while a LuCI page watches) and the minute history (omng agent live), sfp_i2c.json (its EEPROM module); ubus object omci_ngd
 d.monitor line watchdog: LOS, laser TX check, reboot policy; monitor.json
 d.config_onu applies settings (LuCI Save & Apply, uci commit triggers) and runs the bring-up (config_onu boot); boot.json
@@ -69,7 +113,7 @@ lang LuCI ships in English; another language is one package, luci-i18n-peterpon-
 cli omng = one program, every tool an applet (`omng` alone lists them); each takes --help; the read-only ones: help inspect (run them with omng agent inspect -- PROGRAM ARGS)
 
 [inspect] read-only programs (beyond get): what each shows, its arguments; run with omng agent inspect
-L: PROGRAM ARGS | shows. Run: omng agent inspect -- PROGRAM ARGS (HTTP: omci.agent inspect {"args":["--","PROGRAM","ARG",...]}): a READ (no experiment, no door). ARGS: [x] optional, <x> required, --opt=u a number, =w a word, =e:a|b one of; only these arguments are accepted
+L: PROGRAM ARGS | shows. Run: omng agent inspect -- PROGRAM ARGS (HTTP: omci.agent inspect {"args":["--","PROGRAM","ARG",...]}): a READ (no experiment, no door). ARGS: [x] optional, <x> required (in that order), --opt=u a number, =w a word, =p an absolute path, =e:a|b one of, <--flag> a flag that form needs; several lines of one PROGRAM = its read-only forms; PROGRAM --help alone = its usage (the syntax of its write forms too, before a run); only these arguments are accepted
 omci_assist [--json] | the Connection assistant's diagnosis: stages, findings, fixes (help assist); its fixes are applied through run (omci_assist apply ID)
 omci_mib [--json] [--text] [--list] [--share] | the whole MIB decoded: each ME, its origin (template / OLT / omcid); --share masks credentials
 omci_trace [--json] [--assist] [--raw] [--mask] [--no-mask] [--since=u] [--last=u] | the OMCI recording decoded (both directions)
@@ -83,8 +127,20 @@ slot_inspect [--slot=e:0|1] <mtd> | what a firmware slot holds (kernel, rootfs, 
 uboot_inspect - | boot loader build, built-in vs in-use settings (JSON)
 stick_id [--json] | which stick: board, flash, images
 flash_map <e:show|status> [--json] | flash layout, slots
+flash_map <e:copy> <e:plan> [--json] [--no-settings] | may the running firmware be copied into the other slot, and how (LuCI's Copy plan; the copy: help actions)
+flash_map <e:layout> <e:plan> [--json] [--boundary=u] [--factory] [--single] | the plan of a slot-size change: one of --boundary KIB, --factory, --single
+flash_map <e:backup> <--json> [--plan] [--sums] [--part=e:all|uboot_env|uboot|image0|image1] | the full backup: --plan its files and sizes, --sums each partition's SHA-256 (the archive itself: help actions)
+flash_test <e:plan|status> [--slot=e:free|0|1] [--patterns=w] [--json] | plan: may that slot be erase-tested, and how (quick, full or a list 00,55,aa,addr,prng); status: the last or running test (the test: help actions)
+slot_verify [--slot=e:running|free|0|1] [--no-ecc] [--timeout-ms=u] [--compare=p] [--json] | a read-only check of a firmware slot (its kernel and root file system, ECC); about 25 s on the running slot: --timeout-ms 20000 under inspect --timeout 25 (exit 2 = not complete), or --no-ecc; --compare FILE = the image written there (a file on the module)
+unit_env <e:plan> [--archive=p] [--json] | every boot loader variable, its class and what a restore does with it; --archive FILE: what restoring that backup would do (names, never a value)
+unit_env <e:calgate> <e:status> [--json] | the calibration gate of the boot loader settings test: downloaded and verified this boot or not
+unit_env <e:envtest|rebuild> <--plan> [--full] [--json] | the plan of the boot loader settings test / rebuild (the run: help actions)
+unit_env <e:reset> <--plan> [--other-slot] [--json] | the plan of the reset to defaults (the reset: help actions)
+omci_qos_prov [--json] [--text] [--no-hw] [--iop-mask=u] | which operator rate limit (traffic descriptor, ME 280) programmed which shaper / meter of the chip (doc.qos_prov); --no-hw = the prediction from the MIB alone; --iop-mask N = as under that IOP mask
 logread [-e=w] [-l=u] | the system log (syslog ring); -e PATTERN filters, -l N the last N lines
-profile <e:export|list> [--json] | export = the identity in force as a profile file's text (what try profile:FILE takes; refused, naming the field, when it holds a credential or a value of this module's own identity); list = the installed profiles
+profile <e:export> [--json] [--operator=w] [--country=w] | the identity in force as a profile file's text (what try profile:FILE / profile:- take; refused, naming the field, when it holds a credential or a value of this module's own identity); --operator / --country = the line it ran on (one word each)
+profile <e:list> [--json] | the installed models: name, label, grade, named_by[] (the settings that use each: gpon.onu.persona, a custom profile's base; remove is refused while one does), loaded / error (omcid's loader)
+profile <e:import> <path> <--plan> [--json] | what try profile:FILE would do, after its loader and credential scan: name, label, base, grade; overrides[] = the rows doc:persona cells[] would hold with same false once FILE is installed and chosen (omcid's own resolve of this module's settings with FILE as the model: common and shape rows, {id, owner, model} as rendered), checks[] = doc:owner's rows for the same settings {uci, item, ok, why} (FILE on the module; over HTTP: try profile:- --dry-run)
 apk <e:info> | the installed packages, one name a line (a language: luci-i18n-peterpon-LANG)
 also omng agent get me:CLASS[.INST[.ATTR]] (one ME), get driver:onu VERB (a driver getter), trace --last 50 (the OMCI messages); a driver setter changes state: run
 also omng gtop / omng otop are live screens (a tty): ssh only
@@ -109,17 +165,17 @@ v state r c -
  o --full f - also documents[]: the names under /var/run/omci-ng
  rc 0 2 5 6
  c state usage off internal
- out unit{revision,slot,uptime_s,boot} pon{ploam,previous,since_s,los,o5_losses,rx_dbm,rx_source} omcid{running,pid,document,start,omcc_version,mib{template,loaded,error,gen,mes,resets_olt,last_reset},olt{vendor,known},reregistrations} services{document,router_point,conflicts,list[]{id,role,purpose,delivered,traffic,why,reason,delivery{choice,by,olt_vid},vlans[]{router,olt,dir},gems[]{gem,alloc_id,dir}},cut,map} assistant{report} logger{running,consent,pack_age_s} memory{avail_kb} agent{enabled,open} documents[]
- fx none. pon.ploam 0-7 (O-state); pon.rx_dbm dBm 1 decimal, rx_source sfp_i2c (the EEPROM's DDM reading) | monitor (the driver's raw RSSI) — the Connection assistant's own source and rule; omcid.document / services.document current|stale|null; omcid.omcc_version = the OMCI version omcid runs, not always what the OLT reads (get profile: presented[] omcc); uptime_s/since_s/pack_age_s seconds; services.list: help about (services)
+ out unit{revision,slot,uptime_s,boot} pon{ploam,previous,since_s,los,o5_losses,rx_dbm,rx_source} omcid{running,pid,document,start,omcc_version,mib{template,loaded,error,gen,mes,resets_olt,last_reset},olt{vendor,known},reregistrations} services{document,router_point,conflicts,list[]{id,role,purpose,delivered,traffic,why,reason,delivery{choice,by,olt_vid},vlans[]{router,olt,dir},gems[]{gem,alloc_id,dir}},cut,map} assistant{report} logger{running,personal_data,pack_age_s} memory{avail_kb} agent{enabled,open} documents[]
+ fx none. pon.ploam 0-7 (O-state); pon.rx_dbm dBm 1 decimal, rx_source sfp_i2c (the EEPROM's DDM reading) | monitor (the driver's raw RSSI) — the Connection assistant's own source and rule; omcid.document / services.document current|stale|null; omcid.omcc_version = the OMCI version omcid runs, not always what the OLT reads (get profile: cells[] row omcc: in_force = what the OLT reads, runs = what the module runs); uptime_s/since_s/pack_age_s seconds; services.list: help about (services); logger.personal_data masked|included|unknown = the RUNNING logger's mode (pon_watch.json personal: every report on disk was made in it), unknown when no logger runs — take it as included; never the setting
 v events r c -
  do one timeline of this boot (help events), oldest first, after the cursor
- o --since s 0 a cursor this verb returned ("BOOT8.T_MS.K"), or 0 = this boot's start; another boot's cursor = from the start, boot_changed true
+ o --since s 0 a cursor this verb returned ("BOOT8.T_MS.K"), or BOOT8.T_MS.0 = from the moment T_MS (BOOT8 = the reply's boot), or 0 = this boot's start; another boot's cursor = from the start, boot_changed true
  o --wait u:0-25 0 seconds to wait for an event newer than the cursor (long-poll); empty list at the bound
  o --kinds e:boot|ploam|ploam_msg|alarm|link|optic|drop|mib_reset|mib_upload|refused|omcid_start|agent all comma list of kinds
  o --max u:1-1000 200 events per call; more=true (or a full reply): call again with the returned cursor
  rc 0 2 5 6
  c events usage off internal
- out boot boot_changed lost[]{kind,source,dropped,from_t_ms} events[] cursor more count
+ out boot boot_changed lost[]{kind,source,dropped,from_t_ms,gap{from_ms,to_ms}} events[] cursor more count
  fx none. lost[]: per asked kind, what its source no longer holds in your window (help events)
 v trace r c -
  do omcid's OMCI recording (both directions): decoded, raw bytes (--raw) or counted (--summary); never masked (secret / secret_mask only mark a credential's bytes)
@@ -131,12 +187,12 @@ v trace r c -
  o --class s - ME classes (the header's), comma list
  o --action s - actions, comma list of numbers or names (get set create delete mib_reset mib_upload_next get_next set_table test ...): a request and its answer
  o --dir e:up|down - up = module to OLT
- o --raw f - records as header + bytes only: seq mono_ms wall dir origin len sent secret tci action class inst hex before
+ o --raw f - records as header + bytes only: seq mono_ms wall dir origin len sent secret tci action class inst hex
  o --summary f - counts instead of records (summary; rows[]{dir,class,class_name,action,action_name,result,n} most frequent first)
  o --wait u:0-25 0 seconds to wait for a matching record newer than --since
  rc 0 2 5 6 7
  c trace usage off no-recording internal
- out recording{enabled,written,held} records[]{seq,clock_s,mono_ms,wall,origin,dir,len,truncated,secret,masked,extended,changed,sent,injected_answer,tci,type,type_name,action,ar,ak,dev,class,class_name,inst,uploaded,result,result_name,mask,upload_commands,attrs,hex,before,secret_mask} summary{records,first_ms,last_ms,olt_mib_resets,olt_mib_uploads,olt_writes,answers,refused,cut,rows} next_seq more count
+ out recording{enabled,written,held} records[]{seq,clock_s,mono_ms,wall,origin,dir,len,truncated,secret,masked,extended,sent,injected_answer,tci,type,type_name,action,ar,ak,dev,class,class_name,inst,uploaded,result,result_name,mask,upload_commands,attrs,hex,secret_mask} summary{records,first_ms,last_ms,olt_mib_resets,olt_mib_uploads,olt_writes,answers,refused,cut,rows} next_seq more count
  fx none. no-recording (rc 7): omcid not running or gpon.onu.omci_record off. A reply stops at ~380 KB: more true = call again with --since next_seq (the newest record looked at). clock_s = monotonic s, mono_ms = ms (events' t_ms axis); origin olt | onu (omcid's own) | injected (a test's); dir down=OLT->ONU; type/result: help terms; olt_writes = Create Delete Set Set-table; refused = answers with result != 0
 v live r c -
  do the minute history, 24 h: traffic (uni.*, gem.*), light (optic.rx_nw, pon.los), PON state, GTC errors, alarms (alarm.*), CPU, memory (every metric: help doc.live_slow)
@@ -168,18 +224,24 @@ v report r c -
  o --wait u:0-120 60 seconds to wait for the new pack
  rc 0 2 5 6 7
  c packed stale usage off logger-off failed internal
- out path bytes age_s fresh consent agent_entries experiments experiments_in_report
- fx the logger (pon_watch) packs /tmp/pon_report.tgz. experiments: in-report|not-in-report|none-recorded. stale = the previous pack (it did not repack within --wait). logger-off rc 7: start it (/etc/init.d/pon_watch start)
+ out path bytes age_s fresh personal_data agent_entries experiments experiments_in_report
+ fx the logger (pon_watch) packs its report (path = its pon_watch.json pack_file, /tmp/pon_report.tgz when it names none). personal_data: masked|included|unknown — the running logger's mode, unknown when none runs (take it as included: share only privately); never the setting. experiments: in-report|not-in-report|none-recorded. stale = the previous pack (it did not repack within --wait). logger-off rc 7: start it (/etc/init.d/pon_watch start)
 v issue r c -
- do drafts a bug report / feature request for the firmware's maintainers from what the module knows (help issue); writes nothing but the logger's pack
+ do drafts a bug report / feature request for the firmware's maintainers from what the module knows (help issue): gh_issue's dry run (what a post sends) + the agent's section; writes nothing. With --submit (a one-way door: --accept-one-way=github) the module posts it to GitHub
  o --symptom s:2000 - required: the user's own words (what goes wrong, or the feature wanted)
  o --kind e:bug|feature bug bug: + the assistant, the services, what is still wrong and the stripped report; feature: the request, the module, the experiments
  o --last u:0-50 10 earlier experiments shown beside this boot's
- o --wait u:0-120 12 seconds to wait for the logger's new pack (over HTTP keep it <= 12)
- rc 0 2 5 6
- c issue usage off internal
- out kind title labels[] body attach{path,bytes,sha256,fresh,age_s,consent} attach_note submit{url,how}
- fx the logger (pon_watch) packs /tmp/pon_report.tgz, only when it runs without personal data; runs omci_assist --json (bug)
+ o --wait u:0-120 12 --submit: seconds to wait for the logger's new pack (over HTTP keep it <= 12); the draft shows the last pack
+ o --submit f - post it (help issue: post): a public issue (the user's words, firmware, board) linking a secret gist (the agent's section, the line details, the report); needs --accept-one-way=github and the module's GitHub login
+ o --accept-one-way=github f - the owner's go for THIS issue (ask first: the sentence the refusal gives); never reuse it for another issue
+ o --country s:64 - --submit: the line's country, as the owner said it (the gist only, never the issue)
+ o --isp s:96 - --submit: the operator, as the owner said it (the gist only)
+ o --ont s:96 - --submit: the operator's own ONT model the module replaces (the gist only)
+ o --olt-maker s:64 - --submit: the OLT's maker (the gist only; get doc:omcid olt.vendor_id)
+ rc 0 2 3 5 6
+ c issue posted already-posted needs-ack not-logged-in login-expired unreachable consent-missing gist-refused issue-refused not-configured bad-input busy usage off failed internal
+ out kind repo title labels[] body gist{public,bytes,files[],readme,details} report{bytes,sha256,fresh,parts,path,personal} report_note fallback{new_issue_url,url_bytes,body_cut,how} section; --submit: issue{url,number} gist{url,public} report{bytes,sha256,fresh,parts,path,personal}
+ fx runs /usr/libexec/omci-ng/gh_issue (the draft: submit --dry-run, no network; --submit: submit, which asks the logger for a fresh no-consent pack and posts to github.com / api.github.com only; the refusal without the door: consent) and omci_assist --json (bug); one send at a time on the module (LuCI's form included: busy); posting twice the same words within 10 min answers already-posted with the first issue
 v inspect r c -- PROGRAM ARGS...
  do runs one read-only program of help inspect with the arguments it accepts (no experiment, no door, nothing recorded); anything else is rc 2
  o --timeout u:1-25 20 seconds before the program is stopped
@@ -199,7 +261,7 @@ v telemetry r c -
  do one snapshot for a monitoring tool (Home Assistant, Prometheus): PON state, optical levels and temperatures, router link, the error counters since boot, the newest minute counters, services, OLT, persona (help monitor); answers while the API is off
  rc 0 2 6
  c telemetry usage internal
- out telemetry_version unit{revision,uptime_s,boot,build_date,die_temp_c,serial_vendor} pon{state,state_name,o5,previous,since_s,los} optic{rx_dbm,rx_source,tx_dbm,temp_c,vcc_v,bias_ma,laser_on,laser_temp_c} link{up,speed_mbps} minute{t_ms,wall,age_s,m} errors{boot,t_ms,wall,age_s,bip,hec_corrected,hec_uncorrected,fec_corrected_bytes,fec_corrected_codewords,fec_uncorrectable_codewords} services{service_map,provisioned,internet,delivered,list,cut} omcid{running,mib_resets_olt,reregistrations,olt_vendor,olt_version,olt_equipment_id} persona{device,label,chosen_by,stack}
+ out telemetry_version unit{revision,uptime_s,boot,build_date,die_temp_c,serial_vendor} pon{state,state_name,o5,previous,since_s,los} optic{rx_dbm,rx_source,tx_dbm,temp_c,vcc_v,bias_ma,laser_on,laser_temp_c} link{up,speed_mbps} minute{t_ms,wall,age_s,m} errors{boot,t_ms,wall,age_s,bip,hec_corrected,hec_uncorrected,fec_corrected_bytes,fec_corrected_codewords,fec_uncorrectable_codewords} services{service_map,provisioned,internet,delivered,list,cut} omcid{running,mib_resets_olt,reregistrations,olt_vendor,olt_version,olt_equipment_id} persona{device,label,chosen_by,family}
  fx none: no driver call, no heartbeat (polling it never keeps the agent API on). services.list[] = {id,purpose,delivered,internet}; minute.m = omci_ngd's newest minute sample (help doc.live_slow); every field: help monitor
 v monitor_key o c [status|on|off|rotate|token]
  do the read-only monitoring key (help monitor): status (default) | on (login omci-monitor made, key printed) | off (login, key, sessions removed) | rotate (a new key) | token
@@ -208,7 +270,7 @@ v monitor_key o c [status|on|off|rotate|token]
  out enabled user ready object methods changed new_token sessions_ended token
  fx /etc/config/omci_agent main.monitor, /etc/config/rpcd, /etc/omci_monitor.token; refused through the HTTP door (owner-only)
 v try w u CHANGE...
- do a trial: old values saved, changes applied in order (undone in reverse); reverts by itself (help safety) unless confirm. CHANGE: uci:CFG.SEC.OPT=V, uci:CFG.SEC.OPT= (delete), uci:CFG.SEC.LIST+=V / -=V, env:NAME=V, env:NAME= (unset), service:NAME=running|stopped, profile:NAME | profile:FILE (help profile, help targets)
+ do a trial: old values saved, changes applied in order (undone in reverse); reverts by itself (help safety) unless confirm. CHANGE: uci:CFG.SEC.OPT=V, uci:CFG.SEC.OPT= (delete), uci:CFG.SEC.LIST+=V / -=V, uci:gpon.u_NAME=profile / uci:gpon.u_NAME= (a custom profile made / removed: help profile), env:NAME=V, env:NAME= (unset), service:NAME=running|stopped, profile:NAME | profile:FILE (help profile, help targets)
  o --dry-run f - show the diff (old -> new [class]), each change's effect class, side effects (also), doors, refusals; write nothing; never rc 3: needs[] lists the flags the real call would need (--accept-one-way=DOOR, --i-understand); preview = what the OLT would see with the call's identity changes (help profile: preview)
  o --revert-after u:1-cfg:max_revert_after cfg:revert_after seconds until it reverts (default 300, at most 3600)
  o --permanent f - no trial: kept at once (still revertible later: revert EID); not with --revert-after/--keep-if-held/--heartbeat
@@ -218,10 +280,10 @@ v try w u CHANGE...
  o --join s - add these changes to the open experiment EID
  o --note s:200 - why (kept in history as the note: personal, in a report only with the user's consent, never in an issue)
  o --i-understand f - pass a re-registration limit, once the owner agreed
- o --accept-one-way=DOOR e:goi_config|identity - pass a door a trial can hold: goi_config (the calibration: env:goi_config, or the import's options uci:gpon.goi.*), identity (an answer row of ME 2 / 7 / 256 / 257 added to or removed from uci:gpon.onu.persona_answer); what boots and the overlay are never a trial (help safety)
+ o --accept-one-way=DOOR e:goi_config|identity - pass a door a trial can hold: goi_config (the calibration: env:goi_config, or the import's options uci:gpon.goi.*), identity (an answer row of ME 2 / 7 / 256 / 257 added to or removed from a custom profile's answer list, uci:gpon.u_NAME.answer); what boots and the overlay are never a trial (help safety)
  rc 0 2 3 4 5 6 7 8
  c applied dry-run unchanged usage needs-ack attempt-limit busy off refused failed experiment-open nothing-open internal not-installed running
- out id changes[]{target,from,to,effect,class,owner,olt_visible,door,note,also} diff[] effects{} olt_before trial{revert_in_s,keep_if_held,across_reboot,heartbeat_s} attempts_24h limit retry_in_s needs_reboot warning revert_costs costs{reregistrations,counted,verdict,host_link,why[]} needs[] ask errors[] preview{same,plan,checks[],changes[],presented[],suggest[],error,detail}
+ out id changes[]{target,from,to,effect,class,owner,olt_visible,door,note,also} diff[] effects{} olt_before trial{revert_in_s,keep_if_held,across_reboot,heartbeat_s} attempts_24h limit retry_in_s needs_reboot warning revert_costs costs{reregistrations,counted,verdict,host_link,why[]} needs[] ask errors[] preview{same,plan,checks[],changes[],cells[],suggest[],name,label,base,grade,overrides[],error,detail}
  fx writes uci (with a config change event: the owner applies it, help keys) / fw_setenv / starts-stops a service; journal on flash; starts the revert timer; a reregister effect or a credential change is a re-registration. changes[] has ONE shape in every reply, values in clear (a file's text, or a value over 1 KiB, by its size); class = what applying it costs: live (applied at once) | re-registration (the line re-registers with the OLT) | reboot (read at the next boot) | action | none (nothing reads it) | unknown (outside the registry); diff[] / effects{CLASS:[targets]} (dry-run); olt_before (applied) = what the OLT did in the trial's length before the apply (help safety: trial.olt); ask (dry-run): the real call's question for the owner; costs: reregistrations = how many the OLT will see (the apply, and the revert unless confirmed), counted = they count now (help safety: attempts), verdict possible|not-possible|unknown (not-possible: no light, the trial ends undecided), host_link null = not known, why[] = the reasons in words
 v confirm w u [EID]
  do keep the open trial (its old values stay kept: revert EID undoes it later)
@@ -236,7 +298,7 @@ v revert w u [EID]
  o --i-understand f - pass the cool-down, once the owner agreed
  rc 0 2 3 4 5 6 7 8
  c reverted partly revert-failed usage attempt-limit pending busy off nothing-open not-revertible no-such-experiment internal failed not-installed running
- out id restored[]{target,from,to} kept[]{target,why} failed[]{target,why} restarted[] attempts_24h limit retry_in_s olt{before,after,says}
+ out id restored[]{target,from,to,why} kept[]{target,why} failed[]{target,why} restarted[] attempts_24h limit retry_in_s olt{before,after,says}
  fx restores old values; partly = a value changed since was kept (changed-since); restarted = programs started again after the restore (omcid, when it ran at the apply and does not now); a value that cannot be read (the boot loader settings unreadable) is never written over: revert-failed, the boot step retries; undoing an OLT-visible change is an attempt (help safety: attempts.cooldown). EID not open and not kept: no-such-experiment = never made; not-revertible = closed already, a command / action, or its old values pruned
 v extend w u [EID]
  do more time for the open trial
@@ -252,16 +314,16 @@ v do w u reregister|restart:SERVICE|reboot
  rc 0 2 3 4 5 6 8
  c done failed usage attempt-limit refused busy off internal not-installed running
  out id action attempts_24h limit retry_in_s warning
- fx restart:omci_agent refused (it runs the revert timer); reboot tells the OLT with a PLOAM Dying_Gasp first when the presented device does (doc:omcid persona.dying_gasp); reregister and restart:omcid never send one (the OLT re-admits a quick return sooner without it)
+ fx restart:omci_agent refused (it runs the revert timer); reboot tells the OLT with a PLOAM Dying_Gasp first when the identity in force does (doc:persona cells[] row dying_gasp: in_force.value on); reregister and restart:omcid never send one (the OLT re-admits a quick return sooner without it)
 v run w u -- COMMAND ARGS...
- do runs any command (no shell), recorded with its exit and output; a command that rewrites the boot loader settings or the configuration gets what it changed saved first (help safety: run.save), so revert EID undoes it; use try when it can express the change, and inspect for a read (help inspect)
+ do runs any command (no shell), recorded with its exit and output; the boot loader settings, the configuration, the installed models (/etc/omci-ng/models), the OLT-image pretence and the start-at-boot links are read before and after it, whatever the command, and what it changed is kept (help safety: run.save), so revert EID undoes it; use try when it can express the change, and inspect for a read (help inspect)
  o --why s - your reason (the record's note: personal)
  o --timeout u:1-600 60 seconds before the command is killed (over HTTP the call answers rc 8 running after 25 s and the command goes on)
- o --accept-one-way=DOOR e:goi_config|uboot|slot|wipe|identity - the command reaches a one-way door's effect (best-effort scan of its words, the door lines of help safety)
+ o --accept-one-way=DOOR e:goi_config|uboot|slot|wipe|identity|github - the command reaches a one-way door's effect (best-effort scan of its words, the door lines of help safety)
  rc 0 2 3 4 5 6 8
  c done usage needs-ack busy off refused failed internal not-installed running
  out id exit duration_ms stdout_tail stderr_tail doors[] revertible saved[] warning needs[]
- fx whatever the command does, under the shared lock (other write verbs answer busy meanwhile; a trial's automatic revert waits for it); a command naming omci_agent is refused (help safety: owner_only); the boot loader settings unreadable before a command that rewrites them = nothing run (rc 6 failed); rc 0 even when the command failed: read exit. revertible true = what it changed is kept (saved[] = those targets: env:NAME, file:/etc/config/X, cmd:… its own cancel) and omng agent revert EID restores it (a value changed again since is kept, as for a trial)
+ fx whatever the command does, under the shared lock (other write verbs answer busy meanwhile; a trial's automatic revert waits for it); a command naming omci_agent or collect_personal is refused (help safety: owner_only); the boot loader settings unreadable before the command = nothing run (rc 6 failed); rc 0 even when the command failed: read exit. revertible true = what it changed is kept (saved[] = those targets: env:NAME, file:PATH, link:/etc/rc.d/X, or cmd:… a program's own undo — help safety: run.undo) and omng agent revert EID restores it (a value changed again since is kept, as for a trial)
 v timer s c -
  do the revert timer (procd instance omci_agent/timer while a trial is open)
  rc 0
@@ -275,7 +337,7 @@ v boot s c -
  out -
  fx journal
 v off s c -
- do the switch went off (run by /etc/init.d/omci_agent's reload): the open experiment is reverted, closed by switch; refused while the API is on
+ do the switch went off (run by /etc/init.d/omci_agent's reload): the open experiment made through the API is reverted, closed by switch (one the module made itself — the Connection assistant's identity fix, omng profile import — goes on until its own end); refused while the API is on
  rc 0 2 6
  c nothing-open usage refused
  out -
@@ -286,7 +348,7 @@ v close s u revert timer|switch, or keep timer
  o --trigger e:deadline|refused|disabled - the timer's reason
  rc 0 2 3 4 6 7
  c reverted partly revert-failed kept usage attempt-limit pending busy nothing-open not-trial internal failed
- out id restored[]{target,from,to} kept[]{target,why} failed[]{target,why} restarted[] attempts_24h limit retry_in_s olt{before,after,says}
+ out id restored[]{target,from,to,why} kept[]{target,why} failed[]{target,why} restarted[] attempts_24h limit retry_in_s olt{before,after,says}
  fx as revert / confirm, closed by timer or switch
 v fingerprint s c -
  do this module's salted fingerprint (for the journal): the flash part's unique ID and the calibration (goi_config), each hashed with a random salt; the boot step reverts a journal one of them proves this module's
@@ -328,79 +390,157 @@ json every --json reply is ONE object: ok (bool), code (str: help verbs c=), rc 
 clock state, events, trace, live, get, history and status carry clock: mono_ms (now, ms of this boot: the axis of t_ms, mono_ms, uptime_s x 1000), wall (now, UTC), synced (the kernel's NTP status: false = the clock may be off; it starts at a file's time at boot), tz (the module's time zone, as syslog prints it); a moment T of this boot is wall - (mono_ms - T); events, trace and live give each moment's wall too
 json.http rc -1 = the program gave no answer; code timeout = a read stopped after 28 s; code too-large (rc 6) = the answer was over 512 KiB, more than one HTTP reply carries: its error says what to ask instead (events, trace and live page themselves below it); a write verb is never stopped: rc 8 code running = still running after 25 s, it goes on to its end (never repeat it: status / history --last 1 give its outcome)
 
-[profile] the module's identity to the OLT (the profile): base, stack, changes, row grammar, fields
+[profile] the module's identity to the OLT (the profile): base, family, changes, whose value, row grammar, fields
 L: k v; f ID CLASS HOME | ME (read by the OLT at) | MODULE (the value if none other); HOME gpon.onu.HOME; never.CLASS = never in a profile
-model what the OLT sees = the BASE (a stock ONT model: gpon.onu.persona; empty/auto = the one the identity names, generic = none) + its STACK (OMCI software family) + the owner's CHANGES (gpon.onu options); get profile: = omcid's result
+model what the OLT sees = the BASE (a stock ONT model: gpon.onu.persona; empty/auto = the one the identity names, generic = none; a u_NAME = the custom profile gpon.u_NAME, on its own base) + its FAMILY (the OMCI software family the model names, else the serial maker's) + the owner's CHANGES (gpon.onu options, and the items of the custom profile gpon.onu.persona names); get profile: = omcid's result
 router the router gets the services as the OLT set them up (never.delivery) + router_advice[]: advice, never applied or checked
-order per value: the owner's option (when valid) > the base > the stack > the module; a refused one is named (changes[] state refused)
-evidence model / maker facts (the OEM ONT's own answers) apply alone; provisional ones by persona_fact +SCOPE.FACT or a named base; lines = lines it worked on
+order per value: the owner's value (when valid: a gpon.onu option, or the custom profile's item) > the base > the family > the module; a refused one is named (doc:owner changes[] state refused, never quoted)
+evidence model / maker facts (the OEM ONT's own answers) apply alone; provisional ones by the custom profile's switch +LAYER.KIND (gpon.u_NAME.fact) or a named base; lines = lines it worked on
 change one option or list item per change: OPT=V, OPT= (the base's again), OPT+=ITEM, OPT-=ITEM; a revert restores the exact old list
-names get doc:library = every device (devices[].name: what persona and profile:NAME take; auto true = the identity can choose it by itself; local true = an installed export) and stack, and the row words; shipped in /usr/share/omci-ng/personas.json, installed ones in /etc/omci-ng/profiles/x_NAME.json
-read get profile: (what is in force: base, stack, presented[], shape, facts[], changes[]: help doc.omcid persona.*); inspect -- profile export = the same as a file's text; get doc:olt_asked = what the OLT asked and how each rule answered
-profile.NAME try profile:NAME = omng profile use NAME, the plan the profile page's Use it now stages: persona NAME; every `reset` option unset, except omcc_version when an installed profile recorded the owner's (then set to it); persona_fact = its recorded family rows (a shipped device: none); labels kept (empty = the base's)
-profile.FILE try profile:FILE = omng profile import FILE --plan (loader, credential scan; a refusal is the error) + the file installed (profile:x_NAME) + the plan's changes; the revert removes it
-preview try … --dry-run: preview = omcid's own resolver on the call's identity options (gpon.onu label / model / change options at the values the call gives, "" = unset) over the saved settings, nothing written: same (the OLT sees no difference), plan{reregister[],live[],refused[]} (what applying does, by effect), checks[]{uci,ok,why} (the option validator), changes[] (each change's state applied|same|refused|unused and why, as get profile:), presented[]{id,value,from}, suggest[] (answer rows offered from what the OLT asked and was refused: row, evidence, source; help profile row.*); null = the call changes no identity option; error not_running | not_installed (a profile:FILE: its trial installs it) | refused, detail = why
-keep omng profile keep --label TEXT (the profile builder's Keep; a person's, not an agent verb) = the identity in force installed as x_NAME (no setting changes); try profile:x_NAME then uses it, as the page's Use it now does
+names get doc:library = every device (devices[].name: what persona and profile:NAME take; auto true = the identity can choose it by itself; installed true = a model document installed from a profile file) and families[] (each family's label, maker, software); shipped in /usr/share/omci-ng/personas.json, installed ones in /etc/omci-ng/models/x_NAME.json (at most 4: omng profile list, and inspect -- profile list for what names each)
+read get profile: (what is in force: base, family, cells[], facts[]: help doc.persona); get doc:owner (what became of each option and custom-profile item the owner set: help doc.owner); inspect -- profile export = the same as a file's text; get doc:olt_asked = what the OLT asked and how each rule answered
+whose per row of cells[] (get profile:): model = what the layers under the owner give, owner = the owner's own value (store unit: a gpon.onu option; profile: the custom profile's item), in_force = what the OLT is shown or the module runs, in_force.from = whose value it is: unit (a gpon.onu option) | profile (the custom profile) | model | family | module; same false = the owner's value replaces the model's (the one judge of it: never compare the halves yourself), true = it equals what would apply without it; runs = what the module runs where it differs from what it presents
+custom a custom profile = the section gpon.u_NAME (type profile; NAME 1-22 of a-z 0-9 _): label, base (the model it starts from), its cell / policy / class / attr / answer / fact lists (row.* below); it is in force while gpon.onu.persona names it. try uci:gpon.u_NAME=profile makes it (empty: its label, base and items are changes of the same call, after it), uci:gpon.u_NAME= removes it with every item (refused while gpon.onu.persona names it after the call: name another in the same call; its answer list goes through the identity door); a revert removes what the trial made, or makes it again whole, at its place — a section changed since the trial is kept
+profile.NAME try profile:NAME = persona NAME and nothing else (the model chooser's choice): every option the owner set stays his and wins
+profile.FILE try profile:FILE = omng profile import FILE --plan (loader, credential scan; a refusal is the error) + the file installed (profile:x_NAME) + persona x_NAME, nothing else; the revert removes it
+oem a base built on an OEM's own tables (device.oem_tables {id, sha256, label}: its class set and class layouts, library data) is NAMED in an export, never carried: the import takes the tables from this firmware's library, found by the OEM binary's hash (a corrected transcription still serves an old export); a firmware without that binary's tables refuses the file ("this profile needs the LABEL tables of a newer firmware: update the module first"); a class entry's `unsupported` [n…] names the attributes the stock ONT's record holds and does not serve the OLT (no Get, Set or upload reaches them; the module keeps their place in a Create and their default) — another thing than the answer policy's row unsupported, which is what the module answers for a request it cannot carry out
+preview try … --dry-run: preview = omcid's own resolver on the call's identity options (gpon.onu label / model / change options and a custom profile's options gpon.u_NAME.OPTION, at the values the call gives, "" = unset) over the saved settings, nothing written — the options of one custom profile only, the one gpon.onu.persona names (the call's, else the saved; another: error refused, detail naming it): same (the OLT sees no difference), plan{reregister[],live[],refused[]} (what applying does, by effect), checks[]{uci,item,ok,why} (the option validator; a list's items one row each, item null for a value that is no list item), changes[] (each change's state applied|same|refused|unused and why, as doc:owner), cells[] (the draft's doc:persona cells[], each row as get profile: renders it: whose shows which value would be in force), suggest[] (answer rows offered from what the OLT asked and was refused: row, evidence, source; help profile row.*); null = the call changes no identity option. A profile:FILE (or profile:-) is previewed by its import plan instead (omng profile import FILE --plan: the file as the model chosen, over the saved settings): name, label, base, grade, overrides[] (the cells[] rows with same false once it is in force: {id, owner, model}), checks[] (doc:owner's rows for the saved settings {uci,item,ok,why}: ok false = a value that would be refused); error not_running | combined (a profile file and another identity option in one call: the plan judges the saved settings — preview each alone) | refused | failed, detail = why
 ex omng agent try profile:fgw6 | base fgw6, no change
-ex omng agent try uci:gpon.onu.persona_quirk+=+unknown_class_4 | a quirk on
-ex omng agent try uci:gpon.onu.persona_answer+=350.create=0 | ME 350 creates answered done, not carried out
-ex omng agent try uci:gpon.onu.persona_answer+=256.get=6 --accept-one-way=identity | door identity: after the owner agreed
-ex omng agent try uci:gpon.onu.persona_fact+=-stack.refusals | the stack's refusals set aside
+ex omng agent try uci:gpon.u_new=profile uci:gpon.u_new.label=Mine uci:gpon.u_new.base=fgw6 uci:gpon.u_new.cell+=256.4=2 uci:gpon.onu.persona=u_new | a custom profile made and put in force, as one trial
+ex omng agent try uci:gpon.u_mine.policy+=unknown_class=4 | an answer slot in the custom profile u_mine (gpon.onu.persona names it)
+ex omng agent try uci:gpon.u_mine.answer+=350.create=0 | ME 350 creates answered done, not carried out
+ex omng agent try uci:gpon.u_mine.answer+=256.get=6 --accept-one-way=identity | door identity: after the owner agreed
+ex omng agent try uci:gpon.u_mine.fact+=-family.refusals | the family's refusals set aside
 ex omng agent try profile:/tmp/x.ontprofile.json | an export as a trial
-row.persona_quirk +WORD|-WORD
-row.persona_answer CLASS.ACTION[.INSTANCE][/MASK]=RESULT
-row.persona_attr CLASS.N=r|rw|absent|present
-row.persona_class CLASS=absent|present
-row.persona_fact +SCOPE.FACT|-SCOPE.FACT
-row.words ACTION create delete set get get_next get_current_data set_table test; FACT known_classes success_classes absent_classes refusals fixed_answers classes quirks ext_lengths omcc; SCOPE device|stack; WORD a quirk word (library.json quirks[]); RESULT 0-7|9; CLASS, INSTANCE 0-65535; MASK 0x0001-0xffff (set get get_next get_current_data set_table); N 1-16; no blank
+row.answer CLASS.ACTION[.INSTANCE][/MASK]=RESULT
+row.attr CLASS.N=r|rw|absent|present
+row.class CLASS=absent|present
+row.policy NAME=WORD|NAME=VALUE
+row.fact +LAYER.KIND|-LAYER.KIND
+row.words ACTION create delete set get get_next get_current_data set_table test; KIND policy known_classes absent_classes success_classes refusals fixed_answers classes ext_lengths instances (or a cell row's id: the cell rows below); LAYER model|family; NAME a policy row (cell rows of kind policy, with their words); RESULT 0-7|9; CLASS, INSTANCE 0-65535; MASK 0x0001-0xffff (set get get_next get_current_data set_table); N 1-16; no blank
 f vendor_id label vendor_id | 256.1, 6.5 | the EEPROM's, else SPGA
 f equipment_id label equipment_id | 257.1 | the EEPROM's, else SPGMAC
 f ont_version label ont_version | 256.2 | the EEPROM's
-f sw_version_0 label omcid_version | 7[0].1 | the boot loader's image0_version
-f sw_version_1 label omcid_version2 | 7[1].1 | the boot loader's image1_version
+f sw_version_0 label omcid_version | 7.0.1 | the boot loader's image0_version
+f sw_version_1 label omcid_version2 | 7.1.1 | the boot loader's image1_version
 f omcc model omcc_version | 257.2 | 160
-f tm_option model tm_option | 256.4 | the template's
-f ident_pad model ident_pad | the padding of the label values | nul
-f card_identity model cp_hw_ver_sync | 6.4, 6.5, 6.9 | 0
-f iop_mask model omci_iop_mask | - | 0
 f shape.template model mib_file | the MIB upload | automatic
 f shape.uni_type model uni_type | the MIB upload | pptp
 f shape.veip_layout model veip_layout | the MIB upload | stock
 f shape.pon_slot model pon_slot | the MIB upload | the template's
 f shape.ip_hosts model ip_hosts | the MIB upload | 1
-f accept model persona_accept | the answers | default
-f quirks model persona_quirk | the answers | none
-f class_set model persona_class | the answers | every class assumed present
-f class_facts model persona_attr | the answers, the MIB upload | omcid's model
-f fixed_answers model persona_answer | the answers | none
-f dying_gasp model persona_dying_gasp | PLOAM | true
-f stack family persona_stack | - | by the serial's maker code
 f base change persona | - | automatic
-f fact_switches change persona_fact | - | by each fact's evidence
-import.only (no option: an export brings it; get profile: facts[]) sw_image_state sink_classes router_point me_types test_readings ext_lengths refusals router_advice
+custom (no option of the unit: an item of the custom profile — a cell, a policy row, its class / attr / answer / fact lists: the cell rows' homes below — or an import brings it) tm_option ident_pad card_identity iop_mask product_code sw_committed_0 sw_active_0 sw_valid_0 sw_product_0 sw_hash_0 sw_committed_1 sw_active_1 sw_valid_1 sw_product_1 sw_hash_1 sw_image_state sink_classes router_point me_types test_readings ext_lengths refusals accept policy class_set class_facts oem_tables fixed_answers dying_gasp modes leaves family fact_switches router_advice
 never.delivery uvlan tvlan mc_vlan mgmt_vlan
 never.credential nSerial ploam_password ploam_password_fmt omci_loid omci_lpwd
-never.hardware mib_data tconts queues schedulers firmware_slots measurements macs eeprom_a0
-reset omcc_version tm_option ident_pad cp_hw_ver_sync omci_iop_mask mib_file uni_type veip_layout pon_slot ip_hosts persona_accept persona_quirk persona_class persona_attr persona_answer persona_dying_gasp persona_stack
+never.hardware mib_data tconts queues schedulers firmware_slots measurements network.host_dev.macaddr eeprom_a0
+group profiles Custom profiles | A custom profile changes values of a model without changing the model. The profile in use is the one the module answers with.
+group values Presented values | Values the OLT reads besides the label values. Each one here replaces the model's.
+group ports Ports and cards | How the MIB the OLT uploads is laid out.
+group answers Answers | How the module answers what the OLT requests.
+group iop Compatibility switches | Workarounds for particular OLTs, each off unless the chosen model sets it. Switch one on only for the symptom it names under "What each switch does", or when a setup guide for this line names it.
+group leave Leaving the line | What the module tells the OLT before it goes off the line.
+cell vendor_id attribute 256.1 values ident:4:1 common unit gpon.onu.vendor_id | Vendor ID
+cell equipment_id attribute 257.1 values ident:20:1 common unit gpon.onu.equipment_id | Equipment ID
+cell ont_version attribute 256.2 values ident:14:1 common unit gpon.onu.ont_version | ONT version
+cell sw_version_0 attribute 7.0.1 values ident:14:1 common unit gpon.onu.omcid_version | Software version
+cell sw_version_1 attribute 7.1.1 values ident:14:1 common unit gpon.onu.omcid_version2 | Software version (image 1)
+cell omcc attribute 257.2 values omcc:128,129,130,131,132,133,134,150,160,161,162,163,164,176,177,178,179,180 common unit gpon.onu.omcc_version | OMCC version
+cell tm_option attribute 256.4 values enum:0|1|2 profile cell:256.4 | Traffic management option | The OLT reads this number to decide how to set up the module's upload queues. 0: each queue in priority order. 1: each queue gets a fixed share of the upload speed. 2: both. By default this module reports 2. A wrong value can leave uploads slow or not working. Change it only if a setup guide for this line names a value, or if uploads fail while everything else works. Known values: T&W firmware reports 2 to Huawei OLTs and 0 to others; Vivo and Movistar lines use 1.
+cell product_code attribute 257.3 values num:0:65535 profile cell:257.3 | Vendor product code | The product code the OLT reads in ONU2-G. Where the model states none, the MIB's own value is sent.
+cell sw_committed_0 attribute 7.0.2 values enum:0|1 profile cell:7.0.2 | Image 0 committed | Whether software image 0 is the committed one, as the OLT reads it. The unit's own state is sent unless the model states both images.
+cell sw_active_0 attribute 7.0.3 values enum:0|1 profile cell:7.0.3 | Image 0 active | Whether software image 0 is the running one, as the OLT reads it. The unit's own state is sent unless the model states both images.
+cell sw_valid_0 attribute 7.0.4 values enum:0|1 profile cell:7.0.4 | Image 0 valid | Whether software image 0 is valid, as the OLT reads it. The unit's own state is sent unless the model states both images.
+cell sw_product_0 attribute 7.0.5 values ident:25 profile cell:7.0.5 | Image 0 product code | The product code of software image 0 the OLT reads. None unless the model states it.
+cell sw_hash_0 attribute 7.0.6 values hex:16 profile cell:7.0.6 | Image 0 hash | The 16-byte hash of software image 0 the OLT reads. None unless the model states it.
+cell sw_committed_1 attribute 7.1.2 values enum:0|1 profile cell:7.1.2 | Image 1 committed | Whether software image 1 is the committed one, as the OLT reads it. The unit's own state is sent unless the model states both images.
+cell sw_active_1 attribute 7.1.3 values enum:0|1 profile cell:7.1.3 | Image 1 active | Whether software image 1 is the running one, as the OLT reads it. The unit's own state is sent unless the model states both images.
+cell sw_valid_1 attribute 7.1.4 values enum:0|1 profile cell:7.1.4 | Image 1 valid | Whether software image 1 is valid, as the OLT reads it. The unit's own state is sent unless the model states both images.
+cell sw_product_1 attribute 7.1.5 values ident:25 profile cell:7.1.5 | Image 1 product code | The product code of software image 1 the OLT reads. None unless the model states it.
+cell sw_hash_1 attribute 7.1.6 values hex:16 profile cell:7.1.6 | Image 1 hash | The 16-byte hash of software image 1 the OLT reads. None unless the model states it.
+cell hardware.iphost_mac attribute - - mac unit network.host_dev.macaddr | IP host MAC address
+cell shape.template shape - ports file:71 unit gpon.onu.mib_file | MIB template
+cell shape.uni_type shape - ports enumi:pptp|veip unit gpon.onu.uni_type | UNI type
+cell shape.veip_layout shape - ports enumi:stock|prx126 unit gpon.onu.veip_layout | VEIP layout
+cell shape.pon_slot shape - ports num:0:255 unit gpon.onu.pon_slot | PON slot
+cell shape.ip_hosts shape - ports uint:1:10 unit gpon.onu.ip_hosts | IP hosts
+cell unknown_class policy - answers enum:default|4|0 profile policy:unknown_class | Unknown class | What the module answers when the OLT asks about a class the stock ONT does not have. Done, with nothing: the module answers success, keeps nothing, carries nothing out and returns no values.
+ words default=The module's own answer; 4=Unknown entity (result 4); 0=Done, with nothing (result 0)
+cell create_unknown_class policy - answers enum:unknown_class|default|4|0 profile policy:create_unknown_class | Create of an unknown class | What the module answers when the OLT creates an entity of a class the stock ONT does not have. As for an unknown class: the same answer as for any other request about that class.
+ words unknown_class=As for an unknown class; default=The module's own answer; 4=Unknown entity (result 4); 0=Done, with nothing (result 0)
+cell absent_instance policy - answers enum:default|5 profile policy:absent_instance | Absent instance | What the module answers when the OLT asks about an instance the stock ONT does not have.
+ words default=The module's own answer; 5=Unknown instance (result 5)
+cell absent_action policy - answers enum:default|2 profile policy:absent_action | Request the class does not take | What the module answers when the OLT creates or sets an entity whose class, in the stock ONT, does not take that request.
+ words default=The module's own answer; 2=Command not supported (result 2)
+cell get_undefined policy - answers enum:default|1|3|9_bare|9_masks profile policy:get_undefined | Undefined attribute | What the module answers when the OLT reads a value the entity does not have.
+ words default=The module's own answer; 1=Processing error (result 1); 3=Parameter error (result 3); 9_bare=Attribute failed (result 9) without masks; 9_masks=Attribute failed (result 9) with masks
+cell table_with_others policy - answers enum:stock|all profile policy:table_with_others | Table with other values | A read of a table together with other values answers all of them at once.
+ words stock=As the stock ONT; all=All of them
+cell unsupported policy - answers enum:default|refuse|success profile policy:unsupported | What the module cannot carry out | What the module answers when the OLT requests something it cannot carry out. Accept and store: the module answers done and keeps the request; the Connection page lists it. Refuse: the module answers that it cannot do it. As the model: the rule of the operator's ONT model above.
+ words default=Accept and store; refuse=Refuse; success=Accept without storing
+cell ext_vlan_tpid_8100 policy - answers enum:off|on profile policy:ext_vlan_tpid_8100 | VLAN rule tag type 0x8100 | New VLAN rule tables start with the tag type 0x8100, as this model's do.
+ words off=Off; on=On
+cell cp_vendor_from_mib policy - answers enum:off|on profile policy:cp_vendor_from_mib | Card vendor code from the MIB | The cards report the vendor code of the MIB template, not the module's.
+ words off=Off; on=On
+cell cp_type_any policy - answers enum:off|on profile policy:cp_type_any | Card of any type | A cardholder or circuit pack of any plug-in type is accepted.
+ words off=Off; on=On
+cell dyn_pwr_later policy - answers enum:off|on profile policy:dyn_pwr_later | Power saving, newer layout | Power saving is reported in the newer layout; the module itself never sleeps.
+ words off=Off; on=On
+cell ani_g_test_any_select policy - answers enum:off|on profile policy:ani_g_test_any_select | Optical test of any kind | Any optical test the OLT asks for runs the self test.
+ words off=Off; on=On
+cell card_identity policy - values enum:0|1|all profile policy:card_identity | Card identity | The OLT reads a hardware version for the module and again for each of its cards. Some OLTs refuse the module when the two differ after the ONT Version was copied from the operator's ONT. "Version = ONT Version" copies the ONT Version to every card; the third choice also copies the vendor and equipment ID, when all three are set. Use it only if the OLT refuses the module after the identity was copied. It does nothing while the ONT Version is empty.
+ words 0=Off; 1=The ONT version on every card; all=The ONT version, vendor ID and equipment ID on every card
+cell iop_mask policy - iop num:0:4294967295 profile policy:iop_mask | Compatibility switches | One switch per bit of the compatibility mask the GPON service starts with; each switch shows its bit value.
+cell dying_gasp policy - leave enum:on|off profile policy:dying_gasp | Dying Gasp | A Dying Gasp tells the OLT that the module is about to go off the line, so the OLT does not report a fault.
+ words on=Announce it; off=Do not announce it
+fact policy Answer policy | How the stock ONT answers what it does not have or cannot do, and its own behaviours.
+fact known_classes Known classes | The classes the stock ONT has.
+fact absent_classes Absent classes | Classes the stock ONT does not have.
+fact success_classes Success classes | Classes the stock ONT answers with success although it does not have them.
+fact refusals Refusals | Requests the stock ONT refuses, each with the result it gives.
+fact fixed_answers Fixed answers | Requests the stock ONT always answers with one result.
+fact classes Class facts | How the stock ONT lays out a class's attributes and which of them it lets the OLT read or set.
+fact ext_lengths Extended lengths | The lengths of the stock ONT's extended answers.
+fact instances Instances | The instances the stock ONT makes by itself, and their values.
+
+[reset] identity settings an upgrade or restore reset or kept: names, where each is set now
+L: setting LABEL (its name on the earlier firmware's page) | was on PAGE | now on PLACE, or gone: WHY | its option or files (removed; a kept one: the cell it went to)
+note one value is kept: where the earlier firmware used the Traffic Management Option, the upgrade writes its value into a new custom profile 'Kept at the upgrade' (gpon.u_kept: base the model then in force, the cell 256.4) and gpon.onu.persona names it — the notice lists it as kept; a value it did not use is reset like the others
+note not carried over, no converter: an upgrade or a restore of an earlier backup removes each other option below and records its value for the owner ONCE — the unit's own page shows the notice, and `omng config_onu notice` in the owner's shell (--dismiss removes it); no status document, log line, report or reply of this API holds a value. To have one entered again, name the setting and its place to the owner
+setting Software family | was on GPON › ONT Profile › Model | gone: the family follows the model in force, or the serial's maker where the model names none — choose a model of that family | gpon.onu.persona_stack
+setting Traffic Management Option | was on GPON › ONT Profile › Presented values | now on ONT Profile › the custom profile — Traffic management option (the row cell:tm_option of config_onu keys) | gpon.onu.tm_option (its value kept as the custom profile's cell 256.4 when it was in use)
+setting Identity Padding | was on GPON › ONT Profile › Presented values | gone: a value is typed with its own padding (\0 or blanks); the model's padding applies to what is left unpadded | gpon.onu.ident_pad
+setting Card Identity | was on GPON › ONT Profile › Presented values | now on ONT Profile › the custom profile — Card identity (the row cell:card_identity of config_onu keys) | gpon.onu.cp_hw_ver_sync
+setting Answer Rule | was on GPON › ONT Profile › Answers | now on ONT Profile › the custom profile — What the module cannot carry out (the row cell:unsupported of config_onu keys) | gpon.onu.persona_accept
+setting Quirks | was on GPON › ONT Profile › Answers | now on ONT Profile › the custom profile — Answers (the row group:answers of config_onu keys) | gpon.onu.persona_quirk
+setting Answer Rows | was on GPON › ONT Profile › Answers | now on ONT Profile › the custom profile — Answers: its answer rows (the same row texts) (the row group:answers of config_onu keys) | gpon.onu.persona_answer
+setting Attribute Rows | was on GPON › ONT Profile › Answers | now on ONT Profile › the custom profile — Answers: its attribute rows (the same row texts) (the row group:answers of config_onu keys) | gpon.onu.persona_attr
+setting Class Rows | was on GPON › ONT Profile › Answers | now on ONT Profile › the custom profile — Answers: its class rows (the same row texts) (the row group:answers of config_onu keys) | gpon.onu.persona_class
+setting Fact Rows | was on GPON › ONT Profile › Answers | now on ONT Profile › the custom profile — Answers: its evidence switches (the row group:answers of config_onu keys) | gpon.onu.persona_fact
+setting Compatibility switches | was on GPON › ONT Profile › Compatibility switches | now on ONT Profile › the custom profile — Compatibility switches (the row cell:iop_mask of config_onu keys) | gpon.onu.omci_iop_mask
+setting Dying Gasp | was on GPON › ONT Profile › Leaving the line | now on ONT Profile › the custom profile — Dying Gasp (the row cell:dying_gasp of config_onu keys) | gpon.onu.persona_dying_gasp
+setting Made on this module | was on GPON › ONT Profile › Share | now on ONT Profile — Custom profiles: make it again (on a model of this firmware, or import the model's document) (the row group:profiles of config_onu keys) | the files /etc/omci-ng/profiles/x_* (each profile an earlier firmware installed)
+setting The operator's ONT model | was on GPON › ONU Configuration › What the OLT sees | now on ONU Configuration › What the OLT sees — The operator's ONT model (the row option:gpon.onu.persona of config_onu keys) | gpon.onu.persona (only while it names a profile file the same upgrade removes)
 
 [targets] what get reads and try writes (TARGET grammar)
 L: target verbs reads/writes
-uci:CFG[.SEC[.OPT]] get,try a UCI package / section / option (/etc/config); reply exists, value, secret, key (the option's facts)
-key:CFG.SEC.OPT get the option's registry facts: effect owner trigger secret note format meaning default also[] reader known (help keys)
+uci:CFG[.SEC[.OPT]] get,try a UCI package / section / option (/etc/config); reply exists, value, secret, key (the option's facts); try changes options, and of sections only a custom profile (uci:gpon.u_NAME=profile makes it, uci:gpon.u_NAME= removes it: help profile)
+key:CFG.SEC.OPT get the option's registry facts: effect owner trigger secret owner_only judge note format meaning default unchanged[] (the stored values that are its default; null = the option absent) also[] side detail (the text LuCI shows for it) when verify risk bits[]{bit,word,known,label,does,when,verify,risk} (help keys, keys.guide)
 env:NAME get,try one U-Boot variable (fw_printenv); env:* = all
 me:CLASS[.INST[.ATTR]] get omcid's MIB: one ME (me.get) or every instance of a class with values (mib.dump); numbers; ATTR 1-16
 service:NAME get,try a procd service: init_script, state (running|stopped|crash-loop or stopped), instances, running, procd
 driver:onu|optic VERB [ARGS] get a driver CLI GETTER (its name ends in g); the words after it up to the next option or target
-file:PATH get an absolute path, up to 64 KiB; /proc/driver/onu/{gtc,gtc_clear,merge} need --read-clears
+file:PATH get an absolute path, up to 64 KiB; a status document of omcid whole, up to its own bound (/var/run/omci-ng/omcid.json 16383 bytes, /var/run/omci-ng/persona.json 98303 bytes, /var/run/omci-ng/owner.json 65535 bytes, /var/run/omci-ng/library.json 131071 bytes): one larger is refused; /proc/driver/onu/{gtc,gtc_clear,merge} need --read-clears
 proc:[NAME] get the processes, from /proc (none started): value {processes, kernel_threads (counted, not listed), cut, list[]{pid, ppid, name, state (the kernel's letter: R running, S sleeping, D waiting on I/O, Z ended and not reaped, T stopped), threads, rss_kb, vsz_kb (memory held / mapped), cpu_ms (CPU time since it started), age_s (since it started; small beside the uptime = restarted), cmd}}, largest rss_kb first; proc:NAME = only those named NAME (exists false: none)
-profile: get,try the module's identity to the OLT: get = doc:omcid persona + writer_running; try: help profile
+profile: get,try the module's identity to the OLT: get = doc:persona persona + writer_running; try: help profile
 doc:NAME get a status document by its name in help docs (the first word: doc:ngd_events is events.json) + age_s (seconds since written, monotonic; null for a bare document: help docs age=no) + writer_running; a name that is not a file says where it comes from; doc:live adds sample_age_s (its newest sample's age: help docs)
 change.op TARGET=VALUE set · TARGET= delete (uci) / unset (env) · uci:...LIST+=V add a list item · uci:...LIST-=V remove one
 change.uci named sections only (CFG.SEC.OPT); a section that does not exist is refused; effect from help keys
 change.env effect uboot (read at the next boot); an ordinary trial unless a door says otherwise (help safety): env:goi_config = door goi_config (old value stored and read back before the write); a variable that picks what boots or a value that keeps U-Boot from starting a firmware (bootdelay < 0) = door slot, the reset's marker pp_reset = door wipe: both refused (never a trial: run with the door when the user asks); the boot loader settings unreadable = refused, nothing written; the boot loader page's checker findings on an ordinary change come as its note
 change.derived a change of a UCI option whose owner writes a U-Boot variable (help safety: door.*.uci) brings that variable as a change of its own: derived, not written by the trial, its old value kept and restored by the revert
-change.profile profile:NAME (auto, generic, a device) | profile:FILE (an export, absolute path): a trial of gpon.onu changes (help profile)
-change.service effect live; NAME = a procd service or the program one runs (service:omcid = omcid.sh); service:omci_agent=stopped refused (it runs the revert timer)
+change.unread an option whose facts the option table did not give (its program failed or timed out) refuses the whole try, rc 6 refused "the option table could not be read for NAMES: nothing was changed" — no change is made or recorded without knowing whether its value is a credential
+change.profile profile:NAME (auto, generic, a device) | profile:FILE (an export, absolute path) | profile:- (the export's text on standard input, <= 160 KiB: over HTTP the try method's stdin): a trial of gpon.onu changes (help profile)
+change.service effect live; NAME = a procd service or the program one runs (service:omcid = omcid.sh); service:omci_agent=stopped refused (it runs the revert timer); its revert reads procd first: a state that could not be read puts it back to its state before the trial, said in restored[].why (from null)
 key.covered gpon.* and sfp_eeprom.default.* : the registry lists every reader; an option of theirs without a row = effect none (nothing reads it)
 
 [safety] the trial: what reverts it, verdicts, doors, attempt limit, privacy
@@ -424,8 +564,12 @@ door.slot.run sysupgrade · mtd write / erase of a firmware partition · dd onto
 door identity what the module answers the operator about its own identity (ONU data, software image, ONU-G, ONU2-G): the operator judges the module by these answers
 ask.identity this makes the module answer the operator differently about what device it is: the operator may then treat it as another device, refuse it or restart its set-up until the trial reverts
 door.identity.trial yes: try passes it with --accept-one-way=identity (the old value stored and read back before the write)
-door.identity.item try uci:gpon.onu.persona_answer when an item added or removed matches (2|7|256|257)\..*: an answer row of ME 2, 7, 256 or 257
-door.identity.run a command naming gpon.onu.persona_answer
+door.identity.item try uci:gpon.@profile.answer when an item added or removed matches (2|7|256|257)\..*: an answer row of ME 2, 7, 256 or 257
+door.identity.run a command naming a custom profile's answer list (gpon.u_NAME.answer)
+door github a public issue and a secret gist posted to GitHub under the owner's GitHub login (gh_issue submit, LuCI's report form, omng agent issue --submit): it cannot be taken back from the module, only deleted on GitHub
+ask.github this posts a public issue on the project's GitHub page under the owner's GitHub login, with a secret gist that anyone with its link can read (the module's report without personal data and the details sent with it): it cannot be taken back from the module, only deleted on GitHub
+door.github.trial no: try refuses it (rc 6 refused, the error gives the run command); run passes it with --accept-one-way=github
+door.github.run gh_issue submit (an issue and a gist posted to GitHub) · luci.gpon gh_send (the same post)
 door wipe the overlay (every setting, the configuration, the journal of this API and its saved old values): nothing is left to restore from, so no revert can undo it
 ask.wipe this erases every setting of the module, with the saved old values that undo every other change: nothing can be restored afterwards
 door.wipe.trial no: try refuses it (rc 6 refused, the error gives the run command); run passes it with --accept-one-way=wipe
@@ -433,9 +577,16 @@ door.wipe.env try env:NAME for NAME matching (anchored): pp_reset
 door.wipe.run firstboot / jffs2reset / jffs2mark (the overlay erased, now or at the next start) · omng unit_env reset --go / --preinit (the reset to defaults: the overlay erased at the next start, the GPON identity back to the factory serial) · luci.gpon unit_env_reset (the same reset) · mtd write / erase of the overlay partition (rootfs_data) · fw_setenv -s FILE (any variable: the reset marker pp_reset among them) · rpc-sys factory (the overlay erased)
 door.run run -- COMMAND reaches door.DOOR.run (a best-effort scan of its words); run -- fw_setenv NAME [VALUE]: NAME's door from the env and value lines above, as try would judge env:NAME=VALUE
 owner_only omci_agent.* (try uci:omci_agent.SEC.OPT, a run command naming omci_agent): refused rc 6 — the agent API's own settings (omci_agent: the switch, the idle switch-off, the trial times) are the owner's to change, on the PON Logger page — an agent cannot change its own access; read them with omng agent status or get uci:omci_agent.main.OPTION
-run.save.env the boot loader variables are read before it runs; revert EID restores every one it changed: config_onu factoryreset (the LCT address, the GPON identity, the version anchors and the EEPROM image in the boot loader settings) · config_onu load · fw_setenv (a boot loader variable) · omng unit_env restore (the boot loader settings of a backup) · sfp_i2c -s / -X (an EEPROM field, stored in the boot loader settings)
-run.save.config the /etc/config files are read before it runs; revert EID restores every one it changed, created or removed: config_onu factoryreset (the GPON identity in /etc/config/gpon, the LCT address in /etc/config/network) · config_onu load (the credentials copied into /etc/config/gpon) · omng unit_env restore (the configuration of a backup) · uci commit / import / batch (a configuration file)
-run.save.cancel revert EID runs the same program's reset --cancel: omng unit_env reset --go (the reset waits for the next start: until then revert cancels it)
+owner_only uci:pon_watch.main.collect_personal (try, a run command naming collect_personal): refused rc 6 — pon_watch.main.collect_personal: the owner's (try refuses it, rc 6): the owner's consent, on the PON Logger page — an agent never changes it; read it with get uci:pon_watch.main.collect_personal
+run.save every run -- COMMAND reads the state below before the command and again after it, whatever the command (a script, an editor, cp, sed -i ...); what it changed is kept and revert EID restores it (a value changed again since is kept, as for a trial); saved[] names each target (env:NAME, file:PATH, link:PATH, cmd:...); a command that changed none of it has nothing to revert. The boot loader settings unreadable before the command = nothing run (rc 6)
+run.save.env every boot loader variable (fw_printenv): the ones the command changed, created or deleted, with their old and new values
+run.save.config every file of /etc/config: the ones the command changed, created or removed (text and mode); the revert announces each file it restores to its package, as a Save does
+run.save.profiles every file of /etc/omci-ng/models (the models installed from profile files): the ones the command changed, created or removed
+run.save.olt_fw the file /etc/omci-ng/olt_fw.state (the OLT software-image pretence): changed, created or removed
+run.save.boot every link of /etc/rc.d (which services start at boot: /etc/init.d/NAME enable / disable, or any other way): the ones the command made, changed or removed
+run.undo.unit_env_reset a reset to defaults left pending (omng unit_env reset --go: the boot loader settings gained its marker pp_reset): the revert runs omng unit_env reset --cancel, which refuses once the reset has begun; the run is then that program's: its revert runs the program's undo and restores nothing else the snapshot saw
+run.undo.assist a fix of the Connection assistant (omci_assist apply ID: the assistant's record of applied fixes gained ID): the revert runs omci_assist undo ID; the run is then that program's: its revert runs the program's undo and restores nothing else the snapshot saw
+run.undo a command that REMOVES such a record (omci_assist undo ID, omng unit_env reset --cancel, by any spelling) is the program's too and not revertible (revertible false, warning says so): a restore would put a fix back behind the assistant's record, or re-arm a reset to defaults no one acknowledged; the program's own command redoes it
 trial.default 300 s (omci_agent.main.revert_after); longest 3600 s (main.max_revert_after); --revert-after / extend --by inside it
 revert.deadline the trial's time ran out without confirm (--keep-if-held: verdict held/better keeps it)
 revert.omcid omcid not running for 30 s while it ran at the apply, or 3 new omcid processes
@@ -443,6 +594,7 @@ revert.o5 the line was in O5 at the apply, left it, not back within 60 s
 revert.o1 the line sits in O1 (no downstream sync: no light reaches the module, or its optics) for 30 s without a break, once it was synced (O2-O7) at the apply or since: reverted at once, whatever the trial changed (the OLT cannot put a module in O1, and a revert in O1 costs no attempt); O2-O4 never trigger it (that is the OLT's pace: some take minutes)
 revert.reset_loop 3 or more OLT MIB resets within 600 s after the change settled, on a line that had no reset loop before it (fewer than 3 OLT MIB resets in omcid's recording in the 600 s before the apply). A line already looping is never reverted early for looping on: its verdict says better or same
 revert.heartbeat --heartbeat S: no omng agent call for S s
+revert.tv a TV delivery trial (uci:gpon.onu.mc_vlan): TV reached the router at the apply (doc:tv services[].traffic, the router port's multicast frames) and no TV frame reached it for 50 s across two counter reads after the change while the router still holds a channel (watching.channels); such a trial is held or better only once TV frames reached the router after the change, else pending (closed undecided: --keep-if-held never keeps it); its olt{before,after} sides carry tv{reached_router,to_router_packets,to_router_pps,read_s,channels,since_apply}
 revert.retry a failed revert is retried 3 times (10, 30, 60 s), then left revert-failed for the next boot
 verdict.settle the change settles 60 s after the first O5 that follows the apply (and the omcid restart it causes): the OLT MIB resets before that are the re-registration's own and the loop the line may already have been in, never counted. held = in O5 at the apply and now, no reset since it settled; better = a reset loop before (its rate from omcid's recording) stopped or slowed to at most half, judged once the old rate would have brought 2 resets (at least 60 s after settling), in O5 now — or not in O5 at the apply, in O5 for 120 s, no reset since it settled; same = the loop goes on; a trial closed before a verdict while settling is too-short. Written every 10 s (status: open.verdict)
 attempts.verdict each attempt's outcome, judged from the line's record after it (the module's own leave, down to O0/O1, starts it; omci_assist --json attempts[] lists them)
@@ -458,18 +610,18 @@ revert.refused_credentials a trial that changes a credential (the serial, the PL
 ask.accepted the module has already re-registered with the operator several times today: each time cuts the connection for a moment, and a line that keeps doing it can look faulty to the operator
 ask.refused the operator has already refused this module more than once today, and some operators block a line after three refused attempts until a technician unblocks it
 ask.cooldown the operator has not finished with the last re-registration yet, and coming back before it has can make it hold the line for several more minutes
-credentials (value never in history / agent.json; shown (hidden); a change counts as an attempt, but env:goi_config / env:sfp_a2_info's — no registration reads them at once): env:goi_config env:nPassword env:nSerial env:omci_loid env:omci_lpwd env:sfp_a2_info uci:gpon.onu.nSerial uci:gpon.onu.omci_loid uci:gpon.onu.omci_lpwd uci:gpon.onu.ploam_password uci:gpon.ploam.nPassword
-trial.one one experiment at a time: another try while one is open = rc 6 experiment-open (use --join EID)
+credentials (value never in history / agent.json; shown (hidden); a change counts as an attempt, but env:goi_config / env:sfp_a2_info's — no registration reads them at once): env:goi_config env:nPassword env:nSerial env:omci_loid env:omci_lpwd env:sfp_a2_info uci:gpon.onu.nSerial uci:gpon.onu.omci_loid uci:gpon.onu.omci_lpwd uci:gpon.onu.ploam_password
+trial.one one experiment at a time: another try while one is open = rc 6 experiment-open (use --join EID); the module's own trial (the Connection assistant's, a profile import) takes no --join from the API: rc 6 refused
 trial.order changes applied in order; a failure undoes this call's changes (reverse) and says which one
 trial.changed_since a value someone changed after the trial wrote it is kept at the revert (outcome partly, kept[]), unless revert --force
 trial.boot a reboot not announced (omng agent do reboot with --across-reboot) reverts the trial before omcid starts, once the journal is proven this module's (its flash unique ID or its calibration matches the fingerprint taken at the apply; neither readable: moved aside, not applied — try's warning says so); an announced one keeps it for that one boot (deadline restarts)
 trial.signals a write verb is never ended half-done by a signal (TERM, HUP, INT, PIPE: it finishes its journal, its timer and the lock, then exits); only a power cut or SIGKILL stops one mid-way, and the boot step resolves that
-trial.off switching the API off (omci_agent.main.enabled=0 + /etc/init.d/omci_agent reload) reverts the open trial
-trial.olt what the OLT did, before vs after: try's olt_before, then the close's olt{before,after,says} (confirm, revert, the timer's close: history --last 1); each side {from_ms,to_ms,window_s,mib_resets,mib_uploads,writes,answers,refused,top_refused[],ploam,provisioned,internet_services,delivered,services[]} = the OMCI recording counted (trace --summary) and the line (wait's reading); before = the trial's length ending at the apply (<= 1800 s), after = the apply to the close; after null when a reboot or the switch closed it
+trial.off switching the API off (omci_agent.main.enabled=0 + /etc/init.d/omci_agent reload) reverts the open trial made through the API (a trial the module made itself — the Connection assistant's, omng profile import — goes on until its own end)
+trial.olt what the OLT did, before vs after: try's olt_before, then the close's olt{before,after,says} (confirm, revert, the timer's close: history --last 1); each side {from_ms,to_ms,window_s,mib_resets,mib_uploads,writes,answers,refused,top_refused[],ploam,provisioned,internet_services,delivered,services[]} = the OMCI recording counted (trace --summary) and the line (wait's reading); before = the trial's length ending at the apply (<= 1800 s), after = the apply to the close; after null when a reboot or the switch closed it, or agent access was off at the close
 trial.independent the timer needs no network, ubus, omcid or agent: it reads the journal on flash, /proc and the driver
-verdict pending the trial runs, no result yet (the line has not reached O5 since the apply)
+verdict pending the trial runs, no result yet (the line has not reached O5 since the apply; a TV delivery trial: no TV frame has reached the router since the change, revert.tv)
 verdict settling the change's re-registration is still settling: too soon to judge (resets in it are the re-registration's own, never counted)
-verdict held O5 throughout, no OLT MIB reset after the line settled
+verdict held O5 throughout, no OLT MIB reset after the line settled (a TV delivery trial: and TV frames reached the router since the change; better: TV reaches it now and did not at the apply)
 verdict better the line settled and is better than before the change: a reset loop it had stopped or slowed to at most half its rate, or it reached O5 and held it, or a router-side change's requests are answered
 verdict same the line was in a reset loop before the change and still is, at more than half the old rate: the change did not help (its deadline reverts it; never reverted early for it)
 verdict worse a revert reason fired (reverted at once)
@@ -487,175 +639,168 @@ never copy goi_config, a serial number or a MAC address from one module to anoth
 never read clear-on-read registers / files without a reason (get --read-clears names why each one is)
 
 [keys] every option of the module's registry: effect of a change, owner, format
-L: target effect owner flags form [also=TEXT]. target = the option as try takes it: omng agent try TARGET=VALUE (e.g. try uci:gpon.onu.uvlan=11). effect: reregister = omcid re-registers with the OLT in process when what it presents changes: the OLT sees it; counts as an attempt; live = its owner applies it at once; next_boot = read at boot only: try --across-reboot, then omng agent do reboot; uboot = read by the boot loader: next boot; action = the option is an action (a reboot setting); ui = LuCI's own state; no backend reader; none = no row in a covered package (gpon.*, sfp_eeprom.default.*): nothing reads it, the change changes nothing; unknown = outside the registry (network, firewall, ...): its effect is not known here. owner = the program that applies a change. flags: D declared to LuCI (its page says the effect), S secret (a credential: counts as an attempt; never in history or a report), L written by a LuCI page, O the owner's only (try refuses it: the agent's own access, set on the LuCI PON Logger page), - none. form = the values the option takes (every writer's validator refuses others; try's dry run asks it): u:LO-HI a number, e:A|B one of, text<=N / safe<=N / file<=N / ident<=N at most N characters, row:K<=N a list of at most N rows of grammar K (help profile), any other word = a grammar of its own (get key:KEY says it in words). What each option means: help keys.meaning. get key:NAME = these facts, NAME = the target without uci:.
-uci:gpon.onu.uni_type reregister omcid DL e:pptp|veip
-uci:gpon.onu.mib_file reregister omcid DL file<=64
-uci:gpon.onu.omcc_version reregister omcid DL omcc
-uci:gpon.onu.omci_iop_mask reregister omcid DL num
-uci:gpon.onu.pon_slot reregister omcid DL num
-uci:gpon.onu.cp_hw_ver_sync reregister omcid DL e:0|1|all
-uci:gpon.onu.veip_layout reregister omcid DL e:stock|prx126
-uci:gpon.onu.ip_hosts reregister omcid DL u:1-10
-uci:gpon.onu.olt_fw_download reregister omcid DL e:pretend|refuse
-uci:gpon.onu.vendor_id reregister omcid DL ident<=4
-uci:gpon.onu.equipment_id reregister omcid DL ident<=20
-uci:gpon.onu.ont_version reregister omcid DL ident<=14
-uci:gpon.onu.omcid_version reregister omcid DL ident<=14
-uci:gpon.onu.omcid_version2 reregister omcid DL ident<=14
-uci:gpon.onu.tm_option reregister omcid DL e:0|1|2
-uci:gpon.onu.ident_pad reregister omcid DL e:nul|space
-uci:gpon.onu.persona reregister omcid DL persona
-uci:gpon.onu.persona_stack reregister omcid DL pstack
-uci:gpon.onu.persona_accept reregister omcid DL e:default|strict|promiscuous
-uci:gpon.onu.persona_dying_gasp live omcid DL e:0|1
-uci:gpon.onu.persona_quirk reregister omcid DL row:quirk<=16
-uci:gpon.onu.persona_answer live omcid DL row:answer<=32
-uci:gpon.onu.persona_attr reregister omcid DL row:attr<=32
-uci:gpon.onu.persona_class reregister omcid DL row:class<=32
-uci:gpon.onu.persona_fact reregister omcid DL row:fact<=16
-uci:gpon.onu.omci_loid reregister omcid DSL safe<=24
-uci:gpon.onu.omci_lpwd reregister omcid DSL safe<=12
-uci:gpon.onu.omci_log_level live omcid DL u:0-4
-uci:gpon.onu.omci_log_to_console live omcid DL e:0|1
-uci:gpon.onu.failsafe_delay next_boot boot DL u:0-3600
-uci:gpon.onu.omci_record live omcid DL e:0|1|no|yes|off|on|false|true|disabled|enabled
-uci:gpon.onu.mgmt_vlan live config_onu DL mgmt also=config_onu creates the network interface mgmt (device @host, a DHCP client, firewall zone wan); clearing the option removes it
-uci:sfp_eeprom.default.allow_host_boot_env live sfp_i2c DL e:0|1
-uci:sfp_eeprom.default.a0_vendor_name live sfp_i2c DL a0
-uci:sfp_eeprom.default.a0_vendor_oui live sfp_i2c DL a0
-uci:sfp_eeprom.default.a0_vendor_pn live sfp_i2c DL a0
-uci:sfp_eeprom.default.a0_vendor_rev live sfp_i2c DL a0
-uci:sfp_eeprom.default.a0_vendor_sn live sfp_i2c DL a0
-uci:sfp_eeprom.default.a0_date_code live sfp_i2c DL a0
-uci:sfp_eeprom.default.a0_br_nominal live sfp_i2c DL br
-uci:sfp_eeprom.default.write_protect live sfp_i2c DL e:0|1
-uci:sfp_eeprom.default.a0_source live sfp_i2c DL e:auto|chip|emulated
-uci:network.lct.device reregister omcid D e:lct0|lct1|lct2|lct3|lct8
-uci:gpon.onu.nSerial reregister config_onu DL serial
-uci:gpon.onu.ploam_password reregister config_onu DSL ploam
-uci:gpon.onu.ploam_password_fmt reregister config_onu DL e:text|hex
-uci:network.lct.ifname live config_onu - text<=64
-uci:gpon.onu.uvlan live omcid DL uvlan
-uci:gpon.onu.tvlan live omcid DL tvlan
-uci:gpon.onu.mc_vlan live omcid DL mcvlan
-uci:gpon.onu.mcast_vlan live omcid DL mcast
-uci:gpon.onu.vlandebug live config_onu L e:0|1
-uci:gpon.onu.disable_rx_los_status live config_onu L e:1
-uci:gpon.onu.ignore_rx_loss live config_onu L e:0|1
-uci:gpon.onu.o1_watchdog live config_onu L e:0|1
-uci:gpon.onu.lan_watchdog live config_onu L e:0|1
-uci:gpon.onu.lan_policer live config_onu L e:0|1
-uci:gpon.onu.lan_policer_cir live config_onu L u:3-312500000
-uci:gpon.onu.lan_policer_cbs live config_onu L u:1-1048575
-uci:gpon.onu.sn_power_cycling live config_onu L e:0|1
-uci:gpon.onu.host_shaper live config_onu L e:0|1
-uci:gpon.onu.host_shaper_rate live config_onu L u:20-2500000
-uci:gpon.onu.host_shaper_burst live config_onu L u:1-16777215
-uci:sfp_pins.los.pin live config_onu - u:0-999999999
-uci:sfp_pins.tx_disable.pin live config_onu - u:0-999999999
-uci:gpon.ploam.ploam_timeout_1 next_boot boot - u:0-4294967295
-uci:gpon.ploam.ploam_timeout_2 next_boot boot - u:0-4294967295
-uci:gpon.ploam.rogue_msg_id_upstream_reset next_boot boot - u:0-255
-uci:gpon.ploam.rogue_msg_repeat_upstream_reset next_boot boot - u:1-3
-uci:gpon.ploam.rogue_msg_id_device_reset next_boot boot - u:0-255
-uci:gpon.ploam.rogue_msg_repeat_device_reset next_boot boot - u:1-3
-uci:gpon.ploam.rogue_msg_enable next_boot boot - e:0|1
-uci:gpon.gtc.dlos_enable next_boot boot - e:0|1
-uci:gpon.gtc.dlos_inversion next_boot boot - e:0|1
-uci:gpon.gtc.dlos_window_size next_boot boot - u:0-4294967295
-uci:gpon.gtc.dlos_trigger_threshold next_boot boot - u:0-4294967295
-uci:gpon.gtc.psm_mode next_boot boot - u:0-4294967295
-uci:gpon.gtc.laser_gap next_boot boot - u:0-4294967295
-uci:gpon.gtc.laser_offset next_boot boot - u:0-4294967295
-uci:gpon.gtc.laser_en_end_ext next_boot boot - u:0-4294967295
-uci:gpon.gtc.laser_en_start_ext next_boot boot - u:0-4294967295
-uci:gpon.ethernet.uni_port_enable0 next_boot boot - e:0|1
-uci:gpon.ethernet.uni_port_enable1 next_boot boot - e:0|1
-uci:gpon.ethernet.uni_port_enable2 next_boot boot - e:0|1
-uci:gpon.ethernet.uni_port_enable3 next_boot boot - e:0|1
-uci:gpon.gpe.num_pe next_boot boot - u:1-6
-uci:nmea.message.format next_boot boot - e:0|1
-uci:nmea.message.time_offset next_boot boot - word
-uci:synce.ethernet.synce_mode next_boot boot - word
-uci:synce.ethernet.sgmii_squelch_enable next_boot boot - word
-uci:synce_pins.nGPIO_ExtPLL_LD.pin next_boot boot - word
-uci:synce_pins.nGPIO_ExtPLL_CF.pin next_boot boot - word
-uci:gpon.default.olt_type next_boot boot - word
-uci:sfp_eeprom.default.eeprom next_boot boot - word
-uci:network.lct.ipaddr live config_onu - ipv4 also=config_onu copies it into the boot loader's environment (ipaddr)
-uci:network.lct.netmask live config_onu - ipv4 also=config_onu copies it into the boot loader's environment (netmask)
-uci:network.lct.gateway live config_onu - ipv4 also=config_onu copies it into the boot loader's environment (gatewayip)
-uci:network.host.macaddr live config_onu - mac
-uci:network.lct.macaddr live config_onu - mac
-uci:network.lct.vlan live config_onu - e:0|1
-uci:network.lct.vlan_id live config_onu - u:1-4094
-uci:network.lct.proto live netifd - word
-uci:gpon.onu.asc uboot config_onu L e:0|1
-uci:gpon.onu.rebootdirect action config_onu L e:0|1
-uci:gpon.onu.rebootwait action config_onu L u:1-86400
-uci:gpon.goi.overwrite uboot config_onu L e:0|1
-uci:gpon.goi.goivalue uboot config_onu L text<=65535
-uci:gpon.onu.tryreboot live monitor L e:0|1
-uci:gpon.onu.totalrebootwait live monitor L u:1-1000
-uci:gpon.onu.totalreboottry live monitor L u:1-1000
-uci:gpon.onu.lct_restart_try live monitor L e:0|1
-uci:gpon.onu.total_lct_try live monitor L u:1-1000
-uci:gpon.onu.total_lct_wait live monitor L u:1-1000
-uci:gpon.onu.trackip1 live monitor L ipv4
-uci:gpon.onu.trackip2 live monitor L ipv4
-uci:gpon.onu.disable_sigstatus live monitor L e:0|1
-uci:gpon.onu.los_restore live monitor L e:0|1
-uci:gpon.onu.los_restore_window live monitor L u:10-86400
-uci:gpon.onu.cop_reboot live monitor L e:0|1
-uci:gpon.onu.fifo_overflow_action live monitor L e:restart|reboot|log
-uci:gpon.onu.enable_txstatus live monitor L e:0|1
-uci:gpon.onu.rebootlog live monitor L e:0|1
-uci:gpon.onu.olt_fw_guard live fwguard L e:0|1
-uci:gpon.ui.expert ui luci L e:0|1
-uci:pon_watch.main.enabled live pon_watch L e:0|1
-uci:pon_watch.main.collect_personal live pon_watch L e:0|1
-uci:omci_agent.main.enabled live agent LO e:0|1
-uci:omci_agent.main.revert_after live agent O u:1-4294967295
-uci:omci_agent.main.max_revert_after live agent O u:1-4294967295
-uci:omci_agent.main.idle_off live agent O u:0-4294967295
-uci:omci_agent.main.issue_url live agent O text<=512
-uci:omci_agent.main.monitor live agent LO e:0|1
+L: target effect owner flags form side [also=TEXT]. target = the option as try takes it: omng agent try TARGET=VALUE (e.g. try uci:gpon.onu.uvlan=11). effect: reregister = omcid re-registers with the OLT in process when what it presents changes: the OLT sees it; counts as an attempt; live = its owner applies it at once; next_boot = read at boot only: try --across-reboot, then omng agent do reboot; uboot = read by the boot loader: next boot; action = the option is an action (a reboot setting); ui = LuCI's own state; no backend reader; none = no row in a covered package (gpon.*, sfp_eeprom.default.*): nothing reads it, the change changes nothing; unknown = outside the registry (network, firewall, ...): its effect is not known here. owner = the program that applies a change. flags: D declared to LuCI (its page says the effect), S secret (a credential: counts as an attempt; never in history or a report), L written by a LuCI page, P part of what the OLT sees (a field of the profile: help profile), O the owner's only (try refuses it: the agent's own access and the personal-data consent, set on the LuCI PON Logger page), - none. form = the values the option takes (every writer's validator refuses others; try's dry run asks it): u:LO-HI a number, e:A|B one of, text<=N / safe<=N / file<=N / ident<=N at most N characters, row:K<=N a list of at most N rows of grammar K (help profile), any other word = a grammar of its own (get key:KEY says it in words). side = where a change shows: olt (the OLT reads it or meets its effect), router (the router meets it: delivery, the EEPROM it reads, the host lane, the LCT), module (the module's own behaviour). What each option means: help keys.meaning; when to change it, what to read after, what a wrong value costs, and every bit of a bit option: help keys.guide. get key:NAME = these facts + the text LuCI shows for it, NAME = the target without uci:.
+uci:gpon.onu.uni_type reregister omcid DLP e:pptp|veip olt
+uci:gpon.onu.mib_file reregister omcid DLP file<=71 olt
+uci:gpon.onu.omcc_version reregister omcid DLP omcc olt
+uci:gpon.onu.pon_slot reregister omcid DLP num olt
+uci:gpon.onu.veip_layout reregister omcid DLP e:stock|prx126 olt
+uci:gpon.onu.ip_hosts reregister omcid DLP u:1-10 olt
+uci:gpon.onu.olt_fw_download reregister omcid DL e:pretend|refuse olt
+uci:gpon.onu.vendor_id reregister omcid DLP ident<=4 olt
+uci:gpon.onu.equipment_id reregister omcid DLP ident<=20 olt
+uci:gpon.onu.ont_version reregister omcid DLP ident<=14 olt
+uci:gpon.onu.omcid_version reregister omcid DLP ident<=14 olt
+uci:gpon.onu.omcid_version2 reregister omcid DLP ident<=14 olt
+uci:gpon.onu.persona reregister omcid DLP persona olt
+uci:gpon.@profile.label live omcid L text<=64 module
+uci:gpon.@profile.base reregister omcid L persona olt
+uci:gpon.@profile.cell reregister omcid L pcell olt
+uci:gpon.@profile.class reregister omcid L row:class<=32 olt
+uci:gpon.@profile.attr reregister omcid L row:attr<=32 olt
+uci:gpon.@profile.answer live omcid L row:answer<=32 olt
+uci:gpon.@profile.policy reregister omcid L ppolicy olt
+uci:gpon.@profile.fact reregister omcid L row:fact<=16 olt
+uci:gpon.onu.omci_loid reregister omcid DSL safe<=24 olt
+uci:gpon.onu.omci_lpwd reregister omcid DSL safe<=12 olt
+uci:gpon.onu.omci_log_level live omcid DL u:0-4 module
+uci:gpon.onu.omci_log_to_console live omcid DL e:0|1 module
+uci:gpon.onu.failsafe_delay next_boot boot DL u:0-3600 module
+uci:gpon.onu.omci_record live omcid DL e:0|1|no|yes|off|on|false|true|disabled|enabled module
+uci:gpon.onu.mgmt_vlan live config_onu DL mgmt olt also=config_onu creates the network interface mgmt (device @host, a DHCP client, firewall zone wan); clearing the option removes it
+uci:sfp_eeprom.default.allow_host_boot_env live sfp_i2c DL e:0|1 router
+uci:sfp_eeprom.default.a0_vendor_name live sfp_i2c DL a0 router
+uci:sfp_eeprom.default.a0_vendor_oui live sfp_i2c DL a0 router
+uci:sfp_eeprom.default.a0_vendor_pn live sfp_i2c DL a0 router
+uci:sfp_eeprom.default.a0_vendor_rev live sfp_i2c DL a0 router
+uci:sfp_eeprom.default.a0_vendor_sn live sfp_i2c DL a0 router
+uci:sfp_eeprom.default.a0_date_code live sfp_i2c DL a0 router
+uci:sfp_eeprom.default.a0_br_nominal live sfp_i2c DL br router
+uci:sfp_eeprom.default.write_protect live sfp_i2c DL e:0|1 router
+uci:sfp_eeprom.default.a0_source live sfp_i2c DL e:auto|chip|emulated router
+uci:network.lct.device reregister omcid D e:lct0|lct1|lct2|lct3|lct8 olt
+uci:gpon.onu.nSerial reregister config_onu DL serial olt
+uci:gpon.onu.ploam_password reregister config_onu DSL ploam olt
+uci:gpon.onu.ploam_password_fmt reregister config_onu DL e:text|hex olt
+uci:network.lct.ifname live config_onu - text<=64 router
+uci:gpon.onu.uvlan live omcid DL uvlan router
+uci:gpon.onu.tvlan live omcid DL tvlan router
+uci:gpon.onu.mc_vlan live omcid DL mcvlan router
+uci:gpon.onu.vlandebug live config_onu L e:0|1 module
+uci:gpon.onu.disable_rx_los_status live config_onu L e:1 router
+uci:gpon.onu.ignore_rx_loss live config_onu L e:0|1 olt
+uci:gpon.onu.o1_watchdog live config_onu L e:0|1 module
+uci:gpon.onu.lan_watchdog live config_onu L e:0|1 module
+uci:gpon.onu.lan_policer live config_onu L e:0|1 router
+uci:gpon.onu.lan_policer_cir live config_onu L u:3-312500000 router
+uci:gpon.onu.lan_policer_cbs live config_onu L u:1-1048575 router
+uci:gpon.onu.sn_power_cycling live config_onu L e:0|1 olt
+uci:gpon.onu.host_shaper live config_onu L e:0|1 olt
+uci:gpon.onu.host_shaper_rate live config_onu L u:20-2500000 olt
+uci:gpon.onu.host_shaper_burst live config_onu L u:1-16777215 olt
+uci:sfp_pins.los.pin live config_onu - u:0-999999999 router
+uci:sfp_pins.tx_disable.pin live config_onu - u:0-999999999 router
+uci:gpon.ploam.ploam_timeout_1 next_boot boot - u:0-4294967295 olt
+uci:gpon.ploam.ploam_timeout_2 next_boot boot - u:0-4294967295 olt
+uci:gpon.ploam.rogue_msg_id_upstream_reset next_boot boot - u:0-255 olt
+uci:gpon.ploam.rogue_msg_repeat_upstream_reset next_boot boot - u:1-3 olt
+uci:gpon.ploam.rogue_msg_id_device_reset next_boot boot - u:0-255 olt
+uci:gpon.ploam.rogue_msg_repeat_device_reset next_boot boot - u:1-3 olt
+uci:gpon.ploam.rogue_msg_enable next_boot boot - e:0|1 olt
+uci:gpon.gtc.dlos_enable next_boot boot - e:0|1 olt
+uci:gpon.gtc.dlos_inversion next_boot boot - e:0|1 olt
+uci:gpon.gtc.dlos_window_size next_boot boot - u:0-4294967295 olt
+uci:gpon.gtc.dlos_trigger_threshold next_boot boot - u:0-4294967295 olt
+uci:gpon.gtc.psm_mode next_boot boot - u:0-4294967295 olt
+uci:gpon.gtc.laser_gap next_boot boot - u:0-4294967295 olt
+uci:gpon.gtc.laser_offset next_boot boot - u:0-4294967295 olt
+uci:gpon.gtc.laser_en_end_ext next_boot boot - u:0-4294967295 olt
+uci:gpon.gtc.laser_en_start_ext next_boot boot - u:0-4294967295 olt
+uci:gpon.ethernet.uni_port_enable0 next_boot boot - e:0|1 router
+uci:gpon.ethernet.uni_port_enable1 next_boot boot - e:0|1 router
+uci:gpon.ethernet.uni_port_enable2 next_boot boot - e:0|1 router
+uci:gpon.ethernet.uni_port_enable3 next_boot boot - e:0|1 router
+uci:gpon.gpe.num_pe next_boot boot - u:1-6 module
+uci:nmea.message.format next_boot boot - e:0|1 module
+uci:nmea.message.time_offset next_boot boot - word module
+uci:synce.ethernet.synce_mode next_boot boot - word router
+uci:synce.ethernet.sgmii_squelch_enable next_boot boot - word router
+uci:synce_pins.nGPIO_ExtPLL_LD.pin next_boot boot - word module
+uci:synce_pins.nGPIO_ExtPLL_CF.pin next_boot boot - word module
+uci:gpon.default.olt_type next_boot boot - word olt
+uci:sfp_eeprom.default.eeprom next_boot boot - word router
+uci:network.lct.ipaddr live config_onu - ipv4 router also=config_onu copies it into the boot loader's environment (ipaddr)
+uci:network.lct.netmask live config_onu - ipv4 router also=config_onu copies it into the boot loader's environment (netmask)
+uci:network.lct.gateway live config_onu - ipv4 router also=config_onu copies it into the boot loader's environment (gatewayip)
+uci:network.host_dev.macaddr live config_onu - mac olt also=config_onu copies it into the boot loader's environment (ethaddr)
+uci:network.lct0_dev.macaddr live config_onu - mac router
+uci:network.host.macaddr live config_onu - mac olt
+uci:network.lct.macaddr live config_onu - mac router
+uci:network.lct.vlan live config_onu - e:0|1 router
+uci:network.lct.vlan_id live config_onu - u:1-4094 router
+uci:network.lct.proto live netifd - word router
+uci:gpon.onu.lldp_mndp live lldp_mndp L e:0|1 router
+uci:gpon.onu.asc uboot config_onu L e:0|1 router
+uci:gpon.onu.rebootdirect action config_onu L e:0|1 module
+uci:gpon.onu.rebootwait action config_onu L u:1-86400 module
+uci:gpon.goi.overwrite uboot config_onu L e:0|1 module
+uci:gpon.goi.goivalue uboot config_onu L text<=65535 module
+uci:gpon.onu.tryreboot live monitor L e:0|1 module
+uci:gpon.onu.totalrebootwait live monitor L u:1-1000 module
+uci:gpon.onu.totalreboottry live monitor L u:1-1000 module
+uci:gpon.onu.lct_restart_try live monitor L e:0|1 module
+uci:gpon.onu.total_lct_try live monitor L u:1-1000 module
+uci:gpon.onu.total_lct_wait live monitor L u:1-1000 module
+uci:gpon.onu.trackip1 live monitor L ipv4 module
+uci:gpon.onu.trackip2 live monitor L ipv4 module
+uci:gpon.onu.disable_sigstatus live monitor L e:0|1 module
+uci:gpon.onu.los_restore live monitor L e:0|1 module
+uci:gpon.onu.los_restore_window live monitor L u:10-86400 module
+uci:gpon.onu.cop_reboot live monitor L e:0|1 module
+uci:gpon.onu.fifo_overflow_action live monitor L e:restart|reboot|log module
+uci:gpon.onu.enable_txstatus live monitor L e:0|1 module
+uci:gpon.onu.rebootlog live monitor L e:0|1 module
+uci:gpon.onu.olt_fw_guard live fwguard L e:0|1 module
+uci:gpon.ui.expert ui luci L e:0|1 module
+uci:pon_watch.main.enabled live pon_watch L e:0|1 module
+uci:pon_watch.main.collect_personal live pon_watch LO e:0|1 module
+uci:omci_agent.main.enabled live agent LO e:0|1 module
+uci:omci_agent.main.revert_after live agent O u:1-4294967295 module
+uci:omci_agent.main.max_revert_after live agent O u:1-4294967295 module
+uci:omci_agent.main.idle_off live agent O u:0-4294967295 module
+uci:omci_agent.main.monitor live agent LO e:0|1 module
 
 [keys.meaning] what each option of the registry means (and its default)
-L: target meaning [default=V: the value the bring-up uses when the option is empty or refused]. target = the option as try takes it
+L: target meaning [default=V: what the option empty or absent means, V as the module ships it | shipped=V: the value the module ships, while the option empty is another setting]. target = the option as try takes it
 uci:gpon.onu.uni_type How the Ethernet port is presented to the OLT: pptp (a PPTP Ethernet UNI) or veip (a virtual Ethernet interface); empty = the presented ONT model's, else pptp
 uci:gpon.onu.mib_file The OMCI MIB template omcid loads from /etc/mibs (a file name); empty or auto.ini = the presented ONT model's template, else the module's for the UNI type
 uci:gpon.onu.omcc_version The OMCI channel version omcid reports to the OLT (ONU2-G attribute 2); empty = what the presented ONT model or the serial's maker sends (a Huawei serial: 133, 0x85), else 160 (0xA0)
-uci:gpon.onu.omci_iop_mask omcid's interoperability switches for particular OLTs, one bit each (0x01 multicast joins, 0x04, 0x08 â¦), decimal or hex after 0x; 0 = all off; empty = the presented ONT model's, else 0
 uci:gpon.onu.pon_slot The slot number of the Ethernet port in the MIB the OLT reads; empty = the template's (slot 1)
-uci:gpon.onu.cp_hw_ver_sync What every card in the MIB reports (OMCI ME 6, circuit pack: the PON card, the Ethernet card and any other): 0 = as in the MIB file, 1 = their version is the ONT version, all = version, vendor and equipment id are the ONT's; empty = the presented ONT model's, else 0
 uci:gpon.onu.veip_layout With uni_type veip and no mib_file: stock (VEIP 0x0101) or prx126 (the 8311 / PRX126 shape, slot 14)
 uci:gpon.onu.ip_hosts How many IP host instances (ME 134) the module offers the OLT; empty = 1
-uci:gpon.onu.olt_fw_download What omcid does with a firmware image the OLT pushes: pretend (keep it in RAM, never install it, report it running) or refuse
+uci:gpon.onu.olt_fw_download What omcid does with a firmware image the OLT pushes: pretend (keep it in RAM, never install it, report it running) or refuse default=pretend
 uci:gpon.onu.vendor_id The vendor id the OLT reads (ONU-G, 4 bytes); \0 = a zero byte, \xHH = any byte; empty = the module's own
 uci:gpon.onu.equipment_id The equipment id the OLT reads (ONU2-G, 20 bytes), in the identity grammar (\0, \xHH)
 uci:gpon.onu.ont_version The hardware version the OLT reads (ONU-G version, 14 bytes), in the identity grammar (\0, \xHH)
 uci:gpon.onu.omcid_version The software version the OLT reads for image 0 (ME 7, 14 bytes), and for image 1 when omcid_version2 is empty; empty = the presented ONT model's, else omcid's own
 uci:gpon.onu.omcid_version2 The software version the OLT reads for image 1 (ME 7, 14 bytes); empty = omcid_version, else the presented ONT model's
-uci:gpon.onu.tm_option The traffic management option the OLT reads (ONU-G): 0 by priority, 1 by rate, 2 by priority and rate; empty = the MIB file's
-uci:gpon.onu.ident_pad What fills an identity text shorter than its field: nul (zero bytes, the default) or space
-uci:gpon.onu.persona The stock ONT the module answers the OLT as: empty or auto = the device the vendor id and equipment id name (none named: the answers of the serial's maker), generic = no device (the serial maker's answers only), or a device of the persona library (a shipped one, or an imported profile named x_â¦)
-uci:gpon.onu.persona_stack The OMCI software family the module answers as (a stack of the persona library: huawei, zte, broadcom, cig, â¦ as shipped); empty = the device's own, else the one the serial's maker code names
-uci:gpon.onu.persona_accept How the module answers a request it cannot carry out: default (the answer facts of the device and the family), strict (refused, nothing stored) or promiscuous (answered done, nothing stored); empty = the device's
-uci:gpon.onu.persona_dying_gasp 1 = a reboot of the module is announced to the OLT with a Dying Gasp first, 0 = never; empty = the device's (1 when it states nothing)
-uci:gpon.onu.persona_quirk Answer rules added to the device's (+WORD) or set aside (-WORD), one per item
-uci:gpon.onu.persona_answer Fixed answers, one per item: CLASS.ACTION[.INSTANCE][/MASK]=RESULT answers the OLT's matching request (/MASK: that attribute mask only) with RESULT before anything else, nothing carried out (0 = done)
-uci:gpon.onu.persona_attr The access of one attribute as the device has it, one per item: CLASS.N=r, rw, absent or present
-uci:gpon.onu.persona_class Whether the device has a class, one per item: CLASS=absent or CLASS=present
-uci:gpon.onu.persona_fact Answer facts switched, one per item: +SCOPE.FACT applies a provisional fact of the device or the family, -SCOPE.FACT sets one aside
+uci:gpon.onu.persona The stock ONT the module answers the OLT as: empty or auto = the device the vendor id and equipment id name (none named: the answers of the serial's maker), generic = no device (the serial maker's answers only), a device of the persona library (a shipped one, or an imported profile named x_…), or a custom profile of this unit (a section u_NAME: the model it is made on, with its values over that model's)
+uci:gpon.@profile.label The custom profile's name as the pages show it (printable text, up to 64 characters); the OLT never reads it
+uci:gpon.@profile.base The model the custom profile is made on: auto (the model the vendor id and equipment id name), generic (no model) or a device of the persona library; never another custom profile
+uci:gpon.@profile.cell Values the OLT reads that replace the model's, one per item: COORD=VALUE, COORD a cell of the identity that is not set on the unit itself (257.3, 7.0.5), each at most once, VALUE in that cell's form (a blank written \x20)
+uci:gpon.@profile.class Whether the model has a class, one per item: CLASS=absent or CLASS=present
+uci:gpon.@profile.attr The access of one attribute as the model has it, one per item: CLASS.N=r, rw, absent or present
+uci:gpon.@profile.answer Fixed answers, one per item: CLASS.ACTION[.INSTANCE][/MASK]=RESULT answers the OLT's matching request (/MASK: that attribute mask only) with RESULT before anything else, nothing carried out (0 = done)
+uci:gpon.@profile.policy The answer policy and the settings that replace the model's, one per item: NAME=WORD, NAME a row of the answer policy (unknown_class, unsupported, card_identity, iop_mask, dying_gasp, …), each at most once, WORD one of its words or a number in its range
+uci:gpon.@profile.fact Evidence switches, one per item: +LAYER.KIND applies what the model or the family holds of a fact kind or a cell, not yet confirmed; -LAYER.KIND sets it aside; LAYER model or family, each pair at most once
 uci:gpon.onu.omci_loid The LOID (logical ONU id) for an OLT that authenticates by LOID: up to 24 letters, digits or . _ @ : + = % , / ^ -
 uci:gpon.onu.omci_lpwd The LOID password: up to 12 letters, digits or . _ @ : + = % , / ^ -
-uci:gpon.onu.omci_log_level omcid's log level: 0 everything, 1 details, 2 warnings and errors, 3 errors only (the default), 4 off
-uci:gpon.onu.omci_log_to_console 1 = omcid's log also goes to the serial console
-uci:gpon.onu.failsafe_delay Seconds the boot waits before it starts omcid the first time (a recovery window)
-uci:gpon.onu.omci_record Keep the recent OMCI messages in memory (on by default); 0, no, off, false or disabled = off
+uci:gpon.onu.omci_log_level omcid's log level: 0 everything, 1 details, 2 warnings and errors, 3 errors only (the default), 4 off default=3
+uci:gpon.onu.omci_log_to_console 1 = omcid's log also goes to the serial console default=0
+uci:gpon.onu.failsafe_delay Seconds the boot waits before it starts omcid the first time (a recovery window) default=0
+uci:gpon.onu.omci_record Keep the recent OMCI messages in memory (on by default); 0, no, off, false or disabled = off default=1
 uci:gpon.onu.mgmt_vlan The management VLAN the module terminates itself (1-4094, an interface with a DHCP client); empty = none
-uci:sfp_eeprom.default.allow_host_boot_env 1 = the router may change the module's boot settings through the EEPROM
+uci:sfp_eeprom.default.allow_host_boot_env 1 = the router may change the module's boot settings through the EEPROM default=0
 uci:sfp_eeprom.default.a0_vendor_name The SFP vendor name the router reads (EEPROM A0h, up to 16 printable characters, not starting with a space); empty = keep the module's
 uci:sfp_eeprom.default.a0_vendor_oui The vendor's IEEE company id the router reads (three hex bytes, e.g. 00:E0:4C); empty = keep the module's
 uci:sfp_eeprom.default.a0_vendor_pn The part number the router reads (up to 16 printable characters); empty = keep the module's
@@ -663,8 +808,8 @@ uci:sfp_eeprom.default.a0_vendor_rev The part revision the router reads (up to 4
 uci:sfp_eeprom.default.a0_vendor_sn The module serial number the router reads (up to 16 printable characters); empty = keep the module's
 uci:sfp_eeprom.default.a0_date_code The manufacturing date code the router reads: YYMMDD and an optional 1-2 character lot code; empty = keep the module's
 uci:sfp_eeprom.default.a0_br_nominal The bit rate the module tells the router (A0h byte 12, units of 100 Mbit/s): 1-255, factory (the stored value) or empty (follow the host lane)
-uci:sfp_eeprom.default.write_protect 1 = the router cannot change what the module tells it (EEPROM write protection)
-uci:sfp_eeprom.default.a0_source Who answers the router at EEPROM page A0h (the module's identity): auto (or empty) = the module's own check at start decides, chip = the module's own EEPROM chip (the emulated A0h off; ignored on a module known to have no chip), emulated = the emulated A0h (ignored on a module known to have its own chip); applied at once
+uci:sfp_eeprom.default.write_protect 1 = the router cannot change what the module tells it (EEPROM write protection) default=0
+uci:sfp_eeprom.default.a0_source Who answers the router at EEPROM page A0h (the module's identity): auto (or empty) = what answers on the router's I2C bus at start decides, chip = the module's own EEPROM chip (the emulated A0h off; ignored when nothing else answers there), emulated = the emulated A0h (ignored beside a chip holding valid module data); applied at once default=auto
 uci:network.lct.device The LAN port of the local management interface (LCT); omcid puts the LCT ME on it
 uci:gpon.onu.nSerial The GPON serial number the module registers with: 4 letters and 8 hex digits (HWTC1234ABCD) or 16 hex digits
 uci:gpon.onu.ploam_password The PLOAM password the module registers with (10 bytes): as text (up to 10 printable characters) or as hex (20 hex digits), per ploam_password_fmt
@@ -673,17 +818,16 @@ uci:network.lct.ifname The older name of network.lct.device (a configuration fro
 uci:gpon.onu.uvlan The VLAN the router's untagged frames are sent on to the operator (0-4094), or u (they pass untagged): the service on that VLAN reaches the router untagged, the owner's choice; empty = as the OLT set up the router's port (the module never picks one)
 uci:gpon.onu.tvlan VLAN translation pairs router:operator, comma separated, e.g. 2:41,3:43,4:u,5:44@5 (VLAN 0-4094, operator side also u, @0-8 a priority; at most 16 pairs); a pair R:V is the owner's choice for the service on operator VLAN V: the router gets it on VLAN R (V:V = tagged as the operator sends it)
 uci:gpon.onu.mc_vlan How the router gets the TV (multicast): u = untagged, 0-4094 = on that VLAN (its channel requests go back to the OLT as it expects them); empty = as the OLT set it up
-uci:gpon.onu.mcast_vlan The VLAN the router gets the operator's multicast (TV) on: A = every multicast VLAN as VLAN A, A:M = the same, and the operator's multicast VLAN M admitted (multicast access list row 0, as 19.07's mvlansource) (router side first, as tvlan; VLAN 1-4094); empty = as the OLT set it up
-uci:gpon.onu.vlandebug 1 = config_onu and the monitor log the commands they run
-uci:gpon.onu.disable_rx_los_status 1 = the LAN link stays up whatever the fibre does (the shipped default); remove the option to report loss of signal to the router (never 0)
-uci:gpon.onu.ignore_rx_loss 1 = the driver ignores short PLOAM receive losses
-uci:gpon.onu.o1_watchdog 1 = reboot when light is present but the ONU stays in O1 for about 2 minutes
-uci:gpon.onu.lan_watchdog 1 = reboot when the driver finds the LAN upstream path stuck; 0 = only log it
-uci:gpon.onu.lan_policer 1 = police what the LAN sends to the module itself at lan_policer_cir / lan_policer_cbs
+uci:gpon.onu.vlandebug 1 = config_onu and the monitor log the commands they run default=0
+uci:gpon.onu.disable_rx_los_status 1 = the LAN link stays up whatever the fibre does (the shipped default); remove the option to report loss of signal to the router (never 0) shipped=1
+uci:gpon.onu.ignore_rx_loss 1 = the driver ignores short PLOAM receive losses default=0
+uci:gpon.onu.o1_watchdog 1 = reboot when light is present but the ONU stays in O1 for about 2 minutes default=0
+uci:gpon.onu.lan_watchdog 1 = reboot when the driver finds the LAN upstream path stuck; 0 = only log it default=0
+uci:gpon.onu.lan_policer 1 = police what the LAN sends to the module itself at lan_policer_cir / lan_policer_cbs default=0
 uci:gpon.onu.lan_policer_cir The LAN policer's committed rate in the meter's units; empty = 8000000
 uci:gpon.onu.lan_policer_cbs The LAN policer's burst size in the meter's units; empty = 240000
-uci:gpon.onu.sn_power_cycling 1 = until the OLT assigns an ONU-ID, step the launch power full, -3 dB, -6 dB (discovery power stepping)
-uci:gpon.onu.host_shaper 1 = limit what the OLT sends the module's own IP host (its management VLAN, DHCP, TR-069) to host_shaper_rate / host_shaper_burst; empty or 0 = no limit
+uci:gpon.onu.sn_power_cycling 1 = until the OLT assigns an ONU-ID, step the launch power full, -3 dB, -6 dB (discovery power stepping) default=0
+uci:gpon.onu.host_shaper 1 = limit what the OLT sends the module's own IP host (its management VLAN, DHCP, TR-069) to host_shaper_rate / host_shaper_burst; empty or 0 = no limit default=0
 uci:gpon.onu.host_shaper_rate The host path limit's rate in kbit/s; empty = 512
 uci:gpon.onu.host_shaper_burst The host path limit's burst size in bytes; empty = 2048
 uci:sfp_pins.los.pin The SoC GPIO that carries RX_LOS to the router (bank x 32 + offset); 255 = none
@@ -720,51 +864,183 @@ uci:sfp_eeprom.default.eeprom The EEPROM emulation's start mode at boot (1 = the
 uci:network.lct.ipaddr The LCT (local management) address, an IPv4 address, optionally with /prefix
 uci:network.lct.netmask The LCT's netmask (IPv4)
 uci:network.lct.gateway The LCT's gateway (IPv4)
-uci:network.host.macaddr The MAC address of the interface toward the router (six hex pairs)
-uci:network.lct.macaddr The LCT's MAC address (six hex pairs); the LAN port's MAC filter follows it
-uci:network.lct.vlan 1 = the LCT is reached on VLAN vlan_id
+uci:network.host_dev.macaddr The MAC address of the host interface, the module's IP host toward the OLT (six hex pairs), set on its port host
+uci:network.lct0_dev.macaddr The LCT's MAC address (six hex pairs), set on its port lct0; the LAN port's MAC filter follows it
+uci:network.host.macaddr The host interface's MAC where no device section names host (read only then; else network.host_dev.macaddr)
+uci:network.lct.macaddr The LCT's MAC where no device section names lct0 (read only then; else network.lct0_dev.macaddr)
+uci:network.lct.vlan 1 = the LCT is reached on VLAN vlan_id default=0
 uci:network.lct.vlan_id The LCT's VLAN id (1-4094), used when vlan is 1
 uci:network.lct.proto netifd's protocol of the LCT (static by default)
-uci:gpon.onu.asc 1 = the serial console (ASC0) is on at the next boot (U-Boot)
-uci:gpon.onu.rebootdirect 1 = Save & Apply reboots the module once, after rebootwait seconds
+uci:gpon.onu.lldp_mndp 1 = announce the module to the router every 30 s with LLDP and MikroTik's MNDP (hostname, model, firmware version, the LCT address and MAC); 0 or empty = nothing is sent default=0
+uci:gpon.onu.asc 1 = the serial console (ASC0) is on at the next boot (U-Boot) default=0
+uci:gpon.onu.rebootdirect 1 = Save & Apply reboots the module once, after rebootwait seconds default=0
 uci:gpon.onu.rebootwait Seconds before the one-time reboot of rebootdirect
-uci:gpon.goi.overwrite 1 = the next boot writes goivalue over the module's optic calibration (U-Boot goi_config)
+uci:gpon.goi.overwrite 1 = the next boot writes goivalue over the module's optic calibration (U-Boot goi_config) default=0
 uci:gpon.goi.goivalue The optic calibration text written when overwrite is 1
-uci:gpon.onu.tryreboot 1 = reboot when the ONU stays out of O5 after the fibre is connected
+uci:gpon.onu.tryreboot 1 = reboot when the ONU stays out of O5 after the fibre is connected default=0
 uci:gpon.onu.totalrebootwait Checks before such a reboot
 uci:gpon.onu.totalreboottry Reboot attempts before the monitor gives up
-uci:gpon.onu.lct_restart_try 1 = restart the LCT port when both track IPs stop answering
+uci:gpon.onu.lct_restart_try 1 = restart the LCT port when both track IPs stop answering default=0
 uci:gpon.onu.total_lct_try LCT restart attempts
 uci:gpon.onu.total_lct_wait Checks before an LCT restart
 uci:gpon.onu.trackip1 An always-reachable LAN address the monitor pings (the router)
 uci:gpon.onu.trackip2 A second always-reachable LAN address
-uci:gpon.onu.disable_sigstatus 1 = the loss-of-signal check and the reset it can trigger are off
-uci:gpon.onu.los_restore 1 = restore the default settings and reboot after 5 fibre losses within los_restore_window
-uci:gpon.onu.los_restore_window Seconds of the loss-of-signal window (default 600)
-uci:gpon.onu.cop_reboot 1 = reboot when the packet engine's COP check reports an error
-uci:gpon.onu.fifo_overflow_action What the monitor does when omcid stops reading the ONU driver's event queue: restart omcid (the default), reboot, or only log it
-uci:gpon.onu.enable_txstatus 1 = the monitor switches the laser back on when it finds it off
-uci:gpon.onu.rebootlog 1 = keep a debug log in /root across automatic reboots
-uci:gpon.onu.olt_fw_guard 1 (the default) = omcid's firmware guard is on: no flash write or env write from an OLT download; 0 = off
-uci:gpon.ui.expert 1 = LuCI shows the Expert pages and fields
-uci:pon_watch.main.enabled 1 = the logger runs
-uci:pon_watch.main.collect_personal 1 = the logger's reports keep personal data (never the cloning credentials)
-uci:omci_agent.main.enabled 1 = the agent API is on
+uci:gpon.onu.disable_sigstatus 1 = the loss-of-signal check and the reset it can trigger are off default=0
+uci:gpon.onu.los_restore 1 = restore the default settings and reboot after 5 fibre losses within los_restore_window default=0
+uci:gpon.onu.los_restore_window Seconds of the loss-of-signal window (default 600) default=600
+uci:gpon.onu.cop_reboot 1 = reboot when the packet engine's COP check reports an error default=0
+uci:gpon.onu.fifo_overflow_action What the monitor does when omcid stops reading the ONU driver's event queue: restart omcid (the default), reboot, or only log it default=restart
+uci:gpon.onu.enable_txstatus 1 = the monitor switches the laser back on when it finds it off default=0
+uci:gpon.onu.rebootlog 1 = keep a debug log in /root across automatic reboots default=0
+uci:gpon.onu.olt_fw_guard 1 (the default) = omcid's firmware guard is on: no flash write or env write from an OLT download; 0 = off default=1
+uci:gpon.ui.expert 1 = LuCI shows the Expert pages and fields default=0
+uci:pon_watch.main.enabled 1 = the logger runs default=1
+uci:pon_watch.main.collect_personal 1 = the logger's reports keep personal data (never the cloning credentials) default=0
+uci:omci_agent.main.enabled 1 = the agent API is on default=0
 uci:omci_agent.main.revert_after Seconds after which an agent's change is reverted unless confirmed (the default trial time)
 uci:omci_agent.main.max_revert_after The longest trial time an agent may ask for, in seconds
 uci:omci_agent.main.idle_off Seconds with no agent call after which the agent API switches itself off; 0 = never
-uci:omci_agent.main.issue_url The https:// address of the issue page omng agent issue points the owner to; empty = none
-uci:omci_agent.main.monitor 1 = the read-only monitoring key is on: an HTTP login that can read the telemetry snapshot and nothing else
+uci:omci_agent.main.monitor 1 = the read-only monitoring key is on: an HTTP login that can read the telemetry snapshot and nothing else default=0
+
+[keys.guide] when to change an option, what to read after, what a wrong value costs; every bit of a bit option
+L: target | when | verify | risk. when = the symptom that makes a change the right move, and the field or command that shows it; verify = what to read after the change; risk = what a wrong value costs, beyond the effect class of help keys; - = not written. A bit option has one line per bit too: target bit=0xNN WORD | does | when | verify | risk; does = what the bit does, read from omcid's source (effect=unknown at its start: what it changes in the traffic is not decoded). One option alone: get key:NAME (these texts and the one LuCI shows)
+uci:gpon.onu.uni_type | the OLT refuses or retries the Ethernet port's entities (PPTP UNI ME 11 / VEIP ME 329) in doc:olt_asked; assistant me.uni_type | doc:olt_asked: no refusal of ME 11 / ME 329; doc:service_map services delivered | re-registration (an attempt); it changes only what the OLT sees: the services reach the router on either type. Under a model with its own MIB layout, the other type replaces that layout with the module's own (get profile: the cells[] row shape.template, in_force.from); ignored with an explicit mib_file
+uci:gpon.onu.mib_file | the OLT expects another port numbering or scheduler set than the automatic template gives (unknown-instance refusals in doc:olt_asked) | state omcid.mib.template names the file; doc:olt_asked refusals fall | re-registration (an attempt); a template whose ports or schedulers differ from what the OLT expects keeps services from being set up
+uci:gpon.onu.omcc_version | the OLT stops OMCI right after reading ONU2-G, or the operator's device is known to report another version (a Huawei serial: 133) | get profile: the cells[] row omcc (in_force); state omcid.omcc_version | re-registration (an attempt); a version the OLT does not handle can stop OMCI provisioning
+uci:gpon.onu.pon_slot | the assistant reports me.unknown_instance with a slot: the OLT addresses the Ethernet port at another slot (10 is common) | doc:olt_asked: no unknown-instance answers for the port's entities | re-registration (an attempt)
+uci:gpon.onu.veip_layout | uni_type veip, no mib_file, and the OLT addresses the VEIP at slot 14 as on a WAS-110 / 8311 module (assistant me.unknown_instance) | get profile: the cells[] row shape.veip_layout (in_force); get doc:owner: its changes[] row (state unused) says why it does not apply; doc:olt_asked: no unknown-instance answers | re-registration (an attempt); ignored with an explicit mib_file, uni_type pptp or a model's own MIB layout; the services reach the router either way
+uci:gpon.onu.ip_hosts | the OLT provisions several IP hosts (ZTE) and refuses or retries ME 134 instances (assistant me.ip_hosts) | get me:134; doc:olt_asked: no refusal of ME 134 | re-registration (an attempt); the added instances change the MIB the OLT uploads
+uci:gpon.onu.olt_fw_download | the OLT keeps pushing a firmware image (doc:olt_requests sw_download) | doc:olt_requests sw_download.mode | refuse: some operators then send it again and again; pretend (the default) reports it running so the OLT stops. Neither installs it
+uci:gpon.onu.vendor_id | OMCI stops right after the OLT reads the identity (trace --last 50: ONU-G 256, ONU2-G 257, software image 7), or the assistant reports id.olt_checks_identity | get profile: the cells[] row vendor_id (in_force) carries the value; doc:olt_asked shows the OLT going on past the identity reads | re-registration (an attempt); a value the OLT does not accept stops provisioning until it is corrected; it also takes part in choosing the device the module answers as
+uci:gpon.onu.equipment_id | OMCI stops right after the OLT reads the identity (trace --last 50: ONU-G 256, ONU2-G 257, software image 7), or the assistant reports id.olt_checks_identity | get profile: the cells[] row equipment_id (in_force) carries the value; doc:olt_asked shows the OLT going on past the identity reads | re-registration (an attempt); a value the OLT does not accept stops provisioning until it is corrected; it also takes part in choosing the device the module answers as
+uci:gpon.onu.ont_version | OMCI stops right after the OLT reads the identity (trace --last 50: ONU-G 256, ONU2-G 257, software image 7), or the assistant reports id.olt_checks_identity | get profile: the cells[] row ont_version (in_force) carries the value; doc:olt_asked shows the OLT going on past the identity reads | re-registration (an attempt); a value the OLT does not accept stops provisioning until it is corrected
+uci:gpon.onu.omcid_version | OMCI stops right after the OLT reads the identity (trace --last 50: ONU-G 256, ONU2-G 257, software image 7), or the assistant reports id.olt_checks_identity | get profile: the cells[] row sw_version_0 (in_force) carries the value; doc:olt_asked shows the OLT going on past the identity reads | re-registration (an attempt); a value the OLT does not accept stops provisioning until it is corrected
+uci:gpon.onu.omcid_version2 | OMCI stops right after the OLT reads the identity (trace --last 50: ONU-G 256, ONU2-G 257, software image 7), or the assistant reports id.olt_checks_identity | get profile: the cells[] row sw_version_1 (in_force) carries the value; doc:olt_asked shows the OLT going on past the identity reads | re-registration (an attempt); a value the OLT does not accept stops provisioning until it is corrected
+uci:gpon.onu.persona | the OLT refuses the module with the automatic choice (doc:olt_asked refusals, omci.reset_loop), or get profile: base.identity_match is false | get profile: base (name, by) and base.identity_match; doc:olt_asked refusals fall after the re-registration | re-registration (an attempt); a device whose vendor id and equipment id are not the configured ones may make the OLT refuse the module
+uci:gpon.onu.omci_loid | the OLT refuses the LOID: doc:olt_requests logical_id_check (assistant id.loid) | doc:olt_requests logical_id_check reports success and services are set up (doc:service_map) | counts as an attempt; a wrong LOID keeps the services from being set up
+uci:gpon.onu.omci_lpwd | the OLT refuses the LOID and its password: doc:olt_requests logical_id_check (assistant id.loid) | doc:olt_requests logical_id_check reports success | counts as an attempt; a wrong password keeps the services from being set up
+uci:gpon.onu.omci_log_level | omcid's own messages are needed to explain a fault (3, the default, logs errors only); the owner sets it on the LuCI PON Logger page, card OMCI log (Expert mode) | doc:omcid log.level; get file:/tmp/log/omcid_debug | 0-1 fill the log in RAM fast: set 3 again after the trouble-shooting
+uci:gpon.onu.omci_log_to_console | only with a serial console attached, to read omcid's log there; the owner sets it on the LuCI PON Logger page, card OMCI log (shown while the serial console is on) | doc:omcid log.target | 1 sends the log to the console and none to the file: set 0 or remove the option to undo
+uci:gpon.onu.failsafe_delay | a setting may make the OLT reject or disconnect the module, and a window to undo it at boot is wanted | get uci:gpon.onu.failsafe_delay; it applies from the next boot | the module stays off the operator's network for that long after every boot
+uci:gpon.onu.omci_record | an OMCI exchange must be read (trace rc 7 = the recording is off); the owner sets it on the LuCI PON Logger page, card OMCI log (Expert mode) | omng agent trace --last 10 answers | 128 KiB of RAM while on
+uci:gpon.onu.mgmt_vlan | the operator grants internet only once the module has an address on its management VLAN (assistant mgmt.*; inspect -- mgmt_probe --json) | inspect -- mgmt_probe --json reads working; doc:service_map the management service | it creates a host-side interface (also=): a wrong VLAN can take traffic away from the router; use --heartbeat
+uci:sfp_eeprom.default.allow_host_boot_env | doc:sfp_i2c env.refused grows: the router sent a time-of-day or serial-console command whose boot loader change was refused, and the owner wants it applied | doc:sfp_i2c policy.allow_host_boot_env; env.refused stops growing | on: the router can change the boot loader's asc0 / preboot; a console on the SFP pins makes some routers drop the port (gpon.onu.asc)
+uci:sfp_eeprom.default.a0_vendor_name | the router accepts or sets up SFP modules by vendor name (doc:sfp_i2c identity.vendor) and treats this one wrongly | doc:sfp_i2c identity.vendor; host_reads.a0 shows the router read A0h again | the router reads it only at its next read of the module (re-plug, or restart its SFP port); not applied on a board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo
+uci:sfp_eeprom.default.a0_vendor_oui | the router accepts or sets up SFP modules by vendor OUI (doc:sfp_i2c identity.vendor_oui) and treats this one wrongly | doc:sfp_i2c identity.vendor_oui; host_reads.a0 shows the router read A0h again | the router reads it only at its next read of the module (re-plug, or restart its SFP port); not applied on a board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo
+uci:sfp_eeprom.default.a0_vendor_pn | the router accepts or sets up SFP modules by part number (doc:sfp_i2c identity.part_number) and treats this one wrongly | doc:sfp_i2c identity.part_number; host_reads.a0 shows the router read A0h again | the router reads it only at its next read of the module (re-plug, or restart its SFP port); not applied on a board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo
+uci:sfp_eeprom.default.a0_vendor_rev | the router accepts or sets up SFP modules by part revision (doc:sfp_i2c identity.revision) and treats this one wrongly | doc:sfp_i2c identity.revision; host_reads.a0 shows the router read A0h again | the router reads it only at its next read of the module (re-plug, or restart its SFP port); not applied on a board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo
+uci:sfp_eeprom.default.a0_vendor_sn | the router keys a setting to the module's SFP serial (doc:sfp_i2c identity.vendor_sn), e.g. a replaced module | doc:sfp_i2c identity.vendor_sn; host_reads.a0 shows the router read A0h again | the router reads it only at its next read of the module (re-plug, or restart its SFP port); not applied on a board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo
+uci:sfp_eeprom.default.a0_date_code | the owner's preference; no symptom (doc:sfp_i2c identity.date_code) | doc:sfp_i2c identity.date_code; host_reads.a0 shows the router read A0h again | the router reads it only at its next read of the module (re-plug, or restart its SFP port); not applied on a board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo
+uci:sfp_eeprom.default.a0_br_nominal | the router links at 1 Gbit/s on a 2.5 Gbit/s port because it trusts the EEPROM's nominal rate | doc:sfp_i2c host_reads.a0 shows the router read A0h again; the router's own link speed | the router reads it only at its next read of the module (re-plug, or restart its SFP port); if it then does not link, restore the factory value
+uci:sfp_eeprom.default.write_protect | a router writes into the EEPROM and changes the identity or settings it reads back | doc:sfp_i2c | the router reads the new value only at its next read of the module (re-plug, or restart its SFP port)
+uci:sfp_eeprom.default.a0_source | the board has an EEPROM chip of its own and the router should (or should not) read the identity from it | doc:sfp_i2c | the router reads the identity only at its next read of the module (re-plug, or restart its SFP port)
+uci:network.lct.device | the LCT should be on another LAN port, or no LCT device is set (doc:omcid lct.device null) | doc:omcid lct.device, lct.port; status reach.interfaces[] | re-registration (an attempt: omcid moves the LCT ME); a device netifd does not have cuts LuCI, SSH and this API on the LAN: use --heartbeat
+uci:gpon.onu.nSerial | stuck in O3 with no ONU-ID (events --kinds ploam,ploam_msg: O3, no Assign_ONU-ID; assistant reg.no_id / id.serial): the OLT does not know this serial | events --kinds ploam reaches O5 | counts as an attempt; two ONUs with the same serial on one OLT collide, and an OLT may disable the serial (O7)
+uci:gpon.onu.ploam_password | Request_Password followed by Deactivate_ONU-ID or Disable_Serial_Number (events --kinds ploam_msg; assistant id.password) | events --kinds ploam_msg: no Deactivate after Request_Password; the line reaches O5 | counts as an attempt; a wrong password keeps the line out of O5. With no password from the operator an empty value sends ten 0x00 bytes; some OLTs expect ten '0' characters or ten spaces instead
+uci:gpon.onu.ploam_password_fmt | the password the operator gave is in the other notation (text, or the 10 bytes as 20 hex digits) | as for gpon.onu.ploam_password: the line reaches O5 | changing the format alone changes the bytes sent: convert the password in the same change
+uci:network.lct.ifname | none on this image: read only while network.lct.device is absent (a configuration from another firmware) | doc:omcid lct.device | as network.lct.device while device is absent: a wrong port cuts LuCI and SSH on the LAN
+uci:gpon.onu.uvlan | services are set up but the router's untagged frames go nowhere or to the wrong service (doc:service_map untagged, services[].delivery) | doc:service_map services[].delivery; state services.list delivered | a wrong value can cut the router's internet and this API's host link: use --heartbeat
+uci:gpon.onu.tvlan | the router uses its own VLANs for services the OLT carries on others (doc:service_map services[].delivery, router.vid) | doc:service_map services[].delivery; state services.list delivered | a wrong pair can cut the router's internet and this API's host link: use --heartbeat
+uci:gpon.onu.mc_vlan | TV is set up (doc:tv services[]) but channels do not play and the router expects TV on another VLAN or untagged | doc:tv watching.channels and their traffic after the change: the trial's verdict does not watch the TV | the router's TV stops if it expects the delivery it had
+uci:gpon.onu.vlandebug | the commands a Save & Apply or the monitor runs, and their failures, must be read (inspect -- logread) | inspect -- logread -e config_onu | more lines in the RAM system log only
+uci:gpon.onu.disable_rx_los_status | the router should drop its port while the fibre is down (a failover set-up); registration never needs it | doc:sfp_i2c a2_110.rx_los follows the fibre | removing it makes RX_LOS follow the fibre: many routers then drop the port, and this API's host link, while the fibre is down; use --heartbeat
+uci:gpon.onu.ignore_rx_loss | only when inspect -- the system log has 'PLOAM Rx - message lost' lines together with short drops (doc:drops) | doc:drops: no new records; state pon.o5_losses stays | a real loss of the PLOAM channel no longer restarts the link
+uci:gpon.onu.o1_watchdog | the line sits in O1 with light present (state pon.los false) and only a reboot recovers it | get doc:boot / get env:rebootcause after a trip | if the cause persists the module reboots every few minutes
+uci:gpon.onu.lan_watchdog | the LAN upstream stops passing frames after receive errors and only a reboot recovers it | get doc:boot / get env:rebootcause after a trip | it can trip on a burst of bad frames followed by one quiet second: a reboot then takes a working link down
+uci:gpon.onu.lan_policer | the router floods the module's own address (its pages, SSH) | get file:/sys/module/mod_onu/parameters/lan_exc_policer reads the rate,burst pair, or off | on: the module's own pages and SSH can stall under load; the router's internet traffic never takes this path
+uci:gpon.onu.lan_policer_cir | lan_policer is on and the module's pages or SSH stall under the limit (raise it), or the router still floods them (lower it) | get file:/sys/module/mod_onu/parameters/lan_exc_policer | only while lan_policer is 1; the packet engine's meter unit, not bit/s; a value the driver refuses is logged and not applied
+uci:gpon.onu.lan_policer_cbs | lan_policer is on and short bursts to the module's pages are dropped (raise it) | get file:/sys/module/mod_onu/parameters/lan_exc_policer | only while lan_policer is 1; the packet engine's meter unit; a value the driver refuses is logged and not applied
+uci:gpon.onu.sn_power_cycling | the OLT requests serial numbers but never assigns an ONU-ID (stuck in O3, no Assign_ONU-ID in events --kinds ploam_msg; assistant reg.power_stepping) | events --kinds ploam reaches O4 / O5 | on an OLT that already receives the module it only slows registration
+uci:gpon.onu.host_shaper | the operator's own traffic to the module (management, TR-069) should be limited as the original firmware did | get file:/sys/module/mod_onu/parameters/host_shaper reads rate,burst in bytes/s and bytes, or off | too low a rate slows the operator's management of the module; the router's internet traffic never takes this path
+uci:gpon.onu.host_shaper_rate | host_shaper is on and the operator's management of the module is too slow (inspect -- mgmt_probe) | get file:/sys/module/mod_onu/parameters/host_shaper (bytes/s = kbit/s x 125) | only while host_shaper is 1; too low slows the operator's management; the router's traffic never takes this path
+uci:gpon.onu.host_shaper_burst | host_shaper is on and bursts to the module's own IP host are held back | get file:/sys/module/mod_onu/parameters/host_shaper | only while host_shaper is 1; too small delays the operator's management traffic
+uci:sfp_pins.los.pin | only on a board whose RX_LOS line is wired to another SoC pin than the shipped 5 | doc:sfp_i2c a2_110.rx_los; inspect -- logread -e pin_cfg | a wrong pin drives another SoC line in place of RX_LOS: the router's RX_LOS then follows nothing the module sets
+uci:sfp_pins.tx_disable.pin | only on a board whose TX_DISABLE line from the router reaches a SoC pin (shipped 255 = none) | doc:sfp_i2c a2_110.tx_disable_state follows the router; inspect -- logread -e pin_cfg | a wrong pin makes the laser follow another line: it can stay off (no registration) or ignore the router
+uci:gpon.ploam.ploam_timeout_1 | no symptom calls for it: 11000 ms is the shipped ranging timer (TO1) | get doc:boot refused[] after the reboot; events --kinds ploam | too short aborts ranging before the OLT completes it (O3/O4 back to O2); too long slows recovery from a failed ranging
+uci:gpon.ploam.ploam_timeout_2 | no symptom calls for it: 100 ms is the shipped POPUP timer (TO2) | get doc:boot refused[] after the reboot; events --kinds ploam | it bounds the wait in O6 before the module starts over from O1: a wrong value slows recovery after a short loss
+uci:gpon.ploam.rogue_msg_id_upstream_reset | no symptom calls for it: 255 is shipped; it acts only with rogue_msg_enable 1 | get doc:boot refused[] after the reboot | with rogue_msg_enable 1, an OLT message of that id resets the module's upstream
+uci:gpon.ploam.rogue_msg_repeat_upstream_reset | no symptom calls for it: 3 is shipped; it acts only with rogue_msg_enable 1 | get doc:boot refused[] after the reboot | outside 1-3 the driver would refuse the whole PLOAM set-up, password included: the start-up uses 3 instead
+uci:gpon.ploam.rogue_msg_id_device_reset | no symptom calls for it: 255 is shipped; it acts only with rogue_msg_enable 1 | get doc:boot refused[] after the reboot | with rogue_msg_enable 1, an OLT message of that id resets the module
+uci:gpon.ploam.rogue_msg_repeat_device_reset | no symptom calls for it: 3 is shipped; it acts only with rogue_msg_enable 1 | get doc:boot refused[] after the reboot | outside 1-3 the driver would refuse the whole PLOAM set-up, password included: the start-up uses 3 instead
+uci:gpon.ploam.rogue_msg_enable | only when the operator's OLT uses the rogue-ONU reset messages and expects them obeyed; no symptom shows it | get doc:boot refused[] after the reboot | on: the OLT's messages of the two ids reset the module's upstream or the module
+uci:gpon.gtc.dlos_enable | no symptom calls for it: off as shipped; light loss is seen by the optics (state pon.los) | get doc:boot refused[] after the reboot | on, with a window or threshold that does not fit the line, it can declare loss of signal with light present: the line drops
+uci:gpon.gtc.dlos_inversion | no symptom calls for it: used only with gpon.gtc.dlos_enable 1 (off as shipped) | get doc:boot refused[] after the reboot | inverted, the detector takes light for its loss: the line drops while the fibre is fine
+uci:gpon.gtc.dlos_window_size | no symptom calls for it: used only with gpon.gtc.dlos_enable 1 (off as shipped) | get doc:boot refused[] after the reboot | the unit is the driver's; a wrong window reports loss of signal too early or too late
+uci:gpon.gtc.dlos_trigger_threshold | no symptom calls for it: used only with gpon.gtc.dlos_enable 1 (off as shipped) | get doc:boot refused[] after the reboot | the unit is the driver's; a wrong threshold reports loss of signal too early or too late
+uci:gpon.gtc.psm_mode | no symptom calls for it: 0 = power saving off, as shipped; only for an OLT that grants ONU power saving | get doc:boot refused[] after the reboot; doc:monitor tx_guard | non-zero lets the module enter power-saving states with the laser off; an OLT that does not expect it can take the module for lost
+uci:gpon.gtc.laser_gap | no symptom calls for it: 0 is the shipped value; it times the laser around each upstream burst | get doc:boot refused[] after the reboot; events --kinds ploam reaches O5 and stays | the unit is the driver's; a wrong value moves the laser's edges around each burst: the OLT can lose the bursts and deactivate the module
+uci:gpon.gtc.laser_offset | no symptom calls for it: 0 is the shipped value; it times the laser around each upstream burst | get doc:boot refused[] after the reboot; events --kinds ploam reaches O5 and stays | the unit is the driver's; a wrong value moves the laser's edges around each burst: the OLT can lose the bursts and deactivate the module
+uci:gpon.gtc.laser_en_end_ext | no symptom calls for it: 0 is the shipped value; it times the laser around each upstream burst | get doc:boot refused[] after the reboot; events --kinds ploam reaches O5 and stays | the unit is the driver's; a wrong value moves the laser's edges around each burst: the OLT can lose the bursts and deactivate the module
+uci:gpon.gtc.laser_en_start_ext | no symptom calls for it: 0 is the shipped value; it times the laser around each upstream burst | get doc:boot refused[] after the reboot; events --kinds ploam reaches O5 and stays | the unit is the driver's; a wrong value moves the laser's edges around each burst: the OLT can lose the bursts and deactivate the module
+uci:gpon.ethernet.uni_port_enable0 | no symptom calls for it: port 0 is the module's lane to the router (lct0) | get doc:boot after the reboot; status reach | 0 cuts the router lane from the next boot, and with it LuCI, SSH and this API
+uci:gpon.ethernet.uni_port_enable1 | no symptom calls for it: 1 is shipped | get doc:boot after the reboot | 0 disables LAN port 1 of the packet engine at boot; the router lane is port 0
+uci:gpon.ethernet.uni_port_enable2 | no symptom calls for it: 1 is shipped | get doc:boot after the reboot | 0 disables LAN port 2 of the packet engine at boot; the router lane is port 0
+uci:gpon.ethernet.uni_port_enable3 | no symptom calls for it: 1 is shipped | get doc:boot after the reboot | 0 disables LAN port 3 of the packet engine at boot; the router lane is port 0
+uci:gpon.gpe.num_pe | no symptom calls for it: 6, every packet engine, is shipped | get doc:boot refused[] after the reboot | fewer engines can lower the packet engine's forwarding capacity (the original firmware ran 4)
+uci:nmea.message.format | only for a router that reads the module's NMEA time messages (doc:sfp_i2c tod.enabled) and expects the other sentence (0 GPZDA, 1 GPZDG shipped) | get doc:boot refused[] after the reboot | a sentence the router does not parse leaves it without the module's time; nothing else
+uci:nmea.message.time_offset | only with nmea.message.format 0 (GPZDA): the shipped configuration notes it is ignored with GPZDG | get doc:boot refused[] after the reboot | the unit is the driver's; a wrong offset shifts the time the router reads; nothing else
+uci:synce.ethernet.synce_mode | only when the router takes its clock from the module's Ethernet lane (SyncE); no symptom on the PON | get doc:boot refused[] after the reboot | the modes are the driver's (255 = its default); a wrong mode changes how the router lane is clocked
+uci:synce.ethernet.sgmii_squelch_enable | only when the router takes its clock from the module's Ethernet lane (SyncE); no symptom on the PON | get doc:boot refused[] after the reboot | the driver's SyncE squelch switch for the router lane; what it changes on the lane is not decoded
+uci:synce_pins.nGPIO_ExtPLL_LD.pin | only on a board with an external PLL for SyncE (none shipped: -1) | get doc:boot refused[] after the reboot | a wrong pin makes the driver read another SoC line as the PLL's lock detect
+uci:synce_pins.nGPIO_ExtPLL_CF.pin | only on a board with an external PLL for SyncE (none shipped: -1) | get doc:boot refused[] after the reboot | a wrong pin makes the driver drive another SoC line as the PLL's control
+uci:gpon.default.olt_type | practically never: the boot reads omcid's learned /etc/omci-ng/olt_type first, then the boot loader's olt_type; this counts only when both are missing | get file:/etc/omci-ng/olt_type; get env:olt_type | a wrong type sets the packet engine up for another OLT family at boot until omcid's learned value takes over
+uci:sfp_eeprom.default.eeprom | no symptom calls for it: 1 (A2h) is the shipped EEPROM instance the start-up selects | get doc:boot steps[] (the EEPROM steps' result); doc:sfp_i2c | it changes the driver's current EEPROM instance at boot (0 A0h, 1 A2h); the effect of 0 on the router's reads is not decoded
+uci:network.lct.ipaddr | the owner wants the module at another address on the router side (LuCI, SSH, this API) | status reach; get env:ipaddr (config_onu copies it) | a wrong address loses LuCI, SSH and this API's host link: use --heartbeat; it also changes the boot loader's ipaddr
+uci:network.lct.netmask | the LCT's subnet must match the router's LAN | status reach; get env:netmask | a wrong mask can cut the module off from the router's hosts: use --heartbeat; it also changes the boot loader's netmask
+uci:network.lct.gateway | the module must reach hosts outside the LCT subnet through the router | get env:gatewayip | a gateway outside the LCT subnet is not used (logged) and is removed from the boot loader's environment
+uci:network.host_dev.macaddr | the operator's network must see the module's IP host at another MAC (the boot loader's ethaddr follows it) | get file:/sys/class/net/host/address; get env:ethaddr (config_onu copies it) | it rewrites the boot loader's ethaddr, this unit's own MAC (an unusable one is refused and logged); the IP host's MAC filter follows it at once
+uci:network.lct0_dev.macaddr | the LCT must answer from another MAC (the LAN port's MAC filter follows it) | get file:/sys/class/net/lct0/address (the device: doc:omcid lct.device) | a MAC the router does not reach cuts LuCI, SSH and this API on the LAN: use --heartbeat
+uci:network.host.macaddr | only on a configuration without a device section for host (LuCI's Devices tab can remove it): else set network.host_dev.macaddr | get file:/sys/class/net/host/address; get env:ethaddr | no effect while a device section names host; without one it is the host MAC, with network.host_dev.macaddr's effects
+uci:network.lct.macaddr | only on a configuration without a device section for lct0 (LuCI's Devices tab can remove it): else set network.lct0_dev.macaddr | get file:/sys/class/net/lct0/address (the device: doc:omcid lct.device) | no effect while a device section names lct0; without one it is the LCT's MAC: a MAC the router does not reach cuts LuCI, SSH and this API on the LAN
+uci:network.lct.vlan | the router reaches the module's LAN interface on a VLAN (tagged) | status reach; inspect -- logread -e LCT | on while the router does not tag, or off while it tags, cuts LuCI, SSH and this API: use --heartbeat
+uci:network.lct.vlan_id | network.lct.vlan is 1 and the router tags another VLAN | status reach; inspect -- logread -e LCT | only with network.lct.vlan 1; a VLAN the router does not tag cuts LuCI, SSH and this API: use --heartbeat
+uci:network.lct.proto | none: the LCT is static by design | get uci:network.lct.proto reads static | anything but static loses the LCT's static address (LuCI, SSH, this API); the boot only logs that it sets it back
+uci:gpon.onu.lldp_mndp | the owner wants the module listed in the router's neighbour table (LLDP / MikroTik MNDP), e.g. to find its management address | inspect -- logread -e lldp_mndp (it says when it starts announcing and why a round sends nothing) | none on the line: frames go only to the router on the LCT interface; the router learns the hostname, model, firmware version and the LCT address
+uci:gpon.onu.asc | only when the serial console on the SFP edge pins is needed | get env:asc0; it applies at the next boot | on the MA5671A family some routers read the console pins as TX_FAULT and drop the port after the reboot; on the G-010S-A the console holds module-present and TX_DISABLE, and a router that checks module-present sees no module. The module then cannot be reached until the owner re-plugs it. Ask the owner first
+uci:gpon.onu.rebootdirect | the owner's one-shot delayed reboot; an agent reboots with omng agent do reboot instead | get env:rebootcause; get doc:boot after the reboot | never try it: a reboot is an outage and the line registers again; without rebootwait nothing happens
+uci:gpon.onu.rebootwait | with rebootdirect 1: the delay before that one reboot | inspect -- logread -e Reboot | a value that is not a number or out of range schedules nothing (logged)
+uci:gpon.goi.overwrite | only to restore this unit's own calibration from its backup, when inspect -- goi_decode shows goi_config damaged or missing | inspect -- logread -e goi_config (read back identical); inspect -- goi_decode; both options removed after the write | door goi_config; the calibration is per unit: another unit's or a damaged value can keep the laser from working (no registration); a refused value is logged and both options stay
+uci:gpon.goi.goivalue | with gpon.goi.overwrite 1: the calibration text to write, this unit's own backup only | inspect -- logread -e goi_config; inspect -- goi_decode | door goi_config; a value that drops a key of the current one is refused; another unit's values can keep the laser from working
+uci:gpon.onu.tryreboot | the line stays out of O5 for long periods after the fibre is connected and a reboot recovers it | get doc:boot; get env:rebootcause | up to totalreboottry reboots while the line is out of O5; each one is an outage
+uci:gpon.onu.totalrebootwait | tryreboot is on and the module reboots too soon or too late after the line leaves O5 with light present (one check every 5-10 s) | get doc:monitor reboot.waitnum, reboot.trynum | only with tryreboot on and totalreboottry set; too low reboots on a short outage (each reboot is an outage)
+uci:gpon.onu.totalreboottry | tryreboot is on and the module keeps rebooting without reaching O5 (doc:monitor reboot.trynum) | get doc:monitor reboot.trynum; get env:reboottry | only with tryreboot on; each try is a reboot (an outage); the count is kept in the boot loader's reboottry
+uci:gpon.onu.lct_restart_try | the module's link to the router stops passing traffic and only a link restart recovers it (both track IPs stop answering) | get doc:monitor lct_restarts, lct_port_off | needs trackip1, trackip2, total_lct_wait and total_lct_try; each restart takes the router link, and this API, down for 5 s; a wrong track IP causes restarts
+uci:gpon.onu.total_lct_try | lct_restart_try is on and the restarts should stop after this many (doc:monitor lct_restarts) | get doc:monitor lct_restarts | 0 or empty: no restart at all; each restart takes the router link down for 5 s
+uci:gpon.onu.total_lct_wait | lct_restart_try is on and the port restarts on short losses of the track IPs (raise it; one check every 15-30 s) | get doc:monitor lct_restarts | 0 or empty switches the check off; too low restarts the router link on a short ping loss
+uci:gpon.onu.trackip1 | lct_restart_try is on: an address that always answers on the LAN (the router's) | get doc:monitor lct_restarts stays while the router answers | a wrong or silent address, with trackip2 silent too, restarts the router link; one with leading zeros is skipped
+uci:gpon.onu.trackip2 | lct_restart_try is on: a second address that always answers; restarts need both silent | get doc:monitor lct_restarts stays while the router answers | a wrong or silent address, with trackip1 silent too, restarts the router link
+uci:gpon.onu.disable_sigstatus | the owner wants no fibre-loss check and no los_restore; no other symptom calls for it | get doc:monitor checks.sigstatus reads false | 1 switches the check off (0 or no option switches it on); it cancels a pending los_restore
+uci:gpon.onu.los_restore | never for a test: an owner's switch for a module that must return to defaults after repeated fibre losses | get uci:gpon.onu.los_restore | the restore resets the U-Boot address variables (ipaddr, netmask, gateway) and removes the root password, then reboots; kept after a trial, it can fire long after the trial ended
+uci:gpon.onu.los_restore_window | los_restore is on and the owner's gesture (5 fibre losses) needs a longer or shorter window | get doc:monitor los.window_s | only with los_restore on; a long window lets ordinary losses add up to a restore (addresses and root password reset, then a reboot)
+uci:gpon.onu.cop_reboot | the packet engine's self-check keeps reporting an error (doc:monitor cop_errorcode below -4000) and only a reboot clears it | get doc:monitor checks.cop_reboot; inspect -- logread -e copreboot | an error that persists reboots the module again after every boot; each reboot is an outage
+uci:gpon.onu.fifo_overflow_action | the kernel log shows 'FIFO[device] overflow' (inspect -- logread) | inspect -- logread -e omcid | restart = omcid restarts and the line re-registers (an attempt)
+uci:gpon.onu.enable_txstatus | the laser is known to stay off after an emergency stop (O7) or power saving ended | state pon reaches O5 again after such a stop | the monitor switches the laser back on by itself (invisible infrared light); leave it off unless the laser is known to stay off
+uci:gpon.onu.rebootlog | the cause of the monitor's automatic reboots must be read after them | after an automatic reboot: get file:/root/one_click | each automatic reboot writes the log to flash: leave it off otherwise
+uci:gpon.onu.olt_fw_guard | not needed with this firmware: its GPON service never writes the operator's firmware to flash | doc:olt_requests sw_download | off removes the second line of defence against firmware written to flash; omcid never installs the operator's firmware either way
+uci:gpon.ui.expert | the owner's preference (LuCI's Simple / Expert switch); no symptom | get uci:gpon.ui.expert | try changes only the option; LuCI's own switch also swaps the menu (help actions: luci.gpon.ui_mode_set)
+uci:pon_watch.main.enabled | a report is needed and state logger.running is false, or the owner wants no logging | state logger.running; omng agent report | 0 stops every report (report rc 7) and the history a later diagnosis reads; even a manual start is refused
+uci:pon_watch.main.collect_personal | the owner's (try refuses it, rc 6): the owner's consent, on the PON Logger page | get uci:pon_watch.main.collect_personal; state logger.personal_data | 1 = the logger's reports keep personal data (never the serial, PLOAM password or LOID pair)
+uci:omci_agent.main.enabled | the owner's (try refuses it, rc 6): the API's switch, on the PON Logger page; off, every verb but status and help answers rc 5 | omng agent status enabled | an agent never switches its own access
+uci:omci_agent.main.revert_after | the owner's (try refuses it, rc 6): the trial time of a try without --revert-after | get uci:omci_agent.main.revert_after; try --dry-run trial.revert_in_s | a long default keeps a bad change in force longer before it reverts
+uci:omci_agent.main.max_revert_after | the owner's (try refuses it, rc 6): the longest --revert-after or --heartbeat a try may ask | get uci:omci_agent.main.max_revert_after | it bounds every trial and heartbeat
+uci:omci_agent.main.idle_off | the owner's (try refuses it, rc 6): the API switches itself off after this many seconds without a call; 0 = never | omng agent status login.idle_off_s, login.off_in_s | 0 leaves the API and its HTTP login on until the owner switches them off
+uci:omci_agent.main.monitor | the owner's (try refuses it, rc 6): the read-only telemetry login for a monitoring system, on the PON Logger page | omng agent status monitor.enabled, monitor.ready | on, that login reads the telemetry snapshot only (no credential, no write)
+policy:iop_mask bit=0x01 multicast | multicast operation profiles are created VLAN-unaware (as for an OLT whose vendor id is ALCL even without the bit), and channel requests the profile marks unauthorised are carried instead of dropped (only with the bit, on ALCL too) | TV is set up (doc:tv services[]) but the channels the router asks for do not play | doc:tv watching.channels and their traffic | channels the OLT did not authorise are passed on
+policy:iop_mask bit=0x02 tcont_keep | a T-CONT whose Alloc-ID the OLT sets to 0xFF or 0xFFFF (de-allocation) is kept instead of deleted | upstream stops after the OLT resets a T-CONT while the line stays in O5 (inspect -- qos_hw: the T-CONT gone; inspect -- us_grant: no grant) | inspect -- qos_hw keeps the T-CONT across the OLT's reset | upstream bandwidth stays held for a T-CONT the OLT meant to free
+policy:iop_mask bit=0x04 ds_discard | only for an OLT that is neither Huawei (HWTC) nor Alcatel-Lucent (ALCL): when any extended-VLAN row's upstream action is not the default one, every downstream default rule discards, so downstream frames no specific rule matches are dropped | the router receives downstream frames of VLANs no service needs (inspect -- vlan_hw: the default downstream rules pass) | inspect -- vlan_hw: the default downstream rules discard | downstream traffic that only a default rule carried stops
+policy:iop_mask bit=0x08 ds_no_prio | every downstream extended-VLAN rule's two priority-match enables (outer and inner tag) are cleared: the rules stop matching on the 802.1p priority | downstream frames of one priority miss the rule meant for them (inspect -- vlan_hw) | inspect -- vlan_hw: the downstream rules no longer match on priority | rules that separate traffic by priority no longer do
+policy:iop_mask bit=0x10 rate_x125 | a GEM traffic descriptor's CIR and PIR are multiplied by 125: the OLT's numbers are read as kbit/s instead of G.988's bytes/s | a service is limited to about 1/125 of the plan (doc:qos_prov rates; inspect -- qos_hw shaper rates) | inspect -- qos_hw: the shaper rates are 125 times the descriptor's | on an OLT that sends bytes/s the limits become 125 times too high (no effective limit)
+policy:iop_mask bit=0x20 common_ip | effect=unknown at each extended-VLAN set-up the packet engine's common IP handling and Layer 2-only metering are switched on; what this changes in the traffic is not decoded | - | - | unknown: the effect on traffic is not decoded, and no line is known to need it
 
 [docs] every status document: what it holds, source, writer, cadence (fields: doc.NAME)
 L: doc fields age=yes|no src | writer | cadence | what it holds. NAME (the first word) is the one name of a document: omng agent get doc:NAME reads it when src is a file under /var/run/omci-ng, and help doc.NAME lists its fields (legend below); another src = where it comes from (a command: omng agent inspect -- PROGRAM; the minute history: omng agent live). age=yes: the document carries updated_s (monotonic s when written) and pid (its envelope's, or a bare document's own), so get doc: answers age_s (seconds since written) and writer_running; age=no: both null.
 cred_change 16 age=yes /var/run/omci-ng/cred_change.json | config_onu | once per boot (omcid's first start) | did a GPON credential change since the previous boot (booleans only, no value)
 monitor 34 age=yes /var/run/omci-ng/monitor.json | monitor | 1 s tick, written on change; raw analog words at most every 5 s | the line watchdog: PLOAM state, LOS, laser TX check, reboot policy counters
-sfp_i2c 143 age=yes /var/run/omci-ng/sfp_i2c.json | omci_ngd (its EEPROM module) | on host writes, saves, alarm changes; DDM at most every 5 s | the SFP EEPROM the router reads (SFF-8472 A0h/A2h): identity, DDM, thresholds, host reads/writes
+sfp_i2c 147 age=yes /var/run/omci-ng/sfp_i2c.json | omci_ngd (its EEPROM module) | on host writes, saves, alarm changes; DDM at most every 5 s | the SFP EEPROM the router reads (SFF-8472 A0h/A2h): identity, DDM, thresholds, host reads/writes
 omci_ngd 24 age=yes /var/run/omci-ng/ngd.json | omci_ngd | at most every 5 s, on change; also ubus call omci_ngd status | the status daemon's own view: the omcid it follows, the OLT's identity, the OMCI recording, its link to omcid's events
-ngd_events 127 age=yes /var/run/omci-ng/events.json | omci_ngd | on a new ring entry at most every 5 s; counters within 60 s; also ubus call omci_ngd events | PLOAM / alarm / link / optic event rings of this boot (omng agent events reads them)
-live 179 age=yes /var/run/omci-ng/live_now.json | omci_ngd (live sampler) | every second while a LuCI page polls; with none, the last such sample stays (its age: get doc:live sample_age_s) and the minute history is omng agent live | live samples: m["GROUP.METRIC"][] = a series, newest last
-live_slow 149 age=yes omng agent live (ubus call omci_ngd live, watch false) | omci_ngd | one sample a minute, always; the newest 1440 (24 h) kept | the minute history of the live sampler (not a file): traffic, light, PON state, errors, alarms; omng agent live reads it
+ngd_events 132 age=yes /var/run/omci-ng/events.json | omci_ngd | on a new ring entry at most every 5 s; counters within 60 s; also ubus call omci_ngd events | PLOAM / alarm / link / optic event rings of this boot (omng agent events reads them)
+live 182 age=yes /var/run/omci-ng/live_now.json | omci_ngd (live sampler) | every second while a LuCI page polls; with none, the last such sample stays (its age: get doc:live sample_age_s) and the minute history is omng agent live | live samples: m["GROUP.METRIC"][] = a series, newest last
+live_slow 151 age=yes omng agent live (ubus call omci_ngd live, watch false) | omci_ngd | one sample a minute, always; the newest 1440 (24 h) kept | the minute history of the live sampler (not a file): traffic, light, PON state, errors, alarms; omng agent live reads it
 live_inv 22 age=yes /var/run/omci-ng/live_inv.json | omci_ngd | at start, then when it changed | what the live sampler can read (inventory)
 qos_hw 91 age=yes omng qos_hw --json | omng qos_hw | on demand | queues, T-CONTs, GEM ports as programmed in the chip
 vlan_hw 113 age=yes omng vlan_hw --json | omng vlan_hw | on demand | what the packet engine does to VLAN tags
@@ -772,35 +1048,36 @@ slot_inspect 32 age=yes omng slot_inspect /dev/mtdN --json | omng slot_inspect |
 uboot_inspect 41 age=yes omng uboot_inspect --json | omng uboot_inspect | on demand | the boot loader: version, built-in vs in-use settings
 mib 146 age=yes /var/run/omci-ng/mib.json | omci_mib --build | on demand (LuCI MIB page, the logger) | the whole MIB decoded with each ME's origin (omci_mib --json prints it)
 qos_prov 86 age=yes omci_qos_prov --json | omci_qos_prov | on demand | QoS the OLT provisioned in OMCI
-us_grant 58 age=yes omng us_grant --json | omng us_grant | on demand (measure during an upload) | upstream bandwidth the OLT really grants
-mgmt_probe 35 age=yes omng mgmt_probe --json | omng mgmt_probe | on demand | does the management-VLAN IP host work
+us_grant 49 age=yes omng us_grant --json | omng us_grant | on demand (measure during an upload) | upstream bandwidth the OLT really grants
+mgmt_probe 32 age=yes omng mgmt_probe --json | omng mgmt_probe | on demand | does the management-VLAN IP host work
 flash_health 78 age=yes omng flash_health --json | omng flash_health | on demand | the flash part, bit-rot, program/erase failures
 flash_test 54 age=yes /var/run/omci-ng/flash_test.json | omng flash_test | while a test runs | a flash test of a free slot
 flash_map 72 age=yes /var/run/omci-ng/flash_map.json | omng flash_map | while a job runs; omng flash_map show --json for the map | the flash layout and a running copy/backup job
-service_map 171 age=yes /var/run/omci-ng/service_map.json | omcid | every compile: 1 s after an OLT write burst, on a uvlan/tvlan/mgmt_vlan/mc_vlan change; a service's traffic (multicast, or placed nowhere): its state at once, its counts at most once a minute (read every 10 s); also ubus call omcid services | the OLT's services decoded: GEM ports, T-CONTs, VLAN steps, whether each reaches the router
+service_map 168 age=yes /var/run/omci-ng/service_map.json | omcid | every compile: 1 s after an OLT write burst, on a uvlan/tvlan/mgmt_vlan/mc_vlan change; a service's traffic (multicast, or placed nowhere): its state at once, its counts at most once a minute (read every 10 s); also ubus call omcid services | the OLT's services decoded: GEM ports, T-CONTs, VLAN steps, whether each reaches the router
 tv 143 age=yes /var/run/omci-ng/tv.json | omcid | on a compile or a join / leave (at most 1/s); counters every 60 s, every 10 s while read over ubus; none without multicast | the TV service: the OLT's set-up (source olt), the router's channels (router), the multicast core's counts (module), traffic (measured)
 slot_verify 57 age=yes /var/run/omci-ng/slot_verify.SLOT.json | omng slot_verify | on demand (read with file:, the name has a dot) | a slot's image verified against its checksums
-omcid 230 age=yes /var/run/omci-ng/omcid.json | omcid | at each start and after every MIB template load (start, OLT MIB reset) | omcid's configuration, MIB template and edits, identity presented, OLT identity, MIB state, re-registrations
+omcid 118 age=yes /var/run/omci-ng/omcid.json | omcid | at each start and after every MIB template load (start, OLT MIB reset) | omcid's configuration, MIB template and edits, identity presented, OLT identity, MIB state, re-registrations (the identity in force: persona.json)
+persona 125 age=yes /var/run/omci-ng/persona.json | omcid | with omcid.json, at the same writes: each start, every MIB template load, every change of omcid's facts | the identity omcid shows the OLT: the model in force and its layers, every value the OLT reads and who gives it (the owner's settings as read are owner.json's), the answer rule, the Dying Gasp decision, what was answered without being carried out
+owner 8 age=yes /var/run/omci-ng/owner.json | omcid | with omcid.json and persona.json, at the same writes | the owner's settings as read: every option of the owner's that is part of what the OLT sees, and every item of the custom profile in use, with what became of each; a text the option's validator refuses is named by its option and place, never shown
 omci_stats 97 age=yes /var/run/omci-ng/omci_stats.json | omcid | at most every 5 s while a counter moved | OMCI message counters, newest refusals, the set-up's refusal tally
 olt_requests 106 age=yes /var/run/omci-ng/olt_requests.json | omcid | at start, at every ME 158 Set and software-download step | what the OLT asked for beyond the MIB: software download (blocked by the firmware guard), LOID check, remote control
 olt_asked 44 age=yes /var/run/omci-ng/olt_asked.json | omcid | when an OLT request arrived, at most every 5 s; ubus call omcid olt_asked answers from memory | every OLT request since omcid's start, one row per class + action + answer (+ why refused); per class what the OLT reads, writes, tests
-library 28 age=no /var/run/omci-ng/library.json | omcid | at each load of the persona library | the devices and stacks gpon.onu.persona / persona_stack may name, and the words a row option takes
+library 25 age=no /var/run/omci-ng/library.json | omcid | at each load of the persona library | the devices gpon.onu.persona may name, the families, and the words a row option takes
 unit_env 33 age=yes omng unit_env plan --json | omng unit_env | on demand; /etc/omci-ng/restore_report.json after a restore | the U-Boot env restore plan
 unit_env_vars 6 age=yes omng unit_env plan --json | omng unit_env | on demand | per-variable rows of a unit_env plan
 unit_env_reset 32 age=yes /var/run/omci-ng/unit_env_reset.json | omng unit_env reset | while a reset is planned or runs | a U-Boot env reset (one-way door uboot)
 unit_env_envtest 32 age=yes /var/run/omci-ng/unit_env_envtest.json | omng unit_env envtest | while a test runs | a U-Boot env write test
 unit_env_calgate 6 age=yes omng unit_env calgate --json | omng unit_env | on demand | the calibration gate
-stick_id 57 age=yes omng stick_id --json | omng stick_id | on demand | which stick: board, flash, firmware images, boot loader
+stick_id 55 age=yes omng stick_id --json | omng stick_id | on demand | which stick: board, flash, firmware images, boot loader
 boot 15 age=yes /var/run/omci-ng/boot.json | config_onu boot | after every step of a start-up stage | the start-up's steps and results
-assist 80 age=no omci_assist --json | omci_assist | computed on demand | the Connection assistant's diagnosis (codes: help assist)
+assist 74 age=no omci_assist --json | omci_assist | computed on demand | the Connection assistant's diagnosis (codes: help assist)
 agent 66 age=yes /var/run/omci-ng/agent.json | omng agent (write verbs) | after every journal change and at a boot with a journal | the agent API's experiment log
 drops 94 age=yes /var/run/omci-ng/drops.json | omci_ngd | when a drop record changes, at most every 5 s (not while memory is low); a record closes 120 s after its last trigger | one frozen record per exit from O5 / host-link drop, 60 s before to 120 s after: PLOAM both ways, alarms, link, OMCI headers, 5-s and minute samples; the newest 4, kept apart from every ring
-retired (no producer on this image; older reports only): engine model ngd_rules recipe
 units by name suffix (int/number fields): _kbps=kbit/s _pps=packets/s _ps=0.001/s _hz=Hz _ms=ms _us=us _s=s _kb=KiB _bytes=B _pm=permille _permille=permille _c100=0.01C _x100=0.01 _nw=nW _mw=mW _uw=uW _dbm=dBm _ma=mA _v=V _c=C
-fields legend: path type [class] [u=unit] [v=values] [m=meaning]. path: a.b = nested member, [] = list item, [N] = list of N, {} = any key of a map, ["k.x"] = a key that holds a dot (live's m["cpu.util_pm"]), a.<x|y>.b = one row for a.x.b and a.y.b (members alike in everything else). type: i int, n number, s string, b bool, x int|str, ? = may be null, o?/l? = the object/list may be null, o = a member as a whole (its note covers the fields below it), ->NAME = the object's fields are in help doc.defs under NAME. class (privacy): none = diagnostic, p personal (a report carries it only with the user's consent), s secret (credential: never leaves the module), own = the class its own row names (its `class` member, or `secret` true). unit: the name's suffix says it (the units line above); u= = another unit; neither = none (a count, an id, a code). A time point's clock (monotonic or epoch) is in its m= where known. A doc topic's second line: src = where to read it; key K = the fields are under member K of the envelope {schema, tool, version, pid, uptime_s, updated_s, K:{...}}; bare = they are the whole document.
+fields legend: path type [class] [u=unit] [v=values] [m=meaning]. path: a.b = nested member, [] = list item, [N] = list of N, {} = any key of a map, ["k.x"] = a key that holds a dot (live's m["cpu.util_pm"]), a.<x|y>.b = one row for a.x.b and a.y.b (members alike in everything else). type: i int, n number, s string, b bool, x int|str, ? = may be null, o?/l? = the object/list may be null, o = a member as a whole (its note covers the fields below it), ->NAME = the object's fields are in help doc.defs under NAME. class (privacy): none = diagnostic, p personal (a report carries it only with the user's consent), s secret (credential: never leaves the module), own = the class its own row names (its `class` member, or `secret` true), authored = a model document's text: as none, but personal where the document says its model is installed (persona base.local, a library entry's installed), the family's or the module's words (its row's source) apart. unit: the name's suffix says it (the units line above); u= = another unit; neither = none (a count, an id, a code). A time point's clock (monotonic or epoch) is in its m= where known. A doc topic's second line: src = where to read it; key K = the fields are under member K of the envelope {schema, tool, version, pid, uptime_s, updated_s, K:{...}}; bare = they are the whole document.
 
 [events] omng agent events: every kind and its fields
-L: kind fields: meaning. Every event: t_ms (ms of this boot's monotonic clock, stored by its source: an event never changes), kind and wall (t_ms on the wall clock, UTC, through the clock of the reply: help exit clock); a source's own `kind` member is renamed type. cursor = "BOOT8.T_MS.K" (K = rank among same-time events; BOOT8.T_MS.0 = from moment T_MS). The rings keep their newest 32 entries (PLOAM messages 48 + 32 kept near state changes, optic 8), the OMCI recording its newest records: lost[] says, per kind, what its source no longer holds (dropped, from_t_ms).
+L: kind fields: meaning. Every event: t_ms (ms of this boot's monotonic clock, stored by its source: an event's t_ms and kind never change; the members of a run grow while it lasts — ploam_msg count / last_ms, refused count, drop state / exits / end_ms until closed, omcid_start running / mib_loaded / mib_error), kind and wall (t_ms on the wall clock, UTC, through the clock of the reply: help exit clock); a source's own `kind` member is renamed type. cursor = "BOOT8.T_MS.K" (K = rank among same-time events; BOOT8.T_MS.0 = from moment T_MS, BOOT8 = the reply's boot). The rings keep their newest 32 entries (PLOAM messages 48 + 32 kept near state changes, optic 8), drops its newest 4 records, the OMCI recording its newest records (a refused burst that may have begun in what it overwrote is left out): lost[] says, per kind, what its source no longer holds (dropped; null = not counted: an omci_ngd restart of this boot takes every ring's earlier entries) and from when it is complete (from_t_ms). A row with gap{from_ms, to_ms} is a window omci_ngd did not read that device at all (source onu|optic overflow — the driver's overflow flag, no count — | stall | unsubscribed; to_ms and from_t_ms null = not read now): nothing of that window is in any ring. The agent's own records come from history (help verbs history: its last 16-32 KiB).
 boot: this boot (t_ms 0)
 ploam state:i(0-7) previous:i(0-7) source:s(initial|event) driver_mono_ms:i?(ms): the PLOAM O-state timeline (help terms: ostate); entry of ngd_events timeline[] (help doc.ngd_events)
 ploam_msg last_ms:i(ms) count:i dir:s id:i name:s onu_id:i? secret:b info:s ident:s? credential:o: a PLOAM message (help terms: ploam.down / ploam.up), from the 48-entry ring and the ones it pushed out near a state change; count / last_ms = a run of the same message; entry of ngd_events ploam[] (help doc.ngd_events)
@@ -859,14 +1136,13 @@ finding id.serial err registered | The OLT does not recognise this module's seri
 finding reg.power_stepping warn registered | The OLT may not receive this module at the power it requested. | uci sn_power_cycling=1 · 2 · launch_power · fix.sn_power_cycling · live · counts_attempts false; none when on
 finding id.loid err registered | 2: The OLT does not recognise this module's LOID. | 2: ask omci_loid · 2 · needs_info · fix.enter_loid · reregister — 3: ask omci_lpwd · fix.enter_loid_password · reregister — 4: none
 finding id.password err registered | The OLT rejected the registration password. | ask ploam_password · 2 · needs_info · fix.enter_password · reboot
-finding id.olt_checks_identity err omci | The OLT probably accepts only the make and model of the operator's own device. | ask vendor_id,equipment_id,ont_version,omcid_version · device_fields: persona,omcid_version2 — taken with the asked values, never asked: persona = a device of the library. W1232: a device named there FILLS NOTHING — a label field left EMPTY is not written and not required, because an empty label option presents that device's own value; a typed value is written as the owner's own. persona empty or auto names no device: vendor_id, equipment_id and ont_version stay required. Each value is judged by THE option validator; a required value not typed is needs-values · 2 · needs_info · fix.enter_identity · omcid_restart
+finding id.olt_checks_identity err omci | The OLT probably accepts only the make and model of the operator's own device. | ask persona — the model, judged by THE option validator; not typed: needs-values. The fix writes gpon.onu.persona — as a journal trial — and nothing else of the identity: every value the OLT reads is the model's, or the owner's own from ONU Configuration — its one editor, so no undo record of the assistant can put an older value back over one saved there; a value given for any other option is not read · 2 · needs_info · fix.choose_model · reregister
 finding id.not_applied warn omci | The OLT received a different identity than the configured one. | none
 finding me.unknown_class warn omci | (other:) The module answered "unknown item" to a request of the OLT. | none
-finding me.unknown_instance warn omci | The OLT expects the Ethernet port in a different place on this module. | uci pon_slot=N · 2 · reconnects · fix.set_slot · omcid_restart
-finding me.ip_hosts info omci | The OLT provisions more internet connections on this module than it offers. | uci ip_hosts=N · 2 · reconnects · fix.set_ip_hosts · reregister
-finding me.uni_type warn service | The OLT expects a different kind of port on this module. | uci uni_type · 2 · reconnects · fix.set_uni_type · reregister
+finding me.unknown_instance warn omci | The OLT expects the Ethernet port in a different place on this module. | uci pon_slot=N, a journal trial · 2 · reconnects · fix.set_slot · reregister
+finding me.ip_hosts info omci | The OLT provisions more internet connections on this module than it offers. | uci ip_hosts=N, a journal trial · 2 · reconnects · fix.set_ip_hosts · reregister
+finding me.uni_type warn service | The OLT expects a different kind of port on this module. | uci uni_type, a journal trial · 2 · reconnects · fix.set_uni_type · reregister
 finding omci.reset_loop warn omci | The OLT keeps restarting this module's set-up because it rejects one of its answers. | none
-finding omci.remedy warn omci | The module knows a change that may stop this. | trial · 2 · reconnects · fix.try_remedy · effect reregister
 finding omci.other_refused info omci | (harmless:) The module refused %d request(s) the services do not use. | none
 finding id.host_serial info registered | The router wrote a serial number into the module that the module cannot use. | none
 finding us.header_clip info registered | The OLT requested a longer upstream burst preamble than this module sends. | none
@@ -874,30 +1150,31 @@ finding ploam.alloc_reorder info registered | The OLT re-registered this module 
 finding reg.ranging_loop info registered | The OLT keeps starting this module's registration without completing it. | none
 finding mgmt.vlan_local info service | The management VLAN stays on the module. | none
 finding svc.not_delivered_one warn service | A service the OLT set up does not reach the router. | none
-finding svc.conflict warn service | One of the local VLAN settings cannot be applied to the OLT's services. | none
+finding svc.conflict by none | olt: The OLT set up a VLAN rule that the module cannot place exactly as sent. | none
 finding svc.vlans_passed info service | The operator's VLAN(s) %s reach(es) the router tagged, as they are. | none
 finding svc.absent_uni_duplicate info service | The OLT also set up a service / %d services for an Ethernet port this module does not have. | none
+finding svc.same_vlan info service | The OLT also set up a service / %d services for another port of its device, with a VLAN / VLANs the router already gets. | none
 finding mc.tv info, service | a multicast service the map calls delivered yes — STRUCTURAL: its set-up can reach the router — whose frames have NOT been seen reaching it. | none
-finding mgmt.not_delivered warn service | The management VLAN you set does not reach the module. | none
-finding omcid.not_answering warn omci | omcid does not answer. | none
+finding mgmt.not_delivered warn service | The configured management VLAN does not reach the module. | none
+finding omcid.not_answering warn omci | The GPON service does not answer. | none
 finding omcid.persona info omci | The module presents itself to the OLT as %s. | none
 finding omcid.accepted info omci | The module keeps %d setting(s) of the OLT as sent. | none
 finding omcid.refused warn omci | The module could not carry out %d request(s) from the OLT. | none
+finding id.persona_unusable warn omci | The module cannot answer as a %s. | none
 finding router.advice info service | The router needs settings of its own on this line. | none
 finding fw.push_blocked info omci | The operator tried to install its own software on this module. | none
-finding fw.guard_off warn omci | Protection against operator software updates is switched off. | uci olt_fw_guard=1 · 0 · safe · fix.guard_on · live
+finding fw.guard_off warn omci | Firmware protection is switched off. | uci olt_fw_guard=1 · 0 · safe · fix.guard_on · live
 finding olt.remote_control warn omci | The OLT tried to take remote control of this module. | none
-evidence ev.sn_no_id - | The module announced its serial number, but the OLT never assigned it a connection number.
+evidence ev.sn_no_id - | The module announced its serial number, but the OLT never gave it its number on the fibre (ONU-ID).
 evidence ev.loid_verdict - | The OLT checked the LOID and reported that it does not know it.
 evidence ev.password_then_stop - | The OLT requested the password, then deregistered the module immediately after the response.
 evidence ev.stall - | The OLT stopped sending configuration and has been silent for over a minute.
 evidence ev.identity_reads - | Just before it stopped, it read this module's make, model and software version.
 evidence ev.no_recording - | No recording of the messages is available, so this is a likely cause, not a certain one.
-evidence ev.identity_sent - | <what>: the OLT read "%s", and the configured value is "%s".
+evidence ev.identity_sent - | The OLT read "%s", and the module presents "%s".
 evidence ev.unknown_me - | The module answered "unknown item" %d time(s).
 evidence ev.reset_loop - | The OLT restarted the set-up %d times in the last %d minutes.
 evidence ev.reset_trigger - | It came right before %d of the recorded restarts.
-evidence ev.remedy - | A recorded line shows it working.
 evidence ev.reset_resent - | The OLT sent that request %d times before giving up.
 evidence ev.unknown_instance - | The module answered "unknown port" to requests for slot %d.
 evidence ev.ip_hosts - | The module answered "unknown" to %d requests for another internet connection.
@@ -914,7 +1191,7 @@ evidence ev.uni_pointer - | The OLT set up its service on a virtual port (as a r
 evidence ev.service_traffic - | Traffic passes both ways on this service (%d kbit/s down, %d up).
 evidence ev.service_map - | Its data travels on %d channel(s) from the OLT.
 evidence ev.guard_blocked - | <kind text> — [N times, last ]<age>.
-evidence ev.omcid_no_answer - | omcid gave no answer within 1.5 seconds.
+evidence ev.omcid_no_answer - | The GPON service gave no answer within 1.5 seconds.
 evidence ev.guard_setting - | The protection setting is off.
 evidence ev.mgmt_local - | A management VLAN is set, so the module keeps it and does not pass it to the LAN.
 evidence ev.remote_control - | "The OLT tried to <X>[ (N times)]." X: run commands on this module (ONU remote debug, ME 158) · reset this module to factory defaults (ME 245, on HSGQ equipment) · open a command line on this module (Huawei's transparent channel, ME 65437) · reach a remote-control entry (ME <class>).
@@ -923,15 +1200,14 @@ label fix.sn_power_cycling - | Try full and lower power in turn
 label fix.enter_loid - | Enter the LOID
 label fix.enter_loid_password - | Enter the LOID password
 label fix.enter_password - | Enter the registration password
-label fix.enter_identity - | Enter the details of the operator's device
+label fix.choose_model - | Choose the model of the operator's device
 label fix.set_slot - | Number the port as slot %d
 label fix.set_ip_hosts - | Offer %d connections
 label fix.set_uni_type - | Switch to the virtual port type (VEIP) / Switch to the Ethernet port type (PPTP)
 label fix.guard_on - | Switch the protection back on
-label fix.try_remedy - | Try the change
 label fix.none - | (no button)
 risk safe 0 | Safe (only this module)
-risk needs_info 2,kindask | Needs information from you
+risk needs_info 2,kindask | Needs a value to be entered
 risk reconnects 2,kinduci | Visible to the OLT — the module re-registers
 risk launch_power 2,namedbythefix(reg.power_stepping) | Visible to the OLT — the module's launch power changes
 result applied ok=yes | the fix is in place (committed and announced)
@@ -942,13 +1218,13 @@ result busy ok=no | another assistant action holds the lock
 result unknown-id ok=no | no current finding has this id
 result no-fix ok=no | the finding has nothing to apply
 result needs-values ok=no | an ask fix without a value for each field (ask lists them)
-result bad-value ok=no | a value the module's option validator refuses — the ONE registry (config_onu key_check, gpon_keys.c gk_check), which LuCI's fields read too (option names it, error is its reason); also a bad device_fields value of fix.enter_identity (persona: not a device of the installed library)
-result already-applied ok=no | undo first
+result bad-value ok=no | a value the module's option validator refuses — the ONE registry (config_onu key_check, gpon_keys.c gk_check), which LuCI's fields read too (option names it, error is its reason); also the persona of fix.choose_model that is not a device of the installed library
+result already-applied ok=no | undo first (an identity fix: while its trial is open)
+result experiment-open ok=no | an identity fix: another trial is open in the journal (the agent API's, or another fix's): close it first — the journal's reason in error
+result no-trials ok=no | an identity fix: the journal (package omci-utils-ng-assist) is not installed; nothing was changed
+result trial-failed ok=no | an identity fix: the journal refused or failed for another reason (its own error); nothing was changed
+result keys-unreadable ok=no | the option table (config_onu keys) could not be read, so whether the fix writes an identity value cannot be told: nothing was changed
 result attempt-limit ok=no | a tier-2 fix needs the owner's confirmation (i_understand) under the attempt rule, limit says which part: refused — 2 re-registrations within 24 h whose 10-min window ended with no acceptance and at least one real rejection (a Deactivate_ONU-ID / Disable_Serial_Number after our Password, the LOID verdict 2-4, or O7 — not being admitted yet is no rejection); accepted — 4 re-registrations within 24 h that were not refused (an O5 held 60 s with the OLT's OMCI at any point of the window, also after rejections; not judged yet; or neither); cooldown — the previous re-registration's outcome is not known yet and it is less than 10 min old (retry_in_s: the seconds left). attempts_24h = all of them
-result trial ok=yes | a remedy trial started (experiment, revert_in_s)
-result trial-open ok=no | another trial is open
-result trial-failed ok=no | the trial was refused or failed (error)
-result no-trials ok=no | no trial mechanism installed
 result write-failed ok=no | a file could not be written; nothing is left half-done
 result not-applied ok=no | undo of a fix that is not applied
 result changed-since ok=no | undo refused: the user changed an option since (options); force restores anyway
@@ -966,7 +1242,7 @@ refusal other harmless=no | The module refused this request.
 [diagnose] symptom -> what to read -> what it means (analysis order: light, registration, OMCI, services, traffic)
 L: sym symptom | read (commands) | meaning / next
 sym no light, weak light | state (pon.los, pon.rx_dbm); get doc:monitor; get doc:sfp_i2c (ddm) | los true / rx_dbm < -27: fibre, connector, splitter; > -8: too strong (attenuator). Assistant: light.*
-sym internet dropped (now or hours ago) | get doc:drops first (records[]: every O5 exit / host-link drop of this boot, the newest 4, 60 s before to 120 s after; mono_ms + UTC wall); then state (pon.o5_losses, since_s), events --kinds ploam,ploam_msg,alarm,link --since BOOT8.T_MS.0 (T a minute before; each event has its wall time) and live --from-ms T (traffic, light, alarms by the minute) | a Deactivate_ONU-ID to our onu_id right before the exit and no alarm = the OLT deactivated the module; Assign_ONU-ID target=other in the same seconds = it re-ranged other ONUs too (OLT / PON side); LOS / rx_power_low first = light lost (the line); no record and O5 steady while traffic falls = beyond the PON (the router or the operator's network)
+sym internet dropped (now or hours ago) | get doc:drops first (records[]: every O5 exit / host-link drop of this boot, the newest 4, 60 s before to 120 s after; mono_ms + UTC wall); then state (pon.o5_losses, since_s), events --kinds ploam,ploam_msg,alarm,link --since BOOT8.T_MS.0 (T a minute before; each event has its wall time) and live --from-ms T (traffic, light, alarms by the minute) | a Deactivate_ONU-ID to our onu_id right before the exit and no alarm = the OLT deactivated the module; Assign_ONU-ID target=other in the same seconds = it re-ranged other ONUs too (OLT / PON side; neighbour=A, B …: which other module, by a name of this boot); LOS / rx_power_low first = light lost (the line); no record and O5 steady while traffic falls = beyond the PON (the router or the operator's network)
 sym stuck O1-O2 | events --kinds ploam | light but no OLT answer: wrong port / no OLT laser; reg.o1o2
 sym stuck O3, no ONU-ID | get uci:gpon.onu, get env:nSerial; events --kinds ploam,ploam_msg | the OLT does not know the serial: gpon.onu.nSerial = the operator's device's; reg.no_id / id.serial
 sym Deactivate after password | events --kinds ploam_msg (Request_Password then Deactivate_ONU-ID / Disable_Serial_Number) | wrong PLOAM password (gpon.onu.ploam_password, ploam_password_fmt); id.password
@@ -974,18 +1250,19 @@ sym LOID refused | get doc:olt_requests (logical_id_check); inspect -- omci_assi
 sym O5 <-> O6/O2 cycling | events --kinds ploam,ploam_msg,alarm; state pon.o5_losses; live (light, errors by the minute) | light level and alarms first, then identity; reg.flap
 sym O7 | events --kinds ploam,ploam_msg | the OLT disabled the serial: reg.disabled
 sym MIB-reset loop (>= 3 OLT MIB resets in 10 min) | events --kinds mib_reset,refused; get doc:olt_asked (after.reset); trace | omci.reset_loop names what the OLT checks after its last write (trigger, check[]); the identity reads before every reset open any set-up
-rule remedies: omci_assist --json remedies, from the closed table /usr/share/omci-ng/assist/remedies.json (none active as shipped): omci.remedy_<row> only on a failing line; its remedy.changes are try uci: changes
 sym OMCI stops after identity reads (ONU-G 256, ONU2-G 257, software image 7) | trace --last 50 | the OLT rejects the identity: gpon.onu.vendor_id / equipment_id / ont_version / omcid_version of the operator's device; id.olt_checks_identity
-sym what the OLT sees of the module, which ONT it answers as | get profile:; get doc:library; inspect -- profile export | name null = no stock ONT in force (the serial maker's stack answers alone); base.by owner|identity = who chose it; base.identity_match false = the base is not the device the configured vendor / equipment ID name: the OLT may refuse the module; evidence.match provisional = unproven on a line; presented[] from module = the module's own value reaches the OLT; changes[] state refused|unused = an owner's option not in force (why). Another base, or one value: help profile
-sym refused answers | get doc:olt_asked; events --kinds refused; get doc:omci_stats | result 4 unknown ME / 5 unknown instance the OLT received: the profile in force answers so (doc:omcid persona.facts[] refusals / known_classes, accept strict), or a full store; other requests are answered done or as present and listed in doc:omcid persona.accepted[] (result = what omcid would have answered, never sent). Layout (pon_slot, uni_type, ip_hosts) matters only where a stored request costs a service: assistant me.unknown_instance, me.uni_type
+sym what the OLT sees of the module, which ONT it answers as | get profile:; get doc:library; inspect -- profile export | name null = no stock ONT in force (the serial maker's family answers alone); base.by owner|identity = who chose it; base.identity_match false = the base is not the device the configured vendor / equipment ID name: the OLT may refuse the module; evidence.match provisional = unproven on a line; cells[] in_force.from module = the module's own value reaches the OLT, same false = the owner's value replaces the model's; doc:owner changes[] state refused|unused = an owner's value not in force (why). Another base, or one value: help profile
+sym refused answers | get doc:olt_asked; events --kinds refused; get doc:omci_stats | result 4 unknown ME / 5 unknown instance the OLT received: the profile in force answers so (doc:persona persona.facts[] refusals / known_classes, the row unsupported in force refuse), or a full store; other requests are answered done or as present and listed in doc:persona persona.accepted[] (result = what omcid would have answered, never sent). Layout (pon_slot, uni_type, ip_hosts) matters only where a stored request costs a service: assistant me.unknown_instance, me.uni_type
 sym what did the OLT ask, how was it answered | get doc:olt_asked | asked[]: answer + why per class/action; after.retried / after.reset = what the OLT insists on; expects[]: attributes it reads / writes
 sym services set up, no traffic | state services.list (per service: delivered, why, its VLAN pairs and GEM ports); get doc:service_map (purpose, decision, reason, router, delivery, the filters); get me:171 (ext VLAN); inspect -- vlan_hw; inspect -- qos_hw | a service not delivered: its reason / why; the router expects another VLAN: the delivery choice below; local.untag / local.tvlan placed false or local.refused[]: an owner setting that cannot be applied (its reason code / why); svc.*
+sym a service on a second bridge is not delivered (the OLT set up two ports of its ONT model) | get doc:service_map (services[].reason, why; router_point.plan) | the router's port is in ONE bridge (router_point): reason same_vlan = the router gets that VLAN once, from the service `why` names (no action needed when both lead to the same network); other_bridge = a VLAN the router's bridge does not carry: it does not reach the router, and no setting joins the second bridge; needs_uni / no_router_point = the router has no port at all
 sym a service reaches the router the wrong way (tagged / untagged / another VLAN) | get doc:service_map (services[].delivery: choice tagged|untagged|vlan|any|none, by engine|owner, olt_vid; router.vid) | the owner's choice per service (LuCI GPON > Connection, the service's Change...) is two existing options keyed on delivery.olt_vid = V: untagged = try uci:gpon.onu.uvlan=V · tagged as the operator sends it = a pair V:V in uci:gpon.onu.tvlan · router VLAN R = a pair R:V · automatic (as the OLT set up the router's port) = neither names V (remove V's pair; clear uvlan if it is V). Keep the other tvlan pairs; uvlan names ONE service; R must not carry another service (router.vid, a pair's router side). olt_vid null = not choosable. Effect live (omcid recompiles, no re-registration); the trial's verdict watches the router's DHCP / PPPoE requests (service_check)
 sym a VLAN ends at the module, not the router (voice, management) | get doc:service_map (services[].ip_host, reason module_ip_host) | a VLAN the OLT ends at the module's own IP host also goes to the router, unless ip_host.kept: mgmt_vlan (the owner's gpon.onu.mgmt_vlan keeps it: clear that to give it to the router), olt_address (the OLT configured the address itself: the operator reaches the module there), two_services, router_filter, other_bridge. needs_phone = the operator's SIP voice: no phone port on the module
-sym TV does not play | get doc:tv (services[] the OLT's TV set-up, watching.groups[] the router's joins — tv false + not_tv link_local|protocol|outside_list = the router's own IPv6 / discovery groups or outside the OLT's list, not TV; watching.channels = the TV ones —, traffic measured, igmp counts; rates there are B/s, x 8 / 10^6 = Mbit/s) | present false = no TV set up; a channel but traffic.forwarded flat = stopped at the module; no channel = the router asked for none, or igmp.refused / rate_dropped; igmp.malformed_why says what the module could not take, igmp.failed_why the step a join stopped at, igmp.outside_table = joins outside the OLT's channel table (sent on, never opened to the router), igmp.own = its own frames (not a fault)
+sym TV does not play | get doc:tv (services[] the OLT's TV set-up, watching.groups[] the router's joins — tv false + not_tv link_local|protocol|outside_list = the router's own IPv6 / discovery groups or outside the OLT's list, not TV; watching.channels = HOW MANY held groups are TV channels (a number, not a list: the TV ones are the groups with tv true) —, traffic measured, igmp counts; the OLT's bandwidths there (imputed_bw, the monitor's cur_bw) are B/s, x 8 / 10^6 = Mbit/s; the measured traffic.rx_kbps is kbit/s) | present false = no TV set up; a channel but traffic.forwarded flat = stopped at the module; no channel = the router asked for none, or igmp.refused / rate_dropped; igmp.malformed_why says what the module could not take, igmp.failed_why the step a join stopped at, igmp.outside_table = joins outside the OLT's channel table (sent on, never opened to the router), igmp.own = its own frames (not a fault); the router expects TV on another VLAN or untagged: try uci:gpon.onu.mc_vlan=u|N (doc:service_map local.tv says whether it is in force; the trial is judged by TV reaching the router: keep a channel playing)
 sym the router's untagged frames go nowhere / to the wrong service | get doc:service_map (untagged{source,olt_vid,why}) | never picked by the module: source olt = the OLT's own handling of the router's port (ME 171 rows, ME 78, or its VLAN filter: one admitting only VLAN V tagged drops untagged frames, as the operator's device does); none = nothing set there (frames cross unchanged); owner = uvlan. Fix: the router sends what the OLT expects (VLAN V tagged), or uvlan=V
 sym several VLANs fighting / no IP on the management VLAN | inspect -- omci_assist --json; get me:134 (IP host); inspect -- mgmt_probe --json | gpon.onu.mgmt_vlan, ip_hosts; mgmt.*
 sym slow upload | inspect -- us_grant during an upload | load capped = the OLT's grant, not the module
+sym the router shows no link to the module until it is re-seated (often after the router restarts) | get file:/proc/driver/onu/host_lane (the router lane: poll, speed, an, in_sync, decision, counts since load); twice, a minute apart | an=off in_sync=yes decision=fallback = the module stopped auto-negotiating after 2.5 s without the router's pages and keeps a fixed link until the lane is dark 4.5 s or the port is set up again; a router that insists on negotiating then gets no link. sync_losses / rekicks / an_fallbacks growing = the lane drops and recovers
 sym operator pushed firmware | get doc:olt_requests (sw_download) | blocked by the firmware guard (gpon.onu.olt_fw_guard); fw.*
 sym module rebooted | get doc:boot; inspect -- logread; get env:rebootcause | monitor policy (gpon.onu.tryreboot ...) or watchdog
 sym memory short, a program missing or restarting | state memory.avail_kb; get proc: (every process: rss_kb, age_s, cmd); live --metrics mem. (the day by the minute); get service:NAME | a small age_s beside the uptime = it restarted (why: inspect -- logread -e NAME); the largest rss_kb holds the memory; avail_kb under 16416 = the logger deletes its history to give memory back; under 9104 = where a burst of work (LuCI pages, big reads at once) has ended in a watchdog reset: read less at a time
@@ -996,29 +1273,35 @@ rule a report reader's guide (patterns seen on real lines): /usr/share/pon_watch
 [issue] drafting a GitHub issue for the firmware's maintainers (omng agent issue)
 L: k v
 when a bug the module cannot fix (after the diagnosis and your trials), or a feature the user wants
-first search the existing issues (the page in submit.url, or the project's repository) for the same symptom; add to one rather than filing a twin
+first search the existing issues (the project's repository: the draft's repo) for the same symptom; add to one rather than filing a twin
 symptom --symptom = the user's own words; do not put a serial, password, LOID, MAC or address in it
-body the user's words, firmware, module, line state, the OLT's vendor / equipment / version, the assistant's stages + finding codes, the Service Map (counts, services not delivered + why), every experiment of this boot + the last N (old -> new only for options that hold no identity), what is still wrong
-attach a bug attaches /tmp/pon_report.tgz only when the logger packed it WITHOUT personal data (attach null + attach_note otherwise: never offer a report with personal data for a public page); the draft names its size and SHA-256 (attach.sha256): the logger re-packs every few minutes, so have the user attach the file right after the draft — the maintainer matches the two by the digest
-submit omci_agent.main.issue_url set: submit.url = its new-issue form; the USER opens it, pastes the body, drags the report file in (GitHub takes files only through its web form). Empty (the default): send the text and the file to whoever gave the user this firmware
-who the USER submits. You only through the user's own gh, with the user's explicit OK for that issue; the module never posts and holds no GitHub credential
+owner gh_issue (/usr/libexec/omci-ng/gh_issue) composes and posts — the issue (title, body, labels), the gist, the report rule, the repository (the firmware's own), the owner's sentence; this verb adds the agent's section and hands it the words
+body the issue (body: public) = the user's words, firmware, board and the gist's link; the gist (secret) = README.md, details.json (--country --isp --ont --olt-maker), INDEX.txt, the report, and the agent's section as agent_draft.md (section: the module, line state, the OLT's vendor / equipment / version, the assistant's stages + finding codes, the Service Map (counts, services not delivered + why), every experiment of this boot + the last N (old -> new only for options that hold no identity), what is still wrong)
+report a bug carries /tmp/pon_report.tgz only when the logger packed it WITHOUT personal data (report null + report_note otherwise: never a report with personal data on a public page); report.sha256 names the file: the logger re-packs every few minutes, the maintainer matches the two by the digest. The draft shows the last pack; --submit asks for a fresh one (--wait)
+draft the default posts nothing: gh_issue's dry run — exactly what --submit would post — plus fallback.new_issue_url (GitHub's new-issue form, prefilled): with no internet the USER opens it and drags the report file in
+post --submit --accept-one-way=github: the module posts it under the owner's GitHub login (parts .000... past 675 KB of report). Never the details in the issue text. One send at a time: busy = the owner's own send from LuCI runs, wait for it
+door ask the owner every time (the refusal's sentence: gh_issue's own, the same LuCI shows); the flag is the owner's consent for that one issue. Without it: rc 3 needs-ack, nothing sent
+login once per module, by the owner: LuCI GPON > Report, or over ssh `/usr/libexec/omci-ng/gh_issue login start` (a code the owner enters at github.com/login/device), then `gh_issue login poll` at its interval until logged-in. not-logged-in = do that first; login-expired = GitHub refused the login (revoked): the module forgot it, log in again
+offline unreachable (stage route|dns|connect|tls|cert|clock|timeout) = the module cannot reach GitHub (usually: no gateway on its LAN side): fall back to the draft's fallback.new_issue_url — the user opens it and attaches the file; LuCI's Report page builds the same (luci.gpon gh_send action fallback)
+who the USER sends a draft by hand; you post only with --submit and the owner's go; the token stays in gh_issue's file (0600): no read verb returns it (get file: refuses it); never read it with run (a root shell: the owner's credential for every public repository of the account)
 
 [http] the same API over HTTP (no ssh): login, call, methods, the error codes you meet
 L: step | request
 login | POST http://MODULE/ubus {"jsonrpc":"2.0","id":1,"method":"call","params":["00000000000000000000000000000000","session","login",{"username":"omci-agent","password":"PASSWORD"}]} ; PASSWORD = the 32-hex token in the user's copy-paste text (never ask for the root password); result[1].ubus_rpc_session = TOKEN
 login.scope the omci-agent login reaches only the omci.agent methods below, no other object; it exists while agent access is on: switching off (or omci_agent.main.idle_off s with no call; default 86400) removes it and ends its sessions. A session ends after 300 s without a call (pass "timeout":S in the login for longer): log in again
 login.fail a wrong password = result [6] (permission denied), no delay or lockout; ask the user for the current text (switching off and on makes a new token)
-call | {"jsonrpc":"2.0","id":2,"method":"call","params":["TOKEN","omci.agent","METHOD",{"args":["WORD",...],"stdin":"TEXT"}]} ; args = the command line's words after the verb; reply result[1] = the verb's --json object + rc
+call | {"jsonrpc":"2.0","id":2,"method":"call","params":["TOKEN","omci.agent","METHOD",{"args":["WORD",...]}]} ; args = the command line's words after the verb; reply result[1] = the verb's --json object + rc
+file | a profile export's text: try {"args":["profile:-"],"stdin":"TEXT"} (stdin: the try method's only, <= 160 KiB, checked as try profile:FILE); firmware and packages: never over HTTP (ssh, or the owner in LuCI)
 read | every read is a method: state events trace get history status help, and the read-only programs of help inspect through inspect {"args":["--","PROGRAM","ARG",...]} (e.g. ["--","omci_assist","--json"], ["--","logread","-e","omcid"]); never run for a read (run is a write: recorded, door-scanned)
 example | curl -s http://MODULE/ubus -d '{"jsonrpc":"2.0","id":2,"method":"call","params":["TOKEN","omci.agent","state",{}]}'
 bound | a reply is at most 512 KiB and a call 30 s: what a larger answer, a longer read or a longer write gets is help exit (json.http); keep events / trace --wait and inspect --timeout <= 25; a call never holds rpcd (it is deferred: other calls, LuCI's too, are served meanwhile); args: <= 64 strings, <= 4096 bytes each
 off | API off: every method but help and status answers rc 5 code off
 list | the JSON-RPC "list" method answers {} for this login (it is not granted object listing): the methods are the ones below
 codes JSON-RPC error (no result): -32700 parse error (malformed JSON, or params not [TOKEN,OBJECT,METHOD,{ARGS}] — a missing TOKEN is this) · -32600 invalid request · -32601 method not found (the jsonrpc method: call / list only) · -32602 invalid parameters (the 4th param not an object) · -32000 object not found · -32002 access denied (a wrong or expired TOKEN, a method this login may not call, or a method that does not exist) · -32003 timed out
-codes result [N] with no object (ubus status, before the API saw the call): 2 invalid argument (args not a list of strings, stdin not a string, or a parameter other than args / stdin) · 3 method not found · 4 not found · 6 permission denied (login) · 7 timeout. result [0, {...}] = the API answered: read its ok / code / rc (help exit)
+codes result [N] with no object (ubus status, before the API saw the call): 2 invalid argument (args not a list of strings, stdin not a string, stdin to a method other than try, or another parameter) · 3 method not found · 4 not found · 6 permission denied (login) · 7 timeout. result [0, {...}] = the API answered: read its ok / code / rc (help exit)
 methods read (this login): help status state events trace live get history report issue inspect wait telemetry
 methods write (this login; recorded): try confirm revert extend do run
-method VERB params {args:[WORD...] (<= 64 strings), stdin?:TEXT}: runs omng agent VERB --json WORD... ; reply = its --json object + rc
+method VERB params {args:[WORD...] (<= 64 strings)} (try also stdin?:TEXT: profile:-): runs omng agent VERB --json WORD... ; reply = its --json object + rc
 
 [monitor] the read-only monitoring key (Home Assistant, Prometheus): switch, login, the one call, examples
 L: k v
@@ -1030,14 +1313,14 @@ call POST http://MODULE/ubus {"jsonrpc":"2.0","id":2,"method":"call","params":["
 curl S=$(curl -s http://MODULE/ubus -d '{"jsonrpc":"2.0","id":1,"method":"call","params":["00000000000000000000000000000000","session","login",{"username":"omci-monitor","password":"KEY"}]}' | sed -n 's/.*"ubus_rpc_session": *"\([0-9a-f]*\)".*/\1/p'); curl -s http://MODULE/ubus -d '{"jsonrpc":"2.0","id":2,"method":"call","params":["'"$S"'","omci.monitor","telemetry",{}]}'
 homeassistant a REST sensor sends one fixed request and cannot log in first: use a command_line sensor whose command is the curl line (scan_interval 60), value_template "{{ value_json.result[1].optic.rx_dbm }}", json_attributes_path "$.result[1]", json_attributes [unit, pon, optic, link, errors, services, omcid, persona]; each counter of errors then a template sensor with state_class total_increasing (state "{{ (state_attr('sensor.gpon_receive_power', 'errors') or {}).get('bip') }}"); a REST sensor works with a SID logged in with "timeout":86400 and polled more often than that, until the module reboots
 prometheus the module has no scrape endpoint: run the curl line on the Prometheus side (json_exporter, or a textfile-collector script); gauges: pon.state, optic.rx_dbm, optic.tx_dbm, optic.laser_temp_c, unit.die_temp_c, unit.uptime_s, services.delivered, minute.m.*; counters: errors.* (rate() / increase() handle the reset at a reboot)
-version telemetry_version (2): members are only ever added, never renamed or removed; it moves with each addition. A member the module cannot read now is null, never absent
+version telemetry_version (3): members are added, never removed, and renamed only where a name stopped saying what it carries (3: persona.stack is persona.family); every change moves it. A member the module cannot read now is null, never absent
 fields.unit revision (the firmware revision) · build_date (when it was built) · uptime_s (s since the MODULE booted: the kernel's clock, not a daemon's) · boot (8 hex digits: changes at every reboot) · die_temp_c (the SoC's own temperature, C, newest minute sample) · serial_vendor (the 4-letter vendor code of the GPON serial in use, e.g. HWTC; the rest of the serial is never given)
 fields.pon state (0-7; 5 = registered: O5) state_name o5 previous since_s (s in this state) los (true = no light)
 fields.optic rx_dbm tx_dbm (dBm) · temp_c (C) vcc_v (V) bias_ma (mA): the SFP EEPROM's readings, what the router reads too · laser_on · laser_temp_c (the laser's temperature as the optics driver reads it, C, newest minute sample; temp_c is the same sensor through the EEPROM's calibration)
 fields.errors the downstream error counters as TOTALS since the module booted (the driver's own counters: the hardware's, extended past their wrap): bip (BIP-8 errors: bit errors in the downstream frames) · hec_corrected (GEM headers with a corrected error) · hec_uncorrected (GEM frames dropped for an uncorrectable header) · fec_corrected_bytes (bytes the FEC corrected) · fec_corrected_codewords (FEC codewords that had errors, all corrected) · fec_uncorrectable_codewords (FEC codewords with errors it could not correct: lost data); FEC counts only while the OLT sends FEC. boot = unit.boot; t_ms / wall / age_s = when the driver was last read (every 5 s)
 errors.reset the totals never go down while boot stays the same; when boot changes (a reboot) they start again from 0. Never sum minute.m's gtc.*_ps rates into a counter: those are rates in thousandths per second, and a missed poll loses their errors
 fields.link up speed_mbps (the router link) · minute = omci_ngd's newest minute sample: traffic (uni.rx_kbps, uni.tx_kbps, gem.N.*), error rates (gtc.bip_ps, gtc.fec_*: thousandths of an event per second), alarms, CPU, memory (help doc.live_slow)
-fields.rest services provisioned internet delivered list[]; omcid mib_resets_olt reregistrations olt_vendor (the OLT's 4-letter vendor code) olt_version olt_equipment_id (as the OLT sent them; null until it does); persona device label chosen_by stack
+fields.rest services provisioned internet delivered list[]; omcid mib_resets_olt reregistrations olt_vendor (the OLT's 4-letter vendor code) olt_version olt_equipment_id (as the OLT sent them; null until it does); persona device label chosen_by family (the OMCI software family in force)
 never on this login: the GPON serial, the PLOAM password, the LOID pair, a MAC address, the calibration
 poll once a minute is enough (minute is a one-minute sample; the error totals keep counting between polls); a call runs one short program on the module
 
@@ -1050,7 +1333,7 @@ L: path what
 /usr/share/omci-ng/agent/GUIDE.md this reference
 /etc/omci-ng/assistant.state the re-registration attempts of the last 24 h, shared with the Connection assistant
 /usr/share/pon_watch/README.md how to read a logger report
-/etc/config/omci_agent the API switch (main.enabled, OFF by default), main.idle_off (s with no call before it switches itself off; 0 never), main.revert_after, main.max_revert_after, main.issue_url (where a drafted issue goes: help issue), main.monitor (the read-only monitoring key: 0 off, the default; help monitor)
+/etc/config/omci_agent the API switch (main.enabled, OFF by default), main.idle_off (s with no call before it switches itself off; 0 never), main.revert_after, main.max_revert_after, main.monitor (the read-only monitoring key: 0 off, the default; help monitor)
 /etc/omci_agent.token the HTTP login's token (0600; line 1): only while the API is on; never in a report, a log or a backup
 /etc/omci_monitor.token the monitoring key (0600; line 1): only while main.monitor is 1 (help monitor)
 /etc/config/rpcd section omci_agent: the HTTP login (user omci-agent, the token's crypt hash, ACL group omci-agent-token); section omci_monitor: the monitoring login (user omci-monitor, ACL group omci-monitor-token: read omci.monitor telemetry, nothing else)
@@ -1232,7 +1515,7 @@ tx_guard s v=off|tx_on|tx_unknown|hold_start|hold_deliberate|hold_unknown|wait_o
 kmsg o?
 kmsg.<fsm_o5|ploam_lost|fifo_overflow> i
 cop_errorcode i?
-olt_vendor s p m=OLT vendor id, 8 hex digits, empty until known
+olt_vendor s m=OLT vendor id, 8 hex digits, empty until known
 reboot.<trynum|waitnum> i
 reboot.<env_reboottry|env_rebootcause> s?
 lct_restarts i
@@ -1317,7 +1600,8 @@ write_protect.ranges.a2[].<from|to|mask> i
 write_protect.more b
 write_protect.host_writes_refused i?
 status_period_s i
-eeprom_addr[2] i m=I2C addresses A0h, A2h (255 = emulation off)
+eeprom_addr[2] i m=I2C addresses A0h, A2h as the module answers now: the address = served; 128 + the address = not decided yet (the router has not read); 255 = off (another device answers)
+eeprom_state[2] s m=A0h, A2h in words: served / not decided yet (the router has not read) / off (another device answers the router there)
 processing b
 ploam_state i v=0-7
 ddm o?
@@ -1343,7 +1627,7 @@ vpe1 o?
 vpe1.present b
 vpe1.<busy_ticks|txn> i?
 vpe1.consistent b?
-vpe1.count_hz i?
+vpe1.<count_hz|aways|away_peak|margin_min> i?
 vpe1.delta o?
 vpe1.delta.<ms|busy_ticks|txn> i
 vpe1.delta.busy_permille i? u=permille
@@ -1360,7 +1644,8 @@ state.resets i m=MIB resets seen (olts: OLT identity writes; instances: omcid st
 state.<olts|last_reset_s> i
 olt.known b
 olt.<hex|ascii> s p
-olt.<vendor_id|equipment_id|olt_version> s? p
+olt.vendor_id s?
+olt.<equipment_id|olt_version> s? p
 trace.present b
 trace.records i m=OMCI messages recorded since the recording began (enabled = gpon.onu.omci_record)
 trace.enabled b
@@ -1455,7 +1740,12 @@ link[].kind s v=link|lan_port_init|loop_detect|lan_tca|gpe_tca|bridge_tca|bridge
 link[].<port|index|old|new|speed|duplex> i?
 optic_states[].<mono_ms|state> i
 optic_states[].name s v=boot|init|config|table_init|table_calc|nomode|reset|modechange|calibrate|run|measure|pll_error
-lost.<timeline|ploam|alarms|link|optic_states|ploam_kept> i
+gaps o m=the windows in which a device's events were not read while this omci_ngd ran (none of them is counted by a ring's lost), newest first, the newest 8 (older ones: lost.gaps)
+gaps[].device s v=onu|optic m=onu: the PLOAM states and messages, ONU alarms and link events; optic: the optic states and alarms
+gaps[].cause s v=overflow|stall|unsubscribed m=overflow = the driver's overflow flag on a read (it counts no element): from the previous read through omci_ngd's own pause, open for the rest of the boot once the overflow cap gave the handle up; stall = the guardian suspended the handles while omci_ngd did not read; unsubscribed = the handle went down until the next subscription
+gaps[].from_ms i
+gaps[].to_ms i? m=null = still open: the device's events are not being read now
+lost.<timeline|ploam|alarms|link|optic_states|ploam_kept|gaps> i
 
 [doc.live] fields
 L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
@@ -1521,6 +1811,9 @@ m["alarm.<sig_fail|sig_degrade|loss_of_signal>.sets"][] i?
 m["alarm.gem_lof.sets"][] i? m=times loss of GEM delineation was latched since the GTC started (acknowledges + the open latch); a change between two samples = a new event
 m["alarm.<gem_stv|gtc_lof|gtc_lsf|ploam_rx_error|ploam_rx_buffer_error|ploam_tx_buffer_error|counter_overflow|plen_warning|plen_error|loss_of_allocation>.sets"][] i?
 m["alarm.<sets|latch_resets>"][] i?
+m["pon.tree_us_pm"][] i? u=permille m=how far into the 125-us upstream frame the OLT's allocations to ALL ONUs on this fibre tree reached, in the busiest frame of the driver's last finished period (it keeps one per reset, about once a second); what the OLT hands out, not traffic (idle-filled grants count); null out of O5, before the driver's first reset, or while its reset has stopped (power saving)
+m["pon.tree_us_max_pm"][] i? u=permille m=the highest pon.tree_us_pm of the last 60 s (in live_slow: the minute's highest) - the figure to quote; read it with pon.tree_us_class
+m["pon.tree_us_class"][] i? v=0-2 m=what the figure can say on this OLT: 0 = not known yet (fewer than 2 values over 30 s), 1 = varies (the OLT allocates on demand: the figure follows the tree's upstream demand), 2 = pinned (this OLT hands out the whole upstream frame every second whatever the load: no load figure exists here - never report it as a full or busy tree); one value below 990 permille makes it 1 for the rest of the O5 session; null out of O5
 peak.id[] s
 peak.<v|t_ms|win_ms>[] i
 
@@ -1557,6 +1850,8 @@ m["uni.speed_mbps"][] i?
 m["pon.us_grant_kbps"][] i?
 m["fsqm.peak_used"][] i?
 m["alarm.<any|sets>"][] i?
+m["pon.tree_us_max_pm"][] i? u=permille m=the highest pon.tree_us_pm of the last 60 s (in live_slow: the minute's highest) - the figure to quote; read it with pon.tree_us_class
+m["pon.tree_us_class"][] i? v=0-2 m=what the figure can say on this OLT: 0 = not known yet (fewer than 2 values over 30 s), 1 = varies (the OLT allocates on demand: the figure follows the tree's upstream demand), 2 = pinned (this OLT hands out the whole upstream frame every second whatever the load: no load figure exists here - never report it as a full or busy tree); one value below 990 permille makes it 1 for the rest of the O5 session; null out of O5
 peak.id[] s
 peak.<v|t_ms|win_ms>[] i
 shaper_state.<t_ms|scan_t_ms> i?
@@ -1782,7 +2077,7 @@ key o?
 key.<mib_sync|resets> i?
 key.ours s?
 key.<gen|seq> i?
-<mib_sync|me_count|omcc|tm_option|pipe_calls|pipe_rounds> i?
+<mib_sync|me_count|omcc|tm_option|iphost|pipe_calls|pipe_rounds> i?
 source s
 <api_calls|api_pages> i
 template o?
@@ -1853,7 +2148,7 @@ mes[].history[].reply[].text s own
 mes[].history[].reply[].class s
 mes[].history[].reply[].secret b?
 mes[].history[].reply[].masked b
-mes[].history[].<changed|secret> b
+mes[].history[].secret b
 mes[].history_total i
 links[][6] i
 refused[].type s?
@@ -1958,11 +2253,6 @@ alloc_ids[].omcc b
 alloc_ids[].<hits|bytes_per_hit> i
 alloc_ids[].share_pm i? u=permille
 alloc_ids[].est_kbps i?
-constants.<line_kbps|period_us|idle_unit_bytes|interval_ms> i
-constants.full_idle_pm i u=permille
-constants.bucket_ms i
-constants.<loaded_data_pm|plateau_spread_pm> i u=permille
-constants.plateau_min_buckets i
 errors[] s
 cost_ms i
 
@@ -1973,8 +2263,6 @@ version s
 configured b
 mgmt_vlan i?
 <iface|device> s
-port.<lan_port|epn> i
-port.netdev s
 fibre.ploam_state i?
 fibre.o5 b
 fibre.<carrier|up> b?
@@ -2053,7 +2341,7 @@ version i
 <mode|state|verdict> s
 <slot|booted|committed|mtd> i?
 <offset|size|blocks> i
-refused[] s
+refused[] s v=no_mtd|ram_boot|no_uboot_mtdparts|running_unknown|no_slot|booted|env|single_slot|running_invalid|start_unset|starts_target|retired|mtd0|mtd1|window|busy|device|write_protected m=why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_map; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; the text output prints its sentence
 part.name s?
 part.<ecc|error_latch> b
 part.<erase_max_ms|program_max_ms> i
@@ -2106,11 +2394,19 @@ map.fit.image_span i?
 map.fit.overlay_min_blocks i
 map.fit.<boundary_min|boundary_max> i?
 map.fit.<factory_boundary|settings_max> i
-map.refused.<copy|single|factory|boundary>[].<code|text> s
+map.refused.copy[].code s v=no_mtd|ram_boot|running_unknown|env|layout_unsupported|restart_needed|single_slot|running_invalid|start_unset|starts_target|retired|no_fit|span_unknown|busy|pending|not_image0|start_not_image0|same|boundary|settings|device|validator|kernel_size m=why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_test; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; text = the table's English sentence
+map.refused.copy[].text s
+map.refused.single[].code s v=no_mtd|ram_boot|running_unknown|env|layout_unsupported|restart_needed|single_slot|running_invalid|start_unset|starts_target|retired|no_fit|span_unknown|busy|pending|not_image0|start_not_image0|same|boundary|settings|device|validator|kernel_size m=why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_test; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; text = the table's English sentence
+map.refused.single[].text s
+map.refused.factory[].code s v=no_mtd|ram_boot|running_unknown|env|layout_unsupported|restart_needed|single_slot|running_invalid|start_unset|starts_target|retired|no_fit|span_unknown|busy|pending|not_image0|start_not_image0|same|boundary|settings|device|validator|kernel_size m=why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_test; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; text = the table's English sentence
+map.refused.factory[].text s
+map.refused.boundary[].code s v=no_mtd|ram_boot|running_unknown|env|layout_unsupported|restart_needed|single_slot|running_invalid|start_unset|starts_target|retired|no_fit|span_unknown|busy|pending|not_image0|start_not_image0|same|boundary|settings|device|validator|kernel_size m=why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_test; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; text = the table's English sentence
+map.refused.boundary[].text s
 job o?
 job.<verb|mode|state> s
 job.<op|phase> s?
-job.refused[].<code|text> s
+job.refused[].code s v=no_mtd|ram_boot|running_unknown|env|layout_unsupported|restart_needed|single_slot|running_invalid|start_unset|starts_target|retired|no_fit|span_unknown|busy|pending|not_image0|start_not_image0|same|boundary|settings|device|validator|kernel_size m=why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_test; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; text = the table's English sentence
+job.refused[].text s
 job.<target|boundary> i?
 job.progress.<done|total> i
 job.settings.included b
@@ -2213,8 +2509,8 @@ services[].plan.vids o m=the operator VLAN ids the service's ANI port admits ([]
 services[].plan.vids[] i
 services[].plan.olt o m=the router-side > operator-side VLAN pairs the OLT's own rules give the service ([] = none reaches it)
 services[].plan.olt[].<router_vid|olt_vid> x?
-services[].decision s? v=passed|translated|routed|stored_only|owner_override|not_delivered m=what the module did: passed = VLANs cross unchanged; translated = a rule changes the VLAN; routed = the OLT put it on a point the module lacks; stored_only = the OLT's request was kept, not carried out; owner_override = a setting of the owner's decides
-services[].reason s? v=needs_uni|needs_phone|needs_rf|module_ip_host|no_bridge|no_router_point|no_gem_port|olt_incomplete|owner_setting|no_vlan_match|duplicate_upstream|not_realised|unknown m=why a service is not delivered (null when it is): needs_uni = a UNI the module lacks; needs_phone = the operator's VoIP kept at the module's IP host (no phone port); needs_rf = RF video (no RF output); module_ip_host = it ends at the module's own IP host and stays there (ip_host.kept says why)
+services[].decision s? v=passed|translated|routed|admitted|stored_only|owner_override|not_delivered m=what the module did: passed = VLANs cross unchanged; translated = a rule changes the VLAN; routed = the OLT put it on a point the module lacks; admitted = the OLT gave it no port at the router's point, so the module added its VLAN to the router port's VLAN filter (it reaches the router as the OLT sends it); stored_only = the OLT's request was kept, not carried out; owner_override = a setting of the owner's decides
+services[].reason s? v=needs_uni|needs_phone|needs_rf|module_ip_host|mgmt_vlan|router_filter|same_vlan|other_bridge|no_bridge|no_router_point|no_gem_port|olt_incomplete|owner_setting|no_vlan_match|duplicate_upstream|not_realised|unknown m=why a service is not delivered (null when it is): needs_uni = a UNI the module lacks, and the router has no port at all; same_vlan = it is in a bridge the router is not in, and the router gets every VLAN of it from the service named in why; other_bridge = it is in a bridge the router is not in, with a VLAN the router's bridge does not carry; needs_phone = the operator's VoIP kept at the module's IP host (no phone port); needs_rf = RF video (no RF output); module_ip_host = it ends at the module's own IP host and stays there (ip_host.kept says why); mgmt_vlan = its VLAN is the owner's management VLAN, which the module ends (a uvlan / tvlan naming it lifts that); router_filter = the router port's VLAN filter cannot take its VLAN (not by the VLAN alone, or full); duplicate_upstream = two services take its VLAN
 services[].purpose s v=internet|tv|voice|management|unknown m=what the service is for, as far as the module can tell (purpose_src says how)
 services[].purpose_src s? v=multicast|rf_video|sip|mgmt_vlan|olt_rule|owner|only_service m=how the purpose was decided
 services[].router o? m=what the router sends and receives for the service: vid (a VLAN id, untagged, any) and pcp (the priority a rule keys on); null when not delivered
@@ -2248,10 +2544,6 @@ local.tvlan[].placed b m=this translation pair's rule is in force (false: why sa
 local.tvlan[].why s?
 local.tvlan[].reason s? v=local.untag.reason's, pair_replaced m=why as a code
 local.tvlan[].carried s? v=yes|no|unknown m=a service of the OLT passes the operator-side VLAN of the pair (null while not in force)
-local.mcast o?
-local.mcast.router_vid i
-local.mcast.olt_vid i?
-local.mcast.placed b
 local.mgmt_vid i?
 local.mgmt_delivered b?
 local.mgmt_placed b? m=the management VLAN's port on the module is in force (null: no management VLAN set)
@@ -2271,7 +2563,9 @@ overlay[].op s
 overlay[].<class|inst> i
 overlay[].attr i?
 overlay[].<rule|note> s
-conflicts[].<rule|text> s
+conflicts[].rule s?
+conflicts[].source s v=olt|owner|module m=whose intent the module could not place: olt = a rule or set-up the OLT sent; owner = a setting made on this module (gpon.onu.uvlan / tvlan / mgmt_vlan); module = a rule the module adds itself (passing the OLT's VLANs to the router) or its own limit; text = the engine's technical reason
+conflicts[].text s
 unknown[].<class|inst> i
 unknown[].field s
 unknown[].raw i
@@ -2450,20 +2744,22 @@ mib.edits.identity[].<class|instance|attr> i
 mib.edits.identity[].hex s p
 mib.edits.added[].<class|instance> i
 mib.edits.truncated b
-omcc_version.value i m=the OMCI version omcid runs (gpon.onu.omcc_version, else 160); the OLT reads persona.presented[omcc]
+omcc_version.value i m=the OMCI version omcid runs (gpon.onu.omcc_version, else 160); the OLT reads persona.json persona.cells[] row omcc, in_force
 omcc_version.source s v=uci|default|argv
-omcc_version.rejected s? m=an omcc_version text omcid does not know: ignored as if empty
+omcc_version.rejected s? m=a stored omcc_version omcid does not know, named by the validator's words (never its text): ignored as if empty
 iop_mask.value i
 iop_mask.source s
-iop_mask.<uci|rejected> s?
 lct.port i?
 lct.device s?
 lct.source s
 log.level i?
 log.level_source s
-log.<level_rejected|target> s?
+log.level_rejected s? m=a stored omci_log_level that is not a level, named by the validator's words (never its text): omcid uses level 3
+log.target s?
 log.target_source s
-identity.<vendor_id|ont_version|equipment_id> s? p
+identity.vendor_id s? m=gpon.onu.vendor_id as read where the validator takes it; null when absent or refused (owner.json names a refused one)
+identity.ont_version s? p m=gpon.onu.ont_version as read where the validator takes it; null when absent or refused (owner.json names a refused one)
+identity.equipment_id s? p m=gpon.onu.equipment_id as read where the validator takes it; null when absent or refused (owner.json names a refused one)
 identity.applied b
 identity.me6 s
 identity.sources o?
@@ -2471,101 +2767,6 @@ identity.sources.<vendor_id|equipment_id|ont_version|tm_option> s
 identity.sources.<sw_version|logical>[2] s
 identity.presented o?
 identity.presented.logical[2] s? s
-persona.v i
-persona.key s p m=what the OLT sees, resolved (values, shape, answer facts): equal keys = the same profile; model_key = the same without the label values; base.key = the device entry's own content
-persona.model_key s
-persona.name s? m=the BASE: the stock ONT model in force (the identity's device, or gpon.onu.persona's); null = none
-persona.label s? p
-persona.oem s?
-persona.base.by s v=owner|identity|none m=who chose the base; base.option = gpon.onu.persona as read (rejected: it names no device, the identity chooses)
-persona.base.local b
-persona.base.key s?
-persona.base.option.value s?
-persona.base.option.rejected b
-persona.base.matched o?
-persona.base.matched.device s p
-persona.base.matched.<label|vendor_id|equipment_id_prefix> s? p
-persona.base.identity_match b? m=false = the base is not the device the configured vendor id / equipment id name: the OLT may refuse the module; null = no base, or one that names no identity
-persona.stack.<name|label|maker|stack> s?
-persona.stack.by s v=owner|device|serial|none m=who chose the OMCI software family: gpon.onu.persona_stack, the base's own, the serial's maker code
-persona.stack.serial_maker_code s? p
-persona.stack.answers s?
-persona.evidence.match s? v=model|maker|provisional m=the base's evidence: model = the original device's own recorded answers; maker = its family's; provisional = unproven, used only when chosen by name; evidence.lines = lines it is proven on
-persona.evidence.lines i
-persona.evidence.from l?
-persona.evidence.from[] s
-persona.presented[] o m=one row per value the OLT reads (id; me = where): value / hex = what it gets (null: only the running module knows), from = who gives it, base = what applies without the owner's option, runs = what the module itself runs where that differs
-persona.presented[].<id|class|pclass> s
-persona.presented[].me s?
-persona.presented[].<value|hex> s? own
-persona.presented[].from s v=owner|device|stack|module
-persona.presented[].base s? own
-persona.presented[].uci s
-persona.presented[].runs s?
-persona.shape o m=the MIB the OLT uploads: from owner (gpon.onu.mib_file) | device (the base's template) | module; unused[] = shape options set that do not apply, and why
-persona.shape.from s v=owner|device|module
-persona.shape.<template|uni_type|veip_layout> s?
-persona.shape.<pon_slot|ip_hosts> i?
-persona.shape.unused[].<uci|why> s
-persona.accept s v=default|strict|promiscuous m=default = a write it cannot carry out answered done and kept, a probe of an absent item answered as present; strict = omcid's own answers; promiscuous = success, nothing kept (accept_from: who chose)
-persona.accept_from s
-persona.dying_gasp b m=a reboot of the module is announced to the OLT with a PLOAM Dying_Gasp first (dying_gasp_from: who chose); a re-registration never sends one
-persona.dying_gasp_from s
-persona.facts[] o m=every answer fact the base (scope device) and the stack state: kind, n, items (words / class ids) or rows (a refusal / fixed-answer table), evidence, applied, why not
-persona.facts[].scope s
-persona.facts[].kind s v=quirks|known_classes|absent_classes|success_classes|refusals|fixed_answers|classes|ext_lengths|sink_classes|router_point|sw_images|test_readings|me_types|omcc
-persona.facts[].n i
-persona.facts[].items l?
-persona.facts[].items[] x
-persona.facts[].rows l?
-persona.facts[].rows[].class i
-persona.facts[].rows[].actions[] s
-persona.facts[].rows[].action s
-persona.facts[].rows[].<instance|result> i?
-persona.facts[].evidence s v=model|maker|provisional
-persona.facts[].applied b
-persona.facts[].why s? v=provisional|set aside|shape not in force|the device answers by its own rule|the device states its own|no class set is stated with it|the answer rule is the owner's choice
-persona.changes[] o m=every option of the owner's that changes what the OLT sees (a row option: one entry per item): uci, value, field, state, why; changes_n = the applied ones; changes_more = row items the file leaves out (status lists all)
-persona.changes[].<uci|class> s
-persona.changes[].value s own
-persona.changes[].field s
-persona.changes[].state s v=applied|same|refused|unused
-persona.changes[].why s?
-persona.<changes_n|changes_more> i
-persona.router_advice[] o m=what the router must do outside OMCI for this base (shown; the module applies none)
-persona.router_advice[].kind s v=wan_vlan|wan_proto|dhcp_vendor_class|dhcp_client_id|wan_mac_gateway|igmp_version|mtu m=a row carries its kind's own members; required = the line needs it
-persona.router_advice[].vid i
-persona.router_advice[].tagged b
-persona.router_advice[].<proto|text|form> s
-persona.router_advice[].<v|bytes> i
-persona.router_advice[].required b
-persona.router_advice[].evidence s
-persona.router_advice[].lines i
-persona.library.file s
-persona.library.loaded b
-persona.library.error s?
-persona.library.<devices|stacks> i
-persona.library.local[] o m=each file of the owner's local profiles (/etc/omci-ng/profiles/): loaded, or error = why it is not in the library (it costs no other profile)
-persona.library.local[].file s
-persona.library.local[].name s?
-persona.library.local[].loaded b
-persona.library.local[].error s?
-persona.not_delivered[].class i m=items the OLT can set up and read back that the module only stores
-persona.not_delivered[].name s?
-persona.accepted_unapplied i m=requests answered done or as present without being carried out since the profile came into force; by design, not a fault: the OLT received success
-persona.accepted[].<class|instance> i
-persona.accepted[].action s
-persona.accepted[].result i m=the answer omcid would have given; the OLT received success, never this
-persona.accepted[].<count|last_s> i
-persona.refused_total i
-persona.refused[] o m=writes the module drives and could not fit (cause driver, memory, mib_full); the OLT received result unless the answer rule is promiscuous; the service that needs it is not delivered
-persona.refused[].class i
-persona.refused[].name s?
-persona.refused[].instance i
-persona.refused[].action s
-persona.refused[].result i
-persona.refused[].cause s v=driver|memory|mib_full
-persona.refused[].<count|last_s> i
 interface.reload i
 interface.ubus b
 start.kind s v=boot|restart|respawn m=boot = the boot's first omcid; restart = another omcid ran in this boot (restarted); respawn = started again after a crash
@@ -2576,7 +2777,7 @@ reregistrations.count i m=in-process re-registrations since this omcid started (
 reregistrations.active b
 reregistrations.last o?
 reregistrations.last.mono_s i
-reregistrations.last.by s? m=config_onu | luci | SIGHUP | olt-fw-activate | a caller's label
+reregistrations.last.by s? m=config_onu | luci | SIGHUP | olt-fw-activate | olt-change (the OLT's maker changed the stock ONT's mode) | a caller's label
 reregistrations.last.reasons[] s m=the options that made it (empty: an explicit re-register)
 reregistrations.last.ms i?
 reregistrations.last.result s? v=ok|partial|failed m=partial = the line not cycled, or an option refused
@@ -2607,7 +2808,7 @@ mib_state.last_reset.by s v=start|olt|cli|reregister|onu
 mib_state.upload.active b
 mib_state.upload.last_mono_ms i
 olt.known b
-olt.vendor_id s? p m=the OLT's maker code as hex (4 ASCII letters, e.g. HWTC Huawei, ALCL Nokia, ZTEG ZTE)
+olt.vendor_id s? m=the OLT's maker code as hex (4 ASCII letters, e.g. HWTC Huawei, ALCL Nokia, ZTEG ZTE)
 olt.<equipment_id|version> s? p
 olt.set_mono_ms i?
 omci.down i
@@ -2620,6 +2821,142 @@ detect.cycle s v=none|reset|uploading|provisioned m=the OLT's set-up cycle: rese
 detect.<signatures|provisioned|refused|refused_fresh> i
 detect.stalls i m=detect.provisioned / refused (refused_fresh: first of its kind) / stalls (the OLT went silent in a set-up; stalls_routine: after one) / o5_silences = events omcid sent since its start
 detect.<stalls_routine|o5_silences> i
+
+[doc.persona] fields
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+src /var/run/omci-ng/persona.json | key persona
+v i
+key s p m=what the OLT sees, resolved (values, shape, answer facts): equal keys = the same profile; model_key = the same without the label values; base.key = the device entry's own content
+model_key s
+name s? m=the BASE: the stock ONT model in force (the identity's device, or gpon.onu.persona's); null = none
+label s? p
+oem s? authored
+base.by s v=owner|identity|none m=who chose the base; base.option = gpon.onu.persona as read where the validator takes it (rejected: it names no device - its value then null, never quoted - or no section; the identity chooses)
+base.local b
+base.key s?
+base.ident_pad s v=nul|space m=the padding the label texts are laid with for the OLT (the model's; nul where no model states one): space fills what a text leaves with blanks, every label but the vendor id — the label cells' hex show it laid
+base.option.value s?
+base.option.rejected b
+base.table o? m=the device chosen (by the identity or gpon.onu.persona) whose OEM table document did not load: device = its label, error = why; no device persona is in force until it loads (null = none failed)
+base.table.<device|error> s
+base.matched o?
+base.matched.device s p
+base.matched.label s? p
+base.matched.vendor_id s?
+base.matched.equipment_id_prefix s? p
+base.identity_match b? m=false = the base is not the device the configured vendor id / equipment id name: the OLT may refuse the module; null = no base, or one that names no identity
+base.instances o? m=whose instances the OLT is shown and what the model knows of the stock ONT's own: source oem (the model's text is the shape in force, or rows it states are in force) | module (the module's own); known rows | text | no (what the model document holds); held = rows it states are held back (provisional, on a model the identity chose; or an installed model's rows of a class its profile did not have in force where it was exported); words = the model's own words on what its decode did not read (null = none); null = no model in force
+base.instances.<source|known> s
+base.instances.held b
+base.instances.words s? authored
+base.profile o? m=the custom profile in use (the section gpon.onu.persona names): name u_NAME, label the owner's text, base the model it is made on (auto, generic or a model's name) — a label or base null when none is set or THE validator refuses it (owner.json names a refused one); null = none
+base.profile.name s p
+base.profile.label s? p
+base.profile.base s?
+serial_maker_code s?
+family o?
+family.name s
+family.<label|maker|software> s?
+family.by s v=model|serial m=what gives the family layer (the OMCI software family the module answers as, under the model): the model's own, else the serial's maker code; the family is never the owner's choice (persona.family null: no family layer)
+family.answers s?
+evidence.match s? v=model|maker|provisional m=the base's evidence: model = the original device's own recorded answers; maker = its family's; provisional = unproven, used only when chosen by name; evidence.lines = lines it is proven on
+evidence.lines i
+evidence.from l?
+evidence.from[] s
+cells[] o m=one row per single-valued setting the OLT is shown or the module answers by, in the tables' order (the attribute cells, the shape, the answer policy): the RESOLVED half only — a row's name, form, group and help are key_forms' (config_onu keys), joined by id
+cells[].id s m=the row of PROFILE_FIELDS (a cell or a shape row) or of PROFILE_POLICY (a policy row)
+cells[].model o m=what the layers under the owner give: value as an owner would type it, hex = the bytes the OLT reads — a label's as laid, its field filled by the padding in force (blanks under a model's ident_pad space, but the vendor id) — null where the row is no attribute or the value is not known
+cells[].model.class s v=diagnostic|personal m=the report class of this half's value and hex (the table's report column; a policy row: diagnostic): the half carries it so that a report without consent keeps a diagnostic value and drops a personal one
+cells[].model.<value|hex> s? own
+cells[].model.state s v=value|per unit|not known m=per unit = each unit holds its own; not known = no layer states it and words says why
+cells[].model.source s v=model|family|module m=which layer gives it: the model in force, its family, or the module's own value
+cells[].model.words s? authored
+cells[].model.inferred s? authored m=the value is taken from another unit, another operator or a naming rule, not read from this model: these words say which; null = read
+cells[].owner o? m=the owner's own value of the row, null = none: store unit (a gpon.onu option) or profile (an item of the custom profile in use); value his text as typed, hex as the module lays it (as cells[].model.hex)
+cells[].owner.class s v=diagnostic|personal m=the report class of this half's value and hex (as cells[].model.class)
+cells[].owner.value s own
+cells[].owner.hex s? own
+cells[].owner.store s
+cells[].in_force o m=what the module presents or runs: value, hex and from (unit, profile, model, family or module: whose value it is); a label's hex and the OMCC version the identity in force presents, as the OLT reads them
+cells[].in_force.class s v=diagnostic|personal m=the report class of this half's value and hex (as cells[].model.class)
+cells[].in_force.<value|hex> s? own
+cells[].in_force.from s
+cells[].same b? m=true = the owner's value equals what the layers under him give in force (his fact switches counted: what would apply were his value removed), by meaning — a label's by its bytes as laid for the OLT; false = it replaces it — the one carrier of an owner's value that replaces the model's; null = no owner value. The row omcc: true only where his version is also the module's own run, 160 (his version is the one the module runs, a model's is presented only)
+cells[].runs s? m=what the module itself runs where that differs from what it presents (the traffic management option: template; the OMCC version: the version run, 160 where a model's or a family's other version is presented); null = the same
+mode o? m=what the stock ONT does per OLT maker: the mode in force of the model's modes (else the family's), decided on the OLT the module keeps and fixed at each MIB build; a new OLT whose mode differs makes the module re-register into it, as the stock ONT restarts; null = no persona in force states modes
+mode.name s
+mode.modes[] s
+mode.from s v=model|family
+mode.mib_known b m=false = the model does not know this mode's MIB: its text of another mode is uploaded as it is
+mode.kept_olt o? m=the identification the mode in force was decided on (a family's list: as kept now; a model's: as its last MIB build read it): the OLT's vendor id and version as hex (a request that identifies names no version: spaces; four spaces = an OLT that names no vendor); null = none yet
+mode.kept_olt.vendor s
+mode.kept_olt.version s p
+mode.kept_olt.by s m=what identified the OLT: olt_g = its own OLT-G Set (its vendor id); set N / create N = a request on ME N that only that maker's OLTs send (the model's or family's identify rule)
+mode.changed_s i? m=when this omcid last stored a new OLT (monotonic seconds); null = not since its start
+facts[] o m=every answer fact the layers state (scope model: the base; family: the family layer): kind, n, items (words / class ids) or rows (a refusal / fixed-answer table), evidence, applied, why not
+facts[].scope s
+facts[].kind s v=policy|known_classes|absent_classes|success_classes|refusals|fixed_answers|classes|ext_lengths|sink_classes|router_point|sw_images|test_readings|me_types|instances|omcc m=policy = the answer policy a layer states: items SLOT=WORD (unknown_class=4, absent_instance=5, get_undefined=1|3|9_bare|9_masks, table_with_others=all) and the behaviours by name, in the vocabulary's order (the slots, then the behaviours); an item of the custom profile's list policy replaces one slot or behaviour of it, a switch of its list fact names the kind
+facts[].n i
+facts[].items l?
+facts[].items[] x
+facts[].rows l?
+facts[].rows[].class i
+facts[].rows[].actions[] s
+facts[].rows[].action s
+facts[].rows[].<instance|mask|result> i?
+facts[].evidence s v=model|maker|provisional
+facts[].applied b
+facts[].why s? v=provisional|set aside|shape not in force|the profile answers by its own rule|the model states its own|no class set is stated with it|the answer rule is the owner's choice|the model leaves it|not in force where the profile was exported
+facts[].switch s? v=+|- m=the owner's switch of this layer and kind (the custom profile's list fact): + applies a provisional statement (why provisional), - sets it aside; null = none
+router_advice[] o m=what the router must do outside OMCI for this base (shown; the module applies none)
+router_advice[].kind s v=wan_vlan|wan_proto|dhcp_vendor_class|dhcp_client_id|wan_mac_gateway|igmp_version|mtu m=a row carries its kind's own members; required = the line needs it
+router_advice[].vid i
+router_advice[].tagged b
+router_advice[].proto s
+router_advice[].text s authored
+router_advice[].form s
+router_advice[].<v|bytes> i
+router_advice[].required b
+router_advice[].evidence s
+router_advice[].lines i
+library.file s
+library.loaded b
+library.error s?
+library.<devices|stacks> i
+library.local[] o m=each local profile document of the owner (/etc/omci-ng/models/x_<name>.json): loaded, or error = why it is not in the library (it costs no other profile); a file of another name is not listed
+library.local[].file s
+library.local[].name s?
+library.local[].loaded b
+library.local[].error s?
+not_delivered[].class i m=items the OLT has set up (an ME in the MIB, or a stored request) that the module only stores
+not_delivered[].name s? authored
+accepted_unapplied i m=requests answered done or as present without being carried out since the profile came into force; by design, not a fault: the OLT received success
+accepted[].<class|instance> i
+accepted[].action s
+accepted[].result i m=the answer omcid would have given; the OLT received success, never this
+accepted[].<count|last_s> i
+refused_total i
+refused[] o m=writes the module drives and could not fit (cause driver, memory, mib_full); the OLT received result unless the answer rule is promiscuous; the service that needs it is not delivered
+refused[].class i
+refused[].name s? authored
+refused[].instance i
+refused[].action s
+refused[].result i
+refused[].cause s v=driver|memory|mib_full
+refused[].<count|last_s> i
+
+[doc.owner] fields
+L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
+src /var/run/omci-ng/owner.json | key owner
+changes[] o m=one row per option set (but gpon.onu.persona: persona.json base.option) and per item of each list of the custom profile, in the list's order, and one more per list naming the items past its most: uci (the option or the list), n (the item's place in its list from 0; null for an option), value (the text only where the validator takes it, else null), field (the row of the identity it changes; null where it names none), state, why; changes_n = the applied ones
+changes[].uci s
+changes[].n i?
+changes[].class s
+changes[].value s? own
+changes[].field s?
+changes[].state s v=applied|same|refused|unused
+changes[].why s?
+changes_n i
 
 [doc.omci_stats] fields
 L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
@@ -2718,7 +3055,7 @@ logical_id_check.<first_s|last_s> i?
 L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
 src /var/run/omci-ng/olt_asked.json | key olt_asked
 since_s i m=the record began (omcid's start)
-rule s v=default|strict|promiscuous m=the answer rule in force (doc:omcid persona)
+rule s v=default|strict|promiscuous m=the answer rule in force, in this document's own words (doc:persona: the persona.cells[] row unsupported, in_force: default | refuse | success)
 persona s?
 requests i
 retransmitted i m=the same TCI again (an answer lost or late)
@@ -2760,24 +3097,29 @@ src /var/run/omci-ng/library.json | bare
 v i
 devices[].name s m=what gpon.onu.persona and try profile:NAME take (besides auto and generic)
 devices[].label s? p
-devices[].oem s?
-devices[].evidence s? v=model|maker|provisional
+devices[].oem s? authored
+devices[].family s? m=the family the model states (a name of families[]); null = it states none and the unit's serial decides
+devices[].grade s v=model|maker|provisional m=the model's evidence grade; an installed model document is provisional
 devices[].evidence_from l?
 devices[].evidence_from[] s
 devices[].lines i m=lines it is proven on
-devices[].operators[] s
-devices[].stack s?
-devices[].template b m=it brings its own MIB template
+devices[].operators[] s authored
 devices[].auto b m=the configured vendor / equipment ID chooses it without being named
-devices[].local b m=an installed export (/etc/omci-ng/profiles/x_NAME.json): name and label only
-devices[].label_values o?
-devices[].label_values.<vendor_id|equipment_id|ont_version|sw_version|sw_version2> s?
+devices[].installed b m=an installed model document (omng profile import), not one the firmware ships: its oem, lines, operators, router advice and cells are not listed (they are its owner's)
+devices[].service_point o? m=where the model delivers service: class 11 (PPTP) or 329 (VEIP); null with words when its own MIB layout states none; null itself when the model states no shape (the module's own port type, or the owner's choice)
+devices[].service_point.class i?
+devices[].service_point.words s?
+devices[].cells[] o m=the cells the model states, what the picker ranks, groups and searches by (id, value, state): a row's name and cell are key_forms', joined by id; a model's hex, words and inferred are the model in force's or a draft's (persona.cells[].model), never the index's
+devices[].cells[].id s
+devices[].cells[].value s?
+devices[].cells[].state s v=value|per unit|not known
 devices[].router_advice b
-stacks[].name s
-stacks[].<label|maker|stack> s?
-stacks[].prefixes[] s m=the serial maker codes whose default stack it is
-quirks[] s m=quirks[] / facts[] / actions[] = the words the persona_quirk, persona_fact and persona_answer rows take
-<facts|actions>[] s
+devices[].instances o m=what the model knows of the stock ONT's own instances: known rows | text | no (a model's own words are in its rows, read for the model in force: persona.json persona.base.instances.words)
+devices[].instances.known s
+families[] o m=every OMCI software family of the library: name (what an entry's family names), label, maker, software
+families[].name s
+families[].<label|maker|software> s?
+actions[] s m=actions[] = the ACTION words an answer row of the custom profile's list answer takes
 
 [doc.unit_env] fields
 L: path type [class] [u= v= m=]; i int n number s string b bool x int|str, ? or null; o o? l? a member; ->NAME in doc.defs; <x|y> each; class p personal s secret own (none: diagnostic). More, and what the document holds, who writes it and when: help docs
@@ -2889,16 +3231,16 @@ board.flash_map.mtdparts s?
 board.flash_map.sizes_k[] i?
 board.flash_map.match s?
 board.converted b m=true = this board's U-Boot with the flash map and boot settings of its layout conversion (the G-010S-A after g010sa.sh): the map is that conversion's, never another board's
-board.built_for s?
-board.built_for_differs b
 board.model s? m=the one name to call this unit by: the board's model whose maker the factory marks name, else the only model its EEPROM fits; null = not decided (board.name stands)
 board.model_basis s? v=maker|eeprom
-eeprom.<verdict|basis|record> s
-eeprom.probe s?
-eeprom.<record_a0|status_a0> i?
-eeprom.bus_acks l?
-eeprom.bus_acks[] s m=the addresses 0x50-0x57 that answered the boot's EEPROM check on the module's own I2C bus (i2c-0, GPIO 37/38); null = not recorded
-safety s
+eeprom.verdict s v=chip|emulated|undecided|not_measured m=from the EEPROM driver's check of the router's own I2C bus at start, before the emulation answered: chip = another device answers at 0x50, emulated = nothing does, undecided = no clear answer, not_measured = no check, or one that could not drive the bus (in both the emulation listens and decides on the router's first read)
+eeprom.basis s v=census|none
+eeprom.census o? m=what answered the router's I2C bus at start: a0 = address 0x50, a2 = 0x51, each free|occupied|unknown; null = the driver measured nothing
+eeprom.census.<a0|a2> s
+eeprom.chip_valid b? m=the A0h bytes read from the device at 0x50: true = SFF-8472 module data with a right checksum, false = not; null = nothing read
+eeprom.contention o m=[A0h, A2h]: transactions in which another device drove the I2C line while the emulated EEPROM answered (the emulation stopped and listened again)
+eeprom.contention[2] i
+safety s v=collision|ok|unknown m=collision = on one bank a contention followed by two foreign ACKs (another device answers there); ok = checked, no such case; unknown = no check
 maker.verdict s
 maker.<vendor|name|aka> s?
 maker.marks[].<id|vendor> s
@@ -2908,12 +3250,14 @@ maker.gserial_vendor s?
 maker.gserial_unexpected b
 maker.swlog_entries i
 maker.swlog_version s?
-user_set.<nserial_vendor|nserial_vendor_name> s? p
+user_set.nserial_vendor s?
+user_set.nserial_vendor_name s? p
 user_set.<mac_oui|mac_oui_name> s?
-user_set.<eeprom_vendor|eeprom_part_number|image_name|image0_version|image1_version> s? p
+user_set.<eeprom_vendor|eeprom_part_number> s? p
+user_set.chip_vendor s? p m=the physical EEPROM chip's own vendor name and part number (chip_pn) as it presents them to the router (A0h bytes 20-35 / 40-55): only when eeprom.verdict is chip; whatever its seller programmed, so it never names the board
+user_set.<chip_pn|image_name|image0_version|image1_version> s? p
 user_set.preboot s?
 env.readable b
-env.source s?
 env.entries i
 errors[] s
 cost_ms i
@@ -2946,9 +3290,11 @@ stages[].text s p
 stages[].facts ->assist_facts
 olt o?
 olt.known b
-olt.<vendor_id|vendor_name|equipment_id|version> s? p
+olt.vendor_id s?
+olt.<vendor_name|equipment_id|version> s? p
 olt.raw o?
-olt.raw.<vendor_id|equipment_id|version> s? p
+olt.raw.vendor_id s?
+olt.raw.<equipment_id|version> s? p
 olt.alu o?
 olt.alu.<platform|release|bytes> s? p
 findings[].<id|code> s
@@ -2963,12 +3309,8 @@ findings[].evidence[].code s
 findings[].evidence[].text s p
 findings[].evidence[].facts ->assist_facts
 findings[].fix ->assist_fix
-remedies.table.<rows|active> i
-remedies.table.error s?
-remedies.signals.reset_loop b
-remedies.signals.<deactivations|refused_writes> i
-remedies.matched[].<id|state> s
-remedies.matched[].why s?
+loops.reset_loop b
+loops.<deactivations|refused_writes> i
 applied_fixes[].id s
 applied_fixes[].code s?
 applied_fixes[].kind s
@@ -3095,8 +3437,8 @@ records[].ploam[].id i
 records[].ploam[].name s
 records[].ploam[].onu_id i?
 records[].ploam[].secret b
-records[].ploam[].info s m=the decode; an Assign_ONU-ID / Serial_Number_Mask / Disable_Serial_Number adds target=self|other|unknown: whether the serial was this module's
-records[].ploam[].maker s? m=the 4-letter maker code of the serial the message carried (never the serial)
+records[].ploam[].info s m=the decode; an Assign_ONU-ID / Serial_Number_Mask / Disable_Serial_Number adds target=self|other|unknown: whether the serial was this module's; another module is named neighbour=A, B … (the order this boot first saw it: the same module, the same letter), never by its ONU-ID or maker
+records[].ploam[].maker s? m=the 4-letter maker code of the serial the message carried, this module's or another's (never the serial)
 records[].alarms[].mono_ms i
 records[].alarms[].wall s?
 records[].alarms[].<source|kind> s
@@ -3149,7 +3491,7 @@ assist_facts.requests[].action s?
 assist_facts.requests[].count i
 assist_facts.names[].class i
 assist_facts.names[].name s?
-assist_facts.<name|label|accept> s?
+assist_facts.<name|label|unsupported> s?
 assist_facts.action x?
 assist_facts.actions[] s
 assist_facts.<age_s|ago_s> i?
@@ -3194,9 +3536,10 @@ assist_facts.<conflicts|count|current|cycles|cycling_s> i?
 assist_facts.decided_by s?
 assist_facts.<delay_s|down_kbps|down_kbps_as_kbit|down_pps|dropped> i?
 assist_facts.error_classes[] i
+assist_facts.error s?
 assist_facts.<errors|failed|failed_requests> i?
-assist_facts.<fallback|field> s?
-assist_facts.fields[].<field|option> s
+assist_facts.fallback s?
+assist_facts.fields[].id s
 assist_facts.fields[].sent s p
 assist_facts.fields[].seq i
 assist_facts.fields[].setting s p
@@ -3266,15 +3609,12 @@ assist_facts.offer i?
 assist_facts.olt s? p
 assist_facts.olt_fw_guard s?
 assist_facts.olt_known b?
-assist_facts.olt_vendor s? p
+assist_facts.olt_vendor s?
 assist_facts.on b?
 assist_facts.<on_our_port|onu_id> i?
 assist_facts.<outcome|outranked> s?
 assist_facts.<over|overridden> b?
-assist_facts.owner s?
-assist_facts.revert_after_s i?
-assist_facts.signature s?
-assist_facts.remedy_evidence[] s
+assist_facts.<owner|rule|text> s?
 assist_facts.pairing[].gem_ports[] i
 assist_facts.pairing[].<mapper|path|vid> i
 assist_facts.pairs[].me171 i
@@ -3287,13 +3627,24 @@ assist_facts.pairs[].service s
 assist_facts.<paths|ploam_timeout_1_ms|pointer|devices> i?
 assist_facts.device s?
 assist_facts.unknown i?
-assist_facts.advice[].kind s
+assist_facts.advice[].kind s v=wan_vlan|wan_proto|dhcp_vendor_class|dhcp_client_id|wan_mac_gateway|igmp_version|mtu|igmp_proxy|tv_firewall|mld_version|igmp_snooping m=router.advice: one row per thing the router must do, from every source; one kind may have several rows (one TV proxy per VLAN)
 assist_facts.advice[].required b
-assist_facts.advice[].evidence s?
+assist_facts.advice[].evidence s? v=olt|model|maker|provisional m=router.advice: the row's source: olt = the OLT's set-up of this line (the TV rows), else the device entry's grade; for each kind only the strongest source's rows are kept, in this order
 assist_facts.advice[].<lines|vid> i?
 assist_facts.advice[].tagged b?
 assist_facts.advice[].<proto|text|form> s?
 assist_facts.advice[].<v|bytes> i?
+assist_facts.advice[].internet b?
+assist_facts.advice[].net s?
+assist_facts.advice[].services[] s
+assist_facts.advice[].replaces o m=router.advice: the weaker source's rows of this kind that gave way to this one (its evidence and its own values), on the kind's first row; absent when none
+assist_facts.advice[].replaces[].evidence s?
+assist_facts.advice[].replaces[].vid i?
+assist_facts.advice[].replaces[].tagged b?
+assist_facts.advice[].replaces[].<proto|text|form> s?
+assist_facts.advice[].replaces[].<v|bytes> i?
+assist_facts.advice[].replaces[].internet b?
+assist_facts.advice[].replaces[].net s?
 assist_facts.previous_alloc i?
 assist_facts.prio s?
 assist_facts.profile s? p
@@ -3372,10 +3723,7 @@ assist_fix.kind s
 assist_fix.tier i?
 assist_fix.<effect|risk|label_code|label|tier_label> s?
 assist_fix.<observe_first|counts_attempts> b
-assist_fix.remedy s
-assist_fix.revert_after_s i
-assist_fix.keep_if_held b
-assist_fix.<ask|optional|device_fields|items>[] s
+assist_fix.<ask|optional|items>[] s
 assist_fix.uci[][] s? p
 drop_samples.period_ms i
 drop_samples.mono_ms[] i

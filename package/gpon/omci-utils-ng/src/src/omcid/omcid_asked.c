@@ -145,7 +145,7 @@ static u8 why_of_code(u8 r)
 	}
 }
 
-static bool promiscuous(void) { return omcid_persona_accept() == OMCID_PA_PROMISC; }
+static bool promiscuous(void) { return omcid_persona_unsupported() == OMCID_UNSUP_SUCCESS; }
 
 u8 omcid_asked_result(u8 action, const struct omci_rsp *r)
 {
@@ -167,7 +167,7 @@ u8 omcid_asked_classify(const struct omcid_asked_obs *o, u8 *why)
 		if (o->served || o->held_read)
 			k = OMCID_ASK_KEPT;                    /* the store answered, or a Get carries a value it HELD */
 		else if (o->rewritten)
-			k = is_write(o->action) && !promiscuous() ? OMCID_ASK_KEPT : OMCID_ASK_AS_OEM;
+			k = is_write(o->action) && (!promiscuous() || o->kept) ? OMCID_ASK_KEPT : OMCID_ASK_AS_OEM;   /* persona-mutant:asked_kept */
 		else if (omcid_persona_sink(o->cls) && is_write(o->action))
 			k = OMCID_ASK_KEPT;                    /* a persona's store-only class */
 		else
@@ -400,6 +400,9 @@ void omcid_asked_retx(u16 tci)
 }
 
 /* ================================================================================================ the document */
+/* a class's name: omcid's OWN compiled model's (omcid_model_find), never a name the model in force gives the class — an installed
+ * document's class names are its author's text (W1432 §8), and this document has no member saying where its model comes from
+ * because it renders no text of the model's (W1334 part O6g; t_asked_installed) */
 static const char *class_name(u16 cls)
 {
 	const struct omcid_model_class *mc = omcid_model_find(cls);

@@ -17,9 +17,6 @@
 //   ubus call luci.gpon slot            which flash slot is booting, and is the OTHER one a bootable image
 //   ubus call luci.gpon slot_switch '{"confirm":"switch"}'   `config_onu switch`, refused unless `slot` says the other slot is
 //                                       bootable, and while a flash job (copy, slot sizes, flash test) holds the slots
-//   ubus call luci.gpon identity        the ONU identity the OLT receives NOW (D17, #462, #621): omcid's ONU-G vendor id /
-//                                       version, ONU2-G equipment id and ME 7 version (omcid me.get, #632 N1.4), whether omcid sets them
-//                                       from the saved settings (its omcid.json), and the stored EEPROM fields — hex, read-only
 //   ubus call luci.gpon logger_status   the PON logger (pon_watch): running?, starts at boot?, its /var/run/pon_watch.json
 //                                       (run state + readiness), the report archive's size and age, free RAM
 //   ubus call luci.gpon logger_control '{"action":"start|stop|enable|disable"}'   pon_watch only, nothing else
@@ -30,41 +27,60 @@
 //                                       whether omcid runs — the ONU page's pre-save warning
 //   ubus call luci.gpon key_forms       the option registry's form of every option (`config_onu keys`, W1025): what the pages'
 //                                       field validators read, so they refuse exactly what the module refuses (the KEY-FORMS block)
+//   ubus call luci.gpon gh_status       the GitHub report form (TASKS #764, W1274; the GH block): gh_issue's login state + the
+//                                       background send's job (running, its answer)
+//   ubus call luci.gpon gh_prefill      the line details the form pre-fills: the ONT omcid answers as, the OLT's maker
+//   ubus call luci.gpon gh_reachable '{"timeout_s":N}'   can the module reach GitHub (route, DNS, TLS), and why not
+//   ubus call luci.gpon gh_preview '{kind,comment,details,report}'   what a send would post (no network, no login needed)
+//   ubus call luci.gpon gh_login_start / gh_login_poll / gh_logout   GitHub's device flow (write ACL)
+//   ubus call luci.gpon gh_send '{"action":"submit"|"fallback",kind,comment,details,report,consent}'   gh_issue starts the
+//                                       send in the background (write ACL): its answer comes in gh_status.job
 //   ubus call luci.gpon omcid_state     is omcid running, its pid, the PLOAM state and its re-registrations (omcid.json; the page
 //                                       polls it after "Re-register Now"; what omcid answers the OLT as is profile_get's since W1189)
-// The ONT identity ("persona", TASKS #734; W1189 §1.8) — the PROFILE-BEGIN block (the two reads) and the TOOLS module's PROFILE
-// block (the four actions, each one run of `omng profile`):
-//   ubus call luci.gpon profile_get     { running, persona }: omcid.json's `persona` (version 2, STATUS_SCHEMA §24) as omcid wrote
-//                                       it — what the OLT sees: the base, the stack, every presented value with where it came
-//                                       from, the shape, the facts, the owner's changes, the router advice; null when omcid does
-//                                       not run
-//   ubus call luci.gpon profile_library omcid's /var/run/omci-ng/library.json (every device and stack of the library, the row
-//                                       grammar's words) + `makers` (the knowledge base's maker of each vendor ID): the ONE
-//                                       picker's list; { error: 'not_available' } before omcid wrote it
+// The ONT identity ("persona", TASKS #734; W1189 §1.8; the r684 contract W1334 §5.5 / §5.6) — the PROFILE-BEGIN block (the
+// reads, the notice) and the TOOLS module's PROFILE block (the actions, each one run of `omng profile`):
+//   ubus call luci.gpon profile_get '{"known_key"?:"…"}'   { running, persona, key }: persona.json's `persona` as omcid wrote
+//                                       it — what the OLT sees: the model in force (base, its custom profile), cells[] (one row
+//                                       per value: the model's, the owner's, the one in force and where it comes from), the
+//                                       facts, the router advice; null when omcid does not run. key: the identity of the document
+//                                       answered; known_key = the key of the one the page holds — when it is still the file's,
+//                                       { running, unchanged: true, key } and the file is not read (the coordinator's review
+//                                       2026-11-18: one way, mib_get's)
+//   ubus call luci.gpon profile_library omcid's /var/run/omci-ng/library.json (every model of the library: label, family, grade,
+//                                       service point, its cells) + `makers` (the knowledge base's maker of each vendor ID): the ONE
+//                                       picker's list; { error: 'not_available' } before omcid wrote it (the unit's custom profiles
+//                                       are UCI, read by the pages as any option)
 //   ubus call luci.gpon profile_export '{"operator","country"}'   `omng profile export --json`: { ok, text, refused: {field,
-//                                       why} | null, error } — the export of the profile in force, refused (never masked) when it
-//                                       holds one of this unit's credentials or identity values
-//   ubus call luci.gpon profile_import_plan '{"text"}'   `omng profile import FILE --plan --json`: what a trial of that export
-//                                       would change; nothing written
-//   ubus call luci.gpon profile_import_try '{"text","labels"}'   `omng profile import FILE [--labels] --json`: install it and
-//                                       try it through the agent API's journal (it reverts by itself, and removes the file,
-//                                       unless the line then holds) — { ok, name, experiment, revert_in_s, error }
-//   ubus call luci.gpon profile_remove '{"name"}'   `omng profile remove NAME --json` (refused while it is the base in force)
-// The profile builder (W1230; W1225 §3.6-§3.8) — what the OLT would see with a DRAFT of the identity options, the draft tried, the
-// profile in force kept. A draft is ONE object {"gpon.onu.OPTION": value | [rows] | ""} ("" or [] unsets it), the grammar of
-// omci-utils-ng src/common/omng_draft.h, read by omcid and by the applet alone:
+//                                       why, advice} | null, not_scannable [{value, why}], error } — the export of the profile in
+//                                       force, refused (never masked) when it holds one of this unit's credentials or identity values;
+//                                       not_scannable: the values the scan could not search for
+//   ubus call luci.gpon profile_import_plan '{"text"}'   `omng profile import FILE --plan --json`: { ok, name, label, base, grade,
+//                                       checks[], overrides[] } — the unit's values against the file's model; nothing written
+//   ubus call luci.gpon profile_import_try '{"text"}'   `omng profile import FILE --json`: install the model document and try
+//                                       gpon.onu.persona = its name through the agent API's journal (it reverts by itself, and removes
+//                                       the file, unless the line then holds) — { ok, name, experiment, revert_in_s, error }
+//   ubus call luci.gpon profile_remove '{"name"}'   `omng profile remove NAME --json`: an installed model document (refused while
+//                                       gpon.onu.persona or a custom profile's base names it; the answer says which)
+//   ubus call luci.gpon identity_notice   `config_onu notice --json` (W1345; W1334 §5.5.1): the one-time notice of the identity
+//                                       settings an update reset, WITH their old values — { pending, rows, more }; for the owner's
+//                                       pages only (no log, no cache)
+//   ubus call luci.gpon identity_notice_dismiss   `config_onu notice --dismiss`: the record deleted — { ok, error }
+//   ubus call luci.gpon iphost          the module's own IP host's MAC address as the OLT reads it NOW — { running, present, mac,
+//                                       error? } (the IPHOST-BEGIN block): ONU Configuration › What the OLT sees, its row "IP host
+//                                       MAC address"
+// The profile builder (W1230; W1334 §5.6) — what the OLT would see with a DRAFT of the identity options, and the draft tried. A
+// draft is ONE object {"gpon.onu.OPTION": value | [rows] | "", "gpon.u_NAME.OPTION": … } ("" or [] unsets it; the u_ keys of ONE
+// custom profile — the one the draft's, else the saved, gpon.onu.persona names), the grammar of omci-utils-ng
+// src/common/omng_draft.h, read by omcid and by the applet alone:
 //   ubus call luci.gpon profile_preview '{"set":{…}}'   omcid's `profile_resolve` (its own resolver over the saved settings with the
 //                                       draft laid over them, nothing written): { ok, same, checks, plan: {reregister, live, refused},
-//                                       persona (version 2), suggest[] (answer rows offered from what the OLT asked), suggest_more }
-//                                       as omcid answers, or { ok: false, code: not_running | usage | invalid | refused | failed, error }
+//                                       persona (cells[], overrides[] of the draft), suggest[] (answer rows offered from what the OLT
+//                                       asked), suggest_more } as omcid answers, or { ok: false, code: not_running | usage | invalid |
+//                                       refused | failed, error }
 //   ubus call luci.gpon profile_try '{"set":{…},"dry":false,"i_understand":false}'   `omng profile try FILE --json`: the draft
 //                                       tried through the agent API's journal (kept if the line holds, else undone; dry = what it
 //                                       would cost, nothing changed) — the journal's reply ({ ok, code, id, trial, costs, needs, ask,
 //                                       error, … }) with experiment / revert_in_s always present
-//   ubus call luci.gpon profile_keep '{"label","replace"}'   `omng profile keep --label T [--replace] --json`: the profile in force
-//                                       installed as a profile of its own (no setting changes; choose it as the model to use it) —
-//                                       { ok, code: kept | unchanged | replaced, name, label, file, read, changes, error }; changes =
-//                                       what choosing it means (the import plan, every label option left as it is: W1242)
 //   ubus call luci.gpon omcid_restart '{"confirm":"restart"}'   "Re-register Now" (TASKS #620; name and word kept): omcid's
 //                                       `reregister` over this plugin's own ubus connection (TASKS #632 N1.1) — omcid re-registers
 //                                       IN-PROCESS
@@ -189,7 +205,7 @@
 
 'use strict';
 
-import { popen, readfile, readlink, open, stat, lsdir, statvfs, mkdtemp, mkdir, rmdir, unlink, rename, chmod } from 'fs';
+import { popen, readfile, writefile, readlink, open, stat, lsdir, statvfs, mkdtemp, mkdir, rmdir, unlink, rename, chmod } from 'fs';
 import { cursor } from 'uci';
 
 // PATHS (TASKS #657 D1, W932) — every GPON program this plugin runs, spelled ONCE, in OpenWrt's layout: the administrator
@@ -429,20 +445,34 @@ function static_info() {
 }
 
 // ---------------------------------------------------------------- flash slots
+// THE ONE reader of the slot layout (W1353, TASKS #792 U2: gpon_tools' slot_inspect read it a second way, from sysfs offsets, and
+// this one held the single-slot size as a constant). U-Boot names the partitions per boot (mtdparts=): the booting slot is
+// "linux", the other "image0" / "image1"; the single-slot layout has "linux" alone (W950). The NAMES say which slot is which,
+// wherever `omng flash_map layout` put the boundary — no size or offset is read.
+// -> { flash, current: 'image0' | 'image1' | null, other: the other slot's name | null, single, devs: [ the mtd of slot 0, of
+// slot 1 ] (null: no such slot) }
 function slot_names() {
 	const flash = !!stat('/rom/etc');           // squashfs+overlay => booted from a flash slot
-	let other = null, dev = null, size = 0, linux_size = 0;
+	let other = null, odev = null, ldev = null;
 	for (let line in split(readfile('/proc/mtd') ?? '', '\n')) {
-		const m = match(line, /^(mtd[0-9]+): ([0-9a-f]+) [0-9a-f]+ "(image[01])"/);
-		if (m) { dev = m[1]; size = hex(m[2]); other = m[3]; }
-		const l = match(line, /^mtd[0-9]+: ([0-9a-f]+) [0-9a-f]+ "linux"/);
-		if (l) linux_size = hex(l[1]);
+		const m = match(line, /^(mtd[0-9]+): [0-9a-f]+ [0-9a-f]+ "(image[01]|linux)"/);
+		if (!m)
+			continue;
+		if (m[2] == 'linux')
+			ldev = m[1];
+		else {
+			other = m[2];
+			odev = m[1];
+		}
 	}
-	// W950: the single-slot layout (`omng flash_map layout --single`) — "linux" from 0xC0000 to the end of the flash, no image0 /
-	// image1: the module runs image0, and there is no other slot
-	const single = !other && linux_size == 0xF40000;
+	const single = !other && ldev != null;
 	const current = other ? ((other == 'image0') ? 'image1' : 'image0') : (single ? 'image0' : null);
-	return { flash: flash, current: current, other: other, dev: dev, size: size, single: single };
+	const devs = [ null, null ];
+	if (current)
+		devs[+substr(current, 5)] = ldev;
+	if (other)
+		devs[+substr(other, 5)] = odev;
+	return { flash: flash, current: current, other: other, single: single, devs: devs };
 }
 
 let crc_table = null;
@@ -482,19 +512,16 @@ const LIVE_DIR = '/var/run/omci-ng';
 // LIVE-PATHS END
 
 // STATUS-LIVE-BEGIN (TASKS #657 C0, W890; W886 §4.3). status()'s values from omci_ngd's newest FAST sample (live_now.json,
-// STATUS_SCHEMA §12.1) instead of three CLI runs (`onu ploamsg`, `otop -b -g s`, `onu lanpsg 0`: each a popen of sh + timeout +
-// sh + the tool, ~9-12 processes per call). The sampler reads the SAME driver values on its own handles: pon.state =
-// FIO_PLOAM_STATE_GET (the getter behind `ploamsg`); pon.los / optic.rx_nw = FIO_BOSA_RX_STATUS_GET's loss_of_signal /
-// meas_power_1490_rssi (otop's goi_ext_status copies the same optic_ctrl shadows: W21 §4.1 +0x584, W333 §2.1 bit 29 in BOSA
-// mode); optic.laser_c100 / soc.die_c100 = the two MM temperature ioctls otop issues itself (0x4002cb03 / 0x4002cb02);
-// optic.tx_* = otop's own tx block (0x4018cf0d, the same formula, ngd_live.c ngd_live_bosa_tx); uni.link / uni.duplex = the
-// `lanpsg 0` reply's own fields. Each value is turned back into the TEXT the CLI path parses (otop_status.c's formats), so the
-// answer keeps its shape and values: exact for every field but tx_power, whose %.2f mW / dBm digits come from the sample's
-// rounded nW (otop prints them from a float32: they can differ in the last digit at a rounding boundary — W890 §1.1).
-// A group is taken from the sample only when the sample is FRESH (its newest time within STATUS_LIVE_MAX_MS of now on the
-// monotonic clock — the FAST tier runs only while a page polls live_get, as the Overview does) and every value it needs is
-// there; otherwise that group's CLI runs (no live page polls, omci_ngd is not running, a tx_power the sample cannot give: laser
-// off, a zero or negative reading). The document is never parsed whole: index() finds each column.
+// STATUS_SCHEMA §12.1) instead of two CLI runs (`onu ploamsg`, `otop -b -g s`: each a popen of sh + timeout + the tool). The
+// sampler reads the SAME driver values on its own handles: pon.state = FIO_PLOAM_STATE_GET (the getter behind `ploamsg`);
+// pon.los / optic.rx_nw = FIO_BOSA_RX_STATUS_GET's loss_of_signal / meas_power_1490_rssi (otop's goi_ext_status copies the
+// same optic_ctrl shadows: W21 §4.1 +0x584, W333 §2.1 bit 29 in BOSA mode); optic.laser_c100 = the MM temperature ioctl otop
+// issues itself (0x4002cb03). Each value is turned back into the TEXT the CLI path parses (otop_status.c's formats), so the
+// answer keeps its shape and values exactly. A group is taken from the sample only when the sample is FRESH (its newest time
+// within STATUS_LIVE_MAX_MS of now on the monotonic clock — the FAST tier runs only while a page polls live_get, as the
+// Overview does) and every value it needs is there; otherwise that group's CLI runs (no live page polls, omci_ngd is not
+// running). The document is never parsed whole: index() finds each column. (W1353: the members no page read — tx_power,
+// die_temp_k, link_status, duplex — went, and with them the `onu lanpsg 0` run and the otop run a laser-off sample caused.)
 const STATUS_LIVE_MAX_MS = 3000;
 let status_math = null;
 
@@ -553,22 +580,7 @@ function status_rx_text(rx) {
 	return sprintf('%d.%02duW %4.2fdBm', rf[0], rf[1], raw ? 10.0 * db : -Infinity);
 }
 
-// otop's "tx power (se*(bias+mod/2-ith))" text from the sample, or null (only otop can say what it prints: the laser off, or
-// se·(bias + mod/2 − ith) ≤ 0, where ngd reads null / 0). bias_ua 0 ⇔ the raw u16 is 0 (one step = 3.9 µA), and otop prints
-// "--" exactly when bias and modulation are both 0. Otherwise the digits come from ngd's rounded nW, otop's from a float32:
-// equal but at a rounding boundary of the last printed digit (W890 §1.1)
-function status_tx_text(on, tx, bias, mod) {
-	if (type(bias) != 'int' || type(mod) != 'int')
-		return null;
-	if (bias == 0 && mod == 0)
-		return '--mW --dBm';
-	if (on !== 1 || type(tx) != 'int' || tx <= 0)
-		return null;
-	const mw = tx / 1000000.0, tl = status_log10(mw);
-	return (tl == null) ? null : sprintf('%2.2fmW %4.2fdBm', mw, 10.0 * tl);
-}
-
-// the sample's values as the three CLI groups -> { p: {…} | null, o: {…} | null, l: {…} | null }, or null (no fresh sample).
+// the sample's values as the two CLI groups -> { p: {…} | null, o: {…} | null }, or null (no fresh sample).
 // Pure but for the math module (luci_versioned_reads_check.py runs it on canned texts).
 function status_live_groups(txt, now_ms) {
 	if (type(txt) != 'string' || index(txt, '{"schema":"omci-ng/1","tool":"live",') != 0)
@@ -577,26 +589,21 @@ function status_live_groups(txt, now_ms) {
 	if (type(t) != 'int' || now_ms - t > STATUS_LIVE_MAX_MS || t - now_ms > 1000)
 		return null;
 	const c = (id) => status_live_col(txt, id);
-	const g = { p: null, o: null, l: null };
+	const g = { p: null, o: null };
 	const ps = c('pon.state');
 	if (type(ps) == 'int' && ps >= 0)
 		g.p = { ploam_state: ps };
-	const link = c('uni.link'), dup = c('uni.duplex');
-	if (type(link) == 'int' && type(dup) == 'int')                    // a negative raw value: the CLI regex reads no digits
-		g.l = { link_status: (link >= 0) ? link : null, duplex: (dup >= 0) ? dup : null };
-	const los = c('pon.los'), rx = c('optic.rx_nw'), lt = c('optic.laser_c100'), dt = c('soc.die_c100');
-	const on = c('optic.tx_on'), tx = c('optic.tx_nw'), bias = c('optic.bias_ua'), mod = c('optic.mod_ua');
+	const los = c('pon.los'), rx = c('optic.rx_nw'), lt = c('optic.laser_c100');
 	const kelvin = (x) => {                                         // ngd: (s16)K × 100 − 27315; otop: the u16 K, 0 = "not valid"
 		if (type(x) != 'int' || (x + 27315) % 100 != 0 || x + 27315 < 0)
 			return false;
 		const k = (x + 27315) / 100;
 		return k ? k : null;
 	};
-	const lk = kelvin(lt), dk = kelvin(dt);
-	const rxs = status_rx_text(rx), txs = status_tx_text(on, tx, bias, mod);
-	if (type(los) != 'int' || lk === false || dk === false || rxs == null || txs == null)
+	const lk = kelvin(lt), rxs = status_rx_text(rx);
+	if (type(los) != 'int' || lk === false || rxs == null)
 		return g;
-	g.o = { signal: los ? 'false' : 'true', rx_power: rxs, tx_power: txs, die_temp_k: dk, laser_temp_k: lk };
+	g.o = { signal: los ? 'false' : 'true', rx_power: rxs, laser_temp_k: lk };
 	return g;
 }
 
@@ -617,10 +624,9 @@ function status() {
 	if (status_cache && now - status_ts < 3)
 		return status_cache;
 
-	const lv = status_live() ?? { p: null, o: null, l: null };
+	const lv = status_live() ?? { p: null, o: null };
 	const ps = ploam_state(lv);
 	const ot = lv.o ? '' : exec_argv(OTOP, [ '-b', '-g', 's' ], { secs: 5 }).out;
-	const lan = lv.l ? '' : exec_argv(ONU, [ 'lanpsg', '0' ], { secs: 5 }).out;
 	const si = static_info();
 	const sl = slot_names();
 
@@ -628,17 +634,12 @@ function status() {
 		ploam_state: ps,
 		signal: lv.o ? lv.o.signal : first(/Signal detect[ \t]+([a-z]+)/, ot),
 		rx_power: lv.o ? lv.o.rx_power : first(/RSSI 1490 power[ \t]+([^\n]+)/, ot),
-		tx_power: lv.o ? lv.o.tx_power : first(/tx power [^\n]*\)[ \t]+([^\n]+)/, ot),
-		die_temp_k: lv.o ? lv.o.die_temp_k : num(/die temperature[^\n]*[ \t]([0-9]+)K/, ot),
 		laser_temp_k: lv.o ? lv.o.laser_temp_k : num(/laser temperature[^\n]*[ \t]([0-9]+)K/, ot),
-		link_status: lv.l ? lv.l.link_status : num(/link_status=([0-9]+)/, lan),
-		duplex: lv.l ? lv.l.duplex : num(/phy_duplex=([0-9]+)/, lan),
 		reboot_nono5: tmpnum('/tmp/reboottrynum'),
 		active_bank: sl.flash ? sl.current : 'ram',
 		iop_version: si.iop_version
 	};
 	if (status_cache.rx_power) status_cache.rx_power = trim(status_cache.rx_power);
-	if (status_cache.tx_power) status_cache.tx_power = trim(status_cache.tx_power);
 	status_ts = now;
 	return status_cache;
 }
@@ -781,11 +782,11 @@ function omcid_reregister() {
 // OMCID-UBUS-END
 
 // HEAVY-IDLE (TASKS #636, W824). rpcd is ONE long-lived process and this plugin loads the omci-utils-ng libraries INTO it on
-// first use — the assistant (fixes.uc + diagnose.uc + kb.json), the model (model_load.uc), the MIB producer (mib.uc + its ME
-// table), qos_prov.uc, kb.uc — and kept them for rpcd's whole life: once a user had opened the Connection or MIB page, ~1-2 MB of
+// first use — the assistant (fixes.uc + diagnose.uc + kb.json), the MIB producer (mib.uc + its ME table), qos_prov.uc, kb.uc,
+// the TOOLS module (gpon_tools.uc) — and kept them for rpcd's whole life: once a user had opened the Connection or MIB page, ~1-2 MB of
 // rpcd's anonymous memory stayed until the next reboot (W822: +1.1 MB anon after one assist_get, +0.7 MB after one mib_get on the
 // spare). They are caches of FILES (reloaded the same way when a file changes), so dropping them changes no answer, only the
-// next first use's cost (the image's bytecode: 17 M instructions for the assistant, 5 M for the model, W824 icount). Each loader
+// next first use's cost (the image's bytecode: 17 M instructions for the assistant, W824 icount). Each loader
 // re-arms ONE uloop timer (rpcd's own event loop); HEAVY_IDLE_S after the last use the libraries are dropped and collected, and a
 // cache whose answers can no longer be served (qos_hw text past its 60 s, an assistant document past its 5 min stale
 // window) goes with them. While LuCI is open its pages keep the timer re-armed (status polls kb()). Never throws: an exception
@@ -838,15 +839,14 @@ function lib_load(memo, files, load) {
 // (written to <file>.tmp and renamed: a NEW inode per write) and never rewrites an identical body (STATUS_SCHEMA §2 rules 1-2),
 // so an unchanged key is an unchanged text; a writer that rewrote in place would still move mtime or size. Read twice (the key
 // before and after the read) — a document replaced in between is returned but not kept.
-// Memory (TASKS #636, W822/W824): ONLY small documents (≤ DOC_CACHE_ONE_B of text; mib.json, the live rings, rules.active
+// Memory (TASKS #636, W822/W824): ONLY small documents (≤ DOC_CACHE_ONE_B of text; mib.json and the live rings
 // never) and at most DOC_CACHE_ALL_B of text in all, the least recently used dropped first — ucode objects take ~7× their
 // text (W890 §5: 96.7 KB of r660 documents held 660 kB of anon under qemu); every store re-arms HEAVY-IDLE, whose release
 // drops the cache with the libraries 120 s after LuCI's last use, so rpcd's resting memory does not move.
 // ⚠ A value from here is SHARED with the next caller: no caller may change it (copy what you change).
 const DOC_CACHE_ONE_B = 32768;
-const DOC_CACHE_ALL_B = 98304;           // the Connection page's whole set (r660: rules 28.5 + model 28.3 + events 20.1 + the small ones ≈ 92 KB)
+const DOC_CACHE_ALL_B = 98304;           // sized for r660's Connection-page set (≈ 92 KB, two of whose documents TASKS #672 removed)
 let doc_cache = {}, doc_cache_b = 0, doc_cache_tick = 0;
-const doc_cache_stats = { hits: 0, reads: 0, kept: 0, dropped: 0 };
 
 function doc_cache_key(st) {
 	return st ? sprintf('%d/%d/%d', st.inode, st.mtime, st.size) : null;
@@ -865,14 +865,12 @@ function doc_read(path) {
 	}
 	if (e && e.k == k) {
 		e.u = ++doc_cache_tick;
-		doc_cache_stats.hits++;
 		return e.d;
 	}
 	if (e) {
 		doc_cache_b -= e.b;
 		delete doc_cache[path];
 	}
-	doc_cache_stats.reads++;
 	const txt = readfile(path);
 	if (txt == null)
 		return null;
@@ -891,11 +889,9 @@ function doc_read(path) {
 			break;
 		doc_cache_b -= doc_cache[old].b;
 		delete doc_cache[old];
-		doc_cache_stats.dropped++;
 	}
 	doc_cache[path] = { k: k, d: d, b: n, u: ++doc_cache_tick };
 	doc_cache_b += n;
-	doc_cache_stats.kept++;
 	heavy_touch();
 	return d;
 }
@@ -959,6 +955,19 @@ function omcid_doc(pid) {
 	if (pid == null)
 		pid = omcid_pid(ok ? d.pid : null);
 	return (ok && pid != null && d.pid == +pid) ? d.omcid : null;
+}
+
+// omcid's identity document persona.json (W1408, STATUS_SCHEMA §24.1: the member `persona`; beside omcid.json — the same
+// directory, the same envelope: tool omcid, its writer's pid) through the DOC-CACHE block -> its `persona` when it is the RUNNING
+// omcid's (its OWN envelope pid = pid, or = the running omcid when pid is not given), else null. The ONE reader of the file in
+// this plugin; the value is the DOC-CACHE's shared one: read only
+const PERSONA_JSON = replace(OMCID_JSON, /omcid\.json$/, 'persona.json');
+function persona_doc(pid) {
+	const d = doc_read(PERSONA_JSON);
+	const ok = type(d) == 'object' && d.tool == 'omcid' && type(d.persona) == 'object' && type(d.pid) == 'int';
+	if (pid == null)
+		pid = omcid_pid(ok ? d.pid : null);
+	return (ok && pid != null && d.pid == +pid) ? d.persona : null;
 }
 
 // the OLT's vendor id as omcid knows it (8 lowercase hex digits), or null: no OLT has named itself since omcid started, or omcid
@@ -1117,8 +1126,8 @@ function goi() {
 // The logger's own state is /var/run/pon_watch.json, which the daemon rewrites atomically every tick (run state, the
 // fibre-attempt timeline, rotation/pack state and its READINESS verdict — pon_watch.c readiness()). This backend adds
 // only what the daemon cannot know about itself: is it alive, does it start at boot, the archive on disk, free RAM.
-// ⚠ The page downloads the archive through cgi-io, whose ACL grants ONE path (acl.d: file /tmp/pon_report.tgz), so a
-//   pack_file moved elsewhere is reported as not downloadable instead of widening the grant.
+// The page downloads the archive through cgi-io, whose ACL grants ONE path (acl.d: file /tmp/pon_report.tgz, PW_PACK_ACL —
+// also the default pack_file).
 const PW_BIN = '/usr/sbin/pon_watch';
 const PW_INIT = '/etc/init.d/pon_watch';
 const PW_STATUS = '/var/run/pon_watch.json';
@@ -1157,16 +1166,12 @@ function pw_read_status() {
 	return (type(st) == 'object') ? st : null;
 }
 
+// the four options this backend acts on (logger_status: enabled, pack_file; logger_pack: pack_file, dir, collect_personal)
 function pw_config() {
 	const c = cursor();
 	const g = function(o, dflt) { return c.get('pon_watch', 'main', o) ?? dflt; };
 	return {
 		enabled: g('enabled', '1'),
-		interval: +g('interval', '5'),
-		slow_divisor: +g('slow_divisor', '12'),
-		cap_kb: +g('cap_kb', '4096'),
-		pack_every: +g('pack_every', '5'),
-		alarm_latch: g('alarm_latch', '0'),
 		collect_personal: g('collect_personal', '0'),
 		dir: g('dir', '/tmp/pon_watch'),
 		pack_file: g('pack_file', PW_PACK_ACL)
@@ -1198,18 +1203,15 @@ function logger_status() {
 	return {
 		installed: !!stat(PW_BIN),
 		running: running,
-		pid: pid,
 		boot_enabled: pw_boot_enabled(),
 		uci_enabled: cfg.enabled != '0',
-		config: cfg,
 		now_up: now,
 		status: st,
 		pack: {
 			path: packpath || null,
 			exists: !!ps,
 			size: ps ? ps.size : 0,
-			age_s: age,
-			downloadable: !!ps && packpath == PW_PACK_ACL
+			age_s: age
 		},
 		tmp_free_kb: tmp ? int(tmp.freesize / 1024) : null,
 		mem_available_kb: meminfo_kb('MemAvailable')
@@ -1230,7 +1232,7 @@ function pw_uci_enable() {
 
 function logger_control(action) {
 	if (!stat(PW_INIT))
-		return { ok: false, error: 'the logger is not installed (' + PW_INIT + ')' };
+		return { ok: false, error: 'the logger is not installed' };
 	let reenabled = false;
 	if (action == 'start') {
 		reenabled = pw_uci_enable();
@@ -1248,9 +1250,9 @@ function logger_control(action) {
 		return { ok: false, error: 'unknown action' };
 	const boot = pw_boot_enabled();
 	if (action == 'enable' && !boot)
-		return { ok: false, error: 'the start-at-boot link was not created' };
+		return { ok: false, error: 'the logger could not be set to start at boot' };
 	if (action == 'disable' && boot)
-		return { ok: false, error: 'the start-at-boot link is still there' };
+		return { ok: false, error: 'the logger is still set to start at boot' };
 	return { ok: true, boot_enabled: boot, uci_reenabled: reenabled };
 }
 
@@ -1265,115 +1267,16 @@ function logger_pack() {
 		return { ok: true, mode: 'signal', pack_seq: seq };
 	}
 	if (!cfg.pack_file)
-		return { ok: false, error: 'the report archive is switched off (pon_watch.main.pack_file is empty)' };
+		return { ok: false, error: 'the report archive is switched off: no archive file is set in the logger\'s settings' };
 	if (!stat(cfg.dir))
 		return { ok: false, error: 'no log directory ' + cfg.dir + ': the logger has not run since boot' };
 	// stopped: nothing is writing the tree, so one pass by the same code is current. No device is opened. Without consent
 	// the logger leaves out every run recorded with it (pon_watch.c consent_purge), so the flag must follow the setting.
 	const out = run(sprintf('%s --pack-only --dir %s --pack %s%s', PW_BIN, shellquote(cfg.dir), shellquote(cfg.pack_file),
 	                        cfg.collect_personal == '1' ? ' --collect-personal' : ''), 60);
-	return match(out, /packed /) ? { ok: true, mode: 'oneshot' } : { ok: false, error: 'pon_watch --pack-only failed' };
+	return match(out, /packed /) ? { ok: true, mode: 'oneshot' } : { ok: false, error: 'the report archive could not be made' };
 }
 
-// IDENTITY-BEGIN
-// ---------------------------------------------------------------- ONU identity read-back (D17, TASKS #462, W510)
-// What the OLT is told, for the page to show next to what /etc/config/gpon holds. Read-only; three measurements:
-//   omcid    the attributes omcid presents, from omcid itself (ONU-G 256 attr 1 vendor id, attr 2 version; ONU2-G 257 attr 1
-//            equipment id; ME 7 7/0 attr 1 software version): `me.get` on omcid's ubus API (ident_me_get, TASKS #632 N1.4).
-//            Since TASKS #621 omcid sets every identity attribute from the saved settings itself (src/omcid/omcid_config.h
-//            "the identity").
-//   library  (the name kept for the page: { loaded, ont_version, ont_version_from }) whether omcid APPLIES the saved settings —
-//            its status document /var/run/omci-ng/omcid.json (the RUNNING omcid's: its envelope pid), omcid.identity.applied — and
-//            the ONU-G version it presents from the settings or the base device (persona.presented[] `ont_version`, version 2:
-//            hex; null = the MIB file's). Until r657
-//            this was omci_ngd's cfg page (the version the in-process answer rules wrote); omci_ngd publishes no identity
-//            there any more (TASKS #621).
-//   eeprom   the stored A2 image (U-Boot env sfp_a2_info, what sfp_i2c -d yes loads at boot): A2[532..535] vendor id,
-//            A2[512..531] equipment id — the identity anchor (TASKS #559) and what omcid reads for an option the settings
-//            do not set. No image = zeros (omcid's defaults).
-// Bytes go out as lowercase hex; the page renders them in the omng_ident.h grammar (tools/gpon.js identRender).
-function hexbytes(s, off, n) {
-	let h = '';
-	for (let i = off; i < off + n; i++)
-		h += sprintf('%02x', ord(s, i) ?? 0);
-	return h;
-}
-
-// omcid.json's omcid section (omcid_doc) -> the page's `library` object: { loaded: false } unless omcid says it applies
-// the saved identity (identity.applied === true); then { loaded: true, ont_version: hex of the bytes or null, ont_version_from }.
-// W1189 (§1.5, G7): the value is persona.presented[]'s row `ont_version` (version 2) — given when it is the saved option's
-// (from `owner`) or the base device's sample (from `device`, R3); null when the template's own version is presented
-function ident_doc(om) {
-	const id = (type(om) == 'object' && type(om.identity) == 'object') ? om.identity : null;
-	if (!id || id.applied !== true)
-		return { loaded: false };
-	const pr = (type(om.persona) == 'object' && type(om.persona.presented) == 'array') ? om.persona.presented : [];
-	const row = filter(pr, (r) => type(r) == 'object' && r.id == 'ont_version')[0];
-	const by = row ? row.from : null, v = row ? row.hex : null;
-	const ok = (by == 'owner' || by == 'device') && type(v) == 'string' && match(v, /^([0-9a-f]{2}){1,14}$/);
-	return { loaded: true, ont_version: ok ? v : null, ont_version_from: ok ? by : null };
-}
-
-// the env value sfp_a2_info ("begin-base64 644 sfp_a2_info@<45-byte chunks>@…@====@") -> { vendor_id, equipment_id }
-// (hex), all zero when there is no image (the driver's A2[384..639] start zeroed); null when it does not decode
-function a2_fields(v) {
-	if (v == null || v == '')
-		return { vendor_id: '00000000', equipment_id: hexbytes('', 0, 20), stored: false };
-	const at = index(v, '@');
-	if (at < 0)
-		return null;
-	let body = replace(substr(v, at), /@/g, '');
-	body = replace(body, /====$/, '');
-	const img = b64dec(body);
-	if (img == null || length(img) < 536)
-		return null;
-	return { vendor_id: hexbytes(img, 532, 4), equipment_id: hexbytes(img, 512, 20), stored: true };
-}
-
-// TASKS #632 N1.4: a me.get reply (omcid's ubus API, STATUS_SCHEMA §26) -> the lowercase hex of attribute n; null: refused, an
-// error, no reply, or not whole hex bytes
-function me_get_hex(rep, n) {
-	const a = (type(rep) == 'object' && rep.ok === true && type(rep.attrs) == 'object') ? rep.attrs['' + n] : null;
-	return (type(a) == 'object' && type(a.raw) == 'string' && match(a.raw, /^([0-9a-f][0-9a-f])*$/)) ? a.raw : null;
-}
-
-// TASKS #632 N1.4: the attributes the OLT reads, from omcid's MIB through its API — `me.get` of ONU-G 256/0 [1, 2], ONU2-G
-// 257/0 [1] and ME 7 7/0 [1] on this plugin's connection (OMCID-UBUS block): in-process, no omci_pipe process per attribute
-// (the API answers between two OMCI frames from one consistent MIB; these attributes are omcid's own, which a MIB reset rebuilds
-// the same — so no `settling` on this path). ⭐ WHY me.get and not omcid.json (#621): the document
-// says what omcid was CONFIGURED to present — `identity.presented` is null for every value that is not the configuration's
-// (the EEPROM's vendor id, the template's version) and ME 7's version is the OLT's once it pushed an image — while the page's
-// row is "what the OLT receives NOW", which only the MIB holds; the document stays the source of `library`.
-// -> { vendor_id, version, equipment_id, sw_version } (lowercase hex; null = refused, not there, or the call failed: a timeout,
-// `busy`, omcid not answering). sw_version (#531) = omcid's own software image version (ME 7 instance 0, attribute 1, 14 bytes)
-// — what an empty "Software Version" field sends
-const IDENT_ME = [ [ 'vendor_id', 256, 1 ], [ 'version', 256, 2 ], [ 'equipment_id', 257, 1 ], [ 'sw_version', 7, 1 ] ];
-
-function ident_me_get() {
-	const out = {}, rep = {};
-	for (let x in IDENT_ME) {
-		const k = x[1] + '';
-		if (!exists(rep, k))
-			rep[k] = omcid_call('me.get', { class: x[1], inst: 0, attrs: map(filter(IDENT_ME, (y) => y[1] == x[1]), (y) => y[2]) }).reply;
-		out[x[0]] = me_get_hex(rep[k], x[2]);
-	}
-	return out;
-}
-
-function identity() {
-	const r = { omcid: { running: false }, library: { loaded: false }, eeprom: null };
-	const pid = omcid_pid();
-	if (pid) {
-		r.omcid.running = true;
-		for (let k, v in ident_me_get())
-			r.omcid[k] = v;
-		r.library = ident_doc(omcid_doc(pid));         // TASKS #621: omcid applies the saved identity itself
-	}
-	const env = envmap(exec_argv('/usr/sbin/fw_printenv', [ 'sfp_a2_info' ], { secs: 5 }).out);
-	r.eeprom = a2_fields(env.sfp_a2_info);
-	return r;
-}
-// IDENTITY-END
 
 // APPLY-BEGIN
 // ---------------------------------------------------------------- what Save & Apply does, and the actions around it (TASKS #465, W519)
@@ -1463,13 +1366,13 @@ function omcid_restart(confirm) {
 		return { ok: false, error: bad };
 	const pid = omcid_pid();
 	if (!pid)
-		return { ok: false, running: false, error: 'omcid is not running; it uses the saved settings when it starts' };
+		return { ok: false, running: false, error: 'the GPON service is not running; it uses the saved settings when it starts' };
 	const d = omcid_doc(pid);
 	run("logger -t luci.gpon 'ONU re-registration requested from the web interface'", 3);
 	const before = (d && type(d.reregistrations) == 'object' && d.reregistrations.count) ? +d.reregistrations.count : 0;
 	const rep = omcid_reregister().reply;
 	if (type(rep) != 'object')
-		return { ok: false, error: 'omcid did not answer (ubus call omcid reregister)' };
+		return { ok: false, error: 'the GPON service did not answer the re-registration request' };
 	if (rep.result == 'failed')
 		return { ok: false, error: sprintf('the re-registration failed (PON line: %s, MIB: %s)', rep.line ?? '?', rep.mib ?? '?') };
 	return { ok: true, mode: 'reregister', pid: pid, count_before: before, result: rep.result, line: rep.line,
@@ -1497,7 +1400,7 @@ function reboot_now(confirm, reason) {
 	run(sprintf('logger -t luci.gpon %s', shellquote('reboot requested from the web interface (' + reason + ')')), 3);
 	const o = run(sprintf('%s reboot_unit --who luci.gpon --why %s; echo "rc=$?"', REBOOT_UNIT,
 		shellquote(REBOOT_WHY[reason] ?? ('the web interface: ' + reason))), 10);
-	return match(o, /(^|\n)rc=0\n?$/) ? { ok: true, via: 'reboot_unit' } : { ok: false, error: 'omng reboot_unit failed' };
+	return match(o, /(^|\n)rc=0\n?$/) ? { ok: true, via: 'reboot_unit' } : { ok: false, error: 'the reboot could not be started' };
 }
 // REBOOTNOW-END
 
@@ -1505,20 +1408,32 @@ function reboot_now(confirm, reason) {
 
 // KEY-FORMS-BEGIN (port_scoping/scripts/luci_key_forms_check.py runs this block in the target's ucode) — W1025: the pages
 // validate from omci-utils-ng's ONE option registry (src/common/gpon_keys.h GPON_KEY_FORM, its validator gk_check), never from
-// a copy of their own. `config_onu keys` prints, under the header "omng-keys 3", one TSV row per option: key, trigger, effect,
-// owner, reader, flags, FORM, format in words, meaning. key_forms answers { forms: { key: FORM } } — FORM is the registry's
-// KIND[:ARG…] (gpon_keys.h gk_form_spec: every bound the C validator applies), which gpon.js KEYS-PURE keyCheck reads. Only a
+// a copy of their own. `config_onu keys` prints, under the header "omng-keys 5", one TSV row per option: key, trigger, effect,
+// owner, reader, flags, FORM, format in words, meaning, side, DETAIL, when, verify, risk; then one `bit` row per bit of a bit
+// option: bit, key, 0xNN, word, known, src, LABEL, detail, when, verify, risk — its key the id of the cell row whose home the
+// option is (iop_mask); then THE TABLES of the identity (W1334 §5.5, omci-utils-ng/src/common/profile_fields.h): `group` id,
+// title, lead · `cell` id, kind, cell, name, group, form, common, store, home, help · `word` the cell row's id, word, label ·
+// `fact` kind, name, help (a row whose first field holds no dot is a row KIND; a kind this reader does not know refuses the
+// table). key_forms answers { forms: { key: FORM }, texts: { key: DETAIL }, defs, profile: { groups[] { id, title, lead },
+// cells[] { id, kind, cell, name, group, form, common, store, home, help, words[] { word, label }, bits[] { bit, known, label } },
+// facts[] { kind, name, help } } } — the option rows as before, the tables ONE list of rows: a policy row is a cells[] row with
+// its words[]; a bit option's switches are its cell row's bits[].
+// FORM is the registry's KIND[:ARG…] (gpon_keys.h gk_form_spec:
+// every bound the C validator applies), which gpon.js KEYS-PURE keyCheck reads; DETAIL and LABEL are the pages' help texts and
+// switch labels (W1265, TASKS #767: gpon_keys.h GPON_KEY_GUIDE / GPON_KEY_BITS, their ONE home — gpon.js keyText / profileTables
+// translate them; the agent-only columns are not sent). Only a
 // WHOLE answer counts (key_forms_answer): config_onu exited 0 inside its time and its last row ended — a timeout or a signal cut
 // the table short with its header already out, and such a table was cached for rpcd's whole life (W1034 F3). Anything else is
 // { forms: null }, never cached: the pages' fields then refuse every value until a reload reads the table (gpon.js vKey fails
 // closed). The table is compiled into config_onu: a whole one is cached for the life of this process per program (inode, mtime,
 // size).
-const KEY_FORMS_KEY_RE = /^[A-Za-z0-9_]+\.[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/;
+// (W1334 §5.6: a custom profile's options are rows under the TYPE key gpon.@profile.OPTION)
+const KEY_FORMS_KEY_RE = /^[A-Za-z0-9_]+\.@?[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/;
 
 // `config_onu keys` output -> { key: FORM }, or null without the header
 function parse_key_forms(out) {
 	const lines = split(out ?? '', '\n');
-	if (!length(lines) || trim(lines[0]) != 'omng-keys 3')
+	if (!length(lines) || trim(lines[0]) != 'omng-keys 5')
 		return null;
 	const f = {};
 	for (let i = 1; i < length(lines); i++) {
@@ -1527,6 +1442,75 @@ function parse_key_forms(out) {
 			f[c[0]] = c[6];
 	}
 	return f;
+}
+
+// one escaped text field of `config_onu keys` (gpon_keys.c gk_tsv_text: \\ \n \f \t \r as two characters; "-" = none) -> the
+// text, or null
+function key_text_field(f) {
+	if (f == null || f == '-' || f == '')
+		return null;
+	return replace(f, /\\(.)/g, (m, c) => (c == 'n') ? '\n' : (c == 'f') ? '\f' : (c == 't') ? '\t' : (c == 'r') ? '\r' : c);
+}
+
+// `config_onu keys` output -> { texts: { key: DETAIL }, defs: { key: [ default forms ] }, labels: { key: LABEL } } (W1265), or
+// null without the header: the owner's texts only (the agent's when / verify / risk stay with the agent reference; the bit rows
+// are the identity tables', parse_key_profile)
+function parse_key_texts(out) {
+	const lines = split(out ?? '', '\n');
+	if (!length(lines) || trim(lines[0]) != 'omng-keys 5')
+		return null;
+	const texts = {}, defs = {}, labels = {};
+	for (let i = 1; i < length(lines); i++) {
+		const c = split(lines[i], '\t');
+		if (length(c) >= 14 && match(c[0], KEY_FORMS_KEY_RE)) {
+			const d = key_text_field(c[10]);
+			if (d != null)
+				texts[c[0]] = d;
+			/* #777 R3 (W1280): column 15 = the option's default forms, '|'-separated, '' = absent, the first = the shipped value */
+			if (length(c) >= 18 && c[15] != '-')
+				defs[c[0]] = map(split(c[15], '|'), (x) => (x == '') ? null : x);
+			/* W1334 K2c: column 19 = the option's own label ('-' = none) — the place a first-boot notice row names */
+			const l = (length(c) >= 19) ? key_text_field(c[18]) : null;
+			if (l != null)
+				labels[c[0]] = l;
+		}
+	}
+	return { texts: texts, defs: defs, labels: labels };
+}
+
+// `config_onu keys` output -> the identity's tables { groups, cells, facts } (W1334 §5.5), or null without the header or with
+// a row of a kind this reader does not know
+function parse_key_profile(out) {
+	const lines = split(out ?? '', '\n');
+	if (!length(lines) || trim(lines[0]) != 'omng-keys 5')
+		return null;
+	const groups = [], cells = [], facts = [], by = {}, bitrows = [];
+	for (let i = 1; i < length(lines); i++) {
+		const c = split(lines[i], '\t');
+		if (lines[i] == '' || match(c[0], KEY_FORMS_KEY_RE))
+			continue;
+		if (c[0] == 'group' && length(c) >= 4)
+			push(groups, { id: c[1], title: key_text_field(c[2]), lead: key_text_field(c[3]) });
+		else if (c[0] == 'cell' && length(c) >= 11) {
+			const r = { id: c[1], kind: c[2], cell: (c[3] == '-') ? null : c[3], name: key_text_field(c[4]),
+				group: (c[5] == '-') ? null : c[5], form: (c[6] == '-') ? null : c[6], common: c[7] == '1', store: c[8],
+				home: c[9], help: key_text_field(c[10]), words: [], bits: [] };
+			by[r.id] = r;
+			push(cells, r);
+		}
+		else if (c[0] == 'word' && length(c) >= 4 && by[c[1]])
+			push(by[c[1]].words, { word: c[2], label: key_text_field(c[3]) });
+		else if (c[0] == 'bit' && length(c) >= 11)
+			push(bitrows, c);   /* (laid on its cell row below: the cell rows come after the bit rows) */
+		else if (c[0] == 'fact' && length(c) >= 4)
+			push(facts, { kind: c[1], name: key_text_field(c[2]), help: key_text_field(c[3]) });
+		else if (c[0] != 'bit')
+			return null;
+	}
+	for (let c in bitrows)
+		if (by[c[1]] && match(c[2], /^0x[0-9a-f]+$/))
+			push(by[c[1]].bits, { bit: hex(substr(c[2], 2)), known: c[4] == '1', label: key_text_field(c[6]) });
+	return { groups: groups, cells: cells, facts: facts };
 }
 
 // exec_argv's answer { rc, out, timed_out } -> the forms of a whole table, or null
@@ -1542,10 +1526,13 @@ let key_forms_cache = null;
 function key_forms() {
 	const st = stat(KEY_FORMS_CO), k = st ? sprintf('%d/%d/%d', st.inode, st.mtime, st.size) : null;
 	if (k && key_forms_cache && key_forms_cache.k == k)
-		return { forms: key_forms_cache.forms };
-	const forms = key_forms_answer(exec_argv(KEY_FORMS_CO, [ 'keys' ], { secs: 5 }));
-	key_forms_cache = (k && forms) ? { k: k, forms: forms } : null;
-	return { forms: forms };
+		return { forms: key_forms_cache.forms, texts: key_forms_cache.texts, defs: key_forms_cache.defs, labels: key_forms_cache.labels,
+			profile: key_forms_cache.profile };
+	const r = exec_argv(KEY_FORMS_CO, [ 'keys' ], { secs: 5 });
+	const forms = key_forms_answer(r), t = forms ? parse_key_texts(r.out) : null, profile = forms ? parse_key_profile(r.out) : null;
+	const texts = t ? t.texts : null, defs = t ? t.defs : null, labels = t ? t.labels : null;
+	key_forms_cache = (k && forms) ? { k: k, forms: forms, texts: texts, defs: defs, labels: labels, profile: profile } : null;
+	return { forms: forms, texts: texts, defs: defs, labels: labels, profile: profile };
 }
 // KEY-FORMS-END
 
@@ -1753,7 +1740,7 @@ function services_get() {
 	const d = doc_read((ASSIST_ROOT ?? '') + SVC_MAP);
 	if (type(d) == 'object' && d.tool == 'service_map')
 		return { ...d, cached: true, omcid_error: why };
-	return { error: 'not_available', detail: 'omcid has not compiled a Service Map yet (' + why + ')' };
+	return { error: 'not_available', detail: 'the GPON service has not compiled the service overview yet (' + why + ')' };
 }
 
 // W1150: omcid's TV / multicast overview (STATUS_SCHEMA §41) — its `tv` method, else the file it wrote, marked cached; never a
@@ -1766,7 +1753,7 @@ function tv_get() {
 	const d = doc_read((ASSIST_ROOT ?? '') + TV_DOC);
 	if (type(d) == 'object' && d.tool == 'tv')
 		return { ...d, cached: true, omcid_error: why };
-	return { error: 'not_available', detail: 'omcid has not written its TV document yet (' + why + ')' };
+	return { error: 'not_available', detail: 'the GPON service has not written its TV overview yet (' + why + ')' };
 }
 
 // W1158 (TASKS #738): omcid's ledger of what the OLT asked and how the module answered (STATUS_SCHEMA §42) — its `olt_asked` method,
@@ -1779,7 +1766,7 @@ function olt_asked_get() {
 	const d = doc_read((ASSIST_ROOT ?? '') + OLT_ASKED_DOC);
 	if (type(d) == 'object' && d.tool == 'olt_asked')
 		return { ...d, cached: true, omcid_error: why, now_s: uptime() };
-	return { error: 'not_available', detail: 'the OLT has asked nothing yet, or omcid has not recorded it (' + why + ')' };
+	return { error: 'not_available', detail: 'the OLT has asked nothing yet, or the GPON service has not recorded it (' + why + ')' };
 }
 
 function trace_get(format, last, mask) {
@@ -1878,7 +1865,7 @@ function guard_set(enabled) {
 	c.commit('gpon');
 	assist_cache = null;
 	const now = assist_cursor().get('gpon', 'onu', 'olt_fw_guard');
-	return (now === v) ? { ok: true, enabled: v == '1' } : { ok: false, error: 'the setting did not stick' };
+	return (now === v) ? { ok: true, enabled: v == '1' } : { ok: false, error: 'the setting was not saved' };
 }
 
 // OLT-REQUESTS-BEGIN (TASKS #622): omcid writes the document and the image; nothing here starts a download, installs an image or
@@ -1910,7 +1897,7 @@ function olt_fw_forget(confirm, restart) {
 		return { ok: false, error: 'confirm must be "forget"' };
 	const had = stat(OLTFW_STATE) != null;
 	if (had && !unlink(OLTFW_STATE))
-		return { ok: false, error: 'the pretence file could not be removed' };
+		return { ok: false, error: 'the record of the firmware version reported to the OLT could not be removed' };
 	run("logger -t luci.gpon 'the OLT software-image pretence was forgotten from the web interface'", 3);
 	const r = { ok: true, removed: had, restarted: false };
 	if (restart === true || restart === 1 || restart === '1') {
@@ -1934,7 +1921,7 @@ function olt_fw_image_delete(confirm) {
 // ASSIST-END
 
 // PROFILE-BEGIN (TASKS #734; W1189 §1.5 / §1.8). The ONT identity the module shows the OLT — "the profile": what omcid RESOLVED
-// (omcid.json `persona`, version 2) and the library it chose from (library.json, omcid's picker list). Both are omcid's documents,
+// (persona.json `persona`, version 2) and the library it chose from (library.json, omcid's picker list). Both are omcid's documents,
 // read through the DOC-CACHE block (one reader of each file); nothing here resolves, filters or translates a value — the page
 // reads the members as omcid wrote them (the design of what each element shows: W1189 §1.8). The four ACTIONS (export, the
 // import's plan and trial, remove) run `omng profile` and live in the TOOLS module (PROFILE block): they are needed only while a
@@ -1944,15 +1931,27 @@ function olt_fw_image_delete(confirm) {
 const PROFILE_LIB_DOC = '/var/run/omci-ng/library.json';
 // PROFILE-PATHS END
 
-// { running, persona }: the running omcid's `persona` member verbatim (the owner's own page: nothing is stripped), else null
-function profile_get() {
+// { running, persona, key }: the running omcid's `persona` member verbatim (persona.json, W1408; the owner's own page: nothing is
+// stripped), else null. key = "<the file's DOC-CACHE key>/<omcid's pid>", the identity of what was answered (null with no persona).
+// known_key (the review of 2026-11-18, item 10 — one way, mib_get's): the key of the persona the page holds; when it is still the
+// file's and omcid's, the answer is { running: true, unchanged: true, key } and the file is not read nor parsed — an open Connection
+// page asks every 10 s, and an uncached read of a 40-64 KB persona.json costs 9-15 M instructions. The key is taken BEFORE the read:
+// a document replaced meanwhile is answered under the older key, so the next ask reads it again (never the reverse)
+function profile_get(known_key) {
+	if (known_key != null && (type(known_key) != 'string' || length(known_key) > 200))
+		return { error: 'bad_args', detail: 'known_key must be a string of at most 200 characters' };
 	const pid = omcid_pid();
-	const d = (pid != null) ? omcid_doc(pid) : null;
-	return { running: pid != null, persona: (d && type(d.persona) == 'object') ? d.persona : null };
+	if (pid == null)
+		return { running: false, persona: null, key: null };
+	const fk = doc_cache_key(stat(PERSONA_JSON)), key = (fk != null) ? fk + '/' + pid : null;
+	if (key != null && known_key === key)
+		return { running: true, unchanged: true, key: key };
+	const pe = persona_doc(pid);
+	return { running: true, persona: pe, key: (pe != null) ? key : null };
 }
 
-// library.json as omcid wrote it (a BARE document: { v, devices, stacks, quirks, facts, actions }) + `makers` — the knowledge
-// base's maker of each device's vendor ID ({ CODE: { name, aka } | null }: ONU Configuration groups its model picker by maker,
+// library.json as omcid wrote it (a BARE document: { v, devices } — W1334 §5.6: each entry its label, family, grade, service point
+// and cells[]) + `makers` — the knowledge base's maker of each device's vendor ID ({ CODE: { name, aka } | null }: ONU Configuration groups its model picker by maker,
 // W1206 §1.2; the KB is the one table of makers, W676), the devices untouched — or { error }
 function profile_library() {
 	const d = doc_read(PROFILE_LIB_DOC);
@@ -1962,7 +1961,11 @@ function profile_library() {
 		return { error: 'unreadable' };
 	const makers = {};
 	for (let x in d.devices) {
-		const v = (type(x) == 'object' && type(x.label_values) == 'object') ? x.label_values.vendor_id : null;
+		// (W1334 §5.6: an entry's identity is its cells[]: the vendor ID is the row `vendor_id` where the model states it)
+		let v = null;
+		for (let c in ((type(x) == 'object' && type(x.cells) == 'array') ? x.cells : []))
+			if (type(c) == 'object' && c.id == 'vendor_id' && c.state == 'value')
+				v = c.value;
 		if (type(v) == 'string' && match(v, /^[A-Za-z0-9]{4}$/) && !exists(makers, v)) {
 			const m = olt_maker(v);
 			makers[v] = m.name ? { name: m.name, aka: m.aka } : null;
@@ -1978,19 +1981,94 @@ function profile_preview(set) {
 	if (type(set) != 'object')
 		return { ok: false, code: 'usage', error: 'set: the options of the draft and their values' };
 	if (omcid_pid() == null)
-		return { ok: false, code: 'not_running', error: 'omcid is not running: the changes are checked when it starts' };
+		return { ok: false, code: 'not_running', error: 'the GPON service is not running: the changes are checked when it starts' };
 	const r = omcid_call('profile_resolve', { set: set });
 	const d = r.reply;
 	if (type(d) != 'object')
 		return { ok: false, code: (r.status == 4) ? 'not_running' : 'failed',
-			error: (r.status == 4) ? 'omcid is not running: the changes are checked when it starts' :
-				sprintf('omcid did not answer the preview (%s)', r.error ?? 'no answer') };
+			error: (r.status == 4) ? 'the GPON service is not running: the changes are checked when it starts' :
+				sprintf('the GPON service did not answer the preview (%s)', r.error ?? 'no answer') };
 	if (d.ok !== true)
 		return { ok: false, code: (type(d.error) == 'string') ? d.error : 'failed',
-			error: (type(d.detail) == 'string') ? d.detail : 'omcid refused the draft' };
+			error: (type(d.detail) == 'string') ? d.detail : 'the GPON service refused the draft' };
 	return d;
 }
+
+// W1345 (the r684 identity pages; W1334 §5.5.1): the ONE-TIME NOTICE of the identity settings an update reset — config_onu's own
+// record, read out (`config_onu notice --json`) and deleted (`config_onu notice --dismiss`) by config_onu itself, which reads that one
+// file and nothing else (no omcid, no ubus, no UCI: the notice shows while omcid does not run). The record holds the OLD VALUES of
+// the owner's settings: this plugin hands them to the owner's page and to nothing else — no log line, no cache, no other method.
+// -> { pending, rows: [ { kind, label, was_on, now, gone, value } ], more } as config_onu answers, or { error } (no such verb on an
+// older config_onu: the pages then show no notice)
+function identity_notice() {
+	const r = exec_argv(BIN_CONFIG_ONU, [ 'notice', '--json' ], { secs: 5 });
+	const d = (r.rc === 0 && !r.timed_out) ? jparse(r.out) : null;
+	if (type(d) != 'object' || type(d.pending) != 'bool' || type(d.rows) != 'array')
+		return { error: r.timed_out ? 'timeout' : 'failed' };
+	return { pending: d.pending, rows: d.rows, more: (type(d.more) == 'int' && d.more > 0) ? d.more : 0 };
+}
+
+// -> { ok: true } (also when there was no notice), or { ok: false, error: config_onu's reason }
+function identity_notice_dismiss() {
+	const r = exec_argv(BIN_CONFIG_ONU, [ 'notice', '--dismiss' ], { secs: 5, err: true });
+	if (r.rc === 0 && !r.timed_out)
+		return { ok: true };
+	const why = trim(r.out ?? '');
+	return { ok: false, error: (why != '') ? why : r.timed_out ? 'config_onu did not answer in 5 s' : sprintf('config_onu ended with %d', r.rc) };
+}
 // PROFILE-END
+
+// IPHOST-BEGIN (r684 part IM1, TASKS #824; port_scoping/scripts/luci_omcid_api_check.py case iphost). The MAC address of the
+// module's own IP host AS THE OLT READS IT NOW — ONU Configuration › What the OLT sees, the row "IP host MAC address" (the identity
+// table's row hardware.iphost_mac: per unit, never in a profile or an export; its ONE home network.host_dev.macaddr). ONE read:
+// omcid's `me.get` of IP host config data (ME 134) THE IP HOST's instance, attribute 2 — the getters an OLT's Get runs (omcid_cli.c
+// me_read = omcid_me_data_read: omcid_me_uni.c iph_refresh, the host netdev's own MAC by SIOCGIFHWADDR), so a saved value netifd did
+// not put on the netdev is never shown as the OLT's. WHICH instance omcid says itself (r684 part IH1, TASKS #825): `mib.state`'s
+// `iphost`, the ME 134 instance bound to the host interface (omcid_me_uni.c THE IP HOST: the lowest the OLT is shown — 0 under the
+// module's MIB, 1 under the PTIN-family models) — never a number guessed here; the me.get must answer the same MIB (its gen), else
+// both are read once more. The instances gpon.onu.ip_hosts adds and a template's others are bound to none and answer their stored
+// bytes (zero), ME 347's attribute 2 the same netdev's MAC (ip6h_refresh). Nothing cached: one call pair per page load.
+// -> { running, present, mac, error? }:
+//   running false: omcid does not run (present / mac null);
+//   present true:  mac "aa:bb:cc:dd:ee:ff" (lower case);
+//   present false: the MIB shows the OLT no IP host of the module's — none bound (mib.state iphost null), or the bound one the
+//                  upload leaves out (me.get's `upload` "no": a hidden template line, a class the model in force answers as absent);
+//                  mac null;
+//   present null:  omcid did not answer the read (busy, a timeout, its interface not up yet): `error` says why; mac null
+function iphost_get() {
+	if (omcid_pid() == null)
+		return { running: false, present: null, mac: null };
+	let d = null, r = null;
+	for (let n = 0; n < 2; n++) {
+		const st = omcid_call('mib.state', {});
+		const m = st.reply;
+		if (type(m) != 'object' || m.ok !== true)
+			return { running: true, present: null, mac: null,
+				error: (type(m) == 'object' && type(m.error) == 'string') ? m.error : st.error ?? 'no answer' };
+		if (m.iphost == null)
+			return { running: true, present: false, mac: null };
+		if (type(m.iphost) != 'int')
+			return { running: true, present: null, mac: null, error: 'no value' };
+		r = omcid_call('me.get', { class: 134, inst: m.iphost, attrs: [ 2 ] });
+		d = r.reply;
+		if (type(d) != 'object' || d.ok !== true || d.gen == m.gen)
+			break;   /* (an answer of the same MIB, or a refusal: no gen to compare) */
+		d = (n == 0) ? null : { ok: false, error: 'changed' };   /* the MIB was rebuilt between the two reads: once more */
+	}
+	if (type(d) != 'object')
+		return { running: true, present: null, mac: null, error: r.error ?? 'no answer' };
+	if (d.ok !== true)
+		return (d.error == 'no_class' || d.error == 'no_me') ? { running: true, present: false, mac: null }
+			: { running: true, present: null, mac: null, error: (type(d.error) == 'string') ? d.error : 'failed' };
+	if (d.upload == 'no')
+		return { running: true, present: false, mac: null };
+	const raw = (type(d.attrs) == 'object' && type(d.attrs['2']) == 'object') ? d.attrs['2'].raw : null;
+	if (type(raw) != 'string' || !match(raw, /^[0-9A-Fa-f]{12}$/))
+		return { running: true, present: null, mac: null, error: 'no value' };
+	const h = lc(raw);
+	return { running: true, present: true, mac: join(':', map([ 0, 2, 4, 6, 8, 10 ], (i) => substr(h, i, 2))) };
+}
+// IPHOST-END
 
 
 // LIVE-BEGIN (TASKS #498 phase 1). live_check.py runs this block in the target ucode against a scripted omci_ngd object (its
@@ -2381,7 +2459,7 @@ function proc_top() {
 // PROC-TOP-END
 
 // MIB-BEGIN (TASKS #520; port_scoping/LUCI_MIB_VIEWER_SPEC_2026-10-01.md, the document port_scoping/omci_utils/MIB_JSON_SCHEMA.md).
-// The MIB page's backend. omci-utils-ng's producer (mib.uc: model.uc's client of omcid's ubus API — the one source since #658
+// The MIB page's backend. omci-utils-ng's producer (mib.uc: a client of omcid's ubus API — the one source since #658
 // W910 —, omcid's own ME table) is loaded ONCE in this process for the KEY only: a page load costs one in-process `mib.state`
 // on this plugin's ubus connection (TASKS #632 N1.2) and two small file reads. The DUMP
 // itself never runs in rpcd (a cold build is seconds of CPU on the unit): when the stored document's key differs from the live
@@ -2574,7 +2652,7 @@ function mib_refresh() {
 //                                       uci (gpon.onu.mib_file as saved, null unset), in_use { template, source (auto | uci | env |
 //                                       argv), env (the U-Boot mib_file omcid read) } (null: omcid not running) }
 // What each file is FOR is read from its content, not its name (the shipped files carry no description). A file whose lines are
-// not "<class> <instance> …" records (replacements.ini: omcid's message rules) is not a template and is not listed. Cached on the
+// not "<class> <instance> …" records is not a template and is not listed. Cached on the
 // directory's names, sizes and mtimes (the files are the image's).
 const MIB_DIR = '/etc/mibs/';
 const MIB_AUTO = { 'data_1g_8q_us1280_ds512.ini': 'pptp', 'data_1v_8q.ini': 'veip' };
@@ -2835,9 +2913,6 @@ function profile_remove(...a) {
 function profile_try(...a) {
 	return tools_call('profile_try', a);
 }
-function profile_keep(...a) {
-	return tools_call('profile_keep', a);
-}
 function slot_inspect(...a) {
 	return tools_call('slot_inspect', a);
 }
@@ -2915,10 +2990,91 @@ heavy_release_fn = function() {
 		heavy_timer.set((left + 1) * 1000);
 };
 
+// GH-BEGIN (TASKS #764, W1274; port_scoping/a4_specs/W1274_github_issue_backend.md) — the GitHub report form's backend. EVERY
+// GitHub step is /usr/libexec/omci-ng/gh_issue's (the one backend LuCI and `omng agent issue` share): this block only hands it
+// the form's input and passes its answer on. It never reads the token (gh_issue's file, 0600) and no answer carries it, and it
+// holds no state of its own: the send's job (one at a time, LuCI's and the agent's alike) is gh_issue's (TASKS #777 R2, W1281).
+//   gh_status       gh_issue status (configured, logged_in, account, repo, login{user_code, verification_uri, expires_in_s,
+//                   interval_s} | null, revoke_url, scopes, job {running, action, result: the send's answer | null})
+//   gh_prefill      { ont: the ONT omcid answers the OLT as (persona.json persona.name, else its label) | null, olt_maker: the
+//                   knowledge base's name of the OLT's vendor (omcid.json olt.vendor_id) | null }
+//   gh_reachable    gh_issue reachable --timeout timeout_s (2-8, default 6): { reachable, ms, stage?, why? }
+//   gh_preview      gh_issue submit --dry-run: { title, body, labels, gist{public,bytes,files,readme,details} | null, report |
+//                   null, report_note, fallback{new_issue_url, url_bytes, body_cut, how} } — exactly what a send posts
+//   gh_login_start / gh_login_poll / gh_logout   gh_issue login start / login poll / logout, their answers verbatim; the page
+//                   polls gh_login_poll every login.interval_s (its wait_s says how long before a poll asks GitHub)
+//   gh_send         action submit (needs consent: true) or fallback: gh_issue <action> --detach (a send uploads the report: up
+//                   to minutes on a slow line, longer than one rpcd call may hold the web UI) — { ok, code:'started', started,
+//                   action } | gh_issue's refusal { ok:false, code: consent-missing | not-logged-in | bad-input | busy |
+//                   not-configured, error }; the answer lands in gh_status.job.result
+// The input (preview, send): kind 'bug'|'suggestion', comment, details {country, isp, ont, olt_maker} (any of them '' = "I don't
+// know"), report (bool: the logger's no-consent report in the gist), consent (send/submit only).
+// GH-PATHS BEGIN
+const BIN_GH = '/usr/libexec/omci-ng/gh_issue';
+// GH-PATHS END
+
+function gh_run(args, secs, stdin) {
+	const r = exec_argv(BIN_GH, args, { secs: secs, stdin: stdin });
+	const d = jparse(r.out);
+	if (type(d) == 'object')
+		return d;
+	return { ok: false, code: r.timed_out ? 'timeout' : 'failed',
+		error: !stat(BIN_GH) ? 'the GitHub issue helper is not installed' : (r.timed_out ? 'the GitHub issue helper did not answer in time' : sprintf('the GitHub issue helper failed (exit %d)', r.rc)) };
+}
+
+// the form's input as gh_issue's input document (the one shape both doors use: gh_issue.c THE INPUT)
+function gh_input(a, consent) {
+	const d = (type(a.details) == 'object') ? a.details : {};
+	const txt = (v) => (type(v) == 'string' && length(v)) ? v : null;
+	return { kind: (a.kind == 'suggestion' || a.kind == 'feature') ? 'suggestion' : 'bug', comment: '' + (a.comment ?? ''),
+		details: { country: txt(d.country), isp: txt(d.isp), ont: txt(d.ont), olt_maker: txt(d.olt_maker) },
+		report: (type(a.report) == 'bool') ? a.report : null, consent: consent === true, wait_s: 12 };
+}
+
+function gh_write_input(dir, a, consent) {
+	const f = dir + '/input.json';
+	const doc = gh_input(a, consent);
+	if (doc.report == null)
+		delete doc.report;
+	return writefile(f, sprintf('%J\n', doc)) ? f : null;
+}
+
+function gh_prefill() {
+	const pid = omcid_pid();
+	const pe = (pid != null) ? persona_doc(pid) : null;
+	const olt = olt_vendor_now(pid);
+	const ont = pe ? (pe.name ?? pe.label) : null;
+	return { ont: (type(ont) == 'string' && length(ont)) ? ont : null, olt_maker: olt ? olt_maker(olt).name : null };
+}
+
+// gh_issue validates the input (consent, login), takes the module's one send and runs it in the background: its answer is the
+// start or the refusal; the input file is read before it answers, so the temp dir goes at once
+function gh_send(a) {
+	const action = a.action;
+	if (action != 'submit' && action != 'fallback')
+		return { ok: false, error: 'action must be submit or fallback' };
+	const d = tmp_new('/tmp', 'ghsend');
+	if (!d)
+		return { ok: false, error: 'no temporary directory' };
+	const inp = gh_write_input(d, a, action == 'submit' && a.consent === true);
+	const r = inp ? gh_run([ action, '--detach', '--input', inp ], 20) : { ok: false, error: 'cannot write the input' };
+	tmp_free(d);
+	return r;
+}
+
+function gh_preview(a) {
+	const d = tmp_new('/tmp', 'ghpre');
+	if (!d)
+		return { ok: false, error: 'no temporary directory' };
+	const inp = gh_write_input(d, a, false);
+	const r = inp ? gh_run([ 'submit', '--dry-run', '--input', inp ], 20) : { ok: false, error: 'cannot write the input' };
+	tmp_free(d);
+	return r;
+}
+// GH-END
+
 const methods = {
 	status: { call: function() { return status(); } },
-
-	identity: { call: function() { return identity(); } },
 
 	info: { call: function() { return info(); } },
 
@@ -2933,9 +3089,9 @@ const methods = {
 			const r = exec_argv(BIN_GOI_STORE, [], { secs: 30, err: true });
 			const said = trim(r.out ?? ''), why = length(said) ? split(said, '\n')[-1] : null;
 			if (r.rc != 0)
-				return { ok: false, error: why ?? sprintf('goi_store_uboot.sh failed (exit %d)', r.rc) };
+				return { ok: false, error: why ?? sprintf('storing the calibration failed (exit %d)', r.rc) };
 			const g = goi();
-			return g.present ? { ok: true, length: g.length } : { ok: false, error: 'goi_store_uboot.sh ran but U-Boot still holds no calibration' };
+			return g.present ? { ok: true, length: g.length } : { ok: false, error: 'the calibration was not stored: U-Boot still holds none' };
 		}
 	},
 
@@ -2960,8 +3116,31 @@ const methods = {
 				return { ok: false, error: 'a flash job (a copy, a slot size change or a flash test) is running; try again when it has finished' };
 			const env = envmap(exec_argv('/usr/sbin/fw_printenv', [ 'committed_image' ], { secs: 5 }).out);
 			const committed = (env.committed_image != null) ? 'image' + env.committed_image : null;
-			return (committed == s.other) ? { ok: true, committed: committed } : { ok: false, error: sprintf('committed_image is still %s', committed ?? '?') };
+			return (committed == s.other) ? { ok: true, committed: committed } : { ok: false, error: sprintf('the switch did not take effect: %s still starts', committed ?? 'the same partition') };
 		}
+	},
+
+	// GH (TASKS #764, W1274): the GitHub report form — gh_issue is the backend (the GH block above)
+	gh_status: { call: function() { return gh_run([ 'status' ], 5); } },
+	gh_prefill: { call: function() { return gh_prefill(); } },
+	gh_reachable: {
+		args: { timeout_s: 6 },
+		call: function(req) {
+			let t = +((req.args ?? {}).timeout_s ?? 6);
+			t = (t >= 2 && t <= 8) ? int(t) : 6;
+			return gh_run([ 'reachable', '--timeout', '' + t ], t + 25);
+		}
+	},
+	gh_preview: {
+		args: { kind: 'kind', comment: 'comment', details: {}, report: true },
+		call: function(req) { return gh_preview(req.args ?? {}); }
+	},
+	gh_login_start: { call: function() { return gh_run([ 'login', 'start' ], 40); } },
+	gh_login_poll: { call: function() { return gh_run([ 'login', 'poll' ], 40); } },
+	gh_logout: { call: function() { return gh_run([ 'logout' ], 10); } },
+	gh_send: {
+		args: { action: 'action', kind: 'kind', comment: 'comment', details: {}, report: true, consent: true },
+		call: function(req) { return gh_send(req.args ?? {}); }
 	},
 
 	logger_status: { call: function() { return logger_status(); } },
@@ -2991,9 +3170,9 @@ const methods = {
 		}
 	},
 
-	// the ONT identity (W1189 §1.8): read ACL = profile_get, profile_library, profile_export, profile_import_plan; write ACL =
-	// profile_import_try, profile_remove (the PROFILE-BEGIN block; the four actions: the TOOLS module's PROFILE block)
-	profile_get: { call: function() { return profile_get(); } },
+	// the ONT identity (W1189 §1.8, W1334 §5.6): read ACL = profile_get, profile_library, profile_export, profile_import_plan; write
+	// ACL = profile_import_try, profile_remove (the PROFILE-BEGIN block; the actions: the TOOLS module's PROFILE block)
+	profile_get: { args: { known_key: 'known_key' }, call: function(req) { return profile_get((req.args ?? {}).known_key); } },
 	profile_library: { call: function() { return profile_library(); } },
 	profile_export: {
 		args: { operator: 'operator', country: 'country' },
@@ -3004,14 +3183,19 @@ const methods = {
 		call: function(req) { const a = req.args ?? {}; return profile_import_plan(a.text); }
 	},
 	profile_import_try: {
-		args: { text: 'text', labels: false },
-		call: function(req) { const a = req.args ?? {}; return profile_import_try(a.text, a.labels); }
+		args: { text: 'text' },
+		call: function(req) { const a = req.args ?? {}; return profile_import_try(a.text); }
 	},
 	profile_remove: {
 		args: { name: 'name' },
 		call: function(req) { const a = req.args ?? {}; return profile_remove(a.name); }
 	},
-	// the profile builder (W1230): read ACL = profile_preview; write ACL = profile_try, profile_keep
+	// W1345: the one-time notice of the identity settings an update reset — read ACL = identity_notice; write ACL =
+	// identity_notice_dismiss
+	identity_notice: { call: function() { return identity_notice(); } },
+	identity_notice_dismiss: { call: function() { return identity_notice_dismiss(); } },
+	iphost: { call: function() { return iphost_get(); } },              // r684 part IM1: the IP host's MAC address the OLT reads
+	// the profile builder (W1230): read ACL = profile_preview; write ACL = profile_try
 	profile_preview: {
 		args: { set: {} },
 		call: function(req) { const a = req.args ?? {}; return profile_preview(a.set); }
@@ -3019,10 +3203,6 @@ const methods = {
 	profile_try: {
 		args: { set: {}, dry: false, i_understand: false },
 		call: function(req) { const a = req.args ?? {}; return profile_try(a.set, a.dry, a.i_understand); }
-	},
-	profile_keep: {
-		args: { label: 'label', replace: false },
-		call: function(req) { const a = req.args ?? {}; return profile_keep(a.label, a.replace); }
 	},
 
 	omcid_restart: {

@@ -74,6 +74,7 @@ static int do_render(int mask)
 			r.msg[i] = (u8)(a << 4 | b);
 		}
 		r.seq = seq; r.clock_s = clk; r.dir = (u8)dir; r.len = (u16)len; r.flags = (u8)fl;
+		r.n = OMIO_TRACE_MSG;   /* a record built here holds the 48 bytes of its line; trc_prepare does not guess a length */
 		trc_prepare(&r);
 		if (mask) trc_mask(&r);
 		sb_init(&sb, out, sizeof out);

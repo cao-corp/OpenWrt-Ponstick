@@ -1,0 +1,119 @@
+{
+ "complete": true,
+ "counts": {
+  "applied": 2,
+  "descriptors": 2,
+  "from_omci": 0,
+  "objects": 0,
+  "uses": 2
+ },
+ "descriptors": [
+  {
+   "accepted": true,
+   "cbs": 0,
+   "cir": 12512000,
+   "color_mode": 0,
+   "created": {
+    "seq": 522,
+    "t": 29
+   },
+   "egress_color_marking": 0,
+   "exists": true,
+   "ingress_color_marking": 0,
+   "inst": 1,
+   "meter_type": 0,
+   "pbs": 0,
+   "pir": 32640000,
+   "rate_scale": 1,
+   "reject": null,
+   "set": null,
+   "uses": [
+    {
+     "applied": "yes",
+     "attr": 5,
+     "candidates": [],
+     "class": 268,
+     "dir": "us",
+     "expect": {
+      "cbs": 1048575,
+      "cir": 12507438,
+      "color_aware": 0,
+      "mode": 2,
+      "pbs": 1048575,
+      "pir": 32634735
+     },
+     "gem_port": 264,
+     "hw": null,
+     "inst": 2,
+     "match": null,
+     "order_known": true,
+     "target": "meter",
+     "td": 1,
+     "why_not": null
+    }
+   ]
+  },
+  {
+   "accepted": true,
+   "cbs": 0,
+   "cir": 167772125,
+   "color_mode": 0,
+   "created": {
+    "seq": 544,
+    "t": 29
+   },
+   "egress_color_marking": 0,
+   "exists": true,
+   "ingress_color_marking": 0,
+   "inst": 2,
+   "meter_type": 0,
+   "pbs": 0,
+   "pir": 167772125,
+   "rate_scale": 1,
+   "reject": null,
+   "set": null,
+   "uses": [
+    {
+     "applied": "yes",
+     "attr": 5,
+     "candidates": [],
+     "class": 268,
+     "dir": "us",
+     "expect": {
+      "cbs": 1048575,
+      "cir": 167770385,
+      "color_aware": 0,
+      "mode": 2,
+      "pbs": 1048575,
+      "pir": 167770385
+     },
+     "gem_port": 136,
+     "hw": null,
+     "inst": 3,
+     "match": null,
+     "order_known": true,
+     "target": "meter",
+     "td": 2,
+     "why_not": null
+    }
+   ]
+  }
+ ],
+ "errors": [
+  "iop:unknown"
+ ],
+ "iop_known": false,
+ "iop_mask": null,
+ "objects": [],
+ "source": {
+  "hardware": false,
+  "mib": "log",
+  "mib_built_s": 157,
+  "mib_sync": 135,
+  "recording": true,
+  "recording_complete": true
+ },
+ "td_target": "meter",
+ "tm_option": 2,
+ "version": 1
+}

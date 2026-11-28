@@ -68,7 +68,7 @@
    },
    "id": "omci",
    "state": "unknown",
-   "text": "The module cannot tell what the OLT sends, because one of its status programs is not running."
+   "text": "The module cannot tell what the OLT sends, because one of its status programs is not running. If this persists, restart the module."
   },
   {
    "code": "svc.ok",

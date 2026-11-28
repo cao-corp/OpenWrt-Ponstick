@@ -20,6 +20,7 @@
 #include "mp.h"
 #include "omng_status.h"
 #include "str/str.h"
+#include "gpon/gpon.h"
 #include "parse/parse.h"
 #include "io/io.h"
 #include "mono/mono.h"
@@ -278,7 +279,7 @@ int main(int argc, char **argv, char **envp)
 
 	/* the PLOAM state */
 	if (read_status() < 0) run.errors |= MP_E_NO_STATUS;
-	else { run.state = mp_parse_state(status_buf); if (run.state < 0) run.errors |= MP_E_NO_STATUS; }
+	else { run.state = gpon_onu_status_state(status_buf); if (run.state < 0) run.errors |= MP_E_NO_STATUS; }
 
 	/* the link / lease */
 	if (read_link(run.device, &run.link) < 0) run.errors |= MP_E_LINK_UNREADABLE;

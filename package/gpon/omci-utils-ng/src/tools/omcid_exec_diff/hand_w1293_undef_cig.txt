@@ -1,0 +1,14 @@
+# hand_w1293_undef_cig.txt — W1293 / W1296: a Get naming an attribute the class does not define, OUR side under the G-010G-R
+# persona: run with --ours build/mips/omcid_xdiff --ours-argv none --uci vendor_id=ALCL --uci equipment_id=G-010G-R
+# --uci mib_file=data_1g_8q_us1280_ds512.ini (the identity selects device g010g_r, quirk get_undefined_attr_9_masks — CIG's MecMgr,
+# SingleGet @0x4ce6f8; the named template keeps stock2's MIB; --ours-argv none because a -p on the command line is a tinkerer's
+# start outside the configuration, so no device is chosen). READ THE REPLY LINES: the bare start alone fails the startup and
+# teardown stream checks (control 2026-11-15, the same run without the identity: 600 vs 608 / 224 vs 227 calls, the same 2 FAILs).
+# 2026-11-15: replies 0 of 3 differ outside the ledger, get-undefined-attr 2 hits; ours answered 0x6301 `09 0200 00 … 0001 0000`. stock2 answers 1 with every mask 0 (the values it read stay in
+# the value bytes); ours 9 with the attribute mask = the attributes returned (the same value bytes), the optional mask = the
+# undefined ones (ledger entry get-undefined-attr, ledger_get_undef's second rule). Only attributes whose value the two MIBs share
+# are named (ONU-G attribute 7, administrative state 0 in both templates): the persona's template differs in the identity.
+# TCI ACTION CLASS INSTANCE [CONTENT-HEX]   (actions: 9 Get)
+0x6301  9   256 0x0000 0201  # Get ONU-G attr 7 (admin state) + attr 16: ours 9, mask 0x0200, optional 0x0001
+0x6302  9   257 0x0000 0003  # Get ONU2-G attrs 15 + 16 (no defined attribute): ours 9, mask 0, optional 0x0003
+0x6303  9   256 0x0000 0200  # Get attr 7 alone (control: answered 0 by both)

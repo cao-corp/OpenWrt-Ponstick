@@ -37,6 +37,9 @@
 #include "omcid_fwver.h"
 #include "omcid_test_fwver.h"
 #include "omcid_config.h"   /* the configured software version (TASKS #621) */
+#include "omcid_profile.h"  /* W1334 §5.6 (part O2): a resolved configuration set in force, as the daemon sets it */
+#include "omcid_persona.h"
+#include "omcid_ubusapi.h"  /* omcid_mib_origin */
 #include "str/str.h"
 #include "crc32/crc32.h"
 #include "sha256/sha256.h"
@@ -245,6 +248,7 @@ static const char MTD_IMAGE0_RUNS[] = MTD_HDR "mtd2: 00740000 00010000 \"linux\"
 static const char MTD_IMAGE1_RUNS[] = MTD_HDR "mtd2: 00740000 00010000 \"image0\"\nmtd3: 00800000 00010000 \"linux\"\n"
 	"mtd4: 001f0000 00010000 \"kernel\"\nmtd5: 00610000 00010000 \"rootfs\"\nmtd6: 00170000 00010000 \"rootfs_data\"\n";
 static bool g_runs1;                        /* setup(): the unit runs image 1 (committed 1) instead of image 0 */
+static bool g_env_planned;                  /* setup(): the boot loader's versions are the W868 ones (own_setup) */
 
 /* the image: a uImage header (magic, arch MIPS, a name), a body with the canary, the version trailer stock2 reads */
 static void make_image(void)
@@ -278,8 +282,8 @@ static void setup(u32 mode, long mem)
 	env_put("image0_is_valid", "1");
 	env_put("image1_is_valid", "1");
 	env_put("committed_image", g_runs1 ? "1" : "0");
-	env_put("image0_version", "REAL-IMAGE0-V1");
-	env_put("image1_version", "REAL-IMAGE1-V0");
+	env_put("image0_version", g_env_planned ? "PLANNED-AOCK38" : "REAL-IMAGE0-V1");
+	env_put("image1_version", g_env_planned ? "STANDBY-AOCK12" : "REAL-IMAGE1-V0");
 	T.mtd = g_runs1 ? MTD_IMAGE1_RUNS : MTD_IMAGE0_RUNS;
 	T.mem = mem;
 	T.clock = 1000000000u;
@@ -1411,10 +1415,246 @@ static void t_swdl_ident_presented(void)
 }
 OMCID_UTEST(t_swdl_ident_presented);
 
+/* W1327, the user's rule (2026-11-16): a value the owner set himself always wins; the profile in force (chosen by the identity
+ * or by the owner) gives only the DEFAULT. Here the default is a profile's ME 7 picture (sw_images, TASKS #736) — the shipped
+ * FGW6's: image 0 fourteen bytes of its RAM, valid, neither; image 1 3HDMSW00000000 committed + active. With no typed version the
+ * OLT reads the picture; with the owner's typed version (omcid_config.c omcid_cfg_sw_text: gpon.onu.omcid_version, image 1 too
+ * unless omcid_version2) it reads the OWNER's text on both images — a Get, and the data the upload's copy and the pipe read —
+ * while the picture's flags stay (no option holds a flag). Whether the profile came by the identity or by name is the resolver's (omcid_test_resolve.c
+ * t_persona_resolve_owner_wins): the ME 7 code reads only the identity in force. Checks named "persona precedence me7"
+ * (cli_mutants.py persona_precedence_me7_picture_wins). */
+static void t_persona_precedence_me7(void)
+{
+	static struct omcid_ident id;
+	static const u8 RAM0[14] = { 0x00, 0x54, 0xed, 0xa6, 0x20, 0xdc, 0xff, 0xae, 0x20, 0xdc, 0xff, 0xae, 0x06, 0x00 };
+	const struct omcid_persona *f = omcid_persona_find("fgw6");
+	u8 rsp[OMCI_FRAME_MAX], c[2];
+	struct omci_msg r;
+	bool g0, g1;
+	if (!f || (omcid_persona_picture(f) ? 2u : 0u) != 2u) {
+		expect(0, "persona precedence me7: the shipped FGW6 carries its ME 7 picture");
+		return;
+	}
+	omcid_ident_set(NULL);
+	omcid_test_persona_set(f);
+	T.have_file = false;
+	setup(OMCID_SWDL_PRETEND, 40000);
+	expect(!memcmp(presented7(0), RAM0, 14) && !memcmp(presented7(1), "3HDMSW00000000", 14) && d7(0) && d7(1) &&
+	       d7(0)[14] == 0 && d7(0)[15] == 0 && d7(0)[16] == 1 && d7(1)[14] == 1 && d7(1)[15] == 1 && d7(1)[16] == 1,
+	       "persona precedence me7: nothing typed — the profile's picture is the default (versions and flags)");
+	done();
+	/* the owner's typed version, the identity in force from the start (the daemon sets it before the MIB build) */
+	memset(&id, 0, sizeof id);
+	id.on = true;
+	id.tm = -1;
+	id.sw_set[0] = id.sw_set[1] = true;
+	memcpy(id.sw[0], "OWNER-SW-V1\0\0\0", 14);
+	memcpy(id.sw[1], "OWNER-SW-V1\0\0\0", 14);
+	omcid_ident_set(&id);
+	setup(OMCID_SWDL_PRETEND, 40000);
+	set_be16(c, 0x8000);
+	g0 = sw_x(OMCI_ACT_GET, 0, c, 2, rsp, &r) > 0 && r.content[0] == 0 && !memcmp(r.content + 3, "OWNER-SW-V1\0", 12);
+	g1 = sw_x(OMCI_ACT_GET, 1, c, 2, rsp, &r) > 0 && r.content[0] == 0 && !memcmp(r.content + 3, "OWNER-SW-V1\0", 12);
+	expect(g0 && g1, "persona precedence me7: the owner's typed version wins over the profile's picture — a Get of 7/0 and 7/1 "
+	       "attribute 1");
+	/* (the MIB upload's copy, the pipe and an attribute read go through omcid_me_data_read: presented7) */
+	expect(!memcmp(presented7(0), "OWNER-SW-V1\0", 12) && !memcmp(presented7(1), "OWNER-SW-V1\0", 12),
+	       "persona precedence me7: ... and in the data every other reader takes (the upload's copy, the pipe), both images");
+	expect(d7(0) && d7(1) && d7(0)[14] == 0 && d7(0)[15] == 0 && d7(0)[16] == 1 && d7(1)[14] == 1 && d7(1)[15] == 1 &&
+	       d7(1)[16] == 1, "persona precedence me7: the picture's flags stay the profile's (no option holds a flag)");
+	omcid_ident_set(NULL);
+	omcid_test_persona_set(NULL);
+	done();
+}
+OMCID_UTEST(t_persona_precedence_me7);
+
+/* ================================================================================ W1334 §5.6 (part O2): THE OWNER'S ME 7 CELLS
+ * "The owner's value always wins" ON THE WIRE (the coordinator's ruling on part O2's STOP 2): a custom profile's ME 7 cells — the
+ * three flags 7.I.2-4, the product code 7.I.5 (and the hash 7.I.6) — are what ME 7 presents, through THE CELL LOOP (omcid_persona.c
+ * omcid_persona_swimage / _swcells read its answer, as the identity's other cells are read), over the model's; a flag the owner
+ * does not state is the model's picture's, else the unit's own. The flags are the values ME 7 STARTS with at the MIB build: the
+ * download's state machine (an OLT's Activate / Commit, the pretence) moves them afterwards exactly as it moves the model's. The
+ * configuration is RESOLVED (omcid_cfg_resolve over UCI pairs, the shipped library) and set in force as the daemon sets it.
+ * Checks named "persona owner me7" (cli_mutants.py) */
+struct okv { const char *k, *v; };
+static const struct okv *g_okv;
+static long o_uci(void *u, const char *path, char *out, u32 cap)
+{
+	(void)u;
+	for (const struct okv *p = g_okv; p && p->k; p++)
+		if (str_eq(p->k, path))
+			return (long)strlcpy(out, p->v, cap);
+	return -1;
+}
+static int o_env(void *u, const char *name, char *out, u32 cap)
+{
+	(void)u;
+	(void)name;
+	(void)out;
+	(void)cap;
+	return -16;
+}
+static bool o_file(void *u, const char *path)
+{
+	(void)u;
+	return !strncmp(path, "/etc/mibs/", 10);
+}
+static struct omcid_cfg g_oc;
+/* resolve the UCI pairs and set the result in force (omcid_main.c: the profile and the identity before the MIB build) */
+static bool o_run(const struct okv *uci)
+{
+	struct omcid_cfg_io io = { NULL, o_uci, o_env, o_file, NULL, 0 };
+	g_okv = uci;
+	omcid_cfg_resolve(&g_oc, 0, &io);
+	omcid_profile_set(&g_oc.prof);
+	omcid_ident_set(&g_oc.id);
+	return true;
+}
+/* ME 7 instance inst's flags as the OLT Gets them (attributes 2-4: committed, active, valid), packed c << 8 | a << 4 | v; ~0 = no
+ * answer */
+static u32 get_flags(u16 inst)
+{
+	u8 rsp[OMCI_FRAME_MAX], c[2];
+	struct omci_msg r;
+	set_be16(c, 0x7000);
+	if (sw_x(OMCI_ACT_GET, inst, c, 2, rsp, &r) <= 0 || r.content[0] != 0)
+		return ~0u;
+	return (u32)r.content[3] << 8 | (u32)r.content[4] << 4 | r.content[5];
+}
+/* one OLT sequence on image 0 (the slot the unit does not run): its download (End: [6] while it stores, then [0]), Activate,
+ * Commit — the flags (Get) of both images after each step into f[6] */
+static bool o_sequence(u32 f[6])
+{
+	u8 rsp[OMCI_FRAME_MAX];
+	struct omci_msg r;
+	bool ok = push(0) == 6 && end_again(0) == 0;
+	f[0] = get_flags(0);
+	f[1] = get_flags(1);
+	ok = ok && sw_x(OMCI_ACT_SW_ACTIVATE, 0, NULL, 0, rsp, &r) > 0 && r.content[0] == 0;
+	f[2] = get_flags(0);
+	f[3] = get_flags(1);
+	ok = ok && sw_x(OMCI_ACT_SW_COMMIT, 0, NULL, 0, rsp, &r) > 0 && r.content[0] == 0;
+	f[4] = get_flags(0);
+	f[5] = get_flags(1);
+	return ok;
+}
+
+static void t_persona_owner_me7(void)
+{
+#define OEND { NULL, NULL }
+	/* the FGW6 by name: its picture — image 0 valid, neither; image 1 committed + active + valid */
+	static const struct okv model[] = { { "gpon.onu.persona", "fgw6" }, OEND };
+	/* a custom profile on it: image 0 NOT valid (the model says valid), the active flags stated as the model's (C3: same, kept) */
+	static const struct okv own[] = { { "gpon.onu.persona", "u_me7" }, { "gpon.u_me7", "profile" }, { "gpon.u_me7.base", "fgw6" },
+					  { "gpon.u_me7.cell", "7.0.4=0 7.0.3=0 7.1.3=1" }, OEND };
+	/* a custom profile with no model (no picture): two flags of its own, the rest the unit's own (image 0 runs, committed) */
+	static const struct okv gen[] = { { "gpon.onu.persona", "u_me7" }, { "gpon.u_me7", "profile" },
+					  { "gpon.u_me7.base", "generic" }, { "gpon.u_me7.cell", "7.0.3=0 7.1.3=1" }, OEND };
+	u32 fa[6], fb[6];
+	bool sa, sb;
+	if (!omcid_persona_find("fgw6")) {
+		expect(0, "persona owner me7: the shipped FGW6 is in the library");
+		return;
+	}
+	T.have_file = false;
+	g_runs1 = true;   /* (the unit really runs image 1: image 0 is the slot an OLT may download into) */
+	/* (A) no owner's cell: the model's picture, then the sequence */
+	o_run(model);
+	setup(OMCID_SWDL_PRETEND, 40000);
+	expect(get_flags(0) == 0x001 && get_flags(1) == 0x111, "persona owner me7: no owner's cell — the model's picture (7/0 valid; "
+	       "7/1 committed, active, valid)");
+	sa = o_sequence(fa);
+	done();
+	/* (B) the owner's cells over the model's picture */
+	T.have_file = false;
+	o_run(own);
+	expect(omcid_prof_from(&g_oc.prof, "sw_valid_0") == OMCID_BY_PROFILE && omcid_prof_from(&g_oc.prof, "sw_active_1") == OMCID_BY_PROFILE &&
+	       omcid_prof_from(&g_oc.prof, "sw_committed_1") == OMCID_BY_MODEL && g_oc.prof.cells.n == 3,
+	       "persona owner me7: (the resolve) the three items in force from the custom profile, the committed flags the model's");
+	setup(OMCID_SWDL_PRETEND, 40000);
+	expect(get_flags(0) == 0x000 && get_flags(1) == 0x111,
+	       "persona owner me7: the owner's flags are what ME 7 starts with — a Get of 7/0 and 7/1 attributes 2-4 (image 0 not "
+	       "valid, the owner's over the model's; the rest the model's picture)");
+	sb = o_sequence(fb);
+	expect(sa && sb && fa[0] == 0x001 && fa[1] == 0x111 && fb[0] == fa[0] && fb[1] == fa[1],
+	       "persona owner me7: the download into image 0 makes it valid as it does over the model's picture — the owner's "
+	       "stated 7.0.4 = 0 moved by the End, as any flag");
+	expect(fa[2] == 0x011 && fa[3] == 0x101 && fb[2] == fa[2] && fb[3] == fa[3],
+	       "persona owner me7: the OLT's Activate of image 0 moves the active flags as it does over the model's picture — the "
+	       "owner's stated 7.0.3 = 0 and 7.1.3 = 1 moved by the state machine");
+	expect(fa[4] == 0x111 && fa[5] == 0x001 && fb[4] == fa[4] && fb[5] == fa[5],
+	       "persona owner me7: after the Commit of image 0 both runs end in the same picture — the owner's cell is the start, "
+	       "never laid again over what the download changed");
+	done();
+	/* (C) no model: the owner's two flags, the unit's own for the rest (the real slots: image 0 runs, committed) */
+	g_runs1 = false;
+	T.have_file = false;
+	o_run(gen);
+	setup(OMCID_SWDL_PRETEND, 40000);
+	expect(get_flags(0) == 0x101 && get_flags(1) == 0x011,
+	       "persona owner me7: with no model the owner's flags (7/0 not active, 7/1 active) over the unit's own (7/0 committed, "
+	       "both valid)");
+	done();
+	omcid_ident_set(NULL);
+	omcid_test_persona_set(NULL);
+#undef OEND
+}
+OMCID_UTEST(t_persona_owner_me7);
+
+/* ... and the product code (7.I.5), which only a class with attribute 5 presents: the G-010G-R's DERIVED ME 7 (the OEM's
+ * attribute appended to stock2's four, W1342) — the owner's over the model's on image 0, the owner's where the model states none
+ * on image 1. Its daemon MIB built from its own text with the resolved configuration in force, the OLT's Get */
+static void t_persona_owner_me7_cells(void)
+{
+	static const struct okv own[] = { { "gpon.onu.persona", "u_pc" }, { "gpon.u_pc", "profile" }, { "gpon.u_pc.base", "g010g_r" },
+					  { "gpon.u_pc.cell", "7.0.5=OWNER\\x20PC\\x200 7.1.5=OWNER\\x20PC\\x201" }, { NULL, NULL } };
+	static const struct okv model[] = { { "gpon.onu.persona", "g010g_r" }, { NULL, NULL } };
+	const struct omcid_persona *p = omcid_persona_find("g010g_r");
+	u8 rsp[OMCI_FRAME_MAX], c[2], want0[25], want1[25];
+	struct omci_msg r;
+	bool g0, g1;
+	if (!p || !p->mib) {
+		expect(0, "persona owner me7: the shipped G-010G-R and its MIB text are in the library");
+		return;
+	}
+	memset(want0, 0, sizeof want0);
+	memset(want1, 0, sizeof want1);
+	memcpy(want0, "OWNER PC 0", 10);
+	memcpy(want1, "OWNER PC 1", 10);
+	set_be16(c, 0x0800);
+	o_run(own);
+	if (!omcid_test_cli_env_text(p->mib, p->mib_len, 160u)) {
+		expect(0, "persona owner me7: the G-010G-R daemon MIB builds from its text");
+		omcid_test_persona_set(NULL);
+		return;
+	}
+	(void)omcid_mib_origin(omcid_test_cli_mib(), OMCID_ORIGIN_OLT);
+	g0 = xfer(omcid_test_cli_ctx(), omcid_test_cli_mib(), 0x3480, OMCI_ACT_GET, 7, 0, c, 2, rsp, &r) == 0 && r.content[0] == 0 &&
+	     !memcmp(r.content + 3, want0, 25);
+	g1 = xfer(omcid_test_cli_ctx(), omcid_test_cli_mib(), 0x3481, OMCI_ACT_GET, 7, 1, c, 2, rsp, &r) == 0 && r.content[0] == 0 &&
+	     !memcmp(r.content + 3, want1, 25);
+	expect(g0 && g1, "persona owner me7: the custom profile's product codes are what the OLT Gets — ME 7 #0 attribute 5 the "
+	       "owner's over the model's \"CXC 173 3067/1 R1A\", #1 the owner's where the model states none");
+	omcid_test_cli_env_end();
+	/* the control: the model alone presents its own (as t_persona_shown) */
+	o_run(model);
+	if (omcid_test_cli_env_text(p->mib, p->mib_len, 160u)) {
+		(void)omcid_mib_origin(omcid_test_cli_mib(), OMCID_ORIGIN_OLT);
+		g0 = xfer(omcid_test_cli_ctx(), omcid_test_cli_mib(), 0x3482, OMCI_ACT_GET, 7, 0, c, 2, rsp, &r) == 0 &&
+		     r.content[0] == 0 && !memcmp(r.content + 3, "CXC 173 3067/1 R1A", 18);
+		expect(g0, "persona owner me7: no owner's cell — ME 7 #0 attribute 5 the model's");
+		omcid_test_cli_env_end();
+	}
+	omcid_ident_set(NULL);
+	omcid_test_persona_set(NULL);
+}
+OMCID_UTEST(t_persona_owner_me7_cells);
+
 /* ================================================================================ W868: the OLT activates a REAL slot
  * (sudo's CIG / Nokia-family OLT, 2026-10-22: port_scoping/tester_logs/2026-10-22_sudo_cig/, a4_specs/W868_sudo_activate_loop.md).
- * The unit runs image 1 (committed_image 1); image 0 holds no OLT download but PRESENTS the OLT's planned version (the configured
- * omcid_version, TASKS #621). The OLT reads ME 7 in the MIB upload and activates image 0 — "a real slot" for the pretence, which
+ * The unit runs image 1 (committed_image 1); image 0 holds no OLT download but PRESENTS the OLT's planned version (on r657 the
+ * configured omcid_version, TASKS #621; since OMCID-FIX(identity active image) an identity version makes image 0 the running one,
+ * so the test's start is the module's own picture: the boot loader's versions, own_setup below). The OLT reads ME 7 in the MIB upload and activates image 0 — "a real slot" for the pretence, which
  * records the slots alone (over = 0). A real ONU reboots into image 0 and reports it running and (stock2's activate also writes
  * committed_image, 0x4417a6) committed; the pretence must present the same after the re-registration, or the OLT activates again:
  * the recorded loop (B: 23 Activates, C: 13), every saved record refused at the re-registration as "not a valid pretence record"
@@ -1471,6 +1711,19 @@ static void ident_planned(struct omcid_ident *id)
 	omcid_ident_set(id);
 }
 
+/* W1296 review: the W868 start in a state the daemon can be in — no identity version (the module's own picture: the real slots),
+ * the boot loader's versions the OLT's planned one on image 0 and the other on image 1, the unit booted from image 1; the
+ * snapshot taken after (rereg_me7), as the daemon takes it at its start. (With an identity version image 0 is presented running
+ * from the start — OMCID-FIX(identity active image), t_swdl_ident_active — and the OLT has nothing to activate.) */
+static void own_setup(void)
+{
+	omcid_ident_set(NULL);
+	g_env_planned = true;                 /* before the first snapshot: a start with other versions drops the pretence */
+	setup(OMCID_SWDL_PRETEND, 40000);
+	g_env_planned = false;
+	rereg_me7();
+}
+
 static char g_act_line[300];             /* the first Activate's syslog line */
 /* play `gens` OLT generations (an ME 7 read in the MIB upload, the OLT's decision, the re-registration after an Activate);
  * the number of Activates the OLT sent; *act0 = the first Activate's answer */
@@ -1510,8 +1763,7 @@ static void t_swdl_real_slot(void)
 	u32 acts;
 	g_runs1 = true;
 	T.have_file = false;
-	setup(OMCID_SWDL_PRETEND, 40000);
-	ident_planned(&id);
+	own_setup();
 	expect(up7(0, u0) && up7(1, u1) && !memcmp(u0, PLANNED, 14) && u0[14] == 0 && u0[15] == 0 && u0[16] == 1 &&
 	       !memcmp(u1, STANDBY, 14) && u1[14] == 1 && u1[15] == 1 && u1[16] == 1,
 	       "swdl loop: the start = sudo's uploads before every Activate (B, C): image 0 valid with the planned version, neither "
@@ -1519,7 +1771,8 @@ static void t_swdl_real_slot(void)
 	acts = olt_generations(23u, &act0);
 	expect(act0 == 0, "swdl loop: the OLT's Activate of the real slot answers [0] (stock2's success arm, pretended)");
 	expect(strstr(g_act_line, "OLT ACTIVATE image 0 (\"PLANNED-AOCK38\", a real slot): PRETENDED") != NULL,
-	       "swdl loop: the Activate's line names the version the OLT was shown (the configured one), not the RAM's");
+	       "swdl loop: the Activate's line names the version the OLT was shown (here the boot loader's own: no identity "
+	       "version — the case where the RAM's differs is t_swdl_ident_active's)");
 	expect(acts == 1u, "swdl loop: ONE Activate in 23 OLT generations (B recorded 23, one after every upload) — after the "
 	       "pretended reboot the OLT sees its planned image running and stops");
 	expect(T.nrereg == 1 && T.rereg_ms == OMCID_SWDL_REREG_DELAY_MS, "swdl loop: one re-registration asked for, 10 s after the Activate");
@@ -1547,19 +1800,136 @@ static void t_swdl_real_slot(void)
 	expect_guard_rebuilt("swdl loop");
 	done();
 	/* the power cycle: a fresh start reads the record */
-	setup(OMCID_SWDL_PRETEND, 40000);
-	ident_planned(&id);
+	own_setup();
 	expect(up7(0, u0) && up7(1, u1) && u0[14] == 1 && u0[15] == 1 && u0[16] == 1 && !memcmp(u0, PLANNED, 14) &&
 	       u1[14] == 0 && u1[15] == 0 && u1[16] == 1, "swdl loop: after a power cycle the same (the record is read at the start)");
 	expect(olt_generations(23u, &act0) == 0u, "swdl loop: after the power cycle the OLT activates nothing (C started without a "
 	       "readable record and the OLT activated at once)");
 	expect_guard_rebuilt("swdl loop power cycle");
 	done();
+	/* the same unit with an identity naming the planned version (sudo's B / C settings), set before the snapshot as the daemon
+	 * sets it: image 0 is presented running + committed from the start and the OLT activates nothing (fails without
+	 * OMCID-FIX(identity active image): the start would be the real slots and the OLT would activate image 0) */
+	T.have_file = false;
+	setup(OMCID_SWDL_PRETEND, 40000);
+	ident_planned(&id);
+	rereg_me7();
+	expect(up7(0, u0) && up7(1, u1) && !memcmp(u0, PLANNED, 14) && u0[14] == 1 && u0[15] == 1 && u0[16] == 1 &&
+	       u1[14] == 0 && u1[15] == 0 && u1[16] == 1 && olt_generations(23u, &act0) == 0u && T.nrereg == 0,
+	       "swdl loop: with the identity's versions image 0 runs from the start: no Activate, no re-registration");
+	done();
 	omcid_ident_set(NULL);
 	g_runs1 = false;
 	T.have_file = false;
 }
 OMCID_UTEST(t_swdl_real_slot);
+
+/* ================================================================================ W1294: the identity's image 0 RUNS
+ * OMCID-FIX(identity active image) (Tersine's r682 report, 2026-11-14: Turknet over Turk Telekom, a Nokia OLT — the unit boots
+ * image 1, omcid_version = the version his ONT ran (identity ALCL / G-010G-R), omcid_version2 = its other image's; the OLT activated image 0, the
+ * pretence record says so: image 0 running + committed, no image of its own). t_swdl_real_slot above takes the snapshot BEFORE
+ * the identity is set — the real flags, the picture a module with no version of its own presents; the daemon sets the identity
+ * first (omcid_main.c: omcid_ident_set before omcid_swimage_boot_read, and rr_apply before omcid_swimage_reboot_read), which
+ * rereg_me7 models here. Checks named "ident active". */
+static void t_swdl_ident_active(void)
+{
+	static struct omcid_ident id;
+	u8 rsp[OMCI_FRAME_MAX], u0[17], u1[17], act0, v[14], cm, ac, va;
+	struct omci_msg r;
+	struct omcid_swdl_pretend p;
+	g_runs1 = true;
+	T.have_file = false;
+	setup(OMCID_SWDL_PRETEND, 40000);
+	ident_planned(&id);
+	rereg_me7();                          /* the daemon's start: the identity in force when the snapshot is taken */
+	expect(up7(0, u0) && up7(1, u1) && !memcmp(u0, PLANNED, 14) && u0[14] == 1 && u0[15] == 1 && u0[16] == 1 &&
+	       !memcmp(u1, STANDBY, 14) && u1[14] == 0 && u1[15] == 0 && u1[16] == 1,
+	       "ident active: booted from image 1, the MIB upload shows the identity's version (image 0) running + committed, "
+	       "the second version (image 1) valid, neither");
+	expect(omcid_swimage_real_values(1, v, &cm, &ac, &va) && ac == 1 && cm == 1,
+	       "ident active: the REAL values stay what the unit runs (image 1, committed) for the logs and the pretence basis");
+	expect(olt_generations(23u, &act0) == 0u && T.nrereg == 0,
+	       "ident active: sudo's / Tersine's OLT activates nothing in 23 generations (its planned version runs), no re-registration");
+	/* a Commit of the other image with no Activate: the running image stays the one the OLT was shown */
+	expect(sw_x(OMCI_ACT_SW_COMMIT, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 0 && T.have_file &&
+	       omcid_swdl_pretend_parse(T.saved, T.savedlen, &p) == 0 && p.valid && p.active == 0 && p.committed == 1,
+	       "ident active: a Commit of image 1 alone records image 0 still running (the presented one, not the slot our "
+	       "firmware boots), image 1 committed");
+	done();
+	/* the other flash slot invalid (or no second slot): image 1 still presents the identity's second version, so it is valid */
+	T.have_file = false;
+	setup(OMCID_SWDL_PRETEND, 40000);
+	env_put("image1_is_valid", "0");
+	env_put("committed_image", "0");
+	g_runs1 = false;
+	T.mtd = MTD_IMAGE0_RUNS;
+	ident_planned(&id);
+	rereg_me7();
+	expect(up7(0, u0) && up7(1, u1) && u0[14] == 1 && u0[15] == 1 && u0[16] == 1 && !memcmp(u1, STANDBY, 14) &&
+	       u1[14] == 0 && u1[15] == 0 && u1[16] == 1 && omcid_swimage_real_values(1, v, &cm, &ac, &va) && va == 0,
+	       "ident active: the real image 1 invalid -> image 1 presented valid with the identity's second version (the real "
+	       "value stays 0)");
+	done();
+	g_runs1 = true;
+	/* no version of the identity (the module's own): the real flags, as stock2 */
+	T.have_file = false;
+	setup(OMCID_SWDL_PRETEND, 40000);
+	ident_planned(&id);
+	id.sw_set[0] = id.sw_set[1] = false;
+	rereg_me7();
+	expect(up7(0, u0) && up7(1, u1) && u0[14] == 0 && u0[15] == 0 && u1[14] == 1 && u1[15] == 1 &&
+	       !memcmp(u1, "REAL-IMAGE1-V0", 14), "ident active: no identity version -> the real slots (image 1 running + "
+	       "committed, the boot loader's version)");
+	/* image 1's version alone typed: image 0 presents the module's own, so the real flags stay */
+	id.sw_set[1] = true;
+	rereg_me7();
+	expect(up7(0, u0) && up7(1, u1) && u0[15] == 0 && u1[15] == 1 && !memcmp(u1, STANDBY, 14),
+	       "ident active: only the second version typed -> the real flags (image 1 running)");
+	done();
+	/* the pretence is identity state (W1294 follow-up): the OLT activates image 1 (a real slot presenting the second version);
+	 * then OUR sysupgrade moves the real slot (the unit boots image 0, the boot loader's versions change) under an unchanged
+	 * identity — the pretence is kept, so the OLT sees what it activated and activates nothing; a change of the identity's
+	 * version drops it */
+	T.have_file = false;
+	ident_planned(&id);                   /* set before the snapshot, as the daemon does */
+	setup(OMCID_SWDL_PRETEND, 40000);
+	expect(up7(1, u1) && u1[15] == 0 && sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 0 &&
+	       T.have_file, "ident active: the OLT activates image 1 (a real slot): pretended, saved");
+	/* W1320: the one state where the RAM version and the presented one differ (the boot loader's REAL-IMAGE1-V0, the identity's
+	 * second version) — since W1296 t_swdl_real_slot starts with no identity version, where the two are the same */
+	expect(strstr(T.last, "OLT ACTIVATE image 1 (\"STANDBY-AOCK12\", a real slot): PRETENDED") != NULL &&
+	       !strstr(T.last, "REAL-IMAGE1-V0"),
+	       "ident active: the Activate's line names the version the OLT was shown (the identity's second), not the RAM's");
+	rereg_me7();
+	expect(up7(0, u0) && up7(1, u1) && u1[14] == 1 && u1[15] == 1 && u0[14] == 0 && u0[15] == 0,
+	       "ident active: after the re-registration image 1 is presented running + committed (the pretence)");
+	done();
+	g_runs1 = false;                      /* our own upgrade: the other real slot, other boot loader versions */
+	setup(OMCID_SWDL_PRETEND, 40000);
+	env_put("image0_version", "OUR-NEW-FW-001");
+	env_put("image1_version", "OUR-OLD-FW-000");
+	rereg_me7();
+	expect(T.have_file && T.ndel == 0 && up7(0, u0) && up7(1, u1) && u1[14] == 1 && u1[15] == 1 && !memcmp(u1, STANDBY, 14) &&
+	       u0[14] == 0 && u0[15] == 0 && !memcmp(u0, PLANNED, 14),
+	       "ident active: a change of OUR real slots (sysupgrade) under the same identity keeps the pretence: image 1 still "
+	       "running + committed with the identity's versions");
+	expect(up7(0, u0) && up7(1, u1), "ident active: ME 7 readable after the slot change");
+	{
+		u8 uu[2][17];
+		memcpy(uu[0], u0, 17);
+		memcpy(uu[1], u1, 17);
+		expect(olt_wants(uu, STANDBY) < 0, "ident active: an OLT wanting the second version activates nothing after our upgrade");
+	}
+	memcpy(id.sw[1], "STANDBY-AOCK99", 14);   /* the owner changes the identity's second version */
+	rereg_me7();
+	expect(!T.have_file && T.ndel == 1 && up7(0, u0) && up7(1, u1) && u0[14] == 1 && u0[15] == 1 && u1[14] == 0 &&
+	       u1[15] == 0, "ident active: a change of the identity's version drops the pretence (image 0 running again)");
+	done();
+	omcid_ident_set(NULL);
+	g_runs1 = false;
+	T.have_file = false;
+}
+OMCID_UTEST(t_swdl_ident_active);
 
 #if !defined(__mips__)
 /* ================================================================================ W868: the loop on the RECORDED sessions
@@ -1656,7 +2026,6 @@ static void t_swdl_loop_recorded(void)
 {
 	const char *list = getenv("OMCID_SWDL_LOOP_RECORDINGS");
 	char paths[4096], *save = NULL, nm[400];
-	static struct omcid_ident id;
 	if (!list || !*list)
 		return;
 	strlcpy(paths, list, sizeof paths);
@@ -1698,8 +2067,7 @@ static void t_swdl_loop_recorded(void)
 		gens = nobs - first;
 		g_runs1 = true;
 		T.have_file = false;
-		setup(OMCID_SWDL_PRETEND, 40000);
-		ident_planned(&id);
+		own_setup();                      /* W1296: the recording's start in a reachable state (the real slots) */
 		snprintf(nm, sizeof nm, "swdl loop recorded: %s — the observation before the first Activate is the harness's start "
 			 "(image 0 committed %u active %u valid %u, image 1 committed %u active %u valid %u)", base,
 			 g_lobs[first].f[0][0], g_lobs[first].f[0][1], g_lobs[first].f[0][2], g_lobs[first].f[1][0],

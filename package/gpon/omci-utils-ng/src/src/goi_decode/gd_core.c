@@ -399,11 +399,10 @@ struct ctx {
 	char applied[8][GD_KEYLEN];
 	u32 napplied;
 	/* the read sequence's outcome */
-	struct res { u8 from; const struct gd_kv *kv; s16 prev; } res[256];
+	struct gd_res res[GD_NRES];
 	const char *members_src;          /* "env" | "rootfs" */
 	const struct co_goi *g;
 };
-enum { R_NOTRUN, R_KV, R_PREV, R_UNDEF };
 
 /* The legacy Tscal_ref rewrite (optic @0x404e14..0x404eb4, DATA: mips16_dis + the PLT JUMP_SLOTs __divdf3/__adddf3/
  * __nedf2/sprintf): an OLD calibration has no measurement.V0K_Tref, and its Tscal_ref is relative to another 0-K
@@ -630,12 +629,12 @@ static void sanitize(struct ctx *c)
 }
 
 /* =========================================================================== the read sequence (phase 2) */
-static const char *eff_text(const struct ctx *c, u32 i)
+const char *gd_eff_text(const struct gd_res *res, u32 i)
 {
 	for (u32 guard = 0; guard < 256; guard++) {
-		const struct res *r = &c->res[i];
-		if (r->from == R_KV) return r->kv->val;
-		if (r->from != R_PREV || r->prev < 0) return NULL;
+		const struct gd_res *r = &res[i];
+		if (r->from == GD_R_KV) return r->kv->val;
+		if (r->from != GD_R_PREV || r->prev < 0) return NULL;
 		i = (u32)r->prev;
 	}
 	return NULL;
@@ -651,41 +650,41 @@ static u32 wire_of(const char *txt, u8 conv, u32 num, u32 den, u32 mask)
 	return q & mask;
 }
 
-static void run_seq(struct ctx *c)
+void gd_run_seq(struct gd_tab *t, struct gd_res *res)
 {
 	struct { u16 slot; bool valid; s16 src; } slots[8];
 	u32 ns = 0;
 	s32 los_set = -1, los_clear = -1;
-	for (u32 i = 0; i < gd_nseq && i < ARRAY_LEN(c->res); i++) {
+	for (u32 i = 0; i < gd_nseq && i < GD_NRES; i++) {
 		const struct gd_read *r = &gd_seq[i];
 		u32 s;
 		for (s = 0; s < ns && slots[s].slot != r->slot; s++) {}
 		if (s == ns && ns < ARRAY_LEN(slots)) { slots[ns].slot = r->slot; slots[ns].valid = false; slots[ns].src = -1; ns++; }
-		c->res[i].from = R_NOTRUN;
-		c->res[i].prev = -1;
+		res[i].from = GD_R_NOTRUN;
+		res[i].prev = -1;
 		if (r->kind == 'X') { slots[s].valid = false; continue; }
 		if (r->kind == 'C' && !(los_set == 0 && los_clear == 0)) continue;
-		if (r->kind == 'B' && (i == 0 || c->res[i - 1].from == R_KV)) continue;
-		struct gd_kv *kv = gd_find(c->t, r->key);
+		if (r->kind == 'B' && (i == 0 || res[i - 1].from == GD_R_KV)) continue;
+		struct gd_kv *kv = gd_find(t, r->key);
 		if (kv) {
 			kv->used = true;
-			c->res[i].from = R_KV;
-			c->res[i].kv = kv;
+			res[i].from = GD_R_KV;
+			res[i].kv = kv;
 			slots[s].valid = true;
 			slots[s].src = (s16)i;
 		} else {
-			c->res[i].from = slots[s].valid ? R_PREV : R_UNDEF;
-			c->res[i].prev = slots[s].valid ? slots[s].src : -1;
+			res[i].from = slots[s].valid ? GD_R_PREV : GD_R_UNDEF;
+			res[i].prev = slots[s].valid ? slots[s].src : -1;
 		}
 		if (str_eq(r->key, "bosa.LosThreshold_set") || str_eq(r->key, "bosa.LosThreshold_clear")) {
-			const char *tx = eff_text(c, i);
+			const char *tx = gd_eff_text(res, i);
 			s32 w = tx ? (s32)wire_of(tx, GD_C_M, 131072, 1, 0xffff) : -1;
 			if (str_eq(r->key, "bosa.LosThreshold_set")) los_set = w; else los_clear = w;
 		}
 	}
 }
 
-static s32 seq_index(const struct gd_field *f)
+s32 gd_seq_index(const struct gd_field *f)
 {
 	for (u32 i = 0; i < gd_nseq; i++)
 		if (gd_seq[i].cli == f->cli && gd_seq[i].kind != 'X' && str_eq(gd_seq[i].key, f->id)) return (s32)i;
@@ -748,18 +747,18 @@ static void put_field(strbuf *sb, struct ctx *c, const struct gd_field *f)
 		const struct gd_kv *kv = gd_find(c->t, f->id);
 		if (kv) { txt = kv->val; from = src_name(kv->src); }
 	} else {
-		s32 i = seq_index(f);
+		s32 i = gd_seq_index(f);
 		if (i >= 0) {
-			const struct res *r = &c->res[i];
-			if (r->from == R_KV) { txt = r->kv->val; from = src_name(r->kv->src); }
-			else if (r->from == R_PREV) {
-				txt = eff_text(c, (u32)i);
+			const struct gd_res *r = &c->res[i];
+			if (r->from == GD_R_KV) { txt = r->kv->val; from = src_name(r->kv->src); }
+			else if (r->from == GD_R_PREV) {
+				txt = gd_eff_text(c->res, (u32)i);
 				from = "previous";
 				for (s32 j = r->prev; j >= 0;) {                  /* the read that actually produced the value */
-					if (c->res[j].from == R_KV) { prev_key = gd_seq[j].key; break; }
+					if (c->res[j].from == GD_R_KV) { prev_key = gd_seq[j].key; break; }
 					j = c->res[j].prev;
 				}
-			} else if (r->from == R_UNDEF) from = "undefined";
+			} else if (r->from == GD_R_UNDEF) from = "undefined";
 			else from = "not_read";
 		}
 	}
@@ -1295,7 +1294,7 @@ int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct 
 		tab_set(t, "dcdc_apd.VAPD_enable", "1", GD_SRC_BUILTIN);
 		msg(&c->sanit, "builtin_value", "dcdc_apd.VAPD_enable", "1", NULL);
 	}
-	run_seq(c);
+	gd_run_seq(c->t, c->res);
 	/* a transmitter.* value the copy hands to the CLI is no longer "stored but never read" */
 	for (u32 i = 0; norm.verdict == GD_NORM_ADD && i < norm.n; i++) {
 		char tr[40];
@@ -1442,15 +1441,15 @@ int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct 
 		for (u32 k = 0; k < 4; k++) {
 			const struct gd_field *f = NULL;
 			for (u32 j = 0; j < gd_nfields && !f; j++) if (str_eq(gd_fields[j].id, rx[k].id)) f = &gd_fields[j];
-			s32 si = f ? seq_index(f) : -1;
-			const char *tx = si >= 0 ? eff_text(c, (u32)si) : NULL;
+			s32 si = f ? gd_seq_index(f) : -1;
+			const char *tx = si >= 0 ? gd_eff_text(c->res, (u32)si) : NULL;
 			have[k] = tx != NULL;
 			q[k] = tx ? wire_of(tx, GD_C_M, rx[k].num, rx[k].den, rx[k].mask) : 0;
 		}
 		/* bosa.LosThreshold (legacy) replaces both when set and clear both converted to 0 (optic @0x405d0e) */
 		for (u32 i = 0; i < gd_nseq; i++) {
-			if (gd_seq[i].kind != 'C' || c->res[i].from == R_NOTRUN) continue;
-			const char *tx = eff_text(c, i);
+			if (gd_seq[i].kind != 'C' || c->res[i].from == GD_R_NOTRUN) continue;
+			const char *tx = gd_eff_text(c->res, i);
 			q[0] = q[1] = tx ? wire_of(tx, GD_C_M, 131072, 1, 0xffff) : 0;
 		}
 		bool fr = true;

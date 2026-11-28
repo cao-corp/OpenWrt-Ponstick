@@ -59,7 +59,6 @@
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <unistd.h>
 #include <signal.h>
 #include <sys/ioctl.h>
@@ -99,9 +98,8 @@ static u32 g_tab_len[5];
 static struct co_goi g_goi;
 static struct gd_tab g_merged;
 
-/* the read-sequence result, one per gd_seq entry (the previous-slot rule) — reproduced from gd_core.c run_seq. */
-enum { R_NOTRUN, R_KV, R_PREV, R_UNDEF };
-static struct res { u8 from; const struct gd_kv *kv; s16 prev; } g_res[256];
+/* the read sequence's outcome over g_merged: gd_core.c's gd_run_seq (goi_decode's own report runs the same copy) */
+static struct gd_res g_res[GD_NRES];
 
 static u8 g_wire[N_SET][128];   /* the nine struct buffers (max size 100) */
 
@@ -125,76 +123,6 @@ void optic_cal_fmt_milli3(char *out, u32 cap, s32 raw, u32 divisor)
 	if (2 * r >= divisor) q++;                       /* round half up, as uClibc's %.3f rounds a tie */
 	snprintf(out, cap, "%s%llu.%03llu", neg && (q != 0) ? "-" : "", (unsigned long long)(q / 1000),
 	            (unsigned long long)(q % 1000));
-}
-
-/* =============================================================== the read sequence (reproduced from gd_core run_seq) */
-static u32 cal_wire_of(const char *txt, u8 conv, u32 num, u32 den, u32 mask)
-{
-	struct gd_dec d;
-	gd_parse_num(txt, &d);
-	u32 q;
-	bool sat;
-	if (!gd_convert(&d, conv, num, den, &q, &sat)) return 0;
-	return q & mask;
-}
-
-static const char *cal_eff_text(u32 i)
-{
-	for (u32 guard = 0; guard < 256; guard++) {
-		const struct res *r = &g_res[i];
-		if (r->from == R_KV) return r->kv->val;
-		if (r->from != R_PREV || r->prev < 0) return NULL;
-		i = (u32)r->prev;
-	}
-	return NULL;
-}
-
-/* run gd_seq over the merged table `t`, exactly as gd_core.c run_seq does, filling g_res[]. */
-static void cal_run_seq(struct gd_tab *t)
-{
-	struct { u16 slot; bool valid; s16 src; } slots[8];
-	u32 ns = 0;
-	s32 los_set = -1, los_clear = -1;
-	for (u32 i = 0; i < gd_nseq && i < ARRAY_LEN(g_res); i++) {
-		const struct gd_read *r = &gd_seq[i];
-		u32 s;
-		for (s = 0; s < ns && slots[s].slot != r->slot; s++) {}
-		if (s == ns && ns < ARRAY_LEN(slots)) {
-			slots[ns].slot = r->slot;
-			slots[ns].valid = false;
-			slots[ns].src = -1;
-			ns++;
-		}
-		g_res[i].from = R_NOTRUN;
-		g_res[i].prev = -1;
-		if (r->kind == 'X') { slots[s].valid = false; continue; }
-		if (r->kind == 'C' && !(los_set == 0 && los_clear == 0)) continue;
-		if (r->kind == 'B' && (i == 0 || g_res[i - 1].from == R_KV)) continue;
-		struct gd_kv *kv = gd_find(t, r->key);
-		if (kv) {
-			kv->used = true;
-			g_res[i].from = R_KV;
-			g_res[i].kv = kv;
-			slots[s].valid = true;
-			slots[s].src = (s16)i;
-		} else {
-			g_res[i].from = slots[s].valid ? R_PREV : R_UNDEF;
-			g_res[i].prev = slots[s].valid ? slots[s].src : -1;
-		}
-		if (str_eq(r->key, "bosa.LosThreshold_set") || str_eq(r->key, "bosa.LosThreshold_clear")) {
-			const char *tx = cal_eff_text(i);
-			s32 w = tx ? (s32)cal_wire_of(tx, GD_C_M, 131072, 1, 0xffff) : -1;
-			if (str_eq(r->key, "bosa.LosThreshold_set")) los_set = w; else los_clear = w;
-		}
-	}
-}
-
-/* first gd_seq index (kind != 'X') whose cli AND key match this field — exactly gd_core.c seq_index. */
-static s32 cal_seq_index(const struct gd_field *f)
-{
-	for (u32 i = 0; i < gd_nseq; i++)
-		if (gd_seq[i].cli == f->cli && gd_seq[i].kind != 'X' && str_eq(gd_seq[i].key, f->id)) return (s32)i;
-	return -1;
 }
 
 /* write `q` (already masked) at `woff` in buffer `b`, width by wtype, BIG-ENDIAN (the structs reach the kernel in
@@ -912,7 +840,7 @@ int optic_cal_apply_ex(int fd, const struct optic_cal_lines *l)
 		g_vapd_txt = g_tab_text[2];
 		g_vapd_len = g_tab_len[2];
 	}
-	cal_run_seq(&g_merged);
+	gd_run_seq(&g_merged, g_res);
 
 	/* lay each gd_fields[] value into its struct by wstruct/woff/wtype/mask. */
 	memset(g_wire, 0, sizeof g_wire);
@@ -922,9 +850,9 @@ int optic_cal_apply_ex(int fd, const struct optic_cal_lines *l)
 		if (f->conv == GD_C_TEXT || f->conv == GD_C_F || f->wtype == GD_W_NONE) continue;  /* no direct wire */
 		int si = wstruct_index(f->wstruct);
 		if (si < 0) continue;
-		s32 i = cal_seq_index(f);
+		s32 i = gd_seq_index(f);
 		if (i < 0) continue;
-		const char *txt = cal_eff_text((u32)i);
+		const char *txt = gd_eff_text(g_res, (u32)i);
 		if (!txt) continue;
 		struct gd_dec d;
 		gd_parse_num(txt, &d);
@@ -1033,6 +961,52 @@ int optic_cal_apply_ex(int fd, const struct optic_cal_lines *l)
 
 static u8 g_save_get[CAL_MAXT * 16];   /* the discarded TABLE_GET scratch */
 
+/* config_save's goi_table_laser_ref.csv text (W792b): the input file's non-data lines (comments, the Type= line) ECHOED
+ * verbatim, each DATA line rewritten from the built measured row at its temperature as "%d;%.3f;%.3f;%u"
+ * (optic_cal_fmt_milli3). Rendered twice — once to measure (o->buf NULL), once into a buffer of that size — so the text is
+ * the vendor's byte for byte at any length, and goes to the file in ONE atomic replace (optic_cal_save). */
+struct csv_out { char *buf; u32 cap, len; };
+static void csv_put(struct csv_out *o, const char *s, u32 n)
+{
+	if (o->buf && o->len + n <= o->cap) memcpy(o->buf + o->len, s, n);
+	o->len += n;
+}
+static void save_csv_render(struct csv_out *o, int tmin, int count)
+{
+	const char *p = g_tab[0];
+	while (p && *p) {
+		const char *bol = p;
+		while (*p && *p != '\n') p++;
+		u32 len = (u32)(p - bol);
+		bool has_nl = (*p == '\n');
+		if (has_nl) p++;
+		const char *q = bol;
+		while (q < bol + len && (*q == ' ' || *q == '\t')) q++;
+		bool data = (q < bol + len) && *q != '#' && *q != '\r' &&
+		            !((u32)(bol + len - q) >= 5 && strncmp(q, "Type=", 5) == 0) &&
+		            ((*q >= '0' && *q <= '9') || *q == '-' || *q == '+' || *q == '.');
+		int k = -1;
+		u8 r[16];
+		if (data) {
+			int T = (int)strtod(q, NULL);
+			k = T - tmin;
+			if (k < 0 || k >= count || !g_dl.valid[k] || g_dl.q[k] != 7) data = false;  /* not a built measured row */
+			else laser_row_bytes(&g_dl, tmin, k, r);
+		}
+		if (data) {
+			u32 rage = ((u32)r[8] << 24) | ((u32)r[9] << 16) | ((u32)r[10] << 8) | r[11];
+			char ia[24], sa[24], line[80];
+			optic_cal_fmt_milli3(ia, sizeof ia, (r[2] << 8) | r[3], 256);
+			optic_cal_fmt_milli3(sa, sizeof sa, (r[4] << 8) | r[5], 64);
+			int n = snprintf(line, sizeof line, "%d;%s;%s;%u", tmin + k, ia, sa, rage);
+			csv_put(o, line, (u32)n);
+		} else {
+			csv_put(o, bol, len);                      /* echo the comment / Type= line verbatim */
+		}
+		if (has_nl) csv_put(o, "\n", 1);
+	}
+}
+
 /* config_save (vendor fn_4049b0 -> fn_40425c): issue a bulk FIO_GOI_TABLE_GET (type 3, flag 8) whose result is
  * DISCARDED (DATA, W792b: the written-back table and CSV come from goi_table_laser_ref.csv, not the GET — a GET
  * fixture with different Ith/SE/age is ignored), then build the laser table from the CSV EXACTLY like config_apply's
@@ -1071,43 +1045,20 @@ int optic_cal_save(int fd)
 	/* 3. write the completed table back (goi_table_set type 3). */
 	{ int r = cal_send_table(fd, 3, (u16)c3, g_laser_rows); if (r) return r; }
 
-	/* 4. rewrite /etc/optic/goi_table_laser_ref.csv (W792b): ECHO the input file's non-data lines (comments, the
-	 *    Type= line) verbatim, and rewrite each DATA line from the built measured row at its temperature as
-	 *    "%d;%.3f;%.3f;%u" (optic_cal_fmt_milli3). goi_age is NOT written. */
-	int cf = open("/etc/optic/goi_table_laser_ref.csv", O_WRONLY | O_CREAT | O_TRUNC, 0644);
-	if (cf < 0) { dprintf(2, "ERROR: optic config_save: can't write laser_ref.csv\n"); return -1; }
-	const char *p = g_tab[0];
-	while (p && *p) {
-		const char *bol = p;
-		while (*p && *p != '\n') p++;
-		u32 len = (u32)(p - bol);
-		bool has_nl = (*p == '\n');
-		if (has_nl) p++;
-		const char *q = bol;
-		while (q < bol + len && (*q == ' ' || *q == '\t')) q++;
-		bool data = (q < bol + len) && *q != '#' && *q != '\r' &&
-		            !((u32)(bol + len - q) >= 5 && strncmp(q, "Type=", 5) == 0) &&
-		            ((*q >= '0' && *q <= '9') || *q == '-' || *q == '+' || *q == '.');
-		int k = -1;
-		u8 r[16];
-		if (data) {
-			int T = (int)strtod(q, NULL);
-			k = T - tmin;
-			if (k < 0 || k >= count || !g_dl.valid[k] || g_dl.q[k] != 7) data = false;  /* not a built measured row */
-			else laser_row_bytes(&g_dl, tmin, k, r);
-		}
-		if (data) {
-			u32 rage = ((u32)r[8] << 24) | ((u32)r[9] << 16) | ((u32)r[10] << 8) | r[11];
-			char ia[24], sa[24], line[80];
-			optic_cal_fmt_milli3(ia, sizeof ia, (r[2] << 8) | r[3], 256);
-			optic_cal_fmt_milli3(sa, sizeof sa, (r[4] << 8) | r[5], 64);
-			int n = snprintf(line, sizeof line, "%d;%s;%s;%u", tmin + k, ia, sa, rage);
-			io_write_all(cf, line, (u32)n);
-		} else {
-			io_write_all(cf, bol, len);                /* echo the comment / Type= line verbatim */
-		}
-		if (has_nl) io_write_all(cf, "\n", 1);
-	}
-	close(cf);
+	/* 4. rewrite /etc/optic/goi_table_laser_ref.csv (W792b; the text: save_csv_render) — #CLONE-DELTA(optic csv replace)
+	 *    (RV3, DEVIATIONS §G): REPLACED (io_replace_file: written beside itself, flushed, renamed over, the directory
+	 *    flushed) where the vendor truncates it and writes over it — the 12-hour laser-age event runs config_save on the
+	 *    flash overlay, and a reset inside an in-place rewrite left the file empty or cut for the next config_apply. The
+	 *    bytes are the vendor's. goi_age is NOT written. */
+	struct csv_out o = { NULL, 0, 0 };
+	save_csv_render(&o, tmin, count);
+	o.buf = malloc(o.len ? o.len : 1);
+	if (!o.buf) { dprintf(2, "ERROR: optic config_save: can't write laser_ref.csv\n"); return -1; }
+	o.cap = o.len;
+	o.len = 0;
+	save_csv_render(&o, tmin, count);
+	int w = io_replace_file("/etc/optic/goi_table_laser_ref.csv", o.buf, o.len, -1);   /* -1: the file's own mode */
+	free(o.buf);
+	if (w) { dprintf(2, "ERROR: optic config_save: can't write laser_ref.csv\n"); return -1; }
 	return 0;
 }

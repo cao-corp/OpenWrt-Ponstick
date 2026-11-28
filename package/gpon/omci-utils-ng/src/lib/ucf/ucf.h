@@ -88,6 +88,9 @@ int ucf_set(ucf_pkg *p, const char *sec, const char *opt, const char *value);
 int ucf_delete(ucf_pkg *p, const char *sec, const char *opt);
 int ucf_add_list(ucf_pkg *p, const char *sec, const char *opt, const char *value);
 int ucf_del_list(ucf_pkg *p, const char *sec, const char *opt, const char *value);
+/* uci rename of a section: it becomes `name` where it stands (options, order, @type[N] indices kept). 1 renamed, 0 already so,
+ * -EINVAL an invalid name, -ENOENT no such section, -EEXIST another section has that name (libuci would make a duplicate). */
+int ucf_rename(ucf_pkg *p, const char *sec, const char *name);
 /* Split "pkg.sec[.opt][=value]" in place (uci_parse_ptr rules). Any out pointer may be NULL. */
 int ucf_split_ptr(char *s, char **pkg, char **sec, char **opt, char **val);
 
@@ -104,6 +107,13 @@ int ucf_load(ucf_pkg *p, struct arena *a, const char *pkg, const struct ucf_dirs
  * If the ops change nothing and there was no delta, the file is NOT rewritten (returns 0, *changed = false). */
 int ucf_commit_ops(const char *pkg, const struct ucf_op *ops, u32 nops, const struct ucf_dirs *d,
 			     struct arena *scratch, bool *changed);
+/* The same transaction with the change made by `edit` ON THE MODEL READ UNDER THE LOCK (N3, 2026-11-25: a change that must be
+ * decided from the file as it is when written — the MAC home plan — never from an earlier read another writer may have
+ * changed). edit returns < 0 to abort (nothing written; returned), 0 nothing changed, > 0 changed. It may run more than once
+ * when a caller retries with a larger arena: it must decide from the model alone. */
+typedef int (*ucf_edit_fn)(ucf_pkg *p, void *ctx);
+int ucf_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, const struct ucf_dirs *d, struct arena *scratch,
+		    bool *changed);
 /* GROWING BUFFERS (TASKS #493 W722 in config_onu, #574 W727 in the monitor). ucf needs about FOUR times a package's
  * largest value in its arena for a commit (the file copy, parse_str's kept token, val_alloc's duplicate, the export) and
  * two to three for a load, so fixed buffers make a big package (a pasted multi-KB goi_config in /etc/config/gpon)

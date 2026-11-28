@@ -31,13 +31,16 @@ int proc_spawn(const char *const argv[], const char *const envp[], const struct 
 /* Wait for pid until timeout_ms (-1: forever). On timeout: SIGTERM, 500 ms grace, SIGKILL, reap — the child is ALWAYS
  * reaped when this returns, so a timeout never leaves a zombie. Returns the wait status (>= 0), -ETIMEDOUT (child was
  * killed), or -errno. On a pidfd (one poll, no wake-ups) when the kernel has pidfd_open (D3, r626), else waitpid with a
- * 1-20 ms back-off. TESTS: proc_wait_pidfd_set(false) forces the back-off; proc_wait_backoff_sleeps() counts its sleeps;
- * proc_wait_backoff_sleeps_exited() the ones taken AFTER the pidfd reported the exit (the zombie not reapable yet: a ptracer,
- * strace, holds it until it has reaped it itself; W1056). */
+ * 1-20 ms back-off. */
 int proc_wait(int pid, int timeout_ms);
+#ifdef PROC_TEST_HOOKS
+/* TEST BUILDS ONLY (proc.c compiled with -DPROC_TEST_HOOKS): proc_wait_pidfd_set(false) forces the back-off;
+ * proc_wait_backoff_sleeps() counts its sleeps; proc_wait_backoff_sleeps_exited() the ones taken AFTER the pidfd reported the
+ * exit (the zombie not reapable yet: a ptracer, strace, holds it until it has reaped it itself; W1056). */
 void proc_wait_pidfd_set(bool on);
 u32 proc_wait_backoff_sleeps(void);
 u32 proc_wait_backoff_sleeps_exited(void);
+#endif
 /* spawn + wait + capture stdout into buf (NUL-terminated; truncation reported as -ENOBUFS after reaping). The exit status
  * through *status. The capture pipe is read with poll, bounded by timeout_ms. The child gets the minimal environment and this
  * process's stderr: proc_capture_ex(argv, NULL, PROC_INHERIT, …). */

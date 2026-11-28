@@ -30,6 +30,7 @@ typedef unsigned int u32;
 #define REGION_ADDR	0x9F200200u			/* drv_sfp_i2c.h SFP_I2C_SLAVE_BASE (KSEG0) */
 
 static inline u32 gin(void) { return GPIO1[G_IN / 4]; }
+static inline u32 gpeek(void) { return GPIO1[G_IN / 4]; }	/* a bus read that is not a look (W1307: no clock kept) */
 static inline u32 gcap(void) { return GPIO1[G_IRNCR / 4]; }
 static inline void gw(u32 off, u32 v) { GPIO1[off / 4] = v; }
 static inline u32 now(void)
@@ -41,13 +42,20 @@ static inline u32 now(void)
 }
 static inline void park(void) { __asm__ __volatile__("wait" ::: "memory"); }
 static inline void sync_mem(void) { __asm__ __volatile__("sync" ::: "memory"); }
+#define COST(n)		do { } while (0)
 #else
 u32 gin(void);
+u32 gpeek(void);
 u32 gcap(void);
 void gw(u32 off, u32 v);
 u32 now(void);
 void park(void);
 static inline void sync_mem(void) { }
+/* W1298 B1: the simulator charges the engine's own instructions between two looks — counted on the TARGET-built engine (the
+ * engine compiled with build_engine.sh's flags, traced under qemu-mips: test/sim_test.c "the cost model") — so a clause sees what
+ * the engine's arithmetic costs on the SoC. On the target COST is nothing. */
+void sim_cost(unsigned int n);
+#define COST(n)		sim_cost(n)
 extern unsigned char sim_region[];
 #define REGION_ADDR	((unsigned long)sim_region)
 #endif

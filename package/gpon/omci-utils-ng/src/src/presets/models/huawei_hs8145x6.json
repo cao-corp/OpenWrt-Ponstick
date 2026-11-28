@@ -1,0 +1,36 @@
+{
+ "format": "oem-model-1",
+ "id": "huawei_hs8145x6",
+ "label": "Huawei OptiXstar HS8145X6 (V5R021C00S050)",
+ "engine": {
+  "family": "huawei",
+  "takes": [
+   "answers"
+  ],
+  "src": "DATA: Huawei V5R021C00S050 bin/omci HGU stack (141 MEs including ME 329 VEIP, ME 340 TR-069, ME 65528-65531 CTC/RingChk/LOID)"
+ },
+ "answers_src": "DATA: Huawei V5R021C00S050 OMCI core answers",
+ "identity": {
+  "src": "DATA: live ONT OMCI MIB inspection (ME 256, ME 257, ME 7)",
+  "256.1": { "text": "HWTC" },
+  "256.2": { "text": "210D.A" },
+  "256.4": { "v": 0 },
+  "257.1": { "text": "HS8145X6" },
+  "257.2": { "v": 160 },
+  "7.0.1": { "text": "V5R021C00S050" },
+  "7.0.2": { "v": 1 },
+  "7.0.3": { "v": 1 },
+  "7.0.4": { "v": 1 },
+  "7.1.1": { "text": "V5R021C00S050" },
+  "7.1.2": { "v": 0 },
+  "7.1.3": { "v": 0 },
+  "7.1.4": { "v": 1 }
+ },
+ "service_point": {
+  "not_known": "live MIB dump without OLT line recording; no fixed router_point forced"
+ },
+ "mib": {
+  "not_decoded": "live ONT MIB inspection only; uses module default MIB template",
+  "src": "DATA: live ONT OMCI MIB inspection; no full MIB template override needed"
+ }
+}

@@ -22,6 +22,7 @@
 #include "str/str.h"
 #include "json/json.h"
 #include "../common/omng_paths.h"
+#include "../common/omng_status.h"   /* OMNG_OMCID_DOC, OMNG_PERSONA_DOC */
 
 #define AG_VERSION "omci-utils-ng agent 1"
 
@@ -59,7 +60,7 @@ enum {
 #define AG_INIT         "/etc/init.d/omci_agent"
 #define AG_UID_DOOR     "/sys/kernel/debug/spi-falcon/flash_health/unique_id"
 #define AG_LOGGER_GUIDE "/usr/share/pon_watch/README.md"
-#define AG_REPORT       "/tmp/pon_report.tgz"
+#define AG_REPORT       OMNG_PONWATCH_PACK
 /* the HTTP door's own login (ag_auth.c, W1007): the token file (0600; never under /etc/omci-ng — backups carry that — nor
  * /var/run/omci-ng — the logger reads that), the rpcd login section, its user, its ACL group (rpcd/omci-agent.json) */
 #define AG_TOKEN        "/etc/omci_agent.token"
@@ -83,14 +84,20 @@ enum {
 #define AG_D_MONITOR    AG_RUN_DIR "/monitor.json"
 #define AG_D_EVENTS     AG_RUN_DIR "/events.json"
 #define AG_D_DROPS      AG_RUN_DIR "/drops.json"     /* TASKS #701 (W1097): the frozen drop records, omci_ngd */
-#define AG_D_OMCID      AG_RUN_DIR "/omcid.json"
-#define AG_D_STATS      AG_RUN_DIR "/omci_stats.json"
+#define AG_D_OMCID      OMNG_OMCID_DOC                 /* omcid's two documents (omng_status.h, W1408): the daemon ... */
+#define AG_D_PERSONA    OMNG_PERSONA_DOC               /* ... and the identity in force (`persona`) */
 #define AG_D_SVCMAP     AG_RUN_DIR "/service_map.json"  /* TASKS #672: omcid's Service Map (STATUS_SCHEMA §39) */
-#define AG_D_NGD        AG_RUN_DIR "/ngd.json"
-#define AG_D_LIVE       AG_RUN_DIR "/live_now.json"
+#define AG_D_TV         AG_RUN_DIR "/tv.json"           /* W1264: omcid's TV overview (a TV delivery trial's judge) */
 #define AG_D_SFP        AG_RUN_DIR "/sfp_i2c.json"
-#define AG_D_BOOT       AG_RUN_DIR "/boot.json"
-#define AG_D_PONWATCH   "/var/run/pon_watch.json"
+#define AG_D_PONWATCH   OMNG_PONWATCH_DOC
+/* W1334 part R2b (W1429): `get file:` reads a status document of a bound of its own WHOLE, up to that bound — omcid's three
+ * (omng_status.h: the defines themselves) and the picker's list, library.json, whose bound is omcid's (src/omcid/omcid_library.h
+ * OMCID_LIB_DOC and OMCID_LIB_DOC_MAX: an omcid header no other program includes). The two below are COPIES of those two defines:
+ * ref/gen_ref.py refuses to generate the reference when either differs from omcid_library.h (gate 2kt), and test-agent's
+ * `getfile` group reads the bound from omcid_library.h and asks for a file of that size less one (taken) and of that size
+ * (refused) */
+#define AG_D_LIBRARY        AG_RUN_DIR "/library.json"
+#define AG_LIBRARY_DOC_MAX  131072u
 #define AG_OMCI_LOG     AG_RUN_DIR "/omci.log"
 
 /* ---- the JSON reader: lib/json/json.h (W1091: moved there from ag_json.c, which keeps the file readers below) ---- */
@@ -122,7 +129,6 @@ const char *ag_p(const char *rel);
 bool ag_enabled(void);                           /* omci_agent.main.enabled == '1' */
 bool ag_monitor_enabled(void);                   /* omci_agent.main.monitor == '1' (the monitoring key, TASKS #739 item 7) */
 u32 ag_conf_u32(const char *opt, u32 def);       /* omci_agent.main.<opt> as a number */
-bool ag_conf_str(const char *opt, char *out, u32 cap);   /* omci_agent.main.<opt> as text; false when unset */
 void ag_conf_reload(void);                       /* forget the loaded omci_agent (a long-running verb re-reads it) */
 u64 ag_uptime_ms(void);                          /* the root's /proc/uptime (tests pin it) or CLOCK_MONOTONIC */
 void ag_boot_id(char *out, u32 cap);             /* /proc/sys/kernel/random/boot_id, "" when unreadable */
@@ -194,12 +200,15 @@ int ag_issue(int argc, char **argv);             /* ag_issue.c: a bug report / f
 /* agent.c: agent.uc and the ucode interpreter that runs it (OMNG_AGENT_LIB / OMNG_AGENT_UCODE: the tests' copies) */
 void ag_ucode_paths(char *prog, u32 pcap, char *bin, u32 bcap);
 bool ag_login_ready(void);                       /* the token file and rpcd's login section agree */
-bool ag_token_read(char *tok, u32 tcap, char *hash, u32 hcap);
 /* ag_auth.c: a login made to match its switch (the agent's: `auth`; the monitoring key's: ag_mon_sync, `monitor`) */
 struct auth_res { bool on, changed, rotated; int sessions; const char *error; };
 int ag_mon_sync(bool on, bool rotate, struct auth_res *r);   /* rotate: a new token (on only); 0, or AG_REFUSED with r->error */
 bool ag_mon_login_ready(void);
 bool ag_mon_token_read(char *tok, u32 tcap);
+/* ag_state.c: the received power by the Connection assistant's rule (sfp_i2c's DDM word, else the monitor's RSSI) in mW ->
+ * the source's name, NULL = no reading; ag_put_dbm writes mW as dBm, 1 decimal (null without a reading). state and telemetry */
+const char *ag_rx_mw(struct jv sfp, struct jv mon, double *mw);
+void ag_put_dbm(strbuf *sb, double mw, bool have);
 int ag_telemetry(int argc, char **argv);         /* ag_monitor.c: the monitoring snapshot (answers while the API is off) */
 int ag_monitor_key(int argc, char **argv);       /* ag_monitor.c: the monitoring key's switch (the owner's verb, never over HTTP) */
 /* ag_events.c: the newest minute sample of omci_ngd's SLOW ring (telemetry): its document and the sample's index; false = none
@@ -209,8 +218,12 @@ s64 ag_idle_deadline_ms(void);                   /* the idle switch-off's moment
 /* agent.c, shared with ag_issue.c: ask the logger to pack now and wait up to wait_s for it. 0 (and *fresh), or the rc already
  * printed through ag_fail (logger off: AG_NOTHING, a signal refused / no report: AG_REFUSED); *pw = pon_watch.json's text */
 int ag_pack_now(u32 wait_s, bool json, bool *fresh, struct jv *pw);
-/* ag_state.c: /etc/peterpon_release's KEY value ("" when absent) · a UCI value under the root: 0, or -errno */
-void ag_release_value(const char *key, char *out, u32 cap);
-int ag_uci_value(const char *pkg, const char *sec, const char *opt, char *out, u32 cap);
+/* r684 part RV1b: the logger's report file and its personal data, from the logger's own status document pw (pon_watch.json),
+ * never from the UCI option: the path is its pack_file (AG_REPORT when it names none), the mode is the RUNNING logger's
+ * `personal` — the mode every report on disk was made in (since RV1 a logger started without consent removes one made with it
+ * first); no live logger or no document: AG_PD_UNKNOWN, to be treated as included */
+enum { AG_PD_MASKED, AG_PD_INCLUDED, AG_PD_UNKNOWN };
+int ag_report_of(struct jv pw, char *path, u32 cap);
+const char *ag_pd_name(int pd);                 /* masked | included | unknown (the JSON member personal_data) */
 
 #endif

@@ -1,0 +1,1434 @@
+{
+ "format": "oem-model-1",
+ "id": "huawei_V300R013C10SPC118B181",
+ "label": "Huawei HG8240H, build V300R013C10SPC118B181",
+ "engine": {
+  "family": "huawei",
+  "takes": [
+   "get_undefined",
+   "answers"
+  ],
+  "src": "DATA (W1362, W1370): Huawei's own OMCI core of the HG8240H build V300R013C10SPC118B181 (bin/omci + lib/libomci_amp.so + lib/libomci_btv.so + lib/libomci_common.so + lib/libomci_ethoam.so + lib/libomci_l2_shell.so + lib/libomci_l3_shell.so + lib/libomci_smp.so + lib/libomci_ssmp_pdt.so + lib/libvoice_omci.so, sha256 58020222…), read statically by port_scoping/scripts/huawei_oem_tables.py; nothing executed"
+ },
+ "answers_src": "DATA (the table document's class_rule, W1362, W1370): OMCI_PRO_ProcMsg: GetMeCallBack fails for a class never registered with OMCI_MIB_RegMe -> 4; CheckCallBack: a message type the class registered no handler for (OMCI_PRO_MeReg) -> 2, a Create of an existing instance -> 7, any other message on a missing instance -> 5; CheckValidity: an attribute of the mask the class defines but the message type may not touch -> 9 (defined_src); an attribute past the class's count is not examined (W1289 get_undefined_attr_9_bare)",
+ "identity": {
+  "src": "NOT DECODED: the decode's evidence document (huawei_V300R013C10SPC118B181_HG8240Hv1.evidence.json) states no cell — huawei_oem_tables.py reads ids and the upload, never a record's bytes (W1362, W1370; values_not_decoded)",
+  "256.1": {
+   "not_known": "the firmware's value of ONU-G vendor id is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "256.2": {
+   "not_known": "the firmware's value of ONU-G version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "256.4": {
+   "not_known": "the firmware's value of ONU-G traffic management option is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "257.1": {
+   "not_known": "the firmware's value of ONU2-G equipment id is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "257.2": {
+   "not_known": "the firmware's value of ONU2-G OMCC version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.0.1": {
+   "not_known": "the firmware's value of software image 0 version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.0.2": {
+   "not_known": "the firmware's value of software image 0 is committed is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.0.3": {
+   "not_known": "the firmware's value of software image 0 is active is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.0.4": {
+   "not_known": "the firmware's value of software image 0 is valid is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.1.1": {
+   "not_known": "the firmware's value of software image 1 version is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.1.2": {
+   "not_known": "the firmware's value of software image 1 is committed is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.1.3": {
+   "not_known": "the firmware's value of software image 1 is active is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  },
+  "7.1.4": {
+   "not_known": "the firmware's value of software image 1 is valid is not decoded (the record bytes are not read); a recording of this build's MIB upload, or a decode of the routine that fills it, settles it"
+  }
+ },
+ "service_point": {
+  "not_known": "the firmware makes 4 PPTP Ethernet UNIs and a VEIP, both at start; which of them the operator provisions services on is the line's service profile, not the firmware's, so the module's port type applies (the owner's setting, else the module's default). A recording of this model on the operator's line settles it",
+  "src": "DATA (huawei_V300R013C10SPC118B181_HG8240Hv1.mib.json): the build makes the PPTP Ethernet UNIs 0x0101, 0x0102, 0x0103, 0x0104 and the VEIP 0x0601, both at start; no decode states which one an operator provisions (W1435 §3.1: a walk under a session's own port type confirms no service point)"
+ },
+ "mib": {
+  "configuration": {
+   "board": {
+    "v": "HG8240Hv1.cfg",
+    "kind": "product",
+    "src": "the board's product-data file of etc/wap/dm.cfg: HG8240H: etc/wap/dm.cfg/pd_relation_5115t.cfg \"#HG8240H\" obj.board_ver = \"4\" -> HG8240Hv1.cfg (the only relation line naming an HG8240H file in this build)"
+   },
+   "forbid": {
+    "v": [],
+    "kind": "operator",
+    "src": "X_HW_ForbidUploadOtherOLT, the configuration's forbid list (modelled empty: the type tree's default; --forbid)"
+   },
+   "pd:5": {
+    "v": 0,
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0x6 rf_num"
+   },
+   "pd:1": {
+    "v": 4,
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0x1 eth_num"
+   },
+   "assumed:HW_XML_DBGetSiglePara": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "pd:35": {
+    "v": 0,
+    "kind": "product",
+    "src": "key 0x1b is not in HG8240Hv1.cfg: the zeroed kernel struct"
+   },
+   "assumed:EventCenter_SubscribeEvent": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "pd:2": {
+    "v": 0,
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0x5 ssid_num"
+   },
+   "assumed:OMCI_ALM_RegAlarm": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "ft:HW_AMP_FEATURE_EXT_MSG": {
+    "v": 1,
+    "kind": "product",
+    "src": "/etc/wap/ft/amp/wlanoffbrd.cfg"
+   },
+   "ft:HW_SSMP_FEATURE_DEBUG_ETH": {
+    "v": 0,
+    "kind": "product",
+    "src": "in no feature file of the board: the kernel's default list (not listed)"
+   },
+   "pd:4": {
+    "v": 2,
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0x3 pots_num"
+   },
+   "pd:19": {
+    "v": 0,
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0x9 tdm_num"
+   },
+   "spec:AMP_SPEC_TCONT_NUM": {
+    "v": "8",
+    "kind": "product",
+    "src": "/etc/wap/spec/amp/spec.cfg"
+   },
+   "assumed:OMCI_MIB_SetMeTestTable": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "spec:AMP_SPEC_GEMPORT_NUM": {
+    "v": "32",
+    "kind": "product",
+    "src": "/etc/wap/spec/amp/spec.cfg"
+   },
+   "access:BLL_GetAccessMode": {
+    "v": 1,
+    "kind": "product",
+    "src": "GPON: an input of the unit"
+   },
+   "spec:AMP_SPEC_PQPERTCONT_NUM": {
+    "v": "8",
+    "kind": "product",
+    "src": "/etc/wap/spec/amp/spec.cfg"
+   },
+   "spec:AMP_SPEC_PQPERPORT_NUM": {
+    "v": "8",
+    "kind": "product",
+    "src": "/etc/wap/spec/amp/spec.cfg"
+   },
+   "assumed:HW_OS_SemInit": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_OS_SemWait": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_OS_SemPost": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:OMCI_ALM_RegTCA": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "pd:20": {
+    "v": 1,
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0xa pon_num"
+   },
+   "assumed:OMCI_MIB_SetSpecMe": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "pd:3": {
+    "v": 0,
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0x8 wlan_num"
+   },
+   "ft:BBSP_FT_1731": {
+    "v": 0,
+    "kind": "product",
+    "src": "/etc/wap/ft/bbsp/bin5_5115t.cfg"
+   },
+   "assumed:HW_OS_MutexInit": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_TIMER_CreateRealTimer": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_XPON_SetCurrMid": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_XPON_SetPotsNumAndState": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "pd:10": {
+    "v": 1,
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0x2 eth_type"
+   },
+   "spec:AMP_SPEC_NOT_UPLOAD_ME": {
+    "v": "",
+    "kind": "product",
+    "src": "/etc/wap/spec/amp/spec.cfg"
+   },
+   "serial:OMCI_ME_GetSerialNum_EX": {
+    "v": "per unit",
+    "kind": "unit",
+    "src": "the unit's GPON serial: never a value here"
+   },
+   "assumed:HW_SWM_GetMainAreaSoftwareVersion": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "pd:17": {
+    "v": "HWTC",
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0x13 vendor_id"
+   },
+   "assumed:HW_DM_GetUIHardWareVersion": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown (read under the modes third_party, huawei only)"
+   },
+   "assumed:BLL_GPON_GetTrafficManage": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:BLL_GPON_SetTrafficManage": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "pd:23": {
+    "v": 0,
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0x18 bak_batt"
+   },
+   "assumed:HW_XPON_GetBattAlarm_Policy": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:OMCI_ONTG_SetBattAlarm": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "share:HW_DM_IsShareFuncsInit": {
+    "v": 0,
+    "kind": "assumed",
+    "src": "not registered: the product-data path is followed"
+   },
+   "pd:7": {
+    "v": 71,
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0xc proc_id"
+   },
+   "pd:14": {
+    "v": "SFU",
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0x11 pdt_type"
+   },
+   "assumed:BLL_GMAC_GetSRIndication": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:BLL_GMAC_GetGemBlockLen": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:BLL_GMAC_SetSFThreshold": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:BLL_GMAC_SetSDThreshold": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:BLL_GMAC_GetOnuResponseTime": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "ft:HW_AMP_FT_PQ_REVERSE_PRI": {
+    "v": 1,
+    "kind": "product",
+    "src": "/etc/wap/ft/amp/wlanoffbrd.cfg (read under the modes huawei only)"
+   },
+   "assumed:BLL_PQ_SetRelatedPort": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:BLL_PQ_SetDropPrecedence": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_MSG_RpcCall": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "pd:38": {
+    "v": 0,
+    "kind": "product",
+    "src": "key 0x1c is not in HG8240Hv1.cfg: the zeroed kernel struct"
+   },
+   "pd:22": {
+    "v": 0,
+    "kind": "product",
+    "src": "HG8240Hv1.cfg key 0x16 battery_cap"
+   },
+   "assumed:BLL_GPON_SetCosQueueMap": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:BLL_GetOpticalData": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:BLL_OPTIC_GetManufacturerInfo": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:HW_SWM_GetSystemPattern": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:OMCI_ME_RPC_GetRingChkInfo": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "ft:BBSP_FT_IPV6_WANCFG": {
+    "v": 0,
+    "kind": "product",
+    "src": "/etc/wap/ft/bbsp/bin5_5115t.cfg"
+   },
+   "assumed:DIAG_Telnet_GetBr0IPMask": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "ft:BBSP_FT_PONLOCAL_ARPREPLY": {
+    "v": 1,
+    "kind": "product",
+    "src": "/etc/wap/ft/bbsp/bin5_5115t.cfg"
+   },
+   "assumed:DIAG_Telnet_OMCI_SetEntityInfo": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "ft:HW_SSMP_FEATURE_TR069": {
+    "v": 1,
+    "kind": "product",
+    "src": "/etc/wap/ft/ssmp/HG8240.cfg"
+   },
+   "assumed:HW_OS_MutexLock": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_OS_MutexUnLock": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:OMCI_API_GetSysMainVersion": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:OMCI_API_GetSysStandbyVersion": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "ft:HW_SSMP_FT_OMCI_STAND_LOAD": {
+    "v": 0,
+    "kind": "product",
+    "src": "/etc/wap/ft/ssmp/HG8240.cfg"
+   },
+   "ft:HW_SSMP_FEATURE_OMCI_LOAD": {
+    "v": 0,
+    "kind": "product",
+    "src": "/etc/wap/ft/ssmp/HG8240.cfg"
+   },
+   "assumed:HW_OS_SemIdWait": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_OS_SemIdPost": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:OMCI_API_SetOntUpgradeStatus": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:OMCI_ME_Voip_SoftImageGetInitInfo": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "assumed:OMCI_MIB_SetAttByMeInstSeq": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "an action on the unit"
+   },
+   "assumed:HW_XPON_GetAvaiSignallingProtocol": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown"
+   },
+   "ft:BBSP_FT_BTV_HW_ME_DECLARATION": {
+    "v": 1,
+    "kind": "product",
+    "src": "in no feature file of the board: the kernel's default list (listed)"
+   },
+   "assumed:HW_DM_GetUISoftwareVersion": {
+    "v": "succeeds",
+    "kind": "assumed",
+    "src": "a run-time read of the unit's state: its value unknown (read under the modes huawei only)"
+   }
+  },
+  "builds": [
+   "HG8240H V300R013C10SPC118B181 board HG8240Hv1.cfg"
+  ],
+  "evidence": "provisional",
+  "src": "DATA: huawei_oem_tables.py --mib-classes, the fold of --instances (W1370, W1380; the inputs' full list, the problems and the pointer checks are in that document); shape W1334 §5.3 / §5.4.1 (W1385)",
+  "classes": [
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_OntDataAutoCreate",
+    "address": "lib/libomci_amp.so@0x18bac (site 0x18bd4)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x18bac OMCI_ME_OntDataAutoCreate (site 0x18bd4)"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     258,
+     262,
+     384
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_CardholderInit",
+    "address": "lib/libomci_amp.so@0x17e5c (site 0x18310), lib/libomci_amp.so@0x17e5c (site 0x183e0), lib/libomci_amp.so@0x17e5c (site 0x18584), lib/libomci_amp.so@0x17e5c (site 0x18668)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_amp.so@0x17e5c OMCI_ME_CardholderInit (site 0x18310); lib/libomci_amp.so@0x17e5c OMCI_ME_CardholderInit (site 0x183e0); lib/libomci_amp.so@0x17e5c OMCI_ME_CardholderInit (site 0x18584); lib/libomci_amp.so@0x17e5c OMCI_ME_CardholderInit (site 0x18668)"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     258,
+     262,
+     384
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_CircuitPackInit",
+    "address": "lib/libomci_amp.so@0x1e524 (site 0x1eb48), lib/libomci_amp.so@0x1e524 (site 0x1ec94), lib/libomci_amp.so@0x1e524 (site 0x1eff4), lib/libomci_amp.so@0x1e524 (site 0x1f110)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_amp.so@0x1e524 OMCI_ME_CircuitPackInit (site 0x1eb48); lib/libomci_amp.so@0x1e524 OMCI_ME_CircuitPackInit (site 0x1ec94); lib/libomci_amp.so@0x1e524 OMCI_ME_CircuitPackInit (site 0x1eff4); lib/libomci_amp.so@0x1e524 OMCI_ME_CircuitPackInit (site 0x1f110)"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_SoftImageInit",
+    "address": "lib/libomci_smp.so@0xe6b8 (site 0xe848), lib/libomci_smp.so@0xe6b8 (site 0xe880)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_smp.so@0xe6b8 OMCI_ME_SoftImageInit (site 0xe848); lib/libomci_smp.so@0xe6b8 OMCI_ME_SoftImageInit (site 0xe880)"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257,
+     258,
+     259,
+     260
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_PptpEthUniInit",
+    "address": "lib/libomci_amp.so@0x2eaa8 (site 0x2eb90)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_amp.so@0x2eaa8 OMCI_ME_PptpEthUniInit (site 0x2eb90)"
+   },
+   {
+    "class": 46,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_MacCfgCreate",
+    "address": "lib/libomci_l2_shell.so (site 0xb684)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_l2_shell.so OMCI_ME_MacCfgCreate (site 0xb684), called by OMCI_ME_MacServiceCreate, the Create handler of 45"
+   },
+   {
+    "class": 48,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_MacPortDesignCreate",
+    "address": "lib/libomci_l2_shell.so (site 0xec80)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_l2_shell.so OMCI_ME_MacPortDesignCreate (site 0xec80), called by OMCI_ME_MacPortCfgCreate, the Create handler of 47"
+   },
+   {
+    "class": 49,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_MacPortFiltTblCreate",
+    "address": "lib/libomci_l2_shell.so (site 0x10200)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_l2_shell.so OMCI_ME_MacPortFiltTblCreate (site 0x10200), called by OMCI_ME_MacPortCfgCreate, the Create handler of 47"
+   },
+   {
+    "class": 50,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_MacPortBridgeTblCreate",
+    "address": "lib/libomci_l2_shell.so (site 0xf1e8)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_l2_shell.so OMCI_ME_MacPortBridgeTblCreate (site 0xf1e8), called by OMCI_ME_MacPortCfgCreate, the Create handler of 47"
+   },
+   {
+    "class": 53,
+    "ids": [
+     513,
+     514
+    ],
+    "evidence": "provisional",
+    "routine": "HW_OMCI_MePptpPotsUniInit",
+    "address": "lib/libvoice_omci.so@0x1a9d0 (site 0x1aa90)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libvoice_omci.so@0x1a9d0 HW_OMCI_MePptpPotsUniInit (site 0x1aa90)"
+   },
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_OltGAutoCreate",
+    "address": "lib/libomci_common.so@0x24f0 (site 0x2528)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_common.so@0x24f0 OMCI_ME_OltGAutoCreate (site 0x2528)"
+   },
+   {
+    "class": 133,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_OnuPowerShedInit",
+    "address": "lib/libomci_smp.so@0x4f00 (site 0x4f50)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_smp.so@0x4f00 OMCI_ME_OnuPowerShedInit (site 0x4f50)"
+   },
+   {
+    "class": 134,
+    "ids": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_IpHostInit",
+    "address": "lib/libomci_l3_shell.so@0x12478 (site 0x124e0)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_l3_shell.so@0x12478 OMCI_ME_IpHostInit (site 0x124e0)"
+   },
+   {
+    "class": 138,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "HW_OMCI_MeVoipCfgDataInit",
+    "address": "lib/libvoice_omci.so@0x1c6bc (site 0x1c788)",
+    "rule": "one instance, #0",
+    "src": "lib/libvoice_omci.so@0x1c6bc HW_OMCI_MeVoipCfgDataInit (site 0x1c788)"
+   },
+   {
+    "class": 141,
+    "ids": [
+     513,
+     514
+    ],
+    "evidence": "provisional",
+    "routine": "HW_OMCI_MeVoipLineStatusInit",
+    "address": "lib/libvoice_omci.so@0x12c60 (site 0x12ce0)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libvoice_omci.so@0x12c60 HW_OMCI_MeVoipLineStatusInit (site 0x12ce0)"
+   },
+   {
+    "class": 158,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "evidence": "provisional",
+    "routine": "OMCI_ME_OntRemoteDbgInit",
+    "address": "lib/libomci_amp.so@0x19f70 (site 0x19fbc)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x19f70 OMCI_ME_OntRemoteDbgInit (site 0x19fbc)"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_OntInit",
+    "address": "lib/libomci_amp.so@0x1d37c (site 0x1d544)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x1d37c OMCI_ME_OntInit (site 0x1d544)"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Ont2Init",
+    "address": "lib/libomci_amp.so@0x171e8 (site 0x17374)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x171e8 OMCI_ME_Ont2Init (site 0x17374)"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_TcontInit",
+    "address": "lib/libomci_amp.so@0x14934 (site 0x149f0)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_amp.so@0x14934 OMCI_ME_TcontInit (site 0x149f0)"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_AniGAutoCreate",
+    "address": "lib/libomci_amp.so@0x1166c (site 0x11798)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_amp.so@0x1166c OMCI_ME_AniGAutoCreate (site 0x11798)"
+   },
+   {
+    "class": 264,
+    "ids": [
+     257,
+     258,
+     259,
+     260,
+     513,
+     514,
+     1537
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_UniGInit",
+    "address": "lib/libomci_common.so@0x32dc (site 0x360c), lib/libomci_common.so@0x32dc (site 0x3730), lib/libomci_common.so@0x32dc (site 0x3810)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_common.so@0x32dc OMCI_ME_UniGInit (site 0x360c); lib/libomci_common.so@0x32dc OMCI_ME_UniGInit (site 0x3730); lib/libomci_common.so@0x32dc OMCI_ME_UniGInit (site 0x3810)"
+   },
+   {
+    "class": 277,
+    "ids": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39,
+     40,
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783,
+     32784,
+     32785,
+     32786,
+     32787,
+     32788,
+     32789,
+     32790,
+     32791,
+     32792,
+     32793,
+     32794,
+     32795,
+     32796,
+     32797,
+     32798,
+     32799,
+     32800,
+     32801,
+     32802,
+     32803,
+     32804,
+     32805,
+     32806,
+     32807,
+     32808,
+     32809,
+     32810,
+     32811,
+     32812,
+     32813,
+     32814,
+     32815,
+     32816,
+     32817,
+     32818,
+     32819,
+     32820,
+     32821,
+     32822,
+     32823,
+     32824,
+     32825,
+     32826,
+     32827,
+     32828,
+     32829,
+     32830,
+     32831
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_PqInit",
+    "address": "lib/libomci_amp.so@0x41530 (site 0x41688), lib/libomci_amp.so@0x41530 (site 0x418f8), lib/libomci_amp.so@0x41530 (site 0x41c68)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_amp.so@0x41530 OMCI_ME_PqInit (site 0x41688); lib/libomci_amp.so@0x41530 OMCI_ME_PqInit (site 0x418f8); lib/libomci_amp.so@0x41530 OMCI_ME_PqInit (site 0x41c68)"
+   },
+   {
+    "class": 278,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_TsInit",
+    "address": "lib/libomci_amp.so@0x444a8 (site 0x44568)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_amp.so@0x444a8 OMCI_ME_TsInit (site 0x44568)"
+   },
+   {
+    "class": 303,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 302
+     }
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Dot1agMEPStatusCreate",
+    "address": "lib/libomci_ethoam.so (site 0x6be0)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_ethoam.so OMCI_ME_Dot1agMEPStatusCreate (site 0x6be0), called by OMCI_ME_Dot1agMEPCreate, the Create handler of 302"
+   },
+   {
+    "class": 329,
+    "ids": [
+     1537
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_VirtualEthInit",
+    "address": "lib/libomci_l3_shell.so@0xabcc (site 0xac2c)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_l3_shell.so@0xabcc OMCI_ME_VirtualEthInit (site 0xac2c)"
+   },
+   {
+    "class": 332,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Enhanced_SecCtrlInit",
+    "address": "lib/libomci_amp.so@0x21e24 (site 0x21e68)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x21e24 OMCI_ME_Enhanced_SecCtrlInit (site 0x21e68)"
+   },
+   {
+    "class": 340,
+    "ids": [
+     1537
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_TR069ServerInit",
+    "address": "lib/libomci_smp.so@0x6b8c (site 0x6be8)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_smp.so@0x6b8c OMCI_ME_TR069ServerInit (site 0x6be8)"
+   },
+   {
+    "class": 350,
+    "ids": [
+     0
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_OntImageModeInit",
+    "address": "lib/libomci_amp.so@0x20394 (site 0x204c0)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x20394 OMCI_ME_OntImageModeInit (site 0x204c0)"
+   },
+   {
+    "class": 353,
+    "ids": [
+     0,
+     1,
+     2
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Voip_SoftImageInit",
+    "address": "lib/libomci_smp.so@0x10fd0 (site 0x11168), lib/libomci_smp.so@0x10fd0 (site 0x111d0), lib/libomci_smp.so@0x10fd0 (site 0x1130c)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_smp.so@0x10fd0 OMCI_ME_Voip_SoftImageInit (site 0x11168); lib/libomci_smp.so@0x10fd0 OMCI_ME_Voip_SoftImageInit (site 0x111d0); lib/libomci_smp.so@0x10fd0 OMCI_ME_Voip_SoftImageInit (site 0x1130c)"
+   },
+   {
+    "class": 367,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_MultiTxModeCfgInit",
+    "address": "lib/libomci_btv.so@0x14678 (site 0x146e4)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_btv.so@0x14678 OMCI_ME_MultiTxModeCfgInit (site 0x146e4)"
+   },
+   {
+    "class": 370,
+    "ids": [
+     257,
+     258,
+     259,
+     260
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_PpthEthExtendInit",
+    "address": "lib/libomci_amp.so@0x2ccd8 (site 0x2cd9c)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_amp.so@0x2ccd8 OMCI_ME_PpthEthExtendInit (site 0x2cd9c)"
+   },
+   {
+    "class": 373,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Extend_Ont2AbilityInit",
+    "address": "lib/libomci_amp.so@0x16fa0 (site 0x170b4)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x16fa0 OMCI_ME_Extend_Ont2AbilityInit (site 0x170b4)"
+   },
+   {
+    "class": 376,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_HwExtendedFileUploadingInit",
+    "address": "lib/libomci_smp.so@0x60bc (site 0x6124)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_smp.so@0x60bc OMCI_ME_HwExtendedFileUploadingInit (site 0x6124)"
+   },
+   {
+    "class": 377,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_OntProductDesInit",
+    "address": "lib/libomci_smp.so@0x7a98 (site 0x7af8)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_smp.so@0x7a98 OMCI_ME_OntProductDesInit (site 0x7af8)"
+   },
+   {
+    "class": 65408,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Extend_Ont_GInit",
+    "address": "lib/libomci_amp.so@0x1b668 (site 0x1b71c)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x1b668 OMCI_ME_Extend_Ont_GInit (site 0x1b71c)"
+   },
+   {
+    "class": 65409,
+    "ids": [
+     513,
+     514
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "HW_OMCI_ExVoipLineStatusInit",
+    "address": "lib/libvoice_omci.so@0x128c4 (site 0x12958)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libvoice_omci.so@0x128c4 HW_OMCI_ExVoipLineStatusInit (site 0x12958)"
+   },
+   {
+    "class": 65410,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "HW_OMCI_ExVoipConfigDataInit",
+    "address": "lib/libvoice_omci.so@0x10df4 (site 0x10e24)",
+    "rule": "one instance, #0",
+    "src": "lib/libvoice_omci.so@0x10df4 HW_OMCI_ExVoipConfigDataInit (site 0x10e24)"
+   },
+   {
+    "class": 65411,
+    "ids": [
+     257,
+     258,
+     259,
+     260
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_PptpEthUniInit",
+    "address": "lib/libomci_amp.so@0x2eaa8 (site 0x2ea94)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_amp.so@0x2eaa8 OMCI_ME_PptpEthUniInit (site 0x2ea94)"
+   },
+   {
+    "class": 65414,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Optical_DataInit",
+    "address": "lib/libomci_amp.so@0x1add4 (site 0x1af4c)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x1add4 OMCI_ME_Optical_DataInit (site 0x1af4c)"
+   },
+   {
+    "class": 65415,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Extend_Wan_Init",
+    "address": "lib/libomci_l3_shell.so@0x8110 (site 0x8188)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_l3_shell.so@0x8110 OMCI_ME_Extend_Wan_Init (site 0x8188)"
+   },
+   {
+    "class": 65417,
+    "ids": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Extend_PppoeServiceInit",
+    "address": "lib/libomci_l3_shell.so@0x7984 (site 0x79e8)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_l3_shell.so@0x7984 OMCI_ME_Extend_PppoeServiceInit (site 0x79e8)"
+   },
+   {
+    "class": 65422,
+    "ids": [
+     513,
+     514
+    ],
+    "modes": [
+     "huawei"
+    ],
+    "evidence": "provisional",
+    "routine": "HW_OMCI_EmergencyCallStateInit",
+    "address": "lib/libvoice_omci.so@0x155a8 (site 0x15670)",
+    "rule": "not stated in words: the ids are the executed decode's (src) — not made under third_party: its init function is not registered on this board / OLT type (registering function ['HW_OMCI_EmergencyCallStateRegInit'])",
+    "src": "lib/libvoice_omci.so@0x155a8 HW_OMCI_EmergencyCallStateInit (site 0x15670)"
+   },
+   {
+    "class": 65423,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Extend_Ont3_AbilityInit",
+    "address": "lib/libomci_amp.so@0x189d8 (site 0x18a20)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x189d8 OMCI_ME_Extend_Ont3_AbilityInit (site 0x18a20)"
+   },
+   {
+    "class": 65425,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Extend_CpuConfigDataInit",
+    "address": "lib/libomci_l3_shell.so@0x6510 (site 0x661c)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_l3_shell.so@0x6510 OMCI_ME_Extend_CpuConfigDataInit (site 0x661c)"
+   },
+   {
+    "class": 65426,
+    "ids": [
+     1
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_MaintenanceWanConfigInit",
+    "address": "lib/libomci_l3_shell.so@0x132cc (site 0x13314)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_l3_shell.so@0x132cc OMCI_ME_MaintenanceWanConfigInit (site 0x13314)"
+   },
+   {
+    "class": 65427,
+    "ids": [
+     50,
+     53,
+     130,
+     256,
+     350,
+     351,
+     352,
+     353,
+     367,
+     370,
+     373,
+     375,
+     376,
+     377,
+     65408,
+     65409,
+     65410,
+     65411,
+     65414,
+     65415,
+     65417,
+     65418,
+     65419,
+     65420,
+     65421,
+     65423,
+     65425,
+     65426,
+     65431,
+     65440
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Proprietary_Me_CapabilityInstCreate",
+    "address": "lib/libomci_common.so@0x520c (site 0x5320)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 130 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 256 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 350 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 351 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 352 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 353 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 367 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 370 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 373 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 375 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 376 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 377 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 50 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 53 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65408 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65409 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65410 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65411 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65414 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65415 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65417 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65418 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65419 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65420 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65421 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65422 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65423 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65425 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65426 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65431 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65440 (always)"
+   },
+   {
+    "class": 65427,
+    "ids": [
+     65422
+    ],
+    "modes": [
+     "huawei"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Proprietary_Me_CapabilityInstCreate",
+    "address": "lib/libomci_common.so@0x520c (site 0x5320)",
+    "rule": "not stated in words: the ids are the executed decode's (src)",
+    "src": "lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 130 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 256 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 350 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 351 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 352 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 353 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 367 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 370 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 373 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 375 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 376 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 377 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 50 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 53 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65408 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65409 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65410 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65411 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65414 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65415 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65417 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65418 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65419 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65420 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65421 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65422 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65423 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65425 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65426 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65431 (always); lib/libomci_common.so@0x520c OMCI_ME_Proprietary_Me_CapabilityInstCreate (site 0x5320), called by OMCI_MIB_RegMe for class 65440 (always)"
+   },
+   {
+    "class": 65431,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_HWExtendedOLTconfigstatusInit",
+    "address": "lib/libomci_ssmp_pdt.so@0xcec (site 0xd44)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_ssmp_pdt.so@0xcec OMCI_ME_HWExtendedOLTconfigstatusInit (site 0xd44)"
+   },
+   {
+    "class": 65440,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Extend_Optical_Data2Init",
+    "address": "lib/libomci_amp.so@0x249c4 (site 0x24aa0)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x249c4 OMCI_ME_Extend_Optical_Data2Init (site 0x24aa0)"
+   },
+   {
+    "class": 65528,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_RingChkInit",
+    "address": "lib/libomci_l2_shell.so@0x15ff4 (site 0x16088)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_l2_shell.so@0x15ff4 OMCI_ME_RingChkInit (site 0x16088)"
+   },
+   {
+    "class": 65529,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "third_party"
+    ],
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Ctc_Onu_CapabilityInit",
+    "address": "lib/libomci_amp.so@0x1c000 (site 0x1c0a4)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x1c000 OMCI_ME_Ctc_Onu_CapabilityInit (site 0x1c0a4)"
+   },
+   {
+    "class": 65530,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "evidence": "provisional",
+    "routine": "OMCI_ME_Loid_AuthInit",
+    "address": "lib/libomci_amp.so@0x198dc (site 0x19928)",
+    "rule": "one instance, #0",
+    "src": "lib/libomci_amp.so@0x198dc OMCI_ME_Loid_AuthInit (site 0x19928)"
+   }
+  ],
+  "not_created": [
+   {
+    "class": 82,
+    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_PptpVideoUniRegInit'])",
+    "address": "OMCI_ME_PptpVideoUniRegInit"
+   },
+   {
+    "class": 90,
+    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_PptpVideoAniRegInit'])",
+    "address": "OMCI_ME_PptpVideoAniRegInit"
+   },
+   {
+    "class": 91,
+    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_80211PptpUniRegInit'])",
+    "address": "OMCI_ME_80211PptpUniRegInit"
+   },
+   {
+    "class": 92,
+    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_80211StationManageData1RegInit'])",
+    "address": "OMCI_ME_80211StationManageData1RegInit"
+   },
+   {
+    "class": 128,
+    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_VideoProfileRegInit'])",
+    "address": "OMCI_ME_VideoProfileRegInit"
+   },
+   {
+    "class": 65424,
+    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_Extend_MultiSubMonitorRegInit'])",
+    "address": "OMCI_ME_Extend_MultiSubMonitorRegInit"
+   },
+   {
+    "class": 65435,
+    "when": "its init function is not registered on this board / OLT type (registering function ['OMCI_ME_Extend_CfmGlobalRegInit'])",
+    "address": "OMCI_ME_Extend_CfmGlobalRegInit"
+   }
+  ],
+  "values_not_decoded": "the decode reads each instance's id (OMCI_MIB_InitReg's table, OMCI_MIB_InitAutoInst run per OLT type) and its upload (NeedUpload executed), never the record bytes: no attribute value is stated, and an attribute no row states is not decoded, never zero. A recording of this build's own upload settles the uploaded attributes (none exists); a decode of each init function's record stores the rest"
+ },
+ "tables": {
+  "document": "huawei_V300R013C10SPC118B181",
+  "src": "DATA: port_scoping/scripts/huawei_oem_tables.py --oem-tables (every OMCI_MIB_RegMe / OMCI_PRO_MeReg call of the OMCI core executed statically on every path of its function: the 28-byte attribute entries, the message types) - W1362. The sha256 is the OMCI core's (the tool's KEY: sha256 over the \"path sha256\" lines of `files`) (oem_tables/huawei_V300R013C10SPC118B181.json: the decode's table document, moved from port_scoping/a4_specs/W1362_data/huawei_V300R013C10SPC118B181.json byte for byte; its `modes` and `identify` are the model's)"
+ },
+ "policy_src": "NOT STATED — how the stock ONT answers a class outside its table (no unknown_class, no create_unknown_class; W1433 §1.4, W1434 §2.1): the table document (oem_tables/huawei_V300R013C10SPC118B181.json) states classes_whole false — its front end read the class registrations (OMCI_MIB_RegMe) and the lookup a request's class goes through, not the dispatcher's other routes, so its class set is not the stock ONT's whole dispatch and no word is stated over it. The lookup as read: OMCI_PRO_ProcMsg: GetMeCallBack fails for a class never registered with OMCI_MIB_RegMe -> 4; CheckCallBack: a message type the class registered no handler for (OMCI_PRO_MeReg) -> 2, a Create of an existing instance -> 7, any other message on a missing instance -> 5; CheckValidity: an attribute of the mask the class defines but the message type may not touch -> 9 (defined_src); an attribute past the class's count is not examined (W1289 get_undefined_attr_9_bare). What the module answers under the model (W1435 §1.1, §2.3; parts M32, M33): a class the table document lays out that the module has no layout of is registered from its table entry, whether a row states it or not, so an OLT's Create of it is carried out and kept in that layout; an id a row states that the module does not hold answers every request as a held instance of its class does; a class the module keeps answers as the module's class; every other refusal is the family's answers the model takes (answers_src)",
+ "get_undefined_src": "DATA (W1362 §1, this build's own decode): OMCI_MIB_GetSupportMask (HG8240H bin/omci 0x2b3a4) examines a Get's attributes 1..count-1 of the class record only, so an attribute past the class's count is never flagged and the answer is the handler's: 9 with every mask 0 (a recorded Huawei HGU answers so, W1289 §1.3)",
+ "ext_lengths": {
+  "v": [
+   {
+    "actions": [
+     "set"
+    ],
+    "result": 9,
+    "len": 5
+   },
+   {
+    "actions": [
+     "create",
+     "get_next"
+    ],
+    "len": 3
+   },
+   {
+    "actions": [
+     "get",
+     "get_current_data"
+    ],
+    "len": 7
+   },
+   {
+    "actions": [
+     "get_all_alarms",
+     "mib_upload",
+     "download_section"
+    ],
+    "len": 2
+   },
+   {
+    "actions": [
+     "start_download"
+    ],
+    "len": 6
+   },
+   {
+    "actions": [
+     "end_download"
+    ],
+    "len": 5
+   },
+   {
+    "actions": [
+     "delete",
+     "set",
+     "set_table",
+     "mib_reset",
+     "test",
+     "synchronize_time",
+     "reboot",
+     "activate_image",
+     "commit_image"
+    ],
+    "len": 1
+   }
+  ],
+  "src": "DATA (W1163, the family's evidence for this build: OMCI_PRO_SetOutMsgLength, hg8240h bin/omci 0x232b0 — W1081's hg8240h image, V300R013C10SPC118B181): an extended answer's content length is set per message type from the core's one table before the request is checked (Create 3, Delete 1, Set 1 and a Set refused 9 5, Get 7 plus the values, Get all alarms 2, MIB upload 2, Test 1, Get next 3, Get current data 7, Set table 1, the download and image messages as listed) — the same 30 entries in all 11 Huawei cores read"
+ }
+}

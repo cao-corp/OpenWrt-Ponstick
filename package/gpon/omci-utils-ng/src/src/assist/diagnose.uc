@@ -11,11 +11,12 @@
 //                   its fix), the firmware guard, the recording, the fixes applied earlier.
 //   run(opts)       collect + diagnose.
 //   paths(root)     every path the assistant reads or writes, prefixed with root ('' on the unit).
-// opts: { root: '' (OMCI_ASSIST_ROOT: a sandbox prefix for EVERY path, commands included), model: FILE, trace: FILE (a
-//         recorded `omci_trace --json` output instead of running omci_trace), no_trace: bool, refresh_model: bool (rebuild
-//         /var/run/omci-ng/model.json first when the MIB changed: in THIS process, model_builder below), model_build: function
-//         (model.uc's build, which a long-lived caller keeps loaded — rpcd's luci.gpon, TASKS #492; absent: this file loads
-//         model_load.uc itself),
+// opts: { root: '' (OMCI_ASSIST_ROOT: a sandbox prefix for EVERY path, commands included), trace: FILE (a recorded
+//         `omci_trace --json` output instead of running omci_trace), no_trace: bool, service_map: FILE (omcid's Service Map
+//         from a file — a test, a saved report — instead of the running omcid's), read_json: function (the caller's document
+//         reader: rpcd's DOC-CACHE doc_read, W890; absent: each file read and parsed here), ubus: a connection (the caller's —
+//         rpcd's luci.gpon hands its own; absent: one opened here, at ubus_socket when given), omcid_answering: false (rpcd's
+//         back-off after omcid did not answer it, TASKS #583), wall_s: the wall clock (a test pins it),
 //         gem_map: [ { id, idx, is_omci } ] (the chip's GEM ports: rpcd's cached `omng qos_hw` gem_ports, TASKS #503 — the
 //         traffic stage then follows each service; absent: only the port totals) }
 //
@@ -66,8 +67,8 @@ const ACT_NAME = {};
 for (let k in ACT) ACT_NAME[ACT[k]] = k;
 const RES = { success: 0, processing_error: 1, not_supported: 2, parameter_error: 3, unknown_me: 4,
 	unknown_instance: 5, busy: 6, instance_exists: 7, attribute_failed: 9 };
-// TASKS #697 (W1096): the reset-loop detector's (reset_cycles) and the remedy table's (rm_row) names of a refusal, and
-// the actions they class as writes / reads
+// TASKS #697 (W1096): the reset-loop detector's (reset_cycles) names of a refusal, and the actions it and the deactivation
+// loop (deact_loop) class as writes / reads
 // every refusal, by result code (G.988 §11.2): the codes an OLT can reject (HSGQ's GPON engine fails a profile on ANY non-zero
 // result — W1087, port_scoping/isp_compat/OLT_HSGQ_2026-11-03/); 6 (busy) asks for a retry, 7 (instance exists) is a success
 const RESET_ANSWER = { '1': 'processing_error', '2': 'not_supported', '3': 'parameter_error', '4': 'unknown_me',
@@ -143,11 +144,12 @@ function readjson(path) {
 // rd: the caller's reader (opts.read_json, TASKS #657 C0 / W890: rpcd's luci.gpon hands its cache of documents whose file did
 // not change — path -> the parsed JSON or null); null = read the file. ⚠ What rd returns may be SHARED with the caller's next
 // run: nothing in this file changes a document (or its section) it was given — `alive` and the like go on the wrapper below
-function doc(path, tool, rd) {
+function doc(path, tool, rd, key) {
 	const d = rd ? rd(path) : readjson(path);
-	if (type(d) != 'object' || d.schema != 'omci-ng/1' || d.tool != tool || type(d[tool]) != 'object')
+	const k = key ?? tool;                                // the section's key: the tool's name, but persona.json's `persona`
+	if (type(d) != 'object' || d.schema != 'omci-ng/1' || d.tool != tool || type(d[k]) != 'object')
 		return null;
-	return { pid: d.pid, updated_s: d.updated_s, s: d[tool] };
+	return { pid: d.pid, updated_s: d.updated_s, s: d[k] };
 }
 
 // ======================================================================================================== paths / inputs
@@ -158,6 +160,7 @@ function paths(root) {
 		run: r + '/var/run/omci-ng',
 		ngd: r + '/var/run/omci-ng/ngd.json',
 		omcid_doc: r + '/var/run/omci-ng/omcid.json',      // TASKS #619: our omcid's configuration as applied (STATUS_SCHEMA §24)
+		persona_doc: r + '/var/run/omci-ng/persona.json',  // W1408: our omcid's identity in force, `persona` (STATUS_SCHEMA §24.1)
 		oltreq: r + '/var/run/omci-ng/olt_requests.json',   // TASKS #622: omcid's record of the OLT's ME 158 / ME 7 requests
 		omci_stats: r + '/var/run/omci-ng/omci_stats.json', // TASKS #632 N2.7: omcid's OMCI counters (ngd.json `omci` until then)
 		events: r + '/var/run/omci-ng/events.json',
@@ -175,12 +178,11 @@ function paths(root) {
 		config_onu: r + '/usr/sbin/config_onu',
 		uci_dir: r + '/etc/config',
 		state: r + '/etc/omci-ng/assistant.state',
+		// THE JOURNAL's open experiment (src/agent/agent.uc: the trial an identity fix is, fixes.uc apply_trial)
+		agent_open: r + '/etc/omci-ng/agent/open.json',
 		// W1189 (TASKS #734): the device library's list, written by omcid at each library load (W1189 §1.5) — the devices a
 		// pick of fix.enter_identity names, and the label values it takes from one
 		library: r + '/var/run/omci-ng/library.json',
-		// TASKS #697 (W1096): the remedy table (find_remedy) and the agent API's open experiment (one trial at a time)
-		remedies: r + '/usr/share/omci-ng/assist/remedies.json',
-		agent_open: r + '/etc/omci-ng/agent/open.json',
 		boot_id: r + '/proc/sys/kernel/random/boot_id',
 		proc: r + '/proc',
 		logger: r + '/usr/bin/logger',
@@ -200,19 +202,18 @@ function alive(P, pid) {
 // the UCI options the diagnosis reads. ⛔ Never a password, a LOID or goi_config.
 // TASKS #672 (W970 §1.5): the options it deleted (iopmask, forceuvlan, forceme309, mock_mibs, mvlan, mvlansource, ds_split,
 // lan_mode, engine, engine_auto) are not read: nothing reads them any more. W1189 (TASKS #734): the identity and model options
-// are not read either — what the module PRESENTS is omcid.json `persona.presented[]` (FD13), the shape in force its `shape`
-// (stored_cost), and a remedy row's own options are read by name (read_gpon's `extra`, rm_blocked)
+// are not read either — what the module PRESENTS is persona.json `persona.cells[]` (FD13), the shape in force its shape rows
+// (shape_value)
 const GPON_KEYS = [ 'uvlan', 'tvlan', 'olt_fw_guard', 'uni_type', 'pon_slot', 'mgmt_vlan', 'ip_hosts',
 	'sn_power_cycling' ];   // TASKS #605 (W872): the discovery power stepping switch, read so reg.power_stepping offers it only when off
 
-// extra: more gpon.onu option names (the remedy rows' options) — a list option reads as its items joined by one space
-function read_gpon(P, extra) {
+function read_gpon(P) {
 	const c = uci.cursor(P.uci_dir, P.tmp + '/.omci_assist_uci');
 	const out = { present: c.get('gpon', 'onu') != null };
 	// E5 (FD13): when the settings last changed (wall clock s): a provider's read older than that is not compared
 	const stt = fs.stat(P.uci_dir + '/gpon');
 	out._mtime = stt ? stt.mtime : null;
-	for (let k in [ ...GPON_KEYS, ...(extra ?? []) ]) {
+	for (let k in GPON_KEYS) {
 		const v = c.get('gpon', 'onu', k);
 		out[k] = (type(v) == 'array') ? join(' ', v) : v;
 	}
@@ -467,18 +468,42 @@ function read_guard_log(P) {
 function read_state(P) {
 	const d = readjson(P.state);
 	if (type(d) != 'object')
-		return { version: 1, fixes: {}, attempts: [], remedies: {} };
+		return { version: 1, fixes: {}, attempts: [] };
 	if (type(d.fixes) != 'object') d.fixes = {};
 	if (type(d.attempts) != 'array') d.attempts = [];
-	if (type(d.remedies) != 'object') d.remedies = {};   // TASKS #697: the remedy trials started (fixes.uc apply_remedy)
 	// a hand-edited or damaged file: only well-formed records count — a setting change (`uci`). TASKS #672: a record of an
 	// assistant rules file (kind `rules`, the deleted DSL) or of the deleted per-OLT memory is history: no longer counted
 	for (let k in keys(d.fixes))
 		if (type(d.fixes[k]) != 'object' || type(d.fixes[k].kind) != 'string' || type(d.fixes[k].uci) != 'array')
 			delete d.fixes[k];
 	delete d.profile;
+	delete d.remedies;      // TASKS #798: the remedy trials' record went with the remedy table
 	d.attempts = filter(d.attempts, (a) => type(a) == 'object' && type(a.time_s) == 'int');
 	return d;
+}
+
+// W1334 §5.6 (part R2a, the coordinator's ruling): a program writes an IDENTITY value one way — the journal's trial (agent.uc try:
+// kept if the line stays up, else undone by its revert timer; fixes.uc apply_trial). The fix that started it is named in the
+// trial's NOTE, written and read here alone (the journal keeps it verbatim, its record's `note`). W1334 part R4b: the note alone
+// is a word any caller of the journal can write — `omng agent try --note "Connection assistant: …"` made an API trial show as the
+// assistant's fix on the page; the trial is the assistant's only when the journal also says the MODULE opened it (its record's
+// `via`, set by the API's door itself — agent.uc VIA). The words an owner reads of such a fix:
+const TRIAL_TEXT = 'The change is a trial: it stays if the line stays up, otherwise it is undone.';
+function trial_note(id, code) {
+	return sprintf('Connection assistant: %s (%s)', id, code);
+}
+// an experiment record the assistant's fix started -> { id, code, experiment, time_s } | null (another program's, the API's)
+function assistant_trial(e) {
+	if (type(e) != 'object' || e.via !== 'module' || type(e.note) != 'string' || type(e.id) != 'string')
+		return null;
+	const m = match(e.note, /^Connection assistant: ([a-z0-9_.-]{1,44}) \(([a-z0-9_.]{1,44})\)$/);
+	return m ? { id: m[1], code: m[2], experiment: e.id, time_s: (type(e.started_s) == 'int') ? e.started_s : null } : null;
+}
+// the journal's OPEN trial an assistant fix started -> as assistant_trial | null (none open, another's, unreadable; a trial being
+// reverted is no longer applied)
+function trial_of(P) {
+	const e = readjson(P.agent_open);
+	return (type(e) == 'object' && (e.state == 'applying' || e.state == 'trial')) ? assistant_trial(e) : null;
 }
 
 function read_uptime(P) {
@@ -637,192 +662,6 @@ function loop_by_counters(inp) {
 	return (n < mr) ? n : mr;
 }
 
-// ======================================================================================================== the remedy table
-// TASKS #697 (W1096; OMCI_ENGINE_DECISIONS_2026-11-03 Q11, unanimous): the module may change what the OLT sees only ON A FAILING
-// LINE, from a CLOSED list of signature -> remedy rows, inside the attempt budget (fixes.uc's attempt rule, TASKS #679), never
-// over a value of the owner's; the list starts EMPTY. The rows are DATA (remedies.json beside this file, installed as
-// /usr/share/omci-ng/assist/remedies.json), never a code path: a signature is one of the detectors below, a remedy is a LIST OF
-// OPTION CHANGES in the agent API's change syntax (W1189 §2 G1: the persona overlay is gone — a change of what the OLT sees is a
-// gpon.onu option, the profile's `persona_*` rows included, on whichever device and stack are in force), applied as a TRIAL
-// through the agent API's journal (fixes.uc apply_remedy: `try uci:…`, the same words an agent can try by hand; the trial
-// reverts unless the line then holds — the agent's revert timer), never by this file.
-// THE FORMAT (format 2 — format 1's rows carried a persona overlay; every field typed, an unknown one refused — the fence that
-// keeps a row data):
-//   { format: 2, about?, note?, rows: [ ROW… ] }
-//   ROW { id (a-z0-9-, <= 32, unique), active (bool), about (what the OLT does and what the change does, for people), signature,
-//         remedy: { changes: [ CHANGE… ], about? }, evidence: [ EVIDENCE… ] (>= 1), revert: { after_s (300-3600),
-//         keep_if_held: true }, inactive_why?, note? }
-//   signature  { kind: 'reset_loop', olt_vendor?: [4 characters…], trigger?: { class, action?, attributes?: [n…], answer? },
-//                check_has?: [ { class, action?, attributes? }… ] }   — matched against reset_loop's result (omci.reset_loop)
-//              { kind: 'deactivations', olt_vendor?, min (>= 2), refused_writes (>= 1) }   — deact_loop's
-//   CHANGE     'uci:gpon.onu.OPTION=VALUE' (set; an empty VALUE deletes the option) · 'uci:gpon.onu.OPTION+=ITEM' /
-//              'uci:gpon.onu.OPTION-=ITEM' (a list option's item added / removed) — 1 to 16 of them, each at most 160 bytes, no
-//              change twice, never a credential, the device choice's credentials or a delivery option (REMEDY_NEVER: a remedy
-//              changes what the OLT sees, W1189 §1.1). Checked here for its shape only: the VALUE is judged by THE option validator
-//              (`config_onu key_check`, which the journal's try runs before it writes anything; assist_test.py runs it over every
-//              item of every shipped row)
-//   EVIDENCE   { kind: 'recording' | 'olt_firmware' | 'oem_firmware', src (where: a provenance text, as the persona library's),
-//              shows: [ 'signature' | 'effect'… ], note? }
-//   An ACTIVE row needs a recording that shows BOTH the signature and the remedy's effect (TASKS #697: "each future row needs a
-//   recorded session showing the signature and the remedy's effect"); a firmware citation alone keeps a row an inactive candidate.
-// A table that does not load gives NO remedy, and says why (remedies.table.error); a missing one is an empty table.
-const REMEDY_SIG = { reset_loop: true, deactivations: true };
-const REMEDY_EV = { recording: true, olt_firmware: true, oem_firmware: true };
-const REMEDY_CHANGES_MAX = 16, REMEDY_CHANGE_LEN = 160;
-const REMEDY_REVERT_MIN_S = 300, REMEDY_REVERT_MAX_S = 3600;   // a trial's window: the agent's own bounds (agent.uc MAX_REVERT_S)
-// the options a remedy never changes: the credentials (W1189 §1.1: never in a profile) and the delivery (the owner's, through the
-// Connection lanes: what reaches the router, not what the OLT sees)
-const REMEDY_NEVER = { nSerial: true, ploam_password: true, ploam_password_fmt: true, omci_loid: true, omci_lpwd: true,
-	uvlan: true, tvlan: true, mc_vlan: true, mgmt_vlan: true };
-// one CHANGE -> { opt, op ('=' · '+=' · '-='), value } or null (not one)
-function rm_change(c) {
-	if (type(c) != 'string' || length(c) > REMEDY_CHANGE_LEN || index(c, '\n') >= 0)
-		return null;
-	const m = match(c, /^uci:gpon\.onu\.([A-Za-z0-9_]{1,40})(=|\+=|-=)(.*)$/);
-	if (!m || (m[2] != '=' && m[3] == ''))
-		return null;
-	return { opt: m[1], op: m[2], value: m[3] };
-}
-// a row's options (each once, in the row's order) — read by read_gpon for rm_blocked
-function rm_options(rows) {
-	const out = [];
-	for (let r in rows)
-		for (let c in r.remedy.changes) {
-			const x = rm_change(c);
-			if (x && index(out, x.opt) < 0) push(out, x.opt);
-		}
-	return out;
-}
-// the deactivations signature (deact_loop): the window is the loop's (RESET_LOOP_WINDOW_S)
-const DEACT_LOOP_WINDOW_S = FLAP_WINDOW_S;
-
-function rm_keys(o, allowed, what) {
-	for (let k in keys(o))
-		if (!allowed[k])
-			return sprintf('%s: unknown field "%s"', what, k);
-	return null;
-}
-
-function rm_str(v, max) {
-	return type(v) == 'string' && length(v) > 0 && length(v) <= max;
-}
-
-function rm_ints(v, lo, hi) {
-	return type(v) == 'array' && length(filter(v, (x) => type(x) == 'int' && x >= lo && x <= hi)) == length(v);
-}
-
-// one row -> null (valid) or the sentence that refuses it
-function rm_row(r, n) {
-	const at = sprintf('row %d', n);
-	if (type(r) != 'object')
-		return at + ': not an object';
-	const bad = rm_keys(r, { id: true, active: true, about: true, signature: true, remedy: true, evidence: true, revert: true,
-		inactive_why: true, note: true }, at);
-	if (bad) return bad;
-	if (type(r.id) != 'string' || !match(r.id, /^[a-z0-9][a-z0-9-]{0,31}$/))
-		return at + ': id must be 1-32 lower-case letters, digits or "-"';
-	const id = 'row ' + r.id;
-	if (type(r.active) != 'bool') return id + ': active must be true or false';
-	if (!rm_str(r.about, 600)) return id + ': about must be a text';
-	const s = r.signature;
-	if (type(s) != 'object' || !REMEDY_SIG[s.kind]) return id + ': signature.kind must be reset_loop or deactivations';
-	if (s.olt_vendor != null && !(type(s.olt_vendor) == 'array' && length(s.olt_vendor) &&
-	    length(filter(s.olt_vendor, (v) => type(v) == 'string' && match(v, /^[A-Za-z0-9]{4}$/))) == length(s.olt_vendor)))
-		return id + ': signature.olt_vendor must be a list of 4-character vendor ids';
-	if (s.kind == 'reset_loop') {
-		const b = rm_keys(s, { kind: true, olt_vendor: true, trigger: true, check_has: true }, id + ' signature');
-		if (b) return b;
-		const req = (q, w) => {
-			if (type(q) != 'object') return w + ' must be an object';
-			const b2 = rm_keys(q, { class: true, action: true, attributes: true, answer: true }, w);
-			if (b2) return b2;
-			if (type(q.class) != 'int' || q.class < 0 || q.class > 65535) return w + '.class must be an ME class number';
-			if (q.action != null && ACT[q.action] == null) return w + '.action must be an action name (get, set, create, …)';
-			if (q.attributes != null && !rm_ints(q.attributes, 1, 16)) return w + '.attributes must be attribute numbers 1-16';
-			if (q.answer != null && !(type(q.answer) == 'string' && (q.answer == 'repeated' || q.answer == 'answered' ||
-			    index(values(RESET_ANSWER), q.answer) >= 0))) return w + '.answer must be one of omci.reset_loop\'s answers';
-			return null;
-		};
-		if (s.trigger != null) { const e = req(s.trigger, id + ' signature.trigger'); if (e) return e; }
-		if (s.check_has != null) {
-			if (type(s.check_has) != 'array' || !length(s.check_has)) return id + ': signature.check_has must be a list';
-			for (let q in s.check_has) {
-				const e = req(q, id + ' signature.check_has');
-				if (e) return e;
-				if (q.answer != null) return id + ': signature.check_has names no answer';
-			}
-		}
-		if (s.trigger == null && s.check_has == null) return id + ': a reset_loop signature names its trigger or its check';
-	}
-	else {
-		const b = rm_keys(s, { kind: true, olt_vendor: true, min: true, refused_writes: true }, id + ' signature');
-		if (b) return b;
-		if (type(s.min) != 'int' || s.min < 2 || s.min > 100) return id + ': signature.min must be 2-100 deactivations';
-		if (type(s.refused_writes) != 'int' || s.refused_writes < 1 || s.refused_writes > 1000)
-			return id + ': signature.refused_writes must be 1-1000';
-	}
-	const m = r.remedy;
-	if (type(m) != 'object') return id + ': remedy must be an object';
-	const bm = rm_keys(m, { changes: true, about: true }, id + ' remedy');
-	if (bm) return bm;
-	if (type(m.changes) != 'array' || !length(m.changes) || length(m.changes) > REMEDY_CHANGES_MAX)
-		return sprintf('%s: remedy.changes must list 1-%d changes', id, REMEDY_CHANGES_MAX);
-	const seen = {};
-	for (let c in m.changes) {
-		const x = rm_change(c);
-		if (!x)
-			return sprintf('%s: remedy.changes: "%s" is not uci:gpon.onu.OPTION=VALUE, +=ITEM or -=ITEM (at most %d bytes)', id,
-				type(c) == 'string' ? substr(c, 0, 60) : '' + c, REMEDY_CHANGE_LEN);
-		if (REMEDY_NEVER[x.opt])
-			return sprintf('%s: remedy.changes: a remedy never changes gpon.onu.%s', id, x.opt);
-		if (seen[c])
-			return sprintf('%s: remedy.changes: "%s" appears twice', id, c);
-		seen[c] = true;
-	}
-	if (type(r.evidence) != 'array' || !length(r.evidence)) return id + ': evidence must name at least one source';
-	let proven = false;
-	for (let e in r.evidence) {
-		if (type(e) != 'object') return id + ': an evidence item is not an object';
-		const be = rm_keys(e, { kind: true, src: true, shows: true, note: true }, id + ' evidence');
-		if (be) return be;
-		if (!REMEDY_EV[e.kind]) return id + ': evidence.kind must be recording, olt_firmware or oem_firmware';
-		if (!rm_str(e.src, 300)) return id + ': evidence.src must say where it is';
-		if (type(e.shows) != 'array' || !length(e.shows) ||
-		    length(filter(e.shows, (x) => x == 'signature' || x == 'effect')) != length(e.shows))
-			return id + ': evidence.shows must list signature and / or effect';
-		if (e.kind == 'recording' && index(e.shows, 'signature') >= 0 && index(e.shows, 'effect') >= 0)
-			proven = true;
-	}
-	if (r.active && !proven)
-		return id + ': an active row needs a recorded session that shows both the signature and the remedy\'s effect';
-	const v = r.revert;
-	if (type(v) != 'object' || rm_keys(v, { after_s: true, keep_if_held: true }, id) != null || type(v.after_s) != 'int' ||
-	    v.after_s < REMEDY_REVERT_MIN_S || v.after_s > REMEDY_REVERT_MAX_S || v.keep_if_held !== true)
-		return sprintf('%s: revert must be { after_s: %d-%d, keep_if_held: true }', id, REMEDY_REVERT_MIN_S, REMEDY_REVERT_MAX_S);
-	if (!r.active && r.inactive_why != null && !rm_str(r.inactive_why, 600)) return id + ': inactive_why must be a text';
-	return null;
-}
-
-// the table -> { rows: [ valid rows ], n, active, error } (error: the sentence that refused the WHOLE table; rows then [])
-function remedy_table(P, rd) {
-	const t = rd ? rd(P.remedies) : readjson(P.remedies);
-	const none = (e) => ({ rows: [], n: 0, active: 0, error: e });
-	if (t == null)
-		return none(fs.stat(P.remedies) ? 'the remedy table is not valid JSON' : null);
-	if (type(t) != 'object' || t.format != 2 || type(t.rows) != 'array')
-		return none('the remedy table is not format 2 with a rows list');
-	const b = rm_keys(t, { format: true, about: true, note: true, rows: true }, 'the remedy table');
-	if (b) return none(b);
-	const ids = {};
-	for (let i = 0; i < length(t.rows); i++) {
-		const e = rm_row(t.rows[i], i + 1);
-		if (e) return none('the remedy table: ' + e);
-		if (ids[t.rows[i].id]) return none('the remedy table: row ' + t.rows[i].id + ' appears twice');
-		ids[t.rows[i].id] = true;
-	}
-	return { rows: t.rows, n: length(t.rows), active: length(filter(t.rows, (r) => r.active)), error: null };
-}
-
 function collect(opts) {
 	opts = opts ?? {};
 	const P = paths(opts.root ?? getenv('OMCI_ASSIST_ROOT') ?? '');
@@ -867,6 +706,14 @@ function collect(opts) {
 			d.alive = alive(P, d.pid);
 		inp.omcid = d;
 	}
+	// W1408 (W1334 §5.6 THE STATUS DOCUMENTS): persona.json — the identity in force, omcid's second document (its envelope's
+	// tool omcid, the member `persona`); read when present, usable only while the omcid that wrote it runs (ITS pid alive)
+	{
+		const d = doc(P.persona_doc, 'omcid', rd, 'persona');
+		if (d != null)
+			d.alive = alive(P, d.pid);
+		inp.persona = d;
+	}
 	// the recording is parsed only when a signature can use it: from O5 on (or when the state is unknown). Before that
 	// the omci / service findings are not evaluated, and parsing the recording is the most expensive step (IMPL §7.4).
 	const st5 = dig(inp.events ? inp.events.s : null, 'ploam_state', 'current') ?? dig(inp.monitor ? inp.monitor.s : null, 'ploam', 'state');
@@ -900,11 +747,10 @@ function collect(opts) {
 	else
 		inp.trace = trace_end(tr);
 	inp.guard_log = read_guard_log(P);
-	inp.remedies = remedy_table(P, rd);                 // TASKS #697 (W1096)
-	inp.gpon = read_gpon(P, rm_options(inp.remedies.rows));   // (+ the remedy rows' options: rm_blocked)
+	inp.gpon = read_gpon(P);
 	inp.serial_setting = read_serial_setting(P);         // FD3 (W771): personal, compared only
 	inp.state = read_state(P);
-	inp.trial_open = fs.stat(P.agent_open) != null;
+	inp.trial = trial_of(P);                              // the journal's open trial of an identity fix (R2a)
 	inp.library = rd ? rd(P.library) : readjson(P.library);   // W1189: the device library's list (library_devices)
 	inp.now_s = read_uptime(P);
 	const la = live_api(P, opts);                     // W900: omci_ngd's object
@@ -935,7 +781,7 @@ function missing_reason(inp, keys) {
 
 // the programs go into facts (missing / not_running: the input names; PROGRAM_NAME maps them), not into the sentence
 function unknown_text(what, why) {
-	return sprintf('The module cannot tell %s, because one of its status programs is not running.', what);
+	return sprintf('The module cannot tell %s, because one of its status programs is not running. If this persists, restart the module.', what);
 }
 
 // ---------------------------------------------------------------------------------------------------- light
@@ -1308,7 +1154,7 @@ function setup_errors(inp) {
 
 // W1071 (TASKS #689, W1066): with no persona omcid's DEFAULT POLICY answers a configuration request the module cannot carry out
 // as done (0) and stores it, so neither the recording nor the counters show a refusal. omcid's own record of each one
-// (omcid.json persona.accepted[], STATUS_SCHEMA §24: class, instance, action, the result omcid would have answered, count,
+// (persona.json persona.accepted[], STATUS_SCHEMA §24: class, instance, action, the result omcid would have answered, count,
 // last_s). W1101 (TASKS #699, OMCI_ENGINE_DECISIONS_2026-11-03 Q24): a stored request is NOT a refusal the OLT received. It
 // never counts into the omci stage (its errors, the page's count, its verdict); a self-repair finding reads it only where
 // omcid's Service Map shows what it COSTS — a service the OLT set up that does not reach the router and that the finding's fix
@@ -1328,15 +1174,41 @@ function setup_errors(inp) {
 // persona record spells it until package C2 respells it — delete that key then)
 const STORED_ACT = { create: ACT.create, delete: ACT.delete, set: ACT.set, set_table: ACT.set_table, get: ACT.get,
 		     get_next: ACT.get_next, get_current_data: ACT.get_current_data, get_current: ACT.get_current_data, test: ACT.test };
-// omcid.json `persona` (STATUS_SCHEMA §24 / §24.1) — only while the omcid that wrote it runs; null otherwise
+// persona.json `persona` (STATUS_SCHEMA §24.1; W1408: the identity's own document) — only while the omcid that wrote it runs;
+// null otherwise
 function persona_doc(inp) {
-	const p = (inp.omcid && inp.omcid.alive && type(inp.omcid.s) == 'object') ? inp.omcid.s.persona : null;
+	const p = (inp.persona && inp.persona.alive) ? inp.persona.s : null;
 	return (type(p) == 'object') ? p : null;
+}
+// W1334 §5.6 (part R2a): WHAT IS IN FORCE of the identity is persona.json `persona.cells[]` — one row per setting, named by its
+// `id` (the tables' PROFILE_FIELDS / PROFILE_POLICY row: `vendor_id`, `shape.pon_slot`, `unsupported` …), its resolved half
+// `in_force` {value, hex, from} (STATUS_SCHEMA §24.1). The ONE carrier this file reads of a value in force; whose value it is is
+// `in_force.from` (unit · profile · model · family · module), carried to the page as it is — the page's one helper words it.
+// -> the row's `in_force`, or null: no document (omcid does not run), an older omcid, a row it does not write — then a caller
+// reads what it read before the rows existed (the stored option)
+function in_force(inp, id) {
+	const p = persona_doc(inp);
+	for (let r in (p && type(p.cells) == 'array') ? p.cells : [])
+		if (type(r) == 'object' && r.id == id)
+			return (type(r.in_force) == 'object') ? r.in_force : null;
+	return null;
+}
+// the answer rule in force — the row `unsupported` (`default` · `refuse` · `success`: what the module answers a request it cannot
+// carry out); null = not known
+function answer_rule(inp) {
+	const v = dig(in_force(inp, 'unsupported'), 'value');
+	return (type(v) == 'string') ? v : null;
+}
+// who gives the MIB template in force — the row `shape.template`'s `from`: `unit` (a template named in the settings, or the
+// command line's) · `model` (the model's own text, or the module template it names) · `module` (the automatic one); null = not known
+function template_from(inp) {
+	const v = dig(in_force(inp, 'shape.template'), 'from');
+	return (type(v) == 'string') ? v : null;
 }
 function stored_requests(inp) {
 	const p = persona_doc(inp);
 	const out = [];
-	if (type(p) != 'object' || p.accept != 'default' || type(p.accepted) != 'array')
+	if (type(p) != 'object' || answer_rule(inp) != 'default' || type(p.accepted) != 'array')
 		return out;
 	const lr = num(dig(omci_counts(inp), 'mib', 'last_reset_s'));
 	for (let a in p.accepted) {
@@ -1440,28 +1312,117 @@ function map_services(inp, mc) {
 		(x) => type(x) == 'object' && (mc == null || !!x.mc == mc));
 }
 
+// W1180 (TASKS #754): the services the module could not place that only DUPLICATE what it delivers. An OLT may build its ONT
+// model's every UNI kind at once — anime4000's r679 ISP line (DATA, tester_logs/2026-11-08_r679_anime4000_isp: the mib JSON
+// and tick 600's gpegtcg): a VEIP set (bp 0xe102 / 0xe103 / 0xe104, VLANs 500 / 400 / 209) AND an Ethernet-UNI-1 set (bp
+// 0x1102 VLAN 500 on GEM 263, bp 0x1103 VLAN 209 on GEM 284); the module runs the VEIP layout, so the second set is placed
+// nowhere (absent_uni, delivered no), and over 51 min GEMs 263 / 284 carried 0 frames both ways while GEM 264 carried 17.7 M
+// down / 29.5 M up. Such a service is a LOSS when it carries a VLAN no delivered service carries, or when frames travel on its
+// own GEM ports; otherwise it is information. A service placed nowhere is a DUPLICATE when ALL of:
+//   (1) its VLANs are KNOWN: the map's plan (§39 services[].plan) — `any` false and `vids` the operator VLANs its ANI port's
+//       filter admits, at least one. (INFERENCE, G.988 9.3.11 as omcid programs it — the same tagging filter on the bridge
+//       port's ingress and egress: every TAGGED frame of that service crosses its ANI port with one of those VIDs, whatever an
+//       extended VLAN ME on the absent UNI would do further on. DATA, the same line: the UNI's own ME 171 0x0101 rows are
+//       500 -> 500 and 209 -> 209 plus drop defaults — stored by the default policy, so not in the MIB and not in the map.)
+//       A filter that admits every VID (`any`), none, or a map without a plan: not known;
+//   (2) every one of those VLANs is carried by a DELIVERED unicast service (delivered yes, not absent_uni) downstream — its
+//       `ds[].olt_vid` (or `any`) with a router side — and, when the service has an upstream GEM port (direction up / both, or
+//       not said), upstream as well (`us[].olt_vid`);
+//   (3) no frame has travelled on its GEM ports: its `traffic` (§39, W1180: omcid's GEM-port totals since the first read of the
+//       set-up) reads `not_seen` with a good last read. `seen` (a frame either way), `unknown`, or a map without `traffic`: not
+//       a duplicate — a real loss is never hidden.
+// Untagged frames are not compared: the forward operation that admits them is the same on both sets in the recorded lines, and
+// an untagged frame the OLT sent on that GEM port would count under (3).
+// W1334 part K2 (omcid_place.h R5, THE ROUTER'S BRIDGE: the router's port is in ONE bridge): `same` true takes, instead of the
+// absent-UNI services, the services of a SECOND bridge omcid's map gives reason `same_vlan` (a service of the router's bridge
+// takes each of their VLANs — anime4000's 11-06 / 11-08 lines once the VEIP's bridge is the router's: UNI-1's 500 / 209 on the
+// module's own PPTP, absent_uni false), judged by the same three tests — a frame on their GEM ports makes them a loss again.
+// -> { ids: { '<service id>': true }, duplicates: [ids, sorted], vids: [sorted], carried_by: [the delivered services, sorted],
+//      since_s (the earliest `since_s` of their counts, null if none) }
+function absent_dup(inp, same) {
+	const out = { ids: {}, duplicates: [], vids: [], carried_by: [], since_s: null };
+	const svcs = map_services(inp, false);
+	const vid_ok = (v) => type(v) == 'int' && v >= 1 && v <= 4094;
+	const ds = {}, us = {}, ds_any = [], us_any = [];
+	const carry = (rows, at, any, id) => {
+		for (let e in (type(rows) == 'array') ? rows : []) {
+			if (type(e) != 'object' || e.router_vid == null) continue;
+			if (e.olt_vid == 'any') push(any, id);
+			else if (vid_ok(e.olt_vid)) {
+				const k = '' + e.olt_vid;
+				if (!at[k]) at[k] = [];
+				push(at[k], id);
+			}
+		}
+	};
+	for (let x in svcs)
+		if (x.role == 'unicast' && x.delivered == 'yes' && x.absent_uni !== true) {
+			const id = '' + (x.id ?? '');
+			carry(x.ds, ds, ds_any, id);
+			carry(x.us, us, us_any, id);
+		}
+	const by = {};
+	for (let x in svcs) {
+		if (x.role != 'unicast' || x.delivered != 'no' || type(x.id) != 'string') continue;
+		if (same ? (x.absent_uni === true || x.reason != 'same_vlan') : x.absent_uni !== true) continue;
+		const p = x.plan, t = x.traffic;
+		if (type(p) != 'object' || p.any !== false || type(p.vids) != 'array' || !length(p.vids) ||
+		    length(filter(p.vids, (v) => !vid_ok(v))))
+			continue;
+		if (type(t) != 'object' || t.state != 'not_seen' || t.reason != null)
+			continue;
+		const gp = (type(x.gem_ports) == 'array') ? x.gem_ports : [];
+		const up = !length(gp) || length(filter(gp, (g) => type(g) != 'object' || g.direction != 'down'));
+		const via = {};
+		let ok = true;
+		for (let v in p.vids) {
+			const d = [ ...(ds['' + v] ?? []), ...ds_any ], u = [ ...(us['' + v] ?? []), ...us_any ];
+			if (!length(d) || (up && !length(u))) { ok = false; break; }
+			for (let i in [ ...d, ...(up ? u : []) ])
+				via[i] = true;
+		}
+		if (!ok) continue;
+		out.ids[x.id] = true;
+		push(out.duplicates, x.id);
+		for (let v in p.vids)
+			if (index(out.vids, v) < 0) push(out.vids, v);
+		for (let i in keys(via))
+			by[i] = true;
+		if (type(t.since_s) == 'int' && (out.since_s == null || t.since_s < out.since_s))
+			out.since_s = t.since_s;
+	}
+	out.duplicates = sort(out.duplicates);
+	out.vids = sort(out.vids, (a, b) => a - b);
+	out.carried_by = sort(keys(by));
+	return out;
+}
+
 // the services that can carry the internet, which the service stage judges (W995): neither multicast, nor a downstream
 // broadcast GEM port (no upstream: it carries the OLT's broadcasts, never a service of its own — W991 G2), nor a service of a
 // UNI this module does not have (absent_uni: a bridge the OLT built for another UNI of its ONT model — W991 G3)
+// — W1334 part K2: nor one of a second bridge whose every VLAN the router already gets and on whose GEM ports no frame travels
+// (absent_dup's `same` duplicates: svc.same_vlan says so; with traffic, or a VLAN no delivered service carries, it counts)
 function internet_services(inp) {
-	return filter(map_services(inp, false), (x) => x.role != 'broadcast' && x.absent_uni !== true);
+	const same = absent_dup(inp, true).ids;
+	return filter(map_services(inp, false), (x) => x.role != 'broadcast' && x.absent_uni !== true && !same[x.id]);
 }
 
-// W1101 (TASKS #699, W1091): the stock ONT's own refusals in force — omcid.json persona (only while that omcid runs). W1189
+// W1101 (TASKS #699, W1091): the stock ONT's own refusals in force — persona.json persona (only while that omcid runs). W1189
 // (TASKS #734): read from version 2's `facts[]` — only a fact `applied` (in force: the base's and the stack's, by the resolver's
 // evidence rule, R5 / R6): the rows of a `refusals` fact ({class, actions[], result|null}) and of a `fixed_answers` fact ({class,
 // action, instance|null, result}: answered before any other path — a non-zero result is the stock ONT refusing too), and whether
 // a class set is in force (a `known_classes` or `absent_classes` fact; the set itself is omcid's — outside it omcid's own answer
-// stands), and the answer mode (`accept`). The owner's own rows (persona_class / persona_answer, `changes[]`) are the owner's,
-// never "the device does not have it either". -> { rows, classes (bool), accept, who } or null (no omcid document)
+// stands), and the answer rule in force (the row `unsupported`, answer_rule). The owner's own rows (the custom profile's items,
+// owner.json `changes[]`) are the owner's, never "the device does not have it either".
+// -> { rows, classes (bool), unsupported, who } or null (no omcid document)
 // W1135 (TASKS #726 A2): the device whose answers omcid copies, NAMED in the texts that say it refuses too — the persona's label
-// (a device: "a Nokia G-010G-R (CIG G-97C)"), else the stack's maker ("a Huawei device"); never "the operator's own device", which
+// (a device: "a Nokia G-010G-R (CIG G-97C)"), else the family's maker ("a Huawei device"); never "the operator's own device", which
 // assumed the typed identity is the operator's box. -> a noun phrase with its article
 function oem_who(p) {
 	const a = (t) => (match(t, /^[AEIOUaeiou]/) ? 'an ' : 'a ') + t;
 	if (type(p.label) == 'string' && p.label != '')
 		return a(p.label);
-	const m = dig(p, 'stack', 'maker');
+	const m = dig(p, 'family', 'maker');
 	return (type(m) == 'string' && m != '') ? a(m + ' device') : 'the device it presents to the OLT';
 }
 function oem_facts(inp) {
@@ -1485,7 +1446,7 @@ function oem_facts(inp) {
 						     instance: (type(r.instance) == 'int') ? r.instance : null });
 			}
 	}
-	return { rows: rows, accept: p.accept, who: oem_who(p), classes: classes };
+	return { rows: rows, unsupported: answer_rule(inp), who: oem_who(p), classes: classes };
 }
 
 // the answer e (a refused answer) was the STOCK ONT's own — omcid answered as the device it presents does (omcid_accept.c:
@@ -1503,7 +1464,7 @@ function oem_refuses(e, ctx) {
 		    (r.result == null || r.result === e.result) && (r.instance == null || r.instance === e.instance))
 			return 'row';
 	const probe = e.action == ACT.get || e.action == ACT.get_next || e.action == ACT.get_current_data || e.action == ACT.test;
-	if (o.accept == 'default' && o.classes && probe && e.result == RES.unknown_me && e.class != 2 && e.class != 7 &&
+	if (o.unsupported == 'default' && o.classes && probe && e.result == RES.unknown_me && e.class != 2 && e.class != 7 &&
 	    !IDENTITY_CLASSES['' + e.class])
 		return 'classes';
 	return null;
@@ -1542,7 +1503,7 @@ const REFUSAL_TEXT = {
 	other: 'The module refused this request. The message recording has the details.',
 	// W1135: %s = the device the module answers as (oem_who)
 	maker_refuses: 'The device this module answers as does not have this item either, so this has no effect. That device is %s.',
-	maker_refuses_441: 'The OLT asked for the module\'s restart history (item 441). The device this module answers as does not have it either, so this has no effect. That device is %s.'
+	maker_refuses_441: 'The OLT requested the module\'s restart history (item 441). The device this module answers as does not have it either, so this has no effect. That device is %s.'
 };
 
 // the harmless meanings a card still NAMES (omci.other_refused, info): a performance counter (TASKS #592) and an item outside
@@ -1946,134 +1907,41 @@ function finding(id, severity, st, code, facts, text, detail, ev, fix) {
 		applied: false };
 }
 
-// W1180 (TASKS #754): the services the module could not place that only DUPLICATE what it delivers. An OLT may build its ONT
-// model's every UNI kind at once — anime4000's r679 ISP line (DATA, tester_logs/2026-11-08_r679_anime4000_isp: the mib JSON
-// and tick 600's gpegtcg): a VEIP set (bp 0xe102 / 0xe103 / 0xe104, VLANs 500 / 400 / 209) AND an Ethernet-UNI-1 set (bp
-// 0x1102 VLAN 500 on GEM 263, bp 0x1103 VLAN 209 on GEM 284); the module runs the VEIP layout, so the second set is placed
-// nowhere (absent_uni, delivered no), and over 51 min GEMs 263 / 284 carried 0 frames both ways while GEM 264 carried 17.7 M
-// down / 29.5 M up. Such a service is a LOSS when it carries a VLAN no delivered service carries, or when frames travel on its
-// own GEM ports; otherwise it is information. A service placed nowhere is a DUPLICATE when ALL of:
-//   (1) its VLANs are KNOWN: the map's plan (§39 services[].plan) — `any` false and `vids` the operator VLANs its ANI port's
-//       filter admits, at least one. (INFERENCE, G.988 9.3.11 as omcid programs it — the same tagging filter on the bridge
-//       port's ingress and egress: every TAGGED frame of that service crosses its ANI port with one of those VIDs, whatever an
-//       extended VLAN ME on the absent UNI would do further on. DATA, the same line: the UNI's own ME 171 0x0101 rows are
-//       500 -> 500 and 209 -> 209 plus drop defaults — stored by the default policy, so not in the MIB and not in the map.)
-//       A filter that admits every VID (`any`), none, or a map without a plan: not known;
-//   (2) every one of those VLANs is carried by a DELIVERED unicast service (delivered yes, not absent_uni) downstream — its
-//       `ds[].olt_vid` (or `any`) with a router side — and, when the service has an upstream GEM port (direction up / both, or
-//       not said), upstream as well (`us[].olt_vid`);
-//   (3) no frame has travelled on its GEM ports: its `traffic` (§39, W1180: omcid's GEM-port totals since the first read of the
-//       set-up) reads `not_seen` with a good last read. `seen` (a frame either way), `unknown`, or a map without `traffic`: not
-//       a duplicate — a real loss is never hidden.
-// Untagged frames are not compared: the forward operation that admits them is the same on both sets in the recorded lines, and
-// an untagged frame the OLT sent on that GEM port would count under (3).
-// -> { ids: { '<service id>': true }, duplicates: [ids, sorted], vids: [sorted], carried_by: [the delivered services, sorted],
-//      since_s (the earliest `since_s` of their counts, null if none) }
-function absent_dup(inp) {
-	const out = { ids: {}, duplicates: [], vids: [], carried_by: [], since_s: null };
-	const svcs = map_services(inp, false);
-	const vid_ok = (v) => type(v) == 'int' && v >= 1 && v <= 4094;
-	const ds = {}, us = {}, ds_any = [], us_any = [];
-	const carry = (rows, at, any, id) => {
-		for (let e in (type(rows) == 'array') ? rows : []) {
-			if (type(e) != 'object' || e.router_vid == null) continue;
-			if (e.olt_vid == 'any') push(any, id);
-			else if (vid_ok(e.olt_vid)) {
-				const k = '' + e.olt_vid;
-				if (!at[k]) at[k] = [];
-				push(at[k], id);
-			}
-		}
-	};
-	for (let x in svcs)
-		if (x.role == 'unicast' && x.delivered == 'yes' && x.absent_uni !== true) {
-			const id = '' + (x.id ?? '');
-			carry(x.ds, ds, ds_any, id);
-			carry(x.us, us, us_any, id);
-		}
-	const by = {};
-	for (let x in svcs) {
-		if (x.role != 'unicast' || x.absent_uni !== true || x.delivered != 'no' || type(x.id) != 'string') continue;
-		const p = x.plan, t = x.traffic;
-		if (type(p) != 'object' || p.any !== false || type(p.vids) != 'array' || !length(p.vids) ||
-		    length(filter(p.vids, (v) => !vid_ok(v))))
-			continue;
-		if (type(t) != 'object' || t.state != 'not_seen' || t.reason != null)
-			continue;
-		const gp = (type(x.gem_ports) == 'array') ? x.gem_ports : [];
-		const up = !length(gp) || length(filter(gp, (g) => type(g) != 'object' || g.direction != 'down'));
-		const via = {};
-		let ok = true;
-		for (let v in p.vids) {
-			const d = [ ...(ds['' + v] ?? []), ...ds_any ], u = [ ...(us['' + v] ?? []), ...us_any ];
-			if (!length(d) || (up && !length(u))) { ok = false; break; }
-			for (let i in [ ...d, ...(up ? u : []) ])
-				via[i] = true;
-		}
-		if (!ok) continue;
-		out.ids[x.id] = true;
-		push(out.duplicates, x.id);
-		for (let v in p.vids)
-			if (index(out.vids, v) < 0) push(out.vids, v);
-		for (let i in keys(via))
-			by[i] = true;
-		if (type(t.since_s) == 'int' && (out.since_s == null || t.since_s < out.since_s))
-			out.since_s = t.since_s;
-	}
-	out.duplicates = sort(out.duplicates);
-	out.vids = sort(out.vids, (a, b) => a - b);
-	out.carried_by = sort(keys(by));
-	return out;
-}
 
-// W1189 (TASKS #734, R4): does gpon.onu.<opt> — a shape option a fix sets: uni_type, pon_slot, ip_hosts, veip_layout —
-// parameterise the MIB the OLT uploads? omcid.json persona `shape` (§24.1) is ONE group with one source: the module's automatic
-// template (`from` module) takes them all; a named template (`from` owner) and a module template the base names (`from` device,
-// its `ip_hosts` an int) take pon_slot and ip_hosts, never the port type or the VEIP layout; the base's own template (`from`
-// device, `ip_hosts` null) takes none of them. An option omcid names in `shape.unused[]` is not read. No shape known (no omcid
-// document, an older omcid): read — the fix may deliver (W1071's verdict).
-const SHAPE_OWNER_TAKES = { pon_slot: true, ip_hosts: true };
-function shape_doc(inp) {
-	const sh = dig(persona_doc(inp), 'shape');
-	return (type(sh) == 'object') ? sh : null;
+// W1189 (TASKS #734, R4) / W1334 §5.6 R4: the shape options a fix sets — uni_type, pon_slot, ip_hosts — parameterise the MIB the
+// OLT uploads under ANY base: the shape rows of persona.json persona `cells[]` (§24.1: `shape.template` … `shape.ip_hosts`) have
+// one source, the owner's slot and IP hosts transform every template (the model's own included), and his port type chooses every
+// shape but a MIB template he names himself (the row `shape.template` from `unit`: the text wins, his option is kept and shown).
+// So the port type alone can be decided by something else.
+// W1232 (W1228 §4 C2): a finding whose fix sets an option not read keeps its evidence, offers NO setting change (setting it
+// changes nothing: omcid_reload.c re-registers nothing for it) and points to what decides (DECIDED_TEXT; CODES.md facts
+// `decided_by`). No shape known (no omcid document, an older omcid): read — the fix may deliver (W1071's verdict).
+const DECIDED_TEXT = 'The template chosen in the settings decides this; choose another template to change it.';
+// who decides the port type when omcid does not read gpon.onu.uni_type: `template` (a MIB template named in the settings); null =
+// the option is read, its fix may change it
+function uni_type_decider(inp) {
+	return (template_from(inp) == 'unit') ? 'template' : null;
 }
-function shape_reads(inp, opt) {
-	const sh = shape_doc(inp);
-	if (!sh)
-		return true;
-	for (let u in (type(sh.unused) == 'array' ? sh.unused : []))
-		if (type(u) == 'object' && u.uci == 'gpon.onu.' + opt)
-			return false;
-	if (sh.from == 'module')
-		return true;
-	return !!SHAPE_OWNER_TAKES[opt] && (sh.from == 'owner' || type(sh.ip_hosts) == 'int');
-}
-// W1232 (W1228 §4 C2): who decides a shape option omcid does not read — `template` (a MIB template named in the settings:
-// shape.from owner) or `model` (the model's own layout); null = the option is read, its fix may change it. A finding whose fix
-// sets an option not read keeps its evidence, offers NO setting change (setting it changes nothing: omcid_reload.c re-registers
-// nothing for it) and points to what decides (DECIDED_TEXT; CODES.md facts `decided_by`)
-const DECIDED_TEXT = {
-	model: 'The model\'s own layout decides this; choose another model to change it.',
-	template: 'The template chosen in the settings decides this; choose another template to change it.' };
-function shape_decider(inp, opt) {
-	if (shape_reads(inp, opt))
-		return null;
-	return (dig(shape_doc(inp), 'from') == 'owner') ? 'template' : 'model';
-}
-// W1232 (W1231 C2): the value in force of a shape option — the member omcid's resolved shape PUBLISHES (present, null included:
-// §24.1 `pon_slot` null = the template's, `ip_hosts` null under the base's own template) -> { v } ; a shape without the member
-// (no omcid document, an older omcid) -> null: the caller reads the option as stored
+// W1232 (W1231 C2): the value in force of a shape option — its row `shape.<opt>` (present, null included: `pon_slot` null = the
+// template's, `ip_hosts` null under the base's own template while none are added) -> { v }: the port type its word, the slot and
+// the IP hosts a number (the row holds the text an owner types: decimal); no row (no omcid document, an older omcid) -> null: the
+// caller reads the option as stored
+const SHAPE_NUMBER = { pon_slot: true, ip_hosts: true };
 function shape_value(inp, opt) {
-	const sh = shape_doc(inp);
-	return (sh && index(keys(sh), opt) >= 0) ? { v: sh[opt] } : null;
+	const f = in_force(inp, 'shape.' + opt);
+	if (!f)
+		return null;
+	if (!SHAPE_NUMBER[opt])
+		return { v: f.value };
+	return { v: (type(f.value) == 'string' && match(f.value, /^[0-9]{1,3}$/)) ? int(f.value) : null };
 }
 
 // W1101 (TASKS #699, Q24): what stored requests (stored_requests) COST — the services omcid's Service Map shows the OLT set up
 // and not delivered that a finding's fix would deliver: a service (not a broadcast one) with `delivered` no whose bridge serves
 // only points the module lacks (absent_uni) and whose plan point (§39 services[].plan.point, W1090: `present` false)
 // `want(class, inst)` accepts. A map without `plan` (before W1090) cannot say which point: every such service counts (W1071's
-// verdict). W1232 (W1228 §4 C2): whether the fix's option is read (shape_reads) does not change the cost — a service lost is
-// lost; the finding then offers no setting change and names what decides (shape_decider). W1180 (TASKS #754):
+// verdict). W1232 (W1228 §4 C2): whether the fix's option is read (uni_type_decider) does not change the cost — a service lost
+// is lost; the finding then offers no setting change and names what decides. W1180 (TASKS #754):
 // nor does it for a service that only duplicates what the module delivers (absent_dup: its VLANs carried by a delivered service,
 // no frame on its GEM ports) — not a cost; svc.absent_uni_duplicate says so.
 // -> the services' ids, sorted ([] = no cost: the stored requests are information only, omcid.accepted)
@@ -2232,12 +2100,49 @@ function find_services(inp, out) {
 					(nv == 1) ? 'es' : '', (n == 1) ? 'it' : 'them'),
 				[]));
 	}
+	// W1334 part K2: the services of a second bridge (the OLT set up two ports of its ONT model) whose VLANs the router already
+	// gets from the router's bridge, no frame on their GEM ports (absent_dup's `same`) — information, never the stage's verdict
+	{
+		const d = absent_dup(inp, true);
+		const n = length(d.duplicates), nv = length(d.vids);
+		if (n)
+			push(out, finding('svc.same_vlan', 'info', 'service', 'svc.same_vlan',
+				{ duplicates: d.duplicates, vids: d.vids, carried_by: d.carried_by, since_s: d.since_s },
+				(n == 1) ? 'The OLT also set up a service for another port of its device, with a VLAN the router already gets.'
+					: sprintf('The OLT also set up %d services for another port of its device, with VLANs the router already gets.', n),
+				sprintf('%s %s %s reach%s the router through the services the module delivers. No traffic uses %s. No action is needed.',
+					(n == 1) ? 'Its' : 'Their', (nv == 1) ? 'VLAN' : 'VLANs', join(', ', map(d.vids, (v) => '' + v)),
+					(nv == 1) ? 'es' : '', (n == 1) ? 'it' : 'them'),
+				[]));
+	}
+	// TASKS #787 (W1294 P1): who set what comes from the map's conflicts[].source (omcid's compiler decides it from the rule:
+	// owner = R7, the owner's uvlan / tvlan / mgmt_vlan; module = R8, the module's own pass of the OLT's VLANs, and its own limits;
+	// olt = the OLT's provisioning) — never from the rule here. The OLT's and the module's own rules are information (whether each
+	// service still reaches the router is the service's own `delivered`, which sets the stage); a setting of the owner's that
+	// cannot be applied is a warning. The engine's text stays in the facts only.
 	let i = 0;
 	for (let c in (type(m.conflicts) == 'array') ? m.conflicts : []) {
 		if (type(c) != 'object') continue;
-		push(out, finding(sprintf('svc.conflict_%d', i++), 'warn', 'service', 'svc.conflict', { rule: c.rule ?? null, text: (type(c.text) == 'string') ? c.text : null },
-			'One of the local VLAN settings cannot be applied to the OLT\'s services.',
-			(type(c.text) == 'string') ? c.text : 'The module could not place it.', []));
+		const src = (c.source == 'olt' || c.source == 'owner' || c.source == 'module') ? c.source : null;
+		const facts = { rule: c.rule ?? null, source: src, text: (type(c.text) == 'string') ? c.text : null };
+		const id = sprintf('svc.conflict_%d', i++);
+		if (src == 'olt')
+			push(out, finding(id, 'info', 'service', 'svc.conflict', facts,
+				'The OLT set up a VLAN rule that the module cannot place exactly as sent.',
+				'This is the OLT\'s own rule, not a setting on this module. Each service\'s own line says whether it reaches the router.', []));
+		else if (src == 'module')
+			push(out, finding(id, 'info', 'service', 'svc.conflict', facts,
+				'The module cannot apply a VLAN rule of its own.',
+				'The module adds such rules itself, beyond what the OLT sent. It is not a setting on this module. Each service\'s own line says whether it reaches the router.', []));
+		else if (src == 'owner')
+			push(out, finding(id, 'warn', 'service', 'svc.conflict', facts,
+				'A VLAN setting made on this module cannot be applied to the OLT\'s services.',
+				'It is one of the internet, TV or management VLAN settings. The configuration page says why it is not in force.', []));
+		else   // KEEP (not dead code): a Service Map written by an image before r684 has no conflicts[].source — the documents of
+			// replayed tester reports (luci_replay.py, the assistant over a report's status files) reach this arm
+			push(out, finding(id, 'warn', 'service', 'svc.conflict', facts,
+				'A VLAN rule cannot be placed on the OLT\'s services.',
+				'The service overview does not say who set it.', []));
 	}
 	find_tv(m, out);
 	const l = m.local;
@@ -2245,14 +2150,14 @@ function find_services(inp, out) {
 	// string compare could never fire
 	if (type(l) == 'object' && type(l.mgmt_vid) == 'int' && l.mgmt_delivered === false)
 		push(out, finding('mgmt.not_delivered', 'warn', 'service', 'mgmt.not_delivered', { mgmt_vlan: l.mgmt_vid },
-			'The management VLAN you set does not reach the module.',
-			'None of the OLT\'s services carries that VLAN, so the module cannot receive it.', []));
+			'The configured management VLAN does not reach the module.',
+			'None of the OLT\'s services carries that VLAN, so the module cannot receive it. Check the management VLAN setting.', []));
 }
 
 
 // the risk label of a fix (design §0 item 4): fix.risk is the code the page translates, fix.tier_label the English
 // (TASKS #672: `watch_first` and `downstream` went with watch mode and the VLAN split)
-const RISK = { safe: 'Safe (only this module)', needs_info: 'Needs information from you',
+const RISK = { safe: 'Safe (only this module)', needs_info: 'Needs a value to be entered',
 	reconnects: 'Visible to the OLT — the module re-registers',
 	launch_power: 'Visible to the OLT — the module\'s launch power changes' };
 // a fix may name its own risk (reg.power_stepping: `launch_power`); else it follows tier and kind
@@ -2308,7 +2213,7 @@ function olt_out(o) {
 
 
 // W1189 (TASKS #734): how many devices the library offers for the identity (library.json `devices[]`, written by omcid at each
-// library load: the page's ONE picker, `fix.enter_identity`'s device_fields); null = no list (omcid has not written it)
+// library load: the page's ONE picker, what `fix.choose_model` asks for); null = no list (omcid has not written it)
 function library_devices(inp) {
 	const l = inp.library;
 	return (type(l) == 'object' && type(l.devices) == 'array') ? length(l.devices) : null;
@@ -2320,7 +2225,7 @@ function find_identity(inp, reg, omci, out) {
 			'The OLT does not recognise this module\'s serial number.',
 			'Most operators only accept the device they registered for the line. Enter the serial number printed on the operator\'s own device.',
 			[ evidence('ev.sn_no_id', { state: reg.facts.state, since_s: reg.facts.since_s },
-				'The module announced its serial number, but the OLT never assigned it a connection number.') ],
+				'The module announced its serial number, but the OLT never gave it its number on the fibre (ONU-ID).') ],
 			{ tier: 2, kind: 'ask', label_code: 'fix.enter_serial', label: 'Enter the serial number of the operator\'s device',
 			  ask: [ 'nSerial' ], effect: 'reboot', observe_first: false }));
 	// TASKS #605 (W872): the same symptom has a second possible cause — the provider's equipment never HEARS the stick at the
@@ -2335,7 +2240,7 @@ function find_identity(inp, reg, omci, out) {
 			on ? 'The module already alternates between full and reduced power. If the OLT still does not respond, check the fibre.'
 			   : 'If the serial number is correct, the module can alternate between full and reduced power until the OLT responds.',
 			[ evidence('ev.sn_no_id', { state: reg.facts.state, since_s: reg.facts.since_s },
-				'The module announced its serial number, but the OLT never assigned it a connection number.') ],
+				'The module announced its serial number, but the OLT never gave it its number on the fibre (ONU-ID).') ],
 			on ? null : { tier: 2, kind: 'uci', label_code: 'fix.sn_power_cycling', label: 'Try full and lower power in turn',
 			  uci: [ [ 'gpon', 'onu', 'sn_power_cycling', '1' ] ], effect: 'live', observe_first: false,
 			  counts_attempts: false, risk: 'launch_power' }));
@@ -2360,51 +2265,35 @@ function find_identity(inp, reg, omci, out) {
 		push(out, finding('id.olt_checks_identity', 'err', 'omci', 'id.olt_checks_identity',
 			{ identity_reads: reads, recording: omci.facts.recording, devices: library_devices(inp) },
 			'The OLT probably accepts only the make and model of the operator\'s own device.',
-			'Copy the maker, model and software version of the operator\'s own device into this module. Each attempt is visible to the OLT.',
+			'Choose the model of the operator\'s own device. A value no listed model gives is set on the configuration ' +
+			'page, under What the OLT sees. Each attempt is visible to the OLT. ' + TRIAL_TEXT,
 			ev,
-			// the software version (ME 7) too since P5 item 3: optional (not every user can read it off the provider's device);
-			// typed, it applies (W1189 R3: no switch is written with it).
-			// device_fields (W1189 §1.8, the ONE picker): a device of the library chosen for it — gpon.onu.persona = the device
-			// (the base in force) — accepted with the asked ones, never asked; with a device named, a label field left empty is
-			// neither required nor written (fixes.uc model_named, W1232: the device presents its own label values) and a typed
-			// value is the owner's own. No label or model value is copied from the library
-			{ tier: 2, kind: 'ask', label_code: 'fix.enter_identity', label: 'Enter the details of the operator\'s device',
-			  ask: [ 'vendor_id', 'equipment_id', 'ont_version', 'omcid_version' ], optional: [ 'omcid_version' ],
-			  device_fields: [ 'persona', 'omcid_version2' ],
-			  effect: 'reregister', observe_first: false }));
+			// W1334 §5.6 "The Connection assistant's identity step": the fix asks for ONE value, `persona` — the model (a device
+			// of the library, the page's ONE picker: the base choice) — and writes nothing else of the identity. Every value the
+			// OLT reads is the model's, or the owner's own from ONU Configuration (its one editor: no second editor with an undo
+			// record that could put an older value back over one saved there since)
+			{ tier: 2, kind: 'ask', label_code: 'fix.choose_model', label: 'Choose the model of the operator\'s device',
+			  ask: [ 'persona' ], effect: 'reregister', observe_first: false }));
 	}
 }
 
 
 // ---------------------------------------------------------------------------------------------------- FD13 (E5, W685)
 // Identity applied? What the provider READ in the recording (ONU-G vendor id / version, ONU2-G equipment id, the software
-// version of both images) against what omcid PRESENTS (W1189 §1.5: omcid.json `persona.presented[]` — the value in force of each
-// field, whoever gives it: the owner's option, the device in force, the stack; only while that omcid runs). A mismatch is the
-// class of bug the live unit's lineage had for months: a cosmetic version the user never saw. Compared: only a row with a value
-// (null = the module's own source gives it at run time: the EEPROM's, the boot loader's — nothing configured to compare); only
-// reads NEWER than the last change of /etc/config/gpon (a change waits for the provider's next read); the newest read of each
-// attribute. Bytes are compared as sent, trailing zeros and spaces ignored (padding: ident_pad). `id` = the presented row
-// (PROFILE_FIELDS), `field` / `option` = the names this finding has always carried.
-const IDENT_FIELDS = [
-	{ field: 'vendor_id', id: 'vendor_id', cls: 256, attr: 1, inst: null, opt: 'vendor_id', what: 'The maker code' },
-	{ field: 'ont_version', id: 'ont_version', cls: 256, attr: 2, inst: null, opt: 'ont_version', what: 'The hardware version' },
-	{ field: 'equipment_id', id: 'equipment_id', cls: 257, attr: 1, inst: null, opt: 'equipment_id', what: 'The model' },
-	{ field: 'sw_version', id: 'sw_version_0', cls: 7, attr: 1, inst: 0, opt: 'omcid_version', what: 'The software version' },
-	{ field: 'sw_version2', id: 'sw_version_1', cls: 7, attr: 1, inst: 1, opt: 'omcid_version2', what: 'The second software version' }
-];
-
-// an identity option's text (the omng_ident grammar: "\0" = a zero byte, "\xHH" = any byte) -> its bytes
-function ident_decode(v) {
-	let out = '';
-	for (let i = 0; i < length(v); ) {
-		if (substr(v, i, 2) == '\\0') { out += chr(0); i += 2; continue; }
-		const m = match(substr(v, i, 4), /^\\x([0-9A-Fa-f]{2})$/);
-		if (m) { out += chr(hex(m[1])); i += 4; continue; }
-		out += substr(v, i, 1);
-		i++;
-	}
-	return out;
-}
+// version of both images) against what omcid PRESENTS (W1334 §5.6: persona.json `persona.cells[]`, the row of each cell — its
+// `in_force` value, the bytes the OLT reads (`hex`) and whose value it is (`from`); only while that omcid runs). A mismatch is
+// the class of bug the live unit's lineage had for months: a cosmetic version the user never saw. Compared: only a row with a
+// value (null = the module's own source gives it at run time: the EEPROM's, the boot loader's — nothing configured to compare);
+// only reads NEWER than the last change of /etc/config/gpon (a change waits for the provider's next read); the newest read of
+// each attribute. Bytes are compared as sent against the row's `hex`, trailing zeros and spaces ignored (padding: ident_pad).
+// The cells BY COORDINATE: the row's `id` (PROFILE_FIELDS) and where the OLT reads it (its `cell`: class.attribute, ME 7 with its
+// instance class.instance.attribute) — the finding carries the `id`; a cell's name is the tables' (the page's, by `id`)
+const IDENT_CELLS = [ [ 'vendor_id', '256.1' ], [ 'ont_version', '256.2' ], [ 'equipment_id', '257.1' ],
+		      [ 'sw_version_0', '7.0.1' ], [ 'sw_version_1', '7.1.1' ] ];
+const IDENT_FIELDS = map(IDENT_CELLS, (c) => {
+	const n = map(split(c[1], '.'), (x) => int(x));
+	return { id: c[0], cls: n[0], inst: (length(n) == 3) ? n[1] : null, attr: n[length(n) - 1] };
+});
 
 function hex_bytes(h) {
 	let out = '';
@@ -2433,8 +2322,7 @@ function ident_text(b) {
 
 function find_identity_sent(inp, out) {
 	const tr = inp.trace;
-	const pres = dig(persona_doc(inp), 'presented');
-	if (!tr || !tr.available || type(tr.identity) != 'array' || !length(tr.identity) || type(pres) != 'array')
+	if (!tr || !tr.available || type(tr.identity) != 'array' || !length(tr.identity) || !persona_doc(inp))
 		return;
 	const g = inp.gpon;
 	// the settings' last change in the recording's clock (CLOCK_MONOTONIC s ~ /proc/uptime): both clocks of the SAME moment
@@ -2443,11 +2331,9 @@ function find_identity_sent(inp, out) {
 		return;
 	const bad = [];
 	for (let w in IDENT_FIELDS) {
-		const row = filter(pres, (r) => type(r) == 'object' && r.id == w.id)[0];
-		const val = row ? row.value : null;
-		if (type(val) != 'string' || trim(val) == '') continue;
-		// (the field's option: its ONE home, the row's `uci` — PROFILE_FIELDS)
-		const opt = (type(row.uci) == 'string' && substr(row.uci, 0, 9) == 'gpon.onu.') ? substr(row.uci, 9) : w.opt;
+		const f = in_force(inp, w.id);
+		const val = f ? f.value : null;
+		if (type(val) != 'string' || trim(val) == '' || type(f.hex) != 'string') continue;
 		let rd = null;
 		for (let r in tr.identity)
 			if (r.cls == w.cls && (w.inst == null || r.inst == w.inst) && r.raw['' + w.attr] != null && type(r.t) == 'int' &&
@@ -2455,18 +2341,18 @@ function find_identity_sent(inp, out) {
 				rd = r;
 		if (!rd) continue;
 		const sent = hex_bytes(rd.raw['' + w.attr]);
-		if (ident_trim(sent) == ident_trim(ident_decode(val))) continue;
-		push(bad, { field: w.field, option: opt, sent: ident_text(sent), setting: val, seq: rd.seq, what: w.what,
-			    from: (type(row.from) == 'string') ? row.from : null });
+		if (ident_trim(sent) == ident_trim(hex_bytes(f.hex))) continue;
+		push(bad, { id: w.id, sent: ident_text(sent), setting: val, seq: rd.seq,
+			    from: (type(f.from) == 'string') ? f.from : null });
 	}
 	if (!length(bad))
 		return;
 	push(out, finding('id.not_applied', 'warn', 'omci', 'id.not_applied',
-		{ fields: map(bad, (b) => ({ field: b.field, option: b.option, sent: b.sent, setting: b.setting, seq: b.seq, from: b.from })) },
+		{ fields: map(bad, (b) => ({ id: b.id, sent: b.sent, setting: b.setting, seq: b.seq, from: b.from })) },
 		'The OLT received a different identity than the configured one.',
-		'The module did not send the configured values, so the OLT receives different ones. Restart the module; if this persists, please report it.',
-		map(bad, (b) => evidence('ev.identity_sent', { field: b.field, sent: b.sent, setting: b.setting },
-			sprintf('%s: the OLT read "%s", and the configured value is "%s".', b.what, b.sent, b.setting)))));
+		'The module did not send the configured values, so the OLT receives different ones. Restart the module. If this persists, report it from the PON Logger page.',
+		map(bad, (b) => evidence('ev.identity_sent', { id: b.id, sent: b.sent, setting: b.setting },
+			sprintf('The OLT read "%s", and the module presents "%s".', b.sent, b.setting)))));
 }
 
 // W681: slot -> how many Creates of an extended VLAN ME (171) of association type 10 (VEIP) the stick refused whose pointer
@@ -2529,12 +2415,12 @@ function find_me(inp, out, errs, olt_vendor, omci_code, loop_cls) {
 	// (software images: the firmware guard's business). It NAMES the item and offers nothing (the assistant's emulations went
 	// with the rules language, TASKS #672; a proven need becomes an OMCID-FIX in omcid, W970 §5 R4). W1101: since W1066 / W1079
 	// omcid answers "unknown item" only where its policy keeps its own answer — under a strict persona (W1189: the answer rule
-	// in force is strict — ma5671a_own chosen by name, the module's own firmware's answers, `why` own; TASKS #707: the stick's
+	// in force is `refuse` — ma5671a_own chosen by name, the module's own firmware's answers, `why` own; TASKS #707: the stick's
 	// own serial chooses none), where the
 	// stock ONT in force answers so too (its refusal row, a class outside its class set: `why` oem, the meaning maker_refuses),
 	// or where its store is full (`why` other: no document tells that apart)
 	const by = {};
-	const p_accept = dig(rctx.oem, 'accept');
+	const p_rule = dig(rctx.oem, 'unsupported');
 	for (let e in errs) {
 		if (e.result != RES.unknown_me || e.class == 2 || e.class == 7) continue;
 		const k = '' + e.class;
@@ -2559,7 +2445,7 @@ function find_me(inp, out, errs, olt_vendor, omci_code, loop_cls) {
 		// item outside the services once they are set up — information then, never a warning
 		const meaning = b.oem ? 'maker_refuses' : explain_refusal({ direction: 'up', class: cls, result: RES.unknown_me }, rctx).meaning;
 		const quiet = meaning == 'pm' || meaning == 'maker_refuses' || meaning == 'outside';
-		const why = (meaning == 'maker_refuses') ? 'oem' : (p_accept == 'strict') ? 'own' : 'other';
+		const why = (meaning == 'maker_refuses') ? 'oem' : (p_rule == 'refuse') ? 'own' : 'other';
 		const f = finding(id, quiet ? 'info' : 'warn', 'omci', 'me.unknown_class',
 			{ class: cls, owner: class_owner(cls, olt_vendor), answers: b.n, actions: b.actions, g988_name: g988, harmless: quiet,
 			  why: why, ...(meaning == 'maker_refuses' ? { maker_refuses: true } : {}) },
@@ -2606,11 +2492,10 @@ function find_me(inp, out, errs, olt_vendor, omci_code, loop_cls) {
 		if (e.stored) slot_of('' + slot).stored += cnt(e);
 		else slot_of('' + slot).answered += cnt(e);
 	}
-	// W1232 (W1231 C2): the slot in force is omcid's resolved shape's (persona.shape.pon_slot, null = the template's); the
-	// option as stored only with no shape published. An option the shape does not read (shape_decider): no setting change
+	// W1232 (W1231 C2): the slot in force is omcid's resolved shape's (the row shape.pon_slot, null = the template's); the
+	// option as stored only with no shape published. W1334 §5.6 R4: every shape reads the owner's slot
 	const slot_now = shape_value(inp, 'pon_slot');
 	const slot_cur = slot_now ? ((type(slot_now.v) == 'int') ? slot_now.v : null) : slot_setting(gpon.pon_slot);
-	const slot_by = shape_decider(inp, 'pon_slot');
 	for (let s in sort(keys(slots))) {
 		const slot = int(s), x = slots[s];
 		const id = 'me.unknown_instance_slot' + s;
@@ -2637,19 +2522,19 @@ function find_me(inp, out, errs, olt_vendor, omci_code, loop_cls) {
 			push(ev, ev_lost(lost));
 		push(out, finding(id, 'warn', 'omci', 'me.unknown_instance',
 			{ slot: slot, current: slot_cur, answers: x.answered + x.stored + x.vp + x.vps, stored: x.stored + x.vps,
-			  ...(length(lost) ? { lost: lost } : {}), ...(slot_by ? { decided_by: slot_by } : {}) },
+			  ...(length(lost) ? { lost: lost } : {}) },
 			'The OLT expects the Ethernet port in a different place on this module.',
-			slot_by ? sprintf('Its configuration names port slot %d. ', slot) + DECIDED_TEXT[slot_by] :
-			sprintf('Its configuration names port slot %d. The module can number its port the same way; the module then re-registers with the OLT.', slot),
+			sprintf('Its configuration names port slot %d. The module can number its port the same way; the module then re-registers with the OLT. ', slot) + TRIAL_TEXT,
 			ev,
-			slot_by ? null : { tier: 2, kind: 'uci', label_code: 'fix.set_slot', label: sprintf('Number the port as slot %d', slot),
+			{ tier: 2, kind: 'uci', label_code: 'fix.set_slot', label: sprintf('Number the port as slot %d', slot),
 			  uci: [ [ 'gpon', 'onu', 'pon_slot', '' + slot ] ], effect: 'reregister', observe_first: false }));
 	}
-	// #599 MT1 (W774, ISPC12 Z12-06): a ZTE OLT provisions several IP hosts — ME 134 instances 0-9, one per WAN. Our omcid has
-	// one (instance 0) unless gpon.onu.ip_hosts adds more, so the OLT's reads/sets of the others are refused "unknown instance".
+	// #599 MT1 (W774, ISPC12 Z12-06): a ZTE OLT provisions several IP hosts — ME 134 instances 0-9, one per WAN. Our omcid shows
+	// the module's template's (instance 0 under the module's) unless gpon.onu.ip_hosts adds more, so the OLT's reads/sets of the
+	// others are refused "unknown instance".
 	// This stick BRIDGES: the router behind it holds the connections, so the extra ones are not needed here — an information
-	// finding. W866 (TASKS #633 MT1): it OFFERS gpon.onu.ip_hosts = the highest refused instance + 1 (omcid adds instances
-	// 1 .. N-1 with no interface: answered, never used; at most 10, ZTE's own count), one click, tier 2 (the OLT sees a new MIB:
+	// finding. W866 (TASKS #633 MT1): it OFFERS gpon.onu.ip_hosts = the highest refused instance + 1 (omcid shows N, adding
+	// the lowest instances it lacks with no interface: answered, never used; at most 10, ZTE's own count), one click, tier 2 (the OLT sees a new MIB:
 	// the stick re-registers), never applied by the engine; no offer when the setting already holds that many.
 	// W1101 (Q24): NOT the requests omcid answered done and only stored (W1071 had read them): the OLT received no refusal, and
 	// the fix's IP hosts have no interface — it delivers no service, so a stored request never costs one here
@@ -2661,20 +2546,21 @@ function find_me(inp, out, errs, olt_vendor, omci_code, loop_cls) {
 			if (e.instance > ip_max) ip_max = e.instance;
 		}
 	if (ip_hosts > 0) {
-		// W1232 (W1231 C2): the IP hosts in force are omcid's resolved shape's (persona.shape.ip_hosts; null under the base's own
-		// template: its count is the template's); the option as stored only with no shape published. Not read: no offer
-		const ip_sh = shape_value(inp, 'ip_hosts'), ip_by = shape_decider(inp, 'ip_hosts');
+		// W1232 (W1231 C2): the IP hosts in force are omcid's resolved shape's (the row shape.ip_hosts; null under the base's own
+		// template while none are added: its count is the template's, so no offer); the option as stored only with no shape
+		// published. W1334 §5.6 R4: every shape reads the owner's IP hosts
+		const ip_sh = shape_value(inp, 'ip_hosts');
 		const ip_now = ip_sh ? ((type(ip_sh.v) == 'int') ? ip_sh.v : null) : ip_hosts_setting(gpon.ip_hosts);
 		const ip_want = (ip_max + 1 > IP_HOSTS_MAX) ? IP_HOSTS_MAX : ip_max + 1;
-		const ip_offer = (!ip_by && ip_now != null && ip_want > ip_now) ? ip_want : null;
+		const ip_offer = (ip_now != null && ip_want > ip_now) ? ip_want : null;
 		const ip_ev = [ evidence('ev.ip_hosts', { answers: ip_hosts, max_instance: ip_max },
 			sprintf('The module answered "unknown" to %d request%s for another internet connection.', ip_hosts,
 				ip_hosts == 1 ? '' : 's')) ];
 		push(out, finding('me.ip_hosts', 'info', 'omci', 'me.ip_hosts',
-			{ answers: ip_hosts, max_instance: ip_max, current: ip_now, offer: ip_offer, ...(ip_by ? { decided_by: ip_by } : {}) },
+			{ answers: ip_hosts, max_instance: ip_max, current: ip_now, offer: ip_offer },
 			'The OLT provisions more internet connections on this module than it offers.',
 			'This module passes the operator\'s connections through to the router, which handles them. The extra ones are not needed here.' +
-			(ip_by ? ' ' + DECIDED_TEXT[ip_by] : ''),
+			((ip_offer != null) ? ' ' + TRIAL_TEXT : ''),
 			ip_ev,
 			(ip_offer != null) ? { tier: 2, kind: 'uci', label_code: 'fix.set_ip_hosts', label: sprintf('Offer %d connections', ip_offer),
 			  uci: [ [ 'gpon', 'onu', 'ip_hosts', '' + ip_offer ] ], effect: 'reregister', observe_first: false } : null));
@@ -2951,7 +2837,7 @@ const RESET_ANSWER_TEXT = {
 	unknown_me: ', and the module answers that it does not have it',
 	unknown_instance: ', and the module answers that it does not have that entry',
 	attribute_failed: ', and the module refuses part of the request',
-	repeated: ', rejects the module\'s answer and asks again',
+	repeated: ', rejects the module\'s answer and sends the request again',
 	answered: ''
 };
 
@@ -2972,8 +2858,8 @@ function loop_classes(rl) {
 
 // the finding (W943): omci.reset_loop names the trigger and, TASKS #697 (W1096), the OLT's check it sits in. TASKS #672 (W970
 // §1.2): omcid answers every item as G.988 says and the assistant's emulations are deleted, so no fix is offered here — the
-// recording goes with the report, and a proven need becomes an OMCID-FIX in omcid or a row of the remedy table (remedies.json,
-// find_remedy). me.unknown_class_<C> of the trigger's and the check's classes is not raised beside it (find_me, loop_cls)
+// recording goes with the report, and a proven need becomes an OMCID-FIX in omcid. me.unknown_class_<C> of the trigger's and the
+// check's classes is not raised beside it (find_me, loop_cls)
 function find_reset_loop(inp, out, rl, olt_vendor) {
 	if (!rl)
 		return;
@@ -3015,12 +2901,15 @@ function find_reset_loop(inp, out, rl, olt_vendor) {
 		detail, ev));
 }
 
+// the deactivation loop's window is the reset loop's (RESET_LOOP_WINDOW_S)
+const DEACT_LOOP_WINDOW_S = FLAP_WINDOW_S;
+
 // the OLT switches the module off again and again after the module refused its configuration — the signature HSGQ's GPON OLTs
 // produce (W1087: a failed profile issue is retried 3 times, then the ONU is deactivated; ANY non-zero result fails it): the
 // OLT's Deactivate_ONU-ID for us within DEACT_LOOP_WINDOW_S, each after an O5 session of the window and not the password verdict
 // (no Password of ours within PASSWORD_WINDOW_MS before it), and the configuration requests (Create / Delete / Set / Set table)
 // the module refused (any result but 0) in the window (omcid's last_errors and refused tally). -> null or { deactivations,
-// refused_writes, window_s } (refused_writes may be 0: the signature's own minimum decides)
+// refused_writes } (refused_writes may be 0) — assist.json `loops`
 function deact_loop(inp) {
 	const ev = live(inp, 'events');
 	if (!ev || inp.now_s == null)
@@ -3050,87 +2939,7 @@ function deact_loop(inp) {
 		if (type(x) == 'object' && RESET_WRITE['' + x.action] && type(x.n) == 'int' && type(x.last_s) == 'int' &&
 		    inp.now_s - x.last_s <= DEACT_LOOP_WINDOW_S && x.n > w)
 			w = x.n;
-	return { deactivations: n, refused_writes: w, window_s: DEACT_LOOP_WINDOW_S };
-}
-
-// does a reset_loop signature's request q describe request it (the loop's trigger or a check item)?
-function rm_req(q, it) {
-	if (q.class != it.class) return false;
-	if (q.action != null && ACT[q.action] != it.action) return false;
-	if (q.answer != null && q.answer != it.answer) return false;
-	for (let a in (q.attributes ?? []))
-		if (index(it.attributes ?? [], a) < 0) return false;
-	return true;
-}
-
-// does the line show this row's signature? S: { rl, dl, olt_vendor }
-function rm_matches(sig, S) {
-	if (sig.olt_vendor != null && index(sig.olt_vendor, S.olt_vendor) < 0)
-		return false;
-	if (sig.kind == 'reset_loop') {
-		if (!S.rl) return false;
-		if (sig.trigger != null && !rm_req(sig.trigger, S.rl.trigger)) return false;
-		for (let q in (sig.check_has ?? []))
-			if (!length(filter(S.rl.check, (it) => rm_req(q, it)))) return false;
-		return true;
-	}
-	return !!S.dl && S.dl.deactivations >= sig.min && S.dl.refused_writes >= sig.refused_writes;
-}
-
-// an owner's value of a remedy row's option: set and not empty — gpon.onu.persona `auto` is the automatic choice (its default
-// as the registry states it, gpon_keys.h), no owner's value
-function rm_owner_set(gpon, opt) {
-	const v = gpon[opt];
-	return v != null && trim('' + v) != '' && !(opt == 'persona' && trim('' + v) == 'auto');
-}
-
-// what keeps a matching row from being offered (null: nothing) — never over an owner value, one trial at a time, a row once per
-// day: an option the row changes that the owner already set (W1189 §4 S: a remedy never replaces the owner's value; a list option
-// with any item counts — its trial would mix with the owner's rows), an experiment open in the agent's journal, the row tried in
-// the last 24 h (st.remedies, fixes.uc apply_remedy)
-function rm_blocked(inp, r) {
-	for (let c in r.remedy.changes) {
-		const x = rm_change(c);
-		if (x && rm_owner_set(inp.gpon, x.opt))
-			return 'owner_value';
-	}
-	if (inp.trial_open)
-		return 'trial_open';
-	const t = dig(inp.state, 'remedies', r.id, 'time_s');
-	if (type(t) == 'int' && (t > (inp.wall_s ?? time()) || (inp.wall_s ?? time()) - t < 86400))
-		return 'tried';
-	return null;
-}
-
-// the remedy section of assist.json, and the finding of the one row offered (the first active row whose signature the line
-// shows and nothing blocks): only while the line FAILS — a signature is itself a failure (a reset loop, a deactivation loop)
-function find_remedy(inp, out, rl, olt_vendor) {
-	const T = inp.remedies;
-	const S = { rl: rl, dl: deact_loop(inp), olt_vendor: olt_vendor };
-	const sec = { table: { rows: T.n, active: T.active, error: T.error },
-		signals: { reset_loop: !!rl, deactivations: S.dl ? S.dl.deactivations : 0, refused_writes: S.dl ? S.dl.refused_writes : 0 },
-		matched: [] };
-	let offered = null;
-	for (let r in T.rows) {
-		if (!r.active || !rm_matches(r.signature, S))
-			continue;
-		const why = rm_blocked(inp, r);
-		push(sec.matched, { id: r.id, state: (why || offered) ? 'not-offered' : 'offered', why: why ?? (offered ? 'another' : null) });
-		if (!why && !offered)
-			offered = r;
-	}
-	if (offered) {
-		const r = offered, mins = int(r.revert.after_s / 60);
-		push(out, finding('omci.remedy_' + r.id, 'warn', 'omci', 'omci.remedy',
-			{ id: r.id, signature: r.signature.kind, remedy_evidence: map(r.evidence, (e) => e.kind), revert_after_s: r.revert.after_s },
-			'The module knows a change that may stop this.',
-			sprintf('It changes how the module answers the OLT. The module tries it for %d minutes and keeps it only if the line then holds.', mins),
-			[ evidence('ev.remedy', { id: r.id, remedy_evidence: map(r.evidence, (e) => e.kind) },
-				'A recorded line shows it working.') ],
-			{ tier: 2, kind: 'trial', label_code: 'fix.try_remedy', label: 'Try the change', remedy: r.id,
-			  revert_after_s: r.revert.after_s, keep_if_held: true, effect: 'reregister' }));
-	}
-	return sec;
+	return { deactivations: n, refused_writes: w };
 }
 
 // TASKS #696: does omcid's Service Map say the OLT's services on a port of kind `want` (veip / pptp) the module lacks reach the
@@ -3159,14 +2968,16 @@ function find_uni_type(inp, out) {
 	const tr = inp.trace;
 	if (!tr.available) return;
 	const g = inp.gpon;
-	// W1232 (W1231 C2): the port type in force is omcid's resolved shape's (persona.shape.uni_type: the owner's, else the base's,
-	// under the automatic template); the option as stored only while the shape reads it and publishes none. A template that
-	// decides the port type (shape_decider): its router point's kind (the Service Map's: ME 329 a VEIP, ME 11 a PPTP)
+	// W1232 (W1231 C2): the port type in force is omcid's resolved shape's (the row shape.uni_type: the owner's, else the base's —
+	// under the base's own template its router point's, W1334 §5.6 R4); a template's own shape that publishes none (a template
+	// named in the settings, an older omcid under the base's own): its router point's kind (the Service Map's: ME 329 a VEIP,
+	// ME 11 a PPTP); else the option as stored
 	const kind_of = (v) => (lc(v ?? '') == 'veip') ? 'veip' : 'pptp';
-	const ut_sh = shape_value(inp, 'uni_type'), ut_by = shape_decider(inp, 'uni_type');
+	const ut_sh = shape_value(inp, 'uni_type'), ut_by = uni_type_decider(inp);
+	const ut_from = template_from(inp);
 	const rpc = dig(inp.svcmap, 'router_point', 'class');
-	const ours = (ut_sh && type(ut_sh.v) == 'string') ? kind_of(ut_sh.v) : !ut_by ? kind_of(g.uni_type) :
-		     (rpc == 329) ? 'veip' : 'pptp';
+	const ours = (ut_sh && type(ut_sh.v) == 'string') ? kind_of(ut_sh.v) : (ut_from != 'unit' && ut_from != 'model') ?
+		     kind_of(g.uni_type) : (rpc == 329) ? 'veip' : 'pptp';
 	const st = stored_index(inp.stored);
 	let want = null, ok = 0, failed = 0, stored = 0;
 	for (let i = 0; i < length(tr.records); i++) {
@@ -3202,9 +3013,9 @@ function find_uni_type(inp, out) {
 			  ...(length(lost) ? { lost: lost } : {}), ...(ut_by ? { decided_by: ut_by } : {}) },
 		'The OLT expects a different kind of port on this module.',
 		// (#526 FD10: with the fibre in, a wrong type may make the OLT de-register the serial — ISPC5 §5c.2, L1, E03)
-		ut_by ? 'With the fibre in, a wrong type can make the OLT drop the module\'s registration. ' + DECIDED_TEXT[ut_by] :
-		sprintf('The module can present %s instead, and then re-registers. With the fibre in, a wrong type can make the OLT drop the module\'s registration.',
-			want == 'veip' ? 'a virtual port' : 'a physical Ethernet port'),
+		ut_by ? 'With the fibre in, a wrong type can make the OLT drop the module\'s registration. ' + DECIDED_TEXT :
+		sprintf('The module can present %s instead, and then re-registers. With the fibre in, a wrong type can make the OLT drop the module\'s registration. ',
+			want == 'veip' ? 'a virtual port' : 'a physical Ethernet port') + TRIAL_TEXT,
 		ev, ut_by ? null : { tier: 2, kind: 'uci', label_code: 'fix.set_uni_type', label: want == 'veip' ? 'Switch to the virtual port type (VEIP)' : 'Switch to the Ethernet port type (PPTP)',
 		      uci: [ [ 'gpon', 'onu', 'uni_type', want ] ], effect: 'reregister', observe_first: false }));
 }
@@ -3220,8 +3031,8 @@ function find_mgmt(inp, out) {
 	if (!(match(mv, /^[0-9]{1,4}$/) && int(mv) >= 1 && int(mv) <= 4094))
 		return;
 	push(out, finding('mgmt.vlan_local', 'info', 'service', 'mgmt.vlan_local', { mgmt_vlan: int(mv) },
-		'The management VLAN stays on the module',
-		'You set a management VLAN, so the module handles it here. By default it tries to get an address on that VLAN. For now its traffic stays on the module and does not go to the LAN.',
+		'The management VLAN stays on the module.',
+		'A management VLAN is set, so the module handles it: it requests an address on it. Its traffic stays on the module and does not reach the LAN. Clear the management VLAN setting to turn this off.',
 		[ evidence('ev.mgmt_local', { mgmt_vlan: int(mv) },
 			'A management VLAN is set, so the module keeps it and does not pass it to the LAN.') ]));
 }
@@ -3341,7 +3152,7 @@ function find_ranging_loop(inp, out) {
 	push(out, finding('reg.ranging_loop', 'info', 'registered', 'reg.ranging_loop',
 		{ loops: loops, cycles: cyc.to1, cycling_s: cyc.secs, ploam_timeout_1_ms: cur, raise_ms: raised },
 		'The OLT keeps starting this module\'s registration without completing it.',
-		'If the serial number is right and the fibre is good, the operator\'s registration may be running out of time. Check the fibre and the distance first. An advanced setting can give each attempt longer, but it rarely helps.',
+		'If the serial number and the fibre are fine, each registration attempt may time out before the OLT completes it. Check the fibre and its length first.',
 		[ evidence('ev.ranging_loop', { loops: loops, secs: cyc.secs },
 			sprintf('Registration started and stopped %d times in the last %d seconds.', loops, cyc.secs)) ]));
 }
@@ -3419,7 +3230,7 @@ function find_alloc_reorder(inp, out) {
 		if (same_set && reordered) {
 			push(out, finding('ploam.alloc_reorder', 'info', 'registered', 'ploam.alloc_reorder', { count: length(b) },
 				'The OLT re-registered this module and set up its upstream channels in a different order.',
-				'This module handles the new order the same way the original firmware does. If the upload stops working after a reconnection, report it to the operator.',
+				'This module handles the new order the same way the original firmware does. If the upload stops working after a reconnection, report it from the PON Logger page.',
 				[ evidence('ev.alloc_reorder', { count: length(b) },
 					sprintf('The OLT re-sent %d upstream channels in a new order after a reconnection.', length(b))) ]));
 			return;
@@ -3447,28 +3258,28 @@ function find_host_serial(inp, out) {
 
 
 
-// TASKS #583 (W740): the model build's first round got no answer from omcid, the program that handles the provider's settings
-// (model.uc omcid_answering false). The monitor restarts a stuck omcid by itself (~20 s, its own check), so this says what is
+// TASKS #583 (W740): omcid, the program that handles the provider's settings, did not answer rpcd (its back-off: the caller's
+// opts.omcid_answering false -> inp.omcid_answering). The monitor restarts a stuck omcid by itself (~20 s, its own check), so this says what is
 // happening meanwhile — the live unit's first r635 boot showed only "the connection assistant did not answer".
 function find_omcid(inp, out) {
 	if (inp.omcid_answering !== false)
 		return;
 	push(out, finding('omcid.not_answering', 'warn', 'omci', 'omcid.not_answering', {},
-		'omcid does not answer.',
-		'It handles the OLT configuration. The module restarts it by itself; check again in a minute. If this persists, restart the module.',
-		[ evidence('ev.omcid_no_answer', {}, 'omcid gave no answer within 1.5 seconds.') ],
+		'The GPON service does not answer.',
+		'It handles everything the OLT sets up. The module restarts it by itself: check again in a minute. If this persists, restart the module.',
+		[ evidence('ev.omcid_no_answer', {}, 'The GPON service gave no answer within 1.5 seconds.') ],
 		{ tier: 0, kind: 'none', label_code: 'fix.none', label: null }));
 }
 
-// TASKS #687 (W1064): omcid answers the OLT as an OEM device (omcid.json `persona`, STATUS_SCHEMA §24) — said to the owner: we
+// TASKS #687 (W1064): omcid answers the OLT as an OEM device (persona.json `persona`, STATUS_SCHEMA §24) — said to the owner: we
 // present the OEM's equipment to the OLT, never to the user. Only while the omcid that wrote it runs
 // W1079: an ANSWER persona (the module's own MIB, only its OEM's answer rule — the G-010G-R, the F601, ma5671a_own) says nothing
 // here: the module presents its own equipment and stores nothing. W1189 (R4): the device's equipment is what the OLT sees only
-// while its own template is the MIB in force — `shape.from` device; a template named by the owner replaces the shape (the base
-// stays in force, its identity presented — the shape is the named template's)
+// while its own template is the MIB in force — the row shape.template from `model`; a template named by the owner replaces the
+// shape (the base stays in force, its identity presented — the shape is the named template's)
 function find_persona(inp, out) {
 	const p = persona_doc(inp);
-	if (!p || type(p.name) != 'string' || p.name == '' || dig(p, 'shape', 'from') != 'device')
+	if (!p || type(p.name) != 'string' || p.name == '' || template_from(inp) != 'model')
 		return;
 	const nd = [];
 	for (let c in (type(p.not_delivered) == 'array' ? p.not_delivered : []))
@@ -3482,10 +3293,10 @@ function find_persona(inp, out) {
 	// by item NUMBER: a G.988 name carries OMCI jargon (PPTP, UNI) and is never rendered in words (as ev.other_refused)
 	const ndn = map(nd, (c) => '' + c['class']);
 	const f = finding('omcid.persona', 'info', 'omci', 'omcid.persona',
-		{ name: p.name, label: label, accept: p.accept, not_delivered: nd, accepted: acc },
+		{ name: p.name, label: label, unsupported: answer_rule(inp), not_delivered: nd, accepted: acc },
 		sprintf('The module presents itself to the OLT as %s.', label),
 		'The OLT sees that device\'s equipment.' +
-		(length(ndn) ? sprintf(' It can set up equipment this module has no hardware for (item%s %s): kept, not delivered.',
+		(length(ndn) ? sprintf(' It has set up equipment this module has no hardware for (item%s %s): kept, not delivered.',
 			length(ndn) == 1 ? '' : 's', join(', ', ndn)) : '') +
 		(acc ? sprintf(' The module answered %d request%s as that device does and keeps %s as sent.', acc, acc == 1 ? '' : 's',
 			       acc == 1 ? 'it' : 'them') : ''),
@@ -3496,11 +3307,11 @@ function find_persona(inp, out) {
 }
 
 // TASKS #689 (W1066): with no persona, omcid's DEFAULT POLICY answers a request the module cannot carry out as done and stores it
-// (omcid.json `persona`: accept `default`, accepted_unapplied, accepted[]) — said to the owner, who sees what the module really
-// does. Only while the omcid that wrote it runs; a persona's own count is omcid.persona's
+// (persona.json `persona`: the row unsupported `default`, accepted_unapplied, accepted[]) — said to the owner, who sees what the
+// module really does. Only while the omcid that wrote it runs; a persona's own count is omcid.persona's
 function find_accepted(inp, out) {
 	const p = persona_doc(inp);
-	if (!p || p.accept != 'default' || type(p.accepted_unapplied) != 'int' || p.accepted_unapplied < 1)
+	if (!p || answer_rule(inp) != 'default' || type(p.accepted_unapplied) != 'int' || p.accepted_unapplied < 1)
 		return;
 	const req = [], cls = [];
 	for (let a in (type(p.accepted) == 'array' ? p.accepted : [])) {
@@ -3539,14 +3350,26 @@ function find_accepted(inp, out) {
 	push(out, f);
 }
 
-// W1189 (TASKS #734 §1.2 / §1.5; TASKS #759): what the ROUTER must do outside OMCI on this line, as the device in force states it
-// (omcid.json persona `router_advice[]`, the base's entry) — SHOWN as advice the module cannot check, never applied (no fix: the
-// router is not the module's to configure), and never sends the owner to the operator (the module replaces its ONT). One info
-// finding, one sentence per row in the entry's order; a row that is not `required` says it may be needed, a provisional one that
-// it is not yet confirmed. Only while the omcid that wrote it runs. The page's box "What the router must do" renders the same
-// rows by `kind` (its own translated sentence); these texts are the CLI's and the fallback. A kind this file does not know is
+// THE ROUTER PLAN (W1189, W1272; one finding since TASKS #777 R1, W1279): what the ROUTER must do outside OMCI on this line — ONE
+// finding, `router.advice`, SHOWN as advice the module cannot check, never applied (no fix: the router is not the module's to
+// configure), and never sending the owner to the operator (the module replaces its ONT). Its rows come from every source, each
+// row saying which in `evidence`:
+//   the device in force (persona.json persona `router_advice[]`, the base's entry; only while the omcid that wrote it runs):
+//     evidence `model` · `maker` · `provisional`, the entry's own;
+//   the OLT's provisioning of THIS line (line_advice, once the OLT's configuration is in): evidence `olt`.
+// ONE merge (router_plan): by `kind`, on ONE precedence over `evidence` — olt > model > maker > provisional. Every row of a kind's
+// strongest source stays (several are normal: one TV proxy per VLAN); a weaker source's rows of that kind give way, each kept
+// as data on the kind's first remaining row (`replaces[]` {evidence, + its kind's own values}), so a reader can say what the
+// stronger source replaced. A kind is the merge unit, never kind + VLAN: the stronger source states the kind's whole set for
+// this line (a device's TV VLAN the OLT does not carry TV on is outranked, not kept beside the OLT's). Nothing is suppressed by
+// name. One sentence per row (advice_text, the one home of every row's English: the CLI's and the fallback; the page's box
+// "What the router must do" renders the rows by `kind` with its own translated sentence). A kind this file does not know is
 // counted, never guessed at
-const ADVICE_KINDS = [ 'wan_vlan', 'wan_proto', 'dhcp_vendor_class', 'dhcp_client_id', 'wan_mac_gateway', 'igmp_version', 'mtu' ];
+const ADVICE_KINDS = [ 'wan_vlan', 'wan_proto', 'dhcp_vendor_class', 'dhcp_client_id', 'wan_mac_gateway', 'igmp_version', 'mtu',
+		       'igmp_proxy', 'tv_firewall', 'mld_version', 'igmp_snooping' ];
+const ADVICE_VALUES = [ 'vid', 'tagged', 'proto', 'text', 'form', 'v', 'bytes', 'internet', 'net' ];   // a kind's own values
+const ADVICE_RANK = { olt: 4, model: 3, maker: 2, provisional: 1 };
+const TV_NET = { igmp: '224.0.0.0/4', mld: 'ff00::/8' };       // the TV ranges a firewall row opens (tv_firewall)
 const ADVICE_PROTO = { dhcp: 'DHCP', pppoe: 'PPPoE', static: 'a fixed address' };
 function advice_text(a) {
 	const k = a.kind;
@@ -3562,42 +3385,170 @@ function advice_text(a) {
 			: 'The router must send a DHCP client identifier.';
 	if (k == 'wan_mac_gateway')
 		return 'The router\'s internet connection must use the MAC address of the operator\'s own gateway.';
-	if (k == 'igmp_version' && (a.v == 2 || a.v == 3))
-		return sprintf('For TV, the router must use version %d of the TV protocol (IGMP version %d).', a.v, a.v);
 	if (k == 'mtu' && type(a.bytes) == 'int')
 		return sprintf('The router\'s internet connection must use an MTU of %d bytes.', a.bytes);
+	if (k == 'igmp_proxy')
+		return 'The router must run a TV proxy (IGMP proxy) toward the LAN with the TV boxes. ' +
+			(a.internet ? 'Its upstream side is the router\'s internet connection, which also carries the TV.'
+			: (type(a.vid) == 'int') ? sprintf('Its upstream side is VLAN %d of the router\'s connection to the module.', a.vid)
+			: (a.tagged === false) ? 'Its upstream side is the router\'s connection to the module, without a VLAN tag.'
+			: 'Its upstream side is the router\'s connection to the module, on the VLANs the TV arrives on.');
+	if (k == 'tv_firewall' && TV_NET[a.proto] && a.net == TV_NET[a.proto])
+		return sprintf('The router\'s firewall must let TV in from the module\'s side (%s, and UDP to %s).',
+			(a.proto == 'mld') ? 'MLD' : 'IGMP', a.net);
+	if (k == 'igmp_version' && type(a.v) == 'int' && a.v >= 1 && a.v <= 3)
+		return sprintf('For TV, the router must use version %d of the TV protocol (IGMP version %d).', a.v, a.v);
+	if (k == 'mld_version' && (a.v == 1 || a.v == 2))
+		return sprintf('For TV, the router must use version %d of the TV protocol (MLD version %d).', a.v, a.v);
+	if (k == 'igmp_snooping')
+		return 'The router\'s LAN switch and Wi-Fi should filter TV (IGMP snooping), so it does not flood every port.';
 	return null;
 }
-function find_router_advice(inp, out) {
+function advice_rank(e) {
+	const n = (type(e) == 'string') ? ADVICE_RANK[e] : null;
+	return (type(n) == 'int') ? n : 0;
+}
+// the merge: rows in source order (the device's, then the line's); returns the plan's rows, each replaced one recorded
+function router_plan(rows) {
+	const top = {}, lead = {}, plan = [];
+	for (let r in rows)
+		if (top[r.kind] == null || advice_rank(r.evidence) > top[r.kind])
+			top[r.kind] = advice_rank(r.evidence);
+	for (let r in rows)
+		if (advice_rank(r.evidence) == top[r.kind]) {
+			push(plan, r);
+			if (!lead[r.kind]) lead[r.kind] = r;
+		}
+	for (let r in rows)
+		if (advice_rank(r.evidence) < top[r.kind]) {
+			const x = { evidence: r.evidence };
+			for (let k in ADVICE_VALUES)
+				if (r[k] != null) x[k] = r[k];
+			const w = lead[r.kind];
+			w.replaces = [ ...(w.replaces ?? []), x ];
+		}
+	return plan;
+}
+
+// the OLT's provisioning of THIS line (evidence `olt`, lines null), from omcid's Service Map only (§39), never from a device
+// entry — today the TV rows (W1272, TASKS #772, W1260 §6) of the map's multicast services `delivered` `yes` and not of a UNI
+// the module lacks; the router VLAN = `router.vid`, else the first downstream / upstream entry's `router_vid`; the version =
+// `igmp.version`, the multicast operations profile's attribute 1 (ME 309 / 65531). A later fact of the line joins here:
+//   igmp_proxy     one per distinct router VLAN of the TV: vid (int, null = not one VLAN), tagged (false: the router gets the TV
+//                  untagged), internet (a delivered internet service reaches the router in the same form: the proxy's upstream
+//                  is the internet connection), services[] (the Service Map ids)
+//   tv_firewall    one per protocol family: proto igmp (net 224.0.0.0/4) / mld (net ff00::/8) — let the joins' protocol and
+//                  UDP to the TV range in from the WAN side
+//   igmp_version / mld_version   one per distinct version the profiles ask (v; services[]); none without a profile
+//   igmp_snooping  required false: recommended on the router's LAN, so TV does not flood every port
+function svc_router_vid(s) {
+	const r = dig(s, 'router', 'vid');
+	if (r != null)
+		return r;
+	for (let e in (type(s.ds) == 'array') ? s.ds : [])
+		if (type(e) == 'object' && e.router_vid != null)
+			return e.router_vid;
+	for (let e in (type(s.us) == 'array') ? s.us : [])
+		if (type(e) == 'object' && e.router_vid != null)
+			return e.router_vid;
+	return null;
+}
+function line_advice(inp) {
+	const tv = filter(map_services(inp, null), (s) => (s.mc || s.role == 'multicast') && s.delivered == 'yes' && s.absent_uni !== true);
+	if (!length(tv))
+		return [];
+	// the forms the internet reaches the router in (a delivered service of purpose internet: its router side both ways)
+	const inet = {};
+	for (let s in internet_services(inp))
+		if (s.delivered == 'yes' && s.purpose == 'internet') {
+			inet['' + svc_router_vid(s)] = true;
+			for (let e in [ ...((type(s.us) == 'array') ? s.us : []), ...((type(s.ds) == 'array') ? s.ds : []) ])
+				if (type(e) == 'object' && e.router_vid != null && e.router_vid != 'any')
+					inet['' + e.router_vid] = true;
+		}
+	const proxies = [], versions = [], families = [];
+	for (let s in tv) {
+		const id = '' + (s.id ?? '');
+		const r = svc_router_vid(s);
+		const key = (type(r) == 'int' || r == 'untagged') ? '' + r : '*';
+		let p = filter(proxies, (x) => x.key == key)[0];
+		if (!p) {
+			p = { key: key, kind: 'igmp_proxy', required: true, evidence: 'olt', lines: null,
+			      vid: (type(r) == 'int') ? r : null, tagged: (type(r) == 'int') ? true : (r == 'untagged') ? false : null,
+			      internet: key != '*' && !!inet[key], services: [] };
+			push(proxies, p);
+		}
+		push(p.services, id);
+		const v0 = dig(s, 'igmp', 'version'), v = (type(v0) == 'int') ? v0 : null;
+		const fam = (v == 16 || v == 17) ? 'mld' : 'igmp';
+		if (index(families, fam) < 0) push(families, fam);
+		if (v != null && ((v >= 1 && v <= 3) || v == 16 || v == 17)) {
+			const kind = (fam == 'mld') ? 'mld_version' : 'igmp_version', vv = (fam == 'mld') ? v - 15 : v;
+			let x = filter(versions, (y) => y.kind == kind && y.v == vv)[0];
+			if (!x) {
+				x = { kind: kind, required: true, evidence: 'olt', lines: null, v: vv, services: [] };
+				push(versions, x);
+			}
+			push(x.services, id);
+		}
+	}
+	const rows = [];
+	for (let p in proxies) { delete p.key; push(rows, p); }
+	for (let f in families)
+		push(rows, { kind: 'tv_firewall', required: true, evidence: 'olt', lines: null, proto: f, net: TV_NET[f] });
+	for (let x in versions) push(rows, x);
+	push(rows, { kind: 'igmp_snooping', required: false, evidence: 'olt', lines: null });
+	return rows;
+}
+
+// line_in: the OLT's configuration is in (omci stage ok / warn), so the line's provisioning is a source
+function find_router_advice(inp, out, line_in) {
 	const p = persona_doc(inp);
-	const rows = p ? p.router_advice : null;
-	if (type(rows) != 'array' || !length(rows))
-		return;
-	const items = [], said = [];
+	const rows = [];
 	let unknown = 0;
-	for (let a in rows) {
+	for (let a in (p && type(p.router_advice) == 'array') ? p.router_advice : []) {
 		const t = (type(a) == 'object' && index(ADVICE_KINDS, a.kind) >= 0) ? advice_text(a) : null;
 		if (!t) { unknown++; continue; }
 		const it = { kind: a.kind, required: a.required !== false, evidence: (type(a.evidence) == 'string') ? a.evidence : null,
 			     lines: (type(a.lines) == 'int') ? a.lines : null };
-		for (let k in [ 'vid', 'tagged', 'proto', 'text', 'form', 'v', 'bytes' ])
+		for (let k in ADVICE_VALUES)
 			if (a[k] != null) it[k] = a[k];
-		push(items, it);
-		push(said, t + (it.required ? '' : ' It may not be needed.') +
-			((it.evidence == 'provisional') ? ' This is not yet confirmed.' : ''));
+		push(rows, it);
 	}
-	if (!length(items))
+	if (line_in)
+		for (let r in line_advice(inp)) push(rows, r);
+	if (!length(rows))
 		return;
-	const label = (type(p.label) == 'string' && p.label != '') ? p.label : null;
+	const items = router_plan(rows);
+	const said = map(items, (it) => advice_text(it) + (it.required ? '' : ' It may not be needed.') +
+		((it.evidence == 'provisional') ? ' This is not yet confirmed.' : ''));
+	const label = (p && type(p.label) == 'string' && p.label != '') ? p.label : null;
 	push(out, finding('router.advice', 'info', 'service', 'router.advice',
-		{ device: (type(p.name) == 'string') ? p.name : null, label: label, advice: items, unknown: unknown },
+		{ device: (p && type(p.name) == 'string') ? p.name : null, label: label, advice: items, unknown: unknown },
 		'The router needs settings of its own on this line.',
 		join(' ', said) + ' The module cannot check the router.',
 		[],
 		{ tier: 0, kind: 'none', label_code: 'fix.none', label: null }));
 }
 
-// W1079 (user 2026-11-03, Q2): a write the module DRIVES and could not fit (omcid.json persona.refused[], STATUS_SCHEMA §24:
+// W1303 (W1310): the device chosen for the identity (or by name) could not be used — its OEM table document did not load
+// (persona.json persona.base.table {device, error}; only while that omcid runs), so the OLT gets no device persona at all. A
+// warning naming the device and the reason; nothing the owner can repair here (a damaged or missing firmware file: the next
+// firmware install brings it back)
+function find_persona_table(inp, out) {
+	const t = dig(persona_doc(inp), 'base', 'table');
+	if (type(t) != 'object' || type(t.device) != 'string')
+		return;
+	push(out, finding('id.persona_unusable', 'warn', 'omci', 'id.persona_unusable',
+		{ device: t.device, error: (type(t.error) == 'string') ? t.error : null },
+		sprintf('The module cannot answer as a %s.', t.device),
+		'A file of its device library could not be read, so the OLT gets no device profile. Installing the firmware again ' +
+		'restores the file.',
+		[],
+		{ tier: 0, kind: 'none', label_code: 'fix.none', label: null }));
+}
+
+// W1079 (user 2026-11-03, Q2): a write the module DRIVES and could not fit (persona.json persona.refused[], STATUS_SCHEMA §24:
 // the driver refused a request — a hardware table full —, a table could not grow above the memory floor, no room for another
 // ME). The class's refusal reached the OLT unless the persona is promiscuous; either way the service that needs the item is not
 // delivered — a warning naming each item. The CURRENT set-up's only (last_s at or after omcid's newest MIB reset, as
@@ -3643,8 +3594,8 @@ function find_guard(inp, out) {
 	}
 	if (g.olt_fw_guard == '0')
 		push(out, finding('fw.guard_off', 'warn', 'omci', 'fw.guard_off', {},
-			'Protection against operator software updates is switched off.',
-			'The operator could then replace this module\'s backup software without confirmation. Switch the protection back on.',
+			'Firmware protection is switched off.',
+			'The module still never installs the operator\'s firmware; only this extra safety net is off. Switching it back on takes effect at once.',
 			[ evidence('ev.guard_setting', { olt_fw_guard: '0' }, 'The protection setting is off.') ],
 			{ tier: 0, kind: 'uci', label_code: 'fix.guard_on', label: 'Switch the protection back on',
 			  uci: [ [ 'gpon', 'onu', 'olt_fw_guard', '1' ] ], effect: 'live', observe_first: false }));
@@ -3744,7 +3695,7 @@ function find_remote_control(inp, out) {
 		{ classes: kinds, count: length(rc.items), watching: !!rc.watching, last_s: last_s ? last_s : null },
 		'The OLT tried to take remote control of this module.',
 		'The module answered so that the OLT detects no fault, but it ran nothing and changed nothing. '
-		+ 'This kind of request is a back door; it is recorded here as a record of the attempt.',
+		+ 'The attempt is listed here for the record.',
 		ev,
 		{ tier: 0, kind: 'none', label_code: 'fix.none', label: null }));
 }
@@ -3758,6 +3709,9 @@ function applied_fixes(inp) {
 		const r = inp.state.fixes[id];
 		push(out, { id: id, code: r.code, kind: r.kind, tier: r.tier, time_s: r.time_s, mode: r.mode ?? 'apply' });
 	}
+	const t = inp.trial;
+	if (t && !inp.state.fixes[t.id])
+		push(out, { id: t.id, code: t.code, kind: 'trial', tier: 2, time_s: t.time_s, mode: 'trial' });
 	return out;
 }
 
@@ -3792,7 +3746,7 @@ function diagnose(inp) {
 		find_mgmt(inp, findings);
 	}
 	find_reset_loop(inp, findings, rl, olt_vendor);    // W943
-	const rem = find_remedy(inp, findings, rl, olt_vendor);   // TASKS #697 (W1096): the closed remedy table, on a failing line
+	const dl = deact_loop(inp);                        // TASKS #697 (W1096): the deactivation loop (assist.json `loops`)
 	find_host_serial(inp, findings);                   // #597 FD3 / IO5 (W771)
 	find_ranging_loop(inp, findings);                  // #599 FD5 (W774): a repeated O4->O2 ranging loop
 	find_header_clip(inp, findings);                   // #599 W773 §4.8: the upstream burst-preamble budget over 1024 bits
@@ -3801,14 +3755,15 @@ function diagnose(inp) {
 	find_persona(inp, findings);                       // TASKS #687: answering the OLT as an OEM device
 	find_accepted(inp, findings);                      // TASKS #689: the default policy's requests answered done, not carried out
 	find_refused(inp, findings);                       // W1079: the writes the module drives and could not fit
-	find_router_advice(inp, findings);                 // W1189 (TASKS #734, #759): what the router must do, shown — never applied
+	find_persona_table(inp, findings);                 // W1303: the device in force could not be used (its OEM table)
+	find_router_advice(inp, findings, omci.state == 'ok' || omci.state == 'warn');   // the router plan (W1279): shown, never applied
 	find_guard(inp, findings);
 	find_loid(inp, findings);                     // TASKS #656: the OLT rejected the LOID (its own verdict)
 	find_remote_control(inp, findings);           // TASKS #600: an OLT tried a remote-control ME
 	const svc0 = stage_service(inp, omci, findings);
 	const traffic = stage_traffic(inp, svc0);
 	const svc = service_after_traffic(inp, svc0, traffic, findings);       // TASKS #660 (W934): observed traffic outranks
-	// applied: the state file has a record of the fix
+	// applied: the state file has a record of the fix, or the journal's open trial names it (an identity fix: mode `trial`)
 	const af = applied_fixes(inp);
 	const byid = {};
 	for (let a in af) byid[a.id] = a;
@@ -3845,8 +3800,9 @@ function diagnose(inp) {
 		recording: { available: !!(inp.trace.available || inp.trace.ring), held: inp.trace.held ?? null,
 			records: inp.trace.available ? (inp.trace.count ?? 0) : null, reason: inp.trace.available ? null : inp.trace.reason },
 		inputs: { missing: expected_missing(inp), not_running: inp.stale },
-		// TASKS #697: present when there is something to say — the table refused, or the line shows a signature a row may name
-		...((rem.table.error || rem.signals.reset_loop || rem.signals.deactivations) ? { remedies: rem } : {})
+		// TASKS #697: the line's loops, present when it shows one — a reset loop (omci.reset_loop) or a deactivation loop
+		...((rl || dl) ? { loops: { reset_loop: !!rl, deactivations: dl ? dl.deactivations : 0,
+			refused_writes: dl ? dl.refused_writes : 0 } } : {})
 	};
 }
 
@@ -3874,12 +3830,10 @@ function run(opts) {
 return {
 	paths: paths, collect: collect, diagnose: diagnose, run: run, use_kb: use_kb, bus_use: bus_use, bus: bus,
 	explain_refusals: explain_refusals, refusal_inputs: refusal_inputs,
-	readjson: readjson, read_state: read_state, shellquote: shellquote, alive: alive, dig: dig, read_uptime: read_uptime,
+	readjson: readjson, read_state: read_state, trial_of: trial_of, trial_note: trial_note, assistant_trial: assistant_trial, shellquote: shellquote, alive: alive, dig: dig, read_uptime: read_uptime,
 	olt_of: olt_of,
-	// fixes.uc's attempt rule reads the OLT's rejections with the registration stage's own readers (one copy); its remedy trial
-	// reads the row's changes from the table (TASKS #697: the finding names the row only); its identity ask fills a device's
-	// label values from library.json (W1189)
-	remedy_table: remedy_table,
+	// fixes.uc's attempt rule reads the OLT's rejections with the registration stage's own readers (one copy); its identity ask
+	// fills a device's label values from library.json (W1189)
 	ploam_facts: ploam_facts, stop_is_ours: stop_is_ours, PASSWORD_WINDOW_MS: PASSWORD_WINDOW_MS,
 	// the tests' drivers (trace_equiv.uc)
 	trace_norm: trace_norm, trace_assist_doc: trace_assist_doc

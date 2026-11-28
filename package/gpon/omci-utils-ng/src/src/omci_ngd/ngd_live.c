@@ -213,6 +213,13 @@ const struct ngd_live_row ngd_live_rows[] = {
 #undef GAS
 	R("alarm.sets",         ST, NGD_LS_GTC_ALARM, 0, F, NGD_OP_GA_SETS_ALL, K, 1, 1, NULL, NULL),
 	R("alarm.latch_resets", ST, NGD_LS_GTC_ALARM, 0, F, NGD_OP_GA_RESETS, 0, 1, 1, NULL, NULL),
+	/* W1269 (TASKS #771, port_scoping/a4_specs/W1269_pon_tree_load_concept.md): the PON tree's upstream ALLOCATION extent from GTC
+	 * FRM_RANGE as the driver latches it (W1282, DEVIATIONS B55; ngd_live.h struct ngd_tree), read from gtc_alarm with the
+	 * alarm rows. The rolling highest and the class are kept 24 h; the per-period extent is not (the minute's highest is the
+	 * figure of record) */
+	R("pon.tree_us_pm",     G,  NGD_LS_TREE, 0, F, NGD_OP_TREE_NOW, 0, 1, 1, NULL, NULL),
+	R("pon.tree_us_max_pm", ST, NGD_LS_TREE, 0, F, NGD_OP_TREE_MAX, K, 1, 1, NULL, NULL),
+	R("pon.tree_us_class",  ST, NGD_LS_TREE, 0, F, NGD_OP_TREE_CLASS, K, 1, 1, NULL, NULL),
 };
 _Static_assert(sizeof ngd_live_rows / sizeof ngd_live_rows[0] == NGD_LIVE_N, "NGD_LIVE_N = the registry's rows");
 #undef R
@@ -226,27 +233,14 @@ _Static_assert(sizeof ngd_live_rows / sizeof ngd_live_rows[0] == NGD_LIVE_N, "NG
 #undef W64
 #undef W32
 
-const struct ngd_live_cli *const ngd_live_all_cli[] = { &c_lanpsg, &c_lantcg, &c_gtctcg, &c_gtcrg, &c_gpeigsg, &c_gpetgsg,
-	&c_sce_exc, &ngd_live_cli_scesg, &ngd_live_cli_gtcsg, &ngd_live_cli_gpesg, &ngd_live_cli_opticvg,
-	&ngd_live_cli_sce_discard, &ngd_live_cli_gpegtcg[0], &ngd_live_cli_gpegtcg[1], &ngd_live_cli_gpegtcg[2],
-	&ngd_live_cli_gpegtcg[3], &ngd_live_cli_gpegtcg[4], &ngd_live_cli_gpegtcg[5], &ngd_live_cli_gpegtcg[6],
-	&ngd_live_cli_gpegtcg[7], &ngd_live_cli_gpegtcg[8], &ngd_live_cli_gpegtcg[9], &ngd_live_cli_gpegtcg[10],
-	&ngd_live_cli_gpegtcg[11], &ngd_live_cli_gpegtcg[12], &ngd_live_cli_gpegtcg[13], &ngd_live_cli_gpegtcg[14],
-	&ngd_live_cli_gpegtcg[15] };
-const u32 ngd_live_all_cli_n = ARRAY_LEN(ngd_live_all_cli);
-
 /* DESIGN §15 "Never" (LIVE_SOURCES_498.md §1: ACK, ACC, reset, COR outside B27's cover, ACTIVE, CRED) — by verb, short and long
- * names; `onurg` is never used at all (the FSQM free count comes from pe_live) */
+ * names. `onurg` (a raw register read with no address whitelist, LIVE_SOURCES_498.md §1) is never sent: the FSQM free count
+ * comes from pe_live and the PON tree's FRM_RANGE from the driver's own latch in gtc_alarm (W1282, DEVIATIONS B55) */
 static const char *const never_verbs[] = {
 	"gtcag", "gtc_alarm_get", "gtc_counter_get", "gpegcg", "gpe_gem_counter_get", "lan_counter_get", "psm_counter_get",
 	"gpe_bridge_counter_get", "gpe_bridge_port_counter_get", "gtctcr", "gtc_total_counter_reset", "lanplsg",
 	"lan_port_lpi_status_get", "calmr1490g", "cal_measure_rssi_1490_get", "gtccg", "gtc_cfg_get", "gtcpg", "gtc_password_get",
 	"wolcg", "onurg", "onu_register_get",
-};
-/* DESIGN §15 "Allowed" (census classes NONE / IND / MBX; gtcsg ours only, B27) */
-static const char *const allowed_verbs[] = {
-	"lanpsg", "gtctcg", "lantcg", "gpegtcg", "gpeigsg", "gpetgsg", "gtcrg", "psmfsg", "scesg", "gpesg", "bosaasg", "bosasg",
-	"dcdcasg", "callag", "gtcsg", "gpe_sce_counter_get", "opticvg", "vig",
 };
 
 bool ngd_live_verb_forbidden(const char *verb)
@@ -260,12 +254,55 @@ bool ngd_live_verb_forbidden(const char *verb)
 	return false;
 }
 
-bool ngd_live_verb_allowed(const char *verb)
+/* ============================================================================================ the PON tree (W1269) */
+s32 ngd_tree_extent_pm(u32 word)
 {
-	if (ngd_live_verb_forbidden(verb)) return false;
-	for (u32 i = 0; i < ARRAY_LEN(allowed_verbs); i++)
-		if (str_eq(verb, allowed_verbs[i])) return true;
-	return false;
+	u32 mn = word >> 16, mx = word & 0xffffu;
+	if (mn > mx || mx >= NGD_TREE_FRAME_B) return NGD_LIVE_NULL;
+	return (s32)((mx + 1u) * 1000u / NGD_TREE_FRAME_B);
+}
+
+void ngd_tree_feed(struct ngd_tree *T, u64 t_ms, s32 ploam, bool have, u32 word, u32 age_ms)
+{
+	s32 pm;
+	T->now_pm = NGD_LIVE_NULL;
+	if (ploam < 0) return;                            /* the state is unknown: neither a value nor the end of a session */
+	if (ploam != 5) {                                 /* out of O5: the session ends (a new one starts at the next O5 sample) */
+		memset(T, 0, sizeof *T);
+		T->now_pm = NGD_LIVE_NULL;
+		return;
+	}
+	T->in_o5 = true;
+	if (!have || age_ms > NGD_TREE_FRESH_MS) return; /* no latch, or the driver stopped resetting: the latch only ages */
+	if ((pm = ngd_tree_extent_pm(word)) == NGD_LIVE_NULL) return;
+	T->now_pm = pm;
+	if (!T->n_valid) T->first_ms = t_ms;
+	T->last_ms = t_ms;
+	if (T->n_valid < 0xffffffffu) T->n_valid++;
+	if (pm < (s32)NGD_TREE_FLOOR_PM && T->n_low < 0xffffffffu) T->n_low++;
+	T->t[T->head] = t_ms;
+	T->pm[T->head] = (u16)pm;
+	T->head = (T->head + 1u) % NGD_TREE_RING;
+	if (T->n < NGD_TREE_RING) T->n++;
+}
+
+s32 ngd_tree_max_pm(const struct ngd_tree *T, u64 now_ms)
+{
+	s32 best = NGD_LIVE_NULL;
+	for (u32 k = 0; k < T->n; k++) {
+		u32 i = (T->head + NGD_TREE_RING - 1u - k) % NGD_TREE_RING;
+		if (T->t[i] > now_ms || now_ms - T->t[i] >= NGD_TREE_WIN_MS) continue;
+		if (best == NGD_LIVE_NULL || (s32)T->pm[i] > best) best = T->pm[i];
+	}
+	return best;
+}
+
+s32 ngd_tree_class(const struct ngd_tree *T)
+{
+	if (!T->in_o5) return NGD_LIVE_NULL;
+	if (T->n_low) return NGD_TREE_VARIES;
+	if (T->n_valid >= NGD_TREE_PIN_N && T->last_ms - T->first_ms >= NGD_TREE_PIN_MS) return NGD_TREE_PINNED;
+	return NGD_TREE_UNKNOWN;
 }
 
 /* ============================================================================================ init */
@@ -621,11 +658,6 @@ static void put_col(struct ngd_live_out *o, const struct ngd_live_ring *R, u32 c
 	base[len] = 0;
 }
 
-void ngd_live_body(struct ngd_live_out *o, const struct ngd_live *L, int ring, u32 last, bool tier_fast, u32 period_ms)
-{
-	ngd_live_body_win(o, L, ring, last, 0, tier_fast, period_ms);
-}
-
 /* W895 (TASKS #657 C1): the body over a WINDOW of the ring — `last` samples ending `skip` samples before the newest (skip 0:
  * the files' bodies, byte for byte: the same code); "seq" is the newest sample IN the document, so a reader's
  * seq - len(t) + 1 stays the first one's number (rpcd live_pick, pp_live.js) */
@@ -878,11 +910,6 @@ static bool next_u64(const char **p, const char *end, u64 *v)
 	*p = q;
 	*v = x;
 	return true;
-}
-
-bool ngd_live_stat_cpu(const char *s, u32 n, u64 *busy, u64 *total)
-{
-	return ngd_live_stat_cpu_line(s, n, "cpu", busy, total);
 }
 
 /* the same for one /proc/stat cpu line by name: "cpu" (all CPUs) or "cpuN" (one CPU — absent on a kernel without CPU N: false) */
@@ -1384,6 +1411,15 @@ static int ga_index(const char *k, u32 kl)
 	return -1;
 }
 
+/* W1282 (DEVIATIONS B55): the frm_range_<name> lines, index NGD_LIVE_GA_FRM_* */
+static int ga_frm_index(const char *k, u32 kl)
+{
+	static const char *const names[NGD_LIVE_GA_FRM_N] = { "last", "last_age_ms", "resets", "now" };
+	for (u32 f = 0; f < NGD_LIVE_GA_FRM_N; f++)
+		if (strlen(names[f]) == kl && !memcmp(k, names[f], kl)) return (int)f;
+	return -1;
+}
+
 void ngd_live_ga_parse(const char *s, u32 n, struct ngd_live_ga *ga)
 {
 	memset(ga, 0, sizeof *ga);
@@ -1404,6 +1440,10 @@ void ngd_live_ga_parse(const char *s, u32 n, struct ngd_live_ga *ga)
 		if (parse_u64(e, &e, 0, &x) || *e || x > 0xffffffffull) continue;
 		kl = (u32)(eq - line);
 		if (kl == 5 && !memcmp(line, "alarm", 5)) { ga->any = (u32)x; ga->have_any = true; }
+		else if (kl > 10 && !memcmp(line, "frm_range_", 10) && (f = ga_frm_index(line + 10, kl - 10)) >= 0) {
+			ga->frm[f] = (u32)x;
+			ga->frm_have |= 1u << f;
+		}
 		else if (kl == 12 && !memcmp(line, "latch_resets", 12)) { ga->resets = (u32)x; ga->have_resets = true; }
 		else if ((f = ga_index(line, kl)) >= 0) { ga->lvl[f] = (u32)x; ga->lvl_have |= 1u << f; }
 		else if (kl > 6 && !memcmp(line + kl - 6, "_latch", 6) && (f = ga_index(line, kl - 6)) >= 0 &&

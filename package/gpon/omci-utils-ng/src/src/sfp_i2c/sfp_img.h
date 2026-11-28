@@ -10,6 +10,11 @@
 #define SFP_IMG 640                 /* data[] per instance: 0..255 page 0, 256..639 the extra pages */
 #define SFP_ENC_MAX 1024            /* an encoded 640-B image is 906..909 chars; room for any name */
 
+/* the built-in default images (stock `-d yes`, their checksums corrected): defined ONCE, in sfp_img.c from the generated
+ * sfp_defaults.h (W1355, TASKS #792 O3: as static arrays in that header they were linked once per including file) */
+extern const u8 sfp_default_a0[256];
+extern const u8 sfp_default_a2[384];
+
 /* uClibc strtoul/strtol (C semantics: whitespace, sign, base 0/16 prefixes, overflow -> ULONG_MAX/LONG_MIN/MAX,
  * a leading '-' negates modulo 2^32). *end (may be NULL) = bytes consumed (0 when no digits). */
 u32 sfp_strtoul(const char *s, int *end, int base);
@@ -105,14 +110,15 @@ int sfp_ident_parse(const char *list, u32 *mask);
 void sfp_sn_bytes(u8 out[8], const char *str);
 /* fn_403a74 over a 96-byte buffer: minor 0 -> [63] = sum(0..62), [95] = sum(64..94); minor 1 -> [95] = sum(0..94) */
 void sfp_checksums(u8 *buf96, int minor);
-/* SFP-CC (2026-11-11): the checksums of a 96-byte image that do not match its bytes, as a mask — minor 0: SFP_CC_BASE
- * (A0[63] != sum(0..62)), SFP_CC_EXT (A0[95] != sum(64..94)); minor 1: SFP_CC_DMI (A2[95] != sum(0..94)). 0 = all right.
- * A host that checks them (RouterOS: "eeprom-checksum: bad") shows nothing of a module whose stored image has a wrong one. */
+/* SFP-CC (DEVIATIONS §G "the EEPROM serves correct checksums"): the sums of an image about to be SERVED, repaired. stock2's
+ * `-d yes` loads a stored A0 image as stored, so a wrong CC_BASE (A0[63] = sum of 0..62) or CC_EXT (A0[95] = sum of 64..94) —
+ * an image from another firmware, a hand edit, a host's own write — reaches the router as stored, and it reports the module's
+ * EEPROM as corrupt (a tester's unit held A0[95] 0xe0 where its bytes sum to 0xa0). minor 0: CC_BASE + CC_EXT; minor 1: CC_DMI
+ * (A2[95] = sum of 0..94). The sums are sfp_checksums' (the one computation every writer uses). buf96 >= 96 bytes; old (may be
+ * NULL) receives the stored bytes [63, 95] before the repair. Returns the mask of the sums that were wrong (0 = buf untouched). */
 #define SFP_CC_BASE 1u
-#define SFP_CC_EXT  2u
-#define SFP_CC_DMI  4u
-u32 sfp_cc_bad(const u8 *buf96, int minor);
-/* Repair the same checksums before an image is served; old receives the original bytes [63, 95] when non-NULL. */
+#define SFP_CC_EXT 2u
+#define SFP_CC_DMI 4u
 u32 sfp_cc_fix(u8 *buf96, int minor, u8 old[2]);
 
 /* D8 / S2: has the driver region been LOADED (by `-d yes`)? The driver zeroes it at insmod; `-s` never writes
@@ -120,9 +126,11 @@ u32 sfp_cc_fix(u8 *buf96, int minor, u8 old[2]);
  * full D8 decision (sfp_i2c.c sfp_region_loaded) also accepts the A0 header as evidence for A2 (the same `-d yes`
  * loads both) and the per-boot marker `-d yes` leaves, because a unit whose STORED image already lost its
  * thresholds (SPEC §5.1 S2 victims, W488 F3) loads an A2 whose bytes 0..39 — or 0..94 — ARE zero. */
-bool sfp_a0_loaded(const u8 *a0);             /* A0[0..19] not all zero */
-bool sfp_a2_has_content(const u8 *a2);        /* A2[0..94] not all zero */
 bool sfp_thresholds_zero(const u8 *a2);       /* A2[0..39] all zero (published as thresholds_zero) */
+/* fn_403998: the A2h alarm (warn 0: thr[0] high / thr[1] low) or warning (warn 1: thr[2] / thr[3]) flags of the five readings v
+ * (temperature, supply, bias, TX power, RX power) — SFP-THR-ZERO (W1291): a quantity whose four thresholds are all zero raises
+ * no flag (stock2 raised its high alarm and warning for any reading above an all-zero table) */
+u16 sfp_ddm_flags(const u16 thr[4][5], int warn, const u16 v[5]);
 
 /* D31 (user, 2026-10-01): a unit whose STORED A2 thresholds are all zero (an S2 victim) gets the MA5671A factory table
  * back, once, at the boot load (`-d yes`, sfp_i2c.c thr_restore). The table and the identity it is restricted to: */
@@ -279,8 +287,6 @@ bool sfp_wp_has_sdk(int minor, const u8 *wp);   /* wp[0..127] == the SDK set's (
 /* `-p` (stock's grammar, acted on since #624): index -> minor = index >> 8, start = index & 0xFF (the acting Lantiq tool's own
  * split, Nokia G-010S-A sfp_i2c @0x4024e4/@0x4024e8; `-i 366` = A2h 110); false for a minor other than 0/1 */
 bool sfp_wp_index(u32 index, int *minor, u32 *start);
-/* the option text -> 1 ('1') / 0 ('0', '' or absent: text NULL) / -1 (anything else: the caller logs it and treats it as 0) */
-int sfp_wp_parse(const char *text);
 /* wp[] as a JSON array of runs of equal non-zero bytes: [{ "from": a, "to": b, "mask": m }, ...] — at most SFP_WP_RUNS_MAX runs,
  * *more = true when runs were left out. Returns the length (no NUL counted), 0 if it did not fit. */
 #define SFP_WP_RUNS_MAX 16u

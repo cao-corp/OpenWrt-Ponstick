@@ -1,0 +1,18 @@
+MA5671A (W911, TASKS #658 W904 F12): the package's default rule (ping_reboot 8.8.8.8 every 6h) is not shipped — it would reboot
+a bridge-mode ONT every 6 hours (its management address has no route to the internet). Until W911 the target's
+uci-defaults 95-watchcat-sfp deleted that rule at the first boot; one patch is one mechanism and needs no first-boot script.
+
+--- a/watchcat.config
++++ b/watchcat.config
+@@ -1,8 +1,3 @@
+-config watchcat
+-	option period '6h'
+-	option mode 'ping_reboot'
+-	option pinghosts '8.8.8.8'
+-	option forcedelay '30'
+-	# For restart_iface and run_script, start a fresh failure window after
+-	# each recovery action finishes before allowing another restart.
+-	# option reset_failure_timer '1'
++# MA5671A: no rule by default (the feed's file carries a `ping_reboot` of 8.8.8.8 every 6h). This stick is a bridge: its
++# management address has no route to the internet, so that ping never succeeds and the rule would reboot the ONT every
++# 6 hours. Add a rule in LuCI (Services -> Watchcat), e.g. a ping of the host router's management address.

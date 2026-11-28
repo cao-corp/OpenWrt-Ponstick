@@ -17,6 +17,11 @@
 #define sb_init rt_sb_init
 #define sb_ok rt_sb_ok
 #endif
+#ifdef VH_MAX_ERRORS                        /* a tree from before W1355 (TASKS #792 X4): vlan_hw's own copy of qos_hw's io types */
+#define qh_io vh_io
+#define qh_opts vh_opts
+#define QH_REPLY_CAP VH_REPLY_CAP
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,10 +51,10 @@ static long call(void *ctx, const char *cmd, char *reply, u32 cap)
 
 int main(int argc, char **argv)
 {
-	static char reply[VH_REPLY_CAP];
+	static char reply[QH_REPLY_CAP];
 	static char out[1024 * 1024];
-	struct vh_opts o = { VH_GEM_IDS, NULL, 0 };
-	struct vh_io io;
+	struct qh_opts o = { VH_GEM_IDS, NULL, 0 };
+	struct qh_io io;
 	strbuf sb;
 	FILE *f;
 	char *line = NULL;

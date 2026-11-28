@@ -19,13 +19,9 @@
  *   kernel1_offs = 0x<B> · image1_addr = 0x<B0000000 + B>   with B = 0xC0000 + A KiB and B + C KiB = 16 MiB, A and C multiples of 64
  *   — or the SINGLE-SLOT layout (user, 2026-10-28): addmtdparts0 = addmtdparts1 = "…,15616k(linux)", kernel1_offs = 0xC0000,
  *   image1_addr = 0xB00C0000 (both slot definitions name the one partition: whichever slot U-Boot picks boots the one image)
- *   and in both: max_kernel_size 1-8 hex digits; boot_image0/1, kernel0/1_from_sf[_std] in config_onu's templates (co_uboot.h);
- *   bootcmd "run flash_flash", flash_flash "run select_image boot_image", boot_image "run boot_image${c_img};" (the Nokia
- *   G-010S-A's U-Boot 2015.04: "setenv boot_fail;run boot_image${c_img};", DATA: NOKIA-16MB), and a select_image that reads
- *   committed_image, image0_is_valid and image1_is_valid.
- *   THE SLOT U-BOOT STARTS NEXT (fm_next_slot): committed_image — except under the select_image a vendor 19.07 mod writes on a
- *   G-010S-A (it reads $next_active; install.sh v5.1 SELECT_NA), where next_active decides and only -1 defers to committed_image.
- *   Every rule on "committed" (committed_other, committed) reads that slot.
+ *   and in both: max_kernel_size a number U-Boot reads as itself (co_uboot.h cu_uboot_hex: hex, an optional lowercase 0x); boot_image0/1, kernel0/1_from_sf[_std] in config_onu's templates (co_uboot.h);
+ *   bootcmd "run flash_flash", flash_flash "run select_image boot_image", boot_image "run boot_image${c_img};", and a select_image
+ *   that reads committed_image, image0_is_valid and image1_is_valid.
  *
  * FIT (flash_headroom.py's rule, gate 2jt): a slot must hold the running image's span L (kernel + rootfs, up to rootfs_data) and
  * FM_OVERLAY_MIN_BLOCKS erase blocks of overlay. Boundaries move in 64 KiB erase blocks.
@@ -43,6 +39,7 @@
 #include "base/base.h"
 #include "str/str.h"
 #include "mtd/mtd.h"
+#include "omng_flash_refuse.h"
 
 #define FM_VERSION            "1"
 #define FM_FLASH_SIZE         0x01000000u          /* 16 MiB SPI-NOR (both units: W726) */
@@ -81,8 +78,6 @@ struct fm_layout {
 typedef const char *(*fm_get_fn)(const void *ctx, const char *name);
 /* env -> the layout; kind FM_L_UNSUPPORTED with why = "<variable>" naming the first one not in its form */
 void fm_layout_parse(fm_get_fn get, const void *ctx, struct fm_layout *l);
-/* the slot U-Boot starts next, 0 / 1, or -1 when the env does not say (see THE SLOT U-BOOT STARTS NEXT) */
-s32 fm_next_slot(fm_get_fn get, const void *ctx);
 static inline u32 fm_slot_off(const struct fm_layout *l, int s) { return s ? l->b : FM_SLOT0_OFF; }
 static inline u32 fm_slot_size(const struct fm_layout *l, int s) { return s ? FM_FLASH_SIZE - l->b : l->b - FM_SLOT0_OFF; }
 static inline const char *fm_kind_name(u8 k) { return k == FM_L_TWO ? "two" : k == FM_L_SINGLE ? "single" : "unsupported"; }
@@ -108,7 +103,7 @@ struct fm_facts {
 	bool env_read;
 	char env_why[160];
 	struct fm_layout lay;
-	s32 committed, valid[2];                   /* committed: the slot U-Boot starts next (fm_next_slot), -1 unknown */
+	s32 committed, valid[2];
 	bool marker, reset_marker;                 /* pp_layout / pp_reset present */
 	char marker_v[96];
 	bool flash_bad[2];                         /* flash_bad names the slot (retired) */
@@ -122,36 +117,12 @@ bool fm_rows_set(struct fm_facts *f, int total);
 /* the running slot from three sources (the command line's linux offset, the linux partition's sysfs offset and size, the names /
  * the single layout) checked against the env layout: 0 / 1, or -1 when they disagree or one is missing. The single layout runs 0. */
 s32 fm_running(const struct fm_facts *f);
-/* the absolute [off, off+size) of the partition ROW (mtd index) holding the whole slot s in the CURRENT kernel table, or -1 */
-int fm_slot_mtd(const struct fm_facts *f, int s);
 
 /* ============================================================================================== the decisions */
-#define FM_R_NO_MTD          0x00000001u  /* the partition table cannot be read */
-#define FM_R_RAM_BOOT        0x00000002u  /* not started from flash */
-#define FM_R_RUNNING_UNKNOWN 0x00000004u  /* the running slot cannot be determined without doubt */
-#define FM_R_ENV             0x00000008u  /* the boot loader settings cannot be read safely */
-#define FM_R_LAYOUT          0x00000010u  /* the env's slot variables are not in a form this tool knows */
-#define FM_R_TABLE           0x00000020u  /* the kernel's partition table is not the env's layout (changed since the start) */
-#define FM_R_SINGLE          0x00000040u  /* the single-slot layout has no other slot */
-#define FM_R_RUNNING_INVALID 0x00000080u  /* the running slot is not marked valid */
-#define FM_R_COMMITTED_OTHER 0x00000100u  /* the boot loader is set to start the other slot */
-#define FM_R_RETIRED         0x00000200u  /* the other slot was retired after a flash failure (flash_bad) */
-#define FM_R_NO_FIT          0x00000400u  /* the image (+ the settings + 5 overlay blocks) does not fit */
-#define FM_R_SPAN            0x00000800u  /* the running image's span is unknown (no rootfs_data) */
-#define FM_R_BUSY            0x00001000u  /* another flash job or a flash test is running */
-#define FM_R_PENDING         0x00002000u  /* a layout change or a reset to defaults waits for the next start */
-#define FM_R_NOT_IMAGE0      0x00004000u  /* a layout change runs only from image0 */
-#define FM_R_SAME            0x00008000u  /* the layout asked for is the one in place */
-#define FM_R_BOUNDARY        0x00010000u  /* the boundary is not on an erase block / outside the flash */
-#define FM_R_COMMITTED       0x00020000u  /* committed_image is not 0 (a layout change needs the running image0 committed) */
-#define FM_R_ARCHIVE         0x00040000u  /* the settings archive could not be made / is too big */
-#define FM_R_DEVICE          0x00080000u  /* the flash device is not the one examined (set by the program) */
-#define FM_R_LOCKED          0x00100000u  /* write-protected (set by the program) */
-#define FM_R_VALIDATOR       0x00200000u  /* config_onu's U-Boot validator finds an error in the resulting settings */
-#define FM_R_MKS             0x00400000u  /* max_kernel_size would exceed a slot */
-const char *fm_refusal_name(u32 bit);
-const char *fm_refusal_text(u32 bit);
+/* the refusals are the flash tools' ONE table (src/common/omng_flash_refuse.h: OMNG_FR_* bits, codes, texts, the start-setting and
+ * running-valid rules) */
 u32 fm_refusals_common(const struct fm_facts *f);         /* the rules every writing job shares */
+u32 fm_refusals_layout(const struct fm_facts *f);         /* ... and a layout change's own: image0 running and set to start */
 /* THE SETTINGS ROOM (W1039, W1034 F2): the overlay blocks a settings archive of alen bytes (0 = none) needs where it is carried —
  * the copy's target slot, a shrink's new image0 — so that the start which restores it succeeds: the settings image's data blocks
  * (fm_jffs2_len without its end block; sysupgrade.tgz stays while 80_mount_root's `tar xzf` writes beside it), the extracted files

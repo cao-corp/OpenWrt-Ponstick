@@ -6,17 +6,18 @@
 
 static const struct sid_board_row SID_BOARDS[] = {
 	{ "sps", "Source Photonics SPS-34-24T-HP-TDFO", "2011.12-lantiq-gpon-1.2.24",
-	  { "Huawei MA5671A", "Alcatel-Lucent G-010S-P", "FS GPON-ONU-34-20BI" }, { "emulated", "chip", "emulated" }, { "HWTC", "ALCL", NULL }, { NULL, "G010SP", NULL }, 3,
+	  { "Huawei MA5671A", "Nokia G-010S-P", "FS GPON-ONU-34-20BI" }, { "emulated", "chip", "emulated" }, { "HWTC", "ALCL", NULL }, 3,
 	  { "01e9bd915148c8f4ad80f7dffc63b5c4421e9f26da37cc123b20b87433c2e193" }, 1,
 	  { { 256, 512, 7424, 8192 } }, { 4 }, 1, { 0 }, 0, { NULL }, { NULL }, 0, NULL },
 	{ "tw", "T&W (Zyxel PMG3000-D20B)", "2011.12-lantiq-gpon-1.2.16-svn24575",
-	  { "Zyxel PMG3000-D20B" }, { "unknown" }, { NULL }, { NULL }, 1,
-	  { "60102688269c84da4e1a0d890f131ea533d5fb4aca0f29c6a7c26243508f556d" }, 1,
-	  { { 384, 64, 3648, 3648, 384, 64, 2624 } }, { 7 }, 1, { 0 }, 0, { NULL }, { NULL }, 0, NULL },
+	  { "Zyxel PMG3000-D20B" }, { "unknown" }, { NULL }, 1,
+	  { "7be053bff786651ca160285bd275fbb93a19a937d0137d715b2365172b37bb1e", "e7abc5af0c769c7a5f94fc54467b8c44c9a704b1b6c7390e113a5eee9cc89582", "60102688269c84da4e1a0d890f131ea533d5fb4aca0f29c6a7c26243508f556d" }, 3,
+	  { { 384, 64, 3648, 3648, 384, 64, 2368 }, { 384, 64, 3648, 3648, 384, 64, 2624 } }, { 7, 7 }, 2, { 0 }, 0, { NULL }, { NULL }, 0, NULL },
 	{ "cig", "CIG (Nokia G-010S-A)", "2015.04-lantiq-gpon-1.3.6.1",
-	  { "Nokia G-010S-A" }, { "chip" }, { "ALCL" }, { "G010SA" }, 1,
+	  { "Nokia G-010S-A" }, { "chip" }, { "ALCL" }, 1,
 	  { "c6c461ede9f5d9f3fd8117452a0e9c97e01bb29be40a9e4a2df4e9d39216a837" }, 1,
-	  { { 256, 512, 6144, 6144, 1024, 2112, 64, 64, 64 } }, { 9 }, 1, { 0 }, 0, { NULL }, { NULL }, 0, NULL },
+	  { { 256, 512, 6144, 6144, 1024, 2112, 64, 64, 64 } }, { 9 }, 1,
+	  { 256, 512, 7424, 8192 }, 4, { "select_image", "addmtdparts1", "kernel1_offs" }, { "setenv activate_image -1;if itest *${magic_addr} == ${magic_val} ; then if itest *${act_img_addr} == 0 ; then setenv activate_image 0;fi;if itest *${act_img_addr} == 1 ; then setenv activate_image 1;fi;mw ${magic_addr} 0x0;mw ${act_img_addr} 0x0;fi;if test $activate_image = -1 ; then setenv c_img $committed_image;else setenv c_img $activate_image;setenv activate_image -1;fi;if test $c_img = 0 && test $image0_is_valid = 0 ; then setenv c_img 1;fi;if test $c_img = 1 && test $image1_is_valid = 0 ; then setenv c_img 0;fi;if test $image0_is_valid = 0 && test $image1_is_valid = 0 ; then setenv c_img _err;fi;setenv boot_fail 0;exit 0", "setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot_env),7424k(image0),8192k(linux)", "0x800000" }, 3, "the G-010S-A layout conversion (g010sa.sh)" },
 };
 #define SID_NBOARDS (sizeof SID_BOARDS / sizeof SID_BOARDS[0])
 
@@ -64,10 +65,12 @@ static const struct sid_vendor_row SID_VENDORS[] = {
 	{ "HALN", "Halny", NULL },
 	{ "HWTC", "Huawei", NULL },
 	{ "ISKT", "Iskratel", NULL },
+	{ "LEOX", "Leox", NULL },
 	{ "NOKA", "Nokia", NULL },
 	{ "NOKW", "Nokia", NULL },
 	{ "PTIN", "Altice Labs (PT Inovacao)", NULL },
 	{ "RTKG", "Realtek", NULL },
+	{ "SCOM", "Sercomm", NULL },
 	{ "SMBS", "Sercomm", NULL },
 	{ "TMBB", "Tibit", NULL },
 	{ "TPLG", "TP-Link", NULL },

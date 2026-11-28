@@ -18,6 +18,17 @@ const char *const si_file_paths[SI_NFILES] = {
 	"/etc/openwrt_release", "/etc/openwrt_version", OMNG_VENDOR_IMAGE_VERSION, "/etc/peterpon_release",
 };
 
+long si_dev_pread(void *ctx, void *buf, u32 n, u64 off)
+{
+	struct si_dev *d = ctx;
+	for (;;) {
+		long r = pread(d->fd, buf, n, (s64)off);
+		if (r < 0) r = -errno;
+		if (r == -EINTR) continue;
+		return r;
+	}
+}
+
 void si_init(struct si *s, const struct si_io *io, const struct si_mem *mem)
 {
 	memset(s, 0, sizeof *s);
@@ -25,7 +36,6 @@ void si_init(struct si *s, const struct si_io *io, const struct si_mem *mem)
 	s->mem = *mem;
 	arena_init(&s->arena, mem->arena, SI_ARENA_CAP);
 	si_xz_bind(s);
-	xz_crc32_init();
 }
 
 void si_error(struct si *s, const char *code)
@@ -337,13 +347,6 @@ int si_fs_cat_range(struct si *s, const struct si_fsops *ops, void *fs, const ch
 }
 
 /* ------------------------------------------------------------------------------------------------ the document */
-static void kv_u(strbuf *sb, const char *k, u64 v, bool comma)
-{
-	if (comma) sb_putc(sb, ',');
-	omng_json_key(sb, k);
-	sb_printf(sb, "%llu", (unsigned long long)v);
-}
-
 static void kv_s(strbuf *sb, const char *k, const char *v, bool comma)
 {
 	if (comma) sb_putc(sb, ',');
@@ -362,18 +365,18 @@ void si_render(const struct si *s, const struct si_cost *c, strbuf *sb)
 	if (c->slot >= 0) sb_printf(sb, "%d", (int)c->slot);
 	else sb_puts(sb, "null");
 	kv_s(sb, "dev", c->dev, true);
-	kv_u(sb, "dev_bytes", s->io.size, true);
+	omng_json_kv_u(sb, "dev_bytes", s->io.size, true);
 
 	sb_puts(sb, ",\"uimage\":");
 	if (s->have_uimage) {
 		sb_putc(sb, '{');
 		kv_s(sb, "name", s->uimg.name, false);
-		kv_u(sb, "created_s", s->uimg.time, true);
-		kv_u(sb, "size", s->uimg.size, true);
-		kv_u(sb, "load", s->uimg.load, true);
-		kv_u(sb, "entry", s->uimg.ep, true);
-		kv_u(sb, "header_crc", s->uimg.hcrc, true);
-		kv_u(sb, "data_crc", s->uimg.dcrc, true);
+		omng_json_kv_u(sb, "created_s", s->uimg.time, true);
+		omng_json_kv_u(sb, "size", s->uimg.size, true);
+		omng_json_kv_u(sb, "load", s->uimg.load, true);
+		omng_json_kv_u(sb, "entry", s->uimg.ep, true);
+		omng_json_kv_u(sb, "header_crc", s->uimg.hcrc, true);
+		omng_json_kv_u(sb, "data_crc", s->uimg.dcrc, true);
 		sb_puts(sb, ",\"data_crc_ok\":");
 		if (s->uimg.dcrc_done) omng_json_bool(sb, s->uimg.dcrc_ok);
 		else sb_puts(sb, "null");
@@ -419,9 +422,9 @@ void si_render(const struct si *s, const struct si_cost *c, strbuf *sb)
 	} else {
 		sb_puts(sb, "null");
 	}
-	kv_u(sb, "cost_ms", c->cost_ms, true);
-	kv_u(sb, "cpu_ms", c->cpu_ms, true);
-	kv_u(sb, "read_bytes", s->read_bytes, true);
+	omng_json_kv_u(sb, "cost_ms", c->cost_ms, true);
+	omng_json_kv_u(sb, "cpu_ms", c->cpu_ms, true);
+	omng_json_kv_u(sb, "read_bytes", s->read_bytes, true);
 	sb_puts(sb, ",\"rss_peak_kb\":");
 	if (c->rss_peak_kb >= 0) sb_printf(sb, "%d", (int)c->rss_peak_kb);
 	else sb_puts(sb, "null");

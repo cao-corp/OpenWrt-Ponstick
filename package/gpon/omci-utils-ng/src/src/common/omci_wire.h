@@ -54,9 +54,9 @@
 			     (1u << 28) | (1u << 29))
 
 #define OMIO_TRACE_MSG     48u
-#define OMIO_TRF_TRUNC     0x01u   /* len > OMIO_TRACE_MSG: only the first 48 bytes are kept */
-#define OMIO_TRF_SECRET    0x02u   /* NEVER SET BY THE WRITER since W815 (D38). A reader's mark: a parsed recording whose line
-                                    * said [secret] (rules/replay_parse.c), honoured by trc_prepare (fail closed) */
+#define OMIO_TRF_TRUNC     0x01u   /* len > what the record keeps (omcid's log: OLOG_MSG_MAX bytes) */
+#define OMIO_TRF_SECRET    0x02u   /* NEVER SET BY A WRITER since W815 (D38): a parsed recording's mark (src/trace/rec_parse.c,
+                                    * a line that said [secret]); omci_trace drops it on read and marks by the rule alone */
 #define OMIO_TRF_EXT       0x04u   /* device id 0x0B (extended message) */
 /* (0x08u was OMIO_TRF_CHANGED — an answer the policy stage's rules rewrote; no writer since TASKS #672, removed W1099. A
  *  recording from an image that still had the rules shows such a record without the mark.) */

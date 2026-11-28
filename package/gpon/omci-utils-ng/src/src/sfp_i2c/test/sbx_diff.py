@@ -544,8 +544,26 @@ def idle_rate(res):
     # isaves: fakedev's write-back of an instance file, ONE per fake SFP ioctl (fakedev.c sfp_ioctl -> isave) — W652's
     # chk_idle uses it to price ours' rd_get drains at the model's cost
     isaves = sum(l.startswith('1 open("/cfg/w472/state/inst') and "O_WRONLY" in l for l in win)
+    # W1291 / W1298 §9: the driver's stats view (ours reads it once per status document: the engine's state, the banks, `loaded`)
+    # — the syscalls spent on it (its open, reads and close; in the model also fakedev's loaded.bin), taken out by chk_idle as a
+    # declared read: one per status document (<= 0.25 per idle pass), taken out whole like the declared ioctls — stock has no view
+    view = 0
+    vfd = set()
+    for l in win:
+        m = re.match(r'^1 open(?:at)?\((?:AT_FDCWD,)?"/cfg/w472/state/(?:vpe1_stats|loaded\.bin)",[^)]*\) = (-?\d+)', l)
+        if m:
+            view += 1
+            if int(m.group(1)) >= 0:
+                vfd.add(m.group(1))
+            continue
+        m = re.match(r"^1 (read|close)\((\d+)[,)]", l)
+        if m and m.group(2) in vfd:
+            view += 1
+            if m.group(1) == "close":
+                vfd.discard(m.group(2))
+    nview = sum(1 for l in win if re.match(r'^1 open(?:at)?\((?:AT_FDCWD,)?"/cfg/w472/state/vpe1_stats"', l))
     return {"passes": n, "syscalls": len(win) / n, "renames": sum(l.startswith("1 rename(") for l in win) / n,
-            "isaves": isaves / n}
+            "isaves": isaves / n, "view": view / n, "nview": nview / n}
 
 
 def writes(res):
@@ -627,7 +645,7 @@ def _cc(st, ou):
         diff = [i for i in range(min(len(a), len(b))) if a[i] != b[i]]
         if diff and (not set(diff) <= set(CC_POS[minor]) or not cc_right(b, minor)):
             bad.append("%s differs at %s, ours' sums right %s" % (k, diff[:8], cc_right(b, minor)))
-    ls, lo = norm_ioctl(st["ioctl"], False), norm_ioctl(ou["ioctl"], False)
+    ls, lo = tcs_strip(norm_ioctl(st["ioctl"], False), True), tcs_strip(norm_ioctl(ou["ioctl"], False), False)   # W1291
     if len(ls) != len(lo):
         bad.append("ioctl: %d lines stock, %d ours" % (len(ls), len(lo)))
     else:
@@ -648,11 +666,12 @@ def _cc(st, ou):
 
 
 def _cc_stored_bad(st, ou):
-    """a stored A0 whose CC_EXT is wrong (0xe0 over bytes that do not sum to it): stock serves 0xe0, ours repairs and stores the sum"""
+    """a stored A0 whose CC_EXT is wrong (0xe0 over bytes that do not sum to it): stock serves 0xe0, ours the sum; neither writes
+    the env; ours says it once in syslog"""
     ok, why = _cc(st, ou)
     s0, o0 = st["inst0"][1:641], ou["inst0"][1:641]
-    line = ou.get("syslog", "").count("CC_EXT (A0h byte 95) 0xe0 -> ")
-    ok = ok and s0[95] == 0xe0 and not cc_right(s0, 0) and cc_right(o0, 0) and writes(ou) == 1 and line == 1
+    line = ou.get("syslog", "").count("EEPROM A0h: the stored sfp_a0_low_128 has a wrong checksum (extended 0xe0 -> ")
+    ok = ok and s0[95] == 0xe0 and not cc_right(s0, 0) and cc_right(o0, 0) and writes(ou) == 0 and line == 1
     return ok, why + "; stock serves CC_EXT 0x%02x, ours 0x%02x, ours' line x%d, ours' writes %s" % (s0[95], o0[95], line, writes(ou))
 
 
@@ -689,116 +708,52 @@ def ours_waited(ou):
     return re.search(r"U-Boot environment lock \S+ held by .+ for \d+ ms already: waiting up to \d+ ms more", ou["syslog"]) is not None
 
 
-def chk_hw_probe_summary(st, ou, rest=None):
-    """W684 P4: stock's five `[check_hw_eeprom:1499]i=N ret=R …` lines become ONE ours line carrying the same five return
-    codes; every other stderr line is unchanged, in order. W1135 (TASKS #726 C): the line also carries each try's errno —
-    non-zero for every failed read (ret -1), 0 otherwise — and the text of each distinct one (stock printed none)."""
-    rx = re.compile(r"^\[check_hw_eeprom:1499\]i=(\d) ret=(-?\d+) ")
-    s_lines, o_lines = st["stderr"].splitlines(), ou["stderr"].splitlines()
-    rets = [m.group(2) for m in map(rx.match, s_lines) if m]
-    if len(rets) != 5:
-        return False, "stock printed %d per-try lines, want 5" % len(rets)
-    want = re.compile(r"^\[check_hw_eeprom:1499\] no hardware EEPROM at i2c-0 0x50: 5 of 5 reads failed \(ret %s; errno "
-                      r"(\d+) (\d+) (\d+) (\d+) (\d+)((?:(?:: |, )[^,;()]+)*)\); the emulated EEPROM serves the host$"
-                      % re.escape(" ".join(rets)))
-    got = [want.match(l) for l in o_lines]
-    hit = [m for m in got if m]
-    if len(hit) != 1:
-        return False, "ours printed %d summary lines with stock's return codes, want 1: %r" % (len(hit), o_lines[:6])
-    errs = [int(hit[0].group(i)) for i in range(1, 6)]
-    if any((r == "-1") != (e != 0) for r, e in zip(rets, errs)):
-        return False, "the errnos %r do not match the failed reads (ret %s)" % (errs, " ".join(rets))
-    if len(set(e for e in errs if e)) != hit[0].group(6).count(": ") + hit[0].group(6).count(", "):
-        return False, "the errno texts %r are not one per distinct errno %r" % (hit[0].group(6), errs)
-    summary = hit[0].group(0)
-    collapsed, done = [], False
-    for l in s_lines:
-        if rx.match(l):
-            if not done:
-                collapsed.append(summary); done = True
-            continue
-        collapsed.append(l)
-    if collapsed != o_lines:
-        return False, "ours' stderr is not stock's with the five lines collapsed: %r" % o_lines[:6]
-    return True, "W684 P4: 5 per-try lines -> 1 summary (ret %s; errno %s%s)" % (" ".join(rets), " ".join(map(str, errs)),
-                                                                                 hit[0].group(6))
+# W1291 SFP-TC-SHARE (DEVIATIONS §G): ours' `-d yes` sets each bank from mod_sfp_i2c's census of the ROUTER's bus and never opens
+# /dev/i2c-0 (the module's own GPIO 37/38 bus: the W684 / W842 / W1169 check, gone with W1291). In this sandbox no census is
+# planted, so both banks LISTEN (0xd0 / 0xd1). Declared for every row whose TEST step runs `-d yes`: stock's i2c-0 check (its
+# open, its I2C ioctls and close, its `[check_hw_eeprom:…]` stderr lines) is taken out of stock's side, every addr_set out of
+# both (held to their own property: ours sets exactly SFP0 0xd0 then SFP1 0xd1, before any load), and the address byte of
+# each instance (0x3C2) is compared apart. Everything else stays compared.
+TCS_ADDR = re.compile(r"^SFP([01]) cmd=80015302 nr=2\(addr_set\) ctrl\.len=\d+ val=([0-9a-f]{2}) ")
 
 
-SCAN_ADDR = re.compile(r"^I2C cmd=00000703 arg=000000(5[1-7]) ")
-SCAN_XFER = re.compile(r"^I2C cmd=00000720 arg=STACKPTR rw=1 size=1 ")
+def _dyes(step):
+    return step[0] == "test" and "-d" in step[1] and step[1][step[1].index("-d") + 1:step[1].index("-d") + 2] == ["yes"]
 
 
-def split_scan(res):
-    """W1169 (TASKS #749): ours reads 0x51..0x57 after check_hw_eeprom's 0x50 — on its own /dev/i2c-0 descriptor: an open, an
-    I2C_SLAVE per address in order, at most three SMBus receive-byte READS each (rw=1 size=1: nothing written), a close. Returns
-    (ours' normalised ioctl lines without that block, None) when the block is exactly that, else (lines, why)."""
-    lines = norm_ioctl(res["ioctl"], False)
-    first = next((i for i, l in enumerate(lines) if SCAN_ADDR.match(l)), None)
-    if first is None:
-        return lines, "no scan of 0x51..0x57"
-    if first == 0 or not lines[first - 1].startswith("open /dev/i2c-0 "):
-        return lines, "the scan does not start with its own open of /dev/i2c-0"
-    j, want, per = first, 0x51, 0
-    while j < len(lines):
-        l = lines[j]
-        m = SCAN_ADDR.match(l)
-        if m:
-            if int(m.group(1), 16) != want:
-                return lines, "address %s out of order (want %#x)" % (m.group(1), want)
-            want, per = want + 1, 0
-        elif SCAN_XFER.match(l):
-            per += 1
-            if per > 3:
-                return lines, "more than three tries at one address"
-        elif l.startswith("close fd="):
-            break
-        else:
-            return lines, "a line in the scan that is not an address or a read: %r" % l[:120]
-        j += 1
-    if want != 0x58 or j == len(lines):
-        return lines, "the scan stops at %#x / has no close" % (want - 1)
-    return lines[:first - 1] + lines[j + 1:], None
+def dyes_test(sc):
+    """a TEST step of this row runs ours' `-d yes` (its banks then follow the census for the rest of the row)"""
+    return any(_dyes(st) for st in sc["steps"] if st[1])
 
 
-def chk_scan(then=None, then_ioctl=False):
-    """W1169: ours' ioctl stream = stock's + the read-only scan block (split_scan), and nothing else — then `then` (another
-    property check), given the rest; then_ioctl: `then` compares the rest with stock's itself (chk_a0_chip's declared A0h
-    ioctls)"""
-    def f(st, ou):
-        rest, why = split_scan(ou)
-        if why:
-            return False, "W1169 scan: " + why
-        if not then_ioctl and rest != norm_ioctl(st["ioctl"], False):
-            return False, "W1169 scan: ours' ioctls without the scan differ from stock's"
-        note = "W1169: + the read-only scan of 0x51..0x57"
-        if then is not None:
-            ok, n2 = then(st, ou, rest)
-            return ok, note + "; " + n2
-        return True, note
-    return f
+def dyes_last(sc):
+    """the compared run (the last step) IS that `-d yes`: its addr_sets are in the compared stream"""
+    return bool(sc["steps"]) and bool(sc["steps"][-1][1]) and _dyes(sc["steps"][-1])
 
 
-def chk_a0_chip(st, ou, rest=None):
-    """W842 (SFP-A0-CHIP, TASKS #640): a physical EEPROM answers at i2c-0 0x50. Both binaries must SEE it (stdout "skip A0 init
-    value", no A0h load — the fixture's positive control); ours then switches the emulated A0h off and nothing else differs: its
-    ioctl stream is stock's plus the A0h address read and ONE addr_set(0, 0xff), and inst0 differs only in the address byte."""
-    if "skip A0 init value" not in st["stdout"] or "skip A0 init value" not in ou["stdout"]:
-        return False, "the chip was not found by both (stock %s, ours %s)" % ("skip A0 init value" in st["stdout"],
-                                                                             "skip A0 init value" in ou["stdout"])
-    a0 = [l for l in norm_ioctl(ou["ioctl"], False) if l.startswith("SFP0 cmd=80015302") or l.startswith("SFP0 cmd=40015303")]
-    if [l for l in norm_ioctl(st["ioctl"], False) if l.startswith("SFP0 cmd=80015302")]:
-        return False, "stock moved A0h (the fixture is not the case it claims)"
-    if len(a0) != 2 or "val=ff" not in a0[1]:
-        return False, "ours' A0h address ioctls are %r, want addr_get then addr_set val=ff" % a0
-    def other(res, drop, lines=None):           # the device opens/closes move with the first A0h ioctl: compared without them
-        return [l for l in (lines if lines is not None else norm_ioctl(res["ioctl"], False)) if l not in drop and
-                not l.startswith("open /dev/sfp_eeprom") and not l.startswith("close fd=")]
-    if other(ou, a0, rest) != other(st, ()):                # W1169: `rest` = ours without its scan block (chk_scan)
-        return False, "ours' other ioctls differ from stock's"
-    d = [i for i in range(len(st["inst0"])) if st["inst0"][i] != ou["inst0"][i]]
-    if d != [0x3C2] or ou["inst0"][0x3C2] != 0xFF:
-        return False, "inst0 differs at %r (want only the address byte 0x3c2, ours 0xff)" % [hex(i) for i in d]
-    return True, "W842: A0h switched off (0xff) beside the chip; stock left it at %#x" % st["inst0"][0x3C2]
+def tcs_strip(lines, stock):
+    """the declared class: addr_sets out of both sides, stock's i2c-0 check out of stock's, and the device opens / closes out of
+    both (ours opens /dev/sfp_eeprom1 earlier, for its addr_set: where a descriptor is opened is not the behaviour compared)"""
+    return [l for l in lines if not (TCS_ADDR.match(l) or l.startswith("open /dev/sfp_eeprom") or l == "close fd=FD"
+                                     or (stock and (l.startswith("open /dev/i2c-0 ") or l.startswith("I2C cmd="))))]
+
+
+def tcs_check(ou):
+    """ours' addr_sets in a `-d yes` row: SFP0 0xd0 then SFP1 0xd1 (no census: LISTEN), before any load; no /dev/i2c-0"""
+    raw = [re.sub(r"^pid=\d+ tid=\d+ ", "", l) for l in ou["ioctl"].splitlines()]
+    sets = [(i, m.group(1), m.group(2)) for i, m in ((i, TCS_ADDR.match(l)) for i, l in enumerate(raw)) if m]
+    first_load = next((i for i, l in enumerate(raw) if re.search(r"SFP[01] cmd=82845300 .*count=640 start=0 ", l)), len(raw))
+    if any("/dev/i2c-0" in l or l.startswith("I2C cmd=") for l in raw):
+        return False, "SFP-TC-SHARE: ours touched /dev/i2c-0"
+    if [(m, v) for _, m, v in sets[:2]] != [("0", "d0"), ("1", "d1")] or sets[1][0] > first_load:
+        return False, "SFP-TC-SHARE: ours' addr_sets %r (want SFP0 d0, SFP1 d1 before the first load)" % [(m, v) for _, m, v in sets]
+    if ou["inst0"][0x3C2] != 0xD0 or ou["inst1"][0x3C2] != 0xD1:
+        return False, "SFP-TC-SHARE: ours' banks %#x / %#x (want 0xd0 / 0xd1)" % (ou["inst0"][0x3C2], ou["inst1"][0x3C2])
+    return True, "SFP-TC-SHARE: both banks LISTEN (no census), no i2c-0"
+
+
+def masked(b):
+    return b[:0x3C2] + b[0x3C3:] if len(b) > 0x3C2 else b
 
 
 def img_br(lane=None, opt=None):
@@ -926,12 +881,15 @@ def _zero_thr_page(st, ou):
                                                                        (s_.get("env") or {}).get("refused"))
 
 
-def _unloaded(st, ou):
+def _b2_setup(st, ou):
+    """W1298 §8 B2: the monitor set the never-loaded EEPROM up (its line, A2h loaded whole) and refused nothing afterwards"""
     s_ = status_of(ou) or {}
-    n = sum(1 for l in ou["syslog"].splitlines() if "was never loaded" in l)     # the D8 refusal line (W814: no "(D8)" tag)
-    ok = writes(ou) == 0 and n == 1 and (s_.get("env") or {}).get("refused") == 2 and (writes(st) or 0) >= 1
-    return ok, "ours writes %s (stock %s), D8 log lines %d (rate-limited: want 1), refused %r (want 2)" % (
-        writes(ou), writes(st), n, (s_.get("env") or {}).get("refused"))
+    loads = [l for l in ou["ioctl"].splitlines() if re.search(r"SFP1 cmd=82845300 .*count=(\d+) start=0 ", l)
+             and int(re.search(r"count=(\d+)", l).group(1)) >= 256]
+    n8 = sum(1 for l in ou["syslog"].splitlines() if "was never loaded" in l)
+    ok = "setting it up now" in ou["syslog"] and bool(loads) and n8 == 0 and not (s_.get("env") or {}).get("refused")
+    return ok, "ours: the set-up line %s, A2h loads %d, D8 lines %d, refused %r" % (
+        "setting it up now" in ou["syslog"], len(loads), n8, (s_.get("env") or {}).get("refused"))
 
 
 def _s_zero_thr(st, ou):
@@ -1070,10 +1028,10 @@ def _rd_map(st, ou):
 
 # W652: /proc/driver/sfp_i2c/stats in the device model (/cfg/w472/state/vpe1_stats): the counter words become `vpe1`
 VPE1_FMT = ("load_addr: 0x83f00000\nhook: 0x041101c5\nmagic: 0x53465043\nstate: present\nbusy_ticks: %d\ntxn: %d\nseq: %d\n"
-            "consistent: yes\ncount_hz: 200000000\n")
+            "consistent: yes\ncount_hz: 200000000\nloaded: 1 1\n")
 # #535: the not-present case is our TC engine's view (its `engine:` line first) — the location still parses into `engine`
 VPE1_NOT = ("engine: tc (TC2 on VPE1, shared with Linux CPU)\nload_addr: 0x83f00000\nsda_irq: 10\nsda_irqs: 0\n"
-            "sda_rearms: 0\nstate: not present\n")
+            "sda_rearms: 0\nstate: not present\nloaded: 1 1\n")
 
 
 def _vpe1_present(st, ou):
@@ -1098,7 +1056,8 @@ def _vpe1_not(st, ou):
     if j is None or errs:
         return False, "status %s" % errs[:2]
     v = j["sfp_i2c"].get("vpe1")
-    want = {"present": False, "busy_ticks": None, "txn": None, "consistent": None, "count_hz": None, "delta": None}
+    want = {"present": False, "busy_ticks": None, "txn": None, "consistent": None, "count_hz": None, "aways": None,
+            "away_peak": None, "margin_min": None, "delta": None}
     eng = j["sfp_i2c"].get("engine", "absent")
     want_eng = {"kind": "tc", "tc": 2, "vpe": 1, "shared": True}
     return v == want and eng == want_eng, "vpe1 %r · engine %r" % (v, eng)
@@ -1232,10 +1191,11 @@ def wp_status(res):
 
 
 def chk_help_text(st, ou):
-    """W855: every option's row carries its own text — -r reads, -p and -X are listed, no "(null)" — on stdout, rc 0"""
+    """W855: every option's row carries its own text — -r reads, -p and -X are listed, -1 is not shifted, no "(null)", no -0
+    (W1352) — on stdout, rc 0"""
     o = ou["stdout"]
     ok = ou["rc"] == 0 and "(null)" not in o and "\n -r, --read-location\n\t\tprint the EEPROM" in o and "\n -p\n" in o and \
-        "\n -X\n" in o and "\n -0, --save-a0-low-128\n\t\taccepted for compatibility" in o and not ou["stderr"]
+        "\n -X\n" in o and "\n -1, --byte-access (default)\n\t\t-r reads bytes" in o and "\n -0" not in o and not ou["stderr"]
     return ok, "ours rc %s, rows -r/-p/-X right and no (null): %s" % (ou["rc"], ok)
 
 
@@ -1365,12 +1325,14 @@ def chk_idle(st, ou):
     if abs(extra - rd_pp - id_pp) > 0.15:
         return False, ("W652/#681 pricing: ours makes %.2f more fake SFP ioctls per pass than stock, its rd_get lines are %.2f "
                        "and its identity re-reads %.2f per pass") % (extra, rd_pp, id_pp)
-    adj = ro["syscalls"] - extra * FAKE_SFP_IOCTL_SYSCALLS
-    ok = adj <= rs["syscalls"] + 2.0 and ro["renames"] <= 0.25 and abs(ro["passes"] - rs["passes"]) <= 3
+    adj = ro["syscalls"] - extra * FAKE_SFP_IOCTL_SYSCALLS - ro["view"]      # the stats view: a declared read (see idle_rate)
+    ok = adj <= rs["syscalls"] + 2.0 and ro["renames"] <= 0.25 and abs(ro["passes"] - rs["passes"]) <= 3 and ro["nview"] <= 0.25
     return ok, ("per pass: syscalls stock %.1f ours %.1f (%.1f without its %.2f declared ioctls: %.2f rd_get drains + %.2f "
-                "identity re-reads, 1 syscall each on the unit; bound +2.0), "
+                "identity re-reads, 1 syscall each on the unit; the stats view %.2f reads per pass (<= 0.25, one /proc read each "
+                "on the unit, %.2f syscalls in the model) taken out too; bound +2.0), "
                 "status writes ours %.2f (<= 0.25), passes %d/%d") % (rs["syscalls"], ro["syscalls"], adj, extra, rd_pp, id_pp,
-                                                                      ro["renames"], rs["passes"], ro["passes"])
+                                                                      ro["nview"], ro["view"], ro["renames"], rs["passes"],
+                                                                      ro["passes"])
 
 
 def chk_s7(n):
@@ -1605,22 +1567,24 @@ def scenarios():
     # on STDERR with exit 2 (stock: stdout, exit 0) — each row checks the property, not only that it differs
     for n, a in [("help", ["-h"]), ("noargs", [])]:
         L.append(S("opt_" + n, T(a), expect={"stdout": "W855 help text"}, check=chk_help_text))
-    for n, a, word in [("badopt", ["-x"], "-- x"), ("missarg", ["-s"], "requires an argument"), ("unklong", ["--foo"], "--foo"),
+    # W1352: stock's parse-only -0 / -w / -c (they did nothing; nothing passes them) are usage errors in ours
+    for n, a, word in [("c", ["-c"], "-- c"), ("zero", ["-0"], "-- 0"), ("w", ["-w", "5"], "-- w"), ("badopt", ["-x"], "-- x"), ("missarg", ["-s"], "requires an argument"), ("unklong", ["--foo"], "--foo"),
                        ("ambig", ["--d"], "--d"), ("noarglong", ["--help=x"], "--help"), ("reqlong", ["--set-string"], "--set-string"),
                        ("nonopt", ["foo"], "'foo'"), ("combo", ["-vx"], "-- x")]:
         L.append(S("opt_" + n, T(a), expect={"rc": "W855 usage error", "stdout": "W855 usage error", "stderr": "W855 usage error"},
                    check=chk_usage_error(word)))
     for n, a in [("version", ["-v"]), ("nonopt_v", ["foo", "-v"]), ("dashdash", ["--", "-v"]), ("abbrev", ["--ver"]),
                  ("P_bad", ["-P", "bad"]), ("p_num", ["-p", "1"]),
-                 ("p_mask", ["-p", "mask"]), ("p_foo", ["-p", "foo"]), ("c", ["-c"]), ("zero", ["-0"]),
-                 ("w", ["-w", "5"]), ("mm", ["-m", "1", "-m", "2"]), ("l", ["-l", "5"]), ("w1", ["-1"]),
+                 ("p_mask", ["-p", "mask"]), ("p_foo", ["-p", "foo"]),
+                 ("mm", ["-m", "1", "-m", "2"]), ("l", ["-l", "5"]), ("w1", ["-1"]),
                  ("b", ["-b", "1"]), ("B", ["-B", "1"]), ("e1", ["-e", "1"]), ("e5", ["-e", "5"]),
                  ("ii", ["-i", "1", "-i", "2"]), ("ss", ["-s", "a", "-s", "b"]), ("ll", ["-l", "1", "-l", "2"]),
                  ("tbad", ["-t", "9", "-t", "x"]), ("dno", ["-d", "no"]), ("s_noi", ["-s", "x"])]:
         L.append(S("opt_" + n, T(a)))
     # D22 (TASKS #470): `-P enable` acts (stock's -P only parses). On this fresh device nothing is loaded, so ours refuses
     # (stderr, rc 1) after reading both instances, and makes no processing_enable ioctl: test/proc_enable_test.py alone_empty
-    L.append(S("opt_P_en", T(["-P", "enable"]), expect={"rc": "D22", "stderr": "D22", "ioctl": "D22"}))
+    L.append(S("opt_P_en", T(["-P", "enable"]), expect={"rc": "D22", "stdout": "D22 (the line saying it)", "stderr": "D22",
+                                                     "ioctl": "D22"}))
     # ---- TASKS #624 (SFP-WP): ours' -p acts (stock2's only parses, SPEC §1.2): the SDK script's three lines, a release, the
     # driver's 256 bound (-3), mode 2 without -m, an index past A2h. Stock's wp[] stays zero in every row (checked).
     Z = bytes(256)
@@ -1658,19 +1622,11 @@ def scenarios():
     L.append(S("d_garbage", T(["-d", "yes"], 'envset sfp_a2_info "@@@@"; envset sfp_a0_low_128 "nope"'), expect=CCX, check=_cc))
     L.append(S("d_cc_stored_bad", T(["-d", "yes"], IMG.replace('vsn=FAKESN0001)', 'vsn=FAKESN0001 post=95:e0)')), expect=CCX,
                check=_cc_stored_bad))
-    # W1169 (TASKS #749): every i2c row below also carries ours' read-only scan of 0x51..0x57 (chk_scan: the block and nothing
-    # else; on '1', where every transfer succeeds with no data, ours records `other` and keeps A0h emulated exactly as stock)
-    SCAN = {"ioctl": "W1169 scan"}
-    L.append(S("d_i2c", T(["-d", "yes"], IMG + "; : > $R/dev/i2c-0; echo 1 > $R/cfg/w472/canned/i2c.rc"), expect=SCAN,
-               check=chk_scan()))
-    # W684 P4: the bus answers, the chip does not (this board): stock prints five per-try lines, ours one summary line with
-    # the five return codes; everything else (rc, stdout, ioctls, both EEPROMs, env) must be identical
-    L.append(S("d_i2c_nochip", T(["-d", "yes"], IMG + "; : > $R/dev/i2c-0; echo 2 > $R/cfg/w472/canned/i2c.rc"),
-               expect=dict(SCAN, stderr="W684 P4"), check=chk_scan(chk_hw_probe_summary)))
-    # W842 (SFP-A0-CHIP, TASKS #640): a physical EEPROM answers at i2c-0 0x50 (the G-010S-P) — stock2 leaves its A0h where it is
-    # (0x50 on its firmware: beside the chip), ours switches it off; everything else must be stock's
+    # W1291: a module with its own chip on i2c-0 (GPIO 37/38): stock reads it; ours never opens /dev/i2c-0 (its census is of the
+    # ROUTER's bus, in mod_sfp_i2c): the declared SFP-TC-SHARE class and its check say the rest
     L.append(S("d_i2c_chip", T(["-d", "yes"], IMG + "; : > $R/dev/i2c-0; echo 3 > $R/cfg/w472/canned/i2c.rc"),
-               expect={"ioctl": "W842 A0h off + W1169 scan", "inst0": "W842 A0h off"}, check=chk_scan(chk_a0_chip, True)))
+               expect={k: "SFP-TC-SHARE (stock: its chip on i2c-0, A0h not loaded; ours: no census here, A0h LISTENs, loaded)"
+                       for k in ("stdout", "ioctl", "inst0")}))
     # ---- TASKS #623 (SFP-BR-LANE): ours puts A0h byte 12 = the host lane's rate into the EEPROM (stock never writes it: its
     # bitrate_config is commented out, and its -w is parse-only) — the EEPROM ONLY: the stored image must stay stock's (`env`
     # is never declared here). A 1G lane (sgmii_mode 1/3/4) and `factory` are IDENTICAL to stock; a derived byte is one
@@ -1861,17 +1817,22 @@ def scenarios():
     L.append(S("badcrc_s_unloaded", T(["-i9", "-s", "newloid"], IMG + "; " + BADCRC), expect=F1,
                check=chk_prop(_badcrc("s"), "F1 bad CRC"), badenv=True))
     # (c) a config whose two copies overlap (W487 F6; rt 899d5b1): READ like fw_printenv reads it (`-d yes` identical to
-    #     stock), never WRITTEN (uenv_setvars -EINVAL before any I/O; ours logs the failure, env file untouched)
+    #     stock), never WRITTEN (a REFUSAL before any I/O since W1368: ours logs "not written (...): it cannot be written",
+    #     never "write failed", env file untouched, rc 0)
     OVL = "; sed -i 's|^/dev/mtd1 0x40000 |/dev/mtd1 0x0 |' $R/etc/fw_env.config"
+
+    def _ovl_refused(st, ou):
+        untouched = ou["envraw_after"] == ou["envraw_before"]
+        refused = re.search(r"U-Boot environment not written \([^)]*\): it cannot be written \(error -?\d+\)",
+                            ou["syslog"]) is not None
+        failed = "U-Boot environment write failed" in ou["syslog"]
+        return (untouched and ou["rc"] == 0 and refused and not failed,
+                "ours env file untouched %s, rc %s, refusal logged %s, write failure logged %s" % (
+                    untouched, ou["rc"], refused, failed))
     L.append(S("ovlcfg_d", T(["-d", "yes"], IMG + OVL), check=chk_lock_d_noewait))
     L.append(S("ovlcfg_s", [("prep", ["-d", "yes"], IMG + OVL)] + T(["-i9", "-s", "newloid"]),
                expect={"env": "rt diff. 7", "envbytes": "rt diff. 7", "writes": "rt diff. 7"},
-               check=chk_prop(lambda st, ou: (ou["envraw_after"] == ou["envraw_before"] and ou["rc"] == 0 and
-                                              "U-Boot environment write failed" in ou["syslog"],
-                                              "ours env file untouched %s, rc %s, write failure logged %s" % (
-                                                  ou["envraw_after"] == ou["envraw_before"], ou["rc"],
-                                                  "U-Boot environment write failed" in ou["syslog"])),
-                              "overlapping copies: never written")))
+               check=chk_prop(_ovl_refused, "overlapping copies: never written")))
     # ---- W488 F3 (R4s): `-s` on a LOADED unit whose stored thresholds are zero saves normally (no patch path)
     L.append(S("s9_zero_thr", [("prep", ["-d", "yes"], img_d("raw=0:" + "00" * 40))] + T(["-i9", "-s", "newloid"]),
                check=chk_prop(_s_zero_thr, "F3 -s")))
@@ -2012,15 +1973,18 @@ def scenarios():
     D("dm_vccerr", setup_extra="; echo -4802 > %s/4004cb0a.err" % C)
     D("dm_temperr", setup_extra="; echo -1 > %s/4002cb03.err" % C)
     D("dm_hot", setup_extra="; printf '\\xff\\xff' > %s/4002cb03.bin; printf '\\xff\\xff\\xff\\xff' > %s/4004cb0a.bin" % (C, C))
-    D("dm_unloaded_hw", events=[(3, ("tool", ["hostwrite", "%A2%", "110", "02"]))])
-    L[-1]["steps"] = T(["-a"], CANNED)                                  # no -d yes: an UNLOADED EEPROM (D8)
-    L[-1]["expect"] = {"env": "D8", "envbytes": "D8", "writes": "D8"}
+    # W1298 §8 B2: no -d yes — the driver says A2h was never loaded, so OUR monitor sets the EEPROM up at its start (its addr_sets,
+    # its loads, the stored images served) and then saves host writes; stock serves the unloaded region and stores it
+    B2 = {k: "W1298 B2 (the monitor sets the unloaded EEPROM up)"
+          for k in ("stdout", "ioctl", "inst0", "inst1", "env", "envbytes", "writes")}
+    D("dm_unloaded_hw", events=[(3, ("tool", ["hostwrite", "%A2%", "110", "02"]))], check=chk_prop(_b2_setup, "W1298 B2"))
+    L[-1]["steps"] = T(["-a"], CANNED)
+    L[-1]["expect"] = B2
     # ---- W488 regression scenarios (R1..R9b of REVIEW_SFP_I2C.md)
     # F3 (D8 kept): a truly unloaded region + two non-volatile host writes 30 s apart is refused twice, logged ONCE
     D("dm_unloaded_200", events=[(3, ("tool", ["hostwrite", "%A2%", "200", "41"])),
                                  (6, ("tool", ["hostwrite", "%A2%", "201", "42"]))],
-      prep=[], expect={"env": "D8", "envbytes": "D8", "writes": "D8"}, check=chk_prop(_unloaded, "F3 D8 kept"),
-      term=(12, ("sig", signal.SIGTERM)))
+      prep=[], expect=B2, check=chk_prop(_b2_setup, "W1298 B2"), term=(12, ("sig", signal.SIGTERM)))
     L[-1]["steps"] = T(["-a"], CANNED)
     # F3 (R4): loaded, stored thresholds zero: host writes + the A2[227]=1 reset are saved (stock: 2 writes)
     # TASKS #515: the writes were 2 s apart, and ours' 1-s save-settle raced the fake device's 1-s select sleep — the verdict
@@ -2030,12 +1994,14 @@ def scenarios():
     # siblings, where it is the point).
     D("dm_zero_thr", events=[(3, ("tool", ["hostwrite", "%A2%", "200", "41"])), (8, ("tool", ["hostwrite", "%A2%", "227", "01"]))],
       prep=[("prep", ["-d", "yes"], img_d("raw=0:" + "00" * 40))],
+      expect={"inst1": "SFP-THR-ZERO (an all-zero threshold table raises no flag; stock: every high alarm / warning)"},
       check=chk_all(chk_prop(_zero_thr, "F3 zero thresholds"),
                     chk_handover("ploam_password\n")),       # W922: the A2[200] save; the A2[227] reset's names none
       term=(15, ("sig", signal.SIGTERM)))
     # F3 + F7 (R4c): same unit, 12 page-select writes: no save, no D8 line (the old binary: 12 warnings, refused=12)
     D("dm_zero_thr_page", events=[(3 + 2 * k, ("tool", ["hostwrite", "%A2%", "127", "70" if k % 2 else "00"])) for k in range(12)],
-      prep=[("prep", ["-d", "yes"], img_d("raw=0:" + "00" * 40))], expect={"writes": "D7", "env": "D7", "envbytes": "D7"},
+      prep=[("prep", ["-d", "yes"], img_d("raw=0:" + "00" * 40))], expect={"writes": "D7", "env": "D7", "envbytes": "D7",
+                                                                            "inst1": "SFP-THR-ZERO"},
       check=chk_prop(_zero_thr_page, "F3/F7 page select"), term=(30, ("sig", signal.SIGTERM)), timeout=60)
     # F5 (R2): a '"' in the (host-writable) GPON SN
     D("dm_sn_quote", prep=[("prep", ["-d", "yes"], img_d("raw=233:22414243"))], check=chk_prop(_sn_quote, "F5 JSON"),
@@ -2306,13 +2272,26 @@ def main():
             broken += 1
             rows.append((sc["name"], "BROKEN PROBE", "", ""))
             continue
+        tcs = dyes_test(sc)                     # W1291 SFP-TC-SHARE (see tcs_strip)
+        hup = sc["daemon"] and not tcs and any(e[1] == ("sig", signal.SIGHUP) for e in sc["events"])
+        st_err = "".join(l for l in st["stderr"].splitlines(True) if not (tcs and l.startswith("[check_hw_eeprom:")))
+        st_io, ou_io = norm_ioctl(st["ioctl"], sc["daemon"]), norm_ioctl(ou["ioctl"], sc["daemon"])
+        st_out, ou_out = st["stdout"], ou["stdout"]
+        if tcs:
+            st_io, ou_io = tcs_strip(st_io, True), tcs_strip(ou_io, False)
+            st_out, ou_out = (re.sub(r"EEPROM\[(\d)\]@0x[0-9A-F]{2}", r"EEPROM[\1]@0xNN", x) for x in (st_out, ou_out))
+        if hup:
+            # W1291 SFP-TC-SHARE: the reload (SIGHUP) applies the census to the A0h request; the prep was STOCK's `-d yes`
+            # (0x50) and no census is planted, so ours sets 0xd0 (LISTEN) — on the unit the boot's own `-d yes` set it already
+            ou_io = [l for l in ou_io if not re.match(r"^SFP0 cmd=80015302 nr=2\(addr_set\) ctrl\.len=\d+ val=d0 ", l)]
         cmp = {
             "rc": st["rc"] == ou["rc"],
-            "stdout": st["stdout"] == ou["stdout"],
-            "stderr": st["stderr"] == ou["stderr"],
-            "ioctl": norm_ioctl(st["ioctl"], sc["daemon"]) == norm_ioctl(ou["ioctl"], sc["daemon"]),
-            "inst0": st["inst0"] == ou["inst0"],
-            "inst1": st["inst1"] == ou["inst1"],
+            "stdout": st_out == ou_out,
+            "stderr": st_err == ou["stderr"],
+            "ioctl": st_io == ou_io,
+            "inst0": (masked(st["inst0"]) == masked(ou["inst0"])) if tcs or (hup and ou["inst0"][0x3C2] == 0xD0)
+            else st["inst0"] == ou["inst0"],
+            "inst1": (masked(st["inst1"]) == masked(ou["inst1"])) if tcs else st["inst1"] == ou["inst1"],
             "env": st["env_after"][0] == ou["env_after"][0] if not bad_env else st["envraw_after"] == ou["envraw_after"],
             "envbytes": st["env_after"][1] == ou["env_after"][1] if not bad_env else st["envraw_after"] == ou["envraw_after"],
             "writes": writes(st) == writes(ou),
@@ -2336,6 +2315,11 @@ def main():
             ok, note = sc["check"](st, ou)
             if not ok:
                 unexpected.append("check")
+        if tcs and dyes_last(sc):
+            ok_t, note_t = tcs_check(ou)
+            note = (note + "; " if note else "") + note_t
+            if not ok_t:
+                unexpected.append("SFP-TC-SHARE")
         if sc["daemon"] and not bad_env:
             ok_h, note_h = handover_check(sc, st, ou)
             if not ok_h:

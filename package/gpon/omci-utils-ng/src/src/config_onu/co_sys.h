@@ -53,7 +53,9 @@ void co_logt_err(const char *tag, const char *fmt, ...) ATTR_PRINTF(2, 3);
 int co_uci_get(const char *key, char *out, size_t cap);
 /* the same, NOT trimmed: the value byte for byte (the PLOAM password's text notation may start or end with a space) */
 int co_uci_get_raw(const char *key, char *out, size_t cap);
-/* Queue a set/delete (values stored byte-exact — no shell); the queue is applied by the next co_uci_commit. */
+/* Queue a set/delete (values stored byte-exact — no shell); the queue is applied by the next co_uci_commit of the op's package.
+ * N3 (D1): an op that cannot be queued (the queue full, a key or value that does not fit, a key naming no section) is never
+ * dropped silently: that package's next co_uci_commit writes nothing and returns -ENOSPC (co_sys.c QMAX). */
 void co_uci_set(const char *key, const char *val);
 void co_uci_delete(const char *key);
 /* W1005: `uci add_list` / `uci del_list` K=V, queued the same way (a del_list of an absent value is nothing to do) */
@@ -65,11 +67,14 @@ int co_uci_load_own(const char *pkg, ucf_pkg *p, struct arena *a, struct ucf_big
 /* `uci -q commit ARG` (ARG = package, section or option path; libuci commits the whole package): ONE atomic
  * transaction = pending /tmp/.uci delta + the queued ops. An op that cannot apply (missing section) is skipped,
  * as the stock `uci set` would fail on its own, without losing the others. */
-int co_uci_commit(const char *arg);   /* < 0 = NOT saved (logged); #493: callers that act on the queued values check it */
+int co_uci_commit(const char *arg);   /* < 0 = NOT saved (logged; -ENOSPC: an op of it could not be queued, nothing written);
+					 * #493: callers that act on the queued values check it */
+/* N3: ONE change of package `pkg` decided by `edit` on the package as read UNDER the commit's lock (lib/ucf ucf_commit_edit: the
+ * pending delta applied first), written atomically or not at all; the op queue is not involved. < 0 = NOT saved (logged);
+ * *changed (may be NULL) = the file was rewritten. `edit` may run more than once (a retry with a larger arena). */
+int co_uci_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, bool *changed);
 /* #493: 0 when package `pkg` (file + delta) can be read, else the -errno (absent, unparsable, past UCI_FILE_MAX) */
 int co_uci_pkg_err(const char *pkg);
-/* D2 (r626): packages loaded (parsed) and gets answered from a kept package, since start (tests, measurements) */
-void co_uci_cache_stats(u32 *loads, u32 *hits);
 #ifdef CONFIG_ONU_SANDBOX
 void co_uci_dirs_set(const struct ucf_dirs *d);   /* test builds: read and commit under these dirs */
 #endif
@@ -98,8 +103,10 @@ int co_env_set_sync(const char *const *names, const char *const *values, u32 n);
 /* W1036 (R2 #5): co_env_set with the envguard's ONE exception armed (omng_envguard.h OMNG_ENV_RESET_MAY_DELETE): the batch may
  * DELETE nPassword — "no PLOAM password" has ONE form in the env, the variable absent (the boot then registers the vendor
  * default). Its two callers: the clear of a PLOAM password the user removed from /etc/config/gpon (anchors_persist, the
- * intent record's set -> absent) and `factoryreset`. Every other protected variable stays refused as in co_env_set. */
-int co_env_set_pw_clear(const char *const *names, const char *const *values, u32 n);
+ * intent record's set -> absent) and `factoryreset`. Every other protected variable stays refused as in co_env_set.
+ * keep_mac (W1368, factoryreset's ethaddr): bit i = names[i] is written only where its STORED value is not a MAC — decided by
+ * the write itself, on its own read under its lock (omng_env.h omng_uenv_write); *kept (may be NULL) = the bits kept. */
+int co_env_set_pw_clear(const char *const *names, const char *const *values, u32 n, u32 keep_mac, u32 *kept);
 /* Each name's debug line is logged as the stock fw_setenv command, every value in clear (D38: the logger's export strips the
  * credentials). */
 /* TASKS #497 (the U-Boot page's health strip): the state of the env copies, read under the fw_printenv lock, nothing

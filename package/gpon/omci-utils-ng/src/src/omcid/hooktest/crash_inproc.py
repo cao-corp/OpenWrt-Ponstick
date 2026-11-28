@@ -30,8 +30,8 @@ signal; …` — "no crash line" below means neither.
            with NO crash line (the plain restart's line is omcid's own syslog line) and start = CYCLED; a disabled line is
            left alone (NOT_ENABLED); without the document nothing is done (FIRST)
   gasp     (TASKS #688, W1107) the cycle is a re-registration and NEVER sends a Dying_Gasp, in O5 with an ONU-ID, whatever
-           the previous omcid's document says (persona.dying_gasp true — the FGW6, no persona —, false — ma5671a_own —, or
-           a document that is not omcid's): no PLOAM request at all, the line off and read back, dg 0 ("off")
+           the previous omcid's document says (persona.json's row dying_gasp on — the FGW6, no persona —, off — ma5671a_own
+           —, or a document that is not omcid's): no PLOAM request at all, the line off and read back, dg 0 ("off")
   THE REAL DAEMON (build/mips/omcid, unmodified):
   omcid_kill     `omcid -l <fifo>` blocks in its log open (after the options); SIGSEGV sent to it: it dies BY SIGSEGV with ONE
                  line naming the sender ("from pid <this runner>"), and the marker holds it with mono_s = now — the handler
@@ -355,26 +355,32 @@ def scen_restart(a, syms):
 
 def scen_gasp(a, syms):
     """TASKS #688 (W1107): the start cycle is a re-registration (the line back within a second) and never announces itself —
-    in O5 with an ONU-ID, whatever the previous omcid's status document says (persona.dying_gasp true / false / absent): no
+    in O5 with an ONU-ID, whatever the previous omcid's status document says (the row dying_gasp on / off / no document of
+    omcid's — W1334 part R1: the row of persona.cells[] is the decision's one carrier): no
     PLOAM request, the line off and read back, dg 0 ("off"). The fake answers every PLOAM request, so a cycle that sent one
     shows it"""
     t = Tree(a, "gasp", a.fake, "crash")
-    doc = t.p("/var/run/omci-ng/omcid.json")
-    try:
+    doc = t.p("/var/run/omci-ng/persona.json")       # W1408: the decision's document (persona.json); omcid.json present =
+    try:                                             # this start is not the boot's first (the cycle runs)
         open(t.p("/fake_o5"), "w").close()
 
         def start(text):
+            with open(t.p("/var/run/omci-ng/omcid.json"), "w") as f:
+                f.write('{"schema":"omci-ng/1","tool":"omcid","version":"x","pid":7,"omcid":{}}\n')
             with open(doc, "w") as f:
                 f.write(text)
             return t.run("/crash", "idle")
         quiet = ["onuleg ", OFF, "ioctl line_enable_get", "onules 1", "onuleg "]
-        rc, secs, out, err = start('{"schema":"omci-ng/1","tool":"omcid","version":"x","pid":7,"omcid":{"persona":'
-                                   '{"name":"fgw6","accept":"promiscuous","template":true,"dying_gasp":true}}}\n')
+        def pdoc(name, dg):
+            return ('{"schema":"omci-ng/1","tool":"omcid","version":"x","pid":7,"persona":{"name":"%s","cells":['
+                    '{"id":"unsupported","in_force":{"class":"diagnostic","value":"success","hex":null,"from":"model"}},'
+                    '{"id":"dying_gasp","in_force":{"class":"diagnostic","value":"%s","hex":null,"from":"model"}}]}}\n'
+                    % (name, dg))
+        rc, secs, out, err = start(pdoc("fgw6", "on"))
         check("gasp.restart_never_announces", rc == 0 and cli_lines(out) == quiet and "fake: idle start 1 crashed 0 dg 0" in out
               and GASP not in cli_lines(out), (cli_lines(out), out[-120:]))
         check("gasp.logged_by_omcid_not_here", not crash_lines(err), err[-200:])
-        rc, secs, out, err = start('{"schema":"omci-ng/1","tool":"omcid","version":"x","pid":7,"omcid":{"persona":'
-                                   '{"name":"ma5671a_own","accept":"strict","template":false,"dying_gasp":false}}}\n')
+        rc, secs, out, err = start(pdoc("ma5671a_own", "off"))
         check("gasp.off_persona_sends_none", rc == 0 and cli_lines(out) == quiet and
               "fake: idle start 1 crashed 0 dg 0" in out, (cli_lines(out), out[-120:]))
         rc, secs, out, err = start("{}\n")                  # not omcid's document: no decision (a reboot's would be on)

@@ -1,0 +1,402 @@
+{
+ "about": "omcid's Service Map (var/run/omci-ng/service_map.json) at the session's end, without compiled_ms / mib_gen: the corpus gate's axis service_map",
+ "pinned_from": {
+  "commit": "585cc71c (image r682)",
+  "run": "/home/pedro/ma5671a_scratch_keep/agents/W1324/corpus/run682",
+  "why": "W1324: gbember's r682 session (Vivo, MitraStar identity MSTC / GPT-2742GX4X5v6) pinned from his own image (r682 = 585cc71c, omcid md5 = his report's BUILD line)"
+ },
+ "service_map": {
+  "conflicts": [],
+  "lan": {
+   "bridge": 1,
+   "port": 1,
+   "rule": "R1"
+  },
+  "local": {
+   "mgmt_delivered": null,
+   "mgmt_placed": null,
+   "mgmt_reason": null,
+   "mgmt_vid": null,
+   "mgmt_why": null,
+   "refused": [],
+   "tvlan": [],
+   "untag": null
+  },
+  "overlay": [
+   {
+    "attr": 6,
+    "class": 171,
+    "inst": 1,
+    "note": "VLAN 20 passes to the router as it is (bridge port 0x0002)",
+    "op": "row",
+    "rule": "R8"
+   },
+   {
+    "attr": 6,
+    "class": 171,
+    "inst": 1,
+    "note": "VLAN 10 passes to the router as it is (bridge port 0x0003)",
+    "op": "row",
+    "rule": "R8"
+   }
+  ],
+  "router_point": {
+   "class": 329,
+   "held": false,
+   "inst": 257,
+   "plan": [
+    {
+     "bridge": 1,
+     "class": 329,
+     "inst": 257,
+     "port": 1,
+     "present": true,
+     "services": 2
+    }
+   ],
+   "source": "plan",
+   "why": "the OLT's services (2) are on bridge 0x0001, whose port 0x0001 is on this point"
+  },
+  "service_check": {
+   "answers": 0,
+   "proto": null,
+   "reason": null,
+   "requests": 0,
+   "since_s": null,
+   "state": "off",
+   "vid": null,
+   "watch_on": false
+  },
+  "services": [
+   {
+    "absent_uni": false,
+    "ani": {
+     "class": 130,
+     "inst": 1,
+     "me47": 2,
+     "port_num": 2
+    },
+    "bridge": 1,
+    "decision": "passed",
+    "delivered": "yes",
+    "delivery": {
+     "by": "engine",
+     "choice": "tagged",
+     "olt_vid": 20
+    },
+    "ds": [
+     {
+      "olt_vid": 20,
+      "router_vid": 20
+     }
+    ],
+    "gem_ports": [
+     {
+      "ctp": 2,
+      "direction": "both",
+      "id": 264,
+      "pbits": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7
+      ],
+      "queue": {
+       "inst": 32768,
+       "policy": "strict",
+       "priority": 0,
+       "weight": 0
+      },
+      "rate_down": null,
+      "rate_up": {
+       "cir": 12512000,
+       "pir": 32640000
+      },
+      "tcont": {
+       "alloc_id": 520,
+       "inst": 32768
+      }
+     }
+    ],
+    "gems": [
+     264
+    ],
+    "id": "bp:0x0002",
+    "igmp": null,
+    "ip_host": null,
+    "mc": false,
+    "plan": {
+     "any": false,
+     "olt": [],
+     "point": {
+      "class": 329,
+      "inst": 257,
+      "present": true
+     },
+     "vids": [
+      20
+     ]
+    },
+    "purpose": "unknown",
+    "purpose_src": null,
+    "reason": null,
+    "role": "unicast",
+    "router": {
+     "pcp": null,
+     "vid": 20
+    },
+    "rules": [
+     "R8"
+    ],
+    "stored": false,
+    "us": [
+     {
+      "olt_vid": 20,
+      "pcp": null,
+      "router_vid": 20
+     }
+    ],
+    "why": "reachable from the router point both ways"
+   },
+   {
+    "absent_uni": false,
+    "ani": {
+     "class": 130,
+     "inst": 2,
+     "me47": 3,
+     "port_num": 3
+    },
+    "bridge": 1,
+    "decision": "passed",
+    "delivered": "yes",
+    "delivery": {
+     "by": "engine",
+     "choice": "tagged",
+     "olt_vid": 10
+    },
+    "ds": [
+     {
+      "olt_vid": 10,
+      "router_vid": 10
+     }
+    ],
+    "gem_ports": [
+     {
+      "ctp": 3,
+      "direction": "both",
+      "id": 136,
+      "pbits": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7
+      ],
+      "queue": {
+       "inst": 32776,
+       "policy": "strict",
+       "priority": 0,
+       "weight": 0
+      },
+      "rate_down": null,
+      "rate_up": {
+       "cir": 167772125,
+       "pir": 167772125
+      },
+      "tcont": {
+       "alloc_id": 1032,
+       "inst": 32769
+      }
+     }
+    ],
+    "gems": [
+     136
+    ],
+    "id": "bp:0x0003",
+    "igmp": null,
+    "ip_host": null,
+    "mc": false,
+    "plan": {
+     "any": false,
+     "olt": [],
+     "point": {
+      "class": 329,
+      "inst": 257,
+      "present": true
+     },
+     "vids": [
+      10
+     ]
+    },
+    "purpose": "unknown",
+    "purpose_src": null,
+    "reason": null,
+    "role": "unicast",
+    "router": {
+     "pcp": null,
+     "vid": 10
+    },
+    "rules": [
+     "R8"
+    ],
+    "stored": false,
+    "us": [
+     {
+      "olt_vid": 10,
+      "pcp": null,
+      "router_vid": 10
+     }
+    ],
+    "why": "reachable from the router point both ways"
+   },
+   {
+    "absent_uni": false,
+    "ani": {
+     "class": 281,
+     "inst": 1,
+     "me47": 65535,
+     "port_num": 255
+    },
+    "bridge": 1,
+    "decision": "passed",
+    "delivered": "yes",
+    "delivery": {
+     "by": "engine",
+     "choice": "vlan",
+     "olt_vid": null
+    },
+    "ds": [
+     {
+      "olt_vid": "any",
+      "router_vid": 20
+     }
+    ],
+    "gem_ports": [
+     {
+      "ctp": 1,
+      "direction": "down",
+      "id": 4065,
+      "pbits": [],
+      "queue": null,
+      "rate_down": null,
+      "rate_up": null,
+      "tcont": null
+     }
+    ],
+    "gems": [
+     4065
+    ],
+    "id": "bp:0xffff",
+    "igmp": {
+     "ds_ctrl": 4,
+     "groups": 0,
+     "profile": {
+      "class": 309,
+      "inst": 1
+     },
+     "subscriber": 1,
+     "us_ctrl": 0,
+     "version": 2
+    },
+    "ip_host": null,
+    "mc": true,
+    "plan": {
+     "any": true,
+     "olt": [
+      {
+       "olt_vid": "untagged",
+       "router_vid": "untagged"
+      }
+     ],
+     "point": {
+      "class": 329,
+      "inst": 257,
+      "present": true
+     },
+     "vids": []
+    },
+    "purpose": "tv",
+    "purpose_src": "multicast",
+    "reason": null,
+    "role": "multicast",
+    "router": {
+     "pcp": null,
+     "vid": 20
+    },
+    "rules": [],
+    "stored": false,
+    "us": [
+     {
+      "olt_vid": "any",
+      "pcp": null,
+      "router_vid": "any"
+     }
+    ],
+    "why": "IGMPv2 (ME 309 0x0001); downstream: the VID replaced"
+   }
+  ],
+  "tconts": [],
+  "tool": "service_map",
+  "unknown": [],
+  "untagged": {
+   "olt_vid": "untagged",
+   "pcp": null,
+   "source": "olt",
+   "why": "as the OLT set up the router's port: its rule for untagged frames reaches no service; the OLT's VLANs reach the router as it sent them"
+  },
+  "v": 1
+ },
+ "session": "2026-11-15_r682_gbember_vivo",
+ "uncalibrated": [
+  {
+   "attr": 1,
+   "class": 131,
+   "fed": "58585858",
+   "inst": 0,
+   "kind": "masked",
+   "seq": 438
+  },
+  {
+   "attr": 3,
+   "class": 131,
+   "fed": "5858585858585858585858585858",
+   "inst": 0,
+   "kind": "masked",
+   "seq": 438
+  },
+  {
+   "attr": 2,
+   "class": 343,
+   "fed": "0000",
+   "inst": 0,
+   "kind": "masked",
+   "seq": 478
+  },
+  {
+   "attr": 9,
+   "class": 281,
+   "fed": "000000000000000000000000",
+   "inst": 1,
+   "kind": "masked",
+   "seq": 508
+  },
+  {
+   "attr": 11,
+   "class": 309,
+   "fed": "58585858",
+   "inst": 1,
+   "kind": "masked",
+   "seq": 512
+  }
+ ],
+ "uncalibrated_in_map": [
+  "services[id=bp:0xffff].ani"
+ ]
+}

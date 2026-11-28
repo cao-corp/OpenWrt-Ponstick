@@ -110,7 +110,7 @@ static void t_layout(void)
 		{ "kernel1_from_sf", "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}" },
 		{ "kernel1_from_sf_std", "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}" },
 		{ "kernel0_offs", "0xD0000" }, { "kernel0_offs", "C0000" }, { "image0_addr", "0xB00D0000" },
-		{ "max_kernel_size", "0x" }, { "max_kernel_size", "123456789" },
+		{ "max_kernel_size", "0X210000" }, { "max_kernel_size", "0x" }, { "max_kernel_size", "123456789" },   /* W1186: U-Boot refuses / misreads */
 		{ "addmtdparts0", "setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot_env),7424k(linux),8192k(image0)" },
 		{ "addmtdparts0", "setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot_env),7400k(linux),8216k(image1)" },
 		{ "addmtdparts0", "setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot_env),7424k(linux),8128k(image1)" },
@@ -132,63 +132,6 @@ static void t_layout(void)
 	tset(&e, "kernel1_from_sf_std", "");
 	fm_layout_parse(tget, &e, &l);
 	expect(l.kind == FM_L_TWO, "fm:layout.std_absent");
-	/* max_kernel_size with 0x, as U-Boot's sf read takes it (a unit booted on 0x1f0000, 2026-11-10) */
-	spare_env(&e);
-	tset(&e, "max_kernel_size", "0x1f0000");
-	fm_layout_parse(tget, &e, &l);
-	expect(l.kind == FM_L_TWO && l.mks == 0x1f0000, "fm:layout.mks_0x");
-	spare_env(&e);
-	tset(&e, "max_kernel_size", "0X210000");
-	fm_layout_parse(tget, &e, &l);
-	expect(l.kind == FM_L_TWO && l.mks == 0x210000, "fm:layout.mks_0X");
-	spare_env(&e);
-	tset(&e, "max_kernel_size", "0x123456789");
-	fm_layout_parse(tget, &e, &l);
-	expect(l.kind == FM_L_UNSUPPORTED && str_eq(l.why, "max_kernel_size"), "fm:layout.mks_0x_long");
-	/* the Nokia G-010S-A's U-Boot 2015.04 clears boot_fail first (DATA: NOKIA-16MB); another prefix is still not ours */
-	spare_env(&e);
-	tset(&e, "boot_image", "setenv boot_fail;run boot_image${c_img};");
-	fm_layout_parse(tget, &e, &l);
-	expect(l.kind == FM_L_TWO && l.b == 0x800000, "fm:layout.nokia_boot_image");
-	tset(&e, "boot_image", "setenv boot_fail 1;run boot_image${c_img};");
-	fm_layout_parse(tget, &e, &l);
-	expect(l.kind == FM_L_UNSUPPORTED && str_eq(l.why, "boot_image"), "fm:layout.nokia_boot_image_other");
-}
-
-/* the select_image a vendor 19.07 mod's /lib/upgrade/common.sh writes on a G-010S-A (install.sh v5.1 SELECT_NA, byte for byte) */
-static const char SEL_NA[] = "if test -n $committed_image ; then else setenv committed_image 0;saveenv;fi;if test -n $image0_is_valid ; "
-	"then else setenv image0_is_valid 1;saveenv;fi;if test -n $image1_is_valid ; then else setenv image1_is_valid 0;saveenv;fi;if "
-	"itest *${magic_addr} == ${magic_val} ; then if itest *${act_img_addr} == 0 ; then setenv next_active 0;fi;if itest "
-	"*${act_img_addr} == 1 ; then setenv next_active 1;fi;mw ${magic_addr} 0x0;mw ${act_img_addr} 0x0;fi;if test $next_active = -1 "
-	"; then setenv c_img $committed_image;else setenv c_img $next_active;if test $next_active != $committed_image ;then if test "
-	"$next_active = 0 ;then setenv next_active 1;setenv committed_image 1;else setenv next_active 0;setenv committed_image 0;fi;"
-	"saveenv;fi;fi;setenv boot_fail 0;exit 0";
-
-static void t_next_slot(void)
-{
-	struct tenv e;
-	struct fm_layout l;
-	spare_env(&e);
-	/* the SPS select_image: committed_image alone; next_active is read by nothing */
-	tset(&e, "committed_image", "1");
-	tset(&e, "next_active", "0");
-	expect(fm_next_slot(tget, &e) == 1, "fm:next.std_committed");
-	tset(&e, "committed_image", "x");
-	expect(fm_next_slot(tget, &e) == -1, "fm:next.std_unknown");
-	/* the 19.07 mod's: still a supported layout, but next_active decides */
-	spare_env(&e);
-	tset(&e, "select_image", SEL_NA);
-	fm_layout_parse(tget, &e, &l);
-	expect(l.kind == FM_L_TWO, "fm:next.na_layout");
-	tset(&e, "committed_image", "0");
-	tset(&e, "next_active", "1");
-	expect(fm_next_slot(tget, &e) == 1, "fm:next.na_overrides");
-	tset(&e, "next_active", "-1");
-	expect(fm_next_slot(tget, &e) == 0, "fm:next.na_defers");
-	tset(&e, "next_active", "");
-	expect(fm_next_slot(tget, &e) == -1, "fm:next.na_unset");
-	tset(&e, "next_active", "2");
-	expect(fm_next_slot(tget, &e) == -1, "fm:next.na_other");
 }
 
 /* W1175: the Nokia G-010S-A (CIG board). Its slot variables, DATA from one unit's complete flash dump (2026-11-08, private,
@@ -338,44 +281,48 @@ static void t_decide(void)
 	expect(f.running == 0, "fm:running.image0");
 	expect(fm_copy_decide(&f, 1, &t) == 0 && t == 1, "fm:copy.ok");
 	f.committed = 1;
-	expect(fm_copy_decide(&f, 1, &t) == FM_R_COMMITTED_OTHER, "fm:copy.committed_other");
+	expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_STARTS_TARGET, "fm:copy.starts_target");
+	f.committed = -1;
+	expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_START_UNSET, "fm:copy.start_unset");
+	f.env_read = false;
+	expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_ENV, "fm:copy.env_alone");
 	facts0(&f);
 	f.flash_bad[1] = true;
-	expect(fm_copy_decide(&f, 1, &t) == FM_R_RETIRED, "fm:copy.retired");
+	expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_RETIRED, "fm:copy.retired");
 	facts0(&f);
 	f.valid[0] = 0;
-	expect(fm_copy_decide(&f, 1, &t) == FM_R_RUNNING_INVALID, "fm:copy.running_invalid");
+	expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_RUNNING_INVALID, "fm:copy.running_invalid");
 	facts0(&f);
 	f.ft_busy = true;
-	expect(fm_copy_decide(&f, 1, &t) == FM_R_BUSY, "fm:copy.busy");
+	expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_BUSY, "fm:copy.busy");
 	facts0(&f);
 	f.marker = true;
-	expect(fm_copy_decide(&f, 1, &t) == FM_R_PENDING, "fm:copy.pending");
+	expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_PENDING, "fm:copy.pending");
 	facts0(&f);
 	f.reset_marker = true;
-	expect(fm_copy_decide(&f, 1, &t) == FM_R_PENDING, "fm:copy.reset_pending");
+	expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_PENDING, "fm:copy.reset_pending");
 	facts0(&f);
 	f.span = 0x800000 - 4 * FM_BLOCK;                     /* 4 blocks left in image1 < 5 */
-	expect(fm_copy_decide(&f, 1, &t) == FM_R_NO_FIT, "fm:copy.no_fit");
+	expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_NO_FIT, "fm:copy.no_fit");
 	f.span = 0x800000 - 5 * FM_BLOCK;
 	expect(fm_copy_decide(&f, 1, &t) == 0, "fm:copy.fit_exact");
 	/* 5 blocks left: a 31,000-byte archive fits (1 + 1 + JFFS2's 3), 40,000 bytes do not (1 + 2 + 3) — W1034 F2 */
 	expect(fm_copy_decide(&f, 31000, &t) == 0, "fm:copy.settings_fit");
-	expect(fm_copy_decide(&f, 40000, &t) == FM_R_NO_FIT, "fm:copy.settings_blocks");
+	expect(fm_copy_decide(&f, 40000, &t) == OMNG_FR_NO_FIT, "fm:copy.settings_blocks");
 	expect(fm_copy_decide(&f, 0, &t) == 0, "fm:copy.no_settings");
 	facts0(&f);
 	f.span = 0;
-	expect(fm_copy_decide(&f, 1, &t) == FM_R_SPAN, "fm:copy.span");
+	expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_SPAN, "fm:copy.span");
 	facts0(&f);
 	f.lay.b = 0x900000;                                   /* the env says 0x900000, the kernel still runs 0x800000 */
-	expect(fm_copy_decide(&f, 1, &t) & FM_R_TABLE, "fm:copy.table");
+	expect(fm_copy_decide(&f, 1, &t) & OMNG_FR_TABLE, "fm:copy.table");
 	facts0(&f);
 	f.root_flash = false;
 	f.running = fm_running(&f);
-	expect((fm_copy_decide(&f, 1, &t) & (FM_R_RAM_BOOT | FM_R_RUNNING_UNKNOWN)) == (FM_R_RAM_BOOT | FM_R_RUNNING_UNKNOWN), "fm:copy.ram");
+	expect((fm_copy_decide(&f, 1, &t) & (OMNG_FR_RAM_BOOT | OMNG_FR_RUNNING_UNKNOWN)) == (OMNG_FR_RAM_BOOT | OMNG_FR_RUNNING_UNKNOWN), "fm:copy.ram");
 	facts0(&f);
 	f.lay.kind = FM_L_UNSUPPORTED;
-	expect(fm_copy_decide(&f, 1, &t) & FM_R_LAYOUT, "fm:copy.layout");
+	expect(fm_copy_decide(&f, 1, &t) & OMNG_FR_LAYOUT, "fm:copy.layout");
 	/* the single layout: "linux" alone, 15616 KiB, no image0/image1 */
 	{
 		static const char M1[] = "dev:    size   erasesize  name\nmtd0: 00040000 00010000 \"uboot\"\nmtd1: 00080000 00010000 "
@@ -395,17 +342,16 @@ static void t_decide(void)
 		f.running = fm_running(&f);
 		f.span = 0x5B0000 - 0xC0000;
 		expect(f.running == 0, "fm:single.running");
-		expect(fm_copy_decide(&f, 1, &t) == FM_R_SINGLE && t == -1, "fm:single.copy");
-		expect(fm_layout_decide(&f, true, 0, 1, &op) == FM_R_SAME && op == FM_OP_NONE, "fm:single.same");
+		expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_SINGLE && t == -1, "fm:single.copy");
+		expect(fm_layout_decide(&f, true, 0, 1, &op) == OMNG_FR_SAME && op == FM_OP_NONE, "fm:single.same");
 		expect(fm_layout_decide(&f, false, FM_FACTORY_B, 1, &op) == 0 && op == FM_OP_SHRINK, "fm:single.to_factory");
 		/* the shrink's new overlay holds the settings and their restore (W1034 F2): the minimum boundary 0x600000 leaves 5
 		 * blocks — the smallest archive fits, 40,000 bytes do not; 258,000 bytes need 5 + 8 + 3 = 16 blocks (0x6B0000) */
 		expect(fm_layout_decide(&f, false, 0x600000, 1, &op) == 0 && op == FM_OP_SHRINK, "fm:shrink.settings_min");
-		expect(fm_layout_decide(&f, false, 0x600000, 40000, &op) == FM_R_NO_FIT, "fm:shrink.settings_40k");
-		expect(fm_layout_decide(&f, false, 0x6A0000, 258000, &op) == FM_R_NO_FIT, "fm:shrink.settings_258k_short");
+		expect(fm_layout_decide(&f, false, 0x600000, 40000, &op) == OMNG_FR_NO_FIT, "fm:shrink.settings_40k");
+		expect(fm_layout_decide(&f, false, 0x6A0000, 258000, &op) == OMNG_FR_NO_FIT, "fm:shrink.settings_258k_short");
 		expect(fm_layout_decide(&f, false, 0x6B0000, 258000, &op) == 0, "fm:shrink.settings_258k_fit");
-		expect(fm_layout_decide(&f, true, 0, FM_ARCHIVE_MAX, &op) == FM_R_SAME, "fm:single.same_ignores_settings");
-		expect(fm_slot_mtd(&f, 0) == 2 && fm_slot_mtd(&f, 1) == -1, "fm:single.slot_mtd");
+		expect(fm_layout_decide(&f, true, 0, FM_ARCHIVE_MAX, &op) == OMNG_FR_SAME, "fm:single.same_ignores_settings");
 	}
 	/* layout */
 	facts0(&f);
@@ -419,23 +365,25 @@ static void t_decide(void)
 	       "fm:room.large");
 	expect(fm_layout_decide(&f, false, 0x7B0000, 1, &op) == 0 && op == FM_OP_SHRINK, "fm:layout.shrink");
 	expect(fm_layout_decide(&f, true, 0, 1, &op) == 0 && op == FM_OP_SINGLE, "fm:layout.single");
-	expect(fm_layout_decide(&f, false, FM_FACTORY_B, 1, &op) == FM_R_SAME, "fm:layout.same");
-	expect(fm_layout_decide(&f, false, 0x908000, 1, &op) & FM_R_BOUNDARY, "fm:layout.unaligned");
-	expect(fm_layout_decide(&f, false, 0xC0000, 1, &op) & FM_R_BOUNDARY, "fm:layout.at_slot0");
-	expect(fm_layout_decide(&f, false, FM_FLASH_SIZE, 1, &op) & FM_R_BOUNDARY, "fm:layout.at_end");
+	expect(fm_layout_decide(&f, false, FM_FACTORY_B, 1, &op) == OMNG_FR_SAME, "fm:layout.same");
+	expect(fm_layout_decide(&f, false, 0x908000, 1, &op) & OMNG_FR_BOUNDARY, "fm:layout.unaligned");
+	expect(fm_layout_decide(&f, false, 0xC0000, 1, &op) & OMNG_FR_BOUNDARY, "fm:layout.at_slot0");
+	expect(fm_layout_decide(&f, false, FM_FLASH_SIZE, 1, &op) & OMNG_FR_BOUNDARY, "fm:layout.at_end");
 	/* span 0x690000 + 5 blocks = 0x6E0000: image0 needs b >= 0x7A0000, image1 needs b <= 0x920000 */
-	expect(fm_layout_decide(&f, false, 0x790000, 1, &op) & FM_R_NO_FIT, "fm:layout.shrink_no_fit");
+	expect(fm_layout_decide(&f, false, 0x790000, 1, &op) & OMNG_FR_NO_FIT, "fm:layout.shrink_no_fit");
 	expect(fm_layout_decide(&f, false, 0x7A0000, 1, &op) == 0, "fm:layout.shrink_fit_exact");
-	expect(fm_layout_decide(&f, false, 0x930000, 1, &op) & FM_R_NO_FIT, "fm:layout.grow_no_fit");
+	expect(fm_layout_decide(&f, false, 0x930000, 1, &op) & OMNG_FR_NO_FIT, "fm:layout.grow_no_fit");
 	expect(fm_layout_decide(&f, false, 0x920000, 1, &op) == 0, "fm:layout.grow_fit_exact");
 	u32 lo, hi;
 	fm_boundary_range(f.span, &lo, &hi);
 	expect(lo == 0x7A0000 && hi == 0x920000, "fm:layout.range");
 	f.lay.mks = 0x6F0000 + 1;                                 /* larger than image1 at 0x920000 (0x6E0000) */
-	expect(fm_layout_decide(&f, false, 0x920000, 1, &op) & FM_R_MKS, "fm:layout.mks");
+	expect(fm_layout_decide(&f, false, 0x920000, 1, &op) & OMNG_FR_MKS, "fm:layout.mks");
 	facts0(&f);
 	f.committed = 1;
-	expect(fm_layout_decide(&f, false, 0x900000, 1, &op) & FM_R_COMMITTED, "fm:layout.committed");
+	expect(fm_layout_decide(&f, false, 0x900000, 1, &op) == OMNG_FR_START_NOT_IMAGE0, "fm:layout.start_not_image0");
+	f.committed = -1;
+	expect(fm_layout_decide(&f, false, 0x900000, 1, &op) == OMNG_FR_START_UNSET, "fm:layout.start_unset");
 	/* running image1: no layout change */
 	{
 		static const char M2[] = "dev:    size   erasesize  name\nmtd0: 00040000 00010000 \"uboot\"\nmtd1: 00080000 00010000 "
@@ -456,16 +404,23 @@ static void t_decide(void)
 		f.running = fm_running(&f);
 		f.span = 0xE70000 - 0x800000;
 		expect(f.running == 1, "fm:image1.running");
-		expect(fm_layout_decide(&f, true, 0, 1, &op) & FM_R_NOT_IMAGE0, "fm:image1.no_layout");
+		expect(fm_layout_decide(&f, true, 0, 1, &op) & OMNG_FR_NOT_IMAGE0, "fm:image1.no_layout");
 		expect(fm_copy_decide(&f, 1, &t) == 0 && t == 0, "fm:image1.copy_to_image0");
 		f.span = 0x740000 - 4 * FM_BLOCK;
-		expect(fm_copy_decide(&f, 1, &t) == FM_R_NO_FIT, "fm:image1.image0_smaller");
+		expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_NO_FIT, "fm:image1.image0_smaller");
 	}
 	/* the names disagree with the command line: unknown */
 	facts0(&f);
 	strlcpy(f.mtdparts, "sflash:256k(uboot)ro,512k(uboot_env),7424k(image0),8192k(linux)", sizeof f.mtdparts);
 	expect(fm_running(&f) == -1, "fm:running.disagree");
-	for (u32 b = 1; b <= FM_R_MKS; b <<= 1) expect(!str_eq(fm_refusal_name(b), "?"), "fm:refusal.named");
+	/* the ONE table (omng_flash_refuse.h): every bit 0 .. OMNG_FR_N-1 has its row, in bit order, its own code and a text */
+	for (u32 i = 0; i < OMNG_FR_N; i++) {
+		const struct omng_fr_row *r = omng_fr_at(i);
+		bool own = true;
+		for (u32 k = 0; k < i; k++) own = own && !str_eq(omng_fr_at(k)->code, r->code) && !str_eq(omng_fr_at(k)->text, r->text);
+		expect(r && r->bit == 1u << i && !str_eq(omng_fr_code(r->bit), "?") && r->text[0] && own, "fm:refusal.named");
+	}
+	expect(!omng_fr_at(OMNG_FR_N) && str_eq(omng_fr_code(1u << OMNG_FR_N), "?"), "fm:refusal.table_end");
 }
 
 /* ============================================================================================== JFFS2 */
@@ -645,7 +600,7 @@ static void t_dump(const char *path, const char *tag)
 int main(int argc, char **argv)
 {
 	t_layout();
-	t_next_slot();
+	t_g010sa();
 	t_compose();
 	t_decide();
 	t_jffs2();

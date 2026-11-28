@@ -81,8 +81,9 @@ static const char *same(const char *key, const char *want)
 	return v;
 }
 
-static u32 loads(void) { u32 l, h; co_uci_cache_stats(&l, &h); return l; }
-static u32 hits(void) { u32 l, h; co_uci_cache_stats(&l, &h); return h; }
+/* co_sys.c's own counters (this file includes it; they exist in the sandbox build only) */
+static u32 loads(void) { return g_uc_loads; }
+static u32 hits(void) { return g_uc_hits; }
 
 int main(int argc, char **argv, char **envp);
 int main(int argc, char **argv, char **envp)
@@ -245,6 +246,54 @@ int main(int argc, char **argv, char **envp)
 		same("gpon.onu.b", "own");
 		same("p3.s.v", "val3");
 		CHECK(co_uci_pkg_err("huge") == 0 && co_uci_pkg_err("no_such_pkg") != 0, "co_uci_pkg_err");
+	}
+	/* N3 (D1, the r682 tester note's second reader): THE OP QUEUE never writes a part of a change. Until N3 it held 16 ops and
+	 * dropped the 17th and every later one SILENTLY, and the commit wrote the rest. Now: QMAX (64) ops commit whole; one op past
+	 * it, a key or value that does not fit, or a key that names no package / section -> that package's commit writes NOTHING
+	 * (the file byte-identical), returns -ENOSPC and logs one line; another package's queued ops are unaffected, and the next
+	 * change of the refused package commits normally. */
+	{
+		char k[64], qv[64], b0[4096], b1[4096];
+		put(CONF, "q", "config s 's'\n\toption keep 'x'\n");
+		put(CONF, "q2", "config s 's'\n\toption a 'old'\n");
+		for (int i = 0; i < QMAX; i++) {
+			snprintf(k, sizeof k, "q.s.o%d", i);
+			snprintf(qv, sizeof qv, "v%d", i);
+			co_uci_set(k, qv);
+		}
+		CHECK(co_uci_commit("q") == 0, "queue: %d ops (QMAX) committed", QMAX);
+		CHECK(co_uci_get("q.s.o0", qv, sizeof qv) == 0 && str_eq(qv, "v0") && co_uci_get("q.s.o63", qv, sizeof qv) == 0 &&
+		      str_eq(qv, "v63"), "queue: the first and the last of %d ops saved", QMAX);
+		snprintf(k, sizeof k, "%s/q", CONF);
+		long n0 = io_read_file(k, b0, sizeof b0 - 1);
+		co_uci_set("q2.s.a", "new");                 /* another package's op, queued first: it must survive q's refusal */
+		for (int i = 0; i < QMAX; i++) {             /* QMAX - 1 more fit beside it; the next one does not */
+			snprintf(k, sizeof k, "q.s.p%d", i);
+			co_uci_set(k, "y");
+		}
+		int r = co_uci_commit("q");
+		snprintf(k, sizeof k, "%s/q", CONF);
+		long n1 = io_read_file(k, b1, sizeof b1 - 1);
+		CHECK(r == -ENOSPC && n0 > 0 && n0 == n1 && !memcmp(b0, b1, (size_t)n0),
+		      "queue: an op past QMAX -> the package's commit writes nothing (rc %d, file %s)", r, n0 == n1 ? "same size" : "changed");
+		CHECK(co_uci_get("q.s.p0", qv, sizeof qv) == 1, "queue: no op of the refused change saved");
+		CHECK(co_uci_commit("q2") == 0 && co_uci_get("q2.s.a", qv, sizeof qv) == 0 && str_eq(qv, "new"),
+		      "queue: another package's queued op kept and committed by its own commit");
+		co_uci_set("q.s.after", "1");
+		CHECK(co_uci_commit("q") == 0 && co_uci_get("q.s.after", qv, sizeof qv) == 0 && str_eq(qv, "1"),
+		      "queue: after a refusal the next change commits");
+		static char longv[CO_V + 8];
+		memset(longv, 'z', sizeof longv - 1);
+		co_uci_set("q.s.ok", "1");
+		co_uci_set("q.s.toolong", longv);
+		CHECK(co_uci_commit("q") == -ENOSPC && co_uci_get("q.s.ok", qv, sizeof qv) == 1,
+		      "queue: a value that does not fit -> nothing of the change saved");
+		co_uci_set("q.s.ok", "1");
+		co_uci_set("q", "x");                        /* no section: not an op */
+		CHECK(co_uci_commit("q") == -ENOSPC && co_uci_get("q.s.ok", qv, sizeof qv) == 1,
+		      "queue: a key that names no section -> nothing of the change saved");
+		co_uci_set("q.s.ok", "1");
+		CHECK(co_uci_commit("q") == 0 && co_uci_get("q.s.ok", qv, sizeof qv) == 0, "queue: the latch is cleared by its refusal");
 	}
 	/* W912: a directory too long for the cache's path buffer — every get must still answer what a fresh load answers (its
 	 * identity is unknown, so it is reloaded each time: no hit); until W912 it read as "absent" and kept a changed package */

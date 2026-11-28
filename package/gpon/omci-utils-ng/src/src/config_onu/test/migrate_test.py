@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-r"""migrate_test.py --rootfs ROOT --script FILE --stub FILE --say FILE --work DIR [--mutants] [--only RE] [-v]
-                   [--corpus-testers DIR] [--corpus-configs DIR ...]
+r"""migrate_test.py --rootfs ROOT --script FILE --stub FILE --say FILE --work DIR --omng BUILD/MIPS/OMNG [--mutants] [--only RE]
+                   [-v] [--corpus-testers DIR] [--corpus-configs DIR ...]
+                   [--co-top OMCI_UTILS_NG --co-cc CC --co-strip STRIP --co-cflags FLAGS --co-ldflags FLAGS]  (with --mutants)
 — /usr/libexec/omci-ng/gpon_config_migrate (W922, TASKS #657 D2 step 4: the retired option gpon.ploam.nPassword; W927, D3: THE
 table's other rows — the renames to 7.5.1's names, the retired options, olt_remote_debug, six PEs; see TABLE CASES below) RUN with the
 image's own busybox sh + uci under qemu-mips (tools/image_box.py run_root), on a throw-away box per case, through its uci-defaults
@@ -33,6 +34,65 @@ a stored gpon.onu.uni_type 'pptp' deleted and the row recorded in /etc/omci-ng/g
 again once recorded (the owner's later 'pptp' is kept), 'veip' kept. Every table case: F expects the once file as the one new
 file, holding exactly the rows that ran; L also checks that no credential value of the case's configuration (the GPON serial,
 the PLOAM password, the LOID pair) is in the log.
+ROW 9 (W1403, W1334 §5.5.1 — the identity settings r684 reset; --omng is the image's MIPS omng, in the box as /usr/sbin/omng):
+t_reset_* — an r682-shaped configuration (the credentials, the common cells' and the delivery options beside the old option)
+with a distinct planted value in each shape (plain, a blank, a quote, a tab, a newline, a list of four items, a list of every
+vector of record_escape.json, a value past the reader's bound, a record already holding another setting's lines and an older
+line of this one): after the upgrade's run (the
+uci-defaults stub) — the old option gone, every other key unchanged (R), the record /etc/omci-ng/identity_reset exactly its
+lines (V: other settings' lines byte for byte first, then one line per value, every field escaped by the record's rule —
+record_escape.json: \\ \t \n \r), root's and 0600 (M), nothing
+else of /etc touched (F), `omng config_onu notice --json` naming each removed setting with its exact value, label and now / gone
+(N), ONE log line naming every label and holding no planted value or credential (L); a second run changes and says nothing (I);
+`notice --dismiss` (twice, rc 0) leaves no record and nothing pending, and a further run writes none (D); a restore of the same
+configuration — the table's other caller, /usr/libexec/omci-ng/gpon_config_migrate — brings the notice back (B). Before logd,
+the line in the kernel log. n_* — the reader alone on a written record: no record, the bounds (64 rows; a value longer than 512
+bytes hides its row whole; a line that is not six fields — each counted in `more`, nothing cut), the grouping of consecutive
+lines, now / gone, the place ({kind, id} or null; a five-field line of an earlier build and a place of another form counted in
+`more`: no released image wrote the record), every byte back through JSON, every vector of record_escape.json decoded and its malformed fields counted
+in `more`, the command line, a record that cannot be read or removed (rc 1, the reason). The test's model of the rule
+(rec_esc / rec_unesc below) is checked against the same vectors before any case runs (else BROKEN PROBE).
+T (static, row 9): `--identity-table` (run in the box) is exactly EXPECTED_RESET, above the log helper's line; each row kind
+option | profile; no row names an option `config_onu keys` classes credential / delivery (judge credential, router, tv; the
+secret flag), a common cell's or a credential; no row names an option the registry still holds but the conditional row
+(persona) and RESET_PENDING's — K2's STOP "a row whose option a step 6 part still reads at MP2" as a check: a pending line whose
+option the registry no longer holds fails (stale), so the second merge point must find the list empty; `now` is the table's
+text, never set from a value; the conditional row is the code's one `[ "$opt" = … ]`; the script's record path is config_onu.c's
+OMNG_IDENTITY_RESET. K2c (W1334 row W1, its W1418 clause): THE PLACE — every row whose `now` is a place carries the id of the row
+of `config_onu keys` that place is (cell:ID / group:ID), and the words after the text's " — " are that row's label as `config_onu
+keys` prints it (alone, or followed by ": "); a gone row carries none; a row whose place is no row of those tables is PLACE_NONE's
+(a debt register: a line whose row gains a place, or that names no row, fails). The clause's own control: one label retyped in
+the box's table fails it (else BROKEN PROBE); with --mutants, PLACE_MUTANTS (the cleaner's table mutated) must each fail it.
+K2 (W1334 §5.6 "Old identity configuration": the step 6 rows — eleven options, the installed profiles, persona when it names
+one): t_reset_r682_all — every step 6 option in a form its r682 registry row took (enums, a hex number, row lists of two items),
+three installed profiles of r682 (x_NAME.json + .ini + .use, one a document alone; their own labels, one holding a quote and a
+tab) beside a file of another kind in their directory, and gpon.onu.persona naming one: every option and profile file removed,
+persona with them, the other file (and so the directory) kept; each profile one record line (its own label, its document's
+file name), the syslog line the table's label only. t_reset_testers / t_reset_tester_device — the testers' own shapes (tm_option
+'0' / '2', cp_hw_ver_sync '1', persona a shipped device or 'generic': port_scoping/tester_logs): persona stays.
+t_reset_profiles_only (persona naming a shipped device stays; a profile whose document is not JSON listed by its name; the
+emptied directory goes) · t_reset_persona_nofile (persona naming an x_ name the run does not remove stays) · u_r682_upgrade_boot
+— the FIRST BOOT as base-files runs it (the image's own uci_apply_defaults from its /etc/init.d/boot, the stub in
+/etc/uci-defaults): U the stub removed (what marks the table done), a second boot runs nothing, a run of the table changes
+nothing. t_cut_* — A POWER CUT (CUTS: the table killed before the record's rename, before the option deletes, before the gpon
+commit, before the profiles' files, after the first of them; the RAM's uci deltas dropped; the stub still in uci-defaults), each
+proven reached, then the next boot: the uninterrupted run's configuration, record lines and notice rows (as sets), the stub
+removed, no temporary left. The corpus's tester reports also run as boot:* — each configuration through the first boot: P, the
+record exactly the step 6 options it held with their values, the notice, a second boot and a table run changing nothing.
+K2b (the owner, 2026-11-19: THE CARRY — the table's one carry row, kind carry:256.4, tm_option): its value is KEPT as the item
+256.4=VALUE of the custom profile u_kept ("Kept at the upgrade"; base = gpon.onu.persona's value, `auto` when it was unset / auto /
+named a profile the run removes) with gpon.onu.persona naming it, in the commit that deletes the option, when the older image had
+it in force (one value the image's `config_onu key_check` takes as the cell's item; no custom profile in the configuration), the
+record line of kind `carried`, a second log line naming the kept labels; else listed as reset, its reason in the reset line. Each
+R case states its carry by hand (carry= the base, or None); the corpus uses carry_model (this test's own model). t_carry_* /
+u_carry_boot: the shapes (a) persona unset / auto, (b) generic / a device (t_reset_testers, t_reset_tester_device), (c) a removed or
+an unknown x_ name (t_reset_r682_all, t_reset_persona_nofile), (d) a value the model states anyway (kept), (e) an invalid value, a
+list, a configuration with a custom profile (reset); K: what the carry wrote passes `config_onu key_check` in the box; the cut
+c1b_before_carry (between the deletes and the writes); n_carried / n_carried_only: the reader lists kept rows first ("kept: now
+on"). T: one carry row; its COORD a custom-profile cell whose form (`config_onu keys`) is CARRY_FORMS (the option's r682 range).
+--mutants with --co-*: also the READER's mutants (CO_MUTANTS, config_onu.c) — a standalone config_onu rebuilt from a mutated
+copy (ident_mutate.build_img, in a tree of links to --co-top) behind a wrapper at /usr/sbin/omng; its control (the unmutated
+copy, built the same way) must pass every row-9 case first.
 LEFTOVERS (W1133): t_leftovers* — an /etc tree holding everything an image from r600 to r677 (or stock2 / another firmware a
 tester kept) left that this image does not read: every RETIRED option, the sfp_pins tx_fault / mod_def sections, /etc/config/
 omci_rules and omci, /etc/omci-ng/rules.d (README + rule files, the assistant's 60-assistant-*.rules among them),
@@ -47,15 +107,17 @@ value when both were set), every retired option gone, the log level / six-PE row
 section the same value. An empty corpus where one was asked for is a BROKEN PROBE.
 --mutants: each MUTANT (one needle of the script) and each SAY_MUTANT (one needle of the log helper — its own selftest is
 src/common/test/say_test.py; these prove THIS script reaches the helper's rule) must make at least one case fail (the corpus is
-not re-run for them).
-Exit: 0 pass · 1 a check failed · 2 BROKEN PROBE (no rootfs / uci / busybox, no image box, the box did not run, a mutant needle
+not re-run for them). Row 9's mutants (RESET_MUTANTS) are the only ones that run the t_reset_* / u_* cases, the power-cut mutants
+(CUT_MUTANTS) the only ones that run the t_cut_* cases; a cut whose line a mutant removed fails the case (the mutants are written
+not to touch them).
+Exit: 0 pass · 1 a check failed · 2 BROKEN PROBE (no rootfs / uci / busybox, no --omng, no image box, the box did not run, a mutant needle
 not exactly once, an empty corpus) · 3 usage.
 Every case (and every mutant's case) runs in tools/test_slots.py's machine-wide pool (W1168); OMNG_TEST_SLOTS=1 = the serial reference.
 LIMITATIONS: emulation — logger and fw_printenv are stubs (the real fw_printenv reads the U-Boot env through /etc/fw_env.config;
 the stub models only its `-n NAME` answer and exit code); the boot readers' constant (config_onu co_pure.h
 CO_PW_VENDOR_DEFAULT_WORDS) is proven by their own tests (cb_box_test cfg_bad, omcid_test, cc_test), not here. Synthetic values only.
 """
-import argparse, os, re, shutil, stat, subprocess, sys, tempfile
+import argparse, json, os, re, shutil, stat, subprocess, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
 import image_box  # noqa: E402  (W929: THE image box)
 import test_slots  # noqa: E402  (W1168: every case — the mutants' too — in the machine-wide case pool)
@@ -150,9 +212,20 @@ def build_box(rootfs, d, say_text):
                 shutil.copy2(p, os.path.join(d, "lib", f))
     shutil.copy2(os.path.join(rootfs, "bin/busybox"), os.path.join(d, "bin/busybox"))
     # chmod: row 6's root-only mode (W1038; the image has /bin/chmod); rmdir: row 7's emptied rules.d (W1133; /bin/rmdir);
-    # mkdir: row 8's record directory (W1189; /bin/mkdir)
-    for a in ("sh", "grep", "tr", "cat", "echo", "rm", "chmod", "rmdir", "mkdir"):
+    # mkdir: row 8's record directory (W1189; /bin/mkdir); mv: row 9's record renamed into place (W1403; /bin/mv)
+    for a in ("sh", "grep", "tr", "cat", "echo", "rm", "chmod", "rmdir", "mkdir", "mv", "ls", "basename", "sync"):
         os.symlink("busybox", os.path.join(d, "bin", a))
+    # K2: row 9 reads an installed profile's own label with the image's jsonfilter (libjson-c beside it); ls, basename and sync:
+    # base-files' uci_apply_defaults (the boot cases)
+    shutil.copy2(os.path.join(rootfs, "usr/bin/jsonfilter"), os.path.join(d, "usr/bin/jsonfilter"))
+    os.makedirs(os.path.join(d, "usr/lib"), exist_ok=True)
+    for f in os.listdir(os.path.join(rootfs, "usr/lib")):
+        p = os.path.join(rootfs, "usr/lib", f)
+        if f.startswith("libjson-c"):
+            if os.path.islink(p):
+                os.symlink(os.readlink(p), os.path.join(d, "usr/lib", f))
+            else:
+                shutil.copy2(p, os.path.join(d, "usr/lib", f))
     shutil.copy2(os.path.join(rootfs, "sbin/uci"), os.path.join(d, "sbin/uci"))
     with open(os.path.join(d, "usr/bin/logger"), "w") as f:
         f.write("#!/bin/sh\necho \"$*\" >> /tmp/logger.out\n")
@@ -188,6 +261,7 @@ def one(a, case, script_text, tag="", say_text=None):
     d = tempfile.mkdtemp(prefix="gcm.", dir=a.work)
     try:
         build_box(a.rootfs, d, a.say_text if say_text is None else say_text)
+        install_reader(a, d)     # (K2b: the image's omng — THE CARRY asks its validator, `config_onu key_check`)
         sp = os.path.join(d, "usr/libexec/omci-ng/gpon_config_migrate")
         open(sp, "w").write(script_text)
         os.chmod(sp, 0o755)
@@ -240,6 +314,11 @@ def one(a, case, script_text, tag="", say_text=None):
             shutil.rmtree(d, ignore_errors=True)
 
 
+# the file each mutant table mutates (mutant_needles.py: this harness also names config_onu.c and its fixtures, which made the
+# script's needles read as gone from them — W1404)
+NEEDLES_IN = {'MUTANTS': 'src/config_onu/files/gpon_config_migrate', 'RESET_MUTANTS': 'src/config_onu/files/gpon_config_migrate',
+              'SAY_MUTANTS': 'src/common/files/omng_say.sh', 'CO_MUTANTS': 'src/config_onu/config_onu.c',
+              'PLACE_MUTANTS': 'src/config_onu/files/gpon_config_migrate'}
 # (label, needle, replacement) — each must make at least one case fail
 MUTANTS = [
     ("the option never deleted", "uci -q delete gpon.ploam.nPassword", "true"),
@@ -300,7 +379,7 @@ ENV_NAMES = {"nSerial", "nPassword", "omci_loid", "omci_lpwd", "sfp_a2_info", "s
 RETIRED_GPON = ["gtc.nDyingGaspEnable", "gtc.nDyingGaspHyst", "gtc.nDyingGaspMsg", "onu.omci_status", "onu.dual_vlan",
                 "onu.vlan_mapper_map", "onu.dual_vlan_mapper_list", "onu.tai_utc_offset", "onu.hook_debug",
                 "onu.mib_customized", "onu.override_commit", "onu.omcidrestart", "onu.totalomcidtry", "onu.mod_omcc",
-                "onu.iopmask", "onu.igmp_version", "onu.mtvlan", "onu.forceuvlan",
+                "onu.iopmask", "onu.igmp_version", "onu.mvlan", "onu.mvlansource", "onu.mtvlan", "onu.forceuvlan",
                 "onu.forceme309", "onu.forcemerule", "onu.ds_split", "onu.lan_mode", "onu.mock_mibs", "onu.olt_vendor",
                 "onu.engine", "onu.engine_auto", "onu.mod_omcid"]
 RETIRED_EEPROM = ["vendor_name", "vendor_partno", "vendor_rev", "vendor_oui", "serial_no", "datecode", "addr_eeprom_0",
@@ -320,11 +399,6 @@ LOG_REMOVED = "Removed the setting %s, which this firmware does not read: "
 LOG_FILE = "Removed the file %s, which this firmware does not read: "
 LOG_PIN = "Removed the sfp_pins entry %s, which this firmware does not read: "
 LOG_RENAMED = "Settings renamed to the names the GPON driver uses:"
-# row 8 (user 2026-11-11): the 19.07 firmware's mvlan / mvlansource -> gpon.onu.mcast_vlan, tvlan's form, router side first
-LOG_MCAST = "The multicast VLAN settings gpon.onu.mvlan / mvlansource are now gpon.onu.mcast_vlan '%s'."
-LOG_MCAST_SET = "Removed the settings gpon.onu.mvlan / mvlansource of an older firmware: gpon.onu.mcast_vlan is set already."
-LOG_MCAST_NONE = ("Removed the settings gpon.onu.mvlan / mvlansource of an older firmware: they held no multicast VLAN this "
-                  "firmware can use.")
 LOG_OLTDBG = "olt_remote_debug '1' removed: an OLT's remote-debug command (ME 158) is never run now"
 # W1189: row 1's versions held off by the switch, row 8's default port type, the record of the rows that run once
 LOG_VERSION = "Removed the setting gpon.onu.%s: it was stored while its switch was off, so the OLT never received it"
@@ -623,7 +697,6 @@ def table_cases():
                logs=(LOG_RENAMED, LOG_REMOVED % "gpon.onu.iopmask", LOG_REMOVED % "gpon.onu.igmp_version",
                      LOG_FILE % "/etc/config/omci_rules"),
                absent_logs=("omci_iop_mask",), gone=("config/omci_rules",)))
-    L += mcast_cases()
     L += leftover_cases()
     L += identity_cases()
     return L
@@ -690,31 +763,11 @@ def identity_cases():
     return L
 
 
-def mcast_cases():
-    """row 8: the 19.07 firmware's mvlan (the VLAN the router got multicast on) and mvlansource (the operator's multicast VLAN)
-    -> ONE gpon.onu.mcast_vlan 'mvlan[:mvlansource]'; both old options always go, one log line"""
-    L = []
-    onu = lambda o: {"gpon": "config gpon 'onu'\n\toption uvlan '10'\n" + "".join("\toption %s '%s'\n" % kv for kv in o)}
-    gone = {"gpon.onu.mvlan": None, "gpon.onu.mvlansource": None}
-    L.append(T("t_mcast_pair", onu([("mvlan", "45"), ("mvlansource", "4000")]), dict(gone, **{"gpon.onu.mcast_vlan": "'45:4000'"}),
-               logs=(LOG_MCAST % "45:4000",), absent_logs=(LOG_MCAST_SET, LOG_MCAST_NONE)))
-    L.append(T("t_mcast_alone", onu([("mvlan", "45")]), dict(gone, **{"gpon.onu.mcast_vlan": "'45'"}), logs=(LOG_MCAST % "45",)))
-    L.append(T("t_mcast_source_only", onu([("mvlansource", "4000")]), gone, logs=(LOG_MCAST_NONE,),
-               absent_logs=("mcast_vlan '",)))
-    for i, (mv, ms) in enumerate((("abc", "10"), ("0", ""), ("4095", ""), ("45", "x1"), ("045", ""))):
-        L.append(T("t_mcast_bad%d" % i, onu([("mvlan", mv)] + ([("mvlansource", ms)] if ms else [])), gone, logs=(LOG_MCAST_NONE,)))
-    L.append(T("t_mcast_already", onu([("mcast_vlan", "50"), ("mvlan", "45"), ("mvlansource", "4000")]), gone,
-               logs=(LOG_MCAST_SET,), absent_logs=(LOG_MCAST % "45:4000",)))
-    # nothing of row 8's: the file stays as it is
-    L.append(T("t_mcast_none", onu([("mcast_vlan", "50")]), noop=True, absent_logs=(LOG_MCAST_SET, LOG_MCAST_NONE)))
-    return L
-
-
 # ---------------------------------------------------------------- W1133: what the removed features left, beside what stays
 # today's configuration (post_d3) with every retired option, a value per option (a crossed delete shows)
 LEFT_GPON = post_d3(PRE_GPON).replace("config gpon 'onu'\n", "config gpon 'onu'\n" + "".join(
     "\toption %s 'v%d'\n" % (k.split(".")[1], i) for i, k in enumerate(RETIRED_GPON) if k.startswith("onu.")) +
-    "\toption omci_iop_mask '18'\n\toption uvlan '10'\n\toption tvlan '20:30'\n\toption vlandebug '0'\n"
+    "\toption uvlan '10'\n\toption tvlan '20:30'\n\toption vlandebug '0'\n"
     "\toption nSerial 'ZZZZ00000001'\n\toption omcc_version '0xa0'\n").replace(
     "config gpon 'gtc'\n", "config gpon 'gtc'\n\toption nDyingGaspEnable '1'\n\toption nDyingGaspHyst '3'\n"
     "\toption nDyingGaspMsg '3'\n") + "\toption goivalue 'KEEP-GOI'\n\nconfig ui 'ui'\n\toption expert '1'\n"
@@ -787,6 +840,7 @@ def one_table(a, case, script_text, tag="", say_text=None):
     d = tempfile.mkdtemp(prefix="gcm.", dir=a.work)
     try:
         build_box(a.rootfs, d, a.say_text if say_text is None else say_text)
+        install_reader(a, d)     # (K2b: the image's omng — THE CARRY asks its validator, `config_onu key_check`)
         sp = os.path.join(d, "usr/libexec/omci-ng/gpon_config_migrate")
         open(sp, "w").write(script_text)
         os.chmod(sp, 0o755)
@@ -934,6 +988,14 @@ def corpus_props(before, after):
                 g.setdefault("gpon.onu", "gpon")             # the section made when the file had none
                 g["gpon.onu.ploam_password"] = "'%s'" % hx
                 g["gpon.onu.ploam_password_fmt"] = "'hex'"
+    # step 9 (W1403): the identity settings r684 reset — removed (their values go to the record, not to a configuration); K2b: a
+    # carry row's value kept in the custom profile when it was in force (carry_model; a corpus entry installs no profile)
+    base, cells = carry_model(g)
+    for kind, o, *_ in EXPECTED_RESET:
+        if (kind == "option" or kind.startswith("carry:")) and o != RESET_CONDITIONAL:
+            g.pop("gpon.onu." + o, None)
+    if base:
+        g.update(carry_keys(base, cells))
     # step 4 (the renames) and step 5 (six PEs)
     for c, s, o, n in EXPECTED_RENAMES:
         cv = exp.setdefault(c, {})
@@ -1087,11 +1149,11 @@ MUTANTS += [
     ("W1189 the software-version switch kept",
      "gpon onu mod_omcid the switch of the software version fields; gpon.onu.omcid_version applies without it\n", ""),
     ("W1189 the persona overlay kept",
-     "/etc/omci-ng/persona_overlay.json the ONT model changes an agent tried, a removed format; such changes are settings of "
-     "the ONU Configuration page now\n", ""),
+     "/etc/omci-ng/persona_overlay.json the ONT model changes an agent tried, a removed format; such changes are made in the "
+     "custom profile on the ONT Profile page now\n", ""),
     ("W1189 the agent's answer table kept",
-     "/etc/omci-ng/agent_answers.json the fixed answers an agent tried, a removed format; gpon.onu.persona_answer holds such "
-     "answers now\n", ""),
+     "/etc/omci-ng/agent_answers.json the fixed answers an agent tried, a removed format; such answers are rows of "
+     "the custom profile on the ONT Profile page now\n", ""),
     ("W1189 a stored pptp kept", 'if [ "$(uci -q get gpon.onu.uni_type)" = "pptp" ]; then', "if false; then"),
     ("W1189 veip deleted too", 'if [ "$(uci -q get gpon.onu.uni_type)" = "pptp" ]; then',
      'if [ -n "$(uci -q get gpon.onu.uni_type)" ]; then'),
@@ -1113,6 +1175,1209 @@ SAY_MUTANTS = [
 ]
 
 
+# ---------------------------------------------------------------- W1403 (W1334 §5.5.1): row 9 — the identity settings r684 reset
+# THE SPEC of the table — an independent copy of the script's IDENTITY_RESET (T pins the two equal): (kind, option, label, was_on,
+# now, place). label and was_on as the r683 pages have them (the script cites FILE:LINE @ R683 beside each row); now = where the
+# same thing is set in r684, or "gone: WHY"; place (K2c) = the row of `config_onu keys` that now names (cell:ID / group:ID), "-"
+# for a gone row and for PLACE_NONE's. Never a credential, a common cell or a delivery option (T, from `config_onu keys`).
+# K2 (W1334 §5.6 "Old identity configuration"): the step 6 rows — the eleven options, the installed profiles (kind profile: the
+# directory under /etc/omci-ng) and the conditional row (gpon.onu.persona, only while it names a profile the run removes).
+R683 = "359921a014c9130d9a5178fffaca3f3bd3361bc3"
+_G = "GPON › ONT Profile › "
+_CP = "ONT Profile › the custom profile — "
+EXPECTED_RESET = [
+    ("option", "persona_stack", "Software family", _G + "Model",
+     "gone: the family follows the model in force, or the serial's maker where the model names none — choose a model of "
+     "that family", "-"),
+    ("carry:256.4", "tm_option", "Traffic Management Option", _G + "Presented values", _CP + "Traffic management option",
+     "cell:tm_option"),
+    ("option", "ident_pad", "Identity Padding", _G + "Presented values",
+     "gone: a value is typed with its own padding (\\0 or blanks); the model's padding applies to what is left unpadded", "-"),
+    ("option", "cp_hw_ver_sync", "Card Identity", _G + "Presented values", _CP + "Card identity", "cell:card_identity"),
+    ("option", "persona_accept", "Answer Rule", _G + "Answers", _CP + "What the module cannot carry out", "cell:unsupported"),
+    ("option", "persona_quirk", "Quirks", _G + "Answers", _CP + "Answers", "group:answers"),
+    ("option", "persona_answer", "Answer Rows", _G + "Answers", _CP + "Answers: its answer rows (the same row texts)",
+     "group:answers"),
+    ("option", "persona_attr", "Attribute Rows", _G + "Answers", _CP + "Answers: its attribute rows (the same row texts)",
+     "group:answers"),
+    ("option", "persona_class", "Class Rows", _G + "Answers", _CP + "Answers: its class rows (the same row texts)",
+     "group:answers"),
+    ("option", "persona_fact", "Fact Rows", _G + "Answers", _CP + "Answers: its evidence switches", "group:answers"),
+    ("option", "omci_iop_mask", "Compatibility switches", _G + "Compatibility switches", _CP + "Compatibility switches",
+     "cell:iop_mask"),
+    ("option", "persona_dying_gasp", "Dying Gasp", _G + "Leaving the line", _CP + "Dying Gasp", "cell:dying_gasp"),
+    ("profile", "profiles", "Made on this module", _G + "Share",
+     "ONT Profile — Custom profiles: make it again (on a model of this firmware, or import the model's document)", "group:profiles"),
+    ("option", "persona", "The operator's ONT model", "GPON › ONU Configuration › What the OLT sees",
+     "ONU Configuration › What the OLT sees — The operator's ONT model", "option:gpon.onu.persona"),
+]
+# K2c: THE ROWS WHOSE PLACE IS NO ROW OF `config_onu keys` — a debt register, {option: why}: their `now` names a place the
+# identity's tables do not hold, so a page can show only the text. T fails a line whose row carries a place (stale: delete the
+# line) or names no row of the table. Each needs a row of the tables (a `group` / `cell` row, or a label on the option's row)
+# before it can carry one. EMPTY since W2: its last line, `profiles`, names the group PROFILE_GROUPS `profiles` ("Custom
+# profiles", the ONT Profile page's list of the custom profiles).
+PLACE_NONE = {}
+# THE CONDITIONAL ROW (the script's `[ "$opt" = persona ]`): a LIVE option, removed only while it names a profile of the same run
+RESET_CONDITIONAL = "persona"
+# W1334 §5.8 row K2's STOP ("a row whose option a step 6 part still reads at MP2"), made a check: a row's option that the option
+# registry (`config_onu keys`, the image's own omng) still holds would be an upgrade deleting a LIVE setting. T: a registered row
+# option FAILS unless it is the conditional row or listed here — {option: the part retiring it}, for a row that lands before its
+# part; a line here whose option is no longer registered FAILS (stale: delete the line). EMPTY since part O3's merge, which
+# retired the nine it held (the check failed on each of the nine until they were deleted).
+RESET_PENDING = {}
+# the credentials (the user: never touched, never logged, never listed) — no row may name one (with config_onu keys' classes)
+RESET_CREDS = {"nSerial", "ploam_password", "ploam_password_fmt", "omci_loid", "omci_lpwd"}
+RECORD = "omci-ng/identity_reset"           # under the box's /etc — OMNG_IDENTITY_RESET (config_onu.c): T checks the two
+LOG_RESET = "Earlier identity settings were reset by this firmware: %s. Set them again on the pages named in the notice."
+# K2b (the owner, 2026-11-19): THE CARRY — the table's one carry row keeps its value in the custom profile CARRY_SECTION when the
+# older image had it in force; this test's own copy of what it writes (the script's CARRY_SECTION / CARRY_LABEL, pinned by the
+# cases) and of the cell's form (T pins it to `config_onu keys`' gpon.@profile.cell form, which must equal the retired option's
+# r682 range 0 · 1 · 2: gpon_keys.h @ 585cc71c, K2.md §K2.2)
+LOG_KEPT = "Earlier identity settings were kept by this firmware in the custom profile 'Kept at the upgrade' on the ONT Profile page: %s."
+CARRY_SECTION, CARRY_LABEL = "u_kept", "Kept at the upgrade"
+CARRY_FORMS = {"256.4": "enum:0|1|2"}
+CARRY_NOT_IN_USE = " (its value was not in use)"
+NOTICE = "/usr/sbin/omng config_onu notice"
+STUB = "/etc/uci-defaults/96_gpon_config_migrate"         # the first boot of an upgrade
+TABLE = "/usr/libexec/omci-ng/gpon_config_migrate"        # `omng unit_env restore` runs the table itself
+RESET_LIMIT = 512                                          # config_onu.c NOTICE_VALUE: a longer value hides its row (more)
+# W1404: THE record's escape rule — its vectors, read by both sides' cases (the writer's t_reset_escape, the reader's
+# n_vectors / n_malformed); rec_esc / rec_unesc are this test's model of it, checked against the vectors in main()
+ESCAPE = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "record_escape.json"), encoding="utf-8"))
+
+
+def rec_esc(v):
+    return v.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
+
+
+def rec_unesc(f):
+    """a record field decoded, or None (a backslash before another character, or last)"""
+    out, i = [], 0
+    while i < len(f):
+        if f[i] != "\\":
+            out.append(f[i])
+        elif i + 1 < len(f) and f[i + 1] in "\\tnr":
+            out.append({"\\": "\\", "t": "\t", "n": "\n", "r": "\r"}[f[i + 1]])
+            i += 1
+        else:
+            return None
+        i += 1
+    return "".join(out)
+
+
+def check_escape_model():
+    bad = [v for v in ESCAPE["vectors"] if rec_esc(v["value"]) != v["record"] or rec_unesc(v["record"]) != v["value"]]
+    bad += [m for m in ESCAPE["malformed"] if rec_unesc(m) is not None]
+    if bad or len(ESCAPE["vectors"]) < 10 or not ESCAPE["malformed"]:
+        raise Broken("migrate_test: BROKEN PROBE: the test's model of the record's escape rule disagrees with "
+                     "record_escape.json: %r" % (bad[:3],))
+
+
+def etc_tree(d):
+    """every path under the box's /etc: {rel: bytes} for a file, {rel + '/': None} for a directory"""
+    out = {}
+    for dp, dns, fns in os.walk(os.path.join(d, "etc")):
+        rel = os.path.relpath(dp, os.path.join(d, "etc"))
+        for n in dns:
+            out[os.path.normpath(os.path.join(rel, n)) + "/"] = None
+        for n in fns:
+            out[os.path.normpath(os.path.join(rel, n))] = open(os.path.join(dp, n), "rb").read()
+    return out
+
+
+def install_reader(a, d, reader=None):
+    """the notice's reader in the box at /usr/sbin/omng: the image's omng (--omng), or — a C mutant's or its control's — a
+    standalone config_onu build behind a two-line wrapper that takes `omng config_onu …` as `config_onu …`"""
+    reader = reader or a.reader
+    if reader is None:
+        raise Broken("migrate_test: BROKEN PROBE: the identity cases need --omng (build/mips/omng)")
+    kind, path = reader
+    if kind == "omng":
+        shutil.copy2(path, os.path.join(d, "usr/sbin/omng"))
+        return
+    shutil.copy2(path, os.path.join(d, "usr/sbin/config_onu.bin"))
+    with open(os.path.join(d, "usr/sbin/omng"), "w") as f:
+        f.write('#!/bin/sh\n[ "$1" = config_onu ] || exit 99\nshift\nexec /usr/sbin/config_onu.bin "$@"\n')
+    os.chmod(os.path.join(d, "usr/sbin/omng"), 0o755)
+
+
+def box_sh(d, text, timeout=120):
+    """run a shell text in the box (a script file at its root): CompletedProcess"""
+    with open(os.path.join(d, "x.sh"), "w") as f:
+        f.write(text)
+    return run_box(d, "/x.sh", timeout)
+
+
+def notice_json(d):
+    """`omng config_onu notice --json` in the box -> (rc, the parsed object or None, stderr)"""
+    import json
+    p = box_sh(d, NOTICE + " --json\n")
+    try:
+        return p.returncode, json.loads(p.stdout), p.stderr
+    except ValueError:
+        return p.returncode, None, "not JSON: %r %s" % (p.stdout[:200], p.stderr[-200:])
+
+
+def reset_table(d):
+    """the script's table as `sh gpon_config_migrate --identity-table` prints it, in the box -> [fields]"""
+    p = box_sh(d, "sh %s --identity-table\n" % TABLE)
+    if p.returncode:
+        raise Broken("migrate_test: BROKEN PROBE: --identity-table rc %d %r" % (p.returncode, p.stderr[-200:]))
+    return [tuple(l.split("\t")) for l in p.stdout.split("\n") if l]
+
+
+def profile_cell_forms(d):
+    """`config_onu keys` (the image's omng in the box): the custom profile's cells -> {COORD: form} (gpon.@profile.cell's form
+    pcell:N:COORD=FORM;…)"""
+    p = box_sh(d, "/usr/sbin/omng config_onu keys\n")
+    row = [l.split("\t") for l in p.stdout.split("\n") if l.startswith("gpon.@profile.cell\t")]
+    m = re.fullmatch(r"pcell:\d+:(.*)", row[0][6]) if row and len(row[0]) > 6 else None
+    if not m:
+        raise Broken("migrate_test: BROKEN PROBE: config_onu keys has no gpon.@profile.cell row with a pcell form")
+    return dict(x.split("=", 1) for x in m.group(1).split(";") if "=" in x)
+
+
+def forbidden_options(d):
+    """`config_onu keys` (the image's omng in the box) -> (bad, registered): bad = the gpon.onu options no row may name — a
+    credential (judge credential, or the secret flag), a delivery option (judge router / tv), a common cell's option (a cell
+    row, common 1) — with why; registered = every gpon.onu option of the registry (K2: a row naming one deletes a live setting)"""
+    p = box_sh(d, "/usr/sbin/omng config_onu keys\n")
+    lines = p.stdout.split("\n")
+    if p.returncode or not lines or lines[0] != "omng-keys 5":
+        raise Broken("migrate_test: BROKEN PROBE: config_onu keys rc %d %r" % (p.returncode, (p.stdout[:80], p.stderr[-200:])))
+    bad, registered = {}, set()
+    for l in lines[1:]:
+        f = l.split("\t")
+        if f[0] == "cell" and len(f) > 9 and f[7] == "1" and f[9].startswith("gpon.onu."):
+            bad[f[9][9:]] = "a common cell (%s)" % f[1]
+        elif f[0].startswith("gpon.onu.") and len(f) > 16:
+            registered.add(f[0][9:])
+            if f[16] in ("credential", "router", "tv") or "secret" in f[5].split(","):
+                bad[f[0][9:]] = "judge %s, flags %s" % (f[16], f[5])
+    # the instrument: the classes it must know (a parse that found nothing would let every row through)
+    for o in ("ploam_password", "omci_loid", "omci_lpwd", "uvlan", "tvlan", "vendor_id"):
+        if o not in bad:
+            raise Broken("migrate_test: BROKEN PROBE: config_onu keys did not class gpon.onu.%s (%d classed)" % (o, len(bad)))
+    if not {"persona", "uni_type", "vendor_id"} <= registered:
+        raise Broken("migrate_test: BROKEN PROBE: config_onu keys: %d registered gpon.onu options, persona / uni_type / "
+                     "vendor_id not among them" % len(registered))
+    return bad, registered
+
+
+def place_labels(d):
+    """`config_onu keys` (the image's omng in the box): THE identity tables' rows a place may name -> {"cell:ID": label,
+    "group:ID": title} (each text unescaped as gk_tsv_text wrote it: \\\\ \\n \\f \\t \\r)"""
+    p = box_sh(d, "/usr/sbin/omng config_onu keys\n")
+    lines = p.stdout.split("\n")
+    if p.returncode or not lines or lines[0] != "omng-keys 5":
+        raise Broken("migrate_test: BROKEN PROBE: config_onu keys rc %d %r" % (p.returncode, (p.stdout[:80], p.stderr[-200:])))
+    un = {"\\": "\\", "n": "\n", "f": "\f", "t": "\t", "r": "\r"}
+
+    def text(s):
+        return None if s == "-" else re.sub(r"\\(.)", lambda m: un.get(m.group(1), m.group(0)), s)
+    got = {}
+    for l in lines[1:]:
+        f = l.split("\t")
+        if f[0] == "cell" and len(f) > 4:
+            got["cell:" + f[1]] = text(f[4])
+        elif f[0] == "group" and len(f) > 2:
+            got["group:" + f[1]] = text(f[2])
+        elif "." in f[0] and len(f) >= 19 and f[18] != "-":
+            got["option:" + f[0]] = text(f[18])            # (an option row's own label, its last column: gpon_keys.h label)
+    # the instrument: the rows it must find (a parse that found nothing would fail every row for the wrong reason)
+    if got.get("cell:tm_option") != "Traffic management option" or got.get("group:answers") != "Answers" or \
+            "option:gpon.onu.persona" not in got:
+        raise Broken("migrate_test: BROKEN PROBE: config_onu keys: no cell tm_option / group answers row as expected (%d rows)"
+                     % len(got))
+    return got
+
+
+def place_clause(rows, places):
+    """K2c (W1334 row W1, W1418): every row whose now is a place names the row of `config_onu keys` that place is, by that row's
+    own label — the words after the text's " — ", alone or followed by ": "; a gone row names none; PLACE_NONE's rows none
+    (a line whose row carries one, or that names no row, fails) -> the failures, as check() lines"""
+    out = []
+    opts = {r[1] for r in rows if len(r) == 6}
+    for r in rows:
+        if len(r) != 6:
+            continue
+        kind, opt, label, was, now, place = r
+        if now.startswith("gone: "):
+            check(out, "T place %s: a gone row names no place" % opt, place == "-", place)
+            continue
+        if opt in PLACE_NONE:
+            check(out, "T place %s: PLACE_NONE's (%s) — else the line is stale, delete it" % (opt, PLACE_NONE[opt]),
+                  place == "-", "it names %s" % place)
+            continue
+        lab = places.get(place)
+        check(out, "T place %s: %s is a row of config_onu keys" % (opt, place), lab is not None, sorted(places)[:6])
+        words = now.split(" — ", 1)[1] if " — " in now else None
+        check(out, "T place %s: the text names %s by its own label %r" % (opt, place, lab),
+              lab is not None and words is not None and (words == lab or words.startswith(lab + ": ")), now)
+    for o in sorted(set(PLACE_NONE) - opts):
+        check(out, "T PLACE_NONE %s: a row of the table — else the line is stale, delete it" % o, False)
+    return out
+
+
+def check_reset_static(a, text):
+    """T for row 9: the table = EXPECTED_RESET, above the log helper's line (so --identity-table runs on any host), each row
+    five fields, kind option | profile; no row names a credential, a common cell or a delivery option; no row names an option the
+    registry holds but the conditional row and RESET_PENDING's (K2: MP2 finds the list empty — a stale line fails); `now` is
+    the table's text, never set from a value; the conditional row is the code's; the record's path is the one the reader reads
+    (config_onu.c OMNG_IDENTITY_RESET)"""
+    out = []
+    d = tempfile.mkdtemp(prefix="gcm.", dir=a.work)
+    try:
+        build_box(a.rootfs, d, a.say_text)
+        install_reader(a, d)
+        sp = os.path.join(d, TABLE.lstrip("/"))
+        open(sp, "w").write(text)
+        os.chmod(sp, 0o755)
+        rows = reset_table(d)
+        bad, registered = forbidden_options(d)
+        pcell = profile_cell_forms(d)
+        places = place_labels(d)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    check(out, "T IDENTITY_RESET == EXPECTED_RESET", rows == EXPECTED_RESET, "got %r" % (rows,))
+    # K2b: ONE carry row (the owner's decision names one option); its COORD a cell of the custom profile (config_onu keys'
+    # gpon.@profile.cell form) whose form is the retired option's range (CARRY_FORMS)
+    carries = [r for r in rows if r and r[0].startswith("carry:")]
+    check(out, "T one carry row, tm_option's", [(r[0], r[1]) for r in carries] == [("carry:256.4", "tm_option")], carries)
+    for r in carries:
+        co = r[0][len("carry:"):]
+        check(out, "T the carry %s: a custom-profile cell whose form is the option's old range" % r[1],
+              pcell.get(co) is not None and pcell.get(co) == CARRY_FORMS.get(co), "keys: %r, the test: %r" % (pcell.get(co),
+                                                                                                         CARRY_FORMS.get(co)))
+    for r in rows:
+        check(out, "T reset row %r: six fields" % (r[:2],), len(r) == 6 and all(r))
+        if len(r) < 6:
+            continue
+        check(out, "T reset row %s: kind option, profile or carry:COORD" % r[1], r[0] in ("option", "profile") or
+              re.fullmatch(r"carry:\d+(\.\d+)+", r[0]) is not None)
+        if r[0] == "profile":
+            check(out, "T reset row %s: a directory of /etc/omci-ng" % r[1], re.fullmatch(r"[a-z_]+", r[1]) is not None)
+            continue
+        check(out, "T reset row %s: no credential, common cell or delivery option" % r[1],
+              r[1] not in bad and r[1] not in RESET_CREDS, bad.get(r[1], "a credential"))
+        if r[1] in registered and r[1] != RESET_CONDITIONAL:
+            check(out, "T reset row %s: not a live option (the registry holds it; a step 6 part still reads it)" % r[1],
+                  r[1] in RESET_PENDING, "an upgrade would delete a live setting")
+        check(out, "T reset row %s: now is a place or 'gone: WHY'" % r[1], r[4].startswith("gone: ") or " › " in r[4])
+    out += place_clause(rows, places)
+    # the clause's own control: one label retyped in the table the box printed must fail it (else it measures nothing)
+    # (the first placed row's label gains a letter: a retype whatever the table holds — a PLACE_MUTANT's table included)
+    k = next((i for i, r in enumerate(rows) if len(r) == 6 and r[5] != "-" and " — " in r[4]), None)
+    ctl = [r[:4] + (r[4].replace(" — ", " — X", 1),) + r[5:] if i == k else r for i, r in enumerate(rows)]
+    if k is None or not place_clause(ctl, places):
+        raise Broken("migrate_test: BROKEN PROBE: the place clause passes a table whose first placed label is retyped")
+    opts = {r[1] for r in rows if r[0] == "option" or r[0].startswith("carry:")}
+    for o, part in sorted(RESET_PENDING.items()):
+        check(out, "T RESET_PENDING %s (%s): still registered — else the line is stale, delete it" % (o, part),
+              o in registered, "the registry no longer holds gpon.onu.%s" % o)
+        check(out, "T RESET_PENDING %s: a row of the table" % o, o in opts)
+    check(out, "T the conditional row: one, a registered option", [r[1] for r in rows if r[1] == RESET_CONDITIONAL] ==
+          [RESET_CONDITIONAL] and RESET_CONDITIONAL in registered)
+    i_tab, i_say = text.find("\nIDENTITY_RESET='"), text.find("\n. /lib/functions/omng_say.sh")
+    check(out, "T the table above the log helper", 0 <= i_tab < i_say, "table at %d, helper at %d" % (i_tab, i_say))
+    m = re.search(r"^identity_reset\(\) \{\n(.*?)^\}$", text, re.M | re.S)
+    body = m.group(1) if m else ""
+    check(out, "T the cleaner's now: the table's only", m and "read -r kind opt label was now" in body and
+          not re.search(r"\bnow=", body) and body.count("$now") == 1, "now set or used elsewhere in identity_reset()")
+    check(out, "T the conditional row is the code's", body.count('[ "$opt" = %s ]' % RESET_CONDITIONAL) == 1 and
+          body.count('[ "$opt" = ') == 1, "the cleaner names another option, or not this one")
+    hdr = os.path.join(os.path.dirname(os.path.abspath(a.script)), "..", "config_onu.c")
+    hm = re.search(r'^#define OMNG_IDENTITY_RESET "([^"]+)"', open(hdr).read(), re.M) if os.path.isfile(hdr) else None
+    sm = re.search(r"^IDENTITY_RECORD=(\S+)$", text, re.M)
+    check(out, "T the record's path is the reader's", hm and sm and hm.group(1) == sm.group(1) == "/etc/" + RECORD,
+          "script %s, config_onu.c %s" % (sm and sm.group(1), hm and hm.group(1)))
+    return out
+
+
+def R(name, onu_lines, planted, prior=b"", logd=True, profiles=(), keep_etc=None, boot=False, carry=None, extra=""):
+    """a row-9 case: onu_lines = the old configuration's onu option / list lines beside the canaries; planted = {option: [its
+    values in order, as uci holds them]} — the options the run must REMOVE (an option of onu_lines not in planted must stay:
+    the conditional row's persona naming no profile of the run); prior = the record's bytes before the run (another setting's
+    lines, an older line of this one); profiles = [(name, its own label or None, {ext: bytes})] — the installed profiles of
+    /etc/omci-ng/profiles an older image left (ext json / ini / use: their files), every one removed; keep_etc = {path under
+    /etc: bytes} beside them that must stay; boot = the first run is the BOOT (the image's own uci_apply_defaults over
+    /etc/uci-defaults, the stub in it) instead of the stub alone. K2b: carry = None (no value KEPT: a carry row's option, when
+    planted, is listed as reset) or the BASE the custom profile CARRY_SECTION is made on (the value kept: its cell, the section,
+    gpon.onu.persona naming it) — written by hand per case; extra = more sections of /etc/config/gpon (a custom profile)"""
+    return dict(kind="reset", name=name, gpon=onu_with(onu_lines) + extra, planted=planted, prior=prior, logd=logd,
+                profiles=tuple(profiles), keep_etc=dict(keep_etc or {}), boot=boot, carry=carry)
+
+
+def PROF(name, label, exts=("json", "ini", "use"), doc=None):
+    """an installed profile as r682 left it (/etc/omci-ng/profiles/x_NAME.json + .ini + .use: profile.c, W1245) — synthetic"""
+    files = {"json": doc if doc is not None else json.dumps({"format": 3, "device": {
+        "name": name, "label": label, "evidence": "provisional", "stack": "huawei"}}).encode() + b"\n",
+             "ini": b"256 0 QXCA\n", "use": b'{"format":1,"omcc_runs":null,"stack_rows":[]}\n'}
+    return (name, label if doc is None else None, {e: files[e] for e in exts})
+
+
+def prof_order(profiles):
+    """the order the cleaner lists them: the shell's globs x_*.json, x_*.ini, x_*.use in turn, each sorted (C), a name once"""
+    seen = []
+    for e in ("json", "ini", "use"):
+        for n in sorted(p[0] for p in profiles if e in p[2]):
+            if n not in seen:
+                seen.append(n)
+    return [next(p for p in profiles if p[0] == n) for n in seen]
+
+
+def prof_paths(case):
+    return ["omci-ng/profiles/%s.%s" % (p[0], e) for p in case["profiles"] for e in p[2]]
+
+
+def reset_cases():
+    L = []
+    q = "'\\''"          # a quote inside a uci single-quoted value: close, an escaped quote, open again
+    L.append(R("t_reset_plain", "\toption persona_stack 'qxhuawei'\n", {"persona_stack": ["qxhuawei"]}))
+    L.append(R("t_reset_blank", "\toption persona_stack 'qx zte fam'\n", {"persona_stack": ["qx zte fam"]}))
+    L.append(R("t_reset_quote", "\toption persona_stack 'qx%ss'\n" % q, {"persona_stack": ["qx's"]}))
+    L.append(R("t_reset_tab", "\toption persona_stack 'qx\ttab'\n", {"persona_stack": ["qx\ttab"]}))
+    # W1404: a value holding a newline (libuci keeps one; W1334 §14.6's STOP) — one record line, the notice shows it whole
+    L.append(R("t_reset_newline", "\toption persona_stack 'qxa\nqxb'\n", {"persona_stack": ["qxa\nqxb"]}))
+    # W1404: every vector of the record's escape rule as one list's items, in order (the writer's half of record_escape.json)
+    vec = ["qx" + v["value"] for v in ESCAPE["vectors"]]
+    L.append(R("t_reset_escape", "".join("\tlist persona_stack '%s'\n" % v.replace("'", q) for v in vec), {"persona_stack": vec}))
+    L.append(R("t_reset_list", "\tlist persona_stack 'qxl1'\n\tlist persona_stack 'qx l2'\n\tlist persona_stack 'qx%sl3'\n"
+               "\tlist persona_stack 'qx\tl4'\n" % q, {"persona_stack": ["qxl1", "qx l2", "qx'l3", "qx\tl4"]}))
+    # the record holding another setting's lines (a later row of an earlier upgrade, kept byte for byte, first) and an older
+    # line of this setting (replaced by this run's)
+    other = "option\tZz other setting\tGPON › Elsewhere\tgone: a test row\t-\tqxother\n".encode()
+    stale = ("option\tSoftware family\t%s\t%s\t%s\tqxstale\n" % EXPECTED_RESET[0][3:6]).encode()
+    L.append(R("t_reset_kept_other", "\toption persona_stack 'qxnew'\n", {"persona_stack": ["qxnew"]}, prior=other + stale))
+    # a value past the reader's bound: recorded whole, its row not shown and counted (never cut)
+    lv = "qxlong" + "z" * (RESET_LIMIT + 10)
+    L.append(R("t_reset_long", "\toption persona_stack '%s'\n" % lv, {"persona_stack": [lv]}))
+    # at S10, before logd: the line in the kernel log
+    L.append(R("t_reset_before_logd", "\toption persona_stack 'qxearly'\n", {"persona_stack": ["qxearly"]}, logd=False))
+    # K2 (W1334 §5.6): an r682 configuration holding EVERY step 6 option in a form its registry row took (gpon_keys.h @ r682:
+    # the enums, the number in hex, the row lists with several items — their grammars' shapes), two installed profiles, a third
+    # profile's document only, and gpon.onu.persona naming one of them: every option and every profile file removed, persona
+    # with them; a file of another kind in the profiles directory stays (and so does the directory)
+    # (K2b: its tm_option '2' is kept on the automatic choice — persona named a profile of the run, so it goes: shape (c))
+    L.append(R("t_reset_r682_all", R682_ONU, R682_PLANTED, profiles=R682_PROFILES,
+               keep_etc={"omci-ng/profiles/notes.json": b"{\"the owner's own notes\": 1}\n"}, carry="auto"))
+    # the testers' own shapes (port_scoping/tester_logs, every `uci show gpon` of 77 reports, 9 of them r682's: tm_option '0' and
+    # '2', cp_hw_ver_sync '1', persona a shipped device or 'generic' — no other step 6 option set): the two options removed,
+    # persona (no profile of the run) kept
+    # (K2b: tm_option kept — on generic, on the device: shape (b))
+    L.append(R("t_reset_testers", "\toption tm_option '2'\n\toption cp_hw_ver_sync '1'\n\toption persona 'generic'\n",
+               {"tm_option": ["2"], "cp_hw_ver_sync": ["1"]}, carry="generic"))
+    L.append(R("t_reset_tester_device", "\toption tm_option '0'\n\toption persona 'fgw6'\n", {"tm_option": ["0"]}, carry="fgw6"))
+    # profiles only, persona naming a shipped device: the profiles go, persona stays (the conditional row); the directory
+    # emptied goes; a profile whose document is not JSON is listed by its name
+    L.append(R("t_reset_profiles_only", "\toption persona 'fgw6'\n", {},
+               profiles=(PROF("x_qxone", "qxLabelOne"), PROF("x_qxbad", None, doc=b"not json\n"))))
+    # persona naming an x_ name the run does not remove (no such file): it stays — never a value guessed
+    # (K2b: the value kept on the model the option named — a name the library may not hold is judged as the option was)
+    L.append(R("t_reset_persona_nofile", "\toption persona 'x_qxgone'\n\toption tm_option '1'\n", {"tm_option": ["1"]},
+               profiles=(PROF("x_qxother", "qxLabelOther"),), carry="x_qxgone"))
+    # the first boot of an upgrade, as base-files runs it (the image's uci_apply_defaults: the stub removed once it ran — what
+    # marks the table done), on the r682 configuration
+    L.append(R("u_r682_upgrade_boot", R682_ONU, R682_PLANTED, profiles=R682_PROFILES, boot=True, carry="auto"))
+    # K2b — THE CARRY (the owner, 2026-11-19): tm_option kept in the custom profile when the older image had it in force.
+    # (a) gpon.onu.persona unset / auto (the model found automatically, or none): the section's base `auto` — the same model in force
+    #     (omcid_profile.c omcid_profile_resolve: a base "" or "auto" is the automatic choice, as the option unset). The testers'
+    #     nine configurations that set it are all this shape (anime4000 '0', daniil '2'; port_scoping/tester_logs).
+    L.append(R("t_carry_unset_anime", "\toption tm_option '0'\n", {"tm_option": ["0"]}, carry="auto"))
+    L.append(R("t_carry_unset_daniil", "\toption tm_option '2'\n\toption uni_type 'veip'\n", {"tm_option": ["2"]}, carry="auto"))
+    L.append(R("t_carry_persona_auto", "\toption tm_option '1'\n\toption persona 'auto'\n", {"tm_option": ["1"]}, carry="auto"))
+    # (a) on the first boot as base-files runs it
+    L.append(R("u_carry_boot", "\toption tm_option '0'\n", {"tm_option": ["0"]}, boot=True, carry="auto"))
+    # (d) a value the model in force states anyway: kept all the same (the owner set it; the resolver judges it `same`)
+    #     — t_carry_unset_daniil ('2' = the template's). (e) a value outside the option's range, a list of two: not in force
+    #     before (r682's validator refused them), listed as reset with the reason, nothing written
+    L.append(R("t_carry_invalid", "\toption tm_option 'qxtm7'\n", {"tm_option": ["qxtm7"]}))
+    L.append(R("t_carry_invalid_digit", "\toption tm_option '3'\n\toption persona 'fgw6'\n", {"tm_option": ["3"]}))
+    L.append(R("t_carry_list", "\tlist tm_option '0'\n\tlist tm_option '1'\n", {"tm_option": ["0", "1"]}))
+    # a configuration custom profiles exist on (r684's: the option was read by nothing there): listed, nothing written, the owner's
+    # section and choice untouched — persona naming his section; a section of his beside a device choice
+    prof = "\nconfig profile 'u_mine'\n\toption base 'auto'\n\tlist cell '256.4=1'\n"
+    L.append(R("t_carry_later_persona", "\toption tm_option '0'\n\toption persona 'u_mine'\n", {"tm_option": ["0"]}, extra=prof))
+    L.append(R("t_carry_later_section", "\toption tm_option '0'\n\toption persona 'fgw6'\n", {"tm_option": ["0"]},
+               extra=prof.replace("u_mine", "u_kept")))
+    # the record already holding an older line of this setting under the OTHER kind (a reset of an earlier run): replaced
+    stale = ("option\tTraffic Management Option\t%s\t%s\t%s\tqxstale\n" % EXPECTED_RESET[1][3:6]).encode()
+    L.append(R("t_carry_replaces_reset_line", "\toption tm_option '0'\n", {"tm_option": ["0"]}, prior=stale, carry="auto"))
+    return L
+
+
+# K2: one value of every step 6 option, in a form its r682 registry row took (synthetic values, qx-free where a form is closed)
+R682_ONU = ("\toption tm_option '2'\n\toption ident_pad 'space'\n\toption cp_hw_ver_sync 'all'\n\toption persona_accept 'strict'\n"
+            "\tlist persona_quirk '+dyn_pwr_later'\n\tlist persona_quirk '-unknown_class_4'\n"
+            "\tlist persona_answer '350.create=0'\n\tlist persona_answer '281.set/0x0080=0'\n"
+            "\tlist persona_attr '84.1=rw'\n\tlist persona_attr '84.2=absent'\n"
+            "\tlist persona_class '350=absent'\n\tlist persona_class '65535=present'\n"
+            "\tlist persona_fact '+model.policy'\n\tlist persona_fact '-stack.known_classes'\n"
+            "\toption omci_iop_mask '0x18'\n\toption persona_dying_gasp '0'\n\toption persona 'x_qxhome'\n"
+            "\toption uni_type 'veip'\n\toption omcc_version '0xa0'\n")
+R682_PLANTED = {"tm_option": ["2"], "ident_pad": ["space"], "cp_hw_ver_sync": ["all"], "persona_accept": ["strict"],
+                "persona_quirk": ["+dyn_pwr_later", "-unknown_class_4"], "persona_answer": ["350.create=0", "281.set/0x0080=0"],
+                "persona_attr": ["84.1=rw", "84.2=absent"], "persona_class": ["350=absent", "65535=present"],
+                "persona_fact": ["+model.policy", "-stack.known_classes"], "omci_iop_mask": ["0x18"],
+                "persona_dying_gasp": ["0"], "persona": ["x_qxhome"]}
+R682_PROFILES = (PROF("x_qxhome", "qxMy line's\tprofile"), PROF("x_qxwork", "qxWork"), PROF("x_qxzdoc", "qxDocOnly", exts=("json",)))
+
+
+def expected_own(case):
+    """the lines this run writes, in the table's order: (kind, label, was_on, now, place, value) unescaped"""
+    L = []
+    for kind, opt, label, was, now, place in EXPECTED_RESET:
+        if kind.startswith("carry:") and opt in case["planted"]:     # K2b: kept (carried) or listed as reset (option)
+            L += [("carried" if case.get("carry") else "option", label, was, now, place, v) for v in case["planted"][opt]]
+        elif kind == "option" and opt in case["planted"]:
+            L += [(kind, label, was, now, place, v) for v in case["planted"][opt]]
+        elif kind == "profile":
+            for name, plabel, files in prof_order(case["profiles"]):
+                doc = "%s.%s" % (name, next(e for e in ("json", "ini", "use") if e in files))
+                L.append((kind, plabel or name, was, now, place, doc))
+    return L
+
+
+def expected_record(case):
+    """the record after the run: the prior lines of OTHER settings byte for byte, then this run's own, escaped"""
+    own_lines = expected_own(case)
+    own = {(k, rec_esc(lab)) for k, lab, *_ in own_lines}
+    own |= {(k, rec_esc(lab)) for _, lab, *_ in own_lines if lab in CARRY_LABELS for k in ("option", "carried")}
+    keep = b"".join(l + b"\n" for l in case["prior"].splitlines() if tuple(l.decode().split("\t")[:2]) not in own)
+    return keep + "".join("\t".join(rec_esc(x) for x in t) + "\n" for t in own_lines).encode()
+
+
+def reader_model(rec):
+    """config_onu.c cmd_notice's --json on the record's bytes (a model: the n_* cases test the reader itself) -> (rows, more)"""
+    rows, more, cur = [], 0, None
+    for l in rec.decode().split("\n"):
+        if not l:
+            continue
+        f = l.split("\t", 5)
+        f = [rec_unesc(x) for x in f] if len(f) == 6 else None
+        if not f or None in f or place_model(f[4]) is False:
+            more += 1
+            continue
+        if cur is None or cur["k"] != f[:5]:
+            cur = {"k": f[:5], "v": [], "over": False}
+            rows.append(cur)
+        if len(f[5].encode()) > RESET_LIMIT:
+            cur["over"] = True
+        else:
+            cur["v"].append(f[5])
+    more += max(0, len(rows) - 64)
+    rows = rows[:64]
+    out = []
+    for r in rows:
+        if r["over"]:
+            more += 1
+            continue
+        kind, label, was, now, place = r["k"]
+        gone = now.startswith("gone: ")
+        out.append(dict(kind=kind, label=label, was_on=was, now=None if gone else now, gone=now[6:] if gone else None,
+                        place=place_model(place), value=r["v"][0] if len(r["v"]) == 1 else r["v"]))
+    return out, more
+
+
+def place_model(f):
+    """a record's place field as config_onu.c notice_place reads it -> {kind, id}, None ("-") or False (not one of the forms)"""
+    if f == "-":
+        return None
+    m = re.fullmatch(r"(cell|group|option):([a-z0-9_.]+)", f)
+    return {"kind": m.group(1), "id": m.group(2)} if m else False
+
+
+CARRY_LABELS = {lab for kind, _, lab, *_ in EXPECTED_RESET if kind.startswith("carry:")}
+
+
+def reset_log_labels(case):
+    """the reset line's labels: the table's, of every row this run removed something of and did not keep, in the table's order
+    (a carry row not kept with its reason) -> (the reset labels, the kept labels); "" = that line not said"""
+    reset, kept = [], []
+    for kind, opt, lab, *_ in EXPECTED_RESET:
+        if kind.startswith("carry:") and opt in case["planted"]:
+            (kept if case.get("carry") else reset).append(lab if case.get("carry") else lab + CARRY_NOT_IN_USE)
+        elif (kind == "option" and opt in case["planted"]) or (kind == "profile" and case["profiles"]):
+            reset.append(lab)
+    return "; ".join(reset), "; ".join(kept)
+
+
+def log_lines_ok(case, log):
+    """the run's identity lines: the reset line naming exactly its labels when any, the kept line when any, nothing more"""
+    r, k = reset_log_labels(case)
+    return ((log.count(LOG_RESET % r) == 1 if r else "were reset by" not in log) and
+            (log.count(LOG_KEPT % k) == 1 if k else "were kept by" not in log) and
+            log.count("Earlier identity settings") == bool(r) + bool(k))
+
+
+def add_boot(a, d):
+    """the first boot's own step in the box: base-files' uci_apply_defaults, read from the image's /etc/init.d/boot (never a copy:
+    BROKEN PROBE when it is not found), with the files it sources; the box script /boot.sh runs it"""
+    t = open(os.path.join(a.rootfs, "etc/init.d/boot")).read()
+    m = re.search(r"^uci_apply_defaults\(\) \{\n.*?^\}\n", t, re.M | re.S)
+    if not m or "rm -f $applied" not in m.group(0):
+        raise Broken("migrate_test: BROKEN PROBE: no uci_apply_defaults (removing what it applied) in the image's /etc/init.d/boot")
+    for rel in ("lib/functions.sh", "lib/functions/system.sh", "usr/share/libubox/jshn.sh", "lib/config/uci.sh"):
+        if os.path.isfile(os.path.join(a.rootfs, rel)):
+            os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+            shutil.copy2(os.path.join(a.rootfs, rel), os.path.join(d, rel))
+    with open(os.path.join(d, "boot.sh"), "w") as f:
+        f.write(m.group(0) + "uci_apply_defaults\n")
+
+
+def plant_reset(a, d, case, script_text, say_text, reader):
+    """the box of a row-9 case: the reader, the table, the stub (in /etc/uci-defaults), the configuration, the state that stays,
+    the prior record, the profiles"""
+    build_box(a.rootfs, d, a.say_text if say_text is None else say_text)
+    install_reader(a, d, reader)
+    add_boot(a, d)
+    sp = os.path.join(d, TABLE.lstrip("/"))
+    open(sp, "w").write(script_text)
+    os.chmod(sp, 0o755)
+    shutil.copy2(a.stub, os.path.join(d, STUB.lstrip("/")))
+    os.chmod(os.path.join(d, STUB.lstrip("/")), 0o755)
+    replant(d, case)
+    for rel, data in dict(KEEP_ETC, **case["keep_etc"]).items():
+        os.makedirs(os.path.dirname(os.path.join(d, "etc", rel)), exist_ok=True)
+        open(os.path.join(d, "etc", rel), "wb").write(data)
+    if not case["logd"]:
+        os.unlink(os.path.join(d, "dev/log"))
+
+
+def replant(d, case):
+    """the older image's state a case starts from (the configuration, its prior record, its profiles) — also what a restore of
+    the same backup brings back"""
+    gp = os.path.join(d, "etc/config/gpon")
+    open(gp, "w").write(case["gpon"])
+    os.chmod(gp, 0o644)
+    if case["prior"]:
+        os.makedirs(os.path.join(d, "etc/omci-ng"), exist_ok=True)
+        open(os.path.join(d, "etc", RECORD), "wb").write(case["prior"])
+        os.chmod(os.path.join(d, "etc", RECORD), 0o600)
+    for name, _, files in case["profiles"]:
+        os.makedirs(os.path.join(d, "etc/omci-ng/profiles"), exist_ok=True)
+        for e, data in files.items():
+            open(os.path.join(d, "etc/omci-ng/profiles", "%s.%s" % (name, e)), "wb").write(data)
+
+
+def reset_after_view(case, before):
+    """the uci view the run must leave: the planted options gone, every other key as it was — K2b: and, when the case carries,
+    the custom profile CARRY_SECTION with the kept value's cell and gpon.onu.persona naming it"""
+    gone = {"gpon.onu." + o for o in case["planted"]}
+    view = {c: {k: v for k, v in kv.items() if k not in gone} for c, kv in before.items()}
+    if case.get("carry"):
+        carried = [(k[len("carry:"):], case["planted"][o]) for k, o, *_ in EXPECTED_RESET
+                   if k.startswith("carry:") and o in case["planted"]]
+        view["gpon"].update(carry_keys(case["carry"], ["%s=%s" % (co, v[0]) for co, v in carried]))
+    return view
+
+
+def carry_keys(base, cells):
+    """the uci view of what THE CARRY writes (`uci show` quoting): the section, its label, base and cells, persona naming it"""
+    s = "gpon." + CARRY_SECTION
+    return {s: "profile", s + ".label": "'%s'" % CARRY_LABEL, s + ".base": "'%s'" % base.replace("'", "'\\''"),
+            s + ".cell": " ".join("'%s'" % c for c in cells), "gpon.onu.persona": "'%s'" % CARRY_SECTION}
+
+
+def carry_model(g, removed=()):
+    """THE CARRY on a gpon uci view g (before the run; an independent model of the script, for the corpus): -> (base or None,
+    [COORD=VALUE…]). Kept when no section of type profile / named u_… exists and gpon.onu.persona is not a u_ name, and the row's
+    option holds ONE value of the cell's form (CARRY_FORMS); base = persona as it is, `auto` when unset / auto / a removed name"""
+    persona = uq(g.get("gpon.onu.persona")) or ""
+    later = persona.startswith("u_") or any(re.fullmatch(r"gpon\.u_[^.]*", k) or (k.count(".") == 1 and v == "profile")
+                                            for k, v in g.items())
+    cells = []
+    for kind, o, *_ in EXPECTED_RESET:
+        raw = g.get("gpon.onu." + o)
+        if kind.startswith("carry:") and raw is not None and not later:
+            items, co = show_items(raw), kind[len("carry:"):]
+            form = CARRY_FORMS[co]
+            if len(items) == 1 and form.startswith("enum:") and items[0] in form[5:].split("|"):
+                cells.append("%s=%s" % (co, items[0]))
+    if not cells:
+        return None, []
+    return ("auto" if persona in ("", "auto") or persona in removed else persona), cells
+
+
+def reset_tree_ok(case, before_t, after_t, boot=False):
+    """F: the paths of /etc that differ besides the record, gpon and the once record: exactly the profiles' files gone (and
+    their directory when nothing else is in it) — and, after a boot, the stub base-files removed (U checks it is) -> the
+    unexpected ones"""
+    pf = set(prof_paths(case))
+    rest = [k for k in before_t if k.startswith("omci-ng/profiles/") and k != "omci-ng/profiles/" and k not in pf]
+    allowed = pf | ({"omci-ng/profiles/"} if case["profiles"] and not rest else set())
+    skip = (RECORD, "config/gpon", ONCE) + ((STUB[len("/etc/"):],) if boot else ())
+    bad = sorted(k for k in set(before_t) | set(after_t) if k not in skip and
+                 before_t.get(k, b"\0") != after_t.get(k, b"\0") and not (k in allowed and k not in after_t))
+    return bad + sorted("%s still there" % k for k in allowed if k in after_t)
+
+
+def boot_run(d):
+    return run_box(d, "/boot.sh")
+
+
+def one_reset(a, case, script_text, tag="", say_text=None, reader=None):
+    """row 9 on an r682-shaped configuration (credentials, common cells and delivery options beside the old options, the
+    installed profiles): the upgrade's first run (the stub, or the boot), a second run, the dismissal, a run after it, and a
+    restore of the same configuration"""
+    n = case["name"] + tag
+    out = []
+    d = tempfile.mkdtemp(prefix="gcm.", dir=a.work)
+    try:
+        plant_reset(a, d, case, script_text, say_text, reader)
+        before, before_t = show_box(d), etc_tree(d)
+        r1 = boot_run(d) if case["boot"] else run_box(d, STUB)
+        lp, kp = os.path.join(d, "tmp/logger.out"), os.path.join(d, "dev/kmsg")
+        log1 = open(lp).read() if os.path.exists(lp) else ""
+        kmsg1 = open(kp).read()
+        if not case["logd"]:
+            badk = [l for l in kmsg1.splitlines() if not re.match(r"<13>(config_onu|gpon): \S", l)]
+            check(out, "%s L before logd: the kernel log only" % n, not log1 and not badk and kmsg1, (log1[-200:], kmsg1[-200:]))
+            log1 = kmsg1
+        after, after_t = show_box(d), etc_tree(d)
+        if case["boot"]:
+            # what marks the table done at an upgrade: base-files removes the stub once it ran (the whole step: then `uci commit`,
+            # `sync`); a second boot finds nothing to run, a run of the table itself changes nothing
+            check(out, "%s U the stub removed by the boot" % n, STUB[len("/etc/"):] not in after_t, sorted(after_t)[:5])
+        nrc, nj, nerr = notice_json(d)
+        st = box_sh(d, "busybox ls -ln /etc/%s\n" % RECORD).stdout.split()
+        r2 = boot_run(d) if case["boot"] else run_box(d, STUB)
+        if case["boot"]:
+            check(out, "%s U a second boot runs nothing" % n, etc_tree(d) == after_t, "a file changed")
+            r2 = run_box(d, TABLE)
+        after2_t = etc_tree(d)
+        log2 = open(lp).read() if os.path.exists(lp) else ""
+        check(out, "%s X exit" % n, r1.returncode == 0 and r2.returncode == 0,
+              "rc %d/%d %s" % (r1.returncode, r2.returncode, (r1.stderr + r2.stderr)[-300:]))
+        # R: the table's options gone, every other key (the credentials, the common cells, the delivery options) unchanged
+        want = reset_after_view(case, before)
+        for c in CONFIGS:
+            if want.get(c, {}) != after.get(c, {}):
+                diff = sorted(set(want.get(c, {}).items()) ^ set(after.get(c, {}).items()))[:6]
+                check(out, "%s R %s: only the table's options removed" % (n, c), False, diff)
+        check(out, "%s C committed" % n, not pending(d), pending(d))
+        # the record: exactly its lines, root's, 0600; the profiles' files gone; nothing else of /etc new or changed
+        rec = after_t.get(RECORD)
+        check(out, "%s V the record's lines" % n, rec == expected_record(case), "got %r" % (rec[:400] if rec else rec))
+        check(out, "%s M the record 0600 root" % n, len(st) > 3 and st[0] == "-rw-------" and st[2] == "0" and st[3] == "0",
+              "ls -ln: %s" % " ".join(st[:4]))
+        bad = reset_tree_ok(case, before_t, after_t, case["boot"])
+        check(out, "%s F the profiles removed, nothing else of /etc touched" % n, not bad, bad[:6])
+        # the notice: every removed setting's row with its exact value, its label and its now / gone
+        wrows, wmore = reader_model(expected_record(case))
+        check(out, "%s N notice --json rc 0" % n, nrc == 0 and nj is not None, (nrc, nerr))
+        if nj is not None:
+            check(out, "%s N rows" % n, nj.get("rows") == wrows, "got %r want %r" % (nj.get("rows"), wrows))
+            check(out, "%s N pending, more" % n, nj.get("pending") is True and nj.get("more") == wmore,
+                  (nj.get("pending"), nj.get("more"), wmore))
+        # L: ONE line naming every row's label, holding none of the planted values, no profile's own label, no credential
+        check(out, "%s L the reset / kept lines" % n, log_lines_ok(case, log1), log1[-400:])
+        if case.get("carry"):
+            # K2b: what the carry wrote is taken by THE validator (`config_onu key_check`, the image's omng): the section's
+            # label, its cells, persona naming it — and its base when it is a word (a device name is judged against the
+            # installed library, which this box has not: it is the old gpon.onu.persona's own text, checked equal by R)
+            sec = "gpon." + CARRY_SECTION
+            kv = [(sec + ".label", CARRY_LABEL), ("gpon.onu.persona", CARRY_SECTION)]
+            kv += [(sec + ".cell", c) for c in show_items(after["gpon"].get(sec + ".cell", ""))]
+            if case["carry"] in ("auto", "generic"):
+                kv.append((sec + ".base", case["carry"]))
+            kc = box_sh(d, "/usr/sbin/omng config_onu key_check <<'EOF'\n%sEOF\n" % "".join("%s=%s\n" % x for x in kv))
+            check(out, "%s K the carry's writes pass the validator" % n, kc.returncode == 0 and len(kv) >= 3,
+                  (kc.returncode, kc.stdout[-300:], kc.stderr[-200:]))
+        vals = [v for vs in case["planted"].values() for v in vs] + [rec_esc(v) for vs in case["planted"].values() for v in vs]
+        vals += [l.split(b"\t")[-1].decode() for l in case["prior"].splitlines()]
+        vals += [p[1] for p in case["profiles"] if p[1]] + [p[0] for p in case["profiles"]]
+        leaked = sorted(set(v for v in vals if v and v in log1 + log2))
+        check(out, "%s L no value in the log" % n, not leaked, leaked)
+        creds = [uq(v) for c in before.values() for k, v in c.items() if k.rsplit(".", 1)[-1] in CRED_OPTS]
+        check(out, "%s L no credential" % n, not [v for v in creds if v and len(v) >= 4 and v.lower() in log1.lower()])
+        # I: a second run changes nothing and says nothing more
+        check(out, "%s I idempotent" % n, after2_t == after_t and log2 == (log1 if case["logd"] else log2),
+              "the second run changed a file or logged")
+        # the dismissal: no file, nothing pending, a further run writes none; dismissing again is rc 0
+        p = box_sh(d, NOTICE + " --dismiss; echo rc=$?; " + NOTICE + " --dismiss; echo rc=$?\n")
+        check(out, "%s D --dismiss rc 0 twice" % n, p.stdout.split() == ["rc=0", "rc=0"], (p.stdout, p.stderr[-200:]))
+        check(out, "%s D the record removed" % n, not os.path.exists(os.path.join(d, "etc", RECORD)))
+        drc, dj, derr = notice_json(d)
+        check(out, "%s D nothing pending" % n, drc == 0 and dj == {"pending": False, "rows": [], "more": 0}, (drc, dj, derr))
+        r3 = run_box(d, TABLE if case["boot"] else STUB)      # (after a boot the stub is gone: the table itself)
+        check(out, "%s D no notice again" % n, r3.returncode == 0 and not os.path.exists(os.path.join(d, "etc", RECORD)) and
+              etc_tree(d) == {k: v for k, v in after_t.items() if k != RECORD})
+        # the restore: the same old configuration and profiles brought back by a backup -> the table's other caller (`omng
+        # unit_env restore`) brings the notice back and removes the profiles again
+        replant(d, case)
+        r4 = run_box(d, TABLE)
+        rrc, rj, rerr = notice_json(d)
+        rt = etc_tree(d)
+        check(out, "%s B a restore brings the notice back" % n, r4.returncode == 0 and rrc == 0 and rj == nj and
+              rt.get(RECORD) == rec and not [k for k in prof_paths(case) if k in rt], (r4.returncode, rrc, rj, rerr))
+        if a.verbose:
+            out.append("  %-34s %s  %s" % (n, "FAIL" if out else "ok", log1.strip().replace("\n", " | ")[:200]))
+        return out
+    finally:
+        if not a.keep:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+# K2: A POWER CUT in the middle of the upgrade's run — the table killed at a point (`kill -9 $$` put before the named line of a
+# copy), the RAM lost (/tmp/.uci: the uncommitted changes), the stub still in /etc/uci-defaults (base-files removes it only
+# after it ran) — then the next boot: the end state must be the uninterrupted run's (the record's lines and the notice's rows as
+# sets: lines kept from the interrupted run come first), no temporary left. Each cut first proves it was reached (the state at
+# the cut), so a cut that never happened is a failure, not a pass.
+CUTS = {
+    "c0_before_rename": ') && mv -f "$tmp" "$IDENTITY_RECORD" ||',
+    "c1_before_deletes": '\tfor opt in $opts; do\n\t\tuci -q delete "gpon.onu.$opt" && changed gpon\n',
+    # K2b: between the deletes and THE CARRY's writes (both only in RAM: the commit below makes them one)
+    "c1b_before_carry": '\tif [ -n "$carry" ] && uci -q set "gpon.$CARRY_SECTION=profile"',
+    "c2_before_commit": 'case "$CHANGED" in *" gpon "*) uci -q commit gpon',
+    "c3_before_files": "\nidentity_files\nfor w in $ONCE_NEW; do",
+    "c4_one_file_removed": '\t\trm -f "$f"\n\t\td=${f%/*}\n',
+}
+
+
+def cut_text(script_text, point):
+    needle = CUTS[point]
+    if script_text.count(needle) != 1:
+        return None
+    if point == "c0_before_rename":
+        return script_text.replace(needle, ') && kill -9 $$ && mv -f "$tmp" "$IDENTITY_RECORD" ||')
+    if point == "c4_one_file_removed":
+        return script_text.replace(needle, '\t\trm -f "$f"; kill -9 $$\n\t\td=${f%/*}\n')
+    if point == "c3_before_files":
+        return script_text.replace(needle, "\nkill -9 $$\nidentity_files\nfor w in $ONCE_NEW; do")
+    return script_text.replace(needle, "kill -9 $$\n" + needle if not needle.startswith("\t") else "\tkill -9 $$\n" + needle)
+
+
+def CUT(point, base):
+    return dict(base, kind="cut", name="t_cut_%s" % point, point=point)
+
+
+def delta(d, cfg="gpon"):
+    """the uncommitted uci delta of a config in the box's savedir (/tmp/.uci), "" when none"""
+    p = os.path.join(d, "tmp/.uci", cfg)
+    return open(p).read() if os.path.isfile(p) else ""
+
+
+def cut_cases():
+    base = R("cut", R682_ONU, R682_PLANTED, profiles=R682_PROFILES, carry="auto")
+    return [CUT(p, base) for p in CUTS]
+
+
+def one_cut(a, case, script_text, tag="", say_text=None, reader=None):
+    n = case["name"] + tag
+    out = []
+    d = tempfile.mkdtemp(prefix="gcm.", dir=a.work)
+    try:
+        ct = cut_text(script_text, case["point"])
+        if ct is None:
+            return ["FAIL %s: the cut point's line is not in the script once (%r)" % (n, CUTS[case["point"]][:40])]
+        plant_reset(a, d, case, ct, say_text, reader)
+        before, before_t = show_box(d), etc_tree(d)
+        cfg0 = before_t.get("config/gpon")
+        r0 = run_box(d, TABLE)
+        cut_t = etc_tree(d)
+        tmps = [k for k in cut_t if k.startswith(RECORD + ".tmp")]
+        npf = len([k for k in prof_paths(case) if k in cut_t])
+        sec = "gpon.%s=" % CARRY_SECTION             # (K2b: the carry's section in the delta: its writes ran)
+        reached = {"c0_before_rename": tmps and RECORD not in cut_t and cut_t.get("config/gpon") == cfg0,
+                   "c1_before_deletes": RECORD in cut_t and cut_t.get("config/gpon") == cfg0 and not pending(d),
+                   "c1b_before_carry": RECORD in cut_t and cut_t.get("config/gpon") == cfg0 and "-gpon.onu.tm_option" in delta(d)
+                   and sec not in delta(d),
+                   "c2_before_commit": RECORD in cut_t and cut_t.get("config/gpon") == cfg0 and pending(d) and
+                   npf == len(prof_paths(case)) and sec in delta(d),
+                   "c3_before_files": RECORD in cut_t and cut_t.get("config/gpon") != cfg0 and npf == len(prof_paths(case)),
+                   "c4_one_file_removed": RECORD in cut_t and npf == len(prof_paths(case)) - 1}[case["point"]]
+        check(out, "%s P the cut reached (killed, the state at the cut)" % n, r0.returncode != 0 and reached,
+              "rc %d, record %s, tmp %s, profile files %d, pending %s" % (r0.returncode, RECORD in cut_t, tmps, npf, pending(d)))
+        # K2b: what a power cut leaves IN FORCE (the committed file): the old option or the kept cell — exactly one, never neither,
+        # never both
+        if case.get("carry"):
+            cf = (cut_t.get("config/gpon") or b"").decode()
+            has_opt = re.search(r"^\s*option '?tm_option'? ", cf, re.M) is not None
+            has_cell = re.search(r"^\s*list '?cell'? '256\.4=", cf, re.M) is not None
+            check(out, "%s E at the cut: the old option or the kept cell, exactly one" % n, has_opt != has_cell,
+                  "option %s, cell %s" % (has_opt, has_cell))
+        # the power cut: the RAM is lost; the next boot runs what is left in /etc/uci-defaults, with the table as shipped
+        shutil.rmtree(os.path.join(d, "tmp/.uci"), ignore_errors=True)
+        open(os.path.join(d, TABLE.lstrip("/")), "w").write(script_text)
+        r1 = boot_run(d)
+        after, after_t = show_box(d), etc_tree(d)
+        check(out, "%s X the next boot" % n, r1.returncode == 0, r1.stderr[-300:])
+        check(out, "%s U the stub removed by it" % n, STUB[len("/etc/"):] not in after_t)
+        want = reset_after_view(case, before)
+        check(out, "%s R the configuration as the uninterrupted run's" % n, want.get("gpon") == after.get("gpon"),
+              sorted(set(want.get("gpon", {}).items()) ^ set(after.get("gpon", {}).items()))[:6])
+        check(out, "%s C committed" % n, not pending(d), pending(d))
+        bad = reset_tree_ok(case, before_t, after_t, True)
+        check(out, "%s F the profiles removed, no temporary left" % n, not bad and not [k for k in after_t if ".tmp" in k],
+              (bad[:6], [k for k in after_t if ".tmp" in k]))
+        rec = after_t.get(RECORD) or b""
+        check(out, "%s V the record's lines (as a set)" % n, sorted(rec.splitlines()) == sorted(expected_record(case).splitlines()),
+              "got %r" % rec[:400])
+        nrc, nj, nerr = notice_json(d)
+        wrows, _ = reader_model(expected_record(case))
+        key = lambda r: json.dumps(r, sort_keys=True)  # noqa: E731
+        check(out, "%s N the notice's rows (as a set)" % n, nrc == 0 and nj is not None and
+              sorted(map(key, nj.get("rows", []))) == sorted(map(key, wrows)), (nrc, nj, nerr))
+        return out
+    finally:
+        if not a.keep:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def one_boot_corpus(a, case, script_text, tag="", say_text=None, reader=None):
+    """K2: a tester's configuration (his report's `uci show`) through the FIRST BOOT of the upgrade (the image's uci_apply_defaults,
+    the stub in /etc/uci-defaults): X, the stub removed, P (corpus_props), the record exactly the lines of the step 6 options his
+    configuration holds (every value as uci held it), the notice's rows, a second boot and a run of the table change nothing"""
+    n = case["name"] + tag
+    out = []
+    d = tempfile.mkdtemp(prefix="gcm.", dir=a.work)
+    try:
+        build_box(a.rootfs, d, a.say_text)
+        install_reader(a, d, reader)
+        add_boot(a, d)
+        open(os.path.join(d, TABLE.lstrip("/")), "w").write(script_text)
+        os.chmod(os.path.join(d, TABLE.lstrip("/")), 0o755)
+        shutil.copy2(a.stub, os.path.join(d, STUB.lstrip("/")))
+        for c, text in case["configs"].items():
+            with open(os.path.join(d, "etc/config", c), "wb" if isinstance(text, bytes) else "w") as fh:
+                fh.write(text)
+        before = show_box(d)
+        r1 = boot_run(d)
+        after, t1 = show_box(d), etc_tree(d)
+        check(out, "%s X the boot" % n, r1.returncode == 0, r1.stderr[-300:])
+        check(out, "%s U the stub removed" % n, STUB[len("/etc/"):] not in t1)
+        for f in corpus_props(before, after):
+            check(out, "%s P %s" % (n, f), False)
+        g = before.get("gpon", {})
+        planted = {o: show_items(g["gpon.onu." + o]) for k, o, *_ in EXPECTED_RESET
+                   if (k == "option" or k.startswith("carry:")) and o != RESET_CONDITIONAL and "gpon.onu." + o in g}
+        exp = expected_record(dict(planted=planted, profiles=(), prior=b"", carry=carry_model(g)[0]))
+        check(out, "%s V the record" % n, t1.get(RECORD, b"") == exp, "got %r want %r" % (t1.get(RECORD), exp))
+        if planted:
+            nrc, nj, nerr = notice_json(d)
+            check(out, "%s N the notice" % n, nrc == 0 and nj == dict(zip(("rows", "more"), reader_model(exp)), pending=True),
+                  (nrc, nj, nerr))
+        r2 = boot_run(d)
+        r3 = run_box(d, TABLE)
+        check(out, "%s I a second boot and a run of the table change nothing" % n, r2.returncode == 0 and r3.returncode == 0 and
+              etc_tree(d) == t1)
+        if not g:
+            out.append("NOTE %s: uci cannot read its gpon file" % n)
+        return out
+    finally:
+        if not a.keep:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def show_items(raw):
+    """a uci show value ('a' or 'a' 'b' …, a quote inside as '\\'') -> its items"""
+    return [m.replace("'\\''", "'") for m in re.findall(r"'((?:[^']|'\\'')*)'", raw)]
+
+
+def N(name, record, checks):
+    """a reader case: record = the record's bytes (None: no record; b"\\0DIR" = /etc/omci-ng a plain file, so the path cannot be
+    read or removed); checks = [(argv after `notice`, rc, the parsed JSON wanted or None, text wanted on stdout or None,
+    text wanted on stderr or None)]"""
+    return dict(kind="notice", name=name, record=record, checks=checks)
+
+
+def notice_cases():
+    import json  # noqa: F401
+    L = []
+    g = "gone: why it went"
+    L.append(N("n_none", None, [(["--json"], 0, {"pending": False, "rows": [], "more": 0}, None, None),
+                                ([], 0, None, "No identity settings were reset by this firmware.", None),
+                                (["--dismiss"], 0, None, "", None)]))
+    # the bounds: 64 rows shown at most, a row with a value past NOTICE_VALUE hidden whole (a value of exactly the bound shown),
+    # a line that is not six fields counted — all in `more`, nothing cut
+    lines = ["option\tL00\tP\t%s\t-\t%s" % (g, "a" * (RESET_LIMIT + 1)), "option\tL01\tP\t%s\t-\t%s" % (g, "b" * RESET_LIMIT)]
+    lines += ["option\tL%02d\tP\t%s\t-\tv%02d" % (i, g, i) for i in range(2, 70)] + ["a line that is not six fields"]
+    rows = [dict(kind="option", label="L01", was_on="P", now=None, gone="why it went", place=None, value="b" * RESET_LIMIT)]
+    rows += [dict(kind="option", label="L%02d" % i, was_on="P", now=None, gone="why it went", place=None, value="v%02d" % i) for i in range(2, 64)]
+    L.append(N("n_bounds", ("\n".join(lines) + "\n").encode(),
+               [(["--json"], 0, {"pending": True, "rows": rows, "more": 1 + 6 + 1}, None, None),
+                ([], 0, None, "(8 more not shown;", None)]))
+    # consecutive lines of one setting are one row; the same setting later again is another row; now / gone split
+    # (K2c: one place for A — a cell row — and none for B; a place differing between two lines of a setting makes another row)
+    grp = ("option\tA\tP\tONU Configuration \u203a What the OLT sees \u203a Vendor ID\tcell:vendor_id\tv1\n"
+           "option\tA\tP\tONU Configuration \u203a What the OLT sees \u203a Vendor ID\tcell:vendor_id\tv2\n"
+           "option\tB\tP\t%s\t-\tw1\n"
+           "option\tA\tP\tONU Configuration \u203a What the OLT sees \u203a Vendor ID\tcell:vendor_id\tv3\n"
+           "option\tA\tP\tONU Configuration \u203a What the OLT sees \u203a Vendor ID\tgroup:values\tv4\n" % g)
+    pv = {"kind": "cell", "id": "vendor_id"}
+    va = "ONU Configuration \u203a What the OLT sees \u203a Vendor ID"
+    L.append(N("n_group", grp.encode(), [(["--json"], 0, {"pending": True, "more": 0, "rows": [
+        dict(kind="option", label="A", was_on="P", now=va, gone=None, place=pv, value=["v1", "v2"]),
+        dict(kind="option", label="B", was_on="P", now=None, gone="why it went", place=None, value="w1"),
+        dict(kind="option", label="A", was_on="P", now=va, gone=None, place=pv, value="v3"),
+        dict(kind="option", label="A", was_on="P", now=va, gone=None, place={"kind": "group", "id": "values"}, value="v4")]},
+        None, None),
+        ([], 0, None, "  A (on P) was: 'v1' 'v2'\n    now on " + va, None)]))
+    # every byte back: a quote, a backslash, a control byte, UTF-8, an empty value, a last line without its newline
+    esc = 'q"\\x\x01\u00e9'
+    L.append(N("n_escape", ("option\tE\tP\t%s\t-\t%s\noption\tF\tP\t%s\t-\t" % (g, rec_esc(esc), g)).encode(), [(["--json"], 0, {
+        "pending": True, "more": 0, "rows": [dict(kind="option", label="E", was_on="P", now=None, gone="why it went", place=None,
+                                                  value=esc),
+                                             dict(kind="option", label="F", was_on="P", now=None, gone="why it went", place=None,
+                                                  value="")]},
+        None, None)]))
+    # W1404: the reader's half of record_escape.json — every vector's record form one value of one setting (a list, in order);
+    # each malformed field a line of its own beside a good one: counted in `more`, never shown
+    L.append(N("n_vectors", "".join("option\tV\tP\t%s\t-\t%s\n" % (g, v["record"]) for v in ESCAPE["vectors"]).encode(),
+               [(["--json"], 0, {"pending": True, "more": 0, "rows": [dict(kind="option", label="V", was_on="P", now=None,
+                 gone="why it went", place=None, value=[v["value"] for v in ESCAPE["vectors"]])]}, None, None)]))
+    mal = "".join("option\tM%d\tP\t%s\t-\t%s\n" % (i, g, m) for i, m in enumerate(ESCAPE["malformed"]))
+    L.append(N("n_malformed", (mal + "option\tOK\tP\t%s\t-\tfine\n" % g + "option\tL\\x\tP\t%s\t-\tbad label\n" % g).encode(),
+               [(["--json"], 0, {"pending": True, "more": len(ESCAPE["malformed"]) + 1, "rows": [dict(kind="option",
+                 label="OK", was_on="P", now=None, gone="why it went", place=None, value="fine")]}, None, None)]))
+    # K2c: THE PLACE — a place of another form is not the writer's (counted in `more`, never shown): another kind, no id, an id
+    # holding another character, an escaped TAB in it; and a five-field line — the layout of an earlier r684 build, which no
+    # released image wrote (r682, the last release, has no row 9): read strictly, counted, never shown
+    bad = ["row:tm_option", "cell:", "cell:Tm", "cell:tm option", "group:a\\tb", "cell", ""]
+    bp = "".join("option\tP%d\tP\tONT Profile \u203a x \u2014 y\t%s\tv\n" % (i, b) for i, b in enumerate(bad))
+    old = "option\tOLD\tP\tONT Profile \u203a the custom profile \u2014 Card identity\tv\n"
+    good = "option\tGOOD\tP\tONT Profile \u203a the custom profile \u2014 Answers\tgroup:answers\tv\n"
+    good += "option\tOPT\tP\tONU Configuration \u2014 M\toption:gpon.onu.persona\tw\n"
+    L.append(N("n_place", (bp + old + good).encode(), [(["--json"], 0, {"pending": True, "more": len(bad) + 1, "rows": [
+        dict(kind="option", label="GOOD", was_on="P", now="ONT Profile \u203a the custom profile \u2014 Answers", gone=None,
+             place={"kind": "group", "id": "answers"}, value="v"),
+        dict(kind="option", label="OPT", was_on="P", now="ONU Configuration \u2014 M", gone=None,
+             place={"kind": "option", "id": "gpon.onu.persona"}, value="w")]}, None, None),
+        ([], 0, None, "  GOOD (on P) was: 'v'\n    now on ONT Profile \u203a the custom profile \u2014 Answers\n", None)]))
+    # K2b: a KEPT setting (kind carried) — the JSON's kind as written; the text lists the kept rows first under their own heading,
+    # "kept: now on", then the reset ones under theirs (the record's order is the JSON's)
+    cp = "ONT Profile \u203a the custom profile \u2014 Traffic management option"
+    kc = ("option\tR\tP\t%s\t-\tr1\ncarried\tK\tP\t%s\tcell:tm_option\t0\n" % (g, cp)).encode()
+    L.append(N("n_carried", kc, [(["--json"], 0, {"pending": True, "more": 0, "rows": [
+        dict(kind="option", label="R", was_on="P", now=None, gone="why it went", place=None, value="r1"),
+        dict(kind="carried", label="K", was_on="P", now=cp, gone=None, place={"kind": "cell", "id": "tm_option"}, value="0")]},
+        None, None),
+        ([], 0, None, "Identity settings this firmware kept (they apply as before; each is set where named now):\n  K (on P) was: '0'\n"
+         "    kept: now on " + cp + "\nIdentity settings this firmware reset (not carried over; set them again where named):\n"
+         "  R (on P) was: 'r1'\n    no longer a setting: why it went\n", None)]))
+    L.append(N("n_carried_only", kc.split(b"\n", 1)[1], [([], 0, None, "Identity settings this firmware kept (they apply as "
+                                                    "before; each is set where named now):\n  K (on P) was: '0'\n    kept: now on "
+                                                    + cp + "\nRemove this notice: omng config_onu notice --dismiss\n", None)]))
+    # the command line
+    L.append(N("n_usage", None, [(["--bogus"], 2, None, "", "'--bogus'"), (["--json", "x"], 2, None, "", "'x'"),
+                                 (["--help"], 0, None, "usage: config_onu notice [--json|--dismiss]", None)]))
+    # a record that cannot be read or removed (/etc/omci-ng a plain file): rc 1 and a reason, never an empty notice
+    L.append(N("n_unreadable", b"\0DIR", [(["--json"], 1, None, "", "the notice cannot be read"),
+                                          (["--dismiss"], 1, None, "", "the notice cannot be removed")]))
+    return L
+
+
+def one_notice(a, case, script_text, tag="", say_text=None, reader=None):
+    import json
+    n = case["name"] + tag
+    out = []
+    d = tempfile.mkdtemp(prefix="gcm.", dir=a.work)
+    try:
+        build_box(a.rootfs, d, a.say_text)
+        install_reader(a, d, reader)
+        if case["record"] == b"\0DIR":
+            open(os.path.join(d, "etc/omci-ng"), "w").write("not a directory\n")
+        elif case["record"] is not None:
+            os.makedirs(os.path.join(d, "etc/omci-ng"), exist_ok=True)
+            open(os.path.join(d, "etc", RECORD), "wb").write(case["record"])
+        for args, rc, wj, wout, werr in case["checks"]:
+            p = box_sh(d, NOTICE + "".join(" '%s'" % x for x in args) + "\n")
+            what = "%s %s" % (n, " ".join(args) or "(text)")
+            check(out, "%s rc %d" % (what, rc), p.returncode == rc, (p.returncode, p.stdout[:200], p.stderr[-200:]))
+            if wj is not None:
+                try:
+                    got = json.loads(p.stdout)
+                except ValueError:
+                    got = "not JSON: %r" % p.stdout[:200]
+                check(out, "%s JSON" % what, got == wj, "got %r" % (got,))
+                check(out, "%s one line" % what, p.stdout.count("\n") == 1)
+            if wout == "":
+                check(out, "%s stdout empty" % what, p.stdout == "", p.stdout[:200])
+            elif wout is not None:
+                check(out, "%s stdout %r" % (what, wout[:30]), wout in p.stdout, p.stdout[:400])
+            if werr is not None:
+                check(out, "%s stderr %r" % (what, werr[:30]), werr in p.stderr, p.stderr[-300:])
+        if case["record"] not in (None, b"\0DIR"):
+            check(out, "%s the record unchanged by a read" % n, open(os.path.join(d, "etc", RECORD), "rb").read() == case["record"])
+        return out
+    finally:
+        if not a.keep:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+# row 9's mutants of the script — each must make at least one case fail (the static T check is not run for mutants); the
+# only mutants that run row 9's cases (cases_of in main)
+RESET_MUTANTS = [
+    ("W1403 a credential option recorded and deleted",
+     "\nIDENTITY_RESET='option\tpersona_stack\t", "\nIDENTITY_RESET='option\tomci_loid\tLOID\tGPON\tgone: x\noption\tpersona_stack\t"),
+    ("W1403 a removed option left in UCI", '\t\tuci -q delete "gpon.onu.$opt" && changed gpon\n', "\t\t:\n"),
+    ("W1403 the record world-readable", "\t\tumask 077   #", "\t\tumask 022   #"),
+    ("W1403 a record written by a run that removed nothing (the notice back after its dismissal)",
+     '\t[ -n "$lines" ] || return 0\n\tmkdir -p "${IDENTITY_RECORD%/*}" || return 0\n',
+     '\tmkdir -p "${IDENTITY_RECORD%/*}" || return 0\n'),
+    ("W1403 a value cut at its first blank", '\t\t\t\trec_esc "$item"\n', '\t\t\t\trec_esc "${item%% *}"\n'),
+    ("W1404 a value written unescaped (a tab or a newline splits the line)", '\t\t\t\trec_esc "$item"\n', '\t\t\t\tesc=$item\n'),
+    ("W1404 a backslash not escaped", '\tesc=${1//"$bs"/"$bs$bs"}\n', '\tesc=$1\n'),
+    ("W1404 a tab not escaped", '\tesc=${esc//"$tab"/"${bs}t"}\n', '\t:\n'),
+    ("W1404 a newline not escaped", '\tesc=${esc//"$nl"/"${bs}n"}\n', '\t:\n'),
+    ("W1404 a carriage return not escaped", '\tesc=${esc//"$cr"/"${bs}r"}\n', '\t:\n'),
+    ("W1404 the backslash escaped last", '\tesc=${1//"$bs"/"$bs$bs"}\n\tesc=${esc//"$tab"/"${bs}t"}\n'
+     '\tesc=${esc//"$nl"/"${bs}n"}\n\tesc=${esc//"$cr"/"${bs}r"}\n',
+     '\tesc=${1//"$tab"/"${bs}t"}\n\tesc=${esc//"$nl"/"${bs}n"}\n\tesc=${esc//"$cr"/"${bs}r"}\n'
+     '\tesc=${esc//"$bs"/"$bs$bs"}\n'),
+    ("W1403 a removed option without its row", '\t\t\t\trec_esc "$item"\n\t\t\t\tlines="$lines$l$tab$k$tab$esc$nl"',
+     '\t\t\t\trec_esc "$item"\n\t\t\t\t: "$lines$l$tab$k$tab$esc$nl"'),
+    ("W1403 a row with another option's value", 'shown=$(uci -q show "gpon.onu.$opt") || continue',
+     'shown=$(uci -q show "gpon.onu.$opt") || continue; shown=$(uci -q show gpon.onu.nSerial)'),
+    # (K2: `now` is escaped before the row's value is read, so the value that could choose it is the item's, where its line is made)
+    ("W1403 a value read to choose now", '\t\t\t\trec_esc "$item"\n\t\t\t\tlines="$lines$l$tab$k$tab$esc$nl"',
+     '\t\t\t\trec_esc "$item"\n\t\t\t\tlines="$lines$l$tab$k${item%%[!0-9]*}$tab$esc$nl"'),
+    ("W1403 a setting's older lines kept beside its new ones", '\t\t\t\t\tcase "$own$nl" in *"$nl$k$nl"*) continue ;; esac',
+     "\t\t\t\t\t:"),
+    ("W1403 another setting's lines dropped", "\t\t\t\t\tprintf '%s\\n' \"$l\"\n", "\t\t\t\t\t:\n"),
+    ("W1403 a value in the syslog line", "reset by this firmware: $labels.", "reset by this firmware: $labels $lines."),
+    ("W1403 the line not said", '|| omng_say config_onu "Earlier identity settings were reset',
+     '|| : "Earlier identity settings were reset'),
+    ("W1403 the row not run", "uni_default\nidentity_reset\n", "uni_default\n"),
+    ("W1403 the removal never committed (the row unmarked)", '"gpon.onu.$opt" && changed gpon', '"gpon.onu.$opt"'),
+    # K2: the step 6 rows — the installed profiles and the conditional row
+    ("K2 persona removed whatever it names", '\t\t\tif [ "$opt" = persona ]; then\n', '\t\t\tif false; then\n'),
+    ("K2 persona never removed", '\t\t\t\tcase "$nl$names" in *"/$1$nl"*) ;; *) continue ;; esac',
+     '\t\t\t\tcontinue'),
+    ("K2 the profiles never listed", '\t\t[ "$kind" = profile ] || continue\n\t\tfor f in', '\t\tcontinue\n\t\tfor f in'),
+    ("K2 a profile's files kept", "\nidentity_files\nfor w in $ONCE_NEW; do", "\nfor w in $ONCE_NEW; do"),
+    ("K2 a profile's companions kept", '\t\t\t\tfor f in "$dir/$n.ini" "$dir/$n.use" "$dir/$n.json"; do',
+     '\t\t\t\tfor f in "$dir/$n.json"; do'),
+    ("K2 a profile listed by its name, not its label", '\t\t\t\trec_esc "${PL:-$n}"', '\t\t\t\trec_esc "$n"'),
+    ("K2 a profile's own label in the syslog line", '\t\t*) labels="${labels:+$labels; }$label" ;;\n',
+     '\t\t*) labels="${labels:+$labels; }$label$PL" ;;\n'),
+    ("K2 another file of the profiles' directory removed", '"/etc/omci-ng/$opt"/x_*.json', '"/etc/omci-ng/$opt"/*.json'),
+    ("K2 the directory removed with what it holds", '[ -z "$d" ] || rmdir "$d" 2>/dev/null', '[ -z "$d" ] || rm -rf "$d"'),
+    ("K2 a profile row's value not the document's", '\t\t\t\tfor f in "$dir/$n.json" "$dir/$n.ini" "$dir/$n.use"; do\n',
+     '\t\t\t\tfor f in "$dir/$n.ini" "$dir/$n.use" "$dir/$n.json"; do\n'),
+    # K2b: THE CARRY
+    ("K2b the cell not written", '\t\t\tuci -q add_list "gpon.$CARRY_SECTION.cell=$item"\n', '\t\t\t:\n'),
+    ("K2b written but persona not pointed at the section", '\t\tuci -q set "gpon.onu.persona=$CARRY_SECTION" && changed gpon',
+     '\t\tchanged gpon'),
+    ("K2b written when the value is invalid (the validator not asked)",
+     '\t\t\t\t\t/usr/sbin/omng config_onu key_check >/dev/null 2>&1; then', '\t\t\t\t\tcat >/dev/null; then'),
+    ("K2b the old option left in place when kept", '\t\tuci -q delete "gpon.onu.$opt" && changed gpon\n',
+     '\t\tcase "$carry" in *=*) [ "$opt" = tm_option ] && continue ;; esac; uci -q delete "gpon.onu.$opt" && changed gpon\n'),
+    ("K2b kept on a configuration custom profiles exist on", '\tcarry_era && era=1\n', '\t:\n'),
+    ("K2b a list kept (its first item)", '[ "$era" = 0 ] && [ "$#" = 1 ] &&', '[ "$era" = 0 ] &&'),
+    ("K2b the kept value recorded as a reset", '\t\t\t\t\trk=carried\n', '\t\t\t\t\t:\n'),
+    ("K2b a removed profile pinned as the base", '\tcase "$nl$names" in *"/$base$nl"*) base=auto ;; esac\n', '\t:\n'),
+    ("K2b no base when the model was automatic", '\tcase "$base" in ""|auto) base=auto ;; esac\n', '\t:\n'),
+    ("K2b the base pinned to a model the owner did not choose",
+     '\tcase "$base" in ""|auto) base=auto ;; esac\n', '\tcase "$base" in ""|auto) base=fgw6 ;; esac\n'),
+    ("K2b the kept line not said", "\t[ -z \"$kept\" ] || omng_say", "\t[ -z \"$kept\" ] || :"),
+    ("K2b a value in the kept line", "on the ONT Profile page: $kept.", "on the ONT Profile page: $kept $carry."),
+    ("K2b the reason not said", '*/carry:*) labels="${labels:+$labels; }$label ($CARRY_NOT_IN_USE)" ;;',
+     '*/carry:*) labels="${labels:+$labels; }$label" ;;'),
+    ("K2b an older reset line of the setting kept beside the kept one", '\t\t\t\town="$own${nl}option$tab$esc${nl}carried$tab$esc"\n',
+     '\t\t\t\t:\n'),
+]
+MUTANTS += RESET_MUTANTS
+# K2: the power-cut mutants — they run the cut cases only (cases_of in main): each must make a cut case fail
+CUT_MUTANTS = [
+    ("K2 a temporary an interrupted run left kept", '\trm -f "$IDENTITY_RECORD".tmp*', "\t:"),
+    ("K2 the profiles' files removed before the commit", 'mac_home\ncase "$CHANGED" in *" gpon "*)',
+     'mac_home\nidentity_files\ncase "$CHANGED" in *" gpon "*)'),
+    ("K2 a profile's document removed first", '\t\t\t\tfor f in "$dir/$n.ini" "$dir/$n.use" "$dir/$n.json"; do',
+     '\t\t\t\tfor f in "$dir/$n.json" "$dir/$n.ini" "$dir/$n.use"; do'),
+    # K2b: the carry's writes and the deletes in two commits — a cut between them leaves neither, or both
+    ("K2b a commit between the deletes and the carry (a cut leaves neither)", "\t# THE CARRY's writes — after the deletes",
+     "\tuci -q commit gpon\n\t# THE CARRY's writes — after the deletes"),
+    ("K2b the carry written and committed before the deletes (a cut leaves both)",
+     '\tfor opt in $opts; do\n\t\tuci -q delete "gpon.onu.$opt" && changed gpon\n\tdone\n',
+     '\t[ -z "$carry" ] || { uci -q set "gpon.$CARRY_SECTION=profile"; uci -q set "gpon.$CARRY_SECTION.base=$base"; '
+     'uci -q add_list "gpon.$CARRY_SECTION.cell=${carry%%$nl*}"; uci -q set "gpon.onu.persona=$CARRY_SECTION"; uci -q commit gpon; }\n'
+     '\tfor opt in $opts; do\n\t\tuci -q delete "gpon.onu.$opt" && changed gpon\n\tdone\n'),
+]
+MUTANTS += CUT_MUTANTS
+# row 9's mutants of the READER (config_onu.c cmd_notice): a standalone config_onu rebuilt from the mutated copy (--co-*),
+# behind install_reader's wrapper; each must make a reset or notice case fail. The control (the unmutated copy, the same way)
+# must pass them first.
+CO_MUTANTS = [
+    ("W1403 --dismiss leaving the file", "\t\tif (unlink(OMNG_IDENTITY_RESET) == 0 || errno == ENOENT)\n",
+     "\t\tif (1)\n"),
+    ("W1403 a long value cut, not hidden", "\t\t\t\tif (strlen(f[5]) > NOTICE_VALUE || nval >= ARRAY_LEN(notice_val))\n"
+     "\t\t\t\t\tcur->over = true;\n\t\t\t\telse\n",
+     "\t\t\t\tif (strlen(f[5]) > NOTICE_VALUE)\n\t\t\t\t\tf[5][NOTICE_VALUE] = 0;\n"),
+    ("W1403 a list shown as its first item", "\t\t\tif (r->nv == 1) {\n\t\t\t\tomng_json_str(&sb, notice_val[r->v0]);",
+     "\t\t\tif (r->nv >= 1) {\n\t\t\t\tomng_json_str(&sb, notice_val[r->v0]);"),
+    ("W1403 rows past the bound not counted", "\t\t\t\t\tcur = &past;            /* a row past the bound: counted once, its values not kept */\n"
+     "\t\t\t\t\tmore++;\n", "\t\t\t\t\tcur = &past;\n"),
+    ("W1403 a malformed line silently dropped", "\t\t\tmore++;                         /* a line that is not six fields",
+     "\t\t\t;                         /* a line that is not six fields"),
+    ("W1403 now and gone not split", "\t\t\tconst bool gone = !strncmp(r->now, \"gone: \", 6);\n\t\t\tif (r->over)\n\t\t\t\tcontinue;\n"
+     "\t\t\tsb_puts(&sb, first", "\t\t\tconst bool gone = false;\n\t\t\tif (r->over)\n\t\t\t\tcontinue;\n\t\t\tsb_puts(&sb, first"),
+    ("W1403 an unreadable record read as none", "\tif (n < 0 && n != -ENOENT) {", "\tif (0) {"),
+    ("W1404 the record read raw (not decoded)", "\t\t\tok = notice_unesc(f[i]);\n", "\t\t\tok = true;\n"),
+    ("W1404 a malformed escape shown", "\t\tdefault: return false;", "\t\tdefault: *o++ = '\\\\'; s--; break;"),
+    ("W1404 a newline decoded as a blank", "\t\tcase 'n': *o++ = '\\n'; break;", "\t\tcase 'n': *o++ = ' '; break;"),
+    # K2b: a kept setting shown as a reset one; the kept rows not listed first
+    ("K2b a kept setting shown as reset", '\t\t\t\tconst bool kept = str_eq(r->kind, "carried"), gone',
+     '\t\t\t\tconst bool kept = false, gone'),
+    ("K2b the kept rows not listed first", "\t\t\t\tif (r->over || kept != (pass == 0))", "\t\t\t\tif (r->over || pass == 1)"),
+    # K2c: the place
+    ("K2c the place never shown", "\t\t\t\tif (pk) {\n\t\t\t\t\tsb_putc(&sb, '{');", "\t\t\t\tif (0) {\n\t\t\t\t\tsb_putc(&sb, '{');"),
+    ("K2c a place of another form shown (an earlier layout read)", "\t\tok = ok && notice_place(f[4], &pk, &pid);\n",
+     "\t\t(void)notice_place(f[4], &pk, &pid);\n"),
+    ("K2c two places of one setting merged", " ||\n\t\t\t    !str_eq(cur->now, f[3]) || !str_eq(cur->place, f[4])) {",
+     " ||\n\t\t\t    !str_eq(cur->now, f[3])) {"),
+]
+# K2c: the cleaner's table mutated where its place clause must see it (T, run on the mutated table in the box: each must fail a
+# "T place" check — the clause itself, not only the table's equality with EXPECTED_RESET)
+PLACE_MUTANTS = [
+    ("K2c one label retyped in the table", "the custom profile — Card identity\tcell:card_identity",
+     "the custom profile — Card Identity\tcell:card_identity"),
+    ("K2c a row's place pointing at another row", "the custom profile — Dying Gasp\tcell:dying_gasp",
+     "the custom profile — Dying Gasp\tcell:tm_option"),
+    ("K2c a group's label retyped", "the custom profile — Answers: its evidence switches\tgroup:answers",
+     "the custom profile — Evidence: its evidence switches\tgroup:answers"),
+    ("K2c a place no row of the tables", "What the module cannot carry out\tcell:unsupported",
+     "What the module cannot carry out\tcell:unsupported_policy"),
+    ("K2c an option's label retyped", "What the OLT sees — The operator'\\''s ONT model\toption:gpon.onu.persona",
+     "What the OLT sees — The operator'\\''s model\toption:gpon.onu.persona"),
+    ("K2c a gone row naming a place", "choose a model of that family\t-", "choose a model of that family\tcell:tm_option"),
+    ("W2 a group no row sits in, its label retyped", "ONT Profile — Custom profiles: make it again",
+     "ONT Profile — Custom Profiles: make it again"),
+]
+CO_SRC = "src/config_onu/config_onu.c"
+
+
+def co_reader(a, work, name, mutant=None):
+    """a standalone config_onu built (ident_mutate.build_img: the shipped flags, CO_PROG) in a tree of links to --co-top whose
+    config_onu.c is the mutated copy -> ("standalone", path)"""
+    import types
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import ident_mutate
+    root = os.path.join(work, name)
+    shutil.rmtree(root, ignore_errors=True)
+    os.makedirs(os.path.join(root, "src", "config_onu"))
+    for top_dir in ("lib", "tools", "build"):
+        os.symlink(os.path.join(a.co_top, top_dir), os.path.join(root, top_dir))
+    for e in os.listdir(os.path.join(a.co_top, "src")):
+        if e != "config_onu":
+            os.symlink(os.path.join(a.co_top, "src", e), os.path.join(root, "src", e))
+    for e in os.listdir(os.path.join(a.co_top, "src", "config_onu")):
+        if e != "config_onu.c":
+            os.symlink(os.path.join(a.co_top, "src", "config_onu", e), os.path.join(root, "src", "config_onu", e))
+    text = open(os.path.join(a.co_top, CO_SRC)).read()
+    if mutant:
+        if text.count(mutant[1]) != 1:
+            raise Broken("migrate_test: BROKEN PROBE: C mutant %r: the needle matches %d times" % (mutant[0], text.count(mutant[1])))
+        text = text.replace(mutant[1], mutant[2])
+    open(os.path.join(root, CO_SRC), "w").write(text)
+    ns = types.SimpleNamespace(cc=a.co_cc, cflags=a.co_cflags, ldflags=a.co_ldflags, strip=a.co_strip, top=a.co_top)
+    binp, err = ident_mutate.build_img(ns, root)
+    if not binp:
+        raise Broken("migrate_test: BROKEN PROBE: config_onu (%s) does not build: %s" % (name, err[-600:]))
+    return ("standalone", binp)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rootfs", required=True)
@@ -1127,12 +2392,17 @@ def main():
     ap.add_argument("--jobs", type=int, default=None, help="at most this many cases at once (default: the machine-wide pool's size)")
     ap.add_argument("--corpus-testers", help="W927: tester reports (their BUILD*.scrubbed.txt `uci show`)")
     ap.add_argument("--corpus-configs", action="append", default=[], help="W927: trees holding etc/config/gpon (repeatable)")
+    ap.add_argument("--omng", help="W1403: build/mips/omng — the notice's reader (`omng config_onu notice`) and `config_onu keys`")
+    ap.add_argument("--co-top", help="W1403, with --mutants: omci-utils-ng, to rebuild config_onu for the reader's mutants")
+    for k in ("cc", "strip", "cflags", "ldflags"):
+        ap.add_argument("--co-" + k, default="", help="W1403: the cross build of config_onu (as ident_mutate.py's --%s)" % k)
     a = ap.parse_args()
+    a.reader = ("omng", os.path.abspath(a.omng)) if a.omng else None
     try:
         for f in ("bin/busybox", "sbin/uci", "lib/libc.so"):
             if not os.path.exists(os.path.join(a.rootfs, f)):
                 raise Broken("migrate_test: BROKEN PROBE: no %s in %s" % (f, a.rootfs))
-        for f in (a.script, a.stub, a.say):
+        for f in (a.script, a.stub, a.say) + ((a.omng,) if a.omng else ()):
             if not os.path.isfile(f):
                 raise Broken("migrate_test: BROKEN PROBE: no %s" % f)
         try:
@@ -1143,7 +2413,11 @@ def main():
         a.work = os.path.abspath(a.work)
         text = open(a.script).read()
         a.say_text = open(a.say).read()
-        cs = [c for c in cases() + table_cases() if not a.only or re.search(a.only, c["name"])]
+        if not a.omng:
+            raise Broken("migrate_test: BROKEN PROBE: --omng is required (row 9's reader and `config_onu keys`)")
+        check_escape_model()
+        cs = [c for c in cases() + table_cases() + reset_cases() + cut_cases() + notice_cases()
+              if not a.only or re.search(a.only, c["name"])]
         if not cs:
             raise Broken("migrate_test: BROKEN PROBE: zero cases")
         corpus = []
@@ -1151,7 +2425,8 @@ def main():
             got = corpus_testers(a.corpus_testers)
             if not got:
                 raise Broken("migrate_test: BROKEN PROBE: no tester `uci show` of gpon under %s" % a.corpus_testers)
-            corpus += got
+            # K2: every tester's configuration also through the FIRST BOOT of the upgrade (row 9's record and notice)
+            corpus += got + [dict(c, kind="corpus_boot", name="boot:" + c["name"][len("tester:"):]) for c in got]
         for root in a.corpus_configs:
             got = corpus_configs(root)
             if not got:
@@ -1171,13 +2446,22 @@ def main():
             raise Broken("migrate_test: BROKEN PROBE: the box did not answer (rc %d, %r %r)" %
                          (p.returncode, p.stdout[-200:], p.stderr[-200:]))
 
-        def one_any(c, script_text, tag="", say_text=None):
-            return (one_table if c.get("kind") else one)(a, c, script_text, tag, say_text)
+        def one_any(c, script_text, tag="", say_text=None, reader=None):
+            k = c.get("kind")
+            if k == "reset":
+                return one_reset(a, c, script_text, tag, say_text, reader)
+            if k == "notice":
+                return one_notice(a, c, script_text, tag, say_text, reader)
+            if k == "cut":
+                return one_cut(a, c, script_text, tag, say_text, reader)
+            if k == "corpus_boot":
+                return one_boot_corpus(a, c, script_text, tag, say_text, reader)
+            return (one_table if k else one)(a, c, script_text, tag, say_text)
 
         def run_all(script_text, tag="", which=None, say_text=None):
             return test_slots.pmap(lambda c: one_any(c, script_text, tag, say_text), cs if which is None else which,
                                    jobs=a.jobs, rss_mb=100, label="migrate")
-        res = [check_table_static(text)] + run_all(text)
+        res = [check_table_static(text), check_reset_static(a, text)] + run_all(text)
         nfail = 0
         for lines in res:
             for l in lines:
@@ -1192,8 +2476,10 @@ def main():
                     print(l)
                     cfail += l.startswith("FAIL ")
             unread = sum(1 for lines in cres for l in lines if l.startswith("NOTE "))
-            print("migrate_test: corpus %d entries (%d tester reports, %d config trees; %d uci cannot read), %d checks failed"
+            print("migrate_test: corpus %d entries (%d tester reports, %d of them through the first boot, %d config trees; %d uci "
+                  "cannot read), %d checks failed"
                   % (len(corpus), sum(c["name"].startswith("tester:") for c in corpus),
+                     sum(c["name"].startswith("boot:") for c in corpus),
                      sum(c["name"].startswith("config:") for c in corpus), unread, cfail))
             nfail += cfail
         rc = 1 if nfail else 0
@@ -1208,15 +2494,58 @@ def main():
             # row at ~20 min; the verdicts are counted per mutant from the results, in the mutants' order, as before
             texts = [(" [%s]" % label,) + ((text.replace(needle, repl), None) if where == "script" else
                                             (text, a.say_text.replace(needle, repl))) for label, needle, repl, where in muts]
-            pairs = [(t, c) for t in texts for c in cs]       # (one mutated text per mutant, shared by its cases)
+            # W1403: a script mutant never runs the reader's own cases (n_*: they read a written record, no script), and only
+            # row 9's mutants (RESET_MUTANTS) run row 9's cases (ten box runs each); every other mutant runs exactly the cases
+            # it ran before
+            reset_labels = {m[0] for m in RESET_MUTANTS}
+            cut_labels = {m[0] for m in CUT_MUTANTS}      # K2: the power-cut mutants run the cut cases, and only they do
+
+            def cases_of(label):
+                return [c for c in cs if c.get("kind") != "notice" and (c.get("kind") != "reset" or label in reset_labels) and
+                        (c.get("kind") != "cut" or label in cut_labels)]
+            sel = [cases_of(label) for label, _, _, _ in muts]
+            pairs = [(t, c) for t, sc in zip(texts, sel) for c in sc]   # (one mutated text per mutant, shared by its cases)
             flat = test_slots.pmap(lambda p: one_any(p[1], p[0][1], p[0][0], p[0][2]), pairs, jobs=a.jobs, rss_mb=100,
                                    label="migrate-mut")
+            off = 0
             for k, (label, _, _, _) in enumerate(muts):
-                runs = flat[k * len(cs):(k + 1) * len(cs)]
+                runs = flat[off:off + len(sel[k])]
+                off += len(sel[k])
                 caught = sum(l.startswith("FAIL ") for lines in runs for l in lines)
                 print("  mutant %-34s %s" % (label, "caught (%d checks)" % caught if caught else "SURVIVED"))
                 if not caught:
                     survived.append(label)
+            # K2c: the table's place mutants — T on each mutated table (one box each): a "T place" check must fail
+            for label, needle, repl in PLACE_MUTANTS:
+                if text.count(needle) != 1:
+                    raise Broken("migrate_test: BROKEN PROBE: mutant %r: the needle matches %d times" % (label, text.count(needle)))
+            for label, needle, repl in PLACE_MUTANTS:
+                caught = sum(l.startswith("FAIL T place") for l in check_reset_static(a, text.replace(needle, repl)))
+                print("  mutant %-34s %s" % (label, "caught (%d checks)" % caught if caught else "SURVIVED"))
+                if not caught:
+                    survived.append(label)
+            # W1403: the reader's mutants (config_onu.c) — the control first, on the row-9 cases, through the same wrapper
+            rcs = [c for c in cs if c.get("kind") in ("reset", "notice")]
+            if a.co_top and rcs:
+                cw = os.path.join(a.work, "co_mut")
+                os.makedirs(cw, exist_ok=True)
+                ctl = co_reader(a, cw, "control")
+                bad = [l for lines in test_slots.pmap(lambda c: one_any(c, text, " [reader control]", None, ctl), rcs,
+                                                      jobs=a.jobs, rss_mb=100, label="migrate-co") for l in lines if l.startswith("FAIL ")]
+                if bad:
+                    raise Broken("migrate_test: BROKEN PROBE: the unmutated config_onu (the reader's control) fails: %s" % bad[:3])
+                print("  reader control: config_onu rebuilt from the tree passes %d row-9 cases" % len(rcs))
+                for k, m in enumerate(CO_MUTANTS):
+                    rd = co_reader(a, cw, "m%02d" % k, m)
+                    runs = test_slots.pmap(lambda c: one_any(c, text, " [%s]" % m[0], None, rd), rcs, jobs=a.jobs, rss_mb=100,
+                                           label="migrate-co")
+                    caught = sum(l.startswith("FAIL ") for lines in runs for l in lines)
+                    print("  mutant %-34s %s" % (m[0], "caught (%d checks)" % caught if caught else "SURVIVED"))
+                    if not caught:
+                        survived.append(m[0])
+                shutil.rmtree(cw, ignore_errors=True)
+            elif a.co_top is None:
+                print("  (the reader's mutants not run: no --co-top)")
             if survived:
                 print("migrate_test: %d mutant(s) survived" % len(survived))
                 rc = 1

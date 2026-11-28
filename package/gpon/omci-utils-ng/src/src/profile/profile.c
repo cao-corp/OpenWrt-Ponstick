@@ -1,39 +1,42 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* profile.c — the applet `omng profile`: export, scan, import, list, remove (pf.h; W1189 §1.7, §1.8). MIPS.
+/* profile.c — the applet `omng profile`: export, scan, import, list, remove, try (pf.h; W1189 §1.7, §1.8; W1334 §5.6
+ * "Writers"). MIPS.
  *
  * WHERE EACH INPUT COMES FROM (on the unit; OMNG_PROFILE_ROOT prefixes every path and program below — a test's tree):
  *   the profile in force    ubus `omcid profile_export {}` (omcid's resolve of the configuration it APPLIED: what the OLT saw)
  *   the line and verdict    /var/run/omci-ng/omcid.json, omci_stats.json, service_map.json; the image's /etc/openwrt_release
+ *   the loader's verdicts   /var/run/omci-ng/persona.json `persona.library.local[]` (the list: whether omcid loads each file)
  *   this unit's values      /etc/config/gpon (gpon.onu.nSerial, ploam_password, omci_loid, omci_lpwd; the retired
  *                           gpon.ploam.nPassword), the boot loader's settings through /usr/sbin/fw_printenv (nSerial, nPassword,
- *                           omci_loid, omci_lpwd, gSerial, ethaddr, ipaddr), /var/run/omci-ng/sfp_i2c.json (the EEPROM's GPON
+ *                           omci_loid, omci_lpwd — and FS.com firmware's onu_serial, onu_ploam, onu_loid, onu_loid_password —,
+ *                           gSerial, ethaddr, ipaddr), /var/run/omci-ng/sfp_i2c.json (the EEPROM's GPON
  *                           and A0h serials), every interface's MAC (/sys/class/net/<if>/address) and address (getifaddrs).
  *                           A source that cannot be read REFUSES the scan (rc 1): its values would go unsearched
- *   the loader              /usr/sbin/omcid --check-profile FILE (W1189 §1.8: one JSON line {ok, error, …}; rc 0 / 1 / 2)
+ *   the loader              /usr/sbin/omcid --check-profile FILE (W1189 §1.8: one JSON line {ok, error, …}; rc 0 / 1 / 2); the
+ *                           plan's `--resolve` (W1432 §5): the same one-shot also answers `persona` and `owner` — THE resolver
+ *                           with FILE as the installed model and chosen, running or stopped omcid alike
  *   the trial               /usr/bin/ucode /usr/share/omci-ng/agent/agent.uc try … (the journal; OMNG_PROFILE_AGENT: a test's
  *                           stand-in, run as it is). The agent API's switch is not asked: it guards an AI agent's access, and
  *                           an owner's import is no agent call (the Connection assistant runs the journal the same way)
- *   the local profiles      /etc/omci-ng/profiles/x_<name>.json + .ini + .use (W1245: what choosing it sets beside its model,
- *                           pf.h "use") — written and removed only here, under /var/run/omci-ng/profile.lock; /etc/omci-ng is
- *                           kept across a sysupgrade (keep.d omci-ng)
- *   W1230 (the profile builder, W1225 §3.7):
- *   keep                    the export above, its device named and labelled by the owner (pf_export_relabel), then the
- *                           import's own install; then ubus `omcid reload {dry_run: true}` so omcid reads the new file (its
- *                           library and library.json: the chooser lists it, profile_resolve knows it). NO UCI WRITE: the
- *                           profile is chosen like any other (gpon.onu.persona); a dry run applies nothing
- *   use (W1245)             what choosing a profile as the model changes: THE plan of that choice (pf_plan, keep_labels) over
- *                           the installed pair and its .use record — keep's `changes` (the page's "Use it now") and the agent
- *                           API's `try profile:NAME` both take it. Nothing written
+ *   the installed models    /etc/omci-ng/models/x_<name>.json (ONE file: its template and rows inline, W1334 part O6b) — written
+ *                           and removed only here, under /var/run/omci-ng/profile.lock; /etc/omci-ng is kept across a
+ *                           sysupgrade (keep.d omci-ng). What names one: gpon.onu.persona and a custom profile's base
+ *                           (gpon.u_NAME.base) — remove refuses while either does, the list says which
  *   try                     a DRAFT of the identity options (src/common/omng_draft.h: the one grammar omcid's profile_resolve
- *                           reads) tried through the journal: its change words (`uci:KEY=…`) + --keep-if-held. The journal
- *                           commits through a private delta directory (src/assist/fixes.uc uci_cursor), so a change LuCI holds
- *                           unsaved in its session is never committed with the trial's
+ *                           reads) tried through the journal: its change words (`uci:KEY=…`) + --keep-if-held — its custom
+ *                           profile keys judged first (omng_draft_section: the section the draft's, else the saved,
+ *                           gpon.onu.persona names). The journal commits through a private delta directory (src/assist/fixes.uc
+ *                           uci_cursor), so a change LuCI holds unsaved in its session is never committed with the trial's
+ * ONE WRITE (W1334 §5.6 "Writers"): an import's trial sets gpon.onu.persona and nothing else; the plan only says what the unit's
+ * own values do under the file's model, as THE resolver answers it (pf.h pf_plan: a projection, no comparison here).
  */
 #include "pf.h"
 #include "omng_paths.h"
 #include "omng_status.h"
 #include "omng_ubus.h"
 #include "omng_draft.h"   /* W1230: the draft `try` reads (omcid's profile_resolve reads the same) */
+#include "gpon_keys.h"    /* a custom profile section's name (gk_profile_section) */
+#include "profile_fields.h"   /* a plan row's name, for a person */
 #include "proc/proc.h"
 #include "io/io.h"
 #include "mono/mono.h"
@@ -87,31 +90,27 @@ static int usage_fd(int fd)
 	dprintf(fd,
 		"usage: omng profile COMMAND …   the ONT profile (what the OLT sees of the module): export it, check it, import one\n"
 		"  export [--out FILE] [--operator TEXT] [--country CC] [--json]\n"
-		"         the profile in force, from omcid, with the line it ran on; refused (exit 4) when it holds a value of this\n"
-		"         unit's credentials or identity, or one shaped like a serial, a MAC or encoded data — the field is named\n"
+		"         the profile in force, from omcid, with the line it ran on: the model with its own MIB template and rows,\n"
+		"         and which of those rows were in force (rows not in force here stay not in force after an import). Refused\n"
+		"         (exit 4) when it holds a value of this unit's credentials or identity, or one shaped like a serial, a MAC or\n"
+		"         encoded data — the field is named\n"
 		"  scan FILE [--json]       the same check over any file\n"
-		"  import FILE [--plan | --install-only] [--labels] [--json]\n"
-		"         an exported profile: --plan shows what a trial would change (nothing written); --install-only installs it\n"
-		"         under %s (the line does not change); neither = install it and try it: the trial reverts by\n"
-		"         itself, and removes the file, unless the line then holds. --labels: take the profile's vendor ID, equipment ID,\n"
-		"         ONT version and software versions too (else only where the module has none set)\n"
-		"  list [--json]            the installed profiles (at most %u)\n"
-		"  remove NAME              remove an installed profile (refused while it is the base in force)\n"
-		"  keep --label TEXT [--replace] [--json]\n"
-		"         keep the profile in force as an installed profile named after TEXT (1 to %u characters): the export, then\n"
-		"         the install; --replace takes the place of an installed profile of that name. No setting changes: choose\n"
-		"         it as the model to use it (--json: changes = the settings choosing it changes)\n"
-		"  use NAME [--json]        what choosing NAME (an installed profile, a device of the library, auto, generic) as the\n"
-		"         model changes: the base, the other settings the choice clears, and what an installed profile ran beside its\n"
-		"         model (the OMCC version, the family's rows); label settings are kept. Nothing is changed\n"
+		"  import FILE [--plan | --install-only] [--json]\n"
+		"         an exported profile, as the model to use: --plan says which of this module's own values would replace\n"
+		"         the model's (nothing written); --install-only installs it under %s (the line does not change);\n"
+		"         neither = install it and try it as the model: only the model setting changes, and the trial reverts by\n"
+		"         itself, and removes the file, unless the line then holds\n"
+		"  list [--json]            the installed profiles (at most %u) and which setting uses each\n"
+		"  remove NAME              remove an installed profile (refused while a setting uses it: the model, or a custom\n"
+		"         profile's base)\n"
 		"  try FILE [--dry-run] [--i-understand] [--json]\n"
-		"         try the changes FILE holds (one JSON object: an identity option of gpon.onu and its value, \"\" to unset\n"
-		"         it, a list for a list option): the trial reverts by itself unless the line then holds; --dry-run says what\n"
-		"         it would cost and changes nothing\n"
-		"exit: 0 done · 1 failed · 2 usage · 3 refused (the file, its size, the number of profiles; remove: the base in force;\n"
-		"      use: not installed)\n"
-		"      · 4 refused by the check for this unit's values · 5 the trial could not start · 6 omcid is not running\n",
-		OMNG_PROFILES_DIR, PF_LOCAL_MAX, PF_LABEL_MAX);
+		"         try the changes FILE holds (one JSON object: an identity option of gpon.onu, or of the custom profile\n"
+		"         the model setting names, and its value, \"\" to unset it, a list for a list option): the trial reverts by\n"
+		"         itself unless the line then holds; --dry-run says what it would cost and changes nothing\n"
+		"exit: 0 done · 1 failed · 2 usage · 3 refused (the file, its size, the number of profiles; remove: a setting uses\n"
+		"      it; try: the draft) · 4 refused by the check for this unit's values · 5 the trial could not start\n"
+		"      · 6 omcid is not running\n",
+		OMNG_MODELS_DIR, PF_LOCAL_MAX);
 	return fd == 1 ? RC_OK : RC_USAGE;
 }
 
@@ -318,6 +317,12 @@ static bool gather(struct pf_needles *s, char *why, u32 cap)
 	pf_needle_add(s, "the PLOAM password", PF_V_SECRET, env_get("nPassword"));
 	pf_needle_add(s, "the LOID", PF_V_TEXT, env_get("omci_loid"));
 	pf_needle_add(s, "the LOID password", PF_V_TEXT, env_get("omci_lpwd"));
+	/* (W1334 part P1c: the names FS.com's firmware keeps them under — fscom_ver5-1 etc/init.d/onu.sh; a unit flashed from it
+	 *  keeps them in its boot loader's settings: the PON logger's CRED_KEYS, W1285) */
+	pf_needle_add(s, "the GPON serial", PF_V_SERIAL, env_get("onu_serial"));
+	pf_needle_add(s, "the PLOAM password", PF_V_SECRET, env_get("onu_ploam"));
+	pf_needle_add(s, "the LOID", PF_V_TEXT, env_get("onu_loid"));
+	pf_needle_add(s, "the LOID password", PF_V_TEXT, env_get("onu_loid_password"));
 	pf_needle_add(s, "the factory serial", PF_V_SERIAL, env_get("gSerial"));
 	pf_needle_add(s, "the MAC address", PF_V_MAC, env_get("ethaddr"));
 	pf_needle_add(s, "an address of this unit", PF_V_ADDR, env_get("ipaddr"));
@@ -326,6 +331,9 @@ static bool gather(struct pf_needles *s, char *why, u32 cap)
 	char *d = slurp(rp(OMNG_STATUS_DIR "/sfp_i2c.json"), 256 * 1024, &n, NULL);
 	if (d) {
 		struct jv doc = jv_at(d, d + n);
+		/* (the A0h serial is EEPROM BYTES carried as characters — sfp_daemon.c json_esc: a byte outside 0x20-0x7e is the
+		 *  character U+00XX — read back as those bytes by lib/json jv_bytes, so the scan searches the EEPROM's own bytes;
+		 *  the needle is a C text and ends at a NUL byte, as it did. W1334 part M7 (a0)) */
 		static const char *const P[][3] = {
 			{ "sfp_i2c.identity.gpon_sn", "the GPON serial", "s" },
 			{ "sfp_i2c.identity.vendor_sn", "the EEPROM's serial number (A0h)", "t" },
@@ -333,8 +341,15 @@ static bool gather(struct pf_needles *s, char *why, u32 cap)
 		};
 		for (u32 i = 0; i < ARRAY_LEN(P); i++) {
 			char v[96];
-			if (jv_get_str(doc, P[i][0], v, sizeof v))
-				pf_needle_add(s, P[i][1], P[i][2][0] == 's' ? PF_V_SERIAL : PF_V_TEXT, v);
+			struct jv x;
+			long k;
+			if (P[i][2][0] == 's') {
+				if (jv_get_str(doc, P[i][0], v, sizeof v))
+					pf_needle_add(s, P[i][1], PF_V_SERIAL, v);
+			} else if (jv_get(doc, P[i][0], &x) && (k = jv_bytes(x, (u8 *)v, sizeof v - 1u)) >= 0) {
+				v[k] = 0;
+				pf_needle_add(s, P[i][1], PF_V_TEXT, v);
+			}
 		}
 		free(d);
 	}
@@ -381,6 +396,8 @@ static void say_skips(const struct pf_needles *s)
 static int refuse_scan(const struct pf_hit *h, const struct pf_needles *s, bool text_member)
 {
 	static char x[2048];
+	/* what the owner can do (pf_scan.c: in a model's own text an ordinary word may equal the value) */
+	const char *adv = h->advice ? h->advice : "change that value and try again";
 	strbuf sb;
 	sb_init(&sb, x, sizeof x);
 	if (text_member) sb_puts(&sb, ",\"text\":null");
@@ -388,9 +405,11 @@ static int refuse_scan(const struct pf_hit *h, const struct pf_needles *s, bool 
 	omng_json_str(&sb, h->field);
 	sb_puts(&sb, ",\"why\":");
 	omng_json_str(&sb, h->what);
+	sb_puts(&sb, ",\"advice\":");
+	omng_json_str(&sb, adv);
 	sb_putc(&sb, '}');
 	put_skips(&sb, s);
-	return done_err(RC_SCAN, "refused", sb_str(&sb), "%s holds %s: change that value and try again", h->field, h->what);
+	return done_err(RC_SCAN, "refused", sb_str(&sb), "%s holds %s: %s", h->field, h->what, adv);
 }
 
 /* ------------------------------------------------------------------------------------------------------------ export */
@@ -462,7 +481,7 @@ static int export_make(const char *op, const char *cc, struct pf_needles *s, cha
 		return done_err(RC_FAIL, "failed", ",\"text\":null,\"refused\":null", "omcid's answer could not be read whole");
 	}
 	char *k1 = NULL, *k2 = NULL, *k3 = NULL;
-	struct pf_export_in in = { jv_at(ans, ans + len), op, cc, doc_of(&k1, OMNG_STATUS_DIR "/omcid.json"),
+	struct pf_export_in in = { jv_at(ans, ans + len), op, cc, doc_of(&k1, OMNG_OMCID_DOC),
 				   doc_of(&k2, OMNG_STATUS_DIR "/omci_stats.json"), doc_of(&k3, OMNG_STATUS_DIR "/service_map.json"),
 				   now_ms(), made_with() };
 	char *text = malloc(PF_FILE_MAX + 1);
@@ -478,7 +497,7 @@ static int export_make(const char *op, const char *cc, struct pf_needles *s, cha
 		goto end;
 	}
 	struct pf_hit h;
-	if (!pf_scan_json(s, sb_str(&sb), sb.len, &h)) {
+	if (!pf_scan_file(s, sb_str(&sb), sb.len, &h)) {   /* (the one reading of a file: an export is a document) */
 		rc = refuse_scan(&h, s, true);
 		goto end;
 	}
@@ -560,8 +579,7 @@ static int cmd_scan(const char *file)
 		return done_err(RC_FAIL, "failed", NULL, "%s", why);
 	}
 	struct pf_hit h;
-	struct jv d;
-	bool clean = jv_strict(t, n, 32, true, &d) ? pf_scan_json(&s, t, n, &h) : pf_scan_text(&s, "the file", t, n, &h);
+	bool clean = pf_scan_file(&s, t, n, &h);
 	free(t);
 	if (!clean) return refuse_scan(&h, &s, false);
 	say_skips(&s);
@@ -599,7 +617,7 @@ static int lock_take(void)
 static u32 installed(const char *name, bool *same)
 {
 	u32 n = 0;
-	DIR *d = opendir(rp(OMNG_PROFILES_DIR));
+	DIR *d = opendir(rp(OMNG_MODELS_DIR));
 	if (same) *same = false;
 	if (!d) return 0;
 	struct dirent *e;
@@ -616,17 +634,32 @@ static u32 installed(const char *name, bool *same)
 	return n;
 }
 
-/* THE ONE LOADER on the staged device file: 0 taken · RC_LOADER refused (why) · RC_FAIL it could not judge (why) */
-static int loader(const char *file, char *why, u32 cap)
+/* THE ONE LOADER on the staged device file: 0 taken · RC_LOADER refused (why) · RC_FAIL it could not judge (why). resolve (the
+ * plan, W1432 §5): `--resolve` — the loader's one-shot also answers `persona` and `owner` with the candidate as the installed
+ * document of its name and gpon.onu.persona = it laid over the saved settings; the whole answer is left in *ans (malloc()ed, the
+ * caller frees it) */
+#define PF_LOADER_ANS_MAX (OMNG_PERSONA_DOC_MAX + OMNG_OWNER_DOC_MAX + 16384u)   /* the one-shot's answer, at most */
+static int loader(const char *file, bool resolve, char **ans, char *why, u32 cap)
 {
-	static char out[8192];
-	const char *argv[] = { rp(OMNG_BIN_OMCID), "--check-profile", file, NULL };
+	static char small[8192];
+	const char *argv[] = { rp(OMNG_BIN_OMCID), "--check-profile", file, resolve ? "--resolve" : NULL, NULL };
+	u32 ocap = resolve ? PF_LOADER_ANS_MAX : (u32)sizeof small;
+	char *out = resolve ? malloc(ocap) : small;
 	int st = 0;
-	long r = proc_capture_ex(argv, (const char *const *)environ, PROC_NULL, out, sizeof out, 30000, &st, NULL);
-	if (r < 0) {
-		snprintf(why, cap, "omcid could not be run to check the profile");
+	long r;
+	if (!out) {
+		snprintf(why, cap, "out of memory");
 		return RC_FAIL;
 	}
+	r = proc_capture_ex(argv, (const char *const *)environ, PROC_NULL, out, ocap, 30000, &st, NULL);
+	if (r < 0 || (u64)r + 1u >= ocap) {
+		snprintf(why, cap, r < 0 ? "omcid could not be run to check the profile" : "omcid's answer could not be read whole");
+		if (resolve)
+			free(out);
+		return RC_FAIL;
+	}
+	if (resolve)
+		*ans = out;
 	struct jv doc = jv_at(out, out + strlen(out)), v;
 	bool ok = false;
 	char err[400] = "";
@@ -643,14 +676,12 @@ static int loader(const char *file, char *why, u32 cap)
 }
 
 struct staged {
-	char dir[PATH_MAX], dev[PATH_MAX], ini[PATH_MAX];
-	bool has_ini;
+	char dir[PATH_MAX], dev[PATH_MAX];
 };
 
 static void unstage(struct staged *g)
 {
 	if (g->dev[0]) unlink(g->dev);
-	if (g->ini[0]) unlink(g->ini);
 	if (g->dir[0]) rmdir(g->dir);
 	memset(g, 0, sizeof *g);
 }
@@ -660,24 +691,29 @@ struct imported {
 	char *text;
 	u32 n;
 	struct pf_imp imp;
-	strbuf dev, ini;
-	char *devb, *inib;
+	strbuf dev;
+	char *devb;
 	struct staged g;
 	struct pf_needles s;
+	bool resolve;   /* the plan: the loader's one-shot resolves the candidate (x->ans its answer) */
+	char *ans;
 };
 
-/* x->text (malloc()ed, x->n bytes: x owns it from here) staged, judged by the loader and scanned */
+/* x->text (malloc()ed, x->n bytes: x owns it from here) scanned, staged and judged by the loader. THE SCAN FIRST, over the file
+ * as it came, by the one reading `scan FILE` uses (pf_scan_file: its paths name the fields): the reader's and the loader's
+ * refusals name a member or quote a line of the file, so none is said before the scan has found no value of this unit in it */
 static int prepare_text(struct imported *x)
 {
 	char why[600];
+	struct pf_hit h;
+	if (!gather(&x->s, why, sizeof why)) return done_err(RC_FAIL, "failed", NULL, "%s", why);
+	if (!pf_scan_file(&x->s, x->text, x->n, &h)) return refuse_scan(&h, &x->s, false);   /* profile-mutant:import_scan_first */
 	x->devb = malloc(PF_DEVICE_MAX + 1);
-	x->inib = malloc(PF_INI_MAX + 2);
-	if (!x->devb || !x->inib) return done_err(RC_FAIL, "failed", NULL, "out of memory");
+	if (!x->devb) return done_err(RC_FAIL, "failed", NULL, "out of memory");
 	sb_init(&x->dev, x->devb, PF_DEVICE_MAX + 1);
-	sb_init(&x->ini, x->inib, PF_INI_MAX + 2);
-	if (pf_import_read(x->text, x->n, &x->imp, &x->dev, &x->ini, why, sizeof why))
+	if (pf_import_read(x->text, x->n, &x->imp, &x->dev, why, sizeof why))
 		return done_err(RC_LOADER, "refused", NULL, "%s", why);
-	/* the staged pair: exactly the bytes that get installed */
+	/* the staged file: exactly the bytes that get installed */
 	snprintf(x->g.dir, sizeof x->g.dir, "%s/tmp/omng_profile.XXXXXX", root());
 	if (!mkdtemp(x->g.dir)) {
 		x->g.dir[0] = 0;
@@ -686,24 +722,16 @@ static int prepare_text(struct imported *x)
 	snprintf(x->g.dev, sizeof x->g.dev, "%s/%s.json", x->g.dir, x->imp.name);
 	if (io_replace_file(x->g.dev, sb_str(&x->dev), x->dev.len, 0600) < 0)
 		return done_err(RC_FAIL, "failed", NULL, "the profile cannot be staged in %s", x->g.dir);
-	if (x->imp.has_ini) {
-		snprintf(x->g.ini, sizeof x->g.ini, "%s/%s.ini", x->g.dir, x->imp.name);
-		if (io_replace_file(x->g.ini, sb_str(&x->ini), x->ini.len, 0600) < 0)
-			return done_err(RC_FAIL, "failed", NULL, "the template cannot be staged in %s", x->g.dir);
-	}
-	int r = loader(x->g.dev, why, sizeof why);
+	int r = loader(x->g.dev, x->resolve, &x->ans, why, sizeof why);
 	if (r) return done_err(r, r == RC_LOADER ? "refused" : "failed", NULL, "%s", why);
-	/* the scan again: this unit's values and every shape, over the export as it came (its paths name the fields) */
-	if (!gather(&x->s, why, sizeof why)) return done_err(RC_FAIL, "failed", NULL, "%s", why);
-	struct pf_hit h;
-	if (!pf_scan_json(&x->s, x->text, x->n, &h)) return refuse_scan(&h, &x->s, false);
 	return 0;
 }
 
-static int prepare(const char *file, struct imported *x)
+static int prepare(const char *file, bool resolve, struct imported *x)
 {
 	bool big = false;
 	memset(x, 0, sizeof *x);
+	x->resolve = resolve;
 	x->text = slurp(file, PF_FILE_MAX, &x->n, &big);
 	if (!x->text)
 		return done_err(big ? RC_LOADER : RC_FAIL, big ? "refused" : "failed", NULL, big ?
@@ -716,12 +744,11 @@ static void release(struct imported *x)
 	unstage(&x->g);
 	free(x->text);
 	free(x->devb);
-	free(x->inib);
+	free(x->ans);
 }
 
-/* the pair installed; *was = that very pair was installed already. replace (keep --replace): a different profile of the same name
- * is replaced (the template written first, then the device file; an old template the new pair lacks removed last) */
-static int install(struct imported *x, bool *was, bool replace, bool *replaced)
+/* the profile installed (its one file); *was = that very profile was installed already */
+static int install(struct imported *x, bool *was)
 {
 	char why[400];
 	int fd = lock_take();
@@ -729,113 +756,65 @@ static int install(struct imported *x, bool *was, bool replace, bool *replaced)
 	bool same = false;
 	u32 n = installed(x->imp.name, &same);
 	int rc = RC_OK;
-	char dst[PATH_MAX], dsti[PATH_MAX], dstu[PATH_MAX];
-	static char ub[PF_USE_MAX + 1];
-	strbuf use;
-	snprintf(dst, sizeof dst, "%s/%s.json", rp(OMNG_PROFILES_DIR), x->imp.name);
-	snprintf(dsti, sizeof dsti, "%s/%s.ini", rp(OMNG_PROFILES_DIR), x->imp.name);
-	snprintf(dstu, sizeof dstu, "%s/%s.use", rp(OMNG_PROFILES_DIR), x->imp.name);
-	/* W1245: what choosing it sets beside its model (pf.h "use"): the device file cannot hold it */
-	sb_init(&use, ub, sizeof ub);
-	pf_use_write(&x->imp, &use);
-	if (!sb_ok(&use) || use.len > PF_USE_MAX) {
-		close(fd);
-		return done_err(RC_FAIL, "failed", NULL, "the profile's record does not fit (%u bytes)", PF_USE_MAX);
-	}
+	char dst[PATH_MAX];
+	snprintf(dst, sizeof dst, "%s/%s.json", rp(OMNG_MODELS_DIR), x->imp.name);
 	*was = false;
-	if (replaced) *replaced = false;
 	if (same) {
-		u32 l = 0, li = 0, lu = 0;
-		char *cur = slurp(dst, PF_DEVICE_MAX, &l, NULL), *curi = slurp(dsti, PF_INI_MAX + 1, &li, NULL),
-		     *curu = slurp(dstu, PF_USE_MAX, &lu, NULL);
-		bool eq = cur && l == x->dev.len && !memcmp(cur, sb_str(&x->dev), l) &&
-			  (x->imp.has_ini ? (curi && li == x->ini.len && !memcmp(curi, sb_str(&x->ini), li)) : !curi);
-		/* the record is the profile's too (two profiles may differ in it alone: the family's rows); a pair installed by an
-		 * older firmware has none — it gets this one, which is what the pair was made from */
-		bool use_eq = curu && lu == use.len && !memcmp(curu, sb_str(&use), lu);
-		bool no_use = !curu && access(dstu, F_OK);
+		u32 l = 0;
+		char *cur = slurp(dst, PF_DEVICE_MAX, &l, NULL);
+		bool eq = cur && l == x->dev.len && !memcmp(cur, sb_str(&x->dev), l);
 		free(cur);
-		free(curi);
-		free(curu);
-		if (eq && (use_eq || no_use)) {
+		if (eq) {
 			*was = true;
-			if (no_use && io_replace_file(dstu, sb_str(&use), use.len, 0644) < 0)
-				rc = done_err(RC_FAIL, "failed", NULL, "the profile's record cannot be written to %s (flash full?)",
-					      rp(OMNG_PROFILES_DIR));
 			goto end;
 		}
-		if (!replace) {
-			rc = done_err(RC_LOADER, "refused", NULL, "a different profile named %s is installed already: remove it first "
-				      "(omng profile remove %s)", x->imp.name, x->imp.name);
-			goto end;
-		}
-		if (replaced) *replaced = true;
+		rc = done_err(RC_LOADER, "refused", NULL, "a different profile named %s is installed already: remove it first "
+			      "(omng profile remove %s)", x->imp.name, x->imp.name);
+		goto end;
 	}
-	if (!same && n >= PF_LOCAL_MAX) {
+	if (n >= PF_LOCAL_MAX) {
 		rc = done_err(RC_LOADER, "refused", NULL, "%u profiles are installed already, the most there may be: remove one first "
 			      "(omng profile list)", n);
 		goto end;
 	}
-	snprintf(why, sizeof why, "%s", rp(OMNG_PROFILES_DIR));
+	snprintf(why, sizeof why, "%s", rp(OMNG_MODELS_DIR));
 	if (mkdir_p(why, 0755) < 0) {
 		rc = done_err(RC_FAIL, "failed", NULL, "%s cannot be made", why);
 		goto end;
 	}
-	/* the template first: the device file names it, and a device file without its template would not load; the record
-	 * before the device file too (the device file makes the profile installed) */
-	if ((x->imp.has_ini && io_replace_file(dsti, sb_str(&x->ini), x->ini.len, 0644) < 0) ||
-	    io_replace_file(dstu, sb_str(&use), use.len, 0644) < 0 ||
-	    io_replace_file(dst, sb_str(&x->dev), x->dev.len, 0644) < 0) {
+	if (io_replace_file(dst, sb_str(&x->dev), x->dev.len, 0644) < 0) {
 		unlink(dst);
-		unlink(dsti);
-		unlink(dstu);
-		rc = done_err(RC_FAIL, "failed", NULL, "the profile cannot be written to %s (flash full?)", rp(OMNG_PROFILES_DIR));
-	} else if (same && !x->imp.has_ini) {
-		unlink(dsti);   /* (a replaced profile's template the new one does not name) */
+		rc = done_err(RC_FAIL, "failed", NULL, "the profile cannot be written to %s (flash full?)", rp(OMNG_MODELS_DIR));
 	}
 end:
 	close(fd);
 	return rc;
 }
 
-/* the trial's extra words for --labels: the label changes the plan without --labels lacks (the journal plans that one itself) */
-static void label_extra(const struct imported *x, const char **av, u32 *ac, u32 max)
+/* the journal's refusal as this applet's code: the ones an owner acts on as the journal gave them — an experiment open (confirm or
+ * revert it), the attempt limit, the lock busy (W1334 part O9 (b): the page words each; the Connection assistant passes the same
+ * three, src/assist/fixes.uc JOURNAL_CODES) — any other `trial-failed`, the journal's words in `error` either way */
+static const char *journal_code(const char *code)
 {
-	static char a[8192], b[8192];
-	static char wbuf[4][8192];
-	strbuf o1, o2, c1, c2;
-	char why[200];
-	struct pf_plan_in in = { &x->imp, opt_get, NULL, { NULL, 0 }, true, false };
-	sb_init(&o1, wbuf[0], sizeof wbuf[0]);
-	sb_init(&c1, a, sizeof a);
-	sb_init(&o2, wbuf[1], sizeof wbuf[1]);
-	sb_init(&c2, b, sizeof b);
-	if (pf_plan(&in, &o1, &c1, why, sizeof why)) return;
-	in.labels = false;
-	if (pf_plan(&in, &o2, &c2, why, sizeof why)) return;
-	for (char *l = a; *l && *ac < max; ) {
-		char *nl = strchr(l, '\n');
-		if (nl) *nl = 0;
-		char needle[300];
-		snprintf(needle, sizeof needle, "%s\n", l);
-		if (!strstr(b, needle) && l[0]) av[(*ac)++] = l;
-		if (!nl) break;
-		l = nl + 1;
-	}
+	static const char *const PASS[] = { "experiment-open", "attempt-limit", "busy" };
+	for (u32 i = 0; i < ARRAY_LEN(PASS); i++)
+		if (!strcmp(code, PASS[i]))
+			return PASS[i];   /* profile-mutant:journal_code */
+	return "trial-failed";
 }
 
-static int trial(struct imported *x, const char *file, bool labels)
+static int trial(struct imported *x, const char *file)
 {
 	static char out[16384];
 	char abs[PATH_MAX], note[96], prog[PATH_MAX];
-	const char *av[48];
+	const char *av[16];
 	u32 ac = 0;
 	const char *alt = getenv("OMNG_PROFILE_AGENT");
 	if (!realpath(file, abs)) return done_err(RC_TRIAL, "trial-failed", NULL, "%s cannot be named by its full path", file);
 	snprintf(prog, sizeof prog, "%s", rp(OMNG_AGENT_PROG));
 	if (!alt && access(prog, R_OK))
-		return done_err(RC_TRIAL, "no-trials", NULL, "the trial mechanism (the agent API's journal, package omci-utils-ng-assist) is "
-				"not installed: install the profile with --install-only and choose it on the page");
+		return done_err(RC_TRIAL, "no-trials", NULL, "this firmware has no trial mechanism: "
+				"install the profile with --install-only and choose it on the page");
 	if (alt) {
 		av[ac++] = alt;
 	} else {
@@ -846,7 +825,6 @@ static int trial(struct imported *x, const char *file, bool labels)
 	static char pw[PATH_MAX + 16];
 	snprintf(pw, sizeof pw, "profile:%s", abs);
 	av[ac++] = pw;
-	if (labels) label_extra(x, av, &ac, 40);
 	snprintf(note, sizeof note, "import %s", x->imp.name);
 	av[ac++] = "--keep-if-held";
 	av[ac++] = "--note";
@@ -858,13 +836,14 @@ static int trial(struct imported *x, const char *file, bool labels)
 	if (r < 0) return done_err(RC_TRIAL, "trial-failed", NULL, "the trial mechanism could not be run");
 	struct jv d = jv_at(out, out + strlen(out)), v, t;
 	bool ok = false;
-	char err[400] = "", id[32] = "";
+	char err[400] = "", id[32] = "", code[32] = "";
 	s64 rin = -1;
 	if (!jv_is(d, '{') || !jv_get(d, "ok", &v) || !jv_bool(v, &ok))
 		return done_err(RC_TRIAL, "trial-failed", NULL, "the trial mechanism gave no answer (exit %d)",
 				WIFEXITED(st) ? WEXITSTATUS(st) : -1);
 	(void)jv_get_str(d, "error", err, sizeof err);
 	(void)jv_get_str(d, "id", id, sizeof id);
+	(void)jv_get_str(d, "code", code, sizeof code);
 	if (jv_get(d, "trial", &t)) rin = jv_get_s64(t, "revert_in_s", -1);
 	if (!ok) {
 		static char ex[600];
@@ -872,7 +851,7 @@ static int trial(struct imported *x, const char *file, bool labels)
 		sb_init(&sb, ex, sizeof ex);
 		sb_puts(&sb, ",\"experiment\":null,\"revert_in_s\":null,\"name\":");
 		omng_json_str(&sb, x->imp.name);
-		return done_err(RC_TRIAL, "trial-failed", sb_str(&sb), "the trial did not start: %s", err[0] ? err : "refused");
+		return done_err(RC_TRIAL, journal_code(code), sb_str(&sb), "the trial did not start: %s", err[0] ? err : "refused");
 	}
 	if (g_json) {
 		static char b[1024];
@@ -895,16 +874,54 @@ static int trial(struct imported *x, const char *file, bool labels)
 	return RC_OK;
 }
 
-static int cmd_import(const char *file, bool plan, bool only, bool labels)
+/* the plan for a person (the same document, plain): what a trial does, then each override and each refused value, by the row's
+ * name (PROFILE_FIELDS) */
+static void plan_say(const char *pb, u32 n, const char *file)
+{
+	struct jv d = jv_at(pb, pb + n), list, x, v;
+	struct jit it;
+	char name[PF_NAME_MAX + 1] = "", label[160] = "";
+	u32 k = 0;
+	(void)jv_get_str(d, "name", name, sizeof name);
+	(void)jv_get_str(d, "label", label, sizeof label);
+	dprintf(1, "a trial of %s%s%s%s installs it and makes it the model to use; no other setting changes\n", name,
+		label[0] ? " (" : "", label, label[0] ? ")" : "");
+	if (jv_get(d, "overrides", &list) && jit_start(list, &it))
+		while (jit_next(&it, NULL, &x)) {
+			char id[32] = "", ov[128] = "", mv[128] = "";
+			const struct profile_field *f;
+			(void)jv_get_str(x, "id", id, sizeof id);
+			(void)jv_get_str(x, "owner.value", ov, sizeof ov);
+			bool none = !jv_get_str(x, "model.value", mv, sizeof mv);
+			f = profile_field_find(id);
+			dprintf(1, "  %s: this module's own %s replaces the model's %s\n", f && f->name ? f->name : id, ov,
+				none ? "(it states none)" : mv);
+			k++;
+		}
+	if (jv_get(d, "checks", &list) && jit_start(list, &it))
+		while (jit_next(&it, NULL, &x)) {
+			char uci[64] = "", why[200] = "";
+			bool ok = true;
+			if (jv_get(x, "ok", &v) && jv_bool(v, &ok) && !ok) {
+				(void)jv_get_str(x, "uci", uci, sizeof uci);
+				(void)jv_get_str(x, "why", why, sizeof why);
+				dprintf(1, "  %s is not used (%s): the model's value applies\n", uci, why);
+			}
+		}
+	if (!k) dprintf(1, "  none of this module's own values replaces the model's\n");
+	dprintf(1, "the plan in full: omng profile import %s --plan --json\n", file);
+}
+
+static int cmd_import(const char *file, bool plan, bool only)
 {
 	struct imported x;
-	int rc = prepare(file, &x);
+	int rc = prepare(file, plan, &x);
 	if (rc) {
 		release(&x);
 		return rc;
 	}
 	if (plan) {
-		char *pb = malloc(64 * 1024), *omd = NULL;
+		char *pb = malloc(64 * 1024);
 		strbuf sb;
 		char why[400];
 		if (!pb) {
@@ -912,244 +929,34 @@ static int cmd_import(const char *file, bool plan, bool only, bool labels)
 			return done_err(RC_FAIL, "failed", NULL, "out of memory");
 		}
 		sb_init(&sb, pb, 64 * 1024);
-		struct jv om = doc_of(&omd, OMNG_STATUS_DIR "/omcid.json"), persona = { NULL, 0 };
-		if (om.n) (void)jv_get(om, "omcid.persona", &persona);
-		struct pf_plan_in in = { &x.imp, opt_get, NULL, persona, labels, false };
-		if (pf_plan(&in, &sb, NULL, why, sizeof why)) {
-			rc = done_err(RC_LOADER, "refused", NULL, "%s", why);
-		} else if (g_json) {
+		if (pf_plan(&x.imp, jv_at(x.ans, x.ans + strlen(x.ans)), &sb, why, sizeof why))
+			rc = done_err(RC_FAIL, "failed", NULL, "%s", why);
+		else if (g_json)
 			io_write_all(1, sb_str(&sb), sb.len);
-		} else {
-			/* the plain form: the same document, the changes one per line */
-			struct jv d = jv_at(pb, pb + sb.len), ch, it_v;
-			struct jit it;
-			dprintf(1, "a trial of %s would make these changes (the trial reverts by itself unless the line then holds):\n",
-				x.imp.name);
-			if (jv_get(d, "changes", &ch) && jit_start(ch, &it))
-				while (jit_next(&it, NULL, &it_v)) {
-					char c[300];
-					if (jv_str(it_v, c, sizeof c)) dprintf(1, "  %s\n", c);
-				}
-			dprintf(1, "the plan in full: omng profile import %s --plan --json\n", file);
-		}
+		else
+			plan_say(pb, sb.len, file);
 		free(pb);
-		free(omd);
 		release(&x);
 		return rc;
 	}
 	if (only) {
 		bool was = false;
-		rc = install(&x, &was, false, NULL);
+		rc = install(&x, &was);
 		if (!rc) {
 			if (g_json) {
 				dprintf(1, "{\"ok\":true,\"code\":\"%s\",\"name\":\"%s\",\"file\":\"%s/%s.json\"}\n", was ? "unchanged" : "installed",
-					x.imp.name, OMNG_PROFILES_DIR, x.imp.name);
+					x.imp.name, OMNG_MODELS_DIR, x.imp.name);
 			} else {
 				dprintf(1, "the profile %s is %s %s (the line does not change until it is chosen)\n", x.imp.name,
-					was ? "already installed in" : "installed in", OMNG_PROFILES_DIR);
+					was ? "already installed in" : "installed in", OMNG_MODELS_DIR);
 			}
 		}
 		release(&x);
 		return rc;
 	}
-	rc = trial(&x, file, labels);
+	rc = trial(&x, file);
 	release(&x);
 	return rc;
-}
-
-/* ------------------------------------------------------------------------------------------------------------ use (W1245) */
-/* THE PLAN OF CHOOSING A PROFILE AS THE MODEL (W1242, W1245): the import plan's changes (pf_plan: the base, every model / family /
- * change option unset but the owner's OMCC version the profile ran, the family's fact rows) with every label option left as it
- * is (keep_labels: an installed profile presents its own label values while an option is empty) -> a JSON array into o; -1 and
- * why when the plan refuses (o untouched). keep's `changes` (the page's "Use it now") and `use NAME` (the agent API's
- * `try profile:NAME`) are this function, so the page and an agent choosing one profile stage one plan */
-static int use_changes(const struct pf_imp *imp, strbuf *o, char *why, u32 cap)
-{
-	static char pb[64 * 1024], cb[8192];
-	strbuf plan, chg;
-	struct pf_plan_in in = { imp, opt_get, NULL, { NULL, 0 }, false, true };
-	sb_init(&plan, pb, sizeof pb);
-	sb_init(&chg, cb, sizeof cb);
-	if (pf_plan(&in, &plan, &chg, why, cap)) return -1;
-	if (!sb_ok(&chg)) {
-		snprintf(why, cap, "the plan does not fit");
-		return -1;
-	}
-	sb_putc(o, '[');
-	bool first = true;
-	for (char *l = cb; *l; ) {
-		char *nl = strchr(l, '\n');
-		if (nl) *nl = 0;
-		if (l[0]) {
-			if (!first) sb_putc(o, ',');
-			first = false;
-			omng_json_str(o, l);
-		}
-		if (!nl) break;
-		l = nl + 1;
-	}
-	sb_putc(o, ']');
-	return 0;
-}
-
-/* a name `use` takes: an installed profile's (x_…, pf_name_ok) or any other device name of the persona option's grammar (a-z,
- * 0-9, _; 1..40) — whether the library holds it is THE option validator's to say where the choice is applied */
-static bool use_name_ok(const char *s)
-{
-	size_t n = s ? strlen(s) : 0;
-	if (n >= 2 && s[0] == 'x' && s[1] == '_') return pf_name_ok(s);
-	if (!n || n > PF_NAME_MAX) return false;
-	for (size_t i = 0; i < n; i++)
-		if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') || s[i] == '_')) return false;
-	return true;
-}
-
-/* what choosing NAME as the model changes (use_changes): an installed profile from its pair and its .use record, any other name
- * (a shipped device, auto, generic) with no fact recorded. Nothing written */
-static int cmd_use(const char *name)
-{
-	static struct pf_imp imp;
-	static char ob[12 * 1024];
-	char why[400], p[PATH_MAX];
-	char *dev = NULL, *use = NULL;
-	u32 dn = 0, un = 0;
-	bool local = name[0] == 'x' && name[1] == '_', recorded = true, big = false;
-	int rc = RC_OK;
-	strbuf o;
-	if (!use_name_ok(name))
-		return bad("a profile's name is a-z, 0-9 and _ (1 to 40; an installed one x_NAME), not", name);
-	memset(&imp, 0, sizeof imp);
-	if (local) {
-		snprintf(p, sizeof p, "%s/%s.json", rp(OMNG_PROFILES_DIR), name);
-		dev = slurp(p, PF_DEVICE_MAX, &dn, &big);
-		if (!dev) {
-			if (big || !access(p, F_OK))
-				return done_err(RC_FAIL, "failed", NULL, "%s's file cannot be read%s", name, big ? " (larger than a profile may be)" : "");
-			return done_err(RC_LOADER, "not-installed", NULL, "%s is not installed (omng profile list)", name);
-		}
-		snprintf(p, sizeof p, "%s/%s.use", rp(OMNG_PROFILES_DIR), name);
-		use = slurp(p, PF_USE_MAX, &un, &big);
-		if (!use && (big || !access(p, F_OK))) {
-			free(dev);
-			return done_err(RC_FAIL, "failed", NULL, "%s's record (its .use file) cannot be read%s", name,
-					big ? " (larger than a record may be)" : "");
-		}
-		if (pf_local_read(dev, dn, use, un, &imp, &recorded, why, sizeof why)) {
-			rc = done_err(RC_LOADER, "refused", NULL, "%s: %s", name, why);
-			goto out;
-		}
-		if (!str_eq(imp.name, name)) {
-			rc = done_err(RC_LOADER, "refused", NULL, "%s: its file names another profile (%s)", name, imp.name);
-			goto out;
-		}
-	} else {
-		snprintf(imp.name, sizeof imp.name, "%s", name);
-	}
-	sb_init(&o, ob, sizeof ob);
-	if (use_changes(&imp, &o, why, sizeof why)) {
-		rc = done_err(RC_LOADER, "refused", NULL, "%s: %s", name, why);
-		goto out;
-	}
-	if (g_json) {
-		static char b[16 * 1024];
-		strbuf sb;
-		sb_init(&sb, b, sizeof b);
-		sb_puts(&sb, "{\"ok\":true,\"code\":\"plan\",\"name\":");
-		omng_json_str(&sb, name);
-		sb_printf(&sb, ",\"local\":%s,\"recorded\":%s,\"changes\":%s,\"error\":null}\n", local ? "true" : "false",
-			  recorded ? "true" : "false", sb_str(&o));
-		io_write_str(1, sb_str(&sb));
-	} else {
-		struct jv d = jv_at(ob, ob + o.len), it_v;
-		struct jit it;
-		dprintf(1, "choosing %s as the model changes:\n", name);
-		if (jit_start(d, &it))
-			while (jit_next(&it, NULL, &it_v)) {
-				char c[300];
-				if (jv_str(it_v, c, sizeof c)) dprintf(1, "  %s\n", c);
-			}
-	}
-	if (!recorded)
-		dprintf(2, "profile: %s was installed by an older firmware: the OMCC version and the family's rows it ran with are not "
-			"known, so choosing it clears them (keep or import it again to record them)\n", name);
-out:
-	free(dev);
-	free(use);
-	return rc;
-}
-
-/* ------------------------------------------------------------------------------------------------------------ keep (W1230) */
-/* the profile IN FORCE kept as an installed profile under the owner's label (pf.h "keep"); no UCI write. Afterwards omcid is
- * asked to read it — `ubus call omcid reload {dry_run: true}`: a dry run resolves and plans, applies nothing, and reads the
- * library again (library.json lists the new profile). --json carries `changes`: what choosing it means (keep_use) */
-static int cmd_keep(const char *label, bool replace)
-{
-	static struct imported x;
-	static struct pf_needles s;
-	char name[PF_NAME_MAX + 1], why[400];
-	char *text = NULL;
-	u32 len = 0;
-	if (!label) return bad("keep needs", "--label TEXT");
-	if (!pf_label_ok(label))
-		return bad("--label takes 1 to 64 characters, no control character and no blank first or last, not", label);
-	if (!pf_name_of_label(label, name, sizeof name))
-		return bad("--label needs a letter or a digit (a-z, 0-9) for the profile's name, not", label);
-	int rc = export_make(NULL, NULL, &s, &text, &len);
-	if (rc) return rc;
-	memset(&x, 0, sizeof x);
-	x.text = malloc(PF_FILE_MAX + 1);
-	if (!x.text) {
-		free(text);
-		return done_err(RC_FAIL, "failed", NULL, "out of memory");
-	}
-	strbuf sb;
-	sb_init(&sb, x.text, PF_FILE_MAX + 1);
-	if (pf_export_relabel(text, len, name, label, &sb, why, sizeof why)) {
-		free(text);
-		release(&x);
-		return done_err(RC_LOADER, "refused", NULL, "%s", why);
-	}
-	free(text);
-	x.n = sb.len;
-	rc = prepare_text(&x);
-	bool was = false, replaced = false;
-	if (!rc) rc = install(&x, &was, replace, &replaced);
-	if (rc) {
-		release(&x);
-		return rc;
-	}
-	/* omcid reads it: a dry-run reload (nothing applied); an omcid that does not answer reads it at its next start or reload */
-	char ans[2048];
-	u32 al = 0;
-	bool cut = false;
-	int spawn = 0;
-	int r = omng_ubus_call_ex("omcid", "reload", "{\"by\":\"profile\",\"dry_run\":true}", 30, ans, sizeof ans, true, &al, &cut,
-				  &spawn);
-	bool read = r == 0 && !cut;
-	const char *code = was ? "unchanged" : replaced ? "replaced" : "kept";
-	if (g_json) {
-		static char b[16384];
-		strbuf o;
-		sb_init(&o, b, sizeof b);
-		sb_puts(&o, "{\"ok\":true,\"code\":");
-		omng_json_str(&o, code);
-		sb_puts(&o, ",\"name\":");
-		omng_json_str(&o, x.imp.name);
-		sb_puts(&o, ",\"label\":");
-		omng_json_str(&o, label);
-		sb_printf(&o, ",\"file\":\"%s/%s.json\",\"read\":%s,\"changes\":", OMNG_PROFILES_DIR, x.imp.name, read ? "true" : "false");
-		/* what choosing it means (use_changes: `use NAME`'s plan; null when the plan refuses — the profile stays kept, nothing
-		 * is offered to stage) */
-		if (use_changes(&x.imp, &o, why, sizeof why)) sb_puts(&o, "null");
-		sb_puts(&o, ",\"error\":null}\n");
-		io_write_str(1, sb_str(&o));
-	} else {
-		dprintf(1, "the profile in force is %s as %s (%s/%s.json): choose it as the model to use it%s\n",
-			was ? "already kept" : replaced ? "kept again" : "kept", x.imp.name, OMNG_PROFILES_DIR, x.imp.name,
-			read ? "" : " — omcid did not answer: it lists the profile once it starts or reloads");
-	}
-	release(&x);
-	return RC_OK;
 }
 
 /* ------------------------------------------------------------------------------------------------------------ try (W1230) */
@@ -1171,10 +978,14 @@ static int cmd_try(const char *file, bool dry, bool iu)
 	free(text);
 	if (pr) return done_err(RC_LOADER, "refused", NULL, "%s", why);
 	if (!d.n) return done_err(RC_LOADER, "refused", NULL, "the draft names no option: there is nothing to try");
+	/* a custom profile's keys: the section the draft's own, else the saved, gpon.onu.persona names (as omcid's preview judges
+	 * them, omcid_config.c omcid_cfg_resolve_draft) — before the journal writes anything */
+	if (omng_draft_section(&d, opt_get(NULL, "gpon.onu.persona"), why, sizeof why))   /* profile-mutant:try_section */
+		return done_err(RC_LOADER, "refused", NULL, "%s", why);
 	snprintf(prog, sizeof prog, "%s", rp(OMNG_AGENT_PROG));
 	if (!alt && access(prog, R_OK))
-		return done_err(RC_TRIAL, "no-trials", NULL, "the trial mechanism (the agent API's journal, package omci-utils-ng-assist) is "
-				"not installed: save the changes instead");
+		return done_err(RC_TRIAL, "no-trials", NULL, "this firmware has no trial mechanism: "
+				"save the changes instead");
 	if (alt) {
 		av[ac++] = alt;
 	} else {
@@ -1224,41 +1035,76 @@ static int cmd_try(const char *file, bool dry, bool iu)
 }
 
 /* ------------------------------------------------------------------------------------------------------------ list / remove */
+/* what names the installed model NAME: gpon.onu.persona, and each custom profile section's base (gpon.u_NAME.base) — into json
+ * (a JSON array) and text ("A and B"); the count, or -1 when the module's settings cannot be read */
+static int named_by(const char *name, strbuf *json, char *text, u32 cap)
+{
+	const char *p;
+	int k = 0;
+	strbuf tx;
+	gpon_load();
+	if (g_gpon_rc) return -1;
+	sb_init(&tx, text, cap);
+	sb_putc(json, '[');
+	if ((p = opt_get(NULL, "gpon.onu.persona")) && str_eq(p, name)) {
+		sb_puts(json, "\"gpon.onu.persona\"");
+		sb_puts(&tx, "gpon.onu.persona");
+		k++;
+	}
+	for (const ucf_sec *s = g_gpon.secs; s; s = s->next) {
+		const ucf_opt *o;
+		if (!s->name || !gk_profile_section(s->name, strlen(s->name))) continue;
+		if (!(o = ucf_find_opt(s, "base")) || o->is_list || !o->vals || !str_eq(o->vals->v, name)) continue;
+		if (k) sb_putc(json, ',');
+		sb_printf(json, "\"gpon.%s.base\"", s->name);
+		sb_printf(&tx, "%sgpon.%s.base", k ? " and " : "", s->name);
+		k++;
+	}
+	sb_putc(json, ']');
+	return k;
+}
+
 static int cmd_list(void)
 {
 	char *omd = NULL;
-	struct jv om = doc_of(&omd, OMNG_STATUS_DIR "/omcid.json"), local = { NULL, 0 };
-	if (om.n) (void)jv_get(om, "omcid.persona.library.local", &local);
-	const char *base = opt_get(NULL, "gpon.onu.persona");
+	struct jv pd = doc_of(&omd, OMNG_PERSONA_DOC), local = { NULL, 0 };
+	if (pd.n) (void)jv_get(pd, "persona.library.local", &local);
 	static char b[16384];
 	strbuf sb;
 	sb_init(&sb, b, sizeof b);
 	sb_printf(&sb, "{\"ok\":true,\"code\":\"listed\",\"max\":%u,\"profiles\":[", PF_LOCAL_MAX);
-	DIR *d = opendir(rp(OMNG_PROFILES_DIR));
+	DIR *d = opendir(rp(OMNG_MODELS_DIR));
 	u32 k = 0;
-	if (!g_json) dprintf(1, "the installed profiles (%s, at most %u):\n", OMNG_PROFILES_DIR, PF_LOCAL_MAX);
+	if (!g_json) dprintf(1, "the installed profiles (%s, at most %u):\n", OMNG_MODELS_DIR, PF_LOCAL_MAX);
 	if (d) {
 		struct dirent *e;
 		while ((e = readdir(d))) {
 			size_t l = strlen(e->d_name);
 			if (l < 8 || strncmp(e->d_name, "x_", 2) || strcmp(e->d_name + l - 5, ".json")) continue;
-			char name[PF_NAME_MAX + 8], p[PATH_MAX], label[96] = "", lerr[200] = "";
+			char name[PF_NAME_MAX + 8], p[PATH_MAX], label[160] = "", grade[24] = "", lerr[200] = "", nb[512], nt[512];
+			strbuf nj;
 			snprintf(name, sizeof name, "%.*s", (int)(l - 5), e->d_name);
-			snprintf(p, sizeof p, "%s/%s", rp(OMNG_PROFILES_DIR), e->d_name);
+			snprintf(p, sizeof p, "%s/%s", rp(OMNG_MODELS_DIR), e->d_name);
 			u32 n = 0;
 			char *t = slurp(p, PF_DEVICE_MAX, &n, NULL);
-			if (t) (void)jv_get_str(jv_at(t, t + n), "device.label", label, sizeof label);
+			if (t) {
+				(void)jv_get_str(jv_at(t, t + n), "device.label", label, sizeof label);
+				(void)jv_get_str(jv_at(t, t + n), "device.evidence", grade, sizeof grade);
+			}
 			free(t);
-			snprintf(p, sizeof p, "%s/%s.ini", rp(OMNG_PROFILES_DIR), name);
-			bool ini = !access(p, F_OK), inforce = base && str_eq(base, name);
-			int loaded = -1;            /* omcid.json persona.library.local[]: -1 = not said */
+			sb_init(&nj, nb, sizeof nb);
+			nt[0] = 0;
+			int nn = named_by(name, &nj, nt, sizeof nt);
+			int loaded = -1;            /* persona.json persona.library.local[]: -1 = not said */
 			struct jit it;
 			struct jv x, v;
 			if (local.n && jit_start(local, &it))
 				while (jit_next(&it, NULL, &x)) {
 					char nm[64];
 					bool lb = false;
-					if (jv_get_str(x, "name", nm, sizeof nm) && str_eq(nm, name) && jv_get(x, "loaded", &v) && jv_bool(v, &lb)) {
+					/* W1334 Part 4: by the FILE — a profile the loader refused (one an earlier firmware made) has no name */
+					if (jv_get_str(x, "file", nm, sizeof nm) && str_eq(nm, e->d_name) && jv_get(x, "loaded", &v) &&
+					    jv_bool(v, &lb)) {
 						loaded = lb;
 						(void)jv_get_str(x, "error", lerr, sizeof lerr);
 					}
@@ -1268,14 +1114,18 @@ static int cmd_list(void)
 			sb_puts(&sb, ",\"label\":");
 			if (label[0]) omng_json_str(&sb, label);
 			else sb_puts(&sb, "null");
-			sb_printf(&sb, ",\"bytes\":%u,\"template\":%s,\"in_force\":%s,\"loaded\":%s,\"error\":", n, ini ? "true" : "false",
-				  inforce ? "true" : "false", loaded < 0 ? "null" : loaded ? "true" : "false");
+			sb_puts(&sb, ",\"grade\":");
+			if (grade[0]) omng_json_str(&sb, grade);
+			else sb_puts(&sb, "null");
+			sb_puts(&sb, ",\"named_by\":");
+			sb_puts(&sb, nn >= 0 ? sb_str(&nj) : "null");
+			sb_printf(&sb, ",\"loaded\":%s,\"error\":", loaded < 0 ? "null" : loaded ? "true" : "false");
 			if (lerr[0]) omng_json_str(&sb, lerr);
 			else sb_puts(&sb, "null");
 			sb_putc(&sb, '}');
 			if (!g_json)
-				dprintf(1, "  %-24s %s%s%s%s\n", name, label[0] ? label : "(no label)", inforce ? " — the base in force" : "",
-					loaded == 0 ? " — omcid does not load it: " : "", loaded == 0 ? lerr : "");
+				dprintf(1, "  %-24s %s%s%s%s%s\n", name, label[0] ? label : "(no label)", nn > 0 ? " — used by " : "",
+					nn > 0 ? nt : "", loaded == 0 ? " — omcid does not load it: " : "", loaded == 0 ? lerr : "");
 		}
 		closedir(d);
 	}
@@ -1288,23 +1138,31 @@ static int cmd_list(void)
 
 static int cmd_remove(const char *name)
 {
+	char nb[512], nt[512];
+	strbuf nj;
 	if (!pf_name_ok(name)) return bad("an installed profile's name is x_ and up to 38 of a-z, 0-9 and _, not", name);
-	const char *base = opt_get(NULL, "gpon.onu.persona");
-	if (base && str_eq(base, name))
-		return done_err(RC_LOADER, "in-force", NULL, "%s is the base in force (gpon.onu.persona): choose another base first", name);
+	sb_init(&nj, nb, sizeof nb);
+	int nn = named_by(name, &nj, nt, sizeof nt);
+	if (nn < 0)
+		return done_err(RC_FAIL, "failed", NULL, "the module's settings (/etc/config/gpon) cannot be read: whether a setting uses "
+				"%s is not known", name);
+	if (nn > 0) {   /* profile-mutant:remove_named */
+		static char ex[600];
+		strbuf sb;
+		sb_init(&sb, ex, sizeof ex);
+		sb_puts(&sb, ",\"named_by\":");
+		sb_puts(&sb, sb_str(&nj));
+		return done_err(RC_LOADER, "in-use", sb_str(&sb), "%s is in use by %s: choose another model there first", name, nt);
+	}
 	int fd = lock_take();
 	if (fd < 0) return done_err(RC_FAIL, "busy", NULL, "another profile installation is running");
-	char p[PATH_MAX], pi[PATH_MAX], pu[PATH_MAX];
-	snprintf(p, sizeof p, "%s/%s.json", rp(OMNG_PROFILES_DIR), name);
-	snprintf(pi, sizeof pi, "%s/%s.ini", rp(OMNG_PROFILES_DIR), name);
-	snprintf(pu, sizeof pu, "%s/%s.use", rp(OMNG_PROFILES_DIR), name);
-	bool had = !access(p, F_OK) || !access(pi, F_OK) || !access(pu, F_OK);
-	int e1 = unlink(p) && errno != ENOENT ? -errno : 0;   /* (the device file first: it makes the profile installed) */
-	int e2 = unlink(pi) && errno != ENOENT ? -errno : 0;
-	int e3 = unlink(pu) && errno != ENOENT ? -errno : 0;
+	char p[PATH_MAX];
+	snprintf(p, sizeof p, "%s/%s.json", rp(OMNG_MODELS_DIR), name);
+	bool had = !access(p, F_OK);
+	int e1 = unlink(p) && errno != ENOENT ? -errno : 0;
 	close(fd);
-	if (e1 || e2 || e3)
-		return done_err(RC_FAIL, "failed", NULL, "%s cannot be removed: %s", name, strerror(-(e1 ? e1 : e2 ? e2 : e3)));
+	if (e1)
+		return done_err(RC_FAIL, "failed", NULL, "%s cannot be removed: %s", name, strerror(-e1));
 	if (g_json) dprintf(1, "{\"ok\":true,\"code\":\"%s\",\"name\":\"%s\"}\n", had ? "removed" : "absent", name);
 	else dprintf(1, "%s %s\n", name, had ? "is removed" : "is not installed: nothing to remove");
 	return RC_OK;
@@ -1317,16 +1175,15 @@ int main(int argc, char **argv, char **envp)
 	const char *verb = argc > 1 ? argv[1] : NULL;
 	if (verb && (str_eq(verb, "--help") || str_eq(verb, "-h") || str_eq(verb, "help"))) return usage_fd(1);
 	if (!verb) {
-		io_write_str(2, "profile: a command is needed: export, scan, import, list, remove, keep, use or try\n");
+		io_write_str(2, "profile: a command is needed: export, scan, import, list, remove or try\n");
 		return usage_fd(2);
 	}
 	bool is_export = str_eq(verb, "export"), is_scan = str_eq(verb, "scan"), is_import = str_eq(verb, "import"),
-	     is_list = str_eq(verb, "list"), is_remove = str_eq(verb, "remove"), is_keep = str_eq(verb, "keep"),
-	     is_try = str_eq(verb, "try"), is_use = str_eq(verb, "use");
-	if (!is_export && !is_scan && !is_import && !is_list && !is_remove && !is_keep && !is_try && !is_use)
+	     is_list = str_eq(verb, "list"), is_remove = str_eq(verb, "remove"), is_try = str_eq(verb, "try");
+	if (!is_export && !is_scan && !is_import && !is_list && !is_remove && !is_try)
 		return bad(verb[0] == '-' ? "a command first, not" : "unknown command", verb);
-	const char *out = NULL, *op = NULL, *cc = NULL, *arg = NULL, *label = NULL;
-	bool plan = false, only = false, labels = false, replace = false, dry = false, iu = false;
+	const char *out = NULL, *op = NULL, *cc = NULL, *arg = NULL;
+	bool plan = false, only = false, dry = false, iu = false;
 	for (int i = 2; i < argc; i++) {
 		const char *a = argv[i];
 		if (str_eq(a, "--json")) g_json = true;
@@ -1336,24 +1193,19 @@ int main(int argc, char **argv, char **envp)
 		else if (is_export && str_eq(a, "--country") && i + 1 < argc) cc = argv[++i];
 		else if (is_import && str_eq(a, "--plan")) plan = true;
 		else if (is_import && str_eq(a, "--install-only")) only = true;
-		else if (is_import && str_eq(a, "--labels")) labels = true;
-		else if (is_keep && str_eq(a, "--label") && i + 1 < argc) label = argv[++i];
-		else if (is_keep && str_eq(a, "--replace")) replace = true;
 		else if (is_try && str_eq(a, "--dry-run")) dry = true;
 		else if (is_try && str_eq(a, "--i-understand")) iu = true;
 		else if (a[0] == '-') return bad("unknown option here (or it needs a value)", a);
-		else if (!arg && (is_scan || is_import || is_remove || is_try || is_use)) arg = a;
+		else if (!arg && (is_scan || is_import || is_remove || is_try)) arg = a;
 		else return bad("unexpected argument", a);
 	}
 	if (plan && only) return bad("--plan and --install-only exclude each other", "--install-only");
 	if ((is_scan || is_import || is_try) && !arg) return bad("a FILE is needed after", verb);
-	if ((is_remove || is_use) && !arg) return bad("a NAME is needed after", verb);
+	if (is_remove && !arg) return bad("a NAME is needed after", verb);
 	if (is_export) return cmd_export(out, op, cc);
 	if (is_scan) return cmd_scan(arg);
-	if (is_import) return cmd_import(arg, plan, only, labels);
+	if (is_import) return cmd_import(arg, plan, only);
 	if (is_list) return cmd_list();
-	if (is_keep) return cmd_keep(label, replace);
 	if (is_try) return cmd_try(arg, dry, iu);
-	if (is_use) return cmd_use(arg);
 	return cmd_remove(arg);
 }

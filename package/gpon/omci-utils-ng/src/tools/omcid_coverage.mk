@@ -20,7 +20,7 @@
 # 240 items outside the records; the records scope alone had let the daemon infrastructure go unaccounted
 OMCID_COV_ARGS ?= --roots all
 
-$(BH)/omcid_coverage_dump: tools/omcid_coverage_dump.c $(OMCID_PURE_SRC) $(OMCID_HDRS) $(PURE_SRC) | $(BH)
+$(BH)/omcid_coverage_dump: tools/omcid_coverage_dump.c $(OMCID_PURE_SRC) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(OMCID_INC) -o $@ tools/omcid_coverage_dump.c $(OMCID_PURE_SRC) $(PURE_SRC)
 
 # part of `make test` (2026-10-15): the check had gone stale unnoticed while it ran only by hand (a row ported by the parity

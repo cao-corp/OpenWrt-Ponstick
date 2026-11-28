@@ -1,0 +1,7 @@
+{
+ "name": "synth_omcc",
+ "label": "Synthetic synth_omcc",
+ "evidence": "provisional",
+ "model": "synth_omcc",
+ "src": "synthetic: the OMCC-mask test library (a table document whose attributes carry OMCC masks, compiled at build time) — no real device, no unit's value"
+}

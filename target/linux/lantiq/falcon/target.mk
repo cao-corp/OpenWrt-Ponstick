@@ -1,8 +1,8 @@
 ARCH:=mips
 SUBTARGET:=falcon
 BOARDNAME:=Falcon
-# (2026-09-23) no `nand`: the only device this tree builds (the generic lantiq_falcon-sfp; huawei_ma5671a from #541 to
-# 2026-11-10) is SPI-NOR; the feature
+# (2026-09-23) no `nand`: the only device this tree builds (huawei_ma5671a since #541, the generic lantiq_falcon-sfp
+# through r605) is SPI-NOR; the feature
 # made base-files/fstools select ubi-utils and enabled a ubihealthd service for a flash that has no UBI.
 # ⚠ Re-add it before building lantiq_easy98000-nand.
 FEATURES+=source-only

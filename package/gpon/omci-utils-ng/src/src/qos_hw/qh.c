@@ -135,7 +135,7 @@ bool qh_words(const char *reply, u32 *w, u32 n)
 }
 
 /* ============================================================================================ the walk */
-static void note(struct qh_io *io, const char *kind, const char *verb)
+void qh_note(struct qh_io *io, const char *kind, const char *verb)
 {
 	char e[40];
 	snprintf(e, sizeof e, "%s:%s", kind, verb);
@@ -146,7 +146,7 @@ static void note(struct qh_io *io, const char *kind, const char *verb)
 
 /* One exchange. 1 = answered errorcode 0 (the reply is in io->reply), 0 = answered with another code (or refused by the
  * driver: -EIO), -1 = transport failed / no errorcode in the reply (each noted in errors). */
-static int xchg(struct qh_io *io, const char *cmd, const char *verb)
+int qh_xchg(struct qh_io *io, const char *cmd, const char *verb)
 {
 	long r;
 	s32 code;
@@ -156,12 +156,12 @@ static int xchg(struct qh_io *io, const char *cmd, const char *verb)
 	if (r == -EIO) return 0;
 	if (r < 0) {
 		io->dead = true;                                  /* the device went away: stop, say so */
-		note(io, "transport", verb);
+		qh_note(io, "transport", verb);
 		return -1;
 	}
 	io->reply[io->cap - 1] = 0;
 	if (!qh_errorcode(io->reply, &code)) {
-		note(io, "parse", verb);
+		qh_note(io, "parse", verb);
 		return -1;
 	}
 	return code == 0 ? 1 : 0;
@@ -173,10 +173,10 @@ static int get(struct qh_io *io, const char *verb, u32 arg)
 	char cmd[48];
 	if (io->dead) return -1;
 	if (qh_cmd(cmd, sizeof cmd, verb, arg) < 0) {
-		note(io, "refused", verb ? verb : "?");
+		qh_note(io, "refused", verb ? verb : "?");
 		return -1;
 	}
-	return xchg(io, cmd, verb);
+	return qh_xchg(io, cmd, verb);
 }
 
 /* One GEM port table row (`gpetr <table> <row>`): xchg's answer, or -1 = not asked (dead transport, a row out of range). */
@@ -185,10 +185,10 @@ static int get_tr(struct qh_io *io, u32 table, u32 row)
 	char cmd[48];
 	if (io->dead) return -1;
 	if (qh_cmd_tr(cmd, sizeof cmd, table, row) < 0) {
-		note(io, "refused", "gpetr");
+		qh_note(io, "refused", "gpetr");
 		return -1;
 	}
-	return xchg(io, cmd, "gpetr");
+	return qh_xchg(io, cmd, "gpetr");
 }
 
 /* the fields of the current reply, all or nothing (a missing one = a parse error for that verb, the object is skipped) */
@@ -196,7 +196,7 @@ static bool fields(struct qh_io *io, const char *verb, const char *const *names,
 {
 	for (u32 i = 0; i < n; i++)
 		if (!qh_field(io->reply, names[i], &v[i])) {
-			note(io, "parse", verb);
+			qh_note(io, "parse", verb);
 			return false;
 		}
 	return true;
@@ -377,12 +377,12 @@ static int tbl_row(struct qh_io *io, u32 table, u32 gpix, u32 *d, u32 n)
 {
 	u32 p[4];
 	if (gpix >= QH_GPIX) {
-		note(io, "range", "gpetr");
+		qh_note(io, "range", "gpetr");
 		return 0;
 	}
 	if (get_tr(io, table, gpix) != 1) return 0;
 	if (!qh_words(io->reply, p, n)) {
-		note(io, "parse", "gpetr");
+		qh_note(io, "parse", "gpetr");
 		return 0;
 	}
 	for (u32 k = 0; k < n; k++) d[k] = p[n - 1 - k];           /* printed reversed (gpe_table_raw_swap, W631 §2.3) */

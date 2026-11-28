@@ -45,8 +45,8 @@
 #define CB_VERSION    "omci-utils-ng config_onu boot 1"
 
 static const struct { const char *id; int (*fn)(void); } STEP_FN[] = {
-	{ "A", cb_step_agent }, { "U", cb_step_unaligned }, { "E0", cb_step_eeprom_early }, { "R", cb_step_recover_goi },
-	{ "I", cb_step_init }, { "O", cb_step_optic }, { "N", cb_step_onu }, { "E1", cb_step_eeprom_boot },
+	{ "A", cb_step_agent }, { "U", cb_step_unaligned }, { "E0", cb_step_eeprom_early }, { "M", cb_step_model }, { "R", cb_step_recover_goi },
+	{ "I", cb_step_init }, { "O", cb_step_optic }, { "N", cb_step_onu },
 	{ "P", cb_step_pins }, { "L", cb_step_lan }, { "C", cb_step_lct }, { "H", cb_step_host_pin },
 	{ "B", cb_step_ocal_env },
 };

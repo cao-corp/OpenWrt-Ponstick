@@ -96,7 +96,7 @@ MUTANTS = [
     ("olt_text_unescaped", "src/omci_ngd/ngd_pure.c", "if (c >= 0x20 && c < 0x7f && c != '\\\\') {", "if (1) {",
      "ngd_unit", "FAIL olt text: non-printables and the backslash escaped"),
     ("strip_keeps_personal", "src/common/status_check.py",
-     "    if isinstance(spec, str):\n        return (True, v) if _leaf_keeps(spec, keep_cls, own) and _type_ok(spec, v) else (False, None)",
+     "    if isinstance(spec, str):\n        return (True, v) if _leaf_keeps(spec, keep_cls, own, auth) and _type_ok(spec, v) else (False, None)",
      "    if isinstance(spec, str):\n        return (True, v)", "status_strip", "strip FAIL personal_removed"),
     # TASKS #521: a `secret` field goes in both modes; the leak checks look past it and nowhere else
     ("strip_keeps_secret_with_consent", "src/common/status_check.py",
@@ -111,8 +111,12 @@ MUTANTS = [
      "    return True", "status_strip", "strip FAIL own_personal_removed"),
     ("strip_own_secret_kept", "src/common/status_check.py", "and v.get(\"secret\", False) is False", "and True",
      "status_strip", "strip FAIL own_secret_removed_both"),
-    ("d12_model_identity_made_diagnostic", "src/common/status_schema_v1.json", "\"vendor_id\": \"str?|personal\",\n        \"version\": \"str?|personal\"",
-     "\"vendor_id\": \"str?|diagnostic\",\n        \"version\": \"str?|personal\"", "status_strip", "d12 pin FAIL onu.vendor_id"),
+    # (W1354 re-aimed: D40 made the vendor id a diagnostic maker code, and W1353 removed the model document — the equipment id
+    # omcid presents, omcid.json identity.equipment_id, is the identity value that stays personal)
+    ("d12_omcid_identity_made_diagnostic", "src/common/status_schema_v1.json",
+     "\"ont_version\": \"str?|personal\", \"equipment_id\": \"str?|personal\",",
+     "\"ont_version\": \"str?|personal\", \"equipment_id\": \"str?|diagnostic\",", "status_strip",
+     "d12 pin FAIL omcid.identity.equipment_id"),
     # D12 "Keep structure" (2026-10-01): a structural field reclassified diagnostic stays kept, an identity field stays stripped
     # (W978 re-anchored: the Service Map's tconts[] carry an alloc_id too since W979 — the needle is qos_hw's row)
     ("d12_structure_back_to_personal", "src/common/status_schema_v1.json",

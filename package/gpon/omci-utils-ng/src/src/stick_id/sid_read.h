@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* sid_read.h — the stick's board and maker inputs read from the unit (SYS tier): S1 the U-Boot partition, S2 /proc/cmdline, S4 the
  * U-Boot environment — read-only, every file O_RDONLY, the env through omci-utils-ng's env layer (fw_printenv's lock taken for the
- * read, as fw_printenv takes it). ONE reader for the two programs that judge the board: `omng stick_id` (stick_id.c, which adds S3
- * and renders the document) and `sfp_i2c -d yes` (W1244: sfp_eeprom.default.a0_source 'chip' is refused on a module this
- * evaluation knows has no EEPROM chip — sid.h sid_chipless_model). root prefixes every path ("" on the unit; a test's tree). */
+ * read, as fw_printenv takes it). The reader of `omng stick_id` (stick_id.c, which adds S3 and renders the document); since W1291
+ * no other program judges the board. root prefixes every path ("" on the unit; a test's tree). */
 #ifndef SID_READ_H
 #define SID_READ_H
 

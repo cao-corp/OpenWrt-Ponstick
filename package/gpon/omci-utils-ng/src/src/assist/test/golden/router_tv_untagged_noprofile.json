@@ -1,0 +1,201 @@
+{
+ "applied_fixes": [],
+ "findings": [
+  {
+   "applied": false,
+   "code": "router.advice",
+   "detail": "The router must run a TV proxy (IGMP proxy) toward the LAN with the TV boxes. Its upstream side is the router's connection to the module, without a VLAN tag. The router's firewall must let TV in from the module's side (IGMP, and UDP to 224.0.0.0/4). The router's LAN switch and Wi-Fi should filter TV (IGMP snooping), so it does not flood every port. It may not be needed. The module cannot check the router.",
+   "evidence": [],
+   "facts": {
+    "advice": [
+     {
+      "evidence": "olt",
+      "internet": false,
+      "kind": "igmp_proxy",
+      "lines": null,
+      "required": true,
+      "services": [
+       "bp:0x0003"
+      ],
+      "tagged": false,
+      "vid": null
+     },
+     {
+      "evidence": "olt",
+      "kind": "tv_firewall",
+      "lines": null,
+      "net": "224.0.0.0/4",
+      "proto": "igmp",
+      "required": true
+     },
+     {
+      "evidence": "olt",
+      "kind": "igmp_snooping",
+      "lines": null,
+      "required": false
+     }
+    ],
+    "device": null,
+    "label": null,
+    "unknown": 0
+   },
+   "fix": {
+    "kind": "none",
+    "label": null,
+    "label_code": "fix.none",
+    "risk": null,
+    "tier": 0,
+    "tier_label": null
+   },
+   "id": "router.advice",
+   "severity": "info",
+   "stage": "service",
+   "text": "The router needs settings of its own on this line."
+  }
+ ],
+ "guard": {
+  "blocked": [],
+  "enabled": true
+ },
+ "inputs": {
+  "missing": [],
+  "not_running": []
+ },
+ "olt": {
+  "equipment_id": "MA5800-X7",
+  "known": true,
+  "vendor_id": "HWTC",
+  "vendor_name": "Huawei",
+  "version": "V100R019"
+ },
+ "recording": {
+  "available": true,
+  "held": 14,
+  "reason": null,
+  "records": 14
+ },
+ "refusals": [],
+ "stages": [
+  {
+   "code": "light.ok",
+   "facts": {
+    "high_dbm": -8,
+    "los": false,
+    "los_source": "monitor",
+    "low_dbm": -27,
+    "rx_dbm": -18.2,
+    "rx_source": "sfp_i2c"
+   },
+   "id": "light",
+   "state": "ok",
+   "text": "Light from the OLT reaches the module."
+  },
+  {
+   "code": "reg.ok",
+   "facts": {
+    "id_assigned": true,
+    "o5_leaves_10min": 0,
+    "onu_id": 3,
+    "serial_sent": true,
+    "since_s": 1000,
+    "source": "events",
+    "state": 5
+   },
+   "id": "registered",
+   "state": "ok",
+   "text": "The OLT accepted this module."
+  },
+  {
+   "code": "omci.ok",
+   "facts": {
+    "error_classes": [],
+    "errors": 0,
+    "harmless_refused": [],
+    "identity_reads": [
+     256
+    ],
+    "identity_refused": [],
+    "messages_down": 400,
+    "mib_uploads": 1,
+    "olt_known": true,
+    "recording": true,
+    "silence_s": 5,
+    "since_o5_s": 1000,
+    "write_errors": 0
+   },
+   "id": "omci",
+   "state": "ok",
+   "text": "The OLT is communicating with this module."
+  },
+  {
+   "code": "svc.ok",
+   "facts": {
+    "delivered": 1,
+    "multicast": 1,
+    "not_delivered": 0,
+    "router_point": {
+     "class": 11,
+     "held": false,
+     "inst": 257,
+     "plan": [
+      {
+       "bridge": 1,
+       "class": 11,
+       "inst": 257,
+       "port": 1,
+       "present": true,
+       "services": 1
+      }
+     ],
+     "source": "plan",
+     "why": "the OLT's services (1) are on bridge 0x0001, whose port 0x0001 is on this point"
+    },
+    "services": [
+     {
+      "delivered": "yes",
+      "ds": [
+       {
+        "olt_vid": null,
+        "router_vid": "untagged"
+       }
+      ],
+      "gems": [
+       1101
+      ],
+      "id": "bp:0x0002",
+      "role": "unicast",
+      "us": [
+       {
+        "olt_vid": null,
+        "pcp": null,
+        "router_vid": "untagged"
+       }
+      ],
+      "why": "the router's untagged frames reach it both ways"
+     }
+    ],
+    "unclear": 0,
+    "unicast": 1,
+    "vids": []
+   },
+   "id": "service",
+   "state": "ok",
+   "text": "The OLT provisioned an internet service on this module."
+  },
+  {
+   "code": "traffic.unknown",
+   "facts": {
+    "age_s": null,
+    "programs": [
+     "omci_ngd"
+    ],
+    "reason": "no-sampler"
+   },
+   "id": "traffic",
+   "state": "unknown",
+   "text": "The module cannot count the traffic, because its traffic counter is not running."
+  }
+ ],
+ "time_s": 10000,
+ "version": 1
+}

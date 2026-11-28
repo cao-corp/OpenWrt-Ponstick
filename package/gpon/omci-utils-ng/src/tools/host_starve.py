@@ -63,7 +63,10 @@ LIMITS
 
     host_starve.py --selftest     known answers: a blocked thread waits 0 ns; a process pinned to one CPU beside three
                                   pinned spinners waits >= 100 ms of a 400 ms run; a traced child's tracer pinned beside three
-                                  spinners is counted as "tracer" (>= 100 ms); the verdict table; the conservative history
+                                  spinners is counted as "tracer" (>= 100 ms; where the host starved the CHILD, so the tracer
+                                  had less to serve, that clause is BROKEN by its own numbers — tracer_clause); the verdict
+                                  table; the conservative history. rc 0 · 1 a clause failed · 75 (RC_STARVED) the host starved
+                                  a clause and none failed (the numbers printed, $SUITE_STARVED_LOG appended)
 """
 import os, sys, threading, time
 
@@ -417,6 +420,21 @@ def end_rc(n_fail, n_broken):
 
 
 # ------------------------------------------------------------------------------------------------ selftest
+TRACER_MIN_MS = 100.0
+
+
+def tracer_clause(w):
+    """the traced-child clause's verdict from the meter's own numbers (w = {label: wait ms} over the window): the tracer, pinned
+    beside three spinners, waits >= TRACER_MIN_MS only while the CHILD keeps stopping at its syscalls — the child is the
+    stimulus, and a child starved on ITS cpu by the host makes fewer stops, so the tracer is runnable (and waits) less. THE
+    RULE's own form: raw = the tracer's wait >= the bound -> PASS; else (the tracer's wait + the child's own run-queue wait) >=
+    the bound -> BROKEN (host starved: the stimulus did not run — r684, a selftest beside two long test runs read tracer 98 ms
+    with the child waiting 87 ms); else FAIL. A meter that stopped counting the tracer FAILS whenever the child ran (its wait
+    small), and under a starved child reads BROKEN, never PASS"""
+    tr, kid = w.get(TRACER, 0.0), w.get("kid", 0.0)
+    return verdict(tr >= TRACER_MIN_MS, tr + kid >= TRACER_MIN_MS)   # hs-mutant:tracer_corrected
+
+
 def selftest():
     import subprocess
     checks = []
@@ -495,14 +513,21 @@ def selftest():
             b, b0 = m.snap(), m0.snap()
             st.wait(20)
             w, w0 = Meter.wait_ms(a, b), Meter.wait_ms(a0, b0)
-            checks.append(("a traced child (its tracer beside 3 spinners on cpu %d, the child on cpu %d): tracer wait >= 100 ms "
-                           "(%s); tracers=False: no tracer label (%s)" % (tcpu, kcpu, {k: round(v) for k, v in w.items()},
-                                                                          sorted(w0)),
-                           kid is not None and w.get(TRACER, 0) >= 100.0 and TRACER not in w0))
+            v = tracer_clause(w) if kid is not None and TRACER not in w0 else "FAIL"
+            checks.append(("a traced child (its tracer beside 3 spinners on cpu %d, the child on cpu %d): tracer wait >= %d ms, "
+                           "or with the child's own wait when the host starved the child (%s); tracers=False: no tracer label (%s)"
+                           % (tcpu, kcpu, TRACER_MIN_MS, {k: round(v) for k, v in w.items()}, sorted(w0)),
+                           True if v == "PASS" else v))
         finally:
             for h in hogs:
                 h.kill()
                 h.wait()
+    # 2c. the traced-child clause's own rule on known numbers (no host involved)
+    tab = [({"kid": 13, TRACER: 151}, "PASS"), ({"kid": 87, TRACER: 98}, "BROKEN"), ({"kid": 10, TRACER: 0}, "FAIL"),
+           ({"kid": 150}, "BROKEN"), ({"kid": 5, TRACER: 40}, "FAIL")]
+    got = [tracer_clause(x) for x, _ in tab]
+    checks.append(("tracer_clause: tracer 151 -> PASS; 98 + child 87 -> BROKEN; no tracer, child ran -> FAIL; no tracer, child "
+                   "starved -> BROKEN; 40 + 5 -> FAIL (got %s)" % got, got == [v for _, v in tab]))
     # 3. the verdict table
     checks.append(("verdict: raw ok -> PASS; raw bad + corrected ok -> BROKEN; both bad -> FAIL",
                    (verdict(True, False), verdict(False, True), verdict(False, False)) == ("PASS", "BROKEN", "FAIL")))
@@ -549,12 +574,29 @@ def selftest():
         checks.append(("one label, two aggregations -> refused", False))
     except ValueError:
         checks.append(("one label, two aggregations -> refused", True))
-    ok = True
+    checks.append(("the selftest's exit: PASS + BROKEN -> 75; FAIL + BROKEN -> 1; PASS alone -> 0",
+                   [report([("x", True), ("y", "BROKEN")], quiet=True), report([("x", False), ("y", "BROKEN")], quiet=True),
+                    report([("x", True)], quiet=True)] == [RC_STARVED, 1, 0]))
+    return report(checks)
+
+
+def report(checks, quiet=False):
+    """the selftest's lines and exit: a clause is True = PASS, False = FAIL, or "BROKEN" (the host starved what it measures) —
+    the tool's own exit convention: a FAIL wins, BROKEN alone is RC_STARVED with the numbers, never a FAIL"""
+    nf = nb = 0
     for n, g in checks:
-        print("  %s  %s" % ("PASS" if g else "FAIL", n))
-        ok &= g
-    print("host_starve: selftest %s (%d clauses)" % ("PASSED" if ok else "FAILED", len(checks)))
-    return 0 if ok else 1
+        if not quiet:
+            print("  %s  %s" % ("BROKEN PROBE (host starved)" if g == "BROKEN" else "PASS" if g is True else "FAIL", n))
+        nf += g is False
+        nb += g == "BROKEN"
+        if g == "BROKEN" and not quiet:
+            note_starved("host_starve.selftest", n)
+    rc = end_rc(nf, nb)
+    if not quiet:
+        print("host_starve: selftest %s (%d clauses)" % ("PASSED" if rc == 0 else "FAILED" if rc == 1 else
+                                                        "BROKEN PROBE — the host starved %d clause(s), none failed" % nb,
+                                                        len(checks)))
+    return rc
 
 
 if __name__ == "__main__":

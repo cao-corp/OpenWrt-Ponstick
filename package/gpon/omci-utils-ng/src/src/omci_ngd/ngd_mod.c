@@ -22,6 +22,7 @@ static void *mod_thread(void *arg)
 	m->lt.to_log = m->to_log;
 	slog_thread(&m->lt);
 	m->rc = m->run(m->ctl[0]);
+	slog_thread(NULL);                               /* its log stream ends: its last count said, its socket closed */
 	__atomic_store_n(&m->done, 1, __ATOMIC_RELEASE);
 	u8 b = 1;
 	(void)!write(m->done_fd[1], &b, 1);
@@ -91,36 +92,5 @@ int ngd_mod_stop(struct ngd_mod *m, u32 wait_ms)
 	close(m->done_fd[0]);
 	close(m->done_fd[1]);
 	m->ctl[0] = m->ctl[1] = m->done_fd[0] = m->done_fd[1] = -1;
-	return m->rc;
-}
-
-int ngd_mod_host_main(struct ngd_mod *m)
-{
-	static const int sigs[] = { SIGUSR1, SIGUSR2, SIGHUP, SIGTERM, SIGINT, SIGQUIT };
-	int r;
-	ngd_mod_process_init();
-	signal(SIGTRAP, SIG_IGN);
-	r = selfpipe_install(sigs, ARRAY_LEN(sigs));
-	if (r) return r;
-	r = ngd_mod_start(m);
-	if (r) return r;
-	for (;;) {
-		struct pollfd p[2] = { { .fd = selfpipe_fd(), .events = POLLIN }, { .fd = m->done_fd[0], .events = POLLIN } };
-		(void)poll(p, 2, -1);                           /* a signal, or the module's end: nothing else wakes this thread */
-		for (int sig; (sig = selfpipe_next()) > 0;) {
-			bool stop = sig == SIGTERM || sig == SIGINT || sig == SIGQUIT;
-			if (stop && !m->stoppable) {
-				signal(sig, SIG_DFL);                   /* the old process's end: killed by the signal */
-				raise(sig);
-				return 128 + sig;
-			}
-			(void)ngd_mod_signal(m, sig);
-		}
-		if (!ngd_mod_running(m)) break;
-	}
-	if (m->stoppable) {
-		pthread_join(m->th, NULL);
-		m->started = false;
-	}
 	return m->rc;
 }

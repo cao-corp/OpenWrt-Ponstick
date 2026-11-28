@@ -1,0 +1,47 @@
+# OMCID-FIX(host mac follows the netdev) on the REAL (instrumented) daemon: src/omcid/test/iphost_follow_xdiff.py runs OUR omcid with
+# this script in cli_xdiff's chroot (its network namespace has a dummy netdev `host`, MAC ac:9a:96:00:02:00) and checks each
+# labelled step's driver calls and the daemon's syslog. The OLT's requests go in through rmr (40-byte baseline frames, no
+# trailer). The labels are the driver's keys: change one only together with iphost_follow_xdiff.py's CHECKS.
+
+@label create the bridge (ME 45 0x0123)
+rmr c2 01 44 0a 00 2d 01 23 00 01 00 00 00 14 00 02 00 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+@label create the IP-host port (ME 47 0x0201, TP type 4)
+rmr c2 02 44 0a 00 2f 02 01 01 23 01 04 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+@label netifd puts a new MAC on host
+@netns ip link set host address 02:aa:bb:cc:dd:0b
+@label host up after the new MAC
+@ubus network.interface {"action":"ifup","interface":"host"}
+@sleep 1
+@label host up again, the same MAC
+@ubus network.interface {"action":"ifup","interface":"host"}
+@sleep 1
+@label a multicast MAC refused by the kernel
+@netns ip link set host address 01:00:5e:00:00:01
+@label host up after the refused MAC
+@ubus network.interface {"action":"ifup","interface":"host"}
+@sleep 1
+@label another interface up after a new MAC
+@netns ip link set host address 02:aa:bb:cc:dd:0c
+@ubus network.interface {"action":"ifup","interface":"lct"}
+@sleep 1
+@label host up after the second new MAC
+@ubus network.interface {"action":"ifup","interface":"host"}
+@sleep 1
+@label the host netdev gone (its MAC cannot be read)
+@netns ip link del host
+@label host up with no host netdev
+@ubus network.interface {"action":"ifup","interface":"host"}
+@sleep 1
+@label the host netdev back with the MAC the list holds
+@netns ip link add host address 02:aa:bb:cc:dd:0c type dummy
+@netns ip link set host up
+@label host up with the netdev back
+@ubus network.interface {"action":"ifup","interface":"host"}
+@sleep 1
+@label MIB reset (every ME's shutdown, as a re-registration's teardown)
+rmr c2 03 4f 0a 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+@sleep 1
+@label the bridge again
+rmr c2 04 44 0a 00 2d 01 23 00 01 00 00 00 14 00 02 00 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+@label the IP-host port again
+rmr c2 05 44 0a 00 2f 02 01 01 23 01 04 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00

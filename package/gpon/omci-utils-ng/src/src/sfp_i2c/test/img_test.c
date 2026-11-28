@@ -4,7 +4,6 @@
  * (sbx_diff.py) then checks the same paths end to end against the stock binary. */
 #include "sfp_img.h"
 #include "../common/omng_env.h"
-#include "sfp_defaults.h"
 #include "sfp_rd.h"
 #include <stdio.h>     /* snprintf "%.Nf" (musl on MIPS, glibc on the host — both exact) */
 #include <stdlib.h>    /* strtod */
@@ -123,28 +122,6 @@ int main(void)
 		u8 s3b = 0;
 		for (int i = 0; i < 95; i++) s3b = (u8)(s3b + c[i]);
 		CHECK(c[95] == s3b && c[63] == b[63] && s3 == s3b, "A2 CC_DMI");
-		/* SFP-CC: which checksum is wrong. The image a unit stored (11.35, 2026-11-11): A0[93] 0xa0 under the CC_EXT of 0xe0 */
-		for (int i = 0; i < 96; i++) c[i] = b[i];
-		sfp_checksums(c, 0);
-		CHECK(sfp_cc_bad(c, 0) == 0, "cc: a right A0 -> 0");
-		c[93] = (u8)(c[93] ^ 0x40);
-		CHECK(sfp_cc_bad(c, 0) == SFP_CC_EXT, "cc: A0 byte 93 changed -> CC_EXT");
-		c[12] = (u8)(c[12] + 13);
-		CHECK(sfp_cc_bad(c, 0) == (SFP_CC_BASE | SFP_CC_EXT), "cc: and byte 12 -> both");
-		c[93] = (u8)(c[93] ^ 0x40);
-		CHECK(sfp_cc_bad(c, 0) == SFP_CC_BASE, "cc: byte 12 alone -> CC_BASE");
-		c[63] = (u8)(c[63] + 13);
-		CHECK(sfp_cc_bad(c, 0) == 0, "cc: CC_BASE follows -> 0");
-		c[95] = (u8)(c[95] + 1);
-		CHECK(sfp_cc_bad(c, 0) == SFP_CC_EXT, "cc: the checksum byte itself wrong -> CC_EXT");
-		CHECK(c[95] == (u8)(s2 + 1) && c[93] == b[93], "cc: sfp_cc_bad changes nothing");
-		for (int i = 0; i < 96; i++) c[i] = b[i];
-		sfp_checksums(c, 1);
-		CHECK(sfp_cc_bad(c, 1) == 0, "cc: a right A2 -> 0");
-		c[63] = (u8)(c[63] + 1);
-		CHECK(sfp_cc_bad(c, 1) == SFP_CC_DMI, "cc: A2 byte 63 is data, not a checksum -> CC_DMI");
-		c[0] = (u8)(c[0] - 1);
-		CHECK(sfp_cc_bad(c, 1) == 0, "cc: A2 sum unchanged -> 0");
 	}
 	/* 6. strtoul / strtol */
 	{
@@ -162,18 +139,15 @@ int main(void)
 		CHECK(sfp_strtol("-5", &e, 0) == -5 && e == 2, "-5");
 		CHECK(sfp_strtol("4", &e, 0) == 4 && e == 1, "4");
 	}
-	/* 7. loaded predicates, the volatile mask (W488 F4: exactly the bytes the unit rewrites), the MTD exe rule */
+	/* 7. the thresholds predicate, the volatile mask (W488 F4: exactly the bytes the unit rewrites), the MTD exe rule */
 	{
 		static u8 z[640];
-		CHECK(!sfp_a0_loaded(z) && !sfp_a2_has_content(z) && sfp_thresholds_zero(z), "zero region is unloaded");
-		z[0] = 3;
-		CHECK(sfp_a0_loaded(z), "A0 identifier set");
-		z[0] = 0; z[39] = 1;
-		CHECK(sfp_a2_has_content(z) && !sfp_thresholds_zero(z), "a threshold set");
+		CHECK(sfp_thresholds_zero(z), "zero region: no threshold");
+		z[39] = 1;
+		CHECK(!sfp_thresholds_zero(z), "a threshold set");
 		z[39] = 0; z[94] = 1;
-		CHECK(sfp_a2_has_content(z) && sfp_thresholds_zero(z), "zero thresholds, calibration bytes set (S2 victim)");
-		z[94] = 0; z[95] = 7; z[96] = 1; z[233] = 'H';
-		CHECK(!sfp_a2_has_content(z), "CC_DMI / DDM / fields do not count");
+		CHECK(sfp_thresholds_zero(z), "zero thresholds, calibration bytes set (S2 victim)");
+		z[94] = 0;
 		static const u8 unit[] = { 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 110, 111, 112, 113, 116, 117, 126, 127 };
 		int nv = 0;
 		for (u32 i = 0; i < 640; i++) {
@@ -519,12 +493,32 @@ int main(void)
 			"busy_ticks: 0\nbusy_max_ticks: 0\nseq: 0\nconsistent: no\ncount_hz: 200000000\nwp_refused: 0\n";
 		CHECK(sfp_vpe1_parse(tc_up, &v) == 0 && v.present && !v.consistent && v.txn == 0 && v.have_wp,
 		      "parse the TC engine's UP view (consistent: no)");
+		/* W1307 R-5: the engine header v3's calibration lines (margin_min -1 = none yet); an older engine has none */
+		{
+			static const char v3[] = "state: present\nbusy_ticks: 1\ntxn: 1\nseq: 1\nconsistent: yes\ncount_hz: 200000000\n"
+				"aways: 42\naway_peak: 880\nmargin_min: 17\n";
+			static const char v3n[] = "state: present\nbusy_ticks: 1\ntxn: 1\nseq: 1\nconsistent: yes\ncount_hz: 200000000\n"
+				"aways: 0\naway_peak: 0\nmargin_min: -1\n";
+			CHECK(sfp_vpe1_parse(v3, &v) == 0 && v.have_away && v.aways == 42 && v.away_peak == 880 && v.margin_min == 17,
+			      "parse the away calibration");
+			CHECK(sfp_vpe1_parse(v3n, &v) == 0 && v.have_away && v.margin_min == -1, "parse margin_min -1 (none yet)");
+			CHECK(sfp_vpe1_parse(tc_up, &v) == 0 && !v.have_away, "an older engine: no calibration");
+			CHECK(sfp_vpe1_parse("state: present\nbusy_ticks: 1\ntxn: 1\nseq: 1\nconsistent: yes\ncount_hz: 1\n"
+					     "aways: 1\naway_peak: 2\nmargin_min: -7\n", &v) == -1, "margin_min -7 refused");
+			struct sfp_vpe1_track tv = { -1, { false, false, 0, 0, 0, 0, false, 0, false, 0, 0, -1 }, false, 0, 0, 0, false, 0, 0, 0 };
+			sfp_vpe1_update(&tv, (long)STRLEN(v3), v3, 1000);
+			n = sfp_vpe1_fmt(o, sizeof o, &tv);
+			CHECK(n && strstr_local(o, "\"aways\": 42, \"away_peak\": 880, \"margin_min\": 17,"), "published: %s", o);
+			sfp_vpe1_update(&tv, (long)STRLEN(v3n), v3n, 2000);
+			n = sfp_vpe1_fmt(o, sizeof o, &tv);
+			CHECK(n && strstr_local(o, "\"margin_min\": null,"), "margin none yet published null: %s", o);
+		}
 		/* the TC engine that did not start: its engine line, then "state: not present" with no reason line */
 		CHECK(sfp_vpe1_parse("engine: tc (TC2 on VPE1, shared with Linux CPU)\nload_addr: 0x83f00000\nsda_irq: -6\n"
 				     "sda_irqs: 0\nsda_rearms: 0\nstate: not present\n", &v) == 0 && !v.present, "parse the TC not-present view");
 		/* the TC view as published: the track takes a delta between two consistent present TC samples */
 		{
-			struct sfp_vpe1_track tt = { -1, { false, false, 0, 0, 0, 0, false, 0 }, false, 0, 0, 0, false, 0, 0, 0 };
+			struct sfp_vpe1_track tt = { -1, { false, false, 0, 0, 0, 0, false, 0, false, 0, 0, -1 }, false, 0, 0, 0, false, 0, 0, 0 };
 			static const char tc2[] = "engine: tc (TC2 on VPE1)\nstate: present\nengine_state: idle\ntxn: 16\n"
 				"busy_ticks: 22345\nbusy_max_ticks: 999\nseq: 99\nconsistent: yes\ncount_hz: 200000000\n";
 			sfp_vpe1_update(&tt, (long)STRLEN(tc_pres), tc_pres, 1000);
@@ -533,19 +527,19 @@ int main(void)
 			      "TC track: a 2 s delta of 10 transactions, 10000 busy ticks");
 		}
 		/* the track: null, first sample (no delta), a 5 s delta, wrap, inconsistent, a reload, not present, unreadable */
-		struct sfp_vpe1_track t = { -1, { false, false, 0, 0, 0, 0, false, 0 }, false, 0, 0, 0, false, 0, 0, 0 };
+		struct sfp_vpe1_track t = { -1, { false, false, 0, 0, 0, 0, false, 0, false, 0, 0, -1 }, false, 0, 0, 0, false, 0, 0, 0 };
 		n = sfp_vpe1_fmt(o, sizeof o, &t);
 		CHECK(n && !STRCMP(o, "\"vpe1\": null"), "initial null: %s", o);
 		sfp_vpe1_update(&t, (long)STRLEN(pres), pres, 1000);
 		n = sfp_vpe1_fmt(o, sizeof o, &t);
 		CHECK(n && !STRCMP(o, "\"vpe1\": { \"present\": true, \"busy_ticks\": 1000, \"txn\": 5, \"consistent\": true, "
-		      "\"count_hz\": 200000000, \"delta\": null }"), "first sample: %s", o);
+		      "\"count_hz\": 200000000, \"aways\": null, \"away_peak\": null, \"margin_min\": null, \"delta\": null }"), "first sample: %s", o);
 		static const char smp2[] = "state: present\nbusy_ticks: 100001000\ntxn: 9\nseq: 9\nconsistent: yes\ncount_hz: 200000000\n";
 		sfp_vpe1_update(&t, 1, smp2, 6000);
 		n = sfp_vpe1_fmt(o, sizeof o, &t);
 		/* 1e8 ticks over 5000 ms at 2e8 Hz = 0.1 of the interval = 100 permille */
 		CHECK(n && !STRCMP(o, "\"vpe1\": { \"present\": true, \"busy_ticks\": 100001000, \"txn\": 9, \"consistent\": true, "
-		      "\"count_hz\": 200000000, \"delta\": { \"ms\": 5000, \"busy_ticks\": 100000000, \"txn\": 4, \"busy_permille\": 100 } }"),
+		      "\"count_hz\": 200000000, \"aways\": null, \"away_peak\": null, \"margin_min\": null, \"delta\": { \"ms\": 5000, \"busy_ticks\": 100000000, \"txn\": 4, \"busy_permille\": 100 } }"),
 		      "5 s delta: %s", o);
 		static const char smp3[] = "state: present\nbusy_ticks: 4294967280\ntxn: 10\nseq: 10\nconsistent: yes\ncount_hz: 200000000\n";
 		static const char smp4[] = "state: present\nbusy_ticks: 16\ntxn: 11\nseq: 11\nconsistent: yes\ncount_hz: 200000000\n";
@@ -570,7 +564,8 @@ int main(void)
 		sfp_vpe1_update(&t, 1, notp, 13000);
 		n = sfp_vpe1_fmt(o, sizeof o, &t);
 		CHECK(n && !STRCMP(o, "\"vpe1\": { \"present\": false, \"busy_ticks\": null, \"txn\": null, \"consistent\": null, "
-		      "\"count_hz\": null, \"delta\": null }") && !t.have_prev, "not present: %s", o);
+		      "\"count_hz\": null, \"aways\": null, \"away_peak\": null, "
+		      "\"margin_min\": null, \"delta\": null }") && !t.have_prev, "not present: %s", o);
 		sfp_vpe1_update(&t, -2, "", 14000);
 		n = sfp_vpe1_fmt(o, sizeof o, &t);
 		CHECK(n && !STRCMP(o, "\"vpe1\": null"), "unreadable: %s", o);
@@ -595,7 +590,8 @@ int main(void)
 			CHECK(n && !STRCMP(o, "\"engine\": null"), "engine fmt null: %s", o);
 		}
 		/* widest vpe1 text */
-		struct sfp_vpe1_track tw = { 1, { true, true, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, true, 0xffffffffu }, true, 0, 0, 0, true,
+		struct sfp_vpe1_track tw = { 1, { true, true, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, true, 0xffffffffu,
+					       true, 0xffffffffu, 0xffffffffu, 0x7fffffff }, true, 0, 0, 0, true,
 					     0xffffffffu, 0xffffffffu, 0xffffffffu };
 		n = sfp_vpe1_fmt(o, sizeof o, &tw);
 		CHECK(n > 0 && n < 300, "widest vpe1: %u bytes", n);
@@ -962,8 +958,6 @@ int main(void)
 		CHECK(sfp_wp_index(366, &mi, &st) && mi == 1 && st == 110, "wp index 366 = A2h 110");
 		CHECK(sfp_wp_index(511, &mi, &st) && mi == 1 && st == 255, "wp index 511");
 		CHECK(!sfp_wp_index(512, &mi, &st) && !sfp_wp_index(0xFFFFFFFFu, &mi, &st), "wp index past A2h refused");
-		CHECK(sfp_wp_parse("1") == 1 && sfp_wp_parse("0") == 0 && sfp_wp_parse("") == 0 && sfp_wp_parse(0) == 0 &&
-		      sfp_wp_parse("yes") == -1 && sfp_wp_parse("10") == -1 && sfp_wp_parse(" 1") == -1, "wp option parse");
 		char o[1024];
 		bool more = true;
 		u32 n = sfp_wp_runs_fmt(o, sizeof o, z, &more);
@@ -1091,6 +1085,27 @@ int main(void)
 		t[95] = 0xe0;
 		CHECK(sfp_cc_fix(t, 0, old) == SFP_CC_EXT && t[95] == 0xa0 && t[63] == 0x2c && old[1] == 0xe0,
 		      "cc: the tester's CC_EXT 0xe0 -> 0xa0, CC_BASE kept (got mask, %02x, %02x)", t[95], t[63]);
+	}
+	/* section 16 — SFP-THR-ZERO (W1291, W1298 F11): sfp_ddm_flags = stock's fn_403998 where a quantity has limits, nothing where all
+	 * four of its thresholds are zero (Tersine's G-010S-A: 0xAA80 on both flag words against an all-zero table) */
+	{
+		static const u16 v[5] = { 10429, 32999, 4324, 18222, 28 };	/* his readings: 40.7 C, 3.30 V, 8.6 mA, 1.82 mW, 2.8 uW */
+		u16 thr[4][5];
+		memset(thr, 0, sizeof thr);
+		CHECK(sfp_ddm_flags(thr, 0, v) == 0 && sfp_ddm_flags(thr, 1, v) == 0,
+		      "thr-zero: an all-zero table raises nothing (alarms %04x, warnings %04x)", sfp_ddm_flags(thr, 0, v),
+		      sfp_ddm_flags(thr, 1, v));
+		thr[0][0] = 0x2000;			/* temperature: a high alarm of 32 C only */
+		CHECK(sfp_ddm_flags(thr, 0, v) == 0x8000 && sfp_ddm_flags(thr, 1, v) == 0x8000,
+		      "thr-zero: temperature judged as stock judges it (above its 32 C alarm and its 0 warning limit: 8000 / 8000), the "
+		      "four quantities with no limits not "
+		      "(alarms %04x, warnings %04x)", sfp_ddm_flags(thr, 0, v), sfp_ddm_flags(thr, 1, v));
+		for (int q = 0; q < 5; q++) { thr[0][q] = 0xFFFF; thr[1][q] = 0; thr[2][q] = 0xFFFF; thr[3][q] = 0; }
+		thr[0][0] = thr[2][0] = 0x7FFF;		/* s16 temperature: the highest limit */
+		CHECK(sfp_ddm_flags(thr, 0, v) == 0 && sfp_ddm_flags(thr, 1, v) == 0, "thr-zero: wide limits raise nothing");
+		thr[3][4] = 1000;			/* RX power under its low warning */
+		CHECK(sfp_ddm_flags(thr, 1, v) == 0x0040 && sfp_ddm_flags(thr, 0, v) == 0, "thr-zero: RX low warning 0040 (got %04x)",
+		      sfp_ddm_flags(thr, 1, v));
 	}
 	PRINT("img_test: %d checks, %d failures\n", checks, fails);
 	return fails != 0;

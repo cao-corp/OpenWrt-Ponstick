@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* omng_env.c — see omng_env.h. SYS (MIPS). */
 #include "omng_env.h"
+#include "omng_envguard.h"
 #include "str/str.h"
 #include "parse/parse.h"
 #include "io/io.h"
@@ -28,17 +29,23 @@ int omng_mtd_guard_dev(const char *path, bool is_chr, bool write_switch, bool ac
 	return omng_mtd_guard_named(path, is_chr, write_switch, accept_deleted, deleted, "uboot_env");
 }
 
+/* 1. (b): this process runs as the installed program */
+static bool exe_is_program(bool accept_deleted, bool *deleted)
+{
+	char exe[160];
+	long xl = readlink("/proc/self/exe", exe, sizeof exe - 1);
+	if (xl < 0) return false;
+	exe[xl] = 0;
+	return omng_exe_is(exe, OMNG_PROGRAM_PATH, accept_deleted, deleted);
+}
+
 int omng_mtd_guard_named(const char *path, bool is_chr, bool write_switch, bool accept_deleted, bool *deleted, const char *want)
 {
 	bool del = false;
 	if (deleted) *deleted = false;
 	if (!is_chr) return OMNG_MTD_OK;
 	if (!write_switch) return OMNG_MTD_SWITCH;
-	char exe[160];
-	long xl = readlink("/proc/self/exe", exe, sizeof exe - 1);
-	if (xl < 0) return OMNG_MTD_EXE;
-	exe[xl] = 0;
-	if (!omng_exe_is(exe, OMNG_PROGRAM_PATH, accept_deleted, &del)) return OMNG_MTD_EXE;
+	if (!exe_is_program(accept_deleted, &del)) return OMNG_MTD_EXE;
 	if (deleted) *deleted = del;
 	u32 idx;
 	if (!str_startswith(path, "/dev/mtd") || parse_u32_full(path + 8, 10, &idx)) return OMNG_MTD_NOTMTD;
@@ -46,6 +53,29 @@ int omng_mtd_guard_named(const char *path, bool is_chr, bool write_switch, bool 
 	long n = io_read_file("/proc/mtd", mtd, sizeof mtd);
 	if (n < 0 || !mtd_name_of(mtd, (size_t)n, idx, name, sizeof name) || !want || !str_eq(name, want))
 		return OMNG_MTD_NAME;
+	return OMNG_MTD_OK;
+}
+
+int omng_env_child_guard(bool write_switch, bool accept_deleted, char *path, u32 cap)
+{
+	char text[1024];                               /* the size uenv_open reads it with */
+	struct uenv_cfg cfg;
+	bool del;
+	if (path && cap) path[0] = 0;
+	long n = io_read_file("/etc/fw_env.config", text, sizeof text);
+	if (n < 0 || uenv_parse_config(text, (u32)n, &cfg)) {
+		if (!write_switch) return OMNG_MTD_SWITCH;
+		return exe_is_program(accept_deleted, &del) ? OMNG_MTD_OK : OMNG_MTD_EXE;
+	}
+	for (u32 i = 0; i < cfg.ndev; i++) {
+		struct stat st;
+		bool chr = stat(cfg.dev[i].path, &st) == 0 && S_ISCHR(st.st_mode);
+		int g = omng_mtd_guard_dev(cfg.dev[i].path, chr, write_switch, accept_deleted, NULL);
+		if (g != OMNG_MTD_OK) {
+			if (path && cap) strlcpy(path, cfg.dev[i].path, cap);
+			return g;
+		}
+	}
 	return OMNG_MTD_OK;
 }
 
@@ -267,6 +297,105 @@ int omng_uenv_setimage(struct omng_uenv *x, const u8 *data, u32 dlen, bool force
 	int r = uenv_setimage(e, data, dlen, force, written);
 	if (r == 0 && *written && omng_env_written_hook != NULL) omng_env_written_hook(x);   /* the write-through */
 	return r;
+}
+
+/* ------------------------------------------------------------------------------------------------ 6. the write sequence */
+/* "name=value" is a variable of the batch (the tripwire leaves those to the guard) */
+static bool wr_in_batch(const char *entry, const char *const *names, const struct omng_uenv_wr *w)
+{
+	for (u32 k = 0; k < w->nb; k++) {
+		const char *nm = names[w->idx[k]];
+		size_t l = strlen(nm);
+		if (!strncmp(entry, nm, l) && entry[l] == '=') return true;
+	}
+	return false;
+}
+
+static int wr_end(struct omng_uenv_wr *w, int step, int r)
+{
+	w->step = step;
+	return r;
+}
+
+int omng_uenv_write(struct omng_uenv *x, const char *const *names, const char *const *values, u32 n, struct omng_uenv_wr *w)
+{
+	struct uenv *e = &x->e;
+	w->step = OMNG_UENV_WR_OK;
+	w->written = w->exe_deleted = false;
+	w->nb = w->at = w->kept = 0;
+	w->var[0] = w->why[0] = 0;
+	w->mtd_verdict = OMNG_MTD_OK;
+	w->mtd_path = NULL;
+	if (!x->locked || !e->work || e->current < 0) return wr_end(w, OMNG_UENV_WR_REFUSED, -EINVAL);   /* not opened as a writer */
+	if (n > OMNG_UENV_WR_MAX) return wr_end(w, OMNG_UENV_WR_FIT, -E2BIG);
+	u32 hdr = e->redundant ? 5 : 4, dlen = e->envsize - hdr;
+	const u8 *cur = e->img[e->current] + hdr;
+	u8 *sim = e->work + hdr;
+	/* the batch: the keys whose stored value is NOT equivalent (same() under this lock, on this read), and not a MAC kept
+	 * (keep_mac, W1368: decided on this read, so nothing can change it before the write) */
+	for (u32 i = 0; i < n; i++) {
+		bool keep = (w->keep_mac >> i) & 1u;
+		const char *st = w->same || keep ? uenv_get(cur, dlen, names[i]) : NULL, *val = values[i];
+		if (keep && omng_env_is_mac(st)) {
+			w->kept |= 1u << i;
+			continue;
+		}
+		if (st && w->same && w->same(i, st, w->ctx, &val)) continue;
+		w->idx[w->nb] = i;
+		w->val[w->nb] = val;                  /* W862: the callback's value, when it built one from the stored */
+		w->nb++;
+	}
+	/* W523 credential guard (omng_envguard.h): a batch that would DELETE a present nPassword / nSerial / goi_config / ethaddr
+	 * is refused whole — the tripwire below only sees variables OUTSIDE the batch (the -g mode-1 delete of nPassword passed
+	 * it because it was IN the batch). W1036: the guard's ONE exception (nPassword's delete) only when the caller arms it */
+	for (u32 k = 0; k < w->nb; k++) {
+		const char *pv = uenv_get(cur, dlen, names[w->idx[k]]), *v = w->val[k];
+		w->chg[k] = v[0] ? !pv || !str_eq(pv, v) : pv != NULL;   /* a delete of an absent variable is no change */
+		if (omng_env_refuse_delete_reset(names[w->idx[k]], v, pv && pv[0], w->pw_clear)) {
+			w->at = k;
+			return wr_end(w, OMNG_UENV_WR_GUARD, -EPERM);
+		}
+	}
+	/* simulate the batch on the work image: refuse what does not fit, and know whether anything changes */
+	memcpy(e->work, e->img[e->current], e->envsize);
+	for (u32 k = 0; k < w->nb; k++) {
+		bool ch;
+		int r = uenv_set(sim, dlen, names[w->idx[k]], w->val[k], &ch);
+		if (r) return wr_end(w, OMNG_UENV_WR_FIT, r);
+	}
+	bool resync = (e->flags & UENV_SYNC_COPIES) && e->redundant &&
+		      (e->info.data_differ || !e->info.crc_ok[0] || !e->info.crc_ok[1]);
+	if (!memcmp(sim, cur, dlen) && !resync) return 0;   /* no real change (and no copy to resync): no erase, no write */
+	/* tripwire: every variable outside the batch (goi_config above all) must survive the write byte-identical */
+	for (const char *v = uenv_next(cur, dlen, NULL); v; v = uenv_next(cur, dlen, v)) {
+		if (wr_in_batch(v, names, w)) continue;
+		const char *eq = strchr(v, '=');
+		if (!eq) continue;
+		size_t nl = (size_t)(eq - v) + 1;
+		strlcpy(w->var, v, nl < sizeof w->var ? nl : sizeof w->var);
+		const char *nv = uenv_get(sim, dlen, w->var);
+		if (!nv || !str_eq(nv, eq + 1)) return wr_end(w, OMNG_UENV_WR_TRIPWIRE, -EIO);
+	}
+	w->var[0] = 0;
+	/* 1.: the MTD guard on every copy */
+	for (u32 i = 0; i < e->cfg.ndev; i++) {
+		const struct uenv_dev *d = &e->cfg.dev[i];
+		bool del = false;
+		int g = omng_mtd_guard_dev(d->path, d->is_chr, w->mtd_switch, w->accept_deleted, &del);
+		w->exe_deleted |= del;
+		if (g != OMNG_MTD_OK) {
+			w->mtd_verdict = g;
+			w->mtd_path = d->path;
+			return wr_end(w, OMNG_UENV_WR_MTD, -EPERM);
+		}
+	}
+	/* 3.: never write an env U-Boot would not boot from, or one at another place than /etc/fw_env.config says (a non-Huawei
+	 * stick's layout) — refused whole, nothing written; then the write (CRC last) and the hook */
+	const char *nm[OMNG_UENV_WR_MAX];
+	for (u32 k = 0; k < w->nb; k++) nm[k] = names[w->idx[k]];
+	int r = omng_uenv_setvars(x, nm, w->val, w->nb, &w->written, w->why, sizeof w->why);
+	if (r) return wr_end(w, r == -EPROTO ? OMNG_UENV_WR_UNSAFE : e->touched ? OMNG_UENV_WR_WRITE : OMNG_UENV_WR_REFUSED, r);
+	return 0;
 }
 
 int omng_env_boot_check(const char *flag, const char *tag)

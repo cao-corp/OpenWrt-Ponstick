@@ -114,7 +114,14 @@ u16  omcid_class_prop(u16 class_id);
 u16  omcid_class_avc_mask(u16 class_id);
 
 /* ===================================================================== AVC + the internal attribute write */
+/* the AVC of ONE attribute, its value read through the ME's getters (stock2 avc_send @0x40a0c4). Not sent, 0: a hidden ME,
+ * processing disabled, and (W1334 part O6j) an attribute the OLT is not shown (omcid_attr_shown `defined` false: the stock
+ * ONT's record lacks it or holds it unsupported, or an owner's `=absent` row hides it) */
 int omcid_avc_send(struct omci_ctx *ctx, const struct me *me, u8 attr);
+/* W1303: an AVC naming NO attribute (mask 0, the content zero) — Nokia's omciMgr sends one for ME 441 after a reset action
+ * (send_avc_notification 0x10aae0 with an empty attribute struct; its parser serialises the mask from the struct, 0x409868, and
+ * sends it, 0x40d340). Gated as omcid_avc_send (a hidden ME, processing disabled) */
+int omcid_avc_send_empty(struct omci_ctx *ctx, const struct me *me);
 /* An ONU-internal change of ONE attribute (stock2 me_attr_write @0x40b1d8 -> me_data_write @0x40afd8): the whole ME read
  * through its getters, the value put in; if it differs: the class's validate (its execution mask meeting the attribute ->
  * -EACCES, stock2 -7), the class's update with that attribute's mask on an active ME (failure -> -EIO, nothing stored) or

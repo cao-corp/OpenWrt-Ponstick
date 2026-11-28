@@ -4,7 +4,7 @@
 #
 # prints one line per stock translation package luci.mk defines (LuciTranslation) whose app the image installs:
 #   <po language dir> <stock package name> <its source dir, relative to TOPDIR>
-# e.g. "ru luci-i18n-base-ru package/feeds/luci/luci-base". A stock translation package is recognised by what
+# e.g. "ru luci-i18n-base-ru package/luci-overrides/modules/luci-base". A stock translation package is recognised by what
 # LuciTranslation gives it, never by its name: `Default: LUCI_LANG_<po dir>||(ALL&&m)` and `Depends: +libc <its app>`; the app
 # is in the image when the .config has CONFIG_PACKAGE_<app>=y. The catalogues themselves are <source dir>/po/<po dir>/*.po —
 # what LuciTranslation compiles. luci-i18n-peterpon-* (whose Default is "m if LUCI_LANG_…") never matches.

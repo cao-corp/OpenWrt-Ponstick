@@ -9,7 +9,8 @@ Until N2.7 omci_ngd learnt of omcid from its documents and the stats page (sbx_o
                                      every process of the sandbox (ubusd, the daemon, this Python) must see the same uid 0 for its
                                      peer credentials; inside, <root> (the driver's empty --root) becomes a private TMPFS, once
                                      per run (W1144, below)
-    u = Ubusd(root); u.start()       ubusd on <root>/var/run/ubus/ubus.sock (the sandbox build's socket); u.stop() / u.kill() /
+    u = Ubusd(root); u.start()       ubusd on <root>/var/run/ubus/ubus.sock (the sandbox build's socket), returned once it
+                                     answers (image_box.wait_ubusd, W1286); u.stop() / u.kill() /
                                      u.pause() / u.resume() (SIGSTOP / SIGCONT: a wedged ubusd)
     o = FakeOmcid(root, pid)         omcid.json (its pid, detect.down_seen) then the object `omcid` published; o.ev(type, data)
                                      one notification (no reply, as omcid notifies); o.close() = omcid ended (the object goes)
@@ -45,6 +46,7 @@ def _qemu_target_dir():
 
 sys.path.insert(0, _qemu_target_dir())
 import qemu_target  # noqa: E402  (the image's library path under a qemu prefix — Arch's /lib is x86, 2026-11-11)
+from image_box import wait_ubusd  # noqa: E402  (THE ubusd readiness: it answers — W1286, TASKS #777 R7)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -147,11 +149,9 @@ class Ubusd:
         import sbx_reap
         self.proc = sbx_reap.popen([os.path.join(IMAGE_ROOT, "sbin/ubusd"), "-s", "./" + SOCK], cwd=self.root, env=env,
                                    stdin=subprocess.DEVNULL, stdout=open(self.log, "ab"), stderr=subprocess.STDOUT)
-        end = time.time() + 10
-        while time.time() < end and not os.path.exists(self.sock()):
-            time.sleep(0.02)
-        if not os.path.exists(self.sock()):
-            print("sbx_ubus: BROKEN PROBE: ubusd made no socket; log:\n" + open(self.log, errors="replace").read()[-1000:])
+        if not wait_ubusd(self.sock(), proc=self.proc, timeout=10):
+            print("sbx_ubus: BROKEN PROBE: ubusd does not answer (exit %s); log:\n%s" % (
+                self.proc.poll(), open(self.log, errors="replace").read()[-1000:]))
             sys.exit(2)
         return self
 
@@ -196,18 +196,9 @@ class FakeOmcid:
         self.root = root
         if write_doc:
             omcid_doc(root, pid, down_seen)
-        # the sandbox's ubusd may not accept yet when a restart scenario brings omcid back at once: under load the connect
-        # was refused and the run crashed before its checks (2026-10-22 suite: mutant ev_no_retry "survived" on that crash).
-        # Retry a refused / missing socket for up to 10 s — a ubusd that never comes up still fails here, loudly.
-        t_end = time.time() + 10.0
-        while True:
-            try:
-                self.c = uw.Client(os.path.join(root, SOCK), timeout=10)
-                break
-            except (ConnectionRefusedError, FileNotFoundError):
-                if time.time() >= t_end:
-                    raise
-                time.sleep(0.05)
+        # (no connect retry: Ubusd.start returns once ubusd ANSWERS — wait_ubusd. Until W1286 it returned on the socket FILE, and
+        # a restart scenario bringing omcid back at once met the bind()-before-listen() window: refused under load, 2026-10-22)
+        self.c = uw.Client(os.path.join(root, SOCK), timeout=10)
         self.oid = self.c.publish("omcid")
 
     def ev(self, typ, data):

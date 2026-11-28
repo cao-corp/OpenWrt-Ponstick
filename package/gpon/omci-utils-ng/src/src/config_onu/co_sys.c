@@ -25,7 +25,6 @@
 #include <sys/stat.h>
 #include <sys/ioctl.h>
 #include "uenv/uenv.h"
-#include "../common/omng_envguard.h"
 #include "../common/omng_paths.h"
 #include "../common/omng_env.h"       /* THE env open/buffers and THE MTD guard (r626 D4); OMNG_PROGRAM_PATH */
 #include "../common/omng_estop.h"     /* TASKS #632 (b): the O7 latch's file */
@@ -138,9 +137,18 @@ void co_dbg_fail(int ret, const char *fmt, ...)
 }
 
 /* =========================================================================================== UCI */
-#define QMAX 16
+/* THE OP QUEUE (co_uci_set / _delete / _add_list / _del_list -> co_uci_commit). Until N3 (the r682 tester note's second reader,
+ * D1) it held 16 ops and DROPPED any further op SILENTLY — and an op whose key or value did not fit too — so a caller's commit
+ * wrote part of what it queued and the caller logged the whole (measured: an LCT MAC plan of 18 ops left a renamed copy beside
+ * the old section). Now QMAX holds the largest plan a caller queues (omng_fwzone.h OMNG_FW_OPS, 48 firewall ops) and an op that
+ * cannot be queued LATCHES its package (g_qbad; "*" when the key names none): the next co_uci_commit of that package (any
+ * package for "*") writes NOTHING, logs why and returns -ENOSPC, and that package's queued ops are dropped with it — never a
+ * part of a change. A commit takes only its own package's ops; another package's stay queued for its own commit. */
+#define QMAX 64
 static struct { enum ucf_opk op; char pkg[32], sec[64], opt[64], val[CO_V]; } g_q[QMAX];
 static u32 g_nq;
+static char g_qbad[32];                         /* the package an op of which could not be queued ("" none, "*" unknown) */
+static u32 g_qlost;                             /* how many ops could not be queued since the last commit of that package */
 static u8 g_uci_arena[256 * 1024] __attribute__((aligned(8)));
 
 /* `uci get` = load the package (file + pending delta) and print the value. ucf_get_str() does this with a fixed
@@ -182,15 +190,15 @@ static u32 g_ua_cap;
 struct uc_sig { u64 dev, ino; s64 size, mt, ct; u32 mtn, ctn; bool exists, unknown; };
 static struct uc_ent { bool on; char pkg[32]; ucf_pkg p; struct uc_sig conf, delta; } g_uc[UC_N];
 static struct arena g_uc_arena;
-static u32 g_uc_loads, g_uc_hits;               /* co_uci_cache_stats (tests) */
 #ifdef CONFIG_ONU_SANDBOX
 static const struct ucf_dirs *g_uc_dirs;     /* test builds only: the test's config / save dirs */
 void co_uci_dirs_set(const struct ucf_dirs *d) { g_uc_dirs = d; }
+static u32 g_uc_loads, g_uc_hits;            /* test builds only: packages parsed / gets answered from a kept one (uci_cache_co) */
+#define UC_COUNT(n) ((n)++)
 #else
 #define g_uc_dirs ((const struct ucf_dirs *)NULL)
+#define UC_COUNT(n) ((void)0)
 #endif
-
-void co_uci_cache_stats(u32 *loads, u32 *hits) { *loads = g_uc_loads; *hits = g_uc_hits; }
 
 static void uc_drop(void)
 {
@@ -235,7 +243,7 @@ static const ucf_pkg *uc_get(const char *pk, int *err)
 	struct uc_ent *e = NULL;
 	for (u32 i = 0; i < UC_N; i++)
 		if (g_uc[i].on && str_eq(g_uc[i].pkg, pk)) { e = &g_uc[i]; break; }
-	if (e && uc_sig_eq(&e->conf, &c) && uc_sig_eq(&e->delta, &d)) { g_uc_hits++; return &e->p; }
+	if (e && uc_sig_eq(&e->conf, &c) && uc_sig_eq(&e->delta, &d)) { UC_COUNT(g_uc_hits); return &e->p; }
 	/* (re)load: kept packages live in one bump arena, so a changed or new package that does not fit drops them all;
 	 * #493: a package that does not fit even alone grows the arena, and one larger than the file buffer grows that */
 	for (int pass = 0; pass < 32; pass++) {
@@ -243,7 +251,7 @@ static const ucf_pkg *uc_get(const char *pk, int *err)
 		for (u32 i = 0; i < UC_N && !slot; i++) if (!g_uc[i].on) slot = &g_uc[i];
 		if (!slot) { uc_drop(); slot = &g_uc[0]; }
 		u32 mark = arena_mark(&g_uc_arena);
-		g_uc_loads++;
+		UC_COUNT(g_uc_loads);
 		int r = ucf_load(&slot->p, &g_uc_arena, pk, g_uc_dirs, g_uf, g_uf_cap);
 		/* an arena exhausted inside the parse comes back as -EBADMSG ("out of memory"): the latch tells them apart */
 		bool oom = g_uc_arena.failed || r == -ENOMEM;
@@ -319,18 +327,45 @@ static bool uci_exists(const char *path)
 	return r >= 0 || r == -ENOBUFS;
 }
 
+/* an op that cannot be queued: its package latched (see QMAX) */
+static void queue_lost(const char *pk)
+{
+	if (!pk || !*pk || strlen(pk) >= sizeof g_qbad || (g_qbad[0] && !str_eq(g_qbad, pk)))
+		strlcpy(g_qbad, "*", sizeof g_qbad);
+	else
+		strlcpy(g_qbad, pk, sizeof g_qbad);
+	g_qlost++;
+}
+
 static void queue(enum ucf_opk op, const char *key, const char *val)
 {
 	char k[160];
-	char *pk, *se, *opn, *va;
-	if (g_nq == QMAX || strlcpy(k, key, sizeof k) >= sizeof k) return;
-	if (ucf_split_ptr(k, &pk, &se, &opn, &va) || !pk || !se) return;
+	char *pk = NULL, *se, *opn, *va;
+	if (strlcpy(k, key, sizeof k) >= sizeof k) { queue_lost(NULL); return; }
+	if (ucf_split_ptr(k, &pk, &se, &opn, &va) || !pk || !se) { queue_lost(pk); return; }
+	if (g_nq == QMAX || strlen(pk) >= sizeof g_q[0].pkg || strlen(se) >= sizeof g_q[0].sec ||
+	    (opn && strlen(opn) >= sizeof g_q[0].opt) || strlen(val ? val : "") >= sizeof g_q[0].val) {
+		queue_lost(pk);
+		return;
+	}
 	g_q[g_nq].op = op;
 	strlcpy(g_q[g_nq].pkg, pk, sizeof g_q[0].pkg);
 	strlcpy(g_q[g_nq].sec, se, sizeof g_q[0].sec);
 	strlcpy(g_q[g_nq].opt, opn ? opn : "", sizeof g_q[0].opt);
-	if (strlcpy(g_q[g_nq].val, val ? val : "", sizeof g_q[0].val) >= sizeof g_q[0].val) return;
+	strlcpy(g_q[g_nq].val, val ? val : "", sizeof g_q[0].val);
 	g_nq++;
+}
+
+/* drop the queued ops of pkg, keeping the others in order */
+static void queue_drop(const char *pkg)
+{
+	u32 w = 0;
+	for (u32 k = 0; k < g_nq; k++)
+		if (!str_eq(g_q[k].pkg, pkg)) {
+			if (w != k) g_q[w] = g_q[k];
+			w++;
+		}
+	g_nq = w;
 }
 
 void co_uci_set(const char *key, const char *val)
@@ -380,16 +415,41 @@ int co_uci_pkg_err(const char *pkg)
 /* one ucf transaction on the cache's arena; #493: an arena that runs out (the parse latches `failed`, the export
  * returns -ENOBUFS) is grown and the WHOLE transaction re-run — ucf_commit_ops writes nothing before its export has
  * succeeded, so a retry starts from the same file and delta. The cache is dropped (its packages lived in the arena). */
-static int commit_once(const char *pkg, const struct ucf_op *ops, u32 n, bool *changed)
+struct ops_job { const struct ucf_op *ops; u32 n; };
+
+static int commit_edit_once(const char *pkg, ucf_edit_fn edit, void *ctx, const struct ops_job *ops, bool *changed)
 {
 	for (;;) {
 		struct arena a;
 		uc_drop();
 		arena_init(&a, g_ua, g_ua_cap);
-		int r = ucf_commit_ops(pkg, ops, n, g_uc_dirs, &a, changed);
+		int r = ops ? ucf_commit_ops(pkg, ops->ops, ops->n, g_uc_dirs, &a, changed)
+			    : ucf_commit_edit(pkg, edit, ctx, g_uc_dirs, &a, changed);
 		if (r >= 0 || !(a.failed || r == -ENOMEM || r == -ENOBUFS)) return r;
 		if (!uc_grow(&g_ua, &g_ua_cap, g_uci_arena, 0, UCI_ARENA_MAX)) return r;
 	}
+}
+
+static int commit_once(const char *pkg, const struct ucf_op *ops, u32 n, bool *changed)
+{
+	const struct ops_job j = { ops, n };
+	return commit_edit_once(pkg, NULL, NULL, &j, changed);
+}
+
+/* N3: a change decided on the package as read UNDER the commit's lock (ucf_commit_edit), all or nothing — never through the op
+ * queue (its own ops of pkg stay queued). Logged when it fails (nothing written then). */
+int co_uci_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, bool *changed)
+{
+	bool ch = false;
+	co_dbg_exec("/sbin/uci -q commit %s (one decided change)", pkg);
+	int r = commit_edit_once(pkg, edit, ctx, NULL, &ch);
+	uc_drop();                                     /* D2: the commit re-used the arena, and may have changed the package */
+	if (changed) *changed = r >= 0 && ch;
+	if (r < 0) {
+		co_dbg_fail(1, "/sbin/uci -q commit %s", pkg);
+		co_log("uci commit %s failed (error %d): the change was not saved.", pkg, -r);
+	}
+	return r;
 }
 
 int co_uci_commit(const char *arg)
@@ -402,8 +462,19 @@ int co_uci_commit(const char *arg)
 	u32 i = 0;
 	while (arg[i] && arg[i] != '.' && i + 1 < sizeof pkg) pkg[i] = arg[i], i++;
 	pkg[i] = 0;
+	if (g_qbad[0] && (str_eq(g_qbad, "*") || str_eq(g_qbad, pkg))) {
+		/* N3 (D1): a part of this change could not be queued — none of it is written */
+		co_log("uci commit %s refused: %u change%s could not be queued; nothing was saved.", pkg, g_qlost,
+		       g_qlost == 1 ? "" : "s");
+		queue_drop(pkg);
+		if (str_eq(g_qbad, "*")) g_nq = 0;
+		g_qbad[0] = 0;
+		g_qlost = 0;
+		co_dbg_fail(1, "/sbin/uci -q commit %s", arg);
+		return -ENOSPC;
+	}
 	for (u32 k = 0; k < g_nq; k++) {
-		if (!str_eq(g_q[k].pkg, pkg)) continue;     /* never happens in config_onu's flows */
+		if (!str_eq(g_q[k].pkg, pkg)) continue;     /* another package's ops wait for its own commit */
 		ops[n].op = g_q[k].op;
 		ops[n].sec = g_q[k].sec;
 		ops[n].opt = g_q[k].opt[0] ? g_q[k].opt : NULL;
@@ -422,7 +493,7 @@ int co_uci_commit(const char *arg)
 		r = commit_once(pkg, NULL, 0, &changed);
 		if (r >= 0 && bad != -ENOENT) r = bad;   /* a missing section stays stock's silent skip */
 	}
-	g_nq = 0;
+	queue_drop(pkg);
 	uc_drop();                                     /* D2: the commit re-used the arena, and changed the package */
 	if (r < 0) {
 		co_dbg_fail(1, "/sbin/uci -q commit %s", arg);
@@ -513,26 +584,9 @@ int co_env_get(const char *name, char *out, size_t cap)
  *      boundary (root can write mtd1 anyway);
  *   3. /proc/mtd names that mtdN "uboot_env" (both images: DATA, stock dmesg + our DTS label).
  * The SAME rule gates the verbs' sfp_i2c spawns (co_sfp_i2c_set, W489 F-01): that child writes the env itself, so a
- * copy that may not write mtd1 must not reach it through the child either. */
+ * copy that may not write mtd1 must not reach it through the child either — omng_env.h 7. (omng_env_child_guard, shared with
+ * the monitor's `--env-write` since W1368). */
 enum { G_OK = OMNG_MTD_OK, G_SWITCH = OMNG_MTD_SWITCH, G_EXE = OMNG_MTD_EXE, G_NOTMTD = OMNG_MTD_NOTMTD, G_NAME = OMNG_MTD_NAME };
-
-static bool running_as_installed(void)
-{
-	static int cached = -1;
-	if (cached < 0) {
-		char exe[128];
-		bool del;
-		long xl = readlink("/proc/self/exe", exe, sizeof exe - 1);
-		cached = xl >= 0 && (exe[xl] = 0, omng_exe_is(exe, OMNG_PROGRAM_PATH, false, &del));
-	}
-	return cached;
-}
-
-/* the guard for ONE env device; is_chr false (a regular file: tests, sandbox) is always allowed */
-static int dev_guard(const char *path, bool is_chr)
-{
-	return omng_mtd_guard_dev(path, is_chr, CONFIG_ONU_MTD_WRITE, false, NULL);
-}
 
 static const char *guard_text(int g)
 {
@@ -545,61 +599,32 @@ static const char *guard_text(int g)
 	}
 }
 
-static int mtd_guard(const struct uenv *e)
-{
-	for (u32 i = 0; i < e->cfg.ndev; i++) {
-		const struct uenv_dev *d = &e->cfg.dev[i];
-		int g = dev_guard(d->path, d->is_chr);
-		if (g != G_OK) {
-			co_log("U-Boot environment on %s not written: %s.", d->path, guard_text(g));
-			return -EPERM;
-		}
-	}
-	return 0;
-}
-
-/* W489 F-01: may a child that writes the env (sfp_i2c -s) run? The devices are the ones /etc/fw_env.config names —
- * the file the child's own fw_setenv / uenv reads — each stat()ed as the child's open would see it (symlinks
- * followed). A device that does not exist cannot be opened by the child (fw_env opens without O_CREAT): allowed. An
- * unreadable or unparsable config is allowed only for the drop-in at its path with the switch on: nothing then
- * proves the env is not on an MTD. 0 = allowed; otherwise logged, with `what` naming the refused action. */
+/* W489 F-01: may a child that writes the env (sfp_i2c -s) run? omng_env.h 7. with this program's switch, "(deleted)" refused
+ * as for its own writes. 0 = allowed; otherwise logged, with `what` naming the refused action. */
 static int child_env_guard(const char *what)
 {
-	char text[1024];                               /* the size uenv_open reads it with */
-	struct uenv_cfg cfg;
-	long n = io_read_file("/etc/fw_env.config", text, sizeof text);
-	if (n < 0 || uenv_parse_config(text, (u32)n, &cfg)) {
-		if (CONFIG_ONU_MTD_WRITE && running_as_installed()) return 0;
+	char dev[sizeof ((struct uenv_dev *)0)->path];
+	int g = omng_env_child_guard(CONFIG_ONU_MTD_WRITE, false, dev, sizeof dev);
+	if (g == G_OK) return 0;
+	if (!dev[0])
 		co_log("%s not run: it writes the U-Boot environment, and /etc/fw_env.config cannot be read to prove "
-		       "that is not an MTD (%s).", what, guard_text(CONFIG_ONU_MTD_WRITE ? G_EXE : G_SWITCH));
-		return -EPERM;
-	}
-	for (u32 i = 0; i < cfg.ndev; i++) {
-		struct stat st;
-		bool chr = stat(cfg.dev[i].path, &st) == 0 && S_ISCHR(st.st_mode);
-		int g = dev_guard(cfg.dev[i].path, chr);
-		if (g != G_OK) {
-			co_log("%s not run: it writes the U-Boot environment on %s, which this copy may not (%s).", what,
-			       cfg.dev[i].path, guard_text(g));
-			return -EPERM;
-		}
-	}
-	return 0;
-}
-
-static bool in_batch(const char *entry, const char *const *names, u32 n)
-{
-	for (u32 i = 0; i < n; i++) {
-		size_t l = strlen(names[i]);
-		if (!strncmp(entry, names[i], l) && entry[l] == '=') return true;
-	}
-	return false;
+		       "that is not an MTD (%s).", what, guard_text(g));
+	else
+		co_log("%s not run: it writes the U-Boot environment on %s, which this copy may not (%s).", what, dev,
+		       guard_text(g));
+	return -EPERM;
 }
 
 /* sync (co_env_set_sync): uboot-tools' fw_env.c dirty rule as well — a batch that changes nothing still writes when the two
- * copies' data differ or one copy's CRC is bad (UENV_SYNC_COPIES: the same rule in lib/uenv, uenv_setvars) */
-static int env_set(const char *const *names, const char *const *values, u32 n, bool sync, bool pw_clear)
+ * copies' data differ or one copy's CRC is bad (UENV_SYNC_COPIES: the same rule in lib/uenv, uenv_setvars). pw_clear: the
+ * credential guard's ONE exception (nPassword's delete) armed — co_env_set_pw_clear only (W1036). keep_mac / *kept: the
+ * sequence's "keep a stored MAC" bits (W1368: factoryreset's ethaddr). The sequence — credential guard, simulation, tripwire,
+ * MTD guard, the env-safety verdict and the write — is omng_env.h's omng_uenv_write (W1363, ONE copy for every writer); the
+ * texts below are config_onu's. */
+static int env_set(const char *const *names, const char *const *values, u32 n, bool sync, bool pw_clear, u32 keep_mac,
+		   u32 *kept)
 {
+	if (kept) *kept = 0;
 	for (u32 i = 0; i < n; i++) co_dbg_exec("/usr/sbin/fw_setenv %s '%s'", names[i], values[i]);
 	env_invalidate();
 	int r = env_open_locked_f(sync ? UENV_SYNC_COPIES : 0);
@@ -607,57 +632,24 @@ static int env_set(const char *const *names, const char *const *values, u32 n, b
 		co_log("U-Boot environment not written: cannot read it (error %d).", r);
 		return r;
 	}
-	/* simulate the batch on the work buffer: refuse overflow, and prove nothing else changes (tripwire) */
-	u32 hdr = g_env.redundant ? 5 : 4, dlen = g_env.envsize - hdr;
-	const u8 *cur = g_env.img[g_env.current] + hdr;
-	u8 *sim = g_env.work + hdr;
-	/* W523 credential guard (omng_envguard.h): a batch that would DELETE a present nPassword / nSerial / goi_config /
-	 * ethaddr is refused whole — the tripwire below only sees variables OUTSIDE the batch. W1036: the guard's ONE exception
-	 * (nPassword's delete) is armed only by co_env_set_pw_clear — the PLOAM password's clear */
-	for (u32 i = 0; i < n; i++) {
-		const char *pv = uenv_get(cur, dlen, names[i]);
-		if (omng_env_refuse_delete_reset(names[i], values[i], pv && pv[0], pw_clear)) {
-			co_log("U-Boot environment not written: it would delete %s (credential guard).", names[i]);
-			r = -EPERM;
-			goto out;
-		}
+	struct omng_uenv_wr w = { .mtd_switch = CONFIG_ONU_MTD_WRITE, .accept_deleted = false, .pw_clear = pw_clear,
+				  .keep_mac = keep_mac };
+	r = omng_uenv_write(&g_cx, names, values, n, &w);
+	if (kept) *kept = w.kept;
+	switch (w.step) {
+	case OMNG_UENV_WR_OK: break;
+	case OMNG_UENV_WR_GUARD:
+		co_log("U-Boot environment not written: it would delete %s (credential guard).", names[w.idx[w.at]]);
+		break;
+	case OMNG_UENV_WR_FIT: co_log("U-Boot environment not written: the new values do not fit (error %d).", r); break;
+	case OMNG_UENV_WR_TRIPWIRE: co_log("U-Boot environment not written: variable %s would change (tripwire).", w.var); break;
+	case OMNG_UENV_WR_MTD:
+		co_log("U-Boot environment on %s not written: %s.", w.mtd_path, guard_text(w.mtd_verdict));
+		break;
+	case OMNG_UENV_WR_UNSAFE: co_log("U-Boot environment not written: %s.", w.why); break;
+	case OMNG_UENV_WR_REFUSED: co_log("U-Boot environment not written: it cannot be written (error %d).", r); break;
+	default: co_log("U-Boot environment write failed (error %d).", r); break;
 	}
-	memcpy(g_env.work, g_env.img[g_env.current], g_env.envsize);
-	for (u32 i = 0; i < n && !r; i++) {
-		bool ch;
-		r = uenv_set(sim, dlen, names[i], values[i], &ch);
-	}
-	if (r) {
-		co_log("U-Boot environment not written: the new values do not fit (error %d).", r);
-		goto out;
-	}
-	for (const char *e = uenv_next(cur, dlen, NULL); e; e = uenv_next(cur, dlen, e)) {
-		if (in_batch(e, names, n)) continue;
-		const char *eq = strchr(e, '=');
-		if (!eq) continue;
-		char nm[128];
-		strlcpy(nm, e, MIN(sizeof nm, (size_t)(eq - e + 1)));
-		const char *nv = uenv_get(sim, dlen, nm);
-		if (!nv || !str_eq(nv, eq + 1)) {
-			co_log("U-Boot environment not written: variable %s would change (tripwire).", nm);
-			r = -EIO;
-			goto out;
-		}
-	}
-	bool resync = sync && g_env.redundant &&
-		      (g_env.info.data_differ || !g_env.info.crc_ok[0] || !g_env.info.crc_ok[1]);
-	if (!memcmp(sim, cur, dlen) && !resync) goto out;   /* no real change (and no copy to resync): no erase, no write */
-	r = mtd_guard(&g_env);
-	if (r) goto out;
-	bool written;
-	char unsafe[160];
-	unsafe[0] = 0;
-	/* 2026-10-17 (omng_envsafe.h): never write an env U-Boot would not boot from, or one at another place than
-	 * /etc/fw_env.config says (a non-Huawei stick's layout) — refused whole, nothing written */
-	r = omng_uenv_setvars(&g_cx, names, values, n, &written, unsafe, sizeof unsafe);
-	if (r == -EPROTO) co_log("U-Boot environment not written: %s.", unsafe);
-	else if (r) co_log("U-Boot environment write failed (error %d).", r);
-out:
 	omng_uenv_unlock(&g_cx);
 	env_invalidate();
 	if (r) {
@@ -666,6 +658,7 @@ out:
 	}
 	/* read back through a fresh open + copy selection, exactly as the next reader will */
 	for (u32 i = 0; i < n; i++) {
+		if ((w.kept >> i) & 1u) continue;           /* the stored MAC kept: not the value asked for, by design */
 		const char *v = co_env_peek(names[i]);
 		bool ok = values[i][0] ? (v && str_eq(v, values[i])) : !v;
 		if (!ok) {
@@ -678,17 +671,17 @@ out:
 
 int co_env_set(const char *const *names, const char *const *values, u32 n)
 {
-	return env_set(names, values, n, false, false);
+	return env_set(names, values, n, false, false, 0, NULL);
 }
 
 int co_env_set_sync(const char *const *names, const char *const *values, u32 n)
 {
-	return env_set(names, values, n, true, false);
+	return env_set(names, values, n, true, false, 0, NULL);
 }
 
-int co_env_set_pw_clear(const char *const *names, const char *const *values, u32 n)
+int co_env_set_pw_clear(const char *const *names, const char *const *values, u32 n, u32 keep_mac, u32 *kept)
 {
-	return env_set(names, values, n, false, true);
+	return env_set(names, values, n, false, true, keep_mac, kept);
 }
 
 /* TASKS #632 (b): co_sys.h */

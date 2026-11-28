@@ -178,6 +178,20 @@
    "worked_source": "TASKS #717 (the tester); W1121 §4 (run_v2_wa)"
   },
   {
+   "tester": "thaad (the same line on r682: a Huawei OLT; the line's stock ONT is a Huawei gateway)",
+   "sessions": "r682_thaad_huawei",
+   "internet": {
+    "olt_vid": 10
+   },
+   "internet_source": "the report's Service Map (tester_logs/2026-11-21_r682_thaad_huawei/service_map.scrubbed.json): one bridge, the router's port 0x0004 filtering VLAN 10 (forward operation 4); VLAN 10 is the internet as on r674 (DATA)",
+   "olt_vendor": null,
+   "olt_vendor_source": "masked in the no-consent report (OLT-G attr 1); the tester names a Huawei OLT; not fed: no ALCL arm applies either way",
+   "needed": "internet (VLAN 10), a set-top connection on VLAN 20 (the stock gateway ends it inside itself) and voice on VLAN 30 (the OLT ends it at the ONT's own IP host, ME 134) - every one to his router, tagged as the OLT sends it (gpon.onu.tvlan 10:10,20:20,30:30)",
+   "needed_source": "the tester via the coordinator (W1334 part V1, 2026-11-25) and his recorded settings (BUILD.scrubbed.txt)",
+   "worked": "on r682: VLAN 10 and 30 reached his router; VLAN 20 did not (the map: not delivered, the router's port admits none of its VLANs); writing VLAN 20 into ME 84 0x0004's list by hand gave his router's DHCP client a lease on VLAN 20 at once, lost at the next registration",
+   "worked_source": "the report's Service Map (DATA) and the tester's own live test, his words (W1334 part V1)"
+  },
+  {
    "tester": "kytechngaming (Turkcell Superonline)",
    "sessions": "kytech",
    "internet": {
@@ -238,6 +252,14 @@
      "source": "W1105 §1d: 18 MIB reset requests in the trace (41 in the SUMMARY), 24 Gets of ME 350 / 373 answered 4, ONU2-G attr 2 read as 0xa0 right before a reset (DATA)"
     }
    ]
+  },
+  {
+   "tester": "Tersine (Turknet, Turkey; the G-010G-R identity)",
+   "sessions": "tersine",
+   "olt_vendor": "ALCL",
+   "olt_vendor_source": "W1306 M3, INFERENCE from the OLT's own requests (its OLT-G vendor id is masked in the report): it creates and reads Nokia's private MEs 65281 (Alu47GemPortPmData) and sets 65296 / 65297 / 65302 / 65304 (Alu47GenericV2, UniSMV2, CigOntGeneric1, NtpConfigV2) — ALU vendor classes only a Nokia ISAM provisions (port_scoping/tester_logs/2026-11-14_r682_tersine_turknet/run-omci_trace.scrubbed.txt)",
+   "needed": "internet through the module presenting the G-010G-R (persona g010g_r by the identity ALCL / G-010G-R)",
+   "worked": "O5 from tick 0135 with no exit after it (59 ticks, SUMMARY of his r682 report)"
   }
  ]
 }

@@ -213,7 +213,7 @@ def run_all(a, binary, keep, only=None, verbose=True):
         o_ok, o_why = others_same(r1)
         quiet = "has a wrong checksum" not in r1["syslog"] + r1["stderr"]
         ok = (fixture and drv(r1, 0, 40) == FACTORY and a2 is not None and a2[0:40] == FACTORY and cc_ok(a2) and o_ok and
-              sd.writes(r1) == 2 and LINE_OK in r1["syslog"] and quiet and r1["rc"] == 0 and
+              sd.writes(r1) == 1 and LINE_OK in r1["syslog"] and quiet and r1["rc"] == 0 and
               r1["inst1"][1 + 95] == sum(r1["inst1"][1:1 + 95]) & 0xff)
         rows.append(("restore_cc", "first boot", ok, "fixture CC_DMI wrong %s, driver %s, stored %s, stored CC_DMI ok %s, %s, "
                      "writes %s, restore line %s, no checksum line %s, rc %s" % (

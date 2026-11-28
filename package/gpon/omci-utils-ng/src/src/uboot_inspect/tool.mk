@@ -25,7 +25,6 @@ UI_DIR    := src/uboot_inspect
 OMNG_SRC_uboot_inspect    := src/uboot_inspect/uboot_inspect.c
 UI_INC    := -I$(UI_DIR) -Isrc/common
 UI_CORE   := $(addprefix $(UI_DIR)/,ui_core.c ui_hash.c)
-UI_DEPS   := $(UI_DIR)/ui.h src/common/omng_status.h $(HDRS)
 UI_WORK   ?= $(abspath $(SCRATCH))/uboot_inspect
 UI_REAL   ?= $(BIG)/device_backup/mtd0_uboot.bin $(BIG)/device_backup/spare/spare_mtd0_uboot.bin
 UI_REAL_ENV ?= $(BIG)/device_backup/mtd1_uboot_env.bin $(BIG)/device_backup/spare/spare_mtd1_uboot_env.bin
@@ -33,7 +32,7 @@ UI_LUCI_PLUGIN ?= $(BIG)/openwrt-build/openwrt/package/luci-app-gpon/root/usr/sh
 UI_LUCI_ACL ?= $(BIG)/openwrt-build/openwrt/package/luci-app-gpon/root/usr/share/rpcd/acl.d/luci-app-gpon.json
 UI_UCODE_ROOT ?= $(STAGING_DIR)/target-mips_24kc_musl/root-lantiq
 
-$(BH)/ui_host: $(UI_DIR)/test/ui_host.c $(UI_CORE) src/common/omng_status.c $(UI_DEPS) $(PURE_SRC) | $(BH)
+$(BH)/ui_host: $(UI_DIR)/test/ui_host.c $(UI_CORE) src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(UI_INC) -o $@ $< $(UI_CORE) src/common/omng_status.c $(PURE_SRC)
 
 TOOL_BINS  += $(BH)/ui_host

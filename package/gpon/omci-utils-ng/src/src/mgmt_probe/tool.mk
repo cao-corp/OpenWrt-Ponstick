@@ -26,7 +26,7 @@ MP_INC  := -I$(MP_DIR) -Isrc/common
 MP_DEPS := $(MP_DIR)/mp.h src/common/omng_status.h $(HDRS)
 MP_WORK ?= $(abspath $(SCRATCH))/mgmt_probe
 
-$(BH)/mp_test: $(MP_DIR)/test/mp_test.c $(MP_DIR)/mp_core.c src/common/omng_status.c $(PURE_SRC) $(MP_DEPS) | $(BH)
+$(BH)/mp_test: $(MP_DIR)/test/mp_test.c $(MP_DIR)/mp_core.c src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(MP_INC) -o $@ $< $(MP_DIR)/mp_core.c src/common/omng_status.c $(PURE_SRC)
 $(BM)/mp_test: $(MP_DIR)/test/mp_test.c $(MP_DIR)/mp_core.c src/common/omng_status.c $(MP_DEPS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(MP_INC) $(LDSTATIC) -o $@ $< $(MP_DIR)/mp_core.c src/common/omng_status.c $(BM)/libng.a

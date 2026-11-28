@@ -64,7 +64,7 @@ STOCK2_GPON ?= $(BIG)/unpacked/stock2/rootfs/etc/config/gpon
 # applet's (it was /usr/sbin/omci_ngd while omci_ngd was its own program).
 OMNG_SRC_omci_ngd = $(NGD_DIR)/omci_ngd.c $(filter-out src/common/omng_status.c $(NGD_DIR)/ngd_live.c src/trace/trace_dec.c,$(NGD_PURE)) \
                     $(filter-out $(NGD_DIR)/ngd_drv.c,$(NGD_SYS)) $(NGD_UBUS) $(NGD_DIR)/ngd_mod.c $(SFP_DAEMON) $(OCAL_MODULE_SRC)
-OMNG_FL_omci_ngd  = $(OMCID_GLUE_FL) -DNGD_MODULES -DSFP_I2C_MTD_WRITE=1
+OMNG_FL_omci_ngd  = $(OMCID_GLUE_FL) -DNGD_MODULES -DSFP_I2C_MTD_WRITE=1 -DOCAL_MTD_WRITE=1
 # omci_ngd.sbx: TEST ONLY — the same daemon code with -DNGD_SANDBOX (every path relative to $OMCI_NGD_ROOT; its ubusd socket
 # ./var/run/ubus/ubus.sock), no module; static like the shipped program, the same libubus / libubox archives (a prerequisite
 # added in src/omng/tool.mk: TARGET_STAGING is src/omcid/tool.mk's, read after this file)
@@ -82,21 +82,21 @@ $(BM)/ngd_guard.sbx: $(NGD_GUARD_SRC) $(NGD_PURE) $(NGD_HDRS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(NGD_INC) -DNGD_SANDBOX $(LDSTATIC) -o $@ $(NGD_GUARD_SRC) $(NGD_PURE) $(BM)/libng.a
 $(BM)/ngd_test: $(NGD_DIR)/test/ngd_test.c $(NGD_PURE) $(NGD_HDRS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(NGD_INC) $(LDSTATIC) -o $@ $< $(NGD_PURE) $(BM)/libng.a
-$(BH)/ngd_test: $(NGD_DIR)/test/ngd_test.c $(NGD_PURE) $(PURE_SRC) $(NGD_HDRS) | $(BH)
+$(BH)/ngd_test: $(NGD_DIR)/test/ngd_test.c $(NGD_PURE) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(NGD_INC) -o $@ $< $(NGD_PURE) $(PURE_SRC)
 # TASKS #701 (W1097): the drop recorder — a replayed drop through the real event model, a day of ring traffic, the bounds
 $(BM)/ngd_drop_test: $(NGD_DIR)/test/ngd_drop_test.c $(NGD_PURE) $(NGD_HDRS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(NGD_INC) $(LDSTATIC) -o $@ $< $(NGD_PURE) $(BM)/libng.a
-$(BH)/ngd_drop_test: $(NGD_DIR)/test/ngd_drop_test.c $(NGD_PURE) $(PURE_SRC) $(NGD_HDRS) | $(BH)
+$(BH)/ngd_drop_test: $(NGD_DIR)/test/ngd_drop_test.c $(NGD_PURE) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(NGD_INC) -o $@ $< $(NGD_PURE) $(PURE_SRC)
 $(BM)/ngd_ev_test: $(NGD_DIR)/test/ngd_ev_test.c $(NGD_PURE) $(NGD_HDRS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(NGD_INC) $(LDSTATIC) -o $@ $< $(NGD_PURE) $(BM)/libng.a
-$(BH)/ngd_ev_test: $(NGD_DIR)/test/ngd_ev_test.c $(NGD_PURE) $(PURE_SRC) $(NGD_HDRS) | $(BH)
+$(BH)/ngd_ev_test: $(NGD_DIR)/test/ngd_ev_test.c $(NGD_PURE) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(NGD_INC) -o $@ $< $(NGD_PURE) $(PURE_SRC)
 # -DNGD_LIVE_PUSH_PROBE (r626 P7): ngd_live_push calls the test's probe between a sample's values and its time
 $(BM)/ngd_live_test: $(NGD_DIR)/test/ngd_live_test.c $(NGD_PURE) $(NGD_HDRS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(NGD_INC) -DNGD_LIVE_PUSH_PROBE=ngd_live_test_probe $(LDSTATIC) -o $@ $< $(NGD_PURE) $(BM)/libng.a
-$(BH)/ngd_live_test: $(NGD_DIR)/test/ngd_live_test.c $(NGD_PURE) $(PURE_SRC) $(NGD_HDRS) | $(BH)
+$(BH)/ngd_live_test: $(NGD_DIR)/test/ngd_live_test.c $(NGD_PURE) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(NGD_INC) -DNGD_LIVE_PUSH_PROBE=ngd_live_test_probe -o $@ $< $(NGD_PURE) $(PURE_SRC)
 
 TOOL_BINS  += $(BM)/omci_ngd.sbx $(BM)/ngd_guard.sbx $(BM)/ngd_test \
@@ -174,7 +174,7 @@ test-omci_ngd-drops: $(BH)/ngd_drop_test $(BH)/omng_strip
 # olt.identity events only (TASKS #672: the five that fed the deleted compatibility engine are gone) and reads none of omcid's
 # documents but omcid.json; the sandbox build is static too
 NGD_AP := $(BM)/omngobj/ap/omci_ngd.o
-test-omci_ngd-gates: $(BM)/omci_ngd $(BM)/omng $(BM)/omng.full $(BM)/omci_ngd.sbx $(BM)/ngd_guard.sbx
+test-omci_ngd-gates: $(BM)/omci_ngd $(BM)/omng $(BM)/omng.full $(BM)/omci_ngd.sbx $(BM)/ngd_guard.sbx $(BM)/obj/ocal_cli.o
 	@test -L $(BM)/omci_ngd && test "$$(readlink $(BM)/omci_ngd)" = omng || { echo "gate: build/mips/omci_ngd is not the omng applet symlink (TASKS #663)"; exit 1; }
 	python3 tools/check_static.py --readelf $(READELF) $(BM)/omng $(BM)/omci_ngd.sbx
 	@$(CROSS)nm $(BM)/omng.full | grep -qE ' T omng_omci_ngd_main$$' || { echo "gate: omng.full does not define omng_omci_ngd_main"; exit 1; }
@@ -201,6 +201,11 @@ test-omci_ngd-gates: $(BM)/omci_ngd $(BM)/omng $(BM)/omng.full $(BM)/omci_ngd.sb
 	@strings $(BM)/omci_ngd.sbx | grep -qx './api.page' || { echo "gate: sandbox build lacks the test-only page knob (probe broken)"; exit 2; }
 	@! strings $(BM)/omng | grep -qx './api.page' || { echo "gate: the shipped omng contains the test-only page knob (W895)"; exit 1; }
 	@strings $(NGD_AP) | grep -qx 'slow_since' && strings $(NGD_AP) | grep -qx 'inventory' && strings $(NGD_AP) | grep -qx 'watch' || { echo "gate: the omci_ngd applet does not serve the object omci_ngd's methods (W895, W900's watch)"; exit 1; }
+	@# W1368: ocal's MTD switch, pinned as test-monitor-gates pins the monitor's — the shipped server (ocal_cli.c as the omci_ngd
+	@# applet compiles it, OCAL_MTD_WRITE=1) carries no copy of the switch-off text, the test build's (OCAL_MTD_WRITE=0) does
+	@strings $(BM)/obj/ocal_cli.o | grep -q 'this build has MTD writes disabled' || { echo "gate: ocal's test build is not OCAL_MTD_WRITE=0 (probe broken)"; exit 2; }
+	@test -f $(BM)/omngobj/ap/omci_ngd.d/ocal_cli.o || { echo "gate: the omci_ngd applet's ocal_cli.o is missing (probe broken)"; exit 2; }
+	@! strings $(BM)/omngobj/ap/omci_ngd.d/ocal_cli.o | grep -q 'this build has MTD writes disabled' || { echo "gate: the shipped ocal server is not OCAL_MTD_WRITE=1"; exit 1; }
 
 # TASKS #528: sbx_reap.py's selftest first — every sandbox daemon dies with its harness (prctl + atexit, each proven alone)
 # TASKS #632 N2.7: the sandboxes run the sandbox build beside the image's ubusd (one user namespace per run: unshare -r); since

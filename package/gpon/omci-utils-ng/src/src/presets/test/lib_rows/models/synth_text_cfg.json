@@ -1,0 +1,90 @@
+{
+ "format": "oem-model-1",
+ "id": "synth_text_cfg",
+ "label": "Synthetic synth_text_cfg",
+ "identity": {
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value",
+  "256.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "256.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "256.4": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "257.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "257.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.3": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.4": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.3": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.4": {
+   "not_known": "synthetic: nothing to settle"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ },
+ "mib": {
+  "file": "synth_text_cfg.ini",
+  "configuration": {
+   "board": {
+    "v": "synthetic board 4",
+    "kind": "product",
+    "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+   },
+   "major": {
+    "not_known": "synthetic: bounded, not read",
+    "kind": "assumed",
+    "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+   }
+  },
+  "builds": [
+   "SYNTH4"
+  ],
+  "modes": {
+   "b": {
+    "not_known": "synthetic: the MIB of mode b was not read — what names no mode loads there",
+    "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+   }
+  },
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ },
+ "modes": [
+  {
+   "name": "a",
+   "when": {
+    "olt_identified": true,
+    "olt_vendor_not": "ALCL"
+   },
+   "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+  },
+  {
+   "name": "b",
+   "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+  }
+ ]
+}

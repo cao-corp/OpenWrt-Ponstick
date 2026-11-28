@@ -199,6 +199,23 @@ int omcid_pm_iphost_proc(u16 iphost_me, u32 out[6], void *user);
  * *out = 0) · -1 the value line has no number at that place. */
 int omcid_pm_proc_counter(const char *text, const char *prefix, const char *name, u32 *out);
 
+/* ============================================================== W1297: a PERSONA's PM class (library `pm`, omcid_library.h)
+ * ONE generic binding from a PM attribute to a module counter, declared in data: the class is the persona's own layout, the
+ * PM group runs it — Create (set by create, the interval context), Delete, Set (the threshold data id), Get (the PREVIOUS
+ * interval) and Get current data (the current one), the driver keeping both intervals as for every EXTERNAL PM class above —
+ * and each attribute that names a `source` reads it at the attribute's width (a 4-byte one the low 32 bits, a 5-byte one 40,
+ * as stock2's me_counters_get does); an attribute without one reads 0 — what the OEM answers where the module has no counter
+ * of what it adds there (a counter word of its indication with no match in this driver reads as an indication of 0). The
+ * sources (word: what it counts), each the sum over every GEM port network CTP of the MIB that has a GEM port (a CTP not yet
+ * mapped carries no traffic and is skipped; a driver error on a mapped one fails the read: -13):
+ *   gem.rx_frames.sum   GEM frames received (gpe_cnt_gem_val rx.frames, PM_IOC_GEM_COUNTER_GET)
+ *   gem.tx_frames.sum   GEM frames sent (tx.frames)
+ * (the G-010G-R's ME 65281: MecMgr mec_PmGemPortUpdateTbl adds every port's indication into one record — W1299 §4.1)
+ * No threshold-crossing alert is raised for such a class (W1297 §6: its TCA mapping is not decoded). */
+enum { OMCID_PMSRC_NONE = 0, OMCID_PMSRC_GEM_RXF_SUM, OMCID_PMSRC_GEM_TXF_SUM, OMCID_PMSRC__N };
+const char *omcid_pm_source_word(u8 id);          /* the word of source id (1 ..), NULL for 0 and past the last */
+void omcid_pm_persona_class(struct me_class *cls); /* the PM group's actions + shutdown on a persona's PM class (the loader) */
+
 /* ================================================================================ the omci_api PM layer (PURE) */
 /* Return 0 or <0 (-errno from the device, OMCI_API_ERROR / OMCI_API_NOT_FOUND from a mapper miss); every out pointer is a
  * u64. curr = 1 for the current interval (Get-current-data), 0 for the previous one (Get). */

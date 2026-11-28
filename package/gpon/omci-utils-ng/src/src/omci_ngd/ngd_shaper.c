@@ -22,13 +22,6 @@ static const struct { const char *verb; u32 bound; } sh_verbs[] = {
 
 const char *const ngd_sh_words[NGD_SH_NW] = { "pass0", "pass1", "src0", "src1", "tbc0", "tbc1", "col", "qosl", "ts_tacc" };
 
-bool ngd_sh_verb_ok(const char *verb)
-{
-	for (u32 i = 0; i < ARRAY_LEN(sh_verbs); i++)
-		if (str_eq(verb, sh_verbs[i].verb)) return true;
-	return false;
-}
-
 int ngd_sh_cmd(char *buf, u32 cap, const char *verb, u32 arg)
 {
 	strbuf sb;

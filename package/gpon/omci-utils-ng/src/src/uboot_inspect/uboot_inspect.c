@@ -23,26 +23,8 @@
 #include <time.h>
 #include <sys/mman.h>
 
-#define CLOCK_PROCESS_CPUTIME 2
 #define UI_CHUNK (64u << 10)
 
-static u32 cpu_ms(void)
-{
-	struct timespec ts;
-	if (clock_gettime(CLOCK_PROCESS_CPUTIME, &ts) < 0) return 0;
-	return (u32)((u64)ts.tv_sec * 1000u + (u64)ts.tv_nsec / 1000000u);
-}
-
-static s32 rss_peak_kb(void)
-{
-	char b[4096];
-	if (io_read_file("/proc/self/status", b, sizeof b) <= 0) return -1;
-	const char *p = strstr(b, "VmHWM:");
-	if (!p) return -1;
-	u32 v;
-	if (parse_u32(p + 6, NULL, 10, &v) < 0) return -1;
-	return (s32)v;
-}
 
 static void usage_fd(int fd)
 {
@@ -111,7 +93,7 @@ int main(int argc, char **argv, char **envp)
 				   "nothing is reported from it; fw_printenv reads it\n", devpath);
 
 	u64 t1 = mono_ms();
-	struct ui_cost c = { devpath, (u32)(t1 - t0), cpu_ms(), rss_peak_kb(), getpid(), (u32)((t1 - t0) / 1000u),
+	struct ui_cost c = { devpath, (u32)(t1 - t0), omng_cpu_ms(), omng_rss_peak_kb(), getpid(), (u32)((t1 - t0) / 1000u),
 	                     (u32)(t1 / 1000u) };
 	strbuf sb;
 	sb_init(&sb, (char *)m + UI_DEV_CAP, UI_JSON_CAP);

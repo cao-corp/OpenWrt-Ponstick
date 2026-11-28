@@ -1,7 +1,7 @@
 #!/bin/sh
 # #CLONE-DELTA(native bring-up) (TASKS #657 steps B and C6): the EEPROM monitor runs inside omci_ngd (W933), so that service
 #   is stopped and started around the reload; its stop returns once omci_ngd has exited (W1038), so the rmmod finds no
-#   open EEPROM device; sfp_eeprom.sh's boot one-shots run here as it ran them. Another program with the device open (omcid)
+#   open EEPROM device; the monitor sets the EEPROM up at its start (W1307 L1). Another program with the device open (omcid)
 #   is never stopped here: the script refuses, naming it, and every failed step exits 1 (W1038, W1042 F2). Applied by
 #   stock2_payload.py.
 
@@ -39,10 +39,5 @@ if ! insmod mod_sfp_i2c debug=${DEBUG_LEVEL}; then
 	     "loads (insmod mod_sfp_i2c, or reboot the module)" >&2
 	exit 1
 fi
-[ -e /etc/init.d/omci_ngd ] && {
-	eeprom=$(uci -q get sfp_eeprom.default.eeprom)
-	sfp_i2c -d yes
-	sfp_i2c -e ${eeprom:-1}
-	sfp_i2c -P enable
-	/etc/init.d/omci_ngd start
-}
+# the set-up is the EEPROM monitor's: the reloaded module reports nothing loaded, and the monitor, started here, sets it up
+[ -e /etc/init.d/omci_ngd ] && /etc/init.d/omci_ngd start

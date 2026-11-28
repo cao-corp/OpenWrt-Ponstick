@@ -11,6 +11,7 @@
 #include "mp.h"
 #include "omng_status.h"
 #include "str/str.h"
+#include "gpon/gpon.h"
 #include <string.h>
 
 #if defined(__mips__)
@@ -97,10 +98,10 @@ static void t_parse(void)
 
 static void t_state(void)
 {
-	expect(mp_parse_state("PLOAM[0]\ncurrent state = 5\nprevious state = 4\n") == 5, "mp:state.o5");
-	expect(mp_parse_state("current state = 1\n") == 1, "mp:state.o1");
-	expect(mp_parse_state("nothing here\n") == -1, "mp:state.absent");
-	expect(mp_parse_state("current state = 999\n") == -1, "mp:state.oob");
+	expect(gpon_onu_status_state("PLOAM[0]\ncurrent state = 5\nprevious state = 4\n") == 5, "mp:state.o5");
+	expect(gpon_onu_status_state("current state = 1\n") == 1, "mp:state.o1");
+	expect(gpon_onu_status_state("nothing here\n") == -1, "mp:state.absent");
+	expect(gpon_onu_status_state("current state = 999\n") == -1, "mp:state.oob");
 }
 
 /* ------------------------------------------------------------------------------------------- the verdict ladder */
@@ -190,7 +191,6 @@ static void t_render(void)
 	expect(has(d, "\"version\":\"1\""), "mp:render.version");
 	expect(has(d, "\"verdict\":\"vlan_not_reaching\"") && has(d, "\"diagnosis\":\"a\""), "mp:render.verdict");
 	expect(has(d, "\"mgmt_vlan\":4015"), "mp:render.vlan");
-	expect(has(d, "\"lan_port\":4") && has(d, "\"epn\":68"), "mp:render.port");
 	expect(has(d, "\"o5\":true") && has(d, "\"ploam_state\":5"), "mp:render.fibre");
 	expect(has(d, "\"tx_packets\":10") && has(d, "\"rx_packets\":0"), "mp:render.counters");
 	expect(has(d, "\"window\":null"), "mp:render.no_window");

@@ -73,8 +73,8 @@ MUTANTS = [
      "qh.section:gem_ports"),
     ("shaper_unmapped", "src/qos_hw/qh.c", "if (l[1] < QH_SBINS && W->shaper_at[l[1]] < 0) W->shaper_at[l[1]] = (s16)i;", "", "sbx",
      "qh.section:queues"),
-    ("nodev_rc0", "src/qos_hw/qos_hw.c", "\t\trc = 2;\n", "", "sbx", "qh.nodev_rc2"),
-    ("usage_rc0", "src/qos_hw/qos_hw.c", "\treturn 2;\n}\n\nstatic long call", "\treturn 0;\n}\n\nstatic long call", "sbx",
+    ("nodev_rc0", "src/qos_hw/qh_main.c", "\t\trc = 2;\n", "", "sbx", "qh.nodev_rc2"),
+    ("usage_rc0", "src/qos_hw/qh_main.c", "\treturn 2;\n}\n\nstatic long call", "\treturn 0;\n}\n\nstatic long call", "sbx",
      "qh.usage_rc2:--nope"),
 ]
 
@@ -98,7 +98,7 @@ def build_and_run(a, d, where):
         raise Broken("qh_mutate: BROKEN: host build\n" + out[-1500:])
     if where == "unit":
         return sh(unit, d)
-    rc, out = sh("%s -o %s src/qos_hw/qos_hw.c src/qos_hw/qh.c %s" % (a.mips_cc, sbx, a.mips_lib), d)
+    rc, out = sh("%s -o %s src/qos_hw/qos_hw.c src/qos_hw/qh.c src/qos_hw/qh_main.c %s" % (a.mips_cc, sbx, a.mips_lib), d)
     if rc:
         raise Broken("qh_mutate: BROKEN: MIPS build\n" + out[-1500:])
     root = os.path.join(d, "sbxroot")

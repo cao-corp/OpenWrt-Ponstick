@@ -198,7 +198,7 @@ class Box:
         self.put("etc/fw_env.config", "/dev/envfile 0x0 0x10000 0x10000\n/dev/envfile 0x40000 0x10000 0x10000\n")
         open(os.path.join(R, "dev/envfile"), "wb").write(envimg or env_image(env or unit_env(u)))
         self.put("sys/kernel/debug/spi-falcon/flash_health/unique_id", UNITS[u]["uid"] + "\n")
-        self.put("etc/peterpon_release", "PETERPON_NAME=Peter-Pon\nPETERPON_REVISION=rSBX\n")
+        self.put("etc/peterpon_release", 'PETERPON_NAME="Peter-Pon"\nPETERPON_REVISION="rSBX"\n')
         self.put("etc/config/network", network or network_text(u))
         self.put("etc/config/gpon", gpon or gpon_text(u))
         seed = UNITS[u]["seed"]
@@ -608,6 +608,62 @@ def case_other(a):
         rc, txt, _ = restore(b, arch)
         check(rc == 0 and "GPON identity: the backup's" in txt and "fibre" not in txt and "WARNING" not in txt,
               "sbx:%s.no_notice" % tag, txt[-400:])
+
+
+def network_homes(u, lct=None, host=None):
+    """the r684 shape (N3): the migration table's homes, config_generate's device sections renamed in place after their ports
+    (network.lct0_dev, network.host_dev), no interface copies — the MACs given (default: the unit's)"""
+    U = UNITS[u]
+    return ("\nconfig device 'lct0_dev'\n\toption name 'lct0'\n\toption macaddr '%s'\n\n"
+            "config interface 'lct'\n\toption device 'lct0'\n\toption proto 'static'\n\toption ipaddr '192.168.1.1'\n"
+            "\toption netmask '255.255.255.0'\n\toption zone 'lan'\n\n"
+            "config device 'host_dev'\n\toption name 'host'\n\toption macaddr '%s'\n\n"
+            "config interface 'host'\n\toption device 'host'\n\toption proto 'dhcp'\n" % (lct or U["lctmac"], host or U["mac"]))
+
+
+def network_copies_only(u):
+    """a configuration with no `config device` section (older than r604, or LuCI's Devices tab removed them): the interfaces'
+    own macaddr are the MACs in force"""
+    U = UNITS[u]
+    return ("\nconfig interface 'lct'\n\toption device 'lct0'\n\toption proto 'static'\n\toption ipaddr '192.168.1.5'\n"
+            "\toption netmask '255.255.255.0'\n\toption macaddr '%s'\n\n"
+            "config interface 'host'\n\toption device 'host'\n\toption proto 'dhcp'\n\toption macaddr '%s'\n" % (U["lctmac"], U["mac"]))
+
+
+def case_other_named(a):
+    """N3 (the r682 tester note's second reader, D3): ANOTHER module's archive restored on THIS module whose MAC homes the migration
+    already NAMED (network.lct0_dev / host_dev, this module's custom MACs in them). Until N3 an archive's anonymous `config device`
+    matched only an anonymous section here: no match -> the archive's MAC deleted, not replaced by this module's -> the derivation;
+    this module's custom MACs were lost. Now each archive section THE resolver reads (its home, else its interface's copy) takes the
+    MAC THE resolver reads here; every other MAC option takes its match's (a device section by its `name`) or goes."""
+    A = UNITS["A"]
+    CL, CH = "02:00:00:00:a2:77", "02:00:00:00:a0:77"      # this module's custom MACs (not its derivation)
+    # named_target also carries a third netdev's `config device` (anonymous in the archive, a section of another name here):
+    # matched by its `name`, it takes this module's MAC
+    shapes = (("named_target", network_text("B", ip="192.168.1.5") +
+               "\nconfig device\n\toption name 'lan9'\n\toption macaddr '02:00:00:00:b9:00'\n",
+               {"@device[0].macaddr": CL, "@device[1].macaddr": CH, "lct.macaddr": None, "host.macaddr": None,
+                "@device[2].macaddr": "02:00:00:00:a9:77"}),
+              ("named_both", network_homes("B"),
+               {"lct0_dev.macaddr": CL, "host_dev.macaddr": CH, "lct.macaddr": None, "host.macaddr": None}),
+              ("copies_only", network_copies_only("B"),
+               {"lct.macaddr": CL, "host.macaddr": CH, "@device[0].macaddr": None}))
+    for tag, net_b, want in shapes:
+        _, arch = make_archive_of(a, "B", name="B_" + tag, extra_network=net_b)
+        b = Box(a, "named_" + tag).build("A", network=network_homes("A", lct=CL, host=CH) +
+                                          "\nconfig device 'lan9dev'\n\toption name 'lan9'\n\toption macaddr '02:00:00:00:a9:77'\n")
+        b.run("unit_env", "snapshot")
+        rc, out, err = restore(b, arch, "--json")
+        check(rc == 0, "sbx:named.%s.rc" % tag, out[-300:] + err[-300:])
+        no_values(out, ("A", "B"), "sbx:named.%s.no_values" % tag)
+        n = b.uci("network")
+        got = {k: n.get(k) for k in want}
+        check(got == want, "sbx:named.%s.this_modules_macs" % tag, "got %s, want %s" % (got, want))
+        check(not any(v in (b.get("etc/config/network") or b"").decode() for v in (UNITS["B"]["mac"], UNITS["B"]["lctmac"],
+                                                                                 "02:00:00:00:b9:00")),
+              "sbx:named.%s.no_archive_mac" % tag)
+        e = b.env()
+        check(e.get("ethaddr") == A["mac"], "sbx:named.%s.ethaddr_kept" % tag, str(e.get("ethaddr")))
 
 
 def a2_text(serial8, loid=b"TGTLOIDA0001", lpwd=b"TGTPWA01", mode=1):
@@ -1237,7 +1293,8 @@ def main():
     if rc != 0 or "goi_config" not in out:
         print("BROKEN PROBE: omng did not run in the chroot: rc %d %s %s" % (rc, out[:200], err[:200]))
         return 2
-    cases = [case_snapshot, case_writethrough, case_plan, case_same, case_uimenu, case_migrate, case_zones, case_other, case_other_exact, case_old, case_damaged, case_conflict,
+    cases = [case_snapshot, case_writethrough, case_plan, case_same, case_uimenu, case_migrate, case_zones, case_other, case_other_named,
+             case_other_exact, case_old, case_damaged, case_conflict,
              case_envsafe, case_errors, case_sysupgrade, case_cut, case_own_cycle]
     for c in cases:
         if a.only and a.only not in c.__name__:

@@ -29,7 +29,7 @@ for (let arg in ARGV) {
 	}
 	else {
 		const r = m[2];
-		const inp = D.collect({ root: r, refresh_model: false });
+		const inp = D.collect({ root: r });
 		const ref = D.trace_norm(fs.readfile(r + '/ref.json'));
 		const jt = sprintf('%J', inp.trace), jr = sprintf('%J', ref);
 		out[arg] = { same: jt === jr, reason: inp.trace.reason, records: length(inp.trace.records ?? []),

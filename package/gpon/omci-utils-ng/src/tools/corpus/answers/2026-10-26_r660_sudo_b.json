@@ -4,512 +4,1413 @@
 "commit": "43e936e6",
 "run": "W978 re-pin (corpus_run --image head --jobs 4 on 43e936e6's tree): the answers with ONU2-G SysUpTime / PM interval end time zeroed (corpus_gate normalise_answer); the raw sha1 equals the W974 pin on all 11892 rows, result bytes too; 35 rows moved"
 },
-"about": "omcid's answer to every fed frame: [frame, request header (type dev class inst), result byte, sha1[:12] of the answer without its TCI]; upload = the MIB upload's class:instance",
+"about": "omcid's answer to every fed frame: [frame, request header (type dev class inst), result byte, sha1[:12] of the answer without its TCI (its volatile attributes zeroed), and - W1334 T12 - its fields: [[class, instance, {field: sha1[:12] of its bytes}]] (corpus_gate.answer_fields; absent on a row no run reproducing it gave)]; upload = the MIB upload's class:instance",
 "answers": [
 [
 0,
 "4f0a00020000",
 "00",
-"00fff6787e9c"
+"00fff6787e9c",
+[
+[
+2,
+0,
+{
+"content": "95e562a869ef"
+}
+]
+]
 ],
 [
 1,
 "490a00830000",
 "00",
-"f1e44ffdce26"
+"f1e44ffdce26",
+[
+[
+131,
+0,
+{
+"1": "65aea98c57dc",
+"rest": "3082a2f97b22",
+"masks": "9069ca78e745"
+}
+]
+]
 ],
 [
 2,
 "480a01000000",
 "00",
-"9a0b6f213e31"
+"9a0b6f213e31",
+[
+[
+256,
+0,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 3,
 "480a00830000",
 "00",
-"f2b3c37f2559"
+"f2b3c37f2559",
+[
+[
+131,
+0,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 4,
 "440a010c07ff",
 "00",
-"909ae7c5c018"
+"909ae7c5c018",
+[
+[
+268,
+2047,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 5,
 "440a01190001",
 "00",
-"b1da495b310c"
+"b1da495b310c",
+[
+[
+281,
+1,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 6,
 "480a01190001",
 "03",
-"a678f4f335e3"
+"a678f4f335e3",
+[
+[
+281,
+1,
+{
+"unsupported": "1489f923c4dc",
+"failed": "bbf45f67a7dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 7,
 "480a01078001",
 "00",
-"e1dcd101177b"
+"e1dcd101177b",
+[
+[
+263,
+32769,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 8,
 "440a01100001",
 "00",
-"4d127b2cfc1c"
+"4d127b2cfc1c",
+[
+[
+272,
+1,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 9,
 "480a0006ff01",
 "00",
-"aab9af6ef812"
+"aab9af6ef812",
+[
+[
+6,
+65281,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 10,
 "480a000b0101",
 "00",
-"d0976a7ad438"
+"d0976a7ad438",
+[
+[
+11,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 11,
 "440a002d0101",
 "00",
-"8597ffa3aa82"
+"8597ffa3aa82",
+[
+[
+45,
+257,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 12,
 "440a002f0101",
 "00",
-"dce494649412"
+"dce494649412",
+[
+[
+47,
+257,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 13,
 "440a00ab0101",
 "00",
-"0029ac81f257"
+"0029ac81f257",
+[
+[
+171,
+257,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 14,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 15,
 "440a01360101",
 "00",
-"2b1190aa42db"
+"2b1190aa42db",
+[
+[
+310,
+257,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 16,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 17,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 18,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 19,
 "440a01370101",
 "00",
-"a725e8e96615"
+"a725e8e96615",
+[
+[
+311,
+257,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 20,
 "480a01068000",
 "00",
-"bcaf07080b17"
+"bcaf07080b17",
+[
+[
+262,
+32768,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 21,
 "480a01068000",
 "00",
-"bcaf07080b17"
+"bcaf07080b17",
+[
+[
+262,
+32768,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 22,
 "480a01068000",
 "00",
-"bcaf07080b17"
+"bcaf07080b17",
+[
+[
+262,
+32768,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 23,
 "480a01068000",
 "00",
-"bcaf07080b17"
+"bcaf07080b17",
+[
+[
+262,
+32768,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 24,
 "480a01158003",
 "00",
-"39afc5a887a1"
+"39afc5a887a1",
+[
+[
+277,
+32771,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 25,
 "480a01158002",
 "00",
-"f4f207145e7f"
+"f4f207145e7f",
+[
+[
+277,
+32770,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 26,
 "480a01158001",
 "00",
-"6bee77f5538d"
+"6bee77f5538d",
+[
+[
+277,
+32769,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 27,
 "480a01158000",
 "00",
-"c04e828eed2b"
+"c04e828eed2b",
+[
+[
+277,
+32768,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 28,
 "440a00821102",
 "00",
-"699c2f714b48"
+"699c2f714b48",
+[
+[
+130,
+4354,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 29,
 "440a002f1102",
 "00",
-"9e6328e3f8ff"
+"9e6328e3f8ff",
+[
+[
+47,
+4354,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 30,
 "440a00541102",
 "00",
-"f07d9e1f65a6"
+"f07d9e1f65a6",
+[
+[
+84,
+4354,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 31,
 "440a010c010c",
 "00",
-"c55c759cb47b"
+"c55c759cb47b",
+[
+[
+268,
+268,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 32,
 "440a010a010c",
 "00",
-"1827d987819b"
+"1827d987819b",
+[
+[
+266,
+268,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 33,
 "440a010c010d",
 "00",
-"036d0490db0b"
+"036d0490db0b",
+[
+[
+268,
+269,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 34,
 "440a010a010d",
 "00",
-"8ebc253a6e18"
+"8ebc253a6e18",
+[
+[
+266,
+269,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 35,
 "440a010c010e",
 "00",
-"07761beb3382"
+"07761beb3382",
+[
+[
+268,
+270,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 36,
 "440a010a010e",
 "00",
-"cafc3c25974f"
+"cafc3c25974f",
+[
+[
+266,
+270,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 37,
 "440a010c010f",
 "00",
-"3ef86c6531a4"
+"3ef86c6531a4",
+[
+[
+268,
+271,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 38,
 "440a010a010f",
 "00",
-"dbe2f9036f85"
+"dbe2f9036f85",
+[
+[
+266,
+271,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 39,
 "480a00821102",
 "00",
-"c4ca839f6ab1"
+"c4ca839f6ab1",
+[
+[
+130,
+4354,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 40,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 41,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 42,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 43,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 44,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 45,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 46,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 47,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 48,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 49,
 "480a00ab0101",
 "00",
-"b278fcd40f0c"
+"b278fcd40f0c",
+[
+[
+171,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 50,
 "440a010c07fe",
 "00",
-"3115c7f14793"
+"3115c7f14793",
+[
+[
+268,
+2046,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 51,
 "440a010a07fe",
 "00",
-"dbbdf1dcc077"
+"dbbdf1dcc077",
+[
+[
+266,
+2046,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 52,
 "440a002f110b",
 "00",
-"cf33de6fb86a"
+"cf33de6fb86a",
+[
+[
+47,
+4363,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 53,
 "440a0054110b",
 "00",
-"dceb71ff09be"
+"dceb71ff09be",
+[
+[
+84,
+4363,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 54,
 "440a002f110a",
 "00",
-"e7a1302cf72d"
+"e7a1302cf72d",
+[
+[
+47,
+4362,
+{
+"failed": "1489f923c4dc",
+"rest": "7953533b3678"
+}
+]
+]
 ],
 [
 55,
 "490a01360101",
 "01",
-"1d08c3fe8d17"
+"1d08c3fe8d17",
+[
+[
+310,
+257,
+{
+"rest": "3b575420ceea",
+"masks": "9069ca78e745"
+}
+]
+]
 ],
 [
 56,
 "480a010c07ff",
 "00",
-"46568ec3e4bf"
+"46568ec3e4bf",
+[
+[
+268,
+2047,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 57,
 "4b0a00020000",
 "00",
-"0f4d45cc4527"
+"0f4d45cc4527",
+[
+[
+2,
+0,
+{
+"content": "95e562a869ef"
+}
+]
+]
 ],
 [
 58,
 "480a01360101",
 "00",
-"e7c70ac027ef"
+"e7c70ac027ef",
+[
+[
+310,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 59,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 60,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 61,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 62,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 63,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 64,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 65,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 66,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 67,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 68,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 69,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 70,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 71,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 72,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 73,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 74,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 75,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 76,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 77,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 78,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 79,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 80,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 81,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 82,
 "480a01350101",
 "05",
-"c931dea9b017"
+"c931dea9b017",
+[
+[
+309,
+257,
+{
+"unsupported": "1489f923c4dc",
+"failed": "1489f923c4dc",
+"rest": "f5bfde087cf9"
+}
+]
+]
 ],
 [
 83,
 "490a01000000",
 "00",
-"f4d45c04a4a8"
+"f4d45c04a4a8",
+[
+[
+256,
+0,
+{
+"1": "5720cd84c6f2",
+"rest": "3082a2f97b22",
+"masks": "9069ca78e745"
+}
+]
+]
 ]
 ],
-"upload": []
+"upload": [],
+"fields_from": [
+"/home/pedro/ma5671a_scratch_keep/agents/L_T12/tmp/cg_head0/out/run",
+"/home/pedro/ma5671a_scratch_keep/agents/W1127/identity/unit",
+"/home/pedro/ma5671a_scratch_keep/agents/W998/run1/run",
+"search: a run's answer, two adjacent bytes changed, its sha1 the pin's"
+]
 }

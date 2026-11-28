@@ -18,7 +18,7 @@ real ioctls (the bench procedure in IMPL_STATUS_HUB.md §9.8 is that part). The 
 whole address space; qemu hands the guest's recv buffer to the host kernel directly, so a hit means the DAEMON kept
 the bytes. ⛔ Every delete is a regular file resolved under the scenario tree.
 """
-import argparse, json, os, signal, socket, stat, struct, subprocess, sys, threading, time
+import argparse, json, os, re, signal, socket, stat, struct, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _d in (os.path.join(HERE, "..", "..", "common"), os.path.join(os.getcwd(), "src", "common")):
@@ -36,6 +36,7 @@ PW = b"PWCANARY42"                           # a planted PLOAM password (10 byte
 KEY = (b"KEYCNRY1", b"\xde\xad\xbe\xef\x13\x57\x9b\xdf")   # two Encryption_Key fragments
 SN = b"HWTC" + bytes([0x6F, 0x97, 0x62, 0x9B])
 NEIGHBOUR = b"NBRX" + bytes([0x11, 0x22, 0x33, 0x44])     # another ONU on the same PON (a broadcast message names it)
+NEIGHBOUR2 = b"QYVW" + bytes([0x55, 0x66, 0x77, 0x88])    # a second one (TASKS #786: named B after NEIGHBOUR's A)
 GPON = "config gpon 'onu'\n\toption iopmask '0'\n"
 STUB = "#!/bin/sh\nexit 0\n"
 FAILS, PASSES = [], []
@@ -355,17 +356,25 @@ class Tree:
             print("BROKEN PROBE: the daemon wrote no events.json; log:\n" + self.logtext()[-2000:])
             sys.exit(2)
 
-    def stop(self, close_devs=True):
+    def stop_daemon(self):
+        """the daemon stops; the fake devices stay listening for the next daemon's handles (a restart). Returns once every
+        device's serving thread has read the daemon's EOF (bounded: 5 s): a device closed while its thread was still inside
+        recv() saw the close as an error and never counted the EOF — r682 bless v7, on a loaded host (TASKS #777 R7)"""
         if self.proc:
             sbx_reap.stop(self.proc)                          # TASKS #528: reap the daemon AND its children (process group)
-        if close_devs:
-            for dv in self.devs.values():
-                dv.close()
+        wait_for(lambda: all(dv.conn is None for dv in self.devs.values()), 5.0)
         if self.om:
             self.om.close()
             self.om = None
         self.ub.stop()
         return self.proc.returncode
+
+    def stop(self):
+        """the sandbox ends: the daemon stops (stop_daemon: every device's EOF read first), then the fake devices close"""
+        rc = self.stop_daemon()
+        for dv in self.devs.values():
+            dv.close()
+        return rc
 
     def omcid(self, pid):
         """TASKS #632 N2.7: a new omcid (its omcid.json and its ubus object, on a ubusd started here the first time); returns once
@@ -585,8 +594,9 @@ def scen_basic(top, binary, keep):
     check("events.serial_personal", snu and snu[0]["ident"] == "<UNIT-GPON-SERIAL>", snu)
     dsn = [e for e in pl if e["name"] == "Disable_Serial_Number"]
     txt = t.raw().decode("latin1")
-    check("events.neighbour_serial_not_kept", dsn and dsn[0]["ident"] is None and dsn[0]["info"].endswith("target=other")
-          and "NBRX" not in txt and "11223344" not in txt, (dsn, "NBRX" in txt))
+    check("events.neighbour_serial_not_kept", dsn and dsn[0]["ident"] is None and
+          re.search(r"target=other neighbour=[A-Z]+$", dsn[0]["info"]) and "NBRX" not in txt and "11223344" not in txt,
+          (dsn, "NBRX" in txt))
     needles = [f for b in (PW, KEY[0], KEY[1]) for f in leak_forms(b)] + [PW[:6]]
     hits = [h for h in t.files_with(needles) if not h.startswith(EVENTS + ":")]
     clean = json.dumps(status_check.remove_secrets(json.loads(t.raw()), "ngd_events")).encode()
@@ -643,7 +653,7 @@ def scen_basic(top, binary, keep):
         os.makedirs(keep, exist_ok=True)
         open(os.path.join(keep, "ngd_events.json"), "wb").write(t.raw())
         open(os.path.join(keep, "ngd_events.canaries"), "w").write("\n".join(canaries) + "\n")
-    rc = t.stop()
+    rc = t.stop()                                   # (returns once each fake device has read the daemon's EOF)
     check("events.sigterm_rc0", rc == 0, rc)
     check("events.devices_closed_at_exit", onu.closed_by_daemon == 1 and opt.closed_by_daemon == 1,
           (onu.closed_by_daemon, opt.closed_by_daemon))
@@ -807,16 +817,27 @@ def scen_ovf_cap(top, binary, keep):
     check("events.ovf_trip_suspends", ok and onu.mask == 0 and s["guard"]["overflow_trips"] == 1 and
           s["onu"]["overflows"] == 1 and s["onu"]["overflow_reads"] == 1 and not s["guard"]["blocked"],
           (onu.susp, onu.mask, s.get("guard"), s["onu"]))
+    # W1288 (TASKS #702 a): the overflow is a WINDOW the ONU was not read — from the previous drain (the first element's read)
+    # through the pause, open while it lasts (the driver's flag counts no element; no ring's lost{} has it)
+    g = [x for x in s.get("gaps", []) if x["device"] == "onu"]
+    check("events.ovf_gap_open", len(g) == 1 and g[0]["cause"] == "overflow" and g[0]["to_ms"] is None and
+          g[0]["from_ms"] >= s["onu"]["since_ms"], (g, s["onu"].get("since_ms")))
     check("events.ovf_paused_no_clone", not onu.send(el(14)), onu.mask)
     ok = wait_for(lambda: len(onu.enabled) >= 2 and onu.mask == ONU_MASK, 6.0)
     check("events.ovf_resumed_after_cooldown", ok, onu.enabled)
+    s = t.dump(lambda s: s["gaps"] and s["gaps"][0]["to_ms"] is not None)
+    g = [x for x in s.get("gaps", []) if x["device"] == "onu"]
+    check("events.ovf_gap_closed_at_resume", len(g) == 1 and g[0]["to_ms"] is not None and
+          g[0]["to_ms"] - g[0]["from_ms"] >= 1000 and s["lost"]["gaps"] == 0, g)
     onu.send(el(14), err=1)                                    # episode 2: the cap
     s = t.dump(lambda s: s["guard"]["blocked"] and not s["onu"]["subscribed"])
+    g = [x for x in s.get("gaps", []) if x["device"] == "onu"]
+    check("events.ovf_cap_gap_stays_open", len(g) == 2 and g[0]["cause"] == "overflow" and g[0]["to_ms"] is None, g)
     check("events.ovf_cap_blocks", s["guard"]["blocked"] is True and s["onu"]["subscribed"] is False and
           s["onu"]["error"] == -79 and s["guard"]["overflow_trips"] == 2 and
           (t.raw("var/run/omci-ng/ev_overflow") or b"").strip() == b"2", (s["guard"], s["onu"]))
     check("events.ovf_cap_handle_released", wait_for(lambda: onu.closed_by_daemon >= 1, 3.0), onu.closed_by_daemon)
-    t.stop(close_devs=False)
+    t.stop_daemon()
     # a restarted daemon (same boot: the count is in /var/run) does not subscribe the ONU again; the optic one is
     # subscribed as usual
     c0 = onu.connects
@@ -826,6 +847,9 @@ def scen_ovf_cap(top, binary, keep):
     check("events.ovf_cap_survives_restart", onu.connects == c0 and s["guard"]["blocked"] is True and
           s["onu"]["subscribed"] is False and s["onu"]["error"] == -79 and s["optic"]["subscribed"] is True,
           (onu.connects, c0, s["guard"], s["onu"]))
+    g = s.get("gaps", [])
+    check("events.ovf_cap_gap_after_restart", len(g) == 1 and g[0]["device"] == "onu" and g[0]["cause"] == "overflow" and
+          g[0]["to_ms"] is None, g)
     t.stop()
 
 
@@ -857,6 +881,11 @@ def scen_stall(top, binary, keep):
     s = t.dump(lambda s: s["guard"]["suspends"] == 1)
     check("events.stall_resumed", ok and s["guard"]["suspends"] == 1 and s["guard"]["suspended_ms"] > 3000 and
           s["onu"]["subscribed"] and "event handles were suspended" in t.logtext(), s.get("guard"))
+    # W1288 (TASKS #702): the suspension is a closed window of BOTH handles, as long as the guardian counted it
+    g = {x["device"]: x for x in s.get("gaps", []) if x["cause"] == "stall"}
+    check("events.stall_gap_both_devices", set(g) == {"onu", "optic"} and
+          all(x["to_ms"] is not None and abs((x["to_ms"] - x["from_ms"]) - s["guard"]["suspended_ms"]) <= 2 for x in g.values()),
+          (s.get("gaps"), s["guard"]["suspended_ms"]))
     onu.send(el(14))
     s = t.dump(lambda s: s["onu"]["by_id"][14] == 1)
     check("events.stall_delivers_after", s["onu"]["by_id"][14] == 1, s["onu"]["by_id"])
@@ -1088,10 +1117,17 @@ def scen_gone(top, binary, keep):
     onu.drop()
     s = t.dump(lambda s: not s["onu"]["subscribed"])
     check("events.device_gone", s["onu"]["subscribed"] is False and s["onu"]["error"] == -32, s["onu"])
+    # W1288 (TASKS #702 b): the handle down is an open window of the ONU — closed at the next subscription (its since_ms)
+    g = s.get("gaps", [])
+    check("events.gone_gap_open", len(g) == 1 and g[0]["device"] == "onu" and g[0]["cause"] == "unsubscribed" and
+          g[0]["to_ms"] is None, g)
     ok = wait_for(lambda: onu.connects >= 2 and len(onu.enabled) >= 2, 6.0)
     s = t.dump(lambda s: s["onu"]["subscribed"])
     check("events.resubscribed", ok and s["onu"]["subscribed"] and s["onu"]["error"] is None and
           t.logtext().count("onu events not subscribed") == 1, (onu.connects, s["onu"]))
+    g = s.get("gaps", [])
+    check("events.gone_gap_closed_at_resubscribe", len(g) == 1 and g[0]["to_ms"] == s["onu"]["since_ms"] and
+          g[0]["to_ms"] > g[0]["from_ms"], (g, s["onu"].get("since_ms")))
     onu.send(el(14))
     s = t.dump(lambda s: s["onu"]["by_id"][14] == 1)
     check("events.after_resubscribe_delivers", s["onu"]["by_id"][14] == 1, s["onu"]["by_id"])
@@ -1479,7 +1515,8 @@ def scen_drops(top, binary, keep):
                                           for e in pl) and any(e.get("dir") == "us" for e in pl), names)
     check("drops.self_and_neighbour_maker_only",
           any(e.get("info") == "assign=7 target=self" and e.get("maker") == "HWTC" for e in pl) and
-          any(e.get("info") == "assign=14 target=other" and e.get("maker") == "NBRX" for e in pl) and
+          any(e.get("info") == "target=other neighbour=A" and e.get("maker") == "NBRX" for e in pl) and
+          b"assign=14" not in raw and
           not any(f in raw for f in leak_forms(SN[4:]) + leak_forms(NEIGHBOUR[4:]) + leak_forms(PW)), names)
     om = r.get("omci") or []
     check("drops.omci_window", any(e.get("action_name") == "Get" and e.get("cls") == 256 for e in om) and
@@ -1509,12 +1546,28 @@ def scen_drops(top, binary, keep):
           (len(recs), (d.get("drops") or {}).get("recorded"),
            {k: (str(b0.get(k))[:160], str(r1.get(k))[:160]) for k in changed}))
     # a restart: the store is kept (drops.bin), the record with it
-    t.stop(close_devs=False)
+    t.stop_daemon()
     t.start()
     d = wait_for(lambda: (lambda x: x if x and (x.get("drops") or {}).get("restarts") == 1 else None)(doc()), 8) or {}
     recs = (d.get("drops") or {}).get("records") or [{}]
     check("drops.restart_keeps_the_record", len(recs) == 1 and json.dumps(frozen(recs[0]), sort_keys=True) == before,
           ((d.get("drops") or {}).get("restarts"), len(recs)))
+    # TASKS #786: the neighbours' pseudonyms outlive the restart (NGD_NB_PATH, 0600): after it a NEW module seen FIRST is B and
+    # the module seen before is still A (a table restarted empty would name them A, B in this order) — and the table holds no
+    # serial byte (only keyed digests)
+    onu.send(ploam("ds", 255, 0x03, bytes([16]) + NEIGHBOUR2))
+    onu.send(ploam("ds", 255, 0x03, bytes([15]) + NEIGHBOUR))
+    nb_infos = lambda x: [e.get("info") for e in (x or {}).get("ploam") or [] if "neighbour=" in (e.get("info") or "")]
+    ev = wait_for(lambda: (lambda x: x if len(nb_infos(x)) >= 2 else None)(t.sec()), 8) or {}
+    infos = nb_infos(ev)                                        # newest first: NEIGHBOUR's, then NEIGHBOUR2's
+    nbp = t.p("var/run/omci-ng/.neighbours")
+    nbraw = open(nbp, "rb").read() if os.path.isfile(nbp) else b""
+    check("drops.neighbour_names_outlive_a_restart",
+          len(infos) >= 2 and infos[0].endswith(" neighbour=A") and infos[1].endswith(" neighbour=B") and
+          not any("assign=15" in i or "assign=16" in i for i in infos) and len(nbraw) > 0 and
+          (os.stat(nbp).st_mode & 0o777) == 0o600 and
+          not any(f in nbraw for f in leak_forms(NEIGHBOUR[4:]) + leak_forms(NEIGHBOUR2[4:]) + [b"NBRX", b"QYVW"]),
+          (infos, len(nbraw)))
     # the floor: under it a new record is not published (it waits in the store), above it it is
     meminfo(5000)
     time.sleep(1.5)

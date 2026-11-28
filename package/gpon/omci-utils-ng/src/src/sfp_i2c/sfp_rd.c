@@ -2,6 +2,7 @@
 /* sfp_rd.c — see sfp_rd.h (TASKS #546 PHASE 2, W652). PURE: no rt_* call, so the host unit test links it alone. */
 #include "sfp_rd.h"
 #include "base/base.h"
+#include <string.h>
 
 const struct sfp_rd_bucket sfp_rd_buckets[2][SFP_RD_NB_MAX] = {
 	{ { "identity", 0, 128 }, { "vendor", 128, 256 }, { 0, 0, 0 } },
@@ -98,10 +99,74 @@ static bool dec_u32(const char *v, u32 *out)
 	return true;
 }
 
+static int census_word(const char *v)
+{
+	return word_is(v, "free") ? SFP_CENSUS_FREE : word_is(v, "occupied") ? SFP_CENSUS_OCCUPIED : SFP_CENSUS_UNKNOWN;
+}
+
+int sfp_census_parse(const char *txt, struct sfp_census *out)
+{
+	struct sfp_census r;
+	bool any = false;
+	memset(&r, 0, sizeof r);
+	for (const char *l = txt; l && *l;) {
+		const char *v;
+		if (key_is(l, "host_census", &v)) {
+			r.ran = word_is(v, "ran");
+			r.nodrive = word_is(v, "not") && word_is(v + 4, "measured");   /* W1307 F-C1 */
+			any = true;
+		}
+		else if (key_is(l, "host_a0", &v)) { r.v[0] = census_word(v); any = true; }
+		else if (key_is(l, "host_a2", &v)) { r.v[1] = census_word(v); any = true; }
+		else if (key_is(l, "host_a0_read", &v)) r.a0_read = word_is(v, "yes");
+		else if (key_is(l, "contention", &v) || key_is(l, "foreign_ack", &v)) {
+			u32 x[2] = { 0, 0 };
+			bool c = l[0] == 'c';
+			for (int k = 0; k < 2; k++) {
+				while (*v == ' ') v++;
+				while (*v >= '0' && *v <= '9') x[k] = x[k] * 10 + (u32)(*v++ - '0');
+			}
+			u32 *dst = c ? r.contention : r.foreign_ack;
+			dst[0] = x[0];
+			dst[1] = x[1];
+		} else if (key_is(l, "bank", &v)) {
+			u32 x[2] = { 0, 0 };
+			int ok = 0;
+			for (int k = 0; k < 2; k++) {
+				int nd = 0;
+				while (*v == ' ') v++;
+				for (;; v++, nd++) {
+					char ch = *v;
+					int dg = ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : -1;
+					if (dg < 0) break;
+					x[k] = x[k] * 16 + (u32)dg;
+				}
+				ok += nd >= 1 && nd <= 2;
+			}
+			if (ok == 2) {
+				r.bank[0] = (u8)x[0];
+				r.bank[1] = (u8)x[1];
+				r.have_bank = true;
+			}
+		} else if (key_is(l, "loaded", &v)) {
+			if ((v[0] == '0' || v[0] == '1') && v[1] == ' ' && (v[2] == '0' || v[2] == '1')) {
+				r.loaded[0] = v[0] == '1';
+				r.loaded[1] = v[2] == '1';
+				r.have_loaded = true;
+			}
+		}
+		while (*l && *l != '\n') l++;
+		if (*l) l++;
+	}
+	if (!r.ran) r.v[0] = r.v[1] = SFP_CENSUS_UNKNOWN;
+	*out = r;
+	return any ? 0 : -1;
+}
+
 int sfp_vpe1_parse(const char *txt, struct sfp_vpe1 *out)
 {
-	struct sfp_vpe1 r = { false, false, 0, 0, 0, 0, false, 0 };
-	int state = -1;
+	struct sfp_vpe1 r = { false, false, 0, 0, 0, 0, false, 0, false, 0, 0, -1 };
+	int state = -1, away_got = 0;
 	u32 got = 0;                    /* bits: busy, txn, seq, consistent, count_hz */
 	for (const char *l = txt; l && *l;) {
 		const char *v;
@@ -118,11 +183,21 @@ int sfp_vpe1_parse(const char *txt, struct sfp_vpe1 *out)
 			got |= 8;
 		} else if (key_is(l, "count_hz", &v)) { if (!dec_u32(v, &r.count_hz)) return -1; got |= 16; }
 		else if (key_is(l, "wp_refused", &v)) { if (!dec_u32(v, &r.wp_refused)) return -1; r.have_wp = true; }   /* #624 */
+		else if (key_is(l, "aways", &v)) { if (!dec_u32(v, &r.aways)) return -1; away_got |= 1; }   /* W1307 R-5 */
+		else if (key_is(l, "away_peak", &v)) { if (!dec_u32(v, &r.away_peak)) return -1; away_got |= 2; }
+		else if (key_is(l, "margin_min", &v)) {
+			u32 m;
+			if (v[0] == '-' && v[1] == '1' && (v[2] == '\n' || !v[2])) r.margin_min = -1;
+			else if (dec_u32(v, &m) && m <= 0x7fffffffu) r.margin_min = (int)m;
+			else return -1;
+			away_got |= 4;
+		}
 		while (*l && *l != '\n') l++;
 		if (*l) l++;
 	}
 	if (state < 0 || (state == 1 && got != 31)) return -1;
-	if (state == 0) r = (struct sfp_vpe1){ false, false, 0, 0, 0, 0, false, 0 };
+	r.have_away = away_got == 7;
+	if (state == 0) r = (struct sfp_vpe1){ false, false, 0, 0, 0, 0, false, 0, false, 0, 0, -1 };
 	r.present = state == 1;
 	*out = r;
 	return 0;
@@ -159,13 +234,18 @@ u32 sfp_vpe1_fmt(char *out, u32 cap, const struct sfp_vpe1_track *t)
 	if (t->state < 0) { put(&w, "null"); return done(&w); }
 	if (t->state == 0) {
 		put(&w, "{ \"present\": false, \"busy_ticks\": null, \"txn\": null, \"consistent\": null, \"count_hz\": null, "
-		       "\"delta\": null }");
+		       "\"aways\": null, \"away_peak\": null, \"margin_min\": null, \"delta\": null }");
 		return done(&w);
 	}
 	put(&w, "{ \"present\": true, \"busy_ticks\": "); put_u(&w, t->cur.busy_ticks);
 	put(&w, ", \"txn\": "); put_u(&w, t->cur.txn);
 	put(&w, ", \"consistent\": "); put(&w, t->cur.consistent ? "true" : "false");
 	put(&w, ", \"count_hz\": "); put_u(&w, t->cur.count_hz);
+	/* W1307 R-5: the own-clock rule's calibration (null from an engine older than header v3; margin_min null = none yet) */
+	put(&w, ", \"aways\": "); if (t->cur.have_away) put_u(&w, t->cur.aways); else put(&w, "null");
+	put(&w, ", \"away_peak\": "); if (t->cur.have_away) put_u(&w, t->cur.away_peak); else put(&w, "null");
+	put(&w, ", \"margin_min\": ");
+	if (t->cur.have_away && t->cur.margin_min >= 0) put_u(&w, (u32)t->cur.margin_min); else put(&w, "null");
 	put(&w, ", \"delta\": ");
 	if (!t->have_delta) put(&w, "null");
 	else {

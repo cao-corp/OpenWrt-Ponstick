@@ -24,7 +24,7 @@ usage: player.py <workdir> <scenario> <ours|stock|shipped> <out.json> [--scale M
 Output: one JSON document with every observable (see collect()). Timeline times are MONITOR SECONDS.
 ⛔ Every host path is resolved and must stay inside <workdir>/sbx/root (the rootfs has absolute symlinks: var -> /tmp).
 """
-import collections, ctypes, json, os, re, select, shutil, signal, socket, struct, subprocess, sys, threading, time, zlib
+import collections, ctypes, hashlib, json, os, re, select, shutil, signal, socket, struct, subprocess, sys, threading, time, zlib
 
 # #452: a LOID / password planted in the monitor's own config; no status file may ever carry it (check.py asserts)
 CANARY_UCI = {"loid": "CANARYLOID77", "lpwd": "CANARYPWD77", "ploam_password": "CANARYPLOAM77"}
@@ -211,6 +211,15 @@ SCEN = {
     "los_restore_lctdef": dict(dur=50, uci=dict(los_restore="1", los_restore_window="120"), init={},
                                env=dict(ipaddr="192.168.1.1", gatewayip=""), tl=los_flaps(4, 5),
                                note="D1 on, env already at the reset defaults (W861: 192.168.1.1, no gatewayip): only reboottry written"),
+    # the MACs' one home (N3; src/common/omng_mac_home.h): a configuration whose lct names its device, with an (anonymous,
+    # config_generate's) `config device` for lct0 and one for host (host named by the interface's legacy ifname) — the restore's
+    # derived MACs go into THOSE sections, the ones netifd honours; the interfaces' own macaddr (netifd ignores them beside the
+    # sections) are left as they were
+    "los_restore_devsec": dict(dur=50, uci=dict(los_restore="1", los_restore_window="120"), init={}, tl=los_flaps(4, 5),
+                               netrep=[("\toption ifname 'lct0'\n", "\toption ifname 'lct0'\n\toption device 'lct0'\n")],
+                               netadd="\nconfig device\n\toption name 'lct0'\n\toption macaddr '02:aa:bb:cc:dd:01'\n"
+                                      "\nconfig device\n\toption name 'host'\n\toption macaddr '02:aa:bb:cc:dd:09'\n",
+                               note="D1 on, lct0 and host have device sections: the derived MACs land in them, not in the interfaces"),
     "los_cancel": dict(dur=50, uci=dict(los_restore="1", los_restore_window="120"), init={},
                        tl=los_flaps(4, 5) + [(29, {"los": 1}), (31, {"los": 0})],
                        note="D1 on: 5 re-plugs, then one more loss inside the confirmation period -> cancel"),
@@ -440,6 +449,13 @@ STUB_PATHS = ("opt/lantiq/bin/omci_pipe", "opt/lantiq/bin/sfp_i2c", "opt/lantiq/
 UBUS_STOPPED = '{\n\t"status": "stopped",\n\t"timeout": 30,\n\t"frequency": 5,\n\t"magicclose": false\n}\n'
 # #543: proc/sysrq-trigger is a REGULAR FILE in the sandbox (the chroot's /proc is a plain directory): the reboot's sysrq-b lands here
 WRAP_PATHS = ("usr/sbin/fw_printenv", "usr/sbin/fw_setenv", "sbin/uci")
+# W1363 (TASKS #792 X3): OUR monitor writes the env in a child of ITSELF (`monitor --env-write NAME VALUE …`, omng_env.h's write
+# sequence); the program at that path is this wrapper: it logs the call like the others and runs the binary under test
+# (/cfg/w476/self, written per run). stock2's monitor still runs fw_setenv (the wrapper above). fw_slow / fw_fail apply to both.
+ENVW_REL = "usr/libexec/omci-ng/monitor"
+ENVW_LOG = "l=\"$t monitor\"; for a in \"$@\"; do l=\"$l [$a]\"; done; printf '%s\\n' \"$l\" >> /cfg/stub.log\n"
+ENVW_EXEC = "read -r self < /cfg/w476/self\nQEMU_CPU=34Kf exec \"$self\" \"$@\"\n"
+ENVW_WRAP = "#!/bin/sh\n" + VC_NOW + "\n" + ENVW_LOG + ENVW_EXEC
 
 
 class Sbx:
@@ -512,12 +528,12 @@ class Sbx:
         self.put("dev/kmsg", "")
         self.kmsg_n = {"fsm_o5": 0, "ploam_lost": 0, "fifo": 0}
         self.kmsg_seq = 0
-        for rel in STUB_PATHS + WRAP_PATHS:              # W492: atomic logging (also undoes a failing fw_setenv: fwfail)
+        for rel in STUB_PATHS + WRAP_PATHS + (ENVW_REL,):   # W492: atomic logging (also undoes a failing write: fwfail)
             fp = self.p(rel)
             if os.path.islink(fp):
                 sys.exit("BROKEN SANDBOX: %s is a symlink" % rel)
             os.makedirs(os.path.dirname(fp), exist_ok=True)     # TASKS #657 D1: usr/libexec/omci-ng is not in stock2's tree
-            self.put(rel, STUB_ATOMIC if rel in STUB_PATHS else WRAP_ATOMIC)
+            self.put(rel, STUB_ATOMIC if rel in STUB_PATHS else ENVW_WRAP if rel == ENVW_REL else WRAP_ATOMIC)
             os.chmod(fp, 0o755)
         self.put("cfg/ubus.-t.out", UBUS_STOPPED)       # a scenario's cfg may override it (written after reset)
         self.put("proc/sysrq-trigger", "")
@@ -545,21 +561,27 @@ class Sbx:
             os.symlink("/usr/sbin/omcid", os.path.join(d, "exe"))
 
     def fw_slow(self, secs):
-        """r626 D3: /usr/sbin/fw_setenv logs its argv like the wrapper, marks its start and end in the fake driver's
-        ioctl.log (the monitor's ioctl lines land in the same file, in order), sleeps `secs` seconds on the sandbox clock
-        (W817: mon_vsleep — VIRTUAL seconds under the player's clock), then runs the real fw_setenv (reset() restores)"""
-        self.put("usr/sbin/fw_setenv", "#!/bin/sh\n" + VC_NOW + "\nl=\"$t fw_setenv\"; for a in \"$@\"; do l=\"$l [$a]\"; done; "
-                 "printf '%s\\n' \"$l\" >> /cfg/stub.log\n"
-                 "echo \"$t FWSETENV start\" >> /cfg/w476/ioctl.log\n" + vc_sleep(str(int(secs * 1000))) +
-                 "\n/realbin/fw_setenv \"$@\"\nrc=$?\n" + VC_NOW + "\n"
-                 "echo \"$t FWSETENV end\" >> /cfg/w476/ioctl.log\nexit $rc\n")
+        """r626 D3: the env write — /usr/sbin/fw_setenv (stock2's monitor) and OUR monitor's own `--env-write` child (W1363) —
+        logs its argv like the wrapper, marks its start and end in the fake driver's ioctl.log (the monitor's ioctl lines land in
+        the same file, in order), sleeps `secs` seconds on the sandbox clock (W817: mon_vsleep — VIRTUAL seconds under the
+        player's clock), then runs the real program (reset() restores)"""
+        slow = lambda log, run: ("#!/bin/sh\n" + VC_NOW + "\n" + log + "echo \"$t ENVWRITE start\" >> /cfg/w476/ioctl.log\n" +
+                                 vc_sleep(str(int(secs * 1000))) + "\n" + run + "rc=$?\n" + VC_NOW + "\n"
+                                 "echo \"$t ENVWRITE end\" >> /cfg/w476/ioctl.log\nexit $rc\n")
+        self.put("usr/sbin/fw_setenv", slow("l=\"$t fw_setenv\"; for a in \"$@\"; do l=\"$l [$a]\"; done; "
+                                            "printf '%s\\n' \"$l\" >> /cfg/stub.log\n", "/realbin/fw_setenv \"$@\"\n"))
+        self.put(ENVW_REL, slow(ENVW_LOG, "read -r self < /cfg/w476/self\nQEMU_CPU=34Kf \"$self\" \"$@\"\n"))
         os.chmod(self.p("usr/sbin/fw_setenv"), 0o755)
+        os.chmod(self.p(ENVW_REL), 0o755)
 
     def fw_fail(self):
-        """W492 (F8): /usr/sbin/fw_setenv logs its argv like the wrapper, then fails WITHOUT writing (reset() restores)"""
+        """W492 (F8): the env write (fw_setenv for stock2's monitor, OUR monitor's `--env-write` child) logs its argv like the
+        wrapper, then fails WITHOUT writing (reset() restores)"""
         self.put("usr/sbin/fw_setenv", "#!/bin/sh\n" + VC_NOW + "\nl=\"$t fw_setenv\"; for a in \"$@\"; do l=\"$l [$a]\"; done; "
                  "printf '%s\\n' \"$l\" >> /cfg/stub.log\nexit 1\n")
+        self.put(ENVW_REL, "#!/bin/sh\n" + VC_NOW + "\n" + ENVW_LOG + "exit 1\n")
         os.chmod(self.p("usr/sbin/fw_setenv"), 0o755)
+        os.chmod(self.p(ENVW_REL), 0o755)
 
     def set_uci(self, opts):
         if not opts:
@@ -1096,6 +1118,24 @@ class Vclock:
         return out
 
 
+def net_macs(text):
+    """{section: macaddr} of a network file (an anonymous section is "@TYPE", then "@TYPE:NAME" by its `name`)"""
+    macs, sec = {}, None
+    for l in text.splitlines():
+        m = re.match(r"\s*config (\S+)(?: '?([^'\s]+)'?)?", l)
+        if m:
+            sec = m.group(2) or "@" + m.group(1)
+            continue
+        m = re.match(r"\s*option name '?([^'\s]*)'?", l)
+        if m and sec and sec.startswith("@") and ":" not in sec:
+            sec = sec + ":" + m.group(1)
+            continue
+        m = re.match(r"\s*option macaddr '?([^'\s]*)'?", l)
+        if m and sec:
+            macs[sec] = m.group(1)
+    return macs
+
+
 def run(sbx, name, which, out, scale, use_strace, vclock=True):
     sc = SCEN[name]
     sbx.reset()
@@ -1109,6 +1149,12 @@ def run(sbx, name, which, out, scale, use_strace, vclock=True):
                 % ("A" * sc["pad"]))
     if sc.get("brk"):                                      # #574: unparsable from the start
         sbx.put("etc/config/gpon", sbx.get("etc/config/gpon").decode() + "bogus line\n")
+    if sc.get("netrep") or sc.get("netadd"):               # a network configuration of the scenario's own (los_restore_devsec)
+        t = sbx.get("etc/config/network").decode()
+        for a, b in sc.get("netrep", []):
+            assert t.count(a) == 1, a
+            t = t.replace(a, b)
+        sbx.put("etc/config/network", t + sc.get("netadd", ""))
     for n, v in sc.get("cfg", {}).items():                 # canned stub answers (/cfg/<name>.<arg1>.{rc,out})
         sbx.put("cfg/" + n, v)
     pre = sc.get("prestatus")
@@ -1143,6 +1189,7 @@ def run(sbx, name, which, out, scale, use_strace, vclock=True):
     scale = min(scale, sc.get("scale", scale)) if which == "ours" else 1000   # stock2's ELF and the shipped binary: real clock
     vclock = vclock and which == "ours" and not use_strace  # W817: stock2's ELF / the shipped binary / an strace run: real time
     binpath = {"stock": "/opt/lantiq/bin/monitor", "ours": "/cfg/w476/bin/monitor_sim", "shipped": "/cfg/w476/bin/monitor"}[which]
+    sbx.put("cfg/w476/self", binpath + "\n")             # W1363: what OUR monitor's env write child runs (ENVW_WRAP)
     dur = sc["dur"] * scale / 1000.0
     sl_path = sbx.p("cfg/syslog.log")
     syslogd = subprocess.Popen([sys.executable, os.path.join(sbx.W, "syslogd.py"), sbx.p("dev/log"), sl_path])
@@ -1251,6 +1298,7 @@ def run(sbx, name, which, out, scale, use_strace, vclock=True):
     syslogd.terminate()
     syslogd.wait()
     env1 = env_parse(sbx.get("dev/mtd1"))
+    env1_sha = hashlib.sha256(sbx.get("dev/mtd1") or b"").hexdigest()
     res = {
         "scenario": name, "which": which, "scale_ms": scale, "dur_s": sc["dur"], "elapsed_real_s": round(elapsed, 2),
         "rc": proc.returncode, "stdout": so.decode("latin1"), "stderr": se.decode("latin1")[-2000:],
@@ -1275,20 +1323,13 @@ def run(sbx, name, which, out, scale, use_strace, vclock=True):
     res["env_changed"] = {k: (env0["vars"].get(k), env1["vars"].get(k)) for k in set(env0["vars"]) | set(env1["vars"])
                           if env0["vars"].get(k) != env1["vars"].get(k)}
     res["env_writes"] = env1["maxflag"] - env0["maxflag"]
+    res["env_sha256"] = env1_sha                           # W1363: the env FILE's bytes after the run (both copies, the gaps)
     res["env_copies"] = env1["copies"]
     res["gpon_changed"] = gpon0 != sbx.get("etc/config/gpon").decode()
     net1 = sbx.get("etc/config/network").decode()
     res["network_diff"] = [l for l in net1.splitlines() if l not in net0.splitlines()]
-    macs, sec = {}, None                                   # W908: each section's macaddr after the run (the restore's)
-    for l in net1.splitlines():
-        m = re.match(r"\s*config \S+(?: '?([^'\s]+)'?)?", l)
-        if m:
-            sec = m.group(1)
-            continue
-        m = re.match(r"\s*option macaddr '?([^'\s]*)'?", l)
-        if m and sec:
-            macs[sec] = m.group(1)
-    res["network_macs"] = macs
+    res["network_macs"] = net_macs(net1)                  # W908: each section's macaddr after the run (the restore's)
+    res["network_macs_before"] = net_macs(net0)           # N3: … and before it (the interfaces' copies must stay as they were)
     tmpfiles = {}
     for n in sorted(os.listdir(sbx.p("tmp"))):
         fp = os.path.join(sbx.p("tmp"), n)

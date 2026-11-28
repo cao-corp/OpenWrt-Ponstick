@@ -130,10 +130,9 @@ static void t_lct_set_delete(void)
 	r.n = 0;
 	expect(set_admin(&ctx, &m, 0x0101, 1, &exec) == OMCI_MR_OK && lct && lct->data[0] == 1 &&
 	       (lct->flags & OMCID_ME_F_ADMIN_LOCKED), "lct Set 1: OK, stored, locked flag");
-	expect(r.n == 4 && ev_is(&r, 1, OMCID_IOC_GPE_EXC_PROFILE_CFG_SET, 12) &&
-	       r.ev[1].w[1] == (0x1u | 0x10488000u) &&
+	expect(r.n == 4 && ev_is(&r, 1, OMCID_IOC_GPE_EXC_PROFILE_CFG_SET, 12) && r.ev[1].w[1] == 0x1u &&
 	       ev_is(&r, 3, OMCID_IOC_GPE_LAN_EXC_CFG_SET, 16) && r.ev[3].w[1] == 1,
-	       "lct Set 1: profile ingress keeps 0x10488000 (decoupled from OLT lock), LAN port on profile 1");
+	       "lct Set 1: profile ingress &= ~0x10488000, LAN port on profile 1");
 	r.n = 0;
 	expect(set_admin(&ctx, &m, 0x0101, 1, &exec) == OMCI_MR_OK && r.n == 0, "lct Set of the same value: no driver call");
 	expect(set_admin(&ctx, &m, 0x0101, 2, &exec) == OMCI_MR_PARAM_ERR && exec == 0x8000 && lct->data[0] == 1 && r.n == 0,
@@ -201,8 +200,8 @@ static void t_lct_punt_kept(void)
 	ctx.run.lct_port = 1;
 	(void)mib_me_create(&m, 11, 0x0101, NULL);
 	expect(mib_lct_create(&ctx, &m) == 0 && g_prof1 == 0x10488000u, "lct punt kept: the rebuild keeps them set");
-	expect(set_admin(&ctx, &m, 0x0101, 1, &exec) == OMCI_MR_OK && g_prof1 == 0x10488000u,
-	       "lct punt kept: an admin LOCK preserves profile 1 punt bits (decoupled from OLT lock)");
+	expect(set_admin(&ctx, &m, 0x0101, 1, &exec) == OMCI_MR_OK && g_prof1 == 0,
+	       "lct punt kept mutant: an admin LOCK still clears them (stock2's lock arm)");
 }
 
 /* the init's visibility rules: two visible PPTPs -> this port's PPTP + UNI-G + 802.1X package hidden (the 290 is
@@ -255,7 +254,7 @@ static void t_lct_create_paths(void)
 	(void)mib_me_create(&m, 11, 0x0101, NULL);
 	lct = mib_me_create_ex(&ctx, &m, 83, 0x0101, OMCID_MECREATE_ACTIVE, locked, &err);
 	expect(lct && err == 0 && lct->data[0] == 1 && (lct->flags & OMCID_ME_F_ADMIN_LOCKED) && r.n == 8 &&
-	       r.ev[5].w[1] == (0x1u | 0x10488000u), "lct: image byte 1 -> created locked, init update keeps punt bits");
+	       r.ev[5].w[1] == 0x1u, "lct: image byte 1 -> created locked, the init update clears the bits");
 	(void)mib_me_delete_ex(&ctx, &m, 83, 0x0101);
 
 	r.n = 0;

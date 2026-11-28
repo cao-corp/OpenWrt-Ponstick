@@ -14,8 +14,17 @@ struct jv jv_at(const char *p, const char *end);
 bool jv_get(struct jv doc, const char *path, struct jv *out);
 bool jv_is_null(struct jv v);
 bool jv_is(struct jv v, char c);                 /* the value's first byte: '{' '[' '"' 't' 'f' 'n' or a digit / '-' */
-/* a string value unescaped into out (\uXXXX below 0x100 = that byte; above, UTF-8); false when not a string or too long */
+/* a string value unescaped into out (every \uXXXX its character's UTF-8 bytes, a surrogate pair one four-byte character:
+ * jv_esc_utf8); false when not a string, too long, or an escape that is no character (a lone surrogate) */
 bool jv_str(struct jv v, char *out, u32 cap);
+/* ONE reading of an escaped character, shared by every reader (jv_str, common/omng_ubus.c omng_json_member_str): p = the four
+ * hex digits after "\u", end = where the text stops; the character's UTF-8 bytes into b -> their count (1-4), *used = the
+ * characters read after the "\u" (4, or 10 for a surrogate pair); 0 = no character (a hex digit missing, a lone surrogate) */
+u32 jv_esc_utf8(const char *p, const char *end, char b[4], u32 *used);
+/* a string member that is BYTES carried as characters (every character below U+0100 is the byte of its number — the writer's
+ * convention, src/sfp_i2c/sfp_daemon.c json_esc): its bytes into out (no NUL added; a NUL byte is a byte) -> their count, -1 =
+ * not a string, a character at or above U+0100 (not a byte string), or more than cap bytes. TEXT is jv_str's */
+long jv_bytes(struct jv v, u8 *out, u32 cap);
 bool jv_s64(struct jv v, s64 *x);                /* an integer (a fraction is cut) */
 bool jv_bool(struct jv v, bool *b);
 /* iteration over an array's elements or an object's members (key: the key's string span, quotes included) */

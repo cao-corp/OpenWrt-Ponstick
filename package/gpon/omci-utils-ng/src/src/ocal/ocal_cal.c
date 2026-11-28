@@ -17,7 +17,7 @@
 #include "str/str.h"
 #include "mono/mono.h"
 #include <string.h>
-#include <math.h>      /* pow / floor: the characterisation (W845) */
+#include <math.h>      /* sqrt / floor: the characterisation (W845; oc_pow_half) */
 
 /* (the optic structs reach the kernel in native MIPS big-endian order: lib/base's get_be16/32, set_be16/32) */
 
@@ -699,6 +699,20 @@ out:
 	oc_d(o, "level_p0", levels[0]); oc_d(o, "level_p1", levels[1]); oc_end(o); return 0;
 }
 
+/* (float)pow((double)x, 0.5) — the vendor's square root at the characterisation's three sites below — without pow, which
+ * omng linked for nothing else (pow + its log table: 8 KB; W1355, TASKS #792 O4). The same float, bit for bit, for EVERY
+ * float x (measured 2026-11-17 over all 2^32 inputs: the toolchain's own libc.a pow / sqrt under qemu, and musl 1.2.6's
+ * pow.c / sqrt.c compiled for the host): ±0 and ±inf return pow's own answers (pow.c: x * x, so +0 and +inf, where sqrt
+ * gives -0 and NaN); every other input, NaNs and negatives included, takes sqrt's (pow and sqrt both answer a negative
+ * with __math_invalid(x), a NaN as the same soft-float NaN). Never inline, and it takes the double: inlined into a
+ * float caller, GCC narrows (float)sqrt((double)f) to sqrtf(f), whose NaN differs from pow's (8,388,605 inputs). */
+__attribute__((noinline)) static float oc_pow_half(double d)
+{
+	if (d == 0) return 0.0f;
+	if (isinf(d)) return INFINITY;
+	return (float)sqrt(d);
+}
+
 /* ==================================================================== the MPD laser characterisation (W845) ====
  * DATA (W845 decode of the vendor engine @0x408118, 4,992 B of MIPS16e, and its one helper @0x4028c0; the arithmetic is
  * single precision step by step — each libgcc __addsf3/__subsf3/__mulsf3/__divsf3 call is one C float operation here,
@@ -758,7 +772,7 @@ static int oc_mpd_fit(const float *x, const float *y, int n, float *x0, float *s
 		*x0 = -c / b;
 		return 0;
 	}
-	float sq = (float)pow((double)(b2 - fac), 0.5);
+	float sq = oc_pow_half((double)(b2 - fac));
 	*slope = sq;
 	*x0 = (sq - b) * 0.5f / a;
 #ifdef OCAL_MUT_FIT
@@ -891,7 +905,7 @@ static int oc_mpd_characteristic(int fd, const struct oc_mcg_req *rq, struct oc_
 		s1 = s1 + (float)p1;
 	}
 	float N = (float)nz;
-	float sigma = (float)pow((double)((sq - s0 * s0 / N) / (float)(nz - 1)), 0.5);
+	float sigma = oc_pow_half((double)((sq - s0 * s0 / N) / (float)(nz - 1)));
 	float m0 = s0 / N, m1 = s1 / N;
 	if ((r = oc_bert_disable(fd)) != 0) { line = 3594; text = "BERT disable FAILED\n"; goto fail_restore; }  /* @0x4084e4 */
 	if ((r = oc_iocmd(fd, FIO_OCAL_TX_ENABLE, 0, 0)) != 0) { line = 3597; text = "Can't enable BOSA TX\n"; goto fail_restore; }
@@ -1089,7 +1103,7 @@ static int oc_mpd_characteristic(int fd, const struct oc_mcg_req *rq, struct oc_
 		float s2 = (e1 - curv * d2) / d1;
 		if (s2 <= 0.0f) { oc_dbg(OC_ERR, "no or negative gradient\n"); r = -1; goto free_restore; }
 		if (curv < 0.0f)
-			slope = (float)pow((double)(s2 * s2 + curv * 4.0f * x0 * (curv * x0 + s2)), 0.5);
+			slope = oc_pow_half((double)(s2 * s2 + curv * 4.0f * x0 * (curv * x0 + s2)));
 		else
 			slope = s2;
 	}

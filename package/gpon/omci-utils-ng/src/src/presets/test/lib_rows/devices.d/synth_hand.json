@@ -1,0 +1,7 @@
+{
+ "name": "synth_hand",
+ "label": "Synthetic synth_hand",
+ "evidence": "provisional",
+ "model": "synth_hand",
+ "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+}

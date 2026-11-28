@@ -8,15 +8,14 @@
  * per record (--raw). --assist (W714 P1, r626): the Connection Assistant's reading of the records — diagnose.uc trace_norm's
  * result, selected and normalised here (trace_dec.h "--assist"), so the engine parses ~10 % of the --json text and runs no
  * per-record ucode. --since SEQ keeps records whose seq is greater than SEQ (pass the last seq you saw); --last N the newest N.
- * --file reads another file: omcid's log, or lib_hook's version-2 ring (/var/run/omci-ng/trace on an image before N2.6, a
- * stall capture's copy of one) — both render the same way (trace_dec.h "TWO FORMATS, ONE OUTPUT" lists what format 3 adds).
+ * --file reads another file of omcid's log format (W1352: the version-2 ring of an image before N2.6 is no longer read).
  * TASKS #737 (W1157): --file also reads the logs omcid KEEPS for the whole boot (src/common/omci_keep.h: omci_first.log,
  * omci_latest.log, omci_refused.log — format 3, never wrapped); their first line (and --json's "kept") says which one, how a
  * pin ended and what did not fit. --hex (text) puts each message's bytes on a "      [hex: …]" line under it: the refused log's
  * reader (the logger) takes them so — a byte the decoder does not show (a Test request's test select) is in the report.
  * Credentials (TASKS #521; DECISIONS D38): the recording keeps them; text / JSON / raw / pcap print them (text / JSON / raw
  * MARKED, trace_dec.h "THE MARKERS"), so the user sees everything on the unit. --mask blanks every byte of the CREDENTIAL tier
- * (the export: the logger's report, a download "for sharing"), in the message and in the before-image of a changed one.
+ * (the export: the logger's report, a download "for sharing").
  * Until W815 --pcap masked by default (--no-mask kept them): a mask inside the unit, gone with D38 — --no-mask is still
  * accepted and changes nothing.
  * Exit: 0 printed (also when the recording holds nothing, or recording is off: the header says so) · 2 a usage error (W855: it
@@ -55,7 +54,7 @@ static char obuf[65536];      /* (a format-3 record of a 2 KB message renders to
 	"  --raw         seq clock_s dir len flags hex, one line per record\n" \
 	"  --since SEQ   only records with seq > SEQ;  --last N  only the newest N\n" \
 	"  --hex         (text) each message's bytes on a line under it: \"      [hex: …]\" (with --mask, masked bytes read 00)\n" \
-	"  --file PATH   read PATH instead of " OLOG_PATH " (an older image's recording is read too), or one of the\n" \
+	"  --file PATH   read PATH instead of " OLOG_PATH ", or one of the\n" \
 	"                logs omcid keeps for the whole boot: " OKEEP_FIRST_PATH " (the first provisioning),\n" \
 	"                " OKEEP_LATEST_PATH " (the latest one), " OKEEP_REFUSED_PATH "\n" \
 	"                (every distinct OLT request omcid refused or did not answer, with its answer)\n" \
@@ -236,9 +235,8 @@ int main(int argc, char **argv, char **envp)
 	} else if (json) {
 		sb_printf(&sb, "{\"version\":2,\"tool\":\"%s\",\"ring\":{\"written\":%u,\"slots\":%u,\"created_s\":%u,"
 			     "\"enabled\":%s", TRC_VERSION, inf.head, inf.slots, inf.created_s, inf.enabled ? "true" : "false");
-		if (inf.fmt == 3)                              /* TASKS #632 N2.6: omcid's log (slots = the records it holds) */
-			sb_printf(&sb, ",\"format\":3,\"bytes\":%u", inf.bytes);
-		if (inf.fmt == 3 && inf.kind) {                /* TASKS #737: a kept log (omci_keep.h) */
+		sb_printf(&sb, ",\"bytes\":%u", inf.bytes);    /* (slots = the records the log holds) */
+		if (inf.kind) {                /* TASKS #737: a kept log (omci_keep.h) */
 			const char *k = olog_kind_name(inf.kind), *e = olog_end_name(inf.state);
 			sb_puts(&sb, ",\"kept\":{\"kind\":");
 			if (k) omng_json_str(&sb, k);
@@ -262,13 +260,13 @@ int main(int argc, char **argv, char **envp)
 			"ended: 600 s after its MIB reset, the OLT still talking", "ended: it was full, and the OLT's next MIB reset began the next one",
 			"ended: omci.log was made anew" };
 		_Static_assert(OLOG_KEEP_QUIET_S == 60u && OLOG_KEEP_CAP_S == 600u, "the header line names the rule's numbers");
-		if (!raw && inf.fmt == 3 && (inf.kind == OLOG_KIND_FIRST || inf.kind == OLOG_KIND_LATEST))
+		if (!raw && (inf.kind == OLOG_KIND_FIRST || inf.kind == OLOG_KIND_LATEST))
 			sb_printf(&sb, "# omci_trace: %u record(s) shown; the %s, kept by omcid apart from the ring: from %u s before the "
 				     "OLT's MIB reset at t=%us; %s; %u record(s) not kept (it was full); credentials %s\n", src.hi - src.lo,
 				     inf.kind == OLOG_KIND_FIRST ? "first provisioning since the boot" : "latest re-provisioning",
 				     OLOG_KEEP_QUIET_S, inf.opened_s, inf.state < OLOG_END_N ? ended[inf.state] : "ended",
 				     inf.not_kept, mask ? "MASKED" : "SHOWN (a line holding one is tagged [secret] at its end)");
-		else if (!raw && inf.fmt == 3 && inf.kind == OLOG_KIND_REFUSED)
+		else if (!raw && inf.kind == OLOG_KIND_REFUSED)
 			sb_printf(&sb, "# omci_trace: %u record(s) shown; every distinct OLT request omcid refused or did not answer since the "
 				     "boot, the first time it came, each followed by omcid's answer (numbered by this log; t= is the "
 				     "recording's clock); %u request(s) not kept (it was full); credentials %s\n", src.hi - src.lo,

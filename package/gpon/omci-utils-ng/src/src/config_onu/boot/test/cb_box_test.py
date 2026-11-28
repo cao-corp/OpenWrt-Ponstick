@@ -11,15 +11,16 @@ a bind mount of /dev/null, a CHARACTER device: config_onu's MTD rule refuses eve
 the MTD switch off) — the condition of W898 F1.
 Cases (each a fresh box):
   refuse     `boot chain` without --at-boot / --force: rc 2, the reason on stderr, nothing run (F8)
-  normal     both device nodes: the chain's stream (optic_mode_set … config_apply … ploam_init … gpei … sfp_i2c -d yes), and
+  normal     both device nodes: the chain's stream (optic_mode_set … config_apply … ploam_init … gpei; no `sfp_i2c -d yes`:
+             the early stage sets the EEPROM up once, W1291), and
              `sfp_i2c -g` RUN although the guard refuses, its serial registered (`onu gtcsns HWTCF1F1F1F1`) (F1); boot.json
              valid (status_check.py --tool boot), complete; no boot_incomplete
-  nooptic    no /dev/optic0 (wait 500 ms): no optic verb, no PON verb (N skipped after O), E1's sfp_i2c still runs; boot_incomplete
+  nooptic    no /dev/optic0 (wait 500 ms): no optic verb, no PON verb (N skipped after O); boot_incomplete
              names the reason; boot.json: O and N skipped, complete false; rc 1; omcid.sh then logs why and starts no omcid; the
              lan stage still runs (`lani` …) (F4), and, with no `ip=` on the command line, its LCT step logs the one config_onu
              line naming the address it keeps (D-20)
   noonu      no /dev/onu0 (wait 500 ms): one err line, every step runs (F6)
-  crash_i    step I's child dies on SIGSEGV: N and E1 still run (gpei in the stream), boot.json I crashed, rc 1 (F3)
+  crash_i    step I's child dies on SIGSEGV: N still runs (gpei in the stream), boot.json I crashed, rc 1 (F3)
   hang_o     step O's child hangs past its bound (5 s): stopped, N skipped, boot_incomplete (F4); no `omng goi_normalise` child
              runs (W908 F-B: the normaliser is in process, nothing is bound, so N4's unbind is gone)
   omcid_ok   omcid.sh with no boot_incomplete: its procd instance is opened (the marker branch is inert)
@@ -226,20 +227,23 @@ def main():
             rc, out, err = run(R, ["/usr/sbin/config_onu", "boot", "chain", "--at-boot"])
             log = rd(R, "stub.log") or ""
             for want in ("optic optic_mode_set 2", "optic config_apply",
-                         "sfp_i2c -g", "onu gtcsns HWTCF1F1F1F1", "onu ploam_init", "onu gpei", "sfp_i2c -d yes", "sfp_i2c -P enable"):
+                         "sfp_i2c -g", "onu gtcsns HWTCF1F1F1F1", "onu ploam_init", "onu gpei"):
                 ok("normal", want in log, "stream has `%s`" % want)
+            # W1291: the chain sets no EEPROM up (E1 gone) — the early stage does, or the monitor when that loaded nothing (W1298 B2)
+            for unwanted in ("sfp_i2c -d yes", "sfp_i2c -P enable", "sfp_i2c -e"):
+                ok("normal", unwanted not in log, "stream has no `%s` (E1 gone)" % unwanted)
             # W908 (#658 F-B): the goi normaliser runs inside step O — no `omng goi_normalise` child, no bind mount
             ok("normal", "goi_normalise" not in log, "no goi_normalise child (in process since W908)")
             good, doc = schema_ok(R)
             ok("normal", good, "boot.json valid (status_check --tool boot)")
             if good:
                 keep(R, "boot.json")
-            ok("normal", doc is not None and doc["complete"] and [s["id"] for s in doc["steps"]] == ["R", "I", "O", "N", "E1"],
-               "boot.json complete, the six chain steps in order")
+            ok("normal", doc is not None and doc["complete"] and [s["id"] for s in doc["steps"]] == ["R", "I", "O", "N"],
+               "boot.json complete, the chain steps in order")
             ok("normal", rd(R, "var/run/omci-ng/boot_incomplete") is None, "no boot_incomplete")
             ok("normal", doc is not None and doc.get("refused") == [], "boot.json refused[] empty: the shipped values all pass")
-            ok("normal", all(step(doc, i).get("result") in ("ok", "failed") for i in ("R", "I", "O", "N", "E1")),
-               "no step crashed / stopped / skipped (results %s)" % [step(doc, i).get("result") for i in ("R", "I", "O", "N", "E1")])
+            ok("normal", all(step(doc, i).get("result") in ("ok", "failed") for i in ("R", "I", "O", "N")),
+               "no step crashed / stopped / skipped (results %s)" % [step(doc, i).get("result") for i in ("R", "I", "O", "N")])
             rc2, _, _ = run(R, ["/bin/sh", "/t_omcid.sh"])
             ok("omcid_ok", "procd_open_instance" in (rd(R, "stub.log") or ""), "omcid.sh opens its instance with no boot_incomplete")
         if wanted('nooptic'):
@@ -250,7 +254,7 @@ def main():
             ok("nooptic", rc == 1, "the stage exits 1 (rc %d)" % rc)
             ok("nooptic", "optic " not in log and "onu ploam_init" not in log and "onu gpei" not in log and "sfp_i2c -g" not in log,
                "no optic verb and no PON verb (N skipped after O)")
-            ok("nooptic", "sfp_i2c -d yes" in log, "E1 still runs")
+            ok("nooptic", "sfp_i2c" not in log, "the chain runs no sfp_i2c: the early stage set the EEPROM up (W1291)")
             mk = rd(R, "var/run/omci-ng/boot_incomplete") or ""
             ok("nooptic", "optic.sh" in mk and "optic0" in mk, "boot_incomplete says why: %r" % mk.strip())
             good, doc = schema_ok(R)
@@ -285,7 +289,7 @@ def main():
             good, doc = schema_ok(R)
             ok("crash_i", rc == 1 and step(doc, "I").get("result") == "crashed" and step(doc, "I").get("rc") == 139,
                "I crashed (rc 139), the stage exits 1")
-            ok("crash_i", "onu gpei" in log and "sfp_i2c -d yes" in log, "N and E1 still run")
+            ok("crash_i", "onu gpei" in log, "N still runs")
         if wanted('hang_o'):
             # F4 + N4: O stopped at its bound
             build(R, a)

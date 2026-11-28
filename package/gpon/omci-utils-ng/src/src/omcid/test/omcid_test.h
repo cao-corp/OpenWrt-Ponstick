@@ -68,10 +68,22 @@ void d1pm_content(u8 *c, u16 tp_ptr, const u16 itp[8], u8 unmarked, u8 dflt, u8 
 bool omcid_test_cli_env(const char *tmpl);
 bool omcid_test_cli_env_text(const char *text, u32 len, u32 omcc);   /* TASKS #687: a template TEXT (a persona's) */
 bool omcid_test_cli_env_omcc(const char *tmpl, u32 omcc);            /* TASKS #736: a fixture template at another OMCC */
-/* W1091: THE persona library as it ships (build/personas.json — `make library`: the fragments of src/presets/ merged, format
- * 3 — and the templates of src/presets/persona/, read through the loader the daemon runs: the build's validator), current
- * before any test; OMCID_TEST_LIBRARY names another file, OMCID_TEST_TEMPLATES another template directory (with its final
- * /). The file reader the tests hand the loader (the daemon's io_read_file contract) */
+/* W1334 part M34: THE BY-NAME BUILD — the daemon's MIB as a unit builds it from its settings: `uci` (key, value, …, NULL) read
+ * by THE resolve (omcid_cfg_resolve over the library current: the tests' = the shipped one; no U-Boot variable, so no serial),
+ * the profile it resolves put in force, `kept` (NULL = none; else the line the kept OLT file holds — 36 hex digits, a space, the
+ * event) read at the build through the daemon's own hook (the mode in force), and the template the resolve names (-p): the
+ * base's own text, or a module template (its fixture under mibs/), at the OMCC version the resolve runs. c = the caller's (the
+ * resolved configuration, read after). false = no build (said by a check). Never a hand-made profile: a state no unit reaches
+ * (a model's shape in force on another template) is not built. _end: the MIB, the profile and the hook gone */
+struct omcid_cfg;
+bool omcid_test_cli_env_byname(struct omcid_cfg *c, const char *const *uci, const char *kept);
+void omcid_test_cli_resolve_byname(struct omcid_cfg *c, const char *const *uci);   /* (the resolve alone: nothing built or set) */
+void omcid_test_cli_env_byname_end(void);
+/* W1091: THE persona library as it ships (build/personas.json — `make library`: the source of src/presets/ — models, devices,
+ * engines, labels — compiled by lib_dist.py, format 3 — and the templates of src/presets/persona/, read through the loader
+ * the daemon runs: the build's validator), current before any test; OMCID_TEST_LIBRARY names another file,
+ * OMCID_TEST_TEMPLATES another template directory (with its final /). The file reader the tests hand the loader (the
+ * daemon's io_read_file contract) */
 struct omcid_library;
 struct omcid_persona;
 struct omcid_rb_ops;
@@ -80,15 +92,68 @@ struct omcid_rb_ops;
  * running one. Each call keeps the other half; (NULL, NULL) = the module's own answers (the default policy) */
 void omcid_test_persona_set(const struct omcid_persona *d);
 void omcid_test_stack_set(const struct omcid_persona *s);
+/* W1344: THIS SESSION'S OLT-G ROW of m (ME 131 instance 0, made when absent): attribute 1 = vendor (NULL = the init's four
+ * spaces), attribute 3 = version (NULL = kept) — what the OLT's identity readers see (omcid_olt.h omcid_olt_row: the class
+ * variants, ME 84 / 171 / 309, the change of OLT). Writes the bytes only: no Set, no update handler */
+void omcid_test_olt_row(struct mib *m, const char *vendor, const u8 *version);
 /* ... with the owner's rows of one option over them (kind = enum omng_prow_kind; text = the option's list joined by one
  * space, static storage; NULL = none) */
 void omcid_test_rows_set(int kind, const char *text);
 /* the `persona` member of a status document for the running profile (a configuration with nothing else in it) into rb */
 void omcid_test_persona_render(const struct omcid_rb_ops *rb);
+/* W1334 part O9: does the persona.cells[] row `id` of a rendered persona document (its text) hold `needle` in its in_force half
+ * (`"value":"on"`, `"from":"model"`) — the shape, the answer rule and the Dying Gasp rule have no other carrier */
+bool omcid_test_cell_in_force(const char *doc, const char *id, const char *needle);
 long omcid_test_lib_read(void *user, const char *path, char *buf, u32 cap);
+/* W1372: the tests' device shorthand (entry and model members in one object) laid out as library format 4, in place (a text in
+ * format 4 already, or no JSON object, unchanged): the new length, or -EFBIG */
+long omcid_test_fmt4(char *buf, u32 cap);
+/* W1372 (W1334 §5.5; part O3): a policy's ITEMS as bits, in THE vocabulary's order (common/profile_fields.h PROFILE_POLICY: each
+ * slot's words but its first, then the behaviours — TQ_*) — and a policy compared slot by slot (uc / ai / gu / tw: each slot's
+ * word, beh: the behaviours on) */
+u32 omcid_test_pol_words(const struct omcid_policy *pol);
+bool omcid_test_pol(const struct omcid_policy *pol, u8 uc, u8 ai, u8 gu, u8 tw, u32 beh);
+/* W1382 (W1334 §5.5): a persona's cell as the tests read it — its value as a number (-1 = no value), its value as the text an
+ * owner's option takes (omng_ident_render; NULL = no value — one of four rotating buffers), its evidence (-1 = no cell) */
+int omcid_test_cnum(const struct omcid_persona *p, const char *coord);
+const char *omcid_test_ctext(const struct omcid_persona *p, const char *coord);
+int omcid_test_cev(const struct omcid_persona *p, const char *coord);
+/* W1334 part T29: d is a LABEL DEVICE — an entry of labels.json (the product's own definition: gen_labels.py writes the file,
+ * lib_dist.py lower_label compiles each entry into a model of its identity cells alone), read by name from the source beside the
+ * templates the tests read; never guessed from a device's shape (a provisional ROWS model without a match is no label device) */
+bool omcid_test_label_device(const struct omcid_persona *d);
+#define TQ_UNKNOWN_CLASS_4 0x1u
+#define TQ_UNKNOWN_CLASS_0 0x2u          /* (W1334 C5) */
+#define TQ_CREATE_UNKNOWN_DEFAULT 0x4u   /* (W1334 C5: create_unknown_class's words but its first) */
+#define TQ_CREATE_UNKNOWN_4 0x8u
+#define TQ_CREATE_UNKNOWN_0 0x10u
+#define TQ_ABSENT_INST_5 0x20u
+#define TQ_ABSENT_ACTION_2 0x40u
+#define TQ_GET_UNDEF_1 0x80u
+#define TQ_GET_UNDEF_3 0x100u
+#define TQ_GET_UNDEF_9_BARE 0x200u
+#define TQ_GET_UNDEF_9_MASKS 0x400u
+#define TQ_TBL_GET_WITH_OTHERS 0x800u
+#define TQ_EVTOCD_TPID_8100 0x1000u
+#define TQ_CP_VENDOR_FROM_MIB 0x2000u
+#define TQ_CP_TYPE_ANY 0x4000u
+#define TQ_DYN_PWR_LATER 0x8000u
+#define TQ_ANIG_TEST_ANY 0x10000u
+#define TQ_ITEMS 17u   /* the items: 12 slot words but each slot's first, 5 behaviours */
 const char *omcid_test_lib_file(void);
 const char *omcid_test_lib_tmpl(void);
 const struct omcid_library *omcid_test_library(void);   /* the shipped one (loaded at the start) */
+/* W1372 (W1334 §5.5): a profile's in-force state is kept per SLOT (a layer, top down, and an evidence class). The tests name
+ * the slot by the layer's ROLE: T_DEV / T_DEV_HELD = the model layer's confirmed / provisional statements, T_STK / T_STK_HELD
+ * = the family layer's (OMCID_SLOTS = the role is no layer: never in force, no why) */
+struct omcid_profile;
+u32 omcid_test_slot(const struct omcid_profile *p, u8 kind, bool prov);
+u8  omcid_test_why(const struct omcid_profile *p, u32 slot, u8 fact);
+#define T_DEV(p)      omcid_test_slot((p), 0, false)
+#define T_DEV_HELD(p) omcid_test_slot((p), 0, true)
+#define T_STK(p)      omcid_test_slot((p), 1, false)
+#define T_STK_HELD(p) omcid_test_slot((p), 1, true)
+
 /* W1218: every other library a test makes goes through THE loader too (omcid_library_refresh, the daemon's): the shipped text
  * `text` (NULL = the tests' shipped file) and the local profiles of local_dir through ls / rd (NULL = none; rd NULL = the disk:
  * the templates). The result is CURRENT (a refresh makes it so) and cached; the same inputs give the same library again.
@@ -104,6 +169,11 @@ void omcid_test_cli_serial(const u8 *sn);   /* W813: the driver's GTC serial num
 struct mib *omcid_test_cli_mib(void);
 struct omci_ctx *omcid_test_cli_ctx(void);
 const char *omcid_test_cli_req(const char *req);
+/* W1334 part O6j: the OMCI frames the harness's device was handed (alarms, AVCs, answers) since the last reset — the first 16 —,
+ * frame i and its length (NULL past them) */
+void omcid_test_cli_tx_reset(void);
+u32 omcid_test_cli_tx_n(void);
+const u8 *omcid_test_cli_tx(u32 i, u32 *len);
 
 /* ---- omcid_test_mcast.c's exception frame (W1150: the TV document's test joins with it): an 8-B exception header (index 23)
  * on LAN `port`, Ethernet with `tag` (0 = untagged), IPv4 with a router alert, the IGMP message ig (n bytes) into f (2048 B);

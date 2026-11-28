@@ -6,6 +6,10 @@
 #include <string.h>
 #include "base/base.h"
 
+/* one out-of-line copy (W1355, TASKS #792 O2): as a static inline in str.h, GCC -Os kept 53 out-of-line copies in omng */
+bool str_eq(const char *a, const char *b) { return (a && b) ? strcmp(a, b) == 0 : a == b; }
+bool str_startswith(const char *s, const char *p) { return strncmp(s, p, strlen(p)) == 0; }
+
 /* ------------------------------------------------------------------------------------------ string builder */
 void sb_init(strbuf *sb, char *buf, u32 cap)
 {
@@ -69,6 +73,16 @@ void sb_vprintf(strbuf *sb, const char *fmt, va_list ap)
 		return;
 	}
 	sb->len += (u32)n;
+}
+
+void sb_puthex(strbuf *sb, const void *p, u32 n)
+{
+	static const char hx[] = "0123456789abcdef";
+	const u8 *b = p;
+	for (u32 i = 0; i < n; i++) {
+		sb_putc(sb, hx[b[i] >> 4]);
+		sb_putc(sb, hx[b[i] & 15]);
+	}
 }
 
 void sb_printf(strbuf *sb, const char *fmt, ...)

@@ -14,7 +14,7 @@ SLOW every 6 s instead of 60 s, FAST at the real 1 s). W900 (TASKS #657 C1): eve
 read through `ubus call omci_ngd live` (watch: false) — the names TAIL / FAST / SLOW / SLOWTAIL / INDEX are the documents those
 retired files held, answered by the method (see "W900" below) — and a page's heartbeat is a `live` call:
   lv_basic     files at start (live_now.json, live_inv.json; golden schema of every document, credential canaries planted in
-               the fake /proc/cmdline), an older daemon's retired files removed at start and never written again, no FAST
+               the fake /proc/cmdline), the retired files never written, no FAST
                without a heartbeat (the reads are not one), FAST within one wake-up of a `live` call, 1 s spacing, every
                phase-1b id from its source (typed getters, CLI verbs, /proc/interrupts, pe_live), MID rows every 5th sample,
                only DESIGN §15's commands sent, SLOW during FAST = the aggregate, FAST stops 10 s after the last call, SLOW
@@ -162,6 +162,16 @@ def gtc_alarm_text(lvl, latch, acks, resets):
     out.append("latch_resets=%d" % resets)
     return "\n".join(out) + "\n"
 
+def frm_text(frm):
+    """W1282 (DEVIATIONS B55): the FRM_RANGE latch lines gtc_ll_alarm_view appends — none for a driver before B55 (frm None);
+    frm_range_last / _last_age_ms only once the PSM thread has reset (resets > 0)"""
+    if frm is None:
+        return ""
+    resets, last, age, now = frm
+    return ("frm_range_resets=%d\n" % resets + ("frm_range_last=0x%08x\nfrm_range_last_age_ms=%d\n" % (last, age) if resets else "")
+            + "frm_range_now=0x%08x\n" % now)
+
+
 IDS = ["cpu.util_pm", "cpu.load1_x100", "cpu.ctxt_hz", "cpu.irq_hz", "mem.avail_kb", "mem.free_kb", "mem.cached_kb",
        "mem.shmem_kb", "net.conntrack", "pon.state", "pon.prev_state", "live.sample_us"]
 SLOW_MS = 6000
@@ -171,6 +181,8 @@ EXPECTED_CMDS = {"lanpsg 0", "lantcg 0", "gtctcg", "gtcrg", "gpeigsg", "gpetgsg"
                 {"gpegtcg %d" % i for i in range(16)}       # DESIGN §17.2 (phase 5): the per-GEM totals, NONE
 NEVER = ("gtcag", "gtc_counter_get", "gpegcg", "lan_counter_get", "psm_counter_get", "gtctcr", "lanplsg", "calmr1490g",
          "gtccg", "gtcpg", "wolcg", "onurg")
+# W1269 (TASKS #771) / W1282 (TASKS #777 R6): the PON tree rows read the driver's FRM_RANGE latch in gtc_alarm (DEVIATIONS B55)
+TREE_IDS = ("pon.tree_us_pm", "pon.tree_us_max_pm", "pon.tree_us_class")
 FAILS, PASSES = [], []
 BROKEN = []                                     # W837: timing rows the HOST starved — not passed, not failed (rc 75)
 HS = E.HS                                       # tools/host_starve.py
@@ -467,6 +479,7 @@ class Proc(threading.Thread):
         self.timer, self.iqt5 = 1000, 7
         self.irqj, self.sirqj, self.gtcds_ticks = 0, 0, 100     # W638: irq 3 + softirq 2 of the 25 busy jiffies; one irq thread
         self.views, self.gtca = False, "absent"                 # W659: W653's lines in pe_live; gtc_alarm "file" | "empty" | absent
+        self.frm = None                                         # W1282: (resets, last, last_age_ms, now) of B55's lines, or None
         self.sf_acks = 3                                        # W659: sig_fail's acknowledges (+1 per 0.25 s while views)
         put(tree, "proc/driver/onu/status", ONU_STATUS)
         put(tree, "proc/1/stat", "1 (procd) S 0 1 1 0 -1 4194560 900 0 0 0 50 60 0 0 20 0 1 0 12 0 0\n")
@@ -497,7 +510,7 @@ class Proc(threading.Thread):
             put(self.t, "proc/driver/onu/gtc_alarm", gtc_alarm_text(
                 {"sig_fail": 1, "loss_of_signal": 1, "loss_of_allocation": 0x80000001, "ploam_mis": 1},
                 {"sig_fail": 1, "loss_of_gem_frame": 1, "loss_of_allocation": 1},
-                {"sig_fail": self.sf_acks, "sig_degrade": 7, "loss_of_allocation": 2}, 1))
+                {"sig_fail": self.sf_acks, "sig_degrade": 7, "loss_of_allocation": 2}, 1) + frm_text(self.frm))
         elif self.gtca == "empty":
             put(self.t, "proc/driver/onu/gtc_alarm", "")
         else:
@@ -546,8 +559,8 @@ class LTree(E.Tree):
         self.gen += 1
         E.Tree.start(self)
 
-    def stop(self, close_devs=True):
-        rc = E.Tree.stop(self, close_devs)
+    def stop_daemon(self):
+        rc = E.Tree.stop_daemon(self)
         self.gen += 1
         return rc
 
@@ -738,6 +751,7 @@ class LiveDev(threading.Thread):
         super().__init__(daemon=True)
         self.name, self.t0, self.log, self.lock, self.stop_flag = name, time.time(), [], threading.Lock(), False
         self.cli_over = {}                      # verb -> reply text (a test's override)
+        self.typed_over = {}                    # W1269: request -> reply bytes (a test's override)
         self.tids = []
         self.gpe = Gpe()                        # W650: the shaper / queue / T-CONT configuration the shaper sampler scans
         os.chdir(tree.d)
@@ -747,6 +761,8 @@ class LiveDev(threading.Thread):
         self.start()
 
     def typed(self, req):
+        if req in self.typed_over:
+            return self.typed_over[req]
         s = lambda b: b.ljust(80, b"\0")[:80]
         return {0x400c0604: be("III", 5, 4, 100), 0x40080802: be("II", 0, 0),
                 0x41e00104: s(b"7.5.1.0") + s(b"9.90.6.1") + s(b"3.16") + s(b"1.0") + s(b"FALC ON") + s(b"MA5671A"),
@@ -924,13 +940,9 @@ def gate_cmds(t, name):
 
 def scen_basic(top, binary, keep):
     t, onu, opt, pr = new_tree(top, "lv_basic", binary)
-    # W900: an older daemon's readers' files left in the tmpfs (a package upgrade without a reboot) — removed at start
-    for rel in RETIRED:
-        put(t, rel, "stale\n")
     t.start()
     ok = E.wait_for(lambda: all(os.path.exists(t.p(x)) for x in (INV, NOW)), 6.0) and client(t) is not None
     check("live.files_at_start", ok, os.listdir(t.p("var/run/omci-ng")))
-    check("live.retired_files_removed_at_start", not retired_present(t), retired_present(t))
     for rel, tool in ((TAIL, "live"), (FAST, "live"), (INV, "live_inv"), (NOW, "live")):
         errs = validate(t, rel, tool)
         check("live.golden_schema:" + os.path.basename(rel), not errs, "; ".join(errs[:4]))
@@ -1200,7 +1212,7 @@ def scen_restart(top, binary, keep):
     st0 = open(t.p("var/run/omci-ng/live_gtc.state")).read() if os.path.exists(t.p("var/run/omci-ng/live_gtc.state")) else ""
     check("live.gtot_counts", g0.get("hec_corrected", 0) >= 2 and g0.get("bip") == 0 and g0.get("fec_uncorrectable_codewords") == 0
           and g0.get("reads", 0) >= 2 and g0.get("restored") is False and st0.startswith("gtc_totals 1 "), (g0, st0))
-    t.stop(close_devs=False)                              # the fake devices accept the next daemon's handles
+    t.stop_daemon()                              # the fake devices accept the next daemon's handles
     _, ncol, n, seq, times = bin_read(t)
     st1 = open(t.p("var/run/omci-ng/live_gtc.state")).read() if os.path.exists(t.p("var/run/omci-ng/live_gtc.state")) else ""
     hec1 = int(st1.split()[-5]) if st1.count(" ") >= 17 else -1      # the last hec_corrected total the stopped daemon counted
@@ -1217,7 +1229,7 @@ def scen_restart(top, binary, keep):
           (hec1, g0, g1, t.logtext()[-300:]))
     check("live.fast_empty_after_restart", sec(t, TAIL).get("seq", 99) <= 2, sec(t, TAIL).get("seq"))
     # another boot's file (its samples later than this uptime) is not restored
-    t.stop(close_devs=False)
+    t.stop_daemon()
     b, ncol, n, seq, times = bin_read(t)
     check("live.bin_has_samples", n >= 2, n)
     b = bytearray(b)
@@ -1232,7 +1244,7 @@ def scen_restart(top, binary, keep):
           (sec(t, SLOW, "live_slow").get("seq"), t.logtext()[-400:]))
     # W908 (D2 #658): a pre-r626 VERSION-1 file of this boot (the format a daemon before r626 rewrote every minute) is NOT
     # read any more (until W908 it was converted): not restored, a new empty version-2 ring in its place
-    t.stop(close_devs=False)
+    t.stop_daemon()
     b, ncol, n, seq, times = bin_read(t)
     now = int(time.clock_gettime(time.CLOCK_MONOTONIC) * 1000) - 1000
     v1 = b[:4] + struct.pack(">I", 1) + b[8:20] + struct.pack(">III", 5, 77, 0)
@@ -1278,7 +1290,7 @@ def scen_peak(top, binary, keep):
     errs = validate(t, NOW, "live")
     check("live.peak_schema", not errs, "; ".join(errs[:4]))
     stamp = got.get("gem.1.tx_kbps", (None, None))[1]
-    t.stop(close_devs=False)
+    t.stop_daemon()
     t.start()
     ok = E.wait_for(lambda: "peaks restored" in t.logtext() and (doc(t, NOW) or {}).get("pid") == t.proc.pid, 5.0)
     pk2 = sec(t, NOW).get("peak") or {}
@@ -1428,6 +1440,72 @@ def scen_views(top, binary, keep):
     check("live.w659_empty_gtc_alarm_null", all(last_of(m, i) is None for i in ga) and last_of(m, "fsqm.peak_used") == 65 and
           last_of(m, "tse.2.busy_pm") == 500, {i: last_of(m, i) for i in ga if last_of(m, i) is not None})
     gate_cmds(t, "live.w659_commands_unchanged")
+    tc.stop_flag = True
+    pr.stop_flag = True
+    t.stop()
+
+
+def scen_tree(top, binary, keep):
+    """W1269 (TASKS #771) / W1282 (TASKS #777 R6): the PON tree rows in the daemon, from the driver's FRM_RANGE latch in gtc_alarm
+    (DEVIATIONS B55) — null (class unknown in O5) on a driver before B55 and before its first reset; with a fresh latch: the
+    extent, the window's highest, pinned after PIN_MS (3 s here) at the frame end, varies at the first low value (sticky); a
+    stale latch (the driver stopped resetting) not counted; all null out of O5; the SLOW sample keeping the window's highest and
+    the class; never a register read (onurg)"""
+    t, onu, opt, pr = new_tree(top, "lv_tree", binary)
+    pr.gtca, pr.frm = "file", None                          # a driver before B55: no frm_range_* line
+    t.start()
+    tc = Toucher(t, 1.0)
+    E.wait_for(lambda: len(sec(t, TAIL).get("t", [])) >= 3, 8.0)
+    m = sec(t, TAIL).get("m", {})
+    onurg = lambda: sorted(c for c in set(t.lonu.cmds()) | set(t.lopt.cmds()) if c.split()[0] in ("onurg", "onu_register_get"))
+    check("live.tree_no_latch_null", last_of(m, "pon.tree_us_pm") is None and last_of(m, "pon.tree_us_max_pm") is None and
+          last_of(m, "pon.tree_us_class") == 0, {i: last_of(m, i) for i in TREE_IDS})
+    pr.frm = (0, 0, 0, 0xffff0000)                          # B55, before the PSM thread's first reset: no latch yet
+    n0 = sec(t, TAIL).get("seq", 0)
+    E.wait_for(lambda: sec(t, TAIL).get("seq", 0) >= n0 + 2, 6.0)
+    m = sec(t, TAIL).get("m", {})
+    check("live.tree_before_first_reset_null", last_of(m, "pon.tree_us_pm") is None and last_of(m, "pon.tree_us_class") == 0,
+          {i: last_of(m, i) for i in TREE_IDS})
+    pr.frm = (100, 0x264bef, 400, 0x1000)                   # a fresh latch at the frame end (the running period: ignored)
+    n0 = sec(t, TAIL).get("seq", 0)
+    E.wait_for(lambda: sec(t, TAIL).get("seq", 0) >= n0 + 6, 12.0)
+    m = sec(t, TAIL).get("m", {})
+    check("live.tree_pinned", last_of(m, "pon.tree_us_pm") == 1000 and last_of(m, "pon.tree_us_max_pm") == 1000 and
+          last_of(m, "pon.tree_us_class") == 2, {i: (m.get(i) or [])[-4:] for i in TREE_IDS})
+    pr.frm = (101, 0x27f3, 300, 0x4bef)                     # MAX SSTOP 10227: 526 per mille
+    n0 = sec(t, TAIL).get("seq", 0)
+    E.wait_for(lambda: sec(t, TAIL).get("seq", 0) >= n0 + 2, 6.0)
+    m = sec(t, TAIL).get("m", {})
+    check("live.tree_varies", last_of(m, "pon.tree_us_pm") == 526 and last_of(m, "pon.tree_us_max_pm") == 1000 and
+          last_of(m, "pon.tree_us_class") == 1, {i: (m.get(i) or [])[-4:] for i in TREE_IDS})
+    pr.frm = (102, 0x264bef, 700, 0x10)
+    n0 = sec(t, TAIL).get("seq", 0)
+    E.wait_for(lambda: sec(t, TAIL).get("seq", 0) >= n0 + 8, 14.0)
+    m = sec(t, TAIL).get("m", {})
+    check("live.tree_varies_sticky", last_of(m, "pon.tree_us_class") == 1 and last_of(m, "pon.tree_us_pm") == 1000,
+          {i: (m.get(i) or [])[-4:] for i in TREE_IDS})
+    s0 = sec(t, SLOW, "live_slow").get("seq", 0)
+    E.wait_for(lambda: sec(t, SLOW, "live_slow").get("seq", 0) > s0, SLOW_MS / 1000 + 3, 0.05)
+    sm = sec(t, SLOW, "live_slow").get("m", {})
+    check("live.tree_slow", last_of(sm, "pon.tree_us_max_pm") == 1000 and last_of(sm, "pon.tree_us_class") == 1 and
+          "pon.tree_us_pm" not in sm and not validate(t, SLOW, "live_slow"), {k: sm.get(k) for k in TREE_IDS})
+    pr.frm = (102, 0x2000, 60000, 0x2000)                   # the driver stopped resetting: the latch only ages
+    n0 = sec(t, TAIL).get("seq", 0)
+    E.wait_for(lambda: sec(t, TAIL).get("seq", 0) >= n0 + 2, 6.0)
+    m = sec(t, TAIL).get("m", {})
+    check("live.tree_stale_latch_null", last_of(m, "pon.tree_us_pm") is None and last_of(m, "pon.tree_us_class") == 1,
+          {i: (m.get(i) or [])[-3:] for i in TREE_IDS})
+    pr.frm = (103, 0x264bef, 200, 0x10)                     # fresh again, but out of O5
+    t.lonu.typed_over[0x400c0604] = be("III", 2, 5, 100)   # out of O5
+    n0 = sec(t, TAIL).get("seq", 0)
+    E.wait_for(lambda: sec(t, TAIL).get("seq", 0) >= n0 + 2, 6.0)
+    m = sec(t, TAIL).get("m", {})
+    check("live.tree_out_of_o5_null", all(last_of(m, i) is None for i in TREE_IDS), {i: (m.get(i) or [])[-3:] for i in TREE_IDS})
+    check("live.tree_no_register_read", onurg() == [], onurg())
+    for rel in (TAIL, NOW):
+        errs = validate(t, rel, "live")
+        check("live.golden_schema:tree_" + os.path.basename(rel), not errs, "; ".join(errs[:4]))
+    gate_cmds(t, "live.tree_commands")
     tc.stop_flag = True
     pr.stop_flag = True
     t.stop()
@@ -1702,7 +1780,7 @@ def slow_aligned(top, binary, label, ticks=4, per=6):
     if not E.wait_for(lambda: os.path.exists(t.p(BIN)), SLOW_MS / 1000 + 4):
         print("live_sbx: BROKEN PROBE: no live_slow.bin to take the header from")
         sys.exit(2)
-    t.stop(close_devs=False)
+    t.stop_daemon()
     seed_full(t)
     t.start()
     # Tree.start returns at once when events.json exists (it does: the first run wrote it) — a SIGUSR1 before the new daemon
@@ -2046,7 +2124,7 @@ for (let i, st in PLAN.steps) {
 	let r;
 	try {
 		if (st.m == 'collect') {
-			const inp = D.collect({ root: PLAN.root, ubus_socket: './var/run/ubus/ubus.sock', no_trace: true, refresh_model: false });
+			const inp = D.collect({ root: PLAN.root, ubus_socket: './var/run/ubus/ubus.sock', no_trace: true });
 			r = { live: inp.live, live_up: inp.live_up };
 		} else
 			r = M[st.m].call({ args: a });
@@ -2217,10 +2295,11 @@ def scen_rpcd(top, binary, keep):
 
 SCEN = {"lv_basic": scen_basic, "lv_restart": scen_restart, "lv_peak": scen_peak, "lv_cli": scen_cli, "lv_nodev": scen_nodev,
         "lv_latency": scen_latency, "lv_slow_yield": scen_slow_yield, "lv_shaper": scen_shaper, "lv_views": scen_views,
-        "lv_tcg": scen_tcg, "lv_events_watched": scen_events_watched, "lv_api": scen_api, "lv_rpcd": scen_rpcd}
+        "lv_tcg": scen_tcg, "lv_events_watched": scen_events_watched, "lv_api": scen_api, "lv_rpcd": scen_rpcd,
+        "lv_tree": scen_tree}
 # seconds per scenario, measured one per process 2026-10-01 (sbx_par.py starts the long ones first; order only)
 EST = {"lv_latency": 64, "lv_events_watched": 24, "lv_basic": 40, "lv_peak": 14, "lv_slow_yield": 35, "lv_restart": 16, "lv_cli": 6, "lv_nodev": 4,
-       "lv_shaper": 30, "lv_views": 25, "lv_tcg": 70, "lv_api": 55, "lv_rpcd": 90}
+       "lv_shaper": 30, "lv_views": 25, "lv_tcg": 70, "lv_api": 55, "lv_rpcd": 90, "lv_tree": 40}
 
 
 def main():

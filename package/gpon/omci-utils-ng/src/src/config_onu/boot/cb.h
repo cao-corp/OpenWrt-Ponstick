@@ -26,6 +26,7 @@ int co_boot_verb(int argc, char **argv);
 
 /* ---- cb_sys.c ---- */
 #define CB_SFP_I2C OMNG_BIN_SFP_I2C
+#define CB_STICK_ID OMNG_BIN_STICK_ID
 #define CB_T_SFP 120000                /* a sfp_i2c child: it waits up to 60 s for the env lock itself (sfp_env.h) */
 #define CB_T_TOOL 120000               /* omci_assist, the recover_goi pipeline */
 #define CB_T_NET 60000                 /* uci, ubus (its own default time-out is 30 s), ip, ifup */
@@ -85,11 +86,11 @@ void cb_wipe_reply(void);
 int cb_step_agent(void);              /* A  the agent API's journal (TASKS #669; new — replaces no script) */
 int cb_step_unaligned(void);          /* U  unaligned_action.sh (S15 -> S11, D-3) */
 int cb_step_eeprom_early(void);       /* E0 sfp_eeprom_early */
+int cb_step_model(void);              /* M  the system's model from the detection (W1291) */
 int cb_step_recover_goi(void);        /* R  recover_goi.sh */
 int cb_step_init(void);               /* I  config_onu (start) */
 int cb_step_optic(void);              /* O  optic.sh */
 int cb_step_onu(void);                /* N  onu.sh */
-int cb_step_eeprom_boot(void);        /* E1 sfp_eeprom.sh boot() */
 int cb_step_pins(void);               /* P  pin_cfg.sh */
 int cb_step_lan(void);                /* L  lan.sh */
 int cb_step_lct(void);                /* C  lct.sh */

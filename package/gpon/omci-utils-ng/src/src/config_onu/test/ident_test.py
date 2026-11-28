@@ -95,14 +95,13 @@ def a2_image(equip=None, vendor=None, at512=None, creds=None, mode=None, at191=N
     return bytes(img)
 
 
-# what `config_onu apply_rules` must print (REBOOT_ON_CONFIG_REPORT.md §6, I1) — the page parses exactly this
+# what `config_onu apply_rules` must print (REBOOT_ON_CONFIG_REPORT.md §6, I1) — the page parses exactly this. (W1334 part O3:
+# the nine identity options it retired are no rows; a custom profile's options are typed by the section's name, never listed)
 APPLY_RULES = """omng-apply 1
 gpon.onu.uni_type change reregister
 gpon.onu.mib_file change reregister
 gpon.onu.omcc_version change reregister
-gpon.onu.omci_iop_mask change reregister
 gpon.onu.pon_slot change reregister
-gpon.onu.cp_hw_ver_sync change reregister
 gpon.onu.veip_layout change reregister
 gpon.onu.ip_hosts change reregister
 gpon.onu.olt_fw_download change reregister
@@ -111,17 +110,7 @@ gpon.onu.equipment_id change reregister
 gpon.onu.ont_version change reregister
 gpon.onu.omcid_version change reregister
 gpon.onu.omcid_version2 change reregister
-gpon.onu.tm_option change reregister
-gpon.onu.ident_pad change reregister
 gpon.onu.persona change reregister
-gpon.onu.persona_stack change reregister
-gpon.onu.persona_accept change reregister
-gpon.onu.persona_dying_gasp change live
-gpon.onu.persona_quirk change reregister
-gpon.onu.persona_answer change live
-gpon.onu.persona_attr change reregister
-gpon.onu.persona_class change reregister
-gpon.onu.persona_fact change reregister
 gpon.onu.omci_loid change reregister
 gpon.onu.omci_lpwd change reregister
 gpon.onu.omci_log_level change live
@@ -476,9 +465,9 @@ CASES = [
     # is refused (exit 1, one line naming the list); omcid is still asked to reload; a known one passes in silence
     dict(name="reload_omcc_incoherent", verb="reload", gpon=dict(DEFAULT, omcc_version="200"), orig=DEFAULT, a2=a2_image(),
          omcid=True, spawns=[RELOAD], rc=1,
-         logs=["Identity not applied as configured: OMCC version '200' is not one omcid presents as configured",
+         logs=["Identity not applied as configured: OMCC version '200' is not one the module presents as configured",
                # TASKS #707: what the stock firmware sent for it, and that omcid ignores it (not "tells the OLT 0x82")
-               "the stock firmware sent 130 (0x82) for any other code", "omcid ignores it, as if the field were empty"]),
+               "the original firmware sent 130 (0x82) for any other code", "The GPON service ignores it, as if the field were empty"]),
     dict(name="reload_omcc_coherent", verb="reload", gpon=dict(DEFAULT, omcc_version="128"), orig=DEFAULT, a2=a2_image(),
          omcid=True, spawns=[RELOAD], rc=0, logs_absent=["OMCC version"]),
     dict(name="reload_version_handover", verb="reload", gpon=dict(DEFAULT, ont_version="NEWVER"), orig=DEFAULT,
@@ -653,7 +642,7 @@ CASES = [
          orig=dict(DEFAULT, ploam_password="3132333435", ploam_password_fmt="hex"), a2=a2_image(), omcid=True,
          spawns=["sfp_i2c [-i11] [-s] [3132333435]", RELOAD]),
     dict(name="ploam_invalid_text_nowrite", verb="init", gpon=dict(DEFAULT, ploam_password="SYNTPW01234"), a2=a2_image(),
-         spawns=[], logs=["Ploam Password not written: the configured value is not valid (text is longer than 10 characters)."],
+         spawns=[], logs=["PLOAM password not written: the configured value is not valid (text is longer than 10 characters)."],
          logs_absent=["SYNTPW01234"]),
     dict(name="ploam_bad_fmt_nowrite", verb="init", gpon=dict(DEFAULT, ploam_password="SYNTPW", ploam_password_fmt="base64"),
          a2=a2_image(), spawns=[], logs=["(ploam_password_fmt is neither text nor hex)"]),
@@ -863,8 +852,8 @@ CASES = [
     dict(name="hshp_boot_refused", verb="knobs",
          gpon=dict(DEFAULT, host_shaper="1", host_shaper_rate="19", host_shaper_burst="16777216"), a2=a2_image(), sbx=True,
          files={HSHP: b"off\n"}, spawns=SNPC_BOOT_SPAWNS, files_after={HSHP: b"64000,2048\n"},
-         logs=["Host path limit: gpon.onu.host_shaper_rate is refused (", "); 512 kbit/s is used",
-               "Host path limit: gpon.onu.host_shaper_burst is refused (", "); 2048 bytes is used",
+         logs=["Host path limit: gpon.onu.host_shaper_rate: ", "; 512 kbit/s is used instead",
+               "Host path limit: gpon.onu.host_shaper_burst: ", "; 2048 bytes is used instead",
                "Host path limit on, 512 kbit/s, burst 2048 bytes"]),
     dict(name="hshp_boot_other", verb="knobs", gpon=dict(DEFAULT, host_shaper="yes", host_shaper_rate="1000"), a2=a2_image(),
          sbx=True, files={HSHP: b"125000,2048\n"}, spawns=SNPC_BOOT_SPAWNS, files_after={HSHP: b"off\n"},

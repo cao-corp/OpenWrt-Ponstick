@@ -5,7 +5,7 @@
 Until W914 omci_pipe was a lib_cli FIFO client (pipes_test.py compared it with stock2's ELF on a fake FIFO server). omcid's FIFO
 pipe went; the vendor's command line stays: `omci_pipe [0] <command> [args...]` -> one request, the reply on stdout, rc 0 / 1.
 This file proves the front end's OWN half with no omcid: the applet (build/mips/omng, the shipped program, as
-/usr/sbin/omci_pipe) in a user-namespace chroot under qemu (binfmt), /bin/ubus a recorder (src/rules/test/fake_ubus.c:
+/usr/sbin/omci_pipe) in a user-namespace chroot under qemu (binfmt), /bin/ubus a recorder (src/pipes/test/fake_ubus.c:
 each call's argv, a canned reply and exit code per call), so:
 
   the request    `ubus -t S call omcid cli {"line": …}` — the line BYTE-EXACT as the ubus CLI's json-c reads it (quotes,

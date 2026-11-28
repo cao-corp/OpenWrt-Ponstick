@@ -1,0 +1,897 @@
+{
+ "format": "oem-model-1",
+ "id": "zte_f601",
+ "label": "ZTE F601",
+ "engine": {
+  "family": "zte",
+  "src": "DATA: ISPC12 §3 — the F601's OMCI software is ZTE's own /bin/gpon_omci (ARM, uClibc, unstripped: 7,215 symbols in V6.0.10P1T12) with ZTE's GPON MAC driver zte_gpon.ko; no Realtek, Lantiq, T&W or CIG code. W1327 §4.1 re-derived it from the same image (bin/gpon_omci md5 a025f883 = ISPC12's)"
+ },
+ "identity": {
+  "src": "the vendor id of ZTE's F601 upgrade images (W766). The software version: DATA (W1327, re-read) — V6.0.10P1T12, the release this device's evidence reads (ISPC12's primary image F601_V6.0.10P1T12_UPGRADE_BOOTLDR.bin, its ZTE header @0x24 and product string 'ZXHN F601 NULL V6.0.10P1T12' @0x80; its gpon_omci md5 a025f883); ZTE's ONU fills ME 7's two versions from the release it runs (ISPC12 §4.4: /proc/csp/softVersion, the header's 12 characters). The other image is per unit (the release its other bank holds): image 1's version is per unit (cell 7.1.1), so image 1 presents image 0's. Another F601 release presents its own version (labels.json zteg_f601_*). The equipment id and the ONT version are each box's own (ZTE reads them from the unit's flash, not from the firmware): enter them from the box",
+  "256.1": {
+   "text": "ZTEG"
+  },
+  "256.2": {
+   "per_unit": "the unit's flash holds it, not the firmware: enter it from the box",
+   "src": "W766; W1327 §4.1"
+  },
+  "256.4": {
+   "v": 2,
+   "src": "OMCI_me_onu_g_create 0x10af8 — DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_onu_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10cb8"
+  },
+  "257.1": {
+   "per_unit": "the unit's flash holds it, not the firmware: enter it from the box",
+   "src": "ISPC12 §6 (devinfo+644, not decoded); W1327 §4.1. INFERENCE (the match): F601"
+  },
+  "257.2": {
+   "v": 162,
+   "src": "DATA (ISPC12 §4.4, re-derived W1327): ZTE's F601 V6.0.10P1T12 gpon_omci (md5 a025f883) OMCI_me_onu2_g_create @0x10a2c `mvn r3,#93` stores 0xA2 into the ONU2-G record at fp-628 — attribute 2, after the 20-byte equipment id at fp-648 (@0x109f8); the zte stack states no OMCC version, so without this the module's 0xA0 was presented"
+  },
+  "7.0.1": {
+   "text": "V6.0.10P1T12"
+  },
+  "7.0.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+  },
+  "7.0.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+  },
+  "7.0.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+  },
+  "7.1.1": {
+   "per_unit": "the other bank's own release. Nothing is presented from the model, so image 1 presents image 0's version",
+   "src": "W1327 §4.1; the resolver's rule: omcid_profile.h R3"
+  },
+  "7.1.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+  },
+  "7.1.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+  },
+  "7.1.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted. Nothing is presented from the model; the module gives the flags by its own rule (image 0 committed, active and valid; image 1 valid)",
+   "src": "W1327 §2.1 / §4: a firmware-only model knows its running release, not the flags; a recording of this model's ME 7 would give one unit's. The module's rule: OMCID-FIX(identity active image), W1294"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "DATA: the start-up creates one PPTP Ethernet UNI (ME 11) per Ethernet port and exactly one VEIP (ME 329, its row inserted with count 1 whatever the board) — both are on the device; the VEIP's services end in the F601's own routed WAN (OA_L3_Route_Set_Wan_For_veip @0x8353c and OA_wan_link_* key on class 329), the PPTP Ethernet UNI is the bridged LAN port the subscriber's equipment plugs into. INFERENCE: the F601's service point for a bridged service — what this module delivers to the router — is the PPTP Ethernet UNI; an OLT that provisions the VEIP asks for the F601's own router"
+ },
+ "mib": {
+  "configuration": {
+   "tcont_ability": {
+    "v": {
+     "tcont_max": 15,
+     "tcont_queue_max": 8
+    },
+    "kind": "product",
+    "src": "cspd dbDefGPONCFG: dbSetValCommByRowNo(Tcont_Max, TcontQueue_Max) — read by CmPonGetTcontMax / CmPonGetTcontQueueMax (view IGD.GPON), capped at 40 / 8 by OA_PonDrv_Get_Tcont_Ability @0x8df74 — this release's cspd sets them (V6.0.1P1T12's sets 7: W1361 §7)"
+   },
+   "board_census": {
+    "v": {
+     "fe": 0,
+     "ge": 1,
+     "opti": 0,
+     "lan": 1,
+     "pots": 0,
+     "usb": 0,
+     "wifi": 0,
+     "ups": 0,
+     "catv": 0,
+     "uart": 1,
+     "moca": 0,
+     "e1": 0,
+     "10ge": 0
+    },
+    "kind": "product",
+    "src": "kmodule/bspdriver.ko board_ability_identify (run): the sPortDescTbl counts it writes, unconditionally — the same in all three releases (W1361 §1.4)"
+   },
+   "uni_ports": {
+    "v": "one Ethernet port, index 0; no video / CES / MoCA / other UNI",
+    "kind": "assumed",
+    "src": "kmodule/bspdriver.ko board_ability_identify (run): sPortDescTbl {name, count} — the Ethernet UNI count CmPonGetUniInfo reports is ge + fe (INFERENCE: the configuration manager cspd builds its LAN table from this census; the link is not decoded), index from 0 — what CmPonGetUniInfo / cmPonGetOnuInfo answer: cspd is not run (INFERENCE, W1361 §8 item 1); the ids of 11 / 253 / 242 / 264 / 5 / 6 depend on the index base only"
+   },
+   "eth_kind": {
+    "v": 1,
+    "kind": "assumed",
+    "src": "the Ethernet port kind CmPonGetUniInfo reports (+0x7c) is not decoded: 1 (row type 1, card type 47) or 0 (row type 3, card type 24) — the instance ids do not depend on it; the model uses 1"
+   },
+   "omcicfg": {
+    "v": "a zero row",
+    "kind": "assumed",
+    "src": "every IGD.OMCICFG column (LogSwitch, extend1, extend2, extend3, extend4, extend5, extend6, extend7, continfo1, continfo2, continfo3, continfo4, continfo5, continfo6, continfo7, continfo8, extend8, extend9, extend10, extend11, extend12) defaults \"0\" (cspd dbCreateOMCICFGTbl; dbDefOMCICFG sets only LogSwitch \"0\"), so CM_GetOMCICFG answers a zero row on a unit whose stored configuration was never changed (the TM option: 256.4 = 2, W1361 §5)"
+   },
+   "battery_report": {
+    "v": null,
+    "kind": "assumed",
+    "src": "cmGetUPSInfo is not run; the census has no UPS, so the ONU-G self-create entry carries no battery bit and ME 133 is not made (W1361 §4.3, INFERENCE)"
+   },
+   "tcont_words": {
+    "v": 0,
+    "kind": "assumed",
+    "src": "OA_Pondrv_Get_Tcont's per-T-CONT words are modelled 0: the upstream queues' scheduler pointers follow them, the ids do not (W1361 §8 item 3)"
+   }
+  },
+  "builds": [
+   "V6.0.10P1T12"
+  ],
+  "evidence": "provisional",
+  "src": "DATA: port_scoping/scripts/zte_oem_tables.py --mib-classes (Leaf_omciinit run statically under the configuration below; every Sub_SNDBAddMe call is an instance) — W1361, reshaped by W1384; no recording of an F601 upload exists",
+  "values_not_decoded": "the decode reads the instance ids and, of the attribute values, only ME 247 a1 / 2; ME 256 a4; ME 257 a2 / 4 / 5 / 6 / 7 / 9 / 11 / 13; ME 263 a2 / 3 (the cells among them are the evidence's): an attribute no row states is not decoded, never zero. No recording of an F601 upload exists — one settles the uploaded attributes, a decode of each create routine's record the rest",
+  "classes": [
+   {
+    "class": 2,
+    "ids": [
+     0
+    ],
+    "routine": "OMCI_me_onu_data_create",
+    "address": "0xf834",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_onu_data_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf89c"
+   },
+   {
+    "class": 5,
+    "ids": [
+     257,
+     259,
+     384
+    ],
+    "routine": "OMCI_me_cardholder_create",
+    "address": "0x10eac",
+    "rule": "one per card of the card list (OA_Sysdrv_Get_Card_Info): id = 0x100 | slot (slot 1 Ethernet, 3 VEIP, 0x80 the ANI card type 248)",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_cardholder_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x11084"
+   },
+   {
+    "class": 6,
+    "ids": [
+     257,
+     259,
+     384
+    ],
+    "routine": "OMCI_me_cardholder_create",
+    "address": "0x10eac",
+    "rule": "beside each cardholder whose card has a type and ports: its id",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_cardholder_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x111c8"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "routine": "OMCI_me_init_software_image_create",
+    "address": "0x11988",
+    "rule": "two: 0 and 1",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_init_software_image_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x11abc, 0x11adc"
+   },
+   {
+    "class": 11,
+    "ids": [
+     257
+    ],
+    "routine": "OMCI_me_pptp_uni_create",
+    "address": "0x100ac",
+    "rule": "one per Ethernet row of the port table 0x13f2ea (types 1-3): id = slot << 8 | (port index + 1) (OmciAdapter_Generate_MeidList: slot 1 for the first type group)",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_pptp_uni_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10204"
+   },
+   {
+    "class": 46,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     }
+    ],
+    "routine": "Sub_getplatresponsecreate",
+    "address": "0x34ae0-0x34b44",
+    "rule": "none at start; one with the OLT's instance id each time the OLT creates 45",
+    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+   },
+   {
+    "class": 48,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "Sub_getplatresponsecreate",
+    "address": "0x349e0-0x34aa4",
+    "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
+    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+   },
+   {
+    "class": 49,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "Sub_getplatresponsecreate",
+    "address": "0x349e0-0x34aa4",
+    "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
+    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+   },
+   {
+    "class": 50,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "Sub_getplatresponsecreate",
+    "address": "0x349e0-0x34aa4",
+    "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
+    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+   },
+   {
+    "class": 75,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 68
+     }
+    ],
+    "not_uploaded": true,
+    "routine": "Sub_getplatresponsecreate",
+    "address": "0x34b98-0x34be4",
+    "rule": "none at start; one with the OLT's instance id each time the OLT creates 68",
+    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+   },
+   {
+    "class": 79,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "Sub_getplatresponsecreate",
+    "address": "0x349e0-0x34aa4",
+    "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
+    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+   },
+   {
+    "class": 83,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "routine": "OMCI_me_pptp_lct_create",
+    "address": "0xf4b0",
+    "rule": "the one LCT row (type 15): id 0 (a constant in the routine)",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_pptp_lct_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf510"
+   },
+   {
+    "class": 131,
+    "ids": [
+     0
+    ],
+    "routine": "OMCI_me_init_olt_g_create",
+    "address": "0xf398",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_init_olt_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf400"
+   },
+   {
+    "class": 134,
+    "ids": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "routine": "OMCI_me_ip_host_create",
+    "address": "0xf598",
+    "rule": "ten rows of type 8 (literal count 10): id = the row index 0-9",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_ip_host_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf5f0"
+   },
+   {
+    "class": 158,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "routine": "OMCI_me_init_ont_remote_debug_create",
+    "address": "0xf318",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_init_ont_remote_debug_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf380"
+   },
+   {
+    "class": 240,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 130
+     }
+    ],
+    "routine": "Sub_getplatresponsecreate",
+    "address": "0x34aa4-0x34ae0",
+    "rule": "none at start; one with the OLT's instance id each time the OLT creates 130",
+    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+   },
+   {
+    "class": 242,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 11
+     }
+    ],
+    "routine": "OMCI_me_traffic_scheduler_uni_create",
+    "address": "0xf6a0",
+    "rule": "beside each PPTP Ethernet UNI, its id (ZTE traffuni)",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_traffic_scheduler_uni_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf700"
+   },
+   {
+    "class": 244,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 65302
+     }
+    ],
+    "not_uploaded": true,
+    "routine": "Sub_getplatresponsecreate",
+    "address": "0x34b44-0x34b98",
+    "rule": "none at start; one with the OLT's instance id each time the OLT creates 65302",
+    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+   },
+   {
+    "class": 247,
+    "ids": [
+     0
+    ],
+    "values": {
+     "1": "64",
+     "2": "64"
+    },
+    "routine": "OMCI_me_onu3_g_create",
+    "address": "0x10668",
+    "rule": "0",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_onu3_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x107dc"
+   },
+   {
+    "class": 249,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 47
+     }
+    ],
+    "routine": "Sub_getplatresponsecreate",
+    "address": "0x349e0-0x34aa4",
+    "rule": "none at start; one with the OLT's instance id each time the OLT creates 47",
+    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+   },
+   {
+    "class": 251,
+    "ids": [
+     0
+    ],
+    "routine": "OMCI_me_hg_config_data_creat",
+    "address": "0x113d0",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_hg_config_data_creat; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x1149c"
+   },
+   {
+    "class": 252,
+    "ids": [
+     257
+    ],
+    "routine": "OMCI_me_hg_connection_data_creat",
+    "address": "0x11204",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_hg_connection_data_creat; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x1135c"
+   },
+   {
+    "class": 253,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 11
+     }
+    ],
+    "routine": "OMCI_me_ex_pptp_uni_create",
+    "address": "0x10028",
+    "rule": "beside each PPTP Ethernet UNI, its id",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_ex_pptp_uni_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10094"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "per_unit": {
+     "3": "the unit's GPON serial (the identity)"
+    },
+    "routine": "OMCI_me_onu_g_create",
+    "address": "0x10af8",
+    "rule": "0",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_onu_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10cb8"
+   },
+   {
+    "class": 257,
+    "ids": [
+     0
+    ],
+    "values": {
+     "4": "01",
+     "5": "01",
+     "6": "0078",
+     "7": "0f",
+     "9": "0100",
+     "11": "007f",
+     "13": "003f"
+    },
+    "routine": "OMCI_me_onu2_g_create",
+    "address": "0x10940",
+    "rule": "0",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_onu2_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10ad4"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783
+    ],
+    "routine": "OMCI_me_tcont_create",
+    "address": "0x10220",
+    "rule": "0x8000 + t for t = 1 .. Tcont_Max (the T-CONT ability byte 0xec998)",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_tcont_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x102b8"
+   },
+   {
+    "class": 263,
+    "ids": [
+     32769
+    ],
+    "values": {
+     "2": "000f",
+     "3": "0030"
+    },
+    "routine": "OMCI_me_ani_g_create",
+    "address": "0x11820",
+    "rule": "0x8001",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_ani_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x11904"
+   },
+   {
+    "class": 264,
+    "ids": [
+     257,
+     769
+    ],
+    "routine": "OMCI_me_uni_g_create",
+    "address": "0xff98",
+    "rule": "one per row of type 1, 2, 3, 6, 10 or 14 (OMCI_me_pptp_me_create 0x117bc-0x117f4), the row's id: the Ethernet UNI and the VEIP",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_uni_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10010"
+   },
+   {
+    "class": 277,
+    "ids": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15
+    ],
+    "routine": "OMCI_me_pptp_me_recreate",
+    "address": "0xfd70",
+    "rule": "per port-table row with a queue count (row +0xb = 8: the Ethernet rows and the VEIP row), that many downstream queues: a counter from 0",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_pptp_me_recreate; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xff14"
+   },
+   {
+    "class": 277,
+    "ids": [
+     32768,
+     32769,
+     32770,
+     32771,
+     32772,
+     32773,
+     32774,
+     32775,
+     32776,
+     32777,
+     32778,
+     32779,
+     32780,
+     32781,
+     32782,
+     32783,
+     32784,
+     32785,
+     32786,
+     32787,
+     32788,
+     32789,
+     32790,
+     32791,
+     32792,
+     32793,
+     32794,
+     32795,
+     32796,
+     32797,
+     32798,
+     32799,
+     32800,
+     32801,
+     32802,
+     32803,
+     32804,
+     32805,
+     32806,
+     32807,
+     32808,
+     32809,
+     32810,
+     32811,
+     32812,
+     32813,
+     32814,
+     32815,
+     32816,
+     32817,
+     32818,
+     32819,
+     32820,
+     32821,
+     32822,
+     32823,
+     32824,
+     32825,
+     32826,
+     32827,
+     32828,
+     32829,
+     32830,
+     32831,
+     32832,
+     32833,
+     32834,
+     32835,
+     32836,
+     32837,
+     32838,
+     32839,
+     32840,
+     32841,
+     32842,
+     32843,
+     32844,
+     32845,
+     32846,
+     32847,
+     32848,
+     32849,
+     32850,
+     32851,
+     32852,
+     32853,
+     32854,
+     32855,
+     32856,
+     32857,
+     32858,
+     32859,
+     32860,
+     32861,
+     32862,
+     32863,
+     32864,
+     32865,
+     32866,
+     32867,
+     32868,
+     32869,
+     32870,
+     32871,
+     32872,
+     32873,
+     32874,
+     32875,
+     32876,
+     32877,
+     32878,
+     32879,
+     32880,
+     32881,
+     32882,
+     32883,
+     32884,
+     32885,
+     32886,
+     32887
+    ],
+    "routine": "OMCI_me_traffic_scheduler_g_create",
+    "address": "0xfb1c",
+    "rule": "per T-CONT, TcontQueue_Max upstream queues: a counter from 0x8000 (0xeccfc)",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_traffic_scheduler_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xfd2c"
+   },
+   {
+    "class": 278,
+    "ids": [
+     65280,
+     65281,
+     65282,
+     65283,
+     65284,
+     65285,
+     65286,
+     65287,
+     65288,
+     65289,
+     65290,
+     65291,
+     65292,
+     65293,
+     65294
+    ],
+    "routine": "OMCI_me_traffic_scheduler_g_create",
+    "address": "0xfb1c",
+    "rule": "per T-CONT, its scheduler count (1 unless the traffic management option is 1): a counter from 0xff00 (0xeccf8)",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_traffic_scheduler_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xfbf8"
+   },
+   {
+    "class": 329,
+    "ids": [
+     769
+    ],
+    "routine": "OMCI_me_vireth_interface_point_creat",
+    "address": "0xf718",
+    "rule": "the one VEIP row (type 10, inserted unconditionally): id = slot << 8 | 1; slot = its type group's ordinal (3 on a board with only Ethernet UNIs: Ethernet 1, LCT 2, VEIP 3)",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_vireth_interface_point_creat; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf79c"
+   },
+   {
+    "class": 332,
+    "ids": [
+     0
+    ],
+    "routine": "OMCI_me_init_enhanced_security_control_create",
+    "address": "0x1031c",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_init_enhanced_security_control_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x103c0"
+   },
+   {
+    "class": 340,
+    "ids": [
+     769
+    ],
+    "routine": "OMCI_me_vireth_interface_point_creat",
+    "address": "0xf718",
+    "rule": "beside the VEIP, its id (TR-069 management server)",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_vireth_interface_point_creat; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf810"
+   },
+   {
+    "class": 347,
+    "ids": [
+     1281,
+     1282,
+     1283,
+     1284,
+     1285,
+     1286,
+     1287,
+     1288,
+     1289,
+     1290
+    ],
+    "routine": "OMCI_me_ipv6_host_create",
+    "address": "0xf528",
+    "rule": "ten rows of type 16: id = slot << 8 | (index + 1); slot = its type group (5 here)",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_ipv6_host_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf57c"
+   },
+   {
+    "class": 65294,
+    "ids": [
+     0
+    ],
+    "routine": "OMCI_me_time_management_create",
+    "address": "0xf8b4",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_time_management_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf924"
+   },
+   {
+    "class": 65295,
+    "ids": [
+     0
+    ],
+    "routine": "OMCI_me_init_power_saving_mode",
+    "address": "0x103f0",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_init_power_saving_mode; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x104dc"
+   },
+   {
+    "class": 65300,
+    "ids": [
+     0
+    ],
+    "routine": "OMCI_me_init_xml_cfg_file_create",
+    "address": "0xf418",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_init_xml_cfg_file_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf490"
+   },
+   {
+    "class": 65306,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "routine": "OMCI_me_hgu_ip_host_feature_config_data_create",
+    "address": "0xf9e0",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_hgu_ip_host_feature_config_data_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xfa48"
+   },
+   {
+    "class": 65318,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 65317
+     }
+    ],
+    "routine": "Sub_getplatresponsecreate",
+    "address": "0x34be4-0x34c14",
+    "rule": "none at start; one with the OLT's instance id each time the OLT creates 65317",
+    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+   },
+   {
+    "class": 65319,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "routine": "OMCI_me_ont4_g_create",
+    "address": "0x104f4",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_ont4_g_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x1064c"
+   },
+   {
+    "class": 65320,
+    "ids": [
+     32769
+    ],
+    "routine": "OMCI_me_ont_transceiver_info_create",
+    "address": "0xf940",
+    "rule": "0x8001",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_ont_transceiver_info_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf9ac"
+   },
+   {
+    "class": 65323,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 65322
+     }
+    ],
+    "routine": "Sub_getplatresponsecreate",
+    "address": "0x34c14-0x34c5c",
+    "rule": "none at start; one with the OLT's instance id each time the OLT creates 65322",
+    "src": "DATA: Sub_getplatresponsecreate @0x34600 (W1361 §4.2; the constants re-read by the selftest)"
+   },
+   {
+    "class": 65326,
+    "ids": [
+     0
+    ],
+    "not_uploaded": true,
+    "routine": "omci_me_onu_info_create",
+    "address": "0xf0e4",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches omci_me_onu_info_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xf14c"
+   },
+   {
+    "class": 65529,
+    "ids": [
+     0
+    ],
+    "routine": "OMCI_me_onu_capability_create",
+    "address": "0xfa78",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_onu_capability_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0xfb04"
+   },
+   {
+    "class": 65530,
+    "ids": [
+     0
+    ],
+    "per_unit": {
+     "2": "the unit's LOID",
+     "3": "the unit's LOID password"
+    },
+    "not_uploaded": true,
+    "routine": "OMCI_me_LOID_AUTHENTICATION_create",
+    "address": "0x107f4",
+    "rule": "a constant in the routine",
+    "src": "DATA: the start-up run (Leaf_omciinit @0x138e4) reaches OMCI_me_LOID_AUTHENTICATION_create; its Sub_SNDBAddMe / Sub_SNCreateEnhancedSecurityControl call(s) 0x10920"
+   }
+  ],
+  "not_created": [
+   {
+    "class": 133,
+    "when": "only when the ONU-G self-create entry carries a battery report (mask 0x0400, set by OMCI_me_init_onu_g_data when the power-status event 0x0501000c — cmGetUPSInfo — answers) whose byte has bit 7 set (0x10d98-0x10dc0); the F601's board census has no UPS",
+    "address": "0x10d0c"
+   },
+   {
+    "class": 12,
+    "when": "one per port-table row of type 5 (OMCI_me_pptp_me_create's jump table); OA_Sysdrv_Get_Uni_Infor inserts the CES count cmPonGetOnuInfo reports; the F601's board census has no E1",
+    "address": "0xf608"
+   },
+   {
+    "class": 82,
+    "when": "one per port-table row of type 7; the F601's board census has no CATV",
+    "address": "0x11644"
+   },
+   {
+    "class": 90,
+    "when": "beside each video row (type 7); the F601's board census has no CATV",
+    "address": "0x11500"
+   },
+   {
+    "class": 162,
+    "when": "one per port-table row of type 14; the F601's board census has no MoCA",
+    "address": "0xf240"
+   },
+   {
+    "class": 350,
+    "when": "never at start: OMCI_me_hw_extended_ont_ability_create runs and calls Sub_SNDBAddMe (0xf224), but the class has no data base table — its ME-create control entry (omci_ont_me_control) has flag 0, so Sub_SNOntStaticDB creates none, and Sub_SNDBAddMe refuses the instance (result 1); only an OLT's Create makes the table (Sub_getplatresponsecreate -> Sub_SNInitMEDb) — W1402",
+    "address": "0xf164"
+   }
+  ]
+ },
+ "tables": {
+  "document": "zte_f601_V6_0_10P1T12",
+  "src": "DATA: port_scoping/scripts/zte_oem_tables.py --oem-tables (the *_me_map_function registry tables OMCIGetCurrentAbility registers, each class's Check run with Create / Delete / Set / Test, the PM module's records) — W1361 (oem_tables/zte_f601_V6_0_10P1T12.json: the decode's table document, moved from port_scoping/a4_specs/W1361_data/zte_f601_V6.0.10P1T12.oem_tables.json byte for byte; W1361 §3)"
+ },
+ "policy": {
+  "unknown_class": "0"
+ },
+ "policy_src": "DATA (W1361 §3; ISPC12 §4.4; W1431 §5; W1433 §1): the table document's class rule — OMCI_map_to_func @0x338c8 walks the registered list (OMCIGetCurrentAbility @0x62408: kinds [3, 1, 2, 5, 6, 10] via Omci_get_common_ability @0x621d4, the first entry of a class kept by CspOMCIAddItem); a class it does not hold -> Sub_NotSupport_ReturnSuccess @0x12be0: result 0 (a Get echoes the mask with zero values; Create / Delete / Set bump the MIB data sync) while g_bNotSupporRetSuccess is 1 — set at start, cleared only by a non-zero stored OMCI-configuration byte (ISPC12 §4.4); the PM classes Perf_IsPerfMe lists go to the PM module first. THE DISPATCH, READ WHOLE (zte_oem_tables.py dispatch_reading: each step RUN for every 16-bit class, its callees hooked). Leaf_omci_operate @0x136e8 reads the frame from the driver itself and hands it to OMCI_me_explain_func @0x13480, but class 7 to the upgrade thread (sendmsg_to_omcitoplat @0x137bc). Leaf_upgrade_operate @0x6d518 answers, of a frame relayed to it, class 7 by OMCI_Execute_software_image_start_download @0x6d65c; class 65300 by OMCI_Execute_xml_cfg_file_start_download @0x6d6e0; any other class it sends back. OMCI_me_explain_func drops class 0 (an error line, no answer) and calls, in turn, OMCI_me_special_deal @0x12c9c (its class test takes 2, 256, 287, 65326, 65327, 65530; 287, which the registry lacks, is answered by OMCI_me_omci; 65327, which the registry lacks, goes through the registry lookup to the not-supported rule), the PM module (Perf_IsPerfMe @0x695b4 lists 47 classes; the 26 without a record are refused by Perf_IsMeClassSupport @0x69b68 and answered result 2 by OMCI_me_perf_func itself (sendmsg_to_sender @0x67ca4)) and Leaf_omci_Pretreatment @0x1301c, whose first step is OMCI_map_to_func @0x338c8 on the frame's class (no comparison on the class before it): a class it does not hold -> Sub_NotSupport_ReturnSuccess @0x12be0, the not-supported rule. The class set is the dispatch read whole (classes_whole true: every class a route of the dispatcher takes is a row, 287 and the PM module's refused classes included), so the word reaches only a class the dispatcher sends to its not-supported rule. The decode shows that of a class the F601 LACKS; of a class it has, the class's Check answers with its own result (the document's actions_src). The word 0 answers a Get with masks 0, where the stock ONT's Get echoes the request's mask over zero values (the decode's sentence): the one difference the word leaves",
+ "refusals": [
+  {
+   "class": 247,
+   "actions": [
+    "test"
+   ],
+   "evidence": "model",
+   "src": "DATA: ISPC12 Z12-05; its result code is not decoded, so omcid's own answer stays (W1079 kept it under a ZTE OLT; W1091 keys it on the stock ONT, the F601)"
+  }
+ ]
+}

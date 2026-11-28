@@ -370,13 +370,6 @@ void ui_inspect(struct ui *u)
 }
 
 /* ------------------------------------------------------------------------------------------------ document */
-static void kv_u(strbuf *sb, const char *k, u64 v, bool comma)
-{
-	if (comma) sb_putc(sb, ',');
-	omng_json_key(sb, k);
-	sb_printf(sb, "%llu", (unsigned long long)v);
-}
-
 static void kv_str(strbuf *sb, const struct ui *u, const char *k, struct ui_str s, bool present, bool comma)
 {
 	if (comma) sb_putc(sb, ',');
@@ -426,9 +419,9 @@ static void entries(strbuf *sb, const struct ui *u, const struct ui_block *b)
 
 static void block_head(strbuf *sb, const struct ui_block *b)
 {
-	kv_u(sb, "offset", b->off, false);
-	kv_u(sb, "bytes", b->bytes, true);
-	kv_u(sb, "count", b->count, true);
+	omng_json_kv_u(sb, "offset", b->off, false);
+	omng_json_kv_u(sb, "bytes", b->bytes, true);
+	omng_json_kv_u(sb, "count", b->count, true);
 	sb_puts(sb, ",\"trimmed\":");
 	omng_json_bool(sb, b->trimmed);
 }
@@ -454,8 +447,8 @@ void ui_render(const struct ui *u, const struct ui_cost *c, strbuf *sb)
 	sb_putc(sb, '{');
 	omng_json_key(sb, "dev");
 	omng_json_str(sb, c->dev ? c->dev : "");
-	kv_u(sb, "dev_bytes", u->dev_bytes, true);
-	kv_u(sb, "used_bytes", u->used, true);
+	omng_json_kv_u(sb, "dev_bytes", u->dev_bytes, true);
+	omng_json_kv_u(sb, "used_bytes", u->used, true);
 	sb_puts(sb, ",\"digest\":");
 	if (u->hashed) {
 		sb_puts(sb, "{\"used\":");
@@ -474,7 +467,7 @@ void ui_render(const struct ui *u, const struct ui_cost *c, strbuf *sb)
 		bool parsed = b->release.len > 0;
 		if (i) sb_putc(sb, ',');
 		sb_putc(sb, '{');
-		kv_u(sb, "offset", b->text.off, false);
+		omng_json_kv_u(sb, "offset", b->text.off, false);
 		kv_str(sb, u, "text", b->text, true, true);
 		kv_str(sb, u, "release", b->release, parsed, true);
 		kv_str(sb, u, "date", b->date, parsed, true);
@@ -518,9 +511,9 @@ void ui_render(const struct ui *u, const struct ui_cost *c, strbuf *sb)
 	}
 	sb_putc(sb, ']');
 
-	kv_u(sb, "cost_ms", c->cost_ms, true);
-	kv_u(sb, "cpu_ms", c->cpu_ms, true);
-	kv_u(sb, "read_bytes", u->len, true);
+	omng_json_kv_u(sb, "cost_ms", c->cost_ms, true);
+	omng_json_kv_u(sb, "cpu_ms", c->cpu_ms, true);
+	omng_json_kv_u(sb, "read_bytes", u->len, true);
 	sb_puts(sb, ",\"rss_peak_kb\":");
 	if (c->rss_peak_kb >= 0) sb_printf(sb, "%d", (int)c->rss_peak_kb);
 	else sb_puts(sb, "null");

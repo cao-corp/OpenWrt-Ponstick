@@ -17,7 +17,7 @@
 #include <errno.h>
 #include <unistd.h>
 #include "../common/omng_gpio.h"
-#include "../common/omng_mac.h"
+#include "../common/omng_mac_home.h"   /* THE MAC rule and its resolver (N3) */
 #include "../common/omng_cmdline.h"
 #include "../common/omng_paths.h"
 #include "../common/gpon_keys.h"   /* W1035: gk_lct_device, the LCT device rule omcid shares */
@@ -221,7 +221,7 @@ static void pins_host(void)
 {
 	char v[CO_V], have[32];
 	uget("gpon.onu.disable_rx_los_status", v, sizeof v);
-	const char *want = str_eq(v, "1") ? "1" : "0";
+	const char *want = gk_flag("gpon.onu.disable_rx_los_status", v) ? "1" : "0";
 	if (!exists(RX_LOS_PARAM)) {
 		co_logt("[lan_link_mode]", "%s absent: mod_optic is not loaded, or was built without the rx_los_host_disable "
 			"parameter (patch 999zzzzzzzzzzf6). GPIO 3 left alone.", RX_LOS_PARAM);
@@ -412,7 +412,7 @@ static void pins_los(const struct pins *P, const char *tag)
 	char dir[16], val[16];
 	gpio_sysfs_num(pin, gnum, sizeof gnum);
 	bool low = gpio_driven_low(gnum, dir, sizeof dir, val, sizeof val);
-	bool en = str_eq(rx, "1"), empty = !rx[0];
+	bool en = gk_flag("gpon.onu.disable_rx_los_status", rx), empty = !rx[0];
 	if (en && (c1 != -1 || !low)) {
 		LOSLOG(tag, "Disabling rx_los status ...");
 		co_dbg_exec(ONU_BIN " onu_los_pin_cfg_set -1 >/dev/null 2>&1");
@@ -499,7 +499,7 @@ void co_knob_ignore_rx_loss(void)
 {
 	char v[CO_V];
 	co_uci_get("gpon.onu.ignore_rx_loss", v, sizeof v);
-	if (str_eq(v, "1")) {
+	if (gk_flag("gpon.onu.ignore_rx_loss", v)) {
 		if (!g_reconcile) co_log("Ignoring rx loss message ...");
 		co_dbg_exec(ONU_BIN " onutms ignore_ploam_rx_loss_enable=1 > /dev/null");
 		co_dbg_fail(co_onu_cli("onutms ignore_ploam_rx_loss_enable=1 ", g_kr, sizeof g_kr) ? 1 : 0,
@@ -526,7 +526,7 @@ void co_knob_o1_watchdog(void)
 	int want = 0;
 	uget("gpon.onu.o1_watchdog", opt, sizeof opt);
 	env_f2("goi_calibrated", cal, sizeof cal);
-	if (!str_eq(opt, "1")) {
+	if (!gk_flag("gpon.onu.o1_watchdog", opt)) {
 		snprintf(why, sizeof why, "gpon.onu.o1_watchdog is '%s'", opt[0] ? opt : "absent");
 	} else if (str_eq(cal, "1")) {
 		want = 1;
@@ -553,7 +553,7 @@ void co_knob_lan_watchdog(void)
 {
 	char opt[CO_V], rb[32];
 	uget("gpon.onu.lan_watchdog", opt, sizeof opt);
-	const char *want = str_eq(opt, "1") ? "1" : "0";
+	const char *want = gk_flag("gpon.onu.lan_watchdog", opt) ? "1" : "0";
 	if (!exists(LAN_WD_PARAM)) {
 		co_logt("[onu]", "LAN traffic watchdog: %s absent (mod_onu not loaded, or a driver "
 			"without this setting); left alone", LAN_WD_PARAM);
@@ -586,7 +586,7 @@ void co_knob_lan_policer(void)
 	uget("gpon.onu.lan_policer", on, sizeof on);
 	uget("gpon.onu.lan_policer_cir", cir, sizeof cir);
 	uget("gpon.onu.lan_policer_cbs", cbs, sizeof cbs);
-	if (str_eq(on, "1")) snprintf(want, sizeof want, "%s,%s", cir[0] ? cir : "8000000", cbs[0] ? cbs : "240000");
+	if (gk_flag("gpon.onu.lan_policer", on)) snprintf(want, sizeof want, "%s,%s", cir[0] ? cir : "8000000", cbs[0] ? cbs : "240000");
 	else strlcpy(want, "off", sizeof want);
 	if (!exists(LAN_POL_PARAM)) {
 		co_logt("[onu]", "LAN policer: %s absent (mod_onu not loaded, or a driver without this "
@@ -625,7 +625,7 @@ void co_knob_sn_power_cycling(void)
 {
 	char opt[CO_V], rb[32];
 	uget("gpon.onu.sn_power_cycling", opt, sizeof opt);
-	const char *want = str_eq(opt, "1") ? "1" : "0";
+	const char *want = gk_flag("gpon.onu.sn_power_cycling", opt) ? "1" : "0";
 	if (!exists(SNPC_PARAM)) {
 		co_logt("[onu]", "Discovery power stepping: %s absent (mod_onu not loaded, or a driver without this setting); "
 			"left alone", SNPC_PARAM);
@@ -660,7 +660,7 @@ static unsigned host_shaper_opt(const char *key, unsigned def, const char *unit)
 	uget(key, v, sizeof v);
 	if (!v[0]) return def;
 	if (gk_check(key, v, NULL, NULL, why, sizeof why) != GK_OK) {
-		co_logt("[onu]", "Host path limit: %s is refused (%s); %u %s is used", key, why, def, unit);
+		co_logt("[onu]", "Host path limit: %s; %u %s is used instead", why, def, unit);
 		return def;
 	}
 	return (unsigned)co_atoi(v);
@@ -671,7 +671,7 @@ void co_knob_host_shaper(void)
 	char on[CO_V], want[48], have[48];
 	unsigned kbps = 0, bytes = 0;
 	uget("gpon.onu.host_shaper", on, sizeof on);
-	if (str_eq(on, "1")) {
+	if (gk_flag("gpon.onu.host_shaper", on)) {
 		kbps = host_shaper_opt("gpon.onu.host_shaper_rate", 512u, "kbit/s");
 		bytes = host_shaper_opt("gpon.onu.host_shaper_burst", 2048u, "bytes");
 		snprintf(want, sizeof want, "%u,%u", kbps * 125u, bytes);
@@ -716,31 +716,26 @@ void co_knobs_onu_boot(void)
  * difference. */
 void co_knob_lct_vlan(void)
 {
-	char gv[CO_V], gmode[CO_V], vlan[CO_V], vid[CO_V], dbg[128], cmd[64];
+	char lvid[CO_V], lmode[CO_V], vlan[CO_V], vid[CO_V], dbg[128], cmd[64];
 	int te = 0, tv = 0;
 
-	gv[0] = 0;
-	if (!co_uci_pkg_err("gpon"))
-		co_uci_get("gpon.onu.lct_vlan", gv, sizeof gv);
-
-	if (gv[0]) {
-		u32 gvid = 0;
-		if (!co_digits(gv) || parse_u32_full(gv, 10, &gvid) != 0 || gvid < 1 || gvid > 4094)
-			return; /* invalid gpon.onu.lct_vlan: leave hardware filter untouched */
-		co_uci_get("gpon.onu.lct_vlan_mode", gmode, sizeof gmode);
-		if (str_eq(gmode, "replace")) {
-			/* replace mode: hardware tagged-only on lct0 (drops untagged, strips/inserts VLAN tag in driver) */
-			te = 1;
-			tv = (int)gvid;
-		} else {
-			/* extra mode: transparent 802.1Q passthrough on lct0 so untagged lct0 and lct.<vid> coexist */
-			te = 0;
-			tv = 0;
+	/* Prefer gpon.onu.lct_vlan (extra = transparent 802.1Q lct.<vid>; replace = hardware tagged-only lct0) */
+	if (co_uci_get("gpon.onu.lct_vlan", lvid, sizeof lvid) == 0 && lvid[0]) {
+		int v = co_atoi(lvid);
+		if (v >= 1 && v <= 4094) {
+			co_uci_get("gpon.onu.lct_vlan_mode", lmode, sizeof lmode);
+			if (str_eq(lmode, "replace")) {
+				te = 1;
+				tv = v;
+			} else {
+				te = 0;
+				tv = 0;
+			}
 		}
 	} else {
 		co_uci_get("network.lct.vlan", vlan, sizeof vlan);
 		co_uci_get("network.lct.vlan_id", vid, sizeof vid);
-		te = str_eq(vlan, "1") ? 1 : 0;
+		te = gk_flag("network.lct.vlan", vlan) ? 1 : 0;
 		tv = (te && vid[0]) ? co_atoi(vid) : 0;
 	}
 	int ce = -1, cv = -1;
@@ -763,40 +758,43 @@ void co_knob_lct_vlan(void)
 	}
 }
 
-void co_lct_mac_pick(const char *arg, char *dev, size_t devcap, u8 mac[6], bool log_note)
+long co_cfg_get(void *u, const char *path, char *out, unsigned cap)
 {
-	char key[96], t[64], name[64], eth[64], note[512];
-	static char dmac[CO_V], imac[CO_V], cmdline[4096];
-	struct co_lct_mac r;
-	long n;
+	(void)u;
+	return co_uci_get(path, out, cap) == 0 ? (long)strlen(out) : -1;
+}
+
+void co_mac_pick(const char *iface, unsigned offset, const char *netdev, char *dev, size_t devcap, struct omng_mac_pick *r,
+		 bool log_note)
+{
+	char eth[64], note[512];
+	static char cmdline[4096];
 	dev[0] = 0;
-	if (arg && *arg)
-		strlcpy(dev, arg, devcap);
+	if (netdev && *netdev)
+		strlcpy(dev, netdev, devcap);
+	else
+		omng_mac_iface_netdev(co_cfg_get, NULL, iface, dev, devcap);
 	if (!dev[0])
-		co_lct_device(dev, devcap, false);          /* W1036: netifd's device, never one spelling of the configuration */
-	if (!dev[0])
-		strlcpy(dev, "lct0", devcap);
-	dmac[0] = 0;
-	for (u32 i = 0; i < 64; i++) {                  /* every `config device`; the LAST one naming dev, as netifd keeps */
-		snprintf(key, sizeof key, "network.@device[%u]", i);
-		if (co_uci_get(key, t, sizeof t) != 0)
-			break;
-		snprintf(key, sizeof key, "network.@device[%u].name", i);
-		if (co_uci_get(key, name, sizeof name) == 0 && str_eq(name, dev)) {
-			snprintf(key, sizeof key, "network.@device[%u].macaddr", i);
-			co_uci_get(key, dmac, sizeof dmac);
-		}
-	}
-	co_uci_get("network.lct.macaddr", imac, sizeof imac);
-	n = io_read_file("/proc/cmdline", cmdline, sizeof cmdline);
-	if (n < 0)
+		strlcpy(dev, iface, devcap);                 /* no device named: the board's own name (lct0 / host) is iface's */
+	if (io_read_file("/proc/cmdline", cmdline, sizeof cmdline) < 0)
 		cmdline[0] = 0;
 	(void)omng_cmdline_get(cmdline, "ethaddr", eth, sizeof eth);
-	co_lct_mac_resolve(dmac, imac, eth, 2, &r);     /* falcon_mac_get: lct* -> 2 */
-	if (log_note && co_lct_mac_note(&r, dev, note, sizeof note))
+	omng_mac_pick(co_cfg_get, NULL, iface, dev, eth, offset, r);
+	if (log_note && omng_mac_pick_note(r, iface, dev, note, sizeof note))
 		co_log("%s", note);
-	memcpy(mac, r.mac, 6);
 	explicit_bzero(eth, sizeof eth);
+}
+
+void co_lct_mac_pick(const char *arg, char *dev, size_t devcap, u8 mac[6], bool log_note)
+{
+	struct omng_mac_pick r;
+	char nd[64] = "";
+	if (arg && *arg)
+		strlcpy(nd, arg, sizeof nd);
+	else
+		co_lct_device(nd, sizeof nd, false);        /* W1036: netifd's device, never one spelling of the configuration */
+	co_mac_pick("lct", 2, nd[0] ? nd : "lct0", dev, devcap, &r, log_note);   /* falcon_mac_get: lct* -> 2 */
+	memcpy(mac, r.mac, 6);
 }
 
 /* the six bytes of a `lanpmcg` reply: errorcode=0 pport=N mac_addr="d d d d d d" (decimal, the driver's own format) */
@@ -820,15 +818,17 @@ static bool lanpmcg_mac(const char *reply, u8 mac[6])
  * filter — the field the GPON punt path matches INBOUND frames against (r350: a wrong one = RX silently zero while TX works) —
  * had ONE writer, lct.sh at boot, so a LuCI change of the LCT MAC reached netifd at once and the filter only at the next boot.
  * W908 (#658 F-J): ONE implementation for both — boot step C (lct.sh's lct_mac_cfg_set) and every Save & Apply — in two halves
- * so the boot keeps lct.sh's order (resolve, the uncommitted network.lct.macaddr, then the filter and the netdev):
+ * so the boot keeps lct.sh's order (resolve, then the filter and the netdev):
  *   co_lct_mac_target  the port lct.sh programs (`${lctname##lct}` of the LCT device netifd uses — co_lct_device, W1036: one
  *                      or two digits — a text the driver's sscanf would read as garbage is not sent) and the MAC
  *                      (co_lct_mac_pick);
  *   co_lct_mac_apply   compared with the driver's own row (`lanpmcg`): only a difference is written, with lct.sh's exact verb,
  *                      and the netdev is given the same MAC when it differs (lct.sh's `ip link set`, the 2026-10-17 rule:
  *                      filter and netdev hold ONE usable MAC).
- * The U-Boot env is not written here; network.lct.macaddr only by the boot (lct.sh's uncommitted copy; a live change is the
- * user's value already). Until W908 boot step C wrote the filter unconditionally with its own copy of this code. */
+ * The U-Boot env and the configuration are not written here: the MAC's one home is the LCT netdev's `config device` section
+ * (src/common/omng_mac_home.h); lct.sh's uncommitted copy into network.lct.macaddr, a second home netifd ignores beside that
+ * section, left with the r682 tester note. Until W908 boot step C wrote the filter unconditionally with its own copy of this
+ * code. */
 /* W1036 (R2 #3): the LCT interface's device AS NETIFD USES IT — never one spelling of the configuration. netifd's own answer
  * (`ubus call network.interface.lct status`: its "device") when it has the interface; at boot the lan stage may run before
  * netifd registered it, so the boot waits for the object (`ubus -t 10 wait_for`); a netifd that does not answer (none

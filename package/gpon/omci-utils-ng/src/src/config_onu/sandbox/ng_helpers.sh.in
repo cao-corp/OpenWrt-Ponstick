@@ -24,8 +24,12 @@ intent_anchors() { local k v d="${R:?}/tmp/run/omci-ng"; mkdir -p "$d"; : > "$d/
 		v=$("$W/run.sh" 30 /realbin/uci -q get "$k" 2>/dev/null | grep -v "^RC=[0-9]*$")  # run.sh appends RC=<rc>
 		[ -n "$v" ] && echo "$k=set" >> "$d/config_onu.intent" || echo "$k=unset" >> "$d/config_onu.intent"; done
 	for k in gpon.onu.rebootdirect gpon.onu.rebootwait gpon.onu.ont_version gpon.onu.omcid_version network.lct.ipaddr \
-			network.lct.netmask network.lct.gateway network.host.macaddr; do
+			network.lct.netmask network.lct.gateway network.host_dev.macaddr; do
 		v=$("$W/run.sh" 30 /realbin/uci -q get "$k" 2>/dev/null | grep -v "^RC=[0-9]*$")  # run.sh appends RC=<rc>
+		# N3: the host MAC's record holds the key THE resolver reads — the home network.host_dev, else (no device section names
+		# host: this sandbox's stock2 network) network.host.macaddr (config_onu.c intent_val)
+		[ "$k" = network.host_dev.macaddr ] && ! "$W/run.sh" 30 /realbin/uci -q get network.host_dev 2>/dev/null | grep -q '^device$' &&
+			v=$("$W/run.sh" 30 /realbin/uci -q get network.host.macaddr 2>/dev/null | grep -v "^RC=[0-9]*$")
 		python3 -c 'import sys, zlib; v = sys.argv[2].encode(); print("%s=v:%08x:%d" % (sys.argv[1], zlib.crc32(v), len(v)))' \
 			"$k" "$v" >> "$d/config_onu.intent"; done; }
 # a canned reply for a stub: canned <stub>.<arg1>.out '<printf %b text>'

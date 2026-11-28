@@ -18,6 +18,7 @@
  *                       entry's last_s (the newest request, omcid's clock) and, at the cap, the OLDEST entry giving way
  */
 #include "omcid_test.h"
+#include "../common/omng_status.h"   /* OMNG_PERSONA_DOC_MAX: the persona member's buffer */
 #include "omcid_persona.h"
 #include "omcid_library.h"
 #include "omcid_svc.h"
@@ -76,7 +77,6 @@ static int ac_issue(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
 
 static void fix(void)
 {
-	static const u8 zero4[4];
 	omcid_test_persona_set(NULL);
 	mib_init(&M);
 	cap_ctx(&C, &M, &K);
@@ -84,7 +84,6 @@ static void fix(void)
 	memset(g_ev, 0, sizeof g_ev);
 	g_tf_next = 3;
 	C.dev_issue = ac_issue;
-	omcid_olt_vendor_set(zero4);
 	omcid_omcc_version_set(0xa0);
 	omci_tbl_clock_set(NULL);
 	omcid_svc_doc_at(NULL);
@@ -358,7 +357,7 @@ static u64 fake_now(void) { return g_fake_ms; }
 
 static void t_accept_record(void)
 {
-	static char buf[8192];
+	static char buf[OMNG_PERSONA_DOC_MAX];   /* (persona.json's bound: the member holds cells[] since part O5a (4)) */
 	struct omcid_rbjson j;
 	strbuf sb;
 	const struct omcid_rb_ops *rb;
@@ -382,10 +381,10 @@ static void t_accept_record(void)
 	rb->table_open(rb->u, NULL);
 	omcid_test_persona_render(rb);
 	rb->table_close(rb->u);
-	expect(!sb.overflow && strstr(buf, "\"name\":null") && strstr(buf, "\"accept\":\"default\"") &&
+	expect(!sb.overflow && strstr(buf, "\"name\":null") && omcid_test_cell_in_force(buf, "unsupported", "\"value\":\"default\"") &&
 	       strstr(buf, "\"accepted_unapplied\":3") && strstr(buf, "\"class\":292") && strstr(buf, "\"action\":\"set\""),
-	       "accept record: omcid.json persona says the default policy, the count and the requests");
-	if (!strstr(buf, "\"accept\":\"default\""))
+	       "accept record: persona.json's persona says the default policy (its row unsupported), the count and the requests");
+	if (!omcid_test_cell_in_force(buf, "unsupported", "\"value\":\"default\""))
 		SAY("  %s\n", buf);
 	/* W1071: the Connection assistant scopes the record to the current set-up by last_s (the newest request of each entry, on
 	 * omcid's clock); the record outlives MIB resets, so at its cap the entry whose newest request is the oldest gives way */

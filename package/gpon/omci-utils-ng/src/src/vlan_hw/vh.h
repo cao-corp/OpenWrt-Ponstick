@@ -24,6 +24,7 @@
 
 #include "base/base.h"
 #include "str/str.h"
+#include "qh.h"
 
 #define VH_VERSION "1"
 #define VH_GEM_IDS 4096u        /* ONU_GPE_MAX_GEM_PORT_ID */
@@ -42,8 +43,6 @@
 #define VH_LAN_PORTS 8u
 #define VH_FILTERS 128u         /* ONU_GPE_TAGGING_FILTER_TABLE_SIZE */
 #define VH_MAX_TCIS 64u         /* gpe_vlan_tagging_filter_get's list bound */
-#define VH_MAX_ERRORS 16u
-#define VH_REPLY_CAP 16384u     /* = GPON_CLI_BUF */
 
 struct vh_verb { const char *verb; const char *cls; };
 extern const struct vh_verb vh_verbs[];
@@ -63,28 +62,9 @@ int vh_cmd_tr(char *buf, u32 cap, u32 table, u32 row);
  * row, treatment_valid, raw ("rule w0 w1 treatment w0 w1", hex), filter, treatment, from, to, unnamed_bits. */
 void vh_rule_json(strbuf *sb, u32 row, const u32 r[2], const u32 t[2]);
 
-typedef long (*vh_call_fn)(void *ctx, const char *cmd, char *reply, u32 cap);
-
-struct vh_io {
-	vh_call_fn call;
-	void *ctx;
-	char *reply;                 /* VH_REPLY_CAP bytes */
-	u32 cap;
-	u64 (*now_ms)(void);
-	u32 calls;
-	bool dead;
-	u32 nerr;
-	char err[VH_MAX_ERRORS][40];
-};
-
-struct vh_opts {
-	u32 gem_id_end;              /* walk GEM port IDs 0..gem_id_end-1 */
-	const u16 *gem_ids;          /* or exactly these (n_gem_ids > 0) */
-	u32 n_gem_ids;
-};
-
 /* The walk: appends the vlan_hw SECTION ({"gem_ports":[…],"lan_ports":[…],"bridge_ports":[…],"tagging_filters":[…],
- * "ext_vlans":[…],"calls":N,"errors":[…],"cost_ms":N}) to sb. */
-void vh_collect(struct vh_io *io, strbuf *sb, const struct vh_opts *o);
+ * "ext_vlans":[…],"calls":N,"errors":[…],"cost_ms":N}) to sb. The transport, the error notes and the options are qos_hw's
+ * (qh.h struct qh_io / qh_opts, qh_xchg / qh_note: ONE io core, W1355 TASKS #792 X4). */
+void vh_collect(struct qh_io *io, strbuf *sb, const struct qh_opts *o);
 
 #endif

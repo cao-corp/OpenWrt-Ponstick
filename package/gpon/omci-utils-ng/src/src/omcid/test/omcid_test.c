@@ -12,6 +12,7 @@
 #include "omcid_profile.h" /* W1189: the tests' profile in force */
 #include "omcid_config.h"
 #include "base/base.h"
+#include "../../../tests/fmt4_shorthand.h"   /* W1372: the tests' device shorthand laid out as format 4 */
 #include <string.h>
 #include <stdlib.h>   /* getenv: OMCID_TEST_ONLY */
 #include <errno.h>
@@ -1141,9 +1142,12 @@ static void t_registry(void)
 	/* (framework 2026-10-13) the MIB also registers the model fallback of every class no group has: >= */
 	expect(m.nclass >= total, "registry: the MIB registered every class");
 	for (u32 g = 0; g < omcid_group_count(); g++)
-		for (u32 i = 0; i < omcid_group_at(g)->nclasses; i++)
-			expect(mib_class_lookup(&m, omcid_group_at(g)->classes[i]->class_id) == omcid_group_at(g)->classes[i],
-			       "registry: a group's class is the one the MIB registered");
+		for (u32 i = 0; i < omcid_group_at(g)->nclasses; i++) {
+			const struct me_class *k = omcid_group_at(g)->classes[i];
+			/* W1303: a persona capability registers only while the persona in force states it — none here */
+			expect(mib_class_lookup(&m, k->class_id) == (k->persona_gated ? NULL : k),
+			       "registry: a group's class is the one the MIB registered (a persona capability: none, no persona)");
+		}
 	for (u32 i = 1; i < m.nclass; i++)
 		expect(m.classes[i - 1].class_id < m.classes[i].class_id, "registry: MIB class array sorted by class id");
 }
@@ -1179,19 +1183,123 @@ const char *omcid_test_lib_tmpl(void)
 static const struct omcid_library *g_test_lib;
 const struct omcid_library *omcid_test_library(void) { return g_test_lib; }
 
-/* omcid_test_lib_load's reader: the text at TEST_LIB_MEM, every other path through the test's reader (or the disk) */
+u32 omcid_test_pol_words(const struct omcid_policy *pol)
+{
+	char w[16];
+	u32 set = 0, k = 0;
+	for (u32 r = 0; r < PP_SLOT_N; r++)   /* every slot's words but its first (the module's own answer), in order */
+		for (u32 i = 1; profile_list_item(PROFILE_POLICY[r].words, i, w, sizeof w); i++, k++)
+			if (pol->slot[r] == i)
+				set |= 1u << k;
+	for (u32 b = 0; b < PP_BEH_N; b++, k++)   /* then the behaviours */
+		if (pol->behaviours >> b & 1u)
+			set |= 1u << k;
+	return set;
+}
+
+bool omcid_test_pol(const struct omcid_policy *pol, u8 uc, u8 ai, u8 gu, u8 tw, u32 beh)
+{
+	return pol->slot[OMCID_POL_UNKNOWN_CLASS] == uc && pol->slot[OMCID_POL_ABSENT_INSTANCE] == ai &&
+	       pol->slot[OMCID_POL_GET_UNDEFINED] == gu && pol->slot[OMCID_POL_TABLE_WITH_OTHERS] == tw && pol->behaviours == beh;
+}
+
+static const struct omcid_cell *test_cell(const struct omcid_persona *p, const char *coord)
+{
+	unsigned cls = 0, inst = 0, attr = 0;
+	return profile_cell_parse(coord, &cls, &inst, &attr) ? omcid_persona_cell(p, (u16)cls, (u16)inst, (u8)attr) : NULL;
+}
+
+int omcid_test_cnum(const struct omcid_persona *p, const char *coord)
+{
+	const struct omcid_cell *x = test_cell(p, coord);
+	return x && x->state == OMCID_CELL_VALUE ? (int)omcid_cell_num(x) : -1;
+}
+
+const char *omcid_test_ctext(const struct omcid_persona *p, const char *coord)
+{
+	static char buf[4][4 * 25 + 1];
+	static u32 at;
+	const struct omcid_cell *x = test_cell(p, coord);
+	char *o = buf[at++ % 4u];
+	if (!x || x->state != OMCID_CELL_VALUE)
+		return NULL;
+	(void)omng_ident_render(x->bytes, x->len, o);
+	return o;
+}
+
+int omcid_test_cev(const struct omcid_persona *p, const char *coord)
+{
+	const struct omcid_cell *x = test_cell(p, coord);
+	return x ? (int)x->ev : -1;
+}
+
+/* W1334 part T29: THE LABEL DEVICES are labels.json's entries (gen_labels.py writes the file; lib_dist.py lower_label compiles each
+ * into a model of its identity cells alone) — the file beside the templates' directory the tests read (omcid_test_lib_tmpl():
+ * src/presets/persona/ -> src/presets/labels.json), read once. A device is a label device when its name is one of them (a local
+ * profile never is). The file not read fails a check: every device would read as a model device */
+bool omcid_test_label_device(const struct omcid_persona *d)
+{
+	static char names[16384];   /* "\n<name>\n<name>…\n" */
+	static int state;           /* 0 not read yet, 1 read, -1 not read */
+	char key[80];
+	if (!state) {
+		const char *t = omcid_test_lib_tmpl();
+		size_t dl = strlen(t);
+		char path[256], nm[48];
+		char *buf = malloc(1u << 20);
+		long n = -1;
+		struct jv doc, devs, x;
+		struct jit it;
+		strbuf sb;
+		while (dl && t[dl - 1] == '/')
+			dl--;
+		while (dl && t[dl - 1] != '/')
+			dl--;   /* (the parent of persona/) */
+		snprintf(path, sizeof path, "%.*slabels.json", (int)dl, t);
+		state = -1;
+		sb_init(&sb, names, sizeof names);
+		sb_putc(&sb, '\n');
+		if (buf && (n = omcid_test_lib_read(NULL, path, buf, 1u << 20)) > 0 && jv_strict(buf, (u32)n, 16, true, &doc) &&
+		    jv_get(doc, "devices", &devs) && jit_start(devs, &it)) {
+			state = 1;
+			while (jit_next(&it, NULL, &x))
+				if (jv_get_str(x, "name", nm, sizeof nm))
+					sb_printf(&sb, "%s\n", nm);
+				else
+					state = -1;
+			if (!sb_ok(&sb))
+				state = -1;
+		}
+		free(buf);
+		expect(state == 1, "library: the label devices' source (labels.json beside the templates) is read — which device is a "
+		       "label device");
+	}
+	if (state != 1 || !d || d->local || d->kind != OMCID_PK_MODEL || !d->name)
+		return false;
+	snprintf(key, sizeof key, "\n%s\n", d->name);
+	return strstr(names, key) != NULL;
+}
+
+/* W1372: the tests' device shorthand laid out as format 4 (tests/fmt4_shorthand.h) */
+long omcid_test_fmt4(char *buf, u32 cap) { return t_fmt4(buf, cap); }
+
+/* omcid_test_lib_load's reader: the text at TEST_LIB_MEM, every other path through the test's reader (or the disk) — each
+ * text laid out as format 4 (omcid_test_fmt4) */
 #define TEST_LIB_MEM "<test library text>"
 static struct { const char *text; omcid_lib_read_fn rd; omcid_lib_list_fn ls; } g_tl;
 static long tl_read(void *user, const char *path, char *buf, u32 cap)
 {
 	size_t n;
-	if (!g_tl.text || strcmp(path, TEST_LIB_MEM))
-		return g_tl.rd ? g_tl.rd(user, path, buf, cap) : omcid_test_lib_read(user, path, buf, cap);
+	long r;
+	if (!g_tl.text || strcmp(path, TEST_LIB_MEM)) {
+		r = g_tl.rd ? g_tl.rd(user, path, buf, cap) : omcid_test_lib_read(user, path, buf, cap);
+		return r > 0 && strstr(path, ".json") ? omcid_test_fmt4(buf, cap) : r;
+	}
 	n = strlen(g_tl.text);
 	if (n >= cap)
 		return -EFBIG;
 	memcpy(buf, g_tl.text, n + 1);
-	return (long)n;
+	return omcid_test_fmt4(buf, cap);
 }
 static long tl_list(void *user, const char *dir, char *names, u32 cap)
 {
@@ -1207,7 +1315,9 @@ const struct omcid_library *omcid_test_lib_load(const char *text, const char *lo
 	g_tl.ls = ls;
 	l = omcid_library_refresh(text ? TEST_LIB_MEM : omcid_test_lib_file(), omcid_test_lib_tmpl(), local_dir, tl_read,
 				  ls ? tl_list : NULL, NULL);
-	memset(&g_tl, 0, sizeof g_tl);
+	/* (the reader stays the view's until the next load: a local profile's rows are read through it again for the persona in
+	 * force — W1334 part O6b, omcid_library.c rows_text) */
+	g_tl.text = NULL;
 	return l;
 }
 
@@ -1222,7 +1332,18 @@ void omcid_test_lib_sweep(void)
 {
 	const struct omcid_library *live[1] = { g_test_lib };
 	omcid_test_lib_base();
-	omcid_library_keep(live, 1);
+	omcid_library_keep(live, 1, NULL, 0);
+}
+
+u32 omcid_test_slot(const struct omcid_profile *p, u8 kind, bool prov)
+{
+	int l = omcid_prof_role(p, kind);
+	return l < 0 ? OMCID_SLOTS : omcid_prof_slot((u32)l, prov ? OMCID_PEV_PROVISIONAL : OMCID_PEV_MODEL);
+}
+
+u8 omcid_test_why(const struct omcid_profile *p, u32 slot, u8 fact)
+{
+	return p && slot < OMCID_SLOTS && fact < OMCID_PF__N ? p->why[slot][fact] : 0;
 }
 
 /* W1189: the tests' profile in force (omcid_test.h) */
@@ -1250,6 +1371,18 @@ void omcid_test_stack_set(const struct omcid_persona *s)
 	g_test_stk = s;
 	test_profile_set();
 }
+void omcid_test_olt_row(struct mib *m, const char *vendor, const u8 *version)
+{
+	struct me *me = mib_me_find(m, 131, 0);
+	if (!me)
+		me = mib_me_create(m, 131, 0, NULL);
+	if (!me)
+		return;
+	memcpy(me->data, vendor ? vendor : "    ", 4);
+	if (version)
+		memcpy(me->data + 24, version, 14);
+}
+
 void omcid_test_persona_render(const struct omcid_rb_ops *rb)
 {
 	static struct omcid_cfg c;
@@ -1257,7 +1390,18 @@ void omcid_test_persona_render(const struct omcid_rb_ops *rb)
 	omcid_cfg_resolve(&c, OMCID_OPT_P, NULL);   /* a start from the command line: nothing read */
 	if (omcid_profile_get())
 		c.prof = *omcid_profile_get();
-	omcid_profile_render(rb, &c, &o, false);
+	omcid_profile_render_ex(rb, &c, &o, omcid_test_cli_mib());   /* W1297: not_delivered reads the MIB */
+}
+
+bool omcid_test_cell_in_force(const char *doc, const char *id, const char *needle)
+{
+	char k[64];
+	const char *r, *f, *e;
+	snprintf(k, sizeof k, "{\"id\":\"%s\",", id);
+	if (!doc || !(r = strstr(doc, k)) || !(f = strstr(r, "\"in_force\":{")) || !(e = strchr(f, '}')))
+		return false;
+	const char *n = strstr(f, needle);
+	return n && n < e;   /* (the in_force half holds no object: its first '}' closes it) */
 }
 
 static void test_library_load(void)
@@ -1266,6 +1410,19 @@ static void test_library_load(void)
 	expect(g_test_lib && g_test_lib->loaded, "library: the shipped persona library loads with THE loader (build/personas.json)");
 	if (g_test_lib && !g_test_lib->loaded)
 		SAY("  library: %s\n", g_test_lib->error);
+	/* W1303: OMCID_TEST_PERSONA=<device> — that device's OEM table merged before any test, as the daemon's base would be (the
+	 * memory measure: max RSS with no persona / each device on its own table, OMCID_TEST_ONLY naming no test; W1303 §9c) */
+	{
+		const char *pn = getenv("OMCID_TEST_PERSONA");
+		if (pn && *pn) {
+			const struct omcid_persona *d = omcid_persona_find(pn);
+			u32 docs = 0, bytes = 0, n = omcid_library_tables_held(&docs, &bytes);
+			expect(d != NULL, "library: OMCID_TEST_PERSONA names a device of the library whose OEM table (if any) loads");
+			SAY("  library: OMCID_TEST_PERSONA %s: %s, %u merged cop%s, %u table document%s, %u bytes\n", pn,
+			    d ? (d->oem_merged ? "its OEM table merged" : "names no OEM table") : "not loaded", (unsigned)n,
+			    n == 1 ? "y" : "ies", (unsigned)docs, docs == 1 ? "" : "s", (unsigned)bytes);
+		}
+	}
 }
 
 extern const struct omcid_utest *const __start_omcid_utests[] __attribute__((weak));
@@ -1281,6 +1438,7 @@ int main(void)
 		if (__start_omcid_utests)
 			for (const struct omcid_utest *const *t = __start_omcid_utests; t < __stop_omcid_utests; t++)
 				if (!strncmp((*t)->name, only, strlen(only))) {
+					omcid_persona_mib_unbind();   /* (W1310: each test starts with no MIB built on a persona) */
 					(*t)->fn();
 					nrun++;
 				}
@@ -1309,8 +1467,10 @@ int main(void)
 	{
 		u32 nreg = 0;
 		if (__start_omcid_utests)
-			for (const struct omcid_utest *const *t = __start_omcid_utests; t < __stop_omcid_utests; t++, nreg++)
+			for (const struct omcid_utest *const *t = __start_omcid_utests; t < __stop_omcid_utests; t++, nreg++) {
+				omcid_persona_mib_unbind();   /* (W1310: each test starts with no MIB built on a persona) */
 				(*t)->fn();
+			}
 		expect(nreg >= 1, "utest registry: the self-registered tests ran (>= the selfreg control)");
 	}
 	SAY("omcid_test: %d checks, %d failures\n", checks, fails);

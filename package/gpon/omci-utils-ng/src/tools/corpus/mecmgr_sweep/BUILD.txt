@@ -1,0 +1,8 @@
+gpon.onu.nSerial='ALCL********'
+gpon.onu.uni_type='pptp'
+gpon.onu.vendor_id='ALCL'
+gpon.onu.equipment_id='G-010G-R'
+gpon.onu.ont_version='3FE49165BDAA'
+gpon.onu.omcid_version='3FE49717AOCK38'
+gpon.onu.mod_omcid='1'
+gpon.onu.omcid_version2='3FE49717AOCK12'

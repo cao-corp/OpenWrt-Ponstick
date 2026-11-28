@@ -53,8 +53,6 @@ struct ug_ctr {
 /* 0 parsed · UG_PARSE_INACTIVE "octrlg not activated" · UG_PARSE_MISSING a field absent / not hex */
 enum { UG_PARSE_OK = 0, UG_PARSE_INACTIVE = 1, UG_PARSE_MISSING = 2 };
 int ug_parse_octrlg(const char *text, struct ug_ctr *c);
-/* "current state = N" of /proc/driver/onu/status; -1 when absent */
-int ug_parse_state(const char *text);
 
 /* one bucket: consecutive valid intervals summing to >= UG_BUCKET_US */
 struct ug_bucket {

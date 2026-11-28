@@ -1,0 +1,153 @@
+Generator: port_scoping/patch_scripts/gen_w1393_dead_code.py optic-static (patch_gen.PatchGen; W1393, 2026-11-17),
+anchors from the driver src/ with every patch before this one applied.
+
+Subject: optic: make five ours-only helpers static -- their out-of-line copies were dead (W1393)
+
+WHAT. optic_uint_div_rounded and optic_ln2_arithmentic (drv_optic_calc.c), optic_ll_int_reset (drv_optic_ll_int.c),
+optic_fcsi_predriver_set (drv_optic_fcsi.c) and optic_mm_thresh_set (drv_optic_mm.c) become static; their header
+prototypes go; fcsi.c and mm.c gain a forward static declaration (callers above the definition).
+WHY. TASKS #792 area A. Every caller is in the defining file (optic_uint_div_rounded's two in ll_dcdc_core/_ddr.c went with
+999zzzzzzzzzzzzzzz1) and GCC inlined every call: 0 incoming relocations to each copy on the r684 build (refs.py,
+re_callees NONE). No logic changes.
+ORACLE. None of the five is a 7.5.1 symbol (7.5.1's optic_ll_fcsi_predriver_set and optic_ln_arithmentic are different
+functions, kept).
+PROOF. hardening_equiv --all old vs new (W1393 §4).
+
+diff -urN a/src/drv_optic_calc.c b/src/drv_optic_calc.c
+--- a/src/drv_optic_calc.c	2026-11-17 23:21:22.340799329 +0000
++++ b/src/drv_optic_calc.c	2026-11-17 23:21:22.345348896 +0000
+@@ -418,8 +418,10 @@
+ 	   header and refuted the same hour. The ERR log still fires inside the helper.
+ 	   ⬜ OWED: migrate the remaining call sites to the three-argument helpers and delete these
+ 	   two. Counted 2026-09-24 (comment-stripped source, definitions excluded): 20 — calc.c 12,
+-	   mm.c 4, ll_dcdc_core.c 2, ll_dcdc_ddr.c 2 — some of them in functions that are dead. */
+-uint32_t optic_uint_div_rounded ( uint32_t divident, uint32_t divisor )
++	   mm.c 4, ll_dcdc_core.c 2, ll_dcdc_ddr.c 2 — some of them in functions that are dead. Since W1393
++	   every caller of optic_uint_div_rounded is in this file (the ll_dcdc ones went with the SoC rail
++	   surface), so it is file-static. */
++static uint32_t optic_uint_div_rounded ( uint32_t divident, uint32_t divisor )
+ {
+ 	enum optic_errorcode ret = OPTIC_STATUS_OK;
+ 
+@@ -4112,7 +4114,7 @@
+ 	return ret;
+ }
+ 
+-uint32_t optic_ln2_arithmentic ( void )
++static uint32_t optic_ln2_arithmentic ( void )
+ {
+ 	const uint32_t ln2 = 744261118 >> (30-OPTIC_LOG_GRANULARITY);
+ 
+diff -urN a/src/drv_optic_calc.h b/src/drv_optic_calc.h
+--- a/src/drv_optic_calc.h	2026-11-17 23:21:22.340900400 +0000
++++ b/src/drv_optic_calc.h	2026-11-17 23:21:22.344867259 +0000
+@@ -38,7 +38,6 @@
+ 
+ 
+ int optic_in_range(void* ptr, ulong_t start, ulong_t end);
+-uint32_t optic_uint_div_rounded ( uint32_t divident, uint32_t divisor );
+ int32_t optic_int_div_rounded ( int32_t divident, int32_t divisor );
+ 
+ /* 7.5.1 CHECKED-ARITHMETIC LAYER (#193, patch 910). Every one takes a THIRD argument, an
+@@ -251,7 +250,6 @@
+ 					     const uint8_t limit_high,
+ 					     int32_t *low_tresh,
+ 					     int32_t *high_tresh);
+-uint32_t optic_ln2_arithmentic ( void );
+ uint32_t optic_ld_arithmentic ( uint32_t value );
+ uint32_t optic_ln_arithmentic ( uint32_t value );
+ int32_t optic_ln_lookuptable ( uint32_t value );
+diff -urN a/src/drv_optic_fcsi.c b/src/drv_optic_fcsi.c
+--- a/src/drv_optic_fcsi.c	2026-11-17 23:21:22.341077393 +0000
++++ b/src/drv_optic_fcsi.c	2026-11-17 23:21:22.347739937 +0000
+@@ -209,6 +209,9 @@
+ 	- OPTIC_STATUS_FCSI_READTIMEOUT - read failed
+ 	- OPTIC_STATUS_FCSI_WRITETIMEOUT - write failed
+ */
++static enum optic_errorcode optic_fcsi_predriver_set ( uint8_t dd_loadn, uint8_t dd_bias_en, uint8_t dd_loadp,
++						uint8_t dd_cm_load, uint8_t bd_loadn, uint8_t bd_bias_en,
++						uint8_t bd_loadp, uint8_t bd_cm_load );
+ enum optic_errorcode optic_fcsi_predriver_update ( const enum optic_powerlevel
+ 						   powerlevel,
+ 						   const struct
+@@ -227,7 +230,7 @@
+ 					  fcsi->bd_cm_load[powerlevel]);
+ }
+ 
+-enum optic_errorcode optic_fcsi_predriver_set ( uint8_t dd_loadn,
++static enum optic_errorcode optic_fcsi_predriver_set ( uint8_t dd_loadn,
+ 						uint8_t dd_bias_en,
+ 						uint8_t dd_loadp,
+ 						uint8_t dd_cm_load,
+diff -urN a/src/drv_optic_fcsi.h b/src/drv_optic_fcsi.h
+--- a/src/drv_optic_fcsi.h	2026-11-17 23:21:22.341124542 +0000
++++ b/src/drv_optic_fcsi.h	2026-11-17 23:21:22.347337339 +0000
+@@ -30,14 +30,6 @@
+ 						   powerlevel,
+ 						   const struct
+ 						   optic_config_fcsi *fcsi );
+-enum optic_errorcode optic_fcsi_predriver_set ( uint8_t dd_loadn,
+-						uint8_t dd_bias_en,
+-						uint8_t dd_loadp,
+-						uint8_t dd_cm_load,
+-						uint8_t bd_loadn,
+-						uint8_t bd_bias_en,
+-						uint8_t bd_loadp,
+-						uint8_t bd_cm_load );
+ 
+ /*! @} */
+ 
+diff -urN a/src/drv_optic_ll_int.c b/src/drv_optic_ll_int.c
+--- a/src/drv_optic_ll_int.c	2026-11-17 23:21:22.340949041 +0000
++++ b/src/drv_optic_ll_int.c	2026-11-17 23:21:22.347051491 +0000
+@@ -43,7 +43,7 @@
+    registers). Removed with them: the `callback_isr` parameter of the two handlers below — its only
+    setter, optic_isr_register, had no caller either, so every call passed NULL and printed. */
+ 
+-enum optic_errorcode optic_ll_int_reset ( struct optic_interrupts *irq )
++static enum optic_errorcode optic_ll_int_reset ( struct optic_interrupts *irq )
+ {
+ 	irq->signal_overload = false;
+ 	irq->signal_valid = false;
+diff -urN a/src/drv_optic_ll_int.h b/src/drv_optic_ll_int.h
+--- a/src/drv_optic_ll_int.h	2026-11-17 23:21:22.340994246 +0000
++++ b/src/drv_optic_ll_int.h	2026-11-17 23:21:22.346652720 +0000
+@@ -60,7 +60,6 @@
+ #	define FALCON_IRQ_PMA_RX 57
+ #endif
+ 
+-enum optic_errorcode optic_ll_int_reset ( struct optic_interrupts *irq );
+ enum optic_errorcode optic_alarm_state_reset ( struct optic_control *p_ctrl );
+ enum optic_errorcode optic_ll_int_all_set ( const enum optic_activation mode );
+ enum optic_errorcode optic_ll_int_omu_handle ( const enum optic_irq_type type,
+diff -urN a/src/drv_optic_mm.c b/src/drv_optic_mm.c
+--- a/src/drv_optic_mm.c	2026-11-17 23:21:22.341169276 +0000
++++ b/src/drv_optic_mm.c	2026-11-17 23:21:22.349602675 +0000
+@@ -44,6 +44,7 @@
+ 					       const enum optic_measure_type
+ 					       type );
+ static enum optic_errorcode optic_mm_measure ( struct optic_control *p_ctrl );
++static enum optic_errorcode optic_mm_thresh_set ( struct optic_control *p_ctrl );
+ static enum optic_errorcode optic_mm_powervoltage_get ( struct optic_control
+ 						        *p_ctrl,
+ 						        const enum
+@@ -2381,7 +2382,7 @@
+ 	return ret;
+ }
+ 
+-enum optic_errorcode optic_mm_thresh_set ( struct optic_control *p_ctrl )
++static enum optic_errorcode optic_mm_thresh_set ( struct optic_control *p_ctrl )
+ {
+ 	enum optic_errorcode ret;
+ 	struct optic_calibrate *cal = &(p_ctrl->calibrate);
+diff -urN a/src/drv_optic_mm.h b/src/drv_optic_mm.h
+--- a/src/drv_optic_mm.h	2026-11-17 23:21:22.341214992 +0000
++++ b/src/drv_optic_mm.h	2026-11-17 23:21:22.347908926 +0000
+@@ -36,7 +36,6 @@
+ enum optic_errorcode optic_mm_temp_int_get ( struct optic_control *p_ctrl );
+ enum optic_errorcode optic_mm_temp_ext_get ( struct optic_control *p_ctrl );
+ enum optic_errorcode optic_mm_power_get ( struct optic_control *p_ctrl );
+-enum optic_errorcode optic_mm_thresh_set ( struct optic_control *p_ctrl );
+ 
+ 
+ 

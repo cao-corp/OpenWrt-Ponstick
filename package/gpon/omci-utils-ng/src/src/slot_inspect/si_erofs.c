@@ -22,7 +22,8 @@
 #define IC_ZTAILPACKING   0x0010u
 #define IC_FRAGMENTS      0x0020u      /* == DEDUPE */
 #define IC_XATTR_PREFIXES 0x0040u
-#define IC_ALL            0x007Fu
+#define IC_ALL            (IC_ZERO_PADDING | IC_COMPR_CFGS | IC_CHUNKED | IC_DEVICE_TABLE | IC_ZTAILPACKING | IC_FRAGMENTS | \
+                           IC_XATTR_PREFIXES)   /* 0x7F: every incompat feature this reader knows */
 
 enum { L_FLAT_PLAIN = 0, L_COMP_FULL = 1, L_FLAT_INLINE = 2, L_COMP_COMPACT = 3, L_CHUNK = 4 };
 enum { ALG_LZ4 = 0, ALG_LZMA = 1, ALG_DEFLATE = 2, ALG_ZSTD = 3, ALG_SHIFTED = 4, ALG_INTERLACED = 5 };

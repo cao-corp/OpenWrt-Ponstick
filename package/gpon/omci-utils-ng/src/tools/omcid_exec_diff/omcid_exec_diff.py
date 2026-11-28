@@ -12,6 +12,7 @@ daemons: the startup ioctl stream, every reply, every frame's ioctls. The daemon
                        [--frame-timeout S]
                        [--reload PKG.SECTION.OPTION=VALUE ... [--reload-via ubus|sighup] [--reload-only]] [--fallback]
                        [--ours-b <B build> [--ours-b-mutant SPEC] [--uci OPTION=VALUE ...]]   (README "two builds of OUR omcid")
+    omcid_exec_diff.py --selftest-args       the argument refusals' known answers (--uci, --ours-b's trees); no qemu
 
 HOW (README.md has the whole story, incl. the OBSTACLES O1-O9 each fix answers; every mechanism was MEASURED first):
   - The chroot = stock2's uClibc 0.9.33 ld.so + every library omcid NEEDs (lib/: libc libm libpthread librt libdl libgcc_s
@@ -62,15 +63,18 @@ visible to the OLT (--reload of a reply-visible key, e.g. gpon.onu.omcc_version=
 
 THE MIB BUILD FALLBACK (TASKS #666, --fallback with --ours; OMCID-FIX(mib build fallback)): OUR omcid configuring itself, a
 template with ONE refused line (fallback_bad.ini: the --mib template whose ONU-G line sets attribute 5 to 1, limit 0..0 -> -7)
-named by gpon.onu.mib_file, in three sessions on the same feed — `fb_ref` (the shipped defaults: every gpon.onu option deleted),
-`fb_start` (the bad template from the start; after the feed a reload of the same settings, then a reload of the good template)
-and `fb_reload` (the good template; after the feed a reload of the bad one, then the feed again). Checked: the start falls back
+named by gpon.onu.mib_file, in four sessions on the same feed — `fb_ref` (the shipped defaults: every gpon.onu option deleted),
+`fb_start` (the bad template from the start; after the feed a reload of the same settings, then a reload of the good template),
+`fb_reload` (the good template; after the feed a reload of the bad one, then the feed again) and `fb_profile` (W1334 part M34: the
+owner's PROFILE whose template is the bad one — a local profile document, its mib_text inline, named by gpon.onu.persona: a value
+only the class's validator refuses, at the build, which the loader cannot judge). Checked: the start falls back
 (the daemon reaches its loop, omcid.json mib_fallback {start, defaults, the line, -7}, ONE plain syslog line), its start-up enables
 the host link's LAN port and the PON line (omci_api_start ran) and answers every request as fb_ref; the same refused settings
 again cost no driver call and no re-registration (refused); the good template is adopted (ok, mib_fallback null); the reload of
 the bad template is refused WITH the previous MIB rebuilt (reregistered, mib_fallback {reload, previous}, the last LAN-port call of
 the step an ENABLE after the line came back on, no LAN-port call inside the line-off window) and the second feed answered as the
-first. CONTROL: a build without the fallback fails the start (init failed) — run it with --ours <that build>.
+first; the profile's start falls back the same way (its loop, mib_fallback {start, defaults, persona:x_fbprof, -7}, ONE line,
+every reply the defaults'). CONTROL: a build without the fallback fails the start (init failed) — run it with --ours <that build>.
 
 THE ENV OPENS (TASKS #732, W1147, --env-opens with --ours --reload): OUR omcid reads its U-Boot variables from ONE env open
 (one lock acquisition) per phase — the start (configuration, software images, the first MIB build), a reload's plan, a
@@ -86,6 +90,19 @@ argv): `rec_off` (omci_record '0' from the start) and `rec_rl` (the option absen
 header says off and it holds NO record, with ONE "OMCI recording off" syslog line; rec_rl's holds the first feed (a record per
 request and per answer at least) with recording on, and after the reload says off and holds not one record more, the line said
 once. Mutants: tools/omcid_exec_diff/fallback_mutants.py --set record.
+
+THE LOG TARGET (--log-target with --ours; OMCID-FIX(log target fallback)): omcid's service never depends on where its log goes
+(omcid_main.c log_target_open, the ONE opener of the -l target at the start and at a reload). The requested target is made
+unopenable by the box itself: gpon.onu.omci_log_to_console '1' and the root's dev/console a DIRECTORY (open: EISDIR). Two sessions
+on the same feed, configuring themselves: `lt_start` (the console from the start; after the feed a reload onto the file
+(omci_log_to_console '0' — the file already written: kept, not emptied), then dev/console made a regular file and a reload onto it
+again, then the feed again) and `lt_rl` (the file from the start; after the feed a reload onto the unopenable console, then the
+feed again). Checked: lt_start's daemon reaches its loop and answers every frame (stock2 exits there: "Can't open log file"),
+ONE plain syslog line names /dev/console, its error and the file it writes instead, the file holds that line, omcid.json
+log.target = the file with target_source default; the reload onto the file keeps the file's earlier lines and reports source uci;
+the reload onto the openable console switches to it (log.target /dev/console, the reload's own line lands in dev/console);
+lt_rl stays alive across its reload, ONE line, the file keeps the start's lines, log.target = the file (default), and the
+second feed is answered. Mutants: tools/omcid_exec_diff/fallback_mutants.py --set logtarget.
 
 EXIT: 0 every check passed; 1 a difference (a reply vs the recording, ours vs stock2, a request without a reply, a
 control); 2 BROKEN PROBE: the image box cannot be set up (no binfmt/qemu, image_box.precheck), no toolchain/stock2 file; stock2's daemon never reached its loop or never read a
@@ -108,11 +125,19 @@ IP = shutil.which("ip") or shutil.which("ip", path="/usr/sbin:/sbin:/usr/bin:/bi
 QCPU = os.environ.get("QEMU_CPU", "34Kf")
 SHIM_NEEDED = b"libgcc_s.so.1\x00"
 SHIM_INJECT = b"libvxdf0.so.1\x00"          # same length as SHIM_NEEDED: only the NEEDED string changes
+# (W1289: + libcrypt / libz — the NEEDED of Huawei's official MA5671A omcid, md5 846f202e, the device ma5671a_own's daemon, run
+#  as --stock2 <its rootfs>; stock2's rootfs carries both, its omcid does not load them)
 LIBS = {"lib": ("ld-uClibc.so.0", "libc.so.0", "libgcc_s.so.1", "libm.so.0", "libpthread.so.0", "libdl.so.0", "librt.so.0",
-                "libuci.so", "libubus.so", "libubox.so", "libblobmsg_json.so"),
-        "usr/lib": ("libjson-c.so.2", "libcli.so.1")}
+                "libuci.so", "libubus.so", "libubox.so", "libblobmsg_json.so", "libcrypt.so.0"),
+        "usr/lib": ("libjson-c.so.2", "libcli.so.1", "libz.so.1")}
 OMCID = "opt/lantiq/bin/omcid"
 OURS_PATH = "usr/sbin/omcid"                 # OUR omcid inside the chroot (argv: stock2's, or none with --ours-argv none)
+# OUR omcid's argv modes: stock2 = the options stock2's gets · none = no argument (it configures itself from UCI) · omcc = `-o N`
+# alone (the --omcc version on its command line, every other setting from UCI: W1334 part O6e (2), corpus_run --omcc-run)
+OURS_ARGV_MODES = ("stock2", "none", "omcc")
+# --ours-b: the reader that renders the two sides' recordings (this tree's build; checked before any session — W1334 T5.3: a
+# missing one read "rc 1", a FAIL as if the renderings differed)
+OMCI_TRACE_BIN = os.path.join(os.path.dirname(os.path.dirname(HERE)), "build", "mips", "omci_trace")
 WRAP_MARKER = b"omcidev_wrap: TASKS #375 phase-2 instrumented omcid"   # omcidev_wrap.c's provenance string
 NON_IOCTL = re.compile(r"^\d+ (OPEN|BACKEND|SELECT-WAIT) ")
 DEFAULT_MIB = "data_1g_8q_us1280_ds512.ini"
@@ -842,6 +867,8 @@ class Root:
     def __init__(self, a, build, R, mib, fixtures=None, ours=None, sabotage=None):
         self.R = R
         self.ours = ours
+        self.library_from = None        # OUR side: (the omci-utils-ng tree whose persona library is installed, why)
+        self.library_recipe = None      # OUR side: the image recipe the library was installed by (install_library)
         if os.path.exists(R):
             shutil.rmtree(R)
         for d in ("lib", "usr/lib", "dev", "tmp/log", "var/run", "bin", "fix/ior", "fix/force", "fix/cli", "fix/feed", "out",
@@ -979,26 +1006,12 @@ class Root:
             except (FileNotFoundError, omcid_runtime.NotElf) as e:
                 broken("OUR omcid's runtime libraries: %s" % e)
             self.omcid_md5 = __import__("hashlib").md5(open(ours, "rb").read()).hexdigest()
-            # W1091 (TASKS #694): the persona library our omcid reads at every configuration load — THIS tree's, installed
-            # where the package installs it (/usr/share/omci-ng/personas.json + persona/<template>). W1189 (library format
-            # 3): the installed file is the BUILT one (build/personas.json, `make library`: the fragments of src/presets
-            # merged); a tree that has the fragments and not the built file is refused — without the library every session
-            # would run with no persona, silently. An older tree (one hand-edited src/presets/personas.json) installs that
-            # file; a tree with neither has no library
-            top = os.path.join(HERE, "..", "..")
-            lib = os.path.join(top, "src", "presets")
-            built = os.path.join(top, "build", "personas.json")
-            if os.path.isfile(os.path.join(lib, "lib_dist.py")):
-                if not os.path.isfile(built):
-                    broken("OUR omcid's persona library: %s is missing (make -C omci-utils-ng library)" % os.path.normpath(built))
-                src = built
-            else:
-                src = os.path.join(lib, "personas.json")
-            if os.path.isfile(src):
-                os.makedirs(self.p("usr/share/omci-ng/persona"), exist_ok=True)
-                shutil.copyfile(src, self.p("usr/share/omci-ng/personas.json"))
-                for t in sorted(os.listdir(os.path.join(lib, "persona"))):
-                    shutil.copyfile(os.path.join(lib, "persona", t), self.p("usr/share/omci-ng/persona/" + t))
+            # W1091 (TASKS #694): the persona library our omcid reads at every configuration load — THE BINARY'S OWN TREE's
+            # (W1334 T5.3: it was this harness's tree's for every build, so `--ours-b` gave side A the library of B's tree);
+            # a build outside any tree gets this harness's tree's, said so (ours_library_tree). Installed as the IMAGE
+            # installs it (install_library: the package recipe's own lines, W1334 T12), never a list of this harness's
+            top, self.library_from = ours_library_tree(ours)
+            self.library_recipe = install_library(self.R, top, image_tree_of(a), getattr(a, "library", "") or None)
         if sabotage == "no-onu-dev":             # rc-2 self-test: the daemon cannot open /dev/onu0
             os.unlink(self.p("dev/onu0"))
         open(self.p("fix/feed/release"), "w").write("0")
@@ -1026,6 +1039,11 @@ class Root:
         os.makedirs(self.p("fix/state"), exist_ok=True)
         open(self.p("fix/state/tcont_alloc"), "w").write("".join("%d\n" % a for a in ploam_alloc_ids(frames)))
         open(self.p("fix/state/dump"), "w").write("1\n")   # the state dumps at every pop and onu-fd close (st_dump)
+
+    def feed_from(self, frames, at):
+        """W1334 §5.2.1 F1: the feed re-written from position at (frames inserted there; none of them released yet)"""
+        for k in range(at, len(frames)):
+            open(self.p("fix/feed/%04d.bin" % k), "wb").write(frames[k]["frame"])
 
     def release(self, n):
         tmp = self.p("fix/feed/.release.tmp")
@@ -1185,7 +1203,7 @@ class UsockServer:
 
 
 # ---- the ubus wire (libubus / ubusd, big endian: ubusmsg.h), just enough for a fake netifd ----
-UM_HELLO, UM_STATUS, UM_DATA, UM_INVOKE, UM_ADD_OBJECT = 0, 1, 2, 5, 6
+UM_HELLO, UM_STATUS, UM_DATA, UM_INVOKE, UM_ADD_OBJECT, UM_REMOVE_OBJECT = 0, 1, 2, 5, 6, 7
 UA_STATUS, UA_OBJPATH, UA_OBJID, UA_METHOD, UA_SIGNATURE, UA_DATA = 1, 2, 3, 4, 6, 7
 
 
@@ -1252,9 +1270,10 @@ class FakeNetifd:
     (.calls: (time, object path, method, {argument fields})). stock2's ifup goes to its usock shell as text (UsockServer),
     which cli_xdiff maps to the same calls by /sbin/ifup's own definition (IFUP_CALLS). OUR omcid (TASKS #675,
     OMCID-FIX(ip host via netifd)) calls "network" add_dynamic {name, options} and "network.interface.<dyn>" remove for the
-    OLT's dynamic interfaces DYNAMIC_IFACES — registered here from the start (a real netifd adds the object with the
-    interface; a remove of one not added is then recorded too, where netifd would have no such object). A python thread,
-    so a session stays at two qemu processes."""
+    OLT's dynamic interfaces DYNAMIC_IFACES. Their objects live as netifd's do (r684 part IH4): added by an add_dynamic before
+    its answer (netifd_add_dynamic -> interface_add -> netifd_ubus_add_interface), removed after a remove's answer — so OUR
+    glue's lookups see what a unit's would (it sends a remove only for an interface netifd has, and a changed add as remove,
+    then add once the object has left ubusd). A python thread, so a session stays at two qemu processes."""
     def __init__(self, sock_path, ifaces, log):
         self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         _bind_rel(self.s.connect, sock_path)
@@ -1271,29 +1290,45 @@ class FakeNetifd:
             _ub_bm(2, "down", _ub_bm(5, "interface", struct.pack(">I", 3)))
         sig_net = _ub_bm(2, "reload", b"") + _ub_bm(2, "add_dynamic", b"")
         sig_dyn = sig_if + _ub_bm(2, "remove", b"")
+        self.sig_dyn = sig_if + _ub_bm(2, "remove", b"")
+        self.later = []                    # messages read while waiting for ubusd's answer to our own request
         objs = [("network", sig_net), ("network.interface", sig_iface)] + \
-            [("network.interface." + i, sig_if) for i in ifaces if i not in DYNAMIC_IFACES] + \
-            [("network.interface." + i, sig_dyn) for i in DYNAMIC_IFACES]
+            [("network.interface." + i, sig_if) for i in ifaces if i not in DYNAMIC_IFACES]
         for path, sig in objs:
-            self.seq += 1
-            self._send(UM_ADD_OBJECT, self.seq, 0, _ub_attr(UA_OBJPATH, path.encode() + b"\0") + _ub_attr(UA_SIGNATURE, sig))
-            oid = None
-            while True:
-                t, sq, _peer, attrs = self._recv_msg()
-                if sq != self.seq:
-                    continue
-                for aid, _e, p in attrs:
-                    if aid == UA_OBJID and t == UM_DATA:
-                        oid, = struct.unpack(">I", p[:4])
-                if t == UM_STATUS:
-                    break
-            if not oid:
-                raise OSError("ubusd refused object %s" % path)
-            self.ids[oid] = path
+            self._add_object(path, sig)
         self.s.settimeout(0.2)
         self.stop = False
         self.th = threading.Thread(target=self.run, daemon=True)
         self.th.start()
+
+    def _own(self, typ, blob):
+        """one request of ours to ubusd -> its DATA attributes; other messages meanwhile are kept for run()"""
+        self.seq = (self.seq + 1) & 0xffff
+        self._send(typ, self.seq, 0, blob)
+        data, end = [], time.time() + 10
+        while True:
+            try:
+                t, sq, peer, attrs = self._recv_msg()
+            except socket.timeout:
+                if time.time() > end:
+                    raise OSError("ubusd did not answer the fake netifd's own request")
+                continue
+            if sq != self.seq or t not in (UM_STATUS, UM_DATA):
+                self.later.append((t, sq, peer, attrs))
+                continue
+            if t == UM_DATA:
+                data += attrs
+            else:
+                st = {aid: p for aid, _e, p in attrs}.get(UA_STATUS, b"\0\0\0\0")
+                return data, struct.unpack(">I", st[:4])[0]
+
+    def _add_object(self, path, sig):
+        data, st = self._own(UM_ADD_OBJECT, _ub_attr(UA_OBJPATH, path.encode() + b"\0") + _ub_attr(UA_SIGNATURE, sig))
+        oid = next((struct.unpack(">I", p[:4])[0] for aid, _e, p in data if aid == UA_OBJID), None)
+        if st or not oid:
+            raise OSError("ubusd refused object %s" % path)
+        self.ids[oid] = path
+        return oid
 
     def _send(self, typ, seq, peer, blob):
         self.s.sendall(struct.pack(">BBHI", 0, typ, seq, peer) + _ub_attr(0, blob))
@@ -1314,7 +1349,7 @@ class FakeNetifd:
     def run(self):
         while not self.stop:
             try:
-                t, sq, peer, attrs = self._recv_msg()
+                t, sq, peer, attrs = self.later.pop(0) if self.later else self._recv_msg()
             except socket.timeout:
                 continue
             except OSError:
@@ -1329,9 +1364,16 @@ class FakeNetifd:
             self.calls.append(call)
             self.log.write("%s %s %s\n" % (call[1], meth, json.dumps(args, sort_keys=True)))
             self.log.flush()
+            path = self.ids.get(oid, "")
             try:
+                dyn = args.get("name") if path == "network" and meth == "add_dynamic" else None
+                if dyn in DYNAMIC_IFACES and "network.interface." + dyn not in self.ids.values():
+                    self._add_object("network.interface." + dyn, self.sig_dyn)     # before the answer, as netifd
                 self._send(UM_STATUS, sq, peer, _ub_attr(UA_STATUS, struct.pack(">I", 0)) +
                            _ub_attr(UA_OBJID, struct.pack(">I", oid)))
+                if meth == "remove" and path[len("network.interface."):] in DYNAMIC_IFACES:
+                    self._own(UM_REMOVE_OBJECT, _ub_attr(UA_OBJID, struct.pack(">I", oid)))    # after it, as netifd
+                    self.ids.pop(oid, None)
             except OSError:
                 break
 
@@ -1361,15 +1403,24 @@ def uci_interfaces(path):
     return out
 
 
-LIVE = types.SimpleNamespace(usock=None, netifd=None, ifaces=[])   # the running session's host helpers (cli_xdiff reads them)
+LIVE = types.SimpleNamespace(usock=None, netifd=None, ifaces=[], pr=None)   # the running session's host helpers and its box
+# process (pr: the box's unshare, which execs on into the daemon; cli_xdiff enters its namespaces for @netns) — cli_xdiff reads them
 
 
-def session(a, build, work, frames, tag, fixtures=None, ours=None, sabotage=None, prep=None, steps=None, argv_mode=None):
+def session(a, build, work, frames, tag, fixtures=None, ours=None, sabotage=None, prep=None, steps=None, argv_mode=None,
+            grow=None):
     """one daemon run: stock2's omcid (ours=None) or OUR instrumented omcid (ours=<ELF>), same chroot, same helpers,
     same feed. The result dict carries per frame the reply and the GPON ioctls it triggered. TASKS #620: prep(root) runs
     after the chroot is laid out and before anything starts; steps = [(k, fn)]: fn(root, pr, res) runs after frame k's
-    work and before frame k+1 is released (the config-change step); argv_mode overrides --ours-argv for this session."""
+    work and before frame k+1 is released (the config-change step); argv_mode overrides --ours-argv for this session.
+    W1334 §5.2.1 F1: grow(k, frame, reply, frames) -> (at, [frames]) | None, after frame k is answered: frames to feed at
+    position at (> k, not yet released) — each frame keeps its recorded index as `k0` (a fed one: the index of the frame it
+    follows), the steps after it move with it"""
     root = Root(a, build, os.path.join(work, tag), a.mib, fixtures, ours=ours, sabotage=sabotage)
+    steps = list(steps or ())
+    if grow:
+        for i, f in enumerate(frames):
+            f.setdefault("k0", i)
     root.feed(frames)
     if prep:
         prep(root)
@@ -1384,7 +1435,8 @@ def session(a, build, work, frames, tag, fixtures=None, ours=None, sabotage=None
     if ours:
         # OUR omcid parses stock2's options (src/omcid/omcid_startup.c omcid_opts_parse, the framework branch): it gets
         # the SAME argv, so --mib/--lct reach both daemons; --ours-argv none = the old bare start (a main(void) daemon)
-        argv = ["/" + OURS_PATH] + (opts if (argv_mode or a.ours_argv) == "stock2" else [])
+        mode = argv_mode or a.ours_argv
+        argv = ["/" + OURS_PATH] + (opts if mode == "stock2" else ["-o", str(getattr(a, "omcc", 160))] if mode == "omcc" else [])
     else:
         argv = ["/" + OMCID] + opts
     env = {"PATH": "/bin:/usr/bin:/opt/lantiq/bin", "QEMU_CPU": QCPU}
@@ -1399,19 +1451,15 @@ def session(a, build, work, frames, tag, fixtures=None, ours=None, sabotage=None
     # ifup failed" -> MCC init failed -> shutdown) and a fake netifd on that ubusd (the objects /sbin/ifup calls — OUR omcid
     # asks netifd over libubus since the libuci / libubus step). Both record what they receive (LIVE, cli_xdiff reads it).
     helpers = []
-    for elf, sock, log in (("/sbin/ubusd", "var/run/ubus.sock", "ubusd"),):
-        # the image's ubusd (R6, api_xdiff.py) listens on the path stock2's libubus and our glue both find
-        uargv = [elf] + (["-s", "/" + sock] if root.image_ubus else [])
-        hp = box_of(root.R).popen(uargv, stdin=subprocess.DEVNULL,
-                                  stdout=open(os.path.join(work, "%s.%s.out" % (tag, log)), "wb"), stderr=subprocess.STDOUT,
-                                  env={"PATH": "/bin:/sbin:/usr/bin", "QEMU_CPU": QCPU})
-        helpers.append(hp)
-        if not wait_for(lambda: os.path.exists(root.p(sock)) or hp.poll() is not None, 30) or not os.path.exists(root.p(sock)):
-            for h in helpers:
-                if h.poll() is None:
-                    os.killpg(h.pid, signal.SIGKILL)
-            sink.close()
-            broken("stock2 %s did not create /%s (exit %s)" % (elf, sock, hp.poll()))
+    # ubusd (stock2's, or the image's — R6, api_xdiff.py) on /var/run/ubus.sock, the path stock2's libubus and our glue both
+    # find; image_box.start_ubusd returns once it answers (W1286)
+    try:
+        helpers.append(image_box.start_ubusd(box_of(root.R), sock="var/run/ubus.sock", timeout=30,
+                                             log=os.path.join(work, "%s.ubusd.out" % tag),
+                                             env={"PATH": "/bin:/sbin:/usr/bin", "QEMU_CPU": QCPU}))
+    except image_box.BoxBroken as e:
+        sink.close()
+        broken("ubusd: %s" % e)
     LIVE.usock = UsockServer(root.p("tmp/omci_usock"), os.path.join(work, tag + ".usock.cmds"))
     LIVE.ifaces = uci_interfaces(root.p("etc/config/network"))
     try:
@@ -1439,6 +1487,7 @@ def session(a, build, work, frames, tag, fixtures=None, ours=None, sabotage=None
     # W1248: a traced daemon runs on the pinned qemu (strace_qemu: the host's 11.1.2 crashes in its own tracer)
     pr = box_of(root.R, netns=True, qemu=strace_qemu() if a.strace else None).popen(
         argv, pre="%s; %s link set lo up" % (setup, IP), stdin=subprocess.DEVNULL, stdout=sfd, stderr=se, env=env)
+    LIVE.pr = pr
     os.close(sfd)
 
     def pump():
@@ -1453,7 +1502,8 @@ def session(a, build, work, frames, tag, fixtures=None, ours=None, sabotage=None
             so.flush()
     th = threading.Thread(target=pump, daemon=True)
     th.start()
-    res = {"tag": tag, "side": "ours" if ours else "stock2", "argv": argv, "omcid_md5": root.omcid_md5, "frames": [],
+    res = {"tag": tag, "side": "ours" if ours else "stock2", "argv": argv, "omcid_md5": root.omcid_md5,
+           "library": root.library_from, "library_recipe": root.library_recipe, "frames": [],
            "pid": pr.pid,                       # = the daemon's: unshare and sh exec, chroot execs it (one process; no PID ns)
            "loop": False, "exit": None, "stopped": None,
            "logs": [os.path.join(work, tag + ".stdout"), root.p("tmp/log/omcid_debug")]}   # classify()'s log evidence
@@ -1519,10 +1569,18 @@ def session(a, build, work, frames, tag, fixtures=None, ours=None, sabotage=None
                         time.sleep(0.02)
             if popped and fr.get("pause_after"):     # a hand feed's `pause S` (W878 / W879): real time, before this frame's
                 time.sleep(fr["pause_after"])        # outgoing messages are read, so what the daemons send meanwhile is this frame's
+            if grow and popped and reply:
+                add = grow(k, fr, reply, frames)
+                if add:
+                    at, new = add
+                    frames[at:at] = new
+                    root.feed_from(frames, at)
+                    steps = [(sk + len(new) if sk >= at else sk, fn) for sk, fn in steps]
+                    res.setdefault("grown", []).append({"after_k": k, "at": at, "n": len(new)})
             # --cli SEQ:CMD — a local CLI write through omcid's command line (e.g. `meads 47 257 3 0b`; the corpus
             # runner replays a report's recorded recipe writes this way) issued after the LAST fed frame whose recording seq is <= SEQ, before the next frame;
             # its driver calls land in this frame's list (calls are attributed by pop); the replies are in res["cli"]
-            nxt = frames[k + 1].get("rec_seq") if k + 1 < len(frames) else None
+            nxt = next((f.get("rec_seq") for f in frames[k + 1:] if not f.get("synthetic")), None)
             for cs, cmd in cli_due(a, fr.get("rec_seq"), nxt):
                 rep = cli_send(root, cmd, a.frame_quiet)
                 res.setdefault("cli", []).append({"after_k": k, "after_seq": fr.get("rec_seq"), "seq": cs, "cmd": cmd,
@@ -1531,6 +1589,10 @@ def session(a, build, work, frames, tag, fixtures=None, ours=None, sabotage=None
             res["frames"].append({"k": k, "rec_seq": fr.get("rec_seq"), "tci": fr["tci"], "label": fr.get("label", ""),
                                   "frame": fr["frame"].hex(), "popped": bool(popped),
                                   "reply": reply.hex() if reply else None, "other_tx": extra})
+            if grow:
+                res["frames"][-1]["k0"] = fr.get("k0")
+                if fr.get("synthetic"):
+                    res["frames"][-1]["synthetic"] = True
             if pr.poll() is not None:
                 res["stopped"] = "the daemon exited after frame %d" % k
                 break
@@ -1541,7 +1603,7 @@ def session(a, build, work, frames, tag, fixtures=None, ours=None, sabotage=None
             if a.max_silent and silent >= a.max_silent:
                 res["stopped"] = "%d consecutive requests without a reply (--max-silent), last k%d" % (silent, k)
                 break
-            for sk, fn in (steps or ()):             # TASKS #620: a step between frame k and frame k+1
+            for sk, fn in steps:                     # TASKS #620: a step between frame k and frame k+1
                 if sk == k:
                     fn(root, pr, res)
             if pr.poll() is not None:
@@ -2709,6 +2771,22 @@ EXPECTED += [
 ]
 
 
+# OMCID-FIX(get undefined attr), TASKS #686 (W1289): a Get / Get current data naming an attribute the class does not define (or
+# outside the session's OMCC version) — stock2 1 with every mask 0; ours as the persona's stock ONT answers it: with no persona
+# (this harness's fixtures name no maker the library has) G.988's 9 with the attribute in the optional-attribute mask; a Huawei
+# serial 9 with every mask 0. Any class (ledger_get_undef). Hand feed: hand_w1289_undef.txt; hand_w935_msc.txt at --omcc 160.
+EXPECTED += [
+    {"id": "get-undefined-attr", "kind": "get-undef",
+     "cause": "OMCID-FIX(get undefined attr): a Get of an attribute the class does not define — stock2 1 / masks 0, ours 9 "
+              "with the optional-attribute mask = those attributes (G.988) or 0 (a bare-9 stock ONT), values unchanged"},
+    # (W1289: the entry W1060 did not add — hand_w935_msc.txt k3 at --omcc 160 failed without it)
+    {"id": "me310-a6-get", "kind": "action-reply", "cls": 310, "act": 9, "span": (8, 40), "a": "01" + "00" * 31,
+     "b": None, "b_re": r"000400[0-9a-f]{8}0{50}",
+     "cause": "OMCID-FIX(me310 a6 at any omcc): Get of ME 310 attr 6 (service package table) below OMCC 0xA1 — stock2 1 / "
+              "masks 0, ours 0 + mask 0x0400 + the table's size (W1060)"},
+]
+
+
 # OMCID-FIX(onu-g logical at any omcc), 2026-10-17: below OMCC 0xA1 stock2 answers a Get of ONU-G attribute 10 / 11 / 12 with
 # result 1 and every mask 0 (its OMCC gate, record 0x46ac78 mask 0x300) and refuses a Set of 12 with 9 + exec 0x0010; ours answers
 # the Get (10 / 11 = the env's omci_loid / omci_lpwd, what ME 65530 answers; 12 = the stored code point 0..4) and takes the
@@ -2791,11 +2869,44 @@ EXPECTED += [
 ]
 
 
+def ledger_get_undef(a, b, ledger):
+    """the "get-undef" entry (TASKS #686, W1289; W1293 / W1296): a Get / Get current data stock2 answers 1 with every mask 0 (an
+    attribute its class does not define) and ours 9 by one of two rules, every other byte equal:
+      no persona / a bare-9 stack (W1289): the attribute mask and the execution mask 0, the optional-attribute mask holding the
+        undefined attributes (G.988's) or 0 (a persona whose stock ONT answers a bare 9);
+      quirk get_undefined_attr_9_masks (the G-010G-R: CIG's MecMgr, SingleGet @0x4ce6f8): the attribute mask = the attributes
+        returned (their values where stock2 left the ones it read: equal bytes), the optional mask = the undefined ones (never
+        overlapping it), the execution mask = defined attributes not returned (overlapping neither)"""
+    act = a[2] & 0x1f
+    if act not in (9, 28) or len(a) < 40:
+        return False
+    if a[3] == 0x0b:                     # extended: result @10, mask @11, optional @13, execution @15
+        res, am, opt, ex = 10, 11, 13, 15
+    else:                                # baseline: result @8, mask @9, optional @36, execution @38
+        res, am, opt, ex = 8, 9, 36, 38
+    if a[res] != 0x01 or b[res] != 0x09 or a[am:am + 2] != b"\0\0":
+        return False
+    if a[opt:opt + 2] != b"\0\0" or a[ex:ex + 2] != b"\0\0":
+        return False
+    bm, bo, bx = (int.from_bytes(b[i:i + 2], "big") for i in (am, opt, ex))
+    if bm & bo or bx & (bm | bo) or (bm or bx) and not bo:
+        return False                     # the masks of one rule: returned, undefined, not returned — disjoint, opt named
+    if any(a[i] != b[i] for i in range(len(a)) if i not in (res, am, am + 1, opt, opt + 1, ex, ex + 1)):
+        return False
+    for e in EXPECTED:
+        if e["kind"] == "get-undef":
+            ledger["hits"][e["id"]] += 1
+            return True
+    return False
+
+
 def ledger_action_reply(a, b, ledger):
     """the "action-reply" entries (TASKS #622): a reply of the entry's class and action whose differing bytes all lie in the
     entry's span, the span reading e["a"] / e["b"] when they are given"""
     cls = int.from_bytes(a[4:6], "big")
     act = a[2] & 0x1f
+    if ledger_get_undef(a, b, ledger):  # TASKS #686: one class-independent entry
+        return True
     diff = [i for i in range(len(a)) if a[i] != b[i]]
     for e in EXPECTED:
         if e["kind"] != "action-reply" or e["cls"] != cls or e["act"] != act:
@@ -3006,6 +3117,243 @@ def omcid_ngd_linked(top):
     return [os.path.join(d, "ngd_pure.c")] + sorted(glob.glob(os.path.join(d, "ngd*.h")))
 
 
+def ours_tree(path):
+    """the omci-utils-ng directory a build of OUR omcid was made in (`<ong>/build/mips/<file>` with `<ong>/src/presets`), or None"""
+    p = os.path.realpath(path)
+    mips = os.path.dirname(p)
+    ong = os.path.dirname(os.path.dirname(mips))
+    if os.path.basename(mips) == "mips" and os.path.basename(os.path.dirname(mips)) == "build" and \
+            os.path.isdir(os.path.join(ong, "src", "presets")):
+        return ong
+    return None
+
+
+def ours_library_tree(path):
+    """(the omci-utils-ng tree whose persona library goes with the build PATH, why): the build's own tree; a build in no tree
+    gets this harness's tree's (one OUR build per run only: --ours-b refuses it, check_uci_and_trees)"""
+    t = ours_tree(path)
+    if t:
+        return t, "%s (the build's own tree)" % t
+    h = os.path.realpath(os.path.join(HERE, "..", ".."))
+    return h, "%s (this harness's tree: %s is in no omci-utils-ng tree)" % (h, path)
+
+
+# W1334 T12: THE IMAGE'S LIBRARY. The box gets what the image gets under /usr/share/omci-ng — read from the package's own install
+# recipe (the image tree's package/gpon/omci-utils-ng/Makefile, its `$(INSTALL_DATA) $(PKG_BUILD_DIR)/SRC $(1)/usr/share/omci-ng/…`
+# lines, and its `$(CP) $(PKG_BUILD_DIR)/DIR/. $(1)/usr/share/omci-ng/…/` lines: a directory copied whole, an empty one included —
+# W1334 part M1c (2): mib_rows/, empty while no model has rows), never from a list kept here: this harness's own list had lost a
+# directory of the library (a model's compiled rows, mib_rows/), so a model with rows could not be replayed, and a hand list
+# beside the recipe can drift from it either way. Each form as the build runs it: an install glob matching nothing fails the
+# build (BROKEN here), a directory copied whole needs the directory and nothing in it.
+PKG_RECIPE = "package/gpon/omci-utils-ng/Makefile"
+SHARE = "usr/share/omci-ng/"
+_INSTALL_DATA = re.compile(r"^\s*\$\(INSTALL_DATA\)\s+\$\(PKG_BUILD_DIR\)/(\S+)\s+\$\(1\)/(\S+)\s*$")
+_CP_DIR = re.compile(r"^\s*\$\(CP\)\s+\$\(PKG_BUILD_DIR\)/(\S+/\.)\s+\$\(1\)/(\S+/)\s*$")
+
+
+def image_tree_of(a):
+    """the OpenWrt tree whose package recipe the box follows: --image-tree, else $CORPUS_OWRT (corpus_run's), else the
+    openwrt-build/openwrt of the checkout this harness is in (a git worktree's: the main checkout's), else '' (refused later)"""
+    t = getattr(a, "image_tree", "") or os.environ.get("CORPUS_OWRT") or ""
+    if t:
+        return t
+    repo = os.path.realpath(os.path.join(HERE, "..", "..", ".."))
+    if os.path.isdir(os.path.join(repo, "openwrt-build", "openwrt")):
+        return os.path.join(repo, "openwrt-build", "openwrt")
+    r = subprocess.run(["git", "-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True,
+                       text=True)
+    main = os.path.dirname(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else ""
+    return os.path.join(main, "openwrt-build", "openwrt") if main else ""
+
+
+def library_recipe(image_tree):
+    """[(SRC relative to the package's build dir = an omci-utils-ng tree, DST relative to the root)] of the persona library as
+    the package installs it — the recipe's lines into /usr/share/omci-ng whose SRC is the library's: lib_dist's output (build/)
+    or the templates (src/presets/); the package's other files there (its SOURCE note, the agent guide, …) are not the
+    library's — in the recipe's order. A SRC ending `/.` is a directory the recipe copies whole (`$(CP)`)"""
+    mk = os.path.join(image_tree or "", PKG_RECIPE)
+    if not image_tree or not os.path.isfile(mk):
+        broken("the image's package recipe %s is not there (--image-tree: the OpenWrt tree the image is built from)" % mk)
+    out = []
+    for l in open(mk, encoding="utf-8", errors="replace"):
+        m = _INSTALL_DATA.match(l) or _CP_DIR.match(l)
+        if m and m.group(2).startswith(SHARE) and m.group(1).startswith(("build/", "src/presets/")):
+            out.append((m.group(1), m.group(2)))
+    if not any(d == SHARE + "personas.json" for s, d in out):
+        broken("%s installs no %spersonas.json: not the omci-utils-ng package's recipe" % (mk, SHARE))
+    return out
+
+
+def install_library(R, top, image_tree, lib_index=None):
+    """lay the persona library into the box at R as the image's recipe installs it: every SRC from the tree `top`, every
+    destination directory emptied first. `lib_index` (corpus_run --library: another index, e.g. the shipped library without
+    the device under test) stands for build/personas.json, and the documents and templates beside it (oem_tables/, mib_rows/,
+    persona/) for the build's / src/presets' when it brings its own (the tree's otherwise). Then every document the installed index names (a model's rows mib_rows/<id>.json, an OEM table
+    oem_tables/<sha256>.json) must be in the box: one the image would not carry is a broken replay, never a model silently out
+    of force (omcid refuses a model whose document is absent and runs on without it). A tree from before the compiled library
+    (no src/presets/lib_dist.py: its src/presets/personas.json was the file) installs that file and its templates, said so.
+    -> the recipe's path, or that note"""
+    lib = os.path.join(top, "src", "presets")
+    os.makedirs(os.path.join(R, SHARE, "persona"), exist_ok=True)
+    if not os.path.isfile(os.path.join(lib, "lib_dist.py")):
+        src = os.path.join(lib, "personas.json")
+        if os.path.isfile(src):
+            shutil.copyfile(src, os.path.join(R, SHARE, "personas.json"))
+            for t in sorted(os.listdir(os.path.join(lib, "persona"))):
+                shutil.copyfile(os.path.join(lib, "persona", t), os.path.join(R, SHARE, "persona", t))
+        return "a tree from before the compiled library: its src/presets/personas.json and persona/"
+    rules = library_recipe(image_tree)
+    for d in sorted({d for s, d in rules if d.endswith("/")}):
+        shutil.rmtree(os.path.join(R, d), ignore_errors=True)
+        os.makedirs(os.path.join(R, d))
+    for src, dst in rules:
+        if src.endswith("/."):   # (a directory copied whole — `$(CP) DIR/.`: the directory required, none of its files)
+            rel = src[len("build/"):-2] if src.startswith("build/") else src[len("src/presets/"):-2]
+            d = os.path.join(os.path.dirname(os.path.abspath(lib_index)), rel) if lib_index else ""
+            d = d if d and os.path.isdir(d) else os.path.join(top, src[:-2])
+            if not os.path.isdir(d):
+                broken("the image's recipe copies %s/ whole into /%s; %s has no such directory — the package build would "
+                       "fail there (make -C omci-utils-ng library)" % (src[:-2], dst, os.path.normpath(top)))
+            for f in sorted(os.listdir(d)):
+                if os.path.isfile(os.path.join(d, f)):
+                    shutil.copyfile(os.path.join(d, f), os.path.join(R, dst, f))
+            continue
+        got = sorted(glob.glob(os.path.join(top, src)))
+        if lib_index and src == "build/personas.json":
+            got = [lib_index]
+        elif lib_index and src.startswith(("build/", "src/presets/")):
+            rel = src[len("build/"):] if src.startswith("build/") else src[len("src/presets/"):]
+            got = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(lib_index)), rel))) or got
+        if not got:
+            broken("the image's recipe installs %s into /%s; %s holds none (make -C omci-utils-ng library)" % (
+                src, dst, os.path.normpath(top)))
+        if not dst.endswith("/") and len(got) != 1:
+            broken("the image's recipe installs %s as the one file /%s; %d match" % (src, dst, len(got)))
+        for f in got:
+            shutil.copyfile(f, os.path.join(R, dst, os.path.basename(f)) if dst.endswith("/") else os.path.join(R, dst))
+    try:
+        idx = json.load(open(os.path.join(R, SHARE, "personas.json")))
+    except (OSError, ValueError) as e:
+        broken("the installed library index cannot be read: %s" % e)
+    need = ["mib_rows/%s.json" % m.get("id") for m in idx.get("models") or [] if m.get("mib_rows") is True]
+    need += ["oem_tables/%s.json" % t.get("sha256") for t in idx.get("oem_tables") or []]
+    gone = [n for n in need if not os.path.isfile(os.path.join(R, SHARE, n))]
+    if gone:
+        broken("the library names %d document(s) the image's recipe does not put in the box (%s): %s — the image would run "
+               "those models without them (omcid takes the model out of force)" % (
+                   len(gone), os.path.join(image_tree, PKG_RECIPE), ", ".join(gone[:6])))
+    return os.path.join(image_tree, PKG_RECIPE)
+
+
+def gpon_onu_options():
+    """the bare names of every gpon.onu option of the option table (src/common/gpon_keys.h, read by tools/gpon_keys_src.py)"""
+    sys.path.insert(0, os.path.join(HERE, ".."))
+    import gpon_keys_src
+    try:
+        return {r["key"][len("gpon.onu."):] for r in gpon_keys_src.read() if r["key"].startswith("gpon.onu.")}
+    except gpon_keys_src.Broken as e:
+        broken("the option table (src/common/gpon_keys.h) cannot be read: %s" % e)
+
+
+def check_uci_and_trees(a, options):
+    """W1334 T5.3: refuse, by name, an argument the run would not test as it says — before any work. Returns the refusal text
+    or None. --uci: OPTION=VALUE, OPTION the bare name of a gpon.onu option of the option table (`gpon.onu.persona=X` was
+    written as an option literally named so: the run exited 0 having set nothing omcid reads), VALUE without a quote or a
+    newline (written as '…'); it edits OUR side, read only by phase 2 or --ours-b, and only when OUR omcid configures itself
+    (--ours-argv none). Given stock2's -p, omcid_config.c resolves no option (identity, persona, template: nothing); omcid_main.c
+    still reads gpon.onu.olt_fw_download and gpon.onu.omci_record at its start — --ours-argv none reads those too, so the
+    refusal costs no test. --ours-b: each build's persona library is its own tree's, so both must be builds inside a tree."""
+    for spec in a.uci:
+        m = re.fullmatch(r"([^=]*)=(.*)", spec, re.S)
+        name, value = (m.group(1), m.group(2)) if m else (spec, None)
+        if value is None or not re.fullmatch(r"[a-z0-9_]+", name):
+            hint = (" (the bare option name: --uci %s=%s)" % (name.rsplit(".", 1)[-1], value)) if value is not None and "." in name \
+                else ""
+            return "--uci %r: want OPTION=VALUE, OPTION the bare name of a gpon.onu option%s" % (spec, hint)
+        if name not in options:
+            return "--uci %r: no option gpon.onu.%s in the option table (src/common/gpon_keys.h): OUR omcid reads nothing by " \
+                   "that name" % (spec, name)
+        if "'" in value or "\n" in value:
+            return "--uci %r: a value with a quote or a newline is not supported" % spec
+    if a.uci:
+        if not a.ours:
+            return "--uci edits OUR side's configuration: it needs --ours"
+        if not a.ours_b and ((a.reload and a.reload_only) or a.fallback or a.record_setting or a.log_target):
+            return "--uci is read by phase 2 (or --ours-b), which this run does not start (--reload-only / --fallback / " \
+                   "--record-setting / --log-target)"
+        if a.ours_argv == "stock2":
+            return "--uci needs --ours-argv none: with stock2's argv (the default) OUR omcid takes its configuration from the " \
+                   "command line (a -p start resolves no UCI option: no identity, persona or template), so --uci %s would " \
+                   "not reach it; --ours-argv none reads every option (omcc too, its OMCC version from -o)" % " --uci ".join(a.uci)
+    if a.ours_b:
+        for flag, path in (("--ours", a.ours), ("--ours-b", a.ours_b)):
+            if not ours_tree(path):
+                return "%s %s: not a build inside an omci-utils-ng tree (<tree>/build/mips/…): with --ours-b each side runs " \
+                       "on its own tree's persona library, which cannot be known for it" % (flag, path)
+    return None
+
+
+def selftest_args():
+    """known answers of check_uci_and_trees and ours_library_tree (no qemu, no stock2, no build)"""
+    import argparse
+    opts = gpon_onu_options()
+    fails = 0
+    with tempfile.TemporaryDirectory(prefix="omxd_args_") as d:
+        trees = {}
+        for t in ("A", "B"):
+            ong = os.path.join(d, t, "omci-utils-ng")
+            os.makedirs(os.path.join(ong, "src", "presets"))
+            os.makedirs(os.path.join(ong, "build", "mips"))
+            trees[t] = os.path.join(ong, "build", "mips", "omcid_xdiff")
+            open(trees[t], "w").close()
+        loose = os.path.join(d, "omcid_xdiff")
+        open(loose, "w").close()
+
+        def ns(**kw):
+            base = dict(uci=[], ours=trees["A"], ours_b="", ours_argv="stock2", reload=[], reload_only=False, fallback=False,
+                        record_setting=False, log_target=False)
+            base.update(kw)
+            return argparse.Namespace(**base)
+        cases = [
+            ("--uci persona=X --ours-argv none -> accepted", ns(uci=["persona=X"], ours_argv="none"), None),
+            ("--uci persona=X --ours-argv omcc (-o alone, the rest from UCI) -> accepted",
+             ns(uci=["persona=X"], ours_argv="omcc"), None),
+            ("--uci gpon.onu.persona=X -> refused, naming the bare form", ns(uci=["gpon.onu.persona=X"], ours_argv="none"),
+             "--uci persona=X"),
+            ("--uci persona (no =) -> refused", ns(uci=["persona"], ours_argv="none"), "want OPTION=VALUE"),
+            ("--uci no_such_option_t5=1 -> refused (not in the option table)", ns(uci=["no_such_option_t5=1"], ours_argv="none"),
+             "no option gpon.onu.no_such_option_t5"),
+            ("--uci persona=a'b -> refused (a quote)", ns(uci=["persona=a'b"], ours_argv="none"), "quote"),
+            ("--uci persona=X with the default --ours-argv stock2 -> refused", ns(uci=["persona=X"]), "--ours-argv none"),
+            ("--uci persona=X without --ours -> refused", ns(uci=["persona=X"], ours="", ours_argv="none"), "needs --ours"),
+            ("--uci persona=X --reload-only -> refused (phase 2 does not run)",
+             ns(uci=["persona=X"], ours_argv="none", reload=["gpon.onu.x=1"], reload_only=True), "does not start"),
+            ("--uci persona=X --ours-b (two trees) --ours-argv none -> accepted",
+             ns(uci=["persona=X"], ours_argv="none", ours_b=trees["B"]), None),
+            ("--ours-b with a build in no tree -> refused", ns(ours_b=loose), "not a build inside"),
+            ("--ours (in no tree) alone, no --uci -> accepted", ns(ours=loose), None),
+        ]
+        for why, a, want in cases:
+            got = check_uci_and_trees(a, opts)
+            ok = got is None if want is None else (got is not None and want in got)
+            fails += not ok
+            print("  %-4s %s%s" % ("PASS" if ok else "FAIL", why, "" if ok else " (got %r)" % got))
+        tree_of = lambda b: os.path.realpath(os.path.dirname(os.path.dirname(os.path.dirname(b))))
+        lib = [("the library of a build in tree A is tree A's", ours_library_tree(trees["A"])[0], tree_of(trees["A"])),
+               ("the library of a build in tree B is tree B's", ours_library_tree(trees["B"])[0], tree_of(trees["B"])),
+               ("the library of a build in no tree is this harness's tree's", ours_library_tree(loose)[0],
+                os.path.realpath(os.path.join(HERE, "..", "..")))]
+        for why, got, want in lib:
+            ok = got == want
+            fails += not ok
+            print("  %-4s %s%s" % ("PASS" if ok else "FAIL", why, "" if ok else " (got %r)" % got))
+    if "persona" not in opts or len(opts) < 20:
+        fails += 1
+        print("  FAIL the option table: %d gpon.onu options read, persona %s" % (len(opts), "in" if "persona" in opts else "missing"))
+    print("omcid_exec_diff --selftest-args: %s" % ("FAIL" if fails else "OK"))
+    return 1 if fails else 0
+
+
 def check_ours_elf(path):
     """--ours must be the INSTRUMENTED build (make ... omcid-xdiff-bin): a big-endian MIPS executable for musl (a DYNAMIC one
     since the libuci / libubus step, 2026-10-14: its interpreter is musl's loader, never uClibc's) carrying omcidev_wrap.c's
@@ -3065,7 +3413,110 @@ def tail(path, n=2500):
         return ""
 
 
+def selftest_library(image_tree=None):
+    """W1334 T12: install_library's known answers on a synthetic tree and image recipe (no qemu): the box gets what the recipe
+    installs (a model's rows included once the recipe ships them), a model whose rows document the image would not carry is a
+    BROKEN replay (the mutant: the recipe without the line), --library's index with its own documents or the tree's; the rows
+    directory copied whole (W1334 part M1c (2), the recipe's `$(CP) DIR/.` form): EMPTY with no model with rows (not broken),
+    MISSING broken (the build would fail); then the REAL image recipe is read (its library lines named — a positive control of
+    the parser, not a verdict on the image)"""
+    fails = []
+
+    def expect(name, got, want):
+        ok = got == want
+        fails.append(name) if not ok else None
+        print("  %-4s %s%s" % ("PASS" if ok else "FAIL", name, "" if ok else " (got %r, want %r)" % (got, want)))
+
+    def recipe(d, lines):
+        os.makedirs(os.path.join(d, os.path.dirname(PKG_RECIPE)), exist_ok=True)
+        open(os.path.join(d, PKG_RECIPE), "w").write("define Package/x/install\n" + "".join(
+            ("\t$(CP) $(PKG_BUILD_DIR)/%s $(1)/%s\n" if x[0].endswith("/.") else "\t$(INSTALL_DATA) $(PKG_BUILD_DIR)/%s $(1)/%s\n")
+            % x for x in lines) + "endef\n")
+
+    def run(*args):
+        try:
+            return install_library(*args), None
+        except SystemExit as e:
+            return None, e.code
+    base = [("build/personas.json", SHARE + "personas.json"), ("build/oem_tables/*.json", SHARE + "oem_tables/"),
+            ("src/presets/persona/*.ini", SHARE + "persona/")]
+    rows = ("build/mib_rows/.", SHARE + "mib_rows/")   # (the real recipe's form: the directory copied whole)
+    with tempfile.TemporaryDirectory(prefix="oxd_lib_") as t:
+        top, img, img0 = os.path.join(t, "ong"), os.path.join(t, "img"), os.path.join(t, "img0")
+        for d in ("build/oem_tables", "build/mib_rows", "src/presets/persona"):
+            os.makedirs(os.path.join(top, d))
+        open(os.path.join(top, "src/presets/lib_dist.py"), "w").write("# the compiled library's tree\n")
+        open(os.path.join(top, "src/presets/persona/m.ini"), "w").write("[m]\n")
+        open(os.path.join(top, "build/oem_tables/ab12.json"), "w").write("{}\n")
+        open(os.path.join(top, "build/mib_rows/rowsy.json"), "w").write("{}\n")
+        idx = {"format": 4, "models": [{"id": "rowsy", "mib_rows": True}, {"id": "texty"}],
+               "oem_tables": [{"id": "t", "sha256": "ab12"}]}
+        json.dump(idx, open(os.path.join(top, "build/personas.json"), "w"))
+        recipe(img, base + [rows])
+        recipe(img0, base)
+        R = os.path.join(t, "R")
+        got, rc = run(R, top, img)
+        expect("the recipe with the rows line: every file it names in the box (index, table, rows, template)",
+               (rc, sorted(os.path.relpath(os.path.join(dp, f), R) for dp, _d, fs in os.walk(R) for f in fs)),
+               (None, sorted(SHARE + x for x in ("personas.json", "oem_tables/ab12.json", "mib_rows/rowsy.json",
+                                                 "persona/m.ini"))))
+        expect("the mutant - the recipe without the rows line: a rows model's document missing -> BROKEN (rc 2)",
+               run(os.path.join(t, "R0"), top, img0)[1], 2)
+        os.rename(os.path.join(top, "build/mib_rows/rowsy.json"), os.path.join(top, "build/mib_rows/other.json"))
+        expect("the mutant - the library lacks the model's rows document -> BROKEN (rc 2)",
+               run(os.path.join(t, "R1"), top, img)[1], 2)
+        os.rename(os.path.join(top, "build/mib_rows/other.json"), os.path.join(top, "build/mib_rows/rowsy.json"))
+        # no model with rows: the directory lib_dist writes EMPTY — copied whole, nothing in it, not broken; MISSING: broken
+        os.rename(os.path.join(top, "build/mib_rows/rowsy.json"), os.path.join(t, "rowsy.json"))
+        json.dump(dict(idx, models=[{"id": "texty"}]), open(os.path.join(top, "build/personas.json"), "w"))
+        got, rc = run(os.path.join(t, "R5"), top, img)
+        expect("no model with rows: the EMPTY rows directory copied whole - the box's mib_rows/ empty, not broken",
+               (rc, os.listdir(os.path.join(t, "R5", SHARE, "mib_rows"))), (None, []))
+        os.rmdir(os.path.join(top, "build/mib_rows"))
+        expect("the rows directory MISSING (the build's copy would fail) -> BROKEN (rc 2)", run(os.path.join(t, "R6"), top, img)[1],
+               2)
+        os.makedirs(os.path.join(top, "build/mib_rows"))
+        os.rename(os.path.join(t, "rowsy.json"), os.path.join(top, "build/mib_rows/rowsy.json"))
+        json.dump(idx, open(os.path.join(top, "build/personas.json"), "w"))
+        lib = os.path.join(t, "lib")
+        os.makedirs(os.path.join(lib, "oem_tables"))
+        json.dump(dict(idx, oem_tables=[{"id": "t", "sha256": "cd34"}]), open(os.path.join(lib, "p.json"), "w"))
+        open(os.path.join(lib, "oem_tables/cd34.json"), "w").write("{}\n")
+        os.makedirs(os.path.join(lib, "persona"))
+        open(os.path.join(lib, "persona/own.ini"), "w").write("[own]\n")
+        R2 = os.path.join(t, "R2")
+        run(R2, top, img, os.path.join(lib, "p.json"))
+        expect("--library: its index, its own table documents and templates, the tree's rows (it brings none)",
+               sorted(os.listdir(os.path.join(R2, SHARE, "oem_tables"))) + sorted(os.listdir(os.path.join(R2, SHARE, "mib_rows"))) +
+               sorted(os.listdir(os.path.join(R2, SHARE, "persona"))), ["cd34.json", "rowsy.json", "own.ini"])
+        expect("no recipe at the image tree -> BROKEN (rc 2)", run(os.path.join(t, "R4"), top, os.path.join(t, "none"))[1], 2)
+        recipe(img, base + [rows, ("SOURCE", SHARE + "SOURCE"), ("src/agent/GUIDE.md", SHARE + "GUIDE.md")])
+        expect("the package's other files there (made at package time, not the library's) are not read",
+               [s_ for s_, d_ in library_recipe(img)], [x[0] for x in base] + [rows[0]])
+        os.unlink(os.path.join(top, "src/presets/lib_dist.py"))
+        open(os.path.join(top, "src/presets/personas.json"), "w").write("{}\n")
+        expect("a tree from before the compiled library: its src/presets/personas.json, said so",
+               run(os.path.join(t, "R3"), top, img)[0].startswith("a tree from before"), True)
+    real = image_tree if image_tree is not None else image_tree_of(argparse.Namespace())
+    if real and os.path.isfile(os.path.join(real, PKG_RECIPE)):
+        rl = library_recipe(real)
+        print("  the real recipe %s: %d line(s) into /%s: %s" % (os.path.join(real, PKG_RECIPE), len(rl), SHARE,
+                                                                ", ".join(s for s, d in rl)))
+        expect("the real recipe installs the library's index (the parser reads it)", any(d == SHARE + "personas.json"
+                                                                                         for s, d in rl), True)
+        print("  the real recipe %s a model's rows (mib_rows/)" % ("installs" if any("mib_rows" in d for s, d in rl) else
+                                                                  "DOES NOT install"))
+    else:
+        print("  the real recipe: no image tree here (%s) - not read" % real)
+    print("omcid_exec_diff --selftest-library: %s" % ("FAIL" if fails else "OK"))
+    return 1 if fails else 0
+
+
 def main():
+    if sys.argv[1:] == ["--selftest-args"]:      # (before the parser: it needs no --stock2 / --cc)
+        return selftest_args()
+    if sys.argv[1:2] == ["--selftest-library"] and len(sys.argv) <= 3:
+        return selftest_library(sys.argv[2] if len(sys.argv) == 3 else None)
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--stock2", required=True, help="stock2 rootfs (unpacked/stock2/rootfs)")
     ap.add_argument("--cc", required=True, help="cross gcc (mips-openwrt-linux-gcc)")
@@ -3089,6 +3540,12 @@ def main():
                     "default; 162 = OMCC 0xA2, the attributes / codes G.988 added later)")
     ap.add_argument("--ours", default="", help="PHASE 2: OUR instrumented omcid (build/mips/omcid_xdiff), run on the same "
                     "feed and compared with stock2's (startup ioctl stream, every reply, every frame's ioctls)")
+    ap.add_argument("--image-tree", default="", metavar="DIR",
+                    help="the OpenWrt tree the image is built from: OUR side's persona library is installed as ITS package "
+                    "recipe installs it (package/gpon/omci-utils-ng/Makefile; default $CORPUS_OWRT, else this checkout's "
+                    "openwrt-build/openwrt)")
+    ap.add_argument("--library", default="", metavar="INDEX", help="OUR side's persona library index in place of the tree's "
+                    "build/personas.json (the documents and templates beside it where it brings its own, else the tree's)")
     ap.add_argument("--ours-b", default="", help="TASKS #632 N2.0: a SECOND instrumented build of OUR omcid; the A/B twin "
                     "runs (A = --ours, B = --ours-b) replace the stock2 phases: start-up, replies, frames' ioctls, teardown, "
                     "driver state, the OMCI ring, what each side counted, the end MIB (`mda`), the env writes - compared with no ledger")
@@ -3097,9 +3554,9 @@ def main():
     ap.add_argument("--uci", action="append", default=[], metavar="OPTION=VALUE",
                     help="/etc/config/gpon section onu's OPTION set before the daemon starts (repeatable): with --ours-b on both "
                     "sides, with --ours alone (stock2 vs ours) on OUR side only")
-    ap.add_argument("--ours-argv", choices=("stock2", "none"), default="stock2",
+    ap.add_argument("--ours-argv", choices=OURS_ARGV_MODES, default="stock2",
                     help="OUR omcid's argv: stock2 = the same options stock2's gets (-d -p -o -i [-g1] -l; default), "
-                    "none = no arguments")
+                    "none = no arguments, omcc = -o <--omcc> alone (every other setting from UCI)")
     ap.add_argument("--ours-mutant", default="", help="the expected-difference ledger's MUTANT of OUR daemon's traffic "
                     "(omcidev_wrap.c): testmode = ours issues ONU_TEST_MODE_SET a second time, before its first onu call (TASKS #622: "
                     "ours issues stock2's row itself — an extra, unledgered call); "
@@ -3183,6 +3640,9 @@ def main():
     ap.add_argument("--fallback", action="store_true", help="TASKS #666 (needs --ours): THE MIB BUILD FALLBACK — a template "
                     "with one refused line at the start and at a reload (the docstring); implies --reload-only's skip of "
                     "phase 2")
+    ap.add_argument("--log-target", action="store_true", help="OMCID-FIX(log target fallback) (needs --ours): an unopenable log "
+                    "target never stops the daemon, at the start or at a reload; it writes the default file instead and says so "
+                    "once (the docstring: THE LOG TARGET); skips phase 2")
     ap.add_argument("--record-setting", action="store_true", help="W1011 (needs --ours): gpon.onu.omci_record is OBEYED — off "
                     "from the start records nothing, and a reload that switches it off stops the recording (the docstring's "
                     "THE RECORDING SETTING); skips phase 2")
@@ -3192,7 +3652,14 @@ def main():
     ap.add_argument("--work", default=None)
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--json", default="", help="write the whole result here")
+    ap.add_argument("--selftest-args", action="store_true", help="alone: the known answers of the argument refusals (--uci's "
+                    "form, its option and its --ours-argv; --ours-b's trees) and of the library each build gets; no qemu")
     a = ap.parse_args()
+    if a.selftest_args:
+        broken("--selftest-args is given alone (it runs no session)")
+    why = check_uci_and_trees(a, gpon_onu_options())
+    if why:
+        broken(why)
     if a.hand_file:
         a.hand = True
     for spec in a.env:                # every session (both daemons, the controls' too) writes SH_MAP into its /fix/sh.map
@@ -3256,6 +3723,9 @@ def main():
         if a.reload or a.controls or a.selftest_rc2:
             broken("--ours-b runs neither --reload, --controls nor --selftest-rc2 (its control: --ours-b-mutant)")
         check_ours_elf(a.ours_b)
+        if not os.path.isfile(OMCI_TRACE_BIN):
+            broken("--ours-b renders both recordings with %s, which is missing (make -C omci-utils-ng build/mips/omci_trace)"
+                   % os.path.normpath(OMCI_TRACE_BIN))
     elif a.ours_b_mutant:
         broken("--ours-b-mutant goes with --ours-b")
 
@@ -3431,7 +3901,7 @@ def main():
                           "the unmutated run matches now differ; %d differing fields changed value; %d differ in all, %d "
                           "unmutated)" % (a.mutant, len(bad_m - bad_v), len(moved), mdiff, len(bad_v)),
                           len(bad_m - bad_v) > 0 or len(moved) > 0)
-        if a.ours and not ((a.reload and a.reload_only) or a.fallback or a.record_setting):
+        if a.ours and not ((a.reload and a.reload_only) or a.fallback or a.record_setting or a.log_target):
             phase2(a, build, work, frames, recs, abi, result, root, res, mroot, mres)
         if a.ours and a.reload:
             phase_reload(a, build, work, frames, abi, result)
@@ -3441,6 +3911,8 @@ def main():
             phase_fallback(a, build, work, frames, abi, result)
         if a.ours and a.record_setting:
             phase_record(a, build, work, frames, abi, result)
+        if a.ours and a.log_target:
+            phase_log_target(a, build, work, frames, abi, result)
     finally:
         if a.json:
             json.dump(result, open(a.json, "w"), indent=1, default=str)
@@ -3470,6 +3942,7 @@ def phase2(a, build, work, frames, recs, abi, result, vroot, vres, mroot, mres):
     oroot, ores = session(a, build, work, frames, "ours", ours=a.ours, sabotage=sab, prep=prep)
     result["sessions"].append(ores)
     print("=== PHASE 2: OUR omcid %s (md5 %s), argv %s" % (a.ours, ores["omcid_md5"], " ".join(ores["argv"])))
+    print("   its persona library: %s" % (ores["library"],))
     log = oroot.read("out/ioctl.log")
     ores["backend"] = WRAP_MARKER in log    # omcidev_wrap logs BACKEND at the daemon's first GPON open
     bad, ncase = teardown_ledger_selftest()
@@ -3808,6 +4281,7 @@ def phase_b(a, build, work, frames, recs, abi, result):
         print("   %s: md5 %s, exit %s, loop %s, BACKEND %s, stopped %s; env writes %s; fw_printenv children %s; olt_type "
               "store %r" % (tag, res["omcid_md5"], res["exit"], res["loop"], res["backend"], res["stopped"],
                             res.get("env_writes"), res.get("env_reads"), res.get("olt_type_file")))
+        print("   %s: its persona library %s" % (tag, res["library"]))
     (ra, xa), (rb, xb) = sides["ours_a"], sides["ours_b"]
     for tag, (root, res) in sides.items():
         if not res["backend"]:
@@ -3854,7 +4328,7 @@ def phase_b(a, build, work, frames, recs, abi, result):
     # A's, but the declared differences (tools/trace_render_cmp.py D1-D5): the clocks-out renderings of one format.
     pa_, pb_ = _omci_log().recording_of(ra.R), _omci_log().recording_of(rb.R)
     if pa_ and pb_:
-        tb = os.path.join(os.path.dirname(os.path.dirname(HERE)), "build", "mips", "omci_trace")
+        tb = OMCI_TRACE_BIN
         # both daemons answered their own SysUpTime: zeroed in copies of both recordings (the replies' volatile rule)
         na_ = recording_novolatile(pa_, os.path.join(work, "rend_a." + os.path.basename(pa_)))
         nb_ = recording_novolatile(pb_, os.path.join(work, "rend_b." + os.path.basename(pb_)))
@@ -3865,8 +4339,8 @@ def phase_b(a, build, work, frames, recs, abi, result):
         result.setdefault("twin", {})["renderings"] = {"equal": ok_r, "report": {k: v for k, v in rep_r.items() if k != "diffs"},
                                                       "first": [list(map(str, d)) for d in rep_r["diffs"][:6]]}
         check("A vs B: omci_trace renders B's recording (%s) as A's (%s), every mode and its --mask, but the declared "
-              "differences (%s records in common, %s before-image line(s); SysUpTime zeroed in %d / %d)"
-              % (os.path.basename(pb_), os.path.basename(pa_), rep_r.get("common"), rep_r.get("before_lines", 0), na_, nb_),
+              "differences (%s records in common; SysUpTime zeroed in %d / %d)"
+              % (os.path.basename(pb_), os.path.basename(pa_), rep_r.get("common"), na_, nb_),
               ok_r, rep_r["broken"] or "; ".join("%s seq %s" % (d[0], d[1]) for d in rep_r["diffs"][:6]))
 
 
@@ -4200,6 +4674,7 @@ def phase_reload(a, build, work, frames, abi, result):
 
 # ------------------------------------------------------------------ TASKS #666: the MIB build fallback
 FB_BAD = "fallback_bad.ini"
+FB_PROFILE = "x_fbprof"   # W1334 part M34: the owner's profile whose template (mib_text) is the bad one
 # (W1203: the switch mod_omcid is retired — W1189 §2 G4 — and no longer listed)
 FB_ONU = ("iopmask", "igmp_version", "mib_customized", "vendor_id", "ont_version", "equipment_id", "omcc_version", "mib_file",
           "uni_type", "veip_layout", "pon_slot", "ip_hosts", "tm_option", "cp_hw_ver_sync", "ident_pad")
@@ -4262,6 +4737,36 @@ def phase_fallback(a, build, work, frames, abi, result):
     if not ref["loop"]:
         print("--- fb_ref syslog (tail) ---\n%s" % tail(os.path.join(work, "fb_ref.syslog")))
         broken("OUR omcid (fb_ref, the shipped defaults) never reached its receive loop (exit %s)" % ref["exit"])
+    # --- W1334 part M34: A PROFILE THE LOADER CANNOT JUDGE (a value only the class's validator refuses, at the build): the owner's
+    # profile — a local profile document in /etc/omci-ng/models, its template inline (mib_text = the bad template), named by
+    # gpon.onu.persona — falls back at the start as a named template does: the last defence beside the loader's own refusals.
+    # (Before the start's session below, which returns early when its daemon never reaches the loop)
+
+    def prep_profile(root):
+        prep("", defaults=True)(root)
+        txt, _ = fb_bad_template(open(root.p("etc/mibs/" + good)).read())
+        os.makedirs(root.p("etc/omci-ng/models"), exist_ok=True)
+        doc = {"format": 4, "device": {"name": FB_PROFILE, "label": "Fallback test", "model": FB_PROFILE, "evidence": "provisional"},
+               "model": {"id": FB_PROFILE, "mib_text": txt}}
+        open(root.p("etc/omci-ng/models/%s.json" % FB_PROFILE), "w").write(json.dumps(doc))
+        uci_set(root.p("etc/config/gpon"), "onu", "persona", FB_PROFILE)
+    proot, pf = session(a, build, work, frames, "fb_profile", ours=a.ours, prep=prep_profile, argv_mode="none")
+    result["sessions"].append(pf)
+    pdoc = doc_of(proot) or {}
+    fb = pdoc.get("mib_fallback") or {}
+    plog = open(os.path.join(work, "fb_profile.syslog"), "rb").read().decode("latin-1")
+    pplain = [l for l in plog.splitlines() if "The MIB cannot be built from the settings" in l]
+    check("fallback profile: the daemon reached its receive loop on an owner's profile whose MIB cannot be built (exit %s)" %
+          pf["exit"], pf["loop"], "init failed" if pf.get("init_failed") else "")
+    check("fallback profile: omcid.json mib_fallback = start, defaults, persona:%s, rc -7; the defaults' template runs, ONE plain "
+          "line names it" % FB_PROFILE,
+          fb.get("when") == "start" and fb.get("running") == "defaults" and fb.get("template") == "persona:" + FB_PROFILE and
+          fb.get("rc") == -7 and (pdoc.get("mib") or {}).get("template") == DEFAULT_MIB and len(pplain) == 1 and
+          ("MIB file persona:%s" % FB_PROFILE) in pplain[0], json.dumps(fb) + " " + json.dumps(pplain[:2]))
+    fr2 = {f["k"]: f for f in ref["frames"]}
+    d4 = [f["k"] for f in pf["frames"] if not reply_equal(f["reply"], (fr2.get(f["k"]) or {}).get("reply"))]
+    check("fallback profile: every request answered as the shipped defaults answer it (%d of %d differ)" % (len(d4), n),
+          len(pf["frames"]) >= n and not d4, d4[:8])
     # --- the start
     doc_s = (st.get("reload_steps") or [{}])[0].get("doc_before") or {}
     fb = doc_s.get("mib_fallback") or {}
@@ -4272,10 +4777,11 @@ def phase_fallback(a, build, work, frames, abi, result):
     if not st["loop"]:
         print("--- fb_start syslog (tail) ---\n%s" % tail(os.path.join(work, "fb_start.syslog")))
         return
+    # (W1334 part M12: the loader's line names the attribute ONU-G's validator refused — the template's attribute 5)
     check("fallback start: omcid.json mib_fallback = start, defaults, %s line %d, rc -7, omcc 160" % (FB_BAD, bad_line[0]),
           fb.get("when") == "start" and fb.get("running") == "defaults" and fb.get("template") == FB_BAD and
           fb.get("line") == bad_line[0] and fb.get("rc") == -7 and fb.get("omcc") == 160 and
-          fb.get("error") == "Managed Entity 256@0 creation error -7" and
+          fb.get("error") == "Managed Entity 256@0 creation error -7: its class refuses attribute(s) 5" and
           (doc_s.get("mib") or {}).get("template") == DEFAULT_MIB, json.dumps(fb))
     check("fallback start: ONE plain syslog line names the setting (OMCC version, the file, the line)",
           len(plain) == 1 and ("MIB file %s, line %d: Managed Entity 256@0 creation error -7" % (FB_BAD, bad_line[0]))
@@ -4357,6 +4863,7 @@ def phase_fallback(a, build, work, frames, abi, result):
           len([f for f in rl["frames"] if f["k"] >= n]) == n and not d3, d3[:8])
 
 
+
 def phase_record(a, build, work, frames, abi, result):
     """W1011: THE RECORDING SETTING (the docstring) — gpon.onu.omci_record obeyed at the start and at a reload"""
     n = len(frames)
@@ -4423,6 +4930,126 @@ def phase_record(a, build, work, frames, abi, result):
           "records, %s before the reload; %d of %d frames fed)" % (e_a, n_a, n_b, len(rl["frames"]), 2 * n),
           e_a == 0 and n_a == n_b and len(rl["frames"]) == 2 * n)
     check("record switched off by the reload: ONE syslog line says so (%d)" % said("rec_rl", "off"), said("rec_rl", "off") == 1)
+
+
+LT_FILE = "tmp/log/omcid_debug"                  # OMCID_CFG_LOG_FILE, the default target, in the session root
+LT_LINE = re.compile(r"\[omcid\] The log cannot be written to /dev/console \(([^)]*)\): it goes to /tmp/log/omcid_debug instead\.")
+
+
+def phase_log_target(a, build, work, frames, abi, result):
+    """OMCID-FIX(log target fallback): THE LOG TARGET (the docstring) — an unopenable -l target at the start and at a reload"""
+    n = len(frames)
+    print("=== THE LOG TARGET: an unopenable log target (the serial console without one) at the start and at a reload")
+    s2 = os.path.realpath(a.stock2)
+    if a.reload_via != "ubus":
+        broken("--log-target reads the reload's ubus reply: --reload-via ubus")
+
+    def prep(console):
+        def fn(root):
+            os.makedirs(root.p("var/run/omci-ng"), exist_ok=True)
+            os.makedirs(root.p("fix/state"), exist_ok=True)
+            open(root.p("fix/state/line"), "w").write("0\n")
+            uci_set(root.p("etc/config/gpon"), "onu", "mib_file", a.mib)   # --mib by name: no argv
+            uci_set(root.p("etc/config/gpon"), "onu", "omci_log_to_console", console)
+            if os.path.lexists(root.p("dev/console")):
+                broken("the session root already has a dev/console")
+            os.makedirs(root.p("dev/console"))           # unopenable for writing: EISDIR
+            src = os.path.join(s2, "bin/ubus")
+            if not os.path.isfile(src):
+                broken("stock2 bin/ubus missing (the reload's client)")
+            shutil.copyfile(src, root.p("bin/ubus"))
+            os.chmod(root.p("bin/ubus"), 0o755)
+            if not os.path.exists(root.p("lib/libubus.so.20210603")):
+                shutil.copyfile(root.p("lib/libubus.so"), root.p("lib/libubus.so.20210603"))
+        return fn
+
+    def logtext(root, rel):
+        try:
+            return root.read(rel).decode("utf-8", "replace")
+        except OSError:
+            return ""
+
+    def target(d):
+        lg = (d or {}).get("log") or {}
+        return lg.get("target"), lg.get("target_source")
+
+    seen = {}
+    to_file = reload_step(a, work, True, kv=[("gpon", "onu", "omci_log_to_console", "0")])
+    to_console = reload_step(a, work, True, kv=[("gpon", "onu", "omci_log_to_console", "1")])
+
+    def start_steps(root, pr, res):
+        seen["start_file"] = logtext(root, LT_FILE)
+        seen["start_doc"] = doc_of(root)
+        to_file(root, pr, res)
+        seen["file_after"] = logtext(root, LT_FILE)
+        os.rmdir(root.p("dev/console"))
+        open(root.p("dev/console"), "w").close()        # openable now: a regular file stands for the console
+        to_console(root, pr, res)
+
+    def rl_steps(root, pr, res):
+        seen["rl_file_before"] = logtext(root, LT_FILE)
+        to_console(root, pr, res)
+        seen["rl_file_after"] = logtext(root, LT_FILE)
+
+    frames2 = frames + [dict(f, label=(f.get("label") or "") + " (after the reloads)") for f in frames]
+    st_root, st = session(a, build, work, frames2, "lt_start", ours=a.ours, prep=prep("1"), argv_mode="none",
+                          steps=[(n - 1, start_steps)])
+    result["sessions"].append(st)
+    rl_root, rl = session(a, build, work, frames2, "lt_rl", ours=a.ours, prep=prep("0"), argv_mode="none",
+                          steps=[(n - 1, rl_steps)])
+    result["sessions"].append(rl)
+    slog = lambda tag: open(os.path.join(work, tag + ".syslog"), errors="replace").read()
+
+    # --- the start on an unopenable target
+    check("log target at the start: the daemon reaches its receive loop with an unopenable log target (exit %s)" % st["exit"],
+          st["loop"], tail(os.path.join(work, "lt_start.stderr"), 400))
+    if not st["loop"]:
+        return
+    lines = LT_LINE.findall(slog("lt_start"))
+    check("log target at the start: ONE plain syslog line names the target, its error and the file written instead (%d: %s)" %
+          (len(lines), lines[:1]), len(lines) == 1 and lines[0] == "Is a directory")
+    check("log target at the start: the file written instead holds that line",
+          LT_LINE.search(seen.get("start_file", "")) is not None, seen.get("start_file", "")[-300:])
+    check("log target at the start: omcid.json log.target is the file written, target_source default (%s)" %
+          (target(seen.get("start_doc")),), target(seen.get("start_doc")) == ("/tmp/log/omcid_debug", "default"))
+    steps = st.get("reload_steps") or []
+    if len(steps) != 2 or any(x.get("error") or not x.get("done") for x in steps):
+        broken("lt_start's reloads did not complete: %s" % [x.get("error") or ("done" if x.get("done") else "not done")
+                                                            for x in steps])
+    # --- the reload onto the file it already writes
+    check("log target reload onto the file: the file is kept, not emptied (the start's line still in it)",
+          LT_LINE.search(seen.get("file_after", "")) is not None, seen.get("file_after", "")[-300:])
+    check("log target reload onto the file: omcid.json log.target is the file, target_source uci (%s)" %
+          (target(steps[0].get("doc")),), target(steps[0].get("doc")) == ("/tmp/log/omcid_debug", "uci"))
+    # --- the reload onto an openable console switches to it
+    check("log target reload onto an openable target: omcid.json log.target /dev/console, target_source uci (%s)" %
+          (target(steps[1].get("doc")),), target(steps[1].get("doc")) == ("/dev/console", "uci"))
+    con = logtext(st_root, "dev/console")
+    check("log target reload onto an openable target: the log goes there (the reload's own line is in it)",
+          "Applied at once" in con, con[-300:])
+    check("log target at the start: every frame of both feeds answered (%d of %d)" % (len(st["frames"]), 2 * n),
+          len(st["frames"]) == 2 * n)
+    # --- a reload onto an unopenable target
+    check("log target at a reload: the daemon runs on (exit %s)" % rl["exit"], rl["loop"] and
+          ((rl.get("reload_steps") or [{}])[0].get("alive") is True))
+    if not rl["loop"]:
+        return
+    stp = (rl.get("reload_steps") or [{}])[0]
+    if stp.get("error") or not stp.get("done"):
+        broken("lt_rl's reload did not complete: %s" % (stp.get("error") or "no new last_reload in omcid.json"))
+    lines = LT_LINE.findall(stp.get("syslog") or "")
+    check("log target at a reload: ONE plain syslog line names the target, its error and the file written instead (%d)" %
+          len(lines), len(lines) == 1 and lines[0] == "Is a directory")
+    before, after = seen.get("rl_file_before", ""), seen.get("rl_file_after", "")
+    check("log target at a reload: the file keeps its earlier lines and gets the line",
+          bool(before) and after.startswith(before) and LT_LINE.search(after[len(before):]) is not None,
+          (len(before), after[-300:]))
+    check("log target at a reload: omcid.json log.target is the file written, target_source default (%s)" %
+          (target(stp.get("doc")),), target(stp.get("doc")) == ("/tmp/log/omcid_debug", "default"))
+    check("log target at a reload: every frame of both feeds answered (%d of %d)" % (len(rl["frames"]), 2 * n),
+          len(rl["frames"]) == 2 * n)
+    result["log_target"] = {"start": target(seen.get("start_doc")), "reloads": [target(x.get("doc")) for x in steps],
+                            "rl": target(stp.get("doc"))}
 
 
 if __name__ == "__main__":

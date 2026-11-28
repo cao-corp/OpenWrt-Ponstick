@@ -1,0 +1,20 @@
+{
+  "about": "THE identity-reset record's escape rule (W1404; the architect's ruling on W1334 §14.6's STOP): a field of /etc/omci-ng/identity_reset holds any byte but NUL — a backslash, a TAB, a newline and a carriage return written as the two characters \\\\ \\t \\n \\r. The writer is files/gpon_config_migrate rec_esc(), the reader config_onu.c notice_unesc(); migrate_test.py runs both sides on these vectors (a value planted in UCI -> its record field -> the notice's value) and the malformed fields (a backslash before any other character, or last) -> the line counted in `more`. Synthetic values only.",
+  "vectors": [
+    {"value": "plain", "record": "plain"},
+    {"value": "a blank and 'quotes' \"too\"", "record": "a blank and 'quotes' \"too\""},
+    {"value": "back\\slash", "record": "back\\\\slash"},
+    {"value": "two\\\\back", "record": "two\\\\\\\\back"},
+    {"value": "ends with a backslash\\", "record": "ends with a backslash\\\\"},
+    {"value": "\\t is not a tab", "record": "\\\\t is not a tab"},
+    {"value": "tab\there", "record": "tab\\there"},
+    {"value": "line\nbreak", "record": "line\\nbreak"},
+    {"value": "carriage\rreturn", "record": "carriage\\rreturn"},
+    {"value": "\r\n\t\\", "record": "\\r\\n\\t\\\\"},
+    {"value": "ends with a newline\n", "record": "ends with a newline\\n"},
+    {"value": "\n", "record": "\\n"},
+    {"value": "café › UTF-8", "record": "café › UTF-8"},
+    {"value": "a control byte \u0001", "record": "a control byte \u0001"}
+  ],
+  "malformed": ["a backslash before x: \\x", "a lone backslash last \\", "\\u00e9 is no escape here"]
+}

@@ -27,14 +27,15 @@
  *                              heartbeat file every verb but help / status / telemetry touches (agent.beat): it needs no ubus,
  *                              network, omcid or LuCI. Counted on the monotonic clock from the latest of: its start (a boot, a
  *                              switch-on, a reload), an agent call. Off = omci_agent.main.enabled 0 committed, `auth` (the login
- *                              revoked), then /etc/init.d/omci_agent reload (it reverts an open trial, as a person's switch-off).
+ *                              revoked), then /etc/init.d/omci_agent reload (it reverts the API's open trial, as a person's switch-off).
  *                              The monitoring key is not touched by it (a monitoring tool polls for months).
  *
  * HOW RPCD STORES IT (rpcd 2026.10.04 session.c rpc_login_test_password, read 2026-10-30): a login's `password` is "$p$<user>"
  * (that SYSTEM account's shadow entry: it would need a shell account), else a crypt(3) hash compared with crypt(password, hash),
  * and an empty one accepts any password. We store a SHA-512 crypt hash ("$6$" + 16 salt characters): no system account, no
- * clear text in /etc/config/rpcd (which backups carry). rpcd has NO failed-login delay or counter (rpc_handle_login answers
- * PERMISSION_DENIED at once): the token's 128 bits are what makes guessing hopeless; the root login has no such bound.
+ * clear text in /etc/config/rpcd (which backups carry); the hash is lib/sha512crypt's (musl's own routine, imported). rpcd has
+ * NO failed-login delay or counter (rpc_handle_login answers PERMISSION_DENIED at once): the token's 128 bits are what makes
+ * guessing hopeless; the root login has no such bound.
  *
  * WHERE A TOKEN LIVES — never where a report, a log or a status document reads: AG_TOKEN / AG_MON_TOKEN are outside
  * /var/run/omci-ng (every document the logger collects), outside /etc/omci-ng (kept by sysupgrade and in every configuration
@@ -51,7 +52,7 @@
 #include "arena/arena.h"
 #include "ucf/ucf.h"
 #include "../common/omng_status.h"
-#include <crypt.h>
+#include "sha512crypt/sha512crypt.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -92,11 +93,6 @@ static bool token_read_at(const char *rel, char *tok, u32 tcap, char *hash, u32 
 	return true;
 }
 
-bool ag_token_read(char *tok, u32 tcap, char *hash, u32 hcap)
-{
-	return token_read_at(AG_TOKEN, tok, tcap, hash, hcap);
-}
-
 bool ag_mon_token_read(char *tok, u32 tcap)
 {
 	char hash[160];
@@ -109,22 +105,23 @@ static int token_make(const char *rel, char *tok, u32 tcap, char *hash, u32 hcap
 {
 	static const char SALT[] = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 	u8 r[16 + 16];
-	char t[TOKEN_HEX + 1], setting[24];
+	char t[TOKEN_HEX + 1], setting[24], out[SHA512CRYPT_OUT];
 	int e = io_random(r, sizeof r);
 	if (e) return e;
 	for (u32 i = 0; i < 16; i++) snprintf(t + 2 * i, 3, "%02x", r[i]);
 	memcpy(setting, "$6$", 3);
 	for (u32 i = 0; i < 16; i++) setting[3 + i] = SALT[r[16 + i] & 63u];
 	setting[19] = 0;
-	const char *h = crypt(t, setting);
+	const char *h = crypt_sha512(t, setting, out);
 	explicit_bzero(r, sizeof r);
-	if (!h || strncmp(h, "$6$", 3)) { explicit_bzero(t, sizeof t); return -EINVAL; }
+	if (!h || strncmp(h, "$6$", 3)) { explicit_bzero(t, sizeof t); explicit_bzero(out, sizeof out); return -EINVAL; }
 	char file[TOKEN_HEX + 160];
 	int n = snprintf(file, sizeof file, "%s\n%s\n", t, h);
-	if (n <= 0 || (u32)n >= sizeof file) { explicit_bzero(t, sizeof t); return -E2BIG; }
+	if (n <= 0 || (u32)n >= sizeof file) { explicit_bzero(t, sizeof t); explicit_bzero(out, sizeof out); return -E2BIG; }
 	strlcpy(tok, t, tcap);
 	strlcpy(hash, h, hcap);
 	explicit_bzero(t, sizeof t);
+	explicit_bzero(out, sizeof out);
 	int w = io_replace_file(ag_p(rel), file, (size_t)n, 0600);
 	explicit_bzero(file, sizeof file);
 	return w;
@@ -435,7 +432,7 @@ static int switch_off(u32 idle_s)
 	slog(LOG_NOTICE, "agent: no agent call for %u s: agent access switched itself off (omci_agent.main.idle_off)", idle_s);
 	struct auth_res r;
 	(void)auth_sync(&r);
-	/* the service's own reload: `omng agent off` reverts an open trial (closed by switch) and this instance is not declared again */
+	/* the service's own reload: `omng agent off` reverts the API's open trial (closed by switch) and this instance is not declared again */
 	struct stat st;
 	if (stat(ag_p(AG_INIT), &st) == 0) {
 		const char *av[] = { ag_p(AG_INIT), "reload", NULL };

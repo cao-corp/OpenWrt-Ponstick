@@ -65,8 +65,12 @@ python3 …/omcid_exec_diff.py --stock2 … --cc … --hand-file omci-utils-ng/t
 #                   --hand-file …/hand_w878_tblcopy.txt --mib data_1g_8q_us1280_ds512.ini --lct --omcc 162 --then-reset
 #                   (a4_specs/W878_misc_table_copies.md §5)
 # an OLT reading ME 310's service package table right after its Create (sudo's CIG OLT, W935):
-#                   --hand-file …/hand_w935_msc.txt --lct --omcc 160|162   (2026-10-26: rc 0 at both; Get 6 -> 1 at 160 and
-#                   0 + size 0 at 162 on both daemons; the Get-Nexts ledgered msc-get-next, OMCID-FIX(msc get next))
+#                   --hand-file …/hand_w935_msc.txt --lct --omcc 160|162   (2026-11-15, W1289: rc 0 at both; at 160 Get 6 ->
+#                   stock2 1, ours 0 + size 0 (me310-a6-get, OMCID-FIX(me310 a6 at any omcc)) and Get 7 -> stock2 1, ours 9
+#                   (get-undefined-attr); at 162 Get 6 0 + size 0 on both, Get 7 later-310-preview-get; the Get-Nexts msc-get-next)
+# a Get of an attribute the class does not define (TASKS #686, W1289; OMCID-FIX(get undefined attr), ledger get-undefined-attr —
+# any class, stock2 1 / masks 0 against ours 9 with the optional-attribute mask or a bare 9):
+#                   --hand-file …/hand_w1289_undef.txt   (2026-11-15: 14 passed, 0 failed, 3 ledgered replies)
 #   --ior REQ[.IDX]=HEX   an extra typed-read fixture for both daemons (per _IOWR index when .IDX is given), repeatable
 #   --in-cap N      record and compare up to N in-bytes of every typed request (default 512; 1044 = a whole ext-VLAN SET)
 # a raw recording (`omci_trace --raw`) is given the same way: its frames are fed verbatim
@@ -136,8 +140,16 @@ make -C omci-utils-ng test-omcid-xdiff-encode          # the encoder's + the led
   with it). After a Test, or a Create / Set of ME 309 / 65531 (a 1-s daemon timer), the feed waits `TIMER_SETTLE` (1.3 s)
   so the timer's calls land in the same frame on both sides.
 - `--uci OPTION=VALUE` (repeatable): `/etc/config/gpon` section `onu` set on OUR side before it starts (with `--ours-b`: on both
-  sides), printed as `--- OUR side's gpon.onu edits: …`. (Until TASKS #672 the harness also put `gpon.onu.iopmask 0` first and
-  checked that OUR omcid ran no VLAN recipe of its own — W875; the option and the recipe executor are gone, W1011.)
+  sides), printed as `--- OUR side's gpon.onu edits: …`. **Refused (rc 2, by name) unless it can test what it says** (W1334
+  T5.3): OPTION is the BARE name of a `gpon.onu` option of the option table `src/common/gpon_keys.h` (`--uci persona=X`;
+  `gpon.onu.persona=X` used to be written as an option literally named so, and the run exited 0 with no persona in force); the
+  VALUE has no quote or newline; it needs `--ours` and a run that starts phase 2 or `--ours-b`; and it needs **`--ours-argv
+  none`** — with stock2's argv (the default) OUR omcid gets `-p` and resolves no UCI option (omcid_config.c: no identity, persona
+  or template; only `olt_fw_download` and `omci_record` are still read, and `none` reads those too). ⚠ With `--ours-argv none`
+  OUR omcid takes its template from UCI as on the unit: `--mib` reaches stock2 only (give `--uci mib_file=…` for the same one).
+  (Until TASKS #672 the harness also put `gpon.onu.iopmask 0` first and checked that OUR omcid ran no VLAN recipe of its own —
+  W875; the option and the recipe executor are gone, W1011.)
+- `--selftest-args` (alone; no qemu, no stock2): the known answers of those refusals and of the library each build gets.
 - `--selftest-rc2 no-loop|no-pop|bad-encoder`: SELF-TEST of the rc-2 paths (`/dev/onu0` absent in ours's chroot / no frame
   ever released to ours / one text-fixed bit of the first encoded request flipped before the encoder's proof).
 - Exit: **0** every check passed; **1** a difference (a reply vs the recording — classified or not, ours vs stock2
@@ -165,7 +177,11 @@ python3 …/omcid_exec_diff.py --stock2 … --cc … --recording … --lct [--mi
 ```
 
 - **`--ours-b`** (DESIGN_N2_POLICY_STAGE.md §3.1 item 2): side A = `--ours`, side B = `--ours-b`, each in its own chroot with
-  `--uci`'s edits; stock2 is not run. Compared with NO ledger: start-up ioctls, replies, frames' ioctls, the SIGTERM teardown, the
+  `--uci`'s edits and **its own tree's persona library** (the build's `<tree>/omci-utils-ng/build/personas.json` + oem_tables +
+  `src/presets/persona/`; printed per side as `its persona library …`). Until W1334 T5.3 every OUR build got THIS harness's tree's
+  library, so an A from before a library-format change ran with no library (`unknown field "models"`) and the run passed; a build
+  outside any tree is refused here (rc 2), and so is a missing `build/mips/omci_trace` (the renderings' reader: it read "rc 1",
+  a FAIL), before any session. stock2 is not run. Compared with NO ledger: start-up ioctls, replies, frames' ioctls, the SIGTERM teardown, the
   driver state, what each side COUNTED (its own `omci_stats.json` section, clock-valued keys 0, written at its SIGTERM end), the end
   MIB (`mda` through the command line after the last frame, SysUpTime masked), the env writes, the olt_type store, and omci_trace's
   renderings of the two recordings (`var/run/omci-ng/omci.log`, SysUpTime zeroed; `tools/trace_render_cmp.py`'s declared
@@ -954,12 +970,16 @@ indexed tables, ext-VLAN), not mod_onu's whole state; rl_new's MCC / ubus / pipe
 **What it proves.** OMCID-FIX `mib build fallback` (port_scoping/omcid_build/OMCID_FIXES.md): a MIB that cannot be built from the
 configuration never costs the module its host link. stock2 (and ours until #666) ended at "OMCI daemon initialize failed" BEFORE
 omci_api_start, the step that makes the host link carry traffic; procd gave up after five respawns (W945 Q2: OMCC 128, every boot).
-Three sessions of OUR omcid configuring itself on one feed, with `fallback_bad.ini` = the `--mib` template whose ONU-G line sets
+Four sessions of OUR omcid configuring itself on one feed, with `fallback_bad.ini` = the `--mib` template whose ONU-G line sets
 attribute 5 to 1 (limit 0..0: -7 at that line):
 - `fb_ref` — every `gpon.onu` option deleted: the shipped defaults (the reference for the fallback's answers);
 - `fb_start` — `gpon.onu.mib_file` = the bad template from the start; after the feed a reload of the same settings, the feed again, then
   a reload of the good template;
-- `fb_reload` — the good template; after the feed a reload of the bad one; the feed again.
+- `fb_reload` — the good template; after the feed a reload of the bad one; the feed again;
+- `fb_profile` (W1334 part M34) — the owner's PROFILE whose template is the bad one: a local profile document in /etc/omci-ng/models,
+  its template inline (`mib_text`), named by `gpon.onu.persona` — a value only the class's validator refuses at the build, which the
+  loader cannot judge (what the loader can judge, it refuses by name at the load: omcid_library.c, e.g. a class stated by a model's
+  text and by its rows).
 
 **Checked:** the start reaches the loop; omcid.json `mib_fallback` {start, defaults, the line, -7, the loader's message, OMCC 160} and the
 running template the defaults'; ONE plain syslog line naming the OMCC version, the file, the line and the message; the start-up enables the
@@ -967,7 +987,8 @@ host link's LAN port and then the PON line (omci_api_start ran); every reply = `
 re-registration, NO driver call, the reason in `last_reload.refused`; the good template reloaded: `ok`, re-registered, `mib_fallback` null,
 its template running. The reload of the bad template: `refused`, re-registered, `mib` rebuilt, the reason in the reply, omcid alive;
 `mib_fallback` {reload, previous}; ONE plain line; the step's LAN-port calls end with an ENABLE after the line's SET 1 and none inside the
-line-off window; the second feed answered as the first.
+line-off window; the second feed answered as the first. The profile's start: the loop; `mib_fallback` {start, defaults,
+persona:x_fbprof, -7}; ONE plain line naming `persona:x_fbprof`; every reply = `fb_ref`'s.
 
 **Results (DATA, 2026-10-28, inside host_guard):** `--hand --mib data_1g_8q.ini`: 16 passed, 0 failed (the hand feed, `--mib`
 data_1g_8q_us1280_ds512.ini: 16 / 0 too). `make test-omcid-fallback-mutants` (fallback_mutants.py): control passes, 6 of 6 mutants caught
@@ -975,6 +996,8 @@ data_1g_8q_us1280_ds512.ini: 16 / 0 too). `make test-omcid-fallback-mutants` (fa
 settings rebuilt at every reload · the record never cleared · the start's line not said). The same run's `--reload gpon.onu.omcc_version=128
 --reload-only` (OMCID-FIX `omcc 80 and 81` on the real daemon): 21 passed, 0 failed; on a build WITHOUT that fix 6 failed (the reload
 `refused`, the replies after it the previous MIB's — the fallback at work).
+W1334 part M34 (2026-11-24, inside host_guard): with `fb_profile` 19 passed, 0 failed; `make test-omcid-fallback-mutants` 7 of 7
+caught (+ the fallback off judged on the profile's start, `no_start_fallback_profile`).
 
 **Limits:** the harness's driver model (the line flag is the only PLOAM effect); one refused-line shape (a refused attribute — a missing
 file and an init_seq failure take the same path, undriven); the env and the EEPROM are fixtures.

@@ -47,6 +47,7 @@
 #include "omcid_oltreq.h"  /* omcid_oltreq_log: the ME 336 capability bound's syslog line */
 #include "omcid_config.h"  /* the identity omcid applies (TASKS #621) */
 #include "omcid_persona.h" /* TASKS #687: the persona's ME type list and circuit-pack vendor */
+#include "omcid_olt.h"     /* W1344: the OLT-G row, the kept OLT */
 #include "../config_onu/co_pure.h"   /* co_omcc_known: the ONE list of OMCC versions (TASKS #666) */
 #include "base/base.h"
 #include <string.h>
@@ -63,7 +64,6 @@ static u32 g_omcc_bit = 0x80u;          /* 0xA0 -> 1 << 7 */
  * the stock ONT's stack lets the OLT write — the Huawei ONU-G's RW attribute 4, personas.json — is stored and read back), never
  * how the module schedules (W1164) */
 static u8  g_traff_mgmt_opt;
-static u8  g_olt_vendor[4];             /* ctx+2 */
 static u32 g_reboot_pending;            /* ctx+1876 */
 static u16 g_set_mask = 0xffffu;
 
@@ -86,30 +86,22 @@ static u16 g_set_mask = 0xffffu;
  * the latest G.984.4 baseline, 0x86's 0x040 (inside 0x3fc, outside 0x300 / 0x380 — the same internal behaviour as 130-134
  * and 150, G.984.4's ME 84 forward-operation table B included; 0xA0's bit 0x080 would switch ME 84 to the G.988 table A
  * under an OLT that reads a G.984.4 version). The VERSION stored (ONU2-G attribute 2) stays the configured 0x80 / 0x81.
- * Every other value maps as stock2 maps it. */
+ * Every other value maps as stock2 maps it.
+ * The mapping is ONE TABLE (W1334 part M28): co_pure.c's OMCC rows (co_omcc_bit) — 0xA3/0xA4/0xB3/0xB4 at 0x200 (the first fix
+ * above), 0x80/0x81 at 0x040 (the second), every other version stock2's one-hot bit —, which the library compiler also reads
+ * (a table document's OMCC masks evaluated at the version its model presents). */
 void omcid_omcc_version_set(u8 v)
 {
-	u32 bit;
-	if (v >= 0xA5u)
-		bit = (u8)(v - 0xB0u) < 5u ? 1u << ((v & 15u) + 7u) : 0u;
-	else if (v >= 0xA0u)
-		bit = 1u << ((v & 15u) + 7u);
-	else if (v < 0x80u)
-		bit = 0u;
-	else if (v < 0x87u || v == 0x96u)
-		bit = 1u << (v & 15u);
-	else
-		bit = 0u;
-	if (bit > 0x200u)     /* 0xA3/0xA4/0xB3/0xB4: OMCID-FIX(omcc a3 and later) above */
-		bit = 0x200u;
-	if (bit == 0x1u || bit == 0x2u)   /* 0x80/0x81: OMCID-FIX(omcc 80 and 81) above */
-		bit = 0x40u;
-	if (!bit) {           /* default arm 0x408358: version 0x82, bit 4 */
-		v = 0x82u;
-		bit = 4u;
-	}
+	v = omcid_omcc_version_of(v);
 	g_omcc_version = v;
-	g_omcc_bit = bit;
+	g_omcc_bit = co_omcc_bit(v);
+}
+/* W1334 part O6i: the version the module RUNS when told v — the mapping above with no store (the resolve's THE RUN reads it: a
+ * value past 255 is handed over as 0, omcid_omcc_set) */
+u8 omcid_omcc_version_of(u32 v)
+{
+	u8 x = v > 0xffu ? 0u : (u8)v;
+	return co_omcc_bit(x) ? x : 0x82u;   /* (default arm 0x408358: version 0x82, bit 4) */
 }
 bool omcid_omcc_known(u32 v)
 {
@@ -119,18 +111,16 @@ u8   omcid_omcc_version(void) { return g_omcc_version; }
 /* TASKS #629: 8.19.3's omci_supports(ctx, 0x800) (@0x1df68, `(ctx+0x284 & mask) != 0`; the ME 336 selector 0x76240 and
  * the capability bound 0x7628c pass 0x800) — bit 11 is (v & 15) + 7 for exactly 0xA4 and 0xB4 in both its mapping and
  * stock2's (0x40834c). Ours keeps the ctx bit at 0x200 for them (OMCID-FIX(omcc a3 and later)), so the version is asked. */
-bool omcid_omcc_a4(void) { return g_omcc_version == 0xA4u || g_omcc_version == 0xB4u; }
+bool omcid_omcc_is_a4(u8 v) { return v == 0xA4u || v == 0xB4u; }
+bool omcid_omcc_a4(void) { return omcid_omcc_is_a4(g_omcc_version); }
 u32  omcid_omcc_bit(void) { return g_omcc_bit; }
 bool omcid_omcc_supports(u32 mask) { return (g_omcc_bit & mask) != 0; }
 u8   omcid_onu_g_traff_mgmt_latched(void) { return g_traff_mgmt_opt; }
-const u8 *omcid_olt_vendor_id(void) { return g_olt_vendor; }
-void omcid_olt_vendor_set(const u8 vendor[4]) { memcpy(g_olt_vendor, vendor, 4); }   /* tests; OLT-G writes directly */
 
 void omcid_equip_state_reset(void)
 {
 	omcid_equip_api_reset();
 	g_traff_mgmt_opt = 0;
-	memset(g_olt_vendor, 0, sizeof g_olt_vendor);
 	g_reboot_pending = 0;
 	g_set_mask = 0xffffu;
 }
@@ -616,8 +606,15 @@ enum omci_result omcid_reboot(struct omci_ctx *ctx, struct mib *mib, struct me *
 /* =============================================================================== ONU2-G (257) */
 void omcid_onu2_g_init(struct mib *mib, struct me *me)
 {
+	const struct omcid_ident *id = omcid_ident_get();
 	(void)mib;
 	ident_equip(me->data + 0);
+	/* W1334 §5.5: the cells in force over the text's filler — attribute 2 the OMCC version presented (a Get rewrites it the same
+	 * way: below), attribute 3 the vendor product code; none in force = what the MIB holds */
+	if (id && id->omcc >= 0)
+		me->data[20] = (u8)id->omcc;
+	if (id && id->product >= 0)
+		set_be16(me->data + 21, (u16)id->product);
 }
 
 /* stock2 0x4216e0: omci_api_onu2_g_destroy (the GEM block override back to 0) */
@@ -650,11 +647,20 @@ enum omci_result omcid_onu2_g_validate(struct mib *mib, const struct me *me, con
 }
 
 /* stock2 me_update 0x4216b0: omci_api_onu2_g_update(security mode @24, current connectivity mode @37, prio queue scale
- * factor BE16 @40); nonzero -> -13 */
+ * factor BE16 @40); nonzero -> -13.
+ * ⛔ OMCID-FIX(pq scale own): stock2 runs attribute 14 — the template's value, or an OLT's write (RW in its record) — as
+ * the driver's GEM block length and the unit of every queue threshold (omci_api_priority_scale_get). Ours hands the scale
+ * the MODULE runs, OMCID_PQ_SCALE_OWN (omcid_equip.h), whatever attribute 14 holds: under a model the template is the stock
+ * ONT's (its text, or its rows) and its 257 line states the stock ONT's scale (1 in two shipped texts and a row) while the
+ * engine's queues are the module's own, written for 48 — run at 1 they were 48 times shallower (W1427 V4). Attribute 14 is
+ * what the OLT reads: a Get and the MIB upload answer it, and an OLT's Set is answered by the class's rule (stored where
+ * the stack lets the OLT write it) and changes nothing the module runs — ONU-G attribute 4's rule (OMCID-FIX(tm mode own)),
+ * the owner's decision of 2026-11-20. Identical to stock2 wherever attribute 14 is 48 and no OLT writes it (every one of
+ * the module's own templates) */
 enum omci_result omcid_onu2_g_update(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	(void)mib;
-	return omci_api_onu2_g_update(ctx, me->instance, me->data[24], me->data[37], get_be16(me->data + 40)) ?
+	return omci_api_onu2_g_update(ctx, me->instance, me->data[24], me->data[37], OMCID_PQ_SCALE_OWN) ?
 	       OMCI_MR_PROC_ERR : OMCI_MR_OK;
 }
 
@@ -848,25 +854,38 @@ static int olt_type_store(const char *value)
  *    ours is OMCID_OLT_TYPE_PATH — olt_type_store above.)
  *  3 OMCC supports 0x3fc -> ToD (attr 4, @38): multiframe = BE32 [0..3], extended seconds = BE16 [4..5], seconds = BE32
  *    [6..9], nanoseconds = BE32 [10..13] -> omci_api_olt_g_update; failure -> -13.
+ * W1344 (W1334 step 4): the ctx+2 cache is not kept — its value is the OLT's identity as the engine knows it (W1334 part M23,
+ * omcid_olt_named: attribute 1 of the row where the class in force takes the write — the bytes a Set naming attribute 1
+ * stored, the init's four spaces until one did —, else the engine's note of the OLT's Set). stock2's cache starts all zero,
+ * which its rule writes olt_type "0" for: the init's spaces read as that zero until the OLT names a vendor (the one case the
+ * cache told apart: a Set without attribute 1 after one that named four spaces — stock2 writes nothing, ours "0"). Steps 1-2
+ * are omcid_equip_olt_type below — the OLT's request a class in force does not take reaches it too (omcid_olt.c); then the
+ * OLT's identity goes to its one owner (omcid_olt_set: the kept record of a persona stating modes, and the change of OLT).
  * CORRECTED vs 4.5.0: 4.5.0 has no olt_type env and no OMCC gate on the ToD; its 8311 "context->olt_vendor_id" cache at
  * me_init is not in stock2's init (0x41f618 caches nothing). */
-static enum omci_result olt_g_update(struct omci_ctx *ctx, struct mib *mib, struct me *me)
+void omcid_equip_olt_type(const struct omcid_olt_id *id, bool vendor_in_write)
 {
 	static const char *const olt_types[3] = { "0", "1", "2" };
-	const u8 *d = me->data;
-	(void)mib;
-	if (g_set_mask & 0x8000u)
-		memcpy(g_olt_vendor, d, 4);
-	if (strncmp((const char *)g_olt_vendor, KB_VENDOR_ALCL, 4) == 0) {
-		if (strncmp((const char *)d + 24, "              ", 14) != 0) {
-			u16 t = get_be16(d + 28);
+	const u8 *v = vendor_in_write || id->known ? id->vendor : (const u8 *)"\0\0\0\0";   /* stock2's ctx+2 */
+	if (strncmp((const char *)v, KB_VENDOR_ALCL, 4) == 0) {
+		if (strncmp((const char *)id->version, "              ", 14) != 0) {
+			u16 t = get_be16(id->version + 4);
 			if (t >= 3)
 				t = 0;
 			(void)olt_type_store(olt_types[t]);
 		}
-	} else if (strncmp((const char *)g_olt_vendor, "    ", 4) != 0) {
+	} else if (strncmp((const char *)v, "    ", 4) != 0) {
 		(void)olt_type_store("0");
 	}
+}
+
+static enum omci_result olt_g_update(struct omci_ctx *ctx, struct mib *mib, struct me *me)
+{
+	const u8 *d = me->data;
+	struct omcid_olt_id id;
+	omcid_olt_named(mib, &id, NULL);
+	omcid_equip_olt_type(&id, (g_set_mask & 0x8000u) != 0);
+	omcid_olt_set(mib);   /* W1344: the kept OLT and its mode (nothing without a persona stating modes) */
 	if (omcid_omcc_supports(0x3fcu)) {
 		const u8 *t = d + 38;
 		if (omci_api_olt_g_update(ctx, me->instance, get_be32(t), get_be16(t + 4), get_be32(t + 6),
@@ -1037,9 +1056,11 @@ static void dyn_pwr_init(struct mib *mib, struct me *me)
 	(void)mib;
 	me->data[0] = 0x3;
 }
-/* TASKS #736: ME 336 in G.988's later (12-attribute) layout — at OMCC 0xA4 / 0xB4 (8.19.3's selector), or under a template
- * device whose OEM presents it so at any version (quirk dyn_pwr_later: the FGW6 uploads attributes 9-12 at 0x86, W1062 #485-#487) */
-bool omcid_dyn_pwr_later(void) { return omcid_omcc_a4() || omcid_persona_quirk(OMCID_PQ_DYN_PWR_LATER); }
+/* TASKS #736: ME 336 in G.988's later (12-attribute) layout — at OMCC 0xA4 / 0xB4 (8.19.3's selector), or where the model
+ * presents it so at any version (W1334 part M4f, omcid_layout_now: its class table's entry names that layout, or — no table
+ * stating the class — the behaviour dyn_pwr_later: the FGW6 uploads attributes 9-12 at 0x86, W1062 #485-#487); a model's entry
+ * naming the FIRST layout keeps it at 0xA4 / 0xB4 too */
+bool omcid_dyn_pwr_later(void) { return omcid_layout_now(336) == 2u; }
 static void dyn_pwr_cap_bound(struct mib *mib, struct me *me)
 {
 	u8 allowed = omcid_dyn_pwr_later() ? 0x7u : 0x3u;
@@ -1107,10 +1128,11 @@ static const struct me_attr dyn_pwr_a4_attrs[] = {   /* DATA: 8.19.3 record 0xf9
 static enum omci_result dyn_pwr_a4_update(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	const u8 *d = me->data;
-	/* TASKS #736 (user: "store and report the OLT's power mode, never hand a sleep mode to the driver"): under quirk
-	 * dyn_pwr_later the capability advertised is the OEM's (the FGW6's 0x04, watchful sleep), the OLT's mode is stored and
-	 * read back, and the driver is handed mode 0 — the module never sleeps */
-	u8 mode = omcid_persona_quirk(OMCID_PQ_DYN_PWR_LATER) ? 0u : d[1];
+	/* TASKS #736 (user: "store and report the OLT's power mode, never hand a sleep mode to the driver"): where the MODEL presents
+	 * this layout (W1334 part M4f, omcid_layout_stated: its class table's entry names it, or the behaviour dyn_pwr_later — one
+	 * carrier, either) the capability advertised is the OEM's (the FGW6's 0x04, watchful sleep), the OLT's mode is stored and
+	 * read back, and the driver is handed mode 0 — the module never sleeps; at OMCC 0xA4 / 0xB4 alone the mode is handed on */
+	u8 mode = omcid_layout_stated(336) == 2u ? 0u : d[1];   /* persona-mutant:layout_mode_by_quirk */
 	(void)mib;
 	if ((u8)(~d[0] & d[1]))
 		return OMCI_MR_PARAM_ERR;
@@ -1125,6 +1147,13 @@ static const struct me_class me_dyn_pwr_a4 = {
 	.init = dyn_pwr_init, .init_ex = dyn_pwr_init_ex, .update = dyn_pwr_a4_update,
 	.actions = { [OMCI_ACT_GET] = omci_generic_get, [OMCI_ACT_SET] = dp_set },
 };
+
+const struct me_class *omcid_class_variant_at(const struct me_class *cls, u8 n)
+{
+	if (n == 2u)
+		return cls == &me_dyn_pwr ? &me_dyn_pwr_a4 : NULL;
+	return n == 1u ? cls : NULL;
+}
 
 const struct me_class *omcid_class_variant(const struct me_class *cls)
 {

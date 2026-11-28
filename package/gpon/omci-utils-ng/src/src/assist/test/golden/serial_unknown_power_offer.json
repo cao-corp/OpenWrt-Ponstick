@@ -12,7 +12,7 @@
       "since_s": 400,
       "state": 3
      },
-     "text": "The module announced its serial number, but the OLT never assigned it a connection number."
+     "text": "The module announced its serial number, but the OLT never gave it its number on the fibre (ONU-ID)."
     }
    ],
    "facts": {
@@ -29,7 +29,7 @@
     "observe_first": false,
     "risk": "needs_info",
     "tier": 2,
-    "tier_label": "Needs information from you"
+    "tier_label": "Needs a value to be entered"
    },
    "id": "id.serial",
    "severity": "err",
@@ -47,7 +47,7 @@
       "since_s": 400,
       "state": 3
      },
-     "text": "The module announced its serial number, but the OLT never assigned it a connection number."
+     "text": "The module announced its serial number, but the OLT never gave it its number on the fibre (ONU-ID)."
     }
    ],
    "facts": {

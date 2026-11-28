@@ -47,7 +47,6 @@
 #24 t=223s down OLT>ONU tci=0x800d Get request class 999 inst 0x0001 mask 0x8000
 #25 t=224s up ONU>OLT tci=0x800d Get response class 999 inst 0x0001 result 4 (unknown ME) mask 0x0000
 #26 t=225s up ONU>OLT tci=0x800e Set response class 309 (Multicast operations profile) inst 0x0001 result 0 (success)
-      [before: 800e280a01350001030000000000000000000000000000000000000000000000000000000000000000000028]
 #27 t=226s down OLT>ONU tci=0x8100 Get request class 257 (ONU2-G) inst 0x0000 mask 0x8000 [extended]
 #28 t=226s up ONU>OLT short message (5 bytes)
 #29 t=226s down OLT>ONU device id 0x0c (not OMCI baseline/extended), 48 bytes [secret]

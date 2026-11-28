@@ -238,61 +238,30 @@ void vh_rule_json(strbuf *sb, u32 row, const u32 r[2], const u32 t[2])
 }
 
 /* ============================================================================================ the walk */
-static void note(struct vh_io *io, const char *kind, const char *verb)
-{
-	char e[40];
-	snprintf(e, sizeof e, "%s:%s", kind, verb);
-	for (u32 i = 0; i < io->nerr; i++)
-		if (str_eq(io->err[i], e)) return;
-	if (io->nerr < VH_MAX_ERRORS) strlcpy(io->err[io->nerr++], e, sizeof io->err[0]);
-}
-
-/* 1 = errorcode 0, 0 = another code / -EIO, -1 = transport failed or no errorcode (noted) */
-static int xchg(struct vh_io *io, const char *cmd, const char *verb)
-{
-	long r;
-	s32 code;
-	io->calls++;
-	io->reply[0] = 0;
-	r = io->call(io->ctx, cmd, io->reply, io->cap);
-	if (r == -EIO) return 0;
-	if (r < 0) {
-		io->dead = true;
-		note(io, "transport", verb);
-		return -1;
-	}
-	io->reply[io->cap - 1] = 0;
-	if (!qh_errorcode(io->reply, &code)) {
-		note(io, "parse", verb);
-		return -1;
-	}
-	return code == 0 ? 1 : 0;
-}
-
-static int get(struct vh_io *io, const char *verb, u32 arg)
+static int get(struct qh_io *io, const char *verb, u32 arg)
 {
 	char cmd[48];
 	if (io->dead) return -1;
 	if (vh_cmd(cmd, sizeof cmd, verb, arg) < 0) {
-		note(io, "refused", verb ? verb : "?");
+		qh_note(io, "refused", verb ? verb : "?");
 		return -1;
 	}
-	return xchg(io, cmd, verb);
+	return qh_xchg(io, cmd, verb);
 }
 
 /* one table row in DATA order (d[0] = the formatter's w0): 1 = read, 0 = not (refused, errorcode, dead, unparsable — noted) */
-static int row(struct vh_io *io, u32 table, u32 r, u32 *d)
+static int row(struct qh_io *io, u32 table, u32 r, u32 *d)
 {
 	char cmd[48];
 	u32 p[8], n = vh_table_words(table);
 	if (io->dead) return 0;
 	if (vh_cmd_tr(cmd, sizeof cmd, table, r) < 0) {
-		note(io, "refused", "gpetr");
+		qh_note(io, "refused", "gpetr");
 		return 0;
 	}
-	if (xchg(io, cmd, "gpetr") != 1) return 0;
+	if (qh_xchg(io, cmd, "gpetr") != 1) return 0;
 	if (!n || n > 8 || !qh_words(io->reply, p, n)) {
-		note(io, "parse", "gpetr");
+		qh_note(io, "parse", "gpetr");
 		return 0;
 	}
 	for (u32 k = 0; k < n; k++) d[k] = vh_table_reversed(table) ? p[n - 1 - k] : p[k];
@@ -342,7 +311,7 @@ static void put_ev(strbuf *sb, const char *key, bool en, u32 idx, bool with_mode
 	sb_putc(sb, '}');
 }
 
-static void gem_one(struct vh_io *io, strbuf *sb, struct walk *W, u32 id, bool *first)
+static void gem_one(struct qh_io *io, strbuf *sb, struct walk *W, u32 id, bool *first)
 {
 	static const char *const nm[] = { "gem_port_id", "gem_port_index", "gem_port_is_omci", "gem_port_is_mc", "data_direction" };
 	u32 v[5], us[2], ds[4];
@@ -350,7 +319,7 @@ static void gem_one(struct vh_io *io, strbuf *sb, struct walk *W, u32 id, bool *
 	if (get(io, "gpegpg", id) != 1) return;
 	for (u32 i = 0; i < 5; i++)
 		if (!qh_field(io->reply, nm[i], &v[i])) {
-			note(io, "parse", "gpegpg");
+			qh_note(io, "parse", "gpegpg");
 			return;
 		}
 	if (v[0] != id) return;
@@ -385,7 +354,7 @@ static void gem_one(struct vh_io *io, strbuf *sb, struct walk *W, u32 id, bool *
 	sb_putc(sb, '}');
 }
 
-static void w_gems(struct vh_io *io, strbuf *sb, struct walk *W, const struct vh_opts *o)
+static void w_gems(struct qh_io *io, strbuf *sb, struct walk *W, const struct qh_opts *o)
 {
 	bool first = true;
 	sb_puts(sb, "\"gem_ports\":[");
@@ -400,7 +369,7 @@ static void w_gems(struct vh_io *io, strbuf *sb, struct walk *W, const struct vh
 }
 
 /* LAN port rows (W642 §1.6, PE 0x43, data order): d0[31] valid */
-static void w_lans(struct vh_io *io, strbuf *sb, struct walk *W)
+static void w_lans(struct qh_io *io, strbuf *sb, struct walk *W)
 {
 	bool first = true;
 	sb_puts(sb, ",\"lan_ports\":[");
@@ -431,7 +400,7 @@ static void w_lans(struct vh_io *io, strbuf *sb, struct walk *W)
 }
 
 /* bridge port rows (W642 §1.5, PE 0x41, data order): w0[31] valid */
-static void w_bridge_ports(struct vh_io *io, strbuf *sb, struct walk *W)
+static void w_bridge_ports(struct qh_io *io, strbuf *sb, struct walk *W)
 {
 	bool first = true;
 	sb_puts(sb, ",\"bridge_ports\":[");
@@ -469,7 +438,7 @@ static bool tci_list(const char *reply, u32 *tci, u32 cap, u32 *n)
 }
 
 /* tagging filters (W642 §1.4): gpevtfg + the raw row for its w0[16] (named only by our header) */
-static void w_filters(struct vh_io *io, strbuf *sb, const struct walk *W)
+static void w_filters(struct qh_io *io, strbuf *sb, const struct walk *W)
 {
 	static const char *const nm[] = { "index", "vlan_count", "vlan_mask", "pass_on_match_enable", "tagged_drop_enable",
 					  "tagged_pass_enable" };
@@ -483,7 +452,7 @@ static void w_filters(struct vh_io *io, strbuf *sb, const struct walk *W)
 		if (get(io, "gpevtfg", k) != 1) continue;
 		for (u32 i = 0; i < 6 && ok; i++) ok = qh_field(io->reply, nm[i], &v[i]);
 		if (!ok || !tci_list(io->reply, tci, VH_MAX_TCIS, &n) || n != v[1] || v[0] != k) {
-			note(io, "parse", "gpevtfg");
+			qh_note(io, "parse", "gpevtfg");
 			continue;
 		}
 		got_raw = row(io, 17, k, raw) == 1;
@@ -506,7 +475,7 @@ static void w_filters(struct vh_io *io, strbuf *sb, const struct walk *W)
 }
 
 /* ext VLAN sets (W642 §1.1, §3): the row, then rule + treatment rows from the pointer until the end bit (≤ 64) */
-static void w_ext_vlans(struct vh_io *io, strbuf *sb, const struct walk *W)
+static void w_ext_vlans(struct qh_io *io, strbuf *sb, const struct walk *W)
 {
 	bool first = true;
 	sb_puts(sb, ",\"ext_vlans\":[");
@@ -552,7 +521,7 @@ static void w_ext_vlans(struct vh_io *io, strbuf *sb, const struct walk *W)
 	sb_putc(sb, ']');
 }
 
-void vh_collect(struct vh_io *io, strbuf *sb, const struct vh_opts *o)
+void vh_collect(struct qh_io *io, strbuf *sb, const struct qh_opts *o)
 {
 	static struct walk W;
 	u64 t0 = io->now_ms ? io->now_ms() : 0;

@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* cli_join.c — the vendor CLIs' argument join (PURE: host and MIPS). The rule and its bounds: gpon.h "the CLI text". */
+/* cli_join.c — the vendor CLIs' argument join and the driver status text's PLOAM state (PURE: host and MIPS). The join's rule
+ * and its bounds: gpon.h "the CLI text". */
 #include "base/base.h"
 #include "gpon/gpon.h"
+#include "parse/parse.h"
 #include <string.h>
 
 void gpon_join_init(struct gpon_join *j, char *buf, u32 cap, u32 bound)
@@ -39,4 +41,14 @@ u32 gpon_cli_args(char *buf, u32 cap, u32 bound, int n, char *const *words)
 	for (int i = 0; i < n; i++)
 		gpon_join_word(&j, words[i], (u32)strlen(words[i]));
 	return j.len;
+}
+
+int gpon_onu_status_state(const char *text)
+{
+	const char *p = strstr(text, "current state = "), *e;
+	u32 v;
+	if (!p) return -1;
+	p += 16;
+	if (parse_u32(p, &e, 10, &v) || e == p || v > 255) return -1;
+	return (int)v;
 }

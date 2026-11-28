@@ -26,6 +26,67 @@
    "severity": "info",
    "stage": "service",
    "text": "TV is set up for the router."
+  },
+  {
+   "applied": false,
+   "code": "router.advice",
+   "detail": "The router must run a TV proxy (IGMP proxy) toward the LAN with the TV boxes. Its upstream side is VLAN 200 of the router's connection to the module. The router's firewall must let TV in from the module's side (IGMP, and UDP to 224.0.0.0/4). For TV, the router must use version 2 of the TV protocol (IGMP version 2). The router's LAN switch and Wi-Fi should filter TV (IGMP snooping), so it does not flood every port. It may not be needed. The module cannot check the router.",
+   "evidence": [],
+   "facts": {
+    "advice": [
+     {
+      "evidence": "olt",
+      "internet": false,
+      "kind": "igmp_proxy",
+      "lines": null,
+      "required": true,
+      "services": [
+       "bp:0x0003"
+      ],
+      "tagged": true,
+      "vid": 200
+     },
+     {
+      "evidence": "olt",
+      "kind": "tv_firewall",
+      "lines": null,
+      "net": "224.0.0.0/4",
+      "proto": "igmp",
+      "required": true
+     },
+     {
+      "evidence": "olt",
+      "kind": "igmp_version",
+      "lines": null,
+      "required": true,
+      "services": [
+       "bp:0x0003"
+      ],
+      "v": 2
+     },
+     {
+      "evidence": "olt",
+      "kind": "igmp_snooping",
+      "lines": null,
+      "required": false
+     }
+    ],
+    "device": null,
+    "label": null,
+    "unknown": 0
+   },
+   "fix": {
+    "kind": "none",
+    "label": null,
+    "label_code": "fix.none",
+    "risk": null,
+    "tier": 0,
+    "tier_label": null
+   },
+   "id": "router.advice",
+   "severity": "info",
+   "stage": "service",
+   "text": "The router needs settings of its own on this line."
   }
  ],
  "guard": {

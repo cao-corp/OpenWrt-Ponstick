@@ -32,8 +32,10 @@ const LOGO = [
 const W = length(LOGO[3]);
 const TAG_L = 'F I B R E   F R E E D O M', TAG_R1 = 'powered by ', TAG_R2 = 'OpenWrt';
 const TAG_PAD = W - 1 - length(TAG_L) - length(TAG_R1) - length(TAG_R2);
-// the stick at the fibre's end: generic, as the image is one for every FALC ON SFP stick (user, 2026-11-10; the DTS model too)
-const STICK = '[ GPON SFP ]';
+/* W1291: the stick as the boot detected it (omng stick_id writes /tmp/sysinfo/model; the device tree's model is the family's
+ * "SFP - Lantiq Falcon SFP Stick") — the words after the maker: "Nokia G-010S-P" -> G-010S-P, "Huawei MA5671A" -> MA5671A */
+const MODEL = split(trim(replace(readfile('/tmp/sysinfo/model') ?? '', /^SFP\s*-\s*/, '')), ' ');
+const STICK = '[ ' + (length(MODEL) > 1 ? join(' ', slice(MODEL, 1)) : (MODEL[0] || 'FALC ON')) + ' ]';
 function rep(ch, n) { let s = ''; for (let i = 0; i < n; i++) s += ch; return s; }
 const FIBRE = rep('=', W - length(STICK) - 2) + '>';
 const IND = ' ';

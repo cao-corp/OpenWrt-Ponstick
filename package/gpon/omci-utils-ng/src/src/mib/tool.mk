@@ -42,10 +42,11 @@ test-mib: $(BM)/omng | $(SCRATCH)
 	    cmp $$f src/omcid/me_desc/omcid751_me.json && \
 	    echo "medesc: omcid751_me.json matches $(MIB_STOCK2_OMCID)"; rc=$$?; rm -f "$$f"; exit $$rc; \
 	else echo "medesc: $(MIB_STOCK2_OMCID) absent — the descriptor table is not re-derived (NOT a pass of that clause)"; fi
-	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/mib -- python3 $(MIB_DIR)/test/mib_test.py $(MIB_ARGS) --scratch $(abspath $(SCRATCH))/mib
+	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/mib -- env PON_WATCH_C=$(PON_WATCH_C) python3 $(MIB_DIR)/test/mib_test.py $(MIB_ARGS) \
+	    --scratch $(abspath $(SCRATCH))/mib
 
 test-mib-mutants: $(BM)/omng | $(SCRATCH)
-	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/mib_mut -- python3 $(MIB_DIR)/test/mib_test.py $(MIB_ARGS) \
+	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/mib_mut -- env PON_WATCH_C=$(PON_WATCH_C) python3 $(MIB_DIR)/test/mib_test.py $(MIB_ARGS) \
 	    --scratch $(abspath $(SCRATCH))/mib_mut --mutants-only
 
 test-mib-peak: $(BM)/omng | $(SCRATCH)
@@ -56,9 +57,12 @@ test-mib-icount: $(BM)/omng | $(SCRATCH)
 	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/mib_icount -- python3 $(MIB_DIR)/test/mib_test.py $(MIB_ARGS) \
 	    --scratch $(abspath $(SCRATCH))/mib_icount --icount
 
-test-mib-update:
+# the ONE update of everything derived from the table and the scenarios: the ME table, the scenarios, and the page's fixture documents
+# (the producer's output for each scenario — r683: scenarios regenerated alone left 7 stale fixtures for test-mib to find 50 min in)
+test-mib-update: $(BM)/omng | $(SCRATCH)
 	python3 $(MIB_DIR)/gen_me_table.py
 	python3 $(MIB_DIR)/test/gen_mib_scenarios.py
+	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/mib -- python3 $(MIB_DIR)/test/mib_test.py $(MIB_ARGS) --scratch $(abspath $(SCRATCH))/mib --fixtures
 
 # TASKS #523 (W746): mib.json is tool `mib` of the status schema. The secrets scenario's REAL document (+ the canaries that sit in
 # its SECRET values) joins the status-json fixtures: test-status-json validates it, the strip tests strip it in both modes.

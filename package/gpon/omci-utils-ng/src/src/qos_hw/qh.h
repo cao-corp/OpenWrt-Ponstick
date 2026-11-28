@@ -36,7 +36,6 @@
 #define QH_SHAPERS 256u        /* ONU_GPE_MAX_SHAPER */
 #define QH_METERS 512u         /* ONU_GPE_MAX_TBM: meters are PAIRS, even indices 0..510 */
 #define QH_EPORTS 72u          /* ONU_GPE_MAX_EGRESS_PORT */
-#define QH_PORT_NONE 127u      /* a T-CONT's egress port field when none is mapped (observed; the 7-bit all-ones) */
 #define QH_ALLOC_NONE 255u     /* gpe_tcont_get's alloc_id of a T-CONT that is not valid (oracle movn default 0xff) */
 #define QH_TBL_DS_GEM 25u      /* ONU_GPE_DS_GEM_PORT_TABLE: 256 rows x 128 bits (oracle cop_tbl_cfg row 25, W631 §1.0) */
 #define QH_TBL_US_GEM 33u      /* ONU_GPE_US_GEM_PORT_TABLE: 256 rows x 64 bits (row 33) */
@@ -87,6 +86,26 @@ bool qh_errorcode(const char *reply, s32 *v);
 /* `gpetr`'s "data=" words: exactly n 8-digit hex words (then only white space), in the order PRINTED — the driver prints the row
  * REVERSED (gpe_table_raw_swap), so printed[k] = data[n-1-k]. false = anything else. */
 bool qh_words(const char *reply, u32 *w, u32 n);
+
+/* the io core qos_hw and vlan_hw share (W1355, TASKS #792 X4): qh_note records "<kind>:<verb>" once in io->err (at most
+ * QH_MAX_ERRORS); qh_xchg sends one command: 1 = answered errorcode 0 (the reply is in io->reply), 0 = answered with another
+ * code (or refused by the driver: -EIO), -1 = transport failed (io->dead set) or no errorcode in the reply (each noted) */
+void qh_note(struct qh_io *io, const char *kind, const char *verb);
+int qh_xchg(struct qh_io *io, const char *cmd, const char *verb);
+
+/* the front end qos_hw and vlan_hw share (qh_main.c): the options --gem-ids / --gem-max / --help, /dev/onu0 opened in process,
+ * the omci-ng/1 envelope around t->collect's section, the document on stdout. Exit: 0 printed · 2 a usage error or no ONU
+ * device (the document says no_device) · 3 the document did not fit in t->out / was not written */
+struct qh_tool {
+	const char *name;           /* "qos_hw": the tool, the section's member and the messages' prefix */
+	const char *version;        /* the envelope's version */
+	const char *what;           /* the usage's second line */
+	const char *empty;          /* the section when /dev/onu0 cannot be opened */
+	char *out;                  /* the document buffer */
+	u32 out_cap;
+	void (*collect)(struct qh_io *io, strbuf *sb, const struct qh_opts *o);
+};
+int qh_main(const struct qh_tool *t, int argc, char **argv);
 
 /* The walk: appends the qos_hw SECTION ({"tconts":[…],…,"calls":N,"errors":[…],"cost_ms":N}) to sb. */
 void qh_collect(struct qh_io *io, strbuf *sb, const struct qh_opts *o);

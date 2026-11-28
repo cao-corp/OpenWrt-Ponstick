@@ -1,0 +1,435 @@
+{
+ "applied_fixes": [],
+ "findings": [
+  {
+   "applied": false,
+   "code": "svc.not_delivered_one",
+   "detail": "the router already gets VLAN 500 from another service (bridge port 0xe102). The OLT set it up for two ports of its own device",
+   "evidence": [
+    {
+     "code": "ev.service_map",
+     "facts": {
+      "gems": [
+       263
+      ],
+      "id": "bp:0x1102"
+     },
+     "text": "Its data travels on 1 channel from the OLT."
+    }
+   ],
+   "facts": {
+    "gems": [
+     263
+    ],
+    "id": "bp:0x1102",
+    "role": "unicast",
+    "why": "the router already gets VLAN 500 from another service (bridge port 0xe102). The OLT set it up for two ports of its own device"
+   },
+   "fix": {
+    "kind": "none",
+    "label": null,
+    "label_code": "fix.none",
+    "risk": null,
+    "tier": 0,
+    "tier_label": null
+   },
+   "id": "svc.not_delivered_bp:0x1102",
+   "severity": "warn",
+   "stage": "service",
+   "text": "A service the OLT set up does not reach the router."
+  },
+  {
+   "applied": false,
+   "code": "omcid.accepted",
+   "detail": "It answered the OLT that they were done. A setting that keeps a service from the router is named in its own warning. Items: 6, 11, 171.",
+   "evidence": [],
+   "facts": {
+    "accepted": 30,
+    "classes": [
+     6,
+     11,
+     171
+    ],
+    "names": [
+     {
+      "class": 6,
+      "name": "Circuit pack"
+     },
+     {
+      "class": 11,
+      "name": "Physical path termination point Ethernet UNI"
+     },
+     {
+      "class": 171,
+      "name": "Extended VLAN tagging operation configuration data"
+     }
+    ],
+    "requests": [
+     {
+      "action": "set",
+      "class": 6,
+      "count": 1,
+      "instance": 257
+     },
+     {
+      "action": "set",
+      "class": 6,
+      "count": 1,
+      "instance": 258
+     },
+     {
+      "action": "set",
+      "class": 11,
+      "count": 1,
+      "instance": 257
+     },
+     {
+      "action": "create",
+      "class": 171,
+      "count": 1,
+      "instance": 257
+     },
+     {
+      "action": "set",
+      "class": 171,
+      "count": 8,
+      "instance": 257
+     },
+     {
+      "action": "set",
+      "class": 11,
+      "count": 1,
+      "instance": 258
+     },
+     {
+      "action": "create",
+      "class": 171,
+      "count": 1,
+      "instance": 258
+     },
+     {
+      "action": "set",
+      "class": 171,
+      "count": 4,
+      "instance": 258
+     },
+     {
+      "action": "set",
+      "class": 11,
+      "count": 1,
+      "instance": 259
+     },
+     {
+      "action": "create",
+      "class": 171,
+      "count": 1,
+      "instance": 259
+     },
+     {
+      "action": "set",
+      "class": 171,
+      "count": 4,
+      "instance": 259
+     },
+     {
+      "action": "set",
+      "class": 11,
+      "count": 1,
+      "instance": 260
+     },
+     {
+      "action": "create",
+      "class": 171,
+      "count": 1,
+      "instance": 260
+     },
+     {
+      "action": "set",
+      "class": 171,
+      "count": 4,
+      "instance": 260
+     }
+    ],
+    "unlisted": 0
+   },
+   "fix": {
+    "kind": "none",
+    "label": null,
+    "label_code": "fix.none",
+    "risk": null,
+    "tier": 0,
+    "tier_label": null
+   },
+   "id": "omcid.accepted",
+   "quiet": true,
+   "severity": "info",
+   "stage": "omci",
+   "text": "The module keeps 30 settings of the OLT as sent."
+  },
+  {
+   "applied": false,
+   "code": "svc.same_vlan",
+   "detail": "Its VLAN 209 reaches the router through the services the module delivers. No traffic uses it. No action is needed.",
+   "evidence": [],
+   "facts": {
+    "carried_by": [
+     "bp:0xe104"
+    ],
+    "duplicates": [
+     "bp:0x1103"
+    ],
+    "since_s": 9013,
+    "vids": [
+     209
+    ]
+   },
+   "fix": {
+    "kind": "none",
+    "label": null,
+    "label_code": "fix.none",
+    "risk": null,
+    "tier": 0,
+    "tier_label": null
+   },
+   "id": "svc.same_vlan",
+   "severity": "info",
+   "stage": "service",
+   "text": "The OLT also set up a service for another port of its device, with a VLAN the router already gets."
+  }
+ ],
+ "guard": {
+  "blocked": [],
+  "enabled": true
+ },
+ "inputs": {
+  "missing": [],
+  "not_running": []
+ },
+ "olt": {
+  "equipment_id": null,
+  "known": true,
+  "vendor_id": "ALCL",
+  "vendor_name": "Nokia",
+  "version": null
+ },
+ "recording": {
+  "available": true,
+  "held": 167,
+  "reason": null,
+  "records": 167
+ },
+ "refusals": [],
+ "stages": [
+  {
+   "code": "light.ok",
+   "facts": {
+    "high_dbm": -8,
+    "los": false,
+    "los_source": "monitor",
+    "low_dbm": -27,
+    "rx_dbm": -18.2,
+    "rx_source": "sfp_i2c"
+   },
+   "id": "light",
+   "state": "ok",
+   "text": "Light from the OLT reaches the module."
+  },
+  {
+   "code": "reg.ok",
+   "facts": {
+    "id_assigned": true,
+    "o5_leaves_10min": 0,
+    "onu_id": 3,
+    "serial_sent": true,
+    "since_s": 1000,
+    "source": "events",
+    "state": 5
+   },
+   "id": "registered",
+   "state": "ok",
+   "text": "The OLT accepted this module."
+  },
+  {
+   "code": "omci.ok",
+   "facts": {
+    "error_classes": [],
+    "errors": 0,
+    "harmless_refused": [],
+    "identity_reads": [],
+    "identity_refused": [],
+    "messages_down": 400,
+    "mib_uploads": 1,
+    "olt_known": true,
+    "recording": true,
+    "silence_s": 5,
+    "since_o5_s": 1000,
+    "stored_writes": 30,
+    "write_errors": 0
+   },
+   "id": "omci",
+   "state": "ok",
+   "text": "The OLT is communicating with this module."
+  },
+  {
+   "code": "svc.partial",
+   "facts": {
+    "delivered": 3,
+    "multicast": 1,
+    "not_delivered": 1,
+    "router_point": {
+     "class": 329,
+     "held": false,
+     "inst": 3585,
+     "plan": [
+      {
+       "bridge": 257,
+       "class": 11,
+       "inst": 257,
+       "port": 257,
+       "present": false,
+       "services": 2
+      },
+      {
+       "bridge": 258,
+       "class": 11,
+       "inst": 258,
+       "port": 258,
+       "present": false,
+       "services": 0
+      },
+      {
+       "bridge": 259,
+       "class": 11,
+       "inst": 259,
+       "port": 259,
+       "present": false,
+       "services": 0
+      },
+      {
+       "bridge": 260,
+       "class": 11,
+       "inst": 260,
+       "port": 260,
+       "present": false,
+       "services": 0
+      },
+      {
+       "bridge": 3585,
+       "class": 329,
+       "inst": 3585,
+       "port": 3585,
+       "present": true,
+       "services": 3
+      }
+     ],
+     "source": "plan",
+     "why": "the OLT's services (3) are on bridge 0x0e01, whose port 0x0e01 is on this point"
+    },
+    "services": [
+     {
+      "delivered": "no",
+      "ds": [],
+      "gems": [
+       263
+      ],
+      "id": "bp:0x1102",
+      "role": "unicast",
+      "us": [],
+      "why": "the router already gets VLAN 500 from another service (bridge port 0xe102). The OLT set it up for two ports of its own device"
+     },
+     {
+      "delivered": "yes",
+      "ds": [
+       {
+        "olt_vid": 500,
+        "router_vid": 500
+       }
+      ],
+      "gems": [
+       264
+      ],
+      "id": "bp:0xe102",
+      "role": "unicast",
+      "us": [
+       {
+        "olt_vid": 500,
+        "pcp": null,
+        "router_vid": 500
+       }
+      ],
+      "why": "reachable from the router point both ways"
+     },
+     {
+      "delivered": "yes",
+      "ds": [
+       {
+        "olt_vid": 400,
+        "router_vid": 400
+       }
+      ],
+      "gems": [
+       283
+      ],
+      "id": "bp:0xe103",
+      "role": "unicast",
+      "us": [
+       {
+        "olt_vid": 400,
+        "pcp": null,
+        "router_vid": 400
+       }
+      ],
+      "why": "reachable from the router point both ways"
+     },
+     {
+      "delivered": "yes",
+      "ds": [
+       {
+        "olt_vid": 209,
+        "router_vid": 209
+       }
+      ],
+      "gems": [
+       285
+      ],
+      "id": "bp:0xe104",
+      "role": "unicast",
+      "us": [
+       {
+        "olt_vid": 209,
+        "pcp": null,
+        "router_vid": 209
+       }
+      ],
+      "why": "reachable from the router point both ways"
+     }
+    ],
+    "unclear": 0,
+    "unicast": 4,
+    "vids": [
+     209,
+     400,
+     500
+    ]
+   },
+   "id": "service",
+   "state": "warn",
+   "text": "Some of the services the OLT set up do not reach the router. See the findings below."
+  },
+  {
+   "code": "traffic.unknown",
+   "facts": {
+    "age_s": null,
+    "programs": [
+     "omci_ngd"
+    ],
+    "reason": "no-sampler"
+   },
+   "id": "traffic",
+   "state": "unknown",
+   "text": "The module cannot count the traffic, because its traffic counter is not running."
+  }
+ ],
+ "time_s": 10000,
+ "version": 1
+}

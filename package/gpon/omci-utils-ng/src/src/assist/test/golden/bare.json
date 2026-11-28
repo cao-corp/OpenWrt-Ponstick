@@ -46,7 +46,7 @@
    },
    "id": "light",
    "state": "unknown",
-   "text": "The module cannot tell whether light arrives, because one of its status programs is not running."
+   "text": "The module cannot tell whether light arrives, because one of its status programs is not running. If this persists, restart the module."
   },
   {
    "code": "reg.unknown",
@@ -63,7 +63,7 @@
    },
    "id": "registered",
    "state": "unknown",
-   "text": "The module cannot tell whether the OLT accepted it, because one of its status programs is not running."
+   "text": "The module cannot tell whether the OLT accepted it, because one of its status programs is not running. If this persists, restart the module."
   },
   {
    "code": "omci.wait_reg",

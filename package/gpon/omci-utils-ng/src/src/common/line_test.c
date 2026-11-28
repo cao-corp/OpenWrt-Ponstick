@@ -5,7 +5,9 @@
 #include "base/base.h"
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include "omng_line.h"
+#include "omng_status.h"
 
 struct fake {
 	u32 o_state, onu_id;
@@ -127,22 +129,82 @@ int main(void)
 	       !strcmp(omng_line_dg_word(OMNG_LINE_DG_NO_STATE), "state_unreadable") &&
 	       !strcmp(omng_line_dg_word(OMNG_LINE_DG_SEND_FAILED), "send_failed") && !omng_line_dg_text(OMNG_LINE_DG_OFF)[0] &&
 	       strstr(omng_line_dg_text(OMNG_LINE_DG_SENT), "Dying_Gasp sent"), "the outcome words and texts");
-	/* 8. omcid's published decision (omcid.json persona.dying_gasp): our renderer's compact text */
-	static const char d_on[] = "{\"schema\":\"omci-ng/1\",\"tool\":\"omcid\",\"version\":\"v\",\"pid\":3,\"omcid\":{"
-		"\"start\":{\"kind\":\"restart\",\"line_cycled\":true,\"dying_gasp_result\":\"sent\"},\"persona\":{\"name\":null,"
-		"\"template\":false,\"dying_gasp\":true}}}\n";
-	static const char d_off[] = "{\"schema\":\"omci-ng/1\",\"tool\":\"omcid\",\"version\":\"v\",\"pid\":3,\"omcid\":{"
-		"\"reregistrations\":{\"last\":{\"dying_gasp_result\":\"off\"}},\"persona\":{\"name\":\"ma5671a_own\","
-		"\"dying_gasp\":false}}}\n";
-	static const char d_old[] = "{\"schema\":\"omci-ng/1\",\"tool\":\"omcid\",\"pid\":3,\"omcid\":{\"persona\":{}}}\n";
-	static const char d_other[] = "{\"schema\":\"omci-ng/1\",\"tool\":\"omci_ngd\",\"x\":{\"dying_gasp\":false}}\n";
-	expect(omng_line_doc_dying_gasp(d_on, sizeof d_on - 1) == 1, "doc: persona.dying_gasp true -> 1");
+	/* 8. omcid's published decision (W1334 part R1: the row `dying_gasp` of persona.cells[], its in_force.value — the one
+	 * carrier, §5.6; persona.json our renderer's compact text). A row of another cell before it; `model` says the other word,
+	 * so a reader of the wrong half is caught */
+#define DG_HEAD "{\"schema\":\"omci-ng/1\",\"tool\":\"omcid\",\"version\":\"v\",\"pid\":3,\"persona\":{\"name\":\"x\",\"cells\":[" \
+	"{\"id\":\"vendor_id\",\"model\":{\"class\":\"diagnostic\",\"value\":\"off\"},\"owner\":null,\"in_force\":{\"class\":" \
+	"\"diagnostic\",\"value\":\"HWTC\",\"hex\":\"48575443\",\"from\":\"model\"},\"same\":null,\"runs\":null}"
+#define DG_ROW(m, v) ",{\"id\":\"dying_gasp\",\"model\":{\"class\":\"diagnostic\",\"value\":\"" m "\",\"hex\":null,\"state\":" \
+	"\"value\",\"source\":\"module\",\"words\":\"Announce it\",\"inferred\":null},\"owner\":null,\"in_force\":{\"class\":" \
+	"\"diagnostic\",\"value\":\"" v "\",\"hex\":null,\"from\":\"model\"},\"same\":null,\"runs\":null}"
+#define DG_TAIL "],\"facts\":[]},\"uptime_s\":1,\"updated_s\":2}\n"
+	static const char d_on[] = DG_HEAD DG_ROW("off", "on") DG_TAIL;
+	static const char d_off[] = DG_HEAD DG_ROW("on", "off") DG_TAIL;
+	static const char d_norow[] = DG_HEAD DG_TAIL;
+	static const char d_noword[] = DG_HEAD DG_ROW("on", "maybe") DG_TAIL;
+	static const char d_corrupt[] = DG_HEAD ",{\"id\":\"x\",\"in_force\":{\"value\":\"\\q\"}}" DG_ROW("on", "on") DG_TAIL;
+	static const char d_old[] = "{\"schema\":\"omci-ng/1\",\"tool\":\"omcid\",\"pid\":3,\"persona\":{\"dying_gasp\":false}}\n";
+	static const char d_other[] = "{\"schema\":\"omci-ng/1\",\"tool\":\"omci_ngd\",\"persona\":{\"cells\":[{\"id\":\"dying_gasp\","
+		"\"in_force\":{\"value\":\"off\"}}]}}\n";
+	expect(omng_line_doc_dying_gasp(d_on, sizeof d_on - 1) == 1, "doc: the row dying_gasp in force on -> 1");
 	expect(omng_line_doc_dying_gasp(d_off, sizeof d_off - 1) == 0,
-	       "doc: persona.dying_gasp false -> 0 (a dying_gasp_result word before it is not the decision)");
-	expect(omng_line_doc_dying_gasp(d_old, sizeof d_old - 1) == -1, "doc: an omcid without the member -> -1 (no decision)");
-	expect(omng_line_doc_dying_gasp(d_other, sizeof d_other - 1) == -1, "doc: not omcid's document -> -1");
-	expect(omng_line_doc_dying_gasp(d_on, 20) == -1 && omng_line_doc_dying_gasp(NULL, 0) == -1,
-	       "doc: a cut or absent document -> -1");
+	       "doc: the row in force off -> 0 (its model half says on: the decision is in_force's)");
+	expect(omng_line_doc_dying_gasp(d_norow, sizeof d_norow - 1) == OMNG_LINE_DOC_NO_ROW, "doc: no row dying_gasp -> no decision");
+	expect(omng_line_doc_dying_gasp(d_noword, sizeof d_noword - 1) == OMNG_LINE_DOC_NO_ROW, "doc: a row neither on nor off -> no decision");
+	expect(omng_line_doc_dying_gasp(d_old, sizeof d_old - 1) == OMNG_LINE_DOC_NO_ROW,
+	       "doc: the retired member persona.dying_gasp is no decision (read by nothing)");
+	expect(omng_line_doc_dying_gasp(d_other, sizeof d_other - 1) == OMNG_LINE_DOC_BAD, "doc: not omcid's document -> bad");
+	expect(omng_line_doc_dying_gasp(d_corrupt, sizeof d_corrupt - 1) == OMNG_LINE_DOC_BAD,
+	       "doc: a document whole in shape but not JSON (a bad escape before the row) -> bad, no decision");
+	expect(omng_line_doc_dying_gasp(d_off, sizeof d_off - 20) == OMNG_LINE_DOC_BAD && omng_line_doc_dying_gasp(NULL, 0) == OMNG_LINE_DOC_BAD,
+	       "doc: a cut document (the row before the cut) or none -> bad, no decision");
+#if defined(__mips__)
+	/* 9. W1408 / W1334 part R1 (the reader's buffer is the document's bound, omng_status.h OMNG_PERSONA_DOC_MAX): a persona.json
+	 * at its bound — OMNG_PERSONA_DOC_MAX - 1 bytes, `cells` its LAST member and the row dying_gasp its LAST row, off — is read
+	 * whole and says off (the time of that read printed); one byte more is no document (the no-persona value ON, its reason
+	 * said); no file -> ON, its reason said */
+	{
+		static char big[OMNG_PERSONA_DOC_MAX + 1];
+		static const char head[] = "{\"schema\":\"omci-ng/1\",\"tool\":\"omcid\",\"version\":\"v\",\"pid\":3,\"persona\":{\"pad\":\"",
+				  tail[] = "\"," "\"cells\":[{\"id\":\"vendor_id\",\"in_force\":{\"value\":\"HWTC\"}}" DG_ROW("on", "off")
+					   "]},\"uptime_s\":1,\"updated_s\":2}\n";
+		const char *path = "/tmp/line_test_persona.json", *why = "x";
+		bool off_ok = false, over_on = false, none_on = false;
+		long us = -1;
+		for (u32 extra = 0; extra < 2; extra++) {
+			u32 len = OMNG_PERSONA_DOC_MAX - 1u + extra;
+			FILE *f;
+			memset(big, 'p', len);
+			memcpy(big, head, sizeof head - 1);
+			memcpy(big + len - (sizeof tail - 1), tail, sizeof tail - 1);
+			if (!(f = fopen(path, "wb")) || fwrite(big, 1, len, f) != len) {
+				if (f)
+					fclose(f);
+				break;
+			}
+			fclose(f);
+			if (!extra) {
+				struct timespec t0, t1;
+				clock_gettime(CLOCK_MONOTONIC, &t0);
+				off_ok = !omng_line_dying_gasp_wanted(path, &why) && !why;
+				clock_gettime(CLOCK_MONOTONIC, &t1);
+				us = (long)((t1.tv_sec - t0.tv_sec) * 1000000L + (t1.tv_nsec - t0.tv_nsec) / 1000L);
+			} else
+				over_on = omng_line_dying_gasp_wanted(path, &why) == OMNG_LINE_DYING_GASP_NO_PERSONA && why &&
+					  strstr(why, "larger");
+		}
+		remove(path);
+		none_on = omng_line_dying_gasp_wanted(path, &why) == OMNG_LINE_DYING_GASP_NO_PERSONA && why &&
+			  strstr(why, "no identity document");
+		printf("line_test: a persona.json at its bound (%u B, the row at its end) read and walked in %ld us (static buffer %u B)\n",
+		       OMNG_PERSONA_DOC_MAX - 1u, us, OMNG_PERSONA_DOC_MAX);
+		expect(off_ok, "reader: a persona.json at its bound (OMNG_PERSONA_DOC_MAX - 1 bytes), the row dying_gasp off at its end, "
+		       "is read whole and decides (no reason handed back)");
+		expect(over_on, "reader: one byte past the bound is no document: the no-persona value, its reason said");
+		expect(none_on, "reader: no document: the no-persona value, its reason said");
+	}
+#endif
 	struct omng_line_res z;
 	expect(omng_line_leave(NULL, OMNG_LINE_REREGISTER, false, &z) < 0, "no ops: refused");
 	printf("line_test: %s (%d failed)\n", fails ? "FAIL" : "PASS", fails);

@@ -182,14 +182,18 @@ static enum omci_result short_ext(struct omci_rsp *rsp)
 u8 omci_tbl_get_attr(struct mib *mib, const struct me *me, u16 mask)
 {
 	const struct me_class *cls = me->cls;
-	const u16 valid = mib ? omcid_me_valid_mask(mib, cls) : 0xFFFFu, nsup = omcid_me_nsup_mask(cls);
+	const u16 valid = mib ? omcid_me_valid_mask(mib, cls) : 0xFFFFu;
 	for (u8 n = 1; n <= 16; n++) {
 		u16 bit = omci_attr_bit(n);
 		const struct me_attr *at;
+		struct omcid_attr_shown sh;
 		if (!(mask & bit))
 			continue;
 		at = omci_tbl_attr(cls, n);
-		if (!at || !at->readable || !(valid & bit) || (nsup & bit))
+		if (!at || !(valid & bit))
+			continue;
+		omcid_attr_shown(mib, cls, n, &sh);   /* W1342: what the OLT is shown (TASKS #782) */
+		if (!sh.defined || !sh.readable)
 			continue;
 		if (cls->tbl && (cls->tbl->tbl_mask & bit))
 			return n;
@@ -215,14 +219,17 @@ enum omci_result omci_tbl_get(struct omci_ctx *ctx, struct mib *mib, struct me *
 	 * default -o 160 a Get of it answers 1; ours makes it valid at every version, OMCID-FIX(me310 a6 at any omcc) in
 	 * omcid_me_valid_mask) — or one not readable is flagged and is never the table attribute (@0x429656 / @0x4296b0); with no
 	 * table attribute left the non-table core answers (omci_generic_get, the same pre-check) */
-	const u16 valid = mib ? omcid_me_valid_mask(mib, cls) : 0xFFFFu, nsup = omcid_me_nsup_mask(cls);
+	const u16 valid = mib ? omcid_me_valid_mask(mib, cls) : 0xFFFFu;
 	for (u8 n = 1; n <= 16; n++) {
 		u16 bit = omci_attr_bit(n);
 		const struct me_attr *at;
+		struct omcid_attr_shown sh;
 		if (!(mask & bit))
 			continue;
 		at = omci_tbl_attr(cls, n);
-		if (!at || !at->readable || !(valid & bit) || (nsup & bit)) {
+		if (at && (valid & bit))
+			omcid_attr_shown(mib, cls, n, &sh);   /* W1342: what the OLT is shown (TASKS #782) */
+		if (!at || !(valid & bit) || !sh.defined || !sh.readable) {
 			exec |= bit;
 			continue;
 		}
@@ -262,7 +269,7 @@ enum omci_result omci_tbl_get(struct omci_ctx *ctx, struct mib *mib, struct me *
 	/* TASKS #687 (W1064): the persona's OEM answers a Get naming the table attribute AND others with every one, in attribute
 	 * order, the table's size (4 bytes) in its place — the FGW6's Get 171 mask 0x4400 (W1062 #771): result 0, mask 0x4400,
 	 * attribute 2 then the size. stock2's (here, without a persona): the table attribute alone, the others dropped */
-	if (result == OMCI_MR_OK && !req->extended && omcid_persona_quirk(OMCID_PQ_TBL_GET_WITH_OTHERS) &&
+	if (result == OMCI_MR_OK && !req->extended && omcid_persona_slot(OMCID_POL_TABLE_WITH_OTHERS) == OMCID_TW_ALL &&
 	    (mask & (u16)~mask_rsp & (u16)~exec)) {
 		u8 vals[OMCI_BASELINE_GET_VALUES_MAX];
 		u32 nv = 0;
@@ -450,7 +457,7 @@ enum omci_result omci_tbl_set(struct omci_ctx *ctx, struct mib *mib, struct me *
 	}
 	result = apply(ctx, mib, me, stage, mask, &exec, true, &vexec);
 	/* a validate refusal answers opt = ~(its execution mask) & the not-supported mask (@0x429f9a-0x429fb0); otherwise 0 */
-	omcid_set_rsp(rsp, (enum omci_result)result, result == OMCI_MR_PARAM_ERR ? (u16)(~vexec & omcid_me_nsup_mask(me->cls)) : 0,
+	omcid_set_rsp(rsp, (enum omci_result)result, result == OMCI_MR_PARAM_ERR ? (u16)(~vexec & omcid_me_nsup_mask(mib, me->cls)) : 0,
 		      exec);
 	if (result == OMCI_MR_OK)
 		mib_data_sync_bump(mib);   /* 4.5.0 action thread l.818-822: a successful Create/Delete/Set bumps the sync */

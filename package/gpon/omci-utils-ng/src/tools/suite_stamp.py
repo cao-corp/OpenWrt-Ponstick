@@ -3,13 +3,18 @@
 """suite_stamp.py — has every ROW of a test suite passed for exactly the inputs it reads? (#512, 2026-10-01; per row since W912)
 
     suite_stamp.py [--suite S] [--stamps DIR] check [--explain]   rc 0 every row has a passing run for its current inputs · 1 a row
-                                                 has none (named, with the first input that changed) · 3 DIRTY
+                                                 has none (named, with the first input that changed) · 3 DIRTY. --explain on a
+                                                 make suite also fingerprints every goal's recipe and names each that cannot be
+    suite_stamp.py [--suite S] recipes           a make suite: can every goal's recipe be fingerprinted (`make -j1 -n -B`, in
+                                                 parallel)? rc 0 · 1 a goal cannot (named, with why: `run` would refuse) · 2 BROKEN
+                                                 PROBE (its rows) — bless_preflight's suite.recipes; a cmds suite: rc 0, nothing to do
     suite_stamp.py [--suite S] [--stamps DIR] run [--all] [--rows NAME[,NAME…]]
                                                  check; run ONLY the rows without a valid stamp (--all: every row; --rows: only
                                                  those named — THE way to run a suite row, at merge time too: it stamps, so the
                                                  bless does not run it again), each under the input recorder (fsrec when healthy,
                                                  else strace); stamp each row that passed · rc 0 every row passed (stamped
-                                                 or unchanged) · 5 a row FAILED (its rc) · 3 DIRTY / REFUSED recorder · 2 a --rows
+                                                 or unchanged) · 5 a row FAILED (its rc) · 3 DIRTY / REFUSED recorder / REFUSED
+                                                 recipe (a make goal to run whose recipe cannot be fingerprinted) · 2 a --rows
                                                  name is not a row / BROKEN PROBE (the recorder did not start) · 8 NOT PASSED, NOT
                                                  FAILED: every row that did not pass ended rc 75 (W837: a timing row the host
                                                  starved — tools/host_starve.py), no stamp for them; re-run on a quieter host
@@ -50,6 +55,11 @@ ptraced, so the run IS the verdict — the untraced re-run, the leak-detection p
 line whose record is incomplete (a loss, a setuid process, a process that left its cgroup, a path the kernel could not read) or a
 recorder session that did not end whole (fsrec.status) stamps nothing. strace and its passes are removed once recorder_equiv.py has
 proven fsrec equal on the current suites and the orchestrator says so (one way).
+A PATH IS THE KERNEL'S OWN COPY (W1287, TASKS #777 R5 / #773): fsrec records the name the kernel copied (its struct filename), so a
+page of the process that was reclaimed no longer matters (W1266's load case — until W1287 a row that hit it ran once more, alone;
+that re-run is gone with its cause), and a call whose path the kernel could not copy (EFAULT) is recorded as such and observes no
+file. A record still incomplete (a call that succeeded with no kernel name seen: a copy path fsrec's hooks do not cover on this
+kernel) is the same on every run: not stamped, and not run again.
 COST (W1166 E): a stamp carries its row's wall, CPU, span and critical path ("cp": the longest chain of the targets that ran, through
 make's prerequisites) and its recorder; `run` prints the run's span, critical path and five heaviest rows; `cost` the same from the
 stamps; `cost --budget` exits 4 over BUDGET_S (bless_preflight's suite_cost WARN) — rows last run under strace carry the traced wall
@@ -59,15 +69,27 @@ and are reported apart, never held against the budget.
     inputs = the traced recipe lines of every target in the goal's make closure that ran, PLUS every FILE in that closure (make's
     own database: sources and build outputs, by content — a source edit is seen even when its build output was up to date and no
     recipe ran), PLUS the goal's expanded recipes (`make -j1 -n -B <goal>`: make itself is not traced, so a recipe's text and the
-    variables it uses are an input this way — another tool.mk's edit leaves the goal alone).
+    variables it uses are an input this way — another tool.mk's edit leaves the goal alone). A goal whose recipe cannot be
+    fingerprinted (`make -n` fails, or does not return in RECIPE_TIMEOUT_S: a line in its closure that names $(MAKE) or starts with
+    + is RUN under -n, and if it is not a recursive make it runs whole — r684's test-profile-mutants handed $(MAKE) to its Python
+    driver, which ran every mutant under the fingerprint) could never be stamped: `run` REFUSES the suite before any row runs (rc 3,
+    the goal and why named), `check --explain` says it on the goal's row, and `recipes` asks only that (bless_preflight). The
+    fingerprint's `make` runs in its own session, killed whole on the timeout.
   · NOT inputs: /proc /sys /dev /run, /tmp (and a host /etc link into one of them: /etc/resolv.conf), ~/.cache, the browser's profile and the desktop's dconf store (~/.config/dconf), the
     paths host_guard.sh replaces with a stub (reboot / systemctl …), an image's etc/mtab, every work directory under
     omci-utils-ng/build/scratch except the pinned references n2ref / lhref / rtlast (status_json.<pid>, ref_src/<rev>/, each
-    sandbox's tree), __pycache__, the run's own output dir, the stamp store, and every path the row itself created. A path read
+    sandbox's tree), Python's bytecode cache (a `__pycache__` directory and what is in it — validated against its source, which is
+    an input; a sourceless foo.pyc outside one IS a module and an input, W1276), the run's own output dir, the stamp store, and every path the row itself created. A path read
     INSIDE a sandbox is recorded at its in-box name: every absolute path is also taken under each box root (the staging rootfs,
     stock2's) where it exists. An input that changed WHILE the suite ran, written by nothing the suite traced, is not stamped (the
     row ran against bytes it no longer has) — a regular file whose ctime moved but whose mtime did not was linked, not rewritten,
-    and counts as unchanged.
+    and counts as unchanged. Times are the mid-run test, with three inputs also read BEFORE the run (the residual, accepted: a
+    change undone while the rows ran): the tree's index — moved times AND other entries (a `git status` rewrite is not a change);
+    the git CONFIG by its bytes and every RESOLUTION the stamps list by its result, both decided by the snapshot alone — the same
+    is unchanged whatever the times say, a difference is a change even with no time moved (a retargeted link component) (W1330:
+    git rewrites the common dir's config whole on every branch deletion — an agent worktree's cleanup during r683's bless
+    unstamped five rows; a resolve's times include its parent directory's, which move with any entry made in it — the suite's own
+    untraced leak-detection pass made a temp file in omci-utils-ng/build and four rows resolving build/oem_tables went unstamped).
   · FINGERPRINTS (r662, W1143 — a key moves only when what the row saw can have moved): an OPENED file is keyed by its sha256
     (bvj_cache); a STAT'ed regular file by "regc:" size + mtime + mode + sha256 — unchanged while size, mode and mtime are (the stat
     is the fast pre-check, the old key's own rule), and when only the mtime moved, unchanged if the bytes are the same (r678: a rootfs
@@ -79,7 +101,26 @@ and are reported apart, never held against the budget.
     rewrites the index's stat cache, which changes no answer git gives; one it cannot parse (a split index) by its bytes. The only
     reader of an index in the suites is `check` (spdx_check's `git ls-files`, traced); .git/config, HEAD, packed-refs and refs stay
     inputs by content — git's answers depend on them. A stamp written before W1143 keeps its old key form until its row runs again.
-    This tool's own `git status` runs with GIT_OPTIONAL_LOCKS=0, so it never rewrites the index it may be judging. A recipe's text
+    This tool's own `git status` runs with GIT_OPTIONAL_LOCKS=0, so it never rewrites the index it may be judging.
+  · THE INPUT MODEL (W1276): an input is keyed by the part of its content that can change the row's verdict — one rule, applied per
+    format, never a list of paths. A LOOKUP TABLE (a file whose only use is "name -> where": glibc's ld.so.cache, recognised by its
+    magic, not its path) is keyed "ldc1:<sha256 of its entries for the names the row resolved>:<the names>" (kind `table`): the
+    names are every input's shared-object basename plus every key whose entry leads to a path the row opened. Sound because what an
+    entry leads to is itself opened by path and keyed on its own; a library appearing that the loader would now prefer for a name
+    the row resolved adds an entry for THAT name, which moves the key — so the cache is restricted, never dropped (the selftest's
+    mutant: dropping it lets that case through). A table rewritten WHILE the suite ran is stamped when the row's restricted key is the
+    same in the table read before the run (table_snapshot: the tables the suite's stamps list) and after it — its writer replaces
+    it whole (ldconfig renames), so the row read one of the two. r682 (DATA): libalpm runs ldconfig after EVERY pacman transaction;
+    three installs (net-tools, clevis + jose, partclone + ntfs-3g + nilfs-utils) re-ran every row of all four suites (one mid-run),
+    and the keys those packages added (libjose, libnilfs, libnilfsgc, libntfs-3g) are resolved by 0 of the 242 stored rows. A table
+    this tool cannot parse keeps its plain key. A LISTING (kind listdir) is keyed "lsx2:" by the SET of its entries and their types WITHOUT the
+    entries the model already says are not inputs (ignored_input — `__pycache__`, a run's scratch, a stub): a listing is an input
+    because a new entry can shadow an import or change what a lister finds, and a non-input's presence is neither (r682: a hand-run
+    repo-root tool made /repo/__pycache__ and every row listing the repo root re-ran). A stamp written before W1276 keeps its old
+    key form until its row runs again (its ld.so.cache by size + mtime, its listings by every name).
+  · HOST FILES (W1276): a stale input outside the repository is said in plain words — `a host file changed: <path> (<kind>)` in the
+    row's reason (`check --explain`, `NOT STAMPED … a host file changed while the suite ran …`) and at the head of the summary line,
+    the one line the bless prints (`… for their current inputs — a host file changed: <path> (N row(s)): …`). A recipe's text
     reads status_json.<pid> as one token; a process inside an image box (pivot_root) reaching a path through a directory fd, an
     fchdir / getdents64 fd or a cwd strace cannot name is skipped and counted (its reads are of the box's copy, which the row's
     traced process made).
@@ -144,6 +185,13 @@ under the box roots (expand_inputs), the file's CONTENT an input there (stronger
 not hooked: 32-bit syscalls, io_uring, what strace's model ignores too (xattrs, statfs). Both: a path read inside a chroot is
 recorded at its in-box name (the box's sources are recorded where the row copied them from), time and randomness, an environment variable (the row's command text is part of its
 identity; its environment is not), a file a make recipe #includes that make's database does not list (stale for make itself too).
+Lookup tables (W1276): one format is modelled (ld.so.cache); gconv-modules.cache and giomodule.cache (also name -> module
+tables) keep their plain keys — they change only with glibc / a gio module package, which also changes what reads them, and no
+re-run is on record; a library a row loads under a name that is neither an input's basename nor a key leading to an input path
+(impossible for a cache-resolved load, which opens the entry's value) is outside the restriction. A listing's key leaves out the
+non-input entries, so a lister whose verdict depends on the PRESENCE of a `__pycache__` (or a run-scoped scratch dir) is not re-run
+when one appears; and a `__pycache__` created by a process the suite did not trace WHILE it ran still unstamps the rows listing that
+directory (the mid-run test sees the directory's times, not which entry moved) — once: the next run stamps them.
 A stat'ed file whose size, mode and mtime are unchanged is not re-read (as before W1143: an edit that keeps all three is not seen); a
 system-prefix file is judged by its metadata. The index key holds every entry of the repository, so `check` (spdx_check's
 `git ls-files .` in omci-utils-ng) re-runs on any commit that changes a tracked path or blob anywhere, not only under its pathspec —
@@ -188,7 +236,6 @@ TARGET_EXEMPT = {
     "test-slot_inspect-rpc": "a subset re-run: test-slot_inspect runs the same slot_inspect_rpc.py --mutants",
     "test-uboot_inspect-rpc": "a subset re-run: test-uboot_inspect-mutants runs the same uboot_inspect_rpc.py --mutants",
     "test-stick_id-pin": "a filer (TASKS #715): tester_report.py --file runs it with SID_PIN=<report> to add that report's pin",
-    "test-mib_build_equiv": "a build-tree equivalence suite run by the orchestrator, not TOOL_TESTS",
     "test-qos_prov-pin": "a filer (TASKS #715): tester_report.py --file runs it with QOS_PROV_REC=<report> to write its golden",
 }
 
@@ -378,6 +425,52 @@ def index_paths():
     return out
 
 
+def git_config_paths():
+    """the version-control CONFIG files of TOP (W1330): the common dir's `config` (shared by every worktree of the repository) and
+    this git dir's `config.worktree` when there is one — the ones a row running git in the tree reads"""
+    out = []
+    for a, name in (("--git-common-dir", "config"), ("--absolute-git-dir", "config.worktree")):
+        rc, o = _git("rev-parse", "--path-format=absolute", a)
+        p = os.path.join(o, name) if rc == 0 and o else None
+        if p and p not in out and os.path.isfile(p):
+            out.append(p)
+    return out
+
+
+def file_sha(p):
+    """the sha256 of a regular file's bytes, None when it is not one / vanished / changed while being read"""
+    try:
+        s0 = os.stat(p)
+        if not stat_mod.S_ISREG(s0.st_mode):
+            return None
+        h = hashlib.sha256()
+        with open(p, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                h.update(b)
+        s1 = os.stat(p)
+    except OSError:
+        return None
+    return h.hexdigest() if (s0.st_size, s0.st_mtime_ns, s0.st_ino) == (s1.st_size, s1.st_mtime_ns, s1.st_ino) else None
+
+
+def resolve_snapshot(suite, store=None):
+    """W1330: every `resolve` input the suite's stamps list, resolved NOW (before the rows run): path -> realpath. A resolve's
+    mid-run test is by TIMES — the path's own and its parent directory's (bvj_cache.changed_mid_run) — and a directory's times move
+    with every entry made or removed in it: r683's bless, the suite's own untraced leak-detection pass ran `check`, whose check-gen
+    makes and removes build/crc_check.h.<pid>, and four omcid rows resolving build/oem_tables read "an input changed while the suite
+    ran". A resolution that is the same before and after the run is unchanged (the residual, accepted as for the index and the
+    lookup tables: a symlink flipped and flipped back while the rows ran)."""
+    import bvj_cache
+    cand = set()
+    for f in glob.glob(os.path.join(store_dir(suite, store), "*.json")):
+        try:
+            ins = json.load(open(f)).get("inputs", [])
+        except (OSError, ValueError):
+            continue
+        cand.update(p for k, p, _f in ins if k == "resolve" and isinstance(p, str))
+    return {p: bvj_cache.fingerprint("resolve", p) for p in cand}
+
+
 def dirty_paths(suite):
     out = []
     for rel in SUITES[suite]["dirty"]:
@@ -404,8 +497,14 @@ class Fp:
         checksum) is keyed by its bytes, as before."""
     def __init__(self):
         import bvj_cache
-        self.fp, self.memo, self.sha, self.bvj = bvj_cache.fingerprint, {}, {}, {}
+        self.fp, self.memo, self.sha, self.bvj, self.tables = bvj_cache.fingerprint, {}, {}, {}, {}
         self.mode, self.sysp = bvj_cache._mode, bvj_cache.SYSTEM_PREFIXES
+
+    def table(self, p):
+        """(tag, entries) when p is a lookup table in a modelled format (table_read), memoised for this check / run"""
+        if p not in self.tables:
+            self.tables[p] = table_read(p)
+        return self.tables[p]
 
     def __call__(self, kind, p):
         k = (kind, p)
@@ -420,6 +519,8 @@ class Fp:
         return self.bvj[k]
 
     def _content_fp(self, kind, p):
+        if kind == "listdir":
+            return listing_fp(p)
         if kind in ("file", "stat", "lstat") and GIT_INDEX.search(p):
             g = git_index_fp(p)
             if g is not None:
@@ -462,8 +563,13 @@ class Fp:
             if not stat_mod.S_ISREG(s.st_mode) or str(s.st_size) != size or self.mode(s) != mode:
                 return False
             return str(s.st_mtime_ns) == mt or self._sha(kind, p) == h
-        if stored.startswith("gitidx:"):
+        if stored.startswith("gitidx:") or stored.startswith("lsx2:"):
             return self(kind, p) == stored
+        tag = stored.split(":", 1)[0]
+        if kind == "table" and tag in TABLE_MODELS:
+            _, _h, names = stored.split(":", 2)
+            t = self.table(p)
+            return t is not None and t[0] == tag and table_fp(tag, t[1], names.split(",") if names else []) == stored
         # a stamp's other forms, and every pre-W1143 one: as before
         return same(kind, stored, self(kind, p) if kind == "recipe" else self._bvj(kind, p))
 
@@ -547,23 +653,238 @@ def git_index_fp(p, out=None):
     return "gitidx:" + h.hexdigest()
 
 
+# ---------------------------------------------------------------------------------------------- lookup tables (W1276, TASKS #723)
+# THE MODEL: an input is keyed by the part of its content that can change the row's verdict. For most files that is all of it; a
+# LOOKUP TABLE — a file whose only use is to answer "name -> where" for the program reading it — can change a verdict only through
+# the entries for the names the row resolved, because what a resolved entry leads to is itself opened, by path, and keyed on its own.
+# Such a file is recognised by its CONTENT (its format's magic), never by its path, and keyed "<tag>:<sha256 of the entries for the
+# row's names>:<the names>" — the names are stored, so a later check re-derives the same restriction from the table as it is then.
+# One format is modelled: glibc's dynamic-linker cache (ld.so.cache, "glibc-ld.so.cache1.1"; libalpm runs ldconfig after EVERY
+# pacman transaction, so before W1276 any package install — r682: net-tools, clevis, partclone — re-ran every row; the libraries a row
+# loads were already inputs by path). A table in a format this tool does not parse keeps its plain key. Not modelled (W1276 §3: no
+# re-run on record, each changes only with the package that also changes what reads it): gconv-modules.cache, giomodule.cache.
+LDC_MAGIC = b"glibc-ld.so.cache1.1"
+SO_NAME = re.compile(r"\.so(\.[0-9]+)*$")
+
+
+def ldcache_parse(data):
+    """the bytes of a glibc ld.so.cache -> [(key, value, flags, hwcap)] in the file's order, or None (not that format, or damaged).
+    The new format (glibc >= 2.32's default), alone or behind the old "ld.so-1.7.0" table (glibc's compat layout); string offsets are
+    relative to the new header, per glibc's elf/dl-cache.h (struct cache_file_new: magic 17 + version 3, nlibs, len_strings, flags
+    (2 little / 3 big endian), padding, extension_offset, unused[3] = 48 bytes; struct file_entry_new: flags, key, value,
+    osversion, hwcap = 24 bytes). Known answer: the selftest's synthetic table, and this host's cache against `ldconfig -p`."""
+    import struct
+    try:
+        off = 0
+        if data.startswith(b"ld.so-1.7.0"):
+            off = (16 + struct.unpack_from("<I", data, 12)[0] * 12 + 7) & ~7
+        if data[off:off + 20] != LDC_MAGIC:
+            return None
+        e = {2: "<", 3: ">"}.get(data[off + 28], "=")
+        nlibs, _lstr = struct.unpack_from(e + "II", data, off + 20)
+        base = off + 48
+        if base + 24 * nlibs > len(data):
+            return None
+
+        def s(o):
+            z = data.index(b"\0", off + o)
+            return data[off + o:z].decode("utf-8", "surrogateescape")
+        out = []
+        for i in range(nlibs):
+            fl, k, v, _osv, hw = struct.unpack_from(e + "iIIIQ", data, base + 24 * i)
+            out.append((s(k), s(v), fl, hw))
+        return out
+    except (struct.error, ValueError, IndexError):
+        return None
+
+
+def ldcache_names(paths, entries):
+    """the names a row resolved through the cache: every input's basename that is a shared-object name (a DT_NEEDED / dlopen name
+    the loader looked up — found through the cache, its entry's value is what was opened; not in it, the default path the loader
+    tried next is a lookup input with that basename), plus every key whose entry leads to a path the row opened (a value whose
+    basename is not its key)"""
+    ps = set(paths)
+    names = {os.path.basename(p) for p in ps if SO_NAME.search(os.path.basename(p))}
+    names |= {k for k, v, _f, _h in entries if v in ps}
+    return sorted(n for n in names if n and "," not in n and ":" not in n)
+
+
+def ldcache_key(entries, names):
+    by = {}
+    for k, v, f, h in entries:
+        by.setdefault(k, []).append("%s\0%d\0%d" % (v, f, h))
+    h = hashlib.sha256(b"ldc1\0")
+    for n in names:
+        h.update(("%s\1%s\2" % (n, "\1".join(by.get(n, ())))).encode("utf-8", "surrogateescape"))
+    return h.hexdigest()
+
+
+# tag -> (parse(bytes) -> entries | None, names(row's input paths, entries) -> [name], key(entries, names) -> hex)
+TABLE_MODELS = {"ldc1": (ldcache_parse, ldcache_names, ldcache_key)}
+TABLE_MAX = 16 << 20
+
+
+def table_read(p):
+    """-> (tag, entries) when p is a regular file in a modelled lookup-table format, else None"""
+    try:
+        s = os.stat(p)
+        if not stat_mod.S_ISREG(s.st_mode) or s.st_size < 32 or s.st_size > TABLE_MAX:
+            return None
+        with open(p, "rb") as f:
+            head = f.read(64)
+            if LDC_MAGIC not in head:
+                return None
+            data = head + f.read()
+    except OSError:
+        return None
+    for tag, (parse, _n, _k) in TABLE_MODELS.items():
+        ent = parse(data)
+        if ent is not None:
+            return tag, ent
+    return None
+
+
+def table_fp(tag, entries, names):
+    return "%s:%s:%s" % (tag, TABLE_MODELS[tag][2](entries, names), ",".join(names))
+
+
+def table_snapshot(suite, store=None):
+    """the lookup tables the suite's stamps list, read NOW (before the rows run): path -> (tag, entries). A table rewritten while
+    the suite ran is still stamped when the row's restricted key is the same before and after (the writer replaces it whole —
+    ldconfig renames a new file over it — so the row read one of the two)"""
+    cand = set()
+    for f in glob.glob(os.path.join(store_dir(suite, store), "*.json")):
+        try:
+            ins = json.load(open(f)).get("inputs", [])
+        except (OSError, ValueError):
+            continue
+        cand.update(p for k, p, _f in ins if k in ("file", "stat", "lstat", "table") and isinstance(p, str))
+    out = {}
+    for p in cand:
+        t = table_read(p)
+        if t is not None:
+            out[p] = t
+    return out
+
+
+def listing_fp(p):
+    """kind "listdir": bvj_cache.listing_fp — "lsx2:<sha256 of the entry SET: names with their types, sorted bytewise>" — WITHOUT
+    the entries the input model already says are not inputs (ignored_input: a Python bytecode cache dir `__pycache__`, a run's
+    scratch, a stub, …). W1276: a `__pycache__` that a hand-run repo-root tool created re-ran every row listing the repo root
+    (Python's importer lists each sys.path directory); a listing IS an input — a new module can shadow an import — but a cache's
+    directory cannot: Python never imports `__pycache__` as a module, and what it caches is keyed by its source, which is an input.
+    W1334 LS1: the key is the SET, not the kernel's order — on btrfs a rewritten file moves to the end of its directory's order, so
+    the order-keyed "lsx1:" unstamped every row listing a directory in which git had rewritten any file. None: not listable."""
+    import bvj_cache
+    try:
+        return bvj_cache.listing_fp(p, skip=lambda q: ignored_input(q, ()))
+    except OSError:
+        return None
+
+
+def is_host(p):
+    """a path outside the repository (and so outside the build tree, which lives in it): the host's own files"""
+    return p.startswith("/") and not (p == TOP or p.startswith(TOP + "/"))
+
+
+def change_why(kind, p, mid=False):
+    """the one-line reason a row's input no longer holds (or moved while the suite ran) — a HOST path is said in plain words"""
+    if is_host(p):
+        what = "the entries this row resolved in the lookup table" if kind == "table" else kind
+        return "a host file changed%s: %s (%s)" % (" while the suite ran (written by nothing it traced)" if mid else "", p, what)
+    rel = os.path.relpath(p, TOP) if p.startswith(TOP + "/") else p
+    if mid:
+        return "an input changed while the suite ran (written by nothing it traced): %s %s" % (kind, p)
+    return "%s %s changed" % (kind, rel)
+
+
+RECIPE_TIMEOUT_S = 120     # one goal's `make -n`: 0.1-2 s measured (W1334 ST1); a line that RUNS under -n is what reaches this
+
+
 def recipe_fp(p):
     """kind "recipe", path "<make dir>::<goal>": the sha256 of `make -j1 -n -B <goal>` — every command make would run for the goal's
     whole closure, variables EXPANDED (W912: make itself is not traced, so a recipe's text and the variables it uses are inputs this
     way; until then every makefile was an input of every goal, and any agent's tool.mk edit re-ran all of them)"""
+    return recipe_probe(p)[0]
+
+
+def recipe_probe(p):
+    """-> (recipe_fp's fingerprint, None) or (None, why it cannot be taken, in plain words). make is run in its own session and the
+    whole session is killed on the timeout: a recipe line make runs for real under -n (it names $(MAKE) or starts with +) may have
+    started a long program, and the pipe would otherwise stay open until that program ended"""
     d, _, goal = p.partition("::")
     try:
-        r = subprocess.run(["make", "-C", d, "-j1", "-n", "-B", "--no-print-directory", goal], capture_output=True, timeout=120,
-                           env=dict(os.environ, MAKEFLAGS="", MAKELEVEL=""))
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if r.returncode != 0:
-        return None
+        pr = subprocess.Popen(["make", "-C", d, "-j1", "-n", "-B", "--no-print-directory", goal], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, start_new_session=True,
+                              env=dict(os.environ, MAKEFLAGS="", MAKELEVEL=""))
+    except OSError as e:
+        return None, "make cannot be started (%s)" % e
+    try:
+        out, err = pr.communicate(timeout=RECIPE_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(pr.pid, 9)
+        except OSError:
+            pass
+        pr.communicate()
+        return None, ("`make -n -B %s` did not return in %d s — a recipe line in its closure RUNS under make -n: one that names "
+                      "$(MAKE) (or starts with +) is executed for real, so it must be a recursive make, or the program it runs must "
+                      "do nothing under make's -n (MAKEFLAGS); a program handed $(MAKE) as an argument runs whole" % (goal, RECIPE_TIMEOUT_S))
+    if pr.returncode != 0:
+        tail = err.decode(errors="replace").strip().splitlines()[-1:] or ["(no output)"]
+        return None, "`make -n -B %s` failed (rc %d): %s" % (goal, pr.returncode, tail[0][:300])
     # a `make test` run names its status-document directory by its own pid (STATUS_JSON_DIR = build/scratch/status_json.<pid>,
     # top Makefile, #514): each `make -n` has another pid, so the expanded text differed on every call and test-status-json was
     # never stamped ("its recipes changed while the suite ran", r662) — the pid is not part of the recipe
-    out = re.sub(rb"(\bstatus_json\.)[0-9]+", rb"\1<pid>", r.stdout)
-    return "sha256:" + hashlib.sha256(out).hexdigest()
+    out = re.sub(rb"(\bstatus_json\.)[0-9]+", rb"\1<pid>", out)
+    return "sha256:" + hashlib.sha256(out).hexdigest(), None
+
+
+def recipe_jobs():
+    try:
+        n = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        n = os.cpu_count() or 1
+    return max(1, min(8, n))
+
+
+def recipe_probes(suite, goals, jobs=None):
+    """{goal: (fingerprint, why)} for a make suite's goals, `jobs` make processes at a time (default min(8, CPUs))"""
+    import concurrent.futures as cf
+    d = os.path.join(TOP, SUITES[suite]["dir"])
+    goals = list(dict.fromkeys(goals))
+    with cf.ThreadPoolExecutor(max_workers=jobs or recipe_jobs()) as ex:
+        return dict(zip(goals, ex.map(lambda g: recipe_probe("%s::%s" % (d, g)), goals)))
+
+
+def recipe_unfingerprinted(probes):
+    """[(goal, why)] of the goals whose recipe cannot be fingerprinted — a pass of theirs could never be stamped (W1334 ST1: r684's
+    first bless ran test-profile-mutants, it passed, and only then read `NOT STAMPED … cannot fingerprint recipe`)"""
+    return [(g, w) for g, (f, w) in probes.items() if f is None]
+
+
+def unfingerprinted_text(bad):
+    return "; ".join("%s: %s" % (g, w) for g, w in bad)
+
+
+def do_recipes(suite, jobs=None):
+    """`recipes`: can every goal of the suite be fingerprinted? (bless_preflight's suite.recipes, before anything is built)"""
+    if SUITES[suite]["kind"] != "make":
+        print("suite_stamp: %s is not a make suite: no recipe to fingerprint" % suite)
+        return 0
+    rows = suite_rows(suite)
+    if rows is None:
+        print("suite_stamp: %s BROKEN PROBE: its rows cannot be read" % suite)
+        return 2
+    t0 = time.time()
+    probes = recipe_probes(suite, [c for _, c in rows], jobs)
+    bad = recipe_unfingerprinted(probes)
+    if bad:
+        print("suite_stamp: %s — %d goal(s) whose recipe cannot be fingerprinted, so `run` refuses the suite: %s"
+              % (suite, len(bad), unfingerprinted_text(bad)))
+        return 1
+    print("suite_stamp: %s — every goal's recipe fingerprinted (%d goals, %.0f s)" % (suite, len(probes), time.time() - t0))
+    return 0
 
 
 def row_state(suite, name, cmd, fp, store=None):
@@ -581,7 +902,7 @@ def row_state(suite, name, cmd, fp, store=None):
         if ignored_input(path, ()):
             continue      # not an input (any more): a stamp written before the rule still lists it
         if f is None or not fp.holds(kind, path, f):
-            return False, "%s %s changed" % (kind, os.path.relpath(path, TOP) if path.startswith(TOP + "/") else path)
+            return False, change_why(kind, path)
     return True, rec
 
 
@@ -711,8 +1032,8 @@ def run_scoped(p):
 def ignored_input(p, extra):
     if p.startswith(("/proc/", "/sys/", "/dev/", "/run/", "/tmp/", "/var/tmp/")) or p in ("/proc", "/sys", "/dev", "/run", "/tmp"):
         return True
-    if "/__pycache__" in p or p.endswith(".pyc"):
-        return True
+    if "/__pycache__/" in p or p.endswith("/__pycache__"):
+        return True      # Python's bytecode cache: validated against its source, which is an input (a sourceless foo.pyc outside it IS a module)
     if "/.git/objects/" in p or p.endswith("/.git/objects"):
         return True      # content-addressed and append-only: a rev a row names is read through refs / HEAD, which stay inputs
     home = os.path.expanduser("~")
@@ -789,7 +1110,7 @@ def fsrec_line_inputs(tdir, line, written, broken):
         boxed = []
         ins, _why = bvj_cache.analyse(fsrec.line_events(os.path.join(line, "ev"), boxed), cwd, written=written, boxed=boxed)
     except (bvj_cache.Broken, OSError, ValueError) as e:
-        broken.append("unreadable record (%s)" % str(e)[:120])
+        broken.append("unreadable record (%s)" % str(e)[:200])
         return [], None, 1
     note = None
     if boxed:
@@ -815,6 +1136,10 @@ def recorder_choice():
     ok, why = fsrec.health()
     if ok:
         return "fsrec", why
+    if os.environ.get(fsrec.ENV_NONE):
+        # W1330: the launch above found it unusable OUTSIDE the sandbox — its reason, not this process's: inside host_guard's bwrap
+        # a root-owned recorder reads as uid 65534
+        why = "%s (fsrec.py launch, outside the sandbox)" % os.environ[fsrec.ENV_NONE]
     if want == "fsrec":
         raise Refused("SUITE_STAMP_RECORDER=fsrec, but fsrec is not usable: %s" % why)
     return "strace", "fsrec not usable: %s" % why
@@ -1342,6 +1667,9 @@ def do_check(suite, explain=False, store=None, quiet=False):
             print(l)
     fp = Fp()
     miss, newest = [], ""
+    # --explain on a make suite: every goal's recipe is fingerprinted (in parallel) — one that cannot be is said on its row, because
+    # `run` refuses the suite for it (W1334 ST1)
+    probes = recipe_probes(suite, [c for _, c in rows]) if explain and SUITES[suite]["kind"] == "make" else {}
     for n, c in rows:
         ok, x = row_state(suite, n, c, fp, store)
         if ok:
@@ -1349,11 +1677,26 @@ def do_check(suite, explain=False, store=None, quiet=False):
         else:
             miss.append((n, c, x))
         if explain:
-            print("  %-4s %-44s %s" % ("ok" if ok else "MISS", n, ("stamped %s" % x.get("stamped")) if ok else x))
+            nofp = probes.get(c, (True, None))[1]
+            print("  %-4s %-44s %s%s" % ("ok" if ok else "MISS", n, ("stamped %s" % x.get("stamped")) if ok else x,
+                                         ("; ITS RECIPE CANNOT BE FINGERPRINTED (`run` refuses the suite): %s" % nofp) if nofp else ""))
+    if explain and probes:
+        bad = recipe_unfingerprinted(probes)
+        print("suite_stamp: %s — %s" % (suite, ("%d goal(s) whose recipe cannot be fingerprinted, so `run` refuses the suite: %s"
+                                               % (len(bad), ", ".join(g for g, _ in bad))) if bad else
+                                        "every goal's recipe fingerprinted"))
     if not quiet:
         if miss:
-            print("suite_stamp: %s has %d of %d row(s) without a passing run for their current inputs: %s%s" % (
-                suite, len(miss), len(rows), "; ".join("%s (%s)" % (n, w) for n, _, w in miss[:6]) + (" …" if len(miss) > 6 else ""),
+            # W1276: a host file behind the misses is said first, in plain words — the bless shows only this line
+            hosts = {}
+            for _n, _c, w_ in miss:
+                m_ = re.match(r"a host file changed: (\S+)", w_)
+                if m_:
+                    hosts[m_.group(1)] = hosts.get(m_.group(1), 0) + 1
+            head = "".join(" — a host file changed: %s (%d row(s))" % (p_, k_) for p_, k_ in
+                           sorted(hosts.items(), key=lambda x: -x[1])[:3])
+            print("suite_stamp: %s has %d of %d row(s) without a passing run for their current inputs%s: %s%s" % (
+                suite, len(miss), len(rows), head, "; ".join("%s (%s)" % (n, w) for n, _, w in miss[:6]) + (" …" if len(miss) > 6 else ""),
                 waived_tail(waived, why)))
         else:
             print("suite_stamp: %s PASSED for these inputs — all %d row(s) stamped (newest %s)%s" % (suite, len(rows), newest,
@@ -1504,6 +1847,17 @@ def do_run(suite, run_all=False, store=None, only=None):
                                                                                 if only is not None else ("all %d row(s) stamped" % len(rows)),
                                                                                 waived_tail(waived, why)))
         return 0
+    # a make goal's expanded recipes before the run: one that differs after it (a makefile edited meanwhile) is not stamped; one that
+    # cannot be fingerprinted could never be stamped, so the suite is REFUSED here, before any row runs (W1334 ST1)
+    recipe_before = {}
+    if SUITES[suite]["kind"] == "make":
+        probes = recipe_probes(suite, [c for _, c in todo])
+        bad = recipe_unfingerprinted(probes)
+        if bad:
+            print("suite_stamp: %s REFUSED — %d goal(s) whose recipe cannot be fingerprinted, so a pass could not be stamped; "
+                  "nothing ran: %s" % (suite, len(bad), unfingerprinted_text(bad)))
+            return 3
+        recipe_before = {c: f for c, (f, _w) in probes.items()}
     try:
         rec, rwhy = recorder_choice()
     except Refused as e:
@@ -1519,12 +1873,17 @@ def do_run(suite, run_all=False, store=None, only=None):
     stream = StreamParse(os.path.join(out, "trace"), stream_jobs())
     try:
         t0 = time.time()
-        # a make goal's expanded recipes before the run: one that differs after it (a makefile edited meanwhile) is not stamped
-        recipe_before = ({c: recipe_fp("%s::%s" % (os.path.join(TOP, SUITES[suite]["dir"]), c)) for _, c in todo}
-                         if SUITES[suite]["kind"] == "make" else {})
         # the tree's version-control index(es) by their entries before the run: a `git status` anyone runs meanwhile rewrites the stat
         # cache and moves the file's times, which alone is not "an input changed while the suite ran" (W1143; judge() below)
         index_before = {p: git_index_fp(p) for p in index_paths()}
+        # the git CONFIG by its bytes before the run (W1330): git rewrites it whole through config.lock even when nothing in it
+        # changes — a branch deletion (`git branch -D`, every agent worktree's cleanup) rewrites the common dir's config, which every
+        # worktree of the repository shares; r683's bless left five luci-mutants rows unstamped on ".git/config" with the same bytes
+        config_before = {p: file_sha(p) for p in git_config_paths()}
+        # each resolution the stamps list, before the run (W1330): a parent directory's times are not a resolution (resolve_snapshot)
+        resolve_before = resolve_snapshot(suite, store)
+        # the lookup tables the stamps list, before the run (W1276): one rewritten meanwhile is judged on the row's own entries
+        tables_before = table_snapshot(suite, store)
         stream.start()
         try:
             res = run_rows(suite, todo, out, rec=rec)
@@ -1674,15 +2033,28 @@ def do_run(suite, run_all=False, store=None, only=None):
                 out_ += r
             return out_
 
+        def changed_across_run(kind, p):
+            """did an input the run's snapshots hold change between the run's start and now? None: no snapshot holds it (the times
+            decide). The git config by its bytes and a resolution by its result are decided by the snapshot ALONE — the same is
+            unchanged whatever the times say (rewritten whole, a parent's temp file), a difference is a change whatever they say
+            (a link retargeted moves no time this test reads: the link is a path component, not the path). The index stays
+            times-first (index_before: the same entries after a rewrite are unchanged)."""
+            if kind in ("file", "stat", "lstat") and config_before.get(p) is not None:
+                return file_sha(p) != config_before[p]
+            if kind == "resolve" and resolve_before.get(p) is not None:
+                return fp(kind, p) != resolve_before[p]
+            return None
+
         def judge(kind, p):
             r = judged.get((kind, p))
             if r is None:
                 if ignored_input(p, extra) or own_work(kind, p, written, written_dirs) or ignored_listing(kind, p):
                     r = ("skip",)
-                elif mid_run(kind, p, t0) and not (index_before.get(p) is not None and fp(kind, p) == index_before[p]):
-                    r = ("mid",)
                 else:
-                    r = ("fp", fp(kind, p))
+                    moved = changed_across_run(kind, p)
+                    if moved is None:
+                        moved = mid_run(kind, p, t0) and not (index_before.get(p) is not None and fp(kind, p) == index_before[p])
+                    r = ("mid",) if moved else ("fp", fp(kind, p))
                 judged[(kind, p)] = r
             return r
         for n, c in todo:
@@ -1704,12 +2076,17 @@ def do_run(suite, run_all=False, store=None, only=None):
                 unstamped.append((n, "the tree became DIRTY during the run"))
                 continue
             inputs, nwhy = [], None  # not `why`: that is the waiver's reason, printed below (W1052)
-            for kind, p in dict.fromkeys(expand(ins_n)):
+            ins_x = list(dict.fromkeys(expand(ins_n)))
+            tables = {}              # a lookup table the row read -> was it rewritten while the suite ran (W1276)
+            for kind, p in ins_x:
                 j = judge(kind, p)
                 if j[0] == "skip":
                     continue
+                if kind in ("file", "stat", "lstat") and fp.table(p) is not None:
+                    tables[p] = tables.get(p, False) or j[0] == "mid"
+                    continue
                 if j[0] == "mid":
-                    nwhy = "an input changed while the suite ran (written by nothing it traced): %s %s" % (kind, p)
+                    nwhy = change_why(kind, p, mid=True)
                     break
                 f = j[1]
                 if kind == "recipe" and f != recipe_before.get(c):
@@ -1721,6 +2098,20 @@ def do_run(suite, run_all=False, store=None, only=None):
                     nwhy = "cannot fingerprint %s %s" % (kind, p)
                     break
                 inputs.append([kind, p, f])
+            if not nwhy and tables:
+                paths = [p for _k, p in ins_x]
+                for p, moved in tables.items():
+                    tag, ent = fp.table(p)
+                    names = set(TABLE_MODELS[tag][1](paths, ent))
+                    old_t = tables_before.get(p) if moved else None
+                    if old_t is not None and old_t[0] == tag:
+                        names |= set(TABLE_MODELS[tag][1](paths, old_t[1]))
+                    names = sorted(names)
+                    f = table_fp(tag, ent, names)
+                    if moved and (old_t is None or old_t[0] != tag or table_fp(tag, old_t[1], names) != f):
+                        nwhy = change_why("table", p, mid=True)
+                        break
+                    inputs.append(["table", p, f])
             if nwhy:
                 unstamped.append((n, nwhy))
                 continue
@@ -1809,6 +2200,9 @@ def run_lock_drop(fd):
 
 
 def main(argv):
+    if argv in (["-h"], ["--help"]):
+        print(__doc__)
+        return 0
     if argv == ["--selftest"]:
         return selftest()
     if argv == ["--list"]:
@@ -1830,6 +2224,8 @@ def main(argv):
         return 2
     if argv == ["check"] or argv == ["check", "--explain"]:
         return do_check(suite, explain=len(argv) == 2, store=store)[0]
+    if argv == ["recipes"]:
+        return do_recipes(suite)
     if argv[:1] == ["run"]:
         rest, run_all, only = argv[1:], False, None
         while rest:
@@ -1878,7 +2274,8 @@ def selftest():
     d = tempfile.mkdtemp(prefix="suite_stamp_selftest.", dir=sd)
     checks = []
     saved_tmp = tempfile.tempdir
-    saved_env = {k: os.environ.pop(k, None) for k in ("SUITE_WAIVE", "SUITE_WAIVE_WHY")}   # an ambient waiver biases nothing here
+    # an ambient waiver (or a launch's no-recorder reason, W1330) biases nothing here
+    saved_env = {k: os.environ.pop(k, None) for k in ("SUITE_WAIVE", "SUITE_WAIVE_WHY", "SUITE_FSREC_NONE")}
     # the clauses up to "recorder:" are strace's (a row failing only when ptraced, the RAM retry, a stamp's recorder "strace"): pinned
     # to strace, or a host where fsrec is installed and healthy runs them under fsrec and five fail (W1185, measured 2026-11-09);
     # the recorder clauses below set / clear it themselves, and the fsrec path patches recorder_choice
@@ -2256,6 +2653,83 @@ def selftest():
                        and "NOT STAMPED rg — an input changed while the suite ran" in mo))
         run("--suite", "fu", "--stamps", store, "run")
         ran()
+        # W1330 — the git CONFIG rewritten whole DURING the run with the same bytes (what `git branch -D` does to the common dir's
+        # config, r683's bless): rg stamped; a config whose bytes changed during the run → not stamped; mutant (no config snapshot
+        # before the run) → the identical rewrite alone unstamps it
+        cfgp = os.path.join(d, ".git", "config")
+        rg_reads_cfg = any(k == "file" and p.endswith("/.git/config") for k, p, _f in json.load(open(row_path(
+            "fu", "rg", "git ls-files inputs >/dev/null && echo rg >> %s" % log, store))).get("inputs", []))
+
+        def cfg_rewrite(extra=b""):
+            def act():
+                b = open(cfgp, "rb").read()
+                time.sleep(0.05)
+                open(cfgp + ".lock", "wb").write(b + extra)
+                os.replace(cfgp + ".lock", cfgp)             # git's own way: config.lock renamed over config
+            return act
+        G["run_rows"] = rr_then(cfg_rewrite())
+        rc, o = run("--suite", "fu", "--stamps", store, "run", "--all")
+        _gc = G["git_config_paths"]
+        G["git_config_paths"] = lambda: []
+        mo = run("--suite", "fu", "--stamps", store, "run", "--all")[1]
+        G["git_config_paths"] = _gc
+        cfg0 = open(cfgp, "rb").read()
+        G["run_rows"] = rr_then(cfg_rewrite(b'[branch "w1330"]\n\tmerge = refs/heads/w1330\n'))
+        eo = run("--suite", "fu", "--stamps", store, "run", "--all")[1]
+        G["run_rows"] = _rr
+        open(cfgp, "wb").write(cfg0)
+        time.sleep(0.3)
+        ran()
+        checks.append(("git config: rewritten whole with the same bytes DURING the run → rg stamped; with other bytes → not stamped; "
+                       "mutant (no config snapshot) → the identical rewrite unstamps it [rg reads .git/config: %s]" % rg_reads_cfg,
+                       rg_reads_cfg and rc == 0 and "NOT STAMPED" not in o
+                       and "NOT STAMPED rg — an input changed while the suite ran (written by nothing it traced): file " in eo
+                       and ".git/config" in eo and "NOT STAMPED rg — an input changed while the suite ran" in mo))
+        run("--suite", "fu", "--stamps", store, "run")
+        ran()
+        # W1330 — a RESOLUTION whose parent directory gained and lost an entry DURING the run (the suite's own untraced pass's temp
+        # file in omci-utils-ng/build, r683): the row that resolved a DIRECTORY there (build/oem_tables's shape: a regular file's
+        # resolve is already judged by its own mtime, mid_run) stamped; a resolution that CHANGED during the run → not stamped;
+        # mutant (no resolution snapshot) → the parent's temp file alone unstamps it
+        w("rs1/sub/x.txt", "X\n")
+        w("rs2/sub/x.txt", "X\n")
+        os.symlink("rs1", os.path.join(d, "rsl"))
+        w("port_scoping/suites/r.tsv", "rr\tls rsl/sub >/dev/null && cat rsl/sub/x.txt >/dev/null && echo rr >> %s\n" % log)
+        SUITES["fr"] = {"kind": "cmds", "list": "port_scoping/suites/r.tsv", "jobs": 1, "dirty": ["omci-utils-ng"]}
+        gitc("add", "-A")
+        gitc("commit", "-qm", "r")
+        rc0, o0 = run("--suite", "fr", "--stamps", store, "run")
+        has_res = any(k == "resolve" and p.endswith("/rsl/sub") for k, p, _f in json.load(open(row_path(
+            "fr", "rr", "ls rsl/sub >/dev/null && cat rsl/sub/x.txt >/dev/null && echo rr >> %s" % log, store))).get("inputs", []))
+
+        def tmp_in_parent():
+            t_ = os.path.join(d, "rs1", "tmp.%d" % os.getpid())
+            open(t_, "w").close()
+            os.remove(t_)                                   # rs1's mtime moved; rsl/sub resolves as before
+
+        def retarget():
+            os.symlink("rs2", os.path.join(d, "rsl.new"))
+            os.replace(os.path.join(d, "rsl.new"), os.path.join(d, "rsl"))   # rsl/sub now resolves into rs2
+        G["run_rows"] = rr_then(tmp_in_parent)
+        rc, o = run("--suite", "fr", "--stamps", store, "run", "--all")
+        _rs = G["resolve_snapshot"]
+        G["resolve_snapshot"] = lambda suite, store=None: {}
+        mo = run("--suite", "fr", "--stamps", store, "run", "--all")[1]
+        G["resolve_snapshot"] = _rs
+        run("--suite", "fr", "--stamps", store, "run", "--all")
+        G["run_rows"] = rr_then(retarget)
+        eo = run("--suite", "fr", "--stamps", store, "run", "--all")[1]
+        G["run_rows"] = _rr
+        os.remove(os.path.join(d, "rsl"))
+        os.symlink("rs1", os.path.join(d, "rsl"))
+        time.sleep(0.3)
+        ran()
+        checks.append(("resolutions: the parent gained and lost a temp file DURING the run → rr stamped; the link retargeted during "
+                       "the run → not stamped (resolve); mutant (no resolution snapshot) → the temp file alone unstamps it [first run "
+                       "rc %s, a resolve input stored: %s]" % (rc0, has_res),
+                       rc0 == 0 and has_res and rc == 0 and "NOT STAMPED" not in o
+                       and "NOT STAMPED rr — an input changed while the suite ran (written by nothing it traced): resolve " in eo
+                       and "NOT STAMPED rr — an input changed while the suite ran" in mo))
         # the index parser against git's own answer, in v2 and in v4 (prefix-compressed names): the entries git lists, one key for both
         lsf = []
         for l in gitc("ls-files", "-s", "-z").stdout.split(b"\0"):
@@ -2405,12 +2879,57 @@ def selftest():
                            run("--suite", "fm", "--stamps", store, "run", "--all")[0] == 3))
             os.environ.pop("SUITE_STAMP_RECORDER")
             checks.append(("recorder: fsrec unusable and nothing forced → strace", recorder_choice()[0] == "strace"))
+            # W1330: inside host_guard a root-owned fsrec reads as uid 65534 — the reason said is the launch's (outside), when given
+            r_own = recorder_choice()[1]
+            os.environ[fsrec_mod.ENV_NONE] = "selftest: the launch's own reason"
+            r_launch = recorder_choice()[1]
+            os.environ.pop(fsrec_mod.ENV_NONE)
+            checks.append(("recorder: the reason said is fsrec.py launch's when it ran the suite without a recorder, else its own",
+                           "the launch's own reason" in r_launch and "selftest: not usable" not in r_launch
+                           and "selftest: not usable" in r_own))
         finally:
+            os.environ.pop(getattr(fsrec_mod, "ENV_NONE", "SUITE_FSREC_NONE"), None)
             os.environ.pop("SUITE_STAMP_RECORDER", None)
             if saved_h is None:
                 fsrec_mod._HEALTH.pop("r", None)
             else:
                 fsrec_mod._HEALTH["r"] = saved_h
+        # W1334 ST1: a goal whose recipe cannot be fingerprinted — a line naming $(MAKE) that is no make RUNS under -n (r684:
+        # test-profile-mutants' driver) — is REFUSED before any row runs; check --explain and `recipes` name it
+        os.environ["SUITE_STAMP_RECORDER"] = "strace"
+        saved_rt, _ru = G["RECIPE_TIMEOUT_S"], G["recipe_unfingerprinted"]
+        G["RECIPE_TIMEOUT_S"] = 1
+        w("ng/Makefile", mk.replace("XMSG := ok", "XMSG := o").replace("test-y:\n\tcat src/y.txt",
+                                                                       "test-y:\n\tsleep 4; : $(MAKE); cat src/y.txt"))
+        try:
+            rc, o = run("--suite", "fm", "--stamps", store, "run")
+            checks.append(("recipe: a goal whose recipe cannot be fingerprinted (a line naming $(MAKE) runs under -n and outlives "
+                           "the timeout) → run REFUSED (3) before any row ran, the goal and the cause named",
+                           rc == 3 and "REFUSED" in o and "test-y: `make -n -B test-y` did not return" in o and "$(MAKE)" in o
+                           and "test-x:" not in o and ran() == []))
+            rc, o = run("--suite", "fm", "--stamps", store, "check", "--explain")
+            lx = [l for l in o.splitlines() if l.strip().split()[1:2] == ["test-x"]]
+            ly = [l for l in o.splitlines() if l.strip().split()[1:2] == ["test-y"]]
+            checks.append(("recipe: check --explain says it on that goal's row only, and in its summary line",
+                           len(lx) == 1 and len(ly) == 1 and "ITS RECIPE CANNOT BE FINGERPRINTED" in ly[0]
+                           and "FINGERPRINTED" not in lx[0] and "1 goal(s) whose recipe cannot be fingerprinted" in o))
+            rr, orr = run("--suite", "fm", "recipes")
+            rc_c, o_c = run("--suite", "fc", "recipes")
+            checks.append(("recipe: `recipes` → 1 naming that goal alone; a cmds suite → 0, nothing to fingerprint",
+                           rr == 1 and "test-y:" in orr and "test-x:" not in orr and rc_c == 0 and "not a make suite" in o_c))
+            # the mutant: the refusal dropped — the row runs, passes, and is NOT stamped (r684's first bless, after 4.7 hours of mutants)
+            G["recipe_unfingerprinted"] = lambda probes: []
+            try:
+                rc, o = run("--suite", "fm", "--stamps", store, "run")
+            finally:
+                G["recipe_unfingerprinted"] = _ru
+            checks.append(("recipe mutant: the refusal dropped → the row runs and ends NOT STAMPED (cannot fingerprint): the "
+                           "clauses above bite", ran() == ["test-y"] and "cannot fingerprint recipe" in o
+                           and run("--suite", "fm", "--stamps", store, "check")[0] == 1))
+        finally:
+            G["RECIPE_TIMEOUT_S"], G["recipe_unfingerprinted"] = saved_rt, _ru
+            os.environ.pop("SUITE_STAMP_RECORDER", None)
+            w("ng/Makefile", mk.replace("XMSG := ok", "XMSG := o"))     # the makefile the stamps above were taken on
         # W1167: the fsrec path end to end with the unprivileged stand-in recorder (port_scoping/fsrec/fake_recorder.py: it sees no
         # syscall; each line "reads" inputs/<row>.txt) — the delegated scope, a cgroup per line, the registry, the demux, the stream
         # parse, the stamps (recorder fsrec), --rows, the budget, and NO strace re-run pass for a failing row
@@ -2491,6 +3010,255 @@ def selftest():
                     print("    guarded run rc %d:\n%s" % (r.returncode, (r.stdout + r.stderr)[-1500:]))
             else:
                 print("  SKIP  fsrec path inside host_guard: no bwrap here")
+        # ---- W1276: the input model — a lookup table keyed by the row's own entries, a listing without non-input entries, the
+        # bytecode cache rule, a host file said in plain words. Each clause FAILS on the pre-W1276 code (noted per clause).
+        import struct as _st
+
+        def ldc(entries):
+            """a glibc ld.so.cache (new format, little endian) holding [(key, value)]"""
+            strs, offs = b"", []
+            base = 48 + 24 * len(entries)
+            for k_, v_ in entries:
+                ko = base + len(strs)
+                strs += k_.encode() + b"\0"
+                vo = base + len(strs)
+                strs += v_.encode() + b"\0"
+                offs.append((ko, vo))
+            hdr = LDC_MAGIC + _st.pack("<II", len(entries), len(strs)) + bytes([2, 0, 0, 0]) + _st.pack("<IIII", 0, 0, 0, 0)
+            return hdr + b"".join(_st.pack("<iIIIQ", 0x303, ko, vo, 0, 0) for ko, vo in offs) + strs
+        ent0 = [("libfoo.so.1", "/usr/lib/libfoo.so.1"), ("libc.so.6", "/usr/lib/libc.so.6")]
+        got = ldcache_parse(ldc(ent0))
+        host_ok, host_n = None, 0
+        if os.path.isfile("/etc/ld.so.cache") and shutil.which("ldconfig"):
+            he = ldcache_parse(open("/etc/ld.so.cache", "rb").read())
+            lp = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True).stdout.splitlines()
+            ref = {(m_.group(1), m_.group(2)) for m_ in (re.match(r"\s+(\S+) \(.*\) => (\S+)$", l_) for l_ in lp[1:]) if m_}
+            host_ok, host_n = he is not None and {(k_, v_) for k_, v_, _f, _h in he} == ref and len(ref) > 0, len(ref)
+        checks.append(("lookup tables (W1276): ld.so.cache parser — a synthetic table read back exactly, garbage and a truncated table "
+                       "-> None; this host's cache == `ldconfig -p` (%s)" % ("%d entries" % host_n if host_ok is not None
+                                                                         else "no cache / ldconfig on this host"),
+                       got is not None and [(k_, v_) for k_, v_, _f, _h in got] == ent0 and ldcache_parse(b"junk" * 20) is None
+                       and ldcache_parse(ldc(ent0)[:60]) is None and host_ok is not False))
+        os.makedirs(os.path.join(d, "tbl", "libs"), exist_ok=True)
+        tblp = os.path.join(d, "tbl", "ld.so.cache")
+
+        def wt(entries):
+            open(tblp, "wb").write(ldc(entries))
+            time.sleep(0.3)
+        wt(ent0)
+        w("tbl/libs/libfoo.so.1", "lib\n")
+        w("port_scoping/suites/t.tsv", "rt\tcat tbl/ld.so.cache tbl/libs/libfoo.so.1 >/dev/null && echo rt >> %s\n"
+                                       "rn\tcat inputs/a.txt >/dev/null && echo rn >> %s\n" % (log, log))
+        SUITES["ft"] = {"kind": "cmds", "list": "port_scoping/suites/t.tsv", "jobs": 2, "dirty": ["omci-utils-ng"]}
+
+        def tstored():
+            rec = json.load(open(row_path("ft", "rt", dict(list_rows(os.path.join(d, "port_scoping/suites/t.tsv")))["rt"], store)))
+            return [(k_, f_) for k_, p_, f_ in rec["inputs"] if p_ == tblp]
+        rc, o = run("--suite", "ft", "--stamps", store, "run")
+        ts = tstored()
+        checks.append(("lookup tables: a row that read the table is stamped with ONE `table` key naming the libraries it resolved "
+                       "(libfoo.so.1), not the file's bytes [%s]" % (ts[:1],),
+                       rc == 0 and ran() == ["rn", "rt"] and len(ts) == 1 and ts[0][0] == "table"
+                       and ts[0][1].startswith("ldc1:") and "libfoo.so.1" in ts[0][1].split(":", 2)[2].split(",")))
+        wt(ent0 + [("libbar.so.2", "/usr/lib/libbar.so.2")])
+        rc, o = run("--suite", "ft", "--stamps", store, "check")
+        checks.append(("lookup tables: the table rewritten with an entry for a library no row loads → no row misses (pre-W1276: rt "
+                       "missed on `file … ld.so.cache changed`)", rc == 0))
+        wt(ent0 + [("libbar.so.2", "/usr/lib/libbar.so.2"), ("libfoo.so.1", "/opt/other/libfoo.so.1")])
+        rc, o = run("--suite", "ft", "--stamps", store, "check")
+        checks.append(("lookup tables: a new entry for a library the row loads (the loader may now pick another file) → that row "
+                       "misses, the other does not [%r]" % o.strip()[-120:],
+                       rc == 1 and "rt (table tbl/ld.so.cache changed)" in o and "rn (" not in o))
+        _ln = TABLE_MODELS["ldc1"]
+        TABLE_MODELS["ldc1"] = (_ln[0], lambda paths, ent: [], _ln[2])   # mutant: the cache dropped (no names restrict it)
+        run("--suite", "ft", "--stamps", store, "run", "--all")
+        wt(ent0)
+        wt(ent0 + [("libfoo.so.1", "/opt/other2/libfoo.so.1")])
+        mrc = run("--suite", "ft", "--stamps", store, "check")[0]
+        TABLE_MODELS["ldc1"] = _ln
+        wt(ent0)
+        checks.append(("lookup tables mutant: the table not keyed at all (the cache simply dropped) → the entry above does not "
+                       "miss (rc %s): the soundness clause bites" % mrc, mrc == 0))
+        run("--suite", "ft", "--stamps", store, "run", "--all")
+        ran()
+        G["run_rows"] = rr_then(lambda: wt(ent0 + [("libbaz.so.3", "/usr/lib/libbaz.so.3")]))
+        rc, o = run("--suite", "ft", "--stamps", store, "run", "--all")
+        _ts = G["table_snapshot"]
+        G["table_snapshot"] = lambda suite, store=None: {}                 # mutant: no snapshot before the run
+        G["run_rows"] = rr_then(lambda: wt(ent0 + [("libqux.so.4", "/usr/lib/libqux.so.4")]))
+        mo = run("--suite", "ft", "--stamps", store, "run", "--all")[1]
+        G["table_snapshot"] = _ts
+        G["run_rows"] = rr_then(lambda: wt(ent0 + [("libfoo.so.1", "/opt/mid/libfoo.so.1")]))
+        eo = run("--suite", "ft", "--stamps", store, "run", "--all")[1]
+        G["run_rows"] = _rr
+        ran()
+        checks.append(("lookup tables: rewritten DURING the run with an unrelated entry → rt stamped (pre-W1276: NOT STAMPED, r682e's "
+                       "pacman); with an entry for its library → NOT STAMPED; mutant (no snapshot before the run) → the unrelated "
+                       "rewrite unstamps it", rc == 0 and "NOT STAMPED" not in o and "NOT STAMPED rt — an input changed while the "
+                       "suite ran (written by nothing it traced): table" in eo and "NOT STAMPED rt" in mo))
+        # listings: a `__pycache__` (a non-input) entry is not part of a listing's key; a new module, a sourceless .pyc are
+        os.makedirs(os.path.join(d, "lst"), exist_ok=True)
+        w("lst/mod.py", "x = 1\n")
+        w("port_scoping/suites/l.tsv", "rl\tls lst >/dev/null && echo rl >> %s\n" % log)
+        SUITES["fl"] = {"kind": "cmds", "list": "port_scoping/suites/l.tsv", "jobs": 1, "dirty": ["omci-utils-ng"]}
+        rc0 = run("--suite", "fl", "--stamps", store, "run")[0]
+        os.makedirs(os.path.join(d, "lst", "__pycache__"))
+        time.sleep(0.3)
+        rc1, o1 = run("--suite", "fl", "--stamps", store, "check")
+        w("lst/new.py", "y = 2\n")
+        rc2, o2 = run("--suite", "fl", "--stamps", store, "check")
+        os.remove(os.path.join(d, "lst", "new.py"))
+        time.sleep(0.3)                  # as w(): a listing changed just now would read as "changed while the suite ran"
+        run("--suite", "fl", "--stamps", store, "run")
+        w("lst/old.pyc", "pyc\n")
+        rc3 = run("--suite", "fl", "--stamps", store, "check")[0]
+        os.remove(os.path.join(d, "lst", "old.pyc"))
+        time.sleep(0.3)                  # as w(): a listing changed just now would read as "changed while the suite ran"
+        _lf = G["listing_fp"]
+        G["listing_fp"] = lambda p: "lsx2:constant"                         # mutant: a listing key blind to its entries
+        run("--suite", "fl", "--stamps", store, "run", "--all")
+        w("lst/new2.py", "z = 3\n")
+        mrc, mo_ = run("--suite", "fl", "--stamps", store, "check")
+        G["listing_fp"] = _lf
+        os.remove(os.path.join(d, "lst", "new2.py"))
+        time.sleep(0.3)                  # as w(): a listing changed just now would read as "changed while the suite ran"
+        run("--suite", "fl", "--stamps", store, "run")
+        ran()
+        checks.append(("listings: a new `__pycache__` dir in a listed directory → no miss (pre-W1276: `listdir … changed`, r682's repo "
+                       "root); a new module → miss; a sourceless .pyc → miss; mutant (a constant listing key) → the new module does "
+                       "not miss [rc %s %s %s %s, mutant %s %r]" % (rc0, rc1, rc2, rc3, mrc, mo_.strip()[-200:]),
+                       rc0 == 0 and rc1 == 0 and rc2 == 1 and "rl (listdir lst changed)" in o2 and rc3 == 1 and mrc == 0))
+        # W1334 LS1: a listing's key is its entry SET (names with their types, sorted bytewise), never the kernel's ORDER. On btrfs
+        # (/home) a file rewritten by tmp + rename — git's way — or by rm + create moves to the END of its directory's order with the
+        # set unchanged; the order-keyed "lsx1:" unstamped every row listing a directory in which any tracked file was rewritten
+        # (r684's first bless: 105 of 123, 35 of 35, 60 of 61, 20 of 20 rows, `listdir … changed`, no name added or removed)
+        lso = os.path.join(d, "lso")
+
+        def lso_fp_kernel(p):            # mutant (1): the pre-LS1 key — entries in the order getdents64 returns them
+            h = hashlib.sha256(b"lsx2\0")
+            try:
+                with os.scandir(p) as it:
+                    for e in it:
+                        if ignored_input(os.path.join(p, e.name), ()):
+                            continue
+                        t = "l" if e.is_symlink() else ("d" if e.is_dir(follow_symlinks=False) else "f")
+                        h.update(e.name.encode("utf-8", "surrogateescape") + b"\0" + t.encode() + b"\0")
+            except OSError:
+                return None
+            return "lsx2:" + h.hexdigest()
+
+        def lso_fp_names(p):             # mutant (4): the set's NAMES without their types
+            try:
+                return "lsx2:" + hashlib.sha256("\0".join(sorted(os.listdir(p))).encode("utf-8", "surrogateescape")).hexdigest()
+            except OSError:
+                return None
+
+        def lso_rewrite():
+            """the FIRST entry in the current order by tmp + rename, the second by rm + create (on btrfs both move to the end, so
+            the order moves whatever it was): the set unchanged -> (kernel order before, after)"""
+            o0 = os.listdir(lso)
+            x, y = o0[0], o0[1]
+            open(os.path.join(lso, x + ".tmp"), "w").write("%s%s\n" % (x, time.time()))
+            os.rename(os.path.join(lso, x + ".tmp"), os.path.join(lso, x))
+            os.remove(os.path.join(lso, y))
+            open(os.path.join(lso, y), "w").write("%s%s\n" % (y, time.time()))
+            time.sleep(0.3)              # as w(): a listing changed just now would read as "changed while the suite ran"
+            return o0, os.listdir(lso)
+
+        def lso_mutant(fn, change):
+            """stamp under the mutant key `fn`, make `change`, check under it -> (rc, output); the real key restored"""
+            _lf = G["listing_fp"]
+            G["listing_fp"] = fn
+            try:
+                run("--suite", "fo", "--stamps", store, "run", "--all")
+                r = change()
+                return run("--suite", "fo", "--stamps", store, "check") + (r,)
+            finally:
+                G["listing_fp"] = _lf
+
+        def lso_restamp():
+            time.sleep(0.3)
+            return run("--suite", "fo", "--stamps", store, "run")[0]
+        for n in "abcde":
+            w("lso/" + n, n + "\n")
+        w("port_scoping/suites/lo.tsv", "ro\tls lso >/dev/null && echo ro >> %s\n" % log)
+        SUITES["fo"] = {"kind": "cmds", "list": "port_scoping/suites/lo.tsv", "jobs": 1, "dirty": ["omci-utils-ng"]}
+        why_lso = "ro (listdir lso changed)"
+        # (1) rewritten: holds; mutant (kernel order) -> unstamped. Non-vacuous only if the kernel order MOVED (it does on btrfs,
+        # where the fixture lives: omci-utils-ng/build/scratch); a filesystem that keeps the order (ext4's hashed directories,
+        # tmpfs) cannot tell the two keys apart, so the clause is SKIPPED there, named BROKEN PROBE, never passed
+        a0 = lso_restamp()
+        o0, o1 = lso_rewrite()
+        rc1, out1 = run("--suite", "fo", "--stamps", store, "check")
+        mrc1, mo1, (m0, m1) = lso_mutant(lso_fp_kernel, lso_rewrite)
+        r1 = lso_restamp()
+        if o0 == o1 or m0 == m1:
+            checks.append(("listings (W1334): a listed file rewritten (tmp + rename, rm + create) — BROKEN PROBE, SKIPPED: the "
+                           "kernel order did not move on this filesystem (%s -> %s; mutant run %s -> %s), so the set key and the "
+                           "order key cannot be told apart here" % (o0, o1, m0, m1), None))
+        else:
+            checks.append(("listings (W1334): a listed file rewritten (tmp + rename, rm + create; kernel order %s -> %s) → the row "
+                           "still holds; mutant (the kernel-order key, lsx1's) → unstamped [rc %s %s, mutant %s %r]"
+                           % ("".join(o0), "".join(o1), a0, rc1, mrc1, mo1.strip()[-160:]),
+                           a0 == 0 and rc1 == 0 and r1 == 0 and mrc1 == 1 and why_lso in mo1))
+        # (2) a NEW entry; (3) a REMOVED entry -> unstamped, the reason naming the listing; mutant (a constant key) -> neither does
+        w("lso/f", "f\n")
+        rc2, out2 = run("--suite", "fo", "--stamps", store, "check")
+        os.remove(os.path.join(lso, "f"))
+        lso_restamp()
+        os.remove(os.path.join(lso, "e"))
+        time.sleep(0.3)
+        rc3, out3 = run("--suite", "fo", "--stamps", store, "check")
+        lso_restamp()
+        mrc2, mo2, _ = lso_mutant(lambda p: "lsx2:constant", lambda: w("lso/g", "g\n"))
+        lso_restamp()
+        mrc3, mo3, _ = lso_mutant(lambda p: "lsx2:constant", lambda: (os.remove(os.path.join(lso, "g")), time.sleep(0.3)))
+        lso_restamp()
+        checks.append(("listings (W1334): a NEW entry in a listed directory → unstamped, `listdir lso changed`; mutant (a constant "
+                       "key) → it holds [rc %s, mutant %s]" % (rc2, mrc2),
+                       rc2 == 1 and why_lso in out2 and mrc2 == 0))
+        checks.append(("listings (W1334): a REMOVED entry → unstamped, `listdir lso changed`; mutant (a constant key) → it holds "
+                       "[rc %s, mutant %s]" % (rc3, mrc3), rc3 == 1 and why_lso in out3 and mrc3 == 0))
+        # (4) an entry whose TYPE changes (file -> directory) -> unstamped; mutant (names without types) -> it holds
+        os.remove(os.path.join(lso, "a"))
+        os.mkdir(os.path.join(lso, "a"))
+        time.sleep(0.3)
+        rc4, out4 = run("--suite", "fo", "--stamps", store, "check")
+        lso_restamp()
+
+        def dir_to_file():
+            os.rmdir(os.path.join(lso, "a"))
+            open(os.path.join(lso, "a"), "w").write("a\n")
+            time.sleep(0.3)
+        mrc4, mo4, _ = lso_mutant(lso_fp_names, dir_to_file)
+        lso_restamp()
+        ran()
+        checks.append(("listings (W1334): an entry whose TYPE changes (file → directory) → unstamped, `listdir lso changed`; "
+                       "mutant (names without types) → the reverse change holds [rc %s, mutant %s]" % (rc4, mrc4),
+                       rc4 == 1 and why_lso in out4 and mrc4 == 0))
+        checks.append(("bytecode cache rule: a path inside `__pycache__` (or the dir) is not an input; a sourceless foo.pyc outside "
+                       "it, and a `__pycache__x` name, are (pre-W1276: every .pyc was ignored)",
+                       ignored_input("/x/__pycache__/m.cpython-314.pyc", ()) and ignored_input("/x/__pycache__", ())
+                       and not ignored_input(os.path.join(d, "lst", "old.pyc"), ()) and not ignored_input("/x/__pycache__x/y", ())))
+        # a HOST file (outside the repository) that moved is said in plain words, in the row's reason and in the summary line
+        hostf = tempfile.mktemp(prefix="w1276_host_", suffix=".txt", dir=sd)
+        try:
+            open(hostf, "w").write("h1\n")
+            time.sleep(0.3)
+            w("port_scoping/suites/h.tsv", "rh\tcat %s >/dev/null && echo rh >> %s\n" % (hostf, log))
+            SUITES["fh"] = {"kind": "cmds", "list": "port_scoping/suites/h.tsv", "jobs": 1, "dirty": ["omci-utils-ng"]}
+            rc0 = run("--suite", "fh", "--stamps", store, "run")[0]
+            open(hostf, "w").write("h2\n")
+            rc, o = run("--suite", "fh", "--stamps", store, "check")
+            ran()
+        finally:
+            os.path.exists(hostf) and os.remove(hostf)
+        checks.append(("host files: a changed host file → `a host file changed: <path>` in the row's reason AND at the head of the "
+                       "summary line (the one line the bless prints); a repo path keeps `<kind> <rel> changed` [%r]" % o.strip()[-160:],
+                       rc0 == 0 and rc == 1 and "rh (a host file changed: %s (file))" % hostf in o
+                       and "without a passing run for their current inputs — a host file changed: %s (1 row(s))" % hostf in o
+                       and change_why("stat", "/etc/x", mid=True).startswith("a host file changed while the suite ran")
+                       and change_why("file", os.path.join(d, "a/b")) == "file a/b changed"))
         # DIRTY: the real store refuses; an experiment's store does not
         w("omci-utils-ng/src/a.c", "v2\n")
         checks.append(("an uncommitted omci-utils-ng change → DIRTY (3) for check and run in the real store",
@@ -2564,10 +3332,12 @@ def selftest():
         BUDGET_S.clear()
         BUDGET_S.update(saved_budget)
         shutil.rmtree(d, ignore_errors=True)
-    for n, g in checks:
-        print("  %s  %s" % ("PASS" if g else "FAIL", n))
-        ok &= g
-    print("suite_stamp: selftest %s (%d clauses)" % ("PASSED" if ok else "FAILED", len(checks)))
+    for n, g in checks:                  # g None: a clause that could not discriminate here (BROKEN PROBE) — shown, never a pass
+        print("  %s  %s" % ("SKIP" if g is None else ("PASS" if g else "FAIL"), n))
+        ok &= g is None or bool(g)
+    skipped = sum(g is None for _n, g in checks)
+    print("suite_stamp: selftest %s (%d clauses%s)" % ("PASSED" if ok else "FAILED", len(checks) - skipped,
+                                                       ", %d SKIPPED — BROKEN PROBE" % skipped if skipped else ""))
     return 0 if ok else 1
 
 

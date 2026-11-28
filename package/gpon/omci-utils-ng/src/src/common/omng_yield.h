@@ -27,7 +27,7 @@
 #include "base/base.h"
 
 #define OMNG_YIELD_DIR     "/var/run/pon_watch.yield"
-#define OMNG_YIELD_LOCK    "/var/run/pon_watch.lock"      /* pon_watch's --lock: flock'd for life, its pid inside (W854) */
+#define OMNG_YIELD_LOCK    "/var/run/pon_watch.lock"      /* pon_watch's lock file: flock'd for life, its pid inside (W854) */
 #define OMNG_YIELD_MAGIC   "pon_watch-yield 1"
 #define OMNG_YIELD_WAIT_MS 1000u                          /* omcid's bound: see omcid_swimage.h (the OLT's Start is waiting) */
 #define OMNG_YIELD_LIVE_MS 100u                           /* the logger's liveness re-checked this often while waiting */

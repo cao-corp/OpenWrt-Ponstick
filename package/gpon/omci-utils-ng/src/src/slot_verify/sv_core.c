@@ -237,13 +237,6 @@ static void key_b(strbuf *sb, const char *k, bool v)
 	omng_json_bool(sb, v);
 }
 
-static void key_tri(strbuf *sb, const char *k, bool known, bool v)
-{
-	key(sb, k);
-	if (known) omng_json_bool(sb, v);
-	else sb_puts(sb, "null");
-}
-
 static void key_s(strbuf *sb, const char *k, const char *v)
 {
 	key(sb, k);
@@ -272,8 +265,8 @@ void sv_render(strbuf *sb, const struct sv_run *r)
 	else sb_puts(sb, "null");
 	key_s(sb, "dev", r->dev);
 	key_b(sb, "running", r->booted);
-	key_tri(sb, "committed", r->committed_known, r->committed);
-	key_tri(sb, "valid", r->valid_known, r->valid);
+	omng_json_kv_tri(sb, "committed", r->committed_known, r->committed);
+	omng_json_kv_tri(sb, "valid", r->valid_known, r->valid);
 	key_b(sb, "retired", r->retired);
 	key_u(sb, "offset", r->slot_off);
 	key_u(sb, "size", r->slot_size);
@@ -283,7 +276,7 @@ void sv_render(strbuf *sb, const struct sv_run *r)
 		omng_json_str(sb, s->uimg.name);
 		key_u(sb, "size", s->uimg.size);
 		key_b(sb, "header_crc_ok", true);
-		key_tri(sb, "data_crc_ok", s->uimg.dcrc_done, s->uimg.dcrc_ok);
+		omng_json_kv_tri(sb, "data_crc_ok", s->uimg.dcrc_done, s->uimg.dcrc_ok);
 		sb_putc(sb, '}');
 	} else {
 		sb_puts(sb, "null");
@@ -357,7 +350,7 @@ void sv_render(strbuf *sb, const struct sv_run *r)
 		omng_json_bool(sb, r->cmp_done);
 		key_b(sb, "file_unusable", r->cmp_file_bad);
 		key_u(sb, "bytes", r->cmp_bytes);
-		key_tri(sb, "equal", r->cmp_done, r->cmp_equal);
+		omng_json_kv_tri(sb, "equal", r->cmp_done, r->cmp_equal);
 		key(sb, "first_difference");
 		if (r->cmp_done && !r->cmp_equal) sb_putu64(sb, r->cmp_first_diff);
 		else sb_puts(sb, "null");

@@ -7,11 +7,11 @@
    "detail": "The OLT sees that device's equipment.",
    "evidence": [],
    "facts": {
-    "accept": "promiscuous",
     "accepted": 0,
     "label": "MEO FGW6 (Altice Labs GR141IG)",
     "name": "fgw6",
-    "not_delivered": []
+    "not_delivered": [],
+    "unsupported": "success"
    },
    "fix": {
     "kind": "none",
@@ -106,7 +106,7 @@
    "code": "svc.ok",
    "facts": {
     "delivered": 1,
-    "multicast": 1,
+    "multicast": 0,
     "not_delivered": 0,
     "router_point": {
      "class": 11,

@@ -29,6 +29,11 @@ def calls(r, prefix):
     return [c for c in r["calls"] if c == prefix or c.startswith(prefix + " ")]
 
 
+def envw(r):
+    """W1363: OUR monitor's env writes — its own `--env-write` child (omng_env.h's write sequence); fw_setenv until W1363"""
+    return calls(r, "monitor [--env-write]")
+
+
 def ioctl(r, s):
     return sum(1 for l in r["ioctl"] if s in l)
 
@@ -117,9 +122,9 @@ def reboot_ok(r, cause, action=None, forced=False):
         expect(r, la.startswith(action + "@"), "F9: last_action names the reboot (%r)" % la)
     if cause is not None:
         expect(r, r["env_after"].get("rebootcause") == cause, "rebootcause=%s (got %s)" % (cause, r["env_after"].get("rebootcause")))
-        # #543: every reason write precedes the reset — the env write (fw_setenv) comes before the watchdog stop
+        # #543: every reason write precedes the reset — the env write (the monitor's own child) comes before the watchdog stop
         c = r["calls"]
-        iw = [i for i, x in enumerate(c) if x.startswith("fw_setenv")]          # a batch (-s FILE) names no variable
+        iw = [i for i, x in enumerate(c) if x.startswith("monitor [--env-write]")]
         iu = [i for i, x in enumerate(c) if x == UBUS_STOP]
         expect(r, iw and iu and max(iw) < min(iu), "#543: rebootcause written BEFORE the watchdog stop (%s / %s)" % (iw, iu))
 
@@ -134,7 +139,7 @@ def ck_o5_steady(r):
     common(r); no_reboot(r)
     expect(r, r["env_changed"] == {"reboottry": ["2", "0"]}, "env: only reboottry 2 -> 0 (%s)" % r["env_changed"])
     expect(r, r["env_writes"] == 1, "#395: exactly ONE env write (%s)" % r["env_writes"])
-    expect(r, len(calls(r, "fw_setenv")) == 1, "one fw_setenv")
+    expect(r, len(envw(r)) == 1 and not calls(r, "fw_setenv"), "one env write child, no fw_setenv")
     expect(r, len(calls(r, "ubus [call] [omcid] [me.get]")) == 2 and not calls(r, "omci_pipe"),
            "OLT type: omcid's me.get of 131 + 45 once, no omci_pipe child (W908)")
     expect(r, "collect" not in r["tmp"] and r["status"].get("olt_vendor") == "48575443",
@@ -178,7 +183,8 @@ def ck_respawn_legacy(r):                             # W908 (D2 #658): only a s
 
 def ck_o5_env_zero(r):
     common(r); no_reboot(r)
-    expect(r, r["env_writes"] == 0 and not calls(r, "fw_setenv"), "#395: reboottry already 0 -> never written (%s)" % r["env_writes"])
+    expect(r, r["env_writes"] == 0 and not envw(r) and not calls(r, "fw_setenv"),
+           "#395: reboottry already 0 -> never written (%s)" % r["env_writes"])
     expect(r, has_msg(r, "ONU reached O5 state...") == 2, "O5 entered twice")
 
 
@@ -209,14 +215,17 @@ def ck_los_restore(r):
     # W861: the reset defaults (src/common/omng_lct.h, the user's Q2): 192.168.1.1/24 and NO gateway (stock: .10 + 192.168.2.0)
     expect(r, (ea.get("ipaddr"), ea.get("netmask"), ea.get("gatewayip")) == ("192.168.1.1", "255.255.255.0", None),
            "restored network env values (%s %s %s)" % (ea.get("ipaddr"), ea.get("netmask"), ea.get("gatewayip")))
-    if r["scenario"] in ("los_restore", "los_restore_lctdef"):   # F13-equivalent: a valid per-unit MAC is kept, and the keep is logged
+    if r["scenario"] in ("los_restore", "los_restore_lctdef", "los_restore_devsec"):   # F13-equivalent: a valid per-unit MAC is kept, and the keep is logged
         expect(r, ea.get("ethaddr") == eb.get("ethaddr") == "e8:68:19:00:00:01", "F13: the unit's ethaddr kept (%s)" % ea.get("ethaddr"))
         expect(r, has_msg(r, "Restore keeps this unit's ethaddr.") == 1, "F13: keep logged")
         expect(r, not has_msg(r, "e8:68:19"), "N7: the MAC is not written to syslog")
-        if r["scenario"] == "los_restore":        # the env held stock's .10 + 192.168.2.0: ONE batch moves both
+        if r["scenario"] in ("los_restore", "los_restore_devsec"):   # the env held stock's .10 + 192.168.2.0: ONE batch moves both
             expect(r, r["env_writes"] == 2, "only CHANGED vars written: reboottry + the LCT batch (%s)" % r["env_writes"])
         else:                                     # W861: already the defaults, gatewayip absent: a delete of nothing is no write
-            expect(r, r["env_writes"] == 1, "only CHANGED vars written: reboottry only (%s)" % r["env_writes"])
+            # W1363: and no write ATTEMPTED — the env write child (whose sequence would also find nothing to write) is not
+            # even started for it: one child, the reboottry reset's
+            expect(r, r["env_writes"] == 1 and len(envw(r)) == 1, "only CHANGED vars written: reboottry only (%s writes, "
+                   "%d env write children)" % (r["env_writes"], len(envw(r))))
     else:                                         # ethaddr absent -> stock's value
         expect(r, eb.get("ethaddr") is None and ea.get("ethaddr") == "ac:9a:96:00:00:00", "F13: absent ethaddr -> stock value (%s)" % ea.get("ethaddr"))
         expect(r, not has_msg(r, "Restore keeps"), "F13: no keep line")
@@ -225,8 +234,15 @@ def ck_los_restore(r):
     # the vendor base without one) — no /lib/falcon.sh shell
     base = eb.get("ethaddr")
     want = sorted(["e8:68:19:00:02:01", "e8:68:19:00:00:01"] if base else ["ac:9a:96:00:02:00", "ac:9a:96:00:00:00"])
-    got = sorted(r["network_macs"].get(s, "") for s in ("lct", "host"))
-    expect(r, got == want, "lct + host macaddr derived from this boot's ethaddr (%s, want %s)" % (got, want))
+    devsec = r["scenario"] == "los_restore_devsec"   # the MACs' one home (N3): each interface's device section where it has one
+    lct, host = ("@device:lct0", "@device:host") if devsec else ("lct", "host")
+    got = sorted(r["network_macs"].get(s, "") for s in (lct, host))
+    expect(r, got == want, "lct + host macaddr derived from this boot's ethaddr, in their homes (%s, want %s)" % (got, want))
+    if devsec:
+        before = {s: m for s, m in r.get("network_macs_before", {}).items() if s in ("lct", "host")}
+        after = {s: m for s, m in r["network_macs"].items() if s in ("lct", "host")}
+        expect(r, before and after == before,
+               "the interfaces' own macaddr left as they were (%s, before %s): the restore wrote the device sections" % (after, before))
     expect(r, calls(r, "passwd") == ["passwd [-d] [root]"], "passwd -d root")
     expect(r, not any(c.startswith("falcon_") for c in r["calls"]), "no /lib/falcon.sh function run")
 
@@ -236,6 +252,10 @@ def ck_los_restore_noeth(r):
 
 
 def ck_los_restore_lctdef(r):
+    ck_los_restore(r)
+
+
+def ck_los_restore_devsec(r):
     ck_los_restore(r)
 
 
@@ -316,9 +336,10 @@ def ck_fifo26_ubus_slow(r):                       # W808: a slow procd answer (2
     expect(r, not has_msg(r, "could not stop procd's watchdog feeding"), "W808: a slow ubus answer is no timeout")
 
 
-def ck_fifo26_fwslow(r):                          # W808: a slow fw_setenv (1 REAL s) finishes, whatever the clock
+def ck_fifo26_fwslow(r):                          # W808: a slow env write (1 REAL s) finishes, whatever the clock
     common(r); reboot_ok(r, "2", "reboot-fifo-overflow")
-    expect(r, not has_msg(r, "fw_setenv rebootcause failed"), "W808: a slow fw_setenv is no timeout")
+    expect(r, not has_msg(r, "U-Boot env write of rebootcause failed") and not has_msg(r, "fw_setenv rebootcause failed"),
+           "W808: a slow env write is no timeout")
 
 
 def ck_fifo25(r):
@@ -348,7 +369,8 @@ def ck_retry_o1(r):
     expect(r, has_msg(r, "total rebootwait times reached, rebooting ...") == 1, "reboot line")
     expect(r, r["env_after"].get("reboottry") == "1", "reboottry n+1 = 1")
     expect(r, r["env_writes"] == 1, "reboottry + rebootcause in ONE batched write (%s)" % r["env_writes"])
-    expect(r, calls(r, "fw_setenv") and calls(r, "fw_setenv")[0].startswith("fw_setenv [-s]"), "fw_setenv -s batch")
+    expect(r, len(envw(r)) == 1 and "[reboottry] [1]" in envw(r)[0] and "[rebootcause] [1]" in envw(r)[0],
+           "ONE env write child for the batch (%s)" % envw(r))
 
 
 def ck_lct_lost(r):
@@ -391,12 +413,12 @@ def ck_lct_term(r):                               # F4
 def ck_lct_term_fwslow(r):                        # F4, W1038 (R4 #2): the lane before the wait for an env write in flight
     ck_lct_term(r)
     io, m = r["ioctl"], msgs(r)
-    i_fw = next((i for i, l in enumerate(io) if "FWSETENV start" in l), None)
+    i_fw = next((i for i, l in enumerate(io) if "ENVWRITE start" in l), None)
     i_off = next((i for i, l in enumerate(io) if "lan_port_disable 0" in l), None)
-    expect(r, i_fw is not None and i_off is not None and i_fw < i_off and not ioctl(r, "FWSETENV end"),
+    expect(r, i_fw is not None and i_off is not None and i_fw < i_off and not ioctl(r, "ENVWRITE end"),
            "the reboottry write was still running when the window opened (the scenario's premise)")
     i_en = next((i for i, l in enumerate(m) if "LAN port 0 re-enabled (stopping)" in l), None)
-    i_job = next((i for i, l in enumerate(m) if "fw_setenv reboottry" in l or "reboottry reset" in l), None)
+    i_job = next((i for i, l in enumerate(m) if "U-Boot env write of reboottry" in l or "reboottry reset" in l), None)
     expect(r, i_en is not None and (i_job is None or i_en < i_job),
            "W1038: port 0 re-enabled BEFORE the stop settles the env write in flight (enable at %s, the write's end at %s)"
            % (i_en, i_job))
@@ -440,8 +462,8 @@ def ck_tx_psm(r):                                 # F6
 
 def ck_o5_fwfail(r):                              # F8
     common(r); no_reboot(r)
-    n = len(calls(r, "fw_setenv"))
-    expect(r, 1 <= n <= 2, "F8: failing fw_setenv backs off (%d calls in 65 s; W490 measured 7)" % n)
+    n = len(envw(r))
+    expect(r, 1 <= n <= 2 and not calls(r, "fw_setenv"), "F8: a failing env write backs off (%d calls in 65 s; W490 measured 7)" % n)
     expect(r, r["status"].get("env_failures") == str(n) and r["status"].get("env_writes") == "0",
            "F8: failures counted (%s), no write claimed" % r["status"].get("env_failures"))
     expect(r, has_msg(r, "reboottry reset failed") == n and has_msg(r, "next try in 60 s") == 1, "F8: one line per step")
@@ -453,10 +475,10 @@ def ck_o5_fwslow(r):                              # r626 D3 (W715 P9a/b)
     expect(r, r["status"].get("env_writes") == "1" and (r["status"].get("last_env_write") or "").startswith("reboottry@"),
            "the asynchronous write is counted and published")
     io = r["ioctl"]
-    a = next((i for i, l in enumerate(io) if "FWSETENV start" in l), None)
-    b = next((i for i, l in enumerate(io) if "FWSETENV end" in l), None)
+    a = next((i for i, l in enumerate(io) if "ENVWRITE start" in l), None)
+    b = next((i for i, l in enumerate(io) if "ENVWRITE end" in l), None)
     n = sum(1 for l in io[a:b] if "bosa_rx_status_get" in l) if a is not None and b is not None else -1
-    expect(r, n >= 3, "P9a: the 1-s LOS reads go on while fw_setenv runs (%d reads inside its 1 real s = 10 monitor-s; "
+    expect(r, n >= 3, "P9a: the 1-s LOS reads go on while the env write runs (%d reads inside its 1 real s = 10 monitor-s; "
            "the pre-r626 synchronous write: 0)" % n)
     expect(r, r["tmp"].get("oltstatus1") == "1", "P9b: /tmp/oltstatus1 re-created after its removal (%r)" % r["tmp"].get("oltstatus1"))
     expect(r, has_msg(r, "[vlanexec_monitor] FSM O5 detected ...") == 2,
@@ -464,7 +486,7 @@ def ck_o5_fwslow(r):                              # r626 D3 (W715 P9a/b)
 
 
 def ck_nodrv_retry(r):                            # F5
-    expect(r, r["rc"] == 124 and not calls(r, "reboot") and not calls(r, "fw_setenv"), "F5: no reboot, no env write")
+    expect(r, r["rc"] == 124 and not calls(r, "reboot") and not envw(r) and not calls(r, "fw_setenv"), "F5: no reboot, no env write")
     expect(r, has_msg(r, "PLOAM state or LOS unreadable: not counted toward a reboot") == 1, "F5: logged once")
     expect(r, not has_msg(r, "waiting for reboot"), "F5: no wait counted")
 

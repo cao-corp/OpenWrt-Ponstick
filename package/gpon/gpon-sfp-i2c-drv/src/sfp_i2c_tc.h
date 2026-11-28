@@ -23,11 +23,16 @@
 
 #define SFP_TC_FW_NAME		"sfp_i2c_tc.bin"
 #define SFP_TC_LINK		0x83F00000u	/* = vpe1_load_addr on our cmdline; the host refuses any other */
-#define SFP_TC_WINDOW		0x2000u		/* RAM still hidden from Linux there (DEVIATIONS F-VPE1-RAM): 16 KiB with 16 KiB pages,
-						 * 8 KiB with 4 KiB — the smaller bounds mem_size; the rest of vpe1_mem is Linux's */
+#define SFP_TC_WINDOW		0x4000u		/* the RAM still hidden from Linux there (DEVIATIONS F-VPE1-RAM): the kernel's own
+						 * CONFIG_CMDLINE (falcon/config-6.18) gives Linux [0, 63 MiB) and [0x03f04000, 64 MiB) back
+						 * (`mem=63M mem=1008K@0x3f04000`), so [0x03f00000, 0x03f04000) = 16 KiB is nobody's but this
+						 * engine's; it bounds mem_size, and gate 2jn clause A derives the hole from that line and fails
+						 * when this exceeds it (the 8 KiB of the 4-KiB-page line `mem=1016K@0x3f02000` is gone with that
+						 * line, W1336). The rest of vpe1_mem is Linux's */
 #define SFP_TC_HDR_OFF		0x20u
 #define SFP_TC_MAGIC		0x53465054u	/* 'SFPT' */
-#define SFP_TC_VERSION		1u
+#define SFP_TC_VERSION		3u	/* 2: W1291 — the listen state and the collision guard, eight counters more; 3: W1307 — the away
+					 * calibration (aways, away_peak, margin_min) */
 #define SFP_TC_TC		2		/* the thread context */
 #define SFP_TC_VPE		1		/* UP: the VPE it is bound to, its own. SMP: the VPE whose ICU carries GPIO1 (CPU0's),
 						 * shared with that Linux CPU — mod_sfp_i2c reads it off the ICUs (W707 §3) */
@@ -37,6 +42,18 @@
 #define SFP_TC_ST_BOOT		0	/* not started yet (the host zeroed the header) */
 #define SFP_TC_ST_IDLE		1	/* about to re-arm the pin and WAIT (published before the re-arm) */
 #define SFP_TC_ST_BUSY		2	/* awake: looking at the bus or following a transaction (published right after WAIT) */
+/* SFP-TC-SHARE (W1291, W1298): a bank's i2c_addr (struct inst +0x3C2, set by the host's oracle ioctl addr_set) is the HOST's
+ * request, one of
+ *   0x00-0x7F  SERVE that 7-bit address
+ *   0x80 | a   LISTEN at address a (a = 0x50 / 0x51): never ACK, never drive; decide on the router's own address byte (listen)
+ *   0xFF       OFF (never "listening at 0x7F"; any other value >= 0x80 whose low seven bits are not 0x50 / 0x51 is off too —
+ *              the vendor's "0x80 or higher values disable this EEPROM instance" holds for every value it ever wrote)
+ * The engine never writes i2c_addr. Its own decisions — LISTEN -> served (a NAKed address byte nobody acknowledged) or OFF (two
+ * foreign ACKs in a row on address bytes seen whole), served -> LISTEN (contention) — live in its memory and are published as
+ * hdr.bank[]; a new request of the host starts the bank again from it. Both banks start OFF (data_init). */
+#define SFP_TC_LISTEN		0x80u
+#define SFP_TC_OFF		0xFFu
+#define SFP_TC_FOREIGN_OFF	2u	/* foreign ACKs IN A ROW that turn a LISTEN bank OFF */
 
 struct sfp_tc_hdr {
 	/* written by the build */
@@ -67,6 +84,20 @@ struct sfp_tc_hdr {
 	u32 clock_only;		/* of those, wakes that found the bus busy: a clock moving without our START (someone else's traffic,
 				 * ignored) — non-zero on a host whose cages share SCL */
 	u32 bit7_joins;		/* of joined_late, the joins entered in bit 7's HIGH phase (a first look after t_HD;STA + t_LOW) */
+	/* SFP-TC-SHARE (W1291, W1298): a bank serves its address only where no other device answers it. Per bank (0 = A0h, 1 = A2h): */
+	u32 foreign_ack[2];	/* LISTEN: whole address bytes ACKed by another device (the second in a row turns the bank OFF) */
+	u32 listen_free[2];	/* LISTEN: address bytes nobody ACKed (the bank then serves) */
+	u32 listen_undecided[2];	/* LISTEN: samples that decided nothing (a hold, mixed reads, a late join that saw an ACK) */
+	u32 contention[2];	/* SERVING: transactions in which a 1 released in step read back 0 (another device driving): the
+				 * engine stops driving and LISTENS again */
+	u32 held;		/* decisions not taken because TC2 was away for as long as an SCL phase (W1307: from its CP0 Count) —
+				 * a listen or guard sample, an ACK, an SDA edge read as START / STOP */
+	u32 bank[2];		/* what each bank answers now: its address, 0x80 | it (LISTEN), 0xFF (OFF) */
+	/* SFP-TC-SHARE (W1307 R-5): the own-clock rule's calibration, in Count ticks (5 ns) */
+	u32 aways;		/* gaps between two looks longer than the engine's own code allows: TC2 held */
+	u32 away_peak;		/* the longest such gap */
+	u32 margin_min;		/* the smallest margin a gap NOT counted as away left under its allowance (0xFFFFFFFF = none yet);
+				 * near 0 on a unit = the allowance is tight for this SoC */
 };
 
 #endif

@@ -9,7 +9,8 @@
  *   any other byte, a backslash that starts neither of those included, stands for itself.
  * A decoded value shorter than its field is padded with 0x00. omng_ident_render is the inverse for a field read back
  * (trailing 0x00 dropped, every byte outside 0x20..0x7e and the backslash as \xNN), so render -> decode is exact.
- * The same grammar is in luci-app-gpon (tools/gpon.js identDecode / identRender) and in the rpcd plugin's read-back.
+ * The same grammar is in luci-app-gpon (tools/gpon.js identDecode: the pages decode only, the inverse is this file's) and in
+ * the rpcd plugin's read-back.
  *
  * Used by config_onu and omci_ngd (and a rule's ident(uci <option>)). Stock config_onu passed the text through
  * unchanged, so "\0" reached the EEPROM as the two bytes 5c 30 (BENCH_LOG 2026-09-25 "where omcid's identity comes
@@ -23,7 +24,6 @@
 
 #define OMNG_ID_VENDOR_LEN 4u    /* ONU-G attribute 1, EEPROM A2[532..535] (sfp_i2c -i7) */
 #define OMNG_ID_EQUIP_LEN 20u    /* ONU2-G attribute 1, EEPROM A2[512..531] (sfp_i2c -i6) */
-#define OMNG_ID_VERSION_LEN 14u  /* ONU-G attribute 2, written by the library (omio_apply.c rule 1) */
 
 /* one decoded byte from *s (which must not be at its NUL); advances *s past it */
 static inline u8 omng_ident_next(const char **sp)

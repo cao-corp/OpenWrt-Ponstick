@@ -8,16 +8,23 @@ carries one (the vlan_hw documents of its slow ticks): a runner that cannot repr
 
     corpus_run.py prepare  --trees DIR [--labels r660,r657,r653,head]       per image: its omci-utils-ng tree (git archive of the
                                                                             commit that built it), the CHIP STATE fake patch, its
-                                                                            instrumented omcid (omcid_xdiff) and vh_host
+                                                                            instrumented omcid (omcid_xdiff) and vh_host; `head` is
+                                                                            the COMMIT (a working tree that differs is SAID)
+    corpus_run.py prepare  --trees DIR --labels head --worktree              head from the WORKING TREE (COMMIT `<sha>+worktree`:
+                                                                            corpus_gate.py pins no golden from a run of it)
     corpus_run.py inventory [--corpus DIR] [--household DIR] [--json OUT]   every session, its inputs, image, read-back
     corpus_run.py run      --trees DIR --out DIR [SESSION…] [--jobs N] [--image LABEL] [--recipe auto|recorded|live|off]
                            [--mutant NAME] [--config recorded|unit|identity] [--keep KEY]… [--set KEY=VALUE]…
-                           [--unset KEY]… [--library FILE] [--local-profile FILE]…
+                           [--unset KEY]… [--library FILE] [--local-profile FILE]… [--profile-item LIST=ITEM]…
+                           [--omcc-run N] [--replay]
                                                                              end states (OUT/<session>.json + work dirs);
                                                                              --unset / --library / --local-profile (W1203): an
                                                                              option gone from the base file too, another
-                                                                             persona library, an owner's local profile pair —
-                                                                             the replay of an imported profile (T1, T2)
+                                                                             persona library, an installed model (one file,
+                                                                             /etc/omci-ng/models) — the replay of an imported
+                                                                             profile (T1, T2); --profile-item: an item of the
+                                                                             owner's custom profile (u_corpus, its base the
+                                                                             replay's model setting) — profile_rebuild's rows
     corpus_run.py calibrate --out DIR [SESSION…] [--json OUT]               end state vs the unit's vlan_hw read-back
     corpus_run.py check    --out DIR --goldens DIR [SESSION…]               end states vs the stored goldens
     corpus_run.py selftest --trees DIR [--session S]                        a mutant must make calibration FAIL (no-serial
@@ -48,12 +55,21 @@ THE PIPELINE (each step re-derived from the code, W961 §1):
      fits (W1127, restore_masked_name; the worker log counts them); a masked VALUE stays masked.
   3. the configuration: the report's `uci show` gpon.onu.* (credentials blanked by the scrub are left out; W1203: the owner's
      base choice gpon.onu.persona, which a no-consent `uci show` drops, comes back from omcid.json's persona option — `restored`
-     in OUT; a tree whose omcid reads no mod_omcid replays the options the upgrade's migration leaves — `config.migrated`) and
+     in OUT; a tree whose omcid reads no mod_omcid replays the options the upgrade's migration leaves — `config.migrated`) AS IN
+     FORCE WHEN THE REPLAYED EXCHANGE BEGAN (W1334 T37, settings_in_force): BUILD.txt is written once, ~60 s into the logger's
+     run, so an owner's Save & Apply between it and the exchange's start is applied with the values the report records of it
+     (config_onu's syslog lines: the identity texts, the serial's maker code; omcid's documents: the persona option, the retired
+     mod_omcid; the Service Map: a delivery option left empty); a change recorded only as a FACT — or one that cannot be placed
+     against the start — leaves BUILD's settings and OUT's `settings.state` "settings changed, not recorded" (corpus_gate /
+     corpus_identity list the session apart, never counted); OUT's `settings` names the options, kinds and times, never a
+     value, and `settings.during` the changes inside the exchange (not replayed: one configuration per replay) — and
      omci_rules.*,
      the image's shipped rule files + omci_rules.config; OUR omcid started with NO argv (it configures itself from UCI + the
      env since #619, as on the unit); the OMCC GEM port (PLOAM-assigned) from the report's read-back when it has one. The
      harness lays out the template omcid.json's mib.template names when it is a FILE name; a library device's own template
      (`persona:fgw6`, r679) is not a file of etc/mibs — omcid takes it from the library the box installs (harness_template).
+     The box's etc/mibs and `identity`'s base gpon config are the IMAGE's (image_tree: $CORPUS_OWRT, else the main checkout's
+     openwrt-build/openwrt — W1284), never stock2's copies; a template the image lacks is NOT RUN.
      --config (W1080, TASKS #685): `recorded` (default) sets those options over stock2's /etc/config/gpon, whose onu section
      supplies what the report lacks (stock2's identity trio, the retired iopmask / igmp_version); `unit` makes the onu section
      the report's options alone (what the unit ran); `identity` makes it the IMAGE's shipped one (IMAGE_GPON_CONFIG) + only the
@@ -80,6 +96,22 @@ THE PIPELINE (each step re-derived from the code, W961 §1):
      CLI wrappers' formats) -> vh_host (vh.c of the IMAGE's tree) -> the vlan_hw section; the other typed requests: the last
      in-bytes of each (request, first in-word) - `api` (QoS, LAN port, GEM, T-CONT …: what qos_hw would read is not modelled).
 
+--replay (W1334 part T43, W1434 §7 — the landing walk's runs; the corpus gate never passes it, so no golden moves): a session
+whose omcid RESTARTS ITS REGISTRATION BECAUSE THE OLT CHANGED (the model's mode follows the OLT it learned: omcid prints "the
+OLT changed; the module restarts its registration as the stock ONT would" while it handles the request, then runs the queued
+re-registration "olt-change" — its outcome line "MIB rebuilt in-process (by olt-change: …)") is fed the recorded session again
+FROM ITS FIRST FRAME, ONCE, on the same daemon: after the answered frame the runner reads the syslog, waits for the outcome
+before it releases another frame (nothing is drained), reads omcid's ledger of what the OLT asked from its memory (ubus omcid
+olt_asked -> work/olt_asked.pass1.json) and splices the recorded frames in place of the ones not yet fed. Everything the end
+state carries is then the SECOND pass's: `run`'s counts and `replies`, `api` (from the restart's build on: the request log's
+line `run.replay.build_from`); `run.replay` = {after_k (the frame after which it restarted), at (the second pass's first
+frame), teardown_from / build_from / pass2_from (request-log lines: the restart's teardown, its start-up, the second pass),
+syslog_pass2, ledger_pass1, restarts (the OLT's change lines), second (one in the second pass: the mode does not settle),
+other_causes (a re-registration for another cause: said, never replayed), ended (the first pass's counts)}. The daemon decides
+the mode; the runner only feeds. BROKEN PROBE, never a reading of the first pass: an outcome that does not come within
+REREG_WAIT_S, a restart the runner saw late (a frame drained, or its re-registration ran before the last frame was released:
+the restart cannot be told from the session around it), a ledger ubus does not give, a harness without the frame hook.
+
 OUTPUT (OUT/<session>.json): {"session", "image", "inputs", "config" (--config unit / identity only: mode, kept option NAMES,
 reset options, set options), "recipe", "vlan_hw" (raw section), "canon" (index-free view),
 "api", "service_map" (omcid's own Service Map document as the session's end left it, var/run/omci-ng/service_map.json, its
@@ -102,6 +134,19 @@ LIMITS: the README of tools/corpus (W961_corpus_runner.md §LIMITATIONS)."""
 import argparse, glob, hashlib, importlib.util, json, os, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _status_check():
+    """omci-utils-ng's src/common/status_check.py (the status documents' validator and THE host reader of a status directory's
+    persona, W1408), loaded once"""
+    m = sys.modules.get("status_check")
+    if m is None:
+        spec = importlib.util.spec_from_file_location("status_check", os.path.join(HERE, "..", "..", "src", "common",
+                                                                                     "status_check.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        sys.modules["status_check"] = m
+    return m
 REPO_DEFAULT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.dont_write_bytecode = True
 
@@ -114,6 +159,7 @@ IMAGES = {
     "5e240bc17258f68aed9ef50ac82bce3a": ("r662", "9c6213c9"),      # (364aab69 builds the same bytes)
     "815f3f987962880c880e32de5ecbef2a": ("r674", "10b69af7"),      # (97386425 builds the same bytes; W1060, 2026-11-03)
     "e8b08712b6af410d58913a8a9f607abb": ("r677", "ae74f354"),      # (built_images/clone_r677.bin usr/sbin/omcid; W1128, 2026-11-05)
+    "102cb278e4784909545a51707cd928b8": ("r682", "585cc71c"),      # (release_r682 src_main: `git archive` + make build/mips/omcid.stripped = these bytes, W1306 M3)
 }
 # an image whose own harness predates the pieces the runner needs (session()'s prep / steps / argv_mode, TASKS #620 2026-10-16)
 # runs its omcid_xdiff under the nearest later tree's harness (the same fake-driver ABI: both rt/-era, W961 §2)
@@ -137,7 +183,7 @@ SKIP_UCI = re.compile(r"(serial|password|passwd|loid|lpwd|goi|mac|ethaddr|^sn$|k
 
 # ---- W1095 (TASKS #694 / #695): THE SERIAL'S MAKER CODE. omcid chooses its persona STACK by the 4-letter maker code of the serial
 # it registers with (src/omcid/omcid_config.c: gpon.onu.nSerial, else the env's nSerial, else gSerial; omcid_persona.c
-# omcid_persona_stack_of — TASKS #707: whether that serial is the stick's own factory one no longer matters). A report keeps
+# omcid_persona_family_of — TASKS #707: whether that serial is the stick's own factory one no longer matters). A report keeps
 # only the code (tester_report.py masks the rest), so every session is replayed with a SYNTHETIC serial = its code + one of these
 # fixed 8-hex tails, placed where the report shows the unit held it. The tails are not derived from any report; G.984.3 reserves no
 # serial value, so "never a real one" is held by refusing a session whose own files carry the synthetic text (serial_fixture).
@@ -164,16 +210,19 @@ MUTANTS = tuple(MUTANT_WHY)
 #             result's `config.reset`), and the omci_rules options with them. --keep KEY puts one recorded option back (which
 #             setting made the difference); --set KEY=VALUE overrides one (a selftest mutant). Values never printed.
 # IDENTITY_KEYS — what a user who knows nothing types: the identity (gpon_keys.h's "identity (D17)" rows: the vendor / equipment /
-# version texts, the switch that presents a typed software version, the padding of all of them) and the credentials (its "A ·
-# PLOAM credentials" rows and the LOID pair). DATA: the credentials never reach a replay in ANY mode — the reports' scrub blanks
+# version texts) and the credentials (its "A · PLOAM credentials" rows and the LOID pair). W1334 §5.6 part O2 retired
+# gpon.onu.ident_pad (a value is typed with its own padding; the model's padding fills the rest — omcid reads the option no more),
+# so it left this list (part T18): an older report's ident_pad is now listed in `config.reset` with omcid_reads false, like any
+# option omcid does not read. DATA: the credentials never reach a replay in ANY mode — the reports' scrub blanks
 # them and SKIP_UCI drops the keys — so both sides of an identity-vs-unit comparison run without them alike.
 # W1189 (§2 G4): the switch mod_omcid is gone from the registry; an older report's switch is consumed by migrate_onu() BEFORE a
 # mode filters the options (the unit an upgrade leaves), so it needs no place here
-IDENTITY_KEYS = ("vendor_id", "equipment_id", "ont_version", "omcid_version", "omcid_version2", "ident_pad",
+IDENTITY_KEYS = ("vendor_id", "equipment_id", "ont_version", "omcid_version", "omcid_version2",
                  "nSerial", "ploam_password", "ploam_password_fmt", "omci_loid", "omci_lpwd")
 CONFIG_MODES = ("recorded", "unit", "identity")
-# the image's shipped /etc/config/gpon (the OpenWrt package of the main checkout: big_of(repo))
-IMAGE_GPON_CONFIG = "openwrt-build/openwrt/package/gpon/gpon-stack-config/files/etc/config/gpon"
+# the image's shipped /etc/config/gpon and MIB templates, in the OpenWrt tree the image is built from (image_tree(repo))
+IMAGE_GPON_CONFIG = "package/gpon/gpon-stack-config/files/etc/config/gpon"
+IMAGE_MIBS = "package/gpon/gpon-stack-config/files/etc/mibs"
 
 
 def uci_section(text, section):
@@ -247,25 +296,65 @@ def migrate_onu(uci, reads, rec):
     return uci
 
 
-def persona_record(pe):
-    """what omcid.json's `persona` says omcid made of the configuration — the run record's `persona` (corpus_gate.py's serial
-    control reads maker_code; corpus_identity.py name / stack). W1189: version 2 (persona.v 2): base.by, stack.name / by,
-    stack.serial_maker_code, the profile's model_key (diagnostic: no label value in it); version 1 (an older tree's omcid):
-    rule, stack.name, serial.maker_code. Never the key (it covers the label values: D12 personal) nor a label value."""
+def cell_in_force(pe, cid):
+    """the value in force of the cells[] row `cid` of a persona (persona.json's `cells[]` by id: its in_force.value) -> the value
+    (None = the row says none, or the persona has no such row), or False when the persona holds no cells[] at all (an older
+    image's document: its own members say it)"""
+    cells = pe.get("cells") if isinstance(pe, dict) else None
+    if not isinstance(cells, list):
+        return False
+    row = next((r for r in cells if isinstance(r, dict) and r.get("id") == cid), None)
+    return ((row or {}).get("in_force") or {}).get("value")
+
+
+def persona_record(pe, ow=None):
+    """what omcid's identity document says omcid made of the configuration — the run record's `persona` (corpus_gate.py's
+    serial control reads maker_code; corpus_identity.py name / stack / local; profile_rebuild.py name / stack). pe = the status
+    directory's persona as status_check.persona_of_dir reads it (persona.json's; an older image's: the member inside omcid.json),
+    ow = its owner_of_dir. Each member, where it comes from — this image (persona.v 2 with cells[]) / an older one:
+      name        persona.name — both
+      unsupported THE ANSWER RULE IN FORCE: the cells[] row `unsupported`, its in_force.value (default | refuse | success). An
+                  image whose persona has no cells[] (before W1334 part O5a) states it as `accept` (default | strict |
+                  promiscuous): the record then carries `accept` as that image wrote it (recorded data keeps its words), and
+                  no `unsupported`
+      by, local   persona.base.by / base.local — both
+      stack       the family layer's name: persona.family.name (an image older than W1334 step 5: persona.stack.name)
+      stack_by    persona.family.by; "none" where persona.family is null (no family layer: W1334 §5.5.2 F2) — both
+      maker_code  persona.serial_maker_code (before §5.5.2 F2: inside family / stack)
+      model_key   persona.model_key (diagnostic: no label value in it) — both
+      changes_n   the owner's applied changes: owner.json's owner.changes_n (an older image's: the persona's own, owner_of_dir)
+    Version 1 (an older tree's omcid, before W1189): name, accept, rule as `by`, stack.name, serial.maker_code. Never the key (it
+    covers the label values: D12 personal) nor a label value."""
     if not isinstance(pe, dict):
         return None
-    st = pe.get("stack") if isinstance(pe.get("stack"), dict) else {}
+    st = pe.get("family") if isinstance(pe.get("family"), dict) else pe.get("stack") if isinstance(pe.get("stack"), dict) else {}
+    nofam = "family" in pe and pe.get("family") is None   # (W1334 §5.5.2 F2: no family layer)
     if pe.get("v") == 2:
         base = pe.get("base") if isinstance(pe.get("base"), dict) else {}
-        return {"v": 2, "name": pe.get("name"), "accept": pe.get("accept"), "by": base.get("by"), "local": base.get("local"),
-                "stack": st.get("name"), "stack_by": st.get("by"), "maker_code": st.get("serial_maker_code"),
-                "model_key": pe.get("model_key"), "changes_n": pe.get("changes_n")}
+        uns = cell_in_force(pe, "unsupported")
+        rule = {"unsupported": uns} if uns is not False else {"accept": pe.get("accept")}   # (an older image: its own word)
+        return dict({"v": 2, "name": pe.get("name"), "by": base.get("by"), "local": base.get("local"),
+                     "stack": st.get("name"), "stack_by": "none" if nofam else st.get("by"),
+                     "maker_code": pe.get("serial_maker_code") if "serial_maker_code" in pe else st.get("serial_maker_code"),
+                     "model_key": pe.get("model_key"), "changes_n": (ow or {}).get("changes_n")}, **rule)
     return {"v": 1, "name": pe.get("name"), "accept": pe.get("accept"), "by": pe.get("rule"), "stack": st.get("name"),
             "maker_code": (pe.get("serial") or {}).get("maker_code")}
 
 
-def check_config_args(mode, keep, sets, unsets=()):
+# W1334 part R3b: THE OWNER'S CUSTOM PROFILE in a replay (--profile-item LIST=ITEM): the section `config profile 'u_corpus'`,
+# its base the replay's gpon.onu.persona (else auto) and gpon.onu.persona then naming it — the lists of the registry's
+# gpon.@profile.* rows that hold items (gpon_keys.h; `label` and `base` are no list). profile_rebuild.py sets its rows so.
+PROFILE_SECTION = "u_corpus"
+PROFILE_LISTS = ("cell", "class", "attr", "answer", "policy", "fact")
+
+
+def check_config_args(mode, keep, sets, unsets=(), items=()):
     """a usage problem (str) or None"""
+    for it in items:
+        lst, eq, v = it.partition("=")
+        if not eq or lst not in PROFILE_LISTS or not v or "'" in v or "\n" in v:
+            return "--profile-item wants LIST=ITEM, LIST one of %s, the item without a quote, not %r" % (
+                ", ".join(PROFILE_LISTS), it)
     for k in unsets:
         if not re.match(r"^[A-Za-z0-9_]+$", k):
             return "--unset wants KEY (a gpon.onu option), not %r" % k
@@ -562,18 +651,14 @@ def session_info(d, name):
             t = ((doc.get("omcid") or {}).get("mib") or {}).get("template")
             if t:
                 info["template"] = t
-            # W1189: the base the owner chose (gpon.onu.persona) — omcid.json names it (version 1: persona.option, version 2:
-            # persona.base.option; a diagnostic member the scrub keeps) where a no-consent report's `uci show` drops the option
-            # with the label values (notjones r679: persona fgw6 in the document, no persona line in BUILD)
-            pe = (doc.get("omcid") or {}).get("persona")
-            if isinstance(pe, dict):
-                o = (pe.get("base") or {}).get("option") if isinstance(pe.get("base"), dict) else pe.get("option")
-                if isinstance(o, dict) and isinstance(o.get("value"), str) and o["value"] and not o.get("rejected"):
-                    info["persona_option"] = o["value"]
         for _ln, doc in docs_in(f, "ngd_rules"):
             fl = (((doc.get("ngd_rules") or {}).get("load")) or {}).get("files") or []
             info["user_rules"] = [x for x in fl if x.get("origin") == "user"]
-    restore_persona(info)
+    # W1334 T37: the settings in force when the replayed exchange began (BUILD's, or the values the report records of a later
+    # change); W1189's persona restore (a no-consent `uci show` drops gpon.onu.persona: omcid's persona — version 1:
+    # persona.option, version 2: persona.base.option, a diagnostic member the scrub keeps; W1408: persona.json's line or an older
+    # image's omcid.json, through status_check's one rule — names it; notjones r679) is part of it
+    settings_in_force(info)
     return info
 
 
@@ -596,14 +681,393 @@ def harness_template(info):
     return HARNESS_DEFAULT_MIB, "the harness's default (the report names no template)"
 
 
-def restore_persona(info):
+def restore_persona(info, option):
     """W1189: put the owner's base choice back when the report's `uci show` lacks gpon.onu.persona and omcid's own document
     names it, not rejected — the configuration the unit ran; info['restored'] names it (the option, never a value of a
-    credential or a label)"""
-    o = info.pop("persona_option", None)
-    if o and "persona" not in info["uci"] and re.match(r"^[a-z0-9_]{1,40}$", o):
-        info["uci"]["persona"] = o
+    credential or a label). `option`: the value omcid's documents give for the exchange's start (settings_in_force)"""
+    if option and "persona" not in info["uci"] and re.match(r"^[a-z0-9_]{1,40}$", option):
+        info["uci"]["persona"] = option
         info.setdefault("restored", []).append("persona")
+
+
+# ---- W1334 part T37: THE SETTINGS IN FORCE WHEN THE REPLAYED EXCHANGE BEGAN. BUILD.txt (`uci show`) is written ONCE, ~60 s
+# after the logger starts (pon_watch DEFER_START_S); an owner's Save & Apply after it — or between the exchange's start and it,
+# when the exchange began first — is not in it (DATA, kytech 2026-11-14: the identity changed at 304 s, BUILD at ~99 s, the OLT's
+# MIB reset at 559 s: the whole replayed provisioning ran under the NEW identity). The replay's settings are those in force when
+# the exchange it replays began (plan(): the cut's MIB reset; a MIB-fed session: its MIB document's first Create / Set). What
+# the report records of a change, and where (DATA: the logger's syslog.log and its omcid documents; never another reader):
+#   WHEN and WHAT  syslog: unified_monitor's "SIGHUP: reloading gpon config" (a Save & Apply), omcid's "re-registered … (by X:
+#                  OPTIONS)" / "Applied at once (by X): OPTIONS." and config_onu's "Settings omcid reads when it starts changed
+#                  (OPTIONS)" / "Restart requested" / "omcid has no reload interface"; omcid.json's reregistrations.last and
+#                  last_reload (exact seconds, options). A syslog line is placed in the window of the section it was read in
+#                  (the lines under `# pon_watch tick=N uptime=S` arrived after the previous header, by S — DATA, kytech:
+#                  omcid.json's 304 s is under the 307.25 header); the first section holds everything since the boot
+#   THE VALUE      SETTINGS_VALUE_RX: config_onu prints the new identity texts and the serial's maker code; omcid.json gives
+#                  persona's option (base.option) and, on an image that still read it, the retired switch mod_omcid (DATA,
+#                  cfc03a9e omcid_config.c: a software version comes from uci only under mod_omcid "1"); omcid's Service Map
+#                  gives a delivery option EMPTY when it compiled none of it and refused none (DATA, omng_intent.c: every
+#                  non-empty group of uvlan / tvlan / mgmt_vlan is an entry or a refusal). Any other option: the fact only.
+# A change the report records only as a FACT — or one whose time cannot be placed against the exchange's start — makes the session
+# SETTINGS_APART: the replay runs BUILD's settings and corpus_gate / corpus_identity list it apart, never counted.
+SETTINGS_APART = "settings changed, not recorded"
+SETTINGS_KINDS = (("identity", set(IDENTITY_KEYS) | {"ident_pad", "mod_omcid"}),
+                  ("persona", {"persona", "base", "cell", "class", "attr", "answer", "policy", "fact"}),
+                  ("mode", {"uni_type", "veip_layout", "pon_slot", "ip_hosts", "mib_file", "omcc_version", "tm_option"}),
+                  ("delivery", {"uvlan", "tvlan", "mgmt_vlan", "mc_vlan"}))
+SETTINGS_TRIGGER_RX = (
+    ("saved", re.compile(r"SIGHUP: reloading gpon config")),
+    ("rereg", re.compile(r"\[omcid\] The ONU re-registered with the OLT in-process \(by ([^:)]+): ([^)]*)\)")),
+    ("live", re.compile(r"\[omcid\] Applied at once \(by ([^)]+)\): ([^.]*)\.")),
+    ("restart", re.compile(r"\[config_onu\] Settings omcid reads when it starts changed \(([^)]*)\): omcid restarted")),
+    ("restart", re.compile(r"\[config_onu\] Restart requested")),
+    ("unread", re.compile(r"\[config_onu\] omcid has no reload interface|\[vlan_injector\]: UCI Config changed")))
+SETTINGS_VALUE_RX = (
+    ("vendor_id", re.compile(r"\[config_onu\] Setting Vendor ID: (.*)$")),
+    ("equipment_id", re.compile(r"\[config_onu\] Setting Equipment ID: (.*)$")),
+    ("ont_version", re.compile(r"\[config_onu\] Anchoring ONT version in the U-Boot environment: (.*)$")),
+    ("omcid_version", re.compile(r"\[config_onu\] Anchoring OMCI version in the U-Boot environment: (.*)$")),
+    ("nSerial", re.compile(r"\[config_onu\] (?:Setting GPON SN: (.*)|Clearing GPON SN\.)$")))
+SETTINGS_EMPTY_TEXT = ("(empty: omcid's default)", "(cleared)")
+SETTINGS_EPISODE_S = 60       # one Save & Apply's lines: config_onu's, then omcid's reload, within a minute of the first
+SETTINGS_PROFILE = SETTINGS_KINDS[1][1]
+# the selftests' switch (corpus_gate / corpus_identity): "settings-at-build" = the start's settings again, "settings-boot-lines"
+# = a boot line of config_onu read as a change — each must be caught
+SETTINGS_MUTANT = ""
+
+
+def settings_kind(opt):
+    return next((k for k, s in SETTINGS_KINDS if opt in s or (k == "persona" and opt.startswith("u_"))), "other")
+
+
+def syslog_of(d):
+    for n in ("run-syslog.scrubbed.txt", "run-syslog.txt", "syslog.log"):
+        if os.path.isfile(os.path.join(d, n)):
+            return os.path.join(d, n)
+    return None
+
+
+def syslog_lines(path):
+    """[(lo, hi, line)] — the uptime window each syslog line arrived in (see above); [] without a file"""
+    out, prev, up = [], 0.0, None
+    for l in read(path).splitlines() if path else []:
+        m = re.match(r"^# pon_watch tick=\d+ uptime=([\d.]+)", l)
+        if m:
+            prev, up = (up if up is not None else 0.0), float(m.group(1))
+            continue
+        if up is not None:
+            out.append((prev, up, l))
+    return out
+
+
+def build_time(d, sl):
+    """(BUILD.txt's uptime, how): its header UTC placed by a snapshot's (UTC, uptime) pair when that lands in the first 15 minutes
+    of the logger's run (a clock set later moves the snapshots' UTC, not BUILD's); else the run's start + DEFER_START_S, said"""
+    b = build_file(d)
+    m = re.search(r"^# pon_watch build info (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)", read(b), re.M) if b else None
+    t0 = next((float(x.group(1)) for x in [re.match(r"^# pon_watch tick=0 uptime=([\d.]+)", l)
+                                            for l in read(sl).splitlines()[:5]] if x), None) if sl else None
+    if not m:
+        return None, "no BUILD time"
+    import datetime
+    def utc(s):
+        return datetime.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ")
+    cands = []
+    for f in glob.glob(os.path.join(d, "*.txt")):
+        if re.match(r"^\d+(\.scrubbed)?\.txt$", os.path.basename(f)):
+            mm = re.search(r"^# pon_watch snapshot (\S+Z) tick=(\d+) uptime=([\d.]+)", read(f)[:4000], re.M)
+            if mm:
+                if mm.group(2) == "0" and t0 is None:
+                    t0 = float(mm.group(3))
+                cands.append(float(mm.group(3)) + (utc(m.group(1)) - utc(mm.group(1))).total_seconds())
+    if t0 is None:
+        return None, "the logger's start is not in the report"
+    ok = [c for c in cands if t0 - 5 <= c <= t0 + 900]
+    if ok:
+        return round(min(ok, key=lambda c: abs(c - t0 - 60)), 1), "BUILD's clock, placed by a snapshot's"
+    return round(t0 + 60, 1), "the logger's start + 60 s (BUILD's clock places it nowhere near: a clock set between)"
+
+
+def exchange_start(info, p):
+    """(uptime, why) of the start of the exchange the replay feeds"""
+    if p.get("feed") == "recording":
+        return float(p["cut"]["t_from"]), "the cut's start"
+    if p.get("feed") == "mib":
+        upto = (p.get("readback") or {}).get("uptime")
+        docs = {b: v for b, v in mib_docs(info).items() if upto is None or b <= upto}
+        if docs:
+            mib = json.loads(docs[max(docs)][1])["mib"]
+            ts = [h["t"] for e in mib.get("mes") or [] for h in e.get("history") or []
+                  if h.get("type") in ("Create", "Set") and isinstance(h.get("t"), (int, float))]
+            if ts:
+                return float(min(ts)), "the MIB document's first Create / Set"
+    return None, "no exchange start"
+
+
+def settings_docs(d):
+    """[(uptime, omcid document's `omcid`, its persona (status_check's one reader, W1408), Service Map document)] per tick file,
+    in uptime order"""
+    out = []
+    for f in glob.glob(os.path.join(d, "*.txt")):
+        if re.match(r"^\d+(\.scrubbed)?\.txt$", os.path.basename(f)):
+            _t, up = tick_uptime(f)
+            od = [doc for _l, doc in docs_in(f, "omcid")]
+            om = next((doc["omcid"] for doc in reversed(od) if isinstance(doc.get("omcid"), dict)), None)
+            pe = next((x for doc in reversed(od) for x in [_status_check().persona_of_doc(doc)] if isinstance(x, dict)), None)
+            sm = [doc for _l, doc in docs_in(f, "service_map")]
+            if up is not None and (om or pe or sm):
+                out.append((up, om, pe, sm[-1] if sm else None))
+    return sorted(out, key=lambda x: x[0])
+
+
+def settings_episodes(info, sl):
+    """every Save & Apply (or omcid reload) the report records after the boot: [{lo, hi, exact, options, values, cycles,
+    unknown}] — options NAMED, values only where the report prints them (never logged by this tool)"""
+    eps, cur = [], None
+    for lo, hi, l in syslog_lines(sl):
+        k, mm = next(((k, rx.search(l)) for k, rx in SETTINGS_TRIGGER_RX if rx.search(l)), (None, None))
+        vk, vm = next(((k, rx.search(l)) for k, rx in SETTINGS_VALUE_RX if rx.search(l)), (None, None))
+        if k is None and vk is None:
+            continue
+        opts = []
+        if k in ("rereg", "live"):
+            opts = [x.strip() for x in mm.group(2).split(",") if x.strip() not in ("", "-")]
+            if k == "rereg" and not opts:          # (by luci / olt-fw-activate: the line cycled, no setting)
+                continue
+        elif k == "restart" and mm.groups():
+            opts = [x.strip() for x in mm.group(1).split(",") if x.strip()]
+        if k is not None and (k == "saved" or cur is None or lo - cur["hi"] > SETTINGS_EPISODE_S):
+            cur = {"lo": lo, "hi": hi, "exact": None, "options": [], "values": {}, "cycles": False, "unknown": False}
+            eps.append(cur)
+        if cur is None or (k is None and lo - cur["hi"] > SETTINGS_EPISODE_S):
+            if SETTINGS_MUTANT == "settings-boot-lines" and vk:
+                cur = {"lo": lo, "hi": hi, "exact": None, "options": [], "values": {}, "cycles": False, "unknown": False}
+                eps.append(cur)
+            else:
+                continue                            # config_onu's boot lines: the boot's own values, BUILD has them
+        cur["hi"] = max(cur["hi"], hi)
+        cur["options"] += [o for o in opts if o not in cur["options"]]
+        cur["cycles"] = cur["cycles"] or k in ("rereg", "restart")
+        cur["unknown"] = cur["unknown"] or k == "unread"
+        if vk:
+            v = vm.group(1) if vm.groups() and vm.group(1) is not None else ""
+            v = v[:-1] if v.endswith(".") else v
+            cur["values"][vk] = "" if v in SETTINGS_EMPTY_TEXT else v
+            if vk not in cur["options"]:
+                cur["options"].append(vk)
+    return eps
+
+
+def settings_in_force(info, mutant=None):
+    """info['uci'] / info['serial'] made the settings in force when the replayed exchange began (W1334 T37), and the record
+    info['settings'] (option NAMES, kinds and times — never a value): state unchanged / changed (the values the report
+    records applied) / SETTINGS_APART (BUILD's settings replayed; corpus_gate and corpus_identity list the session apart)"""
+    d = info["dir"]
+    mutant = SETTINGS_MUTANT if mutant is None else mutant
+    sl = syslog_of(d)
+    tb, tb_how = build_time(d, sl)
+    p = plan(info, "auto")
+    tx, tx_how = exchange_start(info, p)
+    trb = (p.get("readback") or {}).get("uptime") or (p.get("cut") or {}).get("t_to")
+    docs = settings_docs(d)
+    eps = settings_episodes(info, sl)
+    # an image whose omcid names what each reload changed (omcid.json last_reload / interface, r660 on): a Save & Apply it names
+    # nothing in changed nothing it reads (DATA, micallan 10-27: two saves, last_reload live [], not re-registered)
+    named = any(om and ("last_reload" in om or "interface" in om) for _u, om, _pe, _s in docs)
+    for _u, om, _pe, _s in docs:     # omcid's own record of its reloads: exact seconds, the options it named
+        for key in ("reregistrations", "last_reload"):
+            r = ((om or {}).get(key) or {})
+            r = (r.get("last") or {}) if key == "reregistrations" else r
+            if not isinstance(r.get("mono_s"), (int, float)):
+                continue
+            t = float(r["mono_s"])
+            opts = [o for o in (r.get("reasons") if key == "reregistrations" else r.get("live")) or [] if o not in ("", "-")]
+            ep = next((e for e in eps if e["lo"] - 1 <= t <= e["hi"] + 1), None)
+            if ep is None:
+                if not opts:
+                    continue
+                ep = {"lo": t, "hi": t, "exact": None, "options": [], "values": {}, "cycles": False, "unknown": False}
+                eps.append(ep)
+            ep["exact"] = t if ep["exact"] is None else min(ep["exact"], t)
+            ep["options"] += [o for o in opts if o not in ep["options"]]
+            ep["cycles"] = ep["cycles"] or key == "reregistrations" or bool(r.get("reregistered"))
+    eps = sorted((e for e in eps if e["options"] or e["unknown"] or not named), key=lambda e: e["lo"])
+    for e in eps:
+        if e["unknown"] or not e["options"]:
+            e["options"].append("(not named)")
+    resets = [t for _s, t in recording_resets(info["recording"])] if info.get("recording") else []
+
+    def at(e):
+        return (e["exact"], e["exact"]) if e["exact"] is not None else (e["lo"], e["hi"])
+
+    def where(e):
+        """before (BUILD and the exchange's start both have it) · between (BUILD has it and the start not, or the reverse) ·
+        during (after both, by the read-back) · after · unplaced (its window holds a boundary)"""
+        lo, hi = at(e)
+        if tx is None or tb is None:
+            return "unplaced"
+        if lo < tx < hi and e["cycles"] and not [t for t in resets if tx < t <= hi]:
+            lo = hi = tx    # a line cycle is answered by the OLT's MIB reset; none later than the cut's: it caused it (INFERENCE)
+        first, last = min(tb, tx), max(tb, tx)
+        if hi <= first:
+            return "before"
+        if lo >= first and hi <= last:
+            return "between"
+        if lo >= last:
+            return "after" if trb is not None and lo > trb else "during"
+        return "unplaced"
+
+    def after(i, o):
+        """the documents that show option o as episode i left it: from the episode to the next one naming o"""
+        t0 = at(eps[i])[1]
+        same = SETTINGS_PROFILE if o in SETTINGS_PROFILE else {o}
+        t1 = next((at(x)[0] for x in eps[i + 1:] if same & set(x["options"])), None)
+        return [x for x in docs if x[0] >= t0 and (t1 is None or x[0] < t1)]
+
+    uci, serial = dict(info["uci"]), info.get("serial")
+    applied, apart, during, kinds, persona = [], [], [], set(), False
+    for i, e in enumerate(eps):
+        w = where(e)
+        if w in ("before", "after"):
+            continue
+        if w == "during":
+            during += [o for o in e["options"] if o not in during]
+            continue
+        if mutant == "settings-at-build":
+            continue
+        for o in e["options"]:
+            kinds.add(settings_kind(o))
+            val = None
+            if w == "between" and tb <= tx:     # BUILD older than the start: the change's NEW value is the start's
+                val = settings_value(o, e, after(i, o))
+            if val is None:                     # (BUILD later than the start: the OLD value is in no record)
+                apart += [o] if o not in apart else []
+                continue
+            if o == "nSerial":
+                serial = serial_now(info, val)
+            elif o == "persona":
+                persona = val
+            else:
+                uci[o] = val
+            applied += [o] if o not in applied else []
+    rec = {"build_s": tb, "build_how": tb_how, "exchange_s": tx, "exchange_how": tx_how, "applied": sorted(applied),
+           "not_recorded": sorted(apart), "kinds": sorted(kinds), "during": sorted(during)}
+    rec["state"] = SETTINGS_APART if apart else ("changed" if applied else "unchanged")
+    if not apart:
+        info["uci"], info["serial"] = uci, serial
+    if persona is not False and not apart:
+        if persona:
+            info["uci"]["persona"] = persona
+        else:
+            info["uci"].pop("persona", None)
+    else:
+        # W1189: a no-consent `uci show` drops gpon.onu.persona — omcid's documents name the option (the last that names one)
+        restore_persona(info, next((v for _u, _om, pe, _s in reversed(docs) for v in [persona_option(pe)] if v), None))
+    info["settings"] = rec
+    return rec
+
+
+def settings_value(o, e, later):
+    """the value option `o` took in episode e, where the report records it (see SETTINGS_VALUE_RX above) — None = the fact only
+    ('' = the option empty / removed)"""
+    if o in e["values"]:
+        v = e["values"][o]
+        if o == "nSerial":
+            return v if v == "" or SERIAL_CODE.match(v) else None
+        return None if (v == "<blanked>" or "*" in v or re.search(r"<[^>]*>|\[masked", v)) else v
+    if o == "persona":
+        return next((("" if v is None else v) for _u, _om, pe, _s in later for v in [persona_option(pe)] if v is not False),
+                    None)
+    if o == "mod_omcid":       # (an image older than W1189: omcid_config.c gave a software version from uci only under "1")
+        src = next(((om.get("identity") or {}).get("sources") for _u, om, _pe, _s in later
+                    if om and isinstance((om.get("identity") or {}).get("sources"), dict)), None)
+        return "1" if src and "uci" in (src.get("sw_version") or []) else None
+    if settings_kind(o) == "delivery":
+        t = at_s(e)
+        return next((v for _u, _om, _pe, sm in later if sm and (sm.get("compiled_ms") or 0) / 1000.0 >= t
+                     for v in [delivery_empty(sm, o)] if v is not None), None)
+    return None
+
+
+def at_s(e):
+    return e["exact"] if e["exact"] is not None else e["hi"]
+
+
+def settings_fixture(root, case):
+    """W1334 T37: a synthetic report directory for the selftests (corpus_gate / corpus_identity): the logger started at 30 s, BUILD.txt at 90 s (vendor ALCL, serial
+    ALCL, equipment G0 — invented, no unit's), the OLT's MIB reset at 400 s (case `unchanged`: at 25 s, before the logger
+    started — the boot's own config_onu lines then share the first section's window with it), and per case
+    the syslog of an owner's Save & Apply at ~300 s: `recorded` prints the new identity (config_onu's own lines), `fact` names
+    only an option whose value no line prints, `unchanged` holds the boot's own lines alone"""
+    d = os.path.join(root, case)
+    os.makedirs(d)
+    t_x = 25 if case == "unchanged" else 400
+    open(os.path.join(d, "BUILD.txt"), "w").write(
+        "# pon_watch build info 2026-01-01T00:01:00Z\ngpon.onu=onu\ngpon.onu.vendor_id='ALCL'\ngpon.onu.equipment_id='G0'\n"
+        "gpon.onu.nSerial='ALCL********'\n")
+    for tick, up, utc in ((0, 30.0, "2026-01-01T00:00:00Z"), (100, 530.0, "2026-01-01T00:08:20Z")):
+        om = {"version": 1, "reregistrations": {"count": 1 if tick else 0,
+                                                "last": {"mono_s": 304, "by": "config_onu", "reasons": (
+                                                    ["vendor_id", "equipment_id", "nSerial"] if case == "recorded" else
+                                                    ["omcid_version2"])} if tick and case != "unchanged" else None},
+              "last_reload": None, "interface": {"reload": 1}}
+        open(os.path.join(d, "%04d.txt" % tick), "w").write(
+            "# pon_watch snapshot %s tick=%d uptime=%.2f\n===== omci-ng omcid.json (tool omcid) =====\n%s\n" % (
+                utc, tick, up, json.dumps({"schema": "omci-ng/1", "tool": "omcid", "omcid": om}, separators=(",", ":"))))
+    boot = ("Thu Jan  1 00:00:01 2026 user.notice syslog: [config_onu] Setting GPON SN: ALCL********.\n"
+            "Thu Jan  1 00:00:01 2026 user.notice syslog: [config_onu] Setting Vendor ID: ALCL.\n")
+    save = {"recorded": "x daemon.notice unified_monitor[9]: [unified_monitor] SIGHUP: reloading gpon config\n"
+                        "x user.notice syslog: [config_onu] Setting GPON SN: ZTEG********.\n"
+                        "x user.notice syslog: [config_onu] Setting Vendor ID: ZTEG.\n"
+                        "x user.notice syslog: [config_onu] Setting Equipment ID: F601.\n"
+                        "x daemon.info omcid[7]: [omcid] The ONU re-registered with the OLT in-process (by config_onu: vendor_id, "
+                        "equipment_id, nSerial): the PON line was switched off and on\n",
+            "fact": "x daemon.notice unified_monitor[9]: [unified_monitor] SIGHUP: reloading gpon config\n"
+                    "x daemon.info omcid[7]: [omcid] The ONU re-registered with the OLT in-process (by config_onu: "
+                    "omcid_version2): the PON line was switched off and on\n",
+            "unchanged": ""}[case]
+    open(os.path.join(d, "run-syslog.txt"), "w").write("# pon_watch tick=0 uptime=30.00\n" + boot +
+                                                        "# pon_watch tick=50 uptime=280.00\n" +
+                                                        "# pon_watch tick=55 uptime=305.00\n" + save +
+                                                        "# pon_watch tick=60 uptime=330.00\n")
+    open(os.path.join(d, "run-omci_trace.txt"), "w").write(
+        "#1 t=%ds down OLT>ONU tci=0x0001 MIB reset request class 2 (ONT data) inst 0x0000\n" % t_x)
+    return d
+
+
+def persona_option(pe):
+    """the persona's option in force (version 2: base.option, version 1: option): its value, None = not set, False = no such
+    member"""
+    if not isinstance(pe, dict):
+        return False
+    o = (pe.get("base") or {}).get("option") if isinstance(pe.get("base"), dict) else pe.get("option")
+    if not isinstance(o, dict):
+        return False
+    return o["value"] if isinstance(o.get("value"), str) and o["value"] and not o.get("rejected") else None
+
+
+def delivery_empty(sm, opt):
+    """'' when omcid's Service Map (compiled) holds nothing of delivery option `opt` and refused nothing of it, else None"""
+    loc = (sm or {}).get("local")
+    if not isinstance(loc, dict) or not (sm or {}).get("compiled_ms"):
+        return None
+    if any(r.get("option") == opt for r in loc.get("refused") or []):
+        return None
+    held = {"uvlan": loc.get("untag"), "tvlan": loc.get("tvlan"), "mgmt_vlan": loc.get("mgmt_vid"),
+            "mc_vlan": loc.get("tv")}.get(opt, True)
+    return "" if not held else None
+
+
+def serial_now(info, val):
+    """the serial record after config_onu set (a maker code + mask) or cleared ('') gpon.onu.nSerial"""
+    bt = read(build_file(info["dir"])) if build_file(info["dir"]) else ""
+    bt = "\n".join(l for l in bt.splitlines() if not l.startswith("gpon.onu.nSerial="))
+    m = SERIAL_CODE.match(val or "")
+    if m:
+        bt += "\ngpon.onu.nSerial='%s'" % val
+    r = serial_of(bt, info["dir"])
+    r["how"] = "DATA: the report's syslog: config_onu %s the GPON serial after BUILD — %s" % (
+        "set" if m else "cleared", r["how"])
+    return r
 
 
 def inventory(corpus, household):
@@ -693,20 +1157,61 @@ def big_of(repo):
     return os.path.dirname(common) if r.returncode == 0 and common else repo
 
 
+def image_tree(repo):
+    """the OpenWrt tree whose gpon packages the image ships (its /etc/config/gpon, its MIB templates): $CORPUS_OWRT — a worktree
+    of that tree whose payload is under test — else the main checkout's openwrt-build/openwrt (big_of). W1284: the box's
+    templates are the IMAGE's, not stock2's copies (they differ since TASKS #690: the OLT-G line)"""
+    return os.environ.get("CORPUS_OWRT") or os.path.join(big_of(repo), "openwrt-build", "openwrt")
+
+
+def worktree_changes(repo):
+    """the omci-utils-ng paths whose working-tree state is not the commit's (git status: modified, added, untracked)"""
+    r = subprocess.run(["git", "-C", repo, "status", "--porcelain", "--untracked-files=all", "--", "omci-utils-ng"],
+                       capture_output=True, text=True)
+    return [l[3:] for l in r.stdout.splitlines() if l.strip()]
+
+
 def prepare(a):
+    """W1334 T12: `head` is the COMMIT (git archive) — an uncommitted edit is NOT in the build, and the prepare says so loudly
+    when the working tree differs; `--worktree` builds the working tree instead (tracked + untracked files, as git sees them),
+    its COMMIT marked `+worktree` so no golden is ever pinned from it (corpus_gate.py pin-* refuse it). Three coders in a row
+    copied a working tree by hand to replay an uncommitted change: the runner offers it, and marks it."""
     repo = a.repo
-    for lab in a.labels.split(","):
+    labs = a.labels.split(",")
+    for lab in labs:
         commit = {v[0]: v[1] for v in IMAGES.values()}.get(lab) or ("HEAD" if lab == HEAD_LABEL else None)
         if not commit:
             die("no commit for image %s" % lab)
         t = os.path.join(a.trees, lab)
         top = os.path.join(t, "omci-utils-ng")
-        if not os.path.isdir(top):
+        rev = subprocess.run(["git", "-C", repo, "rev-parse", "--short", commit], capture_output=True, text=True).stdout.strip()
+        if a.worktree and os.path.isdir(t):
+            shutil.rmtree(t)                 # a working tree is never kept: it moves under the build
+        if os.path.isdir(top):
+            was = read(os.path.join(t, "COMMIT")).strip() if os.path.isfile(os.path.join(t, "COMMIT")) else "?"
+            if lab == HEAD_LABEL and was != rev:
+                print("corpus_run prepare: NOTE: %s is KEPT as it was prepared (%s); HEAD is %s now — remove it to rebuild"
+                      % (t, was, rev))
+        elif a.worktree:
+            files = subprocess.run(["git", "-C", repo, "ls-files", "-co", "--exclude-standard", "-z", "--", "omci-utils-ng"],
+                                   capture_output=True, text=True, check=True).stdout.split("\0")
+            for f in [x for x in files if x and os.path.isfile(os.path.join(repo, x))]:
+                os.makedirs(os.path.join(t, os.path.dirname(f)), exist_ok=True)
+                shutil.copy2(os.path.join(repo, f), os.path.join(t, f))
+            ch = worktree_changes(repo)
+            open(os.path.join(t, "COMMIT"), "w").write("%s+worktree\n" % rev)
+            print("corpus_run prepare: head = the WORKING TREE of %s (%s + %d changed file(s)); a run of it pins no golden"
+                  % (repo, rev, len(ch)))
+        else:
             os.makedirs(t, exist_ok=True)
             subprocess.run("git -C %s archive %s omci-utils-ng | tar -x -C %s" % (repo, commit, t), shell=True, check=True)
             # W995: the commit the tree IS (HEAD resolved when it was archived), for the goldens a run pins
-            rev = subprocess.run(["git", "-C", repo, "rev-parse", "--short", commit], capture_output=True, text=True).stdout.strip()
             open(os.path.join(t, "COMMIT"), "w").write(rev + "\n")
+            ch = worktree_changes(repo) if lab == HEAD_LABEL else []
+            if ch:
+                print("corpus_run prepare: NOTE: head = the COMMIT %s; %d file(s) of omci-utils-ng differ in the working tree "
+                      "and are NOT in this build (%s%s) — prepare --worktree builds the working tree" % (
+                          rev, len(ch), ", ".join(ch[:4]), ", …" if len(ch) > 4 else ""))
         core = os.path.join(top, "tools", "omcid_exec_diff", "omcidev_core.h")
         if "THE CHIP STATE (W961" not in read(core):
             r = subprocess.run(["patch", "-s", core, os.path.join(HERE, "chip_state.patch.txt")])
@@ -1154,6 +1659,195 @@ def patch_olt_vendor(m, frames, vendor):
     return out
 
 
+# ------------------------------------------------------------------------------------------ the OLT's change: the second pass
+# W1334 part T43 (W1434 §7): A SIDE WHOSE omcid RESTARTS ITS REGISTRATION BECAUSE THE OLT CHANGED is fed the recorded session again
+# FROM ITS FIRST FRAME, ONCE — on a line an ONU that registers again is provisioned again from the MIB reset, on the module in the
+# mode it kept. The daemon decides: the base's mode follows the OLT it learned (omcid_olt.c: the kept record's mode differs from the
+# build's), it prints REREG_OLT_LINE (omcid_main.c hook_olt_reregister) while it handles the request, answers it, and its loop
+# then runs the queued re-registration "olt-change" (rq_run: the old MIB torn down, the FIFO drained — rr_drain —, the MIB built
+# again in process) and prints its outcome (REREG_DONE). Only `run --replay` does it (the landing walk's runs): the corpus gate
+# never passes it, so no golden moves.
+REREG_OLT_LINE = "[omcid] the OLT changed; the module restarts its registration as the stock ONT would"
+REREG_DONE = re.compile(r"\[omcid\] (?:MIB rebuilt in-process|The ONU re-registered with the OLT in-process|Re-registration) "
+                        r"\(by ([^:)\s]+):")
+REREG_DROP = re.compile(r"\[omcid\] re-registration: (\d+) OMCI message\(s\) (?:of the ended session|held by `pe 0`) dropped")
+REREG_BY_OLT = "olt-change"        # omcid_main.c: rq_push(RQ_REREG, "olt-change", …)
+REREG_WAIT_S = 30.0                # the outcome is due at the loop's next pass (its wake-up is at most 1 s); under load, more
+EVENT_LINE = " onu EVENT "
+REPLAY_MUT = set()                 # replay_cases' mutants (REPLAY_MUTANTS)
+REPLAY_MUTANTS = {"no_second": "the OLT's change not acted on: the rest of the ended session fed, no second pass",
+                  "second_appended": "the second pass appended after the ended session's frames not yet fed (those fed too)"}
+
+
+def rereg_events(lines):
+    """[(kind, value)] of syslog lines in order: ("olt", None) the OLT's change, ("done", cause) a re-registration's outcome,
+    ("drop", n) frames a re-registration drained"""
+    out = []
+    for ln in lines:
+        if REREG_OLT_LINE in ln:
+            out.append(("olt", None))
+            continue
+        m = REREG_DONE.search(ln)
+        if m:
+            out.append(("done", m.group(1)))
+            continue
+        m = REREG_DROP.search(ln)
+        if m:
+            out.append(("drop", int(m.group(1))))
+    return out
+
+
+def restart_bounds(lines):
+    """the request log (ioctl.log lines) up to the restart's outcome, before the second pass -> (teardown_from, build_from) line
+    indexes, or None. After the last frame's pop come its handling, the loop's FIFO read that closes it (an EVENT line), then the
+    restart: the old MIB's teardown, rr_drain's FIFO reads (EVENT lines) and the build. One EVENT line after the last pop: the
+    restart ran BEFORE that frame was released — the runner saw it late (None)"""
+    pops = [i for i, ln in enumerate(lines) if EVENT_LINE + "pop=" in ln]
+    if not pops:
+        return None
+    ev = [i for i, ln in enumerate(lines) if EVENT_LINE in ln and i > pops[-1]]
+    if len(ev) < 2:
+        return None
+    return ev[0] + 1, ev[-1] + 1
+
+
+def splice_second_pass(frames, k, recorded):
+    """the second pass spliced into the harness's feed after frame k (its sentinel last) -> (insert position, the frames to
+    insert there, the index of the second pass's last frame when the harness's last step cannot land on it, else None). The
+    frames not yet fed (frames[k+1:-1]: the ended session's) are not fed: their slots take the second pass's LAST frames in place
+    and the rest is inserted before them — so the harness's step after the recorded session's last frame (moved by what is
+    inserted) lands on the second pass's last frame"""
+    p2 = [dict(f, k0=i, second=True) for i, f in enumerate(recorded)]
+    for f in p2:
+        f.pop("synthetic", None)
+    d, n = len(frames) - 2 - k, len(p2)
+    if "second_appended" in REPLAY_MUT:
+        return k + 1, p2, None
+    if 0 < d <= n:
+        frames[k + 1:k + 1 + d] = p2[n - d:]
+        return k + 1, p2[:n - d], None
+    frames[k + 1:k + 1 + d] = p2 if d else []
+    return k + 1, ([] if d else p2), k + n
+
+
+class OltReplay:
+    """the runner's half of the second pass: grow(k, frame, reply, frames) is the harness's hook after every answered frame (it
+    hands every other frame on to `inner`, the upload tail); finish(frames) the record. The syslog is read after each answered
+    frame: omcid prints the OLT's change while it handles the request, before the answer the harness waits for"""
+    def __init__(self, work, recorded, inner, waiter):
+        self.work, self.recorded, self.inner, self.waiter = work, recorded, inner, waiter
+        self.root = None               # (set by the worker's prep)
+        self.seen = 0                  # syslog lines read
+        self.events = []               # {"kind", "value", "pass"}
+        self.at = None                 # the harness's index of the second pass's first frame
+        self.after_k = None
+        self.error = None
+        self.end_wait, self.end_waited = None, False
+        self.kept_m = None             # the kept OLT record's mtime (omcid stores it just before the change line)
+        self.rec = {}
+
+    def _scan(self):
+        lines = read(os.path.join(self.work, "ours.syslog")).splitlines()
+        new = rereg_events(lines[self.seen:])
+        self.seen = len(lines)
+        p = 2 if self.at is not None else 1
+        self.events += [{"kind": kd, "value": v, "pass": p} for kd, v in new]
+        return [kd for kd, _v in new]
+
+    def _ioctl(self):
+        return read(os.path.join(self.root.R, "out", "ioctl.log")).splitlines()
+
+    def _settle(self, path, s, cap):
+        last, t_last, t0 = -1, time.time(), time.time()
+        while time.time() - t_last < s and time.time() - t0 < cap:
+            n = os.path.getsize(path) if os.path.exists(path) else 0
+            if n != last:
+                last, t_last = n, time.time()
+            time.sleep(0.01)
+
+    def _ledger(self):
+        """omcid's ledger of what the OLT asked, from its memory (ubus: omcid olt_asked) as the second pass starts"""
+        sys.path.insert(0, os.path.join(HERE, "..", "omcid_exec_diff"))
+        import ubus_wire as uw
+        try:
+            c = uw.Client(os.path.join(self.root.R, "var", "run", "ubus.sock"), timeout=10)
+            try:
+                st, rep = c.call("omcid", "olt_asked", {}, timeout=10)
+            finally:
+                c.close()
+        except (OSError, KeyError) as e:
+            return None, "ubus: %s" % type(e).__name__
+        if st != 0 or not isinstance(rep, dict) or not isinstance(rep.get("asked"), list):
+            return None, "ubus status %s, %s" % (st, "no ledger in the reply" if isinstance(rep, dict) else "no reply")
+        return rep, None
+
+    def grow(self, k, fr, reply, frames):
+        if self.root is not None:      # (the OLT record stored: the sink's last datagram written before the syslog is read)
+            kp = os.path.join(self.root.R, "etc", "omci-ng", "olt_kept")
+            km = os.path.getmtime(kp) if os.path.exists(kp) else None
+            if km != self.kept_m:
+                self.kept_m = km
+                self._settle(os.path.join(self.work, "ours.syslog"), 0.05, 1.0)
+        new = self._scan()
+        if self.at is None and self.error is None and "olt" in new and "no_second" not in REPLAY_MUT:
+            return self._second_pass(k, frames)
+        if self.end_wait is not None and k == self.end_wait and self.waiter:
+            self.waiter(self.root, None, None)
+            self.end_waited = True
+        return self.inner(k, fr, reply, frames) if self.inner else None
+
+    def _second_pass(self, k, frames):
+        t0, n_end = time.time(), None
+        while n_end is None:
+            self._scan()
+            if any(e["kind"] == "done" and e["value"] == REREG_BY_OLT for e in self.events):
+                n_end = len(self._ioctl())       # the build's end: the outcome is printed as the rebuild returns
+                break
+            if time.time() - t0 > REREG_WAIT_S:
+                self.error = ("the OLT's change was printed and no outcome of its re-registration came within %d s: the second "
+                              "pass was not fed" % REREG_WAIT_S)
+                return None
+            time.sleep(0.01)
+        self._settle(os.path.join(self.root.R, "out", "ioctl.log"), 0.3, 5.0)
+        drops = sum(e["value"] for e in self.events if e["kind"] == "drop")
+        b = restart_bounds(self._ioctl()[:n_end])
+        if drops or b is None:
+            self.error = ("the runner saw the OLT's change late (%s): the restart cannot be told from the session around it — "
+                          "the second pass was not fed" % ("%d frame(s) of the ended session drained" % drops if drops else
+                                                          "its re-registration ran before the last frame was released"))
+            return None
+        snap, why = self._ledger()
+        if snap is None:
+            self.error = ("omcid's ledger at the restart could not be read (%s): the second pass's answers cannot be told from "
+                          "the first's — the second pass was not fed" % why)
+            return None
+        with open(os.path.join(self.work, "olt_asked.pass1.json"), "w") as f:
+            json.dump({"olt_asked": snap}, f, indent=1)
+        at, new, self.end_wait = splice_second_pass(frames, k, self.recorded)
+        self.at, self.after_k = at, k
+        self.rec = {"teardown_from": b[0], "build_from": b[1], "pass2_from": n_end, "syslog_pass2": self.seen,
+                    "ledger_pass1": "olt_asked.pass1.json"}
+        return at, new
+
+    def finish(self, frames, hooked=True):
+        """-> (the record: worker.json `replay`, None when nothing restarted; the second pass's frames; the first pass's)"""
+        self._scan()
+        if not self.events and not self.error:
+            return None, frames, []
+        olt = [e for e in self.events if e["kind"] == "olt"]
+        rec = dict(self.rec, restarts=len(olt), second=any(e["pass"] == 2 for e in olt), after_k=self.after_k, at=self.at,
+                   other_causes=sorted({e["value"] for e in self.events if e["kind"] == "done" and e["value"] != REREG_BY_OLT}),
+                   error=self.error)
+        if self.end_wait is not None:
+            rec["end_wait"] = "run" if self.end_waited else "not run: the second pass's last frame had no answer"
+        if olt and self.at is None and not self.error:
+            rec["error"] = ("the OLT's change restarted the registration and the second pass was not fed" +
+                            ("" if hooked else ": this tree's harness has no frame hook (prepare it again)"))
+        if self.at is None:
+            return rec, frames, []
+        return rec, [f for f in frames if f["k"] >= self.at], [f for f in frames if f["k"] < self.at]
+
+
 def worker(a):
     spec = json.load(open(a.spec))
     info, p, tree, work = spec["info"], spec["plan"], spec["tree"], spec["work"]
@@ -1171,7 +1865,21 @@ def worker(a):
     if spec.get("frame_quiet") is not None:
         av += ["--frame-quiet", str(spec["frame_quiet"])]
     xa = harness_args(m, av)
+    if spec.get("omcc_run"):   # W1334 part O6e (2): the run on omcid's command line (the harness's argv mode "omcc": -o N alone)
+        if argv_mode != "none" or "omcc" not in getattr(m, "OURS_ARGV_MODES", ()):
+            raise NotRun("--omcc-run needs an image whose omcid configures itself (argv none, not %s) and a harness that starts "
+                         "it with -o alone (prepare the tree again)" % argv_mode)
+        argv_mode, xa.omcc = "omcc", spec["omcc_run"]
+    xa.image_tree = image_tree(a.repo)        # W1334 T12: the box's library is laid as THIS tree's package recipe lays it
+    xa.library = spec.get("library") or ""    # (--library: another index, its documents beside it — laid by the same install)
+    if xa.library and not hasattr(m, "install_library"):
+        raise Broken("--library needs a prepared tree whose harness lays the library by the image's recipe (W1334 T12): "
+                     "prepare it again")
     xa.mib, mib_why = harness_template(info)
+    image_mibs = sorted(glob.glob(os.path.join(image_tree(a.repo), IMAGE_MIBS, "*.ini")))
+    if len(image_mibs) < 30 or xa.mib not in [os.path.basename(t) for t in image_mibs]:
+        raise NotRun("the image's MIB templates (%s: %d files) hold no %s" % (os.path.join(image_tree(a.repo), IMAGE_MIBS),
+                                                                             len(image_mibs), xa.mib))
     m.TT = m.TraceTable(xa.trace_dec)
     if hasattr(m, "ME_MODEL"):
         m.ME_MODEL = xa.model
@@ -1287,10 +1995,14 @@ def worker(a):
             os.unlink(root.p("fix/state/chip"))
         if info.get("omcc_gem") is not None:
             open(root.p("fix/state/omcc_gem"), "w").write("%d\n" % info["omcc_gem"])
-        for t in glob.glob(os.path.join(stock2, "etc", "mibs", "*.ini")):     # every template: OUR omcid picks its own
-            dst = root.p("etc/mibs/" + os.path.basename(t))
-            if not os.path.exists(dst):
-                shutil.copyfile(t, dst)
+        if spec.get("gem_traffic"):          # W1334 part KF: every GEM port counts frames (FIO_GPE_GEM_COUNTER_GET 0xc02c042f:
+            # 11 words, the counters from word 3, tx frames a u64 at word 7 — omcid_pm.h GEM_TX_FRAMES; the low word 8)
+            b = bytearray(44)
+            b[32:36] = struct.pack(">I", spec["gem_traffic"])
+            os.makedirs(root.p("fix/ior"), exist_ok=True)
+            open(root.p("fix/ior/c02c042f.bin"), "wb").write(bytes(b))
+        for t in image_mibs:               # every template of the IMAGE (over the harness's stock2 copy): OUR omcid picks its own
+            shutil.copyfile(t, root.p("etc/mibs/" + os.path.basename(t)))
         if spec.get("onu_replace"):         # W1080 --config unit / identity: the onu section is ONLY what uci holds
             for k in sorted(uci_section(read(root.p("etc/config/gpon")), "onu")):
                 m.uci_set(root.p("etc/config/gpon"), "onu", k, "")
@@ -1298,13 +2010,17 @@ def worker(a):
             m.uci_set(root.p("etc/config/gpon"), "onu", k, v)
         for k in spec.get("unset") or []:      # W1203: gone from the base file too (stock2's identity trio, …)
             m.uci_set(root.p("etc/config/gpon"), "onu", k, "")
-        # W1203 (W1189 §5 T1): another persona library in place of the tree's, and local profiles (an import's pair: the
-        # device file and the template its `mib` names beside it) where the applet installs them
-        if spec.get("library"):
-            shutil.copyfile(spec["library"], root.p("usr/share/omci-ng/personas.json"))
+        if spec.get("profile_items"):         # W1334 part R3b: the owner's custom profile (PROFILE_SECTION)
+            base = uci.get("persona") if uci.get("persona") and not str(uci["persona"]).startswith("u_") else "auto"
+            m.uci_set(root.p("etc/config/gpon"), "onu", "persona", PROFILE_SECTION)
+            with open(root.p("etc/config/gpon"), "a") as f:
+                f.write("\nconfig profile '%s'\n\toption base '%s'\n" % (PROFILE_SECTION, base) + "".join(
+                    "\tlist %s '%s'\n" % tuple(it.split("=", 1)) for it in spec["profile_items"]))
+        # W1203 (W1189 §5 T1): local profiles (an import's ONE file each: its template inline, W1334 part O6b)
+        # where the applet installs them (another persona library, --library, is laid by the harness's install_library)
         for lp in spec.get("local_profiles") or []:
-            os.makedirs(root.p("etc/omci-ng/profiles"), exist_ok=True)
-            shutil.copyfile(lp, root.p("etc/omci-ng/profiles/" + os.path.basename(lp)))
+            os.makedirs(root.p("etc/omci-ng/models"), exist_ok=True)
+            shutil.copyfile(lp, root.p("etc/omci-ng/models/" + os.path.basename(lp)))
         # the chroot's /etc/config/network is stock2's (`option ifname 'lct0'`); our images say `device` — and omcid reads only
         # `device` since d75ab74f (W906): without this a HEAD run has no LCT (W961 §4: every r660 session's
         # GPE_LAN_EXCEPTION_CFG_SET missing from HEAD's api until then)
@@ -1357,9 +2073,35 @@ def worker(a):
             time.sleep(1)
         time.sleep(2)
 
+    # W1334 §5.2.1 F1: the build's MIB upload is asked to its end (upload_tail, the harness's `grow` hook). An image whose
+    # harness predates the hook (`run` on a report's own image, the selftest's calibration) cannot be given it: its run keeps
+    # the recorded count and SAYS so (`upload_tail` in its result and on its line), so nothing reads its upload as whole
+    import inspect
+    grow_ok = "grow" in inspect.signature(m.session).parameters
+    kw = {"grow": lambda k, fr, rep, fs: upload_tail(k, fr, rep, fs, m.crc32_i363)} if grow_ok else {}
+    # W1334 part T43: --replay — the OLT's change restarts the registration: the session again from its first frame, once
+    rp, prep_run = None, prep
+    if spec.get("replay"):
+        rp = OltReplay(work, [dict(f) for f in frames[:last_k + 1]], kw.get("grow"), wait_recipe)
+        if grow_ok:
+            kw = {"grow": rp.grow}
+
+        def prep_run(root):
+            rp.root = root
+            prep(root)
     root, res = m.session(xa, m.Build(xa.cc, os.path.join(work, "build")), work, frames, "ours",
-                          ours=xa.ours, prep=prep, steps=[(last_k, wait_recipe)], argv_mode=argv_mode)
-    result = {"loop": res.get("loop"), "frames": len(frames) - 1, "popped": sum(1 for f in res["frames"] if f["popped"]),
+                          ours=xa.ours, prep=prep_run, steps=[(last_k, wait_recipe)], argv_mode=argv_mode, **kw)
+    replay, ended = None, []
+    if rp:
+        replay, res["frames"], ended = rp.finish(res["frames"], grow_ok)
+        if replay and replay.get("at") is not None:
+            replay["ended"] = {"frames": sum(1 for f in ended if not f.get("synthetic")), "popped": sum(1 for f in ended
+                                                                                                       if f["popped"]),
+                               "answered": sum(1 for f in ended if f["reply"]),
+                               "cli": sum(1 for c in res.get("cli") or [] if c.get("after_k", 0) < replay["at"])}
+            res["cli"] = [c for c in res.get("cli") or [] if c.get("after_k", 0) >= replay["at"]]
+    fed = len(frames) - 1 - (replay["at"] if replay and replay.get("at") is not None else 0)
+    result = {"loop": res.get("loop"), "frames": fed, "popped": sum(1 for f in res["frames"] if f["popped"]),
               "answered": sum(1 for f in res["frames"] if f["reply"]), "stopped": res.get("stopped"),
               "skipped": skipped, "encoder": {k: encmeta.get(k) for k in ("verdicts",)} if isinstance(encmeta, dict) else None,
               "cli": [{"cmd": c["cmd"], "reply": (c.get("reply") or "")[:200]} for c in res.get("cli") or []],
@@ -1377,14 +2119,12 @@ def worker(a):
     result["olt_vendor_patched"] = oltv
     result["serial"] = dict({k: (info.get("serial") or {}).get(k) for k in ("code", "where", "factory_code")},
                             placed=sorted(["uci:" + k for k in s_uci] + ["env:" + k for k in s_env]))
-    # W1095: what omcid made of it (omcid.json persona: the device, the stack in force, the serial's code as omcid read it) —
-    # corpus_gate.py's positive control that the serial reached the daemon
-    try:
-        pj = json.loads((root.read("var/run/omci-ng/omcid.json") or b"null").decode("utf-8"))
-    except ValueError:
-        pj = None
-    pe = ((pj or {}).get("omcid") or {}).get("persona") if isinstance(pj, dict) else None
-    result["persona"] = persona_record(pe)
+    # W1095: what omcid made of it (its persona: the device, the stack in force, the serial's code as omcid read it) —
+    # corpus_gate.py's positive control that the serial reached the daemon. W1408: read through status_check's ONE reader of a
+    # status directory's persona (persona.json; an older image's tree: the member inside omcid.json)
+    pe, _pid, _file = _status_check().persona_of_dir(root.p("var/run/omci-ng"))
+    ow, _pid, _file = _status_check().owner_of_dir(root.p("var/run/omci-ng"))   # (W1419 P1: the owner's settings as read)
+    result["persona"] = persona_record(pe, ow)
     result["harness_template"] = {"name": xa.mib, "why": mib_why}
     result["prior_filled_creates"] = prior
     result["uncalibrated"] = uncal
@@ -1395,14 +2135,21 @@ def worker(a):
         mm = re.search(r"response .* result (\d+)", r["text"]) if r["dir"] == "up" else None
         if mm:
             want.setdefault(r["tci"], int(mm.group(1)))
-    result["result_mismatch"] = [{"k": f["k"], "seq": f.get("rec_seq"), "label": f.get("label"), "ours": int(f["reply"][16:18], 16),
-                                  "unit": want.get(f["tci"])} for f in res["frames"]
-                                 if f.get("reply") and f["tci"] in want and f["frame"][4:6] in ("44", "48", "46") and
-                                 int(f["reply"][16:18], 16) != want.get(f["tci"])]
+    result["result_mismatch"] = [{"k": f.get("k0", f["k"]), "seq": f.get("rec_seq"), "label": f.get("label"),
+                                  "ours": int(f["reply"][16:18], 16), "unit": want.get(f["tci"])} for f in res["frames"]
+                                 if f.get("reply") and not f.get("synthetic") and f["tci"] in want and
+                                 f["frame"][4:6] in ("44", "48", "46") and int(f["reply"][16:18], 16) != want.get(f["tci"])]
     # `reply` = the whole answer without its TCI (hex from byte 2): corpus_gate.py compares answers and reads the MIB upload's
     # (class, instance) pairs from it (W974); `result` stays the first content byte
-    result["replies"] = [{"k": f["k"], "seq": f.get("rec_seq"), "req": f["frame"][4:16], "result": (f["reply"] or "")[16:18],
-                          "reply": (f["reply"] or "")[4:]} for f in res["frames"]]
+    # (W1334 §5.2.1 F1: `k` is the frame's recorded index; a frame upload_tail fed carries `synthetic` and the index of the one
+    # it follows)
+    result["replies"] = [dict({"k": f.get("k0", f["k"]), "seq": f.get("rec_seq"), "req": f["frame"][4:16],
+                               "result": (f["reply"] or "")[16:18], "reply": (f["reply"] or "")[4:]},
+                              **({"synthetic": True} if f.get("synthetic") else {})) for f in res["frames"]]
+    result["grown"] = res.get("grown") or []
+    if replay:
+        result["replay"] = replay   # (W1334 part T43: the restart and the second pass; every member above is the second's)
+    result["upload_tail"] = UPLOAD_TAIL_ASKED if grow_ok else UPLOAD_TAIL_NOT_ASKED
     # omcid's Service Map as the session's end left it (W995: the corpus gate's service_map axis); read after the session, so
     # no compile is still rewriting it
     smt = root.read("var/run/omci-ng/service_map.json")
@@ -1493,12 +2240,13 @@ def run_vh(tree, st, work):
     return json.loads(r.stdout)
 
 
-def api_state(ioctl_log, abi, n_term=None):
+def api_state(ioctl_log, abi, n_term=None, n_from=None):
     """the last in-bytes of every WRITE-direction typed request (cut to the 7.5.1 size_in: bytes beyond never reach the
-    driver), keyed (request name, its first in-word), up to the SIGTERM teardown (the ioctl.log line ioctl_lines_at_term)"""
+    driver), keyed (request name, its first in-word), up to the SIGTERM teardown (the ioctl.log line ioctl_lines_at_term) —
+    from line n_from on where given (a second pass: from the restart's build, W1334 part T43)"""
     out = {}
     lines = read(ioctl_log).splitlines()
-    for l in lines[:n_term] if n_term else lines:
+    for l in (lines[:n_term] if n_term else lines)[n_from or 0:]:
         m = re.match(r"^\d+ (onu|optic|sfp) req=0x([0-9a-f]+) size=(\d+) len=(\d+)(?: in=([0-9a-f]*))?", l)
         if not m or not m.group(5):
             continue
@@ -1635,7 +2383,7 @@ def run(a):
     os.makedirs(a.out, exist_ok=True)
     image_onu = None
     if a.config == "identity":
-        ip = os.path.join(big_of(a.repo), IMAGE_GPON_CONFIG)
+        ip = os.path.join(image_tree(a.repo), IMAGE_GPON_CONFIG)
         image_onu = uci_section(read(ip), "onu")
         if not os.path.isfile(ip) or not image_onu:
             die("the image's shipped gpon config %s holds no onu section (the identity mode's base)" % ip)
@@ -1656,8 +2404,10 @@ def run(a):
             res["config"] = cfg
         if info.get("restored"):
             res["restored"] = info["restored"]
-        if a.library or a.local_profile:
-            res["profile_inputs"] = {"library": a.library or None, "local_profiles": [os.path.basename(x) for x in a.local_profile]}
+        res["settings"] = info.get("settings")     # W1334 T37: which settings, and whether the report recorded them
+        if a.library or a.local_profile or a.profile_item or a.omcc_run:
+            res["profile_inputs"] = {"library": a.library or None, "local_profiles": [os.path.basename(x) for x in a.local_profile],
+                                     "profile_items": list(a.profile_item), "omcc_run": a.omcc_run or None}
         if not lab or not p["feed"]:
             res["verdict"] = "NOT RUN: %s" % (info["image_why"] if not lab else p["why"])
             json.dump(res, open(os.path.join(a.out, safe(n) + ".json"), "w"), indent=1, default=str)
@@ -1673,7 +2423,12 @@ def run(a):
                 "harness_tree": os.path.join(a.trees, HARNESS_OF[lab]) if lab in HARNESS_OF else None,
                 "start": START_OF.get(lab), "mutant": a.mutant, "frame_quiet": a.frame_quiet,
                 "olt_vendor": (lab_row or {}).get("olt_vendor"), "onu_replace": a.config != "recorded",
-                "unset": list(a.unset), "library": a.library or None, "local_profiles": list(a.local_profile)}
+                "unset": list(a.unset), "library": a.library or None, "local_profiles": list(a.local_profile),
+                "profile_items": list(a.profile_item), "omcc_run": a.omcc_run or None, "gem_traffic": a.gem_traffic or None}
+        if a.gem_traffic:
+            res["gem_traffic"] = a.gem_traffic
+        if a.replay:
+            spec["replay"] = True    # (W1334 part T43: the landing walk's runs only — the corpus gate never passes --replay)
         sp = os.path.join(a.out, "work", safe(n) + ".spec.json")
         os.makedirs(os.path.dirname(sp), exist_ok=True)
         json.dump(spec, open(sp, "w"), indent=1, default=str)
@@ -1703,6 +2458,9 @@ def run(a):
                 w = json.load(open(os.path.join(work, "worker.json")))
                 if not w["loop"]:
                     raise Broken("our omcid never reached its loop")
+                rpl = w.get("replay") or {}
+                if rpl.get("error"):
+                    raise Broken(rpl["error"])
                 if not w["sentinel_popped"] or not w["state"]:
                     raise Broken("the sentinel's state was never dumped (popped %d of %d, stopped %s)"
                                  % (w["popped"], w["frames"], w["stopped"]))
@@ -1711,11 +2469,14 @@ def run(a):
                 res["run"] = {k: w.get(k) for k in ("frames", "popped", "answered", "stopped", "skipped", "cli", "recipe",
                                                     "trimmed_tail", "recipe_check", "prior_filled_creates",
                                                     "unset_creates", "olt_vendor_patched", "result_mismatch",
-                                                    "create_bodies", "serial", "harness_template")}
+                                                    "create_bodies", "serial", "harness_template", "upload_tail")}
+                if w.get("replay"):
+                    res["run"]["replay"] = w["replay"]   # (W1334 part T43: the restart; `run`'s counts are the second pass's)
                 res["persona"] = w.get("persona")
                 res["vlan_hw"] = strip_volatile(vh)
                 res["canon"] = canon(vh)
-                res["api"] = api_state(w["ioctl_log"], abi, w.get("ioctl_lines_at_term"))
+                # (a second pass: the driver's state since the restart's build — the ended session's writes are not its)
+                res["api"] = api_state(w["ioctl_log"], abi, w.get("ioctl_lines_at_term"), rpl.get("build_from"))
                 res["service_map"] = service_map_view(w.get("service_map"))
                 res["uncalibrated"] = dict(w.get("uncalibrated") or {"marks": []},
                                            in_map=uncalibrated_in_map(res["service_map"],
@@ -1732,8 +2493,14 @@ def run(a):
                 rc = 2
             json.dump(res, open(os.path.join(a.out, safe(n) + ".json"), "w"), indent=1, default=str, sort_keys=True)
             nu = len((res.get("uncalibrated") or {}).get("marks") or [])
-            print("%-44s %-6s %s (%.0f s)%s" % (n, res["image"], res["verdict"][:90], res["run_s"],
-                                                " UNCALIBRATED %d value(s)" % nu if nu else ""), flush=True)
+            ut = (res.get("run") or {}).get("upload_tail")
+            rpl = (res.get("run") or {}).get("replay") or {}
+            print("%-44s %-6s %s (%.0f s)%s%s%s" % (n, res["image"], res["verdict"][:90], res["run_s"],
+                                                    " UNCALIBRATED %d value(s)" % nu if nu else "",
+                                                    " upload tail %s" % ut if ut and ut != UPLOAD_TAIL_ASKED else "",
+                                                    " — the OLT's change restarted the registration after frame %s: fed again "
+                                                    "from the first frame" % rpl.get("after_k") if rpl.get("at") is not None
+                                                    else ""), flush=True)
     return rc
 
 
@@ -1846,10 +2613,250 @@ SELFTEST_SESSIONS = {"no-chip": "2026-10-28_r660_meo_jpatriarca", "no-olt-vendor
                      "no-unset": "2026-10-28_r660_meo_jpatriarca", "no-recipe": "2026-10-23_r660_wacke_veip"}
 
 
+UPLOAD_TAIL_ASKED = "asked"
+UPLOAD_TAIL_NOT_ASKED = "not asked: this image's harness has no feed hook"
+
+
+def upload_tail(k, fr, reply, frames, mic):
+    """W1334 §5.2.1 F1: THE REPLAY ASKS WHAT THE OLT WOULD ASK. A recording's OLT asked as many MIB upload-next as the
+    RECORDED module announced; a build that announces more (frame k: a baseline MIB upload, `reply` its answer) is fed the
+    missing requests right after the recorded ones of that upload (those before the next MIB upload / reset) — the recording's
+    last upload-next frame with the next sequence numbers, a TCI that is neither the previous frame's nor the next recorded
+    one's (never 0 in its 15 bits), its MIC recomputed (`mic`: the harness's crc32_i363) where the recorded one was valid,
+    marked `synthetic` (corpus_gate.answer_rows / oem_answer_diff take their records into the upload and compare no answer of
+    theirs). -> (position, [frames]) | None (the build announces no more, the recording asked none, or its last one is not a
+    baseline frame: not synthesised)"""
+    b = fr["frame"]
+    if len(b) < 8 or b[2] & 0x1F != 13 or not reply or len(reply) < 10 or reply[3] != 0x0A:
+        return None
+    n = reply[8] << 8 | reply[9]
+    rec = []
+    for j in range(k + 1, len(frames)):
+        act = frames[j]["frame"][2] & 0x1F
+        if act in (13, 15):
+            break
+        if act == 14 and not frames[j].get("synthetic"):
+            rec.append(j)
+    if not rec or n <= len(rec):
+        return None
+    j = rec[-1]
+    last = frames[j]["frame"]
+    if len(last) != 48 or last[3] != 0x0A:
+        return None
+    nxt = frames[j + 1]["tci"] if j + 1 < len(frames) else None
+    seq0 = last[8] << 8 | last[9]
+    mic_ok = mic(last[:44]) == int.from_bytes(last[44:48], "big")
+    out, prev = [], frames[j]["tci"]
+    for i in range(n - len(rec)):
+        tci = prev
+        while True:
+            tci = (tci & 0x8000) | ((tci + 1) & 0x7FFF)
+            if tci != prev and tci != nxt and tci & 0x7FFF:
+                break
+        body = tci.to_bytes(2, "big") + last[2:8] + ((seq0 + 1 + i) & 0xFFFF).to_bytes(2, "big") + last[10:44]
+        out.append({"tci": tci, "label": "synthetic upload next", "act": 14, "cls": last[4] << 8 | last[5],
+                    "inst": last[6] << 8 | last[7], "synthetic": True, "k0": frames[j].get("k0", j),
+                    "frame": body + (mic(body).to_bytes(4, "big") if mic_ok else last[44:48])})
+        prev = tci
+    return j + 1, out
+
+
+def upload_tail_cases():
+    """upload_tail on synthetic frames (no qemu): [(name, ok)]"""
+    def crc(b):
+        return sum(b) & 0xFFFFFFFF
+
+    def fr(tci, act, cls=2, inst=0, seq=0):
+        body = tci.to_bytes(2, "big") + bytes([0x40 | act, 0x0A]) + cls.to_bytes(2, "big") + inst.to_bytes(2, "big") + \
+            seq.to_bytes(2, "big") + bytes(30) + bytes([0, 0, 0, 0x28])
+        return {"tci": tci, "act": act, "frame": body + crc(body).to_bytes(4, "big")}
+
+    def ans(count):
+        return bytes([0x01, 0x00, 0x2D, 0x0A, 0, 2, 0, 0, count >> 8, count & 0xFF]) + bytes(38)
+    feed = [fr(0x10, 13), fr(0x11, 14, seq=0), fr(0x12, 14, seq=1), fr(0x13, 9, 256)]
+    got = upload_tail(0, feed[0], ans(4), feed, crc)
+    new = got[1] if got else []
+    return [("a build announcing 4 where the recording asked 2 is fed 2, after the recorded ones",
+             bool(got) and got[0] == 3 and len(new) == 2),
+            ("each a copy of the last recorded one: the next sequence numbers, a fresh TCI, its MIC recomputed, marked",
+             len(new) == 2 and [x["frame"][8:10] for x in new] == [b"\x00\x02", b"\x00\x03"] and
+             [x["tci"] for x in new] == [0x14, 0x15] and all(crc(x["frame"][:44]) == int.from_bytes(x["frame"][44:], "big")
+                                                               and x["synthetic"] for x in new)),
+            ("a TCI is never the next recorded frame's", upload_tail(0, feed[0], ans(4), [feed[0], feed[1], feed[2],
+                                                                                          fr(0x13, 9, 256)], crc)[1][0]["tci"]
+             == 0x14),
+            ("a build announcing no more than the recording asked is fed nothing",
+             upload_tail(0, feed[0], ans(2), feed, crc) is None and upload_tail(0, feed[0], ans(1), feed, crc) is None),
+            ("a recording that asked none is fed nothing", upload_tail(0, feed[0], ans(4), [feed[0], feed[3]], crc) is None)]
+
+
+def persona_record_cases():
+    """persona_record over the tree's persona.json fixtures (tests/persona_cells: the renderer's own form) and an older image's
+    omcid.json member (no cells[]), each read through status_check's one reader (no qemu): [(name, ok)]"""
+    fx = os.path.join(HERE, "..", "..", "tests", "persona_cells")
+    out = []
+    for n in ("custom", "model", "no_model", "fullest"):
+        try:
+            doc = json.load(open(os.path.join(fx, "persona.%s.json" % n)))
+        except (OSError, ValueError) as e:
+            return out + [("BROKEN PROBE: the fixture persona.%s.json cannot be read (%s)" % (n, e), False)]
+        pe = _status_check().persona_of_doc(doc)
+        row = next((r for r in (pe or {}).get("cells") or [] if r.get("id") == "unsupported"), None)
+        rec = persona_record(pe, _status_check().owner_of_doc(doc)) or {}
+        out.append(("%s: the record's answer rule is the cells[] row unsupported in force (%s), no `accept` member" % (
+            n, ((row or {}).get("in_force") or {}).get("value")),
+            row is not None and rec.get("unsupported") == row["in_force"]["value"] and "accept" not in rec and
+            rec.get("name") == pe.get("name") and rec.get("local") is (pe.get("base") or {}).get("local")))
+    old = {"tool": "omcid", "omcid": {"persona": {"v": 2, "name": "fgw6", "accept": "promiscuous", "base": {"by": "owner"},
+                                                  "family": None, "serial_maker_code": "PTIN"}}}
+    rec = persona_record(_status_check().persona_of_doc(old)) or {}
+    out.append(("an older image's omcid.json member (no cells[]): its own `accept` word, kept as it was written",
+                rec.get("accept") == "promiscuous" and "unsupported" not in rec and rec.get("stack_by") == "none" and
+                rec.get("maker_code") == "PTIN"))
+    return out
+
+
+def _sim_session(frames, steps, grow, daemon):
+    """the harness's feed loop as omcid_exec_diff.session runs it — its grow rule (frames inserted at `at`, the list mutated in
+    place, every step at or after `at` moved by what is inserted) and its steps after frame k; daemon(k, frame) plays omcid's
+    side of frame k (its log lines) -> (the frames fed, the indexes after which a step ran)"""
+    steps, fed, fired = list(steps), [], []
+    for k, fr in enumerate(frames):
+        daemon(k, fr)
+        fed.append(fr)
+        add = grow(k, fr, b"answer", frames)
+        if add:
+            at, new = add
+            frames[at:at] = new
+            steps = [(sk + len(new) if sk >= at else sk, fn) for sk, fn in steps]
+        for sk, fn in steps:
+            if sk == k:
+                fn()
+                fired.append(k)
+    return fed, fired
+
+
+def replay_cases():
+    """the second pass on a simulated harness and daemon (no qemu) -> [(name, ok)], then each REPLAY_MUTANTS caught"""
+    import tempfile
+
+    class FakeRoot:
+        def __init__(self, r):
+            self.R = r
+
+    def one(n_rec, restart_at, twice=False, late=False, other=None, synthetic=0):
+        with tempfile.TemporaryDirectory(prefix="corpus_replay.") as td:
+            os.makedirs(os.path.join(td, "ours", "out"))
+            os.makedirs(os.path.join(td, "ours", "etc", "omci-ng"))
+            syslog, ioctl = os.path.join(td, "ours.syslog"), os.path.join(td, "ours", "out", "ioctl.log")
+            open(syslog, "w").close()
+            rec = [{"tci": i + 1, "label": "r%d" % i, "frame": b"f%d" % i} for i in range(n_rec)]
+            frames = [dict(f) for f in rec] + [{"label": "s%d" % j, "synthetic": True, "frame": b"s"} for j in range(synthetic)]
+            frames.append({"label": "sentinel", "frame": b"z"})
+            waits, seq = [], [0]
+            rp = OltReplay(td, [dict(f) for f in rec], None, lambda r, p, s: waits.append(len(fed_now)))
+            rp.root = FakeRoot(os.path.join(td, "ours"))
+            rp._ledger = lambda: ({"asked": []}, None)
+            fed_now = []
+
+            def log(path, *lines):
+                with open(path, "a") as f:
+                    for ln in lines:
+                        seq[0] += 1
+                        f.write(("%d %s\n" % (seq[0], ln)) if path == ioctl else ln + "\n")
+
+            def daemon(k, fr):
+                fed_now.append(fr["label"])
+                log(ioctl, "onu EVENT pop=%d elem=60" % k, "onu req=0x80200401 size=4 len=4", "onu EVENT empty")
+                second = fr.get("second")
+                if late and fr["label"] == "r%d" % (restart_at + 1) and not second:
+                    log(syslog, "omcid[1]: " + REREG_OLT_LINE)      # (the change's line read only after the next frame)
+                if fr["label"] == "r%d" % restart_at and (not second or twice):
+                    if other:
+                        log(syslog, "[omcid] MIB rebuilt in-process (by %s: -) in 5 ms" % other)
+                        return
+                    if not late:
+                        log(syslog, "omcid[1]: " + REREG_OLT_LINE)
+                    if second:
+                        return
+                    log(ioctl, "onu req=0x40200402 size=4 len=4", "onu EVENT empty", "onu req=0x80200401 size=4 len=4")
+                    log(syslog, "omcid[1]: [omcid] MIB rebuilt in-process (by olt-change: -) in 30 ms, but the ONU does not "
+                        "re-register: the PON line is not enabled")
+            fired_at = []
+            fed, fired = _sim_session(frames, [(n_rec - 1 + synthetic, lambda: fired_at.append(len(fed_now)))], rp.grow,
+                                      daemon)
+            rec_out, p2, ended = rp.finish([{"k": i} for i in range(len(fed))])
+            return [f["label"] for f in fed], fired_at, waits, rec_out, len(p2), len(ended)
+    R = ["r%d" % i for i in range(6)]
+    out = []
+    try:
+        fed, fired, waits, rec, n2, n1 = one(6, 3)
+        out.append(("a restart after frame 3 of 6: the ended session's frames 4-5 not fed, the session fed again from its first "
+                    "frame, then the sentinel; the last step after the second pass's last frame; the record's bounds",
+                    fed == R[:4] + R + ["sentinel"] and fired == [10] and not waits and rec["at"] == 4 and rec["after_k"] == 3
+                    and not rec["second"] and not rec["error"] and n2 == 7 and n1 == 4 and rec["teardown_from"] == 12
+                    and rec["build_from"] == 14))
+        fed, fired, waits, rec, _n2, _n1 = one(6, 5)
+        out.append(("a restart after the LAST frame: the whole session again; the wait after the second pass's last frame run "
+                    "by the hook", fed == R + R + ["sentinel"] and waits == [12] and rec.get("end_wait") == "run"))
+        fed, fired, waits, rec, _n2, _n1 = one(6, 3, twice=True)
+        out.append(("a second restart at the OLT's change in the second pass: recorded (`second`), never a third pass",
+                    fed == R[:4] + R + ["sentinel"] and rec["second"] and rec["restarts"] == 2))
+        fed, fired, waits, rec, n2, n1 = one(6, 99)
+        out.append(("no restart: the session fed once, no record", fed == R + ["sentinel"] and rec is None and n1 == 0))
+        fed, fired, waits, rec, _n2, _n1 = one(6, 3, other="olt-fw-activate")
+        out.append(("a re-registration for another cause: said (`other_causes`), not replayed",
+                    fed == R + ["sentinel"] and rec["other_causes"] == ["olt-fw-activate"] and rec["at"] is None and
+                    not rec["error"]))
+        fed, fired, waits, rec, _n2, _n1 = one(6, 3, late=True)
+        out.append(("the change read late (its re-registration ran before the next frame was released): an error, nothing "
+                    "replayed — the restart cannot be told from the session around it", fed == R + ["sentinel"] and
+                    "late" in (rec["error"] or "") and rec["at"] is None))
+        fed, fired, waits, rec, _n2, _n1 = one(3, 0, synthetic=5)
+        out.append(("more frames pending than the session holds (the upload tail's): all replaced, the hook's wait at the end",
+                    fed == ["r0", "r0", "r1", "r2", "sentinel"] and rec.get("end_wait") == "run"))
+        lines = ["1 onu EVENT pop=0", "2 onu req=0x1", "3 onu EVENT empty", "4 onu req=0x2", "5 onu EVENT empty", "6 onu req=0x3"]
+        out.append(("the restart's bounds: after the closing read the teardown, after rr_drain's reads the build",
+                    restart_bounds(lines) == (3, 5) and restart_bounds(lines[:3]) is None and restart_bounds(lines[1:]) is None))
+        ev = rereg_events(["x " + REREG_OLT_LINE, "[omcid] re-registration: 2 OMCI message(s) of the ended session dropped",
+                           "[omcid] The ONU re-registered with the OLT in-process (by olt-change: -): the PON line",
+                           "[omcid] Re-registration (by ubus: x) FAILED: the MIB rebuild returned -1"])
+        out.append(("the syslog's restart lines read (the change, a drop, two outcomes and their causes)",
+                    ev == [("olt", None), ("drop", 2), ("done", "olt-change"), ("done", "ubus")]))
+    except Exception as e:   # noqa: BLE001 — a broken case is a failed case
+        out.append(("the replay cases ran (%s: %s)" % (type(e).__name__, e), False))
+    return out
+
+
+def replay_mutants():
+    """[(mutant, why, caught)] — every REPLAY_MUTANTS must fail a replay case"""
+    res = []
+    for m, why in REPLAY_MUTANTS.items():
+        REPLAY_MUT.clear()
+        REPLAY_MUT.add(m)
+        try:
+            caught = not all(ok for _n, ok in replay_cases())
+        finally:
+            REPLAY_MUT.clear()
+        res.append((m, why, caught))
+    return res
+
+
 def selftest(a):
     """every runner mutant must make the calibration of a session that is EQUAL unmutated FAIL (a runner that never failed is
     not evidence); rc 0 all bite, 1 a mutant passed, 2 an unmutated run is not EQUAL / BROKEN. A session argument runs every
-    mutant on that one session instead of SELFTEST_SESSIONS."""
+    mutant on that one session instead of SELFTEST_SESSIONS. First (no qemu): upload_tail's cases (W1334 §5.2.1 F1) and the
+    run record's persona (persona_record_cases, W1334 part R3b)."""
+    bad = 0
+    for name, ok in upload_tail_cases() + persona_record_cases() + replay_cases():
+        print("selftest %-100s %s" % (name, "ok" if ok else "FAIL"))
+        bad += not ok
+    for m, why, caught in replay_mutants():
+        print("selftest replay mutant %-20s %s — %s" % (m, "caught" if caught else "NOT CAUGHT", why))
+        bad += not caught
+    if bad:
+        print("corpus_run selftest: FAIL (upload_tail, persona_record)")
+        return 1
     base = os.path.join(a.out, "selftest")
     me = [sys.executable, "-I", os.path.abspath(__file__)]
     hh = sum((["--household", h] for h in a.household), [])
@@ -1901,6 +2908,8 @@ def main(argv=None):
     ap.add_argument("--household", action="append", default=[])
     ap.add_argument("--trees", default=None)
     ap.add_argument("--labels", default="r660,r657,r653,head")
+    ap.add_argument("--worktree", action="store_true", help="prepare: build head from the WORKING TREE of --repo (its COMMIT "
+                    "marked +worktree: no golden is pinned from it), not from the commit")
     ap.add_argument("--out", default=None)
     ap.add_argument("--goldens", default=None)
     ap.add_argument("--image", default=None, help="run every session on this image's tree (e.g. head) instead of its own")
@@ -1918,9 +2927,20 @@ def main(argv=None):
     ap.add_argument("--library", default="", help="a persona library file installed in place of the tree's "
                     "build/personas.json (W1203, T1: the shipped library without the device under test)")
     ap.add_argument("--local-profile", action="append", default=[], help="a local profile file installed under "
-                    "/etc/omci-ng/profiles (its template, named by the file's `mib`, given as another --local-profile)")
+                    "/etc/omci-ng/models (one file: its template inline)")
+    ap.add_argument("--profile-item", action="append", default=[], help="LIST=ITEM: an item of the owner's custom profile "
+                    "(the section u_corpus, gpon.onu.persona naming it, its base the replay's model setting; repeatable)")
+    ap.add_argument("--omcc-run", type=int, default=0, metavar="N", help="OUR omcid started with -o N on its command line — "
+                    "the OMCC version it runs handed to the daemon, never an option of the configuration (W1334 part O6e (2): "
+                    "profile_roundtrip.py's corpus half, the import replayed under the exporting unit's run); 128-255")
+    ap.add_argument("--gem-traffic", type=int, default=0, metavar="N", help="every GEM port's counter answers N frames sent, "
+                    "the current and the previous interval (the fake driver counts nothing otherwise: a hold of the router "
+                    "point by traffic is never seen in a replay; W1334 part KF) — a probe's option, never the gate's")
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--frame-quiet", type=float, default=0.1, help="the harness's --frame-quiet (0.1: MEO's end state identical to 0.3, W961 §4)")
+    ap.add_argument("--replay", action="store_true", help="run: a session whose omcid restarts its registration because the "
+                    "OLT changed is fed again from its first frame, once, and read from that second pass (the landing walk's "
+                    "runs; the corpus gate never passes it)")
     ap.add_argument("--show", type=int, default=12)
     ap.add_argument("--no-trim", action="store_true", help="feed the read-only tail too (every Get after the last write; "
                     "default: not fed — MEO / Wacke r660: the same end state either way, W961 §4)")
@@ -1939,7 +2959,9 @@ def main(argv=None):
     a.repo = os.path.abspath(a.repo)
     a.corpus = a.corpus or os.path.join(a.repo, "port_scoping", "tester_logs")
     a.jobs = max(1, min(a.jobs, 4))
-    bad = check_config_args(a.config, a.keep, a.set, a.unset)
+    bad = check_config_args(a.config, a.keep, a.set, a.unset, a.profile_item)
+    if not bad and a.omcc_run and not 128 <= a.omcc_run <= 255:
+        bad = "--omcc-run wants an OMCC version, 128-255, not %d" % a.omcc_run
     if bad:
         ap.error(bad)
     for k in ("trees", "out", "goldens"):
@@ -1960,6 +2982,8 @@ def main(argv=None):
             print("worker: NOT RUN: %s" % e)
             open(os.path.join(json.load(open(a.spec))["work"], "notrun.txt"), "w").write(str(e))
             return 3
+    if a.worktree and (a.cmd != "prepare" or a.labels != HEAD_LABEL):
+        ap.error("--worktree is prepare's, and builds the working tree as the label head alone (--labels head)")
     if a.cmd == "prepare":
         if not a.trees:
             ap.error("--trees DIR is required for %s" % a.cmd)

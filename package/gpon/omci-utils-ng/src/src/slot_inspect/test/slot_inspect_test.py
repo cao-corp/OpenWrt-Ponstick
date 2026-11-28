@@ -290,7 +290,7 @@ def g_vendor(a):
     readme = open(os.path.join(a.vendor, "README.md")).read()
     rows = re.findall(r"^([0-9a-f]{64})  (\S+)$", readme, re.M)
     bad = [f for h, f in rows if hashlib.sha256(open(os.path.join(a.vendor, f), "rb").read()).hexdigest() != h]
-    check("vendor.sha256", len(rows) == 7 and not bad, (len(rows), bad))
+    check("vendor.sha256", len(rows) == 6 and not bad, (len(rows), bad))
 
 
 def build_fixtures(a, work):

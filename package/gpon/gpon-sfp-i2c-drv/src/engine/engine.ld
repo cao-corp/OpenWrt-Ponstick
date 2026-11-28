@@ -4,7 +4,7 @@
  * mem_size (bss + stack). */
 OUTPUT_ARCH(mips)
 ENTRY(_start)
-SIZEOF_HDR = 96;
+SIZEOF_HDR = 152;
 SECTIONS
 {
 	. = 0x83F00000;
@@ -13,7 +13,7 @@ SECTIONS
 		. = 0x20;
 		hdr = .;
 		LONG(0x53465054)			/* magic 'SFPT' */
-		LONG(1)					/* version */
+		LONG(3)					/* version (sfp_i2c_tc.h SFP_TC_VERSION) */
 		LONG(SIZEOF_HDR)
 		LONG(0x83F00000)			/* link */
 		LONG(__image_end - 0x83F00000)		/* image_size */
@@ -27,7 +27,8 @@ SECTIONS
 	__image_end = .;
 	.bss (NOLOAD) : { *(.bss .bss.* .sbss .sbss.* COMMON) }
 	. = ALIGN(16);
-	. += 0x400;
+	. += 0x1C0;		/* the stack: 264 bytes at the deepest (engine_main > engine_step > engine_serve > rx_bits > follow_rise >
+				 * look1 > away, gcc -fstack-usage, W1307 third look; no recursion, no exception frames on TC2) */
 	__stack_top = .;
 	__mem_end = .;
 	/DISCARD/ : { *(.MIPS.abiflags) *(.reginfo) *(.MIPS.options) *(.comment) *(.note*) *(.pdr) *(.gnu.attributes) *(.eh_frame*) }

@@ -64,6 +64,15 @@ struct gd_read { char kind; u32 cli; const char *key; u16 slot; };
 extern const struct gd_read gd_seq[];
 extern const u32 gd_nseq;
 
+/* the read sequence's outcome, one per gd_seq entry (the previous-slot rule): GD_R_KV = the key was found (kv), GD_R_PREV = not
+ * found, the slot keeps the value of entry `prev`, GD_R_UNDEF = not found and the slot holds no value, GD_R_NOTRUN = skipped.
+ * gd_run_seq fills res[0..GD_NRES) over the merged table t (marking every key it reads used) — goi_decode's report and
+ * optic's config_apply (optic_cal.c) run this ONE copy (W1355, TASKS #792 X1); gd_eff_text = the text entry i stands for
+ * (NULL: none); gd_seq_index = the first entry (kind != 'X') that reads field f, or -1. */
+enum { GD_R_NOTRUN, GD_R_KV, GD_R_PREV, GD_R_UNDEF };
+#define GD_NRES 256u
+struct gd_res { u8 from; const struct gd_kv *kv; s16 prev; };
+
 /* the keys whose presence in goi_config (ALONE) means "calibrated" (optic 0x407188) */
 extern const char *const gd_cal_markers[];
 extern const u32 gd_ncal_markers;
@@ -82,6 +91,10 @@ void gd_load(struct gd_tab *t, const char *text, u32 len, u8 src);
 typedef void (*gd_ignored_fn)(void *ctx, u32 n, const char *line);
 void gd_load_ex(struct gd_tab *t, const char *text, u32 len, u8 src, gd_ignored_fn ign, void *ctx);
 struct gd_kv *gd_find(struct gd_tab *t, const char *key);
+/* the read sequence (struct gd_res above) */
+void gd_run_seq(struct gd_tab *t, struct gd_res *res);           /* res: GD_NRES entries */
+const char *gd_eff_text(const struct gd_res *res, u32 i);
+s32 gd_seq_index(const struct gd_field *f);
 
 /* ---- inputs ---- */
 struct gd_in {

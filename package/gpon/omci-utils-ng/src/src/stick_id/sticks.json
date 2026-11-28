@@ -12,10 +12,9 @@
           "vendor": "HWTC"
         },
         {
-          "name": "Alcatel-Lucent G-010S-P",
+          "name": "Nokia G-010S-P",
           "eeprom": "chip",
-          "vendor": "ALCL",
-          "a0_pn": "G010SP"
+          "vendor": "ALCL"
         },
         {
           "name": "FS GPON-ONU-34-20BI",
@@ -48,6 +47,8 @@
         }
       ],
       "uboot_sha256": [
+        "7be053bff786651ca160285bd275fbb93a19a937d0137d715b2365172b37bb1e",
+        "e7abc5af0c769c7a5f94fc54467b8c44c9a704b1b6c7390e113a5eee9cc89582",
         "60102688269c84da4e1a0d890f131ea533d5fb4aca0f29c6a7c26243508f556d"
       ],
       "uboot_release": "2011.12-lantiq-gpon-1.2.16-svn24575",
@@ -59,10 +60,19 @@
           3648,
           384,
           64,
+          2368
+        ],
+        [
+          384,
+          64,
+          3648,
+          3648,
+          384,
+          64,
           2624
         ]
       ],
-      "src": "DATA: fw_zyxel.bin (an 8 MiB flash image): its env's addmtdparts0/1 = 384k(Boot)ro,64k(Env),3648k(ImageA),3648k(ImageB),0x60000(Config),0x10000(SECTION_EGIS),2624k@…(rootfs); the sha256 is of its first 384 KiB = that Boot partition (W847). Never run on a unit of ours"
+      "src": "DATA (W1305): the sha256 of the whole 384 KiB Boot partition. 7be053bf… = 2011.12-lantiq-gpon-1.2.16-svn24575 (Oct 11 2014), the first 384 KiB of two whole-flash dumps of V2.50 units (the git-ignored original of fw_zyxel.bin and zyxel_new_des.bin); e7abc5af… = 2011.12-lantiq-gpon-1.2.16-gDCC7715 (May 05 2016), mtd0 of a V1.00 unit's dump (W1301 §2.1) — this row's release string is the first build's, the second is matched by its sha256; 60102688… = the tracked fw_zyxel.bin's first 384 KiB, whose 2026-10-04 identity scrub also rewrote the boot loader's built-in Lantiq-OUI default MAC text (14 bytes, twice): NO real module carries that hash — it is kept only so the tracked file still names this row (W847 took it for the unit's). The flash map is what the boot loader's tw_boot command ITSELF puts on the kernel command line (it formats the vendor's names in C from the flash size and from the image header's root file system offset, both builds; W1305 §2): 384k(Boot),64k(Env),3648k(ImageA),3648k(ImageB),384k(Config),64k(SECTION_EGIS),<3648k - offset>@…(rootfs) — 2368k for offset 0x140000, which every vendor release we hold carries (eight releases, three dumps) and which our own image for this board carries in that header field for the same reason; 2624k (offset 0x100000) is the text of the env's unused addmtdparts0/1 (W847). Never run on a unit of ours"
     },
     {
       "id": "cig",
@@ -71,8 +81,7 @@
         {
           "name": "Nokia G-010S-A",
           "eeprom": "chip",
-          "vendor": "ALCL",
-          "a0_pn": "G010SA"
+          "vendor": "ALCL"
         }
       ],
       "uboot_sha256": [
@@ -92,7 +101,125 @@
           64
         ]
       ],
-      "src": "DATA: the G-010S-A images' DTB partition table (3FE46398*: uboot 0x40000, uboot_env 0x80000, image0/image1 0x600000, configfs 0x100000, logfs 0x210000, ri/sfp/ribackup 0x10000; STICK_IDENTIFICATION.md §1.3). INFERENCE: that its U-Boot passes this map as mtdparts= — UNMEASURED, and no G-010S-A U-Boot is in the project (no hash: the board reads `likely` at best). DATA (2026-11-03): NOKIA-16MB, a G-010S-A 16 MiB flash dump (2022-02) — the sha256 of its first 256 KiB (the U-Boot partition, banner and env ver 'U-Boot 2015.04-lantiq-gpon-1.3.6.1 (Feb 07 2018 - 17:12:06)'). That unit's env passes the SPS map (256k,512k,7424k,8192k: a vendor 19.07 mod had been installed), so its U-Boot reads cig and its map sps — `conflicting`, both shown. Its laser is the board's files under gpon-stack-config usr/share/gpon/board/cig (gpon_board.sh decides by the U-Boot release)"
+      "src": "DATA (W1175): a complete flash dump of one G-010S-A unit (a tester, 2026-11-08; private, kept outside the repository): the sha256 of its whole 256 KiB U-Boot partition (mtd0; no per-unit value in it — its one MAC-shaped string is U-Boot's built-in default), its release string `U-Boot 2015.04-lantiq-gpon-1.3.6.1 (Feb 07 2018 - 17:12:06)`, and the map its env's addmtdparts0/1 pass as mtdparts= (256k uboot, 512k uboot_env, two 6144k slots, 1024k configfs, 2112k logfs, 64k ri, sfp, ribackup) — the table of the nine official images' DTB too (STICK_IDENTIFICATION.md §1.3). INFERENCE: one unit only, so the hash is taken as the board's U-Boot build, not this unit's",
+      "converted": {
+        "mtdparts_k": [
+          256,
+          512,
+          7424,
+          8192
+        ],
+        "env": [
+          [
+            "select_image",
+            "setenv activate_image -1;if itest *${magic_addr} == ${magic_val} ; then if itest *${act_img_addr} == 0 ; then setenv activate_image 0;fi;if itest *${act_img_addr} == 1 ; then setenv activate_image 1;fi;mw ${magic_addr} 0x0;mw ${act_img_addr} 0x0;fi;if test $activate_image = -1 ; then setenv c_img $committed_image;else setenv c_img $activate_image;setenv activate_image -1;fi;if test $c_img = 0 && test $image0_is_valid = 0 ; then setenv c_img 1;fi;if test $c_img = 1 && test $image1_is_valid = 0 ; then setenv c_img 0;fi;if test $image0_is_valid = 0 && test $image1_is_valid = 0 ; then setenv c_img _err;fi;setenv boot_fail 0;exit 0"
+          ],
+          [
+            "addmtdparts1",
+            "setenv mtdparts mtdparts=sflash:256k(uboot)ro,512k(uboot_env),7424k(image0),8192k(linux)"
+          ],
+          [
+            "kernel1_offs",
+            "0x800000"
+          ]
+        ],
+        "text": "the G-010S-A layout conversion (g010sa.sh)",
+        "src": "DATA (W1177, W1183): what port_scoping/OVERLAY_G010SA.sh `convert` writes in ONE fw_setenv -s transaction — select_image = the MA5671A's (the spare's env) + `setenv boot_fail 0` before its exit (the CIG boot counter reset), addmtdparts0/1 = the 7424k/8192k maps, kernel1_offs 0x800000 — so U-Boot passes 256k,512k,7424k,8192k on the command line from either slot, which alone is the Source Photonics row's map. Matched ONLY on a unit whose U-Boot is this row's (S1): the flash map then reads as this row's converted layout, never as another board. Taken: the cmdline map (addmtdparts of the booted slot), select_image, addmtdparts1 (image1 = where install.sh puts our image) and kernel1_offs, exact. Not taken: addmtdparts0, which the way back's stage 1 rewrites to Nokia's map while our image still runs from image1 (that state reads converted too), committed_image / image1_is_valid (every flash writes them). port_scoping/scripts/g010sa_convert_test.py's text clause checks these values against the tool's own strings at every bless (a release proof)"
+      },
+      "bringup": {
+        "pins": [
+          {
+            "name": "tx_fault",
+            "pin": "2"
+          },
+          {
+            "name": "mod_def",
+            "pin": "32",
+            "restriction": "ASC_TX"
+          }
+        ],
+        "pins_src": "DATA (W1178): Nokia's own G-010S-A firmware (unpacked/fw_compat/nokia/g010sa/3FE46398BGCB22/fs): etc/uci-defaults/sfp-pins-preconfig adds tx_fault 2, tx_disable 33 (restriction ASC_RX), los 5, mod_def 32 (restriction ASC_TX); etc/init.d/pin_cfg.sh applies `onu onu_asc0_pin_cfg_set $((1 + asc0))`, `optic optic_pin_cfg_set $tx_disable_pin $tx_fault_pin`, `onu onu_los_pin_cfg_set $los_pin` and `gpio_setup $mod_def_pin low` (\"module availability indication\"); bin/serial: asc0 0 = \"enable serial and disable present pin\", asc0 3 = \"disabled serial and enable present pin\". tx_disable stays the shipped sfp_pins' 255 (INFERENCE from kernel patch 107 and drv_sfp_i2c.c: GPIO 33 is on bank 1, whose interrupt the EEPROM engine routes to CPU1 for its pin 39 alone, so the TX_DISABLE interrupt request would be refused; DEVIATIONS §G `G-010S-A TX_DISABLE`)",
+        "asc0_pin_mode": true,
+        "asc0_off": "3",
+        "asc0_src": "DATA (W1178): the board's U-Boot built-in environment carries `asc0=3` (the dump's mtd0 strings) and so does the tester unit's env; Nokia's bin/serial writes asc0 0 to open the console and 3 to close it (\"disabled serial and enable present pin\"). asc0_pin_mode: Nokia's pin_cfg.sh selects mod_onu's ASC0 pad state onu_asc0_pin_cfg_set 1 + asc0 (4 = func3: io32 GPIO output low, io33 GPIO input — our DTS falcon_huawei_ma5671a.dts asc0_func3); stock2 and Nokia's G-010S-P firmware have that line commented out. Boards without a row: asc0_off 1 (stock2's config_onu switchasc), no pad state",
+        "goi_defaults": [
+          [
+            "global",
+            "Temp_IntCorr_AlarmYellow_Set",
+            "390"
+          ],
+          [
+            "global",
+            "Temp_IntCorr_AlarmYellow_Clear",
+            "370"
+          ],
+          [
+            "global",
+            "Temp_IntCorr_AlarmRed_Set",
+            "420"
+          ],
+          [
+            "global",
+            "Temp_IntCorr_AlarmRed_Clear",
+            "400"
+          ],
+          [
+            "ranges",
+            "TableTemp_ExtCorr_Min",
+            "200"
+          ],
+          [
+            "ranges",
+            "TableTemp_ExtNom_Min",
+            "177"
+          ],
+          [
+            "ranges",
+            "TableTemp_IntCorr_Min",
+            "200"
+          ],
+          [
+            "ranges",
+            "TableTemp_IntNom_Min",
+            "177"
+          ],
+          [
+            "transmit_power",
+            "P0_0",
+            "180"
+          ],
+          [
+            "transmit_power",
+            "P1_0",
+            "3820"
+          ],
+          [
+            "measurement",
+            "Tscal_ref",
+            "0.550"
+          ],
+          [
+            "measurement",
+            "Tbosa_source",
+            "0"
+          ],
+          [
+            "measurement",
+            "V0K_Tref",
+            "1200"
+          ],
+          [
+            "bosa",
+            "LoopMode",
+            "2"
+          ]
+        ],
+        "goi_defaults_src": "DATA (W1178): unpacked/fw_compat/nokia/g010sa/3FE46398BGCB22/fs/etc/config/goi_defaults (Nokia's newest G-010S-A image in the stash; BGCB22p03 byte-identical) against our shipped goi_defaults (stock2's bytes + the RogueAlarm section fix): the 14 values that differ. Older Nokia images (AFGB89, BFGB18, 47111AFGB89; BFIB36, 47111BFHB32) also differ in VAPD_scal_ref_low/high, Tscal_ref, RSSI_1490scal_ref and LosThreshold_set/_clear — not taken (INFERENCE: the newest image is the OEM's current choice)",
+        "goi_legacy_tref": false,
+        "goi_legacy_tref_src": "DATA (W1178): Nokia's G-010S-A optic CLI (3FE46398BGCB22's vendor `optic` program, md5 0e3cf818) carries neither the string \"1255\" nor \"%.12lf\" that stock2's and Huawei's 7.5.1 optic (md5 b5296a95) use for the legacy rewrite (a calibration without measurement.V0K_Tref gets V0K_Tref 1255 and Tscal_ref = 321/(321/T + 55)); INFERENCE: Nokia's build has no such rewrite, so on this board a missing V0K_Tref is goi_defaults' and Tscal_ref stays the unit's. The community G-010S-A firmware runs stock2's optic: it rewrote the tester unit's goi_config (its overlay's copy gained V0K_Tref 1255)",
+        "env_next_active": true,
+        "env_next_active_src": "DATA (W1175 §2.1, §2.3): this U-Boot's select_image reads `next_active` / `commit`; stock2's config_onu `switch` (ours since) writes next_active with committed_image on a 2015.04 U-Boot — kept as it was (the slot scheme is the layout conversion's, W1177)"
+      }
     }
   ],
   "marks": [
@@ -182,5 +309,5 @@
     }
   ],
   "ouis_src": "DATA (STICK_IDENTIFICATION.md §1.5): ethaddr is USER class — changed by users and cloning guides (the live unit's is U-Boot's default), so the maker of the MAC prefix is shown, never weighed",
-  "models_src": "DATA (STICK_IDENTIFICATION.md §1.4): `eeprom` = what each model's EEPROM is — the MA5671A and the FS stick emulate A0h (every log of ours, five testers' and the FS tester's: `no hardware EEPROM at i2c-0 0x50`), the G-010S-P boot log shows the emulated A0h off beside its chip (`EEPROM[0]@0xFF`), the G-010S-A's own scripts move A0h off (a physical A0h by design); the Zyxel's is not measured (`unknown` = consistent with either). The detector's `fits` = the board's models whose EEPROM matches the measured one; W1169: models[].vendor = the vendor id (kb.json) of the model's maker, the one `model` matches against the maker verdict (FS has no GPON vendor code: null). models[].a0_pn = the normalized part number read from that model's physical EEPROM (DATA: Wacke's G-010S-P A0h, vendor ALCATELLUCENT / part G010SP; the G-010S-A part-number mapping is INFERENCE from its model name until a chip dump confirms it)"
+  "models_src": "DATA (STICK_IDENTIFICATION.md §1.4): `eeprom` = what each model's EEPROM is — the MA5671A and the FS stick emulate A0h (every log of ours, five testers' and the FS tester's: `no hardware EEPROM at i2c-0 0x50`), the G-010S-P boot log shows the emulated A0h off beside its chip (`EEPROM[0]@0xFF`), the G-010S-A's own scripts move A0h off (a physical A0h by design); the Zyxel's is not measured (`unknown` = consistent with either). The detector's `fits` = the board's models whose EEPROM matches the measured one; W1169: models[].vendor = the vendor id (kb.json) of the model's maker, the one `model` matches against the maker verdict (FS has no GPON vendor code: null)"
 }

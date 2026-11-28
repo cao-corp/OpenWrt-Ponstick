@@ -50,7 +50,7 @@ function CREDITS() {
 function injectStyle() {
 	ppt.css('about', [
 		'.ppa { min-width:0; max-width:980px }',
-		'.ppa-hero { position:relative; overflow:hidden; border-radius:calc(var(--fs-radius-base, 12px) * 20 / 12); padding:1.4em 1.5em 1.2em; margin:0 0 1.4em; ' +
+		'.ppa-hero { position:relative; overflow:hidden; border-radius:20px; padding:1.4em 1.5em 1.2em; margin:0 0 1.4em; ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.28)); ' +
 			'background:linear-gradient(135deg, color-mix(in srgb, var(--ppa-ds, #0891b2) 10%, transparent), transparent 55%), var(--background-color-high, transparent) }',
 		'.ppa-mark { display:block; width:100%; max-width:560px; height:auto; margin:0 0 .5em }',
@@ -62,7 +62,7 @@ function injectStyle() {
 		'@keyframes ppa-gl { 0%, 100% { opacity:.55; transform:scale(1) } 50% { opacity:.25; transform:scale(1.25) } }',
 		'.ppa-paused .ppa-star, .ppa-paused .ppa-glow { animation-play-state:paused }',
 		'@media (prefers-reduced-motion: reduce) { .ppa-star, .ppa-glow { animation:none } }',
-		'.ppa-sec { border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); padding:1.1em 1.25em 1em; margin:0 0 1.3em; min-width:0; box-sizing:border-box; ' +
+		'.ppa-sec { border-radius:16px; padding:1.1em 1.25em 1em; margin:0 0 1.3em; min-width:0; box-sizing:border-box; ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.28)); background:var(--background-color-high, transparent) }',
 		'.ppa-sec > h3 { display:flex; align-items:center; gap:.5em; margin:0 0 .6em; padding:0; font-size:1.2em; font-weight:650; border:0; background:none }',
 		'.ppa-sec > h3 .gpa-icon { color:var(--primary-color-high, #1976d2) }',
@@ -70,13 +70,13 @@ function injectStyle() {
 		/* the layer stack */
 		'.ppa-stack { display:flex; flex-direction:column; gap:5px; margin:.2em 0 .4em }',
 		'.ppa-layer { display:grid; grid-template-columns:minmax(0, 13em) minmax(0, 1fr); gap:.3em 1em; align-items:baseline; padding:.6em .9em .6em 1.1em; ' +
-			'border-radius:calc(var(--fs-radius-base, 12px) * 10 / 12); position:relative; overflow:hidden; background:color-mix(in srgb, var(--ppa-c) 9%, transparent); ' +
+			'border-radius:10px; position:relative; overflow:hidden; background:color-mix(in srgb, var(--ppa-c) 9%, transparent); ' +
 			'border:1px solid color-mix(in srgb, var(--ppa-c) 30%, transparent) }',
 		'.ppa-layer::before { content:""; position:absolute; left:0; top:0; bottom:0; width:5px; background:var(--ppa-c) }',
 		'.ppa-layer b { font-weight:650; min-width:0 } .ppa-layer span { min-width:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }',
 		'.ppa-layer small { display:block; color:var(--pp-muted-fg, #5f6b7a); color:color-mix(in srgb, var(--pp-muted-fg, #5f6b7a) 70%, var(--pp-fg, #222)); font-size:12.5px; line-height:1.4; margin-top:.1em }',
 		'.ppa-links { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap:.6em }',
-		'.ppa-links li { border-radius:var(--fs-radius-base, 12px); padding:.65em .85em; border:1px solid var(--border-color-medium, rgba(127,127,127,.3)); min-width:0 }',
+		'.ppa-links li { border-radius:12px; padding:.65em .85em; border:1px solid var(--border-color-medium, rgba(127,127,127,.3)); min-width:0 }',
 		'.ppa-links a { font-weight:650; text-decoration:none; display:inline-flex; align-items:center; gap:.35em; overflow-wrap:anywhere }',
 		'.ppa-links li.ppa-soon { border-style:dashed } .ppa-links li.ppa-soon b { font-weight:650; color:var(--pp-fg, inherit) }',
 		'.ppa-links a .gpa-icon { width:14px; height:14px } .ppa-links small { display:block; color:var(--pp-muted-fg, #5f6b7a); font-size:12.5px; margin-top:.15em }',
@@ -110,7 +110,7 @@ function wordmark() {
 return view.extend({
 	load: function() {
 		return Promise.all([
-			ppg.release(),
+			gpon.release(),
 			L.resolveDefault(ppg.callSoftware(), {}),
 			gpon.board(),
 			gpon.loadMode(),
@@ -132,7 +132,7 @@ return view.extend({
 
 	/* TASKS #640: three verdicts kept apart (board family, EEPROM, maker) + the safety line; what anyone can set is shown apart and
 	   never decides. The Hardware row above stays what THIS firmware was built for. */
-	stickSection: function(boardData) {
+	stickSection: function() {
 		const box = E('div', {}, [ E('p', { 'class': 'gpa-muted' }, [ _('Reading…') ]) ]);
 		gpon.stickId().then(function(r) {   /* TASKS #640 (STATUS_SCHEMA §33): read once per document, never polled */
 			const d = r && r.stick_id;
@@ -141,46 +141,24 @@ return view.extend({
 				return;
 			}
 			const b = d.board || {}, e = d.eeprom || {}, m = d.maker || {}, u = d.user_set || {};
-			/* the commercial model when the document singles one out ("Huawei MA5671A") */
-			const model = gpon.stickModel(d, boardData);
-			const boardText = (b.verdict === 'certain') ? _('Certain: the boot loader and the flash layout both match.')
-				: (b.verdict === 'likely') ? _('Likely: the boot loader or the flash layout matches.')
+			/* the commercial model when the document singles one out ("Huawei MA5671A"), with the board family it belongs to */
+			const model = b.model, fam = model ? _('%s (board family: %s)').format(model, b.name || '?') : (b.name || '?');
+			const boardText = (b.verdict === 'certain') ? _('%s — certain: the boot loader and the flash layout both match.').format(fam)
+				: (b.verdict === 'likely') ? _('%s — likely: the boot loader or the flash layout matches.').format(fam)
 				: (b.verdict === 'conflicting') ? _('The boot loader and the flash layout point to two different modules.')
 				: _('Not a module this firmware recognises.');
 			const eepText = (e.verdict === 'chip') ? _('A physical EEPROM chip answers the router.')
 				: (e.verdict === 'emulated') ? _('No EEPROM chip: the GPON chip emulates the SFP EEPROM.')
-				: (e.verdict === 'undetermined') ? _('Not decided: no EEPROM chip answered the check, but this module\'s settings hold no stored EEPROM image, as on an Alcatel-Lucent G-010S-P. The emulated EEPROM is switched on.')
+				: (e.verdict === 'undecided') ? _('Not decided yet: the router\'s I2C bus gave no clear answer at start. The emulated EEPROM listens and decides on the router\'s first read.')
 				: _('Not measured in this start.');
-			let makerText = (m.verdict === 'factory') ? _('%s (its factory marks are in the boot loader settings).').format(m.name || m.vendor || '?')
+			const makerText = (m.verdict === 'factory') ? _('%s (its factory marks are in the boot loader settings).').format(m.name || m.vendor || '?')
 				: (m.verdict === 'probably') ? _('Probably %s (one factory mark).').format(m.name || m.vendor || '?')
 				: (m.verdict === 'conflicting') ? _('Marks of two makers: cannot tell.')
-				: null;
-			if (!makerText) {
-				const hname = String((boardData && boardData.hostname) || '');
-				if (hname === 'Alcatel-Lucent' || (model && model.indexOf('Alcatel') >= 0))
-					makerText = 'Alcatel-Lucent';
-				else if (hname === 'NOKIA' || (model && model.indexOf('Nokia') >= 0))
-					makerText = 'Nokia';
-				else if (hname === 'HUAWEI' || (model && model.indexOf('Huawei') >= 0))
-					makerText = 'Huawei';
-				else if (model && model.indexOf('FS') >= 0)
-					makerText = 'FS';
-				else if (model && model.indexOf('Zyxel') >= 0)
-					makerText = 'Zyxel';
-				else
-					makerText = _('Unknown: no factory marks (also the case for a module that never ran its maker\'s firmware).');
-			}
-			const rows = [
-				[ _('Model'), model || _('Unknown') ],
-				[ _('Board'), boardText ],
-				[ _('SFP EEPROM'), eepText ],
-				[ _('Maker'), makerText ]
-			];
-			if (b.built_for_differs && b.built_for)
-				rows.push([ _('This firmware'), _('built for %s, which is not this board').format(gpon.stickName({ model: b.built_for }) || b.built_for) ]);
+				: _('Unknown: no factory marks (also the case for a module that never ran its maker\'s firmware).');
+			const rows = [ [ _('Board'), boardText ], [ _('SFP EEPROM'), eepText ], [ _('Maker'), makerText ] ];
 			const kids = [ gpon.kvTable(rows) ];
 			if (d.safety === 'collision')
-				kids.push(gpon.notice('err', E('p', {}, [ _('A physical EEPROM chip and the emulated EEPROM both answer the router at the same address, so the router may read wrong data. Restart the module; if this stays, send a PON Logger report.') ]),
+				kids.push(gpon.notice('err', E('p', {}, [ _('Another device drove the I2C line while the emulated EEPROM answered the router. The emulation stopped at once and switches the address off after repeated cases. If this stays, send a PON Logger report.') ]),
 					{ title: _('Two EEPROMs answer') }));
 			const us = [];
 			if (u.nserial_vendor) us.push([ _('GPON serial vendor code'), u.nserial_vendor + (u.nserial_vendor_name ? ' (' + u.nserial_vendor_name + ')' : '') ]);
@@ -242,7 +220,7 @@ return view.extend({
 			E('h2', {}, [ _('About Peter-Pon') ]),
 			hero,
 			E('section', { 'class': 'ppa-sec', 'id': 'ppa-layers' }, [ E('h3', {}, [ gpon.icon('stick', 22), _('What it is made of') ]), this.layers(rel, sw, stick, data[4]) ]),
-			this.stickSection(data[2]),
+			this.stickSection(),
 			this.mode(expert),
 			E('section', { 'class': 'ppa-sec', 'id': 'ppa-links' }, [ E('h3', {}, [ gpon.icon('link', 22), _('Links') ]),
 				E('ul', { 'class': 'ppa-links' }, links.map(function(l) {

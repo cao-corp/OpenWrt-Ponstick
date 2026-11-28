@@ -1,0 +1,2178 @@
+Generator: port_scoping/patch_scripts/gen_w1393_dead_code.py onu-dead450 (patch_gen.PatchGen; W1393, 2026-11-17),
+anchors from the driver src/ with every patch before this one applied.
+
+Subject: onu: delete the six never-dispatched 4.5.0 *_dead450 tables and the 13 functions only they reached (W1393)
+
+WHAT. Deleted: common/ploam/gtc/lan/gpe/gpe_table_function_table_dead450 (gtc_func_tbl_dead450) with their six
+*_size_dead450 words and the -Wcast-function-type bracket two of them carried; the functions whose only incoming reference
+was a row of one of them -- gpe_tagging_filter_set/_get/_do, gpe_sce_mac_get/_set, gpe_acl_table_entry_set/_get/_delete,
+gtc_ploam_receive, gpe_tmu_counter_reset, gpe_sce_counter_reset -- and, by cascade, gpe_sce_constant_mac_set (called only by
+gpe_sce_mac_set) and the file-static acl_transformation[] (read only by the three acl functions), with their prototypes and
+the doc comments that described only them; the TE0/TE1in/TE1out/TE2 (+_opt) row macros of drv_onu_api.h, which built
+those six tables and nothing else. Comments that described the tables as present are rewritten (abi751_tables.c,
+abi751.h, cli.c, ll_gtc.c, gpe_tables_interface.h).
+WHY. TASKS #792 area A (no dead code, user rule). The tables were never dispatched: onu_ioctl walks the seven
+drv_onu_abi751_tables.c tables (7.5.1's numbering), and on the r684 build each *_dead450 symbol has 0 incoming relocations
+outside .rel.debug_*/.rel.pdr; each deleted function's only incoming reference was its row (W1393 §1: refs.py,
+re_callees --callers NONE, sym_refs 0, not exported).
+ORACLE. None of the names is a symbol of the six 7.5.1 modules (readelf -sW); 7.5.1's own twins (gpe_vlan_tagging_filter_*,
+gpe_sce_constant(s)_*) are separate functions ours keeps. Ours-only code nothing reached: no difference from the oracle
+moves, no DEVIATIONS row. Module behaviour unchanged; sizes in W1393 §3.
+PROOF. patch -p1 --dry-run --fuzz=0 on the tarball + the whole series (deletion-only: no guard needle); the module links
+(-Werror=implicit-function-declaration would catch a stray caller); hardening_equiv --all old vs new: every surviving
+function the same code (W1393 §4).
+
+diff -urN a/src/drv_onu_abi751.h b/src/drv_onu_abi751.h
+--- a/src/drv_onu_abi751.h	2026-11-17 23:21:20.134034723 +0000
++++ b/src/drv_onu_abi751.h	2026-11-17 23:21:20.238928371 +0000
+@@ -11,7 +11,7 @@
+ #endif
+ 
+ /* Entry emit macro: byte-exact 7.5.1 id + explicit oracle size_in/size_out.
+- * Handlers are cast exactly like the stock TE0/TE1/TE2 macros; the id is a
++ * Handlers are cast exactly like 4.5.0's TE0/TE1/TE2 macros did; the id is a
+  * literal so the entry matches the oracle regardless of local struct sizes.
+  * #FAITHFUL-PORT(ioctl trace) 999zzzzzzzzz92: `d' is the row's ioctl-trace formatter — 7.5.1's entry +0x1c, an R_MIPS_32 to a
+  * dump_* function in all 368 rows of the seven tables (p_entry_dump_751: the column is 7.5.1's, row for row). The executor
+diff -urN a/src/drv_onu_abi751_tables.c b/src/drv_onu_abi751_tables.c
+--- a/src/drv_onu_abi751_tables.c	2026-11-17 23:21:20.133988386 +0000
++++ b/src/drv_onu_abi751_tables.c	2026-11-17 23:21:20.238616464 +0000
+@@ -2,7 +2,8 @@
+  * The six ONU ioctl dispatch tables, reordered + renumbered to byte-exact
+  * 7.5.1 ABI parity (abi_onu_751.json). Each entry carries its literal 7.5.1
+  * id and the oracle size_in/size_out; table[nr].id decodes to nr. These
+- * supersede the 4.5.0-numbered *_dead450 arrays in the original .c files. */
++ * are the only ONU ioctl tables: the 4.5.0-numbered *_dead450 arrays they
++ * superseded were deleted (W1393, 999zzzzzzzzzzzzzzzz1). */
+ #include "drv_onu_config.h"
+ #include "ifxos_memory_alloc.h"
+ #include "ifxos_time.h"
+@@ -123,8 +124,7 @@
+    ⇒ FIO_GPE_FSQM_CHECK is broken in 7.5.1 itself. Binding rule 2 says driver behaviour
+    comes from the oracle, so we keep it. Do NOT "fix" the signature to take a pointer:
+    that would make our slot 84 behave differently from every shipped MA5671A.
+-   ⚠ Two of the three tables carrying these casts are `*_dead450` and are never dispatched
+-   (METHOD 17), so only the casts in THIS file's live gpe_function_table[] can execute. */
++   (The two never-dispatched 4.5.0 `*_dead450` tables that carried the same casts were deleted, W1393.) */
+ #pragma GCC diagnostic push
+ #pragma GCC diagnostic ignored "-Wcast-function-type"
+ const struct onu_entry gpe_function_table[] = {
+@@ -434,7 +434,7 @@
+ 	GE(0x40100702, "FIO_LAN_CFG_GET", 0, 16, 0, lan_cfg_get_751, 0, dump_lan_cfg_get),  /* nr 2 */
+ 	/* #FAITHFUL-500b (task #43): THIS is the LIVE dispatch table -- onu_ioctl()
+ 	   in drv_onu_linux.c walks lan_function_table; the TE*() table over in
+-	   drv_onu_lan.c is lan_function_table_dead450 and is NEVER dispatched.
++	   drv_onu_lan.c was lan_function_table_dead450, NEVER dispatched (deleted, W1393).
+ 	   r28b wired the 52-B wire wrappers into the DEAD table only, so stock
+ 	   omcid's 52-B request kept being parsed as the 40-B 4.5.0 struct and its
+ 	   "is this port configured" gate (wire +0x10 = mode) kept reading our
+diff -urN a/src/drv_onu_api.h b/src/drv_onu_api.h
+--- a/src/drv_onu_api.h	2026-11-17 23:21:20.133940876 +0000
++++ b/src/drv_onu_api.h	2026-11-17 23:21:20.231625010 +0000
+@@ -975,70 +975,8 @@
+ 	uint16_t tm_yday;
+ };
+ 
+-/* #FAITHFUL-PORT(ioctl trace) 999zzzzzzzzz92: TE0/TE1in/TE1out/TE2 build only the 4.5.0-numbered *_dead450 tables, which are
+-   never dispatched (the live tables are drv_onu_abi751_tables.c's GE() rows). With INCLUDE_CLI_DUMP_SUPPORT on they fill the dump
+-   column with NULL instead of naming 4.5.0 formatters (dump_##f), several of which 7.5.1 no longer has. */
+-#ifdef INCLUDE_DEBUG_SUPPORT
+-#	ifndef INCLUDE_CLI_DUMP_SUPPORT
+-#		define TE0(id, f0) \
+-		{id, #id, 0, 0, (onu_function0_t) f0, NULL, NULL}
+-#		define TE1in(id, in_size, f1) \
+-		{id, #id, in_size, 0, NULL, (onu_function1_t) f1, NULL}
+-#		define TE1out(id, out_size, f1) \
+-		{id, #id, 0, out_size, NULL, (onu_function1_t) f1, NULL}
+-#		define TE2(id, in_size, out_size, f2) \
+-		{id, #id, in_size, out_size, NULL, NULL, (onu_function2_t) f2}
+-#	else
+-#		define TE0(id, f0) \
+-		{id, #id, 0, 0, (onu_function0_t) f0, NULL, NULL, \
+-		(onu_dump_function_t)NULL}
+-#		define TE1in(id, in_size, f1) \
+-		{id, #id, in_size, 0, NULL, (onu_function1_t) f1, NULL, \
+-		(onu_dump_function_t)NULL}
+-#		define TE1out(id, out_size, f1) \
+-		{id, #id, 0, out_size, NULL, (onu_function1_t) f1, NULL, \
+-		(onu_dump_function_t)NULL}
+-#		define TE2(id, in_size, out_size, f2) \
+-		{id, #id, in_size, out_size, NULL, NULL, (onu_function2_t) f2, \
+-		(onu_dump_function_t)NULL}
+-#	endif
+-#else
+-#	ifndef INCLUDE_CLI_DUMP_SUPPORT
+-#		define TE0(id, f0) \
+-		{id, 0, 0, (onu_function0_t) f0, NULL, NULL}
+-#		define TE1in(id, in_size, f1) \
+-		{id, in_size, 0, NULL, (onu_function1_t) f1, NULL}
+-#		define TE1out(id, out_size, f1) \
+-		{id, 0, out_size, NULL, (onu_function1_t) f1, NULL}
+-#		define TE2(id, in_size, out_size, f2) \
+-		{id, in_size, out_size, NULL, NULL, (onu_function2_t) f2}
+-#	else
+-#		define TE0(id, f0) \
+-		{id, 0, 0, (onu_function0_t) f0, NULL, NULL, \
+-		(onu_dump_function_t)NULL}
+-#		define TE1in(id, in_size, f1) \
+-		{id, in_size, 0, NULL, (onu_function1_t) f1, NULL, \
+-		(onu_dump_function_t)NULL}
+-#		define TE1out(id, out_size, f1) \
+-		{id, 0, out_size, NULL, (onu_function1_t) f1, NULL, \
+-		(onu_dump_function_t)NULL}
+-#		define TE2(id, in_size, out_size, f2) \
+-		{id, in_size, out_size, NULL, NULL, (onu_function2_t) f2, \
+-		(onu_dump_function_t)NULL}
+-#	endif
+-#endif
+-
+-#if defined(ONU_LIBRARY)
+-#	define TE0_opt(id, f0) TE0(id, NULL)
+-#	define TE1in_opt(id, in_size, f1) TE1in(id, 0, NULL)
+-#	define TE1out_opt(id, out_size, f1) TE1out(id, 0, NULL)
+-#	define TE2_opt(id, in_size, out_size, f2) TE2(id,0,  NULL, 0, NULL)
+-#else
+-#	define TE0_opt(id, f0) TE0(id, f0)
+-#	define TE1in_opt(id, in_size, f1) TE1in(id, in_size, f1)
+-#	define TE1out_opt(id, out_size, f1) TE1out(id, out_size, f1)
+-#	define TE2_opt(id, in_size, out_size, f2) TE2(id, in_size, out_size, f2)
+-#endif
++/* The 4.5.0 TE0 / TE1in / TE1out / TE2 (and _opt) row macros went with the six never-dispatched *_dead450
++   tables they built (W1393, 999zzzzzzzzzzzzzzzz1): every dispatched row is a GE() row (drv_onu_abi751.h). */
+ 
+ /** GTC DS interrupt enable/disable flag  */
+ #define IRQ_GTC_DS_FLAG			(1<<0)
+diff -urN a/src/drv_onu_cli.c b/src/drv_onu_cli.c
+--- a/src/drv_onu_cli.c	2026-11-17 23:21:20.134090117 +0000
++++ b/src/drv_onu_cli.c	2026-11-17 23:21:20.240970536 +0000
+@@ -2100,13 +2100,10 @@
+    `gtcpr'/`gtc_ploam_receive' across unpacked/, device_backup/ and files/ -- including the
+    omcid and ocal BINARIES -- where the control `psmcs' hits 5 files including onu.sh. So this
+    is dead weight, not an ABI anyone depends on.
+-   (#476, 2026-09-27) gtc_ploam_receive itself survives only in drv_onu_gtc.c's TE() table,
+-   gtc_func_tbl_dead450, which is never dispatched: the LIVE table (drv_onu_abi751_tables.c,
+-   7.5.1's numbering) has no entry for it, so no ioctl reaches it either (its only relocations
+-   are .rodata = that table, and .pdr). This note used to call the TE() table live and
+-   index-keyed; the index-keyed table is abi751's (METHOD 20). There is no dump_gtc_ploam_receive
+-   any more: the dump facility is 7.5.1's own formatters since 999zzzzzzzzz91, and 7.5.1 has no
+-   gtc_ploam_receive at all (no symbol, no string). */
++   (#476, 2026-09-27; W1393) gtc_ploam_receive itself survived only in drv_onu_gtc.c's
++   never-dispatched TE() table gtc_func_tbl_dead450 — the LIVE table (drv_onu_abi751_tables.c,
++   7.5.1's numbering) never had an entry for it — and was deleted with that table
++   (999zzzzzzzzzzzzzzzz1). 7.5.1 has no gtc_ploam_receive at all (no symbol, no string). */
+ /** Handle command
+ 
+    \param[in] p_dev     ONU device pointer
+diff -urN a/src/drv_onu_common.c b/src/drv_onu_common.c
+--- a/src/drv_onu_common.c	2026-11-17 23:21:20.133354913 +0000
++++ b/src/drv_onu_common.c	2026-11-17 23:21:20.135295767 +0000
+@@ -2613,47 +2613,6 @@
+ 	return x;
+ }
+ 
+-const struct onu_entry common_function_table_dead450[] = {
+-	TE1in(FIO_ONU_REGISTER_SET,
+-		sizeof(struct onu_reg_addr_val), onu_register_set),
+-	TE2(FIO_ONU_REGISTER_GET,
+-		sizeof(struct onu_reg_addr), sizeof(struct onu_reg_val),
+-		onu_register_get),
+-#ifdef INCLUDE_DEBUG_SUPPORT
+-	TE1in(FIO_ONU_DEBUG_LEVEL_SET,
+-		sizeof(struct onu_dbg_level), onu_debug_level_set),
+-	TE1out(FIO_ONU_DEBUG_LEVEL_GET,
+-		sizeof(struct onu_dbg_level), onu_debug_level_get),
+-#else
+-	TE1in(FIO_ONU_DEBUG_LEVEL_SET, 0, NULL),
+-	TE1in(FIO_ONU_DEBUG_LEVEL_GET, 0, NULL),
+-#endif
+-	TE1out(FIO_ONU_VERSION_GET,
+-		sizeof(struct onu_version_string), onu_version_get),
+-	TE0(FIO_ONU_INIT, NULL),
+-	TE0(FIO_ONU_RESET, onu_reset),
+-	TE1in(FIO_ONU_LINE_ENABLE_SET,
+-		sizeof(struct onu_enable), onu_line_enable_set),
+-	TE1out(FIO_ONU_LINE_ENABLE_GET,
+-		sizeof(struct onu_enable), onu_line_enable_get),
+-	TE1in(FIO_ONU_SYNC_TIME_SET,
+-		sizeof(struct onu_sync_time), onu_sync_time_set),
+-	TE1out(FIO_ONU_SYNC_TIME_GET,
+-		sizeof(struct onu_sync_time), onu_sync_time_get),
+-	TE1in_opt(FIO_ONU_TEST_MODE_SET,
+-		sizeof(struct onu_test_mode),
+-		onu_test_mode_set),
+-	TE1in(FIO_ONU_COUNTERS_CFG_SET,
+-		sizeof(struct onu_cnt_cfg),
+-		onu_counters_cfg_set),
+-	TE1out(FIO_ONU_COUNTERS_CFG_GET,
+-		sizeof(struct onu_cnt_cfg), onu_counters_cfg_get),
+-	TE1in(FIO_ONU_COUNTERS_RESET,
+-		sizeof(struct onu_cnt_reset), onu_counters_reset)
+-};
+-
+-const unsigned int common_function_table_size_dead450 = ARRAY_SIZE(common_function_table_dead450);
+-
+ /*! @} */
+ 
+ /*! @} */
+diff -urN a/src/drv_onu_gpe_api.h b/src/drv_onu_gpe_api.h
+--- a/src/drv_onu_gpe_api.h	2026-11-17 23:21:20.133890742 +0000
++++ b/src/drv_onu_gpe_api.h	2026-11-17 23:21:20.227340594 +0000
+@@ -305,14 +305,10 @@
+ enum onu_errorcode gpe_tmu_counter_get(struct onu_device *p_dev,
+ 				       const struct gpe_cnt_tmu_sel *in,
+ 				       struct gpe_cnt_tmu_val *out);
+-enum onu_errorcode gpe_tmu_counter_reset(struct onu_device *p_dev,
+-					 const struct gpe_cnt_tmu_reset *param);
+ 
+ enum onu_errorcode gpe_sce_counter_get(struct onu_device *p_dev,
+ 				       const struct gpe_cnt_sce_sel *in,
+ 				       struct gpe_cnt_sce_val *out);
+-enum onu_errorcode gpe_sce_counter_reset(struct onu_device *p_dev,
+-					 const struct gpe_cnt_sce_reset *param);
+ 
+ enum onu_errorcode gpe_gem_counter_get(struct onu_device *p_dev,
+ 				       const struct gpe_gem_cnt_interval *in,
+diff -urN a/src/drv_onu_gpe.c b/src/drv_onu_gpe.c
+--- a/src/drv_onu_gpe.c	2026-11-17 23:21:20.133653655 +0000
++++ b/src/drv_onu_gpe.c	2026-11-17 23:21:20.233149763 +0000
+@@ -17968,23 +17968,6 @@
+ 	return ONU_STATUS_OK;
+ }
+ 
+-/** The gpe_tmu_counter_reset function is used to reset the TMU-based
+-    counters.
+-*/
+-
+-/** Hardware Programming Details
+-    The counter software variables are set to 0 for all TMU-related counters.
+-    The contents of all counters is read and kept as the counting reference.
+-    See \ref gpe_tmu_counter_get for more hardware programming details.
+-*/
+-enum onu_errorcode gpe_tmu_counter_reset(struct onu_device *p_dev,
+-					 const struct gpe_cnt_tmu_reset *param)
+-{
+-	UNUSED_PARAM_DEV;
+-	UNUSED_PARAM;
+-	return GPE_STATUS_NO_SUPPORT;
+-}
+-
+ /** The gpe_egress_queue_cnt_get function is used to read the egress queue-based
+     counters within the GPE hardware module. For each of the supported
+     egress queues, an individual set of counters is provided.
+@@ -18028,8 +18011,8 @@
+     counters. The related hardware counters are read, the values are kept as
+     reference.
+ 
+-    Use the generic function \ref gpe_tmu_counter_reset to clear the hardware
+-    counters.
++    (4.5.0 pointed at its generic gpe_tmu_counter_reset here: a -NO_SUPPORT stub reached only from a
++    never-dispatched table, deleted by W1393.)
+ */
+ /* #B9-UNUSED(999zzzzf2): OURS-ONLY: no oracle symbol, 0 relocations. See the _get note.
+    Surfaced by GCC 15 -Wunused-function, which could only SEE it once 999zzzzf1 made the
+@@ -19651,14 +19634,6 @@
+ 	return ret;
+ }
+ 
+-enum onu_errorcode gpe_sce_counter_reset(struct onu_device *p_dev,
+-					 const struct gpe_cnt_sce_reset *param)
+-{
+-	UNUSED_PARAM_DEV;
+-	UNUSED_PARAM;
+-	return GPE_STATUS_NO_SUPPORT;
+-}
+-
+ /* ===== #FAITHFUL-PORT: the five input bounds gpe_flat_egress_path_create was missing =====
+    Oracle @0x2b0f8, decoded in a4_specs/W123 §3. Every bound is `abi_string`-grade: the immediate
+    sits in the very `sltiu` whose failure arm prints the macro's own name, so the limit and its
+@@ -20903,473 +20878,6 @@
+ 		gpe_enqueue_flush(ctrl, epn);
+ }
+ 
+-/* #FAITHFUL-KEEP(999zzzze9): -Wcast-function-type on the TE table macros. This table is
+-   `*_dead450` and is NEVER DISPATCHED (METHOD 17), so these casts cannot execute at all.
+-   The full decode, including the one cast that IS live and IS faithful to a 7.5.1 bug
+-   (slot 84 / gpe_fsqm_check, oracle @0x25648), is in drv_onu_abi751_tables.c. */
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-function-type"
+-const struct onu_entry gpe_function_table_dead450[] = {
+-	TE1in(FIO_GPE_INIT,
+-		sizeof(struct gpe_init_data),
+-		gpe_init),
+-	TE1in(FIO_GPE_CFG_SET,
+-		sizeof(struct gpe_cfg),
+-		gpe_cfg_set),
+-	TE1out(FIO_GPE_CFG_GET,
+-		sizeof(struct gpe_cfg),
+-		gpe_cfg_get),
+-	TE1out(FIO_GPE_STATUS_GET,
+-		sizeof(struct gpe_status),
+-		gpe_status_get),
+-
+-	TE2(FIO_GPE_GEM_PORT_ADD,
+-		sizeof(struct gpe_gem_port),
+-		sizeof(struct gpe_gem_port),
+-		gpe_gem_port_add),
+-	TE1in(FIO_GPE_GEM_PORT_DELETE,
+-		sizeof(struct gem_port_id),
+-		gpe_gem_port_delete),
+-	TE2(FIO_GPE_GEM_PORT_GET,
+-		sizeof(struct gem_port_id),
+-		sizeof(struct gpe_gem_port),
+-		gpe_gem_port_get),
+-
+-	TE1in(FIO_GPE_EGRESS_QUEUE_CREATE,
+-		sizeof(struct gpe_equeue_create),
+-		gpe_egress_queue_create),
+-	TE1in(FIO_GPE_EGRESS_QUEUE_DELETE,
+-		sizeof(struct gpe_equeue),
+-		gpe_egress_queue_delete),
+-
+-	TE1in(FIO_GPE_EGRESS_QUEUE_CFG_SET,
+-		sizeof(struct gpe_equeue_cfg),
+-		gpe_egress_queue_cfg_set),
+-	TE2(FIO_GPE_EGRESS_QUEUE_CFG_GET,
+-		sizeof(struct gpe_equeue),
+-		sizeof(struct gpe_equeue_cfg),
+-		gpe_egress_queue_cfg_get),
+-	TE2(FIO_GPE_EGRESS_QUEUE_STATUS_GET,
+-		sizeof(struct gpe_equeue),
+-		sizeof(struct gpe_equeue_status),
+-		gpe_egress_queue_status_get),
+-
+-	TE1in(FIO_GPE_INGRESS_QUEUE_CFG_SET,
+-		sizeof(struct gpe_iqueue_cfg),
+-		gpe_ingress_queue_cfg_set),
+-	TE2(FIO_GPE_INGRESS_QUEUE_CFG_GET,
+-		sizeof(struct gpe_iqueue),
+-		sizeof(struct gpe_iqueue_cfg),
+-		gpe_ingress_queue_cfg_get),
+-
+-	TE1in(FIO_GPE_SCHEDULER_CFG_SET,
+-		sizeof(struct gpe_scheduler_cfg),
+-		gpe_scheduler_cfg_set),
+-	TE2(FIO_GPE_SCHEDULER_CFG_GET,
+-		sizeof(struct gpe_scheduler_idx),
+-		sizeof(struct gpe_scheduler_cfg),
+-		gpe_scheduler_cfg_get),
+-
+-	TE1out(FIO_GPE_METER_CREATE,
+-		sizeof(struct gpe_meter),
+-		gpe_meter_create),
+-	TE1in(FIO_GPE_METER_DELETE,
+-		sizeof(struct gpe_meter),
+-		gpe_meter_delete),
+-	TE1in(FIO_GPE_METER_CFG_SET,
+-		sizeof(struct gpe_meter_cfg),
+-		gpe_meter_cfg_set),
+-	TE2(FIO_GPE_METER_CFG_GET,
+-		sizeof(struct gpe_meter),
+-		sizeof(struct gpe_meter_cfg),
+-		gpe_meter_cfg_get),
+-	TE2(FIO_GPE_METER_STATUS_GET,
+-		sizeof(struct gpe_meter),
+-		sizeof(struct gpe_meter_status),
+-		gpe_meter_status_get),
+-
+-	TE2(FIO_GPE_BRIDGE_COUNTER_GET,
+-		sizeof(struct gpe_bridge_cnt_interval),
+-		sizeof(struct gpe_bridge_counter),
+-		gpe_bridge_counter_get),
+-	TE1in(FIO_GPE_BRIDGE_COUNTER_THRESHOLD_SET,
+-		sizeof(struct gpe_cnt_bridge_threshold),
+-		gpe_bridge_counter_threshold_set),
+-	TE2(FIO_GPE_BRIDGE_COUNTER_THRESHOLD_GET,
+-		sizeof(struct gpe_bridge),
+-		sizeof(struct gpe_cnt_bridge_threshold),
+-		gpe_bridge_counter_threshold_get),
+-	TE2(FIO_GPE_BRIDGE_TCA_GET,
+-		sizeof(struct gpe_bridge),
+-		sizeof(struct gpe_cnt_bridge_threshold),
+-		gpe_bridge_tca_get),
+-	TE1in(FIO_GPE_BRIDGE_COUNTER_RESET,
+-		sizeof(struct gpe_bridge_cnt_interval),
+-		gpe_bridge_counter_reset),
+-
+-	TE1in(FIO_GPE_EGRESS_QUEUE_COUNTER_CFG_SET,
+-		sizeof(struct gpe_equeue_cnt_cfg),
+-		NULL),
+-	TE1out(FIO_GPE_EGRESS_QUEUE_COUNTER_CFG_GET,
+-		sizeof(struct gpe_equeue_cnt_cfg),
+-		NULL),
+-
+-	TE1in(FIO_GPE_TCONT_CREATE,
+-		sizeof(struct gpe_tcont_cfg),
+-		gpe_tcont_create),
+-	TE1in(FIO_GPE_TCONT_SET,
+-		sizeof(struct gpe_tcont),
+-		gpe_tcont_set),
+-	TE2(FIO_GPE_TCONT_GET,
+-		sizeof(struct tcont_index),
+-		sizeof(struct gpe_tcont),
+-		gpe_tcont_get),
+-	TE1in(FIO_GPE_TCONT_DELETE,
+-		sizeof(struct tcont_index),
+-		gpe_tcont_delete),
+-
+-	TE1in(FIO_GPE_SCHEDULER_CREATE,
+-		sizeof(struct gpe_sched_create),
+-		gpe_scheduler_create),
+-	TE1in(FIO_GPE_SCHEDULER_DELETE,
+-		sizeof(struct gpe_scheduler_idx),
+-		gpe_scheduler_delete),
+-
+-	TE1in(FIO_GPE_PARSER_CFG_SET,
+-		sizeof(struct gpe_parser_cfg),
+-		gpe_parser_cfg_set),
+-	TE1out(FIO_GPE_PARSER_CFG_GET,
+-		sizeof(struct gpe_parser_cfg),
+-		gpe_parser_cfg_get),
+-
+-	TE2(FIO_GPE_TMU_COUNTER_GET,
+-		sizeof(struct gpe_cnt_tmu_sel),
+-		sizeof(struct gpe_cnt_tmu_val),
+-		gpe_tmu_counter_get),
+-	TE1in(FIO_GPE_TMU_COUNTER_RESET,
+-		sizeof(struct gpe_cnt_tmu_reset),
+-		gpe_tmu_counter_reset),
+-
+-	TE2(FIO_GPE_SCE_COUNTER_GET,
+-		sizeof(struct gpe_cnt_sce_sel),
+-		sizeof(struct gpe_cnt_sce_val),
+-		gpe_sce_counter_get),
+-	TE1in(FIO_GPE_SCE_COUNTER_RESET,
+-		sizeof(struct gpe_cnt_sce_reset),
+-		gpe_sce_counter_reset),
+-
+-	TE1in(FIO_GPE_TOKEN_BUCKET_SHAPER_CFG_SET,
+-		sizeof(struct gpe_token_bucket_shaper_cfg),
+-		gpe_token_bucket_shaper_cfg_set),
+-	TE2(FIO_GPE_TOKEN_BUCKET_SHAPER_CFG_GET,
+-		sizeof(struct gpe_token_bucket_shaper_idx),
+-		sizeof(struct gpe_token_bucket_shaper_cfg),
+-		gpe_token_bucket_shaper_cfg_get),
+-
+-	TE1in(FIO_GPE_OMCI_SEND,
+-		sizeof(struct gpe_omci_msg),
+-		gpe_omci_send),
+-
+-	TE1in(FIO_GPE_TOD_INIT,
+-		sizeof(struct gpe_tod_init_data),
+-		gpe_tod_init),
+-	TE1in(FIO_GPE_TOD_SYNC_SET,
+-		sizeof(struct gpe_tod_sync),
+-		gpe_tod_sync_set),
+-	TE1out(FIO_GPE_TOD_GET,
+-		sizeof(struct gpe_tod),
+-		gpe_tod_get),
+-	TE1out(FIO_GPE_TOD_SYNC_GET,
+-		sizeof(struct gpe_tod_sync),
+-		gpe_tod_sync_get),
+-
+-	TE1in(FIO_GPE_EGRESS_PORT_CFG_SET,
+-		sizeof(struct gpe_egress_port_cfg),
+-		gpe_egress_port_cfg_set),
+-	TE2(FIO_GPE_EGRESS_PORT_CFG_GET,
+-		sizeof(struct gpe_epn),
+-		sizeof(struct gpe_egress_port_cfg),
+-		gpe_egress_port_cfg_get),
+-
+-	TE1in(FIO_GPE_BACKPRESSURE_CFG_SET,
+-		sizeof(struct gpe_backpressure_cfg),
+-		gpe_backpressure_cfg_set),
+-	TE1out(FIO_GPE_BACKPRESSURE_CFG_GET,
+-		sizeof(struct gpe_backpressure_cfg),
+-		gpe_backpressure_cfg_get),
+-
+-	TE2(FIO_GPE_GEM_COUNTER_GET,
+-		sizeof(struct gpe_gem_cnt_interval),
+-		sizeof(struct gpe_gem_counter),
+-		gpe_gem_counter_get),
+-	TE1in(FIO_GPE_GEM_COUNTER_THRESHOLD_SET,
+-		sizeof(struct gpe_cnt_gem_threshold),
+-		gpe_gem_counter_threshold_set),
+-	TE2(FIO_GPE_GEM_COUNTER_THRESHOLD_GET,
+-		sizeof(struct gem_port_id),
+-		sizeof(struct gpe_cnt_gem_val),
+-		gpe_gem_counter_threshold_get),
+-	TE2(FIO_GPE_GEM_TCA_GET,
+-		sizeof(struct gem_port_id),
+-		sizeof(struct gpe_gem_tca_val),
+-		gpe_gem_tca_get),
+-	TE1in(FIO_GPE_GEM_COUNTER_RESET,
+-		sizeof(struct gpe_gem_cnt_interval),
+-		gpe_gem_counter_reset),
+-#if defined(INCLUDE_SCE_DEBUG)
+-	TE1in(FIO_GPE_SCE_BREAK_SET,
+-		sizeof(struct sce_break_point),
+-		sce_break_set),
+-	TE2(FIO_GPE_SCE_BREAK_GET,
+-		sizeof(struct sce_break_index),
+-		sizeof(struct sce_break_point),
+-		sce_break_get),
+-	TE1in(FIO_GPE_SCE_BREAK_REMOVE,
+-		sizeof(struct sce_break_point),
+-		sce_break_remove),
+-	TE2(FIO_GPE_SCE_BREAK,
+-		sizeof(struct sce_thread),
+-		sizeof(struct sce_break_info),
+-		sce_break),
+-	TE2(FIO_GPE_SCE_SINGLE_STEP,
+-		sizeof(struct sce_thread),
+-		sizeof(struct sce_break_info),
+-		sce_single_step),
+-	TE1in(FIO_GPE_SCE_RUN,
+-		sizeof(struct sce_thread),
+-		sce_run),
+-#else
+-	TE1in(FIO_GPE_SCE_BREAK_SET, 0, NULL),
+-	TE2(FIO_GPE_SCE_BREAK_GET, 0, 0, NULL),
+-	TE1in(FIO_GPE_SCE_BREAK_REMOVE, 0, NULL),
+-	TE2(FIO_GPE_SCE_BREAK, 0, 0, NULL),
+-	TE2(FIO_GPE_SCE_SINGLE_STEP, 0, 0, NULL),
+-	TE1in(FIO_GPE_SCE_RUN, 0, NULL),
+-#endif
+-	TE1in(FIO_GPE_SCE_DOWNLOAD,
+-		sizeof(struct sce_download_cfg),
+-		gpe_sce_download),
+-#if defined(INCLUDE_SCE_DEBUG)
+-	TE1in(FIO_GPE_SCE_RESTART_VM,
+-		sizeof(struct sce_restart_cfg),
+-		sce_restart_vm),
+-	TE1in(FIO_GPE_SCE_RUN_MASK,
+-		sizeof(struct sce_thread_mask),
+-		sce_run_mask),
+-	TE2(FIO_GPE_SCE_BREAK_MASK,
+-		sizeof(struct sce_thread_mask),
+-		sizeof(struct sce_break_info),
+-		sce_break_mask),
+-	TE1out(FIO_GPE_SCE_STATUS_GET,
+-		sizeof(struct sce_status),
+-		sce_status_get),
+-	TE1in(FIO_GPE_SCE_REGISTER_SET,
+-		sizeof(struct sce_register),
+-		sce_reg_set),
+-	TE2(FIO_GPE_SCE_REGISTER_GET,
+-		sizeof(struct sce_register),
+-		sizeof(struct sce_register_val),
+-		sce_reg_get),
+-	TE1in(FIO_GPE_SCE_MEMORY_SET,
+-		sizeof(struct sce_memory),
+-		sce_mem_set),
+-	TE2(FIO_GPE_SCE_MEMORY_GET,
+-		sizeof(struct sce_memory),
+-		sizeof(struct sce_memory_val),
+-		sce_mem_get),
+-#else
+-	TE1in(FIO_GPE_SCE_RESTART_VM, 0, NULL),
+-	TE1in(FIO_GPE_SCE_RUN_MASK, 0, NULL),
+-	TE2(FIO_GPE_SCE_BREAK_MASK, 0, 0, NULL),
+-	TE1out(FIO_GPE_SCE_STATUS_GET, 0, NULL),
+-	TE1in(FIO_GPE_SCE_REGISTER_SET, 0, NULL),
+-	TE2(FIO_GPE_SCE_REGISTER_GET, 0, 0, NULL),
+-	TE1in(FIO_GPE_SCE_MEMORY_SET, 0, NULL),
+-	TE2(FIO_GPE_SCE_MEMORY_GET, 0, 0, NULL),
+-#endif
+-	TE2(FIO_GPE_SCE_VERSION_GET,
+-		sizeof(struct sce_pe_index),
+-		sizeof(struct sce_version),
+-		gpe_sce_version_get),
+-
+-	TE1in(FIO_GPE_LOW_LEVEL_MODULES_ENABLE,
+-		sizeof(struct gpe_ll_mod_sel),
+-		gpe_low_level_modules_enable),
+-
+-	TE1in(FIO_GPE_ETHERTYPE_FILTER_CFG_SET,
+-		sizeof(struct gpe_ethertype_filter_cfg),
+-		gpe_ethertype_filter_cfg_set),
+-	TE2(FIO_GPE_ETHERTYPE_FILTER_CFG_GET,
+-		sizeof(struct gpe_ethertype_filter_index),
+-		sizeof(struct gpe_ethertype_filter_cfg),
+-		gpe_ethertype_filter_cfg_get),
+-
+-	TE1in(FIO_GPE_TOKEN_BUCKET_SHAPER_CREATE,
+-		sizeof(struct gpe_token_bucket_shaper),
+-		gpe_token_bucket_shaper_create),
+-	TE1in(FIO_GPE_TOKEN_BUCKET_SHAPER_DELETE,
+-		sizeof(struct gpe_token_bucket_shaper),
+-		gpe_token_bucket_shaper_delete),
+-	TE2(FIO_GPE_TOKEN_BUCKET_SHAPER_GET,
+-		sizeof(struct gpe_token_bucket_shaper_idx),
+-		sizeof(struct gpe_token_bucket_shaper),
+-		gpe_token_bucket_shaper_get),
+-	TE2(FIO_GPE_TOKEN_BUCKET_SHAPER_STATUS_GET,
+-		sizeof(struct gpe_token_bucket_shaper_idx),
+-		sizeof(struct gpe_token_bucket_shaper_status),
+-		gpe_token_bucket_shaper_status_get),
+-
+-	TE2(FIO_GPE_EGRESS_QUEUE_GET,
+-		sizeof(struct gpe_equeue),
+-		sizeof(struct gpe_equeue_create),
+-		gpe_egress_queue_get),
+-
+-	TE2(FIO_GPE_SCHEDULER_GET,
+-		sizeof(struct gpe_scheduler_idx),
+-		sizeof(struct gpe_sched_create),
+-		gpe_scheduler_get),
+-	TE2(FIO_GPE_SCHEDULER_STATUS_GET,
+-		sizeof(struct gpe_scheduler_idx),
+-		sizeof(struct gpe_scheduler_status),
+-		gpe_scheduler_status_get),
+-
+-	TE1in(FIO_GPE_EGRESS_PORT_CREATE,
+-		sizeof(struct gpe_eport_create),
+-		gpe_egress_port_create),
+-	TE2(FIO_GPE_EGRESS_PORT_GET,
+-		sizeof(struct gpe_epn),
+-		sizeof(struct gpe_eport_create),
+-		gpe_egress_port_get),
+-	TE1in(FIO_GPE_EGRESS_PORT_DELETE,
+-		sizeof(struct gpe_egress_port),
+-		gpe_egress_port_delete),
+-	TE2(FIO_GPE_EGRESS_PORT_STATUS_GET,
+-		sizeof(struct gpe_epn),
+-		sizeof(struct gpe_egress_port_status),
+-		gpe_egress_port_status_get),
+-	TE1in(FIO_GPE_FLAT_EGRESS_PATH_CREATE,
+-		sizeof(struct gpe_flat_egress_path),
+-		gpe_flat_egress_path_create),
+-	TE1out(FIO_GPE_SHARED_BUFFER_CFG_GET,
+-		sizeof(struct gpe_shared_buffer_cfg),
+-		gpe_shared_buffer_cfg_get),
+-	TE1in(FIO_GPE_SHARED_BUFFER_CFG_SET,
+-		sizeof(struct gpe_shared_buffer_cfg),
+-		gpe_shared_buffer_cfg_set),
+-
+-	TE1in_opt(FIO_GPE_FSQM_CHECK,
+-		sizeof(uint16_t),
+-		gpe_fsqm_check),
+-
+-	TE2(FIO_GPE_EGRESS_QUEUE_PATH_GET,
+-		sizeof(struct gpe_equeue),
+-		sizeof(struct gpe_equeue_path),
+-		gpe_egress_queue_path_get),
+-	TE1in(FIO_GPE_IQM_GLOBAL_CFG_SET,
+-		sizeof(struct gpe_iqm_global_cfg),
+-		gpe_iqm_global_cfg_set),
+-	TE1out(FIO_GPE_IQM_GLOBAL_CFG_GET,
+-		sizeof(struct gpe_iqm_global_cfg),
+-		gpe_iqm_global_cfg_get),
+-	TE1out(FIO_GPE_IQM_GLOBAL_STATUS_GET,
+-		sizeof(struct gpe_iqm_global_status),
+-		gpe_iqm_global_status_get),
+-	TE1out(FIO_GPE_TMU_GLOBAL_CFG_GET,
+-		sizeof(struct gpe_tmu_global_cfg),
+-		gpe_tmu_global_cfg_get),
+-	TE1out(FIO_GPE_TMU_GLOBAL_STATUS_GET,
+-		sizeof(struct gpe_tmu_global_status),
+-		gpe_tmu_global_status_get),
+-	TE2(FIO_GPE_INGRESS_QUEUE_STATUS_GET,
+-		sizeof(struct gpe_iqueue),
+-		sizeof(struct gpe_iqueue_status),
+-		gpe_ingress_queue_status_get),
+-	TE1in(FIO_GPE_GEM_PORT_SET,
+-		sizeof(struct gpe_gem_port),
+-		gpe_gem_port_set),
+-
+-	TE1in_opt(FIO_GPE_COP_DOWNLOAD,
+-		sizeof(struct cop_download_cfg),
+-		gpe_cop_download),
+-
+-	TE1in(FIO_GPE_ICTRLC_WRITE,
+-		sizeof(struct ictrlc_write),
+-		gpe_iqueue_write_debug),
+-
+-	TE1in(FIO_GPE_LAN_EXCEPTION_CFG_SET,
+-		sizeof(struct gpe_lan_exception_cfg),
+-		gpe_lan_exception_cfg_set),
+-	TE2(FIO_GPE_LAN_EXCEPTION_CFG_GET,
+-		sizeof(struct gpe_lan_exception_idx),
+-		sizeof(struct gpe_lan_exception_cfg),
+-		gpe_lan_exception_cfg_get),
+-	TE1in(FIO_GPE_ANI_EXCEPTION_CFG_SET,
+-		sizeof(struct gpe_ani_exception_cfg),
+-		gpe_ani_exception_cfg_set),
+-	TE2(FIO_GPE_ANI_EXCEPTION_CFG_GET,
+-		sizeof(struct gpe_ani_exception_idx),
+-		sizeof(struct gpe_ani_exception_cfg),
+-		gpe_ani_exception_cfg_get),
+-	TE1in(FIO_GPE_EXCEPTION_QUEUE_CFG_SET,
+-		sizeof(struct gpe_exception_queue_cfg),
+-		gpe_exception_queue_cfg_set),
+-	TE2(FIO_GPE_EXCEPTION_QUEUE_CFG_GET,
+-		sizeof(struct gpe_exception_queue_idx),
+-		sizeof(struct gpe_exception_queue_cfg),
+-		gpe_exception_queue_cfg_get),
+-	TE2(FIO_GPE_TR181_COUNTER_GET,
+-		sizeof(struct gpe_tr181_counters_cfg),
+-		sizeof(struct gpe_tr181_counters),
+-		gpe_tr181_counter_get),
+-	TE2(FIO_GPE_PORT_INDEX_GET,
+-		sizeof(struct gpe_egress_port),
+-		sizeof(struct gpe_eport_create),
+-		gpe_port_index_get),
+-	TE1out(FIO_GPE_CAPABILITY_GET,
+-	       sizeof(struct gpe_capability),
+-	       gpe_capability_get),
+-	TE1in(FIO_GPE_EXCEPTION_PROFILE_CFG_SET,
+-		sizeof(struct gpe_exception_profile_cfg),
+-		gpe_exception_profile_cfg_set),
+-	TE2(FIO_GPE_EXCEPTION_PROFILE_CFG_GET,
+-		sizeof(struct gpe_exception_profile_idx),
+-		sizeof(struct gpe_exception_profile_cfg),
+-		gpe_exception_profile_cfg_get),
+-
+-	TE1in(FIO_GPE_EGRESS_PORT_ENABLE,
+-		sizeof(struct gpe_epn),
+-		gpe_egress_port_enable),
+-	TE1in(FIO_GPE_EGRESS_PORT_DISABLE,
+-		sizeof(struct gpe_epn),
+-		gpe_egress_port_disable),
+-
+-	TE1in(FIO_GPE_DEBUG_INIT,
+-		sizeof(struct gpe_init_data),
+-		gpe_debug_init),
+-
+-	TE2(FIO_GPE_BRIDGE_PORT_COUNTER_GET,
+-		sizeof(struct gpe_bridge_port_cnt_interval),
+-		sizeof(struct gpe_bridge_port_counter),
+-		gpe_bridge_port_counter_get),
+-	TE1in(FIO_GPE_BRIDGE_PORT_COUNTER_THRESHOLD_SET,
+-		sizeof(struct gpe_cnt_bridge_port_threshold),
+-		gpe_bridge_port_counter_threshold_set),
+-	TE2(FIO_GPE_BRIDGE_PORT_COUNTER_THRESHOLD_GET,
+-		sizeof(struct gpe_bridge_port_index),
+-		sizeof(struct gpe_cnt_bridge_port_threshold),
+-		gpe_bridge_port_counter_threshold_get),
+-	TE2(FIO_GPE_BRIDGE_PORT_TCA_GET,
+-		sizeof(struct gpe_bridge_port_index),
+-		sizeof(struct gpe_cnt_bridge_port_threshold),
+-		gpe_bridge_port_tca_get),
+-	TE1in(FIO_GPE_BRIDGE_PORT_COUNTER_RESET,
+-		sizeof(struct gpe_bridge_port_cnt_interval),
+-		gpe_bridge_port_counter_reset),
+-};
+-#pragma GCC diagnostic pop
+-
+-const unsigned int gpe_function_table_size_dead450 = ARRAY_SIZE(gpe_function_table_dead450);
+-
+ /*! @} */
+ 
+ /*! @} */
+diff -urN a/src/drv_onu_gpe_tables_api.h b/src/drv_onu_gpe_tables_api.h
+--- a/src/drv_onu_gpe_tables_api.h	2026-11-17 23:21:20.133796514 +0000
++++ b/src/drv_onu_gpe_tables_api.h	2026-11-17 23:21:20.195655596 +0000
+@@ -173,9 +173,6 @@
+ 			       struct gpe_table_entry *entry,
+ 			       uint32_t idx);
+ 
+-enum onu_errorcode gpe_sce_constant_mac_set(struct onu_control *ctrl,
+-					    const uint8_t mac[6]);
+-
+ enum onu_errorcode gpe_sce_constant_set(struct onu_control *ctrl,
+ 					const uint32_t idx,
+ 					const uint32_t val);
+@@ -220,14 +217,6 @@
+ enum onu_errorcode gpe_long_fwd_forward(struct onu_device *p_dev,
+ 					struct gpe_table_entry *in);
+ 
+-enum onu_errorcode gpe_tagging_filter_do(struct onu_device *p_dev,
+-					 const struct gpe_tagg_filter *in,
+-					 struct gpe_tagg_filter *out);
+-enum onu_errorcode gpe_tagging_filter_get(struct onu_device *p_dev,
+-					  const struct gpe_tagging_index *in,
+-					  struct gpe_tagging *out);
+-enum onu_errorcode gpe_tagging_filter_set(struct onu_device *p_dev,
+-					  const struct gpe_tagging *param);
+ enum onu_errorcode gpe_cop_table0_read(struct onu_device *p_dev,
+ 				       struct gpe_table_entry *entry);
+ 
+@@ -282,10 +271,6 @@
+ 					 struct gpe_sce_constants *param);
+ enum onu_errorcode gpe_sce_constants_set(struct onu_device *p_dev,
+ 					 const struct gpe_sce_constants *param);
+-enum onu_errorcode gpe_sce_mac_get(struct onu_device *p_dev,
+-				   struct gpe_sce_mac *param);
+-enum onu_errorcode gpe_sce_mac_set(struct onu_device *p_dev,
+-				   const struct gpe_sce_mac *param);
+ 
+ enum onu_errorcode gpe_vlan_fid_add(struct onu_device *p_dev,
+ 				    const struct gpe_vlan_fid_in *in,
+@@ -338,17 +323,6 @@
+ enum onu_errorcode gpe_cop_debug_server(struct onu_device *p_dev,
+ 					const struct gpe_cop_debug *in);
+ 
+-enum onu_errorcode
+-gpe_acl_table_entry_set(struct onu_device *p_dev,
+-			const struct gpe_acl_table_entry *param);
+-enum onu_errorcode
+-gpe_acl_table_entry_get(struct onu_device *p_dev,
+-			const struct gpe_acl_table_entry_idx *in,
+-			struct gpe_acl_table_entry *out);
+-enum onu_errorcode
+-gpe_acl_table_entry_delete(struct onu_device *p_dev,
+-			   const struct gpe_acl_table_entry_idx *param);
+-
+ #if defined(INCLUDE_DUMP)
+ 
+ /**
+diff -urN a/src/drv_onu_gpe_tables.c b/src/drv_onu_gpe_tables.c
+--- a/src/drv_onu_gpe_tables.c	2026-11-17 23:21:20.133736862 +0000
++++ b/src/drv_onu_gpe_tables.c	2026-11-17 23:21:20.228149729 +0000
+@@ -3639,202 +3639,6 @@
+    pair (hash 26 -> table 27) and program the short-forwarding pair (hash 9 -> table 10). The W123
+    bridge_index bound and its -5 are carried over unchanged (both prints are the oracle's $LC285). */
+ 
+-/** The gpe_tagging_filter_do function is used to perform a
+-	microcode sequence on the table tagging_filter_tbl and vlan_tbl
+-*/
+-/** Hardware Programming Details
+-*/
+-enum onu_errorcode gpe_tagging_filter_do(struct onu_device *p_dev,
+-					 const struct gpe_tagg_filter *in,
+-					 struct gpe_tagg_filter *out)
+-{
+-	struct gpe_table_entry entry;
+-	enum cop_errorcode cop_ret;
+-	uint32_t cop_id;
+-
+-	cop_id = GPE_TABLE_COP(ONU_GPE_VLAN_TABLE_ID),
+-
+-	entry.id = GPE_TABLE_ID(ONU_GPE_VLAN_TABLE_ID);
+-	entry.instance = cop_id;
+-	entry.index = in->index;
+-	memcpy(&entry.data, &in->in, sizeof(entry.data.tagg_filter_in));
+-
+-	cop_ret = cop_table_entry_exec(&entry, 32, IF_TAG_FILTER);
+-
+-	/* data field can be ignored.
+-	 * Result is coded in RES (0=abort, 1=pass) */
+-	out->out.data = ((uint32_t)cop_ret >> 3) & 0x1;
+-
+-	if (cop_ret != COP_STATUS_SUCCESS && cop_ret != COP_STATUS_OK)
+-		return cop_to_onu_errorcode(cop_ret, &entry);
+-
+-	return ONU_STATUS_OK;
+-}
+-
+-
+-/** The gpe_tagging_filter_get function is used to get
+-	an entry from the table tagging_filter_tbl and vlan_tbl
+-*/
+-/** Hardware Programming Details
+-	 1.) table entry get with idx on tagging filter table
+-	 2.) perform multiple table entry get on VLAN table and check
+-			for valid bits, stop at end bit
+-*/
+-enum onu_errorcode gpe_tagging_filter_get(struct onu_device *p_dev,
+-					  const struct gpe_tagging_index *in,
+-					  struct gpe_tagging *out)
+-{
+-	struct onu_control *ctrl = p_dev->ctrl;
+-	struct gpe_table_entry entry;
+-	enum onu_errorcode ret;
+-	uint16_t vlan;
+-	uint16_t valid_vlan;
+-
+-	/* 1.) table entry get with idx on tagging filter table */
+-	entry.id = ONU_GPE_TAGGING_FILTER_TABLE_ID;
+-	entry.index = in->index;
+-
+-	ret = TABLE_READ(ctrl, &entry); /* we need to low level read at
+-						  this point since we have
+-						  no key */
+-
+-	if (ret || entry.result != COP_STATUS_SUCCESS)
+-		return ret;
+-
+-	memcpy( &out->tagging_filter_tbl,
+-		&entry.data.tagging_filter,
+-		sizeof(entry.data.tagging_filter));
+-
+-	/* 2.) perform multiple table entry get on VLAN table and check
+-			for valid bits, stop at end bit */
+-	valid_vlan = 0;
+-	for (vlan = 0; vlan < ONU_GPE_MAX_VLANS; vlan++) {
+-
+-		/* needs to be set each time since id is overwritten */
+-		entry.id = ONU_GPE_VLAN_TABLE_ID;
+-		entry.index = entry.data.tagging_filter.vlan_table_index + vlan;
+-
+-		ret = TABLE_READ(ctrl, &entry); /* we need to low level
+-							  read at this point
+-							  since we have
+-							  no key */
+-
+-		if (ret || entry.result != COP_STATUS_SUCCESS)
+-			return ret;
+-
+-		if (entry.data.vlan.valid) {
+-			memcpy(	&(out->vlan_tbl[valid_vlan]),
+-				&(entry.data.vlan),
+-				sizeof(entry.data.vlan));
+-			valid_vlan++;
+-		}
+-
+-		if (entry.data.vlan.end)
+-			break;
+-	}
+-
+-	out->num_valid_vlans = valid_vlan;
+-
+-	return ONU_STATUS_OK;
+-}
+-
+-/** The gpe_tagging_filter_set function is used to set
+-	an entry to the table tagging_filter_tbl and vlan_tbl
+-*/
+-/** Hardware Programming Details
+-    1.) table entry set with idx on tagging filter table
+-    2.) perform multiple table entry set on VLAN table starting with
+-		index vlan_table_index and increment
+-
+-	Note: Overwrite VLAN entries, do not check for validity.
+-*/
+-enum onu_errorcode gpe_tagging_filter_set(struct onu_device *p_dev,
+-					  const struct gpe_tagging *param)
+-{
+-	struct onu_control *ctrl = p_dev->ctrl;
+-	struct gpe_table_entry entry;
+-	enum onu_errorcode ret;
+-	uint16_t vlan,vlan_idx;
+-
+-	if (param->num_valid_vlans >= ONU_GPE_MAX_VLANS)
+-		return ONU751_VALUE_RANGE_ERR;
+-
+-	/* 1.) table entry set with idx on tagging filter table */
+-	entry.id = ONU_GPE_TAGGING_FILTER_TABLE_ID;
+-	entry.index = param->index;
+-	memcpy( &entry.data.tagging_filter,
+-			&param->tagging_filter_tbl,
+-			sizeof(entry.data.tagging_filter));
+-
+-	ret = gpe_table_entry_set(p_dev, &entry);
+-	if (ret)
+-		return ret;
+-
+-	/* 2.) perform multiple table entry set on VLAN table starting with
+-		index vlan_table_index and increment */
+-	entry.id = ONU_GPE_VLAN_TABLE_ID;
+-
+-	/* make the first entry invalid - if the table has to be deleted */
+-	if (param->num_valid_vlans == 0) {
+-		entry.index = entry.data.tagging_filter.vlan_table_index;
+-		entry.data.vlan.valid = 0;
+-		entry.data.vlan.end = 1;
+-#ifdef ONU_COP_BUGFIX
+-		/* #FAITHFUL-999zzzzhf: workaround kept, announce removed (ours-only). */
+-		ret = gpe_table_entry_write(p_dev, &entry);
+-#else
+-		ret = gpe_table_entry_add(p_dev, &entry);
+-#endif
+-		if (ret || entry.result != COP_STATUS_SUCCESS)
+-			return ret;
+-	}
+-
+-	for (vlan = 0; vlan < param->num_valid_vlans; vlan++) {
+-
+-		entry.index = entry.data.tagging_filter.vlan_table_index + vlan;
+-
+-		memcpy( &entry.data.vlan,
+-			&(param->vlan_tbl[vlan]),
+-			sizeof(entry.data.vlan));
+-
+-		entry.data.vlan.valid = 1; /* always valid */
+-		entry.data.vlan.end = 0;
+-		/* last vlan has the end bit set */
+-		if (vlan == param->num_valid_vlans-1)
+-			entry.data.vlan.end = 1;
+-
+-#ifdef ONU_COP_BUGFIX
+-		/* #FAITHFUL-999zzzzhf: workaround kept, announce removed (ours-only). */
+-		ret = gpe_table_entry_write(p_dev, &entry);
+-#else
+-		ret = gpe_table_entry_add(p_dev, &entry);
+-#endif
+-
+-		entry.index++;
+-
+-		if (ret || entry.result != COP_STATUS_SUCCESS)
+-			return ret;
+-	}
+-	/*  GPONSW-1122 workaround for Bug in match pipeline not 
+-	    taking care of "end -bit" */
+-	vlan_idx = 4 - (entry.index & 0x3);
+-
+-	/* check if we are on memory line border */
+-	if (vlan_idx < 4) {
+-		for (vlan = 0; vlan < vlan_idx; vlan++) {
+-			entry.data.vlan.valid = 0; /* not valid */
+-			entry.data.vlan.end = 0;
+-			ret = gpe_table_entry_intcmd(ctrl, 
+-				&entry, ONU_GPE_COP_WRITE);
+-			entry.index++;
+-
+-			if (ret || entry.result != COP_STATUS_SUCCESS)
+-				return ret;
+-		}
+-	}
+-
+-	return ONU_STATUS_OK;
+-}
+ 
+ enum onu_errorcode gpe_cop_table0_read(struct onu_device *p_dev,
+ 				       struct gpe_table_entry *entry)
+@@ -4467,66 +4271,6 @@
+ 	return ONU_STATUS_OK;
+ }
+ 
+-/* #FIXME D54: PE11/12 now collide with 7.5.1 unused2/tci_disable — needs separate RE */
+-enum onu_errorcode gpe_sce_constant_mac_set(struct onu_control *ctrl,
+-					    const uint8_t mac[6])
+-{
+-	enum onu_errorcode ret = ONU_STATUS_OK;
+-	uint32_t mach, macl;
+-
+-	mach = 	(mac[0] << 24) | (mac[1] << 16) | (mac[2] << 8)  | mac[3];
+-	macl = 	(mac[4] << 24) | (mac[5] << 16);
+-
+-	ret = gpe_sce_constant_set(ctrl, ONU_GPE_CONST_LOCALMAC_ADRH, mach);
+-	if (ret != ONU_STATUS_OK)
+-		return ret;
+-
+-	ret = gpe_sce_constant_set(ctrl, ONU_GPE_CONST_LOCALMAC_ADRL, macl);
+-	if (ret != ONU_STATUS_OK)
+-		return ret;
+-
+-	return ret;
+-}
+-
+-enum onu_errorcode gpe_sce_mac_get(struct onu_device *p_dev,
+-				   struct gpe_sce_mac *param)
+-{
+-	enum onu_errorcode ret = ONU_STATUS_OK;
+-	struct onu_control *ctrl = p_dev->ctrl;
+-	uint32_t mach = 0, macl = 0;
+-
+-
+-	ret = gpe_sce_constant_get(ctrl, ONU_GPE_CONST_LOCALMAC_ADRH, &mach);
+-	if (ret != ONU_STATUS_OK)
+-		return ret;
+-
+-	ret = gpe_sce_constant_get(ctrl, ONU_GPE_CONST_LOCALMAC_ADRL, &macl);
+-	if (ret != ONU_STATUS_OK)
+-		return ret;
+-
+-	param->local_cpu_mac[0] = (mach >> 24) & 0xFF;
+-	param->local_cpu_mac[1] = (mach >> 16) & 0xFF;
+-	param->local_cpu_mac[2] = (mach >> 8) & 0xFF;
+-	param->local_cpu_mac[3] = (mach) & 0xFF;
+-	param->local_cpu_mac[4] = (macl >> 24) & 0xFF;
+-	param->local_cpu_mac[5] = (macl >> 16) & 0xFF;
+-
+-	return ret;
+-}
+-
+-enum onu_errorcode gpe_sce_mac_set(struct onu_device *p_dev,
+-				   const struct gpe_sce_mac *param)
+-{
+-	enum onu_errorcode ret = ONU_STATUS_OK;
+-	struct onu_control *ctrl = p_dev->ctrl;
+-
+-	ret = gpe_sce_constant_mac_set(ctrl, param->local_cpu_mac);
+-	if (ret != ONU_STATUS_OK)
+-		return ret;
+-
+-	return ret;
+-}
+-
+ enum onu_errorcode gpe_vlan_fid_add(struct onu_device *p_dev,
+ 				    const struct gpe_vlan_fid_in *in,
+ 				    struct gpe_vlan_fid_out *out)
+@@ -4644,530 +4388,6 @@
+ 	return gpe_fid_delete(p_dev, &entry);
+ }
+ 
+-static struct {
+-	bool layer2_disable;
+-	bool layer3_disable;
+-	bool layer4_disable;
+-	bool layer2_compare;
+-	bool layer2_mac_address_compare;
+-	bool layer3_compare;
+-	bool layer3_ip_address_compare;
+-	bool layer4_port_compare;
+-	bool layer4_tcp_enable;
+-	bool layer4_udp_enable;
+-} acl_transformation[] = {
+-	/* GPE_ACL_PARAM1_NONE */
+-
+-	/* + GPE_ACL_PARAM2_NONE */
+-	{ 1, 1, 1, 0, 0, 0, 0, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_MAC_SA */
+-	{ 0, 1, 1, 1, 1, 0, 0, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_MAC_DA */
+-	{ 0, 1, 1, 1, 0, 0, 0, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_ETHERTYPE */
+-	{ 0, 1, 1, 0, 0, 0, 0, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_TCP_SP */
+-	{ 1, 1, 0, 0, 0, 0, 0, 1, 1, 0 },
+-	/* + GPE_ACL_PARAM2_TCP_DP */
+-	{ 1, 1, 0, 0, 0, 0, 0, 0, 1, 0 },
+-	/* + GPE_ACL_PARAM2_UDP_SP */
+-	{ 1, 1, 0, 0, 0, 0, 0, 1, 0, 1 },
+-	/* + GPE_ACL_PARAM2_UDP_DP */
+-	{ 1, 1, 0, 0, 0, 0, 0, 0, 0, 1 },
+-	/* + GPE_ACL_PARAM2_TCP_UDP_SP */
+-	{ 1, 1, 0, 0, 0, 0, 0, 1, 1, 1 },
+-	/* + GPE_ACL_PARAM2_TCP_UDP_DP */
+-	{ 1, 1, 0, 0, 0, 0, 0, 0, 1, 1 },
+-
+-	/* GPE_ACL_PARAM1_IPV4_SA */
+-
+-	/* + GPE_ACL_PARAM2_NONE */
+-	{ 1, 0, 1, 0, 0, 1, 1, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_MAC_SA */
+-	{ 0, 0, 1, 1, 1, 1, 1, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_MAC_DA */
+-	{ 0, 0, 1, 1, 0, 1, 1, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_ETHERTYPE */
+-	{ 0, 0, 1, 0, 0, 1, 1, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_TCP_SP */
+-	{ 1, 0, 0, 0, 0, 1, 1, 1, 1, 0 },
+-	/* + GPE_ACL_PARAM2_TCP_DP */
+-	{ 1, 0, 0, 0, 0, 1, 1, 0, 1, 0 },
+-	/* + GPE_ACL_PARAM2_UDP_SP */
+-	{ 1, 0, 0, 0, 0, 1, 1, 1, 0, 1 },
+-	/* + GPE_ACL_PARAM2_UDP_DP */
+-	{ 1, 0, 0, 0, 0, 1, 1, 0, 0, 1 },
+-	/* + GPE_ACL_PARAM2_TCP_UDP_SP */
+-	{ 1, 0, 0, 0, 0, 1, 1, 1, 1, 1 },
+-	/* + GPE_ACL_PARAM2_TCP_UDP_DP */
+-	{ 1, 0, 0, 0, 0, 1, 1, 0, 1, 1 },
+-
+-	/* GPE_ACL_PARAM1_IPV4_DA */
+-
+-	/* + GPE_ACL_PARAM2_NONE */
+-	{ 1, 0, 1, 0, 0, 1, 0, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_MAC_SA */
+-	{ 0, 0, 1, 1, 1, 1, 0, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_MAC_DA */
+-	{ 0, 0, 1, 1, 0, 1, 0, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_ETHERTYPE */
+-	{ 0, 0, 1, 0, 0, 1, 0, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_TCP_SP */
+-	{ 1, 0, 0, 0, 0, 1, 0, 1, 1, 0 },
+-	/* + GPE_ACL_PARAM2_TCP_DP */
+-	{ 1, 0, 0, 0, 0, 1, 0, 0, 1, 0 },
+-	/* + GPE_ACL_PARAM2_UDP_SP */
+-	{ 1, 0, 0, 0, 0, 1, 0, 1, 0, 1 },
+-	/* + GPE_ACL_PARAM2_UDP_DP */
+-	{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 1 },
+-	/* + GPE_ACL_PARAM2_TCP_UDP_SP */
+-	{ 1, 0, 0, 0, 0, 1, 0, 0, 1 ,1 },
+-	/* + GPE_ACL_PARAM2_TCP_UDP_DP */
+-	{ 1, 0, 0, 0, 0, 1, 0, 1, 1 ,1 },
+-
+-	/* GPE_ACL_PARAM1_IPV4_PROT */
+-
+-	/* + GPE_ACL_PARAM2_NONE */
+-	{ 1, 0, 1, 0, 0, 0, 0, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_MAC_SA */
+-	{ 0, 0, 1, 1, 1, 0, 0, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_MAC_DA */
+-	{ 0, 0, 1, 1, 0, 0, 0, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_ETHERTYPE */
+-	{ 0, 0, 1, 0, 0, 0, 0, 0, 0, 0 },
+-	/* + GPE_ACL_PARAM2_TCP_SP */
+-	{ 1, 0, 0, 0, 0, 0, 0, 1, 1, 0 },
+-	/* + GPE_ACL_PARAM2_TCP_DP */
+-	{ 1, 0, 0, 0, 0, 0, 0, 0, 1, 0 },
+-	/* + GPE_ACL_PARAM2_UDP_SP */
+-	{ 1, 0, 0, 0, 0, 0, 0, 1, 0, 1 },
+-	/* + GPE_ACL_PARAM2_UDP_DP */
+-	{ 1, 0, 0, 0, 0, 0, 0, 0, 0, 1 },
+-	/* + GPE_ACL_PARAM2_TCP_UDP_SP */
+-	{ 1, 0, 0, 0, 0, 0, 0, 1, 1, 1 },
+-	/* + GPE_ACL_PARAM2_TCP_UDP_DP */
+-	{ 1, 0, 0, 0, 0, 0, 0, 0, 1, 1 }
+-
+-	/* no info in the UMPR for the following: */
+-	/* GPE_ACL_PARAM1_IPV6_SA */
+-	/* GPE_ACL_PARAM1_IPV6_DA */
+-};
+-
+-enum onu_errorcode
+-gpe_acl_table_entry_set(struct onu_device *p_dev,
+-			const struct gpe_acl_table_entry *param)
+-{
+-	struct gpe_table_entry entry;
+-	uint32_t cfg;
+-
+-	if (!is_falcon_chip_a1x())
+-		return ONU_STATUS_CHIP_NOT_SUPPORTED;
+-
+-	if (param->acl_filter_index >= ONU_GPE_ACL_FILTER_TABLE_SIZE)
+-		return ONU751_VALUE_RANGE_ERR;
+-
+-	entry.id = ONU_GPE_ACL_FILTER_TABLE_ID;
+-	entry.instance = ONU_GPE_ALL_PE_MASK;  /* #FAITHFUL-999zzzzhl see drv_onu_gpe.c */
+-	entry.index = param->acl_filter_index;
+-
+-	entry.data.acl_filter.valid = 1;
+-	entry.data.acl_filter.end = param->last_entry;
+-	entry.data.acl_filter.fid = param->fid;
+-	entry.data.acl_filter.fid_disable = param->fid_en == true ? 0 : 1;
+-
+-	entry.data.acl_filter.ingress_port_lan0 =
+-		param->ingress_port_enable & 1;
+-	entry.data.acl_filter.ingress_port_lan1 =
+-		param->ingress_port_enable & 2 ? 1 : 0;
+-	entry.data.acl_filter.ingress_port_lan2 =
+-		param->ingress_port_enable & 4 ? 1 : 0;
+-	entry.data.acl_filter.ingress_port_lan3 =
+-		param->ingress_port_enable & 8 ? 1 : 0;
+-
+-	cfg = param->param1_type * 10 + param->param2_type;
+-
+-	if (cfg >= ARRAY_SIZE(acl_transformation))
+-		return ONU751_VALUE_RANGE_ERR;
+-
+-	entry.data.acl_filter.layer2_disable =
+-		acl_transformation[cfg].layer2_disable;
+-	entry.data.acl_filter.layer3_disable =
+-		acl_transformation[cfg].layer3_disable;
+-	entry.data.acl_filter.layer4_disable =
+-		acl_transformation[cfg].layer4_disable;
+-	entry.data.acl_filter.layer2_compare =
+-		acl_transformation[cfg].layer2_compare;
+-	entry.data.acl_filter.layer2_mac_address_compare =
+-		acl_transformation[cfg].layer2_mac_address_compare;
+-	entry.data.acl_filter.layer3_compare =
+-		acl_transformation[cfg].layer3_compare;
+-	entry.data.acl_filter.layer3_ip_address_compare =
+-		acl_transformation[cfg].layer3_ip_address_compare;
+-	entry.data.acl_filter.layer4_port_compare =
+-		acl_transformation[cfg].layer4_port_compare;
+-	entry.data.acl_filter.layer4_tcp_enable =
+-		acl_transformation[cfg].layer4_tcp_enable;
+-	entry.data.acl_filter.layer4_udp_enable =
+-		acl_transformation[cfg].layer4_udp_enable;
+-
+-	entry.data.acl_filter.parameter_mask1 = param->param1_mask;
+-
+-	switch (param->param1_type) {
+-	case GPE_ACL_PARAM1_NONE:
+-		entry.data.acl_filter.parameter10 =
+-			entry.data.acl_filter.parameter11 =
+-			entry.data.acl_filter.parameter12 =
+-			entry.data.acl_filter.parameter13 = 0;
+-		break;
+-	case GPE_ACL_PARAM1_IPV4_DA:
+-	case GPE_ACL_PARAM1_IPV4_SA:
+-		entry.data.acl_filter.parameter10 =
+-			(param->param1[0] << 24) |
+-			(param->param1[1] << 16) |
+-			(param->param1[2] << 8) |
+-			param->param1[3];
+-		entry.data.acl_filter.parameter10 &= param->param1_mask;
+-		entry.data.acl_filter.parameter11 = 0;
+-		entry.data.acl_filter.parameter12 = 0;
+-		entry.data.acl_filter.parameter13 = 0;
+-		break;
+-	case GPE_ACL_PARAM1_IPV4_PROT:
+-		entry.data.acl_filter.parameter10 = param->param1[0];
+-		entry.data.acl_filter.parameter11 = 0;
+-		entry.data.acl_filter.parameter12 = 0;
+-		entry.data.acl_filter.parameter13 = 0;
+-		break;
+-	case GPE_ACL_PARAM1_IPV6_SA:
+-	case GPE_ACL_PARAM1_IPV6_DA:
+-		entry.data.acl_filter.parameter13 =
+-			(param->param1[0] << 24) |
+-			(param->param1[1] << 16) |
+-			(param->param1[2] << 8) |
+-			param->param1[3];
+-		entry.data.acl_filter.parameter12 =
+-			(param->param1[4] << 24) |
+-			(param->param1[5] << 16) |
+-			(param->param1[6] << 8) |
+-			param->param1[7];
+-		entry.data.acl_filter.parameter11 =
+-			(param->param1[8] << 24) |
+-			(param->param1[9] << 16) |
+-			(param->param1[10] << 8) |
+-			param->param1[11];
+-		entry.data.acl_filter.parameter10 =
+-			(param->param1[12] << 24) |
+-			(param->param1[13] << 16) |
+-			(param->param1[14] << 8) |
+-			param->param1[15];
+-		break;
+-	default:
+-		return ONU751_VALUE_RANGE_ERR;
+-	}
+-
+-	switch (param->param2_type) {
+-	case GPE_ACL_PARAM2_NONE:
+-		entry.data.acl_filter.parameter200 =
+-			entry.data.acl_filter.parameter201 =
+-			entry.data.acl_filter.parameter21 = 0;
+-		break;
+-	case GPE_ACL_PARAM2_MAC_SA:
+-	case GPE_ACL_PARAM2_MAC_DA:
+-		entry.data.acl_filter.parameter21 =
+-			(param->param2[0] << 8) |
+-			param->param2[1];
+-		entry.data.acl_filter.parameter200 =
+-			(param->param2[2] << 24) |
+-			(param->param2[3] << 16) |
+-			(param->param2[4] << 8) |
+-			param->param2[5];
+-		entry.data.acl_filter.parameter201 = 0;
+-		break;
+-	case GPE_ACL_PARAM2_ETHERTYPE:
+-		entry.data.acl_filter.parameter200 =
+-			(param->param2[0] << 24) |
+-			(param->param2[1] << 16) |
+-			(param->param2[2] << 8) |
+-			param->param2[3];
+-		entry.data.acl_filter.parameter201 = 0;
+-		entry.data.acl_filter.parameter21 = 0;
+-		break;
+-	case GPE_ACL_PARAM2_TCP_SP:
+-	case GPE_ACL_PARAM2_TCP_DP:
+-	case GPE_ACL_PARAM2_UDP_SP:
+-	case GPE_ACL_PARAM2_UDP_DP:
+-	case GPE_ACL_PARAM2_TCP_UDP_SP:
+-	case GPE_ACL_PARAM2_TCP_UDP_DP:
+-		entry.data.acl_filter.parameter200 = 0;
+-		entry.data.acl_filter.parameter201 =
+-			(param->param2[0] << 8) |
+-			param->param2[1];
+-
+-		entry.data.acl_filter.parameter21 = 0;
+-		break;
+-	default:
+-		return ONU751_VALUE_RANGE_ERR;
+-	}
+-
+-	return gpe_table_entry_set(p_dev, &entry);
+-}
+-
+-enum onu_errorcode
+-gpe_acl_table_entry_get(struct onu_device *p_dev,
+-			const struct gpe_acl_table_entry_idx *in,
+-			struct gpe_acl_table_entry *out)
+-{
+-	struct gpe_table table;
+-	struct gpe_table_entry entry;
+-	enum onu_errorcode ret;
+-	int cfg = -1;
+-	uint32_t i;
+-
+-	if (!is_falcon_chip_a1x())
+-		return ONU_STATUS_CHIP_NOT_SUPPORTED;
+-
+-	out->acl_filter_index = in->acl_filter_index;
+-
+-	if (in->acl_filter_index >= ONU_GPE_ACL_FILTER_TABLE_SIZE)
+-		return ONU751_VALUE_RANGE_ERR;
+-
+-	table.id = ONU_GPE_ACL_FILTER_TABLE_ID;
+-	table.instance = 1;
+-	table.index = in->acl_filter_index;
+-
+-	ret = gpe_table_entry_get(p_dev, &table, &entry);
+-	if (ret != ONU_STATUS_OK)
+-		return ret;
+-
+-	for (i = 0; i < ARRAY_SIZE(acl_transformation); i++) {
+-		if (entry.data.acl_filter.layer2_disable !=
+-		    acl_transformation[i].layer2_disable ||
+-		    entry.data.acl_filter.layer3_disable !=
+-		    acl_transformation[i].layer3_disable ||
+-		    entry.data.acl_filter.layer4_disable !=
+-		    acl_transformation[i].layer4_disable ||
+-		    entry.data.acl_filter.layer2_compare !=
+-		    acl_transformation[i].layer2_compare ||
+-		    entry.data.acl_filter.layer2_mac_address_compare !=
+-		    acl_transformation[i].layer2_mac_address_compare ||
+-		    entry.data.acl_filter.layer3_compare !=
+-		    acl_transformation[i].layer3_compare ||
+-		    entry.data.acl_filter.layer3_ip_address_compare !=
+-		    acl_transformation[i].layer3_ip_address_compare ||
+-		    entry.data.acl_filter.layer4_port_compare !=
+-		    acl_transformation[i].layer4_port_compare ||
+-		    entry.data.acl_filter.layer4_tcp_enable !=
+-		    acl_transformation[i].layer4_tcp_enable ||
+-		    entry.data.acl_filter.layer4_udp_enable !=
+-		    acl_transformation[i].layer4_udp_enable)
+-			continue;
+-
+-		cfg = i;
+-
+-		acl_transformation[cfg].layer2_disable =
+-			entry.data.acl_filter.layer2_disable;
+-		acl_transformation[cfg].layer3_disable =
+-			entry.data.acl_filter.layer3_disable;
+-		acl_transformation[cfg].layer4_disable =
+-			entry.data.acl_filter.layer4_disable;
+-		acl_transformation[cfg].layer2_compare =
+-			entry.data.acl_filter.layer2_compare;
+-		acl_transformation[cfg].layer2_mac_address_compare =
+-			entry.data.acl_filter.layer2_mac_address_compare;
+-		acl_transformation[cfg].layer3_compare =
+-			entry.data.acl_filter.layer3_compare;
+-		acl_transformation[cfg].layer3_ip_address_compare =
+-			entry.data.acl_filter.layer3_ip_address_compare;
+-		acl_transformation[cfg].layer4_port_compare =
+-			entry.data.acl_filter.layer4_port_compare;
+-		acl_transformation[cfg].layer4_tcp_enable =
+-			entry.data.acl_filter.layer4_tcp_enable;
+-		acl_transformation[cfg].layer4_udp_enable =
+-			entry.data.acl_filter.layer4_udp_enable;
+-
+-		break;
+-	}
+-
+-	if (cfg < 0)
+-		return ONU_STATUS_ERR;
+-
+-	out->param1_type = cfg / 10;
+-	out->param2_type = cfg % 10;
+-
+-	out->fid = entry.data.acl_filter.fid;
+-	out->fid_en = entry.data.acl_filter.fid_disable == 0;
+-	out->ingress_port_enable = entry.data.acl_filter.ingress_port_lan0
+-		| (entry.data.acl_filter.ingress_port_lan1 << 1)
+-		| (entry.data.acl_filter.ingress_port_lan2 << 2)
+-		| (entry.data.acl_filter.ingress_port_lan3 << 3);
+-	out->last_entry = entry.data.acl_filter.end;
+-
+-	memset(out->param1, 0, sizeof(out->param1));
+-
+-	switch (out->param1_type) {
+-	case GPE_ACL_PARAM1_NONE:
+-		break;
+-	case GPE_ACL_PARAM1_IPV4_DA:
+-	case GPE_ACL_PARAM1_IPV4_SA:
+-		out->param1[0] = get_val(entry.data.acl_filter.parameter10,
+-					 0xFF000000, 24);
+-		out->param1[1] = get_val(entry.data.acl_filter.parameter10,
+-					 0x00FF0000, 16);
+-		out->param1[2] = get_val(entry.data.acl_filter.parameter10,
+-					 0x0000FF00, 8);
+-		out->param1[3] = get_val(entry.data.acl_filter.parameter10,
+-					 0x000000FF, 0);
+-		break;
+-	case GPE_ACL_PARAM1_IPV4_PROT:
+-		out->param1[0] = entry.data.acl_filter.parameter10;
+-		break;
+-	case GPE_ACL_PARAM1_IPV6_SA:
+-	case GPE_ACL_PARAM1_IPV6_DA:
+-		out->param1[0] = get_val(entry.data.acl_filter.parameter13,
+-					 0xFF000000, 24);
+-		out->param1[1] = get_val(entry.data.acl_filter.parameter13,
+-					 0x00FF0000, 16);
+-		out->param1[2] = get_val(entry.data.acl_filter.parameter13,
+-					 0x0000FF00, 8);
+-		out->param1[3] = get_val(entry.data.acl_filter.parameter13,
+-					 0x000000FF, 0);
+-
+-		out->param1[4] = get_val(entry.data.acl_filter.parameter12,
+-					 0xFF000000, 24);
+-		out->param1[5] = get_val(entry.data.acl_filter.parameter12,
+-					 0x00FF0000, 16);
+-		out->param1[6] = get_val(entry.data.acl_filter.parameter12,
+-					 0x0000FF00, 8);
+-		out->param1[7] = get_val(entry.data.acl_filter.parameter12,
+-					 0x000000FF, 0);
+-
+-		out->param1[8] = get_val(entry.data.acl_filter.parameter11,
+-					 0xFF000000, 24);
+-		out->param1[9] = get_val(entry.data.acl_filter.parameter11,
+-					 0x00FF0000, 16);
+-		out->param1[10] = get_val(entry.data.acl_filter.parameter11,
+-					  0x0000FF00, 8);
+-		out->param1[11] = get_val(entry.data.acl_filter.parameter11,
+-					  0x000000FF, 0);
+-
+-		out->param1[12] = get_val(entry.data.acl_filter.parameter10,
+-					  0xFF000000, 24);
+-		out->param1[13] = get_val(entry.data.acl_filter.parameter10,
+-					  0x00FF0000, 16);
+-		out->param1[14] = get_val(entry.data.acl_filter.parameter10,
+-					  0x0000FF00, 8);
+-		out->param1[15] = get_val(entry.data.acl_filter.parameter10,
+-					  0x000000FF, 0);
+-
+-		break;
+-	}
+-
+-	memset(out->param2, 0, sizeof(out->param2));
+-
+-	switch (out->param2_type) {
+-	case GPE_ACL_PARAM2_NONE:
+-		break;
+-	case GPE_ACL_PARAM2_MAC_SA:
+-	case GPE_ACL_PARAM2_MAC_DA:
+-		out->param2[0] = get_val(entry.data.acl_filter.parameter21,
+-					 0x0000FF00, 8);
+-		out->param2[1] = get_val(entry.data.acl_filter.parameter21,
+-					 0x000000FF, 0);
+-
+-		out->param2[2] = get_val(entry.data.acl_filter.parameter200,
+-					 0xFF000000, 24);
+-		out->param2[3] = get_val(entry.data.acl_filter.parameter200,
+-					 0x00FF0000, 16);
+-		out->param2[4] = get_val(entry.data.acl_filter.parameter200,
+-					 0x0000FF00, 8);
+-		out->param2[5] = get_val(entry.data.acl_filter.parameter200,
+-					 0x000000FF, 0);
+-
+-		break;
+-	case GPE_ACL_PARAM2_ETHERTYPE:
+-		out->param2[0] = get_val(entry.data.acl_filter.parameter200,
+-					 0xFF000000, 24);
+-		out->param2[1] = get_val(entry.data.acl_filter.parameter200,
+-					 0x00FF0000, 16);
+-		out->param2[2] = get_val(entry.data.acl_filter.parameter200,
+-					 0x0000FF00, 8);
+-		out->param2[3] = get_val(entry.data.acl_filter.parameter200,
+-					 0x000000FF, 0);
+-		break;
+-	case GPE_ACL_PARAM2_TCP_SP:
+-	case GPE_ACL_PARAM2_TCP_DP:
+-	case GPE_ACL_PARAM2_UDP_SP:
+-	case GPE_ACL_PARAM2_UDP_DP:
+-	case GPE_ACL_PARAM2_TCP_UDP_SP:
+-	case GPE_ACL_PARAM2_TCP_UDP_DP:
+-		out->param2[0] = get_val(entry.data.acl_filter.parameter201,
+-					 0x0000FF00, 8);
+-		out->param2[1] = get_val(entry.data.acl_filter.parameter201,
+-					 0x000000FF, 0);
+-		break;
+-	}
+-
+-	out->param1_mask = entry.data.acl_filter.parameter_mask1;
+-
+-	return ONU_STATUS_OK;
+-}
+-
+-enum onu_errorcode
+-gpe_acl_table_entry_delete(struct onu_device *p_dev,
+-			   const struct gpe_acl_table_entry_idx *param)
+-{
+-	struct gpe_table table;
+-	struct gpe_table_entry entry;
+-	enum onu_errorcode ret;
+-	int i;
+-
+-	if (!is_falcon_chip_a1x())
+-		return ONU_STATUS_CHIP_NOT_SUPPORTED;
+-
+-	table.id = ONU_GPE_ACL_FILTER_TABLE_ID;
+-	table.instance = 1;
+-	table.index = param->acl_filter_index;
+-
+-	if (table.index >= ONU_GPE_ACL_FILTER_TABLE_SIZE)
+-		return ONU751_VALUE_RANGE_ERR;
+-
+-	ret = gpe_table_entry_get(p_dev, &table, &entry);
+-	if (ret != ONU_STATUS_OK)
+-		return ret;
+-
+-	entry.data.acl_filter.valid = 0;
+-
+-	ret = gpe_table_entry_set(p_dev, &entry);
+-	if (ret != ONU_STATUS_OK)
+-		return ret;
+-
+-	if (entry.data.acl_filter.end == 0)
+-		return ONU_STATUS_OK;
+-
+-	/* remove entry with end == 1 */
+-
+-	if (param->acl_filter_index == 0)
+-		return ONU_STATUS_OK;
+-
+-	for (i = param->acl_filter_index - 1; i >= 0; i--) {
+-		table.id = ONU_GPE_ACL_FILTER_TABLE_ID;
+-		table.instance = 1;
+-		table.index = (uint8_t)i;
+-
+-		ret = gpe_table_entry_get(p_dev, &table, &entry);
+-		if (ret != ONU_STATUS_OK)
+-			return ret;
+-
+-		if (entry.data.acl_filter.valid == 0)
+-			continue;
+-
+-		entry.data.acl_filter.end = 1;
+-
+-		return gpe_table_entry_set(p_dev, &entry);
+-	}
+-
+-	return ONU_STATUS_OK;
+-}
+-
+ #if defined(INCLUDE_DUMP)
+ 
+ #ifdef LINUX
+@@ -7515,217 +6735,6 @@
+ }
+ #endif
+ 
+-/* #FAITHFUL-KEEP(999zzzze9): -Wcast-function-type on the TE table macros. This table is
+-   `*_dead450` and is NEVER DISPATCHED (METHOD 17), so these casts cannot execute at all.
+-   The full decode, including the one cast that IS live and IS faithful to a 7.5.1 bug
+-   (slot 84 / gpe_fsqm_check, oracle @0x25648), is in drv_onu_abi751_tables.c. */
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-function-type"
+-const struct onu_entry gpe_table_function_table_dead450[] = {
+-	TE1in(FIO_GPE_TABLE_ENTRY_SET,
+-		sizeof(struct gpe_table_entry),
+-		gpe_table_entry_set),
+-	TE2(FIO_GPE_TABLE_ENTRY_GET,
+-		sizeof(struct gpe_table),
+-		sizeof(struct gpe_table_entry),
+-		gpe_table_entry_get),
+-	TE1in(FIO_GPE_TABLE_ENTRY_ADD,
+-		sizeof(struct gpe_table_entry),
+-		gpe_table_entry_add),
+-	TE1in(FIO_GPE_TABLE_ENTRY_DELETE,
+-		sizeof(struct gpe_table_entry),
+-		gpe_table_entry_delete),
+-	TE2(FIO_GPE_TABLE_ENTRY_READ,
+-		sizeof(struct gpe_table),
+-		sizeof(struct gpe_table_entry),
+-		gpe_table_entry_read),
+-	TE1in(FIO_GPE_TABLE_ENTRY_WRITE,
+-		sizeof(struct gpe_table_entry),
+-		gpe_table_entry_write),
+-
+-	TE2(FIO_GPE_BRIDGE_PORT_CFG_GET,
+-		sizeof(struct gpe_bridge_port_index),
+-		sizeof(struct gpe_bridge_port),
+-		gpe_bridge_port_cfg_get),
+-	TE1in(FIO_GPE_BRIDGE_PORT_CFG_SET,
+-		sizeof(struct gpe_bridge_port),
+-		gpe_bridge_port_cfg_set),
+-
+-	TE2(FIO_GPE_EXT_VLAN_GET,
+-		sizeof(struct gpe_ext_vlan_index),
+-		sizeof(struct gpe_ext_vlan),
+-		gpe_ext_vlan_get),
+-	TE1in(FIO_GPE_EXT_VLAN_SET,
+-		sizeof(struct gpe_ext_vlan),
+-		gpe_ext_vlan_set),
+-	TE2(FIO_GPE_EXT_VLAN_DO,
+-		sizeof(struct gpe_ext_vlan_translate),
+-		sizeof(struct gpe_ext_vlan_translate),
+-		gpe_ext_vlan_do),
+-
+-	TE1in(FIO_GPE_FID_ADD,
+-		sizeof(struct gpe_table_entry),
+-		gpe_fid_add),
+-	TE1in(FIO_GPE_FID_DELETE,
+-		sizeof(struct gpe_table_entry),
+-		gpe_fid_delete),
+-
+-	TE1in(FIO_GPE_LONG_FWD_ADD,
+-		sizeof(struct gpe_table_entry),
+-		gpe_long_fwd_add),
+-	TE1in(FIO_GPE_LONG_FWD_DELETE,
+-		sizeof(struct gpe_table_entry),
+-		gpe_long_fwd_delete),
+-
+-	TE2(FIO_GPE_TAGGING_FILTER_GET,
+-		sizeof(struct gpe_tagging_index),
+-		sizeof(struct gpe_tagging),
+-		gpe_tagging_filter_get),
+-	TE1in(FIO_GPE_TAGGING_FILTER_SET,
+-		sizeof(struct gpe_tagging),
+-		gpe_tagging_filter_set),
+-
+-	TE1in_opt(FIO_GPE_COP_TABLE0_READ,
+-		sizeof(struct gpe_table_entry),
+-		gpe_cop_table0_read),
+-
+-	TE1in(FIO_GPE_SHORT_FWD_ADD,
+-		sizeof(struct gpe_table_entry),
+-		gpe_short_fwd_add),
+-
+-	TE1in(FIO_GPE_SHORT_FWD_DELETE,
+-		sizeof(struct gpe_table_entry),
+-		gpe_short_fwd_delete),
+-
+-	TE1in_opt(FIO_GPE_COP_DEBUG_SET,
+-		sizeof(struct gpe_table_entry),
+-		gpe_cop_debug_set),
+-
+-	TE1in(FIO_GPE_SHORT_FWD_RELEARN,
+-		sizeof(struct gpe_table_entry),
+-		gpe_short_fwd_relearn),
+-
+-	TE1in(FIO_GPE_EXT_VLAN_CUSTOM_SET,
+-		sizeof(struct gpe_table_entry),
+-		gpe_ext_vlan_custom_set),
+-
+-	TE1in_opt(FIO_GPE_COP_DEBUG_SERVER,
+-		sizeof(struct gpe_table_entry),
+-		gpe_cop_debug_server),
+-
+-	TE1in(FIO_GPE_SHORT_FWD_FORWARD,
+-		sizeof(struct gpe_table_entry),
+-		gpe_short_fwd_forward),
+-
+-	TE1in(FIO_GPE_TABLE_ENTRY_SEARCH,
+-		sizeof(struct gpe_table_entry),
+-		gpe_table_entry_search),
+-
+-	TE2(FIO_GPE_TAGGING_FILTER_DO,
+-		sizeof(struct gpe_tagg_filter),
+-		sizeof(struct gpe_tagg_filter),
+-		gpe_tagging_filter_do),
+-
+-	TE1in(FIO_GPE_TABLE_REINIT,
+-		sizeof(struct gpe_reinit_table),
+-		gpe_table_reinit),
+-
+-	TE1in(FIO_GPE_LONG_FWD_FORWARD,
+-		sizeof(struct gpe_table_entry),
+-		gpe_long_fwd_forward),
+-
+-	TE1out(FIO_GPE_EXT_VLAN_CUSTOM_GET,
+-		sizeof(struct gpe_ext_vlan_custom),
+-		gpe_ext_vlan_custom_get),
+-
+-	TE1in(FIO_GPE_AGING_TIME_SET,
+-		sizeof(struct sce_aging_time),
+-		gpe_aging_time_set),
+-
+-	TE2(FIO_GPE_AGING_TIME_GET,
+-		sizeof(struct sce_aging_time),
+-		sizeof(struct sce_aging_time),
+-		gpe_aging_time_get),
+-
+-	TE2(FIO_GPE_AGE_GET,
+-		sizeof(struct gpe_table_entry),
+-		sizeof(struct sce_mac_entry_age),
+-		gpe_age_get),
+-
+-	TE1in(FIO_GPE_AGE,
+-		sizeof(struct gpe_table_entry),
+-		gpe_age),
+-
+-	TE1in(FIO_GPE_AGING_TIME_SET_DEBUG,
+-		sizeof(struct sce_aging_time),
+-		gpe_aging_time_set_debug),
+-
+-	TE1in(FIO_GPE_ACL_TABLE_ENTRY_SET,
+-		sizeof(struct gpe_acl_table_entry),
+-		gpe_acl_table_entry_set),
+-	TE2(FIO_GPE_ACL_TABLE_ENTRY_GET,
+-		sizeof(struct gpe_acl_table_entry_idx),
+-		sizeof(struct gpe_acl_table_entry),
+-		gpe_acl_table_entry_get),
+-	TE1in(FIO_GPE_ACL_TABLE_ENTRY_DELETE,
+-		sizeof(struct gpe_acl_table_entry_idx),
+-		gpe_acl_table_entry_delete),
+-	TE2(FIO_GPE_SCE_CONSTANTS_GET,
+-		sizeof(struct gpe_sce_constants),
+-		sizeof(struct gpe_sce_constants),
+-		gpe_sce_constants_get),
+-	TE1in(FIO_GPE_SCE_CONSTANTS_SET,
+-		sizeof(struct gpe_sce_constants),
+-		gpe_sce_constants_set),
+-
+-	TE1out(FIO_GPE_SCE_MAC_GET,
+-		sizeof(struct gpe_sce_mac),
+-		gpe_sce_mac_get),
+-	TE1in(FIO_GPE_SCE_MAC_SET,
+-		sizeof(struct gpe_sce_mac),
+-		gpe_sce_mac_set),
+-
+-	TE1in(FIO_GPE_SHORT_FWD_MAC_MC_PORT_ADD,
+-		sizeof(struct gpe_mac_mc_port),
+-		gpe_short_fwd_mac_mc_port_add),
+-
+-	TE1in(FIO_GPE_SHORT_FWD_MAC_MC_PORT_DELETE,
+-		sizeof(struct gpe_mac_mc_port),
+-		gpe_short_fwd_mac_mc_port_delete),
+-
+-	TE1in(FIO_GPE_SHORT_FWD_MAC_MC_PORT_MODIFY,
+-		sizeof(struct gpe_mac_mc_port_modify),
+-		gpe_short_fwd_mac_mc_port_modify),
+-
+-	TE2(FIO_GPE_VLAN_FID_ADD,
+-		sizeof(struct gpe_vlan_fid_in),
+-		sizeof(struct gpe_vlan_fid_out),
+-		gpe_vlan_fid_add),
+-	TE2(FIO_GPE_VLAN_FID_GET,
+-		sizeof(struct gpe_vlan_fid_in),
+-		sizeof(struct gpe_vlan_fid_out),
+-		gpe_vlan_fid_get),
+-	TE1in(FIO_GPE_VLAN_FID_DELETE,
+-		sizeof(struct gpe_vlan_fid_in),
+-		gpe_vlan_fid_delete),
+-
+-	TE1in(FIO_GPE_SHORT_FWD_IPV4_MC_PORT_ADD,
+-		sizeof(struct gpe_ipv4_mc_port),
+-		gpe_short_fwd_ipv4_mc_port_add),
+-
+-	TE1in(FIO_GPE_SHORT_FWD_IPV4_MC_PORT_DELETE,
+-		sizeof(struct gpe_ipv4_mc_port),
+-		gpe_short_fwd_ipv4_mc_port_delete),
+-
+-	TE1in(FIO_GPE_SHORT_FWD_IPV4_MC_PORT_MODIFY,
+-		sizeof(struct gpe_ipv4_mc_port_modify),
+-		gpe_short_fwd_ipv4_mc_port_modify)
+-};
+-#pragma GCC diagnostic pop
+-
+-const unsigned int gpe_table_function_table_size_dead450 =
+-					   ARRAY_SIZE(gpe_table_function_table_dead450);
+-
+ /*! @} */
+ 
+ /*! @} */
+diff -urN a/src/drv_onu_gtc_api.h b/src/drv_onu_gtc_api.h
+--- a/src/drv_onu_gtc_api.h	2026-11-17 23:21:20.133844314 +0000
++++ b/src/drv_onu_gtc_api.h	2026-11-17 23:21:20.197261189 +0000
+@@ -83,9 +83,6 @@
+ enum onu_errorcode gtc_ploam_send(struct onu_device *p_dev,
+ 				  const struct gtc_ploamu *param);
+ 
+-enum onu_errorcode gtc_ploam_receive(struct onu_device *p_dev,
+-				     struct gtc_ploamd *param);
+-
+ enum onu_errorcode gtc_serial_number_set(struct onu_device *p_dev,
+ 					 const struct gtc_serial_num *param);
+ 
+diff -urN a/src/drv_onu_gtc.c b/src/drv_onu_gtc.c
+--- a/src/drv_onu_gtc.c	2026-11-17 23:21:20.133514904 +0000
++++ b/src/drv_onu_gtc.c	2026-11-17 23:21:20.196653114 +0000
+@@ -1085,36 +1085,6 @@
+ 	return ONU_STATUS_OK;
+ }
+ 
+-/** The gtc_ploam_receive functions reads the PLOAMd receive buffer and
+-    delivers the message contents. If the receive buffer is empty or a receive
+-    buffer overflow has been detected, an error is reported.
+-
+-    \todo this ioctl makes problems: PLOAM state machine should read out
+-          message an put in buffer --> see above
+-*/
+-enum onu_errorcode gtc_ploam_receive(struct onu_device *p_dev,
+-				     struct gtc_ploamd *param)
+-{
+-	struct ploam_msg m;
+-
+-	UNUSED_PARAM_DEV;
+-
+-	/* 4th arg = 1 (#149): ignore an RX-loss overflow and read the message anyway, which
+-	   PRESERVES this path's existing behaviour exactly. The oracle's only known caller of
+-	   gtc_ploam_rd is onu_gtc_ds_ploam_handle (1 R_MIPS_26 site), so there is no oracle
+-	   precedent for what this diagnostic read should pass; changing it would be an invention. */
+-	if (gtc_ploam_rd(&m, NULL, NULL, 1) <= 0) {
+-		memset(param, 0x00, sizeof(struct gtc_ploamd));
+-		return ONU_STATUS_ERR;
+-	}
+-
+-	param->onu_id = m.onu_id;
+-	param->msg_id = m.msg_id;
+-	memcpy(&param->data[0], &m.content[0], 10);
+-
+-	return ONU_STATUS_OK;
+-}
+-
+ 	/* #FAITHFUL-PORT: oracle gtc_serial_number_set @0x3d594, 48 B.
+ 	   8-byte copy from the ioctl payload into the PLOAM shadow at ploam_ctx+0x15
+ 	   (= onu_control+0xE9B5; ploam_ctx is p_dev+0x2d84, seeded to ctrl+0xE9A0 by
+@@ -1614,108 +1584,6 @@
+ 	return ONU_STATUS_OK;
+ }
+ 
+-const struct onu_entry gtc_func_tbl_dead450[] = {
+-	TE1in(FIO_GTC_INIT,
+-	      sizeof(struct gtc_init_data),
+-	      gtc_init),
+-	TE1in(FIO_GTC_CFG_SET,
+-	      sizeof(struct gtc_cfg),
+-	      gtc_cfg_set),
+-	TE1out(FIO_GTC_CFG_GET,
+-	       sizeof(struct gtc_cfg),
+-	       gtc_cfg_get),
+-	TE1out(FIO_GTC_US_HEADER_CFG_GET,
+-	       sizeof(struct gtc_us_header_cfg),
+-	       gtc_us_header_cfg_get),
+-	TE1out(FIO_GTC_STATUS_GET,
+-	       sizeof(struct gtc_status),
+-	       gtc_status_get),
+-	TE1out(FIO_GTC_ALARM_GET,
+-	       sizeof(struct gtc_alarm),
+-	       gtc_alarm_get),
+-	TE1out(FIO_GTC_RANGING_GET,
+-	       sizeof(struct gtc_ranging_val),
+-	       gtc_ranging_get),
+-	TE1in(FIO_GTC_DYING_GASP_CFG_SET,
+-	      sizeof(struct gtc_dgasp_msg),
+-	      gtc_dying_gasp_cfg_set),
+-	TE1out(FIO_GTC_DYING_GASP_CFG_GET,
+-	       sizeof(struct gtc_dgasp_msg),
+-	       gtc_dying_gasp_cfg_get),
+-	TE1in(FIO_GTC_NO_MESSAGE_CFG_SET,
+-	      sizeof(struct gtc_no_msg_msg),
+-	      gtc_no_message_cfg_set),
+-	TE1out(FIO_GTC_NO_MESSAGE_CFG_GET,
+-	       sizeof(struct gtc_no_msg_msg),
+-	       gtc_no_message_cfg_get),
+-	TE1in(FIO_GTC_POWER_SAVING_MODE_SET,
+-	      sizeof(struct gtc_op_mode),
+-	      gtc_power_saving_mode_set),
+-	TE1out(FIO_GTC_POWER_SAVING_MODE_GET,
+-	       sizeof(struct gtc_op_mode),
+-	       gtc_power_saving_mode_get),
+-	TE1in_opt(FIO_GTC_PLOAM_SEND,
+-	      sizeof(struct gtc_ploamu),
+-	      gtc_ploam_send),
+-	TE1out_opt(FIO_GTC_PLOAM_RECEIVE,
+-	       sizeof(struct gtc_ploamd),
+-	       gtc_ploam_receive),
+-	TE2(FIO_GTC_COUNTER_GET,
+-		sizeof(struct gtc_cnt_interval),
+-		sizeof(struct gtc_cnt_value),
+-		gtc_counter_get),
+-	TE1in(FIO_GTC_COUNTER_THRESHOLD_SET,
+-	      sizeof(struct gtc_cnt_value),
+-	      gtc_counter_threshold_set),
+-	TE1out(FIO_GTC_COUNTER_THRESHOLD_GET,
+-	       sizeof(struct gtc_cnt_value),
+-	       gtc_counter_threshold_get),
+-	TE1out(FIO_GTC_TCA_GET,
+-	       sizeof(struct gtc_cnt_value),
+-	       gtc_tca_get),
+-	TE1in(FIO_GTC_COUNTER_RESET,
+-		sizeof(struct gtc_cnt_interval),
+-		gtc_counter_reset),
+-	TE1in(FIO_GTC_SERIAL_NUMBER_SET,
+-	      sizeof(struct gtc_serial_num),
+-	      gtc_serial_number_set),
+-	TE1out(FIO_GTC_SERIAL_NUMBER_GET,
+-	       sizeof(struct gtc_serial_num),
+-	       gtc_serial_number_get),
+-	TE1in(FIO_GTC_PASSWORD_SET,
+-	      sizeof(struct gtc_password),
+-	      gtc_password_set),
+-	TE1out(FIO_GTC_PASSWORD_GET,
+-	       sizeof(struct gtc_password),
+-	       gtc_password_get),
+-	TE1in(FIO_GTC_FORCED_ALLOC_SET,
+-	      sizeof(struct gtc_forced_alloc),
+-	      gtc_forced_alloc_set),
+-	TE1out(FIO_GTC_FORCED_ALLOC_GET,
+-	       sizeof(struct gtc_forced_alloc),
+-	       gtc_forced_alloc_get),
+-	TE1in(FIO_GTC_BWMT_CFG_SET,
+-	      sizeof(struct gtc_bwmt_cfg),
+-	      gtc_bwmt_cfg_set),
+-	TE1out(FIO_GTC_BWMT_CFG_GET,
+-	       sizeof(struct gtc_bwmt_cfg),
+-	       gtc_bwmt_cfg_get),
+-	TE1in(FIO_GTC_BWMT_NEXT,
+-	      sizeof(struct gtc_bwmt_next_data),
+-	      gtc_bwmt_next),
+-	TE1out(FIO_GTC_BWMT_STATUS_GET,
+-	       sizeof(struct gtc_bwmt_status),
+-	       gtc_bwmt_status_get),
+-	TE1out(FIO_GTC_LAST_CHANGE_TIME_GET,
+-	       sizeof(struct gtc_last_change_time),
+-	       gtc_last_change_time_get),
+-	TE1out(FIO_GTC_PON_ID_GET,
+-	       sizeof(struct gtc_pon_id),
+-	       gtc_pon_id_get)
+-};
+-
+-const unsigned int gtc_func_tbl_size_dead450 = ARRAY_SIZE(gtc_func_tbl_dead450);
+-
+ /*! @} */
+ 
+ /*! @} */
+diff -urN a/src/drv_onu_lan.c b/src/drv_onu_lan.c
+--- a/src/drv_onu_lan.c	2026-11-17 23:21:20.133586569 +0000
++++ b/src/drv_onu_lan.c	2026-11-17 23:21:20.140435555 +0000
+@@ -5584,117 +5584,6 @@
+ 		return cap.max_eth_uni;
+ }
+ 
+-const struct onu_entry lan_function_table_dead450[] = {
+-	TE0(FIO_LAN_INIT, lan_init),
+-
+-	TE1in(FIO_LAN_CFG_SET,
+-		sizeof(struct lan_cfg_751),	/* 999zzzzw5: lan_cfg_set takes the 16-B wire */
+-		lan_cfg_set),
+-	TE1out(FIO_LAN_CFG_GET,
+-		sizeof(struct lan_cfg),
+-		lan_cfg_get),
+-
+-	/* #FAITHFUL-500: the wire ABI of (7,3)/(7,4) is the 52-B 7.5.1 layout
+-	   (matches the oracle's abi table size_in/size_out = 52); the _751
+-	   wrappers translate to/from the 4.5.0-ordered internal struct. */
+-	TE1in(FIO_LAN_PORT_CFG_SET,
+-		sizeof(struct lan_port_cfg_751),
+-		lan_port_cfg_set_751),
+-	TE2(FIO_LAN_PORT_CFG_GET,
+-		sizeof(struct lan_port_index),
+-		sizeof(struct lan_port_cfg_751),
+-		lan_port_cfg_get_751),
+-
+-	TE1in(FIO_LAN_PORT_ENABLE,
+-		sizeof(struct lan_port_index),
+-		lan_port_enable),
+-	TE1in(FIO_LAN_PORT_DISABLE,
+-		sizeof(struct lan_port_index),
+-		lan_port_disable),
+-
+-	TE1in(FIO_LAN_LOOP_CFG_SET,
+-		sizeof(struct lan_loop_cfg),
+-		lan_loop_cfg_set),
+-	TE2(FIO_LAN_LOOP_CFG_GET,
+-		sizeof(struct lan_port_index),
+-		sizeof(struct lan_loop_cfg),
+-		lan_loop_cfg_get),
+-
+-	TE2(FIO_LAN_PORT_STATUS_GET,
+-		sizeof(struct lan_port_index),
+-		sizeof(struct lan_port_status),
+-		lan_port_status_get),
+-
+-	TE2(FIO_LAN_COUNTER_GET,
+-		sizeof(struct lan_cnt_interval),
+-		sizeof(struct lan_counters),
+-		lan_counter_get),
+-	TE1in(FIO_LAN_COUNTER_RESET,
+-		sizeof(struct lan_cnt_interval),
+-		lan_counter_reset),
+-	TE1in(FIO_LAN_COUNTER_THRESHOLD_SET,
+-		sizeof(struct lan_cnt_threshold),
+-		lan_counter_threshold_set),
+-	TE2(FIO_LAN_COUNTER_THRESHOLD_GET,
+-		sizeof(struct lan_port_index),
+-		sizeof(struct lan_cnt_threshold),
+-		lan_counter_threshold_get),
+-	TE2(FIO_LAN_TCA_GET,
+-		sizeof(struct uni_port_id),
+-		sizeof(struct lan_cnt_val),
+-		lan_tca_get),
+-
+-	TE1in(FIO_WOL_CFG_SET,
+-		sizeof(struct wol_cfg),
+-		wol_cfg_set),
+-	TE2(FIO_WOL_CFG_GET,
+-		sizeof(struct lan_port_index),
+-		sizeof(struct wol_cfg),
+-		wol_cfg_get),
+-	TE2(FIO_WOL_STATUS_GET,
+-		sizeof(struct lan_port_index),
+-		sizeof(struct wol_status),
+-		wol_status_get),
+-
+-	TE2(FIO_MDIO_DATA_READ,
+-		sizeof(struct mdio),
+-		sizeof(struct mdio_read),
+-		mdio_data_read),
+-	TE1in(FIO_MDIO_DATA_WRITE,
+-		sizeof(struct mdio_write),
+-		mdio_data_write),
+-
+-	TE1in(FIO_MDIO_ENABLE,
+-		sizeof(struct mdio_en),
+-		mdio_enable),
+-	TE1in(FIO_MDIO_DISABLE,
+-		sizeof(struct mdio_dis),
+-		mdio_disable),
+-
+-	TE1in_opt(FIO_LAN_GPHY_FIRMWARE_DOWNLOAD,
+-		sizeof(struct lan_gphy_fw),
+-		lan_gphy_firmware_download),
+-
+-	TE2(FIO_MMD_DATA_READ,
+-		sizeof(struct mmd),
+-		sizeof(struct mmd_read),
+-		mmd_data_read),
+-	TE1in(FIO_MMD_DATA_WRITE,
+-		sizeof(struct mmd_write),
+-		mmd_data_write),
+-
+-	TE1in(FIO_LAN_PORT_CAPABILITY_CFG_SET,
+-		sizeof(struct lan_port_capability_cfg),
+-		lan_port_capability_cfg_set),
+-	TE2(FIO_LAN_PORT_CAPABILITY_CFG_GET,
+-		sizeof(struct lan_port_index),
+-		sizeof(struct lan_port_capability_cfg),
+-		lan_port_capability_cfg_get),
+-
+-};
+-
+-const unsigned int lan_function_table_size_dead450 = ARRAY_SIZE(lan_function_table_dead450);
+-
+ /*! @} */
+ 
+ /*! @} */
+diff -urN a/src/drv_onu_ll_gtc.c b/src/drv_onu_ll_gtc.c
+--- a/src/drv_onu_ll_gtc.c	2026-11-17 23:21:20.134162473 +0000
++++ b/src/drv_onu_ll_gtc.c	2026-11-17 23:21:20.242522118 +0000
+@@ -475,8 +475,8 @@
+ 	if ((reg & GTC_DSSTAT_1_RXDAT) == 0) {
+ 		/* #FAITHFUL-PORT(print level): `addiu $4,$zero,0x2` @0x54fcc, `jal onu_debug_print` @0x54fd0,
+ 		   $LC2 in the delay slot — ERR, VISIBLE at the default onu_debug_lvl (2); ours had MSG, silent.
+-		   The oracle's only caller is onu_gtc_ds_ploam_handle (re_callees --callers: 1 site); ours adds
+-		   gtc_ploam_receive, which is only in the never-dispatched gtc_func_tbl_dead450 (W444). */
++		   The oracle's only caller is onu_gtc_ds_ploam_handle (re_callees --callers: 1 site), and so is
++		   ours since W1393 deleted gtc_ploam_receive with the never-dispatched gtc_func_tbl_dead450. */
+ 		ONU_DEBUG_ERR("PLOAM Rx - No data?! ");
+ 		return -2;
+ 	}
+diff -urN a/src/drv_onu_ploam.c b/src/drv_onu_ploam.c
+--- a/src/drv_onu_ploam.c	2026-11-17 23:21:20.133456715 +0000
++++ b/src/drv_onu_ploam.c	2026-11-17 23:21:20.136149098 +0000
+@@ -3813,24 +3813,6 @@
+ 	return ONU_STATUS_OK;
+ }
+ 
+-const struct onu_entry ploam_function_table_dead450[] = {
+-	TE1in_opt(FIO_PLOAM_DS_INSERT,
+-		sizeof(struct ploam_message), ploam_ds_insert),
+-	TE1out_opt(FIO_PLOAM_DS_EXTRACT,
+-		sizeof(struct ploam_message), ploam_ds_extract),
+-	TE1in_opt(FIO_PLOAM_US_INSERT,
+-		sizeof(struct ploam_message), ploam_us_insert),
+-	TE1out_opt(FIO_PLOAM_US_EXTRACT,
+-		sizeof(struct ploam_message), ploam_us_extract),
+-	TE1out(FIO_PLOAM_STATE_GET,
+-		sizeof(struct ploam_state_data_get), ploam_state_get),
+-	TE1in(FIO_PLOAM_STATE_SET,
+-		sizeof(struct ploam_state_data_set), ploam_state_set),
+-	TE0 (FIO_PLOAM_INIT, ploam_init)
+-};
+-
+-const unsigned int ploam_function_table_size_dead450 = ARRAY_SIZE(ploam_function_table_dead450);
+-
+ /*! @} */
+ 
+ /*! @} */
+diff -urN a/src/include/drv_onu_gpe_tables_interface.h b/src/include/drv_onu_gpe_tables_interface.h
+--- a/src/include/drv_onu_gpe_tables_interface.h	2026-11-17 23:21:20.134222086 +0000
++++ b/src/include/drv_onu_gpe_tables_interface.h	2026-11-17 23:21:20.243497665 +0000
+@@ -508,7 +508,8 @@
+    bytes early (IPv4 add: fid <- dir, lport <- fid, igmp <- lport, ip <- igmp). The live table rows always
+    declared the oracle's size_in (18/18/26/20/20/28), so the copy was the right length and the wrong shape.
+    drv_onu_gpe.c pins every size and offset with _Static_assert. The FIO_* macros below still carry the
+-   4.5.0 command numbers (0x2A-0x32) and are used only by the never-dispatched *_dead450 table. */
++   4.5.0 command numbers (0x2A-0x32); nothing in the module uses them since W1393 deleted the
++   never-dispatched *_dead450 table that did (the live rows carry 7.5.1's literal ids). */
+ 
+ /** Structure to add a LAN port to a multicast flow.
+    Used by \ref FIO_GPE_SHORT_FWD_MAC_MC_PORT_ADD and

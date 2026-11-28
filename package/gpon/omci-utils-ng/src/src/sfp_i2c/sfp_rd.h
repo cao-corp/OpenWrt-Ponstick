@@ -43,7 +43,11 @@ void sfp_rd_account(struct sfp_rd_minor *m, int minor, int rc, const u8 flags[25
 u32 sfp_rd_fmt(char *out, u32 cap, const struct sfp_rd_minor m[2]);
 
 /* ---- /proc/driver/sfp_i2c/stats ---- */
-struct sfp_vpe1 { bool present, consistent; u32 busy_ticks, txn, seq, count_hz; bool have_wp; u32 wp_refused; };
+struct sfp_vpe1 { bool present, consistent; u32 busy_ticks, txn, seq, count_hz; bool have_wp; u32 wp_refused;
+                  bool have_away; u32 aways, away_peak; int margin_min; };
+/* have_away / aways / away_peak / margin_min (W1307 R-5, engine header v3): the own-clock rule's calibration — gaps between two
+ * looks longer than the engine's own code allows, the longest gap, the smallest margin a gap not counted as away left (Count
+ * ticks; margin_min -1 = none measured yet); absent (have_away false) in an older engine */
 /* have_wp / wp_refused (TASKS #624, SFP-TC-WP): the engine's `wp_refused:` line — host data bytes whose change wp[] blocked;
  * absent (have_wp false) in an engine older than #624 */
 /* the view's text -> out. 0 = parsed (present or not), -1 = not the view's format (no `state:` line, or a present view
@@ -72,6 +76,18 @@ u32 sfp_vpe1_fmt(char *out, u32 cap, const struct sfp_vpe1_track *t);
  * CPU's). 0 = parsed, -1 = no `engine:` line, or not that format. */
 struct sfp_engine { char kind[4]; int tc, vpe; bool shared; };
 int sfp_engine_parse(const char *txt, struct sfp_engine *out);
+
+/* SFP-TC-SHARE (W1291): mod_sfp_i2c's census of the router's bus and its per-bank state, from the stats view —
+ * host_census ran|not run|not measured (W1307 F-C1: its own drive did not reach the pins — nodrive) · host_a0 / host_a2
+ * free|occupied|unknown … · host_a0_read yes|no · loaded A0 A2 (each 0|1) ·
+ * contention / foreign_ack A0 A2 (the engine's collision guard; foreign ACKs while listening) · bank A0 A2 (hex: what each bank
+ * answers now — its address, 0x80 | it listening, ff off: the engine's decision, W1298).
+ * v[n]: SFP_CENSUS_UNKNOWN / _FREE / _OCCUPIED (n 0 = A0h at 0x50, 1 = A2h at 0x51). ran false = a module without the census
+ * (every v unknown). Returns 0, or -1 when the text has no census lines at all (an older module, or no view). */
+enum { SFP_CENSUS_UNKNOWN = 0, SFP_CENSUS_FREE, SFP_CENSUS_OCCUPIED };
+struct sfp_census { bool ran, nodrive, a0_read, have_loaded, have_bank; int v[2]; bool loaded[2]; u32 contention[2], foreign_ack[2];
+                    u8 bank[2]; };
+int sfp_census_parse(const char *txt, struct sfp_census *out);
 /* `"engine": null | { "kind": "tc", "tc": 2, "vpe": 1, "shared": true }` (no newline, no comma); have = a parsed sample.
  * Returns the length, 0 if it did not fit. */
 u32 sfp_engine_fmt(char *out, u32 cap, const struct sfp_engine *e, bool have);

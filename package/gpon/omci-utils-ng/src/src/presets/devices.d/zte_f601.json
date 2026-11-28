@@ -11,24 +11,11 @@
  "match": [
   {
    "vendor_id": "ZTEG",
-   "equipment_id_prefix": "F601"
+   "equipment_id_prefix": "F601",
+   "src": "DATA: ISPC12 §4.4 — ZTE's own F601 firmware presents the ONU-G vendor id from the flash tag VENDOR_ID, default ZTEG (cspd strings 0x169560-0x169584). INFERENCE: the equipment-id prefix F601 — ME 257 attribute 1 is ME 247 attribute 3, a per-unit tag field (devinfo+164, OA_Sysdrv_Get_Onu3g_Type; OMCI_me_onu2_g_create 0x109f4) the image does not hold and whose name is not decoded (ISPC12 §6; W1327 §4.1 grades it UNK); one F601 unit's ME 257 attribute 1 (its MIB upload or a status page) settles it"
   }
  ],
- "stack": "zte",
- "label_values": {
-  "vendor_id": "ZTEG",
-  "src": "the vendor id of ZTE's F601 upgrade images (W766). The equipment id and the ONT version are each box's own (ZTE reads them from the unit's flash, not from the firmware): enter them from the box"
- },
+ "model": "zte_f601",
  "lines": [],
- "lines_src": "no tester report through 2026-11-09 shows this device in force (persona.name over every report's omcid.json)",
- "refusals": [
-  {
-   "class": 247,
-   "actions": [
-    "test"
-   ],
-   "evidence": "model",
-   "src": "DATA: ISPC12 Z12-05; its result code is not decoded, so omcid's own answer stays (W1079 kept it under a ZTE OLT; W1091 keys it on the stock ONT, the F601)"
-  }
- ]
+ "lines_src": "one tester report, 2026-11-14 (r682), ran this device by its identity: its omcid.json names persona zte_f601, chosen by the identity the owner typed during the session, O5 after it (the census of W1334_parts/L4_f601.md, the second attempt's; the corpus replays that session by its identity). `lines` stays empty: an entry states the line's own evidence read whole (its services, its OLT), not read here"
 }

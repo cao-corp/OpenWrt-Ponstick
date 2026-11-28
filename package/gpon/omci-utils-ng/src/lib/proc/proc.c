@@ -124,14 +124,21 @@ int proc_spawn(const char *const argv[], const char *const envp[], const struct 
 /* D3 (r626, W715 P7): the wait for a child's exit is ONE poll() on a pidfd (Linux >= 5.3: readable once the process has
  * exited), not a wait4(WNOHANG) + sleep loop that woke up to 50 times a second. pidfd_open is absent on stock2's 3.10
  * (-ENOSYS: the o32 table ends at 4348) and may be refused (seccomp, a qemu without it, EMFILE): then the back-off loop
- * below runs exactly as before. The child is reaped by wait4 in both, so the result is the same. */
-static int wait_pidfd_off;     /* proc_wait_pidfd_set(false): the fallback is forced (tests) */
-static u32 wait_sleeps;        /* back-off sleeps taken by proc_wait (tests: 0 while the child runs when the pidfd path ran) */
+ * below runs exactly as before. The child is reaped by wait4 in both, so the result is the same.
+ * TEST BUILDS ONLY (-DPROC_TEST_HOOKS: lib_test, proc_host_test and its mutants — W1352): the switch that forces the fallback and
+ * the back-off sleep counters (proc.h); PROC_TEST(…) is their code in proc_wait, nothing in libng.a. */
+#ifdef PROC_TEST_HOOKS
+static int wait_pidfd_off;     /* proc_wait_pidfd_set(false): the fallback is forced */
+static u32 wait_sleeps;        /* back-off sleeps taken by proc_wait (0 while the child runs when the pidfd path ran) */
 static u32 wait_sleeps_exited; /* ... of them, taken after the pidfd reported the exit (W1056: a ptracer holds the zombie) */
 
 void proc_wait_pidfd_set(bool on) { wait_pidfd_off = !on; }
 u32 proc_wait_backoff_sleeps(void) { return wait_sleeps; }
 u32 proc_wait_backoff_sleeps_exited(void) { return wait_sleeps_exited; }
+#define PROC_TEST(...) __VA_ARGS__
+#else
+#define PROC_TEST(...)
+#endif
 
 static long wait4_nohang(int pid, int *st) { long w = waitpid(pid, st, WNOHANG); return w < 0 ? -errno : w; }
 static long wait4_block(int pid, int *st) { long w = waitpid(pid, st, 0); return w < 0 ? -errno : w; }
@@ -139,7 +146,7 @@ static long wait4_block(int pid, int *st) { long w = waitpid(pid, st, 0); return
 static int pidfd_open_(int pid)
 {
 #ifdef SYS_pidfd_open
-	if (wait_pidfd_off) return -ENOSYS;
+	PROC_TEST(if (wait_pidfd_off) return -ENOSYS;)
 	long r = syscall(SYS_pidfd_open, pid, 0);
 	return r < 0 ? -errno : (int)r;
 #else
@@ -174,7 +181,7 @@ int proc_wait(int pid, int timeout_ms)
 	}
 	u64 deadline = mono_ms() + (u32)timeout_ms;
 	int pfd = pidfd_open_(pid);
-	bool exited = false;   /* the pidfd said the child has exited: a back-off below only waits for the reap (W1056) */
+	PROC_TEST(bool exited = false;)   /* the pidfd said the child has exited: a back-off below only waits for the reap (W1056) */
 	if (pfd >= 0) {
 		for (int ready = 0;;) {
 			w = reap_nohang(pid, &st);
@@ -188,7 +195,7 @@ int proc_wait(int pid, int timeout_ms)
 			if (p == 0) break;                       /* deadline */
 			if (p < 0) { close(pfd); pfd = -1; break; }   /* poll failed: the back-off loop finishes the wait */
 			ready++;
-			exited = true;                           /* the KERNEL said so (not this loop's choice to fall back) */
+			PROC_TEST(exited = true;)                /* the KERNEL said so (not this loop's choice to fall back) */
 		}
 	}
 	if (pfd < 0) {
@@ -199,8 +206,7 @@ int proc_wait(int pid, int timeout_ms)
 			if (w < 0 && w != -EINTR) return (int)w;
 			u64 now = mono_ms();
 			if (now >= deadline) break;
-			wait_sleeps++;
-			wait_sleeps_exited += exited;
+			PROC_TEST(wait_sleeps++; wait_sleeps_exited += exited;)
 			mono_sleep_ms(MIN(backoff, (u32)(deadline - now)));
 			if (backoff < 20) backoff *= 2;
 		}
@@ -217,7 +223,7 @@ int proc_wait(int pid, int timeout_ms)
 		for (int i = 0; i < 50; i++) {
 			w = wait4_nohang(pid, &st);
 			if (w == pid) return -ETIMEDOUT;
-			wait_sleeps++;
+			PROC_TEST(wait_sleeps++;)
 			mono_sleep_ms(10);
 		}
 	}

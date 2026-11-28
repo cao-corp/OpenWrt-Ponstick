@@ -3,7 +3,7 @@
  *   cc -O2 -Wall -DSFP_TC_HOST -o sim_test sim_test.c && ./sim_test        (exit 0 = every clause held, 1 = a failure)
  *
  * The bus: SCL is the master's; SDA is the wired-AND of the master and the engine (DIRSET after OUTCLR = drive low). Time
- * advances 30 ns per engine GPIO read (measured: TC2 polls every ~29 ns), 10 ns per write; Count = time / 5 ns. GPIO1's edge
+ * advances GIN_NS per engine look (38 ns: the target build's poll, gate 2jn clause I-a), 10 ns per write; Count = time / 5 ns. GPIO1's edge
  * latch (IRNCR) captures SDA falls while armed; park() returns `wake_ns` after the next latched edge (the measured TC2 wake is
  * 0.3-0.7 us). The master follows the I2C timing of its speed (100 kHz standard, 400 kHz fast) and NACKs its last read byte.
  *
@@ -51,6 +51,58 @@
  *      exception entry: the START's own fall raises CPU1's interrupt, W1239 §4.3), so the engine's look comes after the START's
  *      hold time: every read served — the idle step acks only a capture it READ, so a fall that latched after the read keeps
  *      the line asserted and WAIT returns at once (W1243; the engine of W1239 acked unconditionally and slept through it)
+ *   SH a bank shares its address only with nobody (SFP-TC-SHARE, W1291, W1298), at 100 and 400 kHz, also with stray wakes (K):
+ *      LISTEN beside a chip — every 0x50 read is the chip's, the engine never drives, OFF after two foreign ACKs in a row, no
+ *      "free"; LISTEN with nobody — the first address byte NAKed, then served = REF; LISTEN joined late (first look in bit 7):
+ *      nobody -> free (F3), a chip -> nothing decided; one foreign ACK then a NAK -> served (F2); SERVING beside a chip — the
+ *      first garbled read sends the bank to LISTEN, two foreign ACKs to OFF, then the chip alone; two late releases with a
+ *      300-ns pull-up rise -> no contention; an OFF bank stays OFF through a repeated START to 0x7F (F5); and across every
+ *      other clause no evidence counted at all
+ *   RS a hold swept across a whole read, start by start, at 400 kHz (1.5 / 3 us), 400 kHz 50 % and 100 kHz (6 us): no chip,
+ *      0xFF served — no contention anywhere (the router's STOP after a late ACK, a later clock's ACK in a held sample); after the
+ *      sweep a clean read is served
+ *   RA TC2 held over the address ACK's rise: no late ACK (it would serve into the router's STOP) — a repeated START's address
+ *      byte (the ordinary ACK) and a current-address read's (the early ACK, held after its drive)
+ *   RE (W1307 third look) TC2 held right before / right after the early ACK's drive, 100 kHz and 400 kHz, 1x and 3x: every read
+ *      answered right or not at all (each byte the bank's or 0xFF), no router STOP held low, no contention
+ *   RW TC2 held over a written byte's ACK for a clock period and more: the engine never pulls SDA low under a bit the router
+ *      drives as 1, nor under its STOP
+ *   RX a chip at one address, our bank at the other, the chip alone addressed (ACKing or NAKing it), TC2 held for a phase or
+ *      more across the address byte: the engine never drives — a hidden clock turns any of 0xA0-0xA3 into another
+ *   RU an address byte cut inside its R/W bit (STOP, repeated START, a clock stopped high) while the early ACK is armed: no
+ *      drive in it, the next read exact
+ *   WD in EVERY clause, the bus watchdog: SDA held low by the engine or the chip with SCL high and the router idle for 3 ms of
+ *      simulated time, or a run ending so, FAILs at once (W1307 fourth look: a stale early-ACK request held the bus)
+ *   RC a chip board, current-address reads of the chip, held: the engine never answers inside the chip's transaction, and the
+ *      router reads the chip's bytes in every read
+ *   RF a router holding SCL low longer after every START (+150 % / +400 % of a low): LISTEN frees, served reads are never
+ *      "held", the guard fires beside a chip
+ *   CT the engine's own instruction time charged (cost model from the target build), no hold, 1x / 2x / 3x, at 100 kHz, 400 kHz
+ *      minimum timing and 400 kHz 50 %: served chip-less reads exact and never "held"; LISTEN frees on the first NAK; the guard
+ *      fires beside a chip (W1298 B1: a fixed 0.3-us hold limit was tripped by the engine's own join on the SoC)
+ *   RH TC2 held at a RANDOM moment of every read (W1298 F4; the header's measured hold distribution, 0.8-4.4 us), at 100 kHz,
+ *      400 kHz minimum timing and 400 kHz 50 %: on a bus with NO chip, 2,000 reads with both banks served and 500 with both
+ *      listening — no bank ever OFF, no contention, both served after a clean read, every read of a listening bank NAKed, and the
+ *      served reads NAKed or garbled no more often than the r682 engine's on the same stimulus (W1307 P3b: 1 in 5,000 at 100 kHz,
+ *      67.0 % at 400 kHz minimum timing, 41.6 % at 400 kHz 50 % — no clock stretching: a hold longer than a clock period loses
+ *      the read on every engine); beside a chip with bank 0 served — OFF reached, the engine never drives in the chip's
+ *      transactions once it has stopped serving, and the router then reads the chip's bytes
+ *   RP the router is not ideal and TC2 is held by its own Linux CPU (W1307, the auditor's probes P1-P7), each with the router's
+ *      bus result checked against the r682 engine's count on the same stimulus: P1 a controller pausing 0-100 us after every
+ *      byte, P2 a master that ACKs its last byte and STOPs (F-E2), P7 a repeated START holding SCL high up to 24 us — every read
+ *      exact, no hold counted, no contention; P3 4,000 reads at 100 kHz with CPU1's exceptions at 2,000 / 10,000 a second (the
+ *      first look late as measured) — NAKed + garbled <= 5 / 22 (r682: 2 + 3, 4 + 18); P4 a chip-less board whose census was
+ *      unknown, 200 boots under the measured conditions and with pausing routers — both banks served in every boot, never OFF;
+ *      P5 a chip in its write cycle NAKs one address byte beside a listening A0h — the chip's bytes in all 40 later reads, bank 0
+ *      OFF; P6 a chip board (A0h OFF), held current-address reads of the chip at random moments and swept across a read with the
+ *      chip holding 0xA0-0xA3 — the engine never drives inside them, takes nothing as a write, A2h stays served, the router reads
+ *      the chip's bytes; P5 sweep: a listening A0h beside a chip of 0xFF, a hold swept across its reads — never freed; and the
+ *      re-review's N1-N6: N1 a hold as long as a 400-kHz high phase swept across a read (no false contention / foreign ACK —
+ *      LOOK_TICKS under t_HIGH, R-3), N2-C a chip board's A2h with 800-ns gaps that hide no clock (none NAKed — an away is judged
+ *      by its LENGTH against the shortest SCL phase, R-1), N2-E a chip-less board with bank 1 listening behind an A0h-only router
+ *      (r682's NAK rate, R-1), N3 our own release rising slowly (never read as the router's STOP, R-8), N5 reads in two
+ *      transactions under CPU1's holds (r682's NAKs, R-2), N6 plain 400-kHz service at the measured look cost (R-4 and the
+ *      third look's early ACK: every read exact at 1x, 2x and 3x)
  * The gate (2jn) also rebuilds this test with each change mutated away (gate_sfp_tc.py MUTANTS), and each build must fail
  * its clause.
  * The WAIT model: park() returns `wake_ns` after the pin is captured AND armed (a TC is unblocked within cycles of its VPE's
@@ -66,7 +118,10 @@
 unsigned char sim_region[0x7AC] __attribute__((aligned(8)));
 static unsigned long long T;			/* ns */
 static int m_scl = 1, m_sda = 1;		/* master drives (1 = released) */
+static unsigned long m_clobber;			/* RW: a bit the router drives as 1 read 0 at its rise because the engine held SDA low */
 static int s_low;				/* engine drives SDA low */
+static unsigned long stop_blocked;		/* router STOPs the engine held SDA low under (RA) */
+static unsigned long eng_start;			/* START conditions the engine made (SDA pulled low while SCL is high) */
 static int line_prev = 1, latch, armed;
 static unsigned long long stall_from, stall_to;	/* R: TC2 held (its VPE's other TC in an exception: EXL) */
 static unsigned long long r_hold;		/* R: hold TC2 this long from its first bus read after a BUSY ack */
@@ -85,9 +140,19 @@ static unsigned long host_irqs, host_rearms, sda_falls;
 static void host_poll(unsigned long long t);
 
 #ifndef GIN_NS
-#define GIN_NS 30				/* ns per engine GPIO read (TC2 alone: ~29 ns, W706); -DGIN_NS= for a shared pipeline */
+#define GIN_NS 38				/* ns per engine look: one poll of a wait loop (see below) */
 #endif
+/* The cost model (W1298 B1, W1307 R-4): what the engine's own instructions cost between two looks, from the TARGET-built engine
+ * (build_engine.sh's flags). A poll of the wait loops is 15 instructions in the target ELF (wait_scl's loop with look_next():
+ * the GPIO read, Count, the allowance compare, the timeout compare) = 38 ns at 2.5 ns an instruction — r682's poll was 12
+ * instructions and measured 29 ns on the spare (W706), the same 2.4-2.5 ns an instruction with the uncached GPIO read. The longer
+ * paths are charged at the engine's WORK() sites, exactly what each allows itself (gate 2jn clause I proves the target build's
+ * paths fit those allowances). ins_factor scales both: 1 = TC2 alone at 400 MHz, 2 and 3 = the pipeline shared with busy Linux
+ * CPUs (clause CT). */
+static unsigned int ins_factor = 1;
+void sim_cost(unsigned int n) { T += (unsigned long long)n * 25 * ins_factor / 10; }
 unsigned int gin(void);
+unsigned int gpeek(void);
 unsigned int gcap(void);
 void gw(unsigned int off, unsigned int v);
 unsigned int now(void);
@@ -106,13 +171,18 @@ static int nak_seen;				/* CHKACK found a NAK: the master jumped to its STOP */
 
 /* C: the physical EEPROM at 0x50 (SFP-A0-CHIP). It changes SDA only on a falling SCL, samples on a rising one, and reads a START
  * or a STOP from the master's SDA change while SCL is high — what a 24C02-style part does. */
-#define CHIP_ADDR 0x50
+static int chip_addr = 0x50;		/* RX (W1307 third look): the chip's address, and whether it NAKs it (busy: a write cycle) */
+static int chip_nak;
+static unsigned long eng_drive;			/* every SDA drive the engine made (RX: in a run of only foreign transactions, none) */
 enum { C_IDLE, C_ADDR, C_OFF, C_WDATA, C_RDATA };
 static int chip_on, c_low, c_st, c_bits, c_sh, c_ack, c_rw, c_nbyte, c_mack, c_sel;
 static unsigned char chip_mem[256], c_cur, c_out;
 static unsigned long eng_in_chip;		/* engine SDA drives while the chip is addressed (must stay 0) */
 
-static int sda_line(void) { return m_sda && !s_low && !c_low; }
+static unsigned long long rise_ns, rise_until;	/* SH: the pull-up's rise after the engine releases SDA (0 = instant) */
+static int lrel_arm;					/* SH: hold TC2 right before its lrel_arm-th SDA release of the run */
+static unsigned long long lrel_hold;
+static int sda_line(void) { return m_sda && !s_low && !c_low && T >= rise_until; }
 
 static void chip_drive(void) { c_low = !((c_out >> (7 - c_bits)) & 1); }
 static void chip_rise(void)
@@ -157,7 +227,7 @@ static void chip_fall(void)
 				c_nbyte = 0;
 			}
 		} else if (c_bits == 8) {
-			if ((c_sh >> 1) == CHIP_ADDR) {
+			if ((c_sh >> 1) == chip_addr && !chip_nak) {
 				c_rw = c_sh & 1;
 				c_ack = 1;
 				c_low = 1;
@@ -250,6 +320,38 @@ static void host_poll(unsigned long long t)
 
 static void q(int k, int v, unsigned long long ns) { Q[qn].k = k; Q[qn].v = v; Q[qn].ns = ns; qn++; }
 
+/* WD (W1307 fourth look): the bus watchdog, in every clause. SDA held low by the engine or the chip while SCL is high and the
+ * router has nothing more to send is a bus nobody can use: after WD_NS of simulated time it FAILs — loudly, whatever the clause's
+ * fail_quiet says (no clause stalls a bus on purpose) — releases both drivers and ends the run, so a hang gives a verdict line in
+ * seconds instead of running to the gate's timeout. Ending a run with SDA held (park() with nothing queued) is the same failure */
+#define WD_NS 3000000ULL
+static jmp_buf done_jb;
+static int fails;
+static unsigned long long wd_since;
+static unsigned long wd_fired;
+static void wd_fire(const char *what)
+{
+	fails++;
+	if (++wd_fired <= 20)		/* the first 20 (the count is in the verdict) */
+		printf("FAIL WD bus watchdog: SDA held low by the %s with SCL high and the router idle (%s)\n", s_low ? "engine" : "chip",
+		       what);
+	s_low = 0;
+	c_low = 0;
+	wd_since = 0;
+	longjmp(done_jb, 1);
+}
+static void bus_watch(void)
+{
+	if (qi < qn || !m_scl || !(s_low || c_low)) {
+		wd_since = 0;
+		return;
+	}
+	if (!wd_since)
+		wd_since = T | 1;
+	else if (T - wd_since > WD_NS)
+		wd_fire("past 3 ms");
+}
+
 /* run every master op due by time t */
 static void master_to(unsigned long long t)
 {
@@ -259,6 +361,8 @@ static void master_to(unsigned long long t)
 		switch (o->k) {
 		case OP_SCL:
 			m_scl = o->v;
+			if (o->v && o->ns && m_sda && s_low)
+				m_clobber++;
 			if (o->v)
 				chip_rise();
 			else
@@ -268,6 +372,8 @@ static void master_to(unsigned long long t)
 		case OP_SDA: {
 			int before = sda_line();
 
+			if (o->v && !m_sda && m_scl && s_low)
+				stop_blocked++;	/* the router releases SDA for its STOP while the engine holds it low */
 			m_sda = o->v;
 			if (chip_on && m_scl && before != sda_line())
 				chip_cond(before);
@@ -288,13 +394,23 @@ static void master_to(unsigned long long t)
 		}
 	}
 	host_poll(t);
+	bus_watch();
 }
 
-/* R: an engine access inside a stall window waits for its end */
+/* R: an engine access inside a stall window waits for its end. RP (W1307): a whole series of holds through one read (CPU1's
+ * exceptions at a Poisson rate) — stalls_from/to[], in time order, consumed by an index */
+#define NSTALL 4096
+static unsigned long long stalls_from[NSTALL], stalls_to[NSTALL];
+static int nstalls, stall_i;
 static void stall(void)
 {
 	if (T >= stall_from && T < stall_to)
 		T = stall_to;
+	while (stall_i < nstalls && T >= stalls_from[stall_i]) {
+		if (T < stalls_to[stall_i])
+			T = stalls_to[stall_i];
+		stall_i++;
+	}
 }
 
 unsigned int gin(void)
@@ -305,18 +421,20 @@ unsigned int gin(void)
 		stall_to = T + r_hold;
 	}
 	stall();
-	T += GIN_NS;
+	T += GIN_NS * ins_factor;
 	master_to(T);
 	return (m_scl ? (1u << 8) : 0) | (sda_line() ? (1u << 7) : 0) | 0x1E6D;	/* other bank-1 pins: any steady value */
 }
 
 /* GPIO1 IRNCR read: the pin's capture (SFP-TC-OWN) */
+unsigned int gpeek(void) { return gin(); }	/* W1307: the engine's reads that are not looks */
+
 unsigned int gcap(void)
 {
 	unsigned int v;
 
 	stall();
-	T += GIN_NS;
+	T += GIN_NS * ins_factor;
 	master_to(T);
 	v = latch ? (1u << 7) : 0;
 	/* E: this is the idle step's read (state IDLE), it found nothing, and the master's next op is a START's SDA fall: make the
@@ -331,19 +449,39 @@ unsigned int gcap(void)
 	return v;
 }
 
+/* RE (W1307 third look): TC2 held right before (dset_pre) or right after (dset_post) the engine's dset_arm-th SDA drive of a run */
+static int dset_arm;
+static unsigned long long dset_pre, dset_post;
+
 void gw(unsigned int off, unsigned int v)
 {
+	int dhit = off == G_DIRSET && (v & (1u << 7)) && dset_arm && !--dset_arm;
+
 	stall();
+	if (dhit && dset_pre) {
+		T += dset_pre;
+		master_to(T);
+	}
 	T += 10;
 	master_to(T);
 	if (v & (1u << 7)) {
 		if (off == G_DIRSET) {
+			eng_drive++;
+			if (!s_low && m_scl && m_sda)
+				eng_start++;	/* SDA pulled low under a high SCL: a START condition, made by the engine */
 			s_low = 1;
 			if (c_sel)
 				eng_in_chip++;		/* C: the engine drives SDA inside a transaction addressed to the chip */
 		}
-		if (off == G_DIRCLR)
+		if (off == G_DIRCLR) {
+			if (lrel_arm && !--lrel_arm) {	/* SH: TC2 held right before this release */
+				T += lrel_hold;
+				master_to(T);
+			}
+			if (s_low && rise_ns)
+				rise_until = T + rise_ns;
 			s_low = 0;
+		}
 		if (off == G_IRNCR) {
 			latch = 0;
 			if (r_hold && hdr.state == SFP_TC_ST_BUSY)
@@ -359,6 +497,10 @@ void gw(unsigned int off, unsigned int v)
 		if (off == G_OUTCLR)
 			gpio34 = 0;
 	}
+	if (dhit && dset_post) {	/* RE: the drive is out; TC2 held now */
+		T += dset_post;
+		master_to(T);
+	}
 }
 
 unsigned int now(void) { return (unsigned int)(T / 5); }
@@ -370,7 +512,6 @@ unsigned int now(void) { return (unsigned int)(T / 5); }
 static unsigned long long stray_period, stray_next = ~0ULL;
 static unsigned long stray_wakes;
 
-static jmp_buf done_jb;
 void park(void)
 {
 	for (;;) {
@@ -393,8 +534,11 @@ void park(void)
 				return;
 			}
 		}
-		if (qi >= qn)
+		if (qi >= qn) {
+			if (m_scl && (s_low || c_low))
+				wd_fire("at the end of the run");
 			longjmp(done_jb, 1);
+		}
 		next = q_due;
 		if (host_on && host_due != ~0ULL && host_due < next)
 			next = host_due;		/* the host's handler runs while the engine sleeps */
@@ -410,18 +554,22 @@ struct tm { unsigned long long low, high, hdsta, susta, susto, buf, hddat; };
 static const struct tm SM = { 4700, 4000, 4000, 4700, 4000, 4700, 300 };	/* 100 kHz */
 static const struct tm FM = { 1300, 600, 600, 600, 600, 1300, 100 };		/* 400 kHz */
 static const struct tm *tm = &SM;
+static const struct tm SYM400 = { 1250, 1250, 1250, 1250, 1250, 1300, 100 };		/* 400 kHz, 50 % duty */
+static void ru_case(const char *tag, const struct tm *speed, unsigned int f);
 
 static void w(unsigned long long ns) { q(OP_WAIT, 0, ns); }
 static unsigned long long gap_max;		/* clause H: a random idle bus before each START (the engine parks in between) */
+static unsigned long long start_low_extra;	/* RF: the router holds SCL low this much longer after each (repeated) START */
 static void start(void)
 {
 	if (gap_max)
 		w((unsigned long long)rand() % gap_max);
-	q(OP_SDA, 0, 0); w(tm->hdsta); q(OP_SCL, 0, 0);
+	q(OP_SDA, 0, 0); w(tm->hdsta); q(OP_SCL, 0, 0); w(start_low_extra);
 }
 static void rstart(void)
 {
 	q(OP_SDA, 1, 0); w(tm->low - tm->hddat); q(OP_SCL, 1, 0); w(tm->susta); q(OP_SDA, 0, 0); w(tm->hdsta); q(OP_SCL, 0, 0);
+	w(start_low_extra);
 }
 static void stop(void)
 {
@@ -433,24 +581,33 @@ static void bit(int drive)
 	w(tm->hddat);
 	q(OP_SDA, drive < 0 ? 1 : drive, 0);
 	w(tm->low - tm->hddat);
-	q(OP_SCL, 1, 0);
+	q(OP_SCL, 1, drive >= 0);		/* ns = 1: a bit the router drives (RW's m_clobber) */
 	if (drive < 0)
 		q(OP_SAMPLE, 0, 0);
 	w(tm->high);
 	q(OP_SCL, 0, 0);
 }
+/* RP (W1307): non-ideal routers — a controller that pauses after every byte (an interrupt or a poll per byte: Linux i2c-mv64xxx,
+ * i2c-mt7621, i2c-imx, ...), one that pauses before the ACK clock, and a master that ACKs its LAST read byte too, then STOPs */
+static unsigned long long byte_pause;	/* SCL held low this long after every byte's ACK clock */
+static unsigned long long preack_pause;	/* ... and this long before every ACK clock */
+static int sloppy_ack;
 static void tx_byte(int v)
 {
 	for (int i = 7; i >= 0; i--)
 		bit((v >> i) & 1);
+	w(preack_pause);
 	bit(-1);			/* the slave's ACK */
 	q(OP_CHKACK, 0, 0);
+	w(byte_pause);
 }
 static void rx_byte(int last)
 {
 	for (int i = 0; i < 8; i++)
 		bit(-1);
-	bit(last ? 1 : 0);		/* the master ACKs, NACKs the last */
+	w(preack_pause);
+	bit(last && !sloppy_ack ? 1 : 0);	/* the master ACKs, NACKs the last (RP: or ACKs it too) */
+	w(byte_pause);
 }
 
 /* ------------------------------------------------------------------------------------------------ the reference model */
@@ -568,8 +725,10 @@ static unsigned char ref_read(int n)
 }
 
 /* ------------------------------------------------------------------------------------------------ scenarios */
-static int fails;
-#define FAIL(...) do { printf("FAIL " __VA_ARGS__); printf("\n"); fails++; } while (0)
+static int fail_quiet;				/* SH: a phase garbled by design is not reported */
+static unsigned int bad_bytes;			/* bytes the bus delivered unlike the reference, every read of the bank model */
+static unsigned long run_nak, run_bad, run_chip_bad;	/* reads NAKed that should not be / bank reads with a wrong byte / chip reads */
+#define FAIL(...) do { if (!fail_quiet) { printf("FAIL " __VA_ARGS__); printf("\n"); fails++; } } while (0)
 
 static struct inst *E(int n) { return &((struct region *)sim_region)->inst[n]; }
 
@@ -628,7 +787,7 @@ static void run(const char *name, int expect_ack)
 	for (int k = 0; k < xn; k++) {
 		struct expect *e = &X[k];
 		int ours = (e->addr == 0x51 || (e->addr == 0x50 && a0_on)) && expect_ack, n = e->addr - 0x50;
-		int chip = chip_on && e->addr == CHIP_ADDR && !ours, acked = ours || chip;
+		int chip = chip_on && e->addr == chip_addr && !chip_nak && !ours, acked = ours || chip;
 
 		if (e->kind == 0) {
 			int acks = 1 + e->nb, nak_at = -1;
@@ -667,6 +826,7 @@ static void run(const char *name, int expect_ack)
 			if (!nak && si < sn && samples[si++])	/* addr+R ACK */
 				nak = 1;
 			if (acked && nak) {
+				run_nak++;
 				FAIL("%s: read of %#x NAKed", name, e->addr);
 				continue;
 			}
@@ -689,6 +849,7 @@ static void run(const char *name, int expect_ack)
 					int want = ref_chip[ref_ccur++];
 
 					if (got[i] != want) {
+						run_chip_bad++;
 						FAIL("%s: read of the chip %#x+%d: bus %#04x, the chip's reference %#04x", name, e->addr, i,
 						     got[i], want);
 						break;
@@ -698,12 +859,15 @@ static void run(const char *name, int expect_ack)
 			}
 			if (e->n >= 0)
 				REF[n].cursor = (unsigned char)e->n;
-			for (int i = 0; i < e->nb; i++) {
+			for (int i = 0, said = 0; i < e->nb; i++) {
 				int want = ref_read(n);
 
 				if (got[i] != want) {
-					FAIL("%s: read %#x+%d: bus %#04x, reference %#04x", name, e->addr, i, got[i], want);
-					break;
+					bad_bytes++;
+					if (!said++) {
+						run_bad++;
+						FAIL("%s: read %#x+%d: bus %#04x, reference %#04x", name, e->addr, i, got[i], want);
+					}
 				}
 			}
 		}
@@ -742,6 +906,8 @@ static unsigned char a0_default;		/* C: the A0h address data_init leaves (SFP-A0
 static void chip_reset(int on)
 {
 	chip_on = on;
+	chip_addr = 0x50;
+	chip_nak = 0;
 	c_low = c_ack = c_sel = c_bits = c_sh = 0;
 	c_st = C_IDLE;
 	eng_in_chip = 0;
@@ -756,10 +922,11 @@ static void load(unsigned seed)
 	memset(sim_region, 0, sizeof sim_region);	/* mod_sfp_i2c's init memsets the region before it starts the engine */
 	data_init();
 	a0_default = E(0)->i2c_addr;
-	if (a0_default < 0x80 || E(1)->i2c_addr != 0x51)
-		FAIL("data_init: A0h at %#x, A2h at %#x — A0h must start OFF (an address >= 0x80) and A2h at 0x51 (SFP-A0-CHIP)",
+	if (a0_default < 0x80 || E(1)->i2c_addr < 0x80)
+		FAIL("data_init: A0h at %#x, A2h at %#x — both must start OFF (an address >= 0x80: SFP-A0-CHIP, SFP-TC-SHARE)",
 		     a0_default, E(1)->i2c_addr);
-	E(0)->i2c_addr = 0x50;				/* the boot's `sfp_i2c -d yes` found no physical EEPROM: addr_set(0, 0x50) */
+	E(0)->i2c_addr = 0x50;				/* the boot's `sfp_i2c -d yes` on a census free / free: addr_set(0, 0x50) */
+	E(1)->i2c_addr = 0x51;				/* and addr_set(1, 0x51) */
 	a0_on = 1;
 	chip_reset(0);
 	sda = 1u << 7;
@@ -853,6 +1020,943 @@ static void chip_traffic(const char *name, int engine_a0)
 		FAIL("%s: the engine changed its own A0h address (%#x)", name, E(0)->i2c_addr);
 	chip_reset(0);
 	a0_on = 1;
+}
+
+/* SH (SFP-TC-SHARE, W1291, W1298) — evidence the clauses below may produce; anything else counted is false evidence */
+static unsigned long sh_cont_ok, sh_foreign_ok, sh_free_ok, sh_und_ok;
+static unsigned long sh_sum(const u32 *v) { return (unsigned long)v[0] + v[1]; }
+
+#define SH_ALLOW(stmt) do { \
+	unsigned long c0 = sh_sum(hdr.contention), f0_ = sh_sum(hdr.foreign_ack), l0 = sh_sum(hdr.listen_free), \
+		      j0 = sh_sum(hdr.listen_undecided); \
+	stmt; \
+	sh_cont_ok += sh_sum(hdr.contention) - c0; sh_foreign_ok += sh_sum(hdr.foreign_ack) - f0_; \
+	sh_free_ok += sh_sum(hdr.listen_free) - l0; sh_und_ok += sh_sum(hdr.listen_undecided) - j0; \
+} while (0)
+
+/* what bank n answers now (the engine never writes the host's i2c_addr: hdr.bank is its decision; a request the host made since
+ * the engine last looked counts from now, as the engine's next bank_of takes it) */
+static u8 BANK(int n)
+{
+	bank_sync(n);
+	return (u8)hdr.bank[n];
+}
+
+static void sh_listen_chip(const char *tag)
+{
+	char name[160];
+	u32 fa = hdr.foreign_ack[0], lf = hdr.listen_free[0];
+
+	snprintf(name, sizeof name, "%sSH LISTEN beside a physical EEPROM", tag);
+	load(51);
+	chip_reset(1);
+	a0_on = 0;
+	E(0)->i2c_addr = SFP_TC_LISTEN | 0x50;
+	t_read(0x50, 0x00, 96);			/* the chip answers, the engine listens */
+	t_read(0x51, 0x60, 16);			/* A2h: the engine's */
+	t_read(0x50, 0x10, 8);
+	t_read(0x50, -1, 4);
+	t_read(0x50, 0x40, 16);
+	run(name, 1);
+	check_state(name);
+	if (eng_in_chip)
+		FAIL("%s: the engine drove SDA %lu time(s) inside a transaction addressed to the chip", name, eng_in_chip);
+	if (BANK(0) != SFP_TC_OFF || E(0)->i2c_addr != (SFP_TC_LISTEN | 0x50))
+		FAIL("%s: bank 0 answers %#x (request %#x) after the chip's ACKs, want OFF with the host's request untouched", name,
+		     BANK(0), E(0)->i2c_addr);
+	if (hdr.foreign_ack[0] - fa != SFP_TC_FOREIGN_OFF || hdr.listen_free[0] != lf)
+		FAIL("%s: %u foreign ACKs, %u 'free' — want %u in a row, then OFF, and no 'free'", name, hdr.foreign_ack[0] - fa,
+		     hdr.listen_free[0] - lf, SFP_TC_FOREIGN_OFF);
+	chip_reset(0);
+	a0_on = 1;
+}
+
+static void sh_listen_free(const char *tag)
+{
+	char name[160];
+	int w[] = { 0x60, 0x12, 0x34 };
+	u32 lf = hdr.listen_free[0];
+
+	snprintf(name, sizeof name, "%sSH LISTEN with nobody at 0x50", tag);
+	load(53);
+	E(0)->i2c_addr = SFP_TC_LISTEN | 0x50;
+	a0_on = 0;
+	t_read(0x50, 0x00, 8);			/* nobody acknowledges: NAKed, and decides "free" */
+	run(name, 1);
+	if (BANK(0) != 0x50 || hdr.listen_free[0] - lf != 1)
+		FAIL("%s: bank 0 answers %#x, listen_free +%u after a NAKed address byte — want served at 0x50 after one", name,
+		     BANK(0), hdr.listen_free[0] - lf);
+	a0_on = 1;
+	t_read(0x50, 0x00, 96);			/* served from the next transaction */
+	t_write(0x51, pw_bytes, 5);
+	t_write(0x50, w, 3);
+	t_read(0x50, 0x5E, 8);
+	t_read(0x51, 0x00, 16);
+	run(name, 1);
+	check_state(name);
+}
+
+/* W1298 F3: an address byte joined late (its eight bits seen, its START not) may say "free" — never "occupied" */
+static void sh_listen_late(const char *tag, int with_chip)
+{
+	char name[160];
+	u32 lf = hdr.listen_free[0], fa = hdr.foreign_ack[0];
+	unsigned long long w0 = wake_ns, sn = stray_next;
+
+	snprintf(name, sizeof name, "%sSH LISTEN joined late (first look in bit 7), %s", tag, with_chip ? "beside a chip" : "nobody");
+	load(55);
+	E(0)->i2c_addr = SFP_TC_LISTEN | 0x50;
+	a0_on = 0;
+	if (with_chip)
+		chip_reset(1);
+	wake_ns = tm == &FM ? 2000 : 6000;	/* B7's served bit-7 joins: the address is known, its START was not seen */
+	stray_next = ~0ULL;			/* K: a stray wake before the START would make the join whole — not this clause */
+	fail_quiet = with_chip;			/* the chip's reads are the chip's; only the decision matters here */
+	t_read(0x50, 0x00, 8);
+	if (with_chip) {
+		t_read(0x50, 0x00, 8);
+		t_read(0x50, 0x00, 8);
+	}
+	run(name, 1);
+	fail_quiet = 0;
+	wake_ns = w0;
+	stray_next = sn;
+	if (with_chip) {
+		if (BANK(0) != (SFP_TC_LISTEN | 0x50) || hdr.foreign_ack[0] != fa || hdr.listen_free[0] != lf || eng_in_chip)
+			FAIL("%s: bank 0 answers %#x, foreign +%u, free +%u, drove %lu — a late join must decide nothing beside a chip",
+			     name, BANK(0), hdr.foreign_ack[0] - fa, hdr.listen_free[0] - lf, eng_in_chip);
+		chip_reset(0);
+	} else if (BANK(0) != 0x50 || hdr.listen_free[0] == lf) {
+		FAIL("%s: bank 0 answers %#x — a late-joined, NAKed address byte must free the bank (F3)", name, BANK(0));
+	}
+	a0_on = 1;
+}
+
+/* W1298 F2: one foreign ACK, then nobody acknowledges (a chip in its write cycle, or a false sample): a clean NAK frees the bank */
+static void sh_listen_unsure(const char *tag)
+{
+	char name[160];
+	u32 lf = hdr.listen_free[0];
+
+	snprintf(name, sizeof name, "%sSH LISTEN: one foreign ACK, then a NAK", tag);
+	load(57);
+	chip_reset(1);
+	a0_on = 0;
+	E(0)->i2c_addr = SFP_TC_LISTEN | 0x50;
+	t_read(0x50, 0x00, 16);			/* the chip answers once */
+	run(name, 1);
+	chip_reset(0);				/* then nobody */
+	t_read(0x50, 0x00, 16);
+	run(name, 1);
+	if (BANK(0) != 0x50 || hdr.listen_free[0] - lf != 1)
+		FAIL("%s: bank 0 answers %#x — a NAK after one foreign ACK must free it (consecutive both ways)", name, BANK(0));
+	a0_on = 1;
+}
+
+/* the collision guard: A0h SERVED at 0x50 beside a chip (a wrong "free", or the owner's forced emulation) — the first garbled
+ * read sends the bank back to LISTEN, the chip's next two ACKs turn it OFF, then the chip alone */
+static void sh_contention(const char *tag)
+{
+	char name[160];
+	u32 c0 = hdr.contention[0], f0 = hdr.foreign_ack[0];
+
+	snprintf(name, sizeof name, "%sSH SERVING beside a physical EEPROM (the collision guard)", tag);
+	load(59);
+	chip_reset(1);
+	for (int i = 0; i < 256; i++)
+		chip_mem[i] = ref_chip[i] = (unsigned char)(i * 37 + 11);	/* bytes with 1s where the engine's data has 0s */
+	for (int i = 0; i < 128; i++)
+		E(0)->data[i] = REF[0].data[i] = (unsigned char)~chip_mem[i];
+	for (int k = 0; k < 3; k++)
+		t_read(0x50, (unsigned char)(k * 16), 16);
+	fail_quiet = 1;				/* the first read is garbled by design */
+	run(name, 1);
+	fail_quiet = 0;
+	if (BANK(0) != SFP_TC_OFF || hdr.contention[0] - c0 != 1 || hdr.foreign_ack[0] - f0 != SFP_TC_FOREIGN_OFF)
+		FAIL("%s: bank 0 answers %#x after contention +%u, foreign ACKs +%u — want LISTEN after the first, OFF after two "
+		     "foreign ACKs in a row", name, BANK(0), hdr.contention[0] - c0, hdr.foreign_ack[0] - f0);
+	a0_on = 0;
+	eng_in_chip = 0;
+	t_read(0x50, 0x00, 96);			/* from then on: the chip alone */
+	t_read(0x51, 0x60, 16);
+	t_read(0x50, 0x80, 32);
+	run(name, 1);
+	if (eng_in_chip)
+		FAIL("%s: the engine drove SDA %lu time(s) in the chip's transactions after OFF", name, eng_in_chip);
+	chip_reset(0);
+	a0_on = 1;
+}
+
+/* W1298 F5: OFF is not "listening at 0x7F" — a repeated START to 7-bit address 0x7F that nobody acknowledges leaves an OFF bank
+ * OFF (it once made it serve 0x7F) */
+static void sh_off_final(const char *tag)
+{
+	char name[160];
+
+	snprintf(name, sizeof name, "%sSH OFF is final (a repeated START to 0x7F)", tag);
+	load(63);
+	E(0)->i2c_addr = SFP_TC_OFF;
+	start();
+	tx_byte(0xA2);				/* 0x51 write: bank 1 serves */
+	tx_byte(0x10);
+	rstart();
+	tx_byte(0xFF);				/* 0x7F read: nobody */
+	stop();
+	run(name, 1);
+	if (BANK(0) != SFP_TC_OFF)
+		FAIL("%s: bank 0 answers %#x after an unacknowledged 0x7F — OFF must stay OFF", name, BANK(0));
+}
+
+/* the collision guard must not take a late release for another device: TC2 held right before it releases SDA for a 1 in the
+ * middle of a read, the pull-up rising slowly — at 400 kHz with a 300-ns rise, 2 us (a clock late: out of step, the held bit is
+ * lost by construction) or 1.15 us (just before SCL rises); at 100 kHz with the standard-mode limit, a 1000-ns rise, 4 us (the
+ * release lands in the last 0.7 us of the 4.7-us low phase, SDA still rising when SCL goes high). No contention may be counted
+ * and the bank stays served; in step (`whole`) the read must also be served whole — W1298: not judging a release that came
+ * too close to the rise (the release-timing rule) is what keeps the rest of the read, where the STOP discriminator alone would
+ * end the serving at SDA's slow rise */
+static void sh_late_release(const char *tag, const struct tm *speed, unsigned int rise, unsigned long long hold, int whole)
+{
+	char name[160];
+	u32 c0 = hdr.contention[0];
+	const struct tm *t0 = tm;
+
+	snprintf(name, sizeof name, "%sSH late release (%s, TC2 held %llu ns mid-read, %u-ns rise)", tag, speed == &SM ? "100k" : "400k",
+		 hold, rise);
+	load(61);
+	tm = speed;
+	for (int i = 0; i < 128; i++)
+		E(0)->data[i] = REF[0].data[i] = (unsigned char)(i & 1 ? 0x55 : 0xAA);
+	rise_ns = rise;
+	lrel_arm = 40;
+	lrel_hold = hold;
+	t_read(0x50, 0x00, 32);
+	bad_bytes = 0;
+	fail_quiet = 1;				/* the held bit: the router samples it while SDA is still rising */
+	run(name, 1);
+	fail_quiet = 0;
+	if (whole && bad_bytes != 1)
+		FAIL("%s: %u of 32 bytes wrong — want only the held bit's byte (the rest of the read served)", name, bad_bytes);
+	rise_ns = rise_until = 0;
+	lrel_arm = 0;
+	tm = t0;
+	if (hdr.contention[0] != c0 || BANK(0) != 0x50)
+		FAIL("%s: %u contention(s) counted, bank 0 answers %#x — a late release taken for another device", name,
+		     hdr.contention[0] - c0, BANK(0));
+}
+
+/* ---- RH (W1298 F4): TC2 held at a RANDOM moment of every read — the header's measured distribution (CPU1's exception entry:
+ * median 0.8-2.0 us idle, 1.9-3.2 us busy, up to 4.4 us at the 99th percentile) — anywhere from the START to the last clock,
+ * address byte and its ACK included */
+static unsigned long long rh_hold(void)
+{
+	int r = rand() % 100;
+
+	return r < 70 ? 800 + rand() % 1200 : r < 95 ? 1900 + rand() % 1300 : 3200 + rand() % 1200;
+}
+
+/* the window of the queued read: from its START to its last SCL fall (the queue's times, as run() will play them) */
+static void rh_window(unsigned long long *a, unsigned long long *b)
+{
+	unsigned long long t = T + 1000;
+
+	*a = t;
+	*b = t;
+	for (int i = 0; i < qn; i++) {
+		if (Q[i].k == OP_WAIT)
+			t += Q[i].ns;
+		if (Q[i].k == OP_SCL && !Q[i].v)
+			*b = t;
+	}
+}
+
+/* one read with one hold at a random moment; returns what the router saw: 0 exact, 1 NAKed, 2 a wrong byte (a held read may be
+ * either — the callers bound how often, W1307). After it the reference's cursor follows the engine's: a held read leaves the cursor
+ * wherever the router's clocks took it */
+static int rh_read(const char *name, int addr, int nb)
+{
+	unsigned long long a, b;
+	unsigned long n0 = run_nak, b0 = run_bad;
+
+	t_read(addr, (rand() % 3) ? rand() & 0x7F : -1, nb);
+	rh_window(&a, &b);
+	stall_from = a + (unsigned long long)rand() % (b - a + 1);
+	stall_to = stall_from + rh_hold();
+	fail_quiet = 1;
+	run(name, 1);
+	fail_quiet = 0;
+	stall_from = stall_to = 0;
+	REF[addr - 0x50].cursor = E(addr - 0x50)->cursor;
+	return run_nak != n0 ? 1 : run_bad != b0 ? 2 : 0;
+}
+
+static unsigned long rh_off_chipless, rh_reads_chipless, rh_cont_chipless, rh_listen_chipless, rh_held_reads;
+
+/* RH-a: no chip; bank 0 serving at 0x50, bank 1 at 0x51; n reads of either with a hold each: a bank must never be OFF, and a
+ * clean read at the end is served exactly (a false return to LISTEN would cost one NAKed read, never the bank) */
+static void rh_chipless(const char *tag, int listen_start, int n)
+{
+	char name[160];
+	u32 c0 = hdr.contention[0] + hdr.contention[1], h0 = hdr.held, f0 = hdr.foreign_ack[0] + hdr.foreign_ack[1];
+	int served = 0, lost = 0, lis_acked = 0;
+	/* W1307: the router's result, bounded by the r682 engine's on this stimulus (W1307 P3b: NAKed + garbled of 5,000 one-hold
+	 * reads — 1 at 100 kHz; 3,351 at 400 kHz minimum timing, 2,080 at 400 kHz 50 %, its join's instructions charged like ours) */
+	unsigned long limit_ppm = tm == &SM ? 200 : tm == &FM ? 670200 : 416000;
+
+	snprintf(name, sizeof name, "%sRH no chip, %s, %d reads each held at a random moment", tag,
+		 listen_start ? "both banks LISTEN" : "both banks served", n);
+	load(71);
+	if (listen_start) {
+		E(0)->i2c_addr = SFP_TC_LISTEN | 0x50;
+		E(1)->i2c_addr = SFP_TC_LISTEN | 0x51;
+	}
+	for (int k = 0; k < n; k++) {
+		int addr = 0x50 + (rand() & 1), was_lis = !!(BANK(addr - 0x50) & SFP_TC_LISTEN);
+		int r = rh_read(name, addr, 1 + rand() % 16);
+
+		if (was_lis) {
+			lis_acked += r != 1;	/* a listening bank never answers: the router must see a NAK */
+		} else {
+			served++;
+			lost += r != 0;
+		}
+		for (int m = 0; m < 2; m++) {
+			if (BANK(m) == SFP_TC_OFF) {
+				rh_off_chipless++;
+				FAIL("%s: bank %d is OFF after read %d — a chip-less bank switched off", name, m, k);
+				return;
+			}
+			if (BANK(m) & SFP_TC_LISTEN)
+				rh_listen_chipless++;
+		}
+	}
+	rh_reads_chipless += (unsigned long)n;
+	if (lis_acked)
+		FAIL("%s: %d read(s) of a listening bank not NAKed", name, lis_acked);
+	if ((unsigned long)lost * 1000000ul > limit_ppm * (unsigned long)(served ? served : 1) + (tm == &SM ? 1000000ul : 0))
+		FAIL("%s: %d of %d served reads NAKed or garbled — more than the r682 engine (%lu ppm)", name, lost, served, limit_ppm);
+	printf("RH %s: %d of %d served reads NAKed or garbled\n", name, lost, served);
+	rh_cont_chipless += hdr.contention[0] + hdr.contention[1] - c0;
+	rh_held_reads += hdr.held - h0;
+	if (hdr.foreign_ack[0] + hdr.foreign_ack[1] != f0)
+		FAIL("%s: %u foreign ACK(s) counted on a bus with no chip", name, hdr.foreign_ack[0] + hdr.foreign_ack[1] - f0);
+	/* two clean reads (the first may be a LISTEN bank's NAK that frees it), then everything served = REF */
+	a0_on = 0;
+	fail_quiet = 1;
+	t_read(0x50, 0x00, 4);
+	t_read(0x51, 0x00, 4);
+	run(name, 1);
+	fail_quiet = 0;
+	a0_on = 1;
+	if (BANK(0) != 0x50 || BANK(1) != 0x51)
+		FAIL("%s: after the holds and a clean read each, banks answer %#x / %#x — want 0x50 / 0x51", name, BANK(0), BANK(1));
+}
+
+/* RH-b: a chip at 0x50; bank 0 SERVED there (a wrong "free") — reads held at random moments: the bank must reach OFF, and once it
+ * has left serving the engine never drives inside the chip's transactions again */
+static void rh_chip(const char *tag, int n)
+{
+	char name[160];
+	int k, left = -1;
+	unsigned long drove = 0, chip_lost = 0;
+
+	snprintf(name, sizeof name, "%sRH a chip at 0x50, bank 0 served beside it, reads held at random moments", tag);
+	load(73);
+	chip_reset(1);
+	a0_on = 0;
+	for (k = 0; k < n && BANK(0) != SFP_TC_OFF; k++) {
+		unsigned long e0 = eng_in_chip, cb0 = run_chip_bad + run_nak;
+
+		if (left < 0 && k >= 20) {
+			FAIL("%s: bank 0 still serving beside the chip after %d reads — the collision guard never fired", name, k);
+			break;
+		}
+
+		rh_read(name, 0x50, 1 + rand() % 16);
+		if (left >= 0) {
+			drove += eng_in_chip - e0;
+			chip_lost += run_chip_bad + run_nak - cb0;
+		}
+		if (left < 0 && BANK(0) != 0x50)
+			left = k;
+	}
+	if (BANK(0) != SFP_TC_OFF)
+		FAIL("%s: bank 0 answers %#x after %d reads — never reached OFF beside the chip", name, BANK(0), n);
+	if (drove)
+		FAIL("%s: the engine drove SDA %lu time(s) in the chip's transactions after it stopped serving (read %d)", name, drove,
+		     left);
+	if (chip_lost)
+		FAIL("%s: %lu read(s) of the chip NAKed or wrong after the bank stopped serving — the chip alone answers then", name,
+		     chip_lost);
+	printf("RH %-6s chip at 0x50: bank 0 left serving at read %d, OFF at read %d\n", tag, left, k);
+	chip_reset(0);
+	a0_on = 1;
+}
+
+/* at 100 and 400 kHz with the measured wake (0.4 us): the listen decisions rest on address bytes seen whole (occupied) or at least
+ * their eight bits (free) */
+static void share_scenarios(const char *tag)
+{
+	static const struct tm *const speeds[] = { &SM, &FM };
+	const struct tm *t0 = tm;
+	unsigned long long w0 = wake_ns;
+	char t[96];
+
+	for (int i = 0; i < 2; i++) {
+		tm = speeds[i];
+		wake_ns = 400;
+		snprintf(t, sizeof t, "%s%s ", tag, i ? "400k" : "100k");
+		SH_ALLOW(sh_listen_chip(t));
+		SH_ALLOW(sh_listen_free(t));
+		SH_ALLOW(sh_listen_late(t, 0));
+		SH_ALLOW(sh_listen_late(t, 1));
+		SH_ALLOW(sh_listen_unsure(t));
+		SH_ALLOW(sh_contention(t));
+	}
+	SH_ALLOW(sh_off_final(tag));
+	SH_ALLOW(sh_late_release(tag, &FM, 300, 2000, 0));	/* a clock late: out of step */
+	SH_ALLOW(sh_late_release(tag, &FM, 300, 1150, 1));	/* in step, just before SCL rises */
+	SH_ALLOW(sh_late_release(tag, &SM, 1000, 4000, 1));	/* standard mode's rise limit, in step */
+	tm = t0;
+	wake_ns = w0;
+}
+
+/* CT (W1298 B1): the engine's own instruction time charged (the cost model), NO hold anywhere, at 1x / 2x / 3x the target's time
+ * per instruction (TC2 alone; the pipeline shared with a busy Linux CPU): a served chip-less bank serves every read exactly and
+ * never calls itself held; a listening chip-less bank serves after the router's first unacknowledged read; beside a chip a served
+ * bank's guard fires and the bank ends OFF. The first version of the hold detector (a fixed 0.3 us between two looks) was held in
+ * every transaction on the SoC: the join alone ran 305-507 instructions between two looks (W1298 §8.2) */
+/* the collision guard fired beside a chip and the bank fell silent: OFF (two foreign ACKs on address bytes seen whole), or —
+ * W1307, measured cost: at 400 kHz minimum timing with the pipeline shared three ways the engine's first look after a START comes
+ * past t_HD;STA (0.6 us), every later address byte is joined late, and a foreign ACK on a byte whose START was unseen never counts
+ * (F3, by design) — still LISTENING (it never drives) with those late joins counted. Anything else fails. */
+static int guard_silenced(u32 c0, u32 jl0)
+{
+	if (hdr.contention[0] == c0)
+		return 0;
+	if (BANK(0) == SFP_TC_OFF)
+		return 1;
+	return BANK(0) == (SFP_TC_LISTEN | 0x50) && hdr.joined_late != jl0;
+}
+
+static void ct_case(const char *tag, unsigned int factor)
+{
+	char name[160];
+	u32 h0, lf0, c0, jl0;
+
+	ins_factor = factor;
+	snprintf(name, sizeof name, "%sCT %ux instruction time, no hold: served, no chip", tag, factor);
+	load(81);
+	h0 = hdr.held;
+	for (int k = 0; k < 40; k++) {
+		t_read(0x50 + (k & 1), (k * 7) & 0x7F, 1 + k % 16);
+		run(name, 1);
+	}
+	check_state(name);
+	if (hdr.held != h0)
+		FAIL("%s: %u transaction(s) called themselves held — the detector trips on the engine's own time", name, hdr.held - h0);
+	snprintf(name, sizeof name, "%sCT %ux instruction time, no hold: LISTEN, no chip", tag, factor);
+	load(83);
+	E(0)->i2c_addr = SFP_TC_LISTEN | 0x50;
+	lf0 = hdr.listen_free[0];
+	a0_on = 0;
+	t_read(0x50, 0x00, 4);
+	run(name, 1);
+	a0_on = 1;
+	if (BANK(0) != 0x50 || hdr.listen_free[0] - lf0 != 1)
+		FAIL("%s: bank 0 answers %#x after the router's first unacknowledged read — want served", name, BANK(0));
+	snprintf(name, sizeof name, "%sCT %ux instruction time, no hold: served beside a chip", tag, factor);
+	load(85);
+	chip_reset(1);
+	for (int i = 0; i < 256; i++)
+		chip_mem[i] = ref_chip[i] = (unsigned char)(i * 37 + 11);
+	for (int i = 0; i < 128; i++)
+		E(0)->data[i] = REF[0].data[i] = (unsigned char)~chip_mem[i];
+	c0 = hdr.contention[0];
+	jl0 = hdr.joined_late;
+	for (int k = 0; k < 3; k++)
+		t_read(0x50, (unsigned char)(k * 16), 16);
+	fail_quiet = 1;
+	run(name, 1);
+	fail_quiet = 0;
+	if (!guard_silenced(c0, jl0))
+		FAIL("%s: bank 0 answers %#x, contention +%u — the guard must fire and the bank end OFF", name, BANK(0),
+		     hdr.contention[0] - c0);
+	chip_reset(0);
+	ins_factor = 1;
+}
+
+static void ct_scenarios(void)
+{
+	static const struct tm *const speeds[] = { &SM, &FM, &SYM400 };
+	static const char *const names[] = { "100k ", "400k ", "400k50 " };
+	const struct tm *t0 = tm;
+
+	for (int i = 0; i < 3; i++)
+		for (unsigned int f = 1; f <= 3; f++) {
+			tm = speeds[i];
+			wake_ns = 400;
+			SH_ALLOW(ct_case(names[i], f));
+		}
+	tm = t0;
+}
+
+/* RH, once (not per pass): thousands of held reads */
+/* RS (W1298 B1): the hold SWEPT across a whole read, start by start (20-50 ns apart), no chip, bank 0 served with 0xFF (every bit
+ * a release the guard judges): wherever TC2 is held — over the address byte's ACK (the engine then ACKs at or after the ninth
+ * clock's rise: the router saw a NAK and sets up its STOP), inside a bit's eight-read sample (a later clock's router ACK), over a
+ * release — no contention may be counted and the bank stays served. (A hold that hides a clock while the engine drives a 0
+ * keeps driving it into whatever the router does next — that is the hold, not a decision the engine can avoid; the one it can
+ * avoid is RA's.) The random RH reads meet these moments about once in 2,000 */
+static void rs_sweep(const char *tag, const struct tm *speed, unsigned long long hold, unsigned int step)
+{
+	char name[160];
+	u32 c0 = hdr.contention[0];
+	unsigned long long a, b, off;
+	unsigned long reads = 0;
+
+	snprintf(name, sizeof name, "%sRS hold %llu ns swept across a read every %u ns, no chip", tag, hold, step);
+	tm = speed;
+	load(75);
+	for (int i = 0; i < 128; i++)
+		E(0)->data[i] = REF[0].data[i] = 0xFF;	/* every bit a release the guard judges */
+	for (off = 0;; off += step) {
+		t_read(0x50, 0x00, 2);
+		rh_window(&a, &b);
+		if (a + off > b) {
+			qn = 0;
+			break;
+		}
+		stall_from = a + off;
+		stall_to = stall_from + hold;
+		fail_quiet = 1;
+		run(name, 1);
+		fail_quiet = 0;
+		stall_from = stall_to = 0;
+		reads++;
+		if (BANK(0) == SFP_TC_OFF) {
+			FAIL("%s: bank 0 OFF with the hold %llu ns into the read", name, off);
+			return;
+		}
+	}
+	if (hdr.contention[0] != c0)
+		FAIL("%s: %u contention(s) in %lu reads on a bus with no chip — a hold read as another device", name,
+		     hdr.contention[0] - c0, reads);
+
+	a0_on = 0;
+	fail_quiet = 1;
+	t_read(0x50, 0x00, 4);
+	run(name, 1);
+	fail_quiet = 0;
+	a0_on = 1;
+	if (BANK(0) != 0x50)
+		FAIL("%s: bank 0 answers %#x after the sweep and a clean read — want 0x50", name, BANK(0));
+}
+
+/* the queued transaction's n-th SCL rise / fall (the START's own fall is the first fall) */
+static unsigned long long q_edge_n(int rise, int n)
+{
+	unsigned long long t = T + 1000;
+
+	for (int i = 0; i < qn; i++) {
+		if (Q[i].k == OP_WAIT)
+			t += Q[i].ns;
+		if (Q[i].k == OP_SCL && Q[i].v == rise && !--n)
+			return t;
+	}
+	return 0;
+}
+
+/* RA (W1298): TC2 held from just after an address byte's eighth SCL fall to around the ninth clock's rise — resuming from 60 ns
+ * before it to 400 ns after, 5 ns apart. Resuming after the rise the engine reaches its ACK with SCL already high: the router has
+ * sampled a NAK and sets up its STOP — the engine must not ACK then: the drive itself, SDA pulled low under a high SCL, is a START
+ * condition every other device on the bus sees, and serving after it holds a driven 0 (0x7F's first bit) under the router's STOP.
+ * Resuming just before it, the ACK can land with the rise itself (the check, then the drive): the router may sample a NAK and set
+ * up its STOP under the engine's first release (0xFF) — the router ending the read, never another device. Two address bytes
+ * (W1307 third look): a repeated START's (the ordinary ACK: the hold from 20 ns after the fall) and a current-address read's
+ * first (the early ACK, driven at the fall: the hold from 60 ns, after the drive — a hold AT the drive is clause RE's) */
+static void ra_late_ack(const char *tag, const struct tm *speed)
+{
+	char name[160];
+	u32 c0;
+	unsigned long sb0 = stop_blocked, es = 0;
+
+	snprintf(name, sizeof name, "%sRA held over the address ACK's rise", tag);
+	tm = speed;
+	load(77);
+	c0 = hdr.contention[0];
+	for (int sr = 0; sr < 2; sr++)
+		for (int pat = 0; pat < 2; pat++) {
+			for (int i = 0; i < 128; i++)
+				E(0)->data[i] = REF[0].data[i] = pat ? 0xFF : 0x7F;
+			for (int d = -60; d <= 400; d += 5) {
+				unsigned long long fall8, rise9;
+
+				if (sr) {
+					t_read(0x50, 0x10, 2);	/* the re-addressed byte: falls 1 (START) + 9 + 9 + 1 (Sr), then its 8th */
+					fall8 = q_edge_n(0, 28);
+					rise9 = q_edge_n(1, 28);
+				} else {
+					t_read(0x50, -1, 2);	/* the current address: the first address byte is the read */
+					fall8 = q_edge_n(0, 9);
+					rise9 = q_edge_n(1, 9);
+				}
+				stall_from = fall8 + (sr ? 20 : 60);
+				stall_to = rise9 + d;
+				fail_quiet = 1;
+				{
+					unsigned long e0 = eng_start;
+
+					run(name, 1);
+					if (d >= 50)	/* resumed well after the rise: an ACK drive now would be a START */
+						es += eng_start - e0;
+				}
+				fail_quiet = 0;
+				stall_from = stall_to = 0;
+			}
+		}
+	if (es)
+		FAIL("%s: the engine pulled SDA low under a high SCL %lu time(s) after resuming past the ninth clock's rise — a START "
+		     "condition on the bus, not an ACK", name, es);
+	if (stop_blocked != sb0 || hdr.contention[0] != c0 || BANK(0) != 0x50)
+		FAIL("%s: the engine held SDA low under %lu router STOP(s), contention +%u, bank 0 answers %#x — no ACK once the ninth "
+		     "clock has risen, and the router's STOP is not another device", name, stop_blocked - sb0, hdr.contention[0] - c0,
+		     BANK(0));
+}
+
+/* RE (W1307 third look, (b)): the EARLY ACK's guards, TC2 held at the drive itself — right BEFORE the store that drives (0.1-3 us:
+ * the drive then lands after the ninth clock's rise, E_LATE, or after its fall) or right AFTER it (an away between the drive and
+ * ack(), long enough to hide the ninth clock). Current-address reads of 0x7F / 0xFF, no chip, both banks served, 400 kHz minimum
+ * timing / 50 % and 100 kHz, 1x and 3x; one hold per read, so the rest runs in step. Before the drive: holds up to the first data
+ * bit's rise less 0.3 us; after it: holds shorter than a clock period (a longer one with SDA driven keeps it low under the next
+ * rise on any engine — a drive cannot be taken back while TC2 is held, nor the engine's own work after it: limit (a)).
+ * Every read is answered right or not at all: each byte the router reads is the bank's or 0xFF (a released bus), no router STOP
+ * held low, no contention, the bank served */
+static void re_case(const char *tag, const struct tm *speed, unsigned int f)
+{
+	char name[160];
+	u32 c0;
+	unsigned long sb0 = stop_blocked, runs = 0, acked = 0, wrong = 0;
+	unsigned int bad_v = 0, bad_h = 0;
+	int bad_post = 0;
+
+	snprintf(name, sizeof name, "%sRE TC2 held at the early ACK's drive, %ux", tag, f);
+	tm = speed;
+	load(79);
+	ins_factor = f;
+	c0 = hdr.contention[0];
+	for (int pat = 0; pat < 2; pat++) {
+		unsigned char v = pat ? 0xFF : 0x7F;
+
+		for (int i = 0; i < 640; i++)
+			E(0)->data[i] = REF[0].data[i] = v;
+		for (int post = 0; post < 2; post++) {
+			unsigned int step = post ? 100 : 20, cap = post ? (unsigned int)(speed->low + speed->high) - 1 :
+								   (unsigned int)(2 * speed->low + speed->high) - 300;
+
+			for (unsigned int h = step; h <= cap; h += step) {
+				t_read(0x50, -1, 2);
+				dset_arm = 1;
+				dset_pre = post ? 0 : h;
+				dset_post = post ? h : 0;
+				fail_quiet = 1;
+				run(name, 1);
+				fail_quiet = 0;
+				dset_arm = 0;
+				dset_pre = dset_post = 0;
+				runs++;
+				if (sn >= 1 && !samples[0]) {
+					acked++;
+					for (int b = 0; b < 2 && 1 + 9 * b + 8 <= sn; b++) {
+						unsigned int got = 0;
+
+						for (int k = 0; k < 8; k++)
+							got = got << 1 | (unsigned int)samples[1 + 9 * b + k];
+						if (got != v && got != 0xFF && !wrong++) {
+							bad_v = got;
+							bad_h = h;
+							bad_post = post;
+						}
+					}
+				}
+			}
+		}
+	}
+	ins_factor = 1;
+	printf("%s: %lu reads, %lu ACKed, %lu bytes answered wrong, router STOPs held low +%lu\n", name, runs, acked, wrong,
+	       stop_blocked - sb0);
+	if (wrong || stop_blocked != sb0 || hdr.contention[0] != c0 || BANK(0) != 0x50)
+		FAIL("%s: %lu byte(s) answered wrong (first %#x, held %u ns %s the drive), %lu router STOP(s) held low, contention +%u, "
+		     "bank 0 %#x — a read is answered right or not at all", name, wrong, bad_v, bad_h, bad_post ? "after" : "before",
+		     stop_blocked - sb0, hdr.contention[0] - c0, BANK(0));
+}
+
+/* RW (W1307 third look): a write's data-byte ACK when TC2 is held from just after that byte's eighth SCL fall (0-60 ns, 10 ns
+ * apart: before the engine can have driven its ACK — a hold over a drive keeps it on any engine) for a clock period and more (the
+ * ninth clock gone by before the engine looks again), no chip, 400 kHz minimum timing / 50 %, 1x and 3x: the engine never pulls
+ * SDA low under a bit the router drives as 1 nor under its STOP (the router saw a NAK and STOPs: an ACK driven a clock late holds
+ * that STOP low, or lands in the router's next byte — data written wrong, to us or to anyone). Refusing is what is left */
+static void rw_case(const char *tag, const struct tm *speed, unsigned int f)
+{
+	char name[160];
+	unsigned long c0 = m_clobber, sb0 = stop_blocked, runs = 0;
+	static const int wb[4] = { 0x20, 0xFF, 0xFF, 0xFF };
+
+	snprintf(name, sizeof name, "%sRW TC2 held over a written byte's ACK, %ux", tag, f);
+	tm = speed;
+	load(83);
+	ins_factor = f;
+	for (int byte = 1; byte <= 2; byte++)
+		for (unsigned long long h = speed->low + speed->high; h <= 2 * speed->low + speed->high; h += 100)
+			for (unsigned long long d = 0; d <= 60; d += 10) {
+				unsigned long long f8;
+
+				t_write(0x50, wb, 4);
+				f8 = q_edge_n(0, 1 + 9 * byte + 8);
+				stall_from = f8 + d;
+				stall_to = stall_from + h;
+				fail_quiet = 1;
+				run(name, 1);
+				fail_quiet = 0;
+				stall_from = stall_to = 0;
+				runs++;
+			}
+	ins_factor = 1;
+	printf("%s: %lu writes, %lu router bit(s) pulled low, router STOPs held low +%lu\n", name, runs, m_clobber - c0,
+	       stop_blocked - sb0);
+	if (m_clobber != c0 || stop_blocked != sb0)
+		FAIL("%s: the engine pulled SDA low under %lu bit(s) the router drove as 1 and held %lu router STOP(s) low — an ACK "
+		     "driven after the ninth clock", name, m_clobber - c0, stop_blocked - sb0);
+}
+
+/* RX (W1307 third look, (9)): a hidden clock turns any of 0xA0-0xA3 into another — 0xA2 ACKed by a device at 0x51 reads 0xA0,
+ * 0xA1 NAKed (a chip busy in a write cycle) reads 0xA3, 0xA2 NAKed reads 0xA1, 0xA1 ACKed reads 0xA2. A chip at one address and
+ * our bank at the other (the chip's address OFF in the other bank), only the CHIP addressed, TC2 held for a phase or more at every
+ * moment of the address byte (20-100 ns apart): the engine never drives SDA — every transaction is someone else's */
+static void rx_case(const char *tag, const struct tm *speed, unsigned long long hold, unsigned int step, int caddr, int cnak,
+		    const char *what)
+{
+	char name[200];
+	unsigned long d0, runs = 0, bad_runs = 0;
+	long first = -1;
+	unsigned long long a, b;
+	int ours = caddr ^ 1, ob = caddr == 0x50 ? 0 : 1;
+
+	snprintf(name, sizeof name, "%sRX %s, held %llu ns across the address byte", tag, what, hold);
+	tm = speed;
+	load(81);
+	chip_reset(1);
+	chip_addr = caddr;
+	chip_nak = cnak;
+	E(ob)->i2c_addr = SFP_TC_OFF;		/* the chip's address: the census found it (OFF), our bank at the other one */
+	E(!ob)->i2c_addr = (u8)ours;
+	a0_on = ours == 0x50;
+	d0 = eng_drive;
+	for (unsigned long long off = 0;; off += step) {
+		static const int wb[2] = { 0x10, 0x5A };
+		unsigned long dr = eng_drive;
+
+		if (caddr == 0x50 || cnak)
+			t_read(caddr, -1, 1);		/* 0xA1 */
+		if (caddr == 0x51)
+			t_write(caddr, wb, 2);		/* 0xA2 */
+		a = T + 1000;
+		b = a;
+		for (int i = 0; i < qn; i++)
+			if (Q[i].k == OP_WAIT)
+				b += Q[i].ns;
+		if (off > b - a) {
+			qn = 0;
+			xn = 0;
+			break;
+		}
+		stall_from = a + off;
+		stall_to = stall_from + hold;
+		fail_quiet = 1;
+		run(name, 0);
+		fail_quiet = 0;
+		stall_from = stall_to = 0;
+		runs++;
+		if (eng_drive != dr && !bad_runs++)
+			first = (long)off;
+	}
+	chip_reset(0);
+	printf("%s: %lu transactions, %lu with an engine drive\n", name, runs, bad_runs);
+	if (eng_drive != d0)
+		FAIL("%s: the engine drove SDA in %lu of %lu transactions (first with the hold %ld ns in) — someone else's transaction "
+		     "answered", name, bad_runs, runs, first);
+}
+
+/* RF (W1298 §9 F12): a router that sends the address from an interrupt after "START sent" (Linux i2c-mv64xxx: Marvell Armada,
+ * Allwinner) holds SCL low longer after every START — 1.5x to 5x a low phase extra, no hold anywhere, the engine's own time at 1x
+ * and 3x: a listening bank with nobody there frees at the router's first read, a served chip-less bank serves every read and calls
+ * nothing held, and beside a chip a served bank's guard fires and the bank ends OFF. Measured, that low was a hold in every
+ * transaction: a listening bank never freed (the reviewer's s_probe2, first low x2.5-x5) */
+static void rf_case(const char *tag, const struct tm *speed, unsigned int factor, unsigned int pct)
+{
+	char name[192];
+	u32 h0, lf0, c0, jl0;
+
+	tm = speed;
+	ins_factor = factor;
+	start_low_extra = speed->low * pct / 100;
+	snprintf(name, sizeof name, "%sRF START's low +%u%%, %ux: LISTEN, no chip", tag, pct, factor);
+	load(93);
+	E(0)->i2c_addr = SFP_TC_LISTEN | 0x50;
+	lf0 = hdr.listen_free[0];
+	a0_on = 0;
+	t_read(0x50, 0x00, 4);
+	run(name, 1);
+	a0_on = 1;
+	if (BANK(0) != 0x50 || hdr.listen_free[0] - lf0 != 1)
+		FAIL("%s: bank 0 answers %#x after the router's first read — want served (free +%u)", name, BANK(0), hdr.listen_free[0] - lf0);
+	snprintf(name, sizeof name, "%sRF START's low +%u%%, %ux: served, no chip", tag, pct, factor);
+	load(94);
+	h0 = hdr.held;
+	for (int k = 0; k < 20; k++) {
+		t_read(0x50 + (k & 1), (k * 11) & 0x7F, 1 + k % 8);
+		run(name, 1);
+	}
+	t_read(0x50, -1, 4);				/* a current-address read too */
+	run(name, 1);
+	if (hdr.held != h0)
+		FAIL("%s: %u transaction(s) called themselves held — the router's own START low read as a hold", name, hdr.held - h0);
+	snprintf(name, sizeof name, "%sRF START's low +%u%%, %ux: served beside a chip", tag, pct, factor);
+	load(95);
+	chip_reset(1);
+	for (int i = 0; i < 128; i++)
+		E(0)->data[i] = REF[0].data[i] = (unsigned char)~chip_mem[i];
+	c0 = hdr.contention[0];
+	jl0 = hdr.joined_late;
+	for (int k = 0; k < 4; k++)
+		t_read(0x50, (unsigned char)(k * 16), 16);
+	fail_quiet = 1;
+	run(name, 1);
+	fail_quiet = 0;
+	if (!guard_silenced(c0, jl0))
+		FAIL("%s: bank 0 answers %#x, contention +%u — the guard must fire and the bank end OFF", name, BANK(0),
+		     hdr.contention[0] - c0);
+	chip_reset(0);
+	start_low_extra = 0;
+	ins_factor = 1;
+}
+
+/* RC (W1298 §9 F13): a CHIP board as the census leaves it (A0h OFF — the chip answers 0x50 —, A2h served at 0x51), the router
+ * reading the chip with CURRENT-ADDRESS reads (first byte 0xA1), TC2 held once per read — at a random moment with the header's
+ * distribution, and a 1.5-us hold swept across the read 20 ns apart at 400 kHz. One of 0xA1's 0 clocks unseen and the chip's ACK
+ * taken for the last bit reads 0xA2, "write to 0x51": the engine must never drive SDA inside the chip's transaction and its A2h
+ * must stay untouched (before F13: 594 of 20,000 reads at 400 kHz, the reviewer's s_alias2) */
+static void rc_chip_current(const char *tag, const struct tm *speed, int n, unsigned long long sweep_hold)
+{
+	char name[192];
+	static unsigned char before[640];
+	unsigned long reads = 0, drove = 0, touched = 0, nak0 = run_nak, bad0 = run_chip_bad;
+
+	snprintf(name, sizeof name, "%sRC chip board, current-address reads of the chip, %s", tag,
+		 sweep_hold ? "a hold swept across the read" : "one hold at a random moment");
+	tm = speed;
+	load(97);
+	E(0)->i2c_addr = SFP_TC_OFF;
+	a0_on = 0;
+	chip_reset(1);
+	memcpy(before, E(1)->data, sizeof before);
+	for (unsigned long long off = 0, k = 0;; off += 20, k++) {
+		unsigned long long a, b;
+		unsigned char cur = E(1)->cursor;
+
+		if (!sweep_hold && (int)k >= n)
+			break;
+		eng_in_chip = 0;
+		t_read(0x50, -1, 8);
+		rh_window(&a, &b);
+		if (sweep_hold) {
+			if (a + off > b) {
+				qn = 0;
+				xn = 0;
+				break;
+			}
+			stall_from = a + off;
+			stall_to = stall_from + sweep_hold;
+		} else {
+			stall_from = a + (unsigned long long)rand() % (b - a + 1);
+			stall_to = stall_from + rh_hold();
+		}
+		fail_quiet = 1;
+		run(name, 1);
+		fail_quiet = 0;
+		stall_from = stall_to = 0;
+		reads++;
+		if (eng_in_chip)
+			drove++;
+		if (memcmp(before, E(1)->data, sizeof before) || E(1)->cursor != cur || E(1)->write_pending) {
+			touched++;
+			memcpy(before, E(1)->data, sizeof before);
+			E(1)->write_pending = 0;
+		}
+	}
+	chip_reset(0);
+	a0_on = 1;
+	if (drove || touched || run_nak != nak0 || run_chip_bad != bad0)
+		FAIL("%s: in %lu reads the engine drove SDA inside the chip's transaction in %lu, its A2h touched in %lu, the router saw "
+		     "%lu NAKed and %lu wrong reads of the chip — an address byte read out of step must not be ACKed", name, reads, drove,
+		     touched, run_nak - nak0, run_chip_bad - bad0);
+}
+
+static void hold_scenarios(void)
+{
+	static const struct tm *const speeds[] = { &SM, &FM, &SYM400 };
+	static const char *const names[] = { "100k", "400k", "400k50" };
+	const struct tm *t0 = tm;
+
+	for (int i = 0; i < 3; i++) {
+		char t[32];
+
+		tm = speeds[i];
+		wake_ns = 400;
+		snprintf(t, sizeof t, "%s ", names[i]);
+		SH_ALLOW(rh_chipless(t, 0, 2000));
+		SH_ALLOW(rh_chipless(t, 1, 500));
+		SH_ALLOW(rh_chip(t, 300));
+	}
+	SH_ALLOW(rs_sweep("400k ", &FM, 1500, 20));
+	SH_ALLOW(rs_sweep("400k ", &FM, 3000, 20));
+	SH_ALLOW(rs_sweep("400k50 ", &SYM400, 1500, 20));
+	SH_ALLOW(rs_sweep("400k50 ", &SYM400, 3000, 20));
+	SH_ALLOW(rs_sweep("100k ", &SM, 6000, 50));
+	SH_ALLOW(ra_late_ack("100k ", &SM));
+	SH_ALLOW(ra_late_ack("400k ", &FM));
+	SH_ALLOW(ra_late_ack("400k50 ", &SYM400));
+	for (unsigned int f = 1; f <= 3; f += 2) {
+		SH_ALLOW(rw_case("400k ", &FM, f));
+		SH_ALLOW(rw_case("400k50 ", &SYM400, f));
+		SH_ALLOW(re_case("400k ", &FM, f));
+		SH_ALLOW(re_case("400k50 ", &SYM400, f));
+		SH_ALLOW(re_case("100k ", &SM, f));
+	}
+	SH_ALLOW(rx_case("400k ", &FM, 2000, 20, 0x51, 0, "a device at 0x51 alone, writes to it"));
+	SH_ALLOW(rx_case("400k ", &FM, 2000, 20, 0x51, 1, "a device at 0x51 NAKing its address, writes to it"));
+	SH_ALLOW(rx_case("400k ", &FM, 2000, 20, 0x50, 1, "a chip at 0x50 NAKing its address, reads of it"));
+	SH_ALLOW(rx_case("400k ", &FM, 2000, 20, 0x50, 0, "a chip at 0x50, reads of it"));
+	SH_ALLOW(rx_case("100k ", &SM, 4400, 100, 0x51, 0, "a device at 0x51 alone, writes to it"));
+	SH_ALLOW(rx_case("100k ", &SM, 4400, 100, 0x50, 1, "a chip at 0x50 NAKing its address, reads of it"));
+	SH_ALLOW(rc_chip_current("400k ", &FM, 4000, 0));
+	SH_ALLOW(rc_chip_current("400k50 ", &SYM400, 4000, 0));
+	SH_ALLOW(rc_chip_current("400k ", &FM, 0, 1500));
+	{
+		static const struct tm *const sp[] = { &SM, &FM, &SYM400 };
+		static const char *const nm[] = { "100k ", "400k ", "400k50 " };
+		static const unsigned int pct[] = { 150, 400 };
+
+		for (int i = 0; i < 3; i++)
+			for (int f = 1; f <= 3; f += 2)
+				for (int k = 0; k < 2; k++)
+					SH_ALLOW(rf_case(nm[i], sp[i], (unsigned)f, pct[k]));
+	}
+	tm = t0;
+	printf("RH no chip: %lu reads held at random moments (%lu with a hold the engine saw): %lu bank(s) OFF, %lu contention(s), "
+	       "%lu bank-reads spent listening\n", rh_reads_chipless, rh_held_reads, rh_off_chipless, rh_cont_chipless,
+	       rh_listen_chipless);
+	if (rh_cont_chipless)
+		FAIL("RH no chip: %lu contention(s) on a bus with no chip — a hold read as another device", rh_cont_chipless);
 }
 
 static unsigned chip_runs, chip_bad;
@@ -1090,6 +2194,7 @@ static int scenarios(const struct tm *speed, unsigned long long wake, const char
 	}
 
 	chip_scenarios(tag);
+	share_scenarios(tag);
 	return fails - f0;
 }
 
@@ -1194,7 +2299,7 @@ static void stock_clauses(const char *pass)
 		tm = &SM;
 		wake_ns = 400;
 		load(41);
-		chip_traffic("mutant A0h at 0x50 beside a physical EEPROM", 0x50);
+		SH_ALLOW(chip_traffic("mutant A0h at 0x50 beside a physical EEPROM", 0x50));
 		drove = eng_in_chip;
 		printf("positive control (A0h at 0x50 beside a physical EEPROM): %s\n",
 		       fails > f0 ? "caught" : "NOT CAUGHT — the test is blind to an emulation answering beside the chip");
@@ -1251,7 +2356,6 @@ static void stock_clauses(const char *pass)
 
 /* ------------------------------------------------------------------------------------------------ K F B7 D (W1239) */
 static const struct tm SYM100 = { 5000, 5000, 5000, 5000, 5000, 5000, 300 };		/* 100 kHz, 50 % duty */
-static const struct tm SYM400 = { 1250, 1250, 1250, 1250, 1250, 1300, 100 };		/* 400 kHz, 50 % duty */
 static const struct tm BB31 = { 16000, 16000, 16000, 16000, 16000, 16000, 2000 };	/* ~31 kHz, bit-banged */
 
 /* run the queued ops without the expectation bookkeeping of run(): the engine starts parked, the first op `lead` ns away */
@@ -1501,6 +2605,791 @@ static void clause_e(const char *name, const struct tm *speed, unsigned long lon
 	       e_fired - fired0, n);
 }
 
+/* ---- RP (W1307): the router is not ideal, TC2 is held by its own Linux CPU — the auditor's probes P1-P7 (W1307 §2.2), each with
+ * the router's bus result checked. Limits: the r682 engine's own counts on the same stimulus (W1307 §2.2's tables) or better.
+ * one_read: a random read (START addr+W off Sr addr+R nb STOP) and what the ROUTER saw */
+enum { RP_OK, RP_NAK_ADDRW, RP_NAK_OFF, RP_NAK_SR, RP_GARBLED, RP_SHORT, RP_N };
+
+static int one_read(int addr, int off, int nb)
+{
+	int n = addr - 0x50, si = 0;
+
+	fail_quiet = 1;
+	t_read(addr, off, nb);
+	run("RP", 1);
+	fail_quiet = 0;
+	if (sn < 1)
+		return RP_SHORT;
+	if (samples[si++])
+		return RP_NAK_ADDRW;
+	if (sn < 2)
+		return RP_SHORT;
+	if (samples[si++])
+		return RP_NAK_OFF;
+	if (sn < 3)
+		return RP_SHORT;
+	if (samples[si++])
+		return RP_NAK_SR;
+	if (sn < 3 + 8 * nb)
+		return RP_SHORT;
+	for (int i = 0; i < nb; i++) {
+		int v = 0;
+
+		for (int b = 0; b < 8; b++)
+			v = v << 1 | samples[si++];
+		if (v != E(n)->data[(off + i) & 0xFF])
+			return RP_GARBLED;
+	}
+	return RP_OK;
+}
+
+static int rp_naks(const int *c) { return c[RP_NAK_ADDRW] + c[RP_NAK_OFF] + c[RP_NAK_SR]; }
+
+/* P1: a controller that pauses after every byte's ACK clock (an interrupt or a poll per byte), chip-less, both banks served: every
+ * read exact, never "held" (the engine before W1307 judged the re-addressed byte on the whole transaction's phases: F-E1) */
+static void rp_pause(void)
+{
+	static const struct tm *const sp[] = { &SM, &FM, &SYM400 };
+	static const char *const nm[] = { "100k", "400k", "400k50" };
+	static const unsigned long long pause[] = { 0, 2000, 5000, 8000, 10000, 15000, 30000, 100000 };
+
+	for (int s = 0; s < 3; s++)
+		for (unsigned p = 0; p < sizeof pause / sizeof pause[0]; p++) {
+			int c[RP_N] = { 0 };
+			u32 h0;
+
+			tm = sp[s];
+			byte_pause = pause[p];
+			load(1000 + p);
+			h0 = hdr.held;
+			for (int k = 0; k < 200; k++)
+				c[one_read(0x50 + (k & 1), 0x10 + (k % 64), 8)]++;
+			byte_pause = 0;
+			if (c[RP_OK] != 200 || hdr.held != h0)
+				FAIL("RP P1 %s, a %llu-ns pause after every byte: %d of 200 reads exact (NAK %d, garbled %d), held +%u — the r682 "
+				     "engine: 200, 0", nm[s], pause[p], c[RP_OK], rp_naks(c), c[RP_GARBLED], hdr.held - h0);
+		}
+}
+
+/* P2: a master that ACKs its LAST read byte too, then STOPs (F-E2): every read exact, no contention, no bank listening */
+static void rp_sloppy(void)
+{
+	static const struct tm *const sp[] = { &SM, &FM, &SYM400 };
+	static const char *const nm[] = { "100k", "400k", "400k50" };
+
+	for (int s = 0; s < 3; s++)
+		for (int nb = 1; nb <= 4; nb += 3) {
+			int c[RP_N] = { 0 }, lis = 0;
+			u32 c0;
+
+			tm = sp[s];
+			sloppy_ack = 1;
+			load(2000 + (unsigned)s);
+			c0 = hdr.contention[0] + hdr.contention[1];
+			for (int k = 0; k < 300; k++) {
+				c[one_read(0x50 + (k & 1), 0x10 + (k % 64), nb)]++;
+				if ((BANK(0) | BANK(1)) & SFP_TC_LISTEN)
+					lis++;
+			}
+			sloppy_ack = 0;
+			if (c[RP_OK] != 300 || hdr.contention[0] + hdr.contention[1] != c0 || lis)
+				FAIL("RP P2 %s, %d-byte reads, the master ACKs its last byte then STOPs: %d of 300 exact (NAK %d, garbled %d), "
+				     "contention +%u, %d reads left a bank listening — the r682 engine: 300, 0, 0", nm[s], nb, c[RP_OK],
+				     rp_naks(c), c[RP_GARBLED], hdr.contention[0] + hdr.contention[1] - c0, lis);
+		}
+}
+
+/* P7: a regular router whose repeated START holds SCL high longer than the minimum: every read exact */
+static void rp_long_sr(void)
+{
+	static const unsigned long long su[] = { 4700, 6000, 7000, 10000, 20000 };
+	static const unsigned long long su4[] = { 600, 1250, 2000, 3000, 5000 };
+	const struct tm *t0 = tm;
+	struct tm t;
+
+	for (int f = 0; f < 2; f++)
+		for (unsigned i = 0; i < 5; i++) {
+			int c[RP_N] = { 0 };
+
+			t = f ? SYM400 : SM;
+			t.susta = f ? su4[i] : su[i];
+			tm = &t;
+			load(7000 + (unsigned)f);
+			for (int k = 0; k < 100; k++)
+				c[one_read(0x50 + (k & 1), 0x10 + k % 64, 8)]++;
+			if (c[RP_OK] != 100)
+				FAIL("RP P7 %s, repeated START with SCL high %.2f us: %d of 100 exact (NAK at Sr %d, other %d) — the r682 "
+				     "engine: 100", f ? "400k50" : "100k", (t.susta + t.hdsta) / 1000.0, c[RP_OK], c[RP_NAK_SR],
+				     100 - c[RP_OK] - c[RP_NAK_SR]);
+		}
+	tm = t0;
+}
+
+/* the measured SMP conditions (sfp_i2c_tc.h): the first look late behind CPU1's exception entry, and CPU1's exceptions at a
+ * Poisson rate through the read, each holding TC2 for the header's distribution (rh_hold) */
+static unsigned long long rp_wake(int busy)
+{
+	int r = rand() % 100;
+
+	if (!busy)
+		return r < 99 ? 800 + (unsigned)rand() % 1200 : 2000 + (unsigned)rand() % 2400;
+	return r < 99 ? 1900 + (unsigned)rand() % 1300 : 3200 + (unsigned)rand() % 1200;
+}
+
+static double rp_urand(void) { return (rand() + 1.0) / (RAND_MAX + 2.0); }
+
+/* ln x for 0 < x <= 1 without libm (the gate builds this test without -lm): x = m * 2^-e with m in [0.5, 1), then
+ * ln m = 2 atanh((m - 1) / (m + 1)) by its series — exact to double precision well within the 30 terms */
+static double rp_ln(double x)
+{
+	double m = x, z, z2, t, sum = 0;
+	int e = 0;
+
+	while (m < 0.5) {
+		m *= 2;
+		e++;
+	}
+	z = (m - 1) / (m + 1);
+	z2 = z * z;
+	t = z;
+	for (int k = 1; k < 60; k += 2) {
+		sum += t / k;
+		t *= z2;
+	}
+	return 2 * sum - e * 0.69314718055994530942;
+}
+
+static void rp_poisson(unsigned long long a, unsigned long long b, double rate)
+{
+	unsigned long long tt = a;
+
+	nstalls = 0;
+	stall_i = 0;
+	while (rate > 0 && nstalls < NSTALL) {
+		tt += (unsigned long long)(-rp_ln(rp_urand()) / rate * 1e9);
+		if (tt > b)
+			break;
+		stalls_from[nstalls] = tt;
+		stalls_to[nstalls] = tt + rh_hold();
+		nstalls++;
+	}
+}
+
+/* P3: chip-less, both banks served, 4,000 random 8-byte reads under those conditions at 100 kHz (the engine's dependable speed:
+ * at 400 kHz a hold garbles a read on every engine — no clock stretching, W1307 F-E5): NAKed + garbled reads at most the r682
+ * engine's on the same stimulus (W1307 §2.2: 2 + 3 at 2,000 holds/s, 4 + 18 at 10,000), no bank OFF, no contention */
+static void rp_holds(double rate, int limit)
+{
+	int c[RP_N] = { 0 }, off = 0;
+	u32 c0;
+
+	tm = &SM;
+	ins_factor = 2;
+	load(3000);
+	c0 = hdr.contention[0] + hdr.contention[1];
+	for (int k = 0; k < 4000 && !off; k++) {
+		unsigned long long a, b;
+		int addr = 0x50 + (k & 1), o = 0x10 + (k % 64);
+
+		wake_ns = rp_wake(1);
+		t_read(addr, o, 8);
+		rh_window(&a, &b);
+		xn = 0;
+		qn = 0;
+		rp_poisson(a, b, rate);
+		c[one_read(addr, o, 8)]++;
+		if (BANK(0) == SFP_TC_OFF || BANK(1) == SFP_TC_OFF)
+			off = 1;
+	}
+	nstalls = stall_i = 0;
+	ins_factor = 1;
+	wake_ns = 400;
+	printf("RP P3 100k, CPU1 busy, %.0f holds/s: %d of 4000 exact, NAK %d, garbled %d, short %d (limit %d NAK + garbled)\n", rate,
+	       c[RP_OK], rp_naks(c), c[RP_GARBLED], c[RP_SHORT], limit);
+	if (rp_naks(c) + c[RP_GARBLED] + c[RP_SHORT] > limit || off || hdr.contention[0] + hdr.contention[1] != c0)
+		FAIL("RP P3 100k, CPU1 busy, %.0f holds/s: NAK %d + garbled %d + short %d > %d (the r682 engine's), bank OFF %d, "
+		     "contention +%u", rate, rp_naks(c), c[RP_GARBLED], c[RP_SHORT], limit, off,
+		     hdr.contention[0] + hdr.contention[1] - c0);
+}
+
+/* P4: a chip-less board whose census was "unknown" (both banks LISTEN) — 200 boots, each up to 60 random reads alternating 0x50 /
+ * 0x51 under the measured conditions and with routers of different clocking: both banks served in every boot, never OFF */
+static void rp_listen(const char *nm, const struct tm *t, int busy, double rate, unsigned factor, unsigned long long bp,
+		      unsigned long long pre, unsigned long long sl)
+{
+	int never = 0, off = 0, worst = 0;
+
+	tm = t;
+	ins_factor = factor;
+	byte_pause = bp;
+	preack_pause = pre;
+	start_low_extra = sl;
+	for (int bt = 0; bt < 200; bt++) {
+		int k;
+
+		load(4000 + (unsigned)bt);
+		E(0)->i2c_addr = SFP_TC_LISTEN | 0x50;
+		E(1)->i2c_addr = SFP_TC_LISTEN | 0x51;
+		for (k = 0; k < 60; k++) {
+			unsigned long long a, b;
+			int addr = 0x50 + (k & 1);
+
+			if (BANK(0) == 0x50 && BANK(1) == 0x51)
+				break;
+			wake_ns = rp_wake(busy);
+			t_read(addr, 0x10, 4);
+			rh_window(&a, &b);
+			xn = 0;
+			qn = 0;
+			rp_poisson(a, b, rate);
+			(void)one_read(addr, 0x10, 4);
+			if (BANK(0) == SFP_TC_OFF || BANK(1) == SFP_TC_OFF) {
+				off++;
+				break;
+			}
+		}
+		nstalls = stall_i = 0;
+		if (k >= 60)
+			never++;
+		else if (k > worst)
+			worst = k;
+	}
+	ins_factor = 1;
+	byte_pause = preack_pause = start_low_extra = 0;
+	wake_ns = 400;
+	if (never || off)
+		FAIL("RP P4 %s: both banks LISTEN on a chip-less board — never served within 60 reads in %d of 200 boots, a bank OFF in "
+		     "%d", nm, never, off);
+	printf("RP P4 %s: served in every boot, worst after %d reads\n", nm, worst);
+}
+
+/* P5: a chip board whose census was "unknown" (bank 0 LISTEN at 0x50): the chip NAKs ONE address byte (a 24Cxx in its write
+ * cycle), then answers again — the next 40 reads of the chip all deliver the chip's bytes, nothing garbled or NAKed, and bank 0
+ * ends OFF (the guard fires; the engine before W1307 stayed "served" on top of the chip behind a byte-wise router) */
+static void rp_write_cycle(const char *nm, const struct tm *t, unsigned long long pause)
+{
+	int ok = 0, bad = 0, nak = 0;
+
+	tm = t;
+	byte_pause = pause;
+	load(5000);
+	chip_reset(1);
+	for (int i = 0; i < 256; i++)
+		chip_mem[i] = ref_chip[i] = (unsigned char)(i * 37 + 11);
+	for (int i = 0; i < 256; i++)
+		E(0)->data[i] = REF[0].data[i] = (unsigned char)~chip_mem[i];	/* our image differs from the chip's */
+	a0_on = 0;
+	E(0)->i2c_addr = SFP_TC_LISTEN | 0x50;
+	chip_on = 0;				/* the write cycle: nobody ACKs this one address byte */
+	fail_quiet = 1;
+	t_read(0x50, 0x00, 8);
+	run("RP P5", 1);
+	chip_on = 1;
+	c_st = C_IDLE;
+	c_low = 0;
+	for (int k = 0; k < 40; k++) {
+		int si = 3, wrong = 0, o = (k * 8) & 0xFF;
+
+		t_read(0x50, o, 8);
+		run("RP P5", 1);
+		if (sn < 3 || samples[0] || samples[1] || samples[2]) {
+			nak++;
+			continue;
+		}
+		for (int i = 0; i < 8 && si + 8 <= sn; i++) {
+			int v = 0;
+
+			for (int b = 0; b < 8; b++)
+				v = v << 1 | samples[si++];
+			if (v != chip_mem[(o + i) & 0xFF])
+				wrong = 1;
+		}
+		if (wrong)
+			bad++;
+		else
+			ok++;
+	}
+	fail_quiet = 0;
+	if (ok != 40 || BANK(0) != SFP_TC_OFF)
+		FAIL("RP P5 %s, pause %llu ns: after the chip's one NAK, %d of 40 reads deliver the chip's bytes (%d garbled, %d NAKed), "
+		     "bank 0 ends %#x — want 40 and OFF", nm, pause, ok, bad, nak, BANK(0));
+	chip_reset(0);
+	a0_on = 1;
+	byte_pause = 0;
+}
+
+/* P6: a chip board as the census leaves it (A0h OFF, A2h served): current-address reads of the chip (0x50), one hold each at a
+ * random moment — the engine never drives inside them, takes nothing as a write, A2h stays served, and the router reads the
+ * chip's bytes in every read (the engine before W1307: 3 drives in 3,000 at 400 kHz 50 %, A2h left listening) */
+static void rp_chip_board(const char *nm, const struct tm *t)
+{
+	unsigned long drove0, nak0, bad0;
+	u32 wr0;
+
+	tm = t;
+	load(6000);
+	chip_reset(1);
+	a0_on = 0;
+	E(0)->i2c_addr = SFP_TC_OFF;
+	drove0 = eng_in_chip;
+	nak0 = run_nak;
+	bad0 = run_chip_bad;
+	wr0 = hdr.wr_bytes;
+	for (int k = 0; k < 3000; k++) {
+		unsigned long long a, b;
+		int nb = 1 + rand() % 8;
+
+		t_read(0x50, -1, nb);
+		rh_window(&a, &b);
+		xn = 0;
+		qn = 0;
+		stall_from = a + (unsigned long long)rand() % (b - a + 1);
+		stall_to = stall_from + rh_hold();
+		fail_quiet = 1;
+		t_read(0x50, -1, nb);
+		run("RP P6", 1);
+		fail_quiet = 0;
+		stall_from = stall_to = 0;
+	}
+	if (eng_in_chip != drove0 || hdr.wr_bytes != wr0 || BANK(1) != 0x51 || run_nak != nak0 || run_chip_bad != bad0)
+		FAIL("RP P6 %s: 3000 held reads of the chip — the engine drove SDA inside them %lu times, took %u bytes as writes, A2h "
+		     "answers %#x, the router saw %lu NAKed and %lu wrong reads — want 0, 0, 0x51, 0, 0", nm, eng_in_chip - drove0,
+		     hdr.wr_bytes - wr0, BANK(1), run_nak - nak0, run_chip_bad - bad0);
+	chip_reset(0);
+	a0_on = 1;
+}
+
+/* RP-C sweep (W1307): a chip board as the census leaves it (A0h OFF, A2h served), the chip's memory full of bytes that look like
+ * our own addresses (0xA2 / 0xA3 / 0xA0 / 0xA1), current-address reads of the chip with a hold swept across the read: the engine
+ * may lose the transaction (TC2 away: an SDA edge with SCL high it cannot place), but it never takes a data byte for an address of
+ * its own — never drives inside the chip's read, takes nothing as a write, and the router reads the chip's bytes */
+static void rp_chip_sweep(const char *nm, const struct tm *t, unsigned long long hold, unsigned int step)
+{
+	unsigned long drove0, nak0, bad0, reads = 0;
+	u32 wr0;
+
+	tm = t;
+	load(6100);
+	chip_reset(1);
+	for (int i = 0; i < 256; i++)
+		chip_mem[i] = ref_chip[i] = (unsigned char)(0xA0 | ((i * 7 + 2) & 3));
+	a0_on = 0;
+	E(0)->i2c_addr = SFP_TC_OFF;
+	drove0 = eng_in_chip;
+	nak0 = run_nak;
+	bad0 = run_chip_bad;
+	wr0 = hdr.wr_bytes;
+	for (unsigned long long off = 0;; off += step) {
+		unsigned long long a, b;
+
+		t_read(0x50, -1, 6);
+		rh_window(&a, &b);
+		if (a + off > b) {
+			qn = xn = 0;
+			break;
+		}
+		stall_from = a + off;
+		stall_to = stall_from + hold;
+		fail_quiet = 1;
+		run("RP chip sweep", 1);
+		fail_quiet = 0;
+		stall_from = stall_to = 0;
+		reads++;
+	}
+	if (eng_in_chip != drove0 || hdr.wr_bytes != wr0 || BANK(1) != 0x51 || run_nak != nak0 || run_chip_bad != bad0)
+		FAIL("RP P6 sweep %s, hold %llu ns: %lu reads of a chip holding 0xA0-0xA3 — the engine drove SDA inside them %lu times, "
+		     "took %u bytes as writes, A2h answers %#x, the router saw %lu NAKed and %lu wrong reads — want 0, 0, 0x51, 0, 0", nm,
+		     hold, reads, eng_in_chip - drove0, hdr.wr_bytes - wr0, BANK(1), run_nak - nak0, run_chip_bad - bad0);
+	chip_reset(0);
+	a0_on = 1;
+}
+
+/* RP-L sweep (W1307): bank 0 LISTENING beside a chip at 0x50 whose memory is all 0xFF, current-address reads of the chip with a
+ * hold swept across the read: a sample of the ninth clock taken after TC2 was away may land on a later clock — a data 1 that reads
+ * "nobody answered". The bank must never be served beside the chip, never drive, and the router reads the chip's bytes */
+static void rp_listen_sweep(const char *nm, const struct tm *t, unsigned long long hold, unsigned int step)
+{
+	unsigned long drove0, nak0, bad0, reads = 0, freed = 0;
+
+	tm = t;
+	load(6200);
+	chip_reset(1);
+	for (int i = 0; i < 256; i++)
+		chip_mem[i] = ref_chip[i] = 0xFF;
+	a0_on = 0;
+	drove0 = eng_in_chip;
+	nak0 = run_nak;
+	bad0 = run_chip_bad;
+	for (unsigned long long off = 0;; off += step) {
+		unsigned long long a, b;
+
+		E(0)->i2c_addr = SFP_TC_LISTEN | 0x50;
+		consec[0] = 0;
+		bank_set(0, SFP_TC_LISTEN | 0x50);
+		t_read(0x50, -1, 2);
+		rh_window(&a, &b);
+		if (a + off > b) {
+			qn = xn = 0;
+			break;
+		}
+		stall_from = a + off;
+		stall_to = stall_from + hold;
+		fail_quiet = 1;
+		run("RP listen sweep", 1);
+		fail_quiet = 0;
+		stall_from = stall_to = 0;
+		reads++;
+		if (BANK(0) == 0x50)
+			freed++;
+	}
+	if (freed || eng_in_chip != drove0 || run_nak != nak0 || run_chip_bad != bad0)
+		FAIL("RP P5 sweep %s, hold %llu ns: %lu reads of the chip with bank 0 listening — freed beside the chip %lu times, drove "
+		     "%lu, the router saw %lu NAKed and %lu wrong reads — want all 0", nm, hold, reads, freed, eng_in_chip - drove0,
+		     run_nak - nak0, run_chip_bad - bad0);
+	chip_reset(0);
+	a0_on = 1;
+	E(0)->i2c_addr = 0x50;
+}
+
+/* ---- RP, the re-review's probes (W1307 §re-review N1-N6), the router's result checked */
+
+/* N1 (R-3): at 400 kHz minimum timing a TC2 hold as long as the high phase (0.6-0.72 us) but shorter than a WORK-free gap's old
+ * allowance (0.75 us) hid a clock with no "away": false contentions with both banks served, false foreign ACKs on a listening
+ * bank of an empty bus. One hold per read, swept across the read; chip-less: no contention, no foreign ACK, no bank OFF */
+static void rp_n1(unsigned factor, unsigned long long hold, int listen_mode)
+{
+	unsigned long long a, b, span;
+	u32 c0, f0;
+	int off = 0;
+
+	tm = &FM;
+	ins_factor = factor;
+	load(9000);
+	t_read(0x50, 0x10, 4);
+	rh_window(&a, &b);
+	xn = qn = 0;
+	span = b - a;
+	c0 = hdr.contention[0] + hdr.contention[1];
+	f0 = hdr.foreign_ack[0] + hdr.foreign_ack[1];
+	for (unsigned long long o = 0; o < span; o += 50) {
+		if (listen_mode) {
+			E(0)->i2c_addr = SFP_TC_LISTEN | 0x50;
+			consec[0] = 0;
+			bank_set(0, SFP_TC_LISTEN | 0x50);
+		} else if (BANK(0) != 0x50) {
+			bank_set(0, 0x50);
+		}
+		t_read(0x50, 0x10, 4);
+		rh_window(&a, &b);
+		xn = qn = 0;
+		stall_from = a + o;
+		stall_to = stall_from + hold;
+		(void)one_read(0x50, 0x10, 4);
+		stall_from = stall_to = 0;
+		if (BANK(0) == SFP_TC_OFF)
+			off++;
+	}
+	ins_factor = 1;
+	E(0)->i2c_addr = 0x50;
+	if (hdr.contention[0] + hdr.contention[1] != c0 || hdr.foreign_ack[0] + hdr.foreign_ack[1] != f0 || off)
+		FAIL("RP N1 400k minimum x%u, hold %llu ns swept, %s: contention +%u, foreign ACK +%u, bank OFF %d — a hidden clock "
+		     "read as another device", factor, hold, listen_mode ? "bank 0 listening" : "both served",
+		     hdr.contention[0] + hdr.contention[1] - c0, hdr.foreign_ack[0] + hdr.foreign_ack[1] - f0, off);
+}
+
+static void rp_place(double rate, unsigned long long hold, unsigned long long lead)
+{
+	unsigned long long a, b, tt;
+
+	rh_window(&a, &b);
+	xn = qn = 0;
+	nstalls = stall_i = 0;
+	tt = a > lead ? a - lead : a;
+	while (rate > 0 && nstalls < NSTALL) {
+		tt += (unsigned long long)(-rp_ln(rp_urand()) / rate * 1e9);
+		if (tt > b)
+			break;
+		stalls_from[nstalls] = tt;
+		stalls_to[nstalls] = tt + (hold ? hold : rh_hold());
+		nstalls++;
+	}
+}
+
+/* N2-C (R-1): a chip board (A0h OFF beside the chip), the emulated A2h read at 100 kHz with 800-ns gaps that hide no clock at a
+ * Poisson rate — the write-address gate refused 128 of 1,000 at 2,000/s and 743 at 20,000/s (any away voided the address): now
+ * an away shorter than the shortest phase voids nothing */
+static void rp_n2c(double rate, int limit)
+{
+	int c[RP_N] = { 0 };
+
+	tm = &SM;
+	load(9300);
+	chip_reset(1);
+	a0_on = 0;
+	E(0)->i2c_addr = SFP_TC_OFF;
+	for (int k = 0; k < 1000; k++) {
+		t_read(0x51, 0x10 + k % 64, 8);
+		rp_place(rate, 800, 3000);
+		c[one_read(0x51, 0x10 + k % 64, 8)]++;
+	}
+	nstalls = stall_i = 0;
+	chip_reset(0);
+	a0_on = 1;
+	printf("RP N2-C 100k chip board, A2h reads, %.0f gaps/s of 800 ns: %d of 1000 exact, NAK %d, garbled %d\n", rate, c[RP_OK],
+	       rp_naks(c), c[RP_GARBLED]);
+	if (rp_naks(c) + c[RP_GARBLED] + c[RP_SHORT] > limit)
+		FAIL("RP N2-C 100k chip board, %.0f gaps/s of 800 ns: NAK %d + garbled %d > %d — a short away voided an address", rate,
+		     rp_naks(c), c[RP_GARBLED], limit);
+}
+
+/* N2-E (R-1): a chip-less board whose census was unknown behind a router that reads only A0h: bank 0 frees at the first read,
+ * bank 1 listens for good and kept the write-address gate on — 292 / 426 of 3,000 A0h reads NAKed at 1,500 / 2,000 holds/s
+ * (the header's distribution). Limit: the r682 engine's rate on the same holds (P3: 2 + 3 per 4,000 at 2,000/s) */
+static void rp_n2e(double rate, unsigned factor, int limit)
+{
+	int c[RP_N] = { 0 };
+
+	tm = &SM;
+	ins_factor = factor;
+	load(9400);
+	E(0)->i2c_addr = SFP_TC_LISTEN | 0x50;
+	E(1)->i2c_addr = SFP_TC_LISTEN | 0x51;
+	for (int k = 0; k < 20 && BANK(0) != 0x50; k++)
+		(void)one_read(0x50, 0x10, 4);		/* the router's first reads free A0h */
+	for (int k = 0; k < 3000; k++) {
+		int o = 0x10 + k % 64;
+
+		t_read(0x50, o, 8);
+		rp_place(rate, 0, 0);
+		c[one_read(0x50, o, 8)]++;
+	}
+	nstalls = stall_i = 0;
+	ins_factor = 1;
+	printf("RP N2-E 100k chip-less, A0h only, bank 1 listening, %.0f holds/s x%u: %d of 3000 exact, NAK %d, garbled %d\n", rate,
+	       factor, c[RP_OK], rp_naks(c), c[RP_GARBLED]);
+	if (rp_naks(c) + c[RP_GARBLED] + c[RP_SHORT] > limit)
+		FAIL("RP N2-E 100k, %.0f holds/s x%u: NAK %d + garbled %d > %d — the write-address gate on a chip-less board", rate,
+		     factor, rp_naks(c), c[RP_GARBLED], limit);
+}
+
+/* N3 (R-8): the engine's own released 1 rising slowly (a weak pull-up), no hold: the guard took the rise for the router's STOP and
+ * stopped serving (at 400 kHz from a 1.5-1.8-us rise). Now SCL falling after the rise is the bit going on: no read cut, no
+ * contention, the bank still served — up to a rise longer than the low phase (1.5 us at 400 kHz at 1x / 2x, 1.35 us at 3x, where
+ * the engine's own look comes later into the high phase; at 1.8 us the release is still rising into the next clock's high phase
+ * and the router's own bits are lost too: a bus out of specification, 300 ns there) */
+static void rp_n3(const char *nm, const struct tm *t, unsigned long long rise)
+{
+	int cut = 0;
+	u32 c0;
+
+	tm = t;
+	load(8000);
+	rise_ns = rise;
+	c0 = hdr.contention[0];
+	for (int k = 0; k < 100; k++) {
+		u32 rb = hdr.rd_bytes;
+
+		(void)one_read(0x50, 0x10 + (k % 64), 8);
+		if (hdr.rd_bytes - rb != 8)
+			cut++;
+	}
+	rise_ns = rise_until = 0;
+	if (cut || hdr.contention[0] != c0 || BANK(0) != 0x50)
+		FAIL("RP N3 %s %ux, our release rising in %llu ns: %d of 100 reads cut, contention +%u, bank %#x — a slow pull-up read "
+		     "as the router's STOP", nm, ins_factor, rise, cut, hdr.contention[0] - c0, BANK(0));
+}
+
+/* N5 (R-2): reads in TWO transactions (write the offset, STOP, read), CPU1's holds at 100 kHz: a STOP seen across a short away was
+ * not believed and the second transaction followed as someone else's (15 / 104 of 6,000 NAKed at the second transaction at 2,000 /
+ * 10,000 holds/s). Limit: the r682 engine's NAKs over the whole read on the same holds — 1 / 9 (W1307 rr/probe out_n5.txt) */
+static int rp_split(int addr, int off, int nb)
+{
+	int n = addr - 0x50, si = 0, b1[1] = { off };
+
+	fail_quiet = 1;
+	t_write(addr, b1, 1);
+	t_read(addr, -1, nb);
+	run("RP N5", 1);
+	fail_quiet = 0;
+	if (sn < 3 || samples[0] || samples[1] || samples[2])
+		return RP_NAK_SR;
+	if (sn < 3 + 8 * nb)
+		return RP_SHORT;
+	si = 3;
+	for (int i = 0; i < nb; i++) {
+		int v = 0;
+
+		for (int b = 0; b < 8; b++)
+			v = v << 1 | samples[si++];
+		if (v != E(n)->data[(off + i) & 0xFF])
+			return RP_GARBLED;
+	}
+	return RP_OK;
+}
+
+static void rp_n5(double rate, int limit)
+{
+	int c[RP_N] = { 0 };
+
+	tm = &SM;
+	load(9500);
+	for (int k = 0; k < 6000; k++) {
+		int addr = 0x50 + (k & 1), o = 0x10 + k % 64, b1[1] = { o };
+
+		t_write(addr, b1, 1);
+		t_read(addr, -1, 8);
+		rp_place(rate, 0, 0);
+		c[rp_split(addr, o, 8)]++;
+	}
+	nstalls = stall_i = 0;
+	printf("RP N5 100k split reads, %.0f holds/s: %d of 6000 exact, NAK %d, garbled %d (limit %d)\n", rate, c[RP_OK], rp_naks(c),
+	       c[RP_GARBLED], limit);
+	if (rp_naks(c) + c[RP_SHORT] > limit)
+		FAIL("RP N5 100k split reads, %.0f holds/s: NAK %d + short %d > %d (the r682 engine's)", rate, rp_naks(c), c[RP_SHORT],
+		     limit);
+}
+
+/* N6 (R-4): plain service at 400 kHz, no hold, an ideal router, at the engine's measured look cost: every read exact with the
+ * first look at 0.4 us and at 1.4 us (past t_HD;STA: a bit-7 join), at 1x, 2x and 3x (W1307 third look: the early ACK — before it
+ * every 3x read was NAKed: the path from the eighth bit's fall to the drive was 148 instructions) */
+static void rp_n6(const char *nm, const struct tm *t, unsigned factor, unsigned long long wake, int judge)
+{
+	int c[RP_N] = { 0 };
+
+	tm = t;
+	ins_factor = factor;
+	wake_ns = wake;
+	load(9600);
+	for (int k = 0; k < 1000; k++)
+		c[one_read(0x50 + (k & 1), 0x10 + k % 64, 8)]++;
+	ins_factor = 1;
+	wake_ns = 400;
+	printf("RP N6 %s x%u, first look %llu ns, no hold: %d of 1000 exact, NAK %d, garbled %d%s\n", nm, factor, wake, c[RP_OK],
+	       rp_naks(c), c[RP_GARBLED], judge ? "" : " (not judged)");
+	if (c[RP_GARBLED] || c[RP_SHORT] || (judge && c[RP_OK] != 1000))
+		FAIL("RP N6 %s x%u, first look %llu ns: %d of 1000 exact, NAK %d, garbled %d — plain service at the measured look cost",
+		     nm, factor, wake, c[RP_OK], rp_naks(c), c[RP_GARBLED]);
+}
+
+static void rp2_scenarios(void)
+{
+	const struct tm *t0 = tm;
+
+	for (unsigned f = 1; f <= 3; f += 2)
+		for (unsigned h = 600; h <= 720; h += 120) {
+			SH_ALLOW(rp_n1(f, h, 0));
+			SH_ALLOW(rp_n1(f, h, 1));
+		}
+	SH_ALLOW(rp_n2c(2000, 2));
+	SH_ALLOW(rp_n2c(20000, 2));
+	SH_ALLOW(rp_n2e(1500, 1, 5));
+	SH_ALLOW(rp_n2e(2000, 2, 5));
+	rp_n3("100k", &SM, 4500);
+	for (unsigned f = 1; f <= 3; f++)
+		for (unsigned long long r = 1200; r <= (f < 3 ? 1500u : 1350u); r += 150) {
+			ins_factor = f;
+			rp_n3("400k minimum", &FM, r);
+			ins_factor = f;
+			rp_n3("400k 50 %", &SYM400, r);
+		}
+	ins_factor = 1;
+	rp_n5(2000, 1);
+	rp_n5(10000, 9);
+	for (unsigned f = 1; f <= 3; f += 2) {
+		ru_case("400k minimum ", &FM, f);
+		ru_case("100k ", &SM, f);
+	}
+	for (unsigned f = 1; f <= 3; f++) {
+		rp_n6("400k minimum", &FM, f, 400, 1);
+		rp_n6("400k minimum", &FM, f, 1400, 1);
+		rp_n6("400k 50 %", &SYM400, f, 400, 1);
+		rp_n6("400k 50 %", &SYM400, f, 1400, 1);
+	}
+	tm = t0;
+}
+
+/* RU (W1307 fourth look, the auditor's ua.c): an address byte for 0x50 (served, both banks served: the early ACK is armed after its
+ * seventh bit) cut inside its R/W bit — by a STOP, by a repeated START (then a STOP), or by the clock stopping high for 20 ms —
+ * 100 rounds each at 400 kHz minimum timing and 100 kHz, 1x and 3x: the engine never drives in the cut transaction, the bus is
+ * never left held (WD), and the next read is exact */
+static void ru_case(const char *tag, const struct tm *speed, unsigned int f)
+{
+	unsigned long drives = 0, bad = 0;
+
+	tm = speed;
+	load(91);
+	ins_factor = f;
+	for (int k = 0; k < 300; k++) {
+		int kind = k % 3;
+		unsigned long d0 = eng_drive;
+
+		start();
+		for (int i = 6; i >= 0; i--)
+			bit((0x50 >> i) & 1);
+		w(tm->hddat);			/* the R/W bit: a read, cut while SCL is high */
+		q(OP_SDA, kind == 0 ? 0 : 1, 0);
+		w(tm->low - tm->hddat);
+		q(OP_SCL, 1, 0);
+		if (kind == 0) {		/* a STOP */
+			w(tm->susto);
+			q(OP_SDA, 1, 0);
+			w(tm->buf);
+		} else if (kind == 1) {		/* a repeated START, then a STOP */
+			w(tm->susta);
+			q(OP_SDA, 0, 0);
+			w(tm->hdsta);
+			q(OP_SCL, 0, 0);
+			stop();
+		} else {			/* the clock stopped high */
+			w(20000000);
+		}
+		raw_run(1000);
+		drives += eng_drive - d0;
+		bad += one_read(0x50, (k * 13) & 0x7F, 4) != 0;
+	}
+	ins_factor = 1;
+	printf("RU %s%ux: 300 address bytes cut in their R/W bit (STOP / re-START / stopped clock), %lu engine drive(s) in them, %lu "
+	       "next read(s) not exact\n", tag, f, drives, bad);
+	if (drives || bad)
+		FAIL("RU %s%ux: %lu engine drive(s) in a cut address byte, %lu next read(s) not exact", tag, f, drives, bad);
+}
+
+static void rp_scenarios(void)
+{
+	const struct tm *t0 = tm;
+	unsigned long long w0 = wake_ns;
+
+	wake_ns = 400;
+	rp_pause();
+	rp_sloppy();
+	rp_long_sr();
+	rp_holds(2000, 5);
+	rp_holds(10000, 22);
+	SH_ALLOW(rp_listen("100k, CPU1 busy x2, 2,000 holds/s", &SM, 1, 2000, 2, 0, 0, 0));
+	SH_ALLOW(rp_listen("100k, CPU1 busy x3, 10,000 holds/s", &SM, 1, 10000, 3, 0, 0, 0));
+	SH_ALLOW(rp_listen("100k, 30-us pause after each byte and START", &SM, 1, 2000, 2, 30000, 0, 30000));
+	SH_ALLOW(rp_listen("100k, 15-us pause before each ACK clock", &SM, 1, 2000, 2, 0, 15000, 0));
+	SH_ALLOW(rp_listen("400k minimum, CPU1 busy x3", &FM, 1, 2000, 3, 0, 0, 0));
+	SH_ALLOW(rp_listen("400k 50 %, CPU1 busy x3", &SYM400, 1, 2000, 3, 0, 0, 0));
+	SH_ALLOW(rp_write_cycle("100k", &SM, 0));
+	SH_ALLOW(rp_write_cycle("100k", &SM, 30000));
+	SH_ALLOW(rp_write_cycle("400k50", &SYM400, 0));
+	SH_ALLOW(rp_write_cycle("400k50", &SYM400, 30000));
+	SH_ALLOW(rp_chip_board("400k minimum", &FM));
+	SH_ALLOW(rp_chip_board("400k 50 %", &SYM400));
+	SH_ALLOW(rp_chip_board("100k", &SM));
+	SH_ALLOW(rp_chip_sweep("400k minimum", &FM, 1500, 20));
+	SH_ALLOW(rp_chip_sweep("400k minimum", &FM, 3000, 20));
+	SH_ALLOW(rp_chip_sweep("400k 50 %", &SYM400, 1500, 20));
+	SH_ALLOW(rp_chip_sweep("400k 50 %", &SYM400, 3000, 20));
+	SH_ALLOW(rp_chip_sweep("100k", &SM, 6000, 50));
+	SH_ALLOW(rp_listen_sweep("400k minimum", &FM, 1500, 20));
+	SH_ALLOW(rp_listen_sweep("400k 50 %", &SYM400, 3000, 20));
+	SH_ALLOW(rp_listen_sweep("100k", &SM, 6000, 50));
+	tm = t0;
+	wake_ns = w0;
+}
+
 int main(void)
 {
 	stock_clauses("");
@@ -1539,10 +3428,23 @@ int main(void)
 	clause_e("400k 50%, TC2 held 1.6 us", &SYM400, 1600);
 	clause_e("400k 50%, TC2 held 2.0 us", &SYM400, 2000);
 
+	hold_scenarios();
+	ct_scenarios();
+	rp_scenarios();
+	rp2_scenarios();
+	if (sh_sum(hdr.contention) != sh_cont_ok || sh_sum(hdr.foreign_ack) != sh_foreign_ok ||
+	    sh_sum(hdr.listen_free) != sh_free_ok || sh_sum(hdr.listen_undecided) != sh_und_ok)
+		FAIL("SH false evidence: contention %lu (allowed %lu), foreign ACKs %lu (%lu), listen free %lu (%lu), undecided %lu "
+		     "(%lu) outside the clauses that make them", sh_sum(hdr.contention), sh_cont_ok, sh_sum(hdr.foreign_ack),
+		     sh_foreign_ok, sh_sum(hdr.listen_free), sh_free_ok, sh_sum(hdr.listen_undecided), sh_und_ok);
+	printf("SH evidence: contention %lu, foreign ACKs %lu, listen free %lu, listen undecided %lu, held %u\n",
+	       sh_sum(hdr.contention), sh_sum(hdr.foreign_ack), sh_sum(hdr.listen_free), sh_sum(hdr.listen_undecided), hdr.held);
 	printf("engine counters: wakes %u starts %u txn %u nomatch %u rd %u wr %u timeouts %u joined_late %u refused %u "
 	       "wp_refused %u strays %u clock_only %u bit7_joins %u\n", hdr.wakes, hdr.starts, hdr.txn, hdr.nomatch, hdr.rd_bytes,
 	       hdr.wr_bytes, hdr.timeouts, hdr.joined_late, hdr.refused, hdr.wp_refused, hdr.strays, hdr.clock_only,
 	       hdr.bit7_joins);
+	if (wd_fired)
+		printf("FAIL WD bus watchdog: %lu run(s) ended with the bus held\n", wd_fired);
 	printf("%s\n", fails ? "SIM TEST FAILED" : "SIM TEST PASSED");
 	return fails ? 1 : 0;
 }

@@ -113,11 +113,18 @@ void omcid_equip_hooks_set(const struct omcid_equip_hooks *h);   /* copied; NULL
                                                                   * read here is the SysUpTime origin. */
 bool omcid_equip_uptime_us(u64 *us);   /* false: no clock hook */
 const struct omcid_equip_hooks *omcid_equip_hooks_get(void);
+/* the OLT type stock2's OLT-G update derives from the OLT's identity (omcid_me_equip.c, update 0x41f6f0 steps 1-2: ALCL ->
+ * "0"/"1"/"2" by its version, another named vendor -> "0", four spaces -> nothing), stored through olt_type_get / _set when it
+ * differs. vendor_in_write = the write named attribute 1. Callers: the OLT-G update, and the OLT's request the class in force
+ * does not take (omcid_olt.c, W1334 part M23) */
+struct omcid_olt_id;
+void omcid_equip_olt_type(const struct omcid_olt_id *id, bool vendor_in_write);
 
 /* ================================================================================ group state (stock2 context fields) */
 /* OMCC version (stock2 ctx+4412 / one-hot ctx+4416, set by omci_init 0x408464 -> 0x408318 from cfg+20; the omci_api copy
  * ctx+15124/15128 by 0x4334a4 with the same mapping). Default 0xA0 = stock2 omcid.sh's OMCC_VERSION_DEFAULT (line 152). */
 #define OMCID_OMCC_DEFAULT 0xA0u
+u8   omcid_omcc_version_of(u32 v);   /* W1334 part O6i: what omcid_omcc_version_set stores for v, nothing stored */
 void omcid_omcc_version_set(u8 v);   /* stock2 0x408318: 0x80..0x86, 0x96, 0xA0..0xA4, 0xB0..0xB4 known; else 0x82.
 				       * 0xA3/0xA4/0xB3/0xB4 take 0xA2's bit 0x200 (OMCID-FIX(omcc a3 and later)); 0x80/0x81
 				       * take 0x86's bit 0x040 (OMCID-FIX(omcc 80 and 81)) — the stored version stays the given one */
@@ -129,6 +136,14 @@ bool omcid_omcc_supports(u32 mask);  /* stock2 0x4086a0: (bit & mask) != 0 */
  * omcid_traffic_management_opt(ctx) (omcid_qos.h, the MIB's attr 4) — equal once ONU-G's update has run, since attr 4 is
  * read-only to the OLT (merge of the QoS + equipment groups, 2026-10-13: both had defined the same name). */
 u8   omcid_onu_g_traff_mgmt_latched(void);
+/* The priority-queue scale factor the module RUNS (OMCID-FIX(pq scale own), omcid_me_equip.c omcid_onu2_g_update) — the
+ * GEM block length omci_api_onu2_g_update hands the driver (FIO_GPE_CFG_SET word 0: mod_onu programs OCTRLG.CFG0.IBS =
+ * 2^15 / it, the inverse DBRu block size) and the unit omci_api_priority_queue_update scales every queue threshold by.
+ * ONU2-G attribute 14 is what the OLT READS (the template's — the module's own, a model's text or row —, or a value an OLT
+ * wrote), never what runs: the engine's queues are written for this unit, as ONU-G attribute 4 is read and the template's
+ * traffic management option runs. 48 = attribute 14 of every one of the module's own templates, and the driver's own
+ * start value (mod_onu's GPE init: octrlg_config_set(48, 4095)) */
+#define OMCID_PQ_SCALE_OWN 48u
 /* ONU-G attributes 10-12 (logical ONU ID, logical password, credentials status) answered at EVERY OMCC version (default
  * true; OMCID-FIX(onu-g logical at any omcc) in omcid_me_equip.c) — false = stock2's OMCC 0xA1/0xA2 gate. Read by the MIB's
  * valid mask (omcid_mib.c); the MIB upload keeps stock2's gate either way. */
@@ -139,10 +154,8 @@ bool omcid_onu_g_logical_any_omcc(void);
  * answers them below OMCC 0xA1 (the configured pair, else the env — read now, never stored), so the read-out the validity
  * rule opens (omcid_attr_valid) shows the OLT's value, not the ME's zeros (W1135). A no-op for another class. */
 void omcid_onu_g_logical_readout(const struct me *me, u8 *data);
-/* the OLT vendor id the last OLT-G Set of attr 1 left (stock2 ctx+2, 4 bytes; 0x41f71e) */
-const u8 *omcid_olt_vendor_id(void);
-void omcid_olt_vendor_set(const u8 vendor[4]);   /* (framework merge 2026-10-13) the one OLT-vendor store's setter */
-/* the ME-derived state back to defaults (the group reset at MIB build): traffic option, OLT vendor, reboot-pending, api */
+/* the ME-derived state back to defaults (the group reset at MIB build): traffic option, reboot-pending, api (W1344: stock2's
+ * ctx+2 OLT vendor cache is the OLT-G row itself, omcid_olt.h) */
 void omcid_equip_state_reset(void);
 /* the configuration back to defaults: hooks cleared, OMCC version 0xA0 (tests; the daemon configures once) */
 void omcid_equip_config_reset(void);

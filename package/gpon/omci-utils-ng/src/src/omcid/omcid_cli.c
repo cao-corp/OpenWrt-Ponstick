@@ -36,6 +36,7 @@
 #include "omcid_powershed.h"   /* acoff / acon: ME 133's AC-power arms */
 #include "omcid_pm.h"          /* ie: pm_interval_end */
 #include "omcid_ubusapi.h"     /* TASKS #632 N1.0: the generation pair (omcid_mib_touch) */
+#include "omcid_persona.h"     /* W1293: a class the stock ONT denies is not uploaded (omcid_persona_class_denied) */
 #include "str/str.h"
 #include <string.h>
 #include <stdio.h>
@@ -298,23 +299,31 @@ struct cli_attr {
 
 static bool attr_info(struct omci_ctx *ctx, u16 class_id, const struct me_class *cls, u8 n, struct cli_attr *a)
 {
-	const struct omcid_model_class *mc = omcid_model_find(class_id);
+	const struct omcid_model_class *mc = cls ? omcid_model_of(cls) : omcid_model_find(class_id);
 	const struct omcid_model_attr *ma = mc ? omcid_model_attr(mc, n) : NULL;
+	struct omcid_attr_shown sh;
 	memset(a, 0, sizeof *a);
 	a->n = n;
+	/* W1342 (TASKS #782): the owner reads what the OLT is SHOWN (omcid_attr_shown, no OMCC gate: the version is `valid`) —
+	 * the model's word with its R / W / S / not-supported bits the accessor's */
+	omcid_attr_shown(NULL, cls ? cls : omcid_class_resolve(class_id), n, &sh);   /* (no MIB class: omcid's own) */
 	if (ma) {
 		a->size = ma->size;
 		a->fmt = ma->fmt;
-		a->prop = ma->prop;
+		a->prop = (u16)((ma->prop & ~(OMCID_AP_RD | OMCID_AP_WR | OMCID_AP_SBC | OMCID_AP_NOT_SUPP)) |
+				(sh.readable ? OMCID_AP_RD : 0u) | (sh.writable ? OMCID_AP_WR : 0u) |
+				(sh.set_by_create ? OMCID_AP_SBC : 0u) | (!sh.defined ? OMCID_AP_NOT_SUPP : 0u));
 		a->name = ma->name;
-		a->valid = omcid_attr_valid(ctx, class_id, n);   /* the OLT path's rule (W1135) */
+		/* the OLT path's rule (W1135) — and (W1334 part M31 (1b), ONE rule in both forms) an attribute the stock ONT's record
+		 * holds unsupported is the MODULE's to the owner: stored and driven, so readable here, as a class of its own's below */
+		a->valid = omcid_attr_valid(ctx, class_id, n) || sh.held;   /* request-mutant:readout_held */
 		return true;
 	}
 	for (u8 i = 0; cls && i < cls->nattr; i++)
 		if (cls->attrs[i].number == n) {
 			a->size = cls->attrs[i].size;
 			a->fmt = (a->size == 1 || a->size == 2 || a->size == 4) ? OMCID_FMT_UINT : OMCID_FMT_STR;
-			a->prop = (u16)((cls->attrs[i].readable ? OMCID_AP_RD : 0u) | (cls->attrs[i].writable ? OMCID_AP_WR : 0u));
+			a->prop = (u16)((sh.readable ? OMCID_AP_RD : 0u) | (sh.writable ? OMCID_AP_WR : 0u));
 			a->name = cls->attrs[i].name;
 			a->valid = true;
 			return true;
@@ -425,10 +434,14 @@ static struct omcid_mer g_mer;
 
 struct omcid_mer *omcid_mer_scratch(void) { return &g_mer; }
 
-static const char *mer_upload(u16 cprop, const struct me *me)
+/* W1342 (TASKS #782): whether the ME is in the upload is THE accessor's (omcid_attr_shown, the class's own entry); the word says
+ * why, as stock2's pipe does: a PM class "no_pm", any other "no" */
+static const char *mer_upload(const struct mib *mib, u16 cprop, const struct me *me)
 {
-	return ((cprop & OMCID_MP_NO_UPLOAD) || (me->flags & OMCI_ME_F_NO_UPLOAD)) ? "no"
-	       : (cprop & (OMCID_MP_PM | OMCID_MP_PM_INTERNAL)) ? "no_pm" : "yes";
+	struct omcid_attr_shown cs;
+	omcid_attr_shown(mib, me->cls, 0, &cs);
+	return ((!cs.uploaded && !(cprop & (OMCID_MP_PM | OMCID_MP_PM_INTERNAL))) || (me->flags & OMCI_ME_F_NO_UPLOAD) ||
+		omcid_persona_class_denied(me->class_id)) ? "no" : !cs.uploaded ? "no_pm" : "yes";
 }
 
 int omcid_mer_collect(struct omci_ctx *ctx, struct mib *mib, u16 class_id, u16 inst, u32 interval, u16 want,
@@ -469,7 +482,7 @@ int omcid_mer_collect(struct omci_ctx *ctx, struct mib *mib, u16 class_id, u16 i
 	if (r->err != CE_OK)
 		return r->err;
 	r->me = me;
-	r->upload = mer_upload(r->cprop, me);
+	r->upload = mer_upload(mib, r->cprop, me);
 	if (values) {
 		/* stock2 omci_me_alarm_bitmap_get @0x407cac: -6 = the class keeps no alarms -> "-" */
 		if (r->cprop & OMCID_MP_HAS_ALARMS)
@@ -703,8 +716,11 @@ static void c_md(struct cli *c, char *args)
 	pr(c, "Found %d Managed Entities in the MIB:\n", (int)n);
 	pr(c, "%s| Class id |  Instance id   | Class name\n%s", omcid_cli_md_rule, omcid_cli_md_rule);
 	for (struct me *me = next_me(c->mib, NULL); me; me = next_me(c->mib, me)) {
+		struct omcid_attr_shown cs;   /* W1342: the accessor's (the class's own entry); a PM class is not "hidden" */
 		pr(c, "|    %5d | %5d (0x%04x) | %s", me->class_id, me->instance, me->instance, class_name(me->class_id, me->cls));
-		if ((class_prop(me->class_id) & OMCID_MP_NO_UPLOAD) || (me->flags & OMCI_ME_F_NO_UPLOAD))
+		omcid_attr_shown(c->mib, me->cls, 0, &cs);
+		if ((!cs.uploaded && !(class_prop(me->class_id) & (OMCID_MP_PM | OMCID_MP_PM_INTERNAL))) ||
+		    (me->flags & OMCI_ME_F_NO_UPLOAD) || omcid_persona_class_denied(me->class_id))
 			pr(c, " (hidden)");
 		pr(c, "\n");
 	}
@@ -906,7 +922,7 @@ int omcid_core_attrs_set(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 ins
 				/* stock2 prints its update handler's own omci_error; ours map the OMCI result (create_code) */
 				return create_code(me->class_id, (u8)r, 0xFFFFu);
 		}
-		omcid_ifevent_stored(me, image);                /* ME 134: the ifup listener's baseline (omcid_ifevent.c) */
+		omcid_ifevent_stored(mib, me, image);           /* THE IP host: the ifup listener's baseline (omcid_ifevent.c) */
 		/* ME 2's MIB data sync is ONE value: the counter the OLT reads and every create / set / delete moves (struct mib)
 		 * — a write here moves it (vlan_injector's `meads 2 0 1 <v>` rewinds it after its replays: DATA, the capture,
 		 * `meadg 2 0 1` then later dumps read the written value) */
@@ -972,6 +988,7 @@ static int mec_create(struct cli *c, u16 cls_id, u16 inst, u32 flags, const u8 *
 	enum omci_result why = OMCI_MR_OK;
 	struct me *me;
 	u32 n = 0;
+	u16 lay;
 	u8 sync, result;
 	int err = 0;
 	if (!cls || cls->init_ex || !create || create == dp_create || !(flags & OMCID_MECREATE_ACTIVE)) {
@@ -985,9 +1002,10 @@ static int mec_create(struct cli *c, u16 cls_id, u16 inst, u32 flags, const u8 *
 	if (flags & OMCID_MECREATE_HIDDEN)
 		me->flags |= OMCI_ME_F_NO_UPLOAD;
 	memcpy(me->data, image, OMCID_ME_DATA_MAX);
+	lay = dp_sbc_layout(cls);   /* the request in the layout the class's Create parses (W1334 C1) — request-mutant:mec_layout */
 	for (u8 i = 0; i < cls->nattr; i++) {                    /* the set-by-create values, in attribute order */
 		const struct me_attr *at = &cls->attrs[i];
-		if (!(cls->sbc_mask & (0x8000u >> (at->number - 1u))) || n + at->size > sizeof sbc)
+		if (!(lay & (0x8000u >> (at->number - 1u))) || n + at->size > sizeof sbc)
 			continue;
 		memcpy(sbc + n, image + at->offset, at->size);
 		n += at->size;

@@ -1,27 +1,26 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* trace_test.c — TEST ONLY: the OMCI recording (TASKS #486 P1). The writer and the redaction are omio.c's (the code
- * lib_hook.so runs), the reader and decoder trace_dec.c's, #included here with a hook that plays a concurrent writer.
- * Host (ASan/UBSan) and MIPS (qemu). Every check has a name; the mutants (mutate_trace.py) name the one they must fail.
- *   ring      both directions, fields, zero past len, wrap-around (2 laps + 5), --since / --last, enabled 0
- *   torn      a slot being written (seq 0), overwritten by a later lap, claimed by a writer during the copy: skipped
+/* trace_test.c — TEST ONLY: the OMCI recording (TASKS #486 P1). The recording is OUR omcid's log (src/common/omci_log.h, its
+ * writer olog_put); the reader and decoder trace_dec.c's, #included here with a hook that plays a concurrent writer; the
+ * export's redaction is omci_cred.h's. Host (ASan/UBSan) and MIPS (qemu). Every check has a name; the mutants (mutate_trace.py)
+ * name the one they must fail. (W1352: the old hook library's version-2 ring — its writer, torn-slot and truncation groups —
+ * went with its reader.)
  *   redact    the credential rule (omio.h omio_trace_secret_map), every row of DESIGN §2.2 (ME 256 attributes 3/10/11 in
  *             Get/Set/AVC/upload next, 65530/148/250/65296/65317 whole, MIB upload next of ME 256 and of ME 131, the
  *             fail-closed cases, the CRC; ZTE's 247/10; W813 the circuit pack's serial 6/3, R16; R17 the walk ==
  *             omio_secret_attr for every walked class and attribute; D38 the personal IP host / large string MEs 134, 157,
- *             347 untouched, R8b), readable classes untouched. The ring KEEPS every message as sent (the canaries are in it)
- *             and the WRITER MARKS NOTHING (D38, W815: R0b); the export's MASKED form (omio_trace_redact, what omci_trace
- *             --mask prints — the view's SECRET flag below is its verdict) blanks exactly the marked bytes and holds no
- *             canary; the reader's marks equal it
- *   ext       extended messages (flag), truncation (flag, len, first 48 bytes), short messages
+ *             347 untouched, R8b), readable classes untouched. The log KEEPS every message as sent (the canaries are in it);
+ *             the export's MASKED form (omio_trace_redact, what omci_trace --mask prints — the view's SECRET flag below is
+ *             its verdict) blanks exactly the marked bytes and holds no canary; the reader's marks equal it
  *   decode    names, results, the ME 171 row, the [secret] markers (text, JSON, raw) and the masked forms
  *   create    W996: a Create request's set-by-create body (a real OLT's 45 / 47 / 171 / 309 values, text / JSON / --assist),
  *             no body for an uncreatable class or a response, an extended Create cut inside its body, and the credential
  *             rule on a Create (ME 148 whole: shown + tagged, masked; the circuit pack 6: every value masked)
  *   log       TASKS #632 N2.6, format 3 (OUR omcid's log, src/common/omci_log.h): L1-L8 the writer and the snapshot protocol
  *             (both directions whole, time / origin, the before-image, enabled 0, 8 laps with pads, a writer releasing records
- *             during the copy and one lapping the whole log, the header checks); L9-L12 the reader: format 3 renders every
- *             record format 2 can hold exactly as format 2 (text, raw, pcap; JSON + its extras; the declared before line),
- *             --mask (message and before-image), an extended message whole and marked to its end, --since / --last / skipped;
+ *             during the copy and one lapping the whole log, the header checks); L9-L12 the reader: every record loads and
+ *             renders (text, raw, pcap; JSON with its time and origin; a record's before-image slot, written by no producer
+ *             since TASKS #672, is never read), --mask, an extended message whole and marked to its end, --since / --last /
+ *             skipped;
  *             L13 a record whose size disagrees with its lengths stops the walk at it
  *   keep      TASKS #737 (W1157), the KEPT logs (src/common/omci_keep.h): K1-K17 — no pin before a MIB reset; the first pin
  *             with its 60-s pre-roll and omci.log's numbers; a reset inside a burst; QUIET / CAP / FULL / GAP; the latest pin;
@@ -32,10 +31,7 @@
 #include <stdio.h>
 #endif
 
-#include "ring2_writer.h"
 #include "omci_cred.h"
-static void after_copy(u32 n);
-#define TRC_AFTER_COPY(n) after_copy(n)
 static void lap_writer(void);
 #define OLOG_AFTER_COPY() lap_writer()          /* TASKS #632 N2.6: a writer between the log's copy and the tpos re-read */
 #include "../trace_dec.c"
@@ -49,16 +45,10 @@ static void lap_writer(void);
 #define SAY(fmt, ...) fprintf(stderr, fmt, ##__VA_ARGS__)
 #endif
 
-static struct omio_trace ring __attribute__((aligned(8)));
-static struct omio_stats page __attribute__((aligned(8)));
-static struct trc_rec out[OMIO_TRACE_SLOTS];
 static int fails, checks;
-static u32 tamper_n = 0xffffffffu;       /* after_copy: the record whose slot a "writer" claims during the copy */
-
-static void after_copy(u32 n)
-{
-	if (n == tamper_n) __atomic_store_n(&ring.rec[n % OMIO_TRACE_SLOTS].seq, 0u, __ATOMIC_RELAXED);
-}
+/* omcid's log (the recording) and the reader's work memory */
+static u8 lg[OLOG_FILE_BYTES] __attribute__((aligned(8)));
+static u8 lwork[OLOG_FILE_BYTES + 8u * (OLOG_FILE_BYTES / OLOG_REC_HDR + 1u) + 8u] __attribute__((aligned(8)));
 
 static void expect(int cond, const char *name)
 {
@@ -67,17 +57,6 @@ static void expect(int cond, const char *name)
 		fails++;
 		SAY("FAIL %s\n", name);
 	}
-}
-
-static void ring_init(u32 enabled)
-{
-	memset(&ring, 0, sizeof ring);
-	ring.hdr.magic = OMIO_MAGIC_TRACE;
-	ring.hdr.version = OMIO_TRACE_VERSION;
-	ring.hdr.bytes = OMIO_TRACE_BYTES;
-	ring.hdr.slot_bytes = OMIO_TRACE_SLOT;
-	ring.hdr.slots = OMIO_TRACE_SLOTS;
-	ring.hdr.enabled = enabled;
 }
 
 /* a baseline message: tci, type, device 0x0A, class, instance, 32 content bytes (clen given, rest 0), then (with
@@ -95,13 +74,6 @@ static u32 msg(u8 *m, u32 mt, u32 cls, u32 inst, const u8 *content, u32 clen, bo
 	return 48;
 }
 
-static const struct omio_trace_rec *put(u32 dir, const u8 *m, u32 len)
-{
-	u32 n = ring.hdr.head;
-	omio_trace_put(&ring, dir, m, len, 0, &page);
-	return &ring.rec[n % OMIO_TRACE_SLOTS];
-}
-
 static bool zero(const u8 *p, u32 lo, u32 hi)
 {
 	for (u32 i = lo; i < hi; i++) if (p[i]) return false;
@@ -115,21 +87,31 @@ static bool same(const u8 *a, const u8 *b, u32 lo, u32 hi)
 
 static bool has(const void *hay, u32 n, const char *needle);
 
-/* t_redact: record m, then return a view of the record whose msg is its MASKED form (omio_trace_redact on a copy: what
- * the logger's export shows) and whose flags are the record's own plus OMIO_TRF_SECRET when the export's rule marked
- * something; the record itself must hold the real bytes (R0), carry no SECRET flag (R0b: the writer marks nothing, D38)
- * and the masked form no canary (R11b) */
-static struct omio_trace_rec view;
-static bool kept_real = true, masked_clean = true, writer_unmarked = true;
+/* t_redact: record m in omcid's log, then return a view of its first 48 bytes in their MASKED form (omio_trace_redact on a
+ * copy: what the logger's export shows) whose flags are the record's own plus OMIO_TRF_SECRET when the export's rule marked
+ * something; the log
+ * itself must hold the real bytes (R0: read back through the reader) and the masked form no canary (R11b) */
+struct vrec { u32 len; u8 flags; u8 msg[OMIO_TRACE_MSG]; };
+static struct vrec view;
+static bool kept_real = true, masked_clean = true;
 static u32 viewed;
-static const struct omio_trace_rec *putm(u32 dir, const u8 *m, u32 len)
+static const struct vrec *putm(u32 dir, const u8 *m, u32 len)
 {
-	const struct omio_trace_rec *r = put(dir, m, len);
+	static struct trc_src s;
+	static struct trc_info inf;
+	static struct trc_rec r;
 	u32 n = len < OMIO_TRACE_MSG ? len : OMIO_TRACE_MSG;
-	kept_real = kept_real && !memcmp(r->msg, m, n);
-	writer_unmarked = writer_unmarked && !(r->flags & OMIO_TRF_SECRET);
-	view = *r;
-	view.flags = (u8)(view.flags | omio_trace_redact(view.msg, view.len));
+	u32 f = len >= 4u && m[3] == OMIO_DEV_EXT ? OLOG_F_EXT : 0u;   /* as omcid_sys_log.c flags an extended message */
+	olog_put(lg, dir, f, dir ? 1u : 3u, 10u + viewed, 0, m, len, NULL, 0);
+	kept_real = kept_real && trc_load(lg, sizeof lg, lwork, sizeof lwork, &s, &inf) == 0 && s.count == viewed + 1u;
+	if (kept_real) {
+		trc_get(&s, s.count - 1u, &r);
+		kept_real = r.len == len && !memcmp(r.msg, m, n);
+	}
+	memset(&view, 0, sizeof view);
+	view.len = len;
+	memcpy(view.msg, m, n);
+	view.flags = (u8)(r.flags | omio_trace_redact(view.msg, view.len));
 	masked_clean = masked_clean && !has(view.msg, OMIO_TRACE_MSG, "CANARY");
 	viewed++;
 	return &view;
@@ -143,104 +125,6 @@ static bool has(const void *hay, u32 n, const char *needle)
 	return false;
 }
 
-/* ------------------------------------------------------------------------------------------------ ring */
-static void t_ring(void)
-{
-	u8 m[64];
-	const struct omio_trace_rec *r;
-	u32 n, k, skipped;
-
-	ring_init(1);
-	page.clock_s = 4321;
-	msg(m, OMIO_MT_AR | OMIO_ACT_SET, 171, 0x0101, (const u8 *)"\x04\x00", 2, true);
-	r = put(OMIO_DIR_DOWN, m, 48);
-	expect(ring.hdr.head == 1u && r->seq == 1u && r->dir == OMIO_DIR_DOWN && r->len == 48u && r->clock_s == 4321u &&
-	       r->flags == 0u && !memcmp(r->msg, m, 48), "ring: a downstream message is recorded whole (48 bytes, seq 1)");
-	msg(m, OMIO_MT_AK | OMIO_ACT_SET, 171, 0x0101, NULL, 0, false);
-	m[40] = 0; m[41] = 0; m[42] = 0; m[43] = 0x28;
-	r = put(OMIO_DIR_UP, m, 44);
-	expect(ring.hdr.head == 2u && r->seq == 2u && r->dir == OMIO_DIR_UP && r->len == 44u && !memcmp(r->msg, m, 44) &&
-	       zero(r->msg, 44, 48), "ring: an upstream answer is recorded (44 bytes, zero past its end)");
-	n = trc_collect(&ring, false, 0, 0, out, OMIO_TRACE_SLOTS, &skipped);
-	expect(n == 2u && skipped == 0u && out[0].seq == 1u && out[0].dir == 0u && out[1].seq == 2u && out[1].dir == 1u,
-	       "ring: the reader returns both, oldest first");
-
-	/* wrap-around: two laps and five more; each message carries its record number */
-	ring_init(1);
-	for (k = 0; k < 2u * OMIO_TRACE_SLOTS + 5u; k++) {
-		msg(m, OMIO_MT_AR | OMIO_ACT_GET, 262, k & 0xffffu, NULL, 0, true);
-		m[20] = (u8)(k >> 24); m[21] = (u8)(k >> 16); m[22] = (u8)(k >> 8); m[23] = (u8)k;
-		put(k & 1u, m, 48);
-	}
-	n = trc_collect(&ring, false, 0, 0, out, OMIO_TRACE_SLOTS, &skipped);
-	{
-		bool ok = n == OMIO_TRACE_SLOTS && skipped == 0u;
-		for (k = 0; ok && k < n; k++) {
-			u32 want = 2u * OMIO_TRACE_SLOTS + 5u - OMIO_TRACE_SLOTS + k;       /* record number */
-			ok = out[k].seq == want + 1u && get_be32(out[k].msg + 20) == want && out[k].dir == (want & 1u);
-		}
-		expect(ok, "wrap: after 2 laps + 5 the reader returns the last 1023 records in order, each its own bytes");
-	}
-	expect(ring.rec[4].seq == 2u * OMIO_TRACE_SLOTS + 5u && ring.rec[5].seq == OMIO_TRACE_SLOTS + 6u,
-	       "wrap: record n lives in slot n % 1023 (slot 4 = the newest, slot 5 = one lap older)");
-	n = trc_collect(&ring, false, 0, 10, out, OMIO_TRACE_SLOTS, &skipped);
-	expect(n == 10u && out[9].seq == ring.hdr.head && out[0].seq == ring.hdr.head - 9u, "--last 10: the newest ten");
-	n = trc_collect(&ring, true, ring.hdr.head - 3u, 0, out, OMIO_TRACE_SLOTS, &skipped);
-	expect(n == 3u && out[0].seq == ring.hdr.head - 2u, "--since S: only records with seq > S");
-	n = trc_collect(&ring, true, ring.hdr.head, 0, out, OMIO_TRACE_SLOTS, &skipped);
-	expect(n == 0u, "--since head: nothing newer");
-	n = trc_collect(&ring, true, 5, 0, out, OMIO_TRACE_SLOTS, &skipped);
-	expect(n == OMIO_TRACE_SLOTS, "--since older than the ring: everything it holds");
-
-	/* enabled 0: nothing written, head does not move; on again: recording resumes */
-	ring_init(0);
-	msg(m, OMIO_MT_AR | OMIO_ACT_GET, 262, 1, NULL, 0, true);
-	put(0, m, 48);
-	expect(ring.hdr.head == 0u && ring.rec[0].seq == 0u && zero(ring.rec[0].msg, 0, 48), "enabled 0: the library writes nothing");
-	ring.hdr.enabled = 1;
-	put(0, m, 48);
-	expect(ring.hdr.head == 1u && ring.rec[0].seq == 1u, "enabled 1 again: recorded");
-	/* a NULL ring (no file mapped): no crash, nothing */
-	omio_trace_put(NULL, 0, m, 48, 0, &page);
-	omio_trace_send(NULL, m, 48, 0, &page);
-	expect(ring.hdr.head == 1u, "no ring: omio_trace_put / omio_trace_send do nothing");
-	/* the send exchange: the length word decides the length */
-	{
-		u8 ex[64];
-		memset(ex, 0, sizeof ex);
-		ex[3] = 44;
-		msg(ex + 4, OMIO_MT_AK | OMIO_ACT_GET, 262, 1, NULL, 0, false);
-		omio_trace_send(&ring, ex, 48, OMIO_TRF_DROPPED | OMIO_TRF_INTERNAL, NULL);
-		expect(ring.hdr.head == 2u && ring.rec[1].len == 44u && ring.rec[1].dir == OMIO_DIR_UP && ring.rec[1].clock_s == 0u &&
-		       ring.rec[1].flags == (OMIO_TRF_DROPPED | OMIO_TRF_INTERNAL) && !memcmp(ring.rec[1].msg, ex + 4, 44),
-		       "send exchange: length word 44, up, the caller's flags, clock 0 without a page");
-	}
-}
-
-/* ------------------------------------------------------------------------------------------------ torn reads */
-static void t_torn(void)
-{
-	u8 m[64];
-	u32 k, n, skipped;
-	ring_init(1);
-	for (k = 0; k < 20u; k++) {
-		msg(m, OMIO_MT_AR | OMIO_ACT_GET, 262, k, NULL, 0, true);
-		put(0, m, 48);
-	}
-	ring.rec[5].seq = 0;                                    /* record 5 being written */
-	ring.rec[7].seq = 8u + OMIO_TRACE_SLOTS;                /* record 7's slot already holds a later lap's record */
-	tamper_n = 11;                                          /* record 11 claimed by a writer while the reader copies it */
-	n = trc_collect(&ring, false, 0, 0, out, OMIO_TRACE_SLOTS, &skipped);
-	tamper_n = 0xffffffffu;
-	{
-		bool none = true;
-		for (k = 0; k < n; k++) none = none && out[k].seq != 6u && out[k].seq != 8u && out[k].seq != 12u;
-		expect(none && n == 17u && skipped == 3u,
-		       "torn: a slot being written, overwritten by a later lap, or claimed during the copy is skipped");
-	}
-	expect(n >= 11u && out[10].seq == 14u, "torn: the records around them are kept, in order");
-}
-
 /* ------------------------------------------------------------------------------------------------ redaction */
 #define SERIAL "CANARYSN"                         /* 8 bytes: ONU-G attribute 3 */
 #define LOGID  "CANARYLOGICALONUID000000"         /* 24: attribute 10 */
@@ -250,9 +134,9 @@ static void t_torn(void)
 static void t_redact(void)
 {
 	u8 m[64], c[32];
-	const struct omio_trace_rec *r;
+	const struct vrec *r;
 
-	ring_init(1);
+	olog_init(lg, sizeof lg, 0, 1);
 	/* R1 ONU-G Get response, mask 0xE000: vendor id, version, serial number -> the serial blanked, the rest kept */
 	c[0] = 0; c[1] = 0xE0; c[2] = 0x00;
 	memcpy(c + 3, "HWTC", 4);
@@ -507,7 +391,7 @@ static void t_redact(void)
 			char name[320];
 			strbuf nb;
 			sb_init(&nb, name, sizeof name);
-			sb_printf(&nb, "R17 the ring's walk marks exactly the attributes omio_secret_attr names (256, 247, 6: %u messages)%s",
+			sb_printf(&nb, "R17 the rule's walk marks exactly the attributes omio_secret_attr names (256, 247, 6: %u messages)%s",
 				     tried, bad);
 			expect(ok && tried > 60u, name);
 		}
@@ -563,78 +447,35 @@ static void t_redact(void)
 		expect((r->flags & OMIO_TRF_SECRET) && same(r->msg, m, 0, 8) && zero(r->msg, 8, 48),
 		       "R10e a device id other than 0x0A/0x0B: everything after the 8-byte header blanked");
 	}
-	/* version 2 (TASKS #521): the ring keeps the real bytes, the masked form loses every canary; D38 (W815): unmarked */
+	/* TASKS #521 / D38: the log keeps the real bytes, the masked form loses every canary */
 	expect(kept_real && viewed >= 30u, "R0 every message of the rule's table is recorded with its REAL bytes (nothing blanked)");
-	expect(writer_unmarked && viewed >= 30u, "R0b the writer marks nothing: no record carries OMIO_TRF_SECRET (D38 — the rule "
-	       "runs only where a recording is exported)");
 	{
-		bool kept = has(&ring, sizeof ring, SERIAL) && has(&ring, sizeof ring, LOGID) && has(&ring, sizeof ring, LPWD) &&
-			    has(&ring, sizeof ring, SECRET);
-		expect(kept, "R11 the credentials are IN the ring, in clear");
+		bool kept = has(lg, sizeof lg, SERIAL) && has(lg, sizeof lg, LOGID) && has(lg, sizeof lg, LPWD) &&
+			    has(lg, sizeof lg, SECRET);
+		expect(kept, "R11 the credentials are IN the log, in clear");
 	}
 	expect(masked_clean, "R11b no canary byte string in any message's masked form (what leaves the unit)");
-	/* R13: the reader's marks (trc_prepare: the rule, the writer flagging nothing) equal the export's verdict
-	 * (omio_trace_redact), and masking by them (trc_mask) gives exactly its bytes, for every record of this table */
+	/* R13: the reader's marks (trc_prepare: the rule) equal the export's verdict (omio_trace_redact) over the first 48 bytes,
+	 * and masking by them (trc_mask) gives exactly its bytes there, for every record of this table */
 	{
-		u32 n, skipped, bad = 0;
-		n = trc_collect(&ring, false, 0, 0, out, OMIO_TRACE_SLOTS, &skipped);
+		static struct trc_src s;
+		static struct trc_info inf;
+		static struct trc_rec x;
+		u32 bad = 0, n = 0;
+		if (trc_load(lg, sizeof lg, lwork, sizeof lwork, &s, &inf) == 0) n = s.count;
 		for (u32 i = 0; i < n; i++) {
 			u8 b[48];
-			struct trc_rec x = out[i];
+			trc_get(&s, i, &x);
 			memcpy(b, x.msg, 48);
 			u32 f = omio_trace_redact(b, x.len);
-			if ((x.flags & OMIO_TRF_SECRET) || !x.secret != !f) bad++;
+			bool tail = false;                       /* a mark past byte 48 (an extended message) */
+			for (u32 k = 48; k < x.n; k++) tail = tail || x.smap[k];
+			if ((x.flags & OMIO_TRF_SECRET) || (!x.secret != !f && !(tail && !f))) bad++;
 			trc_mask(&x);
 			if (memcmp(x.msg, b, 48) || !x.masked) bad++;
 		}
-		expect(n == ring.hdr.head && n >= 30u && bad == 0u,
-		       "R13 the reader's marks = the export's rule (no writer flag), and its masking = omio_trace_redact, record by record");
-	}
-	/* R14: fail closed — a record flagged SECRET whose bytes the rule does not mark (a parsed old recording's [secret] line,
-	 * rules/replay_parse.c; no writer sets it since W815) is masked whole after its header */
-	{
-		struct trc_rec x;
-		memset(&x, 0, sizeof x);
-		x.len = 48;
-		x.flags = OMIO_TRF_SECRET;
-		msg(x.msg, OMIO_MT_AK | OMIO_ACT_GET, 262, 1, (const u8 *)"\x00\x80\x00" "CANARYOTHERRULE", 18, true);
-		trc_prepare(&x);
-		trc_mask(&x);
-		expect(x.secret && x.msg[5] == 0x06 && zero(x.msg, 8, 48), "R14 a writer-flagged record the rule does not mark: "
-		       "every byte after the header masked (fail closed)");
-	}
-}
-
-/* ------------------------------------------------------------------------------------------------ extended, truncation */
-static void t_ext(void)
-{
-	u8 e[80];
-	const struct omio_trace_rec *r;
-	ring_init(1);
-	for (u32 i = 0; i < sizeof e; i++) e[i] = (u8)(0x40 + i);
-	e[2] = OMIO_MT_AR | OMIO_ACT_SET; e[3] = OMIO_DEV_EXT; e[4] = 0; e[5] = 171; e[8] = 0; e[9] = 60;
-	r = put(OMIO_DIR_DOWN, e, 74);
-	expect((r->flags & (OMIO_TRF_EXT | OMIO_TRF_TRUNC)) == (OMIO_TRF_EXT | OMIO_TRF_TRUNC) && r->len == 74u &&
-	       !memcmp(r->msg, e, 48), "ext: an extended message longer than 48 bytes: flags ext+truncated, real length, "
-	       "the first 48 bytes");
-	r = put(OMIO_DIR_UP, e, 48);
-	expect(r->flags == OMIO_TRF_EXT && r->len == 48u, "ext: exactly 48 bytes is not truncated");
-	r = put(OMIO_DIR_UP, e, 5);
-	expect(r->flags == OMIO_TRF_EXT && r->len == 5u && !memcmp(r->msg, e, 5) && zero(r->msg, 5, 48),
-	       "short: a 5-byte message is recorded as 5 bytes, zero after (its device byte still sets the ext flag)");
-	{
-		u8 big[2000];
-		memset(big, 0x33, sizeof big);
-		big[3] = OMIO_DEV_EXT;
-		r = put(OMIO_DIR_UP, big, 70000u);
-		expect(r->len == 0xffffu && (r->flags & OMIO_TRF_TRUNC), "len saturates at 65535");
-	}
-	/* an unaligned source (the packed-load path) records the same bytes */
-	{
-		u8 raw[64];
-		msg(raw + 1, OMIO_MT_AR | OMIO_ACT_SET, 171, 1, (const u8 *)"\x04\x00\x01\x02\x03", 5, true);
-		r = put(OMIO_DIR_DOWN, raw + 1, 47);
-		expect(r->len == 47u && !memcmp(r->msg, raw + 1, 47) && r->msg[47] == 0, "unaligned source of 47 bytes: recorded");
+		expect(n == viewed && n >= 30u && bad == 0u,
+		       "R13 the reader's marks = the export's rule, and its masking = omio_trace_redact, record by record");
 	}
 }
 
@@ -661,6 +502,7 @@ static void t_decode(void)
 	}
 	/* a ME 171 Set of attribute 6: untagged frames get VID 100 */
 	memset(&r, 0, sizeof r);
+	r.n = OMIO_TRACE_MSG;                             /* (a baseline message's 48 bytes, as the reader holds it) */
 	r.seq = 7; r.clock_s = 99; r.len = 48; r.dir = 0;
 	c[0] = 0x04; c[1] = 0x00;
 	memcpy(c + 2, "\xf8\x00\x00\x00\xf8\x00\x00\x00\x00\x0f\x80\x00\x00\x00\x03\x24", 16);
@@ -679,7 +521,6 @@ static void t_decode(void)
 	memcpy(c + 3, "HWTC", 4);
 	memcpy(c + 7, "CANARYSN", 8);
 	msg(r.msg, OMIO_MT_AK | OMIO_ACT_GET, 256, 0, c, 15, true);
-	r.flags = OMIO_TRF_SECRET;
 	trc_prepare(&r);
 	sb_init(&sb, b, sizeof b);
 	trc_text(&sb, &r);
@@ -763,12 +604,8 @@ static void t_decode(void)
 }
 
 /* ------------------------------------------------------------------------------------------------ log (format 3)
- * TASKS #632 N2.6: OUR omcid's log (src/common/omci_log.h) — the writer, the snapshot protocol, and the reader rendering it
- * exactly as format 2 rendered every record format 2 could hold (the declared differences: the before line, the JSON extras) */
-static u8 lg[OLOG_FILE_BYTES] __attribute__((aligned(8)));
-static u8 lwork[OLOG_FILE_BYTES + 8u * (OLOG_FILE_BYTES / OLOG_REC_HDR + 1u) + 8u] __attribute__((aligned(8)));
+ * TASKS #632 N2.6: OUR omcid's log (src/common/omci_log.h) — the writer, the snapshot protocol, and the reader */
 static u8 lbuf[OLOG_FILE_BYTES] __attribute__((aligned(8)));
-static u8 rwork[OMIO_TRACE_BYTES + 8u * OMIO_TRACE_SLOTS] __attribute__((aligned(8)));
 static u32 lap_records;                  /* OLOG_AFTER_COPY: records the "writer" adds between the copy and the tpos re-read */
 static u32 lap_size;
 
@@ -874,6 +711,7 @@ static void t_create(void)
 		expect(ok, "create: trc_sbc_tab sorted, each set-by-create attribute sized and named, the others size 0");
 	}
 	memset(&r, 0, sizeof r);
+	r.n = OMIO_TRACE_MSG;                             /* (a baseline message's 48 bytes, as the reader holds it) */
 	r.seq = 499; r.clock_s = 12; r.len = 48; r.dir = 0;
 	msg(r.msg, OMIO_MT_AR | OMIO_ACT_CREATE, 45, 0x0101, c45, sizeof c45, true);
 	trc_prepare(&r);
@@ -989,11 +827,11 @@ static void t_create(void)
 static void t_log(void)
 {
 	static u8 m[OLOG_MSG_MAX], b4[48];
-	static struct four A, B;
+	static struct four B;
 	struct olog_view v;
 	struct olog_entry e;
-	struct trc_src s2, s3;
-	struct trc_info i2, i3;
+	struct trc_src s3;
+	struct trc_info i3;
 	struct olog_hdr *h = (struct olog_hdr *)(void *)lg;
 	u32 cur, n, first, last, seq;
 	bool ok;
@@ -1089,66 +927,45 @@ static void t_log(void)
 	h->data_size = 100;
 	expect(olog_check(lg, sizeof lg) == -4, "L8 log: a ring below its minimum is refused");
 
-	/* L9 the reader: format 3 renders as format 2 for every record format 2 can hold (same clock; the declared extras) */
+	/* L9 the reader: every record loads, renders (text, raw, pcap) and its JSON carries its time and origin — never a
+	 * before-image slot (TASKS #672: no producer writes one; W1353: not read); L10 --mask leaves no credential */
 	{
 		static const struct { u32 dir, mt, cls, inst, flags; const char *c; u32 clen; bool bi; } S[] = {
 			{ 0, OMIO_MT_AR | OMIO_ACT_SET, 171, 0x0101, 0, "\x04\x00\xf8\x00\x00\x00\xf8\x00\x00\x00\x00\x0f\x80\x00\x00\x00\x03\x24", 18, false },
 			{ 1, OMIO_MT_AK | OMIO_ACT_SET, 171, 0x0101, 0, "\x00", 1, false },
 			{ 0, OMIO_MT_AR | OMIO_ACT_GET, 256, 0, 0, "\xb0\x00", 2, false },
 			{ 1, OMIO_MT_AK | OMIO_ACT_GET, 256, 0, 0, "\x00\xb0\x00HWTCCANARY1VVVVVVVVVVVVVV", 25, false },
-			{ 1, OMIO_MT_AK | OMIO_ACT_GET, 7, 0, 0, "\x00\x40\x00" "V8R017C00S1", 14, true },   /* + a before-image */
+			{ 1, OMIO_MT_AK | OMIO_ACT_GET, 7, 0, 0, "\x00\x40\x00" "V8R017C00S1", 14, true },   /* + a before-image slot */
 			{ 1, OMIO_MT_AK | OMIO_ACT_CREATE, 47, 1, OMIO_TRF_DROPPED | OMIO_TRF_INTERNAL, "\x00", 1, false },
 			{ 0, OMIO_MT_AR | OMIO_ACT_SET, 148, 1, 0, "\x80\x00PASSWORD", 10, false },
 		};
-		static u8 bsaved[8][44];
 		u32 k, bad = 0, badm = 0;
-		ring_init(1);
 		olog_init(lg, sizeof lg, 5, 1);
 		for (k = 0; k < ARRAY_LEN(S); k++) {
 			u32 len = msg(m, S[k].mt, S[k].cls, S[k].inst, (const u8 *)S[k].c, S[k].clen, S[k].dir == 0) ;
 			if (S[k].dir) { m[40] = 0; m[41] = 0; m[42] = 0; m[43] = 0x28; len = 44; }
-			page.clock_s = 200u + k;
-			omio_trace_put(&ring, S[k].dir, m, len, S[k].flags, &page);
 			memcpy(b4, m, 44);
-			b4[20] ^= 0x55;                          /* the before-image (format 3 only): another byte */
-			memcpy(bsaved[k], b4, 44);
+			b4[20] ^= 0x55;                          /* the before-image slot: another byte, never read */
 			olog_put(lg, S[k].dir, S[k].flags, 3, 200u + k, 0, m, len, S[k].bi ? b4 : NULL, 44);
 		}
-		expect(trc_load(&ring, sizeof ring, rwork, sizeof rwork, &s2, &i2) == 0 && trc_load(lg, sizeof lg, lwork, sizeof lwork,
-		       &s3, &i3) == 0 && s2.count == ARRAY_LEN(S) && s3.count == ARRAY_LEN(S) && i3.fmt == 3u && i2.fmt == 2u &&
-		       i3.head == i2.head && i3.held == i2.held && s3.skipped == 0u && s2.skipped == 0u,
-		       "L9 reader: both formats load, with the same records, head and held");
+		expect(trc_load(lg, sizeof lg, lwork, sizeof lwork, &s3, &i3) == 0 && s3.count == ARRAY_LEN(S) &&
+		       i3.head == ARRAY_LEN(S) && i3.held == ARRAY_LEN(S) && s3.skipped == 0u,
+		       "L9 reader: the log loads, with every record, head and held");
 		for (int msk = 0; msk < 2; msk++)
 			for (k = 0; k < ARRAY_LEN(S); k++) {
-				render(&s2, k, msk, &A);
 				render(&s3, k, msk, &B);
-				if (S[k].bi) {
-					/* declared: one more text line, the before-image (masked too when it holds a credential) */
-					static char want[64 + 2 * 44];
-					strbuf w;
-					sb_init(&w, want, sizeof want);
-					sb_puts(&w, "      [before: ");
-					for (u32 i = 0; i < 44; i++) sb_printf(&w, "%02x", bsaved[k][i]);
-					sb_puts(&w, "]\n");
-					if (B.tl != A.tl + w.len || memcmp(B.t, A.t, A.tl) || memcmp(B.t + A.tl, want, w.len)) bad++;
-				} else if (B.tl != A.tl || memcmp(A.t, B.t, A.tl)) {
+				if (!B.tl || !B.rl || B.pl < 30u || !has(B.j, B.jl, ",\"mono_ms\":") || !has(B.j, B.jl, ",\"origin\":\"olt\"") ||
+				    has(B.j, B.jl, "before") || has(B.t, B.tl, "before"))
 					bad++;
-				}
-				/* JSON: format 2's object, then the extras before the closing brace */
-				if (B.jl < A.jl || memcmp(A.j, B.j, A.jl - 1u) || !has(B.j + A.jl - 1u, B.jl - A.jl + 1u, ",\"mono_ms\":") ||
-				    !has(B.j + A.jl - 1u, B.jl - A.jl + 1u, ",\"origin\":\"olt\"") ||
-				    S[k].bi != has(B.j + A.jl - 1u, B.jl - A.jl + 1u, ",\"before\":\""))
-					bad++;
-				if (A.rl != B.rl || memcmp(A.r, B.r, A.rl) || A.pl != B.pl || memcmp(A.p, B.p, A.pl)) bad++;
 				if (msk && (has(B.t, B.tl, "CANARY") || has(B.j, B.jl, "CANARY") || has(B.r, B.rl, "43414e415259") ||
 					    has(B.t, B.tl, "PASSWORD") || has(B.j, B.jl, "50415353")))
 					badm++;
 			}
-		expect(bad == 0u, "L9 reader: format 3 renders every record exactly as format 2 (text, raw, pcap; JSON + its extras; "
-		       "the declared before line)");
+		expect(bad == 0u, "L9 reader: every record renders (text, raw, pcap; JSON with its mono_ms and origin; a before-image "
+		       "slot not read)");
 		expect(badm == 0u, "L10 reader: --mask on format 3 leaves no credential in text, JSON or raw");
 	}
-	/* L10b a before-image holding a credential: marked, masked */
+	/* L10b a before-image slot holding a credential is never printed (the reader does not read the slot) */
 	{
 		static struct trc_rec r;
 		static char t[8192];
@@ -1162,13 +979,8 @@ static void t_log(void)
 		trc_get(&s3, 0, &r);
 		sb_init(&sb, t, sizeof t);
 		trc_text(&sb, &r);
-		expect(r.secret && r.bsecret && has(t, sb.len, "43414e4152595"), "L10b reader: a before-image's credential is marked "
-		       "(the record and its before line tagged)");
-		trc_mask(&r);
-		sb_init(&sb, t, sizeof t);
-		trc_text(&sb, &r);
-		expect(!has(t, sb.len, "43414e41") && has(t, sb.len, "] [secret]\n"), "L10b reader: masked, the before line holds no "
-		       "credential and keeps its tag");
+		expect(!has(t, sb.len, "43414e41") && !has(t, sb.len, "CANARY") && !has(t, sb.len, "before"),
+		       "L10b reader: a before-image slot is not read — its credential is never printed");
 	}
 	/* L11 an extended message longer than 48 bytes: whole, no truncation note; a credential class marked to the end */
 	{
@@ -1417,10 +1229,7 @@ int main(int argc, char **argv, char **envp)
 	(void)argc;
 	(void)argv;
 	(void)envp;
-	t_ring();
-	t_torn();
 	t_redact();
-	t_ext();
 	t_decode();
 	t_create();
 	t_log();

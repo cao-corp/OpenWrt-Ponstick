@@ -213,5 +213,17 @@ enum omci_result omcid_tcont_shutdown(struct omci_ctx *ctx, struct mib *mib, str
 enum omci_result omcid_gemctp_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me);   /* omcid_me_datapath.c */
 /* the GEM-CTP me_validate (stock2 @0x417948) — exported for group 1's me_class */
 enum omci_result omcid_gemctp_validate(struct mib *mib, const struct me *me, const u8 *data, u16 *exec_mask);
+/* THE UPSTREAM QUEUE OF A GEM PORT (omcid_me_datapath.c): the priority-queue pointer the module hands the driver for the GEM
+ * port on CTP me (ME 268), by the traffic management option the module runs, the direction and the two pointers — read by the
+ * programming (take true: option 1's allocator takes a queue) and by the Service Map (take false: read only). *pq = that
+ * pointer (unchanged on NONE). Above OMCID_USQ_DOWN = an upstream queue */
+enum omcid_usq {
+	OMCID_USQ_NONE,          /* option 1's allocator has no queue for it */
+	OMCID_USQ_DOWN,          /* the direction carries no upstream traffic (no upstream row is written) */
+	OMCID_USQ_STORED,        /* attr 4 as the OLT wrote it */
+	OMCID_USQ_ALLOC,         /* option 1, both directions: the allocator's queue */
+	OMCID_USQ_TCONT_FIRST    /* option 2, both directions, attr 4 == attr 2: the T-CONT's first upstream queue */
+};
+enum omcid_usq omcid_gemctp_us_queue(struct omci_ctx *ctx, struct mib *mib, const struct me *me, bool take, u16 *pq);
 
 #endif /* OMCID_QOS_H */

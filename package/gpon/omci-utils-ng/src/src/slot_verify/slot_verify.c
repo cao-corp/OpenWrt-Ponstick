@@ -49,20 +49,6 @@ static struct sv_run R;
 static struct si S;
 static u8 cmp_a[65536], cmp_b[65536];
 
-struct dev {
-	int fd;
-};
-
-static long dev_pread(void *ctx, void *buf, u32 n, u64 off)
-{
-	struct dev *d = ctx;
-	for (;;) {
-		long r = pread(d->fd, buf, n, (s64)off);
-		if (r < 0) r = -errno;
-		if (r == -EINTR) continue;
-		return r;
-	}
-}
 
 static int usage_fd(int fd);
 static int usage(void) { return usage_fd(2); }
@@ -209,7 +195,7 @@ static void ecc_scan(u64 deadline)
 }
 
 /* --compare: the slot's kernel + root file system against the file's first bytes */
-static void compare(struct dev *d)
+static void compare(struct si_dev *d)
 {
 	int fd = open(R.cmp_file, O_RDONLY | O_CLOEXEC | O_LARGEFILE);
 	if (fd < 0 || !S.rootfs_type || !S.rootfs_sized) {
@@ -234,7 +220,7 @@ static void compare(struct dev *d)
 	}
 	for (u64 o = 0; o < n; o += sizeof cmp_a) {
 		u32 k = (u32)(n - o < sizeof cmp_a ? n - o : sizeof cmp_a);
-		if (io_pread_full(fd, cmp_a, k, (s64)o) != (long)k || dev_pread(d, cmp_b, k, o) != (long)k) {
+		if (io_pread_full(fd, cmp_a, k, (s64)o) != (long)k || si_dev_pread(d, cmp_b, k, o) != (long)k) {
 			R.cmp_file_bad = true;
 			close(fd);
 			return;
@@ -299,9 +285,9 @@ int main(int argc, char **argv, char **envp)
 			      cache == MAP_FAILED ? NULL : cache, cache == MAP_FAILED ? 0 : SV_CACHE_CAP };
 	char path[48];
 	snprintf(path, sizeof path, SV_ROOT "%s", R.dev);
-	struct dev d = { open(path, O_RDONLY | O_CLOEXEC | O_LARGEFILE) };
+	struct si_dev d = { open(path, O_RDONLY | O_CLOEXEC | O_LARGEFILE) };
 	u64 deadline = t0 + timeout_ms;
-	struct si_io io = { dev_pread, &d, 0, mono_ms, deadline };
+	struct si_io io = { si_dev_pread, &d, 0, mono_ms, deadline };
 	if (d.fd >= 0) {
 		s64 sz = lseek(d.fd, 0, SEEK_END);
 		io.size = sz > 0 ? (u64)sz : 0;
@@ -325,7 +311,7 @@ int main(int argc, char **argv, char **envp)
 		if (S.rootfs_type && S.rootfs_sized) {
 			u8 h[8];
 			R.overlay_off = R.slot_off + ((S.rootfs_off + S.rootfs_bytes + 0xffffu) & ~(u64)0xffffu);
-			if (R.overlay_off < R.slot_off + R.slot_size && dev_pread(&d, h, 8, R.overlay_off - R.slot_off) == 8) {
+			if (R.overlay_off < R.slot_off + R.slot_size && si_dev_pread(&d, h, 8, R.overlay_off - R.slot_off) == 8) {
 				static const u8 ff[8] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
 				if (h[0] == 0x19 && h[1] == 0x85) R.overlay_kind = "jffs2";
 				else if (h[0] == 0xde && h[1] == 0xad && h[2] == 0xc0 && h[3] == 0xde) R.overlay_kind = "jffs2_new";

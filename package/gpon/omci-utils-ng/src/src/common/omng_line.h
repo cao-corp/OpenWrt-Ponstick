@@ -14,8 +14,8 @@
  *    (omcid_persona.h `dying_gasp`): ON with no persona and for every persona whose OEM stack sends one; OFF for
  *    `ma5671a_own`, whose firmware is 7.5.1's — W967 Q1/Q2 (DATA, mod_onu.ko): no software path of the driver builds a
  *    Dying_Gasp, and every leave path just stops upstream. The caller passes that decision: a program outside omcid reads the
- *    one omcid publishes in its status document (omcid.json `persona.dying_gasp`: omng_line_dying_gasp_wanted below; no
- *    document or no member = ON, the no-persona value).
+ *    one omcid publishes in its identity document (persona.json, the row `dying_gasp` of `persona.cells[]`, its
+ *    `in_force.value`: omng_line_dying_gasp_wanted below; no document, no whole document or no row = ON, the no-persona value).
  *    A RE-REGISTRATION NEVER SENDS ONE, whatever the caller passes (decided here, in omng_line_leave: a future caller cannot
  *    bring it back) — the line is back on about half a second later. DATA (port_scoping/ISSUE_MEO_NOKIA_REJOIN.md §4-§5, W1107:
  *    jpatriarca, MEO Nokia OLT, r674, 2026-11-04, six `ubus call omcid reregister`, three of them ~2 s after a hand Dying_Gasp,
@@ -93,16 +93,20 @@ const char *omng_line_dg_text(u8 dg);   /* the same in plain words for a log lin
  * unless a Dying_Gasp was sent. */
 int omng_line_leave(const struct omng_line_ops *ops, enum omng_line_why why, bool dying_gasp, struct omng_line_res *res);
 
-/* omcid's published decision in its status document (omcid.json `persona.dying_gasp`, STATUS_SCHEMA §24): 1 / 0, or -1 when
- * the document does not say (not omcid's, or an omcid without the member). PURE. */
+/* omcid's published decision in its identity document (persona.json, STATUS_SCHEMA §24.1; W1408: omng_status.h
+ * OMNG_PERSONA_DOC): the row `dying_gasp` of `persona.cells[]`, its `in_force.value` — 1 on / 0 off; OMNG_LINE_DOC_NO_ROW when
+ * the document has no such row (or the row no on / off), OMNG_LINE_DOC_BAD when it is not ONE whole JSON text or not omcid's
+ * (W1334 part R1: the row is the decision's one carrier, §5.6). PURE. */
+#define OMNG_LINE_DOC_NO_ROW (-1)
+#define OMNG_LINE_DOC_BAD    (-2)
 int omng_line_doc_dying_gasp(const char *doc, u32 len);
-#define OMNG_LINE_OMCID_DOC "/var/run/omci-ng/omcid.json"   /* omng_status.h OMNG_STATUS_DIR "/omcid.json" */
-#define OMNG_LINE_DOC_MAX 16384u                            /* omcid_main.c doc_write's buffer (the monitor's STK_DOC_MAX) */
 
 #if defined(__mips__)
-/* the decision for a program outside omcid: the document at path (OMNG_LINE_OMCID_DOC on the unit) read whole; -1 from the
- * reader (no file, unreadable, not saying) = OMNG_LINE_DYING_GASP_NO_PERSONA */
-bool omng_line_dying_gasp_wanted(const char *path);
+/* the decision for a program outside omcid: the document at path (omng_status.h OMNG_PERSONA_DOC on the unit) read whole, in a
+ * static buffer of the document's bound (OMNG_PERSONA_DOC_MAX: touched at a reboot alone); no decision (no file, unreadable,
+ * larger than its bound, not whole, not omcid's, no row) = OMNG_LINE_DYING_GASP_NO_PERSONA, and *why (may be NULL) the reason in
+ * plain words for the caller's one log line — NULL when the document decided */
+bool omng_line_dying_gasp_wanted(const char *path, const char **why);
 
 /* The same on a /dev/onu0 of its own (a reboot / sysupgrade: the caller holds no handle). With dying_gasp false and a reboot
  * or upgrade it opens nothing (nothing to do; res->dg "off"). who names the caller in the one syslog line written when it

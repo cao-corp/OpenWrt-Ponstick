@@ -7,11 +7,11 @@
 #include "omng_gpio.h"
 #include "str/str.h"
 #include "parse/parse.h"
+#include <stdio.h>
 
 #if defined(__mips__)
 #define OUT(...) dprintf(1, __VA_ARGS__)
 #else
-#include <stdio.h>
 #define OUT(...) printf(__VA_ARGS__)
 #endif
 

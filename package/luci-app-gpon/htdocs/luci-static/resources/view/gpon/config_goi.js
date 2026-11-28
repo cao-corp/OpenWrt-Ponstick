@@ -46,7 +46,7 @@ const callGoiDecode = rpc.declare({ object: 'luci.gpon', method: 'goi_decode' })
 const K0 = 273.15;
 function cOf(k) { return k - K0; }
 function dbm(uw) { return (typeof uw === 'number' && uw > 0) ? 10 * Math.log10(uw / 1000) : null; }
-function f1(v) { return (typeof v === 'number' && isFinite(v)) ? (Math.round(v * 10) / 10).toFixed(1).replace('-', '−') : '—'; }
+function f1(v) { return (typeof v === 'number' && isFinite(v)) ? ppt.signed((Math.round(v * 10) / 10).toFixed(1)) : '—'; }
 const UNIT_UI = { uW: 'µW', Ohm: 'Ω', 'uW/mA': 'µW/mA', uH: 'µH', '-': '' };
 function uiUnit(u) { return UNIT_UI[u] != null ? UNIT_UI[u] : u; }
 
@@ -60,7 +60,7 @@ const FROM_WORD = {
 	calibration: [ _('this unit'), 'ok', _('From this unit\'s own calibration.') ],
 	'default': [ _('default'), null, _('Not in the calibration: the vendor\'s default (goi_defaults).') ],
 	builtin: [ _('built in'), null, _('Neither file sets it: the optics tool\'s own value.') ],
-	previous: [ _('left over'), 'warn', _('Neither file sets it, and the optics tool reuses the value it read just before (a stock quirk).') ],
+	previous: [ _('left over'), 'warn', _('Neither file sets it, and the optics tool reuses the value it read just before (as in the original firmware).') ],
 	undefined: [ _('undefined'), 'warn', _('Neither file sets it and the optics tool has no value of its own.') ],
 	not_read: [ _('never read'), 'warn', _('The optics tool never reads this value.') ]
 };
@@ -89,7 +89,7 @@ function goiStyle() {
 	document.querySelector('head').appendChild(E('style', { 'id': 'gpon-goi-css', 'type': 'text/css' }, [
 		'.gpon-goi { margin:0 0 1.6em; min-width:0 }',
 		'.gpon-goi-chips { display:flex; flex-wrap:wrap; gap:.4em .5em; margin:.2em 0 1em }',
-		'.gpon-goi-chip { display:inline-block; font-size:12px; font-weight:600; padding:.15em .6em; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); ' +
+		'.gpon-goi-chip { display:inline-block; font-size:12px; font-weight:600; padding:.15em .6em; border-radius:999px; ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.4)); color:var(--pp-muted-fg, inherit); white-space:nowrap }',
 		'.gpon-goi-chip.ok { color:var(--pp-ok-fg, #1b6e2e); border-color:currentColor } .gpon-goi-chip.warn { color:var(--pp-warn-fg, #b25d00); border-color:currentColor }',
 		'.gpon-goi-leg { display:flex; flex-wrap:wrap; gap:.3em 1.1em; font-size:12.5px; margin:.4em 0 0 }',
@@ -210,7 +210,7 @@ return view.extend({
 			const kidsP = [ E('div', { 'class': 'gpon-goi-scroll' }, [ E('table', { 'class': 'gpon-goi-tbl' }, trs) ]),
 				E('p', { 'class': 'ppg-note' }, [ _('The laser sends a 1 brighter than a 0; the extinction ratio is how much brighter. Power levels 1 and 2 are the lower powers the OLT can request.') ]) ];
 			if (ign.length)
-				kidsP.push(gpon.notice('warn', E('p', {}, [ _('This unit\'s own targets (%s) are stored where the optics tool never looks, so the laser runs on the defaults above. The stock firmware does the same; a fix is planned.')
+				kidsP.push(gpon.notice('warn', E('p', {}, [ _('This unit\'s own targets (%s) are stored where the optics tool never looks, so the laser runs on the defaults above, as in the original firmware.')
 					.format(Object.keys(own).sort().map(function(k) { return k + ' = ' + own[k] + ' µW'; }).join(', ')) ])));
 			kids.push(ppg.box(_('Laser power targets'), kidsP));
 		}
@@ -281,7 +281,7 @@ return view.extend({
 			o = s.option(form.Flag, 'overwrite', _('Force Overwrite'),
 				_('Warning: a calibration already exists. Overwriting it is strongly discouraged.'));
 			o.default = '0';
-			T(o, _('Reveals the import box below so that the existing calibration can be REPLACED. Only do this to restore this module\'s own backup. Save & Apply writes the new value to the U-Boot environment at once; the laser uses it from the next reboot.'));
+			T(o, _('Reveals the import box below so that the existing calibration can be replaced. Only do this to restore this module\'s own backup. Save & Apply writes the new value to the U-Boot environment at once; the laser uses it from the next reboot.'));
 		}
 		else {
 			o = s.option(form.Flag, 'overwrite', _('Import Calibration'),

@@ -1,5 +1,6 @@
 'use strict';
 'require baseclass';
+'require tools.pp_theme as ppt';
 
 /*
  * Peter-Pon live pages — the JS METRIC REGISTRY (TASKS #498 phase 2; DESIGN_LIVE_PAGES_498.md §2.4, §12, §13).
@@ -87,6 +88,17 @@ def('pon.state', { label: _('PON state now'), desc: _('The activation state of t
 	bands: { states: { 5: 'ok', 6: 'err', 7: 'err' }, other: 'warn' } });
 def('pon.prev_state', { label: _('Previous PON state'), desc: _('The state the ONU was in before the current one.'),
 	fmt: 'ostate', kind: 'state', colour: 4, axis: 'ostate', min: 0, max: 7 });
+/* #771 (W1263, W1269): the fibre tree's UPSTREAM ALLOCATION — how far into each frame the OLT's grants to ALL modules reach
+ * (FRM_RANGE max SSTOP over the frame, per mille). Aggregate only (user 2026-11-14): never a count of modules or one module's share.
+ * It is what the OLT hands out, not traffic. On OLTs that schedule the whole frame every period it is pinned at the end and says
+ * nothing: tree_us_class 2, and the page shows no figure for it. */
+def('pon.tree_us_pm', { label: _('Upstream allocated on the fibre'), desc: _('Share of the upstream the OLT hands out to all modules on this fibre, in the last reading. It is allocation, not traffic.'),
+	unit: '%', scale: 10, dec: 1, kind: 'gauge', colour: 2, axis: 'pct', min: 0, max: 100 });
+def('pon.tree_us_max_pm', { label: _('Upstream allocated on the fibre (peak, 1 min)'), desc: _('The highest share of the upstream the OLT handed out to all modules on this fibre in the last minute. It is allocation, not traffic.'),
+	unit: '%', scale: 10, dec: 1, kind: 'gauge', colour: 3, axis: 'pct', min: 0, max: 100 });
+def('pon.tree_us_class', { label: _('Fibre load measurable'), desc: _('Whether the OLT\'s upstream allocation follows demand on this line, so the figure shows how busy the fibre is.'),
+	fmt: 'enum', enums: { 0: _('Not yet known'), 1: _('Yes'), 2: _('Not on this line: the OLT schedules the full upstream every second, busy or idle') },
+	kind: 'state', colour: 4, axis: 'bool', min: 0, max: 2 });
 /* the sampler's own cost per tick. Bands from §9's budget: ≤ 2 % CPU at 1 Hz = 20 ms per second for sampler + rpcd + uhttpd. */
 def('live.sample_us', { label: _('Sampler cost per tick'), desc: _('Time the live sampler spent collecting one sample.'),
 	unit: 'µs', fmt: 'us', kind: 'gauge', colour: 3, axis: 'us', min: 0, bands: { up: true, warn: 20000, err: 100000 } });
@@ -227,7 +239,7 @@ def('gtc.drop_ps', { label: _('Frames dropped'), desc: _('Downstream frames the 
 /* gtcrg ranged_delay, in the GTC's own units (OPEN: not decoded to bits or ns yet) */
 def('gtc.eqd', { label: _('Equalisation delay'), desc: _('The delay the operator assigned when it measured the distance (as the GTC reports it).'),
 	kind: 'gauge', colour: 5, axis: 'eqd', min: 0 });
-def('psm.state', { label: _('Power saving state'), desc: _('The state of the power-saving machine (psmfsg).'),
+def('psm.state', { label: _('Power saving state'), desc: _('The state of the power-saving state machine.'),
 	kind: 'state', colour: 2, axis: 'psm', min: 0 });
 
 /* ---------------- the packet engine (DESIGN §16b, from PE_INSIGHT_498.md). Integers like the rest.
@@ -344,10 +356,9 @@ function dbm(raw) {
 	return raw > 0 ? 10 * Math.log10(raw / 1e6) : -Infinity;
 }
 
-/* a typographic minus, as the Connection page prints dBm */
+/* a typographic minus, as the Connection page prints dBm (ppt.signed: right-to-left safe) */
 function signed(v, d) {
-	const s = fixed(v, d);
-	return s.charAt(0) === '-' ? '\u2212' + s.substring(1) : s;
+	return ppt.signed(fixed(v, d));
 }
 
 function si(v, dec) {
@@ -384,7 +395,7 @@ function rawParts(id, raw) {
 		return { num: '—', unit: m ? m.unit : '' };
 	if (m.fmt === 'dbm') {
 		const d = dbm(raw);
-		return { num: isFinite(d) ? signed(d, m.dec) : '\u2212\u221e', unit: m.unit };
+		return { num: isFinite(d) ? signed(d, m.dec) : ppt.minus() + '\u221e', unit: m.unit };
 	}
 	if (m.fmt === 'enum')
 		return { num: (m.enums && m.enums[raw] != null) ? m.enums[raw] : String(raw), unit: '' };

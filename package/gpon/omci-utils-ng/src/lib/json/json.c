@@ -174,6 +174,59 @@ static int hexv(char c)
 	return -1;
 }
 
+/* ONE READING OF AN ESCAPED CHARACTER (W1334 part M7 (a0)): an escape \uXXXX is a CHARACTER — its UTF-8 bytes, whatever the
+ * code point (RFC 8259 §7). Until then jv_str read \u0080-\u00ff as ONE byte while every writer of ours escapes a character's code
+ * point (omng_status.c omng_json_strn: é = C3 A9 -> \u00e9), so a character U+0080-U+00FF did not survive one write and read */
+u32 jv_esc_utf8(const char *p, const char *end, char b[4], u32 *used)
+{
+	u32 cp = 0, lo = 0;
+	if (end - p < 4)
+		return 0;
+	for (int k = 0; k < 4; k++) {
+		int h = hexv(p[k]);
+		if (h < 0)
+			return 0;
+		cp = cp * 16u + (u32)h;
+	}
+	*used = 4;
+	if (cp >= 0xdc00u && cp <= 0xdfffu)
+		return 0;   /* a low surrogate alone */
+	if (cp >= 0xd800u && cp <= 0xdbffu) {   /* a high surrogate: one character with the low one that must follow */
+		if (end - p < 10 || p[4] != '\\' || p[5] != 'u')
+			return 0;
+		for (int k = 6; k < 10; k++) {
+			int h = hexv(p[k]);
+			if (h < 0)
+				return 0;
+			lo = lo * 16u + (u32)h;
+		}
+		if (lo < 0xdc00u || lo > 0xdfffu)
+			return 0;
+		cp = 0x10000u + ((cp - 0xd800u) << 10) + (lo - 0xdc00u);
+		*used = 10;
+	}
+	if (cp < 0x80u) {
+		b[0] = (char)cp;
+		return 1;
+	}
+	if (cp < 0x800u) {   /* json-mutant:two_byte */
+		b[0] = (char)(0xc0u | cp >> 6);
+		b[1] = (char)(0x80u | (cp & 0x3fu));
+		return 2;
+	}
+	if (cp < 0x10000u) {
+		b[0] = (char)(0xe0u | cp >> 12);
+		b[1] = (char)(0x80u | ((cp >> 6) & 0x3fu));
+		b[2] = (char)(0x80u | (cp & 0x3fu));
+		return 3;
+	}
+	b[0] = (char)(0xf0u | cp >> 18);
+	b[1] = (char)(0x80u | ((cp >> 12) & 0x3fu));
+	b[2] = (char)(0x80u | ((cp >> 6) & 0x3fu));
+	b[3] = (char)(0x80u | (cp & 0x3fu));
+	return 4;
+}
+
 bool jv_str(struct jv v, char *out, u32 cap)
 {
 	u32 o = 0;
@@ -189,26 +242,13 @@ bool jv_str(struct jv v, char *out, u32 cap)
 			case 'b': c = '\b'; break;
 			case 'f': c = '\f'; break;
 			case 'u': {
-				u32 cp = 0;
-				if (i + 4 >= v.n) return false;
-				for (int k = 1; k <= 4; k++) {
-					int h = hexv(v.p[i + (u32)k]);
-					if (h < 0) return false;
-					cp = cp * 16u + (u32)h;
-				}
-				i += 4;
-				if (cp < 0x100) c = (char)cp;
-				else {
-					u8 b[3];
-					u32 nb = cp < 0x800 ? 2 : 3;
-					if (nb == 2) { b[0] = (u8)(0xc0 | (cp >> 6)); b[1] = (u8)(0x80 | (cp & 0x3f)); }
-					else { b[0] = (u8)(0xe0 | (cp >> 12)); b[1] = (u8)(0x80 | ((cp >> 6) & 0x3f)); b[2] = (u8)(0x80 | (cp & 0x3f)); }
-					if (o + nb >= cap) return false;
-					memcpy(out + o, b, nb);
-					o += nb;
-					continue;
-				}
-				break;
+				char b[4];
+				u32 used = 0, nb = jv_esc_utf8(v.p + i + 1, v.p + v.n - 1, b, &used);
+				if (!nb || o + nb >= cap) return false;
+				memcpy(out + o, b, nb);
+				o += nb;
+				i += used;
+				continue;
 			}
 			default: c = e; break;
 			}
@@ -218,6 +258,46 @@ bool jv_str(struct jv v, char *out, u32 cap)
 	}
 	out[o] = 0;
 	return true;
+}
+
+/* BYTES CARRIED AS CHARACTERS — the inverse of a writer that puts each byte of a byte field into a JSON string as the character of
+ * the same number, U+0000-U+00FF (JSON has no byte type: the member's schema says it is bytes). The one such writer today:
+ * src/sfp_i2c/sfp_daemon.c json_esc (the EEPROM's A0h fields in sfp_i2c.json). A byte may be spelt as the character itself (its
+ * UTF-8, two bytes for 0x80-0xff) or as its escape: either is that ONE byte (W1334 part M7 (a0)) */
+long jv_bytes(struct jv v, u8 *out, u32 cap)
+{
+	u32 o = 0;
+	if (v.n < 2 || v.p[0] != '"') return -1;
+	for (u32 i = 1; i + 1 < v.n; i++) {
+		u8 c = (u8)v.p[i];
+		u32 b = c;
+		if (c == '\\') {
+			char e;
+			if (i + 2 >= v.n) return -1;
+			e = v.p[++i];
+			if (e == 'u') {
+				b = 0;
+				if (i + 5 >= v.n) return -1;
+				for (int k = 1; k <= 4; k++) {
+					int h = hexv(v.p[i + (u32)k]);
+					if (h < 0) return -1;
+					b = b * 16u + (u32)h;
+				}
+				i += 4;
+			} else {
+				b = e == 'n' ? '\n' : e == 't' ? '\t' : e == 'r' ? '\r' : e == 'b' ? '\b' : e == 'f' ? '\f' : (u8)e;
+			}
+		} else if (c >= 0x80u) {
+			u8 d = i + 2 < v.n ? (u8)v.p[i + 1] : 0;
+			if ((c != 0xc2u && c != 0xc3u) || (d & 0xc0u) != 0x80u) return -1;   /* a character at or above U+0100 */
+			b = (u32)(c & 0x1fu) << 6 | (d & 0x3fu);
+			i++;
+		}
+		if (b > 0xffu || o >= cap)   /* json-mutant:bytes_wide */
+			return -1;
+		out[o++] = (u8)b;
+	}
+	return (long)o;
 }
 
 bool jv_s64(struct jv v, s64 *x)

@@ -25,13 +25,13 @@ QH_HDRS := $(QH_DIR)/qh.h src/common/omng_status.h src/omci_ngd/ngd_drv.h src/om
 QH_NEVER := src/omci_ngd/ngd_live.c
 QH_WORK ?= $(abspath $(SCRATCH))/qos_hw
 
-$(BH)/qh_test: $(QH_DIR)/test/qh_test.c $(QH_DIR)/qh.c $(QH_NEVER) src/common/omng_status.c $(PURE_SRC) $(QH_HDRS) | $(BH)
+$(BH)/qh_test: $(QH_DIR)/test/qh_test.c $(QH_DIR)/qh.c $(QH_NEVER) src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(QH_INC) -o $@ $< $(QH_DIR)/qh.c $(QH_NEVER) src/common/omng_status.c $(PURE_SRC)
 $(BM)/qh_test: $(QH_DIR)/test/qh_test.c $(QH_DIR)/qh.c $(QH_NEVER) src/common/omng_status.c $(QH_HDRS) $(BM)/libng.a
 	$(CC) $(STATICFL) $(QH_INC) $(LDSTATIC) -o $@ $< $(QH_DIR)/qh.c $(QH_NEVER) src/common/omng_status.c $(BM)/libng.a
-$(BM)/qos_hw.sbx: $(OMNG_SRC_qos_hw) $(QH_DIR)/qh.c $(QH_NEVER) src/omci_ngd/ngd_drv.c src/common/omng_status.c $(QH_HDRS) \
-                   $(BM)/libng.a
-	$(CC) $(STATICFL) $(QH_INC) -DNGD_SANDBOX $(LDSTATIC) -o $@ $(OMNG_SRC_qos_hw) $(QH_DIR)/qh.c $(QH_NEVER) src/omci_ngd/ngd_drv.c \
+$(BM)/qos_hw.sbx: $(OMNG_SRC_qos_hw) $(QH_DIR)/qh.c $(QH_DIR)/qh_main.c $(QH_NEVER) src/omci_ngd/ngd_drv.c src/common/omng_status.c \
+                   $(QH_HDRS) $(BM)/libng.a
+	$(CC) $(STATICFL) $(QH_INC) -DNGD_SANDBOX $(LDSTATIC) -o $@ $(OMNG_SRC_qos_hw) $(QH_DIR)/qh.c $(QH_DIR)/qh_main.c $(QH_NEVER) src/omci_ngd/ngd_drv.c \
 	      src/common/omng_status.c $(BM)/libng.a
 
 TOOL_BINS  += $(BM)/qh_test $(BM)/qos_hw.sbx

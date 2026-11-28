@@ -7,9 +7,15 @@
  * that file's):
  *   Phase 1 (:244-271)  the template: uci mib_file unless empty or "auto.ini" (no existence test: a missing file fails
  *                       omcid's load, as it did); else uni_type (lower-cased) "veip" -> data_1v_8q.ini, with veip_layout
- *                       matching [Pp][Rr][Xx]126 -> prx126; anything else -> data_1g_8q_us1280_ds512.ini. W1189 (R4): the
+ *                       matching [Pp][Rr][Xx]126 -> prx126; anything else -> data_1g_8q_us1280_ds512.ini. W1334 part O5c: ONE
+ *                       GRAMMAR, THE validator's, which is this reader's (gpon_keys.h: the two words in any case, a template
+ *                       name of a file of /etc/mibs its field holds): a text it refuses is no value here and is named — the
+ *                       one move, a template "name" that is a path ('/', '.', '..') or longer than the field, which the
+ *                       shell loaded (cut, or from another directory). W1189 (R4): the
  *                       base's own template, else the module's template the base names, stands between the named one and
  *                       the automatic one; uni_type / veip_layout resolve the owner's option -> the base's -> pptp / stock.
+ *                       W1334 §5.6 R4 (part O4a): the owner's uni_type wins under any base — the base's own shape stays
+ *                       only while his port type is that shape's (C3), else the automatic template for his word.
  *                       (omcid.sh read the U-Boot variable mib_file first — `fw_printenv X | cut -f2 -d=` — and it won
  *                       when /etc/mibs/<it> was a file: no longer read, OMCID-FIX(uboot overrides gone).)
  *   Phase 3 (:287-292)  -o: uci omcc_version when set, else 160.
@@ -19,11 +25,12 @@
  *                       over the configuration — .device, else the first word of the legacy .ifname (a restored stock2 /
  *                       vendor archive names lct by ifname only) — THE rule config_onu's LAN_PORT filter reads too
  *                       (gpon_keys.c gk_lct_device; W906 to W1035 read .device only, so such a unit built no LCT ME).
- *   Phase 5 (:320-328)  -i: uci omci_iop_mask, else the base's iop_mask (W1189 R3), else 0. (omcid.sh read the U-Boot
- *                       variable omci_iop_mask first: no longer read, OMCID-FIX(uboot overrides gone).)
+ *   Phase 5 (:320-328)  -i: the custom profile's item iop_mask (W1334 §5.6, part O3: omcid.sh's uci omci_iop_mask is read no
+ *                       more), else the base's iop_mask (W1189 R3), else 0. (omcid.sh read the U-Boot variable omci_iop_mask
+ *                       first: no longer read, OMCID-FIX(uboot overrides gone).)
  *   Phase 7 (:342-354)  -d: uci omci_log_level when it is one digit 0-4 (blanks around it ignored, as `echo $v` did), else
- *                       3 (W855: omcid.sh took 0-7, and omcid ignored 5-7 — a bug not copied, OMCID_LOG_LEVEL_MAX); -l: /dev/console when omci_log_to_console is set (ANY value, '0' too — stock2's test), else
- *                       /tmp/log/omcid_debug.
+ *                       3 (W855: omcid.sh took 0-7, and omcid ignored 5-7 — a bug not copied, OMCID_LOG_LEVEL_MAX); -l: /dev/console when omci_log_to_console is '1', else
+ *                       /tmp/log/omcid_debug (omcid.sh's `[ -n ]` took ANY value, '0' too: OMCID-FIX(log console flag).
  *   Phase 7b (:380-452) the transform stage's configuration (omcid_config.h): 7b.2 prx126 first, then the slot (pon_slot,
  *                       else 14 with prx126). 7b.1 / 7b.3 (the identity) are part of the identity below since TASKS #621.
  *   the identity        (TASKS #621, ident_resolve; omcid_config.h "the identity") — not omcid.sh's alone: the bytes r657 put
@@ -49,8 +56,10 @@
 #include "omcid_persona.h"          /* TASKS #687: the persona the configured identity names */
 #include "omcid_library.h"          /* W1091: the persona library in force */
 #include "omcid_profile.h"          /* W1189: the status document's `persona` member */
+#include "omcid_equip.h"            /* W1334 part O6i: THE RUN told as omcid_omcc_set tells it (omcid_omcc_version_of) */
 #include "../common/omng_ident.h"
 #include "../common/omng_status.h"
+#include "omcid_rbjson.h"            /* W1408: the two status documents' text (omcid_doc_render) */
 #include "../config_onu/co_pure.h"   /* co_trim: config_onu reads the identity texts trimmed (TASKS #621) */
 #include "../common/omng_loid.h"     /* the LOID pair's rule, shared with config_onu's credential check (W876) */
 #include "../common/gpon_keys.h"     /* W1036: THE option validator (gk_check) and number grammar (gk_num) for -o / -i / pon_slot */
@@ -99,18 +108,6 @@ static void eget(const struct omcid_cfg_io *io, const char *name, char *out, u32
 	if (eq)
 		*eq = 0;
 }
-
-static char lower(char ch) { return ch >= 'A' && ch <= 'Z' ? (char)(ch - 'A' + 'a') : ch; }
-
-static bool eq_nocase(const char *a, const char *b)
-{
-	for (; *a && *b; a++, b++)
-		if (lower(*a) != lower(*b))
-			return false;
-	return !*a && !*b;
-}
-
-static bool blank(char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\v' || ch == '\f'; }
 
 /* one option word into c->wbuf / c->argv */
 static void word(struct omcid_cfg *c, u32 *at, const char *w)
@@ -178,197 +175,443 @@ static u8 cred_field(char *raw, u32 len, char *out)
 	return omng_loid_config(raw, len, out);
 }
 
-/* the decoded RAW text's first byte (a rule's `ident(uci <option>) is-set`, rules_compile.c uci_value) */
-static bool ident_first(const char *raw)
+/* THE LAYING (W1334 part O9b): the decoded bytes b[0..n) of an identity text as a field of `size` bytes holds them — the text's
+ * trailing 0x00 dropped, cut to the field, then filled: with ' ' under the padding `space` (a rule's `pad(ident(uci <option>),
+ * " ")` of r657, rules_compile.c bytes_eval RL_V_PAD), else with 0x00 (omng_ident.h's own padding). ONE function: the identity in
+ * force (ident_resolve below) lays every text by it, and persona.json's label cells (omcid_profile.c cell_attr: every half's
+ * hex) and THE comparison of a label (row_same) through omcid_cfg_label_lay, which calls it */
+void omcid_ident_lay(const u8 *b, u32 n, u32 size, bool space, u8 *out)
 {
-	u8 b[1];
-	(void)omng_ident_decode(raw, b, 1);
-	return b[0] != 0;
-}
-
-/* a rule's `pad(ident(uci <option>), " ")` (rules_compile.c bytes_eval RL_V_PAD): the value's decoded bytes with its
- * trailing 0x00 dropped, cut to the attribute, then ' ' up to its size.
- * A KNOWN DIFFERENCE FROM r657, not from stock2 (DEVIATIONS §G "ONE identity mechanism"): r657's rule engine read the
- * option's text through a 64-byte buffer (omci_ngd ngd_uci_raw), so a text over 63 characters (an equipment id of twenty
- * \xHH escapes is 80) was cut before it was decoded; here the whole text is decoded */
-static void ident_pad_space(const char *raw, u8 *out, u32 size)
-{
-	u8 b[256];
-	u32 n = omng_ident_decode(raw, b, sizeof b);
-	if (n > sizeof b)
-		n = sizeof b;
 	while (n && !b[n - 1])
 		n--;
 	if (n > size)
 		n = size;
 	memcpy(out, b, n);
-	memset(out + n, ' ', size - n);
+	memset(out + n, space ? ' ' : 0, size - n);
 }
 
-/* config_onu's id_desired + id_effective for a TRIMMED text: OMCID_ID_CONFIG with the bytes omcid presented after
- * config_onu wrote the field (a first byte 0 -> dflt), or OMCID_ID_REFUSED (config_onu wrote nothing: "not applied") */
-static u8 ident_field(const char *trimmed, u8 *out, u32 len, const char *dflt)
+/* ... a TEXT t in the identity grammar (omng_ident.h), decoded whole.
+ * A KNOWN DIFFERENCE FROM r657, not from stock2 (DEVIATIONS §G "ONE identity mechanism"): r657's rule engine read the
+ * option's text through a 64-byte buffer (omci_ngd ngd_uci_raw), so a text over 63 characters (an equipment id of twenty
+ * \xHH escapes is 80) was cut before it was decoded; here the whole text is decoded */
+static void ident_lay_text(const char *t, u32 size, bool space, u8 *out)
 {
-	u8 b[20];
-	(void)omng_ident_decode(trimmed, b, len);
-	if (!omng_ident_fits(trimmed, len) || !omng_ident_tail_zero(b, len))
-		return OMCID_ID_REFUSED;
-	if (b[0]) {
-		memcpy(out, b, len);
-	} else {
-		u32 dl = (u32)strlen(dflt);
-		memset(out, 0, len);
-		memcpy(out, dflt, dl < len ? dl : len);
-	}
+	u8 b[256];
+	u32 n = omng_ident_decode(t, b, sizeof b);
+	if (n > sizeof b)
+		n = sizeof b;
+	omcid_ident_lay(b, n, size, space, out);
+}
+
+/* the padding in force: THE CELL LOOP's setting row ident_pad — the MODEL's member (W1334 §5.6 part O2: no owner's option; a
+ * family never states it), else nul */
+bool omcid_cfg_pad_space(const struct omcid_profile *pr)
+{
+	return omcid_prof_from(pr, "ident_pad") == OMCID_BY_MODEL && pr->base && pr->base->ident_pad == 2u;
+}
+
+/* THE LAYING OF A LABEL (omcid_config.h) */
+const u8 OMCID_PL_LEN[OMCID_PL__N] = { 4, 20, 14, 14, 14 };
+static const char *const PL_ROW[OMCID_PL__N] = { "vendor_id", "equipment_id", "ont_version", "sw_version_0", "sw_version_1" };
+
+int omcid_cfg_label_row(const char *id)
+{
+	for (u32 w = 0; id && w < OMCID_PL__N; w++)
+		if (str_eq(PL_ROW[w], id))
+			return (int)w;
+	return -1;
+}
+
+bool omcid_cfg_label_space(const struct omcid_profile *pr, u32 which)
+{
+	return which != OMCID_PL_VENDOR && which < OMCID_PL__N && omcid_cfg_pad_space(pr);
+}
+
+bool omcid_cfg_label_picture(const struct omcid_profile *pr, const struct omcid_cell *x)
+{
+	return x && x->cls == 7 && omcid_persona_picture(pr->base);
+}
+
+void omcid_cfg_label_lay(const struct omcid_profile *pr, u32 which, const u8 *b, u32 n, u8 *out)
+{
+	if (which < OMCID_PL__N)
+		omcid_ident_lay(b, n, OMCID_PL_LEN[which], omcid_cfg_label_space(pr, which), out);
+}
+
+/* label `which`'s TEXT t laid at its coordinate (the identity in force's texts: ident_src, ident_resolve) */
+static void label_lay_text(const struct omcid_profile *pr, u32 which, const char *t, u8 *out)
+{
+	u8 b[256];
+	u32 n = omng_ident_decode(t, b, sizeof b);
+	if (n > sizeof b)
+		n = sizeof b;
+	omcid_cfg_label_lay(pr, which, b, n, out);
+}
+
+/* the vendor id / equipment id (which: OMCID_PL_VENDOR / _EQUIP) from the text in force t (the loop's: a text THE validator
+ * took — it fits the field, its 0x00 trailing, never zero bytes only, C2 — or a model's cell, which the loader checked the same
+ * way: omcid_library.c cells_of): its bytes laid at the label's coordinate (omcid_cfg_label_lay), OMCID_ID_CONFIG. None in
+ * force: the module's own (the EEPROM, as stock2) — OMCID_ID_REFUSED where the unit's option is set and refused (named in
+ * owner.changes[]), else OMCID_ID_EEPROM: absent, or blanks alone, which trim to no value (W1334 part O5c: "empty = the
+ * module's own" — until then such an option presented SPGA / SPGMAC, r657's config_onu default) */
+static u8 ident_src(const struct omcid_profile *pr, u32 which, const char *t, const char *raw, u8 *out)
+{
+	if (!t)
+		return raw[0] ? OMCID_ID_REFUSED : OMCID_ID_EEPROM;   /* profile-mutant:ident_refused */
+	label_lay_text(pr, which, t, out);
 	return OMCID_ID_CONFIG;
 }
 
-/* W1189 (R3): THE TEXT IN FORCE of a label value — the owner's option when it is set and taken (*from OMCID_BY_OWNER), else
- * the base's sample (label_values, in the option's own grammar: _DEVICE), else NULL: the module's own source (the EEPROM, the
- * boot loader's image versions: _MODULE). which = OMCID_PL_*; from may be NULL */
+/* ========================================================================================= THE CELL LOOP (W1334 §5.5, §5.6)
+ * Every VALUE row of PROFILE_FIELDS is given by the first of THE FIVE LAYERS, top down, whose statement of it is in force:
+ * THE UNIT (the unit's own options, gpon.onu.* — PROFILE_FIELDS' uci: the six common rows) — an option states its row when THE
+ * validator takes its text (gk_check, and nothing else: C2) —, THE PROFILE (a row that is not common: the item of its
+ * coordinate in the custom profile's `list cell`, which the resolver judged — omcid_profile.c prof_cells; C1: a profile never
+ * states a common row — and a SETTING's item of its `list policy`: the card identity, the IOP mask — part O3), the layers under the owner (struct
+ * omcid_profile layer[]: the model, the family — §5.5 (A): a statement is in force unless its evidence is provisional and its
+ * layer is no model the owner chose by name and no `+` switch applies it, or a `-` switch sets it aside), THE MODULE. A cell
+ * row reads the layer's cell of its coordinate; a SETTING row (no coordinate: the padding, the card identity, the IOP mask —
+ * §5.5 (B): the unit, the model, never a family) the model's member. In each layer image 1 takes image 0's version unless it
+ * has its own (omcid_profile.h R3).
+ * THE ONE WALK KEEPS BOTH HALVES OF EVERY ROW (W1334 §5.8, the rulings of W1419: P2, P3 (a)) — whoever gives the row, the walk
+ *   - reads THE OWNER'S STATEMENT (struct omcid_prof_cell.own): the unit's option of the row when it is set, taken or refused
+ *     (image 1 with none of its own: image 0's taken one), else the custom profile's item of the row — the resolver judged it
+ *     (prof_cells); a setting's: its `list policy` item —, with its store, whether THE validator took it and its bytes;
+ *   - walks THE LAYERS UNDER THE OWNER for every row, never stopping at his value, to the first statement of the row IN FORCE
+ *     (the test above, his switches counted): `under` and its layer — what would apply were his value removed. A per-unit or
+ *     not-known statement is kept there (its state and words) until a layer below states a value;
+ *   - decides what is IN FORCE exactly as before: his taken value, else `under`'s value, else the module's (`from`, `cell`);
+ *   - makes THE COMPARISON once, here (`same`: gpon_keys.c gk_compare, both sides from their bytes in the row's form — a number
+ *     by its value, an identity text by its bytes AS LAID FOR THE OLT, the model's padding filling what it leaves (W1334 part
+ *     O9b: omcid_cfg_label_lay), a hex cell by its bytes; the
+ *     module's own value counts where the configuration knows it: the OMCC version's 160). owner.changes[].state reads it and
+ *     nothing compares again. A setting's `same` is its `list policy` item's, judged once by the resolver (prof_core) against
+ *     the same model member. */
+
+/* the unit's option of an identity text, by OMCID_PL_* */
+static const char *const PL_UCI[OMCID_PL__N] = { "gpon.onu.vendor_id", "gpon.onu.equipment_id", "gpon.onu.ont_version",
+						 "gpon.onu.omcid_version", "gpon.onu.omcid_version2" };
+/* THE UNIT LAYER: the unit's options a row of the loop reads, and where the resolve keeps each text as read */
+static const struct { const char *uci; size_t off; } UNIT[] = {
+	{ "gpon.onu.vendor_id", offsetof(struct omcid_cfg, vendor_id) },
+	{ "gpon.onu.equipment_id", offsetof(struct omcid_cfg, equipment_id) },
+	{ "gpon.onu.ont_version", offsetof(struct omcid_cfg, ont_version) },
+	{ "gpon.onu.omcid_version", offsetof(struct omcid_cfg, omcid_version) },
+	{ "gpon.onu.omcid_version2", offsetof(struct omcid_cfg, omcid_version2) },
+	{ "gpon.onu.omcc_version", offsetof(struct omcid_cfg, omcc_raw) },
+};
+/* in each layer image 1 takes image 0's version unless it has its own (R3) */
+static const char *const FALLBACK[][2] = { { "sw_version_1", "sw_version_0" } };
+
+/* the unit's text of option uci as read ("" = none, or no option of the unit layer — or no configuration: omcid_profile_of) */
+static const char *unit_text(const struct omcid_cfg *c, const char *uci)
+{
+	for (u32 i = 0; c && uci && i < ARRAY_LEN(UNIT); i++)
+		if (str_eq(UNIT[i].uci, uci))
+			return (const char *)c + UNIT[i].off;
+	return "";
+}
+
+/* W1334 §5.6 (step 6, part O3): THE CUSTOM PROFILE's lists, by enum omng_prow_kind — the option of the section each is read
+ * from (cfg_resolve below: gpon.<section>.<option>; the registry's TYPE row gpon.@profile.<option>) */
+const char *const OMCID_PROF_LIST[OMNG_PROW__N] = { "class", "attr", "answer", "policy", "fact" };
+
+/* the unit's text of option uci STATES its row: THE validator takes it (C2: an empty text is no value, a text that decodes to
+ * zero bytes only is refused); the OMCC version also when the command line gives it (-o: omcid runs what it is told) */
+static bool unit_takes(const struct omcid_cfg *c, u32 given, const char *uci)
+{
+	const char *t = unit_text(c, uci);
+	if (!uci)
+		return false;   /* (a row of the profile: no option) */
+	if (str_eq(uci, "gpon.onu.omcc_version") && (given & OMCID_OPT_O))
+		return true;
+	return t[0] && gk_check(uci, t, NULL, NULL, NULL, 0) == GK_OK;   /* profile-mutant:unit_takes */
+}
+
+/* W1334 part O6i: THE RUN (omcid_config.h) — Phase 3's choice made from the same test (the cell loop's: unit_takes is what makes
+ * the row omcc in force FROM THE UNIT, omcid_prof_from(…, "omcc") == OMCID_BY_UNIT). W1334 part O6j: the ONE place it is
+ * decided — the daemon sets the version it runs from it (omcid_main.c: main, rr_apply, fb_start_apply; mibdump, identdump), the
+ * cells view shows it, the reload compares it. A start from the command line (-p: no configuration read) runs the command
+ * line's -o alone, 0 when it gives none (stock2's options zeroed: told 0x82) */
+u8 omcid_cfg_omcc_run(const struct omcid_cfg *c, const struct omcid_cfg_io *io)
+{
+	u32 v = OMCID_OMCC_DEFAULT;
+	if (c->omcc_src == OMCID_SRC_ARGV || !c->from_uci)
+		v = io ? io->omcc_argv : 0u;   /* persona-mutant:omcc_run_argv */
+	else if (unit_takes(c, 0, "gpon.onu.omcc_version") && parse_u32_full(c->omcc_raw, 10, &v) != 0)
+		v = OMCID_OMCC_DEFAULT;
+	return omcid_omcc_version_of(v);
+}
+
+/* a SETTING row f (no coordinate): layer l's document states its member — the model's own, never a family's (§5.5 (B)) */
+static bool setting_states(const struct omcid_profile *pr, u32 l, const struct profile_field *f)
+{
+	const struct omcid_persona *q = omcid_prof_layer(pr, l);
+	if (!q || q->kind == OMCID_PK_FAMILY)
+		return false;
+	return str_eq(f->id, "ident_pad") ? q->ident_pad != 0 : str_eq(f->id, "card_identity") ? q->cp_sync != 0 :
+	       str_eq(f->id, "iop_mask") ? q->iop_set : false;
+}
+
+/* THE UNIT's statement of value row i (field f) into *o, when the row's option is set — taken by THE validator or refused (-o
+ * on the command line: taken) —, else, for image 1, image 0's when that one is taken (R3); its bytes in the row's form */
+static void unit_own(struct omcid_prof_own *o, const struct omcid_cfg *c, u32 given, const struct profile_field *f, u32 i)
+{
+	const struct profile_field *g = f;
+	if (!f->uci || (!unit_text(c, f->uci)[0] && !unit_takes(c, given, f->uci))) {
+		for (u32 k = 0; k < ARRAY_LEN(FALLBACK); k++)
+			if (str_eq(f->id, FALLBACK[k][0]) && unit_takes(c, given, profile_field_find(FALLBACK[k][1])->uci))
+				g = profile_field_find(FALLBACK[k][1]);
+		if (g == f)
+			return;
+		i = (u32)omcid_prof_row(g->id);
+	}
+	memset(o, 0, sizeof *o);
+	o->store = OMCID_BY_UNIT;
+	o->src = (u8)i;
+	o->taken = unit_takes(c, given, g->uci);
+	if (o->taken && !omcid_prof_value(g, unit_text(c, g->uci), o->bytes, &o->len))
+		o->len = 0;   /* (an -o with no text of the configuration's: the module runs it, there is nothing to compare) */
+}
+
+/* a side of THE comparison from a value's bytes b[0..n) in the row's form: a number (num / enum / omcc) by its value, an
+ * identity text (ident:N) by its N bytes 0x00-padded, a hex cell (hex:N) by its bytes (val / hex: the caller's buffers) */
+static void cmp_side(const char *form, const u8 *b, u32 n, char *val, size_t vcap, char *hex, struct gk_cmp_side *s)
+{
+	unsigned w = 0;
+	u32 v = 0;
+	s->value = s->hex = NULL;
+	hex[0] = 0;
+	if (!strncmp(form, "ident:", 6) && sscanf(form + 6, "%u", &w) == 1 && w && w <= OMCID_PROF_CELL_MAX) {
+		for (u32 k = 0; k < w; k++)
+			snprintf(hex + 2u * k, 3, "%02x", k < n ? b[k] : 0u);
+		s->hex = hex;
+		return;
+	}
+	if (!strncmp(form, "hex:", 4)) {
+		for (u32 k = 0; k < n && k < OMCID_PROF_CELL_MAX; k++)
+			snprintf(hex + 2u * k, 3, "%02x", b[k]);
+		s->hex = hex;
+		return;
+	}
+	for (u32 k = 0; k < n && k < 4u; k++)
+		v = v << 8 | b[k];
+	snprintf(val, vcap, "%u", (unsigned)v);
+	s->value = val;
+}
+
+/* label w's bytes as the OLT reads them (omcid_config.h): THE LAYING — the side of a label's comparison (row_same) and every
+ * hex persona.json's label cells carry (omcid_profile.c cv_hex) */
+const u8 *omcid_cfg_label_bytes(const struct omcid_profile *pr, int w, const struct omcid_cell *x, const u8 *b, u32 *n, u8 *out)
+{
+	if (w < 0 || w >= (int)OMCID_PL__N || omcid_cfg_label_picture(pr, x))
+		return b;
+	omcid_cfg_label_lay(pr, (u32)w, b, *n, out);   /* persona-mutant:label_laid */
+	*n = OMCID_PL_LEN[w];
+	return out;
+}
+
+/* THE COMPARISON of row f (W1419 P2, P3 (a)): the owner's taken value against what the layers under him give IN FORCE (`under`
+ * — else the module's own where the configuration knows it: the OMCC version's) — gpon_keys.c gk_compare. GK_CMP_NONE = no
+ * owner's value taken. A LABEL row's two sides are its bytes as laid for the OLT (omcid_cfg_label_bytes, W1334 part O9b:
+ * under the padding `space` an owner's text with its own trailing blanks is the model's text laid). A setting's: its `list
+ * policy` item's, as the resolver judged it (prof_core item_same).
+ * The row omcc (W1432 §4.2): the owner's version is also the one omcid RUNS (Phase 3 below: -o), a layer's is presented only —
+ * so his value is `same` only where removing it would change neither what the OLT reads (the layers') nor what the module
+ * runs (its own, 160): THE one judgement, which owner.json's change (omcid_profile.c chg_judge) and an export's changes[] read */
+static u8 row_same(const struct omcid_profile *pr, const struct profile_field *f, const struct omcid_prof_cell *r)
+{
+	char form[GK_PERSONA_LIST_MAX + 64], ov[16], uv[16], oh[2u * OMCID_PROF_CELL_MAX + 1u], uh[2u * OMCID_PROF_CELL_MAX + 1u];
+	struct gk_cmp_side own, und = { NULL, NULL };
+	u8 mb[OMCID_PROF_CELL_MAX], mn = 0, same, lo[OMCID_PROF_CELL_MAX], lu[OMCID_PROF_CELL_MAX];
+	const int w = omcid_cfg_label_row(f->id);
+	u32 on, un;
+	bool omcc;
+	if (!r->own.taken)
+		return GK_CMP_NONE;
+	if (!f->cell)
+		return r->own.store != OMCID_BY_PROFILE ? GK_CMP_NONE :
+		       pr->rows[OMNG_PROW_POLICY].state[r->own.src] == OMCID_CS_SAME ? GK_CMP_SAME : GK_CMP_DIFFERS;
+	if (!r->own.len || !gk_cell_form(f->cell, form, sizeof form, NULL))
+		return GK_CMP_NONE;
+	omcc = str_eq(f->id, "omcc") && omcid_prof_value(f, OMCID_OMCC_DEFAULT_TEXT, mb, &mn);
+	on = r->own.len;
+	cmp_side(form, omcid_cfg_label_bytes(pr, w, NULL, r->own.bytes, &on, lo), on, ov, sizeof ov, oh, &own);
+	if (r->under && r->under->state == OMCID_CELL_VALUE) {   /* profile-mutant:same_under */
+		un = r->under->len;
+		cmp_side(form, omcid_cfg_label_bytes(pr, w, r->under, r->under->bytes, &un, lu), un, uv, sizeof uv, uh, &und);
+	} else if (omcc) {
+		cmp_side(form, mb, mn, uv, sizeof uv, uh, &und);
+	}
+	same = (u8)gk_compare(form, &own, &und);
+	if (same == GK_CMP_SAME && omcc) {   /* (his value equal to the layers': is it also the module's own run?) */
+		cmp_side(form, mb, mn, uv, sizeof uv, uh, &und);
+		same = (u8)gk_compare(form, &own, &und);   /* profile-mutant:omcc_runs */
+	}
+	return same;
+}
+
+/* the PROFILE_POLICY row of a setting's name (-1 = none) */
+static int setting_pp(const char *id)
+{
+	for (u32 r = 0; r < PP__N; r++)
+		if (str_eq(PROFILE_POLICY[r].name, id))
+			return (int)r;
+	return -1;
+}
+
+/* THE LOOP (omcid_config.h): every row's halves, what is in force and `same` (struct omcid_prof_cell), and pr->text[], from the
+ * unit's options (c's; none with c NULL), the custom profile's cells (judged by the resolver: the rows' `own` of store profile)
+ * and its `list policy` settings, and the layers */
+void omcid_cfg_cell_loop(struct omcid_profile *pr, const struct omcid_cfg *c, u32 given)
+{
+	memset(pr->text, 0, sizeof pr->text);
+	for (u32 pass = 0; pass < 2; pass++)   /* the settings, then the cells */
+		for (u32 i = 0; omcid_prof_row_field(i); i++) {
+			const struct profile_field *f = omcid_prof_row_field(i), *g = f;
+			struct omcid_prof_cell *r = &pr->cell[i];
+			int pp = f->cell ? -1 : setting_pp(f->id);
+			if ((pass == 0) != !f->cell)
+				continue;
+			r->from = r->under_from = OMCID_BY_MODULE;
+			r->cell = r->under = NULL;
+			if (!f->cell || r->own.store == OMCID_BY_UNIT)   /* (the custom profile's cells are the resolver's: prof_cells) */
+				r->own = (struct omcid_prof_own){ .store = OMCID_BY_MODULE };
+			/* THE UNIT — its statement kept whether or not it is in force */
+			unit_own(&r->own, c, given, f, i);
+			if (unit_takes(c, given, f->uci)) {
+				r->from = OMCID_BY_UNIT;
+			} else {
+				for (u32 k = 0; k < ARRAY_LEN(FALLBACK) && r->from == OMCID_BY_MODULE; k++)
+					if (str_eq(f->id, FALLBACK[k][0]) && unit_takes(c, given, profile_field_find(FALLBACK[k][1])->uci)) {
+						r->from = OMCID_BY_UNIT;
+						g = profile_field_find(FALLBACK[k][1]);
+					}
+			}
+			/* THE PROFILE: its item of the row's coordinate, which the resolver took (a common row never has one — C1 is the
+			 * validator's, gpon_keys.c pcell_item: the unit's and the profile's rows are disjoint, so their order is the rule's);
+			 * a setting: its item of `list policy` (W1334 §5.6, part O3) */
+			if (r->from == OMCID_BY_MODULE && r->own.store == OMCID_BY_PROFILE && r->own.taken)   /* profile-mutant:cell_loop_profile */
+				r->from = OMCID_BY_PROFILE;
+			if (r->from == OMCID_BY_MODULE && pp >= 0 && omcid_prof_policy_states(pr, f->id, NULL)) {   /* profile-mutant:setting_profile */
+				r->from = OMCID_BY_PROFILE;
+				r->own = (struct omcid_prof_own){ .store = OMCID_BY_PROFILE, .taken = true, .src = pr->pol_item[pp] };
+			}
+			/* THE LAYERS UNDER THE OWNER — walked for every row, whoever gives it: the first statement in force is `under` */
+			for (u32 l = 0; omcid_prof_layer(pr, l); l++) {   /* profile-mutant:cell_loop_under */
+				const struct omcid_cell *x;
+				bool fam = omcid_prof_layer(pr, l)->kind == OMCID_PK_FAMILY;
+				if (!f->cell) {
+					if (!setting_states(pr, l, f))
+						continue;
+					r->under_from = OMCID_BY_MODEL;
+					break;
+				}
+				x = omcid_prof_cell_in(pr, l, (int)i);
+				for (u32 k = 0; k < ARRAY_LEN(FALLBACK); k++)   /* (image 1 takes image 0's unless it has its own value) */
+					if (str_eq(f->id, FALLBACK[k][0])) {
+						const struct omcid_cell *y = omcid_prof_cell_in(pr, l, omcid_prof_row(FALLBACK[k][1]));
+						if (y && (!x || (x->state != OMCID_CELL_VALUE && y->state == OMCID_CELL_VALUE)))
+							x = y;
+					}
+				if (!x || (r->under && x->state != OMCID_CELL_VALUE))
+					continue;
+				r->under = x;
+				r->under_from = fam ? OMCID_BY_FAMILY : OMCID_BY_MODEL;   /* profile-mutant:cell_loop_layers */
+				if (x->state == OMCID_CELL_VALUE)
+					break;
+			}
+			/* IN FORCE where the owner gives nothing: the layers' value (a setting: the model's member), else the module's */
+			if (r->from == OMCID_BY_MODULE && (!f->cell || (r->under && r->under->state == OMCID_CELL_VALUE))) {   /* profile-mutant:in_force_under */
+				r->from = r->under_from;
+				r->cell = f->cell ? r->under : NULL;
+			}
+			r->same = row_same(pr, f, r);
+			/* an identity text in force, in its option's grammar: the unit's (image 1 may take image 0's), else the model's
+			 * cell — a version that is an ME 7 picture's has none (omcid_me_swimage.c presents it) */
+			for (u32 w = 0; w < OMCID_PL__N; w++) {
+				if (!str_eq(f->uci, PL_UCI[w]))
+					continue;
+				if (r->from == OMCID_BY_UNIT)
+					strlcpy(pr->text[w], unit_text(c, g->uci), sizeof pr->text[w]);
+				else if (r->cell && !omcid_cfg_label_picture(pr, r->cell))
+					(void)omng_ident_render(r->cell->bytes, r->cell->len, pr->text[w]);
+			}
+		}
+	/* the unit's texts that were refused (named in owner.changes[]: the next layer applies) */
+	for (u32 w = 0; w < OMCID_PL__N; w++)
+		pr->label_bad[w] = unit_text(c, PL_UCI[w])[0] && !unit_takes(c, given, PL_UCI[w]);
+}
+
+/* W1189 (R3): THE TEXT IN FORCE of an identity text — the loop's (the owner's option, else the model's cell); NULL = the
+ * module's own source (the EEPROM, the boot loader's image versions) or the model's ME 7 picture. which = OMCID_PL_* */
 const char *omcid_cfg_label_text(const struct omcid_cfg *c, u32 which, u8 *from)
 {
-	static const size_t OFF[OMCID_PL__N] = {
-		offsetof(struct omcid_cfg, vendor_id), offsetof(struct omcid_cfg, equipment_id), offsetof(struct omcid_cfg, ont_version),
-		offsetof(struct omcid_cfg, omcid_version), offsetof(struct omcid_cfg, omcid_version2),
-	};
-	const struct omcid_persona *d = c->prof.base;
-	const char *own = which < OMCID_PL__N ? (const char *)c + OFF[which] : "", *t = NULL;
-	u8 f = OMCID_BY_MODULE;
-	if (own[0] && !c->prof.label_bad[which]) {
-		t = own;
-		f = OMCID_BY_OWNER;
-	} else if (which < OMCID_PL__N && d && d->sample[which]) {   /* profile-mutant:label_base */
-		t = d->sample[which];
-		f = OMCID_BY_DEVICE;
-	}
 	if (from)
-		*from = f;
-	return t;
+		*from = which < OMCID_PL__N ? omcid_prof_from(&c->prof, PL_ROW[which]) : OMCID_BY_MODULE;
+	return which < OMCID_PL__N && c->prof.text[which][0] ? c->prof.text[which] : NULL;
 }
 
 const char *omcid_cfg_sw_text(const struct omcid_cfg *c, u32 img, u8 *from)
 {
-	const struct omcid_persona *d = c->prof.base;
-	const char *o0 = c->omcid_version[0] && !c->prof.label_bad[OMCID_PV_SW0] ? c->omcid_version : NULL;
-	const char *o1 = c->omcid_version2[0] && !c->prof.label_bad[OMCID_PV_SW1] ? c->omcid_version2 : NULL;
-	const char *b0 = d && d->sample[OMCID_PL_SW0] && ident_first(d->sample[OMCID_PL_SW0]) ? d->sample[OMCID_PL_SW0] : NULL;
-	const char *b1 = d && d->sample[OMCID_PL_SW1] && ident_first(d->sample[OMCID_PL_SW1]) ? d->sample[OMCID_PL_SW1] : NULL;
-	bool pic = d && d->nswimg;
-	const char *t;
-	u8 f;
-	if (!img) {
-		t = o0 ? o0 : b0;
-		f = o0 ? OMCID_BY_OWNER : b0 || pic ? OMCID_BY_DEVICE : OMCID_BY_MODULE;
-	} else {
-		t = o1 ? o1 : o0 ? o0 : b1 ? b1 : b0;   /* profile-mutant:sw_layers */
-		f = o1 || o0 ? OMCID_BY_OWNER : b1 || b0 || pic ? OMCID_BY_DEVICE : OMCID_BY_MODULE;
-	}
-	if (from)
-		*from = f;
-	return t;
+	return omcid_cfg_label_text(c, OMCID_PL_SW0 + (img ? 1u : 0u), from);
 }
 
-/* vset / eset = the option gpon.onu.vendor_id / equipment_id EXISTS (an empty one is not an absent one: config_onu wrote the
- * default text for it, r657) */
-static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io, bool vset, bool eset)
+static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 {
 	struct omcid_ident *id = &c->id;
 	struct omcid_profile *pr = &c->prof;
 	const struct omcid_persona *d = pr->base;
-	const char *t[OMCID_PL__N], *r[OMCID_PL__N];
+	const struct omcid_cell *x;
+	struct omcid_cell tmp;
+	const char *t[OMCID_PL__N];
 	bool space;
-	u8 scratch[20];
 	memset(id, 0, sizeof *id);
 	id->on = true;
 	id->tm = -1;
 	id->omcc = -1;
-	/* ident_pad (R3): the owner's option when it is one of its words, else the base's, else nul */
-	if (c->ident_pad[0] && gk_check("gpon.onu.ident_pad", c->ident_pad, NULL, NULL, NULL, 0) == GK_OK) {
-		id->pad_space = str_eq(c->ident_pad, "space");
-		pr->from[OMCID_PV_PAD] = OMCID_BY_OWNER;
-	} else if (d && d->ident_pad) {
-		id->pad_space = d->ident_pad == 2u;
-		pr->from[OMCID_PV_PAD] = OMCID_BY_DEVICE;
-	}
+	id->product = -1;
+	/* the padding in force (THE CELL LOOP: the model's, else nul — W1334 §5.6 part O2: no owner's option; a text is typed with
+	 * its own padding, the model's padding fills what it leaves) — every label text below is laid by THE LAYING
+	 * (omcid_cfg_label_lay: the one rule persona.json's label cells read too, W1334 part O9b) */
+	id->pad_space = omcid_cfg_pad_space(pr);
 	space = id->pad_space;
-	/* R3: which of the owner's label texts are taken — a vendor / equipment id that does not fit its field (config_onu's
-	 * id_desired: nothing written) and a software version that decodes to nothing are refused: named, the base's sample
-	 * applies. (An equipment id the space padding presents is taken as it always was: the rule cuts it to the field) */
-	pr->label_bad[OMCID_PV_VENDOR] = c->vendor_id[0] &&
-		ident_field(c->vendor_id, scratch, 4, OMCID_ID_VENDOR_DEFAULT) == OMCID_ID_REFUSED;
-	pr->label_bad[OMCID_PV_EQUIP] = c->equipment_id[0] && !(space && ident_first(c->equipment_id)) &&
-		ident_field(c->equipment_id, scratch, 20, OMCID_ID_EQUIP_DEFAULT) == OMCID_ID_REFUSED;
-	pr->label_bad[OMCID_PV_SW0] = c->omcid_version[0] && !ident_first(c->omcid_version);
-	pr->label_bad[OMCID_PV_SW1] = c->omcid_version2[0] && !ident_first(c->omcid_version2);
-	/* t[] = the text in force (the owner's taken text, else the base's sample); r[] = the text the RAW-text rules read (the
-	 * padding, ME 6 'all': the owner's text as it is when one is set — r657's rules read it so — else the base's sample) */
-	for (u32 i = 0; i < OMCID_PL__N; i++) {
-		static const size_t OFF[3] = { offsetof(struct omcid_cfg, vendor_id), offsetof(struct omcid_cfg, equipment_id),
-					       offsetof(struct omcid_cfg, ont_version) };
-		t[i] = omcid_cfg_label_text(c, i, &pr->from[i]);
-		r[i] = i < 3 && ((const char *)c + OFF[i])[0] ? (const char *)c + OFF[i] : t[i];
-	}
-	/* vendor id / equipment id: config_onu id_apply_field -> the EEPROM -> the inits (vendor also ME 6 attr 5) */
-	if (t[OMCID_PL_VENDOR])
-		id->vendor_src = ident_field(t[OMCID_PL_VENDOR], id->vendor, 4, OMCID_ID_VENDOR_DEFAULT);
-	else if (c->vendor_id[0])
-		id->vendor_src = OMCID_ID_REFUSED;
-	else
-		id->vendor_src = !vset ? OMCID_ID_EEPROM : ident_field("", id->vendor, 4, OMCID_ID_VENDOR_DEFAULT);
-	if (t[OMCID_PL_EQUIP])
-		id->equip_src = ident_field(t[OMCID_PL_EQUIP], id->equip, 20, OMCID_ID_EQUIP_DEFAULT);
-	else if (c->equipment_id[0])
-		id->equip_src = OMCID_ID_REFUSED;
-	else
-		id->equip_src = !eset ? OMCID_ID_EEPROM : ident_field("", id->equip, 20, OMCID_ID_EQUIP_DEFAULT);
-	if (space && r[OMCID_PL_EQUIP] && ident_first(r[OMCID_PL_EQUIP])) {   /* equipment-id-space: the RAW text, over the EEPROM's */
-		ident_pad_space(r[OMCID_PL_EQUIP], id->equip, 20);
-		id->equip_pad = true;
-	}
-	/* ONU-G version: 7b.1 (the RAW text set) and onu-g-version-image(-space) */
-	if (r[OMCID_PL_VERSION]) {
+	/* t[] = the text in force (the unit's taken text, else the model's cell) — the one text every rule below reads: the
+	 * padding and ME 6 'all' included (C2: a refused text is no value anywhere; until part O2 those two read the owner's text
+	 * as it was even where it was refused, r657's rules) */
+	for (u32 i = 0; i < OMCID_PL__N; i++)
+		t[i] = omcid_cfg_label_text(c, i, NULL);
+	/* vendor id / equipment id: the text in force, else the module's own (r657: config_onu id_apply_field -> the EEPROM -> the
+	 * inits; vendor also ME 6 attr 5) */
+	id->vendor_src = ident_src(pr, OMCID_PL_VENDOR, t[OMCID_PL_VENDOR], c->vendor_id, id->vendor);
+	id->equip_src = ident_src(pr, OMCID_PL_EQUIP, t[OMCID_PL_EQUIP], c->equipment_id, id->equip);
+	/* (equipment-id-space: the model's padding over the text in force — laid by ident_src) */
+	id->equip_pad = t[OMCID_PL_EQUIP] && omcid_cfg_label_space(pr, OMCID_PL_EQUIP);
+	/* ONU-G version: 7b.1 (the text in force) and onu-g-version-image(-space) */
+	if (t[OMCID_PL_VERSION]) {
 		id->version_set = true;
-		if (space && ident_first(r[OMCID_PL_VERSION]))
-			ident_pad_space(r[OMCID_PL_VERSION], id->version, 14);
-		else
-			(void)omng_ident_decode(r[OMCID_PL_VERSION], id->version, 14);
+		label_lay_text(pr, OMCID_PL_VERSION, t[OMCID_PL_VERSION], id->version);
 	}
-	/* the traffic management option: onu-g-tm-option-0/1/2 (`uci tm_option = N`: the exact text), else the base's (R3) */
-	if (str_eq(c->tm_option, "0") || str_eq(c->tm_option, "1") || str_eq(c->tm_option, "2")) {
-		id->tm = c->tm_option[0] - '0';
-		pr->from[OMCID_PV_TM] = OMCID_BY_OWNER;
-	} else if (d && d->tm >= 0) {
-		id->tm = d->tm;
-		pr->from[OMCID_PV_TM] = OMCID_BY_DEVICE;
-	}
-	/* ME 6 (R3): the owner's cp_hw_ver_sync when it is one of its words (0 too), else the base's, else off. Mode 1 = 7b.3:
-	 * every circuit pack's version is the ONU-G version in force unless that text is "CC4.A"; then (all) me6-identity /
-	 * me6-identity-space */
-	if (c->cp_hw_ver_sync[0] && gk_check("gpon.onu.cp_hw_ver_sync", c->cp_hw_ver_sync, NULL, NULL, NULL, 0) == GK_OK) {
-		id->me6 = str_eq(c->cp_hw_ver_sync, "1") ? OMCID_ME6_VERSION : str_eq(c->cp_hw_ver_sync, "all") ? OMCID_ME6_ALL :
-			  OMCID_ME6_OFF;
-		pr->from[OMCID_PV_CARD] = OMCID_BY_OWNER;
-	} else if (d && d->cp_sync) {   /* profile-mutant:card_base */
+	/* the traffic management option (the loop): the custom profile's cell 256.4, else the model's (onu-g-tm-option-N) */
+	if ((x = omcid_prof_cell_val(pr, omcid_prof_row("tm_option"), &tmp)))   /* profile-mutant:tm_cell */
+		id->tm = (int)omcid_cell_num(x);
+	/* ME 6 (R3): the custom profile's item card_identity (0 too: its word's index is the mode), else the base's, else off.
+	 * Mode 1 = 7b.3: every circuit pack's version is the ONU-G version in force unless that text is "CC4.A"; then (all)
+	 * me6-identity / me6-identity-space */
+	u32 card;
+	if (omcid_prof_from(pr, "card_identity") == OMCID_BY_PROFILE && omcid_prof_policy_states(pr, "card_identity", &card))
+		id->me6 = (u8)card;   /* (its words 0 | 1 | all = OMCID_ME6_OFF | _VERSION | _ALL) */
+	else if (omcid_prof_from(pr, "card_identity") == OMCID_BY_MODEL)   /* profile-mutant:card_base */
 		id->me6 = (u8)(d->cp_sync - 1u);
-		pr->from[OMCID_PV_CARD] = OMCID_BY_DEVICE;
-	}
-	if (id->me6 != OMCID_ME6_OFF && r[OMCID_PL_VERSION] && !str_eq(r[OMCID_PL_VERSION], OMCID_CFG_STOCK_VER)) {
-		(void)omng_ident_decode(r[OMCID_PL_VERSION], id->me6_version, 14);
+	if (id->me6 != OMCID_ME6_OFF && t[OMCID_PL_VERSION] && !str_eq(t[OMCID_PL_VERSION], OMCID_CFG_STOCK_VER)) {
+		(void)omng_ident_decode(t[OMCID_PL_VERSION], id->me6_version, 14);
 		id->me6_version_set = true;
 	}
-	if (id->me6 == OMCID_ME6_ALL && r[OMCID_PL_VENDOR] && ident_first(r[OMCID_PL_VENDOR]) && r[OMCID_PL_VERSION] &&
-	    ident_first(r[OMCID_PL_VERSION]) && r[OMCID_PL_EQUIP] && ident_first(r[OMCID_PL_EQUIP])) {
-		id->me6_all = true;
-		if (space) {
-			ident_pad_space(r[OMCID_PL_VERSION], id->me6_a_version, 14);
-			ident_pad_space(r[OMCID_PL_VENDOR], id->me6_a_vendor, 4);
-			ident_pad_space(r[OMCID_PL_EQUIP], id->me6_a_equip, 20);
-		} else {
-			(void)omng_ident_decode(r[OMCID_PL_VERSION], id->me6_a_version, 14);
-			(void)omng_ident_decode(r[OMCID_PL_VENDOR], id->me6_a_vendor, 4);
-			(void)omng_ident_decode(r[OMCID_PL_EQUIP], id->me6_a_equip, 20);
-		}
+	if (id->me6 == OMCID_ME6_ALL && t[OMCID_PL_VENDOR] && t[OMCID_PL_VERSION] && t[OMCID_PL_EQUIP]) {
+		id->me6_all = true;   /* (ME 6's attributes 4 / 5 / 9 — no label's own coordinate: the vendor id padded too) */
+		ident_lay_text(t[OMCID_PL_VERSION], 14, space, id->me6_a_version);
+		ident_lay_text(t[OMCID_PL_VENDOR], 4, space, id->me6_a_vendor);
+		ident_lay_text(t[OMCID_PL_EQUIP], 20, space, id->me6_a_equip);
 	}
 	/* ME 7: software-version-image(-space) on both instances, then software-version-image-1(-space) on instance 1 — a typed
 	 * version applies (W1189 R3: the on / off option beside it is gone), else the base's sample; in each layer image 1 takes
@@ -376,16 +619,22 @@ static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io, bo
 	{
 		const char *src[2];
 		for (u32 i = 0; i < 2; i++) {
-			src[i] = omcid_cfg_sw_text(c, i, &pr->from[OMCID_PV_SW0 + i]);
+			src[i] = omcid_cfg_sw_text(c, i, NULL);
 			if (!src[i])
 				continue;
 			id->sw_set[i] = true;
-			if (space)
-				ident_pad_space(src[i], id->sw[i], 14);
-			else
-				(void)omng_ident_decode(src[i], id->sw[i], 14);
+			label_lay_text(pr, OMCID_PL_SW0 + i, src[i], id->sw[i]);
 		}
 	}
+	/* ONU2-G attribute 2 PRESENTED (the loop): the model's cell, else the family's (TASKS #707: the huawei family's 0x85,
+	 * W1086 — a provisional one only on the owner's +stack.omcc row, R6 (A)); a -device.omcc / -stack.omcc row sets that
+	 * layer's aside. An owner's valid omcc_version (or -o on the command line) always wins: omcid presents what it runs */
+	if ((x = pr->cell[omcid_prof_row("omcc")].cell))
+		id->omcc = (int)omcid_cell_num(x);
+	/* ONU2-G attribute 3, the vendor product code (W1334 §5.5: a MIB text holds the filler, the cell in force is laid over it —
+	 * the custom profile's, else the model's) */
+	if ((x = omcid_prof_cell_val(pr, omcid_prof_row("product_code"), &tmp)))   /* profile-mutant:product_code */
+		id->product = (int)omcid_cell_num(x);
 	/* the LOID pair (D37): UCI first, an absent / blank / refused option leaves the env (stock2's source) */
 	{
 		/* the A2 fields: LOID 191..214, LOID password 215..226 (sfp_img.c) — omng_loid.h's keys and lengths */
@@ -400,28 +649,93 @@ static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io, bo
 
 int omcid_log_level_parse(const char *s)
 {
-	const char *e;
+	char t[24];
+	u32 v = 0;
 	if (!s)
 		return -1;
-	while (blank(*s))
-		s++;
-	e = s + strlen(s);
-	while (e > s && blank(e[-1]))
-		e--;
-	if (e - s == 1 && *s >= '0' && *s <= '0' + OMCID_LOG_LEVEL_MAX)
-		return *s - '0';
-	return -1;
+	strlcpy(t, s, sizeof t);
+	co_trim(t);
+	/* THE validator's verdict (W1334 part O5c: one judge — until then one digit alone, so "04", which the page takes, ran 3) */
+	_Static_assert(OMCID_LOG_LEVEL_MAX == 4, "the option's range is gpon_keys.h's (GKF_UINT 0..4)");
+	if (strlen(s) >= sizeof t || !t[0] || gk_check("gpon.onu.omci_log_level", t, NULL, NULL, NULL, 0) != GK_OK ||   /* profile-mutant:level_judge */
+	    parse_u32_full(t, 10, &v) != 0)
+		return -1;
+	return (int)v;   /* profile-mutant:level_value */
+}
+
+/* a shape option's word as the shape step reads it: THE validator's (gpon_keys.c gk_enum_word — the row's own spelling, the
+ * text in any case: omcid.sh lower-cased the option, VEIP reads veip) into w; NULL = it takes no word there (not the owner's
+ * statement: the base's applies) */
+static const char *shape_word(const char *key, const char *t, char w[16])
+{
+	return gk_enum_word(key, t, w, 16) ? w : NULL;
+}
+
+/* THE SHAPE STEP's row i (struct omcid_prof_shape, part O5a (3b)): the owner's statement — his option as read (raw; "" = none),
+ * rd the value the step reads from it (NULL = it reads none: refused) — and what the base gives under him (under, who: under_from),
+ * and THE comparison of the two, made once, here: gk_compare by the option's form (gpon_keys.c), the loop's one function. The
+ * template's row is shape_template's: its value is a source */
+/* a count of IP hosts THE validator takes (gpon.onu.ip_hosts: decimal digits 1..10 — W1334 part O5c: one judge; until then a "+3",
+ * which the validator refuses and owner.json names refused, ran 3) into *v: true; false = no count. (The bound below is the
+ * transform's array, OMCID_IP_HOSTS_MAX = the row's 10: omcid_test_config.c t_cfg_ip_hosts holds the two equal) */
+static bool ip_hosts_of(const char *t, u32 *v)
+{
+	return t && t[0] && gk_check("gpon.onu.ip_hosts", t, NULL, NULL, NULL, 0) == GK_OK && parse_u32_full(t, 10, v) == 0 &&
+	       *v >= 1u && *v <= OMCID_IP_HOSTS_MAX;   /* profile-mutant:ip_hosts_judge */
+}
+
+/* a slot number as the shape row's `under` text: static, so a copied configuration (omcid_cfg_copy) points at it too */
+static const char *slot_word(u8 s)
+{
+	static char w[256][4];
+	if (!w[s][0])
+		snprintf(w[s], sizeof w[s], "%u", (unsigned)s);
+	return w[s];
+}
+
+static void shape_row(struct omcid_profile *pr, u32 i, const char *raw, const char *rd, const char *under, u8 under_from)
+{
+	struct omcid_prof_shape *r = &pr->shape[i];
+	const struct profile_field *f = omcid_prof_shape_field(i);
+	struct gk_cmp_side o = { rd, NULL }, u = { under, NULL };
+	char form[GK_PERSONA_LIST_MAX + 64];
+	r->under = under;
+	r->under_from = under_from;
+	r->own = (struct omcid_prof_own){ .store = raw[0] ? OMCID_BY_UNIT : OMCID_BY_MODULE, .taken = raw[0] && rd, .src = (u8)i };
+	if (r->own.taken && strlen(rd) < sizeof r->own.bytes) {   /* (the value the step reads: its word or its number, as written) */
+		r->own.len = (u8)strlen(rd);
+		memcpy(r->own.bytes, rd, r->own.len);
+	}
+	gk_form_spec(gk_row(f->uci), form, sizeof form);
+	r->same = r->own.taken ? (u8)gk_compare(form, &o, &u) : (u8)GK_CMP_NONE;   /* profile-mutant:shape_same */
+}
+
+/* THE TEMPLATE's row: THE ROW'S VALUE IS ITS SOURCE, NOT A SPELLING (the coordinator's ruling on part O5a (3b), W1419 P3 (a):
+ * `same` = removing his statement changes nothing in force). A text the owner NAMES replaces the shape's source — under it the
+ * base's slot and IP hosts stop applying and the port type and the VEIP layout are the text's (cfg_resolve: `named`) — so it is
+ * never what the base gives, whatever the file is called: DIFFERS. auto.ini names the automatic choice, the base's own source:
+ * SAME. under = what the base gives (its own text, the module template it names, else the module's automatic one) */
+static void shape_template(struct omcid_profile *pr, const char *raw, bool named, const char *under, u8 under_from)
+{
+	struct omcid_prof_shape *r = &pr->shape[OMCID_SH_TEMPLATE];
+	r->under = under;
+	r->under_from = under_from;
+	/* (taken: THE validator's — the step loads a named text whatever it reads, so a name it refuses is in force but never quoted:
+	 * owner.json names it, persona.json shows none) */
+	r->own = (struct omcid_prof_own){ .store = raw[0] ? OMCID_BY_UNIT : OMCID_BY_MODULE,
+					  .taken = raw[0] && gk_check("gpon.onu.mib_file", raw, NULL, NULL, NULL, 0) == GK_OK,
+					  .src = OMCID_SH_TEMPLATE };
+	r->same = !r->own.taken ? (u8)GK_CMP_NONE : named ? (u8)GK_CMP_DIFFERS : (u8)GK_CMP_SAME;   /* profile-mutant:shape_source */
 }
 
 /* the resolve; prefix (W1230) = the serial's 4-letter vendor code the caller already holds — the credential reads are skipped
  * (omcid_cfg_resolve_draft: the running configuration's); NULL = read them */
 static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_io *io, const char *prefix)
 {
-	static const char *const ROWS[5] = { "gpon.onu.persona_quirk", "gpon.onu.persona_answer", "gpon.onu.persona_attr",
-					     "gpon.onu.persona_class", "gpon.onu.persona_fact" };   /* by enum omng_prow_kind */
 	u32 at = 0;
 	char lvl[24], con[8], omcc[72];
-	bool prx = false, vset, eset, named;
+	bool prx = false, vauto = false, named, keep;
+	char uw[16], lw[16];   /* the port type's and the VEIP layout's word as THE validator reads it (shape_word) */
 	const struct omcid_persona *d;
 	struct omcid_profile *pr = &c->prof;
 	memset(c, 0, sizeof *c);
@@ -436,7 +750,8 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	if (given & OMCID_OPT_P) {
 		/* stock2's argv start: nothing read — no base, no stack, no change: the module's own answers (the default policy) */
 		omcid_profile_of(pr, NULL, NULL, false, NULL);
-		pr->shape_from = OMCID_BY_OWNER;
+		pr->omcc_run = omcid_cfg_omcc_run(c, io);   /* (part O6i: the command line's -o, else 160) */
+		pr->shape[OMCID_SH_TEMPLATE].from = OMCID_BY_UNIT;   /* (-p: the command line's template) */
 		omcid_profile_finish(c);
 		return;
 	}
@@ -446,8 +761,8 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	(void)uget(io, "gpon.onu.mib_file", c->mib_uci, sizeof c->mib_uci);
 	(void)uget(io, "gpon.onu.uni_type", c->uni_type, sizeof c->uni_type);
 	(void)uget(io, "gpon.onu.veip_layout", c->veip_layout, sizeof c->veip_layout);
-	vset = uget(io, "gpon.onu.vendor_id", c->vendor_id, sizeof c->vendor_id);
-	eset = uget(io, "gpon.onu.equipment_id", c->equipment_id, sizeof c->equipment_id);
+	(void)uget(io, "gpon.onu.vendor_id", c->vendor_id, sizeof c->vendor_id);
+	(void)uget(io, "gpon.onu.equipment_id", c->equipment_id, sizeof c->equipment_id);
 	(void)uget(io, "gpon.onu.ont_version", c->ont_version, sizeof c->ont_version);
 	(void)uget(io, "gpon.onu.omcc_version", omcc, sizeof omcc);
 	{
@@ -464,14 +779,10 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 		gk_lct_device(c->lct_dev, sizeof c->lct_dev, nd, has_d ? dv : NULL, has_i ? ifn : NULL);
 		c->lct_dev_set = c->lct_dev[0] != 0;
 	}
-	(void)uget(io, "gpon.onu.omci_iop_mask", c->iop_uci, sizeof c->iop_uci);
 	(void)uget(io, "gpon.onu.omci_log_level", lvl, sizeof lvl);
 	(void)uget(io, "gpon.onu.omci_log_to_console", con, sizeof con);
 	(void)uget(io, "gpon.onu.pon_slot", c->pon_slot, sizeof c->pon_slot);
-	(void)uget(io, "gpon.onu.cp_hw_ver_sync", c->cp_hw_ver_sync, sizeof c->cp_hw_ver_sync);
 	/* the identity's other inputs (TASKS #621, omcid_config.h) */
-	(void)uget(io, "gpon.onu.tm_option", c->tm_option, sizeof c->tm_option);
-	(void)uget(io, "gpon.onu.ident_pad", c->ident_pad, sizeof c->ident_pad);
 	(void)uget(io, "gpon.onu.omcid_version", c->omcid_version, sizeof c->omcid_version);
 	(void)uget(io, "gpon.onu.omcid_version2", c->omcid_version2, sizeof c->omcid_version2);
 	(void)uget(io, "gpon.onu.olt_fw_download", c->olt_fw_download, sizeof c->olt_fw_download);
@@ -480,27 +791,34 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	(void)uget(io, "gpon.onu.uvlan", c->uvlan, sizeof c->uvlan);
 	(void)uget(io, "gpon.onu.tvlan", c->tvlan, sizeof c->tvlan);
 	(void)uget(io, "gpon.onu.mgmt_vlan", c->mgmt_vlan, sizeof c->mgmt_vlan);
-	(void)uget(io, "gpon.onu.host_vlans", c->host_vlans, sizeof c->host_vlans);
 	(void)uget(io, "gpon.onu.mc_vlan", c->mc_vlan, sizeof c->mc_vlan);   /* TASKS #740: the TV's delivery */
-	(void)uget(io, "gpon.onu.mcast_vlan", c->mcast_vlan, sizeof c->mcast_vlan);   /* user 2026-11-11: 19.07's mvlan */
-	(void)uget(io, "gpon.onu.igmp_version", c->igmp_version, sizeof c->igmp_version);
 	c->intent_rc = omcid_svc_intent_parse(c->uvlan, c->tvlan, c->mgmt_vlan, &c->intent);
 	if (omcid_svc_intent_parse_mc(c->mc_vlan, &c->intent) < 0)
-		c->intent_rc = -1;
-	if (omcid_intent_mcast_parse(c->mcast_vlan, &c->intent) < 0)
-		c->intent_rc = -1;
-	if (omcid_intent_igmp_parse(c->igmp_version, &c->intent) < 0)
-		c->intent_rc = -1;
-	if (omcid_intent_host_vlans_parse(c->host_vlans, &c->intent) < 0)
 		c->intent_rc = -1;
 	/* W1153 / W1189 (TASKS #734): the owner's choice of the profile (the base, the stack) and the changes over it — read
 	 * here, resolved by omcid_profile_resolve below */
 	(void)uget(io, "gpon.onu.persona", c->persona_opt, sizeof c->persona_opt);
-	(void)uget(io, "gpon.onu.persona_stack", c->persona_stack, sizeof c->persona_stack);
-	(void)uget(io, "gpon.onu.persona_accept", c->persona_accept, sizeof c->persona_accept);
-	(void)uget(io, "gpon.onu.persona_dying_gasp", c->persona_dying_gasp, sizeof c->persona_dying_gasp);
-	for (u32 i = 0; i < ARRAY_LEN(ROWS); i++)
-		(void)uget(io, ROWS[i], c->persona_rows[i], sizeof c->persona_rows[i]);
+	/* W1334 §5.6 (step 6, parts O2, O3): THE CUSTOM PROFILE the option names — a section `config profile 'u_NAME'`: its base,
+	 * its cells and its five other lists (the resolver judges them; a name no such section has is named, and the model is
+	 * chosen from the identity) */
+	if (gk_profile_section(c->persona_opt, strlen(c->persona_opt))) {
+		char path[48], type[16];
+		strlcpy(c->prof_sec, c->persona_opt, sizeof c->prof_sec);
+		snprintf(path, sizeof path, "gpon.%s", c->prof_sec);
+		c->prof_found = uget(io, path, type, sizeof type) && str_eq(type, "profile");   /* profile-mutant:section_found */
+		if (c->prof_found) {
+			snprintf(path, sizeof path, "gpon.%s.label", c->prof_sec);
+			(void)uget(io, path, c->prof_label, sizeof c->prof_label);
+			snprintf(path, sizeof path, "gpon.%s.base", c->prof_sec);
+			(void)uget(io, path, c->prof_base, sizeof c->prof_base);
+			snprintf(path, sizeof path, "gpon.%s.cell", c->prof_sec);
+			(void)uget(io, path, c->prof_cell, sizeof c->prof_cell);
+			for (u32 k = 0; k < OMNG_PROW__N; k++) {   /* profile-mutant:section_lists */
+				snprintf(path, sizeof path, "gpon.%s.%s", c->prof_sec, OMCID_PROF_LIST[k]);
+				(void)uget(io, path, c->prof_rows[k], sizeof c->prof_rows[k]);
+			}
+		}
+	}
 	/* W1079: the serial the module registers with (co_pure.h W922's order: gpon.onu.nSerial when the driver can take it, else
 	 * the env's nSerial; else the factory serial gSerial) — a CREDENTIAL: only its 4-letter vendor code is kept (serial_prefix,
 	 * the owner's "maker from the serial"), in RAM, never logged. W1091: it chooses the maker's STACK where neither the owner
@@ -528,100 +846,112 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 		explicit_bzero(raw, sizeof raw);
 		explicit_bzero(a, sizeof a);
 	}
-	/* W1189 (omcid_profile.h): R1 the base, R2 the stack, the owner's rows, R5 / R6 the facts in force */
+	/* W1189 (omcid_profile.h): R1 the base, R2 the stack, the owner's rows, R5 / R6 the facts in force — the owner's rows judged on
+	 * the layouts THE RUN registers (part O6i: omcid_cfg_omcc_run reads the option's text, kept first) */
+	strlcpy(c->omcc_raw, omcc, sizeof c->omcc_raw);
 	omcid_profile_resolve(c, io);
 	d = pr->base;
+	omcid_cfg_cell_loop(&c->prof, c, given);
 
 	/* Phase 7: -d (first, as omcid.sh's argv) */
 	if (!(given & OMCID_OPT_D)) {
 		char dd[2] = { (char)('0' + OMCID_LOG_LEVEL_DEFAULT), 0 };
 		int lv = omcid_log_level_parse(lvl);
-		const char *s = lvl;
-		while (blank(*s))
-			s++;
 		if (lv >= 0) {
 			dd[0] = (char)('0' + lv);
 			c->dbg_src = OMCID_SRC_UCI;
-		} else if (*s) {             /* set, but not a level (W855): the default, and said so */
+		} else if (lvl[0]) {         /* set, but not a level (W855): the default, and said so */
 			c->dbg_bad = true;
 			strlcpy(c->dbg_raw, lvl, sizeof c->dbg_raw);
 		}
 		opt(c, &at, "-d", dd);
 	}
-	/* Phase 1: -p — R4, the shape is ONE group with one source: (a) the template the owner names, (b) else the base's own,
-	 * (c) else the module's — the one the base names (module_mib), else the automatic one for uni_type (+ veip_layout), each
-	 * the owner's option when it is one of its words, else the base's (R3). A named template replaces the shape only: the
-	 * base stays in force (until r680 it set a template device aside whole, answers included) */
-	named = c->mib_uci[0] && !str_eq(c->mib_uci, "auto.ini");
-	if (named) {
-		snprintf(c->tmpl, sizeof c->tmpl, "%s%s", OMCID_CFG_MIBS, c->mib_uci);
-		c->tmpl_src = OMCID_SRC_UCI;
-		pr->shape_from = OMCID_BY_OWNER;
-	} else if (d && d->mib) {   /* profile-mutant:shape_layers */
-		/* the base's own template (embedded, omcid_main.c tmpl_load): the OEM's layout, no transform over it */
-		strlcpy(c->tmpl, omcid_persona_mib_word(d), sizeof c->tmpl);
-		c->tmpl_src = OMCID_SRC_PERSONA;
-		pr->shape_from = OMCID_BY_DEVICE;
-		pr->shape_device = true;
-	} else if (d && d->module_mib) {
-		snprintf(c->tmpl, sizeof c->tmpl, "%s%s", OMCID_CFG_MIBS, d->module_mib);
-		c->tmpl_src = OMCID_SRC_PERSONA;
-		pr->shape_from = OMCID_BY_DEVICE;
-	} else {
-		/* (omcid.sh lower-cased the option: VEIP reads veip; a text that is neither word is not the owner's — the base's) */
-		const char *ut = eq_nocase(c->uni_type, "veip") || eq_nocase(c->uni_type, "pptp") ? c->uni_type :
-				 d && d->uni_type ? d->uni_type : "";
-		const char *vl = eq_nocase(c->veip_layout, "prx126") || eq_nocase(c->veip_layout, "stock") ? c->veip_layout :
-				 d && d->veip_layout ? d->veip_layout : "";
-		bool veip = eq_nocase(ut, "veip");
-		snprintf(c->tmpl, sizeof c->tmpl, "%s%s", OMCID_CFG_MIBS, veip ? OMCID_CFG_AUTO_VEIP : OMCID_CFG_AUTO_PPTP);
-		c->tmpl_src = OMCID_SRC_AUTO;
-		pr->shape_from = OMCID_BY_MODULE;
-		prx = veip && eq_nocase(vl, "prx126");   /* case [Pp][Rr][Xx]126: the digits are digits either way */
+	/* Phase 1: -p — R4, the shape is ONE group with one source: (a) the template the owner names, (b) else the base's own —
+	 * its text, or the module template it names (module_mib) — while the owner's port type is that shape's, (c) else the
+	 * module's automatic one for uni_type (+ veip_layout), each the owner's option when it is one of its words, else the base's
+	 * (R3). W1334 §5.6 R4 (part O4a): the owner's uni_type wins under ANY base — one equal to the port type of the base's own
+	 * shape keeps that shape (C3: `same`), one that differs, or a base that states none, gives the automatic template for his
+	 * word; between his own named template and his uni_type the text wins, as before. A named template replaces the shape only:
+	 * the base stays in force (until r680 it set a template device aside whole, answers included) */
+	/* W1334 part O5c: a name THE validator refuses (a path, a text past the field) is no value: named, the automatic choice */
+	c->mib_bad = c->mib_uci[0] && gk_check("gpon.onu.mib_file", c->mib_uci, NULL, NULL, NULL, 0) != GK_OK;
+	named = c->mib_uci[0] && !c->mib_bad && !str_eq(c->mib_uci, "auto.ini");   /* profile-mutant:mib_named_refused */
+	/* THE SHAPE STEP KEEPS BOTH HALVES OF EVERY ROW (struct omcid_prof_shape; part O5a (3b)). The port type first: `keep` — his
+	 * port type is the one of the base's own shape — is that row's comparison, made once, here */
+	{
+		u8 mfrom;   /* (the model's port type: ONE reader, omcid_prof_model_uni — the picker's service point is the same) */
+		const char *muni = omcid_prof_model_uni(d, &mfrom);
+		shape_row(pr, OMCID_SH_UNI_TYPE, c->uni_type, shape_word("gpon.onu.uni_type", c->uni_type, uw),
+			  mfrom == OMCID_BY_MODEL ? muni : "pptp", mfrom);
+	}
+	keep = pr->shape[OMCID_SH_UNI_TYPE].same != GK_CMP_DIFFERS;   /* profile-mutant:shape_owner_uni */
+	{
+		/* what the base gives under the owner's template (his port type counted): its own text, the module template it names,
+		 * else the module's automatic one for the port type — his word, else the base's (R3) */
+		const char *ut = shape_word("gpon.onu.uni_type", c->uni_type, uw) ? uw : d && d->uni_type ? d->uni_type : "";
+		bool veip = str_eq(ut, "veip");   /* (the row's own word: the loader keeps a model's so too, omcid_library.c opt_value) */
+		u8 tfrom;   /* (who gives the template in force: the row shape.template's in_force.from) */
+		u8 tk = d && d->mib && keep ? OMCID_SRC_PERSONA : d && d->module_mib && keep ? OMCID_SRC_UCI : OMCID_SRC_AUTO;   /* profile-mutant:shape_layers */
+		const char *tu = tk == OMCID_SRC_PERSONA ? d->mib_file : tk == OMCID_SRC_UCI ? d->module_mib :
+				 veip ? OMCID_CFG_AUTO_VEIP : OMCID_CFG_AUTO_PPTP;
+		shape_template(pr, c->mib_uci, named, tu, tk == OMCID_SRC_AUTO ? OMCID_BY_MODULE : OMCID_BY_MODEL);
+		if (named) {
+			snprintf(c->tmpl, sizeof c->tmpl, "%s%s", OMCID_CFG_MIBS, c->mib_uci);
+			c->tmpl_src = OMCID_SRC_UCI;
+			tfrom = OMCID_BY_UNIT;
+		} else if (tk == OMCID_SRC_PERSONA) {
+			/* the base's own template (embedded, omcid_main.c tmpl_load): the OEM's layout — the owner's slot and IP hosts
+			 * (Phase 7b) the only transforms over it */
+			strlcpy(c->tmpl, omcid_persona_mib_word(d), sizeof c->tmpl);
+			c->tmpl_src = OMCID_SRC_PERSONA;
+			tfrom = OMCID_BY_MODEL;
+			pr->shape_device = true;
+		} else if (tk == OMCID_SRC_UCI) {   /* (the module template the base names) */
+			snprintf(c->tmpl, sizeof c->tmpl, "%s%s", OMCID_CFG_MIBS, d->module_mib);
+			c->tmpl_src = OMCID_SRC_PERSONA;
+			tfrom = OMCID_BY_MODEL;
+		} else {
+			const char *vl = shape_word("gpon.onu.veip_layout", c->veip_layout, lw) ? lw :
+					 d && d->veip_layout ? d->veip_layout : "";
+			snprintf(c->tmpl, sizeof c->tmpl, "%s%s", OMCID_CFG_MIBS, veip ? OMCID_CFG_AUTO_VEIP : OMCID_CFG_AUTO_PPTP);
+			c->tmpl_src = OMCID_SRC_AUTO;
+			tfrom = OMCID_BY_MODULE;
+			prx = veip && str_eq(vl, "prx126");
+			vauto = veip;                            /* (the one template the VEIP layout shapes) */
+		}
+		pr->shape[OMCID_SH_TEMPLATE].from = tfrom;
 	}
 	opt(c, &at, "-p", c->tmpl);
 	/* Phase 3: -o. OMCID-FIX(option readers refuse what the registry refuses) — W1036 (R5 #3): omcid.sh handed the option to
 	 * -o as it was, and a text that is no number made the daemon exit at every start (stock2's "Invalid value", exit 0: no
 	 * omcid, no PON service, while LuCI had accepted the value). The option goes through THE validator (gpon_keys.c gk_check:
-	 * a version omcid knows); a refused one is NAMED (omcc_bad: one log line, omcid.json persona.changes[], the reload's
+	 * a version omcid knows); a refused one is NAMED (omcc_bad: one log line, owner.json owner.changes[], the reload's
 	 * refusal) and the default 160 is used, as for an absent one */
 	if (!(given & OMCID_OPT_O)) {
-		if (omcc[0] && gk_check("gpon.onu.omcc_version", omcc, NULL, NULL, NULL, 0) == GK_OK) {
+		if (omcid_prof_from(pr, "omcc") == OMCID_BY_UNIT) {
 			c->omcc_src = OMCID_SRC_UCI;
 			opt(c, &at, "-o", omcc);
 		} else {
-			if (omcc[0]) {
-				c->omcc_bad = true;
-				strlcpy(c->omcc_raw, omcc, sizeof c->omcc_raw);
-			}
+			c->omcc_bad = omcc[0] != 0;
 			opt(c, &at, "-o", OMCID_OMCC_DEFAULT_TEXT);
 		}
 	}
 	/* Phase 5: -i. OMCID-FIX(option readers refuse what the registry refuses) — W1036 (R2 #2): omcid.sh handed the option's
 	 * text to -i, whose sscanf %i read a leading 0 as OCTAL ("010" = 8, "08" = 0) while the registry validated decimal only and
-	 * refused the 0x form its own help shows. ONE grammar now, gk_num (decimal, or hex after 0x; a leading 0 is decimal); the
-	 * word handed to -i is the number in decimal, which %i reads as that number. A text that is no such number is NAMED
-	 * (iop_bad_uci: a log line, omcid.json iop_mask.rejected) and passed over. R3: the owner's option -> the base's iop_mask
+	 * refused the 0x form its own help shows. ONE grammar now (omng_num_parse: decimal, or hex after 0x; a leading 0 is
+	 * decimal); the word handed to -i is the number in decimal, which %i reads as that number. W1334 §5.6 (part O3): the mask
+	 * is the custom profile's item iop_mask (a refused item is named with the profile's other items) -> the base's iop_mask
 	 * -> 0 (none) */
 	if (!(given & OMCID_OPT_I)) {
-		unsigned m = 0;
-		if (c->iop_uci[0] && gk_check("gpon.onu.omci_iop_mask", c->iop_uci, NULL, NULL, NULL, 0) == GK_OK &&
-		    gk_num(c->iop_uci, &m)) {
+		u32 m = 0;
+		if (omcid_prof_from(pr, "iop_mask") == OMCID_BY_PROFILE && omcid_prof_policy_states(pr, "iop_mask", &m)) {
 			c->iop_src = OMCID_SRC_UCI;
-			pr->from[OMCID_PV_IOP] = OMCID_BY_OWNER;
-		} else {
-			c->iop_bad_uci = c->iop_uci[0] != 0;
-			m = 0;
-			if (d && d->iop_set) {
-				m = d->iop_mask;
-				c->iop_src = OMCID_SRC_PERSONA;
-				pr->from[OMCID_PV_IOP] = OMCID_BY_DEVICE;
-			}
+		} else if (omcid_prof_from(pr, "iop_mask") == OMCID_BY_MODEL) {   /* the loop: the model's mask */
+			m = d->iop_mask;
+			c->iop_src = OMCID_SRC_PERSONA;
 		}
 		snprintf(c->iop_word, sizeof c->iop_word, "%u", m);
 		opt(c, &at, "-i", c->iop_word);
-	} else {
-		pr->from[OMCID_PV_IOP] = OMCID_BY_OWNER;
 	}
 	/* Phase 4: -g */
 	if (!(given & OMCID_OPT_G)) {
@@ -635,36 +965,20 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	}
 	/* Phase 7: -l */
 	if (!(given & OMCID_OPT_L)) {
-		if (con[0])
+		/* OMCID-FIX(log console flag): '1' alone means the console; '0', empty or a value outside the key's 0|1 form the file
+		 * (omcid.sh's `[ -n "$omci_log_to_console" ]` took '0' as ON, TASKS #774) — gk_flag, the option table's one rule (W1280);
+		 * a value the form takes is the configuration's own choice (log_src), a refused one is not */
+		if (con[0] && gk_check("gpon.onu.omci_log_to_console", con, NULL, NULL, NULL, 0) == GK_OK)
 			c->log_src = OMCID_SRC_UCI;
-		opt(c, &at, "-l", con[0] ? OMCID_CFG_LOG_CONSOLE : OMCID_CFG_LOG_FILE);
+		opt(c, &at, "-l", gk_flag("gpon.onu.omci_log_to_console", con) ? OMCID_CFG_LOG_CONSOLE : OMCID_CFG_LOG_FILE);
 	}
 
 	/* the identity (TASKS #621; R3: the owner's option -> the base) — before the transform stage, which carries it into the
 	 * template */
-	ident_resolve(c, io, vset, eset);
-	/* ONU2-G attribute 2 PRESENTED when gpon.onu.omcc_version is absent or refused (a refused value falls back to the next
-	 * layer, W1023): omcid itself runs -o's (160) — the version selects internal tables (the ME 84 operations) the OEM's stack
-	 * does not share (omcid_me_equip.c). R3: the base's, then the stack's (TASKS #707: the huawei stack's 0x85, W1086 — every
-	 * Huawei ONT build read stores it; a provisional one only on the owner's +stack.omcc row, R6); a -device.omcc /
-	 * -stack.omcc row sets that layer's aside. An owner's valid omcc_version (or -o on the command line) always wins */
-	if (c->omcc_src == OMCID_SRC_DEFAULT) {
-		const struct omcid_persona *s = pr->stack, *sh = s ? s->held : NULL;
-		if (d && d->omcc >= 0 && !pr->omcc_off[0]) {   /* profile-mutant:omcc_layers */
-			c->id.omcc = d->omcc;
-			pr->from[OMCID_PV_OMCC] = OMCID_BY_DEVICE;
-		} else if (s && s->omcc >= 0 && !pr->omcc_off[1]) {
-			c->id.omcc = s->omcc;
-			pr->from[OMCID_PV_OMCC] = OMCID_BY_STACK;
-		} else if (sh && sh->omcc >= 0 && pr->omcc_held && !pr->omcc_off[1]) {
-			c->id.omcc = sh->omcc;
-			pr->from[OMCID_PV_OMCC] = OMCID_BY_STACK;
-		}
-	} else {
-		pr->from[OMCID_PV_OMCC] = OMCID_BY_OWNER;
-	}
-	/* Phase 7b: the transform stage (R4: the owner's pon_slot / ip_hosts over a named template; over the module's own the
-	 * owner's, else the base's; none over the base's own template — its layout is the OEM's) */
+	ident_resolve(c, io);
+	/* Phase 7b: the transform stage (R4: the owner's pon_slot / ip_hosts over ANY text in force — a named template, the module's,
+	 * the base's own (W1334 §5.6 R4, part O4a: they win under any base; until then none ran over the base's own text); the
+	 * base's own values over every text but the one the owner names) */
 	c->xf.prx126 = prx;
 	if (c->pon_slot[0]) {
 		/* OMCID-FIX(pon slot decimal): omcid.sh read the option with shell arithmetic, so "010" was OCTAL (slot 8) and "08" / "09"
@@ -677,32 +991,67 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 		else
 			c->slot_bad = true;
 	}
-	if (c->xf.slot < 0 && !named && d && d->pon_slot) {
-		unsigned v = 0;
-		if (gk_num(d->pon_slot, &v))
-			c->xf.slot = (int)v;
+	{
+		/* the shape step's other rows (struct omcid_prof_shape): what the base gives under each of the owner's options — the
+		 * base's slot and IP hosts READ WHETHER OR NOT HE SET ONE (under any text but the one he names), and in force where he
+		 * set none; his VEIP layout against the base's word (the module's stock) */
+		unsigned sv = 0;
+		u32 hv = 0;
+		const char *ms = !named && d && d->pon_slot && gk_num(d->pon_slot, &sv) ? d->pon_slot : NULL;
+		const char *mh = !named && d && d->ip_hosts && ip_hosts_of(d->ip_hosts, &hv) ? d->ip_hosts : NULL;
+		/* W1334 §5.8 part M14 (ii) (§5.3 THE ENGINE-OWNED CLASSES, W1422 P1): THE MODEL'S SLOT — under a base with rows, what it
+		 * gives for the slot is the slot of its ROW IN FORCE of the UNI class the module runs (329 under the VEIP port type in
+		 * force, 11 under the PPTP: omcid_persona_row_slot), in the place of the base's own member — and, as that member, not
+		 * under the text the owner names (L7). The rows describe THE MODULE'S template moved there: under the base's own text
+		 * (the shape_device) the text already holds its UNI where its stock ONT does, and a slot over it would move the text's
+		 * own ports (0x01PP) a second time */
+		const char *rw = NULL;
+		if (!named && !ms && d && d->inst && !pr->shape_device) {
+			const char *su = omcid_prof_shape_uni(d);   /* (the module template the base names: the port type it states) */
+			bool rv = c->tmpl_src == OMCID_SRC_AUTO ? vauto : su && str_eq(su, "veip");
+			int rs = omcid_persona_row_slot(pr, rv ? 329u : 11u);   /* profile-mutant:slot_row_class */
+			rw = rs >= 0 ? slot_word((u8)rs) : NULL;
+			sv = rs >= 0 ? (unsigned)rs : 0u;
+		}
+		c->slot_row = c->xf.slot < 0 && rw != NULL;   /* (the row's, not the owner's: the export writes his alone) */
+		if (c->xf.slot < 0 && (ms || rw))   /* profile-mutant:slot_row_in_force */
+			c->xf.slot = (int)sv;
+		if (prx && c->xf.slot < 0)
+			c->xf.slot = 14;
+		/* W866 (TASKS #633 MT1): the IP hosts in all (omcid_config.h "ip_hosts"); decimal 1..10, 1 = the template's one */
+		if (c->ip_hosts[0]) {
+			u32 v = 0;
+			if (ip_hosts_of(c->ip_hosts, &v))
+				c->xf.ip_hosts = v >= 2u ? (u8)v : 0u;
+			else
+				c->ip_hosts_bad = true;
+		} else if (mh && hv >= 2u) {
+			c->xf.ip_hosts = (u8)hv;
+		}
+		shape_row(pr, OMCID_SH_VEIP_LAYOUT, c->veip_layout, shape_word("gpon.onu.veip_layout", c->veip_layout, lw),
+			  d && d->veip_layout ? d->veip_layout : "stock", d && d->veip_layout ? OMCID_BY_MODEL : OMCID_BY_MODULE);
+		shape_row(pr, OMCID_SH_PON_SLOT, c->pon_slot, c->slot_bad ? NULL : c->pon_slot, ms ? ms : rw ? rw : prx ? "14" : NULL,
+			  ms || rw ? OMCID_BY_MODEL : OMCID_BY_MODULE);
+		shape_row(pr, OMCID_SH_IP_HOSTS, c->ip_hosts, c->ip_hosts_bad ? NULL : c->ip_hosts, mh ? mh : "1",
+			  mh ? OMCID_BY_MODEL : OMCID_BY_MODULE);
+		/* IN FORCE: his taken option (under the text he names, the port type and the VEIP layout are the text's: his too);
+		 * the VEIP layout shapes the module's automatic VEIP template alone — under the base's template it is that
+		 * template's, under the automatic PPTP one the module's (no layout applies); else who gives the under half */
+		for (u32 i = 0; i < OMCID_SH__N; i++)
+			if (i != OMCID_SH_TEMPLATE)
+				pr->shape[i].from = pr->shape[i].own.taken ? OMCID_BY_UNIT : pr->shape[i].under_from;
+		if (c->ip_hosts_bad)   /* (a refused IP hosts option sets the base's aside too, as above: the template's one) */
+			pr->shape[OMCID_SH_IP_HOSTS].from = OMCID_BY_MODULE;
+		if (named) {
+			pr->shape[OMCID_SH_UNI_TYPE].from = OMCID_BY_UNIT;
+			pr->shape[OMCID_SH_VEIP_LAYOUT].from = OMCID_BY_UNIT;
+		} else if (c->tmpl_src == OMCID_SRC_PERSONA) {
+			pr->shape[OMCID_SH_VEIP_LAYOUT].from = OMCID_BY_MODEL;
+		} else if (!vauto) {
+			pr->shape[OMCID_SH_VEIP_LAYOUT].from = OMCID_BY_MODULE;
+		}
 	}
-	if (prx && c->xf.slot < 0)
-		c->xf.slot = 14;
-	/* W866 (TASKS #633 MT1): the IP hosts in all (omcid_config.h "ip_hosts"); decimal 1..10, 1 = the template's one */
-	if (c->ip_hosts[0]) {
-		u32 v = 0;
-		if (parse_u32_full(c->ip_hosts, 10, &v) == 0 && v >= 1u && v <= OMCID_IP_HOSTS_MAX)
-			c->xf.ip_hosts = v >= 2u ? (u8)v : 0u;
-		else
-			c->ip_hosts_bad = true;
-	} else if (!named && d && d->ip_hosts) {
-		u32 v = 0;
-		if (parse_u32_full(d->ip_hosts, 10, &v) == 0 && v >= 2u && v <= OMCID_IP_HOSTS_MAX)
-			c->xf.ip_hosts = (u8)v;
-	}
-	/* TASKS #687: the base's own template is the OEM's layout — no structural transform over it (persona.shape.unused) */
-	if (pr->shape_device) {
-		c->xf.prx126 = false;
-		c->xf.slot = -1;
-		c->xf.ip_hosts = 0;
-	}
-	c->xf.id = &c->id;
+	c->xf.id = &c->id;   /* profile-mutant:shape_owner_xf */
 	c->xf.ident = c->id.vendor_src == OMCID_ID_CONFIG || c->id.equip_src == OMCID_ID_CONFIG || c->id.equip_pad ||
 		      c->id.version_set || c->id.me6_version_set || c->id.me6_all;
 	c->xf.active = c->xf.ident || c->xf.prx126 || c->xf.slot >= 0 || c->xf.ip_hosts;
@@ -759,7 +1108,7 @@ static int fb_lct_netifd(void *user, char *out, u32 cap)
 void omcid_cfg_resolve_fallback(struct omcid_cfg *c, u32 given, const struct omcid_cfg_io *io)
 {
 	struct fb_io f = { io };
-	const struct omcid_cfg_io fio = { &f, fb_uci_get, fb_env_get, fb_is_file, fb_lct_netifd };
+	const struct omcid_cfg_io fio = { &f, fb_uci_get, fb_env_get, fb_is_file, fb_lct_netifd, io->omcc_argv };
 	omcid_cfg_resolve(c, given, &fio);
 }
 
@@ -770,6 +1119,18 @@ static long dr_uci_get(void *user, const char *path, char *out, u32 cap)
 	struct dr_io *f = (struct dr_io *)user;
 	const struct omng_draft_kv *kv = omng_draft_find(f->d, path);
 	size_t n;
+	/* W1334 §5.6: the custom profile section the draft's gpon.u_NAME keys set exists in the draft — laid over the saved one of
+	 * that name, over nothing when none is saved. Part O5b: as a Save lays it — a saved section keeps its own kind (a Save sets
+	 * options, never a section's kind: one of another kind is then no custom profile, as the resolver says of it saved); none
+	 * saved is made a profile */
+	if (!kv && f->d && f->d->section[0] && !strncmp(path, "gpon.", 5) && str_eq(path + 5, f->d->section)) {
+		long r = f->io && f->io->uci_get ? f->io->uci_get(f->io->user, path, out, cap) : -1;   /* profile-mutant:draft_kind */
+		if (r >= 0)
+			return r;
+		if (cap)
+			strlcpy(out, "profile", cap);
+		return (long)strlen("profile");
+	}
 	if (!kv)
 		return f->io && f->io->uci_get ? f->io->uci_get(f->io->user, path, out, cap) : -1;
 	if (cap)
@@ -809,7 +1170,17 @@ int omcid_cfg_resolve_draft(struct omcid_cfg *c, u32 given, const struct omcid_c
 			    const char *serial_prefix, char *why, u32 cap)
 {
 	struct dr_io f = { io, d, NULL, 0 };
-	const struct omcid_cfg_io dio = { &f, dr_uci_get, dr_env_get, dr_is_file, dr_lct_netifd };
+	const struct omcid_cfg_io dio = { &f, dr_uci_get, dr_env_get, dr_is_file, dr_lct_netifd, io->omcc_argv };
+	char saved[sizeof c->persona_opt];
+	/* W1334 §5.6 (part O5b): a draft sets the custom profile its own gpon.onu.persona names, else the SAVED one's — a key of
+	 * another section is refused, named (omng_draft.h omng_draft_section), before anything is resolved */
+	if (d && d->section[0]) {
+		bool have = uget(io, "gpon.onu.persona", saved, sizeof saved);
+		if (omng_draft_section(d, have ? saved : NULL, why, cap) != 0) {   /* profile-mutant:draft_other_section */
+			memset(c, 0, sizeof *c);
+			return -1;
+		}
+	}
 	cfg_resolve(c, given, &dio, serial_prefix ? serial_prefix : "");
 	if (f.cut) {
 		snprintf(why, cap, "%s: omcid reads at most %u bytes of it", f.cut, (unsigned)f.cut_cap);
@@ -818,17 +1189,11 @@ int omcid_cfg_resolve_draft(struct omcid_cfg *c, u32 given, const struct omcid_c
 	return 0;
 }
 
-static bool edited(const struct omcid_mib_xform *xf, u8 kind, u16 cls)
-{
-	for (u32 i = 0; i < xf->nedit; i++)
-		if (xf->edit[i].kind == kind && (!cls || xf->edit[i].cls == cls))
-			return true;
-	return false;
-}
-
 void omcid_cfg_log(const struct omcid_cfg *c, omcid_cfg_say_fn say, void *user)
 {
-	char l[256];
+	char l[OMCID_CFG_LINE_MAX];   /* (every line below fits: the table line is the longest — a label and a reason; the others name
+				       * a label, a name, the template's path of c->tmpl) */
+	_Static_assert(sizeof "[omcid] Use OMCI mib file: %s" + sizeof c->tmpl <= sizeof l, "the template line, whole");
 	if (!c->from_uci)
 		return;
 	snprintf(l, sizeof l, "[omcid] Use OMCI mib file: %s", c->tmpl);
@@ -836,15 +1201,21 @@ void omcid_cfg_log(const struct omcid_cfg *c, omcid_cfg_say_fn say, void *user)
 	/* W1153 / W1189: the profile in force, as plain words (a refused name first: the automatic choice below is what runs) */
 	{
 		const struct omcid_profile *pr = &c->prof;
-		const struct omcid_persona *d = pr->base, *st = pr->stack;
+		const struct omcid_persona *d = pr->base, *st = pr->family;
 		if (pr->base_bad) {
-			snprintf(l, sizeof l, "[omcid] gpon.onu.persona '%s' is not a device of the persona library: the device is chosen "
-				 "from the identity instead", c->persona_opt);
+			if (pr->base_why == OMCID_BB_SECTION)
+				snprintf(l, sizeof l, "[omcid] gpon.onu.persona '%s': there is no custom profile of that name: the model is "
+					 "chosen from the identity instead", c->persona_opt);   /* (a name the validator took: quoted) */
+			else if (pr->base_why == OMCID_BB_PROFILE_BASE)
+				snprintf(l, sizeof l, "[omcid] gpon.%s.base is not auto, generic or a device of the persona library: "
+					 "the model is chosen from the identity instead", c->prof_sec);
+			else
+				snprintf(l, sizeof l, "[omcid] gpon.onu.persona is not a device of the persona library: the device is "
+					 "chosen from the identity instead");
 			say(user, l);
 		}
-		if (pr->stack_bad) {
-			snprintf(l, sizeof l, "[omcid] gpon.onu.persona_stack '%s' is not a stack of the persona library: the stack is "
-				 "chosen from the device or the serial instead", c->persona_stack);
+		if (pr->table_dev) {
+			snprintf(l, sizeof l, OMCID_CFG_TABLE_LINE, pr->table_dev, pr->table_why);   /* (table_dev: a device's label) */
 			say(user, l);
 		}
 		if (pr->generic) {
@@ -869,95 +1240,80 @@ void omcid_cfg_log(const struct omcid_cfg *c, omcid_cfg_say_fn say, void *user)
 				snprintf(l, sizeof l, "[omcid] The identity is a %s: answering the OLT as that unit does", d->label);
 			say(user, l);
 		} else if (d) {
-			/* W1079 / W1189 (R4): the module's own MIB layout (or the template the owner named), the device's answers */
+			/* W1079 / W1189 (R4): the module's own MIB layout (or the template the owner named), the device's answers; W1334
+			 * §5.6 R4 (part O4a): a device's own layout set aside by the owner's port type is said so */
 			snprintf(l, sizeof l, "[omcid] The OLT gets the answers %s's firmware gives%s%s", d->label,
-				 pr->accept == OMCID_PA_STRICT ? " (a request this module cannot carry out is refused)" : "",
-				 d->mib ? "; the MIB layout is the template named in the settings, not the device's own" : "");
+				 pr->unsupported == OMCID_UNSUP_REFUSE ? " (a request this module cannot carry out is refused)" : "",
+				 (!d->mib && !d->module_mib) || c->tmpl_src == OMCID_SRC_PERSONA ? "" : c->tmpl_src == OMCID_SRC_UCI ?
+				 "; the MIB layout is the template named in the settings, not the device's own" :
+				 "; the MIB layout is the module's own for the port type set in the settings, not the device's own");
 			say(user, l);
 		}
-		if (st && pr->stack_by != OMCID_STK_SERIAL) {
-			snprintf(l, sizeof l, "[omcid] The OMCI software family is %s (%s)", st->label ? st->label : st->name,
-				 pr->stack_by == OMCID_STK_OWNER ? "chosen in the settings" : "the device's own");
+		if (st && pr->family_by == OMCID_FAM_MODEL) {
+			snprintf(l, sizeof l, "[omcid] The OMCI software family is %s (the device's own)", st->label ? st->label : st->name);
 			say(user, l);
 		}
-		/* the owner's rows that are not applied: each named, none costs another (W1023) */
-		for (u32 k = 0; k < 5; k++) {
-			static const char *const OPT[5] = { "persona_quirk", "persona_answer", "persona_attr", "persona_class",
-							    "persona_fact" };
-			const struct omcid_prof_rows *rows = &pr->rows[k];
-			const char *s = c->persona_rows[k];
-			char item[48], why[176];
-			for (u32 i = 0; i < rows->n; i++) {
-				const char *w = omcid_profile_row_why(rows->why[i]), *e;
-				u32 n;
-				while (*s == ' ')
-					s++;
-				e = s;
-				while (*e && *e != ' ')
-					e++;
-				n = (u32)(e - s) < sizeof item - 1u ? (u32)(e - s) : (u32)sizeof item - 1u;
-				memcpy(item, s, n);
-				item[n] = 0;
-				s = e;
-				if (rows->state[i] != OMCID_CS_REFUSED)
-					continue;
-				if (rows->why[i] == OMCID_RW_GRAMMAR) {
-					(void)omng_prow_parse((enum omng_prow_kind)k, item, NULL, why, sizeof why);
-					w = why;
-				}
-				snprintf(l, sizeof l, "[omcid] gpon.onu.%s: the row \"%s\" is refused: %s", OPT[k], item, w ? w : "");
-				say(user, l);
-			}
-			if (rows->over) {
-				snprintf(l, sizeof l, "[omcid] gpon.onu.%s: there are more rows than the option holds: the rest is not used",
-					 OPT[k]);
-				say(user, l);
-			}
-		}
+		/* the owner's options the validator refuses, the custom profile's items that are not applied and a list over its most:
+		 * each named by its option (an item: its list and its place) and the validator's words — never the text (W1023; W1419
+		 * P1: owner.json's words, the same walk; W1334 part RL1: an option too, with or without a custom profile — an option
+		 * with a line of its own below is not said twice) */
+		omcid_profile_refusals_log(c, say, user);   /* profile-mutant:log_any_profile */
 	}
-	/* 7b.1 logged only when a field's bytes differed from the template's (the awk's exit status) */
-	if (edited(&c->xf, OMCID_XF_EDIT_IDENT, 256) || edited(&c->xf, OMCID_XF_EDIT_IDENT, 257)) {
-		const char *tv = omcid_cfg_label_text(c, OMCID_PL_VENDOR, NULL), *th = omcid_cfg_label_text(c, OMCID_PL_VERSION, NULL),
-			   *te = omcid_cfg_label_text(c, OMCID_PL_EQUIP, NULL);
-		snprintf(l, sizeof l, "[omcid] Patching MIB identity: vendor=%s hw_ver=%s equip=%s", tv ? tv : c->vendor_id,
-			    th ? th : c->ont_version, te ? te : c->equipment_id);
-		say(user, l);
-	}
+	/* (W1403: r653's 7b.1 line "Patching MIB identity: vendor=… hw_ver=… equip=…" — the awk's "a field differed from the
+	 *  template's" — is not said: since the model texts hold the filler (W1334 §5.5) it held at every start of a model, so it
+	 *  told nothing; which identity attributes the start laid is omcid.json mib.edits.identity, their values persona.json persona.cells[]) */
 	if (c->xf.prx126) {
 		snprintf(l, sizeof l, "[omcid] Patching MIB: veip_layout=prx126 (VEIP TCP/UDP pointer 0xffff, slot %d)", c->xf.slot);
 		say(user, l);
 	}
+	if (c->mib_bad) {   /* W1334 part O5c */
+		snprintf(l, sizeof l, "[omcid] gpon.onu.mib_file is not the name of a file of /etc/mibs: not applied, the template is "
+			 "chosen automatically");
+		say(user, l);
+	}
 	if (c->slot_bad) {
-		snprintf(l, sizeof l, "[omcid] gpon.onu.pon_slot '%s' is not a number 0..255: not applied", c->pon_slot);
+		snprintf(l, sizeof l, "[omcid] gpon.onu.pon_slot is not a number 0..255: not applied");
 		say(user, l);
 	}
 	if (c->ip_hosts_bad) {
-		snprintf(l, sizeof l, "[omcid] gpon.onu.ip_hosts '%s' is not a number 1..%u: not applied", c->ip_hosts,
-			    OMCID_IP_HOSTS_MAX);
+		snprintf(l, sizeof l, "[omcid] gpon.onu.ip_hosts is not a number 1..%u: not applied", OMCID_IP_HOSTS_MAX);
 		say(user, l);
 	}
 	if (c->xf.ip_hosts) {
+		/* the instances this build added (its ADD edits), by their numbers (r684 parts IH1, IH2: not a range, not a count) */
+		char ids[64];
+		u32 n = 0, at = 0;
+		for (u32 k = 0; k < c->xf.nedit; k++)
+			n += c->xf.edit[k].kind == OMCID_XF_EDIT_ADD && c->xf.edit[k].cls == 134u ? 1u : 0u;
+		ids[0] = 0;
+		for (u32 k = 0, i = 0; k < c->xf.nedit; k++) {
+			if (c->xf.edit[k].kind != OMCID_XF_EDIT_ADD || c->xf.edit[k].cls != 134u)
+				continue;
+			i++;
+			at += (u32)snprintf(ids + at, at < sizeof ids ? sizeof ids - at : 0, "%s%u",
+					    i == 1 ? "" : i == n ? " and " : ", ", (unsigned)c->xf.edit[k].to);
+			if (at >= sizeof ids)
+				break;
+		}
 		if (c->xf.ip_hosts_no_base)
-			snprintf(l, sizeof l, "[omcid] ip_hosts=%u: the MIB file has no IP host config data instance 0, none added",
+			snprintf(l, sizeof l, "[omcid] ip_hosts=%u: the MIB shows the OLT no IP host of the module, none added",
 				    (unsigned)c->xf.ip_hosts);
+		else if (!n)
+			snprintf(l, sizeof l, "[omcid] ip_hosts=%u: no IP host config data instance added",
+				 (unsigned)c->xf.ip_hosts);
 		else
-			snprintf(l, sizeof l, "[omcid] Patching MIB: ip_hosts=%u (IP host config data instances 0-%u)",
-				    (unsigned)c->xf.ip_hosts, (unsigned)c->xf.ip_hosts - 1u);
+			snprintf(l, sizeof l, "[omcid] Patching MIB: ip_hosts=%u (IP host config data added as instance%s %s)",
+				    (unsigned)c->xf.ip_hosts, n == 1 ? "" : "s", ids);
 		say(user, l);
 	}
 	if (c->dbg_bad) {
-		snprintf(l, sizeof l, "[omcid] gpon.onu.omci_log_level '%s' is not a level 0-%d: omcid uses level %d", c->dbg_raw,
-			    OMCID_LOG_LEVEL_MAX, OMCID_LOG_LEVEL_DEFAULT);
+		snprintf(l, sizeof l, "[omcid] gpon.onu.omci_log_level is not a level 0-%d: omcid uses level %d", OMCID_LOG_LEVEL_MAX,
+			    OMCID_LOG_LEVEL_DEFAULT);
 		say(user, l);
 	}
 	if (c->omcc_bad) {   /* W1036 */
-		snprintf(l, sizeof l, "[omcid] gpon.onu.omcc_version '%s' is not an OMCC version omcid knows (128-134, 150, "
-			    "160-164, 176-180): ignored, as if empty (" CO_OMCC_STOCK_ELSE ")", c->omcc_raw);
-		say(user, l);
-	}
-	if (c->iop_bad_uci) {   /* W1036 */
-		snprintf(l, sizeof l, "[omcid] gpon.onu.omci_iop_mask '%s' is not a number (decimal, or hex after 0x): omcid uses the "
-			 "IOP option mask %s", c->iop_uci, c->iop_word);
+		snprintf(l, sizeof l, "[omcid] gpon.onu.omcc_version is not an OMCC version omcid knows (128-134, 150, "
+			    "160-164, 176-180): ignored, as if empty (" CO_OMCC_STOCK_ELSE ")");
 		say(user, l);
 	}
 	if (c->xf.slot >= 0) {
@@ -973,8 +1329,8 @@ void omcid_cfg_log(const struct omcid_cfg *c, omcid_cfg_say_fn say, void *user)
 		snprintf(l, sizeof l, "[omcid] Patching MIB: syncing Circuit Pack version to ont_version=%s", th ? th : c->ont_version);
 		say(user, l);
 	}
-	if (c->id.me6_all) {   /* TASKS #621: cp_hw_ver_sync 'all' (r657's shipped-off rule me6-identity) */
-		snprintf(l, sizeof l, "[omcid] Patching MIB: circuit packs carry the identity (cp_hw_ver_sync=all)");
+	if (c->id.me6_all) {   /* TASKS #621: the card identity 'all' (r657's shipped-off rule me6-identity) */
+		snprintf(l, sizeof l, "[omcid] Patching MIB: circuit packs carry the identity (card_identity=all)");
 		say(user, l);
 	}
 }
@@ -1023,13 +1379,23 @@ static void hexn(const struct omcid_rb_ops *rb, const char *k, bool set, const u
 		rb->null(rb->u, k);
 }
 
+/* the unit's option gpon.onu.<k> as read, when THE validator takes it; null otherwise (absent or refused) */
+static void unit_kstr(const struct omcid_rb_ops *rb, const char *k, const char *t)
+{
+	char key[40];
+	snprintf(key, sizeof key, "gpon.onu.%s", k);
+	omcid_rb_kstr(rb, k, t[0] && gk_check(key, t, NULL, NULL, NULL, 0) == GK_OK ? t : NULL);   /* profile-mutant:doc_unit_quoted */
+}
+
 static void ident_render(const struct omcid_rb_ops *rb, const struct omcid_cfg *c)
 {
 	static const char *const me6n[] = { "off", "version", "all" };
 	static const char *const vsrc[] = { "eeprom", "uci", "refused" };
 	static const char *const csrc[] = { "env", "uci", "refused" };   /* OMCID_CRED_* */
 	const struct omcid_ident *id = &c->id;
-	const u8 *from = c->prof.from;   /* W1189 (R3): "device" = the base's sample / value, where the option gives none */
+	/* W1189 (R3): "device" = the model's cell, where the option gives none (the identity's own words: THE CELL LOOP's from) */
+	const struct omcid_profile *p = &c->prof;
+	static const char *const SWR[2] = { "sw_version_0", "sw_version_1" };
 	bool on = c->from_uci && id->on;
 	rb->boolean(rb->u, "applied", on);
 	rb->str(rb->u, "me6", on ? me6n[id->me6 % 3u] : "off");
@@ -1041,22 +1407,22 @@ static void ident_render(const struct omcid_rb_ops *rb, const struct omcid_cfg *
 	/* "logical": the LOID pair's SOURCE (D37); its VALUE is presented.logical (D38, W815: in clear inside the unit; schema
 	 * class secret — every stripper removes it from a report, consent or not) */
 	rb->table_open(rb->u, "sources");
-	rb->str(rb->u, "vendor_id", id->vendor_src == OMCID_ID_CONFIG && from[OMCID_PV_VENDOR] == OMCID_BY_DEVICE ? "device" :
+	rb->str(rb->u, "vendor_id", id->vendor_src == OMCID_ID_CONFIG && omcid_prof_from(p, "vendor_id") == OMCID_BY_MODEL ? "device" :
 		vsrc[id->vendor_src % 3u]);
-	rb->str(rb->u, "equipment_id", id->equip_pad ? (from[OMCID_PV_EQUIP] == OMCID_BY_DEVICE ? "device_pad" : "uci_pad") :
-		id->equip_src == OMCID_ID_CONFIG && from[OMCID_PV_EQUIP] == OMCID_BY_DEVICE ? "device" : vsrc[id->equip_src % 3u]);
-	rb->str(rb->u, "ont_version", !id->version_set ? "template" : from[OMCID_PV_VERSION] == OMCID_BY_DEVICE ? "device" : "uci");
-	rb->str(rb->u, "tm_option", id->tm < 0 ? "template" : from[OMCID_PV_TM] == OMCID_BY_DEVICE ? "device" : "uci");
+	rb->str(rb->u, "equipment_id", id->equip_pad ? (omcid_prof_from(p, "equipment_id") == OMCID_BY_MODEL ? "device_pad" : "uci_pad") :
+		id->equip_src == OMCID_ID_CONFIG && omcid_prof_from(p, "equipment_id") == OMCID_BY_MODEL ? "device" : vsrc[id->equip_src % 3u]);
+	rb->str(rb->u, "ont_version", !id->version_set ? "template" : omcid_prof_from(p, "ont_version") == OMCID_BY_MODEL ? "device" : "uci");
+	rb->str(rb->u, "tm_option", id->tm < 0 ? "template" : omcid_prof_from(p, "tm_option") == OMCID_BY_MODEL ? "device" : "uci");
 	rb->array_open(rb->u, "sw_version");
 	for (u32 i = 0; i < 2; i++)
-		rb->str(rb->u, NULL, !id->sw_set[i] ? "env" : from[OMCID_PV_SW0 + i] == OMCID_BY_DEVICE ? "device" : "uci");
+		rb->str(rb->u, NULL, !id->sw_set[i] ? "env" : omcid_prof_from(p, SWR[i]) == OMCID_BY_MODEL ? "device" : "uci");
 	rb->array_close(rb->u);
 	rb->array_open(rb->u, "logical");
 	rb->str(rb->u, NULL, csrc[id->cred_src[0] % 3u]);
 	rb->str(rb->u, NULL, csrc[id->cred_src[1] % 3u]);
 	rb->array_close(rb->u);
 	rb->table_close(rb->u);
-	/* (W1189: the values the OLT reads are persona.presented[] — the LOID pair alone stays here: a credential, never in a
+	/* (W1189: the values the OLT reads are persona.json's cells[] — the LOID pair alone stays here: a credential, never in a
 	 * profile) */
 	rb->table_open(rb->u, "presented");
 	/* D38 (W815): the LOID pair omcid presents from the configuration (ONU-G attrs 10 / 11: 24 / 12 bytes); null = not from
@@ -1113,15 +1479,21 @@ void omcid_cfg_render(const struct omcid_rb_ops *rb, const struct omcid_cfg *c, 
 	rb->table_open(rb->u, "omcc_version");
 	rb->u32(rb->u, "value", o->omcc);
 	rb->str(rb->u, "source", omcid_src_name(c->omcc_src));
-	omcid_rb_kstr(rb, "rejected", c->omcc_bad ? c->omcc_raw : NULL);   /* W1036: the stored text the registry refuses */
-	/* (W1189: what ONU2-G attribute 2 tells the OLT is persona.presented[omcc]) */
+	/* W1036: a stored text the registry refuses — W1334 part O5c: named by THE validator's words, never quoted (it may be
+	 * anything); the text is owner.json's row of the option, unquoted too */
+	if (c->omcc_bad) {
+		char w[200];
+		gk_refused_words("gpon.onu.omcc_version", w, sizeof w);
+		rb->str(rb->u, "rejected", w);
+	} else {
+		rb->null(rb->u, "rejected");
+	}
+	/* (W1189: what ONU2-G attribute 2 tells the OLT is persona.json's cells[] row omcc) */
 	rb->table_close(rb->u);
 	rb->table_open(rb->u, "iop_mask");
 	rb->u32(rb->u, "value", o->iop_mask);
-	rb->str(rb->u, "source", omcid_src_name(c->iop_src));
-	omcid_rb_kstr(rb, "uci", c->iop_uci);
-	/* W1036: the stored text the number grammar refused (null = none) */
-	omcid_rb_kstr(rb, "rejected", c->iop_bad_uci ? "uci" : NULL);
+	rb->str(rb->u, "source", omcid_src_name(c->iop_src));   /* (uci: the custom profile's item; its text and a refusal are
+								  * owner.json's owner.changes[], W1334 §5.6 part O3) */
 	rb->table_close(rb->u);
 	rb->table_open(rb->u, "lct");
 	if (o->lct_port != 0xFFu)
@@ -1137,19 +1509,26 @@ void omcid_cfg_render(const struct omcid_rb_ops *rb, const struct omcid_cfg *c, 
 	else
 		rb->null(rb->u, "level");
 	rb->str(rb->u, "level_source", omcid_src_name(c->dbg_src));
-	omcid_rb_kstr(rb, "level_rejected", c->dbg_bad ? c->dbg_raw : NULL);   /* W855: the stored text that is not a level */
-	omcid_rb_kstr(rb, "target", o->log_path ? o->log_path : "");
-	rb->str(rb->u, "target_source", omcid_src_name(c->log_src));
+	if (c->dbg_bad) {   /* W855: a stored text that is not a level — named by THE validator's words, never quoted (W1334 O5c) */
+		char w[200];
+		gk_refused_words("gpon.onu.omci_log_level", w, sizeof w);
+		rb->str(rb->u, "level_rejected", w);
+	} else {
+		rb->null(rb->u, "level_rejected");
+	}
+	/* the target written: the requested one, or the default the daemon fell back to (target_source "default" then) */
+	omcid_rb_kstr(rb, "target", st && st->log_in_use ? st->log_in_use : o->log_path ? o->log_path : "");
+	rb->str(rb->u, "target_source", omcid_src_name(st && st->log_in_use ? OMCID_SRC_DEFAULT : c->log_src));
 	rb->table_close(rb->u);
 	rb->table_open(rb->u, "identity");
-	omcid_rb_kstr(rb, "vendor_id", c->vendor_id);
-	omcid_rb_kstr(rb, "ont_version", c->ont_version);
-	omcid_rb_kstr(rb, "equipment_id", c->equipment_id);
+	/* the unit's identity texts as read WHERE THE VALIDATOR TAKES THEM, else null (W1334 part O5c, W1422 L5: a refused text is
+	 * quoted by no document — owner.json names its option and the validator's words; sources.* says where the value comes from) */
+	unit_kstr(rb, "vendor_id", c->vendor_id);
+	unit_kstr(rb, "ont_version", c->ont_version);
+	unit_kstr(rb, "equipment_id", c->equipment_id);
 	ident_render(rb, c);
 	rb->table_close(rb->u);
-	/* TASKS #687 (W1064), W1189: the profile in force — the base, the stack, the owner's changes, every value the OLT reads
-	 * and who gives it — and what the OLT got that the module does not do (omcid_profile.c) */
-	omcid_profile_render(rb, c, o, st->brief);
+	/* (W1408 ruling 8: the profile in force — `persona` — is a document of its own, persona.json: omcid_doc_render below) */
 	/* TASKS #620: the reload interface (config_onu and rpcd test `interface.reload` before they call it — an older omcid's
 	 * document has none), this start, the re-registrations, the last reload */
 	rb->table_open(rb->u, "interface");
@@ -1225,4 +1604,56 @@ void omcid_cfg_render(const struct omcid_rb_ops *rb, const struct omcid_cfg *c, 
 		rb->u32(rb->u, "omcc", st->fb_omcc);
 		rb->table_close(rb->u);
 	}
+}
+
+void omcid_doc_members(const struct omcid_rb_ops *rb, enum omcid_doc_kind k, const struct omcid_cfg *c,
+		       const struct omcid_opts *o, const struct omcid_doc_state *st, const struct omcid_doc_env *e)
+{
+	if (k == OMCID_DOC_PERSONA) {
+		omcid_profile_render_ex(rb, c, o, st->mib);   /* the member `persona`: it opens and closes itself */
+		return;
+	}
+	if (k == OMCID_DOC_OWNER) {
+		omcid_profile_owner_render(rb, c, o);         /* the member `owner`: it opens and closes itself */
+		return;
+	}
+	omcid_cfg_render(rb, c, o, st);
+	if (e->facts)
+		e->facts(rb, e->facts_u);
+}
+
+void omcid_doc_render(strbuf *sb, enum omcid_doc_kind k, const struct omcid_cfg *c, const struct omcid_opts *o,
+		      const struct omcid_doc_state *st, const struct omcid_doc_env *e)
+{
+	struct omcid_rbjson j;
+	const struct omcid_rb_ops *rb;
+	omng_env_open(sb, "omcid", "omci-utils-ng omcid 1", e->pid);
+	rb = omcid_rbjson_init(&j, sb, true);
+	if (e->wrap)
+		rb = e->wrap(rb, e->wrap_u);
+	if (k == OMCID_DOC_DAEMON)
+		rb->table_open(rb->u, "omcid");
+	omcid_doc_members(rb, k, c, o, st, e);
+	if (k == OMCID_DOC_DAEMON)
+		rb->table_close(rb->u);
+	omng_env_close(sb, e->uptime_s, e->updated_s);
+}
+
+u32 omcid_docs_publish(const struct omcid_doc_pub *pub, const struct omcid_cfg *c, const struct omcid_opts *o,
+		       const struct omcid_doc_state *st, const struct omcid_doc_env *e)
+{
+	static const struct { enum omcid_doc_kind k; const char *path; } D[OMCID_DOC__N] = { { OMCID_DOC_DAEMON, OMNG_OMCID_DOC },
+											      { OMCID_DOC_PERSONA, OMNG_PERSONA_DOC },
+											      { OMCID_DOC_OWNER, OMNG_OWNER_DOC } };
+	u32 written = 0;
+	strbuf sb;
+	for (u32 i = 0; i < ARRAY_LEN(D); i++) {
+		sb_init(&sb, pub->buf, pub->cap[i] < pub->buf_n ? pub->cap[i] : pub->buf_n);
+		omcid_doc_render(&sb, D[i].k, c, o, st, e);
+		if (sb.overflow)
+			pub->over(pub->u, D[i].path, sb.cap - 1u);
+		else
+			written += pub->put(pub->u, D[i].path, pub->buf, (u32)sb.len) == 0;
+	}
+	return written;
 }

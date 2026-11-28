@@ -1,35 +1,34 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* ag_issue.c — `omng agent issue`: a GitHub bug report / feature request drafted from what the module knows (TASKS #669, W1007;
- * the user's decision 2026-10-30).
+/* ag_issue.c — `omng agent issue`: a GitHub bug report / feature request from what the module knows (TASKS #669, W1007; the
+ * user's decision 2026-10-30). TASKS #777 R2 (W1281): gh_issue OWNS composing and posting — the issue's title, body and labels,
+ * the secret gist, the report rule (only the logger's no-consent pack, its size and SHA-256 from one read), the post and the
+ * by-hand URL, the repository (PETERPON_REPO_URL), the owner's consent sentence and the one-send-at-a-time job.
  *
- *   omng agent issue --symptom TEXT [--kind bug|feature] [--last N] [--wait S] [--json]
+ *   omng agent issue --symptom TEXT [--kind bug|feature] [--last N] [--wait S] [--country T] [--isp T] [--ont T]
+ *                    [--olt-maker T] [--submit --accept-one-way=github] [--json]
  *
- * THE BODY (markdown): the owner's words (--symptom), the firmware (/etc/peterpon_release), the module (`omng stick_id --json`:
- * the board family, the models it fits, the EEPROM and the factory marks — W1135) and what the firmware was built for (/tmp/sysinfo:
- * the device tree's model, which one DTB shares between the MA5671A, the G-010S-P and the FS stick), the line
- * (the monitor's PLOAM state, omcid's MIB resets and re-registrations), the OLT as omcid read it (vendor / equipment / version —
- * the three the user's decision names; no other identity value), the Connection assistant's verdict (`omci_assist --json`:
- * each stage's state and code, each finding's code / severity / stage — never its text), omcid's Service Map in counts and
- * the services not delivered with their reason, every agent experiment of this boot plus the last N before it, and what is
- * still wrong. A bug report attaches the logger's report — ONLY a no-consent pack (pon_watch.json `personal` 0): a pack made
- * with the owner's consent to personal data is never offered for a public page. The draft names the file's size AND its SHA-256
- * (W1067, TASKS #683: a maintainer matches the attachment to the draft — the logger re-packs every few minutes, so the file the
- * owner drags in may be a later one); size and digest come from ONE open of the file, so they describe the same pack.
+ * THIS APPLET writes only THE AGENT'S SECTION (markdown; the gist's agent_draft.md): the module (`omng stick_id --json`: the board
+ * family, the models it fits, the EEPROM and the factory marks — W1135) and what the firmware was built for (/tmp/sysinfo: the
+ * device tree's model, which one DTB shares between the MA5671A, the G-010S-P and the FS stick), the line (the monitor's PLOAM
+ * state, omcid's MIB resets and re-registrations), the OLT as omcid read it (vendor / equipment / version — the three the user's
+ * decision names; no other identity value), the Connection assistant's verdict (`omci_assist --json`: each stage's state and
+ * code, each finding's code / severity / stage — never its text), omcid's Service Map in counts and the services not delivered
+ * with their reason, every agent experiment of this boot plus the last N before it, and what is still wrong.
+ * THE DRAFT (the default) = `gh_issue submit --dry-run` with that section: exactly what a post sends (the issue, the gist's files,
+ * the report the logger packed last) and the by-hand route (fallback.new_issue_url: the prefilled new-issue form). It packs
+ * nothing. --submit = `gh_issue submit` itself (gh_issue asks the logger for a fresh pack, waiting up to --wait s): a ONE-WAY
+ * DOOR, refused (rc 3 needs-ack) without --accept-one-way=github — the owner's explicit go for THIS issue, every time, asked with
+ * the sentence `gh_issue consent` gives (the one home of that sentence; agent.uc's github door reads it too). gh_issue holds the
+ * token (this applet never reads it) and the job: a send already running (LuCI's form) answers busy.
  *
- * WHAT NEVER GOES IN (fail closed): the GPON serial, the PLOAM password, the LOID pair, MAC / IP addresses, goi_config, a
- * note or a `run` command's words (both free text, classed personal in agent.json), a U-Boot env value, and the old / new
- * value of any option whose name or value looks like an identity (value_ok below). A credential's value is "(hidden)" in the
- * history already (agent.uc CRED).
- *
- * WHERE IT GOES: omci_agent.main.issue_url (empty by default: no public repository yet) — empty: the output says to send the
- * text and the file to whoever gave the owner this firmware; set: the new-issue URL of that page (the report file is attached
- * through GitHub's web form: its API cannot upload files). The module never posts and holds no GitHub credential; the owner
- * submits (an agent only through the owner's own `gh`, with the owner's OK — the reference says so). */
+ * WHAT NEVER GOES IN THE SECTION (fail closed): the GPON serial, the PLOAM password, the LOID pair, MAC / IP addresses,
+ * goi_config, a note or a `run` command's words (both free text, classed personal in agent.json), a U-Boot env value, and the
+ * old / new value of any option whose name or value looks like an identity (value_ok below). A credential's value is
+ * "(hidden)" in the history already (agent.uc CRED). */
 #define _GNU_SOURCE
 #include "ag.h"
 #include "io/io.h"
 #include "proc/proc.h"
-#include "sha256/sha256.h"
 #include "../common/omng_status.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -37,38 +36,12 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
 
 /* ------------------------------------------------------------------------------------------- small helpers */
-/* the file's size and SHA-256 (64 lowercase hex digits + NUL into hex), from one descriptor: false when it cannot be read whole */
-static bool file_sha256(const char *path, long *bytes, char hex[65])
-{
-	int fd = open(path, O_RDONLY | O_CLOEXEC);
-	if (fd < 0) return false;
-	struct sha256 h;
-	static u8 buf[16 * 1024];
-	u8 d[SHA256_LEN];
-	long total = 0;
-	ssize_t r;
-	sha256_init(&h);
-	while ((r = read(fd, buf, sizeof buf)) != 0) {
-		if (r < 0) {
-			if (errno == EINTR) continue;
-			close(fd);
-			return false;
-		}
-		sha256_update(&h, buf, (size_t)r);
-		total += (long)r;
-	}
-	close(fd);
-	sha256_final(&h, d);
-	for (u32 i = 0; i < SHA256_LEN; i++) snprintf(hex + 2 * i, 3, "%02x", d[i]);
-	*bytes = total;
-	return true;
-}
-
 static void md_text(strbuf *sb, const char *s, u32 max)
 {
 	/* one line of plain text: control bytes become spaces; past max bytes cut on a UTF-8 boundary, with "..." */
@@ -135,34 +108,6 @@ static bool value_ok(const char *v)
 	}
 	if (digits_dots && dots == 3) return false;                        /* an IPv4 address */
 	if (colons >= 2) return false;                                      /* a MAC or an IPv6 address */
-	return true;
-}
-
-/* a URL-encoded query value */
-static void url_enc(strbuf *sb, const char *s)
-{
-	for (const u8 *p = (const u8 *)s; *p; p++) {
-		if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || strchr("-_.~", *p))
-			sb_putc(sb, (char)*p);
-		else sb_printf(sb, "%%%02X", *p);
-	}
-}
-
-/* the issue page from omci_agent.main.issue_url: true and the new-issue base (".../issues"), or false (empty / not a URL) */
-static bool issue_page(char *out, u32 cap, bool *set)
-{
-	char u[256];
-	*set = ag_conf_str("issue_url", u, sizeof u) && u[0];
-	if (!*set) return false;
-	if (strncmp(u, "https://", 8) || strlen(u) > 200) return false;
-	for (const char *p = u + 8; *p; p++)
-		if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || strchr("-._~/", *p)))
-			return false;
-	size_t l = strlen(u);
-	while (l > 8 && u[l - 1] == '/') u[--l] = 0;
-	if (l > 4 && !strcmp(u + l - 4, "/new")) u[l -= 4] = 0;
-	if (!strchr(u + 8, '/')) return false;                              /* a host alone is no repository */
-	snprintf(out, cap, "%s%s", u, (l >= 7 && !strcmp(u + l - 7, "/issues")) ? "" : "/issues");
 	return true;
 }
 
@@ -477,6 +422,57 @@ static void part_experiments(strbuf *sb, u32 last)
 	if (!shown) sb_puts(sb, "- none recorded\n");
 }
 
+/* ------------------------------------------------------------------------------------------- gh_issue (TASKS #777 R2) */
+static char g_ghout[96 * 1024];
+
+/* gh_issue VERB [--dry-run] [--input FILE]: its one JSON answer in *d, its exit status in *st; false = no answer (*why says so) */
+static bool gh_call(const char *verb, bool dry, const char *input, u32 n, int timeout_ms, struct jv *d, int *st, const char **why)
+{
+	char tmpl[300] = "";
+	if (input) {
+		snprintf(tmpl, sizeof tmpl, "%s/tmp/omng_issue.XXXXXX", ag_root());
+		int fd = mkostemp(tmpl, O_CLOEXEC);
+		if (fd < 0) { *why = "cannot write the input"; return false; }
+		long w = io_write_all(fd, input, n);
+		close(fd);
+		if (w != (long)n) { unlink(tmpl); *why = "cannot write the input"; return false; }
+	}
+	char env_root[400];
+	snprintf(env_root, sizeof env_root, "OMNG_GH_ROOT=%s", ag_root());
+	const char *envp[] = { "PATH=/usr/sbin:/usr/bin:/sbin:/bin", env_root, NULL };
+	const char *av[6];
+	u32 k = 0;
+	av[k++] = ag_p(OMNG_BIN_GH_ISSUE);
+	av[k++] = verb;
+	if (dry) av[k++] = "--dry-run";
+	if (input) { av[k++] = "--input"; av[k++] = tmpl; }
+	av[k] = NULL;
+	bool trunc = false;
+	*st = 0;
+	long got = proc_capture_ex(av, ag_root()[0] ? envp : NULL, PROC_NULL, g_ghout, sizeof g_ghout, timeout_ms, st, &trunc);
+	if (input) unlink(tmpl);
+	*d = got > 0 && !trunc ? jv_at(g_ghout, g_ghout + got) : (struct jv){ NULL, 0 };
+	if (!d->n) { *why = got < 0 ? "gh_issue gave no answer (not installed, or stopped)" : "gh_issue gave no answer"; return false; }
+	return true;
+}
+
+/* gh_issue's refusal passed on: its code and words; its usage rc stays a usage rc */
+static int gh_refused(struct jv d, int st, bool json)
+{
+	char code[32] = "", err[400] = "";
+	jv_get_str(d, "code", code, sizeof code);
+	jv_get_str(d, "error", err, sizeof err);
+	int rc = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+	return ag_fail(rc == 2 ? AG_USAGE : AG_REFUSED, json, code[0] ? code : "failed", "%s", err[0] ? err : "gh_issue failed");
+}
+
+static void put_member(strbuf *o, struct jv d, const char *key)
+{
+	struct jv v;
+	sb_printf(o, ",\"%s\":", key);
+	if (jv_get(d, key, &v)) jv_put(o, v); else sb_puts(o, "null");
+}
+
 /* ------------------------------------------------------------------------------------------- the verb */
 int ag_issue(int argc, char **argv)
 {
@@ -489,27 +485,33 @@ int ag_issue(int argc, char **argv)
 	if (!kind) kind = "bug";
 	if (strcmp(kind, "bug") && strcmp(kind, "feature"))
 		return ag_fail(AG_USAGE, json, "usage", "issue: --kind takes bug or feature, not %s", kind);
-	bool bug = !strcmp(kind, "bug");
+	bool bug = !strcmp(kind, "bug"), submit = ag_flag(&a, "--submit");
 	if (!sym || !sym[0])
 		return ag_fail(AG_USAGE, json, "usage", "issue: --symptom TEXT is needed (the owner's own words: what goes wrong, or the "
 			       "feature wanted)");
 	u32 last = ag_u32(&a, "--last", 10), wait = ag_u32(&a, "--wait", 12);
+	struct jv d;
+	int st = 0;
+	const char *why = NULL;
+
+	/* the one-way door first: nothing is composed or started without the owner's go */
+	if (submit && !ag_flag(&a, "--accept-one-way=github")) {
+		char text[600] = "";
+		if (!gh_call("consent", false, NULL, 0, 15000, &d, &st, &why) || !jv_get_str(d, "text", text, sizeof text) || !text[0])
+			return ag_fail(AG_REFUSED, json, "failed", "the owner's sentence could not be read: %s", why ? why : "no text");
+		return ag_fail(AG_NEED_ACK, json, "needs-ack", "Ask the owner first. Tell them: %s. Only if they agree, pass "
+			       "--accept-one-way=github.", text);
+	}
 	g_nwrong = 0;
 
-	static char body[48 * 1024];
+	/* THE AGENT'S SECTION (the gist's agent_draft.md) */
+	static char sec[48 * 1024];
 	strbuf sb;
-	sb_init(&sb, body, sizeof body);
-	char rev[64], built[64], model[96] = "", board[96] = "";
-	ag_release_value("PETERPON_REVISION", rev, sizeof rev);
-	ag_release_value("PETERPON_BUILD_DATE", built, sizeof built);
+	sb_init(&sb, sec, sizeof sec);
+	char model[96] = "", board[96] = "";
 	if (io_read_file(ag_p("/tmp/sysinfo/model"), model, sizeof model) > 0) model[strcspn(model, "\n")] = 0;
 	if (io_read_file(ag_p("/tmp/sysinfo/board_name"), board, sizeof board) > 0) board[strcspn(board, "\n")] = 0;
-
-	sb_puts(&sb, bug ? "### What goes wrong\n" : "### What is wanted\n");
-	for (const char *p = sym; *p; p++) sb_putc(&sb, (*p == '\r') ? '\n' : *p);   /* the owner's words, as written */
-	sb_puts(&sb, "\n\n### Module\n");
-	sb_printf(&sb, "- firmware: Peter-Pon %s%s%s%s\n", rev[0] ? rev : "(revision unknown)", built[0] ? " (built " : "", built,
-		  built[0] ? ")" : "");
+	sb_puts(&sb, "### Module\n");
 	part_module(&sb, model, board);
 
 	static struct ag_fbuf mb, ob2;
@@ -554,109 +556,92 @@ int ag_issue(int argc, char **argv)
 	part_experiments(&sb, last);
 	if (bug) {
 		sb_puts(&sb, "\n### Still wrong (as the module sees it)\n");
-		if (!g_nwrong) sb_puts(&sb, "- nothing the module can see: the problem is in the owner's words above\n");
+		if (!g_nwrong) sb_puts(&sb, "- nothing the module can see: the problem is in the owner's words\n");
 		for (u32 i = 0; i < g_nwrong; i++) sb_printf(&sb, "- %s\n", g_wrong[i].line);
 	}
+	if (sb.overflow) return ag_fail(AG_REFUSED, json, "internal", "the agent's section did not fit in its buffer");
 
-	/* the attachment: the logger's NO-CONSENT report only */
-	bool fresh = false, attach = false;
-	long bytes = -1, age = -1;
-	char sha[65] = "";
-	const char *note = NULL;
-	if (bug) {
-		static struct ag_fbuf pw;
-		struct jv pwd = jv_file_grow(ag_p(AG_D_PONWATCH), &pw);
-		bool running = doc_writer_alive(pwd);
-		s64 personal = jv_get_s64(pwd, "personal", -1);
-		if (!running)
-			note = "the PON logger is not running, so there is no report to attach: start it (LuCI: PON Logger, or "
-			       "/etc/init.d/pon_watch start) and run omng agent issue again";
-		else if (personal != 0)
-			note = "the logger is set to include personal data (PON Logger: Include personal data), and such a report must not go "
-			       "on a public page: switch that off, Save, and run omng agent issue again";
-		else {
-			struct jv after;
-			int r = ag_pack_now(wait, false, &fresh, &after);
-			if (r == 0 && jv_get_s64(after, "personal", -1) == 0 && file_sha256(ag_p(AG_REPORT), &bytes, sha)) {
-				attach = true;
-				s64 pu = jv_get_s64(after, "pack_up", -1);
-				u64 up = ag_uptime_ms() / 1000u;
-				age = pu >= 0 && up >= (u64)pu ? (long)(up - (u64)pu) : -1;
-			} else note = "the logger made no report to attach";
-		}
-		sb_puts(&sb, "\n### Attachment\n");
-		if (attach)
-			sb_printf(&sb, "- %s (%ld bytes, SHA-256 %s, %s): the logger's report WITHOUT personal data (serials, passwords, "
-				  "addresses and the OLT's identity are stripped)\n", AG_REPORT, bytes, sha,
-				  fresh ? "packed just now" : "the previous pack");
-		else sb_printf(&sb, "- none: %s\n", note);
+	/* gh_issue's input: the owner's words, the line details (the gist only), the section; consent = the door's flag (the owner's
+	 * go for THIS post); the report: a bug's, packed fresh by gh_issue on a post (--wait), the last pack in the draft */
+	static char in[128 * 1024];
+	strbuf ib;
+	sb_init(&ib, in, sizeof in);
+	sb_puts(&ib, "{\"kind\":");
+	omng_json_str(&ib, bug ? "bug" : "suggestion");
+	sb_puts(&ib, ",\"comment\":");
+	omng_json_str(&ib, sym);
+	sb_puts(&ib, ",\"details\":{");
+	static const char *const key[] = { "country", "isp", "ont", "olt_maker" };
+	const char *val[] = { ag_str(&a, "--country"), ag_str(&a, "--isp"), ag_str(&a, "--ont"), ag_str(&a, "--olt-maker") };
+	for (u32 i = 0; i < ARRAY_LEN(key); i++) {
+		sb_printf(&ib, "%s\"%s\":", i ? "," : "", key[i]);
+		if (val[i] && val[i][0]) omng_json_str(&ib, val[i]); else sb_puts(&ib, "null");
 	}
+	sb_printf(&ib, "},\"consent\":%s,\"report\":%s,\"wait_s\":%u,\"extra\":{\"name\":\"agent_draft.md\",\"text\":",
+		  submit ? "true" : "false", bug ? "true" : "false", wait);
+	omng_json_strn(&ib, sb.buf, sb.len);
+	sb_puts(&ib, "}}\n");
+	if (ib.overflow) return ag_fail(AG_REFUSED, json, "internal", "the submission did not fit in its buffer");
 
-	/* the title, the labels, where it goes */
-	static char title[200];
-	strbuf tb;
-	sb_init(&tb, title, sizeof title);
-	char first[120];
-	u32 fl = 0;
-	for (const char *p = sym; *p && *p != '\n' && *p != '\r' && fl + 1 < sizeof first; p++) first[fl++] = *p;
-	first[fl] = 0;
-	md_text(&tb, first, 90);
-	if (rev[0]) sb_printf(&tb, " (%s)", rev);
-	char page[256];
-	bool url_set = false, have_page = issue_page(page, sizeof page, &url_set);
-	static char url[1024];
-	strbuf ub;
-	sb_init(&ub, url, sizeof url);
-	if (have_page) {
-		sb_printf(&ub, "%s/new?template=%s&title=", page, bug ? "bug_report.yml" : "feature_request.yml");
-		url_enc(&ub, title);
-		if (ub.overflow) { sb_init(&ub, url, sizeof url); sb_printf(&ub, "%s/new", page); }
-	}
-	const char *how = have_page
-		? (bug ? "the user opens the URL (search the existing issues there first), pastes this text and drags the report file "
-			 "into the form (GitHub takes files only through its web form); the module never posts"
-		       : "the user opens the URL (search the existing issues there first) and pastes this text; the module never posts")
-		: url_set ? "omci_agent.main.issue_url is not an https:// address of an issue page: send this text (and the report file) "
-			    "to whoever gave you this firmware, the same way you got it"
-			  : "there is no public issue page for this firmware yet: send this text (and the report file) to whoever gave "
-			    "you this firmware, the same way you got it";
-	if (sb.overflow || tb.overflow) return ag_fail(AG_REFUSED, json, "internal", "the draft did not fit in its buffer");
+	if (!gh_call("submit", !submit, ib.buf, ib.len, submit ? 450000 : 130000, &d, &st, &why))
+		return ag_fail(AG_REFUSED, json, "failed", "%s", why);
+	if (!(WIFEXITED(st) && WEXITSTATUS(st) == 0)) return gh_refused(d, st, json);
 
-	static char ob[64 * 1024];
+	static char ob[160 * 1024];
 	strbuf o;
 	sb_init(&o, ob, sizeof ob);
+	char code[32] = "";
+	jv_get_str(d, "code", code, sizeof code);
+	if (submit) {
+		char url[200] = "", gist[200] = "";
+		jv_get_str(d, "issue.url", url, sizeof url);
+		jv_get_str(d, "gist.url", gist, sizeof gist);
+		if (json) {
+			ag_json_head(&o, true, code[0] ? code : "posted");
+			put_member(&o, d, "issue");
+			put_member(&o, d, "gist");
+			put_member(&o, d, "report");
+			sb_puts(&o, "}\n");
+		} else {
+			sb_printf(&o, "%s: %s\n", !strcmp(code, "already-posted") ? "Already posted" : "Posted", url[0] ? url : "(no address)");
+			if (gist[0]) sb_printf(&o, "Gist (secret, readable by anyone with its link): %s\n", gist);
+		}
+		return ag_out(&o);
+	}
+	/* the draft: gh_issue's dry run (what a post sends + the by-hand route) and the section */
 	if (json) {
 		ag_json_head(&o, true, "issue");
 		sb_puts(&o, ",\"kind\":");
-		omng_json_str(&o, bug ? "bug" : "feature");
-		sb_puts(&o, ",\"title\":");
-		omng_json_str(&o, title);
-		sb_puts(&o, ",\"labels\":[");
-		omng_json_str(&o, bug ? "bug" : "enhancement");
-		sb_puts(&o, "],\"body\":");
+		omng_json_str(&o, kind);
+		put_member(&o, d, "repo");
+		put_member(&o, d, "title");
+		put_member(&o, d, "labels");
+		put_member(&o, d, "body");
+		put_member(&o, d, "gist");
+		put_member(&o, d, "report");
+		put_member(&o, d, "report_note");
+		put_member(&o, d, "fallback");
+		sb_puts(&o, ",\"section\":");
 		omng_json_strn(&o, sb.buf, sb.len);
-		sb_puts(&o, ",\"attach\":");
-		if (attach) {
-			sb_puts(&o, "{\"path\":");
-			omng_json_str(&o, AG_REPORT);
-			sb_printf(&o, ",\"bytes\":%ld,\"sha256\":\"%s\",\"fresh\":%s,\"age_s\":", bytes, sha, fresh ? "true" : "false");
-			if (age >= 0) sb_printf(&o, "%ld", age); else sb_puts(&o, "null");
-			sb_puts(&o, ",\"consent\":false}");
-		} else sb_puts(&o, "null");
-		sb_puts(&o, ",\"attach_note\":");
-		if (note) omng_json_str(&o, note); else sb_puts(&o, "null");
-		sb_puts(&o, ",\"submit\":{\"url\":");
-		if (have_page) omng_json_str(&o, url); else sb_puts(&o, "null");
-		sb_puts(&o, ",\"how\":");
-		omng_json_str(&o, how);
-		sb_puts(&o, "}}\n");
+		sb_puts(&o, "}\n");
 	} else {
-		sb_printf(&o, "Title: %s\nLabels: %s\n\n", title, bug ? "bug" : "enhancement");
+		char title[256] = "", lab[32] = "", body[16 * 1024] = "", rpath[200] = "", sha[80] = "", note[300] = "", url[7000] = "";
+		jv_get_str(d, "title", title, sizeof title);
+		jv_get_str(d, "labels.0", lab, sizeof lab);
+		jv_get_str(d, "body", body, sizeof body);
+		jv_get_str(d, "report.path", rpath, sizeof rpath);
+		jv_get_str(d, "report.sha256", sha, sizeof sha);
+		jv_get_str(d, "report_note", note, sizeof note);
+		jv_get_str(d, "fallback.new_issue_url", url, sizeof url);
+		sb_printf(&o, "Title: %s\nLabels: %s\n\n%s\n---\nThe gist's agent_draft.md (secret, readable by anyone with its link):\n\n",
+			  title, lab, body);
 		sb_putn(&o, sb.buf, sb.len);
 		sb_puts(&o, "\n---\n");
-		if (have_page) sb_printf(&o, "New issue: %s\n", url);
-		sb_printf(&o, "How to send it: %s.\n", how);
-		if (attach) sb_printf(&o, "Attach: " AG_REPORT " (no personal data; SHA-256 %s)\n", sha);
+		if (rpath[0]) sb_printf(&o, "Report: %s (no personal data; SHA-256 %s)\n", rpath, sha);
+		else sb_printf(&o, "Report: none (%s)\n", note[0] ? note : "left out");
+		sb_puts(&o, "Post it: the same command with --submit --accept-one-way=github, after the owner agrees.\n");
+		/* RV1b: "attach the report" only when gh_issue kept one (judged by its bytes): never an invitation to attach a left-out one */
+		if (url[0]) sb_printf(&o, "By hand (no internet): open %s%s.\n", url, rpath[0] ? " and attach the report" : "");
 	}
 	return ag_out(&o);
 }

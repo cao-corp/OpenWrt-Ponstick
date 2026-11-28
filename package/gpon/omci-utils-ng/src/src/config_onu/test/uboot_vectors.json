@@ -194,6 +194,7 @@
    "expect": {
     "diff": {},
     "findings": [
+     "caution console_off",
      "error mks_small:0"
     ],
     "parse": {
@@ -237,12 +238,14 @@
     "diff": {
      "max_kernel_size": "280000"
     },
-    "findings": []
+    "findings": [
+     "caution console_off"
+    ]
    }
   },
   {
-   "name": "mks_0x_accepted",
-   "why": "U-Boot's sf read takes 0x too; a unit booted on max_kernel_size=0x1f0000 (2026-11-10)",
+   "name": "mks_0x",
+   "why": "W1186: U-Boot 2011.12-lantiq-gpon-1.2.24 reads max_kernel_size as `sf read`'s size: simple_strtoul(arg, &end, 16), refused unless the whole word is read (vendor source common/cmd_sf.c:205-207, lib/vsprintf.c:40-65; the units' U-Boot binary): a lowercase 0x before a hex digit is skipped (base 16 kept), so 0x300000 is 0x300000. A tester's unit holds max_kernel_size=0x400000 and boots with it.",
    "env": "spare",
    "facts": "spare",
    "draft": {
@@ -261,39 +264,18 @@
    }
   },
   {
-   "name": "mks_0x_slow",
-   "why": "0x330000 is read as the number: past the slow bound 0x320000 (mks_slow_quarter)",
+   "name": "mks_format_long",
+   "why": "W1186: 9 significant hex digits \u2014 U-Boot's 32-bit unsigned long wraps (result*16 + digit), so it would read 0x23456789, another number",
    "env": "spare",
    "facts": "spare",
    "draft": {
     "set": {
-     "max_kernel_size": "0x330000"
+     "max_kernel_size": "123456789"
     }
    },
    "expect": {
     "diff": {
-     "max_kernel_size": "0x330000"
-    },
-    "findings": [
-     "caution committed_stock",
-     "caution console_unused",
-     "info mks_slow"
-    ]
-   }
-  },
-  {
-   "name": "mks_format_0x_only",
-   "why": "0x and no digits",
-   "env": "spare",
-   "facts": "spare",
-   "draft": {
-    "set": {
-     "max_kernel_size": "0x"
-    }
-   },
-   "expect": {
-    "diff": {
-     "max_kernel_size": "0x"
+     "max_kernel_size": "123456789"
     },
     "findings": [
      "caution committed_stock",
@@ -320,6 +302,7 @@
      "bootdelay": "4"
     },
     "findings": [
+     "caution console_off",
      "info mks_slow"
     ]
    }
@@ -761,7 +744,7 @@
   },
   {
    "name": "bootdelay_zero_noconsole",
-   "why": "bootdelay 0 is the danger; no console= token is no longer one (the kernel has its own, 2026-11-11)",
+   "why": "",
    "env": "spare",
    "facts": "spare",
    "draft": {
@@ -781,7 +764,8 @@
     },
     "findings": [
      "caution committed_stock",
-     "danger bootdelay_zero"
+     "danger bootdelay_zero",
+     "danger no_recovery"
     ]
    }
   },
@@ -1483,8 +1467,8 @@
    }
   },
   {
-   "name": "console_builtin",
-   "why": "asc0 0 and no console= token in flashargs: no finding since 2026-11-11 (the kernel appends console=ttyLTQ0,115200 itself, as 19.07's did)",
+   "name": "console_off",
+   "why": "",
    "env": "spare",
    "facts": "spare",
    "env_set": {
@@ -1502,7 +1486,8 @@
      "flashargs": "setenv bootargs rootfstype=squashfs,jffs2 maxvpes=1 maxtcs=1"
     },
     "findings": [
-     "caution committed_stock"
+     "caution committed_stock",
+     "caution console_off"
     ]
    }
   },
@@ -1876,6 +1861,7 @@
      "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}"
     },
     "findings": [
+     "caution console_off",
      "error mks_small:0"
     ],
     "expand": {

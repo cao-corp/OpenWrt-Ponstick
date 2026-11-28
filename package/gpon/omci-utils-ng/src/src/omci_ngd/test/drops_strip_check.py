@@ -61,7 +61,8 @@ def main():
         names = [e.get("name") for e in r[0].get("ploam", [])]
         check("drops.%s_keeps_the_evidence" % mode,
               "Deactivate_ONU-ID" in names and any(e.get("dir") == "us" for e in r[0].get("ploam", [])) and
-              '"info": "assign=7 target=self", "maker": "HWTC"' in t and '"info": "assign=14 target=other", "maker": "ZTEG"' in t
+              '"info": "assign=7 target=self", "maker": "HWTC"' in t and '"info": "target=other neighbour=A", "maker": "ZTEG"' in t
+              and "assign=14" not in t
               and '"action_name": "MIB reset"' in t and r[0].get("wall"), names[:6])
         check("drops.%s_no_serial_password_or_ponid" % mode, not any(x in t for x in CANARIES + DIGITS),
               [x for x in CANARIES + DIGITS if x in t])

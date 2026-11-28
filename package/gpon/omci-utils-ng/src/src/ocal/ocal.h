@@ -83,15 +83,13 @@ bool oc_is_help(const char *p_cmd);
 /* ---- a verb: short form, long form, handler, usage string (printed on -h and on a parse reject). ---- */
 typedef int (*oc_fn)(int fd, const char *args, strbuf *out);
 struct oc_verb { const char *sh, *lo; oc_fn fn; const char *usage; };
-extern const struct oc_verb OC_VERBS[];
-extern const int OC_NVERBS;
 
 /* help-check shared by every handler: if args is a help token, emit `usage` and return true (handler returns 0). */
 bool oc_help(const char *args, const char *usage, strbuf *out);
 
-/* calibration_status_set (ocal_cli.c): fail-closed mtd1 writer — spawns the ABSOLUTE /usr/sbin/fw_setenv with the
- * LITERAL key "goi_calibrated" and the numeric value only. Exported so src/ocal/test/css_env_test.c can prove (W523
- * envguard style) it never writes a credential key, since its fork+exec success path is not exec-diffable under qemu. */
+/* calibration_status_set (ocal_cli.c): fail-closed mtd1 writer — the LITERAL key "goi_calibrated" and the numeric value only,
+ * written in process through omng_env.h's write sequence (W1363; a spawn of /usr/sbin/fw_setenv until then). Exported so
+ * src/ocal/test/css_env_test.c can run it for real on a file env (W523 envguard style: it never writes a credential key). */
 int h_css(int fd, const char *a, strbuf *out);
 
 /* ---- the %f verbs (ocal_cal.c: C double + libc %f + libm). Declared here, defined there. ocf_f appends one

@@ -21,8 +21,10 @@
  *               flashargs addmisc                   the snapshot's USER TOKENS in this module's template (co_uboot.c
  *                                                   cu_compose); a custom script on either side: skipped — both
  *               (the four together are refused when co_uboot.c's validator finds an error they would introduce)
- *   factory     ethaddr                             from network.host.macaddr (config_onu's       never (this module keeps
- *                                                   apply_host_mac rules), else kept              its own)
+ *   factory     ethaddr                             the host's CONFIGURED MAC by THE resolver     never (this module keeps
+ *                                                   (omng_mac_home.h: its device section, else    its own)
+ *                                                   network.host.macaddr where none names host
+ *                                                   — config_onu apply_host_mac's), else kept
  *               goi_config gSerial sfp_a0_low_128   kept; installed from the snapshot ONLY when   never
  *               goi_calibrated tx_fault_pin …       the env has none AND the chip fingerprint
  *                                                   matched (disaster recovery)
@@ -48,7 +50,7 @@
 #include "ue.h"
 #include "omng_envguard.h"
 #include "omng_flashbad.h"
-#include "omng_mac.h"
+#include "omng_mac_home.h"   /* THE host MAC (N3) */
 #include "co_goi.h"
 #include "co_pure.h"
 #include "ucf/ucf.h"
@@ -56,6 +58,7 @@
 #include "uenv/uenv.h"
 #include "sfp_img.h"
 #include "omng_board.h"
+#include "gpon_keys.h"   /* W1280: gk_flag, THE flag truth rule */
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -217,6 +220,14 @@ struct ctx {
 static const char *cur(const struct ctx *c, const char *n) { return ue_env_get(c->in->env, c->in->envlen, n); }
 static const char *snapv(const struct ctx *c, const char *n) { return c->in->snap ? ue_snap_get(c->in->snap, n) : NULL; }
 static const char *uci(const struct ctx *c, const char *k) { return c->in->uci ? c->in->uci(c->in->uci_ctx, k) : NULL; }
+/* omng_cfg_get over the restored configuration (u = const struct ctx *): the MAC resolver's reader */
+static long ue_cfg(void *u, const char *path, char *out, unsigned cap)
+{
+	const char *v = uci((const struct ctx *)u, path);
+	if (!v || !cap) return -1;
+	strlcpy(out, v, cap);
+	return (long)strlen(out);
+}
 
 static struct ue_row *row(struct ctx *c, const char *name, u8 act, const char *value, const char *reason)
 {
@@ -317,9 +328,9 @@ static void pass_console(struct ctx *c, bool has_gpon)
 	if (c->in->snap) {
 		want_on = str_eq(snapv(c, "asc0"), "0");
 		why = "from_snapshot";
-		if (has_gpon && str_eq(uasc, "1") != want_on) conflict(c, "asc0");
+		if (has_gpon && gk_flag("gpon.onu.asc", uasc) != want_on) conflict(c, "asc0");
 	} else if (has_gpon) {
-		want_on = str_eq(uasc, "1");
+		want_on = gk_flag("gpon.onu.asc", uasc);
 		why = "from_config";
 	} else {
 		if (cur(c, "asc0")) row(c, "asc0", UE_A_SKIP, NULL, "not_in_archive");
@@ -435,11 +446,15 @@ static void pass_factory(struct ctx *c, bool has_network)
 	if (!u->same) {
 		if (snapv(c, "ethaddr") || cur(c, "ethaddr")) row(c, "ethaddr", UE_A_SKIP, NULL, "other_module_kept");
 	} else {
-		const char *hm = has_network ? uci(c, "network.host.macaddr") : NULL;
-		u8 m[6];
-		if (hm && omng_mac_check(hm, m) == OMNG_MAC_OK) {
+		/* N3 (#CLONE-DELTA(MAC one home)): the host's CONFIGURED MAC as THE resolver reads it (omng_mac_home.h: its device
+		 * section, else network.host.macaddr where none names host) — config_onu's apply_host_mac reads the same */
+		struct omng_mac_pick hp;
+		char nd[OMNG_MAC_NETDEV_MAX + 8];
+		omng_mac_iface_netdev(has_network ? ue_cfg : NULL, (void *)c, "host", nd, sizeof nd);
+		omng_mac_pick(has_network ? ue_cfg : NULL, (void *)c, "host", nd[0] ? nd : "host", NULL, 0, &hp);
+		if (omng_mac_configured(&hp)) {
 			char now[32] = "";
-			omng_mac_fmt(m, p->eth, true);
+			omng_mac_fmt(hp.mac, p->eth, true);
 			const char *cv = cur(c, "ethaddr");
 			if (cv) strlcpy(now, cv, sizeof now);
 			co_upper(now);

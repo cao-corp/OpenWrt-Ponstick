@@ -234,12 +234,8 @@ static const struct { const char *k; size_t off; } state_keys[] = {
 
 static void put_hex(strbuf *sb, const char *key, const u8 *b, u32 n)
 {
-	static const char hx[] = "0123456789abcdef";
 	sb_puts(sb, key);
-	for (u32 i = 0; i < n; i++) {
-		sb_putc(sb, hx[b[i] >> 4]);
-		sb_putc(sb, hx[b[i] & 15]);
-	}
+	sb_puthex(sb, b, n);
 	sb_putc(sb, '\n');
 }
 

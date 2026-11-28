@@ -44,7 +44,7 @@ int      omcid_glue_ubus_connect(void);           /* 0 = connected + the event h
 int      omcid_glue_ubus_fd(void);                /* the ubusd socket, or -1 while down */
 /* read what ubusd sent (readable != 0), deliver the events, drain libubus's pending queue, send the next netifd request
  * and run its timeout. 0 = still connected, -1 = the connection is gone (the caller retries omcid_glue_ubus_connect later;
- * a queued request stays queued). */
+ * a queued request stays queued, and one netifd had not carried out goes back to the queue's head: r684 RV2). */
 int      omcid_glue_ubus_service(uint64_t now_ms, int readable);
 uint64_t omcid_glue_ubus_next_due(void);          /* absolute ms of the netifd request's next timer, 0 = none */
 /* queue `ubus call network add_dynamic {"name": <name>, <options>}` / `ubus call network.interface.<name> remove` (TASKS

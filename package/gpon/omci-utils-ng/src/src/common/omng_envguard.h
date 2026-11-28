@@ -12,8 +12,9 @@
  * `nPassword=""` — a delete — and the unit lost its PLOAM password. The env writers' tripwire (every variable OUTSIDE the
  * batch must survive byte-identical) could not see it: nPassword was IN the batch. This is the second, per-key rule.
  *
- * THE RULE (every env writer of the tree — sfp_i2c's sfp_env.c, config_onu's co_sys.c, monitor's env_set): a batch that
- * would DELETE (empty value) one of these while it is PRESENT is refused whole, logged, and nothing is written. No path has
+ * THE RULE (every env writer of the tree — config_onu, sfp_i2c, the monitor's `--env-write` child and ocal through
+ * omng_env.c's write sequence omng_uenv_write, W1363; unit_env through its own ue_write_ok): a batch that would DELETE (empty
+ * value) one of these while it is PRESENT is refused whole, logged, and nothing is written. No path has
  * a purpose that is "remove this variable" (DATA, W523 census: every writer of these four sets a non-empty value —
  * factoryreset/restore keep a parseable ethaddr, `update` writes a parsed goi_config, config_onu's anchors_persist writes
  * nSerial from a value that is one — `sfp_i2c -g`'s mirror until W922, which now writes nothing) EXCEPT the PLOAM password's
@@ -70,8 +71,8 @@ static inline bool omng_env_refuse_delete(const char *name, const char *value, b
  * whose snapshot holds no nPassword (and whose configuration no PLOAM password), for that one delete row (ue_write_ok's
  * own_lacks: the backup's identity exactly in that direction too, never another module's password left under the own backup's
  * — the r660 spare procedure found one there). nSerial is SET to the factory serial, never deleted;
- * goi_config and ethaddr are never written by any of them. Every other writer calls omng_env_refuse_delete above and is not
- * affected.
+ * goi_config and ethaddr are never written by any of them. Every other writer reaches omng_env_refuse_delete_reset with the
+ * exception unarmed (omng_uenv_write's credential guard; only config_onu's co_env_set_pw_clear arms it) and is not affected.
  * Mutation-tested: src/unit_env/test/ue_mutate.py (the exception unarmed, widened to every protected name, …) and
  * src/common/envguard_test.py's `unit_env` writers. */
 #define OMNG_ENV_RESET_MAY_DELETE "nPassword"

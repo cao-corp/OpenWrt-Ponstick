@@ -2,9 +2,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """si_mutate.py — every rule slot_inspect claims must be load-bearing: remove it, and a NAMED check of slot_inspect_test.py fails.
 
-    si_mutate.py --top <omci-utils-ng> --work <dir> --host-cc "<cc + host test flags + includes>" --pure "<lib/ PURE .c>"
-                 --mips-cc "<cc + STATICFL + includes + LDSTATIC>" --mips-lib <librt.a> --test-args "<slot_inspect_test.py args>"
-                 [--only name,name]
+    si_mutate.py --top <omci-utils-ng> --work <dir> --mips-cc "<cc + STATICFL + includes + LDSTATIC>" --mips-lib <libng.a>
+                 --mips-srcs "<the standalone program's sources>" --test-args "<slot_inspect_test.py args>" [--only name,name]
+
+The host core is built by the Makefile's OWN rule for build/host/si_host (mutlib.compile_cmd: `make -n`'s compiler line); the
+MIPS program, which no make rule builds since the applet joined omng, takes its source list from tool.mk's variables
+(--mips-srcs: OMNG_SRC_slot_inspect + SI_CORE + omng_status.c) — every src/slot_inspect/*.c of either list compiled from the
+mutated copy; no source list of its own (W1391, TASKS #792).
 
 For each mutant: copy src/slot_inspect to <work>/<name>/src/slot_inspect, replace ONE needle (it must occur exactly once —
 else BROKEN PROBE), rebuild the host core (kind "host") or the MIPS program (kind "mips", a standalone static build of
@@ -20,6 +24,7 @@ import argparse, os, re, shlex, shutil, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
 import test_slots                # noqa: E402  (#512: the machine-wide case pool)
+import mutlib                    # noqa: E402  (W1391: make's compiler line for the host core)
 
 # (name, file, needle, replacement, kind, group, tags, the check that must FAIL)
 MUTANTS = [
@@ -73,11 +78,11 @@ MUTANTS = [
      "host", "host", "ours", "host.ours.cached.all_files"),
     ("mips_open_rdwr", "slot_inspect.c", "open(devpath, O_RDONLY | O_CLOEXEC | O_LARGEFILE)",
      "open(devpath, O_RDWR | O_CLOEXEC | O_LARGEFILE)", "mips", "mips", "", "mips.readonly"),
-    ("mips_timeout_ignored", "slot_inspect.c", "struct si_io io = { dev_pread, &d, 0, mono_ms, t0 + timeout_ms };",
-     "struct si_io io = { dev_pread, &d, 0, mono_ms, 0 };", "mips", "mips", "", "mips.timeout"),
+    ("mips_timeout_ignored", "slot_inspect.c", "struct si_io io = { si_dev_pread, &d, 0, mono_ms, t0 + timeout_ms };",
+     "struct si_io io = { si_dev_pread, &d, 0, mono_ms, 0 };", "mips", "mips", "", "mips.timeout"),
 ]
 
-CORE = ["si_core.c", "si_sqfs.c", "si_erofs.c", "si_pkg.c", "si_xz.c"]
+HOST_TARGET = "build/host/si_host"
 
 
 def sh(cmd, cwd):
@@ -87,24 +92,26 @@ def sh(cmd, cwd):
 def build(a, d, kind, log=None):
     """-> path of the built binary, or None (the build output is printed, or appended to log for the caller to print)"""
     src = os.path.join(d, "src", "slot_inspect")
-    inc = "-I%s " % src
-    if kind == "host":
-        out = os.path.join(d, "si_host")
-        cmd = "%s %s-o %s %s %s src/common/omng_status.c %s" % (
-            a.host_cc, inc, out, os.path.join(src, "test", "si_host.c"), " ".join(os.path.join(src, f) for f in CORE), a.pure)
-    else:
+    copied = lambda t: os.path.join(src, t[len("src/slot_inspect/"):]) if t.startswith("src/slot_inspect/") else t
+    try:
+        if kind == "host":
+            out = os.path.join(d, "si_host")
+            return mutlib.rebuild(a.top, a.host_base, HOST_TARGET,
+                                  {t: copied(t) for t in a.host_base.split() if t.startswith("src/slot_inspect/") and
+                                   t.endswith(".c")}, out)
         out = os.path.join(d, "slot_inspect")
-        cmd = "%s %s-o %s %s %s src/common/omng_status.c %s" % (
-            a.mips_cc, inc, out, os.path.join(src, "slot_inspect.c"), " ".join(os.path.join(src, f) for f in CORE), a.mips_lib)
-    p = sh(cmd, a.top)
-    if p.returncode != 0:
-        msg = "si_mutate: build failed (%s): %s" % (kind, (p.stdout + p.stderr)[-1500:])
+        cmd = "%s -I%s -o %s %s %s" % (a.mips_cc, src, out, " ".join(copied(t) for t in a.mips_srcs.split()), a.mips_lib)
+        p = sh(cmd, a.top)
+        if p.returncode != 0:
+            raise mutlib.Broken("%s" % (p.stdout + p.stderr)[-1500:])
+        return out
+    except mutlib.Broken as e:
+        msg = "si_mutate: build failed (%s): %s" % (kind, str(e)[-1500:])
         if log is None:
             print(msg)
         else:
             log.append(msg)
         return None
-    return out
 
 
 def copy_tree(a, d):
@@ -141,13 +148,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--top", required=True)
     ap.add_argument("--work", required=True)
-    ap.add_argument("--host-cc", required=True)
-    ap.add_argument("--pure", required=True)
     ap.add_argument("--mips-cc", required=True)
     ap.add_argument("--mips-lib", required=True)
+    ap.add_argument("--mips-srcs", required=True)
     ap.add_argument("--test-args", required=True)
     ap.add_argument("--only", default="")
     a = ap.parse_args()
+    try:
+        a.host_base = mutlib.compile_cmd(a.top, HOST_TARGET, "src/slot_inspect/si_core.c")
+    except mutlib.Broken as e:
+        print("si_mutate: BROKEN PROBE: %s" % e)
+        return 2
     only = set(x for x in a.only.split(",") if x)
     muts = [m for m in MUTANTS if not only or m[0] in only]
     os.makedirs(a.work, exist_ok=True)

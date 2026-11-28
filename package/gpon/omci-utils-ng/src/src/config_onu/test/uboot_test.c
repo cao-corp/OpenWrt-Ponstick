@@ -140,6 +140,13 @@ static void sort_strs(const char **v, u32 n)
 		}
 }
 
+/* a finding's level as a word, for this test's messages (the product prints its own words: co_uboot_cmd.c) */
+static const char *cu_level_name(u8 level)
+{
+	static const char *const n[] = { "info", "caution", "danger", "error" };
+	return level < 4 ? n[level] : "?";
+}
+
 static void run_case(void)
 {
 	struct cu_env env = { flat_get, &K.env };

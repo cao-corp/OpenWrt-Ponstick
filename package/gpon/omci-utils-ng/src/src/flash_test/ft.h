@@ -16,9 +16,11 @@
  *      ours refuses a retired slot (flash_test itself, config_onu switch, the U-Boot page's slot facts, install.sh's free-slot write).
  * The slot is NEVER marked valid again by this tool: valid is set only by a path that wrote an image and proved it.
  *
- * WHAT IT REFUSES (ft_decide; each rule its own reason code — the tests and mutants key on them):
+ * WHAT IT REFUSES (ft_decide; each rule its own reason code of the flash tools' ONE table, src/common/omng_flash_refuse.h — the
+ * tests and mutants key on them):
  *   the booted slot (three sources must agree: the mtd U-Boot named "linux", U-Boot's mtdparts= on the kernel command line,
- *   the name of the other slot) · the single-slot layout (W950: no other slot) · the committed slot · a RAM boot · a boot without U-Boot's mtdparts= (the kernel's built-in
+ *   the name of the other slot) · the single-slot layout (W950: no other slot) · the slot the boot loader is set to start next,
+ *   or a start setting (committed_image) that names neither slot · a RAM boot · a boot without U-Boot's mtdparts= (the kernel's built-in
  *   table may then call the wrong slot "linux") · a running slot not marked valid (U-Boot would then boot NOTHING once the
  *   other slot is invalid too) · a retired slot · any range touching U-Boot (mtd0, [0, 0x40000)) or its environment (mtd1,
  *   [0x40000, 0xC0000)) · a slot that is not exactly where U-Boot's table on the command line puts it (image0 at 0xC0000 up to
@@ -41,6 +43,7 @@
 #include "base/base.h"
 #include "str/str.h"
 #include "mtd/mtd.h"
+#include "omng_flash_refuse.h"
 
 #define FT_VERSION        "1"
 #define FT_BLOCK          0x10000u                 /* 64 KiB: the erase block every slot block is */
@@ -90,23 +93,8 @@ int ft_mtdparts_booted(const char *mtdparts);
 u32 ft_boundary(const char *mtdparts);
 
 /* ---------------------------------------------------------------------------------------------- the decision */
-#define FT_R_NO_MTD          0x00000001u  /* /proc/mtd unreadable */
-#define FT_R_RAM_BOOT        0x00000002u  /* the root is not the flash (a RAM boot) */
-#define FT_R_NO_CMDLINE      0x00000004u  /* no U-Boot mtdparts= naming "linux" */
-#define FT_R_BOOTED_UNKNOWN  0x00000008u  /* the three sources of the booted slot disagree or one is missing */
-#define FT_R_NO_SLOT         0x00000010u  /* no mtd named image<N> */
-#define FT_R_BOOTED          0x00000020u  /* the slot asked for is the one running */
-#define FT_R_ENV             0x00000040u  /* the env is unreadable / unsafe */
-#define FT_R_COMMITTED       0x00000080u  /* committed_image names the slot (or is unknown) */
-#define FT_R_BOOT_INVALID    0x00000100u  /* the running slot is not marked valid */
-#define FT_R_RETIRED         0x00000200u  /* flash_bad names the slot */
-#define FT_R_MTD0            0x00000400u  /* the range touches U-Boot */
-#define FT_R_MTD1            0x00000800u  /* the range touches the U-Boot environment */
-#define FT_R_WINDOW          0x00001000u  /* not this board's slot window / erase size */
-#define FT_R_BUSY            0x00002000u  /* another flash_test is running (set by the program) */
-#define FT_R_DEVICE          0x00004000u  /* the device is not the mtd examined (set by the program at open) */
-#define FT_R_LOCKED          0x00008000u  /* the slot is write-protected (set by the program) */
-#define FT_R_SINGLE          0x00010000u  /* the single-slot layout (W950): there is no free slot */
+/* the refusals are the flash tools' ONE table (src/common/omng_flash_refuse.h: OMNG_FR_* bits, codes, texts, the start-setting and
+ * running-valid rules) */
 struct ft_target {
 	s32 want;                          /* 0 / 1 / FT_WANT_FREE as asked */
 	s32 slot;                          /* the slot decided, -1 none */
@@ -114,12 +102,10 @@ struct ft_target {
 	s32 mtd;                           /* its mtd index, -1 none */
 	u64 off, size;
 	u32 blocks;
-	u32 refuse;                        /* FT_R_* */
+	u32 refuse;                        /* OMNG_FR_* */
 };
 /* every rule above; t->refuse == 0 means the slot may be tested */
 void ft_decide(const struct ft_facts *f, s32 want, struct ft_target *t);
-/* the reason codes, in bit order ("booted", "committed", "mtd0", …) */
-const char *ft_refusal_name(u32 bit);
 
 /* ---------------------------------------------------------------------------------------------- flash_bad */
 /* "image0:3,17 image1:5" — entries separated by blanks; true when an entry for slot s exists */

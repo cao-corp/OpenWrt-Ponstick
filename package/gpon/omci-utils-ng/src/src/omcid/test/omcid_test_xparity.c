@@ -85,7 +85,8 @@ OMCID_UTEST(t_xp_set_unchanged);
 
 /* the generic Get core (stock2 Get 0x42a44c: pre-check 0x429630 + get_handle_helper 0x429aec, budget 25 baseline):
  * an attribute past the budget ends the walk unreported -> result 0, the response mask = the attributes read; a write-only
- * one -> 9 with mask 0 and its bit in the execution mask (@38); one the class lacks -> 1 with every mask 0 */
+ * one -> 9 with mask 0 and its bit in the execution mask (@38); one the class lacks -> stock2 1 with every mask 0, ours by the
+ * stock ONT's rule (TASKS #686, omcid_get_result: no persona -> G.988's 9 with the attribute in the optional-attribute mask) */
 static void t_xp_get_budget(void)
 {
 	struct mib mib;
@@ -104,9 +105,9 @@ static void t_xp_get_budget(void)
 	       get_be16(r.content + 1) == 0x6000, "xp: a Get that fits -> 0 with the requested mask");
 	(void)mib_me_create(&mib, 45, 0x0201, NULL);   /* a MAC bridge service profile: attributes 1..10 exist */
 	set_be16(c, 0x8010);                     /* attr 1 + attr 12 (absent) */
-	expect(xfer(&ctx, &mib, 0x62, OMCI_ACT_GET, 45, 0x0201, c, 2, rsp, &r) == 0 && r.content[0] == OMCI_MR_PROC_ERR &&
-	       get_be16(r.content + 1) == 0 && get_be16(r.content + 28) == 0 && get_be16(r.content + 30) == 0,
-	       "xp: an attribute the class lacks -> 1, every mask 0 (the class's invalid mask, 0x429ba2-0x429bc0)");
+	expect(xfer(&ctx, &mib, 0x62, OMCI_ACT_GET, 45, 0x0201, c, 2, rsp, &r) == 0 && r.content[0] == OMCI_MR_ATTR_FAILED &&
+	       get_be16(r.content + 1) == 0 && get_be16(r.content + 28) == 0x0010 && get_be16(r.content + 30) == 0,
+	       "xp: an attribute the class lacks -> 9, optional mask = it (stock2's invalid mask 0x429ba2-0x429bc0 answers 1)");
 }
 OMCID_UTEST(t_xp_get_budget);
 
@@ -348,7 +349,8 @@ static void t_xp_set_front(void)
 OMCID_UTEST(t_xp_set_front);
 
 /* the Get pre-check (0x429630) covers EVERY requested attribute before the budgeted read: Get 297 mask 0xffff (attrs 10-16
- * do not exist) -> 1, all masks 0, though attribute 3 already ends the 25-byte read (the fuzzer's Get_297: ours 0 + 0xc000) */
+ * do not exist) -> stock2 1, all masks 0, though attribute 3 already ends the 25-byte read (the fuzzer's Get_297: ours 0 +
+ * 0xc000); ours with no persona: 9 with attrs 10-16 in the optional-attribute mask (TASKS #686) */
 static void t_xp_get_precheck(void)
 {
 	static struct mib mib;
@@ -360,8 +362,9 @@ static void t_xp_get_precheck(void)
 	cap_ctx(&ctx, &mib, &cap);
 	(void)mib_me_create(&mib, 297, 0, NULL);
 	set_be16(c, 0xffff);
-	expect(xfer(&ctx, &mib, 0xa0, OMCI_ACT_GET, 297, 0, c, 2, rsp, &r) == 0 && r.content[0] == OMCI_MR_PROC_ERR &&
-	       get_be16(r.content + 1) == 0, "xp get: an invalid attribute past the budget still answers 1, mask 0");
+	expect(xfer(&ctx, &mib, 0xa0, OMCI_ACT_GET, 297, 0, c, 2, rsp, &r) == 0 && r.content[0] == OMCI_MR_ATTR_FAILED &&
+	       get_be16(r.content + 1) == 0 && get_be16(r.content + 28) == 0x007f,
+	       "xp get: an undefined attribute past the budget still answers 9, mask 0, optional 0x007f");
 	/* a not-supported attribute (prop 0x100; 268 attrs 6 and 8) is flagged by the validity getter 0x40ac94 but is not in
 	 * the class's invalid mask: 9, attribute mask 0, execution 0x0500 (the live MIB's Get 268 1-9) */
 	(void)mib_me_create(&mib, 268, 1, NULL);
@@ -376,6 +379,12 @@ static void t_xp_get_precheck(void)
 	       r.content[0] == OMCI_MR_OK && get_be16(r.content + 1) == 0x8000 && get_be16(r.content + 3) == 0 &&
 	       get_be16(r.content + 5) == 0 && r.content[7] == mib_data_sync_get(&mib),
 	       "xp get: extended layout result, mask, opt, exec, value");
+	/* TASKS #686: an extended Get of an undefined attribute (ONU data has one) carries G.988's masks in the extended places —
+	 * result 9, attribute mask 0, optional-attribute mask = it, execution mask 0, no value */
+	set_be16(c, 0x4000);
+	expect(xp_ext(&ctx, &mib, 0xa5, OMCI_ACT_GET, 2, 0, c, 2, rsp, &r) == 0 && r.content_len == 7 &&
+	       r.content[0] == OMCI_MR_ATTR_FAILED && get_be16(r.content + 1) == 0 && get_be16(r.content + 3) == 0x4000 &&
+	       get_be16(r.content + 5) == 0, "xp get: extended, an undefined attribute -> 9, mask 0, optional 0x4000, exec 0");
 	/* an extended Get under 2 content bytes -> 1, length 1 (@0x42a5bc) — the generic core and the PM Get alike */
 	expect(xp_ext(&ctx, &mib, 0xa2, OMCI_ACT_GET, 268, 1, c, 1, rsp, &r) == 0 && r.content_len == 1 &&
 	       r.content[0] == OMCI_MR_PROC_ERR, "xp get: a 1-byte extended Get -> 1, length 1");
@@ -385,8 +394,9 @@ static void t_xp_get_precheck(void)
 	{
 		(void)mib_me_create(&mib, 310, 0x0102, NULL);
 		set_be16(c, 0x0200);
-		expect(xfer(&ctx, &mib, 0xa3, OMCI_ACT_GET, 310, 0x0102, c, 2, rsp, &r) == 0 && r.content[0] == OMCI_MR_PROC_ERR,
-		       "xp get: 310 attr 7 at OMCC 0xA0 -> 1 (OMCC-gated table attribute)");
+		expect(xfer(&ctx, &mib, 0xa3, OMCI_ACT_GET, 310, 0x0102, c, 2, rsp, &r) == 0 && r.content[0] == OMCI_MR_ATTR_FAILED &&
+		       get_be16(r.content + 28) == 0x0200,
+		       "xp get: 310 attr 7 at OMCC 0xA0 -> 9, optional 0x0200 (OMCC-gated table attribute; stock2 1)");
 	}
 }
 OMCID_UTEST(t_xp_get_precheck);

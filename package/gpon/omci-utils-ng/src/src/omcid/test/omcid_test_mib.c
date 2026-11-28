@@ -318,6 +318,11 @@ static void t_fw_group_consistency(void)
 			const struct omcid_model_class *mc = omcid_model_find(c->class_id);
 			bool ok = mc != NULL;
 			u16 sbc = 0, sum = 0;
+			if (c->persona_gated) {
+				/* W1303: a persona capability is a class stock2 lacks — no model record by design (its layout is the OEM's) */
+				expect(!mc, "group class == model: a persona capability has no stock2 model record");
+				continue;
+			}
 			if (ok) {
 				ok = c->nattr == mc->nattr;
 				for (u8 a = 0; ok && a < c->nattr; a++) {
@@ -325,9 +330,9 @@ static void t_fw_group_consistency(void)
 					const struct omcid_model_attr *ma = omcid_model_attr(mc, at->number);
 					bool r = (ma->prop & OMCID_AP_RD) != 0, w = (ma->prop & OMCID_AP_WR) != 0;
 					ok = ma && ma->size == at->size;
-					/* a TABLE attribute is read through the table framework (Get answers its size, Get-next the
-					 * rows): a group may keep it out of the generic Get (readable 0) */
-					if (ok && (at->readable != 0) != r && !(ma->prop & OMCID_AP_TABLE))
+					/* a TABLE attribute's R too: the Get (the table framework's included) reads the MODEL's word
+					 * (omcid_attr_shown), so a group's word is held equal to it here and nowhere else */
+					if (ok && (at->readable != 0) != r)
 						ok = group_known_ok(c->class_id, 'R', at->number, at->readable, r);
 					if (ok && (at->writable != 0) != w)
 						ok = group_known_ok(c->class_id, 'W', at->number, at->writable, w);
@@ -526,6 +531,19 @@ static void t_fw_mibfile_errors(void)
 	(void)mib_me_delete(&m, 256, 0);
 	expect(load_text(&ctx, &m, "256 0 ABCD v s 1 1\n137 77 1\n", &res) == -7 && res.err_line == 1 && !mib_me_find(&m, 256, 0) &&
 	       !mib_me_find(&m, 137, 77), "ONU-G attr 5 = 1 (limit 0..0) -> -7 at line 1, nothing after it");
+	/* W1334 part M12 (the omcid fix "creation names refused attributes"): the message names what the class's validator refused —
+	 * and only then: an init that fails otherwise (the LCT UNI without its PPTP, -1) and an existing instance keep stock2's words */
+	expect(!strcmp(res.msg, "[omcid] Managed Entity 256@0 creation error -7: its class refuses attribute(s) 5"),
+	       "refused attributes: ONU-G attribute 5 named in the load's message");
+	expect(load_text(&ctx, &m, "263 0x8002 1 8 48 0 0 0 0 0 0 0 0xff 0xff 0 0 0x81 0x81\n", &res) == -7 &&
+	       !strcmp(res.msg, "[omcid] Managed Entity 263@32770 creation error -7: its class refuses attribute(s) 6, 7"),
+	       "refused attributes: ANI-G attributes 6 and 7 (SF / SD 0: limits 3..8, 4..10) named");
+	expect(load_text(&ctx, &m, "137 300 1\n137 300 1\n", &res) == -10 &&
+	       !strcmp(res.msg, "[omcid] Managed Entity 137@300 creation error -10"),
+	       "refused attributes: none named for an existing instance");
+	(void)mib_me_delete(&m, 137, 300);
+	expect(load_text(&ctx, &m, "83 9\n", &res) == -1 && !strcmp(res.msg, "[omcid] Managed Entity 83@9 creation error -1"),
+	       "refused attributes: none named where the init fails without its validator (the LCT UNI, no PPTP 9)");
 	/* a line over 1023 bytes is two fgets reads (two "lines") */
 	{
 		static char big[1200];
@@ -1677,6 +1695,92 @@ static void t_fw_omcc_80(void)
 	}
 }
 
+/* TASKS #690 (W1284, DEVIATIONS §G "OLT-G time of day"): the MIB build hands FIO_GPE_TOD_SYNC_SET the OLT-G line's attribute 4
+ * (omcid_me_equip.c olt_g_update -> omci_api_olt_g_update). 7.5.1's gpe_tod_sync_set @0x27c84 takes binary words — multiframe
+ * count @0 (< 0x40000000), seconds @4, nanoseconds @0xc, pico offset @0x10 — and tod_reload_update @0x66e3c programs them into
+ * the ToD reload registers. Attribute 4 is a string-format attribute, so stock2's token 0x0000000000000000000000000000 (13 of its
+ * templates) reached the driver as the TEXT "0x000000000000": multiframe 0x30783030, seconds / nanoseconds 0x30303030. Every
+ * shipped template must hand the driver the zero time (all 20 bytes: the shim's GET answers a zero pico offset); the control —
+ * the old line — must be seen as text, or the check measures nothing. Templates: OMCID_OMCC_TEMPLATES (`make test-omcid-omcc`
+ * hands it every shipped one); without it the two lines alone. A template without an OLT-G line is skipped and counted. */
+static int tod_build(const char *text, u32 len, u8 set[OMCID_SZ_TOD_SYNC], u32 *nset)
+{
+	static struct mib m;
+	static struct omci_ctx ctx;
+	static struct rec rc;
+	int ir;
+	rec_ctx(&ctx, &m, &rc, 160, 1);
+	rc.nports = 8;
+	g_tmpl = text;
+	g_tmpl_len = len;
+	ctx.run.tmpl_load = tmpl_from_text;
+	(void)omci_api_init_seq(&ctx);
+	ir = mib_init_ex(&ctx, &m);
+	*nset = 0;
+	memset(set, 0xa5, OMCID_SZ_TOD_SYNC);
+	for (u32 i = 0; i < rc.n; i++)
+		if (rc.ev[i].cmd == OMCID_IOC_GPE_TOD_SYNC_SET && rc.ev[i].size == OMCID_SZ_TOD_SYNC && !(*nset)++)
+			memcpy(set, rc.ev[i].buf, OMCID_SZ_TOD_SYNC);
+	return ir == 0 && g_tmpl_res.err == 0 ? 0 : -1;
+}
+
+static bool tod_zero(const u8 *set)
+{
+	for (u32 i = 0; i < OMCID_SZ_TOD_SYNC; i++)
+		if (set[i])
+			return false;
+	return true;
+}
+
+static void t_tod_template(void)
+{
+	static const char old_line[] = "131 0 \"    \" \"                    \" \"              \" 0x0000000000000000000000000000\n";
+	static const char new_line[] = "131 0 \"    \" \"                    \" \"              \"\n";
+	static char list[16384];
+	const char *tl = env_get("OMCID_OMCC_TEMPLATES");
+	u8 set[OMCID_SZ_TOD_SYNC];
+	u32 nset, files = 0, with = 0, bad = 0;
+	int ir = tod_build(old_line, (u32)strlen(old_line), set, &nset);
+	expect(ir == 0 && nset == 1 && get_be32(set) == 0x30783030u && get_be32(set + 4) == 0x30303030u &&
+	       get_be32(set + 12) == 0x30303030u,
+	       "tod control: the old OLT-G line hands FIO_GPE_TOD_SYNC_SET the text \"0x00…\" (multiframe 0x30783030, seconds "
+	       "and nanoseconds 0x30303030) — the check sees it");
+	ir = tod_build(new_line, (u32)strlen(new_line), set, &nset);
+	expect(ir == 0 && nset == 1 && tod_zero(set), "tod: an OLT-G line ending at attribute 3 hands the driver the zero time");
+	if (tl && *tl) {
+		char *p = list, *t;
+		strlcpy(list, tl, sizeof list);
+		while ((t = strsep(&p, ":")))
+			if (*t) {
+				long fl = read_file(t, g_file, sizeof g_file);
+				files++;
+				if (fl <= 0) {
+					SAY("  tod: %s unreadable\n", t);
+					bad++;
+					continue;
+				}
+				if (strncmp(g_file, "131 ", 4) != 0 && !strstr(g_file, "\n131 "))
+					continue;   /* no OLT-G line: nothing reaches the ToD */
+				with++;
+				ir = tod_build(g_file, (u32)fl, set, &nset);
+				if (ir != 0 || nset != 1 || !tod_zero(set)) {
+					SAY("  tod: %s: build rc %d (line %u: %s), %u TOD_SYNC_SET, first %08x %08x %08x %08x %08x\n", t, ir,
+					    g_tmpl_res.err_line, g_tmpl_res.msg, nset, get_be32(set), get_be32(set + 4), get_be32(set + 8),
+					    get_be32(set + 12), get_be32(set + 16));
+					bad++;
+				}
+			}
+		SAY("tod: %u template(s) (%u with an OLT-G line), %u failure(s)\n", files, with, bad);
+		expect(with > 0 && bad == 0, "tod: every shipped template with an OLT-G line hands FIO_GPE_TOD_SYNC_SET the zero time "
+		       "(TASKS #690)");
+	}
+	{
+		static struct omci_ctx ctx;
+		memset(&ctx, 0, sizeof ctx);
+		omcid_omcc_set(&ctx, OMCID_OMCC_DEFAULT);
+	}
+}
+
 /* ======================================================================== ANI-G's BOSA RMW (orchestrator) */
 static void t_fw_anig(void)
 {
@@ -2032,6 +2136,7 @@ OMCID_UTEST(t_fw_opts);
 OMCID_UTEST(t_fw_omcc);
 OMCID_UTEST(t_fw_omcc_later);
 OMCID_UTEST(t_fw_omcc_80);
+OMCID_UTEST(t_tod_template);
 OMCID_UTEST(t_fw_anig);
 OMCID_UTEST(t_fw_transport);
 OMCID_UTEST(t_fw_hooks);

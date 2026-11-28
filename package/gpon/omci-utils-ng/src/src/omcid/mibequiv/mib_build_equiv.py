@@ -79,14 +79,22 @@ MUTANTS = [
     ("prx126: TCP/UDP pointer 0x0000", "omcid_mibfile.c", "nullp[2] = { 0xff, 0xff }", "nullp[2] = { 0x00, 0x00 }"),
     # (TASKS #621: the identity mutants moved to src/omcid/identequiv/ident_matrix.py — the identity bytes are masked here)
     ("config: uci auto.ini not auto", "omcid_config.c", '!str_eq(c->mib_uci, "auto.ini")', "1"),
-    ("config: prx126 without veip", "omcid_config.c", 'prx = veip && eq_nocase(vl, "prx126");', "prx = false;"),
+    ("config: prx126 without veip", "omcid_config.c", 'prx = veip && str_eq(vl, "prx126");', "prx = false;"),
     ("config: slot 14 not the prx126 default", "omcid_config.c", "c->xf.slot = 14;", "c->xf.slot = 1;"),
     ("config: lct1 -> -g1", "omcid_config.c", '{ "lct1", "-g2" }', '{ "lct1", "-g1" }'),
-    ("config: the log level 0 refused", "omcid_config.c", "*s >= '0' && *s <= '0' + OMCID_LOG_LEVEL_MAX", "*s >= '1' && *s <= '0' + OMCID_LOG_LEVEL_MAX"),
+    ("config: the log level 0 refused", "omcid_config.c", "\treturn (int)v;   /* profile-mutant:level_value */",
+     "\treturn v ? (int)v : -1;"),
     # (W1189, package C2: the two mutants of the boot loader's overrides — "the env mib_file loses to uci", "the env iop mask
     # loses to uci" — went with the readers they mutated: OMCID-FIX(uboot overrides gone), EXPECTED below)
-    ("config: the uci iop mask not read", "omcid_config.c", "			pr->from[OMCID_PV_IOP] = OMCID_BY_OWNER;\n		} else {",
-     "			m = 0;\n		} else {"),
+    # (W1334 §5.6 part O3: the mask is the custom profile's item iop_mask — RETIRED_TO_PROFILE below lays the case's option there)
+    ("config: the custom profile's iop mask not read", "omcid_config.c",
+     "		if (omcid_prof_from(pr, \"iop_mask\") == OMCID_BY_PROFILE && omcid_prof_policy_states(pr, \"iop_mask\", &m)) {\n			c->iop_src = OMCID_SRC_UCI;",
+     "		if (omcid_prof_from(pr, \"iop_mask\") == OMCID_BY_PROFILE && omcid_prof_policy_states(pr, \"iop_mask\", &m)) {\n			m = 0;\n			c->iop_src = OMCID_SRC_UCI;"),
+    # (W1334 part RL1: EXPECTED's vie:ident_hostile row stays true only while a refused ont_version is synced nowhere)
+    ("config: a refused ont_version synced", "omcid_config.c",
+     "\tif (id->me6 != OMCID_ME6_OFF && t[OMCID_PL_VERSION] && !str_eq(t[OMCID_PL_VERSION], OMCID_CFG_STOCK_VER)) {",
+     "\tif (!t[OMCID_PL_VERSION] && c->ont_version[0])\n\t\tt[OMCID_PL_VERSION] = c->ont_version;\n"
+     "\tif (id->me6 != OMCID_ME6_OFF && t[OMCID_PL_VERSION] && !str_eq(t[OMCID_PL_VERSION], OMCID_CFG_STOCK_VER)) {"),
 ]
 
 
@@ -111,6 +119,13 @@ EXPECTED = {
     "vie:ident_env_mib": UB_MIB,
     "x:iop_env_hex": UB_IOP,
     "x:mib_env_second_eq": UB_MIB,
+    # TASKS #774 (OMCID-FIX(log console flag)): '1' alone sends the log to the console; r653's `[ -n ]` took '0' as ON
+    "x:console0": "TASKS #774: omci_log_to_console '0' is OFF — -l /tmp/log/omcid_debug (r653: any non-empty value, -l /dev/console)",
+    # W1334 part RL1 (C2: a text THE validator refuses is no value anywhere): r653 synced the circuit packs' version to the raw
+    # ont_version 'A/B&C\D#E "F'; ours refuses it (a backslash that starts neither \0 nor \xHH), syncs nothing and says
+    # "[omcid] gpon.onu.ont_version is refused: ..." — a line this tool does not compare (DECISION), asserted by test-omcid's
+    # t_cfg_refused_option. The control: MUTANTS' "config: a refused ont_version synced" makes this case equal, so FAIL (stale)
+    "vie:ident_hostile": "W1334 RL1: ont_version 'A/B&C\\D#E \"F' is refused — no Circuit Pack version sync (r653 synced the raw text)",
 }
 NET = vie.NETWORK
 # the shapes neither source list holds (each found missing by a mutant that survived, 2026-10-15): the LCT devices lct1-lct3 and
@@ -155,6 +170,44 @@ EXTRA_CASES = [
 def broken(msg):
     print("BROKEN PROBE: " + msg)
     sys.exit(2)
+
+
+# W1334 §5.6 (step 6, part O3): omcid reads gpon.onu.omci_iop_mask and cp_hw_ver_sync no more — the IOP mask and the card identity
+# are items of the custom profile's `list policy` (iop_mask=N, card_identity=0|1|all, the same texts). The reference reads the
+# option, so a case that sets one states the SAME value in a custom profile too (gpon.onu.persona names it; no base = the
+# automatic choice, as the case had): both sides then read the value from their own home, and the comparison stays the r653
+# script's (the forms of the value — 7, 010, 0x20, 1, 0 — included)
+RETIRED_TO_PROFILE = (("omci_iop_mask", "iop_mask"), ("cp_hw_ver_sync", "card_identity"))
+PROFILE_SECTION = "u_mbe"
+
+
+def retired_to_profile(text):
+    """etc/config/gpon text -> the same text with the onu section's retired options ALSO stated by a custom profile"""
+    items, in_onu = [], False
+    for line in text.splitlines():
+        if line.startswith("config "):
+            in_onu = line.strip() == "config gpon 'onu'"
+        m = re.match(r"^\s+option (\w+) '([^']*)'\s*$", line) if in_onu else None
+        for opt, item in RETIRED_TO_PROFILE:
+            if m and m.group(1) == opt:
+                items.append("%s=%s" % (item, m.group(2)))
+    if not items:
+        return text
+    out, in_onu = [], False
+    for line in text.splitlines():
+        if line.startswith("config ") and in_onu:
+            out.append("\toption persona '%s'" % PROFILE_SECTION)
+        if line.startswith("config "):
+            in_onu = line.strip() == "config gpon 'onu'"
+        if in_onu and re.match(r"^\s+option persona ", line):
+            broken("a case that sets a retired option names a persona of its own (not modelled)")
+        out.append(line)
+    if in_onu:
+        out.append("\toption persona '%s'" % PROFILE_SECTION)
+    out.append("")
+    out.append("config profile '%s'" % PROFILE_SECTION)
+    out += ["\tlist policy '%s'" % i for i in items]
+    return "\n".join(out) + "\n"
 
 
 def fwd_rd_on(spec):
@@ -212,6 +265,9 @@ def cases(pristine, only):
     for name, onu, net, envx in EXTRA_CASES:
         out.append(("x:" + name, {"etc/config/gpon": vie.gpon_text(pristine, fwd_rd_on(vie.gpon_with(onu, drop=tuple(
             " ".join(o.split()[:2]) for o in onu)))), "etc/config/network": net, "w532/env": envx + vie.BASE_ENV}, []))
+    for _name, f, _rem in out:
+        if isinstance(f.get("etc/config/gpon"), str):
+            f["etc/config/gpon"] = retired_to_profile(f["etc/config/gpon"])
     if only:
         out = [c for c in out if c[0] == only or c[0].split(":", 1)[1] == only]
     return out
@@ -331,7 +387,8 @@ def ref_dumps(tool, cl, refs, dirs, jobs):
 # answer rules rewrote the version / tm option / ME 7 — the template level was never what the OLT got. Since #621 omcid sets
 # the identity itself with the bytes the OLT got from r657, which `make test-ident-matrix` (src/omcid/identequiv/) proves
 # against r657's own code + rules. Masked on both sides: ONU-G 256/0 attrs 1-2, ONU2-G 257/0 attr 1, every ME 6 attrs 4 / 5 / 9
-# — in the loader's creates, the MIB and the upload — and the "Patching MIB identity" decision line.
+# — in the loader's creates, the MIB and the upload. The script's "Patching MIB identity" decision line has no counterpart:
+# omcid does not say it (W1403: with the model texts' filler it held at every start), so it is left out of the reference's lines.
 ID_SIZES = {256: [4, 14, 8, 1, 1, 1, 1, 1, 1, 24, 12, 1, 2], 257: [20, 1, 2, 1, 1, 2, 1, 1, 2, 4, 2, 1, 2, 2],
             6: [1, 1, 8, 14, 4, 1, 1, 1, 20, 1, 1, 1, 1, 4]}
 ID_ATTRS = {256: (1, 2), 257: (1,), 6: (4, 5, 9)}
@@ -369,8 +426,6 @@ def mask_ident(lines):
             cls, inst, mask = c[0] << 8 | c[1], c[2] << 8 | c[3], c[4] << 8 | c[5]
             if cls in ID_SIZES and (cls == 6 or inst == 0):
                 w[2] = mask_hex(w[2], id_spans(cls, mask, 6))
-        elif w[0] == "log" and l.startswith("log [omcid] Patching MIB identity"):
-            continue
         out.append(" ".join(w))
     return out
 

@@ -23,19 +23,18 @@
 //                               needs it), and an automated attempt waits for the previous one's outcome (the cool-down).
 //                     tier 2 with fix.counts_attempts false (nothing reaches the provider) is not counted as an attempt;
 //                     nor is one the OLT cannot see (O1).
+//                     IDENTITY -> a fix whose option the option table flags `olt` (part of what the OLT sees: choose_model,
+//                               set_slot, set_ip_hosts, set_uni_type) writes nothing itself and keeps no record: its ONE
+//                               write is the journal's trial (apply_trial below; W1334 §5.6 part R2a) — kept if the line
+//                               stays up, else undone — and its undo is the journal's revert.
 //                     (TASKS #672: a finding with several alternative fixes — `fixes[]`, `choice`, switching — went with the
 //                     VLAN split and the emulated items; every finding offers one fix.)
-//                     trial  -> TASKS #697: a REMEDY of the closed table (diagnose.uc find_remedy, finding omci.remedy_<row>): its
-//                               option changes (`uci:gpon.onu.…`, W1189) tried through the agent API's journal (apply_remedy below)
-//                               — the trial reverts by itself unless the line then holds; recorded in the state file's
-//                               `remedies` (a row once a day)
-//   undo(id, opts)    restores exactly what apply changed: every UCI option back to its recorded previous value (absent stays
-//                     absent; a remedy: its experiment reverted through the journal, undo_remedy) —
+//   undo(id, opts)    (an identity fix on trial: the journal's revert of it.) Else restores exactly what apply changed: every
+//                     UCI option back to its recorded previous value (absent stays
 //                     absent). Refused when the user changed an option since (opts.force overrides). A tier-2 undo is
 //                     recorded as an attempt, never refused: the owner taking back a change from the page or the command line
 //                     is the owner's own action, like LuCI's Save & Apply (no cool-down).
-//   explain(id, doc, root)  the finding and what its fix would change, for `omci_assist explain` (root: the sandbox prefix —
-//                     a remedy's changes are read from its table there).
+//   explain(id, doc)  the finding and what its fix would change, for `omci_assist explain`.
 // opts: { root, values: {option: text}, i_understand, force, doc, trace, no_trace, ubus } (ubus: the caller's
 //         connection — rpcd's —, else this process opens its own)
 // Every result: { ok, id, code, error?, warning?, … } — `code` is stable (CODES.md "fix results"); `error` is English, and
@@ -459,16 +458,21 @@ function attempt_gate(P, st, o) {
 		retry_in_s: (cd > 0) ? cd : null, warning: warning };
 }
 
-// a new attempt record: when (wall s, this boot's monotonic ms, the boot) — what the judgement needs
-function attempt_record(P, id, what) {
+// a new attempt record: when (wall s, this boot's monotonic ms, the boot) — what the judgement needs — and, for one the journal
+// writes, WHO made it (by: assistant | agent — W1334 part R4b: from the experiment's `via`, agent.uc attempt_by; a record without
+// it is named by its id, attempt_list)
+function attempt_record(P, id, what, by) {
 	const up = D.read_uptime(P);
-	return { time_s: time(), id: id, what: what, up_ms: (up == null) ? null : int(up * 1000), boot: boot_now(P) };
+	const r = { time_s: time(), id: id, what: what, up_ms: (up == null) ? null : int(up * 1000), boot: boot_now(P) };
+	if (by == 'assistant' || by == 'agent')
+		r.by = by;
+	return r;
 }
 
 // an apply (or an action) that re-registers: pushed on st.attempts when the OLT sees it (true), else rec.apply_uncounted = true
-function attempt_apply(P, st, id, rec) {
+function attempt_apply(P, st, id, rec, by) {
 	if (olt_sees(line_state(P))) {
-		push(st.attempts, attempt_record(P, id, 'apply'));
+		push(st.attempts, attempt_record(P, id, 'apply', by));
 		return true;
 	}
 	if (rec)
@@ -477,14 +481,14 @@ function attempt_apply(P, st, id, rec) {
 }
 
 // the undo of such a change: counted when the OLT sees it, after the apply it did not see (true = something was counted)
-function attempt_undo(P, st, id, rec) {
+function attempt_undo(P, st, id, rec, by) {
 	if (!olt_sees(line_state(P)))
 		return false;
 	if (rec && rec.apply_uncounted) {
-		push(st.attempts, attempt_record(P, id, 'apply'));
+		push(st.attempts, attempt_record(P, id, 'apply', by));
 		rec.apply_uncounted = false;
 	}
-	push(st.attempts, attempt_record(P, id, 'undo'));
+	push(st.attempts, attempt_record(P, id, 'undo', by));
 	return true;
 }
 
@@ -531,7 +535,7 @@ function attempt_list(P) {
 	const L = line_record(P);
 	const now = time();
 	return map(filter(st.attempts, (a) => in_window(a.time_s, now)), (a) => ({ time_s: a.time_s, age_s: attempt_age_s(a, L),
-		by: (substr('' + a.id, 0, 6) == 'agent:') ? 'agent' : 'assistant', id: a.id, what: a.what ?? 'apply',
+		by: (a.by == 'assistant' || a.by == 'agent') ? a.by : (substr('' + a.id, 0, 6) == 'agent:') ? 'agent' : 'assistant', id: a.id, what: a.what ?? 'apply',
 		outcome: attempt_outcome(a, L) }));
 }
 
@@ -679,18 +683,90 @@ function apply_uci(P, st, id, f, fix, pairs, opts) {
 		changes: map(changes, (c) => ({ option: sprintf('%s.%s.%s', c[0], c[1], c[2]), from: shown(c[2], c[3]), to: shown(c[2], c[4]) })) };
 }
 
-// W1189 (TASKS #734, §1.8 the ONE picker) + W1232 (W1228 §4 C3): a device of the library chosen for an identity ask
-// (values.persona = its name) FILLS NOTHING — an empty label option presents that device's own value (W1189 R3), so the label
-// fields the caller left empty are not required and not written; a typed value is the owner's own and wins. Until W1232 its
-// label values (library.json) were copied into the empty fields as the owner's, so they stayed "set here" when the model was
-// changed later — ONU Configuration's picker never stored them. Automatic (`auto`) or no device: the labels stay required (they
-// are the match keys). The name itself is judged by THE option validator with the rest (gpon.onu.persona: the installed
-// library's names). -> true when the values name a device
-const LABEL_FIELDS = { vendor_id: true, equipment_id: true, ont_version: true, omcid_version: true, omcid_version2: true };
-function model_named(fix, vals) {
-	const name = vals.persona;
-	return type(fix.device_fields) == 'array' && index(fix.device_fields, 'persona') >= 0 && type(name) == 'string' &&
-		trim(name) != '' && trim(name) != 'auto';
+// ---------------------------------------------------------------------------------------------- the identity fixes: the journal
+// W1334 §5.6 (part R2a, the coordinator's ruling): a program writes an IDENTITY value — an option the option table flags `olt`
+// (gpon_keys.h GK_OLT, "part of what the OLT sees": `config_onu keys`' flag column) — ONE way: the journal's trial, exactly as
+// `omng profile import` does for gpon.onu.persona (profile.c trial): `ucode agent.uc try uci:KEY=VALUE --keep-if-held --note … --json`
+// as a child, THE entry (the journal's own lock, uci transaction, attempt rule — this file's, through its rails — and its revert
+// timer: kept if the line stays up, else undone). Such a fix keeps NO record here: its undo is the journal's revert, and the
+// finding reads it as applied from the journal's open trial (diagnose.uc trial_of). The value lands in the unit's own option,
+// as the owner's "Set on this unit" would.
+// the options the table flags `olt` -> { 'cfg.sec.opt': true } | null (the table could not be read)
+function identity_options(P) {
+	const r = sh(D.shellquote(P.config_onu) + ' keys', 30);
+	const lines = split(r.out ?? '', '\n');
+	if (r.rc != 0 || !match(lines[0] ?? '', /^omng-keys [0-9]+$/))
+		return null;
+	const out = {};
+	for (let i = 1; i < length(lines); i++) {
+		const c = split(lines[i], '\t');
+		if (length(c) > 5 && index(split(c[5], ','), 'olt') >= 0)
+			out[c[0]] = true;
+	}
+	return out;
+}
+
+// the refusal's words when the journal is not installed (no-trials): an owner reads them on the Connection page and in
+// omci_assist's answer — no package or mechanism name
+const NO_TRIALS = 'this firmware has no trial mechanism';
+
+// the journal's write verb as a child (the C applet's knobs: OMNG_AGENT_LIB its directory, OMNG_AGENT_UCODE its interpreter) ->
+// its one-line answer | null (it is not installed: the package omci-utils-ng-assist ships it with this file)
+function journal(P, args) {
+	const prog = (getenv('OMNG_AGENT_LIB') ?? '/usr/share/omci-ng/agent') + '/agent.uc';
+	if (!fs.stat(prog))
+		return null;
+	const env = 'OMCI_ASSIST_LIB=' + D.shellquote(DIR) + (P.root ? ' OMNG_AGENT_ROOT=' + D.shellquote(P.root) : '');
+	const r = sh(sprintf('env %s %s %s %s --json', env, D.shellquote(getenv('OMNG_AGENT_UCODE') ?? '/usr/bin/ucode'),
+		D.shellquote(prog), join(' ', map(args, (a) => D.shellquote(a)))), 120);
+	let d = null;
+	try { d = json(trim(r.out)); } catch (e) { d = null; }
+	return (type(d) == 'object') ? d : { ok: false, code: 'trial-failed', error: sprintf('the trial gave no answer (exit %d)', r.rc) };
+}
+
+// the journal's refusal as this file's result (the page reads `code`; every one carries the journal's own reason)
+const JOURNAL_CODES = { 'experiment-open': true, 'attempt-limit': true, 'busy': true };
+function journal_refusal(id, j) {
+	const extra = {};
+	for (let k in [ 'attempts_24h', 'limit', 'retry_in_s' ])
+		if (j[k] != null) extra[k] = j[k];
+	return refuse(id, JOURNAL_CODES[j.code] ? j.code : 'trial-failed',
+		(type(j.error) == 'string' && j.error != '') ? j.error : 'the trial did not start', extra);
+}
+
+// an identity fix's ONE write, on trial
+function apply_trial(P, id, f, fix, pairs, warning) {
+	const words = map(pairs, (p) => sprintf('uci:%s.%s.%s=%s', p[0], p[1], p[2], p[3]));
+	// (--i-understand: the attempt rule passed in apply_locked a moment ago — with the owner's confirmation where it asked for one)
+	const j = journal(P, [ 'try', ...words, '--keep-if-held', '--note', D.trial_note(id, f.code), '--i-understand' ]);
+	if (!j)
+		return refuse(id, 'no-trials', NO_TRIALS + ': nothing was changed');
+	if (j.ok !== true)
+		return journal_refusal(id, j);
+	const changes = map(j.changes ?? [], (c) => ({ option: substr('' + c.target, 4), from: c.from, to: c.to }));
+	if (j.code == 'unchanged')
+		return { ok: true, id: id, code: 'unchanged', mode: 'trial', effect: null, changes: [], tier: fix.tier,
+			attempts_24h: j.attempts_24h ?? 0 };
+	logline(P, sprintf('fix %s on trial as %s: %s', id, j.id, join(', ', map(changes, (c) => c.option))));
+	const res = { ok: true, id: id, code: 'applied', mode: 'trial', experiment: j.id, revert_in_s: j.trial?.revert_in_s ?? null,
+		effect: fix.effect ?? 'live', changes: changes, tier: fix.tier, attempts_24h: j.attempts_24h ?? 0 };
+	if (warning ?? j.warning)
+		res.warning = warning ?? j.warning;
+	return res;
+}
+
+// the undo of an identity fix on trial: the journal's revert of it — the owner's own action, counted and never held back, as this
+// file's undo always was (--i-understand: the journal's cool-down holds an automated revert, never the owner's)
+function undo_trial(P, id, t, opts) {
+	const j = journal(P, [ 'revert', t.experiment, ...(opts.force ? [ '--force' ] : []), '--i-understand' ]);
+	if (!j)
+		return refuse(id, 'no-trials', NO_TRIALS);
+	if (j.ok !== true)
+		return journal_refusal(id, j);
+	logline(P, sprintf('fix %s undone: the trial %s reverted', id, t.experiment));
+	return { ok: true, id: id, code: 'undone', experiment: t.experiment,
+		changes: map(j.restored ?? [], (c) => ({ option: substr('' + c.target, 4), from: c.from, to: c.to })),
+		kept: map(j.kept ?? [], (c) => ({ option: substr('' + c.target, 4), why: c.why })) };
 }
 
 function apply_locked(P, id, opts) {
@@ -704,6 +780,9 @@ function apply_locked(P, id, opts) {
 			attempts_24h: attempts_24h(st) };
 	if (rec)
 		return refuse(id, 'already-applied', 'this fix is already applied; undo it first');
+	const tr = D.trial_of(P);
+	if (tr && tr.id == id)
+		return refuse(id, 'already-applied', sprintf('this fix is on trial (%s); undo it first', tr.experiment));
 	const doc = opts.doc ?? D.run({ root: P.root, service_map: opts.service_map, trace: opts.trace, no_trace: opts.no_trace });
 	const f = find(doc, id);
 	if (!f)
@@ -718,13 +797,11 @@ function apply_locked(P, id, opts) {
 		const vals = opts.values ?? {};
 		const optional = {};
 		for (let k in (fix.optional ?? [])) optional[k] = true;
-		// fix.device_fields (W1189 §1.8): the fields a device of the library chosen for the ask carries besides the asked ones —
-		// optional, never asked; with a device named in `persona` every label field left empty is not changed (model_named)
-		for (let k in (fix.device_fields ?? [])) optional[k] = true;
-		const named = model_named(fix, vals);
-		for (let k in [ ...fix.ask, ...(fix.device_fields ?? []) ]) {
+		// (only the asked options are written: a value the caller gives for any other is not read — the identity fix asks for
+		// the model alone, `persona`, W1334 §5.6)
+		for (let k in fix.ask) {
 			const v = vals[k];
-			if ((v == null || v === '') && (optional[k] || (named && LABEL_FIELDS[k])))
+			if ((v == null || v === '') && optional[k])
 				continue;                           // an optional field left empty: not changed
 			if (type(v) != 'string' || v == '')
 				return refuse(id, 'needs-values', sprintf('this fix needs a value for %s', k), { ask: fix.ask });
@@ -748,6 +825,11 @@ function apply_locked(P, id, opts) {
 	}
 	else
 		return refuse(id, 'bad-fix', 'unknown fix kind ' + fix.kind);
+	// whether the fix writes an identity value (the journal's trial, below) — read before anything is judged or written
+	const idn = identity_options(P);
+	if (idn == null)
+		return refuse(id, 'keys-unreadable', 'the option table could not be read, so this change cannot be judged: nothing was changed');
+	const ident = length(filter(pairs, (p) => idn[p[0] + '.' + p[1] + '.' + p[2]])) > 0;
 	// tier 2: identity / re-ranging. Every apply is an attempt the provider sees — unless the fix says nothing reaches the
 	// provider (counts_attempts false: reg.power_stepping)
 	const rereg = fix.tier == 2 && fix.counts_attempts !== false;
@@ -760,6 +842,11 @@ function apply_locked(P, id, opts) {
 			return refuse(id, 'attempt-limit', attempt_refusal_text(g), { attempts_24h: g.n, limit: g.limit, retry_in_s: g.retry_in_s });
 		warning = g.warning;
 	}
+	// an identity value: the journal's trial, after the lock is given back (the journal takes the same lock). The attempt rule
+	// was judged here, in the assistant's words (the journal's refusal is worded for an AI agent); the journal records the
+	// attempt itself
+	if (ident)
+		return { trial: { f: f, fix: fix, pairs: pairs, warning: warning } };
 	const mark = {};
 	const pushed = rereg && attempt_apply(P, st, id, mark);
 	const res = apply_uci(P, st, id, f, fix, pairs, { ...opts, apply_uncounted: !!mark.apply_uncounted });
@@ -780,8 +867,10 @@ function undo_locked(P, id, opts) {
 	bus_use(opts);
 	const st = D.read_state(P);
 	const rec = st.fixes[id];
-	if (!rec)
-		return refuse(id, 'not-applied', 'this fix is not applied');
+	if (!rec) {
+		const tr = D.trial_of(P);
+		return (tr && tr.id == id) ? { trial: tr } : refuse(id, 'not-applied', 'this fix is not applied');
+	}
 	let warning = null;
 	if (rec.tier == 2 && rec.counts_attempts !== false && olt_sees(line_state(P))) {
 		// the owner's own undo: counted, never held back (no cool-down: automated: false); its warning is the gate's
@@ -807,110 +896,12 @@ function undo_locked(P, id, opts) {
 		changes: map(rec.uci, (c) => ({ option: sprintf('%s.%s.%s', c[0], c[1], c[2]), from: shown(c[2], c[4]), to: shown(c[2], c[3]) })) };
 }
 
-// ---------------------------------------------------------------------------------------------- the remedy trials
-// TASKS #697 (W1096; OMCI_ENGINE_DECISIONS_2026-11-03 Q11): a remedy (diagnose.uc find_remedy — a row of the closed table,
-// offered only on a failing line, never over an owner value) is a list of gpon.onu option changes (W1189 §2 G1: `uci:` in the
-// agent's change syntax — the persona overlay is gone) tried through the agent API's journal: THE trial mechanism — the old
-// values saved, the changes made, the revert timer judging them and keeping them only if the line then holds
-// (--keep-if-held), and every revert path a trial has (the timer, a crash, an unannounced reboot). Its budget is THE attempt rule
-// above: the journal's try calls attempt_gate (automated: the cool-down holds it; i_understand passes a limit, as for every fix).
-// The assistant runs agent.uc ITSELF, as the system's other users of the journal do (the revert timer, the boot step, the switch
-// going off): `omng agent`'s switch guards an AI agent's access, and a change the module offers by itself is no agent call. The
-// journal records it with the note "remedy <row>". ⛔ Never under the assistant's lock: the journal takes the same one (lock()).
-// OMCI_ASSIST_AGENT: a test's stand-in for the journal (an executable run as it is).
-const AGENT_UCODE = '/usr/bin/ucode';
-
-function agent_call(P, words, secs) {
-	const alt = getenv('OMCI_ASSIST_AGENT');
-	const prog = alt ?? (P.root + '/usr/share/omci-ng/agent/agent.uc');
-	if (!fs.stat(prog))
-		return { rc: -1, r: null, missing: true };
-	const env = (P.root != '') ? 'OMNG_AGENT_ROOT=' + D.shellquote(P.root) + ' ' : '';
-	const x = sh(env + join(' ', map([ ...(alt ? [] : [ AGENT_UCODE ]), prog, ...words, '--json' ], (w) => D.shellquote(w))), secs);
-	let r = null;
-	try { r = json(trim(x.out)); } catch (e) { r = null; }
-	return { rc: x.rc, r: (type(r) == 'object') ? r : null, missing: false };
-}
-
-function remedy_refusal(id, a, what) {
-	if (a.missing)
-		return refuse(id, 'no-trials', 'the trial mechanism (the agent API\'s journal, package omci-utils-ng-assist) is not installed');
-	const r = a.r;
-	if (!r)
-		return refuse(id, 'trial-failed', sprintf('the %s could not run (exit %d)', what, a.rc));
-	const extra = {};
-	for (let k in [ 'limit', 'retry_in_s', 'attempts_24h' ])
-		if (r[k] != null) extra[k] = r[k];
-	const code = (r.code == 'attempt-limit') ? 'attempt-limit' : (r.code == 'experiment-open') ? 'trial-open' :
-		(r.code == 'nothing-open' || r.code == 'nothing') ? 'not-applied' : 'trial-failed';
-	return refuse(id, code, (type(r.error) == 'string' && r.error != '') ? r.error : sprintf('the %s failed', what), extra);
-}
-
-function apply_remedy(P, id, opts) {
-	const doc = opts.doc ?? D.run({ root: P.root, service_map: opts.service_map, trace: opts.trace, no_trace: opts.no_trace });
-	const f = find(doc, id);
-	if (!f)
-		return refuse(id, 'unknown-id', 'no current finding has this id');
-	const fix = f.fix;
-	if (fix.kind != 'trial' || type(fix.remedy) != 'string')
-		return refuse(id, 'bad-fix', 'this finding\'s fix is not a remedy trial');
-	// the row's changes, from the table (the finding names the row only); the journal keeps the old values itself
-	const T = D.remedy_table(P, null);
-	const row = filter(T.rows, (r) => r.id == fix.remedy && r.active)[0];
-	if (!row)
-		return refuse(id, 'unknown-id', 'the remedy table has no active row ' + fix.remedy + (T.error ? ': ' + T.error : ''));
-	const words = [ 'try', ...row.remedy.changes, '--keep-if-held', '--revert-after', '' + fix.revert_after_s,
-		'--note', 'remedy ' + fix.remedy ];
-	if (opts.i_understand)
-		push(words, '--i-understand');
-	const a = agent_call(P, words, 120);
-	if (!a.r || !a.r.ok)
-		return remedy_refusal(id, a, 'trial');
-	const r = a.r;
-	// the row once a day (diagnose.uc rm_blocked `tried`), and its experiment for the undo
-	if (lock(P)) {
-		const st = D.read_state(P);
-		st.remedies[fix.remedy] = { time_s: time(), experiment: r.id };
-		state_save(P, st);
-		unlock(P);
-	}
-	logline(P, sprintf('remedy %s: trial %s started', fix.remedy, r.id));
-	return { ok: true, id: id, code: 'trial', mode: 'trial', tier: 2, effect: 'reregister', experiment: r.id,
-		revert_in_s: (type(r.trial) == 'object') ? r.trial.revert_in_s : null, attempts_24h: r.attempts_24h, warning: r.warning,
-		changes: map(row.remedy.changes, (c) => ({ option: c, from: null, to: 'remedy ' + fix.remedy })) };
-}
-
-function undo_remedy(P, id, opts) {
-	const rid = substr(id, 12);
-	const rec = D.read_state(P).remedies[rid];
-	if (type(rec) != 'object' || type(rec.experiment) != 'string')
-		return refuse(id, 'not-applied', 'this remedy was not tried');
-	const words = [ 'revert', rec.experiment, '--why', 'the remedy ' + rid + ' undone from the Connection assistant' ];
-	if (opts.force)
-		push(words, '--force');
-	const a = agent_call(P, words, 120);
-	if (!a.r || !a.r.ok)
-		return remedy_refusal(id, a, 'revert');
-	logline(P, sprintf('remedy %s: trial %s reverted', rid, rec.experiment));
-	const row = filter(D.remedy_table(P, null).rows, (r) => r.id == rid)[0];
-	return { ok: true, id: id, code: 'undone', effect: 'reregister', experiment: rec.experiment, warning: a.r.warning ?? null,
-		changes: map(row ? row.remedy.changes : [], (c) => ({ option: c, from: 'remedy ' + rid, to: null })) };
-}
-
 function apply(id, opts) {
 	opts = opts ?? {};
 	bus_use(opts);
 	const P = D.paths(opts.root ?? getenv('OMCI_ASSIST_ROOT') ?? '');
 	if (type(id) != 'string' || !match(id, /^[a-z0-9_.-]{1,44}$/))
 		return refuse(id, 'bad-id', 'not a finding id');
-	if (substr(id, 0, 12) == 'omci.remedy_') {
-		// TASKS #697: the journal takes the lock itself
-		try {
-			return apply_remedy(P, id, opts);
-		} catch (e) {
-			return refuse(id, 'internal', 'the assistant failed: ' + e.message);
-		}
-	}
 	if (!lock(P))
 		return refuse(id, 'busy', 'another assistant action is running');
 	let res = null;
@@ -920,6 +911,12 @@ function apply(id, opts) {
 		res = refuse(id, 'internal', 'the assistant failed: ' + e.message);
 	}
 	unlock(P);
+	if (res && res.trial)
+		try {
+			res = apply_trial(P, id, res.trial.f, res.trial.fix, res.trial.pairs, res.trial.warning);
+		} catch (e) {
+			res = refuse(id, 'internal', 'the assistant failed: ' + e.message);
+		}
 	return res;
 }
 
@@ -929,13 +926,6 @@ function undo(id, opts) {
 	const P = D.paths(opts.root ?? getenv('OMCI_ASSIST_ROOT') ?? '');
 	if (type(id) != 'string' || !match(id, /^[a-z0-9_.-]{1,44}$/))
 		return refuse(id, 'bad-id', 'not a finding id');
-	if (substr(id, 0, 12) == 'omci.remedy_') {
-		try {
-			return undo_remedy(P, id, opts);
-		} catch (e) {
-			return refuse(id, 'internal', 'the assistant failed: ' + e.message);
-		}
-	}
 	if (!lock(P))
 		return refuse(id, 'busy', 'another assistant action is running');
 	let res = null;
@@ -945,10 +935,16 @@ function undo(id, opts) {
 		res = refuse(id, 'internal', 'the assistant failed: ' + e.message);
 	}
 	unlock(P);
+	if (res && res.trial)
+		try {
+			res = undo_trial(P, id, res.trial, opts);
+		} catch (e) {
+			res = refuse(id, 'internal', 'the assistant failed: ' + e.message);
+		}
 	return res;
 }
 
-function explain(id, doc, root) {
+function explain(id, doc) {
 	const f = find(doc, id);
 	if (!f)
 		return null;
@@ -962,16 +958,6 @@ function explain(id, doc, root) {
 	else if (fix.kind == 'ask') {
 		for (let k in fix.ask)
 			push(out.changes, sprintf('set gpon.onu.%s = <value>%s', k, index(fix.optional ?? [], k) >= 0 ? ' (optional)' : ''));
-		for (let k in (fix.device_fields ?? []))
-			push(out.changes, (k == 'persona') ? 'set gpon.onu.persona = <a device of the library> (optional: --set persona=NAME; ' +
-				'a value left empty then presents that device\'s)' : sprintf('set gpon.onu.%s = <value> (optional)', k));
-	}
-	else if (fix.kind == 'trial') {
-		const T = D.remedy_table(D.paths(root ?? getenv('OMCI_ASSIST_ROOT') ?? ''), null);
-		const row = filter(T.rows, (r) => r.id == fix.remedy)[0];
-		for (let c in (row ? row.remedy.changes : []))
-			push(out.changes, sprintf('try %s (remedy %s) for %d s: kept only if the line then holds', c, fix.remedy,
-				fix.revert_after_s));
 	}
 	return out;
 }

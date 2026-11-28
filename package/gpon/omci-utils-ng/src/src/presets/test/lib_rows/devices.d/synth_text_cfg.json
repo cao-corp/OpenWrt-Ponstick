@@ -1,0 +1,7 @@
+{
+ "name": "synth_text_cfg",
+ "label": "Synthetic synth_text_cfg",
+ "evidence": "provisional",
+ "model": "synth_text_cfg",
+ "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+}

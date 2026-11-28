@@ -4,7 +4,8 @@
 must show the opposite — the positive control), every broken input must exit 2, a failed --expect must exit 1, and the base
 fixtures must reproduce the walks' recorded verdicts. Exit 0 all held · 1 a check failed.
 
-Fixtures (`fixtures/*.state.json`) are five real read-backs (tester_logs, scrubbed) frozen as frame_walk-state/1 documents.
+Fixtures (`fixtures/*.state.json`) are five real read-backs (tester_logs, scrubbed) frozen as frame_walk-state/1 documents, and
+(W1334 part K) three corpus_identity end states of anime4000's two-point plan (corpus_gate.walk_state of the replays).
 """
 import copy
 import json
@@ -89,6 +90,34 @@ def main():
     rw = frame_walk.run(wk)
     ok(gems_up(rw, 0, "vid 6") == {261} and "4:untagged" in lan_down(rw, 261, "vid 4015"),
        "Wacke base: 6 -> GEM 261 (47); DS 4015 -> LAN 4 untagged")
+
+    # ---------------------------------------------------------------- W1334 parts K1 / K2: one router port, ONE bridge
+    # (anime4000's two-point plan replayed with the identity only: UNI-1's bridge 0 — GEMs 263 / 284 —, the VEIP's bridge 4 —
+    # GEMs 264 / 283 / 285 —, the broadcast GEM 2046 in both)
+    tk = fx("anime4000_r677_twopoint_k")
+    rk = frame_walk.run(tk)
+    ok(gems_up(rk, 0, "vid 500") == {264} and gems_up(rk, 0, "vid 400") == {283} and gems_up(rk, 0, "vid 209") == {285},
+       "two points K (11-06): the VEIP's three services up, one GEM each (500 -> 264, 400 -> 283, 209 -> 285)")
+    ok(lan_down(rk, 264, "vid 500") == {"0:500"} and lan_down(rk, 283, "vid 400") == {"0:400"} and
+       lan_down(rk, 285, "vid 209") == {"0:209"}, "two points K (11-06): ... and down to LAN 0 as sent")
+    ok("DUP_UPSTREAM" not in fids(rk), "two points K (11-06): no duplicate upstream")
+    ok(not lan_down(rk, 263, "vid 500") and not lan_down(rk, 284, "vid 209"),
+       "two points K (11-06): UNI-1's GEMs 263 / 284 reach no LAN downstream (its bridge is not the router's)")
+    tb = fx("anime4000_r677_twopoint_base")
+    rb = frame_walk.run(tb)
+    ok(not gems_up(rb, 0, "vid 400") and gems_up(rb, 0, "vid 500") == {263},
+       "two points base (11-06, the old fallback to UNI-1): VLAN 400 reaches no GEM, 500 goes to UNI-1's GEM 263")
+    th = fx("anime4000_voip_twopoint_base")
+    rh = frame_walk.run(th)
+    ok(lan_down(rh, 263, "vid 500") == {"0:500"} and lan_down(rh, 284, "vid 209") == {"0:209"} and
+       263 not in gems_up(rh, 0, "vid 500") and 284 not in gems_up(rh, 0, "vid 209"),
+       "two points base (10-16, the half service): UNI-1's GEMs 263 / 284 reach LAN 0 downstream, nothing goes up to them")
+    m = copy.deepcopy(tk)                        # the half service put back: LAN 0's slot of bridge 0 naming UNI-1's port
+    m["bridges"][0]["slots"][0] = 0
+    m["bridges"][0]["flood_mask"] |= 1
+    rm = frame_walk.run(m)
+    ok(lan_down(rm, 263, "vid 500") == {"0:500"} and not lan_down(rk, 263, "vid 500"),
+       "mutant K2 (bridge 0's LAN slot naming bp 0 again): GEM 263 reaches LAN 0 downstream (K: no LAN)")
 
     # ---------------------------------------------------------------- probe_vids (W1127): a named VID is its own class
     other = rd["other_vid"]

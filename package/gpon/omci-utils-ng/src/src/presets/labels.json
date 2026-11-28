@@ -1,16 +1,24 @@
 {
- "about": "The LABEL DEVICES of the persona library (W1189 §1.2; TASKS #486 P6): the identity texts of operators' ONT boxes, from public sources — strings only (label_values: ONU-G vendor id and version, ONU2-G equipment id, the software images' versions) and, where a source gives them, two PROVISIONAL facts (omcc, uni_type). Evidence provisional, no match list: only the owner's pick (gpon.onu.persona) chooses one, and only then do its facts apply (W1189 §1.4 R6). Never a serial, password, MAC, key or LOID. WRITTEN ONLY BY gen_labels.py (never by hand); checked by test_library.py (make test-library); merged into the one library by lib_dist.py.",
+ "about": "The LABEL DEVICES of the persona library (W1189 §1.2; TASKS #486 P6; W1334: identity cells): the identity texts of operators' ONT boxes, from public sources — the cells a source gives, by the coordinate the OLT reads (ident_cells.py: 256.1 ONU-G vendor id, 256.2 its version, 257.1 ONU2-G equipment id, 7.0.1 / 7.1.1 the software images' versions, 257.2 the OMCC version) and, where a source gives it, the service point (the UNI kind). Evidence provisional, no match list: only the owner's pick (gpon.onu.persona) chooses one, and only then do its facts apply (W1189 §1.4 R6). Never a serial, password, MAC, key or LOID. WRITTEN ONLY BY gen_labels.py (never by hand); checked by test_library.py (make test-library); compiled into the one library by lib_dist.py.",
  "devices": [
   {
    "name": "hwtc_eg8010hv6",
    "label": "Huawei EG8010Hv6",
    "evidence": "provisional",
-   "stack": "huawei",
-   "label_values": {
-    "vendor_id": "HWTC",
-    "equipment_id": "EG8010Hv6",
-    "ont_version": "260F.A",
-    "sw_version": "V5R020C10S035"
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "260F.A"
+    },
+    "257.1": {
+     "text": "EG8010Hv6"
+    },
+    "7.0.1": {
+     "text": "V5R020C10S035"
+    }
    },
    "operators": [
     "Allo"
@@ -21,67 +29,113 @@
    "name": "hwtc_eg8145v5",
    "label": "Huawei EG8145V5",
    "evidence": "provisional",
-   "stack": "huawei",
-   "label_values": {
-    "vendor_id": "HWTC",
-    "equipment_id": "EG8145V5",
-    "ont_version": "26AD.A",
-    "sw_version": "V5R020C10S195"
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "26AD.A"
+    },
+    "257.1": {
+     "text": "EG8145V5"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V5R020C10S195"
+    }
    },
-   "omcc": 128,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"EG8145V5\" @0x4370b0"
   },
   {
    "name": "hwtc_f600wv5_0_t001",
    "label": "Huawei F600WV5.0 — G010E0VN10T001",
    "evidence": "provisional",
-   "stack": "huawei",
-   "label_values": {
-    "vendor_id": "HWTC",
-    "equipment_id": "F600WV5.0",
-    "ont_version": "ONT070404E",
-    "sw_version": "G010E0VN10T001"
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "ONT070404E"
+    },
+    "257.1": {
+     "text": "F600WV5.0"
+    },
+    "257.2": {
+     "v": 133
+    },
+    "7.0.1": {
+     "text": "G010E0VN10T001"
+    }
    },
-   "omcc": 133,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"G010\" @0x437c20"
   },
   {
    "name": "hwtc_f600wv5_0_t005",
    "label": "Huawei F600WV5.0 — G020E2VN00T005",
    "evidence": "provisional",
-   "stack": "huawei",
-   "label_values": {
-    "vendor_id": "HWTC",
-    "equipment_id": "F600WV5.0",
-    "ont_version": "ONT072EB1F",
-    "sw_version": "G020E2VN00T005"
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "ONT072EB1F"
+    },
+    "257.1": {
+     "text": "F600WV5.0"
+    },
+    "257.2": {
+     "v": 133
+    },
+    "7.0.1": {
+     "text": "G020E2VN00T005"
+    }
    },
-   "omcc": 133,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"GW020-H\" @0x438d48"
   },
   {
    "name": "hwtc_hg8045a",
    "label": "Huawei HG8045A",
    "evidence": "provisional",
-   "stack": "huawei",
-   "label_values": {
-    "vendor_id": "HWTC",
-    "equipment_id": "HG8045A",
-    "ont_version": "954.A",
-    "sw_version": "V3R015C10S155"
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "954.A"
+    },
+    "257.1": {
+     "text": "HG8045A"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V3R015C10S155"
+    }
    },
-   "omcc": 128,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"HG8045A\" @0x436af8"
   },
   {
    "name": "hwtc_hg8120h",
    "label": "Huawei HG8120H",
    "evidence": "provisional",
-   "stack": "huawei",
-   "label_values": {
-    "vendor_id": "HWTC",
-    "equipment_id": "HG8120H",
-    "sw_version": "V3R015C10S130"
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "257.1": {
+     "text": "HG8120H"
+    },
+    "7.0.1": {
+     "text": "V3R015C10S130"
+    }
    },
    "src": "unpacked/fw_compat/zyxel/new_des_rootfs/etc/rc.local:20,25,22 (a community mod's persona)",
    "note": "the ONT version of an HG8120H is not in the source: enter it from the box"
@@ -90,40 +144,68 @@
    "name": "hwtc_hg8145v5_20",
    "label": "Huawei HG8145V5-20",
    "evidence": "provisional",
-   "stack": "huawei",
-   "label_values": {
-    "vendor_id": "HWTC",
-    "equipment_id": "HG8145V5-20",
-    "ont_version": "1C4D.A",
-    "sw_version": "V5R022C00S208"
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "1C4D.A"
+    },
+    "257.1": {
+     "text": "HG8145V5-20"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V5R022C00S208"
+    }
    },
-   "omcc": 128,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"HG8145V5-20\" @0x436540"
   },
   {
    "name": "hwtc_hg8145x6_10",
    "label": "Huawei HG8145X6-10",
    "evidence": "provisional",
-   "stack": "huawei",
-   "label_values": {
-    "vendor_id": "HWTC",
-    "equipment_id": "HG8145X6-10",
-    "ont_version": "2C6D.A",
-    "sw_version": "V5R022C00S208"
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "2C6D.A"
+    },
+    "257.1": {
+     "text": "HG8145X6-10"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V5R022C00S208"
+    }
    },
-   "omcc": 128,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"HG8145X6-10\" @0x437668"
   },
   {
    "name": "hwtc_hg8240h",
    "label": "Huawei HG8240H",
    "evidence": "provisional",
-   "stack": "huawei",
-   "label_values": {
-    "vendor_id": "HWTC",
-    "equipment_id": "HG8240H",
-    "ont_version": "BF9.A",
-    "sw_version": "V3R017C10S100"
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "BF9.A"
+    },
+    "257.1": {
+     "text": "HG8240H"
+    },
+    "7.0.1": {
+     "text": "V3R017C10S100"
+    }
    },
    "operators": [
     "TIME"
@@ -134,26 +216,44 @@
    "name": "hwtc_hg8240h5",
    "label": "Huawei HG8240H5 (Huawei OLT preset)",
    "evidence": "provisional",
-   "stack": "huawei",
-   "label_values": {
-    "vendor_id": "HWTC",
-    "equipment_id": "HG8240H5",
-    "ont_version": "168D.A",
-    "sw_version": "V5R019C00S125"
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "168D.A"
+    },
+    "257.1": {
+     "text": "HG8240H5"
+    },
+    "257.2": {
+     "v": 176
+    },
+    "7.0.1": {
+     "text": "V5R019C00S125"
+    }
    },
-   "omcc": 176,
    "src": "Nijika mod (M110 240408 rel250326) omci_info.asp:328, \"Huawei Mode\""
   },
   {
    "name": "hwtc_hg8245q2",
    "label": "Huawei HG8245Q2",
    "evidence": "provisional",
-   "stack": "huawei",
-   "label_values": {
-    "vendor_id": "HWTC",
-    "equipment_id": "HG8245Q2",
-    "ont_version": "B99.A",
-    "sw_version": "V3R019C10S375"
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "B99.A"
+    },
+    "257.1": {
+     "text": "HG8245Q2"
+    },
+    "7.0.1": {
+     "text": "V3R019C10S375"
+    }
    },
    "operators": [
     "Claro Brazil"
@@ -164,25 +264,41 @@
    "name": "hwtc_hg8245w5",
    "label": "Huawei HG8245W5",
    "evidence": "provisional",
-   "stack": "huawei",
-   "label_values": {
-    "vendor_id": "HWTC",
-    "equipment_id": "HG8245W5",
-    "ont_version": "1A3D.A",
-    "sw_version": "V5R020C10S202"
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "1A3D.A"
+    },
+    "257.1": {
+     "text": "HG8245W5"
+    },
+    "257.2": {
+     "v": 134
+    },
+    "7.0.1": {
+     "text": "V5R020C10S202"
+    }
    },
-   "omcc": 134,
    "src": "anime4000 RTL960x Docs/FlashSetTable.md:19,31"
   },
   {
    "name": "zteg_byfly_belarus",
    "label": "ByFly Belarus (ZTE) — V2.30.20P6T14S",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "ont_version": "V3.0",
-    "sw_version": "V2.30.20P6T14S"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V3.0"
+    },
+    "7.0.1": {
+     "text": "V2.30.20P6T14S"
+    }
    },
    "operators": [
     "ByFly"
@@ -194,11 +310,17 @@
    "name": "zteg_telia_lithuania_v11",
    "label": "Telia Lithuania (ZTE) — V2.11.00P5T2",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "ont_version": "V1.1",
-    "sw_version": "V2.11.00P5T2"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V1.1"
+    },
+    "7.0.1": {
+     "text": "V2.11.00P5T2"
+    }
    },
    "operators": [
     "Telia"
@@ -210,11 +332,17 @@
    "name": "zteg_telia_lithuania_v60",
    "label": "Telia Lithuania (ZTE) — V6.0.10P1T15",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "ont_version": "V6.0",
-    "sw_version": "V6.0.10P1T15"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V6.0"
+    },
+    "7.0.1": {
+     "text": "V6.0.10P1T15"
+    }
    },
    "operators": [
     "Telia"
@@ -226,12 +354,18 @@
    "name": "zteg_f601_v6010p1t12",
    "label": "ZTE F601 — V6.0.10P1T12",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "sw_version": "V6.0.10P1T12"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "257.2": {
+     "v": 162
+    },
+    "7.0.1": {
+     "text": "V6.0.10P1T12"
+    }
    },
-   "omcc": 162,
    "src": "F601_V6.0.10P1T12_UPGRADE_BOOTLDR.bin: header version @0x24, product \"ZXHN F601 NULL V6.0.10P1T12\" @0x80; vendor ZTEG, OMCC 0xA2",
    "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware — enter them from the box · ZTE's ONU sends this version in both software images"
   },
@@ -239,12 +373,18 @@
    "name": "zteg_f601_v601p1t10",
    "label": "ZTE F601 — V6.0.1P1T10",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "sw_version": "V6.0.1P1T10"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "257.2": {
+     "v": 162
+    },
+    "7.0.1": {
+     "text": "V6.0.1P1T10"
+    }
    },
-   "omcc": 162,
    "src": "F601_V6.0.1P1T10_UPGRADE_BOOTLDR.bin: header version @0x24, product \"ZXHN F601 NULL V6.0.1P1T10\" @0x80; vendor ZTEG, OMCC 0xA2",
    "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware — enter them from the box · ZTE's ONU sends this version in both software images"
   },
@@ -252,12 +392,18 @@
    "name": "zteg_f601_v601p1t12",
    "label": "ZTE F601 — V6.0.1P1T12",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "sw_version": "V6.0.1P1T12"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "257.2": {
+     "v": 162
+    },
+    "7.0.1": {
+     "text": "V6.0.1P1T12"
+    }
    },
-   "omcc": 162,
    "src": "F601_V6.0.1P1T11_UPGRADE_BOOTLDR.bin: header version @0x24, product \"ZXHN F601 NULL V6.0.1P1T12\" @0x80; vendor ZTEG, OMCC 0xA2",
    "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware — enter them from the box · ZTE's ONU sends this version in both software images"
   },
@@ -265,10 +411,14 @@
    "name": "zteg_f670l_v1",
    "label": "ZTE F670L v1 (Multilaser, Brazil)",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "sw_version": "V1.1.20P3N6B"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "7.0.1": {
+     "text": "V1.1.20P3N6B"
+    }
    },
    "src": "multilasermap2_F670L_V1.1.20P3N6B_UPGRADE_BOOTLDR-without-downgrade.bin: header version @0x4c, product \"ZXHN F670L UNI V1.1.20P3N6B\" @0xa8; vendor ZTEG",
    "note": "the equipment id and the ONT version are the box's own (ZTE reads them from the unit's flash): not in the firmware — enter them from the box"
@@ -277,12 +427,20 @@
    "name": "zteg_f620",
    "label": "ZTE F620",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "equipment_id": "F620",
-    "ont_version": "V7.0",
-    "sw_version": "V9.0.10P4N3"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V7.0"
+    },
+    "257.1": {
+     "text": "F620"
+    },
+    "7.0.1": {
+     "text": "V9.0.10P4N3"
+    }
    },
    "operators": [
     "TM"
@@ -293,54 +451,92 @@
    "name": "zteg_f620_olt",
    "label": "ZTE F620 (ZTE OLT preset)",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "equipment_id": "F620",
-    "ont_version": "V7.0",
-    "sw_version": "V9.0.10P4N3"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V7.0"
+    },
+    "257.1": {
+     "text": "F620"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V9.0.10P4N3"
+    }
    },
-   "omcc": 128,
    "src": "Nijika mod (M110 240408 rel250326) omci_info.asp:336, \"ZTE Mode\""
   },
   {
    "name": "zteg_f660",
    "label": "ZTE F660",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "equipment_id": "F660",
-    "ont_version": "V5.2",
-    "sw_version": "V5.2.10P2T29"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V5.2"
+    },
+    "257.1": {
+     "text": "F660"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V5.2.10P2T29"
+    }
    },
-   "omcc": 128,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"F660\" @0x434e60"
   },
   {
    "name": "zteg_f6600p",
    "label": "ZTE F6600P",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "equipment_id": "F6600P",
-    "ont_version": "V9.0.05",
-    "sw_version": "VT9.0.10P20N1"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V9.0.05"
+    },
+    "257.1": {
+     "text": "F6600P"
+    },
+    "257.2": {
+     "v": 178
+    },
+    "7.0.1": {
+     "text": "VT9.0.10P20N1"
+    }
    },
-   "omcc": 178,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"F6600P\" @0x435f88"
   },
   {
    "name": "zteg_f670l",
    "label": "ZTE F670L",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "equipment_id": "F670L",
-    "ont_version": "V9.0",
-    "sw_version": "V9.0.11P1N13"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V9.0"
+    },
+    "257.1": {
+     "text": "F670L"
+    },
+    "7.0.1": {
+     "text": "V9.0.11P1N13"
+    }
    },
    "operators": [
     "Indihome"
@@ -351,44 +547,72 @@
    "name": "zteg_f670y",
    "label": "ZTE F670Y",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "equipment_id": "F670Y",
-    "ont_version": "V1.1.06",
-    "sw_version": "VT1.1.10P1T11"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V1.1.06"
+    },
+    "257.1": {
+     "text": "F670Y"
+    },
+    "257.2": {
+     "v": 178
+    },
+    "7.0.1": {
+     "text": "VT1.1.10P1T11"
+    }
    },
-   "omcc": 178,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"F670Y\" @0x435418"
   },
   {
    "name": "zteg_f671y",
    "label": "ZTE F671Y",
    "evidence": "provisional",
-   "stack": "zte",
-   "label_values": {
-    "vendor_id": "ZTEG",
-    "equipment_id": "F671Y",
-    "ont_version": "V9.1",
-    "sw_version": "VT9.0.10P8N1"
+   "engine": "zte",
+   "identity": {
+    "256.1": {
+     "text": "ZTEG"
+    },
+    "256.2": {
+     "text": "V9.1"
+    },
+    "257.1": {
+     "text": "F671Y"
+    },
+    "257.2": {
+     "v": 178
+    },
+    "7.0.1": {
+     "text": "VT9.0.10P8N1"
+    }
    },
-   "omcc": 178,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"F671Y\" @0x4359d0"
   },
   {
    "name": "alcl_sfu_3fe_45458_afaa",
    "label": "Nokia SFU 3FE-45458-AFAA (CIG), Movistar — UNVERIFIED",
    "evidence": "provisional",
-   "stack": "cig",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "ont_version": "3FE45458AFAA",
-    "sw_version": "3FE49717AOCK38"
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE45458AFAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
    },
    "operators": [
     "Movistar"
    ],
-   "omcc": 160,
    "src": "UNVERIFIED (one vendor firmware image read statically, never an OLT session with this box): CIG firmware for Nokia-branded SFUs, 3FE49717AOCK38: MecMgr \"EepEqVersionID is TDE\" (strncasecmp 12) (the ONT type), etc/sys.cfg:5 SWVER, libmib.so Ont2g_Init (OMCC 0xA0)",
    "note": "UNVERIFIED: the firmware picks its Movistar behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries (a Nokia OLT pushed it as its planned version to one tester); the operator may plan another"
   },
@@ -396,16 +620,24 @@
    "name": "alcl_sfu_3fe_47211_afaa",
    "label": "Nokia SFU 3FE-47211-AFAA (CIG), BT Openreach — UNVERIFIED",
    "evidence": "provisional",
-   "stack": "cig",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "ont_version": "3FE47211AFAA",
-    "sw_version": "3FE49717AOCK38"
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE47211AFAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
    },
    "operators": [
     "BT Openreach"
    ],
-   "omcc": 160,
    "src": "UNVERIFIED (one vendor firmware image read statically, never an OLT session with this box): CIG firmware for Nokia-branded SFUs, 3FE49717AOCK38: libvos.so VOS_is_bt_version @0xb4fc (the ONT type), etc/sys.cfg:5 SWVER, libmib.so Ont2g_Init (OMCC 0xA0)",
    "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries (a Nokia OLT pushed it as its planned version to one tester); the operator may plan another"
   },
@@ -413,16 +645,24 @@
    "name": "alcl_sfu_3fe_47211_bfaa",
    "label": "Nokia SFU 3FE-47211-BFAA (CIG), BT Openreach — UNVERIFIED",
    "evidence": "provisional",
-   "stack": "cig",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "ont_version": "3FE47211BFAA",
-    "sw_version": "3FE49717AOCK38"
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE47211BFAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
    },
    "operators": [
     "BT Openreach"
    ],
-   "omcc": 160,
    "src": "UNVERIFIED (one vendor firmware image read statically, never an OLT session with this box): CIG firmware for Nokia-branded SFUs, 3FE49717AOCK38: libvos.so VOS_is_bt_version @0xb4fc (the ONT type), etc/sys.cfg:5 SWVER, libmib.so Ont2g_Init (OMCC 0xA0)",
    "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries (a Nokia OLT pushed it as its planned version to one tester); the operator may plan another"
   },
@@ -430,16 +670,24 @@
    "name": "alcl_sfu_3fe_47211_bfab",
    "label": "Nokia SFU 3FE-47211-BFAB (CIG), BT Openreach — UNVERIFIED",
    "evidence": "provisional",
-   "stack": "cig",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "ont_version": "3FE47211BFAB",
-    "sw_version": "3FE49717AOCK38"
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE47211BFAB"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
    },
    "operators": [
     "BT Openreach"
    ],
-   "omcc": 160,
    "src": "UNVERIFIED (one vendor firmware image read statically, never an OLT session with this box): CIG firmware for Nokia-branded SFUs, 3FE49717AOCK38: libvos.so VOS_is_bt_version @0xb4fc (the ONT type), etc/sys.cfg:5 SWVER, libmib.so Ont2g_Init (OMCC 0xA0)",
    "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries (a Nokia OLT pushed it as its planned version to one tester); the operator may plan another"
   },
@@ -447,16 +695,24 @@
    "name": "alcl_sfu_3fe_47211_dhaa",
    "label": "Nokia SFU 3FE-47211-DHAA (CIG), Bouygues Telecom — UNVERIFIED",
    "evidence": "provisional",
-   "stack": "cig",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "ont_version": "3FE47211DHAA",
-    "sw_version": "3FE49717AOCK38"
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE47211DHAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
    },
    "operators": [
     "Bouygues Telecom"
    ],
-   "omcc": 160,
    "src": "UNVERIFIED (one vendor firmware image read statically, never an OLT session with this box): CIG firmware for Nokia-branded SFUs, 3FE49717AOCK38: libvos.so VOS_is_bouygues_version @0xb43c (the ONT type), etc/sys.cfg:5 SWVER, libmib.so Ont2g_Init (OMCC 0xA0)",
    "note": "UNVERIFIED: the firmware picks its Bouygues Telecom behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries (a Nokia OLT pushed it as its planned version to one tester); the operator may plan another"
   },
@@ -464,13 +720,21 @@
    "name": "alcl_sfu_3fe_49165_acaa",
    "label": "Nokia SFU 3FE-49165-ACAA (CIG), its 97CL AU variant — UNVERIFIED",
    "evidence": "provisional",
-   "stack": "cig",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "ont_version": "3FE49165ACAA",
-    "sw_version": "3FE49717AOCK38"
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE49165ACAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
    },
-   "omcc": 160,
    "src": "UNVERIFIED (one vendor firmware image read statically, never an OLT session with this box): CIG firmware for Nokia-branded SFUs, 3FE49717AOCK38: libvos.so VOS_is_97cl_au_config @0xb7ec (the ONT type), etc/sys.cfg:5 SWVER, libmib.so Ont2g_Init (OMCC 0xA0)",
    "note": "UNVERIFIED: the firmware picks its variant behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries (a Nokia OLT pushed it as its planned version to one tester); the operator may plan another · the firmware also requires its hardware function code 242 for this variant (a CIG G-97CL board; \"AU\": INFERENCE, Australia)"
   },
@@ -478,16 +742,24 @@
    "name": "alcl_sfu_3fe_49165_baaa",
    "label": "Nokia SFU 3FE-49165-BAAA (CIG), Bouygues Telecom — UNVERIFIED",
    "evidence": "provisional",
-   "stack": "cig",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "ont_version": "3FE49165BAAA",
-    "sw_version": "3FE49717AOCK38"
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE49165BAAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
    },
    "operators": [
     "Bouygues Telecom"
    ],
-   "omcc": 160,
    "src": "UNVERIFIED (one vendor firmware image read statically, never an OLT session with this box): CIG firmware for Nokia-branded SFUs, 3FE49717AOCK38: libvos.so VOS_is_bouygues_version @0xb43c (the ONT type), etc/sys.cfg:5 SWVER, libmib.so Ont2g_Init (OMCC 0xA0)",
    "note": "UNVERIFIED: the firmware picks its Bouygues Telecom behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries (a Nokia OLT pushed it as its planned version to one tester); the operator may plan another"
   },
@@ -495,16 +767,24 @@
    "name": "alcl_sfu_3fe_49165_cbaa",
    "label": "Nokia SFU 3FE-49165-CBAA (CIG), BT Openreach — UNVERIFIED",
    "evidence": "provisional",
-   "stack": "cig",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "ont_version": "3FE49165CBAA",
-    "sw_version": "3FE49717AOCK38"
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE49165CBAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
    },
    "operators": [
     "BT Openreach"
    ],
-   "omcc": 160,
    "src": "UNVERIFIED (one vendor firmware image read statically, never an OLT session with this box): CIG firmware for Nokia-branded SFUs, 3FE49717AOCK38: libvos.so VOS_is_bt_version @0xb4fc (the ONT type), etc/sys.cfg:5 SWVER, libmib.so Ont2g_Init (OMCC 0xA0)",
    "note": "UNVERIFIED: the firmware picks its BT Openreach behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries (a Nokia OLT pushed it as its planned version to one tester); the operator may plan another"
   },
@@ -512,16 +792,24 @@
    "name": "alcl_sfu_3fe_49715_acaa",
    "label": "Nokia SFU 3FE-49715-ACAA (CIG), Cox — UNVERIFIED",
    "evidence": "provisional",
-   "stack": "cig",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "ont_version": "3FE49715ACAA",
-    "sw_version": "3FE49717AOCK38"
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE49715ACAA"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
    },
    "operators": [
     "Cox"
    ],
-   "omcc": 160,
    "src": "UNVERIFIED (one vendor firmware image read statically, never an OLT session with this box): CIG firmware for Nokia-branded SFUs, 3FE49717AOCK38: libvos.so VOS_is_cox_config @0xb37c (the ONT type), etc/sys.cfg:5 SWVER, libmib.so Ont2g_Init (OMCC 0xA0)",
    "note": "UNVERIFIED: the firmware picks its Cox behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries (a Nokia OLT pushed it as its planned version to one tester); the operator may plan another"
   },
@@ -529,16 +817,24 @@
    "name": "alcl_sfu_3fe_49715_acab",
    "label": "Nokia SFU 3FE-49715-ACAB (CIG), Cox — UNVERIFIED",
    "evidence": "provisional",
-   "stack": "cig",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "ont_version": "3FE49715ACAB",
-    "sw_version": "3FE49717AOCK38"
+   "engine": "cig",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE49715ACAB"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE49717AOCK38"
+    }
    },
    "operators": [
     "Cox"
    ],
-   "omcc": 160,
    "src": "UNVERIFIED (one vendor firmware image read statically, never an OLT session with this box): CIG firmware for Nokia-branded SFUs, 3FE49717AOCK38: libvos.so VOS_is_cox_config @0xb37c (the ONT type), etc/sys.cfg:5 SWVER, libmib.so Ont2g_Init (OMCC 0xA0)",
    "note": "UNVERIFIED: the firmware picks its Cox behaviour when the unit's own ONT version starts with these 12 characters; the last two (the ICS, e.g. 01) are on the box's label · the vendor id ALCL is an inference (Nokia's 3FE part numbers); the equipment id is the box's own and not in the firmware: enter it from the box · the software version is the one this image carries (a Nokia OLT pushed it as its planned version to one tester); the operator may plan another"
   },
@@ -546,10 +842,16 @@
    "name": "alcl_g_010s_a_8afga95",
    "label": "Nokia G-010S-A — 3FE46398AFGA95",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "G-010S-A",
-    "sw_version": "3FE46398AFGA95"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE46398AFGA95"
+    }
    },
    "src": "unpacked/fw_compat/nokia/g010sa/3FE46398AFGA95/fs/usr/etc/buildinfo IMAGEVERSION",
    "note": "the ONT version is the unit's own hardware version and ICS (on its label); it is not in the firmware · model: the firmware's product mnemonic (lib/libsal_misc.so); that the ONT sends it as its equipment id is not shown by the firmware"
@@ -558,10 +860,16 @@
    "name": "alcl_g_010s_a_8afgb89",
    "label": "Nokia G-010S-A — 3FE46398AFGB89",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "G-010S-A",
-    "sw_version": "3FE46398AFGB89"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE46398AFGB89"
+    }
    },
    "src": "unpacked/fw_compat/nokia/g010sa/3FE46398AFGB89/fs/usr/etc/buildinfo IMAGEVERSION",
    "note": "the ONT version is the unit's own hardware version and ICS (on its label); it is not in the firmware · model: the firmware's product mnemonic (lib/libsal_misc.so); that the ONT sends it as its equipment id is not shown by the firmware"
@@ -570,10 +878,16 @@
    "name": "alcl_g_010s_a_8bfga06",
    "label": "Nokia G-010S-A — 3FE46398BFGA06",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "G-010S-A",
-    "sw_version": "3FE46398BFGA06"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE46398BFGA06"
+    }
    },
    "src": "unpacked/fw_compat/nokia/g010sa/3FE46398BFGA06/fs/usr/etc/buildinfo IMAGEVERSION",
    "note": "the ONT version is the unit's own hardware version and ICS (on its label); it is not in the firmware · model: the firmware's product mnemonic (lib/libsal_misc.so); that the ONT sends it as its equipment id is not shown by the firmware"
@@ -582,10 +896,16 @@
    "name": "alcl_g_010s_a_8bfgb18",
    "label": "Nokia G-010S-A — 3FE46398BFGB18",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "G-010S-A",
-    "sw_version": "3FE46398BFGB18"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE46398BFGB18"
+    }
    },
    "src": "unpacked/fw_compat/nokia/g010sa/3FE46398BFGB18/fs/usr/etc/buildinfo IMAGEVERSION",
    "note": "the ONT version is the unit's own hardware version and ICS (on its label); it is not in the firmware · model: the firmware's product mnemonic (lib/libsal_misc.so); that the ONT sends it as its equipment id is not shown by the firmware"
@@ -594,10 +914,16 @@
    "name": "alcl_g_010s_a_8bfib36",
    "label": "Nokia G-010S-A — 3FE46398BFIB36",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "G-010S-A",
-    "sw_version": "3FE46398BFIB36"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE46398BFIB36"
+    }
    },
    "src": "unpacked/fw_compat/nokia/g010sa/3FE46398BFIB36/fs/usr/etc/buildinfo IMAGEVERSION",
    "note": "the ONT version is the unit's own hardware version and ICS (on its label); it is not in the firmware · model: the firmware's product mnemonic (lib/libsal_misc.so); that the ONT sends it as its equipment id is not shown by the firmware"
@@ -606,10 +932,16 @@
    "name": "alcl_g_010s_a_8bgcb22",
    "label": "Nokia G-010S-A — 3FE46398BGCB22",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "G-010S-A",
-    "sw_version": "3FE46398BGCB22"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE46398BGCB22"
+    }
    },
    "src": "unpacked/fw_compat/nokia/g010sa/3FE46398BGCB22/fs/usr/etc/buildinfo IMAGEVERSION",
    "note": "the ONT version is the unit's own hardware version and ICS (on its label); it is not in the firmware · model: the firmware's product mnemonic (lib/libsal_misc.so); that the ONT sends it as its equipment id is not shown by the firmware"
@@ -618,10 +950,16 @@
    "name": "alcl_g_010s_a_1afgb89",
    "label": "Nokia G-010S-A — 3FE47111AFGB89",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "G-010S-A",
-    "sw_version": "3FE47111AFGB89"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE47111AFGB89"
+    }
    },
    "src": "unpacked/fw_compat/nokia/g010sa/3FE47111AFGB89/fs/usr/etc/buildinfo IMAGEVERSION",
    "note": "the ONT version is the unit's own hardware version and ICS (on its label); it is not in the firmware · model: the firmware's product mnemonic (lib/libsal_misc.so); that the ONT sends it as its equipment id is not shown by the firmware"
@@ -630,10 +968,16 @@
    "name": "alcl_g_010s_a_1bfhb32",
    "label": "Nokia G-010S-A — 3FE47111BFHB32",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "G-010S-A",
-    "sw_version": "3FE47111BFHB32"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "257.1": {
+     "text": "G-010S-A"
+    },
+    "7.0.1": {
+     "text": "3FE47111BFHB32"
+    }
    },
    "src": "unpacked/fw_compat/nokia/g010sa/3FE47111BFHB32/fs/usr/etc/buildinfo IMAGEVERSION",
    "note": "the ONT version is the unit's own hardware version and ICS (on its label); it is not in the firmware · model: the firmware's product mnemonic (lib/libsal_misc.so); that the ONT sends it as its equipment id is not shown by the firmware"
@@ -642,24 +986,42 @@
    "name": "alcl_g_140w_g",
    "label": "Nokia G-140W-G",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "G-140W-G",
-    "ont_version": "3FE49090DBAA",
-    "sw_version": "3FE46606IJJJ09"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE49090DBAA"
+    },
+    "257.1": {
+     "text": "G-140W-G"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE46606IJJJ09"
+    }
    },
-   "omcc": 160,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"Nokia-G-140W-G\" @0x43b550"
   },
   {
    "name": "alcl_g_140w_h",
    "label": "Nokia G-140W-H",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "G-140W-H",
-    "ont_version": "3FE48054BDAA",
-    "sw_version": "3FE48077HJIJ86"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE48054BDAA"
+    },
+    "257.1": {
+     "text": "G-140W-H"
+    },
+    "7.0.1": {
+     "text": "3FE48077HJIJ86"
+    }
    },
    "operators": [
     "Oi Fibra"
@@ -670,11 +1032,19 @@
    "name": "alcl_gto100i_sfp",
    "label": "Alcatel-style SFP (Ziza OP151S)",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "GTO100I_SFP",
-    "ont_version": "3FE45458ACAA02",
-    "sw_version": "3FE45464AOCK21"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE45458ACAA02"
+    },
+    "257.1": {
+     "text": "GTO100I_SFP"
+    },
+    "7.0.1": {
+     "text": "3FE45464AOCK21"
+    }
    },
    "src": "unpacked/fw_compat/nokia/ziza/3FE45464AOCK21/fs/version:12,15,8"
   },
@@ -682,23 +1052,39 @@
    "name": "alcl_gw040",
    "label": "Nokia GW040",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "GW040",
-    "ont_version": "V3",
-    "sw_version": "G6.16A.05RTMP2"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "V3"
+    },
+    "257.1": {
+     "text": "GW040"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "G6.16A.05RTMP2"
+    }
    },
-   "omcc": 128,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"GW040\" @0x438790"
   },
   {
    "name": "alcl_i_240e_t",
    "label": "Nokia I-240E-T",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "I-240E-T",
-    "ont_version": "3FE52959DEAA"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE52959DEAA"
+    },
+    "257.1": {
+     "text": "I-240E-T"
+    }
    },
    "src": "unpacked/fw_compat/zyxel/new_des_rootfs/usr/local/bin/omci @566098,565728 (T&W MeOnt2GCreate / MeOntGCreate)",
    "note": "the firmware fills the last two of the 14 version characters at run time (Nokia's ICS: \"00\" when absent) · the firmware's equipment id has 10 leading \"_\" bytes whose use is not known"
@@ -707,56 +1093,64 @@
    "name": "alcl_i_240w_a",
    "label": "Nokia I-240W-A",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ALCL",
-    "equipment_id": "I-240W-A",
-    "ont_version": "3FE54945",
-    "sw_version": "3FE54869ACEC63"
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE54945"
+    },
+    "257.1": {
+     "text": "I-240W-A"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "3FE54869ACEC63"
+    }
    },
-   "omcc": 160,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"Nokia-I-240W-A\" @0x43bb08"
   },
   {
    "name": "fhtt_hg6240a",
    "label": "FiberHome HG6240A (Fiberhome OLT preset)",
    "evidence": "provisional",
-   "stack": "fiberhome",
-   "label_values": {
-    "vendor_id": "FHTT",
-    "equipment_id": "HG6240A",
-    "sw_version": "RP2775"
+   "engine": "fiberhome",
+   "identity": {
+    "256.1": {
+     "text": "FHTT"
+    },
+    "257.1": {
+     "text": "HG6240A"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "RP2775"
+    }
    },
-   "omcc": 128,
    "src": "Nijika mod (M110 240408 rel250326) omci_info.asp:352, \"Fiberhome Mode\"",
    "note": "the source's hardware version is 15 characters; ONU-G carries 14, so it is not filled in"
-  },
-  {
-   "name": "ptin_gs0100gh",
-   "label": "Altice Labs (PT Inovação) GS0100GH — UNVERIFIED",
-   "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "PTIN",
-    "equipment_id": "GS0100GH",
-    "ont_version": "3NT7SFU1389B35",
-    "sw_version": "3FE7SWS4040018"
-   },
-   "operators": [
-    "SFR"
-   ],
-   "omcc": 160,
-   "uni_type": "pptp",
-   "src": "UNVERIFIED (a compiled public brief, never an OLT capture): MEO_PTIN_OMCI_COMPATIBILITY_2026-10-02.txt lines 217-244 (profile ptin-gs0100gh-v3), 147-148 (the unit read), 202 (ME 11), 63 (SFR)",
-   "note": "UNVERIFIED: the values are a compiled brief's (Grok, 2026-10-02) from public posts about SFR's Nokia ISAM plant; no OLT session with this box was ever captured · the vendor id must be the serial number's first four letters (PTIN): the ISAM binds the identity to the serial · the brief pads the version and the equipment id with spaces (line 136): the SFR / MEO ISAM profiles set ident_pad = space · both software images carry this version (the brief; one sw_version fills both ME 7 instances) · an ONT7 with an RF (TV) port — MEO's white ONT7-SFU — is another model (the brief: GS0110GG, 2013, or a GS0110G variant): its identity was never published, and this one may not match an OLT profile built for it"
   },
   {
    "name": "asky_rtf3505vw_n1",
    "label": "Askey RTF3505VW-N1",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ASKY",
-    "equipment_id": "RTF3505VW-N1",
-    "ont_version": "RTF3505VW-N1",
-    "sw_version": "R3505VWN1001"
+   "identity": {
+    "256.1": {
+     "text": "ASKY"
+    },
+    "256.2": {
+     "text": "RTF3505VW-N1"
+    },
+    "257.1": {
+     "text": "RTF3505VW-N1"
+    },
+    "7.0.1": {
+     "text": "R3505VWN1001"
+    }
    },
    "operators": [
     "Vivo (Vivo 1/São Paulo region)"
@@ -767,11 +1161,19 @@
    "name": "asky_rtf8207w",
    "label": "Askey RTF8207W",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ASKY",
-    "equipment_id": "RTF8207W",
-    "ont_version": "RTF8207W",
-    "sw_version": "R82XXR230308"
+   "identity": {
+    "256.1": {
+     "text": "ASKY"
+    },
+    "256.2": {
+     "text": "RTF8207W"
+    },
+    "257.1": {
+     "text": "RTF8207W"
+    },
+    "7.0.1": {
+     "text": "R82XXR230308"
+    }
    },
    "operators": [
     "Hinet"
@@ -782,11 +1184,19 @@
    "name": "asky_rtf8217",
    "label": "Askey RTF8217",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ASKY",
-    "equipment_id": "RTF8217",
-    "ont_version": "RTF8217",
-    "sw_version": "R82XXR230308"
+   "identity": {
+    "256.1": {
+     "text": "ASKY"
+    },
+    "256.2": {
+     "text": "RTF8217"
+    },
+    "257.1": {
+     "text": "RTF8217"
+    },
+    "7.0.1": {
+     "text": "R82XXR230308"
+    }
    },
    "operators": [
     "Hinet"
@@ -797,38 +1207,68 @@
    "name": "dlnk_dpn_fx3060v_v106",
    "label": "D-Link DPN-FX3060V",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "DLNK",
-    "equipment_id": "DPN-FX3060V",
-    "ont_version": "A1",
-    "sw_version": "V1.0.6",
-    "sw_version2": "V1.1.0"
+   "identity": {
+    "256.1": {
+     "text": "DLNK"
+    },
+    "256.2": {
+     "text": "A1"
+    },
+    "257.1": {
+     "text": "DPN-FX3060V"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V1.0.6"
+    },
+    "7.1.1": {
+     "text": "V1.1.0"
+    }
    },
-   "omcc": 128,
    "src": "anime4000 RTL960x Docs/FlashSetTable.md:18,30"
   },
   {
    "name": "dlnk_dpn_fx3060v_v112",
    "label": "D-Link DPN-FX3060V (D-Link OLT preset)",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "DLNK",
-    "equipment_id": "DPN-FX3060V",
-    "ont_version": "A1",
-    "sw_version": "V1.1.2"
+   "identity": {
+    "256.1": {
+     "text": "DLNK"
+    },
+    "256.2": {
+     "text": "A1"
+    },
+    "257.1": {
+     "text": "DPN-FX3060V"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V1.1.2"
+    }
    },
-   "omcc": 128,
    "src": "Nijika mod (M110 240408 rel250326) omci_info.asp:344, \"D-Link Mode\""
   },
   {
    "name": "dsnw_h640go",
    "label": "DASAN H640GO",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "DSNW",
-    "equipment_id": "H640GO",
-    "ont_version": "H640GO",
-    "sw_version": "4.01p1-3090"
+   "identity": {
+    "256.1": {
+     "text": "DSNW"
+    },
+    "256.2": {
+     "text": "H640GO"
+    },
+    "257.1": {
+     "text": "H640GO"
+    },
+    "7.0.1": {
+     "text": "4.01p1-3090"
+    }
    },
    "operators": [
     "TAIFO"
@@ -839,63 +1279,111 @@
    "name": "dsnw_h640w",
    "label": "DASAN H640W",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "DSNW",
-    "equipment_id": "H640W",
-    "ont_version": "RP0201",
-    "sw_version": "283031114W"
+   "identity": {
+    "256.1": {
+     "text": "DSNW"
+    },
+    "256.2": {
+     "text": "RP0201"
+    },
+    "257.1": {
+     "text": "H640W"
+    },
+    "257.2": {
+     "v": 161
+    },
+    "7.0.1": {
+     "text": "283031114W"
+    }
    },
-   "omcc": 161,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"H640W\" @0x439300"
   },
   {
    "name": "dsnw_h646ew",
    "label": "DASAN H646EW",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "DSNW",
-    "equipment_id": "H646EW",
-    "ont_version": "RP0201",
-    "sw_version": "VT5.2.3070175"
+   "identity": {
+    "256.1": {
+     "text": "DSNW"
+    },
+    "256.2": {
+     "text": "RP0201"
+    },
+    "257.1": {
+     "text": "H646EW"
+    },
+    "257.2": {
+     "v": 161
+    },
+    "7.0.1": {
+     "text": "VT5.2.3070175"
+    }
    },
-   "omcc": 161,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"H646EW\" @0x4398b8"
   },
   {
    "name": "dsnw_h646gm_v",
    "label": "DASAN H646GM-V",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "DSNW",
-    "equipment_id": "H646GM-V",
-    "ont_version": "RP0201",
-    "sw_version": "VT5.2.2140068"
+   "identity": {
+    "256.1": {
+     "text": "DSNW"
+    },
+    "256.2": {
+     "text": "RP0201"
+    },
+    "257.1": {
+     "text": "H646GM-V"
+    },
+    "257.2": {
+     "v": 161
+    },
+    "7.0.1": {
+     "text": "VT5.2.2140068"
+    }
    },
-   "omcc": 161,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"H646GM-V\" @0x439e70"
   },
   {
    "name": "dsnw_h660ew",
    "label": "DASAN H660EW",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "DSNW",
-    "equipment_id": "H660EW",
-    "ont_version": "RP0201",
-    "sw_version": "1.31-0007"
+   "identity": {
+    "256.1": {
+     "text": "DSNW"
+    },
+    "256.2": {
+     "text": "RP0201"
+    },
+    "257.1": {
+     "text": "H660EW"
+    },
+    "257.2": {
+     "v": 161
+    },
+    "7.0.1": {
+     "text": "1.31-0007"
+    }
    },
-   "omcc": 161,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"H660EW\" @0x43a428"
   },
   {
    "name": "dsnw_h660wm",
    "label": "DASAN H660WM",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "DSNW",
-    "equipment_id": "H660WM",
-    "ont_version": "H660WM",
-    "sw_version": "H660WMR210825"
+   "identity": {
+    "256.1": {
+     "text": "DSNW"
+    },
+    "256.2": {
+     "text": "H660WM"
+    },
+    "257.1": {
+     "text": "H660WM"
+    },
+    "7.0.1": {
+     "text": "H660WMR210825"
+    }
    },
    "operators": [
     "Hinet"
@@ -906,11 +1394,19 @@
    "name": "gmtk_g040wq",
    "label": "Gemtek G040WQ",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "GMTK",
-    "equipment_id": "G040WQ",
-    "ont_version": "3FE47772AAAA",
-    "sw_version": "G040WQR201207"
+   "identity": {
+    "256.1": {
+     "text": "GMTK"
+    },
+    "256.2": {
+     "text": "3FE47772AAAA"
+    },
+    "257.1": {
+     "text": "G040WQ"
+    },
+    "7.0.1": {
+     "text": "G040WQR201207"
+    }
    },
    "operators": [
     "Hinet"
@@ -921,11 +1417,19 @@
    "name": "gmtk_i040gb",
    "label": "Gemtek I040GB",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "GMTK",
-    "equipment_id": "I040GB",
-    "ont_version": "3FE99995AAAA01",
-    "sw_version": "I040GBN131231"
+   "identity": {
+    "256.1": {
+     "text": "GMTK"
+    },
+    "256.2": {
+     "text": "3FE99995AAAA01"
+    },
+    "257.1": {
+     "text": "I040GB"
+    },
+    "7.0.1": {
+     "text": "I040GBN131231"
+    }
    },
    "operators": [
     "Hinet"
@@ -936,11 +1440,19 @@
    "name": "scom_rv6699_sc3014",
    "label": "Sercomm RV6699 — SC3.0.14",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "SCOM",
-    "equipment_id": "RV6699",
-    "ont_version": "V4",
-    "sw_version": "SC3.0.14"
+   "identity": {
+    "256.1": {
+     "text": "SCOM"
+    },
+    "256.2": {
+     "text": "V4"
+    },
+    "257.1": {
+     "text": "RV6699"
+    },
+    "7.0.1": {
+     "text": "SC3.0.14"
+    }
    },
    "operators": [
     "MGTS"
@@ -951,11 +1463,19 @@
    "name": "scom_rv6699_sc3016",
    "label": "Sercomm RV6699 — SC3.0.16",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "SCOM",
-    "equipment_id": "RV6699",
-    "ont_version": "V4",
-    "sw_version": "SC3.0.16"
+   "identity": {
+    "256.1": {
+     "text": "SCOM"
+    },
+    "256.2": {
+     "text": "V4"
+    },
+    "257.1": {
+     "text": "RV6699"
+    },
+    "7.0.1": {
+     "text": "SC3.0.16"
+    }
    },
    "operators": [
     "MGTS"
@@ -966,37 +1486,65 @@
    "name": "scom_se_24d",
    "label": "Sercomm SE-24D",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "SCOM",
-    "equipment_id": "SE-24D",
-    "ont_version": "HW-V1.1",
-    "sw_version": "V1108"
+   "identity": {
+    "256.1": {
+     "text": "SCOM"
+    },
+    "256.2": {
+     "text": "HW-V1.1"
+    },
+    "257.1": {
+     "text": "SE-24D"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V1108"
+    }
    },
-   "omcc": 128,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"SCOM-SE-24D\" @0x43af98"
   },
   {
    "name": "tplg_xz000_g3",
    "label": "TP-Link XZ000-G3",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "TPLG",
-    "equipment_id": "XZ000-G3",
-    "ont_version": "C40-100",
-    "sw_version": "V3.1.4-220830"
+   "identity": {
+    "256.1": {
+     "text": "TPLG"
+    },
+    "256.2": {
+     "text": "C40-100"
+    },
+    "257.1": {
+     "text": "XZ000-G3"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "V3.1.4-220830"
+    }
    },
-   "omcc": 128,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"XZ000-G3\" @0x433d38"
   },
   {
    "name": "zyxe_pmg4506_t20b",
    "label": "Zyxel PMG4506-T20B",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "ZYXE",
-    "equipment_id": "PMG4506-T20B",
-    "ont_version": "PMG4506-T20B",
-    "sw_version": "P4506R220712"
+   "identity": {
+    "256.1": {
+     "text": "ZYXE"
+    },
+    "256.2": {
+     "text": "PMG4506-T20B"
+    },
+    "257.1": {
+     "text": "PMG4506-T20B"
+    },
+    "7.0.1": {
+     "text": "P4506R220712"
+    }
    },
    "operators": [
     "Hinet"
@@ -1007,10 +1555,16 @@
    "name": "bdcm_1110",
    "label": "BDCOM OLTs (Zaram PONSTICK profile)",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "BDCM",
-    "equipment_id": "1110",
-    "ont_version": "10.10.30G_01"
+   "identity": {
+    "256.1": {
+     "text": "BDCM"
+    },
+    "256.2": {
+     "text": "10.10.30G_01"
+    },
+    "257.1": {
+     "text": "1110"
+    }
    },
    "src": "unpacked/fw_compat/huawei/carlitoxx/etc/init.d/sys.sh:85-87 (target bdcom-generic)"
   },
@@ -1018,16 +1572,26 @@
    "name": "cwtc_gn630e_pptp",
    "label": "GN630E (PPTP)",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "CWTC",
-    "equipment_id": "GN630E",
-    "ont_version": "CW1.0"
+   "identity": {
+    "256.1": {
+     "text": "CWTC"
+    },
+    "256.2": {
+     "text": "CW1.0"
+    },
+    "257.1": {
+     "text": "GN630E"
+    },
+    "257.2": {
+     "v": 176
+    }
+   },
+   "service_point": {
+    "class": 11
    },
    "operators": [
     "Unifi"
    ],
-   "omcc": 176,
-   "uni_type": "pptp",
    "src": "rel250925 (NijikaWRT) etc/mibs/unifi_pptp.ini:15,18 (ONU-G, ONU2-G)",
    "note": "the profile sets no software version (V1.0.0.3A in it is the circuit pack's version, ME 6)"
   },
@@ -1035,16 +1599,26 @@
    "name": "cwtc_gn630e_veip",
    "label": "GN630E (VEIP)",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "CWTC",
-    "equipment_id": "GN630E",
-    "ont_version": "CW1.0"
+   "identity": {
+    "256.1": {
+     "text": "CWTC"
+    },
+    "256.2": {
+     "text": "CW1.0"
+    },
+    "257.1": {
+     "text": "GN630E"
+    },
+    "257.2": {
+     "v": 160
+    }
+   },
+   "service_point": {
+    "class": 329
    },
    "operators": [
     "Unifi"
    ],
-   "omcc": 160,
-   "uni_type": "veip",
    "src": "rel250925 (NijikaWRT) etc/mibs/unifi_veip.ini:15,18 (ONU-G, ONU2-G)",
    "note": "the profile sets no software version (V1.0.0.3A in it is the circuit pack's version, ME 6)"
   },
@@ -1052,11 +1626,19 @@
    "name": "edcr_edgg11000_128",
    "label": "EDGG11000 — 1.2.8",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "EDCR",
-    "equipment_id": "EDGG11000",
-    "ont_version": "R1",
-    "sw_version": "1.2.8"
+   "identity": {
+    "256.1": {
+     "text": "EDCR"
+    },
+    "256.2": {
+     "text": "R1"
+    },
+    "257.1": {
+     "text": "EDGG11000"
+    },
+    "7.0.1": {
+     "text": "1.2.8"
+    }
    },
    "operators": [
     "Movistar Chile"
@@ -1067,11 +1649,19 @@
    "name": "edcr_edgg11000_c003",
    "label": "EDGG11000 — GG-11000-C003",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "EDCR",
-    "equipment_id": "EDGG11000",
-    "ont_version": "GG-GAPL100v02",
-    "sw_version": "GG-11000-C003"
+   "identity": {
+    "256.1": {
+     "text": "EDCR"
+    },
+    "256.2": {
+     "text": "GG-GAPL100v02"
+    },
+    "257.1": {
+     "text": "EDGG11000"
+    },
+    "7.0.1": {
+     "text": "GG-11000-C003"
+    }
    },
    "operators": [
     "Vivo (Vivo 1/São Paulo region)"
@@ -1082,50 +1672,88 @@
    "name": "fptf_ac1000f",
    "label": "AC1000F",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "FPTF",
-    "equipment_id": "AC1000F",
-    "ont_version": "02S2",
-    "sw_version": "VT5.5.10302NA"
+   "identity": {
+    "256.1": {
+     "text": "FPTF"
+    },
+    "256.2": {
+     "text": "02S2"
+    },
+    "257.1": {
+     "text": "AC1000F"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "VT5.5.10302NA"
+    }
    },
-   "omcc": 128,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"AC1000F\" @0x4348a8"
   },
   {
    "name": "fptt_g_97cm",
    "label": "G-97CM",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "FPTT",
-    "equipment_id": "G-97CM",
-    "ont_version": "C40-100",
-    "sw_version": "R4.2.83B.002"
+   "identity": {
+    "256.1": {
+     "text": "FPTT"
+    },
+    "256.2": {
+     "text": "C40-100"
+    },
+    "257.1": {
+     "text": "G-97CM"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "R4.2.83B.002"
+    }
    },
-   "omcc": 128,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"G-97CM\" @0x433780"
   },
   {
    "name": "fptt_g_97rg6w",
    "label": "G-97RG6W",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "FPTT",
-    "equipment_id": "G-97RG6W",
-    "ont_version": "03",
-    "sw_version": "R4.2.23.109"
+   "identity": {
+    "256.1": {
+     "text": "FPTT"
+    },
+    "256.2": {
+     "text": "03"
+    },
+    "257.1": {
+     "text": "G-97RG6W"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "R4.2.23.109"
+    }
    },
-   "omcc": 128,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"G-97RG6W\" @0x4342f0"
   },
   {
    "name": "gthg_i040gw",
    "label": "I040GW",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "GTHG",
-    "equipment_id": "I040GW",
-    "ont_version": "3FE99997HGW001",
-    "sw_version": "I040GWR200110"
+   "identity": {
+    "256.1": {
+     "text": "GTHG"
+    },
+    "256.2": {
+     "text": "3FE99997HGW001"
+    },
+    "257.1": {
+     "text": "I040GW"
+    },
+    "7.0.1": {
+     "text": "I040GWR200110"
+    }
    },
    "operators": [
     "Hinet"
@@ -1136,38 +1764,66 @@
    "name": "tdtc_g10x",
    "label": "Tenda G103",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "TDTC",
-    "equipment_id": "G10x",
-    "ont_version": "V103R00300000"
+   "identity": {
+    "256.1": {
+     "text": "TDTC"
+    },
+    "256.2": {
+     "text": "V103R00300000"
+    },
+    "257.1": {
+     "text": "G10x"
+    },
+    "257.2": {
+     "v": 160
+    }
    },
-   "omcc": 160,
    "src": "unpacked/fw_compat/oem/tenda_US_G103V1.0la_V1.0.0.5_TDC01/rootfs/etc/mibs/sfu_tenda.ini:31,35 (ONU-G, ONU2-G)"
   },
   {
    "name": "vnpt_gw020",
    "label": "GW020",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "VNPT",
-    "equipment_id": "GW020",
-    "ont_version": "V3",
-    "sw_version": "G2.16A.08RTM"
+   "identity": {
+    "256.1": {
+     "text": "VNPT"
+    },
+    "256.2": {
+     "text": "V3"
+    },
+    "257.1": {
+     "text": "GW020"
+    },
+    "257.2": {
+     "v": 128
+    },
+    "7.0.1": {
+     "text": "G2.16A.08RTM"
+    }
    },
-   "omcc": 128,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"GW020-V3\" @0x4381d8"
   },
   {
    "name": "vtgr_vg_421wd_v2",
    "label": "vG-421WD-v2",
    "evidence": "provisional",
-   "label_values": {
-    "vendor_id": "VTGR",
-    "equipment_id": "vG-421WD-v2",
-    "ont_version": "VG421WDM001",
-    "sw_version": "V2106220222"
+   "identity": {
+    "256.1": {
+     "text": "VTGR"
+    },
+    "256.2": {
+     "text": "VG421WDM001"
+    },
+    "257.1": {
+     "text": "vG-421WD-v2"
+    },
+    "257.2": {
+     "v": 160
+    },
+    "7.0.1": {
+     "text": "V2106220222"
+    }
    },
-   "omcc": 160,
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"vG-421WD-v2\" @0x43a9e0"
   }
  ]

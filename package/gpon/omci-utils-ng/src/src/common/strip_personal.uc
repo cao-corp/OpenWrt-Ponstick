@@ -19,12 +19,15 @@
 // ("<type>|<class>") keeps its value only when the class is diagnostic AND the value has the leaf's type (a value of the
 // wrong shape under a diagnostic key — an object, a list, a string in an int field — is dropped, never copied); a list of
 // scalars is kept whole only when every element has the type, a list of objects keeps each item stripped.
-// TASKS #523 (W746, 2026-10-09), for model.json and mib.json: ["map", spec] is an object whose keys the producer chooses — a
+// TASKS #523 (W746, 2026-10-09), for mib.json: ["map", spec] is an object whose keys the producer chooses — a
 // key of 1-64 characters of [A-Za-z0-9_.-] keeps its member (value stripped by spec), any other key drops it; a leaf classed
 // `own` takes the class of its OBJECT: kept only when that object's "class" member is a string this mode keeps (diagnostic;
 // with --keep-personal also personal) and its "secret" member is absent or false; type `scalar` = any string, number or bool;
 // an "__optional__" key in an object spec is a marker (ignored, like "__nullable__"); a tool listed in the schema's top-level
-// "bare" has no envelope: the whole document is stripped as its section (model.json).
+// "bare" has no envelope: the whole document is stripped as its section (assist, service_map, tv, library).
+// `authored` (W1334 part G1b) is a model document's free text: kept, but where an object's "__installed__" names a member path
+// that is true (the document's model is installed) only with --keep-personal — unless the leaf's object's "source" is "family"
+// or "module" (the shipped library's / the module's words). status_check._strip is the reference.
 //
 // OUTPUT: the stripped document as one line of JSON + "\n" on stdout, rc 0. ANY error — wrong arguments, an unreadable or
 // invalid schema, an unknown tool, an unreadable document, a document that is not strict JSON (RFC 8259 as Python's
@@ -150,10 +153,10 @@ function parse(text) {
 
 // ---- the schema
 let SCHEMA;
-const LEAF = {};                             // leaf spec -> [ base type, nullable, kept in this mode, own ]
+const LEAF = {};                             // leaf spec -> [ base type, nullable, kept in this mode, own, authored ]
 let KEEP_PERSONAL = false;                   // --keep-personal: the user consented (personal kept; secret never)
 const MAPKEY = regexp('^[A-Za-z0-9_.-]{1,64}$');   // a ["map", spec] key that survives (structure, never data)
-function dunder(k) { return k == '__nullable__' || k == '__optional__'; }
+function dunder(k) { return k == '__nullable__' || k == '__optional__' || k == '__installed__'; }
 function is_map(spec) { return type(spec) == 'array' && length(spec) >= 2 && spec[0] == 'map'; }
 
 function leaf(spec) {                        // "int?|personal", as status_check._leaf (which strips every trailing '?')
@@ -164,13 +167,13 @@ function leaf(spec) {                        // "int?|personal", as status_check
 	if (bar < 0) fail('schema leaf without a class');
 	let ty = substr(spec, 0, bar), cls = substr(spec, bar + 1), base = ty;
 	while (length(base) && substr(base, length(base) - 1) == '?') base = substr(base, 0, length(base) - 1);
-	if (!(cls in [ 'diagnostic', 'personal', 'secret', 'own' ]) || !(base in [ 'int', 'num', 'str', 'bool', 'scalar' ]))
+	if (!(cls in [ 'diagnostic', 'personal', 'secret', 'own', 'authored' ]) || !(base in [ 'int', 'num', 'str', 'bool', 'scalar' ]))
 		fail('schema leaf with an invalid type or class');
 	let nullable = substr(ty, length(ty) - 1) == '?';
 	if (nullable && substr(ty, 0, length(ty) - 1) != base)
 		fail('schema: an unknown type');            // "int??": _type_ok raises on it
 	let keep = cls == 'diagnostic' || (cls == 'personal' && KEEP_PERSONAL);   // secret: never; own: its object decides
-	l = [ base, nullable, keep, cls == 'own' ];
+	l = [ base, nullable, keep, cls == 'own', cls == 'authored' ];
 	LEAF[spec] = l;
 	return l;
 }
@@ -233,14 +236,27 @@ function own_ok(v) {
 	return !exists(v, 'secret') || v['secret'] == 'false';
 }
 
-// status_check._strip: the value to keep, or DROP (own: the enclosing object passed own_ok — for its own leaves)
+// status_check._installed: the object v says its model document is installed (its spec's __installed__ names a true member)
+function installed(spec, v) {
+	let p = spec['__installed__'];
+	if (type(p) != 'string') return false;
+	for (let k in split(p, '.')) {
+		if (type(v) != 'object') return false;
+		v = v[k];
+	}
+	return v == 'true';
+}
+// a leaf's keep flag: own follows its object (own), authored its object's verdict (auth), any other its class in this mode
+function leaf_keeps(l, own, auth) { return l[3] ? own : l[4] ? auth : l[2]; }
+// status_check._strip: the value to keep, or DROP (own: the enclosing object passed own_ok — for its own leaves; auth: the
+// enclosing object's verdict on its authored leaves; inst: under a model document that says it is installed)
 const DROP = {};
-function strip(spec, v, own) {
+function strip(spec, v, own, inst, auth) {
 	spec = resolve(spec);
 	let ts = type(spec);
 	if (ts == 'string') {
 		let l = leaf(spec);
-		return ((l[3] ? own : l[2]) && type_ok(l, v)) ? v : DROP;
+		return (leaf_keeps(l, own, auth) && type_ok(l, v)) ? v : DROP;
 	}
 	if (is_map(spec)) {
 		if (type(v) != 'object')
@@ -248,7 +264,7 @@ function strip(spec, v, own) {
 		let out = {};
 		for (let k in v) {
 			if (!match(k, MAPKEY)) continue;
-			let y = strip(spec[1], v[k], false);
+			let y = strip(spec[1], v[k], false, inst, true);
 			if (y !== DROP) out[k] = y;
 		}
 		return out;
@@ -259,7 +275,7 @@ function strip(spec, v, own) {
 			return DROP;
 		if (type(item) == 'string') {
 			let l = leaf(item);
-			if (!(l[3] ? own : l[2]))
+			if (!leaf_keeps(l, own, auth))
 				return DROP;
 			for (let x in v)
 				if (!type_ok(l, x)) return DROP;
@@ -267,7 +283,7 @@ function strip(spec, v, own) {
 		}
 		let out = [];
 		for (let x in v) {
-			let y = strip(item, x, false);
+			let y = strip(item, x, false, inst, true);
 			if (y !== DROP) push(out, y);
 		}
 		return out;
@@ -276,10 +292,12 @@ function strip(spec, v, own) {
 		return v;                                // a null object carries nothing
 	if (type(v) != 'object')
 		return DROP;
-	let out = {}, o = own_ok(v);
+	let out = {}, o = own_ok(v), src = v['source'];
+	inst = inst || installed(spec, v);
+	let a = KEEP_PERSONAL || !inst || (type(src) == 'string' && ord(src, 0) == 34 && canon(src) in [ 'family', 'module' ]);
 	for (let k in v) {
 		if (!dunder(k) && exists(spec, k)) {
-			let y = strip(spec[k], v[k], o);
+			let y = strip(spec[k], v[k], o, inst, a);
 			if (y !== DROP) out[k] = y;
 		}
 	}
@@ -330,7 +348,7 @@ if (type(SCHEMA.tools[tool]) != 'object')
 	fail('unknown tool (want one of: ' + join(' ', keys(SCHEMA.tools)) + ')');
 for (let t in SCHEMA.tools) check_schema(SCHEMA.tools[t]);
 for (let k in SCHEMA.envelope) check_schema(SCHEMA.envelope[k]);
-let bare = false;                            // a tool whose document IS its section (no envelope: model.json)
+let bare = false;                            // a tool whose document IS its section (no envelope: the schema's "bare")
 if (SCHEMA.bare != null) {
 	if (type(SCHEMA.bare) != 'array') fail('schema: "bare" is not a list');
 	for (let t in SCHEMA.bare) {
@@ -347,11 +365,11 @@ if (type(doc) != 'object') fail('the document is not a JSON object');
 
 let res = {};
 if (bare)
-	res = strip(SCHEMA.tools[tool], doc, false);
+	res = strip(SCHEMA.tools[tool], doc, false, false, true);
 else for (let k in doc) {
 	let y;
-	if (k == tool) y = strip(SCHEMA.tools[tool], doc[k], false);
-	else if (exists(SCHEMA.envelope, k)) y = strip(SCHEMA.envelope[k], doc[k], false);
+	if (k == tool) y = strip(SCHEMA.tools[tool], doc[k], false, false, true);
+	else if (exists(SCHEMA.envelope, k)) y = strip(SCHEMA.envelope[k], doc[k], false, false, true);
 	else continue;
 	if (y !== DROP) res[k] = y;
 }

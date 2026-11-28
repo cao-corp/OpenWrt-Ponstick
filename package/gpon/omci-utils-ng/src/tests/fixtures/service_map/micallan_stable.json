@@ -395,7 +395,7 @@
     "reason": "lan_slot_held",
     "carried": null
    }
-  ], "mcast": null,
+  ],
   "mgmt_vid": null,
   "mgmt_delivered": null,
   "mgmt_placed": null,

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """delivery_check.py - TASKS #717 (W1187): THE OWNER'S DELIVERY CHOICE, JUDGED BY WHAT THE ROUTER RECEIVES. For every recorded
-corpus line with a unicast service of one operator VLAN V (the Service Map's services[].delivery.olt_vid) and every owner
-choice the Connection page offers - none (automatic), untagged (gpon.onu.uvlan V), tagged (tvlan V:V), another VLAN N (tvlan
-N:V) - the session is replayed through a build's omcid by the corpus runner (corpus_run.py, the choice set over the session's
+corpus line with a unicast service of one operator VLAN V (the Service Map's services[].delivery.olt_vid) - delivered with no
+owner setting, or NOT delivered because the router's own bridge port's VLAN filter refuses V while the service sits on the
+router's bridge (`chosen`: its reason no_vlan_match or module_ip_host; W1334 part V1: thaad r682's tvlan 20:20 written and in
+force while the router's port refused VLAN 20 - before V1 such a service was never exercised, so the instrument never saw the
+case) - and every owner choice the Connection page offers - none (automatic), untagged (gpon.onu.uvlan V), tagged (tvlan V:V),
+another VLAN N (tvlan N:V) - the session is replayed through a build's omcid by the corpus runner (corpus_run.py, the choice set over the session's
 recorded configuration), and the END STATE the fake driver holds (the GPE's VLAN tables) is walked by the chip forwarding model
 (tools/frame_walk: first match, as the GPE) to the frames the router RECEIVES downstream for V and to what its frames in the
 chosen form become upstream. Each run is compared with the choice, and with what omcid's own Service Map says (the setting's
@@ -15,6 +18,15 @@ local.*.placed / reason, the service's delivery {choice, by} and router.vid):
           choice cannot be put in force: said, never claimed)
   FAIL    any other combination - above all a map saying "in force" while the walk delivers something else (W1187: kytech's
           tvlan 2132:2132, 2026-11-09), or a walk that delivers while the map says not in force
+
+THE EXIT RULE, judged with no owner setting (W1334 part V2, omcid_place.h R8: every VLAN a unicast service of the router's
+bridge carries leaves at the router's port, unless held back or impossible - said by name): in every `none` run, each unicast
+service of the router's bridge with one operator VLAN V that the map does NOT deliver is judged too (`none!`): HONEST when its
+reason is one the exit rule names (EXIT_REASONS: held back - module_ip_host / needs_phone / mgmt_vlan -, cannot be done -
+duplicate_upstream / router_filter) and the walk does not deliver V; FAIL when the map gives another reason (no_vlan_match:
+the case the rule closes - thaad's VLAN 20 on the base) or the walk delivers V while the map says not. A service the map calls
+`unknown` is said, not judged (the map cannot tell). A delivered one is the `none` judgement above (tagged V both ways, by the
+engine, for a VLAN the module admitted as for any other).
 
     delivery_check.py run   --trees T --out DIR [--corpus DIR] [--jobs N] [--image LABEL] [SESSION…]
                             replay (T/<image>, prepared by corpus_run.py prepare; default image head) every session that has a
@@ -225,6 +237,64 @@ def run_one(a, sess, tag, sets):
     return rc
 
 
+# W1334 part V1: a service the owner's choice can be made effective for although the `none` run does not deliver it - it sits
+# on the router's bridge and the router's own port's VLAN filter refuses its VLAN (no subscriber-side port admits it, or the OLT
+# ends it at the module's IP host): an owner's uvlan / tvlan for it must reach the router, or the map must say why not
+REFUSED_AT_ROUTER = ("no_vlan_match", "module_ip_host")
+# W1334 part V2: the reasons the exit rule gives a service of the router's bridge it does not deliver (held back / cannot be done)
+EXIT_REASONS = ("module_ip_host", "needs_phone", "mgmt_vlan", "duplicate_upstream", "router_filter")
+
+
+def exit_unreached(sm):
+    """the `none` run's unicast services of the router's bridge with one operator VLAN that the map does not deliver: [(V, s)]"""
+    lan = (sm.get("lan") or {}).get("bridge")
+    out = []
+    for s in sm.get("services") or []:
+        v = (s.get("delivery") or {}).get("olt_vid")
+        if (s.get("role") == "unicast" and isinstance(v, int) and lan is not None and s.get("bridge") == lan and
+                s.get("delivered") != "yes"):
+            out.append((v, s))
+    return out
+
+
+def judge_exit(vid, s, res):
+    """W1334 part V2: a service of the router's bridge the `none` run does not deliver -> (verdict, lines)"""
+    if s.get("delivered") == "unknown":
+        return "OK", ["delivered unknown: the map cannot tell (not judged)"]
+    gems = {g.get("id") for g in s.get("gem_ports") or [] if isinstance(g, dict)} or set(s.get("gems") or [])
+    try:
+        st = fw_input.normalise(walk_state(res))
+        fw = frame_walk.run(st, sensitivity=False, probe_vids=[vid])
+    except Exception as e:
+        return "BROKEN", ["the walk could not read the end state: %s" % e]
+    if fw.get("broken"):
+        return "BROKEN", ["the walk: %s" % "; ".join(fw["broken"])]
+    r = walk_service(fw, gems, vid, vid)
+    if r is None:
+        return "BROKEN", ["the walk has no class for VLAN %s" % vid]
+    down, up = r
+    lines = ["walk: down %s -> %s · router %s -> up %s; map: not delivered, reason %s" % (
+        vid, sorted(map(str, down)), vid, sorted(map(str, up)), s.get("reason"))]
+    if down == {vid} and up == {vid}:
+        lines.append("FAIL: the router receives VLAN %s tagged both ways, and the map says it is not delivered" % vid)
+        return "FAIL", lines
+    if s.get("reason") not in EXIT_REASONS:
+        lines.append("FAIL: no exit at the router's port, and the map names no reason it is held back or cannot be done")
+        return "FAIL", lines
+    return "HONEST", lines
+
+
+def chosen(sm, s):
+    """is the unicast service `s` of the `none` run's map one the choice runs exercise: delivered, or refused at the router's own
+    port while on its bridge (REFUSED_AT_ROUTER)?"""
+    if s.get("role") != "unicast":
+        return False
+    if s.get("delivered") == "yes":
+        return True
+    lan = (sm.get("lan") or {}).get("bridge")
+    return s.get("delivered") == "no" and s.get("reason") in REFUSED_AT_ROUTER and lan is not None and s.get("bridge") == lan
+
+
 def plan_of(a, sess):
     """the choice runs of a session from its `none` run: [(tag, choice, V, N, sets)]"""
     p = os.path.join(a.out, "none", sess + ".json")
@@ -233,10 +303,11 @@ def plan_of(a, sess):
     res = jload(p)
     n = free_vid(res)
     out = []
-    for s in ((res.get("service_map") or {}).get("services") or []):
+    sm = res.get("service_map") or {}
+    for s in sm.get("services") or []:
         d = s.get("delivery") or {}
         v = d.get("olt_vid")
-        if not isinstance(v, int) or s.get("role") != "unicast" or s.get("delivered") != "yes":
+        if not isinstance(v, int) or not chosen(sm, s):
             continue
         out += [("untagged_%d" % v, "untagged", v, n, ["uvlan=%d" % v, "tvlan="]),
                 ("tagged_%d" % v, "tagged", v, n, ["uvlan=", "tvlan=%d:%d" % (v, v)]),
@@ -267,13 +338,16 @@ def cmd_check(a, names=None):
         base = jload(p)
         vs = sorted({(s.get("delivery") or {}).get("olt_vid") for s in ((base.get("service_map") or {}).get("services") or [])
                      if isinstance((s.get("delivery") or {}).get("olt_vid"), int) and s.get("role") == "unicast" and
-                     s.get("delivered") == "yes"})
+                     s.get("delivered") == "yes"})   # (`none` judges what the engine delivers; the choice runs: plan_of)
         if not vs:
             rows.append({"session": sess, "choice": "none", "vid": None, "verdict": "OK",
                          "lines": ["no unicast service of one operator VLAN: nothing to choose"]})
         for v in vs:
             v_, lines = judge("none", v, None, base)
             rows.append({"session": sess, "choice": "none", "vid": v, "verdict": v_, "lines": lines})
+        for v, s in exit_unreached(base.get("service_map") or {}):   # W1334 part V2: the exit rule
+            v_, lines = judge_exit(v, s, base)
+            rows.append({"session": sess, "choice": "none!", "vid": v, "verdict": v_, "lines": lines})
         for tag, choice, v, n, _sets in plan_of(a, sess):
             q = os.path.join(a.out, tag, sess + ".json")
             if not os.path.exists(q):
@@ -327,6 +401,13 @@ def selftest():
         ("none: map says untagged, router gets 2132", "none", [[[2132, 0]]], [[[2132, 0]]], None, ("untagged", "engine"),
          "untagged", "FAIL"),
         ("none: priority tag = untagged", "none", [[[0, 0]]], [[[2132, 0]]], None, ("untagged", "engine"), "untagged", "OK"),
+        # W1334 part V1 (thaad r682): the router's own port refuses the service's VLAN
+        ("thaad r682: in force, the router's port drops it", "tagged", [], [[[2132, 0]]], (True, "filter_refuses"),
+         ("none", "owner"), None, "FAIL"),
+        ("router's port refuses, said not in force", "tagged", [], [[[2132, 0]]], (False, "filter_refuses"), ("none", "engine"),
+         None, "HONEST"),
+        ("router's port admits it, delivered", "tagged", [[[2132, 0]]], [[[2132, 0]]], (True, "in_force"), ("tagged", "owner"),
+         2132, "OK"),
     ]
     global walk_state, fw_input, frame_walk
     saved = (walk_state, fw_input.normalise, frame_walk.run)
@@ -353,8 +434,58 @@ def selftest():
             ok = got == exp
             fails += not ok
             print("%s %-42s %s (want %s)%s" % ("ok  " if ok else "FAIL", name, got, exp, "" if ok else ": " + "; ".join(lines)))
+        # W1334 part V2: a service of the router's bridge the `none` run does not deliver (judge_exit)
+        for name, down, up, reason, delivered, exp in [
+                ("exit: no exit, no reason (thaad r674 base)", [], [[[2132, 0]]], "no_vlan_match", "no", "FAIL"),
+                ("exit: cannot be done, said", [], [[[2132, 0]]], "router_filter", "no", "HONEST"),
+                ("exit: held back, said", [], [], "mgmt_vlan", "no", "HONEST"),
+                ("exit: said not, but the walk delivers", [[[2132, 0]]], [[[2132, 0]]], "duplicate_upstream", "no", "FAIL"),
+                ("exit: unknown, not judged", [], [], "unknown", "unknown", "OK")]:
+            fw = _fw(down, up, 2132, 2132)
+            sv = {"role": "unicast", "gem_ports": [{"id": 7}], "delivered": delivered, "reason": reason,
+                  "delivery": {"olt_vid": 2132}}
+            walk_state = lambda r: {}                         # noqa: E731
+            fw_input.normalise = lambda s: s
+            frame_walk.run = lambda s, sensitivity=False, probe_vids=(), fw=fw: fw
+            got, lines = judge_exit(2132, sv, {"service_map": {}})
+            ok = got == exp
+            fails += not ok
+            cases.append(None)
+            print("%s %-42s %s (want %s)%s" % ("ok  " if ok else "FAIL", name, got, exp, "" if ok else ": " + "; ".join(lines)))
+        ok = [v for v, _s in exit_unreached({"lan": {"bridge": 0}, "services": [
+            {"role": "unicast", "bridge": 0, "delivered": "no", "delivery": {"olt_vid": 20}},
+            {"role": "unicast", "bridge": 1, "delivered": "no", "delivery": {"olt_vid": 50}},
+            {"role": "unicast", "bridge": 0, "delivered": "yes", "delivery": {"olt_vid": 10}},
+            {"role": "multicast", "bridge": 0, "delivered": "no", "delivery": {"olt_vid": 60}}]})] == [20]
+        fails += not ok
+        cases.append(None)
+        print("%s %-42s" % ("ok  " if ok else "FAIL", "exit: only the router's bridge, unicast, not delivered"))
     finally:
         walk_state, fw_input.normalise, frame_walk.run = saved
+    # W1334 part V1: the choice runs are planned for a service the router's own port refuses on its bridge, never for one on
+    # another bridge or refused for another reason (the plan read from a `none` run's map; no qemu)
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        os.makedirs(os.path.join(td, "none"))
+        svc = lambda i, v, dl, rs, br: {"id": i, "role": "unicast", "bridge": br, "delivered": dl, "reason": rs,  # noqa: E731
+                                        "delivery": {"olt_vid": v}}
+        res = {"service_map": {"lan": {"bridge": 0}, "services": [
+            svc("bp:0x0001", 10, "yes", None, 0), svc("bp:0x0002", 20, "no", "no_vlan_match", 0),
+            svc("bp:0x0003", 30, "no", "module_ip_host", 0), svc("bp:0x0007", 50, "no", "module_ip_host", 1),
+            svc("bp:0x0008", 60, "no", "needs_uni", 0)]}}
+        with open(os.path.join(td, "none", "s.json"), "w") as f:
+            json.dump(res, f)
+        global free_vid
+        saved_fv = free_vid
+        free_vid = lambda r: 3001   # noqa: E731
+        try:
+            got = sorted({v for (_t, _c, v, _n, _s) in plan_of(argparse.Namespace(out=td), "s")})
+        finally:
+            free_vid = saved_fv
+        ok = got == [10, 20, 30]
+        fails += not ok
+        cases.append(None)
+        print("%s %-42s %s (want [10, 20, 30])" % ("ok  " if ok else "FAIL", "plan: the router's port refuses it", got))
     print("delivery_check selftest: %d case(s), %d failure(s)" % (len(cases), fails))
     return 1 if fails else 0
 

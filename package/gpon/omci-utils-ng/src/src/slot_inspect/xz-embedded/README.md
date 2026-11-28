@@ -9,13 +9,12 @@ EROFS lzma pclusters (`xz_dec_microlzma_*`).
 |---|---|---|
 | `xz.h` | `include/linux/xz.h` | no |
 | `xz_private.h`, `xz_stream.h`, `xz_lzma2.h` | `lib/xz/` | no |
-| `xz_dec_lzma2.c`, `xz_dec_stream.c`, `xz_crc32.c` | `lib/xz/` | no |
-| `xz_config.h` | ours (upstream's `userspace/xz_config.h` is the model) | — heap-free allocator, MicroLZMA on, BCJ off |
+| `xz_dec_lzma2.c`, `xz_dec_stream.c` | `lib/xz/` | no |
+| `xz_config.h` | ours (upstream's `userspace/xz_config.h` is the model) | — heap-free allocator, MicroLZMA on, BCJ off, the CRC32 lib/crc32's (`XZ_INTERNAL_CRC32 0`: upstream `lib/xz/xz_crc32.c` is not carried) |
 
 sha256 of the unchanged files (re-vendor = copy them again and update this table):
 
 ```
-d67a5b276d162bfee41c05b7e991f5298359bea637cc70e0aff499c07dbdc34f  xz_crc32.c
 e42bedbe78c0bb639506945838127e3b9c85933f658297f4c5732d8c596936dc  xz_dec_lzma2.c
 d8bae2e220a180f740669be6d0889cea09ced08cd88ff1179edd2446fc783f4f  xz_dec_stream.c
 f17a04b94fcd995111efcbb51b1e1530c882b0e84d9b524d5e674576104cf939  xz.h

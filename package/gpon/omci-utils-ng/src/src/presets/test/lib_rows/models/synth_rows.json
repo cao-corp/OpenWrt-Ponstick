@@ -1,0 +1,290 @@
+{
+ "format": "oem-model-1",
+ "id": "synth_rows",
+ "label": "Synthetic synth_rows",
+ "identity": {
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value",
+  "256.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "256.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "256.4": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "257.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "257.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.3": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.0.4": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.1": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.2": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.3": {
+   "not_known": "synthetic: nothing to settle"
+  },
+  "7.1.4": {
+   "not_known": "synthetic: nothing to settle"
+  }
+ },
+ "service_point": {
+  "class": 329,
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ },
+ "mib": {
+  "classes": [
+   {
+    "class": 65400,
+    "ids": [
+     1,
+     2
+    ],
+    "values": {
+     "1": "0a"
+    },
+    "values_by_id": {
+     "1": {
+      "3": "0000"
+     },
+     "2": {
+      "2": "41422300"
+     }
+    },
+    "per_unit": {
+     "4": "what the unit counts"
+    },
+    "routine": "synth_make_65400",
+    "address": "0x10f78",
+    "rule": "made at start"
+   },
+   {
+    "class": 65400,
+    "ids": [
+     3
+    ],
+    "modes": [
+     "b"
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "b"
+    ],
+    "routine": "synth_make_65400",
+    "address": "0x10f78",
+    "rule": "made at start"
+   },
+   {
+    "class": 65401,
+    "ids": [
+     1
+    ],
+    "modes": [
+     "b"
+    ],
+    "routine": "synth_make_65401",
+    "address": "0x10f79",
+    "rule": "made at start"
+   },
+   {
+    "class": 256,
+    "ids": [
+     0
+    ],
+    "values": {
+     "8": "01"
+    },
+    "routine": "synth_make_256",
+    "address": "0x1100",
+    "rule": "made at start"
+   },
+   {
+    "class": 7,
+    "ids": [
+     0,
+     1
+    ],
+    "routine": "synth_make_7",
+    "address": "0x1007",
+    "rule": "made at start"
+   },
+   {
+    "class": 262,
+    "ids": [
+     32768,
+     32769,
+     32784
+    ],
+    "not_uploaded": [
+     32768
+    ],
+    "evidence": "provisional",
+    "routine": "synth_make_262",
+    "address": "0x1106",
+    "rule": "made at start"
+   },
+   {
+    "class": 46,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45,
+      "except_ids": [
+       0
+      ]
+     }
+    ],
+    "values": {
+     "2": "0000",
+     "5": "00",
+     "7": "0002"
+    },
+    "evidence": "provisional",
+    "routine": "synth_make_46",
+    "address": "0x102e",
+    "rule": "made at start"
+   },
+   {
+    "class": 305,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 45
+     }
+    ],
+    "not_uploaded": true,
+    "not_uploaded_in": [
+     "b"
+    ],
+    "evidence": "provisional",
+    "routine": "synth_make_305",
+    "address": "0x1131",
+    "rule": "made at start"
+   },
+   {
+    "class": 65406,
+    "ids": "parent",
+    "parents": [
+     {
+      "class": 11
+     },
+     {
+      "class": 329
+     },
+     {
+      "class": 84,
+      "except_ids": [
+       514
+      ]
+     }
+    ],
+    "values": {
+     "1": "abcd"
+    },
+    "evidence": "provisional",
+    "routine": "synth_make_65406",
+    "address": "0x1132",
+    "rule": "beside every UNI and every VLAN filter but 0x0202"
+   },
+   {
+    "class": 253,
+    "ids": [
+     1
+    ],
+    "values": {
+     "1": "0102",
+     "2": "03"
+    },
+    "evidence": "provisional",
+    "routine": "synth_make_253",
+    "address": "0x10fd",
+    "rule": "made at start: the OEM's class of another layout than omcid's under this number"
+   },
+   {
+    "class": 65403,
+    "ids": [
+     1
+    ],
+    "values": {
+     "1": "07"
+    },
+    "routine": "synth_make_65403",
+    "address": "0x10f7b",
+    "rule": "made at start in every mode: only mode b's tables hold the class"
+   },
+   {
+    "class": 65404,
+    "ids": [
+     2
+    ],
+    "values": {
+     "1": "0abc"
+    },
+    "routine": "synth_make_65404",
+    "address": "0x10f7c",
+    "rule": "made at start: no mode's table holds the class"
+   },
+   {
+    "class": 65405,
+    "ids": [
+     1
+    ],
+    "routine": "synth_make_65405",
+    "address": "0x10f9c",
+    "rule": "made at start: two records of the class, of different layouts (one in no mode's table, one in mode b's)"
+   },
+   {
+    "class": 83,
+    "ids": [
+     257,
+     1281
+    ],
+    "routine": "synth_make_83",
+    "address": "0x10fa8",
+    "rule": "made at start: the LCT UNI at the module's own id (0x0101) and at slot 5's (0x0501), which the module lacks"
+   }
+  ],
+  "not_created": [
+   {
+    "class": 53,
+    "when": "never: the synthetic board has no telephone port",
+    "address": "0x2000"
+   }
+  ],
+  "not_decoded": [
+   48
+  ],
+  "configuration": {
+   "board": {
+    "v": "synthetic board 1",
+    "kind": "product",
+    "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+   }
+  },
+  "builds": [
+   "SYNTH1"
+  ],
+  "evidence": "model",
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ },
+ "tables": {
+  "document": "synth_tables",
+  "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
+ }
+}

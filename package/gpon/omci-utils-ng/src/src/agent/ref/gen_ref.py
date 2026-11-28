@@ -5,16 +5,20 @@ r"""gen_ref.py — generate the agent API's reference (`omng agent help`, TASKS 
     gen_ref.py            write src/agent/GUIDE.md, src/agent/ag_verbs.h and agent.uc's generated verbs block
     gen_ref.py --check    rc 1 when any of the three differs from what the sources make (nothing written)
     gen_ref.py --stdout   print the reference only
+    GEN_REF_KEYS=FILE     read the option table from FILE (`config_onu keys`' output) instead of building build/host/keys_tsv
     exit: 0 written / current · 1 --check found a stale file · 2 usage
 
 INPUTS (all inside omci-utils-ng, so the package build has them): src/agent/ref/agent_ref.in (the hand-written records and the
-verb table), src/common/gpon_keys.h (every option), src/common/status_schema_v1.json + status_schema_v1_doc.json (every status
-document: fields, types, privacy classes; the doc file adds the source, writer, cadence, units, value sets), src/agent/ag.h
+verb table), the option table (src/common/gpon_keys.h) as `config_onu keys` prints it — W1280: the host build of its one printer,
+build/host/keys_tsv, made here with make (GEN_REF_KEYS=FILE: that output from a file) —, src/common/status_schema_v1.json +
+status_schema_v1_doc.json (every status document: fields, types,
+privacy classes; the doc file adds the source, writer, cadence, units, value sets), src/agent/ag.h
 (exit codes, paths), src/agent/ag_events.c (event kinds), src/agent/ag_timer.c (the revert thresholds), src/agent/agent.uc
 (trial defaults, doors, credentials), src/assist/fixes.uc (the attempt limit), src/assist/CODES.md (the assistant's codes),
 src/agent/rpcd/omci.agent + omci-agent.json (the HTTP methods and their ACL), src/trace/trace_dec.c (OMCI actions, results,
 ME classes), src/omci_ngd/ngd_ev.c (PLOAM message names, optic states), src/common/profile_fields.h (PROFILE_FIELDS: the
-profile topic's field rows and its reset line) + src/common/omng_prof_rows.h (the owner's row grammars and words).
+profile topic's field rows) + src/common/omng_prof_rows.h (the owner's row grammars and words),
+src/gh_issue/gh_issue.h (GH_CONSENT_TEXT: the github door's sentence — gh_issue's own, TASKS #777 R2).
 
 THE FORMAT (measured in W1004 on the real content; proxy = word/punctuation tokens \w+|[^\w\s], a BPE-like count): positional
 records with a per-topic legend — the keys topic 2142 tokens / 9083 B vs key=value 3055 / 9282 B vs JSON lines 5978 / 14001 B;
@@ -33,7 +37,7 @@ so every row is a reading; W1210's `legacy` lines went with the last such keys.)
 LIMITS: what a status-document field MEANS is in the doc file only where a reader needs it (units come from the name suffix
 convention in its "units" table, or an explicit "u"); the gate (port_scoping/scripts/agent_ref_check.py) checks completeness
 against the CODE, this script only renders."""
-import json, os, re, sys
+import codecs, json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NG = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -53,31 +57,62 @@ def read(path):
 
 
 def c_strings(expr):
-    """the concatenated C string literals of an expression"""
-    return "".join(bytes(m, "utf-8").decode("unicode_escape") for m in re.findall(r'"((?:[^"\\]|\\.)*)"', expr))
+    """the concatenated C string literals of an expression, decoded as C does: the escapes give BYTES, and the bytes are UTF-8
+    (W1265: `unicode_escape` read the source's UTF-8 bytes as Latin-1, so "…" printed as three characters — agent_ref_check U)"""
+    return "".join(c_lit(m) for m in re.findall(r'"((?:[^"\\]|\\.)*)"', expr))
+
+
+def c_lit(body):
+    """one C string literal's body -> its text"""
+    return codecs.escape_decode(body.encode("utf-8"))[0].decode("utf-8")
 
 
 # ------------------------------------------------------------------------------------------------------------- the source
 def parse_read(line):
-    """@read NAME RUN | ARGS | shows -> {name, run, pos, opts[{name, kind, vals}], args, shows}"""
+    """@read NAME RUN | ARGS | shows -> {name, run, pos, opts[{name, kind, vals, req}], args, shows}. ARGS (W1264: several records
+    of one program = its read-only forms; positionals in order; a required flag): [--flag] · [--opt=u|w|p|e:a|b] (p = an absolute
+    path) · <--flag> a flag the form requires · <mtd> · <e:a|b> · <path> — pos = the positionals' specs, space-separated"""
     m = re.match(r"@read (\S+) (\S+) \|(.*?)\| (.+)$", line)
     if not m:
         raise SystemExit("gen_ref: a @read line needs NAME RUN | ARGS | shows: %r" % line)
     r = {"name": m.group(1), "run": m.group(2), "pos": None, "opts": [], "args": m.group(3).strip(), "shows": m.group(4)}
     if r["run"] != "omng" and not r["run"].startswith("/"):
         raise SystemExit("gen_ref: @read %s: RUN is omng or an absolute path, not %r" % (r["name"], r["run"]))
+    pos = []
     for tok in r["args"].split():
-        t = re.match(r"\[(-[-\w]+)(?:=(u|w|e:[\w|]+))?\]$", tok)
-        if t:
-            kind = {None: "AGR_FLAG", "u": "AGR_U32", "w": "AGR_WORD"}.get(t.group(2), "AGR_ENUM")
-            r["opts"].append({"name": t.group(1), "kind": kind, "vals": t.group(2)[2:] if kind == "AGR_ENUM" else None})
+        t = re.match(r"([\[<])(-[-\w]+)(?:=(u|w|p|e:[\w|]+))?[\]>]$", tok)
+        if t and (t.group(1) == "[" or t.group(3) is None):
+            kind = {None: "AGR_FLAG", "u": "AGR_U32", "w": "AGR_WORD", "p": "AGR_PATH"}.get(t.group(3), "AGR_ENUM")
+            r["opts"].append({"name": t.group(2), "kind": kind, "vals": t.group(3)[2:] if kind == "AGR_ENUM" else None,
+                              "req": t.group(1) == "<"})
             continue
-        t = re.match(r"<(mtd|e:[\w|]+)>$", tok)
-        if t and r["pos"] is None:
-            r["pos"] = t.group(1)
+        t = re.match(r"<(mtd|path|e:[\w|]+)>$", tok)
+        if t:
+            pos.append(t.group(1))
             continue
         raise SystemExit("gen_ref: @read %s: an argument it cannot read: %r" % (r["name"], tok))
+    if len(r["opts"]) > 32:
+        raise SystemExit("gen_ref: @read %s: more than 32 options (ag_inspect.c's seen mask)" % r["name"])
+    r["pos"] = " ".join(pos) or None
     return r
+
+
+ACTION_DOORS = ("trial", "run", "action", "read", "owner", "refused")
+
+
+def parse_action(line):
+    """@action KEY | page > control | route | door | undo -> {key, page, route, door, undo} (W1264, TASKS #768: the action map). door:
+    one or more of ACTION_DOORS / accept:DOOR, joined by "; " or " / ", each word possibly followed by a parenthesis"""
+    parts = [x.strip() for x in line[len("@action "):].split(" | ")]
+    if len(parts) != 5 or not all(parts):
+        raise SystemExit("gen_ref: an @action line needs KEY | page > control | route | door | undo: %r" % line)
+    for w in re.split(r";\s*|\s+/\s+", re.sub(r"\s*\([^)]*\)", "", parts[3])):
+        if w not in ACTION_DOORS and not re.match(r"accept:(goi_config|uboot|slot|wipe|identity|github)(\|(slot|wipe))?$", w):
+            raise SystemExit("gen_ref: @action %s: door %r is not one of %s or accept:DOOR" % (parts[0], w, "/".join(ACTION_DOORS)))
+    return {"key": parts[0], "page": parts[1], "route": parts[2], "door": parts[3], "undo": parts[4]}
+
+
+ACTIONS = []
 
 
 def parse_src():
@@ -92,6 +127,9 @@ def parse_src():
             continue
         if line.startswith("@read "):
             reads.append(parse_read(line))
+            continue
+        if line.startswith("@action "):
+            ACTIONS.append(parse_action(line))
             continue
         m = re.match(r"@topic (\S+) \| (.+)$", line)
         if m:
@@ -134,40 +172,142 @@ def parse_src():
 
 
 # ------------------------------------------------------------------------------------------------------- the registry
+# W1280 (TASKS #777 R3): the option table is read as the PROGRAM prints it — `config_onu keys`, through the host build of its one
+# printer (src/agent/ref/keys_tsv.c around src/common/gpon_keys_tsv.c gk_keys_tsv; gpon_keys.h THE KEY TABLE AS TEXT) — never by
+# a regex over the C source (until W1280 this script parsed GPON_KEYS, GPON_KEY_FORM, GPON_KEY_GUIDE, GPON_KEY_BITS and
+# GPON_KEY_ALSO out of gpon_keys.h with five patterns).
+KEYS_TSV = "build/host/keys_tsv"
+FLAG_LETTER = (("decl", "D"), ("secret", "S"), ("luci", "L"), ("olt", "P"), ("owner", "O"))
+_KEYS = None
+
+
+def keys_table_text():
+    """the option table's TSV, made by the host build of `config_onu keys` (built here first: make knows when it is stale) — or,
+    with GEN_REF_KEYS=FILE, read from FILE (that program's output, for a copy of the tree without its build: agent_ref_check's
+    selftest). The bytes are UTF-8 (the table's texts are)"""
+    f = os.environ.get("GEN_REF_KEYS")
+    if f:
+        with open(f, "rb") as fh:
+            raw, rc, err = fh.read(), 0, ""
+    else:
+        r = subprocess.run(["make", "-s", "-C", NG, KEYS_TSV], capture_output=True, text=True)
+        if r.returncode:
+            raise SystemExit("gen_ref: cannot build %s (make rc %d): %s" % (KEYS_TSV, r.returncode, (r.stderr or r.stdout)[-600:]))
+        r = subprocess.run([P(KEYS_TSV)], capture_output=True)
+        raw, rc, err = r.stdout, r.returncode, r.stderr.decode("utf-8", "replace")
+    text = raw.decode("utf-8")
+    if rc or not text.startswith("omng-keys 5\n") or not text.endswith("\n"):
+        raise SystemExit("gen_ref: %s gave no whole key table (rc %d): %s" % (f or KEYS_TSV, rc, err[-300:]))
+    return text
+
+
+def tsv_text(f):
+    """one escaped text field (gpon_keys.c gk_tsv_text: \\\\ \\n \\f \\t \\r as two characters; "-" = none) -> the text or None"""
+    if f in ("-", ""):
+        return None
+    return re.sub(r"\\(.)", lambda m: {"n": "\n", "f": "\f", "t": "\t", "r": "\r"}.get(m.group(1), m.group(1)), f)
+
+
+def compact_form(kind, spec):
+    """the reference's short form of an option's values from its kind and its form for programs (gk_form_spec)"""
+    a = spec.split(":")
+    if kind == "uint":
+        return "u:%s-%s" % (a[1], a[2])
+    if kind in ("enum", "flag"):   # (enum:A|B, or enumi:A|B — the words in any case, W1334 part O5c: the agent writes the words)
+        return "e:" + spec.split(":", 1)[1]
+    if kind in ("text", "safe", "file", "ident"):
+        return "%s<=%s" % (kind, a[1])
+    if kind == "prow":
+        return "row:%s<=%s" % (a[1], a[2])
+    return kind
+
+
 def load_keys():
-    h = read(P("src/common/gpon_keys.h"))
-    macros = {m.group(1): c_strings(m.group(2)) for m in re.finditer(r'#define (GK_\w+)\s+((?:"[^"]*"\s*)+)', h)}
-    body = h[h.index("GPON_KEYS[] = {"):h.index("#define GPON_KEYS_N")]
-    body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
-    keys = []
-    for m in re.finditer(r'\{\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*(GK_\w+|"[^"]*"),\s*([^}]*)\}', body):
-        reader = macros[m.group(5)] if m.group(5).startswith("GK_") else c_strings(m.group(5))
-        flags = m.group(6)
-        keys.append({"key": m.group(1), "trigger": m.group(2), "effect": m.group(3), "owner": m.group(4), "reader": reader,
-                     "flags": "".join(c for c, f in (("D", "GK_DECL"), ("S", "GK_SECRET"), ("L", "GK_LUCI")) if f in flags)})
-    ab = h[h.index("GPON_KEY_ALSO[] = {"):h.index("#define GPON_KEY_ALSO_N")]
-    ab = re.sub(r"/\*.*?\*/", "", ab, flags=re.S)
-    also = {}
-    for m in re.finditer(r'\{\s*"([^"]+)",\s*((?:"(?:[^"\\]|\\.)*"\s*)+)\}', ab):
-        also.setdefault(m.group(1), []).append(c_strings(m.group(2)))
-    # W1024 (W1022 14, 15): W1023's format table GPON_KEY_FORM — each option's format (kind, range / values) and plain meaning
-    fb = h[h.index("GPON_KEY_FORM[] = {"):h.index("#define GPON_KEY_FORM_N")]
-    fb = re.sub(r"/\*.*?\*/", "", fb, flags=re.S)
-    forms = {}
-    for m in re.finditer(r'\{\s*"([^"]+)",\s*GKF_(\w+),\s*(\d+)u,\s*(\d+)u,\s*(NULL|"[^"]*"),\s*((?:"(?:[^"\\]|\\.)*"\s*)+),'
-                         r'\s*(NULL|"[^"]*")\s*\}', fb):
-        kind, lo, hi = m.group(2).lower(), int(m.group(3)), int(m.group(4))
-        arg = c_strings(m.group(5)) if m.group(5) != "NULL" else None
-        form = ("u:%d-%d" % (lo, hi) if kind == "uint" else "e:" + arg if kind == "enum" else
-                "%s<=%d" % (kind, hi) if kind in ("text", "safe", "file", "ident") else
-                "row:%s<=%d" % (arg, hi) if kind == "prow" else kind)
-        forms[m.group(1)] = {"form": form, "meaning": c_strings(m.group(6)),
-                             "def": c_strings(m.group(7)) if m.group(7) != "NULL" else None}
-    for k in keys:
-        if k["key"] not in forms:
-            raise SystemExit("gen_ref: option %s has no row in gpon_keys.h GPON_KEY_FORM" % k["key"])
-        k.update(forms[k["key"]])
-    return keys, also
+    """[{key, trigger, effect, owner, reader, flags (D S L P O), form, meaning, def, side, detail, when, verify, risk, judge, bits}],
+    {key: [also]} — the table in its own order"""
+    global _KEYS
+    if _KEYS is not None:
+        return _KEYS
+    keys, also, k_of = [], {}, {}
+    lines = keys_table_text().split("\n")[1:-1]
+    home = {c[1]: c[9] for c in (x.split("\t") for x in lines) if c[0] == "cell" and len(c) == 11}
+    bits = []
+    for line in lines:
+        c = line.split("\t")
+        if c[0] == "bit":   # (W1334 §5.5, part O3: its key the cell row whose bits they are — iop_mask, home policy:iop_mask)
+            if len(c) != 11 or c[1] not in home:
+                raise SystemExit("gen_ref: a bit row of the key table it cannot read: %r" % line[:120])
+            bits.append({"key": home[c[1]], "bit": int(c[2], 16), "word": c[3], "known": c[4] == "1", "label": tsv_text(c[6]),
+                         "does": tsv_text(c[7]), "when": tsv_text(c[8]), "verify": tsv_text(c[9]), "risk": tsv_text(c[10])})
+            continue
+        if c[0] in ("group", "cell", "word", "fact"):   # W1334 §5.5 THE TABLES: profile_tables()
+            continue
+        if "." not in c[0]:
+            raise SystemExit("gen_ref: a row of a kind the key table reader does not know: %r" % line[:120])
+        if len(c) != 19:      # (W1334 K2c: column 19 the option's own label — the pages', not the reference's)
+            raise SystemExit("gen_ref: an option row of the key table with %d columns, not 19: %r" % (len(c), line[:120]))
+        fl = set(c[5].split(",")) if c[5] != "-" else set()
+        k = {"key": c[0], "trigger": c[1], "effect": c[2], "owner": c[3], "reader": c[4],
+             "flags": "".join(l for w, l in FLAG_LETTER if w in fl), "form": compact_form(c[14], c[6]), "meaning": c[8],
+             "side": c[9], "detail": tsv_text(c[10]), "when": tsv_text(c[11]), "verify": tsv_text(c[12]), "risk": tsv_text(c[13]),
+             "def": None if c[15] == "-" else c[15], "judge": c[16]}
+        if tsv_text(c[17]):
+            also.setdefault(c[0], []).append(tsv_text(c[17]))
+        keys.append(k)
+        k_of[c[0]] = k
+    if len(keys) < 50 or not bits:
+        raise SystemExit("gen_ref: the key table has only %d options, %d bit rows" % (len(keys), len(bits)))
+    _BITS[:] = bits
+    _KEYS = (keys, also)
+    return _KEYS
+
+
+_BITS = []   # the bit rows (the IOP mask's), each keyed by its cell row's home (policy:iop_mask): load_keys
+
+
+def profile_tables():
+    """W1334 §5.5 THE TABLES as `config_onu keys` prints them (omng-keys 5): {groups: [...], cells: [... with words], facts:
+    [...]} — read from the program's own serialisation, as the options are"""
+    groups, cells, facts, by = [], [], [], {}
+    for line in keys_table_text().split("\n")[1:-1]:
+        c = line.split("\t")
+        if c[0] == "group" and len(c) == 4:
+            groups.append({"id": c[1], "title": tsv_text(c[2]), "lead": tsv_text(c[3])})
+        elif c[0] == "cell" and len(c) == 11:
+            r = {"id": c[1], "kind": c[2], "cell": c[3], "name": tsv_text(c[4]), "group": c[5], "form": c[6],
+                 "common": c[7] == "1", "store": c[8], "home": c[9], "help": tsv_text(c[10]), "words": []}
+            cells.append(r)
+            by[r["id"]] = r
+        elif c[0] == "word" and len(c) == 4 and c[1] in by:
+            by[c[1]]["words"].append((c[2], tsv_text(c[3])))
+        elif c[0] == "fact" and len(c) == 4:
+            facts.append({"kind": c[1], "name": tsv_text(c[2]), "help": tsv_text(c[3])})
+        elif c[0] in ("group", "cell", "word", "fact"):
+            raise SystemExit("gen_ref: a %s row of the key table it cannot read: %r" % (c[0], line[:120]))
+    if len(groups) < 3 or len(cells) < 20 or len(facts) < 5:
+        raise SystemExit("gen_ref: the key table's identity tables read as %d groups, %d cells, %d facts" % (
+            len(groups), len(cells), len(facts)))
+    return {"groups": groups, "cells": cells, "facts": facts}
+
+
+def owner_keys(keys, cfg):
+    """W1280: the options the owner alone changes (GK_OWNER) outside the configuration agent.uc refuses whole (OWNER_ONLY) ->
+    the sentence try / run answer with (agent.uc's generated OWNER_KEYS and the safety topic: one text) — the row's agent text
+    `when` (an owner's row says there whose it is and where the owner sets it), else its meaning"""
+    return {k["key"]: "%s: %s — an agent never changes it; read it with get uci:%s" % (k["key"], k["when"] or k["meaning"], k["key"])
+            for k in keys if "O" in k["flags"] and k["key"].split(".")[0] != cfg}
+
+
+def def_note(d):
+    """the def column -> the keys.meaning note: default=V when an empty option means V (the default forms count the option
+    absent), shipped=V when the module ships V and an empty option is another setting; "" without a default value"""
+    if not d:
+        return ""
+    items = d.split("|")
+    v = next((x for x in items if x), None)
+    if v is None:
+        return ""
+    return (" default=" if "" in items else " shipped=") + v
 
 
 EFFECTS = [("reregister", "omcid re-registers with the OLT in process when what it presents changes: the OLT sees it; counts as an attempt"),
@@ -195,33 +335,57 @@ def owner_only_cfg():
 
 
 def topic_meanings(keys):
-    out = ["L: target meaning [default=V: the value the bring-up uses when the option is empty or refused]. target = the option "
-           "as try takes it"]
+    out = ["L: target meaning [default=V: what the option empty or absent means, V as the module ships it | shipped=V: the value "
+           "the module ships, while the option empty is another setting]. target = the option as try takes it"]
     for k in keys:
-        out.append("%s%s %s%s" % (KEY_TARGET, k["key"], k["meaning"], (" default=" + k["def"]) if k.get("def") else ""))
+        out.append("%s%s %s%s" % (KEY_TARGET, k["key"], k["meaning"], def_note(k.get("def"))))
     return out
 
 
 def topic_keys(keys, also):
     # (W1022: the source file that reads an option told an owner's agent nothing: the owner column is who applies it)
-    out = ["L: target effect owner flags form [also=TEXT]. target = the option as try takes it: omng agent try TARGET=VALUE "
+    out = ["L: target effect owner flags form side [also=TEXT]. target = the option as try takes it: omng agent try TARGET=VALUE "
            "(e.g. try uci:gpon.onu.uvlan=11). effect: " + "; ".join("%s = %s" % e for e in EFFECTS) +
            ". owner = the program that applies a change. flags: D declared to LuCI (its page says the effect), S secret (a credential: "
-           "counts as an attempt; never in history or a report), L written by a LuCI page, O the owner's only (try refuses it: the "
-           "agent's own access, set on the LuCI PON Logger page), - none. form = the values the option takes "
+           "counts as an attempt; never in history or a report), L written by a LuCI page, P part of what the OLT sees (a field of the "
+           "profile: help profile), O the owner's only (try refuses it: the "
+           "agent's own access and the personal-data consent, set on the LuCI PON Logger page), - none. form = the values the option takes "
            "(every writer's validator refuses others; try's dry run asks it): u:LO-HI a number, e:A|B one of, text<=N / "
            "safe<=N / file<=N / ident<=N at most N characters, row:K<=N a list of at most N rows of grammar K (help profile), "
-           "any other word = a grammar of its own (get key:KEY says it in words). "
-           "What each option means: help keys.meaning. get key:NAME = these facts, NAME = the target without uci:."]
-    oo = owner_only_cfg()
+           "any other word = a grammar of its own (get key:KEY says it in words). side = where a change shows: olt (the OLT "
+           "reads it or meets its effect), router (the router meets it: delivery, the EEPROM it reads, the host lane, the LCT), "
+           "module (the module's own behaviour). "
+           "What each option means: help keys.meaning; when to change it, what to read after, what a wrong value costs, and every "
+           "bit of a bit option: help keys.guide. get key:NAME = these facts + the text LuCI shows for it, NAME = the target "
+           "without uci:."]
     for k in keys:
-        flags = k["flags"] + ("O" if k["key"].split(".")[0] == oo else "")
-        rec = "%s%s %s %s %s %s" % (KEY_TARGET, k["key"], k["effect"], k["owner"], flags or "-", k["form"])
+        flags = k["flags"]                               # (W1280: O = GK_OWNER, the table's own column)
+        rec = "%s%s %s %s %s %s %s" % (KEY_TARGET, k["key"], k["effect"], k["owner"], flags or "-", k["form"], k["side"])
         if k["trigger"] != "change":
             rec += " trigger=" + k["trigger"]
         for a in also.get(k["key"], []):
             rec += " also=" + a
         out.append(rec)
+    return out
+
+
+def topic_guide(keys):
+    """W1265 (TASKS #767): every row's agent texts and every bit row (gpon_keys.h, one table since W1280). W1271: ONE line per option (and per bit) —
+    the three texts of an option on three lines repeated its target twice (8 KB of the 53 KB topic once every option had them)"""
+    out = ["L: target | when | verify | risk. when = the symptom that makes a change the right move, and the field or command "
+           "that shows it; verify = what to read after the change; risk = what a wrong value costs, beyond the effect class of "
+           "help keys; - = not written. A bit option has one line per bit too: target bit=0xNN WORD | does | when | verify | "
+           "risk; does = what the bit does, read from omcid's source (effect=unknown at its start: what it changes in the "
+           "traffic is not decoded). One option alone: get key:NAME (these texts and the one LuCI shows)"]
+    for k in keys:
+        t = KEY_TARGET + k["key"]
+        if any(k.get(f) for f in ("when", "verify", "risk")):
+            out.append(" | ".join([t] + [k.get(f) or "-" for f in ("when", "verify", "risk")]))
+    # (W1334 §5.6, part O3: the bits are the IOP mask's — an item of the custom profile's `list policy`, target policy:iop_mask)
+    for b in _BITS:
+        out.append(" | ".join(["%s bit=0x%02x %s" % (b["key"], b["bit"], b["word"]),
+                               ("" if b["known"] else "effect=unknown ") + b["does"]] +
+                              [b.get(f) or "-" for f in ("when", "verify", "risk")]))
     return out
 
 
@@ -286,7 +450,7 @@ def walk(spec, path, S, out, defs_used, inline_max, inlined=None):
         if nullable:
             out.append((path, "o?", None))
         for k, v in spec.items():
-            if k in ("__nullable__", "__optional__"):
+            if k in ("__nullable__", "__optional__", "__installed__"):
                 continue
             if k == "secret" and v is True:
                 continue
@@ -312,7 +476,7 @@ def count_leaves(spec, S, seen=()):
             return count_leaves(S["defs"][spec[1:]], S, seen + (spec[1:],))
         return 1
     if isinstance(spec, dict):
-        return sum(count_leaves(v, S, seen) for k, v in spec.items() if k not in ("__nullable__", "__optional__", "secret"))
+        return sum(count_leaves(v, S, seen) for k, v in spec.items() if k not in ("__nullable__", "__optional__", "__installed__", "secret"))
     if isinstance(spec, list) and spec and spec[0] in ("list", "map"):
         return count_leaves(spec[1], S, seen)
     return 1
@@ -366,7 +530,9 @@ DOC_LEGEND = ("L: path type [class] [u=unit] [v=values] [m=meaning]. path: a.b =
               "string, b bool, x int|str, ? = may be null, o?/l? = the object/list may be null, o = a member as a whole (its note "
               "covers the fields below it), ->NAME = the object's fields are in help doc.defs under NAME. class (privacy): none = "
               "diagnostic, p personal (a report carries it only with the user's consent), s secret (credential: never leaves the "
-              "module), own = the class its own row names (its `class` member, or `secret` true). unit: the name's suffix says it "
+              "module), own = the class its own row names (its `class` member, or `secret` true), authored = a model document's "
+              "text: as none, but personal where the document says its model is installed (persona base.local, a library entry's "
+              "installed), the family's or the module's words (its row's source) apart. unit: the name's suffix says it "
               "(the units line above); u= = another unit; neither = none (a count, an id, a code). A time point's clock (monotonic "
               "or epoch) is in its m= where known. A doc topic's second line: src = where to read it; key K = the fields are "
               "under member K of the envelope {schema, tool, version, pid, uptime_s, updated_s, K:{...}}; bare = they are the "
@@ -455,8 +621,6 @@ def doc_table():
     S, DOC = schema()
     out = []
     for tool in S["tools"]:
-        if tool in DOC.get("retired", {}):
-            continue
         src = DOC["tools"][tool]["src"]
         m = re.match(re.escape(RUN_DIR) + r"([a-z0-9_]+)\.json$", src)
         out.append((tool, m.group(1) if m else None, src))
@@ -474,8 +638,6 @@ def doc_topics(S, DOC):
              "live). age=yes: the document carries updated_s (monotonic s when written) and pid (its envelope's, or a bare "
              "document's own), so get doc: answers age_s (seconds since written) and writer_running; age=no: both null."]
     for tool in S["tools"]:
-        if tool in DOC.get("retired", {}):
-            continue
         t = tools[tool]
         rows, inl = [], []
         walk(S["tools"][tool], "", S, rows, set(), 12, inl)
@@ -499,9 +661,6 @@ def doc_topics(S, DOC):
             lines.append(field_rec(path, ty, c, units, notes))
         lines[2:] = fold_rows(lines[2:])
         topics.append({"name": "doc." + tool, "scope": "fields", "lines": lines})
-    retired = DOC.get("retired", {})
-    if retired:
-        index.append("retired (no producer on this image; older reports only): " + " ".join(sorted(retired)))
     dl = [DOC_TOPIC_LEGEND]
     for name in sorted(defs_used):
         rows = []
@@ -554,11 +713,18 @@ def event_kinds():
 
 
 def topic_events(S, units, DOC):
-    out = ["L: kind fields: meaning. Every event: t_ms (ms of this boot's monotonic clock, stored by its source: an event never "
-           "changes), kind and wall (t_ms on the wall clock, UTC, through the clock of the reply: help exit clock); a source's own "
-           "`kind` member is renamed type. cursor = \"BOOT8.T_MS.K\" (K = rank among same-time events; BOOT8.T_MS.0 = from moment "
-           "T_MS). The rings keep their newest 32 entries (PLOAM messages 48 + 32 kept near state changes, optic 8), the OMCI "
-           "recording its newest records: lost[] says, per kind, what its source no longer holds (dropped, from_t_ms)."]
+    out = ["L: kind fields: meaning. Every event: t_ms (ms of this boot's monotonic clock, stored by its source: an event's "
+           "t_ms and kind never change; the members of a run grow while it lasts — ploam_msg count / last_ms, refused count, drop "
+           "state / exits / end_ms until closed, omcid_start running / mib_loaded / mib_error), kind and wall (t_ms on the wall "
+           "clock, UTC, through the clock of the reply: help exit clock); a source's own `kind` member is renamed type. cursor = "
+           "\"BOOT8.T_MS.K\" (K = rank among same-time events; BOOT8.T_MS.0 = from moment T_MS, BOOT8 = the reply's boot). The "
+           "rings keep their newest 32 entries (PLOAM messages 48 + 32 kept near state changes, optic 8), drops its newest 4 "
+           "records, the OMCI recording its newest records (a refused burst that may have begun in what it overwrote is left "
+           "out): lost[] says, per kind, what its source no longer holds (dropped; null = not counted: an omci_ngd restart of "
+           "this boot takes every ring's earlier entries) and from when it is complete (from_t_ms). A row with gap{from_ms, "
+           "to_ms} is a window omci_ngd did not read that device at all (source onu|optic overflow — the driver's overflow "
+           "flag, no count — | stall | unsubscribed; to_ms and from_t_ms null = not read now): nothing of that window is in "
+           "any ring. The agent's own records come from history (help verbs history: its last 16-32 KiB)."]
     for k in event_kinds():
         if k in EVENT_DOC:
             tool, sub, what = EVENT_DOC[k]
@@ -584,7 +750,7 @@ def topic_events(S, units, DOC):
             walk(spec[1] if isinstance(spec, list) else spec, "", S, rows, set(), 10 ** 6)
             fields, nested = [], set()
             for path, ty, c in rows:
-                top = re.split(r"[.\[]", path, 1)[0]
+                top = re.split(r"[.\[]", path, maxsplit=1)[0]
                 if top != path:               # a member of a nested object (ploam's credential): the object, once
                     if top not in nested and top not in EVENT_DROP:
                         nested.add(top)
@@ -719,8 +885,13 @@ def topic_safety():
     att = {k: int(re.search(r"\b%s = (\d+)[,;]" % k, fx).group(1))
            for k in ("ACCEPTED_ACK", "REFUSED_WARN", "REFUSED_ACK", "COOLDOWN_S", "HELD_S", "REJECT_K")}
     att["PASSWORD_WINDOW_MS"] = int(re.search(r"\bPASSWORD_WINDOW_MS = (\d+);", read(P("src/assist/diagnose.uc"))).group(1))
-    cred = sorted(re.findall(r"'((?:uci|env):[\w.]+)': true", uc[uc.index("const CRED"):uc.index("const HIDDEN_ONLY")]))
-    hidden = sorted(re.findall(r"'((?:uci|env):[\w.]+)': true", uc[uc.index("const HIDDEN_ONLY"):uc.index("const NO_STOP")]))
+    # W1280: a credential is the option table's (judge credential or S: get key:) and, for a U-Boot variable, agent.uc ENV_CRED's
+    # (VARIABLE -> its judge class: line = a hidden value no registration reads at once)
+    env_cred = dict(re.findall(r"'(env:\w+)': '(\w+)'", uc[uc.index("const ENV_CRED"):uc.index("function classify")]))
+    if not env_cred:
+        raise SystemExit("gen_ref: agent.uc's ENV_CRED could not be read")
+    cred = sorted(["uci:" + k["key"] for k in load_keys()[0] if k["judge"] == "credential" or "S" in k["flags"]] + list(env_cred))
+    hidden = sorted(t for t, j in env_cred.items() if j != "credential")
     dt = door_table(uc)
     out = []
     for d in dt["doors"]:
@@ -751,13 +922,22 @@ def topic_safety():
                "NAME's door from the env and value lines above, as try would judge env:NAME=VALUE")
     out.append("owner_only %s.* (try uci:%s.SEC.OPT, a run command naming %s): refused rc 6 — %s" % (dt["owner"], dt["owner"],
                dt["owner"], dt["owner_sentence"]))
-    for cls, what in (("env", "the boot loader variables are read before it runs; revert EID restores every one it changed"),
-                      ("config", "the /etc/config files are read before it runs; revert EID restores every one it changed, created or "
-                                 "removed"),
-                      ("cancel", "revert EID runs the same program's reset --cancel")):
-        ws = sorted({w for c, w in dt["save"] if c == cls})
-        if ws:
-            out.append("run.save.%s %s: %s" % (cls, what, " · ".join(ws)))
+    for k, s in sorted(owner_keys(load_keys()[0], dt["owner"]).items()):
+        out.append("owner_only uci:%s (try, a run command naming %s): refused rc 6 — %s" % (k, k.split(".")[-1], s))
+    # W1283 (TASKS #777 R4): run's rail by snapshot — agent.uc RUN_KEEP (what every run reads before and after its command) and
+    # RUN_UNDO (a program's own pending undo, read from its record)
+    out.append("run.save every run -- COMMAND reads the state below before the command and again after it, whatever the command "
+               "(a script, an editor, cp, sed -i ...); what it changed is kept and revert EID restores it (a value changed again since "
+               "is kept, as for a trial); saved[] names each target (env:NAME, file:PATH, link:PATH, cmd:...); a command that changed "
+               "none of it has nothing to revert. The boot loader settings unreadable before the command = nothing run (rc 6)")
+    for cls, what in dt["keep"]:
+        out.append("run.save.%s %s" % (cls, what))
+    for cls, what in dt["undo"]:
+        out.append("run.undo.%s %s; the run is then that program's: its revert runs the program's undo and restores nothing else "
+                   "the snapshot saw" % (cls, what))
+    out.append("run.undo a command that REMOVES such a record (omci_assist undo ID, omng unit_env reset --cancel, by any spelling) is "
+               "the program's too and not revertible (revertible false, warning says so): a restore would put a fix back behind the "
+               "assistant's record, or re-arm a reset to defaults no one acknowledged; the program's own command redoes it")
     return out + [
         "trial.default %s s (omci_agent.main.revert_after); longest %s s (main.max_revert_after); --revert-after / extend --by inside it" %
         rev.groups(),
@@ -772,6 +952,11 @@ def topic_safety():
         "reverted early for looping on: its verdict says better or same" % (t["AG_RESETS_LOOP"], t["AG_RESETS_WINDOW_S"],
                                                                            t["AG_RESETS_LOOP"], t["AG_RESETS_WINDOW_S"]),
         "revert.heartbeat --heartbeat S: no omng agent call for S s",
+        "revert.tv a TV delivery trial (uci:gpon.onu.mc_vlan): TV reached the router at the apply (doc:tv services[].traffic, the "
+        "router port's multicast frames) and no TV frame reached it for %s s across two counter reads after the change while the "
+        "router still holds a channel (watching.channels); such a trial is held or better only once TV frames reached the router "
+        "after the change, else pending (closed undecided: --keep-if-held never keeps it); its olt{before,after} sides carry "
+        "tv{reached_router,to_router_packets,to_router_pps,read_s,channels,since_apply}" % t["AG_TV_QUIET_S"],
         "revert.retry a failed revert is retried 3 times (10, 30, 60 s), then left revert-failed for the next boot",
         "verdict.settle the change settles %s s after the first O5 that follows the apply (and the omcid restart it causes): the OLT "
         "MIB resets before that are the re-registration's own and the loop the line may already have been in, never counted. held = "
@@ -822,8 +1007,9 @@ def js_unq(t):
 
 def door_table(uc):
     """agent.uc's door table (between "// <door table" and "// </door table>"): DOORS — one entry per door, by EFFECT (what,
-    trial, env, value, uci, item, run) —, OWNER_ONLY + OWNER_SENTENCE (the latter from just below the block), RUN_SAVE and ASK (what the
-    owner is told: a row per door and per attempt limit, TASKS #678)"""
+    trial, env, value, uci, item, run) —, OWNER_ONLY + OWNER_SENTENCE (the latter from just below the block), RUN_KEEP + RUN_UNDO
+    (run's rail: what every run reads, and the programs' own undos) and ASK (what the owner is told: a row per door and per attempt
+    limit, TASKS #678)"""
     blk = uc[uc.index("// <door table"):uc.index("// </door table>")]
     S = JS_STR
     doors = []
@@ -848,16 +1034,22 @@ def door_table(uc):
         })
     owner = re.search(r"^const OWNER_ONLY = " + S + ";$", blk, re.M)
     sent = re.search(r"^const OWNER_SENTENCE = ((?:" + S + r"(?: \+\n\t)?)+);$", uc, re.M)
-    save_b = blk[blk.index("const RUN_SAVE"):]
-    triple = r"\[ '(\w+)', " + S + ", " + S + r" \]"
-    save = [(m.group(1), js_unq(m.group(3))) for m in re.finditer(triple, save_b[:save_b.index("const ASK")])]
+    def obj_rows(name, upto):
+        b = blk[blk.index("const %s = {" % name):]
+        return [(m.group(1), js_unq(m.group(2))) for m in re.finditer(r"^\t(\w+): " + S + ",?$", b[:b.index(upto)], re.M)]
+    keep = obj_rows("RUN_KEEP", "};")
+    undo = obj_rows("RUN_UNDO", "};")
     ask_b = blk[blk.index("const ASK = {"):]
     ask = {m.group(1): js_unq(m.group(2)) for m in re.finditer(r"^\t(\w+): " + S + ",?$", ask_b, re.M)}
-    if (len(doors) < 4 or not owner or not sent or not save or any(len(r) != 2 for d in doors for r in d["run"]) or
+    # the github door's sentence is gh_issue's own (`gh_issue consent`; agent.uc's ask_text reads it): its one home is gh_issue.h
+    gh = re.search(r'^#define GH_CONSENT_TEXT ((?:"(?:[^"\\]|\\.)*"\s*\\?\s*)+)', read(P("src/gh_issue/gh_issue.h")), re.M)
+    if gh and "github" not in ask:
+        ask["github"] = "".join(re.sub(r"\\(.)", r"\1", x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', gh.group(1)))
+    if (len(doors) < 4 or not owner or not sent or not keep or not undo or any(len(r) != 2 for d in doors for r in d["run"]) or
             any(len(r) != 4 for d in doors for r in d["uci"]) or any(len(r) != 3 for d in doors for r in d["item"]) or
             set(ask) != {d["name"] for d in doors} | {"accepted", "refused", "cooldown"}):
         raise SystemExit("gen_ref: agent.uc's door table could not be read (every door and every attempt limit needs its ASK row)")
-    return {"doors": doors, "owner": owner.group(1), "save": save, "ask": ask,
+    return {"doors": doors, "owner": owner.group(1), "keep": keep, "undo": undo, "ask": ask,
             "owner_sentence": "".join(js_unq(x) for x in re.findall(S, sent.group(1)))}
 
 
@@ -868,6 +1060,17 @@ def value_rows(text):
     for m in re.finditer(r"\[ " + S + r", \[ (.*?) \], " + S + r" \]", text):
         out.append((js_unq(m.group(1)), [js_unq(x) for x in re.findall(S, m.group(2))], js_unq(m.group(3))))
     return out
+
+
+def topic_actions():
+    """W1264 (TASKS #768 item 1): the action map — one record per LuCI write control (agent_ref.in @action); the gate
+    (agent_ref_check.py clause M) holds it against luci-app-gpon's ACL, its rpcd plugin and its pages"""
+    if not ACTIONS:
+        raise SystemExit("gen_ref: agent_ref.in has no @action line (the actions topic)")
+    keys = [a["key"] for a in ACTIONS]
+    if len(set(keys)) != len(keys):
+        raise SystemExit("gen_ref: an @action KEY twice: %s" % sorted({k for k in keys if keys.count(k) > 1}))
+    return ["%s | %s | %s | %s | %s" % (a["key"], a["page"], a["route"], a["door"], a["undo"]) for a in ACTIONS]
 
 
 def topic_inspect(reads):
@@ -887,7 +1090,8 @@ def topic_rpcd():
     tr = set(tok["read"]["ubus"]["omci.agent"])
     out = ["methods read (this login): %s" % " ".join(v for v in read_v if v in tr and acl_of(v) == "read"),
            "methods write (this login; recorded): %s" % " ".join(v for v in write_v if v in tok_m and v not in tr),
-           "method VERB params {args:[WORD...] (<= 64 strings), stdin?:TEXT}: runs omng agent VERB --json WORD... ; reply = its "
+           "method VERB params {args:[WORD...] (<= 64 strings)} (try also stdin?:TEXT: profile:-): runs omng agent VERB --json "
+           "WORD... ; reply = its "
            "--json object + rc"]
     return out
 
@@ -939,21 +1143,48 @@ def topic_me():
     return ["%s %s" % (m.group(1), m.group(2)) for m in re.finditer(r'\{ (\d+), "([^"]+)" \}', body)]
 
 
+def file_target():
+    """W1334 part R2b (W1429): get file:'s bounds — 64 KiB, and each status document whole at its own bound (ag_state.c FILE_DOCS):
+    omcid's three from src/common/omng_status.h, library.json's from src/omcid/omcid_library.h (OMCID_LIB_DOC / _MAX), of which
+    src/agent/ag.h holds the two copies the applet compiles with — a copy that differs refuses the generation (gate 2kt)"""
+    st = defines(P("src/common/omng_status.h"), r"OMNG_(?:OMCID|PERSONA|OWNER)_DOC_MAX")
+    lib = defines(P("src/omcid/omcid_library.h"), r"OMCID_LIB_DOC_MAX")
+    ag = defines(P("src/agent/ag.h"), r"AG_LIBRARY_DOC_MAX")
+    lib_path = re.search(r'#define OMCID_LIB_DOC\s+"([^"]+)"', read(P("src/omcid/omcid_library.h")))
+    ag_path = re.search(r'#define AG_D_LIBRARY\s+AG_RUN_DIR "([^"]+)"', ag_h())
+    run_dir = re.search(r'#define AG_RUN_DIR\s+"([^"]+)"', ag_h())
+    if len(st) != 3 or not lib or not ag or not lib_path or not ag_path or not run_dir:
+        raise SystemExit("gen_ref: the status documents' bounds could not be read (omng_status.h, omcid_library.h, ag.h)")
+    if ag["AG_LIBRARY_DOC_MAX"] != lib["OMCID_LIB_DOC_MAX"] or run_dir.group(1) + ag_path.group(1) != lib_path.group(1):
+        raise SystemExit("gen_ref: src/agent/ag.h AG_LIBRARY_DOC_MAX / AG_D_LIBRARY (%s, %s) differ from src/omcid/omcid_library.h "
+                         "OMCID_LIB_DOC_MAX / OMCID_LIB_DOC (%s, %s): copy them again" % (
+                             ag["AG_LIBRARY_DOC_MAX"], run_dir.group(1) + ag_path.group(1), lib["OMCID_LIB_DOC_MAX"],
+                             lib_path.group(1)))
+    docs = [("omcid.json", st["OMNG_OMCID_DOC_MAX"]), ("persona.json", st["OMNG_PERSONA_DOC_MAX"]),
+            ("owner.json", st["OMNG_OWNER_DOC_MAX"]), ("library.json", lib["OMCID_LIB_DOC_MAX"])]
+    return ("file:PATH get an absolute path, up to 64 KiB; a status document of omcid whole, up to its own bound (%s): one "
+            "larger is refused; /proc/driver/onu/{gtc,gtc_clear,merge} need --read-clears" % ", ".join(
+                "%s/%s %d bytes" % (run_dir.group(1), n, int(v) - 1) for n, v in docs))
+
+
 def topic_targets(verbs):
     return [
-        "uci:CFG[.SEC[.OPT]] get,try a UCI package / section / option (/etc/config); reply exists, value, secret, key (the option's facts)",
-        "key:CFG.SEC.OPT get the option's registry facts: effect owner trigger secret note format meaning default also[] reader known "
-        "(help keys)",
+        "uci:CFG[.SEC[.OPT]] get,try a UCI package / section / option (/etc/config); reply exists, value, secret, key (the option's facts); "
+        "try changes options, and of sections only a custom profile (uci:gpon.u_NAME=profile makes it, uci:gpon.u_NAME= removes it: "
+        "help profile)",
+        "key:CFG.SEC.OPT get the option's registry facts: effect owner trigger secret owner_only judge note format meaning default "
+        "unchanged[] (the stored values that are its default; null = the option absent) also[] side detail (the text LuCI shows for "
+        "it) when verify risk bits[]{bit,word,known,label,does,when,verify,risk} (help keys, keys.guide)",
         "env:NAME get,try one U-Boot variable (fw_printenv); env:* = all",
         "me:CLASS[.INST[.ATTR]] get omcid's MIB: one ME (me.get) or every instance of a class with values (mib.dump); numbers; ATTR 1-16",
         "service:NAME get,try a procd service: init_script, state (running|stopped|crash-loop or stopped), instances, running, procd",
         "driver:onu|optic VERB [ARGS] get a driver CLI GETTER (its name ends in g); the words after it up to the next option or target",
-        "file:PATH get an absolute path, up to 64 KiB; /proc/driver/onu/{gtc,gtc_clear,merge} need --read-clears",
+        file_target(),
         "proc:[NAME] get the processes, from /proc (none started): value {processes, kernel_threads (counted, not listed), cut, "
         "list[]{pid, ppid, name, state (the kernel's letter: R running, S sleeping, D waiting on I/O, Z ended and not reaped, T "
         "stopped), threads, rss_kb, vsz_kb (memory held / mapped), cpu_ms (CPU time since it started), age_s (since it started; "
         "small beside the uptime = restarted), cmd}}, largest rss_kb first; proc:NAME = only those named NAME (exists false: none)",
-        "profile: get,try the module's identity to the OLT: get = doc:omcid persona + writer_running; try: help profile",
+        "profile: get,try the module's identity to the OLT: get = doc:persona persona + writer_running; try: help profile",
         "doc:NAME get a status document by its name in help docs (the first word: doc:ngd_events is events.json) + age_s (seconds "
         "since written, monotonic; null for a bare document: help docs age=no) + writer_running; a name that is not a file says where "
         "it comes from; doc:live adds sample_age_s (its newest sample's age: help docs)",
@@ -962,15 +1193,19 @@ def topic_targets(verbs):
 
 # -------------------------------------------------------------------------------------------------------------- profile
 def profile_fields():
-    """src/common/profile_fields.h PROFILE_FIELDS -> [{id, pclass, me, uci, dev, stk, module, kind, exported}]"""
+    """src/common/profile_fields.h PROFILE_FIELDS -> [{id, pclass, me, uci, dev, stk, module, kind, exported, report, cell,
+    form, name, group, common, help}]"""
     h = read(P("src/common/profile_fields.h"))
     body = re.sub(r"/\*.*?\*/", "", h[h.index("PROFILE_FIELDS[] = {"):h.index("#define PROFILE_FIELDS_N")], flags=re.S)
     S = r'(NULL|"(?:[^"\\]|\\.)*")'
     rows = []
-    for m in re.finditer(r'\{ "([^"]+)", "([^"]+)", %s, %s, %s, %s, "([^"]*)", "([^"]+)", (true|false) \}' % (S, S, S, S), body):
+    for m in re.finditer(r'\{ "([^"]+)", "([^"]+)", %s, %s, %s, %s, "([^"]*)", "([^"]+)", (true|false), %s, %s, %s, %s, %s, (true|false), %s \}' % (S, S, S, S, S, S, S, S, S, S),
+                         body):
         v = lambda g: None if m.group(g) == "NULL" else c_strings(m.group(g))     # noqa: E731
         rows.append({"id": m.group(1), "pclass": m.group(2), "me": v(3), "uci": v(4), "dev": v(5), "stk": v(6),
-                     "module": m.group(7), "kind": m.group(8), "exported": m.group(9) == "true"})
+                     "module": m.group(7), "kind": m.group(8), "exported": m.group(9) == "true", "report": v(10),
+                     "cell": v(11), "form": v(12), "name": v(13), "group": v(14), "common": m.group(15) == "true",
+                     "help": v(16)})
     if len(rows) < 20 or len(rows) != body.count("{ \""):
         raise SystemExit("gen_ref: src/common/profile_fields.h PROFILE_FIELDS could not be read (%d rows)" % len(rows))
     return rows
@@ -981,24 +1216,19 @@ PROFILE_NEVER = ("delivery", "credential", "hardware")
 
 
 def prow_grammar():
-    """src/common/omng_prof_rows.h: {kinds: [(option, KIND, grammar)], actions: [...], facts: [...]} — the option table and the
-    fact words from its header comment (the interface every package branches from), the actions from its OMNG_PACT_* enum"""
+    """src/common/omng_prof_rows.h: {kinds: [(option, KIND, grammar)], actions: [...], facts: [...]} — the custom profile's list
+    table from its header comment (the interface every package branches from), the actions from its OMNG_PACT_* enum; the fact
+    kinds a switch names are `config_onu keys`' own `fact` rows (W1334 §5.5 "The fact kinds", part O3: PROFILE_FACTS, their one
+    home — never a word list of this file)"""
     h = read(P("src/common/omng_prof_rows.h"))
     kinds = [(m.group(1), m.group(2), re.sub(r"\s*\|\s*", "|", m.group(3).strip()))
-             for m in re.finditer(r"^ \*\s+gpon\.onu\.(persona_\w+)\s+OMNG_PROW_(\w+)\s+(\S+(?: \| \S+)*)", h, re.M)]
+             for m in re.finditer(r"^ \*\s+gpon\.u_NAME\.(\w+)\s+OMNG_PROW_(\w+)\s+(\S+(?: \| \S+)*)", h, re.M)]
     acts = [a.lower() for a in re.findall(r"OMNG_PACT_(\w+)", h[h.index("enum { OMNG_PACT_CREATE"):]) if a != "_N"]
-    fm = re.search(r"omng_prow_fact_words\(\)\s+((?:\w+ )+\w+)\s*$", h, re.M)
-    if len(kinds) != 5 or len(acts) != 8 or not fm:
-        raise SystemExit("gen_ref: src/common/omng_prof_rows.h's option table, OMNG_PACT_* or fact words could not be read")
-    return {"kinds": kinds, "actions": acts, "facts": fm.group(1).split()}
-
-
-def profile_reset(rows):
-    """the options choosing a profile as the model unsets (`omng profile use NAME`, pf_doc.c pf_plan step 2 — the plan is the
-    applet's, W1245): the owner's homes of the model, family and change rows but the base itself and persona_fact (set to the
-    profile's recorded family rows, step 3)"""
-    return [r["uci"] for r in rows if r["uci"] and r["pclass"] in ("model", "family", "change") and
-            r["uci"] not in ("gpon.onu.persona", "gpon.onu.persona_fact")]
+    facts = [f["kind"] for f in profile_tables()["facts"]]
+    if len(kinds) != 5 or len(acts) != 8 or len(facts) < 5:
+        raise SystemExit("gen_ref: src/common/omng_prof_rows.h's list table, OMNG_PACT_* or the key table's fact rows could not "
+                         "be read")
+    return {"kinds": kinds, "actions": acts, "facts": facts}
 
 
 def profile_keys(rows):
@@ -1010,21 +1240,69 @@ def profile_keys(rows):
 def topic_profile():
     rows, g = profile_fields(), prow_grammar()
     out = ["row.%s %s" % (o, gr) for o, _k, gr in g["kinds"]]
-    out.append("row.words ACTION %s; FACT %s; SCOPE device|stack; WORD a quirk word (library.json quirks[]); RESULT 0-7|9; "
-               "CLASS, INSTANCE 0-65535; MASK 0x0001-0xffff (set get get_next get_current_data set_table); "
-               "N 1-16; no blank" % (" ".join(g["actions"]), " ".join(g["facts"])))
+    out.append("row.words ACTION %s; KIND %s (or a cell row's id: the cell rows below); LAYER model|family; NAME a policy row "
+               "(cell rows of kind policy, with their words); RESULT 0-7|9; CLASS, INSTANCE 0-65535; MASK 0x0001-0xffff (set "
+               "get get_next get_current_data set_table); N 1-16; no blank" % (" ".join(g["actions"]), " ".join(g["facts"])))
     for r in rows:
         if r["pclass"] in PROFILE_NEVER or not r["uci"]:
             continue
         out.append("f %s %s %s | %s | %s" % (r["id"], r["pclass"], (r["uci"] or "-").replace("gpon.onu.", ""), r["me"] or "-",
                                             r["module"]))
-    out.append("import.only (no option: an export brings it; get profile: facts[]) %s" % " ".join(
-        r["id"] for r in rows if not r["uci"] and r["pclass"] not in PROFILE_NEVER))
+    out.append("custom (no option of the unit: an item of the custom profile — a cell, a policy row, its class / attr / answer "
+               "/ fact lists: the cell rows' homes below — or an import brings it) %s" % " ".join(
+                   r["id"] for r in rows if not r["uci"] and r["pclass"] not in PROFILE_NEVER))
     for cls in PROFILE_NEVER:
         out.append("never.%s %s" % (cls, " ".join((r["uci"] or r["id"].split(".", 1)[-1]).replace("gpon.onu.", "")
                                                  for r in rows if r["pclass"] == cls)))
-    out.append("reset %s" % " ".join(u.replace("gpon.onu.", "") for u in profile_reset(rows)))
+    # W1334 §5.5 THE TABLES (the pages' layout, `config_onu keys`): the groups, every cell row (kind attribute | shape | policy:
+    # the coordinate, its form, common, its store and home; a policy row's words), the fact kinds a switch names
+    t = profile_tables()
+    for gr in t["groups"]:
+        out.append("group %s %s | %s" % (gr["id"], gr["title"], gr["lead"]))
+    for r in t["cells"]:
+        out.append("cell %s %s %s %s %s%s %s %s | %s%s" % (r["id"], r["kind"], r["cell"], r["group"], r["form"],
+                                                          " common" if r["common"] else "", r["store"], r["home"], r["name"],
+                                                          (" | " + r["help"]) if r["help"] else ""))
+        if r["words"]:
+            out.append(" words %s" % "; ".join("%s=%s" % w for w in r["words"]))
+    for f in t["facts"]:
+        out.append("fact %s %s | %s" % (f["kind"], f["name"], f["help"]))
     return out
+
+
+def topic_reset():
+    """W1403 (W1334 §5.5.1): the identity settings this firmware reset at an upgrade or a restore, from THE table
+    (`sh src/config_onu/files/gpon_config_migrate --identity-table`, which prints it and does nothing else): each one's page
+    label, the page it was on, where the same thing is set now (or why it is gone) and — K2c — the row of the identity's tables
+    (`config_onu keys`: cell:ID / group:ID) that place is, its option — never a value (the values are the owner's notice, on the
+    unit's page and `omng config_onu notice` only)"""
+    import subprocess
+    p = subprocess.run(["sh", P("src/config_onu/files/gpon_config_migrate"), "--identity-table"], capture_output=True, text=True,
+                       timeout=30, env={"PATH": "/usr/bin:/bin"})
+    rows = [l.split("\t") for l in p.stdout.split("\n") if l]
+    if p.returncode or not rows or any(len(r) != 6 for r in rows):
+        raise SystemExit("gen_ref: gpon_config_migrate --identity-table gave no table (rc %d): %r" % (p.returncode, p.stdout[:200]))
+    # K2b: a carry row (kind carry:COORD) is an option whose value the upgrade KEPT, as the custom profile's cell COORD, when the
+    # older firmware had it in use; otherwise it is reset like the others. W1334 part R2b (K2's hand-over): a profile row names
+    # the FILES it removes (kind profile: the directory /etc/omci-ng/<option>), and the table's ONE CONDITIONAL ROW — named by
+    # the table's own comment, read here so that a second conditional row, or none, refuses the generation — says when it goes
+    src = read(P("src/config_onu/files/gpon_config_migrate"))
+    cond = re.findall(r"ONE CONDITIONAL ROW: gpon\.onu\.(\w+) is a live option", src)
+    if len(cond) != 1 or not any(kind == "option" and opt == cond[0] for kind, opt, _l, _w, _n, _p in rows):
+        raise SystemExit("gen_ref: gpon_config_migrate names no ONE CONDITIONAL ROW of its table (%r)" % cond)
+
+    def what(kind, opt):
+        if kind == "option":
+            return "gpon.onu.%s%s" % (opt, " (only while it names a profile file the same upgrade removes)" if opt == cond[0] else "")
+        if kind.startswith("carry:"):
+            return "gpon.onu.%s (its value kept as the custom profile's cell %s when it was in use)" % (opt, kind[len("carry:"):])
+        if kind == "profile":
+            return "the files /etc/omci-ng/%s/x_* (each profile an earlier firmware installed)" % opt
+        raise SystemExit("gen_ref: gpon_config_migrate --identity-table: a row of kind %r" % kind)
+    return ["setting %s | was on %s | %s%s | %s" % (label, was, ("now on " + now) if not now.startswith("gone: ") else now,
+                                                    "" if place == "-" else " (the row %s of config_onu keys)" % place,
+                                                    what(kind, opt))
+            for kind, opt, label, was, now, place in rows]
 
 
 # --------------------------------------------------------------------------------------------------------------- verbs
@@ -1097,27 +1375,29 @@ def gen_h(verbs, reads):
             L.append('\t{ "%s", %s, %d, %d },' % (o["name"], k, lo, hi))
         L.append("};")
     L += ["", "/* the inspect verb's programs (agent_ref.in @read): only these words run (help inspect) */",
-          "enum { AGR_FLAG, AGR_U32, AGR_WORD, AGR_ENUM };",
-          "struct ag_rd_opt { const char *name; u8 kind; const char *vals; };    /* AGR_ENUM: vals \"a|b\" */",
+          "enum { AGR_FLAG, AGR_U32, AGR_WORD, AGR_ENUM, AGR_PATH };",
+          "struct ag_rd_opt { const char *name; u8 kind; const char *vals; bool req; };    /* AGR_ENUM: vals \"a|b\"; req: the "
+          "form needs it */",
           "struct ag_read { const char *name, *run, *pos; const struct ag_rd_opt *opts; u32 nopts; };   /* run \"omng\" = an applet; "
-          "pos NULL, \"mtd\" or \"e:a|b\" */"]
-    for r in reads:
+          "pos NULL or its positionals in order, space-separated: \"mtd\", \"path\", \"e:a|b\" */"]
+    for i, r in enumerate(reads):
         if r["opts"]:
-            L.append("static const struct ag_rd_opt AGR_%s[] = {" % r["name"])
+            L.append("static const struct ag_rd_opt AGR_%s_%d[] = {" % (r["name"], i))
             for o in r["opts"]:
-                L.append("\t{ %s, %s, %s }," % (c_str(o["name"]), o["kind"], c_str(o["vals"])))
+                L.append("\t{ %s, %s, %s, %s }," % (c_str(o["name"]), o["kind"], c_str(o["vals"]), "true" if o["req"] else "false"))
             L.append("};")
     L.append("static const struct ag_read AG_READS[] = {")
-    for r in reads:
-        opts = ("AGR_%s, ARRAY_LEN(AGR_%s)" % (r["name"], r["name"])) if r["opts"] else "NULL, 0"
+    for i, r in enumerate(reads):
+        opts = ("AGR_%s_%d, ARRAY_LEN(AGR_%s_%d)" % (r["name"], i, r["name"], i)) if r["opts"] else "NULL, 0"
         L.append("\t{ %s, %s, %s, %s }," % (c_str(r["name"]), c_str(r["run"]), c_str(r["pos"]), opts))
     L.append("};")
     L += ["", "/* the status documents (status_schema_v1.json tools + _doc.json src; TASKS #702 item 1): get doc:NAME takes the help doc.NAME",
-          " * topic's name; file = its file under /var/run/omci-ng without .json (NULL: no such file — src says where it comes from) */",
+          " * topic's name; file = its file under /var/run/omci-ng without .json; src = where a document that is NO file (file NULL)",
+          " * comes from — a file's src is its path, derived from file (NULL here: W1355, TASKS #792 X7) */",
           "struct ag_doc { const char *name, *file, *src; };",
           "static const struct ag_doc AG_DOCS[] = {"]
     for name, file, src in doc_table():
-        L.append("\t{ %s, %s, %s }," % (c_str(name), c_str(file), c_str(src)))
+        L.append("\t{ %s, %s, %s }," % (c_str(name), c_str(file), c_str(None if file else src)))
     L.append("};")
     L.append("")
     L.append("static const struct ag_verb VERBS[] = {")
@@ -1149,6 +1429,10 @@ def out_members(spec):
     return out
 
 
+def js_str(t):
+    return "'" + t.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
 def gen_uc_block(verbs):
     L = [UC_BEGIN + ": src/agent/ref/gen_ref.py writes this block from src/agent/ref/agent_ref.in — edit the source, run it>",
          "// each write verb's options for opts_parse: flags (no value), values (one value), accept (the doors --accept-one-way=DOOR names)",
@@ -1177,6 +1461,15 @@ def gen_uc_block(verbs):
           "// W1230: every identity option (PROFILE_FIELDS' label, model, family and change homes = gpon_keys.h GK_OLT): what a dry run's",
           "// preview hands omcid's profile_resolve",
           "const PROFILE_KEYS = [ %s ];" % ", ".join("'%s'" % u for u in profile_keys(profile_fields())),
+          "// W1280: the options the owner alone changes (gpon_keys.h GK_OWNER) outside OWNER_ONLY's configuration -> the sentence try",
+          "// and run answer with (a run is refused when it names the option's last word)",
+          "const OWNER_KEYS = {"]
+    L += ["\t%s: %s," % (js_str(k), js_str(t)) for k, t in sorted(owner_keys(load_keys()[0], owner_only_cfg()).items())]
+    L += ["};",
+          "// W1283: the option table's credential rows (judge credential): a run masks their values, as found before or after its",
+          "// command, in the command line it stores",
+          "const CRED_KEYS = [ %s ];" % ", ".join("'%s'" % k["key"] for k in sorted(load_keys()[0], key=lambda k: k["key"])
+                                                if k["judge"] == "credential"),
           UC_END]
     return "\n".join(L)
 
@@ -1189,7 +1482,7 @@ def build():
     doc_index, doc_tops = doc_topics(S, DOC)
     gens = {"verbs": lambda: topic_verbs(verbs), "exit": topic_exit, "targets": lambda: topic_targets(verbs),
             "safety": topic_safety, "rpcd": topic_rpcd, "files": topic_files, "terms": topic_terms, "me": topic_me,
-            "inspect": lambda: topic_inspect(reads), "profile": topic_profile}
+            "inspect": lambda: topic_inspect(reads), "profile": topic_profile, "actions": topic_actions, "reset": topic_reset}
     blocks = []
     for t in topics:
         lines = []
@@ -1202,6 +1495,8 @@ def build():
                            "lines": topic_keys(keys, also)})
             blocks.append({"name": "keys.meaning", "scope": "what each option of the registry means (and its default)",
                            "lines": topic_meanings(keys)})
+            blocks.append({"name": "keys.guide", "scope": "when to change an option, what to read after, what a wrong value costs; "
+                           "every bit of a bit option", "lines": topic_guide(keys)})
             blocks.append({"name": "docs", "scope": "every status document: what it holds, source, writer, cadence (fields: doc.NAME)",
                            "lines": doc_index})
             blocks.append({"name": "events", "scope": "omng agent events: every kind and its fields",

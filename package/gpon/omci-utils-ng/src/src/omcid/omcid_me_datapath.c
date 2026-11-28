@@ -31,15 +31,35 @@ static u16 dp_rd16(const struct me *m, u16 off) { return (u16)((u32)m->data[off]
 /* ================================================================== shared generic datapath action handlers
  * Exported (omcid.h): the later handler groups wire these same handlers into their classes (the bridge group does). */
 
-/* the set-by-create attributes (cls->sbc_mask, in attribute-number order) positionally from a Create's content into
+/* THE CREATE'S LAYOUT (W1334 C1, TASKS #804): which attributes a Create's content carries — each attribute the ONE accessor
+ * says the OLT sets by create (omcid_attr_shown's set_by_create: the class table in force where the profile states the class,
+ * omcid's own set-by-create elsewhere). An OEM ONT parses a Create by ITS class table: under the G-010G-R the ISAM's 14th
+ * byte of an ME 47 Create is attribute 13 for omcid's class and nothing for CIG's (attribute 13 is RW there: MecMgr keeps 00,
+ * no learning limit), so the parse, the validators' set-by-create refusal, the Create's update masks and the owner's `mec`
+ * (the request it composes) all read this one layout. No class table in force: omcid's class's set-by-create attributes,
+ * bit for bit (the household's path) */
+u16 dp_sbc_layout(const struct me_class *cls)
+{
+	u16 m = 0;
+	for (u8 i = 0; cls && i < cls->nattr; i++) {
+		struct omcid_attr_shown sh;
+		omcid_attr_shown(NULL, cls, cls->attrs[i].number, &sh);   /* (no OMCC version gate: stock2's parse has none) */
+		if (sh.set_by_create)
+			m |= omci_attr_bit(cls->attrs[i].number);
+	}
+	return m;
+}
+
+/* the set-by-create attributes (dp_sbc_layout, in attribute-number order) positionally from a Create's content into
  * data (laid out like me.data); a content shorter than the sbc block leaves the remaining attributes as they were. */
 void dp_sbc_parse(const struct me_class *cls, const struct omci_msg *req, u8 *data)
 {
+	u16 sbc = dp_sbc_layout(cls);   /* request-mutant:parse_layout */
 	u32 cur = 0;
 	for (u8 i = 0; i < cls->nattr; i++) {
 		const struct me_attr *at = &cls->attrs[i];
 		u16 bit = (u16)(0x8000u >> (at->number - 1));
-		if (!(cls->sbc_mask & bit))
+		if (!(sbc & bit))
 			continue;
 		if (cur + at->size > req->content_len)
 			break;   /* content shorter than the sbc block: remaining attrs keep their init defaults */
@@ -79,9 +99,10 @@ enum omci_result dp_create(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 			dp_create_rsp(rsp, OMCI_MR_PROC_ERR, 0);
 			return OMCI_MR_PROC_ERR;
 		}
-		if (exec & me->cls->sbc_mask) {
+		exec &= dp_sbc_layout(me->cls);   /* (the attributes this Create's content carried) */
+		if (exec) {
 			(void)mib_me_discard(mib, me->class_id, me->instance);
-			dp_create_rsp(rsp, OMCI_MR_PARAM_ERR, (u16)(exec & me->cls->sbc_mask));
+			dp_create_rsp(rsp, OMCI_MR_PARAM_ERR, exec);
 			return OMCI_MR_PARAM_ERR;
 		}
 		/* stock2 validates TWICE (DATA, 2026-10-14): the create worker 0x429c00 calls class->validate (+1544) on the
@@ -147,7 +168,7 @@ enum omci_result dp_set(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 		} else if (exec & mask) {
 			/* 3, the execution mask = the flagged requested attributes, the optional-attribute mask = ~exec & the
 			 * class's not-supported mask (@0x429f8a-0x429fb0) */
-			omcid_set_rsp(rsp, OMCI_MR_PARAM_ERR, (u16)(~exec & omcid_me_nsup_mask(me->cls)), (u16)(exec & mask));
+			omcid_set_rsp(rsp, OMCI_MR_PARAM_ERR, (u16)(~exec & omcid_me_nsup_mask(mib, me->cls)), (u16)(exec & mask));
 			return OMCI_MR_PARAM_ERR;
 		}
 	}
@@ -314,8 +335,9 @@ enum omci_result omcid_gemctp_validate(struct mib *mib, const struct me *me, con
  * whose T-CONT pointer equals this CTP's (mib_me_find_where @0x40cb90: instance order; none -> failure), then its
  * priority queues (attr 7 = that scheduler's id, instance order; none -> failure; more than 64 -> "Not enough memory",
  * failure). Slot i belongs to the i-th queue: the first slot either free (take queue i) or already holding this GEM port
- * (reuse its queue) wins; none -> "Can't map US pqueue to GEM", failure. The map is ONE table for every T-CONT (stock). */
-static bool gem2pq_alloc(struct omci_ctx *ctx, struct mib *mib, const u8 *d, u16 *pq_out)
+ * (reuse its queue) wins; none -> "Can't map US pqueue to GEM", failure. The map is ONE table for every T-CONT (stock).
+ * take false: the walk alone — a free slot first means the GEM port holds no queue (false), nothing is written */
+static bool gem2pq_alloc(struct omci_ctx *ctx, struct mib *mib, const u8 *d, bool take, u16 *pq_out)
 {
 	struct me *sched = NULL, *pq[OMCID_QOS_GEM2PQ_MAX];
 	u32 n = 0;
@@ -338,6 +360,8 @@ static bool gem2pq_alloc(struct omci_ctx *ctx, struct mib *mib, const u8 *d, u16
 	for (u32 i = 0; i < n; i++) {
 		struct omci_qos_gem2pq *e = &ctx->api.qos.gem2pq[i];
 		if (!e->mapped) {
+			if (!take)
+				return false;
 			e->mapped = 1;
 			e->pqueue_id = pq[i]->instance;
 			e->gem_port_id = port;
@@ -352,31 +376,54 @@ static bool gem2pq_alloc(struct omci_ctx *ctx, struct mib *mib, const u8 *d, u16
 	return false;
 }
 
-/* me_update (DATA: stock2 @0x417730). The US priority-queue pointer handed to the api: option 1 + direction 3 -> the
- * gem2pq allocator; option 2 + direction 3 + (US traffic-management pointer == T-CONT pointer) -> SCE ani_pcp_en switched
- * on once (the static flag @0x4a34dc; failure -> -1) and the pointer REWRITTEN in the ME's data to the T-CONT's first
- * upstream queue ((T-CONT & 0x7fff) + 0x1000) << 3 (@0x41785e-0x417870); otherwise attr 4 as stored. The DS
+/* THE UPSTREAM QUEUE OF A GEM PORT (W1430 §4 (e)): the priority-queue pointer the module hands the driver for the GEM port on
+ * CTP me (DATA: stock2 me_update @0x417730-0x417870), decided HERE once and read by the programming (gemctp_update, take
+ * true) and by the owner's Service Map (omcid_place.c gem_read, take false: option 1's allocator read, never written). It
+ * follows the traffic management option the module RUNS (omcid_traffic_management_opt: the template's, latched — what ONU-G
+ * attribute 4 presents to the OLT never moves it), the direction (attr 3) and the two pointers (attr 2 T-CONT, attr 4 US):
+ *   option 1 + direction 3: the allocator's queue (gem2pq_alloc) -> OMCID_USQ_ALLOC, or OMCID_USQ_NONE when it has none;
+ *   option 2 + direction 3 + the two pointers equal: the T-CONT's first upstream queue ((T-CONT & 0x7fff) + 0x1000) << 3
+ *     (@0x41785e-0x417870; gemctp_update stores it as attr 4 and switches ani_pcp on) -> OMCID_USQ_TCONT_FIRST;
+ *   otherwise attr 4 as stored -> OMCID_USQ_STORED — or OMCID_USQ_DOWN where the direction carries no upstream traffic
+ *     (bit 0 clear: the api writes no upstream row; the pointer is handed all the same).
+ * *pq = the pointer handed (unchanged on OMCID_USQ_NONE) */
+enum omcid_usq omcid_gemctp_us_queue(struct omci_ctx *ctx, struct mib *mib, const struct me *me, bool take, u16 *pq)
+{
+	const u8 *d = me->data;
+	u8 tm = omcid_traffic_management_opt(ctx);
+	if (tm == 1 && d[4] == 3)
+		return gem2pq_alloc(ctx, mib, d, take, pq) ? OMCID_USQ_ALLOC : OMCID_USQ_NONE;
+	if (tm == 2 && d[4] == 3 && get_be16(d + 2) == get_be16(d + 5)) {
+		*pq = (u16)(((get_be16(d + 2) & 0x7fffu) + 0x1000u) << 3);
+		return OMCID_USQ_TCONT_FIRST;
+	}
+	*pq = get_be16(d + 5);
+	return (d[4] & 1u) ? OMCID_USQ_STORED : OMCID_USQ_DOWN;
+}
+
+/* me_update (DATA: stock2 @0x417730). The US priority-queue pointer handed to the api: omcid_gemctp_us_queue's (above) —
+ * where it is the T-CONT's first queue (option 2), SCE ani_pcp_en switched on once (the static flag @0x4a34dc; failure -> -1)
+ * and the pointer REWRITTEN in the ME's data; the allocator without a queue -> failure. The DS
  * priority-queue pointer becomes 0xffff when no such ME 277 exists (@0x417888). Then omci_api_gem_port_network_ctp_update
  * (port id, T-CONT, direction, US queue, US TD, DS queue, DS TD; mcc_enable 1). Failure -> -13 (PROC_ERR). CORRECTED vs
  * 4.5.0 (no option-2 / ani_pcp arm, no DS queue existence check). */
 static enum omci_result gemctp_update(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	u8 *d = me->data;
-	u8 tm = omcid_traffic_management_opt(ctx);
-	u16 us_pq = get_be16(d + 5), ds_pq = get_be16(d + 10);
+	u16 us_pq = 0, ds_pq = get_be16(d + 10);
+	enum omcid_usq usq;
 	int rc;
 	if (!ctx)
 		return OMCI_MR_PROC_ERR;   /* no omci ctx: no api state to provision through */
-	if (tm == 1) {
-		if (d[4] == 3 && !gem2pq_alloc(ctx, mib, d, &us_pq))
-			return OMCI_MR_PROC_ERR;
-	} else if (tm == 2 && d[4] == 3 && get_be16(d + 2) == get_be16(d + 5)) {
+	usq = omcid_gemctp_us_queue(ctx, mib, me, true, &us_pq);
+	if (usq == OMCID_USQ_NONE)
+		return OMCI_MR_PROC_ERR;
+	if (usq == OMCID_USQ_TCONT_FIRST) {
 		if (!ctx->api.qos.ani_pcp_enabled) {
 			if (omci_api_ani_pcp_set(ctx, 1) != 0)
 				return OMCI_MR_PROC_ERR;   /* "ERR(%d) Can't enable ani_pcp_enable" */
 			ctx->api.qos.ani_pcp_enabled = 1;
 		}
-		us_pq = (u16)(((get_be16(d + 2) & 0x7fffu) + 0x1000u) << 3);
 		d[5] = (u8)(us_pq >> 8);
 		d[6] = (u8)us_pq;
 	}
@@ -386,7 +433,7 @@ static enum omci_result gemctp_update(struct omci_ctx *ctx, struct mib *mib, str
 						  get_be16(d),    /* attr1 Port id value */
 						  get_be16(d + 2),    /* attr2 T-CONT ptr */
 						  d[4],         /* attr3 Direction */
-						  us_pq,        /* attr4 (or the allocator's / option-2 queue) */
+						  us_pq,        /* attr4: omcid_gemctp_us_queue's */
 						  get_be16(d + 7),    /* attr5 Traffic desc prof ptr US */
 						  ds_pq,        /* attr7 Priority queue ptr DS (0xffff if absent) */
 						  get_be16(d + 13));  /* attr9 Traffic desc prof ptr DS */
@@ -576,11 +623,12 @@ static enum omci_result gemiwtp_validate(struct mib *mib, const struct me *me, c
 
 /* me_data_read (the MIB-upload snapshot and me_attr_get, stock2 me_data_read @0x40ab28 runs every get handler; its result
  * is not tested): attribute 6 live into the copy */
-static void gemiwtp_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
+static int gemiwtp_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
 {
 	u8 st = 0;
 	if (gemiwtp_opstate(ctx, mib, me, &st) == 0)
 		data[8] = st;
+	return 0;   /* (a failing getter leaves the stored value: the upload's and the read-out's rule) */
 }
 
 /* Get: EVERY getter, once per requested attribute (stock2 get_handle_helper 0x429aec -> 0x40acc0 -> me_data_read), so

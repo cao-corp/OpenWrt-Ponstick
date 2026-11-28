@@ -21,6 +21,9 @@ config_apply's own LINES (stdout / stderr, the vendor's phase-1 rewrite lines st
 failed SET stage and its exit code: control_config_apply_lines (forced SET / table-send failures, missing files, the OCAL
 version line; TASKS #641, W859) + the lines axis on every vapd_legacy / table_loader / table_range / calc_sat row; the
 no-stop mutant build/mips/optic_cli_test_mut3 MUST be caught by every staged fail.* row (control_lines_mutant).
+config_save's replacement of goi_table_laser_ref.csv (RV3): a reset inside the write (optic_sim.c's /fix/reset_in_write kills
+the program at its rename) leaves the previous file whole and the new text beside it (control_config_save_atomic); the in-place
+mutant build/mips/optic_cli_test_mut4 MUST be caught by it (control_save_atomic_mutant).
 """
 import os, shutil, subprocess
 
@@ -649,6 +652,52 @@ def control_config_save(a, build, workroot, our):
         age_o = read_bytes(to.p("etc/optic/goi_age"))
         check("optic.config_save.%s.goi_age_untouched" % name, age_v == age_o == b"777",
               "goi_age changed (v=%r o=%r); the vendor leaves it" % (age_v, age_o))
+
+
+# RV3: config_save rewrites goi_table_laser_ref.csv on the flash overlay at every 12-hour laser-age event; it REPLACES it
+# (io_replace_file: written beside itself, flushed, renamed over), so a reset inside the write leaves the previous file whole.
+# The reset: optic_sim.c's /fix/reset_in_write kills the program at the rename — every byte written and flushed, nothing
+# replaced yet (the latest a power cut can land and still matter). The CSVs are the save matrix's own, each changed by the
+# save (a save that writes back the same bytes could not tell the old file from the new: BROKEN PROBE).
+_CSV = "etc/optic/goi_table_laser_ref.csv"
+_SAVE_RESET = [("save_2", _CFG_EMPTY, _LASER_2), ("save_tt", _CFG_TT, _LASER_3), ("save_tie", _CFG_EMPTY, _LASER_TIE)]
+
+
+def _save_reset(a, build, workroot, tag, elf, cfg, laser):
+    """-> (rc, old bytes, bytes after, {temp name: bytes}) of one config_save with the reset fixture"""
+    t = place_tbl_ours(a, build, workroot, tag, elf, cfg, laser)
+    old = read_bytes(t.p(_CSV))
+    open(t.p("fix/reset_in_write"), "w").close()
+    rc, _o, _e, _l = _run_mode(t, "config_save")
+    d = os.path.dirname(t.p(_CSV))
+    tmp = {f: read_bytes(os.path.join(d, f)) for f in os.listdir(d) if f.startswith("goi_table_laser_ref.csv.")}
+    return rc, old, read_bytes(t.p(_CSV)), tmp
+
+
+def control_config_save_atomic(a, build, workroot, our):
+    print("== optic config_save: a reset inside the laser CSV's write leaves the previous file whole (RV3)")
+    for name, cfg, laser in _SAVE_RESET:
+        tr = place_tbl_ours(a, build, workroot, "sar_" + name, our, cfg, laser)
+        _rc, _o, _e, _l = _run_mode(tr, "config_save")
+        new = read_bytes(tr.p(_CSV))
+        rc, old, after, tmp = _save_reset(a, build, workroot, "sak_" + name, our, cfg, laser)
+        if old == new:
+            broken("config_save wrote back the same bytes on %r: the reset could not be told from no write" % name)
+        tag = "optic.config_save.reset.%s" % name
+        check(tag + ".killed", rc in (-9, 137), "the program was not killed at the rename (rc %r)" % (rc,))
+        check(tag + ".old_whole", after == old, "the file after a reset in the write is not the previous one:\n   %r" % after[:300])
+        check(tag + ".new_beside", list(tmp.values()) == [new],
+              "the new text is not whole beside the file (%d temporary file(s))" % len(tmp))
+
+
+def control_save_atomic_mutant(a, build, workroot, mut):
+    # RV3: mut4 writes the CSV in place (open O_TRUNC, write over: the pre-RV3 code) with the reset inside it — the control
+    # above MUST catch it (the file left cut). A pass = BROKEN PROBE.
+    print("== optic config_save MUTANT (the laser CSV written in place): a reset in the write MUST be caught")
+    for name, cfg, laser in _SAVE_RESET:
+        rc, old, after, _tmp = _save_reset(a, build, workroot, "sam_" + name, mut, cfg, laser)
+        check("optic.config_save.reset_mutant.%s.caught" % name, after != old and rc in (-9, 137),
+              "the in-place mutant left the previous file whole (rc %r): the reset control would not bite" % (rc,))
 
 
 def control_table_mutant(a, build, workroot, mut):
@@ -1654,6 +1703,7 @@ OUR_BINS = [
     ("--our-optic-mut1", "the mutant applet that drops the CLI join's trailing space (build/mips/optic_cli_test_mut1)"),
     ("--our-optic-mut2", "the laser-table mutant (Ith scale 256->255, build/mips/optic_cli_test_mut2)"),
     ("--our-optic-mut3", "the no-stop mutant: a failed SET stage keeps sending (build/mips/optic_cli_test_mut3, W859)"),
+    ("--our-optic-mut4", "the in-place mutant: config_save's laser CSV written over in place (build/mips/optic_cli_test_mut4)"),
 ]
 
 
@@ -1674,6 +1724,7 @@ def run(a, build, workroot):
         control_save_ranges(a, build, workroot, our)
         control_config_tables(a, build, workroot, our)
         control_config_save(a, build, workroot, our)
+        control_config_save_atomic(a, build, workroot, our)
     if a.our_optic_mut1:
         if not os.path.isfile(a.our_optic_mut1):
             broken("--our-optic-mut1 is not a file: %s" % a.our_optic_mut1)
@@ -1686,6 +1737,10 @@ def run(a, build, workroot):
         if not os.path.isfile(a.our_optic_mut3):
             broken("--our-optic-mut3 is not a file: %s" % a.our_optic_mut3)
         control_lines_mutant(a, build, workroot, os.path.realpath(a.our_optic_mut3))
+    if a.our_optic_mut4:
+        if not os.path.isfile(a.our_optic_mut4):
+            broken("--our-optic-mut4 is not a file: %s" % a.our_optic_mut4)
+        control_save_atomic_mutant(a, build, workroot, os.path.realpath(a.our_optic_mut4))
 
 
 def register(h):

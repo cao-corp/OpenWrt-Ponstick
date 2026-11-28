@@ -12,7 +12,7 @@ ubus API (mib.state + mib.dump, the producer's ONE source since #658 W910) playe
 scripted omcid (fake_mib.py beside this file: the real 7.5.1 TEXT format, proven byte for byte on the stock2 captures by
 the deleted model_test.py) read by the text parser the model had until W910 (pipe_oracle.uc beside this file, not installed); a scripted omci_trace that prints the scenario's recording TEXT (the format the
 real CLI prints — the r599 testers' lines are used verbatim), and a sandbox root (--root /sbx: /proc/<pid>/cmdline of an omcid
-with `-p` the scenario's template, /var/run/omci-ng/ngd.json, the cache and the lock).
+and its omcid.json naming the scenario's template, /var/run/omci-ng/ngd.json, the cache and the lock).
 
 CHECKS
   sources     me751.json == gen_me_table.py's output; scenarios/*.json == gen_mib_scenarios.py's output; (W860)
@@ -30,15 +30,16 @@ CHECKS
               live value are EXACTLY the runtime ones (DATA, listed in TEMPLATE_RUNTIME: identity omcid.sh writes, serials,
               the ANI-G live levels, the queue sizes omcid derives, ONU2-G uptime) — the template reader converts every other
               value of 111 MEs to the very bytes omcid holds
-  recording   the recorder's own golden text (src/trace/test/golden/trace.txt, every marker it prints): the reset, the
+  recording   the recorder's own golden text (src/trace/test/golden/trace3.txt, every marker it prints): the reset, the
               refusals, the [secret] lines, the changed answer
   scenarios   per scenario: complete, every ME present, omcid asked mib.state + ONE mib.dump and its pipe nothing, origins, links (dangling
               ones), refusals, hidden, data classes, secrets, history — the expectations below (EXPECT); (W860) every
               attribute omcid cut at its 25-character name field carries its full name `g988` (me751.json g988_attrs), no
               other one does
   stored      (W1101, TASKS #699) scenario `stored`: a pointer (and a same-id owner) naming an instance the running omcid STORED
-              (omcid.json persona.accepted[]: a create / set of this set-up) reads `exists` 2 and mib.stored lists it; a probed
-              one, one stored before the newest MIB reset, another omcid's document and no document stay dangling (0)
+              (persona.json persona.accepted[]: a create / set of this set-up) reads `exists` 2 and mib.stored lists it; a probed
+              one, one stored before the newest MIB reset, another omcid's persona.json, the two documents of an omcid that is
+              not running and no document stay dangling (0)
   share/list  the secrets scenario's canaries (text and hex) are in the full document (nothing blanked) and in NEITHER the
               sharing copy nor the list; every personal / secret attribute of the sharing copy is masked
   cache       a second run reuses mib.json (cached, ONE mib.state); a moved MIB state rebuilds
@@ -109,7 +110,8 @@ def _big(top):
 
 
 BIG = _big(TOP)
-PON_WATCH_C = os.path.join(BIG, 'openwrt-build/openwrt/package/gpon/gpon-pon-watch/src/pon_watch.c')
+# the logger's source: the make variable PON_WATCH_C when given (src/mib/tool.mk passes it: a worktree's inner tree), else BIG's
+PON_WATCH_C = os.environ.get('PON_WATCH_C') or os.path.join(BIG, 'openwrt-build/openwrt/package/gpon/gpon-pon-watch/src/pon_watch.c')
 TESTER_REPORT = os.path.join(TOP, 'port_scoping/scripts/tester_report.py')
 MIBS = os.path.join(BIG, 'openwrt-build/openwrt/package/gpon/gpon-stack-config/files/etc/mibs')
 STOCK2_MIBS = os.path.join(BIG, 'unpacked/stock2/rootfs/etc/mibs')
@@ -181,7 +183,9 @@ EXPECT = {
     'secrets': {'secret': ['256/0:3', '6/384:3', '6/65281:3', '65530/0:2', '65530/0:3', '148/1:2', '148/1:3'],
                 'not_secret': ['256/0:1', '256/0:4', '131/0:2', '6/384:4', '6/384:5', '6/65281:9', '157/1:2', '134/0:4',
                                '134/0:15'],   # D38 (W815): the IP host and the large string are personal, not credentials
-                'classes': {'256/0:1': 'personal', '256/0:4': 'diagnostic', '131/0:2': 'personal', '262/32768:1': 'diagnostic',
+                # D40 (user 2026-11-17): the maker codes ONU-G 256/1, circuit pack 6/5, OLT-G 131/1 diagnostic
+                'classes': {'256/0:1': 'diagnostic', '131/0:1': 'diagnostic', '6/384:5': 'diagnostic', '6/384:4': 'personal',
+                            '256/0:2': 'personal', '256/0:4': 'diagnostic', '131/0:2': 'personal', '262/32768:1': 'diagnostic',
                             '7/0:1': 'personal', '7/0:2': 'diagnostic', '134/0:2': 'personal', '134/0:4': 'personal',
                             '157/1:2': 'personal', '263/32769:3': 'diagnostic'}},
 }
@@ -261,14 +265,23 @@ class Box:
         """lay a scenario's files out: template + omcid's cmdline, the recording, ngd.json"""
         tp = template_path(sc)
         shutil.copy(tp, self.p('sbx/etc/mibs/' + os.path.basename(tp)))
-        # TASKS #619: our omcid configures itself — no argv at all — and publishes omcid.json (`omcid_doc`); an older one
-        # (the default here) passes omcid.sh's -p
-        argv = ['/usr/sbin/omcid'] + (['-d', '3', '-p', '/etc/mibs/' + os.path.basename(tp), '-o', '0xA0']
-                                            if sc.get('argv_p', True) else [])
-        open(self.p('sbx/proc/%d/cmdline' % OMCID_PID), 'w').write('\0'.join(argv) + '\0')
+        # TASKS #619: our omcid configures itself — no argv at all — and publishes omcid.json, whose mib.path names the template
+        # (the default here; a scenario's own `omcid_doc` gets the same mib member when it has none — omcid always writes one;
+        # omcid_doc None = no document)
+        open(self.p('sbx/proc/%d/cmdline' % OMCID_PID), 'w').write('/usr/sbin/omcid\0')
         dp = self.p('sbx/var/run/omci-ng/omcid.json')
-        if sc.get('omcid_doc') is not None: json.dump(sc['omcid_doc'], open(dp, 'w'))
+        od = sc.get('omcid_doc', {'schema': 'omci-ng/1', 'tool': 'omcid', 'version': 't', 'pid': OMCID_PID, 'uptime_s': 0,
+                                  'updated_s': 0, 'omcid': {'version': 1, 'config': 'uci'}})
+        if od is not None:
+            od = json.loads(json.dumps(od))
+            od['omcid'].setdefault('mib', {'template': os.path.basename(tp), 'path': '/etc/mibs/' + os.path.basename(tp),
+                                           'edits': None})
+            json.dump(od, open(dp, 'w'))
         elif os.path.exists(dp): os.unlink(dp)
+        # W1408: omcid's identity document persona.json (a scenario's `persona_doc`; none = no file)
+        pp = self.p('sbx/var/run/omci-ng/persona.json')
+        if sc.get('persona_doc') is not None: json.dump(sc['persona_doc'], open(pp, 'w'))
+        elif os.path.exists(pp): os.unlink(pp)
         # W1101: omcid's counters (only mib.last_reset_s is read: the current set-up's stored instances)
         op = self.p('sbx/var/run/omci-ng/omci_stats.json')
         if sc.get('omci_stats') is not None: json.dump(sc['omci_stats'], open(op, 'w'))
@@ -821,34 +834,43 @@ def check_template(r, rows):
     r.ok(not unconv, 'template: every template value of the stock2 template converts', unconv[:5])
     tpl = res['doc']['mib']['template']
     r.ok(tpl['readable'] and tpl['path'] == '/etc/mibs/data_1g_8q_us1280_ds512.ini' and tpl['entries'] == 111,
-         'template: read from omcid\'s -p (%s, %s entries)' % (tpl['path'], tpl['entries']))
+         'template: read from omcid.json\'s mib.path (%s, %s entries)' % (tpl['path'], tpl['entries']))
 
 
 def check_stored(r, a, msrc=None, tag=None):
     """W1101 (TASKS #699, W1100 W8): a pointer to an instance omcid STORED (its default policy answered the OLT's Create / Set done
-    and kept it — omcid.json persona.accepted[], never in the MIB) is not dangling: `exists` 2, and mib.stored lists it. On the
+    and kept it — persona.json persona.accepted[], never in the MIB) is not dangling: `exists` 2, and mib.stored lists it. On the
     dangling scenario: GEM IW TP 0x0099 (266/153, the bridge port 0x1102's pointer) created and stored; bridge port 0x4444 (47/17476,
     the same-id owner of filter 84/0x4444) set and stored; T-CONT 0x8009 only PROBED (a Get answered as present: nothing stored);
     bridge port 0x7777 created and stored BEFORE omcid's newest MIB reset (the store was cleared since) — scenario `stored`
-    (gen_mib_scenarios.py). Controls: the same record in another omcid's document (another pid), and no document"""
+    (gen_mib_scenarios.py). Controls: the same record in another omcid's persona.json (another pid: the running omcid's
+    omcid.json beside it), in the two documents of an omcid that is not running (both name one pid no process has, the running
+    omcid's /proc entry beside them: W1408 split the documents, and the record is the running omcid's only when BOTH halves hold
+    — omcid_running takes omcid.json's pid only for a running omcid, stored_mes takes persona.json only for that pid; part T18:
+    after the split the `another pid` control moved persona.json alone and the first half's mutant survived), and no document"""
     base = scen('stored')
-    other = json.loads(json.dumps(base['omcid_doc']))
+    other = json.loads(json.dumps(base['persona_doc']))
     other['pid'] = OMCID_PID + 1
+    dead_od = {'schema': 'omci-ng/1', 'tool': 'omcid', 'version': 't', 'pid': OMCID_PID + 1, 'uptime_s': 0, 'updated_s': 0,
+               'omcid': {'version': 1, 'config': 'uci'}}
     want_links = {'47/4354:4>266/153': 2, '84/17476:0>47/17476': 2, '268/3:2>262/32777': 0, '171/1:7>47/30583': 0,
                   '47/4355:4>266/3': 1}
     want_stored = [{'class': 47, 'inst': 0x4444, 'actions': ['set', 'set_table'], 'count': 3},
                    {'class': 266, 'inst': 0x0099, 'actions': ['create'], 'count': 1}]
     none = dict(want_links, **{'47/4354:4>266/153': 0, '84/17476:0>47/17476': 0})
     for label, sc, wl, ws in (('stored', base, want_links, want_stored),
-                              ('another pid', dict(base, omcid_doc=other), none, []),
-                              ('no document', {k: v for k, v in base.items() if k != 'omcid_doc'}, none, [])):
+                              ('another pid', dict(base, persona_doc=other), none, []),
+                              ('an omcid not running', dict(base, persona_doc=other, omcid_doc=dead_od), None, []),
+                              ('no document', dict(base, persona_doc=None), none, [])):
         res = run_scenario(a, 'stored', msrc, tag=(tag or 'stored') + '_' + label.replace(' ', '_'), sc=sc)
         d = res['doc']
         if not d:
             r.ok(False, 'stored: %s: no document (%s)' % (label, res['err'][-300:]))
             continue
         links = {'%d/%d:%d>%d/%d' % tuple(l[:5]): l[5] for l in d['mib']['links']}
-        bad = ['link %s = %s, want %s' % (k, links.get(k), v) for k, v in wl.items() if links.get(k) != v]
+        # (wl None: no template is read for an omcid not running — the links are not this check's; none may read `exists` 2)
+        bad = (['link %s = %s, want %s' % (k, links.get(k), v) for k, v in wl.items() if links.get(k) != v] if wl is not None
+               else ['link %s = 2 (a stored instance of an omcid not running)' % k for k, v in links.items() if v == 2])
         if d['mib'].get('stored') != ws: bad.append('stored %r, want %r' % (d['mib'].get('stored'), ws))
         se = schema_errors(d)
         if se: bad.append('not the status schema\'s shape: %s' % se[:3])
@@ -858,7 +880,7 @@ def check_stored(r, a, msrc=None, tag=None):
 
 def check_template_doc(r, a, msrc=None, tag=None):
     """TASKS #619: our omcid's template is omcid.json's mib.path with mib.edits applied (the transform stage's record), when the
-    document is the running omcid's; else -p of its command line"""
+    document is the running omcid's; else none (W1353: the command line's -p of an omcid before #619 is no source)"""
     base = run_scenario(a, 'real_stock2', msrc, tag=(tag or 'tdoc') + '_base')
     if not base['doc']:
         return r.ok(False, 'template doc: no real_stock2 document')
@@ -876,9 +898,8 @@ def check_template_doc(r, a, msrc=None, tag=None):
         return set(((m.get('template') or {}).get('diff') or {}).keys())
     def origin(d, key):
         return (me_of(d, key) or {}).get('origin')
-    for label, sc_extra, want_edits in (('the document, no argv', {'argv_p': False, 'omcid_doc': doc(OMCID_PID, edits)}, True),
-                                        ('the document beats -p', {'omcid_doc': doc(OMCID_PID, edits)}, True),
-                                        ('a stale document (another pid): -p', {'omcid_doc': doc(OMCID_PID + 1, edits)}, False)):
+    for label, sc_extra, want_edits in (('the document', {'omcid_doc': doc(OMCID_PID, edits)}, True),
+                                        ('a stale document (another pid)', {'omcid_doc': doc(OMCID_PID + 1, edits)}, False)):
         sc = dict(scen('real_stock2'), **sc_extra)
         res = run_scenario(a, 'real_stock2', msrc, tag=(tag or 'tdoc') + '_' + str(len(label)), sc=sc)
         d = res['doc']
@@ -886,6 +907,10 @@ def check_template_doc(r, a, msrc=None, tag=None):
             r.ok(False, 'template doc: %s: no document (%s)' % (label, res['err'][-300:]))
             continue
         t = d['mib']['template']
+        if not want_edits:
+            r.ok(not t['readable'] and t['path'] == '' and t['entries'] == 0,
+                 'template doc: %s: not this omcid\'s, so no template is read (%s)' % (label, t))
+            continue
         r.ok(t['readable'] and t['path'] == tp and t['entries'] == 111, 'template doc: %s: the template file read (%s)' % (label, t))
         if want_edits:
             r.ok(vend is not None and '1' not in diff_of(d, '256/0') and '1' in diff_of(base['doc'], '256/0'),
@@ -914,7 +939,7 @@ def check_template_doc(r, a, msrc=None, tag=None):
 def check_recording_golden(r, a):
     """the recorder's own golden text (every marker it prints) through the parser: reset, refusals, secret lines, changed"""
     sc = scen('tables')
-    sc['trace'] = open(os.path.join(NG, 'src/trace/test/golden/trace.txt')).read()
+    sc['trace'] = open(os.path.join(NG, 'src/trace/test/golden/trace3.txt')).read()
     b = Box(a, 'rec_golden')
     try:
         b.scenario(sc); b.serve(sc)
@@ -926,8 +951,8 @@ def check_recording_golden(r, a):
         return
     rec = d['mib']['recording']
     ref = {(x['type'], x['class'], x['inst'], x['result']) for x in d['mib']['refused']}
-    r.ok(rec['available'] and rec['reset_seq'] == 1 and rec['complete'] and rec['shown'] == 29 and rec['written'] == 29 and rec['held'] == 1023,
-         'recording: header (29 shown / 29 written / holds 1023) and the MIB reset (#1)', rec)
+    r.ok(rec['available'] and rec['reset_seq'] == 1 and rec['complete'] and rec['shown'] == 29 and rec['written'] == 29 and rec['held'] == 29,
+         'recording: header (29 shown / 29 written / holds 29) and the MIB reset (#1)', rec)
     r.ok(('Create', 268, 0x044d, 7) in ref and ('Get', 999, 1, 4) in ref, 'recording: the refusals (Create 268 0x044d -> 7, Get 999 -> 4)', ref)
     g = me_of(d, '256/0') or {}
     sec = [x for h in g.get('history', []) for x in h['attrs'] + h.get('reply', []) if x.get('secret')]
@@ -1517,6 +1542,8 @@ def check_api_fallback(r, a, rows):
 
 
 # (name, find, replace, check) — every mutant must make the named check fail
+# the file every MUTANTS needle is in (check_mutants mutates mib.uc alone): mutant_needles.py judges them there, never in the tree
+NEEDLES_IN = {'MUTANTS': 'src/mib/mib.uc'}
 MUTANTS = [
     ('a secret class dropped', "'65530': true, '148': true, '250': true", "'65530': true, '250': true", 'secret_set'),
     # D38 (W815): the IP host (personal) made a credential again in the producer's copy alone
@@ -1532,7 +1559,8 @@ MUTANTS = [
     ('list carries attributes', "push(out, { class: me.class, inst: me.inst, origin: me.origin, upload: me.upload, error: me.error != null }))",
      "push(out, { class: me.class, inst: me.inst, origin: me.origin, upload: me.upload, error: me.error != null, attrs: me.attrs }))", 'share'),
     ('unknown class read as diagnostic', "return (d === true || (d && !d[n])) ? 'diagnostic' : 'personal';", "return (d === true || !d || !d[n]) ? 'diagnostic' : 'personal';", 'share'),
-    ('identity string read as diagnostic', "'256': { '1': true, '2': true, '3': true, '10': true, '11': true }", "'256': { '3': true, '10': true, '11': true }", 'secrets'),
+    # (W1354 re-aimed: D40 made ONU-G 256/1, the maker code, diagnostic — its version 256/2 is the identity string it stays)
+    ('identity string read as diagnostic', "'256': { '2': true, '3': true, '10': true, '11': true }", "'256': { '3': true, '10': true, '11': true }", 'secrets'),
     # #658 W910 (D1): no API answer is never read as a key (the old pipe fallback's place)
     ('an unanswered mib.state read as a key', "if (s.reply && s.reply.ok === true) return key_api(opts, ctx, s.reply);",
      "if (true) return key_api(opts, ctx, s.reply ?? {});", 'api_fallback'),
@@ -1553,8 +1581,12 @@ MUTANTS = [
     ('a stored instance read as dangling', "ex = mes[tk] ? 1 : stored[tk] ? 2 : 0;", "ex = mes[tk] ? 1 : 0;", 'stored'),
     ('a stored same-id owner read as dangling', "if (hit == null) for (let s in same) if (stored[s + '/' + i])",
      "if (false) for (let s in same) if (stored[s + '/' + i])", 'stored'),
-    ('stored read from any omcid document', "type(d.omcid) == 'object' && d.pid == pid) ? d.omcid.persona",
-     "type(d.omcid) == 'object') ? d.omcid.persona", 'stored'),
+    # (W1354 re-aimed: since W1353 omcid_running() takes the document only when its pid is a running omcid)
+    ('stored read from any omcid document', "if (ok && d.pid > 0 && is_omcid(d.pid)) return { pid: d.pid, doc: d.omcid };",
+     "if (ok && d.pid > 0) return { pid: d.pid, doc: d.omcid };", 'stored'),
+    # (part T18) the second half since W1408: persona.json is read only when its envelope pid is the running omcid's
+    ('stored read from another omcid\'s persona.json', "pd.tool == 'omcid' && pd.pid == om.pid && type(pd.persona) == 'object'",
+     "pd.tool == 'omcid' && type(pd.persona) == 'object'", 'stored'),
     ('stored entries of an earlier set-up kept', "\t\tif (lr != null && type(a.last_s) == 'int' && a.last_s < lr) continue;\n\t\tlet k = a['class']",
      "\t\tlet k = a['class']", 'stored'),
     ('a probe read as stored', "type(a.instance) != 'int' || !STORE_ACTS[a.action]) continue;", "type(a.instance) != 'int') continue;", 'stored'),
@@ -1569,7 +1601,8 @@ MUTANTS = [
      "\tif (false)\n\t\tfor (let v in ed.added) {", 'template_doc'),
     # TASKS #629: ME 336's OMCC 0xA4 / 0xB4 layout (me751.json "a4") not taken -> layout.table errors at 0xA4
     ('omcc a4 layout ignored', "if (ov == 0xA4 || ov == 0xB4)", "if (false)", 'omcc_a4'),
-    ('omcid.json read for any pid (TASKS #619)', "d.tool == 'omcid' && d.pid == pid &&", "d.tool == 'omcid' &&", 'template_doc'),
+    # (W1354 re-aimed: since W1353 the /proc walk's omcid takes no document — one of another pid is not its)
+    ('omcid.json read for any pid (TASKS #619)', "\t\treturn { pid, doc: null };", "\t\treturn { pid, doc: ok ? d.omcid : null };", 'template_doc'),
     ('template line hidden marker', "if (w[0] == '?') { hidden = true; w = slice(w, 1); }", "if (false) { hidden = true; w = slice(w, 1); }", 'scenario:r599_daniil_veip'),
     ('the reset not found', "{ out.reset_seq = r.seq; out.reset_t = r.t; }", "{ }", 'recording'),
     ('a [secret] line keeps its marker', "if (sec) s = substr(s, 0, length(s) - 9);", "", 'recording'),
@@ -1587,8 +1620,8 @@ MUTANTS = [
      "\t\t\tif (last) { pair(st, last); last = null; }\n\t\t\tif (index(l, ' uploads ME ') > 0) return;",
      "\t\t\tif (index(l, ' uploads ME ') > 0) return;", 'scenario:r599_daniil_veip'),
     # TASKS #632 N1.2: the API path (mib.uc) and its client + adapter (model.uc's until TASKS #672 moved them into mib.uc)
-    # (W1224 put the literal 'x' in place of recipe.json's mtime: W1246 re-aims the needle at the current format)
-    ('api key ignores seq', "return sprintf('g%d.%d:x:%s', parts.gen, parts.seq,", "return sprintf('g%d.%d:x:%s', parts.gen, 0,", 'api_cache'),
+    # (W1224 put the literal 'x' in place of recipe.json's mtime, W1353 removed it: the needle follows the current format)
+    ('api key ignores seq', "return sprintf('g%d.%d:%s', parts.gen, parts.seq,", "return sprintf('g%d.%d:%s', parts.gen, 0,", 'api_cache'),
     ('api settling ignored', "if (type(st.quiet_ms) == 'int' && st.quiet_ms < model().API_QUIET_MS) {",
      "if (false && st.quiet_ms < model().API_QUIET_MS) {", 'api_cache'),
     ('api upload ignored', "\t\tme.upload = rep.upload;", "\t\tme.upload = true;", 'scenario:r599_daniil_veip'),

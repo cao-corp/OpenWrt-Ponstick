@@ -13,29 +13,38 @@
  *   VALUE   a string — a scalar's value, or a list's items separated by blanks (how a C reader gets a UCI list) — or an array of
  *           strings, a list's items (a list option only: gk_list_max > 0). "" or [] = the option UNSET: the model's or the module's
  *           value applies (UCI's `delete`, the journal's `uci:KEY=`)
+ * W1334 §5.6 (step 6): beside "gpon.onu.OPTION", "gpon.u_NAME.OPTION" — an option of ONE custom profile section (its row the
+ *           registry's TYPE key gpon.@profile.OPTION, gpon_keys.h gk_row); keys of two sections are refused, named. Which section
+ *           the draft may set — the one the draft's own gpon.onu.persona names, else the saved one's — needs the saved value:
+ *           omng_draft_section() judges it, the consumer passing what it read (omcid's profile_resolve: omcid_config.c
+ *           omcid_cfg_resolve_draft, part O5b). The draft's options are laid over the saved section of that name as a Save
+ *           lays them (its kind kept; over nothing when none is saved, a profile made); "" / [] unsets, as for any option
  * BOUNDS: at most every GK_OLT option once; a value at most OMNG_DRAFT_VALUE bytes as UCI joins it (the longest valid row option:
  * 32 answers of 31 characters + the blanks, omcid_config.h OMCID_CFG_ROWS_TEXT); a list at most the option's own maximum
  * (gk_list_max: 16 or 32); a list item non-empty with no blank; no control character anywhere. A draft past a bound is REFUSED
  * whole, the bound named — never cut.
  * Nothing here judges a VALUE beyond its shape: THE validator (gpon_keys.c gk_check) and omcid's resolver do, and each consumer
- * says which it runs (omcid_profile_draft's `checks` and `persona.changes[]`; the journal's own key check). */
+ * says which it runs (omcid_profile_draft_render's `checks` — per option, and per item of a list: gpon_keys.h gk_check_items —
+ * and `owner.changes[]`; the journal's own key check). */
 #ifndef OMNG_DRAFT_H
 #define OMNG_DRAFT_H
 
 #include "base/base.h"
 #include "str/str.h"
 
-#define OMNG_DRAFT_KEYS  32u          /* >= the GK_OLT options (omng_draft_selftest counts them) */
+#define OMNG_DRAFT_KEYS  32u          /* >= the GK_OLT options + one custom profile's options (keys_test.c counts them) */
 #define OMNG_DRAFT_VALUE 1088u        /* omcid_config.h OMCID_CFG_ROWS_TEXT */
 #define OMNG_DRAFT_TEXT_MAX 16384u    /* the whole draft as JSON text (the ubus glue refuses a longer one) */
+#define OMNG_DRAFT_KEY_MAX 48u        /* the longest key: gpon.u_ + 22 + . + an option of a profile section */
 
 struct omng_draft_kv {
-	const char *key;              /* the registry's own string (GPON_KEYS[].key) */
+	char key[OMNG_DRAFT_KEY_MAX];  /* the option's full path as given (gpon.onu.OPTION, gpon.u_NAME.OPTION) */
 	bool list;                    /* a list option (its items in val, separated by one blank) */
 	char val[OMNG_DRAFT_VALUE + 1];   /* "" = unset */
 };
 struct omng_draft {
 	u32 n;
+	char section[25];             /* W1334 §5.6: the custom profile section the draft's gpon.u_NAME keys name ("" = none) */
 	struct omng_draft_kv kv[OMNG_DRAFT_KEYS];
 };
 
@@ -49,5 +58,11 @@ const struct omng_draft_kv *omng_draft_find(const struct omng_draft *d, const ch
 int  omng_draft_words(const struct omng_draft *d, char *buf, u32 cap, const char **words, u32 max);
 /* the GK_OLT options of the registry: their count (the tests: OMNG_DRAFT_KEYS holds them) */
 u32  omng_draft_olt_keys(void);
+/* W1334 §5.6: the options a custom profile section has (gpon.@profile.* rows: OMNG_DRAFT_KEYS holds them beside the GK_OLT ones) */
+u32  omng_draft_profile_keys(void);
+/* W1334 §5.6: may the draft set the section its gpon.u_NAME keys name? It may set the section gpon.onu.persona names — the
+ * draft's own value when it sets one, else saved_persona (what the consumer read of the saved configuration; NULL = none).
+ * 0 (no section key, or the right one), or -1 and why (plain words, naming the key and both sections) */
+int  omng_draft_section(const struct omng_draft *d, const char *saved_persona, char *why, u32 cap);
 
 #endif

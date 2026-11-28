@@ -1,0 +1,25 @@
+{
+ "name": "sercomm_fg1000r",
+ "label": "TIM Sercomm FG1000R",
+ "oem": "Sercomm FG1000R single-port GPON SFU (TIM, Italy; built as FG1100R_SFU_TIM): Realtek RTL960x, luna SDK V3.3.0 (MIPS), Linux 3.18.24, Realtek omci_app, firmware V1.03.30.038 (2022-11-17)",
+ "src": "DATA: the FG1000R's own root file system (a UBI dump, firmware_stash/incoming/sercomm_fg1000r_ubi/ubi_r0.tgz, sha256 94cfb55e…; FIRMWARE_RESOURCES.md row sercomm_fg1000r_ubi) read statically — its 109 lib/omci plugins, omci_app, libmib.so, the bin/mib and bin/configd setting tables, its boot scripts and its two default configuration files (port_scoping/a4_specs/W1323_sercomm_fg1000r.md). Nothing executed. No serial, password, MAC or key value is copied",
+ "evidence": "model",
+ "evidence_from": [
+  "firmware"
+ ],
+ "evidence_from_src": "DATA: src — the FG1000R's own firmware read statically; no recording of it answering an OLT. Its identity values agree with an independent reading: the Italian ONT sheet a contributor sent (W1300 §5 F, row 'Sercomm FG1000RV1.0 (TIM)': software V1.03.30.038 in both images, hardware version FG1000RV1.0, vendor SCOM, equipment id IGD)",
+ "match": [
+  {
+   "vendor_id": "SCOM",
+   "equipment_id_prefix": "IGD",
+   "src": "DATA (W1323 §1): the vendor id SCOM is the image's hardware default (etc/config_default_hs.xml PON_VENDOR_ID); the equipment id is GPON_ONU_MODEL, which no default file sets, so it is the setting table's compiled-in IGD (bin/mib, bin/configd) — Realtek's SDK placeholder the stock unit sends (the Italian sheet's row reads IGD too). INFERENCE: another Sercomm ONT on Realtek's SDK that leaves the model unset sends the same pair. The serial's maker code is not a match rule (W1323 §8): Sercomm ships SCOM serials on two OMCI families — this Realtek ONT and the FALC ON / eCos FGS202 (W1304) — and a contributor's r682 report shows a SCOM serial with the FGS202's identity (port_scoping/tester_logs/2026-11-16_r682_simone_fg1000r)"
+  }
+ ],
+ "model": "sercomm_FG1000R_V1_03_30_038",
+ "lines": [],
+ "lines_src": "no tester report shows this device in force: the contributor's r682 report ran persona generic with the FGS202's identity typed (W1323 §8)",
+ "operators": [
+  "TIM"
+ ],
+ "operators_src": "DATA: the build path (etc/buildtime: FW_FG1000R_TIM_release, branch FG1100R_SFU_TIM) and the Italian sheet's row (TIM)"
+}

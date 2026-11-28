@@ -27,9 +27,20 @@ u32 omng_draft_olt_keys(void)
 	return n;
 }
 
-/* the registry's row of KEY when a draft may set it (GK_OLT), else NULL */
+u32 omng_draft_profile_keys(void)
+{
+	u32 n = 0;
+	for (u32 i = 0; i < GPON_KEYS_N; i++)
+		n += !strncmp(GPON_KEYS[i].key, "gpon.@profile.", 14);
+	return n;
+}
+
+/* the registry's row of KEY when a draft may set it (GK_OLT; W1334 §5.6: an option of a custom profile section, gpon.u_NAME.OPTION
+ * judged by its TYPE key's row), else NULL */
 static const struct gpon_key *olt_key(const char *key)
 {
+	if (gk_profile_option(key, NULL, 0))
+		return gk_row(key);
 	for (u32 i = 0; key && i < GPON_KEYS_N; i++)
 		if ((GPON_KEYS[i].flags & GK_OLT) && !strcmp(GPON_KEYS[i].key, key))
 			return &GPON_KEYS[i];
@@ -42,6 +53,19 @@ const struct omng_draft_kv *omng_draft_find(const struct omng_draft *d, const ch
 		if (!strcmp(d->kv[i].key, key))
 			return &d->kv[i];
 	return NULL;
+}
+
+int omng_draft_section(const struct omng_draft *d, const char *saved_persona, char *why, u32 cap)
+{
+	const struct omng_draft_kv *p = omng_draft_find(d, "gpon.onu.persona");
+	const char *want = p ? p->val : saved_persona ? saved_persona : "";
+	if (!d || !d->section[0] || !strcmp(want, d->section))
+		return 0;
+	for (u32 i = 0; i < d->n; i++)
+		if (gk_profile_option(d->kv[i].key, NULL, 0))
+			return no(why, cap, "%s: a draft sets the custom profile gpon.onu.persona names (%s), not %s", d->kv[i].key,
+				  want[0] ? want : "none", d->section);
+	return 0;
 }
 
 /* a raw JSON string span escapes a control character (\u0000-\u001f; \n \t \r \b \f): the reader would carry it, or cut the text
@@ -94,7 +118,7 @@ int omng_draft_parse(const char *text, u32 n, struct omng_draft *d, char *why, u
 		return no(why, cap, "the draft is not one JSON object of options and their values");
 	jit_start(doc, &it);
 	while (jit_next(&it, &k, &v)) {
-		char key[64];
+		char key[OMNG_DRAFT_KEY_MAX], sec[sizeof d->section];
 		const struct gpon_key *row;
 		struct omng_draft_kv *kv;
 		unsigned max, items;
@@ -102,22 +126,33 @@ int omng_draft_parse(const char *text, u32 n, struct omng_draft *d, char *why, u
 			if (!jv_str(k, key, sizeof key))
 				snprintf(key, sizeof key, "?");
 			memset(d, 0, sizeof *d);
-			return no(why, cap, "%s is not an option of the identity (the label, model and change options of gpon.onu)", key);
+			return no(why, cap, "%s is not an option of the identity (the label, model and change options of gpon.onu, or "
+				  "the options of a custom profile)", key);
 		}
-		if (omng_draft_find(d, row->key)) {
+		if (omng_draft_find(d, key)) {
 			memset(d, 0, sizeof *d);
-			return no(why, cap, "%s is given twice", row->key);
+			return no(why, cap, "%s is given twice", key);
 		}
 		if (d->n >= OMNG_DRAFT_KEYS) {
 			memset(d, 0, sizeof *d);
 			return no(why, cap, "the draft names more than %u options", (unsigned)OMNG_DRAFT_KEYS);
 		}
+		/* W1334 §5.6: the options of ONE custom profile section */
+		if (gk_profile_option(key, sec, sizeof sec)) {
+			if (d->section[0] && strcmp(d->section, sec)) {
+				char first[sizeof d->section];
+				strlcpy(first, d->section, sizeof first);
+				memset(d, 0, sizeof *d);
+				return no(why, cap, "%s: a draft sets one custom profile, and it names %s already", key, first);
+			}
+			strlcpy(d->section, sec, sizeof d->section);
+		}
 		kv = &d->kv[d->n];
-		kv->key = row->key;
-		max = gk_list_max(gk_form(row->key));
+		strlcpy(kv->key, key, sizeof kv->key);
+		max = gk_list_max(row);
 		kv->list = max > 0;
 		if (jv_is(v, '"')) {
-			int r = str_of(v, row->key, kv->val, sizeof kv->val, why, cap);
+			int r = str_of(v, key, kv->val, sizeof kv->val, why, cap);
 			if (r < 0) {
 				memset(d, 0, sizeof *d);
 				return -1;
@@ -144,7 +179,7 @@ int omng_draft_parse(const char *text, u32 n, struct omng_draft *d, char *why, u
 				strlcpy(kv->val, item, sizeof kv->val);
 				if (items > max) {
 					memset(d, 0, sizeof *d);
-					return no(why, cap, "%s holds at most %u items", row->key, max);
+					return no(why, cap, "%s holds at most %u items", key, max);
 				}
 			}
 		} else if (jv_is(v, '[')) {
@@ -153,29 +188,29 @@ int omng_draft_parse(const char *text, u32 n, struct omng_draft *d, char *why, u
 			u32 at = 0;
 			if (!kv->list) {
 				memset(d, 0, sizeof *d);
-				return no(why, cap, "%s takes one value, not a list", row->key);
+				return no(why, cap, "%s takes one value, not a list", key);
 			}
 			items = 0;
 			jit_start(v, &li);
 			while (jit_next(&li, NULL, &x)) {
 				size_t l;
-				int r = str_of(x, row->key, item, sizeof item, why, cap);
+				int r = str_of(x, key, item, sizeof item, why, cap);
 				if (r <= 0) {
 					memset(d, 0, sizeof *d);
-					return r < 0 ? -1 : no(why, cap, "%s: every item of the list is a text", row->key);
+					return r < 0 ? -1 : no(why, cap, "%s: every item of the list is a text", key);
 				}
 				l = strlen(item);
 				if (!l || strchr(item, ' ')) {
 					memset(d, 0, sizeof *d);
-					return no(why, cap, "%s: an item of the list is empty or holds a blank", row->key);
+					return no(why, cap, "%s: an item of the list is empty or holds a blank", key);
 				}
 				if (++items > max) {
 					memset(d, 0, sizeof *d);
-					return no(why, cap, "%s holds at most %u items", row->key, max);
+					return no(why, cap, "%s holds at most %u items", key, max);
 				}
 				if (at + (at ? 1u : 0u) + l > OMNG_DRAFT_VALUE) {
 					memset(d, 0, sizeof *d);
-					return no(why, cap, "%s: the list is longer than %u bytes", row->key, (unsigned)OMNG_DRAFT_VALUE);
+					return no(why, cap, "%s: the list is longer than %u bytes", key, (unsigned)OMNG_DRAFT_VALUE);
 				}
 				if (at)
 					kv->val[at++] = ' ';
@@ -185,7 +220,7 @@ int omng_draft_parse(const char *text, u32 n, struct omng_draft *d, char *why, u
 			}
 		} else {
 			memset(d, 0, sizeof *d);
-			return no(why, cap, "%s: the value is a text%s (\"\" to unset it)", row->key, kv->list ? " or a list of texts" : "");
+			return no(why, cap, "%s: the value is a text%s (\"\" to unset it)", key, kv->list ? " or a list of texts" : "");
 		}
 		d->n++;
 	}

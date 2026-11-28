@@ -300,7 +300,7 @@ function validate(O, N, F) {
 	}
 
 	/* max_kernel_size */
-	const mks = parseHex(N.max_kernel_size, true);       // with or without 0x, as U-Boot's sf read (co_uboot.c)
+	const mks = parseHex(N.max_kernel_size);
 	if (mks == null) add('error', 'mks_format');
 	else {
 		let maxk = 0;
@@ -393,10 +393,12 @@ function validate(O, N, F) {
 
 	/* cross-checks */
 	const asc0 = present(N.asc0) ? N.asc0 : null;
-	/* (console_off and no_recovery retired with co_uboot.c's: the kernel appends console=ttyLTQ0,115200 itself, as 19.07's did) */
+	if (both && asc0 === '0' && cons == null) add('caution', 'console_off');
 	if (asc0 != null && asc0 !== '0' && cons != null) add('caution', 'console_unused');
-	if (present(N.mib_file) && N.mib_file !== (present(luci.mib_file) ? luci.mib_file : null)) add('caution', 'override_mib');
-	if (present(N.omci_iop_mask) && N.omci_iop_mask !== (present(luci.omci_iop_mask) ? luci.omci_iop_mask : null)) add('caution', 'override_iop');
+	if (both && present(bd) && bdv === 0 && cons == null) add('danger', 'no_recovery');
+	/* W1189 (§2 G5): this firmware does not read the U-Boot mib_file / omci_iop_mask (gpon.onu.mib_file / omci_iop_mask are their
+	 * one home) — one still set is named, never refused; the page offers to remove it (co_uboot.c UNUSED, DEL_NAMES) */
+	[ 'mib_file', 'omci_iop_mask' ].forEach(function(n) { if (present(N[n])) add('info', 'unused_variable', n); });
 	if (present(N.ploam_emergency_stop_state) && N.ploam_emergency_stop_state !== '0') add('danger', 'emergency_stop');
 	if (F.identical === false) add('info', 'copies_differ');   // normal after any write: the other copy keeps the old values
 	return out;
@@ -589,9 +591,6 @@ const CATALOGUE = {
 return baseclass.extend({
 	CATALOGUE: CATALOGUE,
 	UB: UB,
-	tokenOk: tokenOk,
-	keyOf: keyOf,
-	isManaged: isManaged,
 	utf8len: utf8len,
 	parse: parse,
 	compose: compose,
@@ -602,7 +601,6 @@ return baseclass.extend({
 	bootSlot: bootSlot,
 	fitSize: fitSize,
 	parseHex: parseHex,
-	bootTemplate: bootTemplate,
 	optionOn: optionOn,
 	setOption: setOption,
 	extras: extras,

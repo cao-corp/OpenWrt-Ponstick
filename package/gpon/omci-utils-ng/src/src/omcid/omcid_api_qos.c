@@ -532,14 +532,15 @@ int omci_api_lport2port(struct omci_ctx *ctx, u8 lport, u8 *pport)
 }
 
 /* DATA (stock2 omci_api_priority_scale_get @0x43ff34; not in 4.5.0): the ONU2-G priority-queue scale factor if non-zero
- * (api ctx+15048, written by omci_api_onu2_g_update @0x43e808 — read here as ONU2-G (257,0) attr 14 through the MIB,
- * INFERENCE: the same value once ONU2-G's update ran); else FIO_GPE_CFG_GET's gem_blk_len, 48 if that is 0; a failed
- * CFG_GET sets 1 and returns the error. */
+ * (api ctx+15048, written by omci_api_onu2_g_update @0x43e808); else FIO_GPE_CFG_GET's gem_blk_len, 48 if that is 0; a
+ * failed CFG_GET sets 1 and returns the error. Ours: while the MIB holds ONU2-G, the scale the module RUNS — never its
+ * attribute 14, which is what the OLT reads (OMCID-FIX(pq scale own), omcid_me_equip.c; the value ONU2-G's update hands the
+ * driver); 0 while the MIB has no ONU2-G, as omcid_traffic_management_opt reads ONU-G */
 int omci_api_priority_scale_get(struct omci_ctx *ctx, u32 *scale)
 {
 	struct me *g2 = ctx && ctx->mib ? mib_me_find(ctx->mib, 257, 0) : NULL;
 	struct gpe_cfg cfg;
-	u16 sf = g2 ? get_be16(g2->data + 40) : 0u;   /* ONU2-G attr 14 "Prio queue scale factor" @40 (omcid_me_base.c) */
+	u16 sf = g2 ? OMCID_PQ_SCALE_OWN : 0u;
 	int rc;
 	if (sf) {
 		*scale = sf;
@@ -551,7 +552,7 @@ int omci_api_priority_scale_get(struct omci_ctx *ctx, u32 *scale)
 		*scale = 1;
 		return rc;
 	}
-	*scale = cfg.gem_blk_len ? cfg.gem_blk_len : 48u;
+	*scale = cfg.gem_blk_len ? cfg.gem_blk_len : OMCID_PQ_SCALE_OWN;   /* (stock2's literal 48: the driver's start value) */
 	return OMCI_API_SUCCESS;
 }
 

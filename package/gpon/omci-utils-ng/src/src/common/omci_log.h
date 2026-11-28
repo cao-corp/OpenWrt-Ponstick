@@ -8,8 +8,8 @@
  *   · seq (1, 2, … for the life of the file: a new omcid continues the file it finds), the CLOCK_MONOTONIC time in s + ms,
  *     the direction, the OMIO_TRF_-valued flags (EXT, DROPPED, INTERNAL) and who made the message (origin);
  *   · the WHOLE message (up to OLOG_MSG_MAX bytes: an extended message is no longer cut at 48 bytes);
- *   · a before-image slot: the message as omcid made it, before a rule rewrote it — written by no one since the policy
- *     stage went (TASKS #672); a log from an image that had it stays readable.
+ *   · a before-image slot (`blen`): the message as omcid made it, before a rule rewrote it — written by no one since the
+ *     policy stage went (TASKS #672); the readers skip it (W1353: omci_trace, the agent's events and mib.uc print none).
  * It replaces the version-2 ring (/var/run/omci-ng/trace: 1023 slots of 48 bytes, a 2-s clock, written by lib_hook's code and
  * created by omci_ngd). omci_trace reads both (a ring copied off an older image stays readable).
  *

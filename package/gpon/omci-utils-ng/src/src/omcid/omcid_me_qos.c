@@ -247,7 +247,7 @@ static enum omci_result pq_get(struct omci_ctx *ctx, struct mib *mib, struct me 
 /* the same two getters inside the MIB-upload snapshot (stock2 me_data_read @0x40b9c6 runs every attribute's get handler; its
  * result is not tested): attrs 2 and 3 into the copy, never into me.data (framework merge 2026-10-14 — DATA: the harness
  * startup stream's 144 FIO_GPE_EQUEUE_CFG_GET rows 412-555 = 72 priority queues x 2) */
-static void pq_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
+static int pq_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me *me, u8 *data)
 {
 	(void)mib;
 	for (u8 n = 2; n <= 3; n++) {
@@ -257,6 +257,7 @@ static void pq_data_read(struct omci_ctx *ctx, struct mib *mib, const struct me 
 		data[n == 2 ? 1 : 3] = (u8)(v >> 8);
 		data[n == 2 ? 2 : 4] = (u8)v;
 	}
+	return 0;
 }
 
 /* ================================================================================ shutdowns (ctx-carrying) == */

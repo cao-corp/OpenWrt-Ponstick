@@ -14,22 +14,36 @@
  *   library(persona)   -> Promise(library.json + makers | { error })   luci.gpon profile_library, fetched when a dialog first
  *                         opens (W1225 §2.9: not at every page load) and kept for the page's life, keyed by the library persona
  *                         names (its device / stack counts, the local profiles' names); an answer that failed is not kept
- *   models(lib, fill)  PURE -> rows   a row is a MODEL: the devices sharing vendor ID + equipment ID (its versions; a device with
- *                         no equipment ID, and every local profile, is its own row); title = the labels' common start cut at a
- *                         word, else the one label; fill: only devices with label values
- *   suggest(rows, ctx) PURE -> [{ row, why }]   at most 6: the equipment ID with the vendor ID, the equipment ID alone, the serial
- *                         number's family (persona.stack while chosen by the serial), the vendor ID alone; within a reason by
- *                         evidence, lines, title. ctx = { vid, eid, stack }
+ *   (models(lib)       PURE, internal -> rows   a row is a MODEL: the entries sharing vendor ID + equipment ID (their cells 256.1 / 257.1 —
+ *                         W1334 §5.6: library.json entries {name, label, oem, family, grade, evidence_from, lines, operators, auto,
+ *                         installed, service_point {class, words}, cells[] {id, value, hex, state, words, inferred}, router_advice});
+ *                         its versions; an entry with no equipment ID is its own row); title = the labels' common start cut at a
+ *                         word, else the one label; sp = its service point ('VEIP' | 'PPTP') where every version states the same
+ *                         one, else null)
+ *   spOf(d)            PURE -> 'VEIP' | 'PPTP' | null   an entry's service point (service_point.class 329 | 11)
+ *   (cellOf(d, id)     PURE, internal -> the value of the entry's cell `id` (a row id of the identity table: vendor_id, equipment_id, …) where
+ *                         the model states one, else null)
+ *   (suggest(rows, ctx) PURE, internal -> [{ row, why }]   at most 6: the equipment ID with the vendor ID, the equipment ID alone,
+ *                         the serial number's family, the vendor ID alone; within a reason by grade, lines, title. ctx = { vid,
+ *                         eid, family })
+ *   (makerRows(rows, code) PURE, internal -> { rows, families }   the rows the serial number's maker makes: a version whose
+ *                         vendor-ID cell is the serial's maker code (persona.serial_maker_code), by strength; families = the
+ *                         distinct families those versions state — the coordinator's review 2026-11-18, item 11, and W1414)
  *   search(rows, q)    PURE -> [{ row, score }]   every blank-separated token must match a field (folded text, or its letters
  *                         and digits only); a token scores 100 the equipment ID, 80 its start, 60 a word of the label or the vendor
- *                         ID, 50 a word of an operator, 20 any substring; + evidence (model 10, maker 6) + min(lines, 5); a
+ *                         ID, 50 a word of an operator, 20 any substring; + grade (model 10, maker 6) + min(lines, 5); a
  *                         model's score is its best version's; ties by title
- *   open(o)            the dialog: o = { mode, value, ctx, persona, names, changes: { n, from }, typed: { k: v }, opener, stack, onUse(r) };
- *                         r = { value, device, clear, remove } (choose) | { device } (fill)
+ *   open(o)            the dialog: o = { mode, value, ctx, persona, names, profiles: [{ name, label, base }] (the unit's custom
+ *                         profiles, read from UCI by the page), opener, stack, onUse(r) }; r = { value, device } (choose: a pick
+ *                         changes the model option ONLY — the owner's values stay, W1345 design §0.5) | { device } (fill: a model
+ *                         named, never its values copied — design §6.B). With nothing typed and no maker filtered, the serial
+ *                         number's maker's models come FIRST (none when the library holds none of that maker; never a
+ *                         pre-selection): choose mode under one plain line in bold, with — no model in force and those models of
+ *                         more than one family — the sentence that this maker's ONTs differ on a line of its own under it; fill
+ *                         mode (the Connection page's identity step) under the heading "From the serial number's maker"
  * ⚠ LIMITATIONS: the library is the unit's library.json as rpcd hands it over (no page-side check of its fields); a model's title
  *   is the common start of its versions' labels (a library whose labels drift apart gets the first label); the ranking is one
- *   rule for every language (the texts searched are the library's, which are English); fill mode has no Automatic row, so a
- *   person who wants none of the models closes the dialog and types the values.
+ *   rule for every language (the texts searched are the library's, which are English); fill mode has no Automatic row.
  */
 
 let libCache = null;   /* { key, p } */
@@ -63,6 +77,9 @@ const EV_RANK = { model: 0, maker: 1, provisional: 2 };
 
 function devLabel(d) { return String((d && (d.label || d.name)) || ''); }
 
+/* a model's name with its service point in parentheses ("Nokia G-010G-R (VEIP)"); the name alone when none is stated */
+function withSp(t, sp) { return sp ? String(t) + ' (' + sp + ')' : String(t); }
+
 function makerOf(vid, makers) {
 	const m = (vid && makers) ? makers[vid] : null;
 	return (m && m.name) ? String(m.name) : vid ? String(vid) : null;
@@ -88,7 +105,19 @@ function commonTitle(labels) {
 	return (p.length >= 3) ? p : labels[0];
 }
 
-function evRank(d) { const r = EV_RANK[d && d.evidence]; return (r == null) ? 3 : r; }
+function evRank(d) { const r = EV_RANK[d && d.grade]; return (r == null) ? 3 : r; }
+
+/* an entry's service point: the UNI the OLT provisions services on (W1345 design §2.2), as the entry states it */
+function spOf(d) {
+	const c = (d && d.service_point && typeof d.service_point === 'object') ? d.service_point['class'] : null;
+	return (c === 329) ? 'VEIP' : (c === 11) ? 'PPTP' : null;
+}
+
+/* the value of an entry's cell `id` where the model states one */
+function cellOf(d, id) {
+	const c = (d && Array.isArray(d.cells)) ? d.cells.filter(function(x) { return x && x.id === id; })[0] : null;
+	return (c && c.state === 'value' && c.value != null && c.value !== '') ? String(c.value) : null;
+}
 
 /* the best version of a row: the strongest evidence, then the most lines */
 function bestOf(devs) {
@@ -105,10 +134,10 @@ function versionText(row, d) {
 		t = t.slice(0, -1);
 	if (t)
 		return t;
-	const lv = function(x, k) { return String(((x.label_values || {})[k]) || ''); };
+	const lv = function(x, k) { return cellOf(x, k) || ''; };
 	const ops = function(x) { return (Array.isArray(x.operators) ? x.operators : []).join(', '); };
 	const parts = [];
-	[ 'ont_version', 'sw_version', 'sw_version2' ].forEach(function(k) {
+	[ 'ont_version', 'sw_version_0', 'sw_version_1' ].forEach(function(k) {
 		if (row.devices.some(function(o) { return lv(o, k) !== lv(d, k); }) && lv(d, k))
 			parts.push(lv(d, k));
 	});
@@ -117,31 +146,29 @@ function versionText(row, d) {
 	return parts.join(' · ') || String(d.name);
 }
 
-function models(lib, fill) {
+function models(lib) {
 	const makers = (lib && lib.makers && typeof lib.makers === 'object') ? lib.makers : {};
 	const rows = [], byKey = {};
 	((lib && Array.isArray(lib.devices)) ? lib.devices : []).forEach(function(d) {
 		if (!d || !d.name)
 			return;
-		const lv = (d.label_values && typeof d.label_values === 'object') ? d.label_values : null;
-		if (fill && !lv)
-			return;
-		const eid = (!d.local && lv && lv.equipment_id) ? String(lv.equipment_id) : null;
-		const vid = (lv && lv.vendor_id) ? String(lv.vendor_id) : null;
+		const eid = cellOf(d, 'equipment_id'), vid = cellOf(d, 'vendor_id');
 		const key = eid ? 'm:' + (vid || '') + '\u0001' + eid : 'd:' + d.name;
 		let r = byKey[key];
 		if (!r) {
-			r = byKey[key] = { key: key, vid: vid, eid: eid, local: d.local === true, devices: [] };
+			r = byKey[key] = { key: key, vid: vid, eid: eid, local: false, devices: [] };
 			rows.push(r);
 		}
 		r.devices.push(d);
 	});
 	rows.forEach(function(r) {
 		r.title = (r.devices.length > 1) ? commonTitle(r.devices.map(devLabel)) : devLabel(r.devices[0]);
-		r.maker = r.local ? null : makerOf(r.vid, makers);
+		r.maker = makerOf(r.vid, makers);
 		r.best = bestOf(r.devices);
 		r.lines = Math.max.apply(null, r.devices.map(function(d) { return +d.lines || 0; }));
 		r.versions = (r.devices.length > 1) ? r.devices.map(function(d) { return { name: String(d.name), text: versionText(r, d) }; }) : null;
+		const sps = r.devices.map(spOf);
+		r.sp = (sps[0] && sps.every(function(x) { return x === sps[0]; })) ? sps[0] : null;
 	});
 	return rows;
 }
@@ -155,18 +182,15 @@ function eidHit(want, have) {
 }
 
 function suggest(rows, ctx) {
-	const c = ctx || {}, vid = c.vid ? String(c.vid) : '', eid = c.eid ? String(c.eid) : '', stack = c.stack ? String(c.stack) : '';
+	const c = ctx || {}, vid = c.vid ? String(c.vid) : '', eid = c.eid ? String(c.eid) : '', stack = c.family ? String(c.family) : '';
 	const out = [];
 	rows.forEach(function(r) {
-		if (r.local)
-			return;
 		let rank = 9;
 		r.devices.forEach(function(d) {
-			const lv = d.label_values || {};
-			const dv = lv.vendor_id ? String(lv.vendor_id) : '', de = lv.equipment_id ? String(lv.equipment_id) : '';
+			const dv = cellOf(d, 'vendor_id') || '', de = cellOf(d, 'equipment_id') || '';
 			if (vid && dv === vid && eidHit(eid, de)) rank = Math.min(rank, 0);
 			else if (eidHit(eid, de)) rank = Math.min(rank, 1);
-			else if (stack && d.stack === stack) rank = Math.min(rank, 2);
+			else if (stack && d.family === stack) rank = Math.min(rank, 2);
 			else if (vid && dv === vid) rank = Math.min(rank, 3);
 		});
 		if (rank < 9)
@@ -180,13 +204,13 @@ function suggest(rows, ctx) {
 function fieldsOf(r, makers) {
 	const f = [];
 	r.devices.forEach(function(d) {
-		const lv = d.label_values || {};
-		if (lv.equipment_id) f.push([ 'e', lv.equipment_id ]);
-		if (lv.vendor_id) f.push([ 'v', lv.vendor_id ]);
+		const vid = cellOf(d, 'vendor_id'), eid = cellOf(d, 'equipment_id');
+		if (eid) f.push([ 'e', eid ]);
+		if (vid) f.push([ 'v', vid ]);
 		f.push([ 'l', devLabel(d) ]);
 		(Array.isArray(d.operators) ? d.operators : []).forEach(function(op) { f.push([ 'o', op ]); });
-		[ lv.ont_version, lv.sw_version, lv.sw_version2, d.oem, d.name ].forEach(function(x) { if (x) f.push([ 't', x ]); });
-		const mk = makers && lv.vendor_id ? makers[lv.vendor_id] : null;
+		[ cellOf(d, 'ont_version'), cellOf(d, 'sw_version_0'), cellOf(d, 'sw_version_1'), d.oem, d.name ].forEach(function(x) { if (x) f.push([ 't', x ]); });
+		const mk = makers && vid ? makers[vid] : null;
 		if (mk && mk.name) f.push([ 'l', mk.name ]);
 		if (mk && mk.aka) f.push([ 'l', mk.aka ]);
 	});
@@ -211,6 +235,16 @@ function tokenScore(tok, fields) {
 	return best;
 }
 
+function makerRows(rows, code) {
+	const c = code ? String(code) : '';
+	const mine = c ? rows.filter(function(r) { return r.devices.some(function(d) { return cellOf(d, 'vendor_id') === c; }); }) : [];
+	const fam = {};
+	mine.forEach(function(r) {
+		r.devices.forEach(function(d) { if (cellOf(d, 'vendor_id') === c && d.family) fam[String(d.family)] = true; });
+	});
+	return { rows: mine.sort(byStrength), families: Object.keys(fam).length };
+}
+
 function search(rows, q, makers) {
 	const toks = String(q || '').split(/\s+/).filter(function(t) { return t; }).map(function(t) { return gpon.foldText(t); });
 	if (!toks.length)
@@ -227,7 +261,7 @@ function search(rows, q, makers) {
 					return;
 				sum += s;
 			}
-			sum += (d.evidence === 'model') ? 10 : (d.evidence === 'maker') ? 6 : 0;
+			sum += (d.grade === 'model') ? 10 : (d.grade === 'maker') ? 6 : 0;
 			sum += Math.min(+d.lines || 0, 5);
 			if (sum > best)
 				best = sum;
@@ -280,14 +314,18 @@ function open(o) {
 	const fill = o.mode === 'fill';
 	const ctx = o.ctx || {};
 	const pe = o.persona || null;
-	const genText = (pe && pe.stack && pe.stack.maker) ? _('A generic %s ONT', 'the serial number\'s maker').format(String(pe.stack.maker))
+	const makerCode = (pe && typeof pe.serial_maker_code === 'string') ? pe.serial_maker_code : null;
+	const fam = (pe && pe.family) || {};
+	const genText = fam.maker ? _('A generic %s ONT', 'the serial number\'s maker').format(String(fam.maker))
 		: _('A generic ONT of the serial number\'s maker');
+	/* the unit's custom profiles (UCI sections, read by the page: W1334 §5.6 — not in library.json) */
+	const profiles = Array.isArray(o.profiles) ? o.profiles.filter(function(x) { return x && x.name; }) : [];
 	let lib = null, rows = [], makers = {}, failed = false;
-	let sel = null;   /* { kind: auto | generic | row | name, row, value, version } */
+	let sel = null;   /* { kind: auto | generic | row | name | profile, row, value, version } */
 	const detail = E('div', { 'class': 'ppm-detail', 'aria-live': 'polite' });
 	const errBox = E('div');
 	const useLabel = _('Use this model');
-	let dlg = null, sl = null, clearBox = null, removeBox = null;
+	let dlg = null, sl = null;
 	const useBtn = function() { return dlg && dlg.node ? dlg.node.querySelector('.gpa-dlg-actions .ppm-use') : null; };
 	const canUse = function() {
 		if (!sel)
@@ -306,7 +344,7 @@ function open(o) {
 		if (!sel) return null;
 		if (sel.kind === 'auto') return '';
 		if (sel.kind === 'generic') return 'generic';
-		if (sel.kind === 'name') return sel.value;
+		if (sel.kind === 'name' || sel.kind === 'profile') return sel.value;
 		const d = devOfSel();
 		return d ? String(d.name) : null;
 	};
@@ -320,7 +358,7 @@ function open(o) {
 	};
 	const badgesOf = function(r) {
 		const d = r.best || {};
-		return gpon.evidenceChips({ match: r.local ? null : d.evidence, lines: r.lines, local: r.local }, { quiet: true });
+		return gpon.evidenceChips({ match: d.grade, lines: r.lines }, { quiet: true });
 	};
 	const textOf = function(nodes) { return nodes.map(function(n) { return n.textContent; }).join(', '); };
 	const item = function(id, section, title, sub, badges, extra) {
@@ -330,7 +368,21 @@ function open(o) {
 			name: [ section, title, badges ? textOf(badges) : '', sub ? sub.textContent : '' ].filter(function(x) { return x; }).join(', ') }, extra || {});
 	};
 	const rowItem = function(r, section, why) {
-		return item('r:' + r.key, section, r.title, rowLine2(r, why), badgesOf(r), { kind: 'row', row: r });
+		return item('r:' + r.key, section, withSp(r.title, r.sp), rowLine2(r, why), badgesOf(r), { kind: 'row', row: r });
+	};
+	/* a custom profile's model: its base (a library device, or the detected model) with the base's service point (design §6.C) */
+	const baseOf = function(p) {
+		return (lib && Array.isArray(lib.devices)) ? lib.devices.filter(function(d) { return d && d.name === p.base; })[0] || null : null;
+	};
+	const profileSub = function(p) {
+		const b = baseOf(p);
+		return E('div', { 'class': 'ppm-l2' }, [ (!p.base || p.base === 'auto') ? _('On the detected model')
+			: _('On %s').format(b ? withSp(devLabel(b), spOf(b)) : String(p.base)) ]);
+	};
+	const profileItem = function(p, section) {
+		const b = baseOf(p);
+		return item('p:' + p.name, section, withSp(String(p.label || p.name), b ? spOf(b) : null), profileSub(p), null,
+			{ kind: 'profile', value: String(p.name), profile: p });
 	};
 	const autoSub = function() {
 		const d = (pe && pe.base && pe.base.by === 'identity' && pe.name) ? (pe.label || pe.name) : null;
@@ -353,64 +405,78 @@ function open(o) {
 				.forEach(function(n) { out.push(item('n:' + n, SN, n, null, null, { kind: 'name', value: n })); });
 			return fill ? [] : out;
 		}
-		const SUG = _('Suggested'), LOC = _('Made on this module');
+		const SUG = _('Suggested'), LOC = gpon.profileGroup('profiles').title || '';
+		const qf = gpon.foldText(query);
+		const pHit = function(p) { const f = gpon.foldText(String(p.label || p.name)); return f.text.indexOf(qf.text) >= 0 || (qf.tight && f.tight.indexOf(qf.tight) >= 0); };
 		if (query) {
-			search(rows.filter(function(r) { return !maker || (maker === '\u0001local' ? r.local : r.maker === maker && !r.local); }), query, makers)
-				.forEach(function(x) { out.push(rowItem(x.row, null, null)); });
+			if (!fill && (!maker || maker === '\u0001local'))
+				profiles.filter(pHit).forEach(function(p) { out.push(profileItem(p, null)); });
+			if (maker !== '\u0001local')
+				search(rows.filter(function(r) { return !maker || r.maker === maker; }), query, makers)
+					.forEach(function(x) { out.push(rowItem(x.row, null, null)); });
 			return out;
 		}
 		if (maker) {
-			rows.filter(function(r) { return maker === '\u0001local' ? r.local : (r.maker === maker && !r.local); }).sort(byStrength)
-				.forEach(function(r) { out.push(rowItem(r, null, null)); });
+			if (maker === '\u0001local')
+				profiles.forEach(function(p) { out.push(profileItem(p, null)); });
+			else
+				rows.filter(function(r) { return r.maker === maker; }).sort(byStrength).forEach(function(r) { out.push(rowItem(r, null, null)); });
 			return out;
+		}
+		const shown = {};
+		/* the review of 2026-11-18 (item 11, decided with the owner): the serial number's maker's models first — choose mode under one
+		 * plain line, with no model in force and those of more than one family a second line saying this maker's ONTs differ (W1414);
+		 * fill mode (the Connection page's own select) under a heading, as an option group */
+		const mk = makerRows(rows, makerCode);
+		if (mk.rows.length) {
+			const none = !(pe && pe.name && pe.name !== 'generic');
+			const sec = fill ? { section: _('From the serial number\'s maker') } : { section: _('The serial number\'s maker makes these. Is the operator\'s ONT one of them?'),
+				lead: true, sectionNote: (none && mk.families > 1) ? _('This maker\'s ONTs differ: the model chosen here, or the Equipment ID, decides what the OLT sees.') : null };
+			mk.rows.forEach(function(r) { shown[r.key] = true; out.push(Object.assign(rowItem(r, sec.section, null), sec)); });
 		}
 		if (!fill)
 			out.push(item('auto', SUG, _('Automatic (recommended)'), E('div', { 'class': 'ppm-l2' }, [ autoSub() ]), null, { kind: 'auto' }));
-		const sug = suggest(rows, ctx);
-		const shown = {};
+		const sug = suggest(rows.filter(function(r) { return !shown[r.key]; }), ctx);
 		sug.forEach(function(x) { shown[x.row.key] = true; out.push(rowItem(x.row, SUG, x.why)); });
 		/* the saved choice, when no suggestion is it */
 		const saved = String(o.value || '');
 		if (saved && saved !== 'generic') {
 			const r = rows.filter(function(x) { return x.devices.some(function(d) { return d.name === saved; }); })[0];
-			if (r && !shown[r.key] && !r.local) {
+			if (r && !shown[r.key]) {
 				shown[r.key] = true;
 				out.push(rowItem(r, SUG, null));
 			}
 		}
 		if (!fill)
 			out.push(item('generic', SUG, genText, E('div', { 'class': 'ppm-l2' }, [ _('Answers as the maker\'s ONTs do, with no model\'s own values.') ]), null, { kind: 'generic' }));
-		rows.filter(function(r) { return r.local; }).forEach(function(r) { out.push(rowItem(r, LOC, null)); });
+		if (!fill)
+			profiles.forEach(function(p) { out.push(profileItem(p, LOC)); });
 		return out;
 	};
 	const facts = function(d) {
 		const kids = [];
 		if (!d)
 			return kids;
-		const lv = d.label_values || null;
-		if (lv) {
-			const vals = [ lv.vendor_id, lv.equipment_id, lv.ont_version, lv.sw_version ].filter(function(x) { return x != null && x !== ''; }).map(valueText);
-			if (vals.length)
-				kids.push(E('p', {}, [ _('Sent to the OLT while the fields are empty:'), ' ', E('code', {}, [ vals.join(' · ') ]) ]));
-		}
+		const vals = [ 'vendor_id', 'equipment_id', 'ont_version', 'sw_version_0' ].map(function(k) { return cellOf(d, k); })
+			.filter(function(x) { return x != null; }).map(valueText);
+		if (vals.length)
+			kids.push(E('p', {}, [ _('The model\'s values:'), ' ', E('code', {}, [ vals.join(' · ') ]) ]));
 		const more = [];
-		if (d.template === true)
-			more.push(_('Has its own port layout.'));
-		if (d.auto === true && lv && lv.vendor_id && lv.equipment_id)
-			more.push(_('Automatic picks it for %s + %s.').format(String(lv.vendor_id), String(lv.equipment_id)));
+		const vid = cellOf(d, 'vendor_id'), eid = cellOf(d, 'equipment_id');
+		if (d.auto === true && vid && eid)
+			more.push(_('Automatic picks it for %s + %s.').format(vid, eid));
 		if (d.router_advice === true)
 			more.push(_('Comes with settings for the router.'));
+		if (d.installed === true)
+			more.push(_('Installed on this module from a profile file.'));
 		if (more.length)
 			kids.push(E('p', {}, [ more.join(' ') ]));
-		if (d.local === true)
-			kids.push(E('p', {}, [ _('Kept on this module. The OLT gets the values kept with it.') ]));
-		if (d.evidence === 'provisional' && !(+d.lines > 0) && d.local !== true)
+		if (d.grade === 'provisional' && !(+d.lines > 0))
 			kids.push(gpon.notice('warn', [ _('These values come from a public summary, not from a recording of this ONT on an OLT. Check them against the ONT before use.') ]));
 		return kids;
 	};
 	const drawDetail = function() {
 		const kids = [];
-		clearBox = removeBox = null;
 		if (!sel) {
 			L.dom.content(detail, [ E('p', { 'class': 'gpa-muted' }, [ _('Choose a model to see what the OLT then receives.') ]) ]);
 			return sync();
@@ -424,43 +490,27 @@ function open(o) {
 		else if (sel.kind === 'name') {
 			kids.push(E('h5', {}, [ sel.value ]));
 		}
+		else if (sel.kind === 'profile') {
+			const p = sel.profile || {};
+			kids.push(E('h5', {}, [ String(p.label || p.name || sel.value) ]), profileSub(p),
+				E('p', {}, [ _('A custom profile of this module: its values are set on the ONT Profile page.') ]));
+		}
 		else {
 			const r = sel.row, d = devOfSel();
-			kids.push(E('h5', {}, [ d ? devLabel(d) : r.title ]));
-			const ch = gpon.evidenceChips({ match: r.local ? null : (d || r.best).evidence, lines: d ? +d.lines || 0 : r.lines, local: r.local });
+			kids.push(E('h5', {}, [ d ? withSp(devLabel(d), spOf(d)) : withSp(r.title, r.sp) ]));
+			const ch = gpon.evidenceChips({ match: (d || r.best).grade, lines: d ? +d.lines || 0 : r.lines });
 			if (ch.length)
 				kids.push(E('div', { 'class': 'gpa-chips' }, ch));
 			if (r.versions) {
 				const vs = E('select', { 'class': 'cbi-input-select', 'id': 'ppm-version' },
 					[ E('option', { 'value': '' }, [ _('Choose a version') ]) ].concat(r.versions.map(function(v) {
-						return E('option', { 'value': v.name }, [ v.text ]);
+						return E('option', { 'value': v.name }, [ r.sp ? v.text : withSp(v.text, spOf(r.devices.filter(function(d) { return d.name === v.name; })[0])) ]);
 					})));
 				vs.value = sel.version || '';
 				vs.addEventListener('change', function() { sel.version = vs.value || null; drawDetail(); const f = document.getElementById('ppm-version'); if (f) f.focus(); });
 				kids.push(E('div', { 'class': 'ppm-ver' }, [ E('label', { 'for': 'ppm-version' }, [ _('Version') ]), vs ]));
 			}
 			kids.push.apply(kids, facts(d));
-		}
-		/* choose mode: what a change of model takes along — each offered only when it applies */
-		const val = valueOfSel();
-		if (!fill && val != null && val !== String(o.value || '')) {
-			const typed = o.typed || {};
-			const d = devOfSel();
-			const lv = (d && d.label_values) || {};
-			const differs = Object.keys(typed).some(function(k) {
-				return typed[k] !== '' && typed[k] != null && (sel.kind !== 'row' || lv[k] == null || String(lv[k]) !== String(typed[k]));
-			});
-			if (differs) {
-				clearBox = E('input', { 'type': 'checkbox' });
-				kids.push(E('label', { 'class': 'ppm-check' }, [ clearBox, E('span', {}, [ _('Clear the typed Vendor ID, Equipment ID and versions') ]) ]));
-			}
-			const ch = o.changes || {};
-			if (ch.n > 0) {
-				removeBox = E('input', { 'type': 'checkbox' });
-				removeBox.checked = true;
-				kids.push(E('label', { 'class': 'ppm-check' }, [ removeBox, E('span', {}, [
-					N_(ch.n, 'Remove the %d change made for %s', 'Remove the %d changes made for %s').format(ch.n, String(ch.from || '')) ]) ]));
-			}
 		}
 		L.dom.content(detail, kids);
 		sync();
@@ -472,17 +522,17 @@ function open(o) {
 		const dev = devOfSel();
 		d.close();
 		if (o.onUse)
-			o.onUse({ value: v, device: dev, clear: !!(clearBox && clearBox.checked), remove: !!(removeBox && removeBox.checked) });
+			o.onUse({ value: v, device: dev });
 	};
 	const makerFilter = function() {
-		const count = {}, nl = rows.filter(function(r) { return r.local; }).length;
-		rows.forEach(function(r) { if (!r.local && r.maker) count[r.maker] = (count[r.maker] || 0) + 1; });
+		const count = {}, nl = fill ? 0 : profiles.length;
+		rows.forEach(function(r) { if (r.maker) count[r.maker] = (count[r.maker] || 0) + 1; });
 		const list = Object.keys(count).sort(function(a, b) { return count[b] - count[a] || a.localeCompare(b); });
-		return { label: _('Maker'), value: '', options: [ [ '', _('All makers') ] ].concat(nl ? [ [ '\u0001local', _('Made on this module') + ' (' + nl + ')' ] ] : [],
+		return { label: _('Maker'), value: '', options: [ [ '', _('All makers') ] ].concat(nl ? [ [ '\u0001local', (gpon.profileGroup('profiles').title || '') + ' (' + nl + ')' ] ] : [],
 			list.map(function(m) { return [ m, m + ' (' + count[m] + ')' ]; })) };
 	};
 	const build = function() {
-		rows = models(lib, fill);
+		rows = models(lib);
 		makers = (lib && lib.makers) || {};
 		const nmk = {};
 		rows.forEach(function(r) { if (r.maker) nmk[r.maker] = true; });
@@ -492,9 +542,8 @@ function open(o) {
 			filter: failed ? null : makerFilter(),
 			max: 50,
 			items: items,
-			empty: function(q) { return (fill && !String(q || '').trim()) ? _('No model is suggested for the values typed. Search, or choose a maker.')
-				: fill ? _('No model matches. Type the values from the operator\'s ONT by hand.')
-				: _('No model matches. Choose Automatic and type the Vendor ID and Equipment ID from the operator\'s ONT.'); },
+			empty: function(q) { return (fill && !String(q || '').trim()) ? _('No model is suggested for this module\'s identity. Search, or choose a maker.')
+				: _('No model matches. Choose Automatic and set the values on ONU Configuration › What the OLT sees.'); },
 			status: function(shown, total) {
 				if (failed)
 					return (total > shown) ? _('Showing %d of %d. Type more to narrow the list.').format(shown, total) : '';
@@ -505,7 +554,7 @@ function open(o) {
 					: N_(total, '%d model found.', '%d models found.').format(total);
 			},
 			onChoose: function(it, again) {
-				const nv = { kind: it.kind, row: it.row || null, value: it.value || null, version: null };
+				const nv = { kind: it.kind, row: it.row || null, value: it.value || null, version: null, profile: it.profile || null };
 				if (nv.kind === 'row' && nv.row.versions) {
 					const saved = String(o.value || '');
 					nv.version = nv.row.devices.some(function(d) { return d.name === saved; }) ? saved : null;
@@ -529,6 +578,8 @@ function open(o) {
 		const r = rows.filter(function(x) { return x.devices.some(function(d) { return d.name === saved; }); })[0];
 		if (r)
 			sl.choose('r:' + r.key);
+		else if (profiles.some(function(p) { return p.name === saved; }))
+			sl.choose('p:' + saved);
 		else
 			sl.choose('n:' + saved);
 	};
@@ -545,6 +596,13 @@ function open(o) {
 		L.dom.content(body, [ errBox, sl.node, detail ]);
 		sl.refresh();
 		preselect();
+		/* the serial number's maker's models stay in view at the top under their line while the saved choice is Automatic (choosing it
+		 * scrolled the list down to it) */
+		if (!fill && !String(o.value || '') && makerRows(rows, makerCode).rows.length) {
+			const l = sl.node.querySelector('.gpa-sl-list');
+			if (l)
+				l.scrollTop = 0;
+		}
 		drawDetail();
 	};
 	dlg = gpon.dialog({ title: _('The operator\'s ONT model'), wide: true, stack: !!o.stack, opener: o.opener || null,
@@ -566,9 +624,7 @@ function open(o) {
 return baseclass.extend({
 	library: library,
 	forget: forget,
-	models: models,
-	suggest: suggest,
 	search: search,
-	commonTitle: commonTitle,
+	spOf: spOf,
 	open: open
 });
