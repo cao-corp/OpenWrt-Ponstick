@@ -970,7 +970,7 @@ msgstr "%s：锁存次数"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1827
 #, python-format
 msgid "%s: what the router gets"
-msgstr "%s：路由器收到什么"
+msgstr "%s：路由器侧流量形态"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js:811
 #, python-format
@@ -2806,7 +2806,7 @@ msgstr "试用中的更改"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:2749
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:2756
 msgid "Change…"
-msgstr "更改…"
+msgstr "修改…"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js:368
 msgid "Changing the slot sizes"
@@ -3424,7 +3424,7 @@ msgstr "已交付：到达路由器。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:385
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2663
 msgid "Delivery"
-msgstr "交付情况"
+msgstr "VLAN 与业务转发"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:40
 msgid ""
@@ -3486,7 +3486,7 @@ msgstr "请断开运营商自己的设备。此处无需输入任何内容。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:900
 msgid "Discovery Power Stepping"
-msgstr "发现阶段功率步进"
+msgstr "注册阶段功率步进"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:3248
 msgid "Dismiss"
@@ -3884,7 +3884,7 @@ msgstr "均衡时延"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:1363
 #: package/luci-app-gpon/msgids/gpon_keytext.js:162
 msgid "Equipment ID"
-msgstr "Equipment ID"
+msgstr "设备型号 (Equipment ID)"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js:75
 msgid "Equipment extension"
@@ -4362,12 +4362,12 @@ msgstr "固件 %s"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:826
 msgid "Firmware From the Operator"
-msgstr "运营商推送的固件"
+msgstr "允许运营商下发固件"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:838
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2702
 msgid "Firmware protection"
-msgstr "固件保护"
+msgstr "固件防刷保护"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:673
 msgid "Firmware protection is off"
@@ -4421,7 +4421,7 @@ msgstr "由闪存布局决定"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:1008
 #: package/luci-app-gpon/root/usr/share/luci/menu.d/luci-app-gpon.json:60
 msgid "Flash"
-msgstr "闪存"
+msgstr "闪存管理"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:1027
 msgid "Flash chip"
@@ -5016,7 +5016,7 @@ msgstr "Home Assistant"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:909
 msgid "Host May Change Boot Settings"
-msgstr "允许主机更改启动设置"
+msgstr "允许主机修改引导参数"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:3209
 msgid "How identity works"
@@ -5245,7 +5245,7 @@ msgstr "IW %s"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:1254
 msgctxt "stick identity"
 msgid "Identity"
-msgstr "身份"
+msgstr "设备标识"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:1365
 msgid "Identity Padding"
@@ -5253,7 +5253,7 @@ msgstr "标识填充"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1038
 msgid "Identity Source"
-msgstr "识别信息来源"
+msgstr "EEPROM 信息来源"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:807
 msgid "Identity block"
@@ -6240,11 +6240,11 @@ msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:854
 msgid "Limit LAN Traffic to the Module"
-msgstr "限制 LAN 发往模块的流量"
+msgstr "LAN 侧流控限速"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:872
 msgid "Limit Operator Traffic to the Module"
-msgstr "限制运营商发往模块的流量"
+msgstr "PON 侧流控限速"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:854
 msgid ""
@@ -6728,7 +6728,7 @@ msgstr "调制，%s"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:1523
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:389
 msgid "Module EEPROM"
-msgstr "SFP EEPROM"
+msgstr "光模块 EEPROM"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:1258
 msgid "Module Identity"
@@ -7100,7 +7100,7 @@ msgstr "开头和结尾不能有空格。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js:226
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js:515
 msgid "No state yet: the logger has not run since boot."
-msgstr "还没有状态：本次开机后日志服务还没运行过。"
+msgstr "暂无状态：本次开机后尚未运行过日志服务。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js:97
 msgid "No time to stop autoboot"
@@ -7444,7 +7444,7 @@ msgstr "开始记录以来没有发生任何事。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1941
 msgid "Nothing more to fix here yet"
-msgstr "这里暂时没有其他需要修复的"
+msgstr "暂无其他可自动修复项"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js:135
 msgid "Nothing reads it: removing it changes nothing."
@@ -7748,7 +7748,7 @@ msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1137
 msgid "On Event Queue Overflow"
-msgstr "事件队列溢出时"
+msgstr "驱动事件队列溢出处理"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:887
 msgid "On the OLT side"
@@ -8057,7 +8057,7 @@ msgstr "光校准"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js:263
 msgid "Optical Calibration (GOI)"
-msgstr "光校准（GOI）"
+msgstr "光模块校准 (GOI)"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/realtime.js:38
 msgid "Optical power"
@@ -8080,7 +8080,7 @@ msgstr "任意类型的光测试"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/realtime.js:37
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/realtime.js:53
 msgid "Optics"
-msgstr "光器件"
+msgstr "光模块参数"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:708
 msgid "Optics state"
@@ -8223,7 +8223,7 @@ msgstr "PON 状态时间线"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:760
 msgid "PVID"
-msgstr "PVID"
+msgstr "默认 VLAN (PVID)"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1653
 #, python-format
@@ -8644,7 +8644,7 @@ msgstr "QoS"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:910
 msgid "QoS & provisioning"
-msgstr "QoS 与开通配置"
+msgstr "QoS 与业务下发"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2495
 msgid "Query interval"
@@ -8964,7 +8964,7 @@ msgstr "单次重启"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1079
 msgid "Reboot When LAN Upstream Is Stuck"
-msgstr "LAN 上行流量卡住时重启"
+msgstr "LAN 上行卡死自动重启"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1074
 msgid "Reboot When Light Is Present but Unsynchronised"
@@ -8972,7 +8972,7 @@ msgstr "有光但无法同步时重启"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1082
 msgid "Reboot When Not Registered"
-msgstr "未注册时重启"
+msgstr "长期未注册自动重启"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1079
 msgid ""
@@ -9781,7 +9781,7 @@ msgstr "在自定义配置文件中设置"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:2988
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:396
 msgid "Set on this unit"
-msgstr "本机修改项"
+msgstr "已修改项"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:299
 msgid ""
@@ -10206,7 +10206,7 @@ msgstr "有需要检查的地方"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js:238
 msgid "Something wrong?"
-msgstr "有问题？"
+msgstr "遇到异常？"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js:245
 msgctxt "where a value comes from"
@@ -10220,7 +10220,7 @@ msgstr "源代码"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1004
 msgid "Speed Shown to the Router"
-msgstr "向路由器显示的速率"
+msgstr "向路由器通告的速率"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2613
 msgid "Speeds and priorities (QoS)"
@@ -10546,7 +10546,7 @@ msgstr "电视：放行 OLT 未授权的频道请求，并且无论电视从哪�
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1904
 msgid "TV: what the router gets"
-msgstr "电视：路由器收到什么"
+msgstr "IPTV：路由器侧流量形态"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:65
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:715
@@ -14822,7 +14822,7 @@ msgstr "未定义的属性"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:1410
 #: package/luci-app-gpon/root/usr/share/luci/menu.d/luci-app-gpon.json:75
 msgid "Under the hood"
-msgstr "内部详情"
+msgstr "硬件与光口详情"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js:142
 msgid "Under the hood ›"
@@ -15141,7 +15141,7 @@ msgstr "包处理引擎（GPE）中当前配置的 VLAN ID。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:773
 msgid "VLAN Translation"
-msgstr "VLAN 转换"
+msgstr "VLAN 映射 / 透传"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:785
 msgid "VLAN Translation status"
@@ -15240,7 +15240,7 @@ msgstr "供应商"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:1363
 #: package/luci-app-gpon/msgids/gpon_keytext.js:161
 msgid "Vendor ID"
-msgstr "Vendor ID"
+msgstr "厂商标识 (Vendor ID)"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:980
 msgid "Vendor Name"
@@ -15473,7 +15473,7 @@ msgstr "OLT 从本模块读取的内容。它决定 OLT 设置哪些服务。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:379
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:395
 msgid "What the OLT sees"
-msgstr "OLT 看到的内容"
+msgstr "设备伪装"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:645
 msgid "What the OLT set up"
@@ -20040,58 +20040,58 @@ msgid "-- Custom / Keep Current --"
 msgstr "-- 自定义 / 保持当前 --"
 
 msgid "0 = auto-detect CPU cores."
-msgstr "0 = 自动检测 CPU 核心数。"
+msgstr "0 = 自动按 CPU 核心数分配。"
 
 msgid "0 = disable periodic IGMP leave+join."
-msgstr "0 = 禁用周期性 IGMP 离开+重加。"
+msgstr "0 = 禁用定期退组重加。"
 
 msgid "Allow Remote Reboot"
-msgstr "允许远程重启"
+msgstr "允许运营商远程重启"
 
 msgid "Auto (Platform Default)"
-msgstr "自动（平台默认）"
+msgstr "自动（按平台默认）"
 
 msgid "Auto-apply failed: "
 msgstr "自动应用失败："
 
 msgid "Auto-detect"
-msgstr "自动检测"
+msgstr "自动识别"
 
 msgid "Backing GEM Interface (Optional)"
 msgstr "底层 GEM 接口（可选）"
 
 msgid "Bind Threads to CPU"
-msgstr "线程绑定 CPU 核心"
+msgstr "线程绑定 CPU"
 
 msgid "Bridges the specified PON VLANs to the module's CPU host port (ME 134) with 802.1Q tags preserved and creates host.<vid> devices in Network → Interfaces → Devices.\nApplied at once on Save & Apply."
 msgstr "将指定的 PON VLAN 保留 802.1Q 标签桥接到光猫棒 CPU 主机口（ME 134），并在“网络 → 接口 → 设备”中自动创建 host.<vid> 虚拟网卡。\n点击“保存并应用”后立即生效。"
 
 msgid "Carrier Quick Preset"
-msgstr "运营商语音预设"
+msgstr "运营商快捷预设"
 
 msgid "China Mobile (Jiangsu)"
 msgstr "中国移动（江苏）"
 
 msgid "China Mobile (X_CMCC)"
-msgstr "中国移动（X_CMCC）"
+msgstr "中国移动 (X_CMCC)"
 
 msgid "China Telecom (Jiangsu / Changzhou)"
 msgstr "中国电信（江苏 / 常州）"
 
 msgid "China Telecom (X_CT-COM)"
-msgstr "中国电信（X_CT-COM）"
+msgstr "中国电信 (X_CT-COM)"
 
 msgid "China Unicom (Jiangsu / Changzhou)"
 msgstr "中国联通（江苏 / 常州）"
 
 msgid "China Unicom (X_CU)"
-msgstr "中国联通（X_CU）"
+msgstr "中国联通 (X_CU)"
 
 msgid "Click to probe OLT OMCI VLANs and automatically classify Internet / TR-069 / VoIP / IPTV services."
 msgstr "点击探测 OLT OMCI 下发的 VLAN，并自动识别宽带 / TR-069 / 语音 / IPTV 业务类型。"
 
 msgid "Configured virtual NIC devices: %s — bind them in Network → Interfaces."
-msgstr "已配置的虚拟网卡设备：%s — 可在“网络 → 接口”中直接绑定使用。"
+msgstr "已配置虚拟网卡设备：%s — 可在「网络 → 接口」中直接绑定使用。"
 
 msgid "Connection Request Password"
 msgstr "反向连接密码"
@@ -20103,7 +20103,7 @@ msgid "Connection Request Port"
 msgstr "反向连接端口"
 
 msgid "Connection Request URL"
-msgstr "反向连接 URL"
+msgstr "反向连接地址 (ConnectionRequestURL)"
 
 msgid "Connection Request Username"
 msgstr "反向连接用户名"
@@ -20139,7 +20139,7 @@ msgid "Every %ds"
 msgstr "每 %d 秒"
 
 msgid "Failed to trigger Inform: %s"
-msgstr "触发 Inform 上报失败：%s"
+msgstr "触发上报失败：%s"
 
 msgid "Generic TR-098"
 msgstr "通用 TR-098"
@@ -20148,7 +20148,7 @@ msgid "High Temperature Threshold (C)"
 msgstr "高温告警阈值 (°C)"
 
 msgid "IGMP Rejoin Interval (s)"
-msgstr "IGMP 重加间隔（秒）"
+msgstr "IGMP 定期重加组间隔 (秒)"
 
 msgid "IPv4 Listen Address"
 msgstr "IPv4 监听地址"
@@ -20163,16 +20163,16 @@ msgid "ITMS Registration"
 msgstr "ITMS 注册状态"
 
 msgid "Ignore HTTPS Certificate Errors"
-msgstr "忽略 HTTPS 证书校验错误"
+msgstr "忽略 HTTPS 证书校验"
 
 msgid "Import from Original ONT"
-msgstr "从原光猫一键导入"
+msgstr "一键导入原光猫配置"
 
 msgid "Imported %d field(s): %s. Click Save & Apply or reload page to review."
-msgstr "已导入 %d 项参数：%s。请点击“保存并应用”或刷新页面确认。"
+msgstr "已导入 %d 项配置：%s。请点击“保存并应用”或刷新页面确认。"
 
 msgid "Inform Counters"
-msgstr "Inform 上报计数"
+msgstr "上报计数"
 
 msgid "Inform Now"
 msgstr "立即上报 (Inform)"
@@ -20190,16 +20190,16 @@ msgid "LCT VLAN Static IPv4"
 msgstr "LCT VLAN 静态 IPv4"
 
 msgid "Last Inform"
-msgstr "上次上报时间"
+msgstr "最近上报 (Inform)"
 
 msgid "Last Result / RPC"
 msgstr "最近结果 / RPC"
 
 msgid "Leave empty to auto-resolve from OMCI service_map.json."
-msgstr "留空则自动从 OMCI service_map.json 匹配。"
+msgstr "留空则自动从 OMCI service_map.json 解析。"
 
 msgid "Leave empty to auto-use [pon_voip_ip]:2944, or enter carrier-assigned domain MID."
-msgstr "留空则自动使用 [pon_voip_ip]:2944，或填写运营商分配的域名 MID。"
+msgstr "留空则自动使用 [pon_voip_ip]:2944，或填写运营商分配的域名型 MID。"
 
 msgid "Local Extension Password (1001 / 1002)"
 msgstr "本地分机密码（1001 / 1002）"
@@ -20208,25 +20208,25 @@ msgid "Low RX Power Threshold (dBm)"
 msgstr "低收光功率告警阈值 (dBm)"
 
 msgid "Management IP"
-msgstr "管理口 IP"
+msgstr "管理接口 IP"
 
 msgid "Management Interface"
 msgstr "管理接口"
 
 msgid "Multicast Receive Buffer (KB)"
-msgstr "组播接收缓冲（KB）"
+msgstr "组播接收缓冲 (KB)"
 
 msgid "Multicast Receive Timeout (s)"
-msgstr "组播接收超时（秒）"
+msgstr "组播接收超时 (秒)"
 
 msgid "Multicast Source Interface"
 msgstr "组播源接口"
 
 msgid "NAT Only (L3 Routing + Masquerade)"
-msgstr "仅 NAT 转发（三层路由 + 伪装）"
+msgstr "仅 NAT 转发（三层路由 + 地址伪装）"
 
 msgid "Next"
-msgstr "下次"
+msgstr "下次上报"
 
 msgid "No"
 msgstr "否"
@@ -20235,10 +20235,10 @@ msgid "No VLANs detected yet (ensure line is in O5)."
 msgstr "暂未探测到 VLAN（请确认光路已处于 O5 注册状态）。"
 
 msgid "No recognizable ONT fields found in pasted text."
-msgstr "粘贴的文本中未识别到有效的光猫参数。"
+msgstr "未在粘贴内容中识别到有效的光猫配置字段。"
 
 msgid "Not saved yet. Click Save & Apply to create host.<vid> virtual NIC devices."
-msgstr "尚未保存。请点击“保存并应用”以创建 host.<vid> 虚拟网卡设备。"
+msgstr "尚未保存。点击「保存并应用」以创建 host.<vid> 虚拟网卡设备。"
 
 msgid "OK"
 msgstr "正常"
@@ -20250,25 +20250,25 @@ msgid "Online"
 msgstr "在线"
 
 msgid "Operator Profile"
-msgstr "运营商规范"
+msgstr "运营商模式"
 
 msgid "Optional: paste the line details into a secret gist at "
 msgstr "可选：将线路详情粘贴到私密 Gist："
 
 msgid "PCP"
-msgstr "优先级 (PCP)"
+msgstr "PCP"
 
 msgid "PON Virtual NIC Status"
-msgstr "PON 虚拟网卡状态"
+msgstr "PON 侧虚拟网卡状态"
 
 msgid "Parse & Import"
 msgstr "解析并导入"
 
 msgid "Paste exported parameters or XML snippets from your original Huawei / ZTE / FiberHome ONT. Matched fields will be written to gpon, tr069, and pon_voip."
-msgstr "粘贴原华为 / 中兴 / 烽火光猫导出的配置参数或 XML 片段，匹配到的字段将自动写入 gpon、tr069 和 pon_voip。"
+msgstr "粘贴从华为 / 中兴 / 烽火原光猫导出的参数或 XML 片段，自动解析并写入 gpon、tr069 与 pon_voip 配置。"
 
 msgid "Precache Size (KB)"
-msgstr "预缓存大小（KB）"
+msgstr "预缓存大小 (KB)"
 
 msgid "Probe & Auto-Apply"
 msgstr "探测并自动应用"
@@ -20286,13 +20286,13 @@ msgid "Quick Preset"
 msgstr "运营商快捷预设"
 
 msgid "Registered & Provisioned (Status=0, Result=1)"
-msgstr "已注册并下发成功（Status=0, Result=1）"
+msgstr "已注册并下发业务 (Status=0, Result=1)"
 
 msgid "Registering"
 msgstr "注册中"
 
 msgid "Ring Buffer Size (KB)"
-msgstr "环形缓冲区大小（KB）"
+msgstr "环形缓冲区大小 (KB)"
 
 msgid "Running (PID %s)"
 msgstr "运行中（PID %s）"
@@ -20301,7 +20301,7 @@ msgid "Running Status"
 msgstr "运行状态"
 
 msgid "Select an operator preset to pre-fill common fields, or choose Custom to configure everything manually."
-msgstr "选择运营商预设可自动填充常用参数，或选择自定义手动配置。"
+msgstr "选择运营商预设以自动填充常用参数，或选择自定义手动配置。"
 
 msgid "Sent without the logger's report: %s. "
 msgstr "已发送（不含日志报告：%s）。"
@@ -20310,7 +20310,7 @@ msgid "Sent. Thank you. "
 msgstr "已发送，感谢反馈。"
 
 msgid "Service"
-msgstr "服务状态"
+msgstr "业务类型"
 
 msgid "Service Settings"
 msgstr "服务设置"
