@@ -412,7 +412,8 @@ void gk_format_text(const struct gpon_key *f, char *out, size_t cap)
 	case GKF_SERIAL: snprintf(out, cap, "4 letters and 8 hex digits, or 16 hex digits"); break;
 	case GKF_PLOAM: snprintf(out, cap, "up to 10 printable characters (text) or 20 hex digits (hex)"); break;
 	case GKF_OMCC: snprintf(out, cap, "an OMCC version: 128-134, 150, 160-164 or 176-180"); break;
-	case GKF_UVLAN: case GKF_MCVLAN: snprintf(out, cap, "a VLAN from 0 to 4094, or u"); break;
+	case GKF_UVLAN: snprintf(out, cap, "a VLAN from 0 to 4094, or u"); break;
+	case GKF_MCVLAN: snprintf(out, cap, "a VLAN from 0 to 4094 (optionally @0-7 for PCP), or u"); break;
 	case GKF_TVLAN: snprintf(out, cap, "pairs router:operator[@priority], comma separated, at most 16"); break;
 	case GKF_MGMT: snprintf(out, cap, "a VLAN from 1 to 4094"); break;
 	case GKF_IPV4: snprintf(out, cap, f->lo ? "an IPv4 address, optionally /prefix" : "an IPv4 address"); break;
@@ -509,7 +510,8 @@ void gk_form_spec(const struct gpon_key *f, char *out, size_t cap)
 			if (co_omcc_known(v))
 				sb_printf(&sb, n++ ? ",%u" : "%u", v);
 		break;
-	case GKF_UVLAN: case GKF_MCVLAN: sb_printf(&sb, "uvlan:0:%u", OMCID_INTENT_VID_MAX); break;   /* (TASKS #740: one grammar) */
+	case GKF_UVLAN: sb_printf(&sb, "uvlan:0:%u", OMCID_INTENT_VID_MAX); break;
+	case GKF_MCVLAN: sb_printf(&sb, "mcvlan:0:%u", OMCID_INTENT_VID_MAX); break;
 	case GKF_TVLAN: sb_printf(&sb, "tvlan:0:%u:%u:%u", OMCID_INTENT_VID_MAX, OMCID_INTENT_PCP_MAX, OMCID_INTENT_TR_MAX); break;
 	case GKF_MGMT: sb_printf(&sb, "mgmt:%u:%u", OMCID_INTENT_MGMT_MIN, OMCID_INTENT_VID_MAX); break;
 	case GKF_IPV4: sb_puts(&sb, f->lo ? "ipv4:prefix" : "ipv4"); break;

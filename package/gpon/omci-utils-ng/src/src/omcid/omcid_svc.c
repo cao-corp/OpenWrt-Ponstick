@@ -21,6 +21,7 @@
 #include "omcid_untag.h"
 #include "omcid_pm.h"      /* TASKS #727: the bridge-port totals */
 #include "omcid_mcc.h"     /* TASKS #727: the channels the multicast core holds */
+#include "omcid_mcast.h"   /* igmp_version live override */
 #include "omcid_tv.h"      /* TASKS #750: ... the TV channels among its groups (omcid_tv_channels) */
 #include "../common/omng_status.h"
 #include "sysglue/omcid_rb.h"
@@ -883,10 +884,13 @@ int omcid_svc_intent_set(struct omci_ctx *ctx, const struct omcid_intent *in)
 {
 	struct omcid_intent prev = g_intent;
 	u32 now = ctx && ctx->run.now_ms ? (u32)ctx->run.now_ms() : 0u;
-	if (in)
+	if (in) {
 		g_intent = *in;
-	else
+	} else {
 		memset(&g_intent, 0, sizeof g_intent);
+		g_intent.mc_pcp = -1;
+	}
+	omci_mcast_owner_igmp_ver_set(g_intent.igmp_version);
 	/* W1090: a router-side setting changed after the start (a reload: LuCI, the agent, the assistant) -> the service-level
 	 * check watches whether the router's own DHCP / PPPoE requests get answered (omcid_untag.h) */
 	if (g_started && router_side_differs(&prev, &g_intent)) {

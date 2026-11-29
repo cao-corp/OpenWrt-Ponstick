@@ -137,6 +137,10 @@ const ONU_MODE = {
 	"mgmt_vlan": {},
 	"_mgmt_status": {},
 	"mgmt_mac": {},
+	"host_vlans": {},
+	"_host_vlans_status": {},
+	"mc_vlan": {},
+	"igmp_version": {},
 	"lct_vlan": {},
 	"lct_vlan_mode": {},
 	"lct_vlan_proto": {},
@@ -389,7 +393,8 @@ return view.extend({
 			 * page (gpon.onu.mc_vlan); while one is set the tab's text says so, read only, so it never hides that TV reaches the router
 			 * another way than its fields say (a tab text, not an option; its own line, .gpon-tv-line) */
 			const mcv = String(uci.get('gpon', 'onu', 'mc_vlan') || '').trim();
-			const mcWhat = (mcv === 'u') ? _('untagged (no VLAN)') : /^[0-9]+$/.test(mcv) ? _('VLAN %d').format(+mcv) : null;
+			const mcm = /^([0-9]+)(?:@([0-7]))?$/.exec(mcv);
+			const mcWhat = (mcv === 'u') ? _('untagged (no VLAN)') : mcm ? (mcm[2] != null ? _('VLAN %d (PCP %d)').format(+mcm[1], +mcm[2]) : _('VLAN %d').format(+mcm[1])) : null;
 			s.tab('vlan', _('Delivery'), E('span', {}, [ _('What the router receives. The OLT does not see these settings.'),
 				mcWhat ? E('span', { 'class': 'gpon-tv-line', 'style': 'display:block; margin-top:.3em' }, [ _('TV reaches the router %s.').format(mcWhat) + ' ',
 					E('a', { 'href': L.url('admin/gpon/connection') }, _('Change it on the Connection page')) ]) : '' ]));
@@ -830,8 +835,58 @@ return view.extend({
 		o = s.taboption('vlan', form.Value, 'mgmt_mac', _('Management Interface MAC'),
 			_('Custom MAC address for the module\'s TR-069 / management interface (xx:xx:xx:xx:xx:xx). Synced to network.host_dev.macaddr and OMCI IP Host ME 134 without altering U-Boot ethaddr.'));
 		o.depends({ mgmt_vlan: /[0-9]/ });
+		o.depends({ host_vlans: /[0-9]/ });
 		o.placeholder = 'aa:bb:cc:dd:ee:ff';
 		o.validate = gpon.vKey('gpon.onu.mgmt_mac');
+
+		o = s.taboption('vlan', form.Value, 'host_vlans', _('PON Virtual NIC VLANs (host.<vid>)'),
+			_('Comma-separated PON VLAN IDs (1-4094, up to 8, e.g. 41,45) exposed as 802.1Q virtual NICs host.<vid> on the module for local PPPoE / DHCP / IPTV / TR-069.'));
+		o.placeholder = '41,45';
+		o.validate = function(section_id, value) {
+			const sVal = String(value == null ? '' : value).trim();
+			if (sVal === '') return true;
+			const parts = sVal.split(',');
+			if (parts.length > 8)
+				return _('At most 8 VLAN IDs allowed.');
+			for (let i = 0; i < parts.length; i++) {
+				const t = parts[i].trim();
+				if (!/^[0-9]+$/.test(t))
+					return _('Invalid VLAN ID "%s". Use comma-separated numbers from 1 to 4094, e.g. 41,45.').format(t);
+				const v = parseInt(t, 10);
+				if (v < 1 || v > 4094)
+					return _('VLAN ID %d is out of range (1-4094).').format(v);
+			}
+			return true;
+		};
+		T(o, _('Bridges the specified PON VLANs to the module\'s CPU host port (ME 134) with 802.1Q tags preserved and creates host.<vid> devices in Network → Interfaces → Devices.\nApplied at once on Save & Apply.'));
+
+		o = s.taboption('vlan', form.DummyValue, '_host_vlans_status', _('PON Virtual NIC Status'));
+		o.depends({ host_vlans: /[0-9]/ });
+		o.renderWidget = function(section_id) {
+			const saved = String(uci.get('gpon', section_id, 'host_vlans') || '').trim();
+			const kids = [];
+			if (!saved) {
+				kids.push(stLine('wait', _('Not saved yet. Click Save & Apply to create host.<vid> virtual NIC devices.')));
+				return E('div', { 'id': this.cbid(section_id) }, kids);
+			}
+			const devs = saved.split(',').map(function(x) { return x.trim(); }).filter(function(x) { return /^[0-9]+$/.test(x); }).map(function(x) { return 'host.' + x; });
+			if (devs.length)
+				kids.push(stLine('ok', _('Configured virtual NIC devices: %s — bind them in Network → Interfaces.').format(devs.join(', '))));
+			return E('div', { 'id': this.cbid(section_id) }, kids.concat(refusedLines('host_vlans')));
+		};
+
+		o = s.taboption('vlan', form.Value, 'mc_vlan', _('Multicast / IPTV VLAN (to Router)'),
+			_('VLAN sent to the router for IPTV multicast: u = untagged, 0-4094[@0-7] = tagged with optional egress PCP priority (e.g. 43@4). Leave empty to keep OLT settings.'));
+		o.placeholder = '43@4';
+		o.validate = gpon.vKey('gpon.onu.mc_vlan');
+
+		o = s.taboption('vlan', form.ListValue, 'igmp_version', _('IGMP Version Override'),
+			_('Force IGMP version for multicast snooping / proxy. Leave empty to follow the OLT\'s ME 309 profile.'));
+		o.value('', _('Follow OLT (Default)'));
+		o.value('1', 'IGMPv1');
+		o.value('2', 'IGMPv2');
+		o.value('3', 'IGMPv3');
+		o.rmempty = true;
 
 		o = s.taboption('vlan', form.Value, 'lct_vlan', _('LCT Management VLAN (Router SFP Port)'),
 			_('Dedicated VLAN ID (1-4094) on lct0 to access this module\'s Web UI / SSH from the router\'s SFP trunk port. Leave empty for untagged LAN only.'));

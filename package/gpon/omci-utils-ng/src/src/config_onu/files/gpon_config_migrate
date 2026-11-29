@@ -165,7 +165,6 @@ gpon onu omcidrestart the omcid watchdog of another firmware
 gpon onu totalomcidtry the omcid watchdog of another firmware
 gpon onu mod_omcc the switch of the OMCC version field; gpon.onu.omcc_version applies without it
 gpon onu iopmask the switch of the VLAN rules, a removed feature
-gpon onu igmp_version the IGMP version of the VLAN rules, a removed feature
 gpon onu mvlan the multicast VLAN translation of the VLAN rules, a removed feature
 gpon onu mvlansource the multicast VLAN of the VLAN rules, a removed feature
 gpon onu mtvlan the N:1 VLAN translation of the VLAN rules, a removed feature

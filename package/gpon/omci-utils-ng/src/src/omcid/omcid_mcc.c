@@ -864,10 +864,14 @@ static int omci_policy_wlist(struct omci_ctx *ctx, struct me *prof, u16 svid, u8
 	(void)ctx;
 	w->pass_unauth = d[is309 ? MOP_D_UNAUTH : EMOP_D_UNAUTH];      /* attribute 15 -> wlist +14 */
 	pver = d[MOP_D_VERSION];                                         /* attribute 1 (offset 0 in both classes) */
+	if (omci_mcast_owner_igmp_ver_get() != 0u && !v6)
+		pver = omci_mcast_owner_igmp_ver_get();
 	if (opt == 0) {
-		mask = pver == 2 ? 4u : pver == 3 ? 12u : pver == 16 ? 0x10000u : pver == 17 ? 0x30000u : 0u;
+		mask = pver == 1 ? 2u : pver == 2 ? 4u : pver == 3 ? 12u : pver == 16 ? 0x10000u : pver == 17 ? 0x30000u : 0u;
 	} else if (opt == 1) {
-		if (pver == 2) {
+		if (pver == 1) {
+			mask = 0x30002u; skip = version != 1;
+		} else if (pver == 2) {
 			mask = 0x30004u; skip = version != 2;
 		} else if (pver == 3) {
 			mask = 0x3000cu; skip = !((u8)(version - 2u) < 2u);

@@ -6,7 +6,7 @@
 
 static const struct sid_board_row SID_BOARDS[] = {
 	{ "sps", "Source Photonics SPS-34-24T-HP-TDFO", "2011.12-lantiq-gpon-1.2.24",
-	  { "Huawei MA5671A", "Nokia G-010S-P", "FS GPON-ONU-34-20BI" }, { "emulated", "chip", "emulated" }, { "HWTC", "ALCL", NULL }, 3,
+	  { "Huawei MA5671A", "Alcatel-Lucent G-010S-P", "FS GPON-ONU-34-20BI" }, { "emulated", "chip", "emulated" }, { "HWTC", "ALCL", NULL }, 3,
 	  { "01e9bd915148c8f4ad80f7dffc63b5c4421e9f26da37cc123b20b87433c2e193" }, 1,
 	  { { 256, 512, 7424, 8192 } }, { 4 }, 1, { 0 }, 0, { NULL }, { NULL }, 0, NULL },
 	{ "tw", "T&W (Zyxel PMG3000-D20B)", "2011.12-lantiq-gpon-1.2.16-svn24575",

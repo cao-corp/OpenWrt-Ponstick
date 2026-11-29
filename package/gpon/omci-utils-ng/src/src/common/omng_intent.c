@@ -160,6 +160,7 @@ int omcid_svc_intent_parse_mc(const char *mc_vlan, struct omcid_intent *out)
 		return -1;
 	out->has_mc = out->mc_untag = 0;
 	out->mc_vid = 0;
+	out->mc_pcp = -1;
 	if (!mc_vlan || !*mc_vlan)
 		return 0;
 	snprintf(buf, sizeof buf, "%s", mc_vlan);
@@ -170,11 +171,60 @@ int omcid_svc_intent_parse_mc(const char *mc_vlan, struct omcid_intent *out)
 		out->has_mc = out->mc_untag = 1;
 		return 0;
 	}
+	char *at = strchr(buf, '@');
+	if (at) {
+		*at = '\0';
+		u32 p = 0;
+		if (!num(at + 1, 7u, &p)) {
+			*at = '@';
+			refused(out, "mc_vlan", buf, "PCP after @ must be 0-7: the TV stays as the OLT set it up");
+			return -1;
+		}
+		out->mc_pcp = (s8)p;
+	}
 	if (num(buf, OMCID_INTENT_VID_MAX, &v)) {
 		out->has_mc = 1;
 		out->mc_vid = (u16)v;
 		return 0;
 	}
-	refused(out, "mc_vlan", buf, "not a VLAN 0-4094 or \"u\": the TV stays as the OLT set it up");
+	out->mc_pcp = -1;
+	refused(out, "mc_vlan", buf, "not a VLAN 0-4094[@0-7] or \"u\": the TV stays as the OLT set it up");
 	return -1;
+}
+
+int omcid_intent_host_vlans_parse(const char *host_vlans, struct omcid_intent *out)
+{
+	char buf[128], *save = NULL, *g;
+	int rc = 0;
+	if (!out)
+		return -1;
+	out->n_host_vids = 0;
+	if (!host_vlans || !*host_vlans)
+		return 0;
+	snprintf(buf, sizeof buf, "%s", host_vlans);
+	for (g = strtok_r(buf, ",", &save); g; g = strtok_r(NULL, ",", &save)) {
+		u32 v = 0;
+		bool dup = false;
+		trim(g);
+		if (!*g)
+			continue;
+		if (!num(g, OMCID_INTENT_VID_MAX, &v) || v < OMCID_INTENT_MGMT_MIN) {
+			rc = -1;
+			refused(out, "host_vlans", g, "not a VLAN 1-4094: this VLAN is not used");
+			continue;
+		}
+		if (out->mgmt_vid && (u16)v == out->mgmt_vid)
+			continue; /* already terminated untagged on host via mgmt_vlan */
+		for (u8 i = 0; i < out->n_host_vids; i++)
+			if (out->host_vids[i] == (u16)v) dup = true;
+		if (dup)
+			continue;
+		if (out->n_host_vids >= OMCID_INTENT_HOST_MAX) {
+			rc = -1;
+			refused(out, "host_vlans", g, "more than 8 VLANs: this VLAN and later ones are not used");
+			break;
+		}
+		out->host_vids[out->n_host_vids++] = (u16)v;
+	}
+	return rc;
 }

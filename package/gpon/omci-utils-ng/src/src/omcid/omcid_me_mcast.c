@@ -1220,6 +1220,18 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 	return 0;
 }
 
+static u8 mc_own_igmp_ver = 0;   /* gpon.onu.igmp_version: 0 = follow OLT, 1..3 = force */
+
+void omci_mcast_owner_igmp_ver_set(u8 ver)
+{
+	mc_own_igmp_ver = (ver >= 1u && ver <= 3u) ? ver : 0u;
+}
+
+u8 omci_mcast_owner_igmp_ver_get(void)
+{
+	return mc_own_igmp_ver;
+}
+
 int omci_mcast_msc_retag(struct omci_ctx *ctx, struct mib *mib, u16 inst)
 {
 	struct me *m = mib ? mib_me_find(mib, 310, inst) : NULL;

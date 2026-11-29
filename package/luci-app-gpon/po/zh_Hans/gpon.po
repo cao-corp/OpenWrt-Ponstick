@@ -19990,3 +19990,24 @@ msgstr "同类型告警冷却时间（秒）"
 
 msgid "Hardware EEPROM: %s"
 msgstr "硬件 EEPROM：%s"
+
+msgid "Multicast / IPTV VLAN (to Router)"
+msgstr "组播 / IPTV VLAN（发往路由器）"
+
+msgid "VLAN sent to the router for IPTV multicast: u = untagged, 0-4094[@0-7] = tagged with optional egress PCP priority (e.g. 43@4). Leave empty to keep OLT settings."
+msgstr "发往路由器的 IPTV 组播 VLAN：u = 去标签，0-4094[@0-7] = 带标签并可选出口 PCP 优先级（如 43@4）。留空保持 OLT 配置。"
+
+msgid "IGMP Version Override"
+msgstr "IGMP 版本覆写"
+
+msgid "Force IGMP version for multicast snooping / proxy. Leave empty to follow the OLT's ME 309 profile."
+msgstr "强制指定组播监听/代理的 IGMP 版本。留空跟随 OLT 下发的 ME 309 配置。"
+
+msgid "Follow OLT (Default)"
+msgstr "跟随 OLT（默认）"
+
+msgid "VLAN %d (PCP %d)"
+msgstr "VLAN %d（PCP %d）"
+
+msgid "Enter a VLAN ID from 0 to 4094 (optionally @0-7 for PCP), or \"u\"."
+msgstr "请输入 0 到 4094 之间的 VLAN ID（可选 @0-7 指定 PCP），或输入 \"u\"。"
