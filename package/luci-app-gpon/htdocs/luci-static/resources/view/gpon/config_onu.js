@@ -261,7 +261,7 @@ return view.extend({
 			gpon.loadKeyForms(),                                        /* W1025: the registry's forms every field validates by */
 			gpon.profileGet(null),                                      /* W1189: what the OLT sees — persona.json's persona */
 			L.resolveDefault(gpon.callOmcidState(), null),              /* W1227: the PLOAM state (the route strip's Authentication) */
-			L.resolveDefault(gpon.callAgentPage(), null),               /* W1206: an imported profile on trial (the journal's open one) */
+			Promise.resolve(null),                                      /* W1206: omci.agent page (~1.5s) deferred after render so page opens immediately */
 			/* W1244: stick_id's EEPROM verdict, asked only when sfp_i2c.json does not say where A0h is (the daemon not started yet) */
 			sfpJson.then(function(j) { return (j && j.sfp_i2c && Array.isArray(j.sfp_i2c.eeprom_addr)) ? null : gpon.stickId(); }),
 			L.resolveDefault(gpon.callIpHost(), null),                 /* r684 part IM1: the IP host's MAC address the OLT reads now */
@@ -523,7 +523,7 @@ return view.extend({
 				: E('div', { 'hidden': '', 'data-name': '_ident_notice' });
 		};
 
-		const trial = gpon.trialOf(data[9]);
+		let trial = gpon.trialOf(data[9]);
 		const hhmm = function(d) { return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
 		/* W1227: the route strip's three stages from what the page read (omcid_state, services, profile_get), and — only while the
 		 * line is not complete — the same three read again at +3, +6, +12, +24 and +48 s, stopping at the first complete answer */
@@ -534,6 +534,13 @@ return view.extend({
 		};
 		const line0 = lineOf(data[8], data[5], data[7]);
 		strip.update(line0);
+		L.resolveDefault(gpon.callAgentPage(), null).then(function(ap) {
+			const t = gpon.trialOf(ap);
+			if (t) {
+				trial = t;
+				strip.update(lineOf(data[8], data[5], data[7]));
+			}
+		});
 		if (line0.follow) {
 			let pgHeld = data[7];                                       /* (the persona held: profile_get answers "unchanged") */
 			strip.watching(true);
