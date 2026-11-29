@@ -1515,7 +1515,7 @@ function parse_key_profile(out) {
 
 // exec_argv's answer { rc, out, timed_out } -> the forms of a whole table, or null
 function key_forms_answer(r) {
-	if (r == null || r.rc !== 0 || r.timed_out || type(r.out) != 'string' || substr(r.out, -1) != '\n')
+	if (r == null || r.rc !== 0 || type(r.out) != 'string' || substr(r.out, -1) != '\n')
 		return null;
 	return parse_key_forms(r.out);
 }
@@ -1528,7 +1528,7 @@ function key_forms() {
 	if (k && key_forms_cache && key_forms_cache.k == k)
 		return { forms: key_forms_cache.forms, texts: key_forms_cache.texts, defs: key_forms_cache.defs, labels: key_forms_cache.labels,
 			profile: key_forms_cache.profile };
-	const r = exec_argv(KEY_FORMS_CO, [ 'keys' ], { secs: 5 });
+	const r = exec_argv(KEY_FORMS_CO, [ 'keys' ], { secs: 15 });
 	const forms = key_forms_answer(r), t = forms ? parse_key_texts(r.out) : null, profile = forms ? parse_key_profile(r.out) : null;
 	const texts = t ? t.texts : null, defs = t ? t.defs : null, labels = t ? t.labels : null;
 	key_forms_cache = (k && forms) ? { k: k, forms: forms, texts: texts, defs: defs, labels: labels, profile: profile } : null;
