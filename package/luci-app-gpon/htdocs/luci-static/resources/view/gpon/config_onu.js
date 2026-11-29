@@ -141,6 +141,7 @@ const ONU_MODE = {
 	"_host_vlans_status": {},
 	"mc_vlan": {},
 	"igmp_version": {},
+	"nto1_vlan": { "def": [ null, "auto" ] },
 	"lct_vlan": {},
 	"lct_vlan_mode": {},
 	"lct_vlan_proto": {},
@@ -886,6 +887,14 @@ return view.extend({
 		o.value('1', 'IGMPv1');
 		o.value('2', 'IGMPv2');
 		o.value('3', 'IGMPv3');
+		o.rmempty = true;
+
+		o = s.taboption('vlan', form.ListValue, 'nto1_vlan', _('N:1 VLAN Mode (Shared-VLAN MAC Learning)'),
+			_('Allows multiple router-side VLANs to share one OLT VLAN (e.g. tvlan 10:100,20:100) using hardware N:1 MAC learning.'));
+		o.value('auto', _('Auto (enable when N:1 tvlan is configured)'));
+		o.value('1', _('Force On (N:1 MAC learning)'));
+		o.value('0', _('Off (1:1 VLAN mode)'));
+		o.default = 'auto';
 		o.rmempty = true;
 
 		o = s.taboption('vlan', form.Value, 'lct_vlan', _('LCT Management VLAN (Router SFP Port)'),

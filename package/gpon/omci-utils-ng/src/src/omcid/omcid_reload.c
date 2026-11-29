@@ -346,6 +346,8 @@ void omcid_rl_plan(struct omcid_rl_plan *p, const struct omcid_cfg *a, const str
 		live_add(p, "mc_vlan");   /* TASKS #740 (W1160): the TV's delivery, recompiled at once like the three above */
 	if (sdiff(a->igmp_version, b->igmp_version))
 		live_add(p, "igmp_version");
+	if (sdiff(a->nto1_vlan, b->nto1_vlan))
+		live_add(p, "nto1_vlan");
 
 	/* LIVE: the log level (omcid_dbg_level_set = the pipe's `dls`, one scale 0..OMCID_LOG_LEVEL_MAX — omcid_cli.c) and the log
 	 * target. W855: the reader (omcid_log_level_parse) already turned a stored text that is not a level into the default; a

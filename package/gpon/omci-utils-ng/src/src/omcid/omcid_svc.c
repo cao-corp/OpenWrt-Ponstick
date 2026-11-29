@@ -862,9 +862,56 @@ static void doc_write(void)
 #endif
 }
 
+#define OMCID_IOC_GPE_VLAN_MODE_SET 0x800c0532u   /* gpe_vlan_mode_set: { gpix, lan_port, enable } (12 B) */
+
+static bool intent_has_nto1(const struct omcid_intent *in)
+{
+	if (in->nto1_vlan == 1u)
+		return true;
+	if (in->nto1_vlan == 0u)
+		return false;
+	for (u32 i = 0; i < in->n_tr; i++) {
+		if (in->tr[i].to_pcp == 15)
+			continue;
+		for (u32 j = i + 1u; j < in->n_tr; j++) {
+			if (in->tr[j].to_pcp != 15 &&
+			    in->tr[i].to_vid == in->tr[j].to_vid &&
+			    in->tr[i].from_vid != in->tr[j].from_vid)
+				return true;
+		}
+	}
+	return false;
+}
+
+static bool g_nto1_active;
+
+static void apply_nto1_vlan(struct omci_ctx *ctx)
+{
+	const struct omcid_pl_map *m = omcid_place_map();
+	bool want = intent_has_nto1(&g_intent);
+	if (!ctx || !m || !m->compiled)
+		return;
+	if (!want && !g_nto1_active)
+		return;
+	for (u32 i = 0; i < m->nsvc; i++) {
+		const struct omcid_pl_svc *s = &m->svc[i];
+		if (s->mc || s->video || s->absent_uni)
+			continue;
+		for (u32 g = 0; g < s->ngem; g++) {
+			u32 gpix = 0;
+			if (omci_pm_gemctp_gpix(ctx, s->gem[g].ctp, &gpix) == 0 && gpix < 256u) {
+				u32 w[3] = { gpix, 0u, want ? 1u : 0u };
+				(void)omci_api_issue(ctx, OMCID_IOC_GPE_VLAN_MODE_SET, w, (u32)sizeof w);
+			}
+		}
+	}
+	g_nto1_active = want;
+}
+
 static int compile(struct omci_ctx *ctx, u32 now_ms)
 {
 	int rc = omcid_place_compile(ctx, &g_intent, now_ms);
+	apply_nto1_vlan(ctx);
 	g_updated_s = omcid_oltreq_mono();
 	doc_write();
 	return rc;

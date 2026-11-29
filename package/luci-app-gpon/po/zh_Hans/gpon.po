@@ -20011,3 +20011,18 @@ msgstr "VLAN %d（PCP %d）"
 
 msgid "Enter a VLAN ID from 0 to 4094 (optionally @0-7 for PCP), or \"u\"."
 msgstr "请输入 0 到 4094 之间的 VLAN ID（可选 @0-7 指定 PCP），或输入 \"u\"。"
+
+msgid "N:1 VLAN Mode (Shared-VLAN MAC Learning)"
+msgstr "N:1 VLAN 模式（共享 VLAN MAC 学习）"
+
+msgid "Allows multiple router-side VLANs to share one OLT VLAN (e.g. tvlan 10:100,20:100) using hardware N:1 MAC learning."
+msgstr "允许多个路由器侧 VLAN 映射到同一个 OLT VLAN（如 tvlan 10:100,20:100），通过硬件/桥接 N:1 MAC 学习转发下行流量。"
+
+msgid "Auto (enable when N:1 tvlan is configured)"
+msgstr "自动（配置 N:1 tvlan 时自动开启）"
+
+msgid "Force On (N:1 MAC learning)"
+msgstr "强制开启（N:1 MAC 学习）"
+
+msgid "Off (1:1 VLAN mode)"
+msgstr "关闭（1:1 VLAN 模式）"

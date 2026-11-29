@@ -762,6 +762,9 @@ const struct gpon_key GPON_KEYS[] = {
 	{ .key = "gpon.onu.igmp_version", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "1|2|3", .side = GKS_ROUTER,
 	  .meaning = GK_T("Optional IGMP version override (1, 2, or 3) for multicast snooping/proxy; empty = follow the OLT's ME 309") },
+	{ .key = "gpon.onu.nto1_vlan", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "auto|1|0", .def = "|auto", .side = GKS_ROUTER,
+	  .meaning = GK_T("N:1 VLAN mode (shared-VLAN MAC learning): auto = enable when tvlan maps multiple router VLANs to one OLT VLAN; 1 = force on; 0 = off (1:1)") },
 	/* config_onu's own debug lines (stock2's [config_onu cmd] syslogs) and the monitor's (its reader: mon_core.c) */
 	{ .key = "gpon.onu.vlandebug", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_MODULE,
