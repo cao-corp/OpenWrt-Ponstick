@@ -19987,3 +19987,6 @@ msgstr "Webhook 推送地址"
 
 msgid "Alert Cooldown (s)"
 msgstr "同类型告警冷却时间（秒）"
+
+msgid "Hardware EEPROM: %s"
+msgstr "硬件 EEPROM：%s"

@@ -117,17 +117,44 @@ static void identity_text(char *out, const uint8_t *a0, int len)
     out[n] = 0;
 }
 
+static void json_escape(FILE *f, const char *s)
+{
+    fputc('"', f);
+    for (; *s; s++) {
+        if (*s == '"' || *s == '\\') fputc('\\', f);
+        fputc(*s, f);
+    }
+    fputc('"', f);
+}
+
 static void export_identity(const uint8_t *a0)
 {
-    char vendor[17], pn[17];
+    char vendor[17], pn[17], rev[5], sn[17], dc[9], oui[12];
     identity_text(vendor, a0 + 20, 16);
     identity_text(pn, a0 + 40, 16);
+    identity_text(rev, a0 + 56, 4);
+    identity_text(sn, a0 + 68, 16);
+    identity_text(dc, a0 + 84, 8);
+    snprintf(oui, sizeof(oui), "%02X:%02X:%02X", a0[37], a0[38], a0[39]);
+
     mkdir("/var/run", 0755);
     mkdir("/var/run/omci-ng", 0755);
     FILE *f = fopen("/var/run/omci-ng/sfp_hw_a0.id", "w");
-    if (!f) return;
-    fprintf(f, "vendor=%s\npart_number=%s\n", vendor, pn);
-    fclose(f);
+    if (f) {
+        fprintf(f, "vendor=%s\npart_number=%s\n", vendor, pn);
+        fclose(f);
+    }
+    FILE *jf = fopen("/var/run/omci-ng/sfp_hw_a0.json", "w");
+    if (jf) {
+        fprintf(jf, "{\"vendor\":"); json_escape(jf, vendor);
+        fprintf(jf, ",\"vendor_oui\":"); json_escape(jf, oui);
+        fprintf(jf, ",\"part_number\":"); json_escape(jf, pn);
+        fprintf(jf, ",\"revision\":"); json_escape(jf, rev);
+        fprintf(jf, ",\"vendor_sn\":"); json_escape(jf, sn);
+        fprintf(jf, ",\"date_code\":"); json_escape(jf, dc);
+        fprintf(jf, ",\"br_nominal\":%u}\n", (unsigned)a0[12]);
+        fclose(jf);
+    }
 }
 
 int main(void) {
@@ -159,6 +186,9 @@ int main(void) {
     munmap(ptr, PAGE_SIZE);
     close(fd);
     if (!valid) return 4;
+
+    /* Always export hardware A0h identity JSON before attempting /dev/sfp_eeprom0 */
+    export_identity(a0);
 
     int sfp_fd = open("/dev/sfp_eeprom0", O_RDWR);
     if (sfp_fd < 0) return 5;

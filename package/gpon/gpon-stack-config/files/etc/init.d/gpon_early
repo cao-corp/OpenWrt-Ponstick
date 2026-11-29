@@ -12,6 +12,7 @@ START=11
 
 # `--at-boot`: `config_onu boot` refuses a hardware stage without it (W898 F8); `1000>&-` as in /etc/init.d/gpon (W898 F7)
 boot() {
+	[ -x /usr/sbin/sfp_hw_a0 ] && /usr/sbin/sfp_hw_a0
 	config_onu boot early --at-boot 1000>&-
 }
 

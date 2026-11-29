@@ -115,12 +115,14 @@ endef
 
 define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
+	$(CP) ./src/* $(PKG_BUILD_DIR)/ 2>/dev/null || true
 endef
 
 define Build/Configure
 endef
 
 define Build/Compile
+	$(TARGET_CC) $(TARGET_CFLAGS) -Os $(PKG_BUILD_DIR)/sfp_hw_a0.c -o $(PKG_BUILD_DIR)/sfp_hw_a0
 endef
 
 # $(CP) throughout, for the same reason as gpon-stack-bin: it preserves mode and timestamp.  INSTALL_CONF would also
@@ -162,6 +164,7 @@ define Package/gpon-stack-config/install
 	# with W941).
 	$(INSTALL_DIR) $(1)/usr/sbin
 	$(INSTALL_BIN) ./files/usr/sbin/gpio_setup.sh $(1)/usr/sbin/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/sfp_hw_a0 $(1)/usr/sbin/
 endef
 
 $(eval $(call BuildPackage,gpon-stack-config))

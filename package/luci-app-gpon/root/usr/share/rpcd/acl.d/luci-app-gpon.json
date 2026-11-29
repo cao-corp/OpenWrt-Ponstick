@@ -8,6 +8,7 @@
 				"/tmp/olt_fw/olt_image.bin": [ "read" ],
 				"/etc/peterpon_release": [ "read" ],
 				"/var/run/omci-ng/sfp_i2c.json": [ "read" ],
+				"/var/run/omci-ng/sfp_hw_a0.json": [ "read" ],
 				"/tmp/run/omci-ng/sfp_i2c.json": [ "read" ],
 				"/var/run/omci-ng/tr069.json": [ "read" ],
 				"/var/run/omci-ng/tr069_opt43_url": [ "read" ],

@@ -259,7 +259,8 @@ return view.extend({
 			L.resolveDefault(gpon.callAgentPage(), null),               /* W1206: an imported profile on trial (the journal's open one) */
 			/* W1244: stick_id's EEPROM verdict, asked only when sfp_i2c.json does not say where A0h is (the daemon not started yet) */
 			sfpJson.then(function(j) { return (j && j.sfp_i2c && Array.isArray(j.sfp_i2c.eeprom_addr)) ? null : gpon.stickId(); }),
-			L.resolveDefault(gpon.callIpHost(), null)                  /* r684 part IM1: the IP host's MAC address the OLT reads now */
+			L.resolveDefault(gpon.callIpHost(), null),                 /* r684 part IM1: the IP host's MAC address the OLT reads now */
+			L.resolveDefault(fs.read('/var/run/omci-ng/sfp_hw_a0.json').then(JSON.parse), null)
 		]);
 	},
 
@@ -1015,15 +1016,19 @@ return view.extend({
 		const a0ByChip = (typeof a0Addr === 'number') ? a0Addr === 0xFF : gpon.stickEeprom(data[10]) === 'chip';
 		/* W1298 §8 D1: listening (0x80 | 0x50) = not decided yet — the router has not read the module since it started */
 		const a0Listen = (typeof a0Addr === 'number') && a0Addr !== 0xFF && (a0Addr & 0x80) !== 0;
-		const a0Now = a0ByChip ? null : (sfpDoc.identity || null);
+		const hwA0 = data[12] || null;
+		const a0Now = a0ByChip ? hwA0 : (sfpDoc.identity || null);
 		const a0Orig = sfpDoc.identity_original || null;
 		const a0Apply = (eff('sfp_eeprom.default.a0_vendor_name') === 'live')
 			? _('Saved into the module immediately; the router reads the new value the next time it reads the module (unplug and re-insert it, or restart the router\'s SFP port).')
 			: _('This module\'s EEPROM emulation does not apply these fields.');
 		const a0Keep = _('Empty keeps what the module presents now. Clearing a field does not bring back the original: type the original value to go back.');
 		const a0Desc = function(key) {
-			if (a0ByChip)
+			if (a0ByChip) {
+				if (hwA0 && hwA0[key] != null && hwA0[key] !== '')
+					return _('Hardware EEPROM: %s').format('<code>%h</code>'.format(hwA0[key]));
 				return null;
+			}
 			if (!a0Now)
 				return _('What the router reads now is unknown: the EEPROM emulation has not read the module yet.');
 			const now = a0Now[key];
@@ -1041,9 +1046,11 @@ return view.extend({
 			f.ucisection = 'default';
 			f.rmempty = true;
 			/* empty keeps the module's value: show that value greyed (what an empty field means), else say so */
-			f.placeholder = a0ByChip ? '' : (cur != null && cur !== '') ? cur : _('empty: keep what the module presents');
+			f.placeholder = (cur != null && cur !== '') ? cur : (a0ByChip ? '' : _('empty: keep what the module presents'));
 			f.validate = gpon.vKey('sfp_eeprom.default.' + f.option);
 			f.readonly = a0ByChip;
+			if (a0ByChip && cur != null && cur !== '')
+				f.cfgvalue = function() { return cur; };
 			T(f, tip + '\n' + a0Keep + '\n' + a0Apply);
 			return f;
 		};
@@ -1079,6 +1086,8 @@ return view.extend({
 			brDesc += '<br />' + _('The router reads now: %s').format('<code>%h</code>'.format(brWords(brNow.value)));
 			if (brNow.stored != null && brNow.stored !== brNow.value)
 				brDesc += '<br />' + _('Original: %s').format('<code>%h</code>'.format(brWords(brNow.stored)));
+		} else if (a0ByChip && hwA0 && hwA0.br_nominal != null) {
+			brDesc += '<br />' + _('Hardware EEPROM: %s').format('<code>%h</code>'.format(brWords(hwA0.br_nominal)));
 		}
 		o = s.taboption('sfp', form.Value, 'a0_br_nominal', _('Speed Shown to the Router'), brDesc);
 		o.uciconfig = 'sfp_eeprom';
@@ -1090,6 +1099,8 @@ return view.extend({
 		o.value('12', brWords(12));
 		o.validate = gpon.vKey('sfp_eeprom.default.a0_br_nominal');
 		o.readonly = a0ByChip;
+		if (a0ByChip && hwA0 && hwA0.br_nominal != null)
+			o.cfgvalue = function() { return String(hwA0.br_nominal); };
 		T(o, K('sfp_eeprom.default.a0_br_nominal') + '\n' + a0Apply);
 
 		/* TASKS #624 (user 2026-10-15): the Lantiq SDK's write-protect set (A0h 0-127, A2h 0-127 except A2h 110's control bits;
