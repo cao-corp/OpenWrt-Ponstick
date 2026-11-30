@@ -42,6 +42,7 @@ struct cand {
 	char ac_name[64];
 
 	bool got_dhcp;
+	bool is_mcast_src;
 	char offer_ip[32];
 	char router_ip[32];
 	char dns_ip[32];
@@ -223,9 +224,9 @@ static void send_padi(struct cand *c)
 	(void)sendto(c->fd, pkt, (size_t)p, 0, (struct sockaddr *)&sll, sizeof(sll));
 }
 
-static void send_dhcp_discover(struct cand *c)
+static void send_dhcp_discover(struct cand *c, const char *opt60)
 {
-	uint8_t pkt[400];
+	uint8_t pkt[460];
 	memset(pkt, 0, sizeof(pkt));
 	int p = 0;
 	memset(pkt + p, 0xff, 6); p += 6;
@@ -250,6 +251,14 @@ static void send_dhcp_discover(struct cand *c)
 	bp[236] = 99; bp[237] = 130; bp[238] = 83; bp[239] = 99;
 	int o = 240;
 	bp[o++] = 53; bp[o++] = 1; bp[o++] = 1; /* DHCPDISCOVER */
+	if (opt60 && opt60[0]) {
+		size_t vlen = strlen(opt60);
+		if (vlen > 64) vlen = 64;
+		bp[o++] = 60;
+		bp[o++] = (uint8_t)vlen;
+		memcpy(bp + o, opt60, vlen);
+		o += (int)vlen;
+	}
 	/* Opt 55: Subnet, Router, DNS, Domain, Opt43(ACS), Opt60, Opt120(SIP), Opt121 */
 	bp[o++] = 55; bp[o++] = 8;
 	bp[o++] = 1; bp[o++] = 3; bp[o++] = 6; bp[o++] = 15;
@@ -474,7 +483,7 @@ static void classify_candidates(struct cand *cands, int nc,
 			}
 		} else {
 			snprintf(c->proto, sizeof(c->proto), "none");
-			if (mcast_router_vid > 0 && c->vid == mcast_router_vid) {
+			if (c->is_mcast_src || (mcast_router_vid > 0 && c->vid == mcast_router_vid)) {
 				snprintf(c->role, sizeof(c->role), "iptv");
 				have_iptv = true;
 			} else if (strcmp(c->omci_purpose, "management") == 0) {
@@ -582,6 +591,64 @@ static void write_json_report(FILE *f, const struct cand *cands, int nc,
 		fprintf(f, "}%s\n", (i + 1 < nc) ? "," : "");
 	}
 	fprintf(f, "  ]\n}\n");
+}
+
+static void uci_get_str(const char *key, char *out, size_t sz)
+{
+	char cmd[192];
+	out[0] = '\0';
+	snprintf(cmd, sizeof(cmd), "uci -q get %s 2>/dev/null", key);
+	FILE *p = popen(cmd, "r");
+	if (!p)
+		return;
+	(void)fgets(out, (int)sz, p);
+	pclose(p);
+	char *nl = strchr(out, '\n');
+	if (nl) *nl = '\0';
+}
+
+static bool get_if_ipv4(const char *ifname, char *out, size_t sz)
+{
+	int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+	if (fd < 0)
+		return false;
+	struct ifreq ifr = { 0 };
+	snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", ifname);
+	bool ok = false;
+	if (ioctl(fd, SIOCGIFADDR, &ifr) == 0) {
+		struct sockaddr_in *sin = (struct sockaddr_in *)&ifr.ifr_addr;
+		if (sin->sin_addr.s_addr != 0 &&
+		    inet_ntop(AF_INET, &sin->sin_addr, out, (socklen_t)sz))
+			ok = true;
+	}
+	close(fd);
+	return ok;
+}
+
+static void detect_live_hints(struct cand *cands, int nc)
+{
+	char mv_s[16], ip[32] = "";
+	int mgmt_vid = 0;
+
+	uci_get_str("gpon.onu.mgmt_vlan", mv_s, sizeof(mv_s));
+	mgmt_vid = atoi(mv_s);
+	if (!get_if_ipv4("pon_mgmt", ip, sizeof(ip)))
+		(void)get_if_ipv4("mgmt", ip, sizeof(ip));
+
+	for (int i = 0; i < nc; i++) {
+		struct cand *c = &cands[i];
+		char mc_path[64];
+		snprintf(mc_path, sizeof(mc_path), "/sys/class/net/gem4095.%d", c->vid);
+		if (access(mc_path, F_OK) == 0)
+			c->is_mcast_src = true;
+		if (mgmt_vid >= 1 && mgmt_vid <= 4094 && c->vid == mgmt_vid) {
+			snprintf(c->omci_purpose, sizeof(c->omci_purpose), "management");
+			if (!c->got_dhcp && ip[0]) {
+				c->got_dhcp = true;
+				snprintf(c->offer_ip, sizeof(c->offer_ip), "%s", ip);
+			}
+		}
+	}
 }
 
 static bool uci_is_empty(const char *key)
@@ -712,9 +779,11 @@ int main(int argc, char **argv)
 		}
 		c->xid = (uint32_t)time(NULL) ^ (uint32_t)(0x50524f00 + i * 17);
 		send_padi(c);
-		send_dhcp_discover(c);
+		send_dhcp_discover(c, NULL);
 		active++;
 	}
+
+	detect_live_hints(cands, nc);
 
 	if (active > 0) {
 		struct timespec ts0, ts1;
@@ -745,6 +814,55 @@ int main(int argc, char **argv)
 					ssize_t n = recv(c->fd, buf, sizeof(buf), 0);
 					if (n > 0)
 						parse_frame(c, buf, (int)n);
+				}
+			}
+		}
+
+		/* Round 2: Option 60 DHCP fallback for silent VLANs (ISP TR-069 / VoIP often require Option 60) */
+		char opt60[64] = "";
+		uci_get_str("pon_voip.main.dhcp_opt60", opt60, sizeof(opt60));
+		if (!opt60[0])
+			snprintf(opt60, sizeof(opt60), "CTC");
+		int opt60_sent = 0;
+		for (int i = 0; i < nc; i++) {
+			struct cand *c = &cands[i];
+			if (c->fd >= 0 && !c->got_pado && !c->got_dhcp && !c->is_mcast_src) {
+				c->xid ^= 0x00600060u;
+				send_dhcp_discover(c, opt60);
+				opt60_sent++;
+			}
+		}
+		if (opt60_sent > 0) {
+			int r2_ms = 1500;
+			clock_gettime(CLOCK_MONOTONIC, &ts0);
+			while (1) {
+				clock_gettime(CLOCK_MONOTONIC, &ts1);
+				int elapsed = (int)((ts1.tv_sec - ts0.tv_sec) * 1000 +
+						    (ts1.tv_nsec - ts0.tv_nsec) / 1000000);
+				if (elapsed >= r2_ms)
+					break;
+				int nfds = 0;
+				int map[MAX_CANDS];
+				for (int i = 0; i < nc; i++) {
+					if (cands[i].fd >= 0 && !cands[i].got_pado &&
+					    !cands[i].got_dhcp && !cands[i].is_mcast_src) {
+						pfds[nfds].fd = cands[i].fd;
+						pfds[nfds].events = POLLIN;
+						map[nfds++] = i;
+					}
+				}
+				if (nfds == 0)
+					break;
+				int r = poll(pfds, (nfds_t)nfds, r2_ms - elapsed);
+				if (r <= 0)
+					continue;
+				for (int k = 0; k < nfds; k++) {
+					if (pfds[k].revents & POLLIN) {
+						struct cand *c = &cands[map[k]];
+						ssize_t n = recv(c->fd, buf, sizeof(buf), 0);
+						if (n > 0)
+							parse_frame(c, buf, (int)n);
+					}
 				}
 			}
 		}
