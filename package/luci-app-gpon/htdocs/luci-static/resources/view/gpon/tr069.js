@@ -322,32 +322,47 @@ return view.extend({
 			_('Network interface bound to the TR-069 VLAN (default: pon_mgmt).'));
 		o.default = 'pon_mgmt';
 
+		function safeRemove(cfg) {
+			return function(section_id) {
+				if (uci.get(cfg, section_id, this.option) != null)
+					uci.unset(cfg, section_id, this.option);
+			};
+		}
+
 		o = s.option(form.Value, 'acs_url', _('ACS URL'),
 			_('Leave empty to auto-discover from DHCP Option 43 on the management interface.'));
 		o.placeholder = 'http://devacs.edatahome.com:9090/ACS-server/ACS';
+		o.remove = safeRemove('tr069');
 
 		o = s.option(form.Value, 'acs_user', _('ACS Username'));
 		o.placeholder = 'hgw';
+		o.remove = safeRemove('tr069');
 
 		o = s.option(form.Value, 'acs_pass', _('ACS Password'));
 		o.password = true;
+		o.remove = safeRemove('tr069');
 
 		o = s.option(form.Value, 'conn_req_port', _('Connection Request Port'));
 		o.datatype = 'port';
 		o.default = '7547';
+		o.remove = safeRemove('tr069');
 
 		o = s.option(form.Value, 'conn_req_path', _('Connection Request Path'));
 		o.default = '/tr069';
+		o.remove = safeRemove('tr069');
 
 		o = s.option(form.Value, 'conn_req_user', _('Connection Request Username'));
 		o.placeholder = 'itms';
+		o.remove = safeRemove('tr069');
 
 		o = s.option(form.Value, 'conn_req_pass', _('Connection Request Password'));
 		o.password = true;
+		o.remove = safeRemove('tr069');
 
 		o = s.option(form.Value, 'periodic_interval', _('Periodic Inform Interval (s)'));
 		o.datatype = 'uinteger';
 		o.default = '43200';
+		o.remove = safeRemove('tr069');
 
 		o = s.option(form.Flag, 'auto_apply_vlan', _('Auto-Apply ACS VLAN Table'),
 			_('Automatically map ACS-provisioned WAN/IPTV multicast VLANs into ONU configuration (gpon.onu) and reload.'));
@@ -372,11 +387,13 @@ return view.extend({
 		o.depends('stun_enable', '1');
 		o.datatype = 'ip4addr';
 		o.optional = true;
+		o.remove = safeRemove('tr069');
 
 		o = s.option(form.Value, 'stun_port', _('STUN Server Port'));
 		o.depends('stun_enable', '1');
 		o.datatype = 'port';
 		o.default = '3478';
+		o.remove = safeRemove('tr069');
 
 		var ma = new form.Map('pon_alert', _('PON Link & Optical Alert (Webhook)'),
 			_('Monitors PLOAM O5 link drops, low RX optical power, and high module temperature every 30s and pushes alerts to WeCom / DingTalk / Telegram / Bark or any HTTP Webhook.'));
@@ -391,6 +408,7 @@ return view.extend({
 			_('JSON POST URL (WeCom / DingTalk / Generic), or GET URL containing {msg} placeholder (Bark / Telegram).'));
 		oa.placeholder = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...';
 		oa.optional = true;
+		oa.remove = safeRemove('pon_alert');
 
 		oa = sa.option(form.Value, 'rx_min_dbm', _('Low RX Power Threshold (dBm)'));
 		oa.default = '-27';
