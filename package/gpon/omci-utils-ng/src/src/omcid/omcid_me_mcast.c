@@ -1158,6 +1158,27 @@ static int msc_pkg_set(struct omci_msc_inst *in, const u8 *row_in)
  * whole through its getters under its lock (me_data_read 0x40ab28, 26 B @0x41ef52; an error returned as is — 65282 has no
  * getter, so the stored bytes), then 0x4438f0(me_id, LAN, control mode = byte 0, n = byte 1, the rows = bytes 2..25); an
  * error -> -13 "DS ExtVLAN update failed" (@0x41ef94-0x41efa8). */
+static u16 mc_own_router, mc_own_olt;   /* mc_vlan A[@P]:M (0 = unset) */
+static s8  mc_own_pcp = -1;
+static u8  mc_own_igmp_ver = 0;         /* gpon.onu.igmp_version: 0 = follow OLT, 1..3 = force */
+
+static void mop_owner_dacl(struct omci_ctx *ctx, struct mib *mib, u16 prof_id)
+{
+	struct omci_mop_inst *in = mop_inst(prof_id);
+	struct me *mgi = mib_me_next(mib, 281, NULL), *ctp;
+	u8 row[MOP_ROW] = { 0x40, 0x00 };
+	if (!in || !mgi)
+		return;
+	ctp = mib_me_find(mib, 268, get_be16(mgi->data + MGI_D_CTP));
+	if (!ctp)
+		return;
+	memcpy(row + 2, ctp->data, 2);
+	set_be16(row + 4, mc_own_olt);
+	row[10] = 0xe0; row[12] = 0x01;                                  /* 224.0.1.0 */
+	row[14] = 0xef; row[15] = 0xff; row[16] = 0xff; row[17] = 0xff;  /* 239.255.255.255 */
+	(void)mop_acl_set(ctx, mib, in, false, row);
+}
+
 static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
 	struct omci_msc_inst *in = msc_inst(me->instance);
@@ -1201,6 +1222,16 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 	 * this subscriber (omcid_place.h R7's TV arm); the profile, and every OLT read of it, keep the OLT's values. Not under a
 	 * ZTE ME 65282 (its own downstream tags: the choice is refused there) */
 	in->owner = !zte && omcid_place_mc_tags(mib, me->instance, &us_ctrl, &us_tci, &ds_ctrl, &ds_tci);
+	if (!in->owner && mc_own_router) {
+		in->owner = true;
+		if (mc_own_pcp >= 0 && mc_own_pcp <= 7) {
+			ds_ctrl = 3;
+			ds_tci = (u16)(((u16)(mc_own_pcp & 7) << 13) | (mc_own_router & 0x0fffu));
+		} else {
+			ds_ctrl = 4;
+			ds_tci = mc_own_router;
+		}
+	}
 	in->tags = true;
 	in->us_ctrl = us_ctrl;
 	in->us_tci = us_tci;
@@ -1209,7 +1240,9 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 	in->rc = omci_api_mcast_ext_vlan_set(ctx, me->instance, (u16)in->lan, us_ctrl, us_tci, ds_ctrl, ds_tci);
 	if (in->rc != 0)
 		return OMCID_MCAST_ERR_DRV;
-	if (zte) {
+	if (mc_own_olt && !ext)
+		mop_owner_dacl(ctx, mib, prof_id);
+	if (zte && !mc_own_router) {
 		u8 zd[OMCID_ME_DATA_MAX];
 		omcid_me_data_read(ctx, mib, zte, zd);
 		if (omci_api_mcast_zte_ext_vlan_set(ctx, me->instance, (u16)in->lan, zd[0], zd[1], zd + 2) != 0)
@@ -1219,8 +1252,6 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 		return omci_mcc_port_reset(ctx, me->instance);
 	return 0;
 }
-
-static u8 mc_own_igmp_ver = 0;   /* gpon.onu.igmp_version: 0 = follow OLT, 1..3 = force */
 
 void omci_mcast_owner_igmp_ver_set(u8 ver)
 {
@@ -1238,6 +1269,25 @@ int omci_mcast_msc_retag(struct omci_ctx *ctx, struct mib *mib, u16 inst)
 	if (!m)
 		return -11;
 	return msc_update(ctx, mib, m, m->data, 0);
+}
+
+void omci_mcast_owner_vlan_set(struct omci_ctx *ctx, struct mib *mib, u16 router_vid, s8 router_pcp, u16 olt_vid)
+{
+	if (router_pcp < 0 || router_pcp > 7)
+		router_pcp = -1;
+	if (!router_vid) {
+		olt_vid = 0;
+		router_pcp = -1;
+	}
+	if (router_vid == mc_own_router && router_pcp == mc_own_pcp && olt_vid == mc_own_olt)
+		return;
+	mc_own_router = router_vid;
+	mc_own_pcp = router_pcp;
+	mc_own_olt = olt_vid;
+	if (!mib)
+		return;
+	for (struct me *m = mib_me_next(mib, 310, NULL); m; m = mib_me_next(mib, 310, m))
+		(void)msc_update(ctx, mib, m, m->data, 0);
 }
 
 /* 310 tbl_copy (DATA: stock2 @0x41e8f8): attribute 6 = rows x 20 B, bytes 0..11 as stored, 12..19 zero; another -> -7.

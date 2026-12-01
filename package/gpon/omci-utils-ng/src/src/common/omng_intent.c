@@ -151,15 +151,17 @@ int omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgm
 	return rc;
 }
 
-/* mc_vlan (TASKS #740): "u" = the TV reaches the router untagged; N (0..4094) = tagged with VID N */
+/* mc_vlan (TASKS #740 + A[@P]:M mvlansource): "u" = untagged; N[@P][:M] = router auth VLAN N (0..4094),
+ * optional egress PCP @0..7, optional OLT multicast source VLAN :M (1..4094, writes ME 309 DACL row 0) */
 int omcid_svc_intent_parse_mc(const char *mc_vlan, struct omcid_intent *out)
 {
 	char buf[64];
-	u32 v;
+	u32 v, m = 0;
 	if (!out)
 		return -1;
 	out->has_mc = out->mc_untag = 0;
 	out->mc_vid = 0;
+	out->mc_olt_vid = 0;
 	out->mc_pcp = -1;
 	if (!mc_vlan || !*mc_vlan)
 		return 0;
@@ -171,6 +173,18 @@ int omcid_svc_intent_parse_mc(const char *mc_vlan, struct omcid_intent *out)
 		out->has_mc = out->mc_untag = 1;
 		return 0;
 	}
+	char *colon = strchr(buf, ':');
+	if (colon) {
+		*colon = '\0';
+		char *ms = colon + 1;
+		trim(ms);
+		if (!num(ms, OMCID_INTENT_VID_MAX, &m) || m < 1u) {
+			*colon = ':';
+			refused(out, "mc_vlan", buf, "source VLAN after : must be 1-4094: the TV stays as the OLT set it up");
+			return -1;
+		}
+	}
+	trim(buf);
 	char *at = strchr(buf, '@');
 	if (at) {
 		*at = '\0';
@@ -185,10 +199,11 @@ int omcid_svc_intent_parse_mc(const char *mc_vlan, struct omcid_intent *out)
 	if (num(buf, OMCID_INTENT_VID_MAX, &v)) {
 		out->has_mc = 1;
 		out->mc_vid = (u16)v;
+		out->mc_olt_vid = (u16)m;
 		return 0;
 	}
 	out->mc_pcp = -1;
-	refused(out, "mc_vlan", buf, "not a VLAN 0-4094[@0-7] or \"u\": the TV stays as the OLT set it up");
+	refused(out, "mc_vlan", buf, "not a VLAN 0-4094[@0-7][:1-4094] or \"u\": the TV stays as the OLT set it up");
 	return -1;
 }
 

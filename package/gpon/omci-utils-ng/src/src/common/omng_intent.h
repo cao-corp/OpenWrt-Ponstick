@@ -29,7 +29,7 @@ struct omcid_intent_ref { char opt[12], text[28], why[72]; };
  * gpon.onu.host_vlans (up to 8 PON VIDs bridged tagged to ME 134 for local host.<vid> virtual NICs) */
 struct omcid_intent { u8 has_untag; struct omcid_vid_map untag; u8 n_tr; struct omcid_vid_map tr[OMCID_INTENT_TR_MAX];
 		      u16 mgmt_vid; u8 n_host_vids; u16 host_vids[OMCID_INTENT_HOST_MAX];
-		      u8 has_mc, mc_untag; u16 mc_vid; s8 mc_pcp; u8 igmp_version; u8 nto1_vlan;
+		      u8 has_mc, mc_untag; u16 mc_vid, mc_olt_vid; s8 mc_pcp; u8 igmp_version; u8 nto1_vlan;
 		      u8 n_ref; struct omcid_intent_ref ref[OMCID_INTENT_REF_MAX]; };
 
 /* the three option texts as read (NULL or "" = unset) -> *out (always written). The grammar is vi_core.c's (the recipe's

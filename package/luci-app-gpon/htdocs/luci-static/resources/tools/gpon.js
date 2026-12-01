@@ -606,8 +606,10 @@ function kIntent(kind, a, s) {
 	if (kind === 'mcvlan') {
 		s = kTrim(s);
 		if (s === '' || s === 'u') return null;
-		const m = /^([0-9]+)(?:@([0-9]+))?$/.exec(s);
-		if (m && kNum(m[1], +a[1]) !== null && (m[2] == null || kNum(m[2], 7) !== null))
+		const m = /^([0-9]+)(?:@([0-9]+))?(?::([0-9]+))?$/.exec(s);
+		if (m && kNum(m[1], +a[1]) !== null &&
+		    (m[2] == null || kNum(m[2], 7) !== null) &&
+		    (m[3] == null || (kNum(m[3], +a[1]) !== null && +m[3] >= 1)))
 			return null;
 		return { code: 'mcvlan' };
 	}

@@ -20027,6 +20027,12 @@ msgstr "强制开启（N:1 MAC 学习）"
 msgid "Off (1:1 VLAN mode)"
 msgstr "关闭（1:1 VLAN 模式）"
 
+msgid "Multicast VLAN to Auth VLAN (IPTV)"
+msgstr "组播 VLAN 转换为认证 VLAN (IPTV)"
+
+msgid "Convert multicast VLAN to router auth VLAN: A[@PCP][:M] (e.g. 43@4:40 = router auth VLAN 43, PCP 4, OLT source VLAN 40), or u = untagged. Leave empty to keep OLT settings."
+msgstr "将运营商组播 VLAN 转换为路由器侧认证 VLAN：格式 A[@PCP][:M]（例如 43@4:40 表示路由器认证 VLAN 43、出口优先级 4、OLT 组播源 VLAN 40），或输入 u 表示去标签。留空保持 OLT 配置。"
+
 msgid " and add its link to the issue."
 msgstr " 并将链接附到 Issue 中。"
 

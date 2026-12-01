@@ -938,6 +938,9 @@ int omcid_svc_intent_set(struct omci_ctx *ctx, const struct omcid_intent *in)
 		g_intent.mc_pcp = -1;
 	}
 	omci_mcast_owner_igmp_ver_set(g_intent.igmp_version);
+	omci_mcast_owner_vlan_set(ctx, ctx ? ctx->mib : NULL,
+				  (g_intent.has_mc && !g_intent.mc_untag) ? g_intent.mc_vid : 0u,
+				  g_intent.mc_pcp, g_intent.mc_olt_vid);
 	/* W1090: a router-side setting changed after the start (a reload: LuCI, the agent, the assistant) -> the service-level
 	 * check watches whether the router's own DHCP / PPPoE requests get answered (omcid_untag.h) */
 	if (g_started && router_side_differs(&prev, &g_intent)) {

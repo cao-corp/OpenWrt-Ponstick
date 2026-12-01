@@ -245,6 +245,7 @@ void omci_mcast_timers_run(struct omci_ctx *ctx, u64 now_ms);
  * re-applied, the LAN port's multicast ext-VLAN set again — the TV choice the placement names now), no port reset. 0, or the
  * update's error; -11 no such ME 310 */
 int omci_mcast_msc_retag(struct omci_ctx *ctx, struct mib *mib, u16 inst);
+void omci_mcast_owner_vlan_set(struct omci_ctx *ctx, struct mib *mib, u16 router_vid, s8 router_pcp, u16 olt_vid);
 void omci_mcast_owner_igmp_ver_set(u8 ver);
 u8   omci_mcast_owner_igmp_ver_get(void);
 s64  omci_mcast_timers_next(void);   /* the earliest due time, -1 = none */

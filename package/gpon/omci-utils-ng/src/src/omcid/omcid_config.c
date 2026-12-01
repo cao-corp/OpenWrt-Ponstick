@@ -793,6 +793,8 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	(void)uget(io, "gpon.onu.mgmt_vlan", c->mgmt_vlan, sizeof c->mgmt_vlan);
 	(void)uget(io, "gpon.onu.host_vlans", c->host_vlans, sizeof c->host_vlans);
 	(void)uget(io, "gpon.onu.mc_vlan", c->mc_vlan, sizeof c->mc_vlan);   /* TASKS #740: the TV's delivery */
+	if (!c->mc_vlan[0])
+		(void)uget(io, "gpon.onu.mcast_vlan", c->mc_vlan, sizeof c->mc_vlan); /* compat with pre-r684 mcast_vlan */
 	(void)uget(io, "gpon.onu.igmp_version", c->igmp_version, sizeof c->igmp_version);
 	(void)uget(io, "gpon.onu.nto1_vlan", c->nto1_vlan, sizeof c->nto1_vlan);
 	c->intent_rc = omcid_svc_intent_parse(c->uvlan, c->tvlan, c->mgmt_vlan, &c->intent);

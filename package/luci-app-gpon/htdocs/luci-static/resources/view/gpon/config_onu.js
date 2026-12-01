@@ -883,9 +883,9 @@ return view.extend({
 			return E('div', { 'id': this.cbid(section_id) }, kids.concat(refusedLines('host_vlans')));
 		};
 
-		o = s.taboption('vlan', form.Value, 'mc_vlan', _('Multicast / IPTV VLAN (to Router)'),
-			_('VLAN sent to the router for IPTV multicast: u = untagged, 0-4094[@0-7] = tagged with optional egress PCP priority (e.g. 43@4). Leave empty to keep OLT settings.'));
-		o.placeholder = '43@4';
+		o = s.taboption('vlan', form.Value, 'mc_vlan', _('Multicast VLAN to Auth VLAN (IPTV)'),
+			_('Convert multicast VLAN to router auth VLAN: A[@PCP][:M] (e.g. 43@4:40 = router auth VLAN 43, PCP 4, OLT source VLAN 40), or u = untagged. Leave empty to keep OLT settings.'));
+		o.placeholder = '43@4:40';
 		o.validate = gpon.vKey('gpon.onu.mc_vlan');
 
 		o = s.taboption('vlan', form.ListValue, 'igmp_version', _('IGMP Version Override'),
