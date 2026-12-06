@@ -71,7 +71,7 @@ THE AXES (each compared whole; a declaration names the ones it may change):
                 field, or `unknown` (the golden row carries no fields: pin-fields)
   upload_missing  (class, instance) pairs the golden's MIB upload carried and the build's does not
   service_map   omcid's own Service Map (TASKS #672: var/run/omci-ng/service_map.json at the session's end, corpus_run's
-                `service_map`), without corpus_run.SERVICE_MAP_VOLATILE (compiled_ms, mib_gen, the header pid / updated_s), services compared by id (their order is not a difference) -
+                `service_map`), without corpus_run.SERVICE_MAP_VOLATILE (compiled_ms, mib_gen, the header pid / updated_s), each service's `traffic` and the service check's `since_s` (the replaying host's monotonic second), services compared by id (their order is not a difference) -
                 DESCRIPTION, not programming: a row naming only this axis carries `map` assertions (below) instead of a label
   upload_extra  a (class, instance) the build uploads that the golden never did — a LOCAL instance leaking to the OLT, so
                 UNEXPECTED unless a row declares that EXACT pair (W1334 §5.3, W1342): `"upload_extra": "C:I"` — one pair a row,

@@ -20,7 +20,9 @@
 //     a CLI opens one. (omcid's text pipe — `md` / `meg` through omci_pipe — was a second source until W910 "for an omcid
 //     without the API": ours always has it (D1); its parser is the tests' oracle, src/mib/test/pipe_oracle.uc, not installed.)
 //   the ME table omcid itself compiled (me751.json beside this file: src/mib/gen_me_table.py from medesc.py's extraction of the
-//     7.5.1 binary + trace_dec.c's G.988 names) — the attributes meg does NOT print at this OMCC version, and the template sizes;
+//     7.5.1 binary + trace_dec.c's G.988 names) — the attributes meg does NOT print at this OMCC version, the template sizes, and
+//     the LAYOUT each printed attribute is checked against (layout.table; its R W S N letters are the identity's: SHOWN_PROPS)
+//     — only omcid's own rows, in the layout the dump states (r684 part MB2: mib.dump's class `layout` / `added`, build_locked);
 //   the MIB template omcid built its MIB from: since TASKS #619 our omcid's /var/run/omci-ng/omcid.json (STATUS_SCHEMA §24 —
 //     mib.path, the template FILE, plus mib.edits, what omcid's transform stage changed: ids moved by pon_slot / veip_layout,
 //     the VEIP pointer, the related ports, the identity bytes, the IP host instances gpon.onu.ip_hosts added), applied here to
@@ -37,7 +39,7 @@
 // Values are NOT blanked (user, 2026-10-01: "nothing needs to be blanked because it's the own user that will see the mib data";
 // DECISIONS D38, 2026-10-18: inside the unit nothing is hidden): every value carries its class from the ONE table below —
 // `personal` (stripped from the logger's export without consent) and, for a CREDENTIAL (omio.h omio_secret_attr: ONU-G
-// 3/10/11, the circuit pack's serial 6/3, ZTE's 247/10, every attribute of 65530/148/250/65296/65317), "secret": true
+// 3/10/11, the circuit pack's serial 6/3, ZTE's 247/10, every attribute of 65530/148/250/65296/65317/65323/65349), "secret": true
 // (stripped from the export even with consent); only the paths that LEAVE the unit act on them (share(), list(); pon_watch).
 'use strict';
 
@@ -60,9 +62,11 @@ const LOCK_STALE_S = 300;                // a lock older than this (or whose pid
 // ONT3-G (247) attribute 10, the ONU password (W681); the circuit pack (6) attribute 3 serial number — omcid answers it with the
 // GTC serial, ONU-G 3's bytes (W813); every attribute of 65530 (CTC LOID) and 148 (authentication security method), and (W681,
 // #526: ZTE's credentials, ISPC12) 250 (PPPoE user name / password), 65296 (ZTE's PPPoE test — the number collides with Nokia's
-// ONT generic V2: the whole class on every OLT) and 65317 (ZTE's IPoE test password). (W815: 134 / 347 IP host and 157 large
+// ONT generic V2: the whole class on every OLT) and 65317 (ZTE's IPoE test password); (W1439) 65323 (FiberHome's PPPoE user names
+// and passwords — ZTE's IPTV test result on a ZTE OLT: the whole class on every OLT); (W1439 part FHB) 65349 (a FiberHome
+// class of fifteen strings of unknown content: unread, so whole). (W815: 134 / 347 IP host and 157 large
 // string are PERSONAL — DIAG does not list them — so a report carries them with consent.)
-const SECRET_ALL = { '65530': true, '148': true, '250': true, '65296': true, '65317': true };
+const SECRET_ALL = { '65530': true, '148': true, '250': true, '65296': true, '65317': true, '65323': true, '65349': true };
 const SECRET_ATTRS = { '256': { '3': true, '10': true, '11': true }, '247': { '10': true }, '6': { '3': true } };
 // THE DATA CLASS of every attribute (D12, DECISIONS.md, second amended note — user decision 2026-10-01): the provider's SERVICE
 // STRUCTURE is `diagnostic` (ME pointers and TP types, GEM / T-CONT / alloc ids, VLAN filters and extended VLAN rules, mapper and
@@ -416,10 +420,15 @@ function tpl_num(t) {
 // one template token as <size> bytes (hex digits), or null when it cannot be (reported as not compared)
 function tpl_bytes_conv(t, size, fmt) {
 	let is_num = fmt != 'STR' && tpl_num(t) != null;
-	if (is_num && substr(t, 0, 2) == '0x' && length(t) - 2 > 2 * size) {
-		// a hex number wider than the attribute (OLT-G's 14-byte time of day: 0x00…00): its digits are the bytes
-		let d = substr(t, 2);
-		return (length(d) % 2 == 0 && length(d) == 2 * size) ? lc(d) : null;
+	let px = substr(t, 0, 2);
+	if (is_num && (px == '0x' || px == '0X') && length(t) - 2 > 13) {
+		// a hex number wider than an int (an 8-byte attribute, OLT-G's 14-byte time of day: 0x00…00): its digits are the bytes,
+		// right-aligned like a number's — leading zeros beyond the attribute dropped, the rest zero-padded on the left
+		let d = lc(substr(t, 2));
+		while (length(d) > 2 * size && substr(d, 0, 1) == '0') d = substr(d, 1);
+		if (length(d) > 2 * size) return null;                  // a value the attribute cannot hold
+		while (length(d) < 2 * size) d = '0' + d;
+		return d;
 	}
 	if (is_num) {
 		let v = tpl_num(t);
@@ -439,9 +448,8 @@ function tpl_bytes_conv(t, size, fmt) {
 			let e = substr(t, i + 1, 1);
 			if (e == 's') { h += '20'; i++; n++; continue; }
 			if (e == '0') { h += '00'; i++; n++; continue; }
-			if (e == 'x' && i + 3 < length(t) + 1) {
-				let v = int(substr(t, i + 2, 2), 16);
-				if (type(v) == 'int') { h += sprintf('%02x', v); i += 3; n++; continue; }
+			if (e == 'x' && i + 3 < length(t) && all_in(substr(t, i + 2, 2), DIGITS['16'])) {   // \xHH: two hex digits
+				h += sprintf('%02x', int(substr(t, i + 2, 2), 16)); i += 3; n++; continue;
 			}
 		}
 		h += sprintf('%02x', ord(c, 0)); n++;
@@ -858,6 +866,16 @@ function table(opts) {
 	return TBL;
 }
 
+// THE LETTERS AN IDENTITY DECIDES (W1342, TASKS #782). omcid prints an attribute's 11 property letters (RWSAOUTPNEY, omcid_cli.c
+// prop_string) from its model, except readable R, writable W, set by create S and not supported N: attr_info takes those four
+// from THE accessor (omcid_mib.c omcid_attr_shown) — what the OLT is shown under the identity in force, which the stock ONT's
+// class facts move. The rest of the row — name, size, format and the other seven letters — is omcid's class's own, the same under
+// every identity: its LAYOUT, what layout.table compares with omcid's table (me751.json). mib_test.py `shown props` holds this
+// set to attr_info's mask.
+const SHOWN_PROPS = 'RWSN';
+const SHOWN_RX = regexp('[' + SHOWN_PROPS + ']', 'g');
+function layout_props(p) { return (type(p) == 'string') ? replace(p, SHOWN_RX, '-') : p; }
+
 // one attribute line of the recording, with its data class (a line the recorder marked [secret] is secret whatever the class)
 function hline(c, a) {
 	let o = { n: a.n, text: a.text, 'class': (a.n != null) ? attr_class(c, a.n) : 'personal' };
@@ -963,15 +981,19 @@ function build_locked(opts, m, ctx, k, sec, err, cache_path) {
 	for (let c, v in T.classes) tbl[c] = v;
 	// one dumped ME -> its record (model.uc's adapter)
 	let rec_of = (r) => m.me_from_dump(json(r.dump), dclasses);
-	// TASKS #629: at OMCC 0xA4 / 0xB4 our omcid registers a class's later layout (me751.json "a4": ME 336's 12 attributes,
-	// MaxLinear omcid 8.19.3's) — the layout meg prints there; the version is ONU2-G attribute 2, read first
-	{
-		let r2 = replies['257/0'], p2 = (r2 && r2.rc == 0) ? rec_of(r2) : null;
-		let a2 = (p2 && p2.attrs) ? p2.attrs[2] : null, ov = null;
-		if (a2 && !m.attr_decode(a2) && a2.data != null && length(a2.data) == 1) ov = ord(a2.data, 0);
-		if (ov == 0xA4 || ov == 0xB4)
-			for (let c, v in tbl)
-				if (v.a4) tbl[c] = { name: v.name, g988: v.g988, flags: v.flags, attrs: v.a4 };
+	// r684 part MB2: WHOSE each class's layout is, as omcid's dump STATES it (STATUS_SCHEMA §26 mib.dump class `layout` /
+	// `added`) — never inferred here (until MB2 the later layout was taken from ONU2-G attribute 2, while omcid registers it
+	// where the IDENTITY states it too, omcid_fallback.c omcid_layout_stated). `layout` 2: omcid's second layout (me751.json
+	// "a4": ME 336's 12 attributes, TASKS #629); 0: a class of the identity's own — no row of omcid's table describes it, so it
+	// is neither judged (layout.table) nor missing (table.class): meg's headers are its layout (`hdr`); `added`: attributes the
+	// identity appended past omcid's last, the same. Only omcid's own rows are judged against omcid's table — a real difference
+	// there is still layout.table
+	let own = {}, added = {};
+	for (let c, v in dclasses) {
+		let t = tbl[c];
+		if (v.layout === 0) { own[c] = true; delete tbl[c]; }
+		else if (v.layout == 2 && t && t.a4) tbl[c] = { name: t.name, g988: t.g988, flags: t.flags, attrs: t.a4 };
+		for (let n in (v.added ?? [])) added[c + '/' + n] = true;
 	}
 
 	lap('pipe');
@@ -1068,14 +1090,20 @@ function build_locked(opts, m, ctx, k, sec, err, cache_path) {
 				o.raw = a.raw ?? hexenc(a.data);
 				o.v = value_of(a, o.raw);
 			}
-			// per class + attribute, once: its data class, the secret mark, and whether the omcid table says what meg printed
+			// per class + attribute, once: its data class, the secret mark, and whether the omcid table says the LAYOUT meg printed
+			// (layout_props: the letters the identity decides are left out of the comparison; `props` keeps meg's word for the class
+			// row below)
 			let memo = attr_memo[cn];
 			if (!memo) {
 				let td = d ? d.attrs[int(n) - 1] : null;
-				memo = attr_memo[cn] = { cls: attr_class(c, n), secret: is_secret(c, n), hdr: null };
-				if (a.size != null && (!td || td[0] != a.name || td[1] != a.size || td[2] != a.props || td[3] != a.type)) {
+				memo = attr_memo[cn] = { cls: attr_class(c, n), secret: is_secret(c, n), hdr: null, props: null };
+				if (a.size != null && td && td[0] == a.name && td[1] == a.size && td[3] == a.type &&
+				    layout_props(td[2]) == layout_props(a.props)) {
+					memo.props = a.props;
+				} else if (a.size != null) {
 					memo.hdr = { name: a.name, size: a.size, props: a.props, fmt: a.type };
-					if (d) err('layout.table', c, i, sprintf('attribute %s: meg prints "%s" %d b %s %s, the omcid table says %s', n, a.name,
+					// (an attribute the identity appended is its own: meg's header is its layout, no row of omcid's to judge it by)
+					if (d && !added[cn]) err('layout.table', c, i, sprintf('attribute %s: meg prints "%s" %d b %s %s, the omcid table says %s', n, a.name,
 						a.size, a.type, a.props, td ? sprintf('"%s" %d b %s %s', td[0], td[1], td[3], td[2]) : 'nothing'));
 				}
 			}
@@ -1096,11 +1124,14 @@ function build_locked(opts, m, ctx, k, sec, err, cache_path) {
 					return o;
 				}) }
 				: { name: p.name, g988: T.g988_only[c] ?? null, flags: null, attrs: [] };
-			if (!d) err('table.class', c, i, sprintf('class %d is not in omcid\'s table (me751.json)', c));
+			if (!d && !own[c]) err('table.class', c, i, sprintf('class %d is not in omcid\'s table (me751.json)', c));
 		}
+		// a printed attribute of omcid's layout: the class row shows the letters meg printed — what the OLT is shown (W1342)
 		for (let n in keys(me.attrs)) {
-			let ca = sec.classes[c].attrs[int(n) - 1];
-			if (ca) ca.printed = true;
+			let ca = sec.classes[c].attrs[int(n) - 1], mm = attr_memo[c + '/' + n];
+			if (!ca) continue;
+			ca.printed = true;
+			if (mm && mm.props != null) ca.props = mm.props;
 		}
 	};
 	for (let r in rows) {

@@ -140,7 +140,7 @@ const char *gk_kind_name(enum gk_kind kind)
 		[GKF_SERIAL] = "serial", [GKF_PLOAM] = "ploam", [GKF_OMCC] = "omcc", [GKF_UVLAN] = "uvlan", [GKF_TVLAN] = "tvlan",
 		[GKF_MGMT] = "mgmt", [GKF_IPV4] = "ipv4", [GKF_MAC] = "mac", [GKF_A0] = "a0", [GKF_BR] = "br",
 		[GKF_PERSONA] = "persona", [GKF_MCVLAN] = "mcvlan", [GKF_PROW] = "prow", [GKF_HEX] = "hex", [GKF_PCELL] = "pcell",
-		[GKF_PPOLICY] = "ppolicy" };
+		[GKF_PPOLICY] = "ppolicy", [GKF_UCELL] = "ucell" };
 	return (unsigned)kind < sizeof N / sizeof N[0] && N[kind] ? N[kind] : "?";
 }
 

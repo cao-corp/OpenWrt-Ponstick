@@ -60,7 +60,7 @@ static const s64 OFF = 1793604822000ll;   /* wall - mono: mono 107,705,452 ms = 
 static char doc[NGD_DROP_JSON_CAP + 4096];
 
 /* this ONU's serial and a neighbour's (planted: no form of either may reach the document) */
-static const u8 OWN_SN[8] = { 'H', 'W', 'T', 'C', 0x6f, 0x97, 0x62, 0x9b };
+static const u8 OWN_SN[8] = { 'H', 'W', 'T', 'C', 0x5e, 0xed, 0x1a, 0x2b };
 static const u8 NB_SN[8] = { 'Z', 'T', 'E', 'G', 0xc4, 0x51, 0x2a, 0x77 };
 static const u8 PW[10] = { 'q', 'Z', '7', 'x', 'P', 'w', '4', 'k', 'R', '2' };
 
@@ -189,7 +189,7 @@ static void replay(void)
 	static const u8 z[10], uo[10] = { 0xaa, 2, 3, 0, 0, 0, 0, 0x20, 0, 0 };
 	u8 c[10];
 	ngd_ev_seed_state(&M, now, 5, 4, (u32)now);
-	us(0x01, (const u8[10]){ 'H', 'W', 'T', 'C', 0x6f, 0x97, 0x62, 0x9b, 0, 0x05 });   /* our Serial_Number_ONU */
+	us(0x01, (const u8[10]){ 'H', 'W', 'T', 'C', 0x5e, 0xed, 0x1a, 0x2b, 0, 0x05 });   /* our Serial_Number_ONU */
 	us(0x02, PW);                                                                       /* the Password (a credential) */
 	/* a quiet line: 5-s samples, the OLT's chatter, a PM poll — until 107,640 s */
 	while (now < 107640000ull) {
@@ -227,7 +227,7 @@ static void replay(void)
 	memcpy(c + 1, NB_SN, 8);
 	for (int k = 0; k < 5; k++) { c[0] = 14; ds(255, 0x03, c); }
 	now = 107714657ull; state(4, 3);
-	us(0x01, (const u8[10]){ 'H', 'W', 'T', 'C', 0x6f, 0x97, 0x62, 0x9b, 0, 0x05 });
+	us(0x01, (const u8[10]){ 'H', 'W', 'T', 'C', 0x5e, 0xed, 0x1a, 0x2b, 0, 0x05 });
 	now = 107714860ull; ds(7, 0x04, (const u8[10]){ 0, 0, 0x03, 0xf8, 0x33 }); state(5, 4);
 	link_ev(0, 0, 1);
 	now = 107714920ull; ds(7, 0x0e, (const u8[10]){ 1, 0, 0x70 });

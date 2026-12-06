@@ -179,6 +179,7 @@ int omci_api_ani_g_update(struct omci_ctx *ctx, u16 me_id, u16 gem_block_len, u8
 			  u8 lower_optical_thr, u8 upper_optical_thr, u8 lower_tx_thr, u8 upper_tx_thr); /* 0x435b88 */
 int omci_api_ani_g_sr_indication_get(struct omci_ctx *ctx, u16 me_id, u8 *v);       /* 0x435f60 */
 int omci_api_ani_g_response_time_get(struct omci_ctx *ctx, u16 me_id, u16 *v);      /* 0x435f70 */
+int omci_api_onu_id_get(struct omci_ctx *ctx, u32 *v);                              /* W1443 EA2 (ours): GTC status onu_id */
 int omci_api_ani_g_optical_signal_level_get(struct omci_ctx *ctx, u16 me_id, u16 *v); /* 0x436048 */
 int omci_api_ani_g_tx_optical_level_get(struct omci_ctx *ctx, u16 me_id, u16 *v);   /* 0x436068 */
 /* the optical-line-supervision test result values (ANI-G test thread 0x410964) */

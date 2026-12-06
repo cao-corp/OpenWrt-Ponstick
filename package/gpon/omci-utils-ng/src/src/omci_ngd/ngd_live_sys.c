@@ -60,6 +60,12 @@ static const char P_gtca[] = ROOT "/proc/driver/onu/gtc_alarm";
  * (63 usleep_range between 64 BW-map samples): it is read by the worker THREAD below, never by the event loop */
 static const char P_tcg[] = ROOT "/proc/driver/onu/tcont_grant";
 static const char P_proc[] = ROOT "/proc";                         /* W638 §2: the irq/<n>-<name> kthreads' stat files */
+/* W1437 (part YL): 7.5.1's GEM port view (gpe_gem_port_dump: the GPT words, each valid port's GPIX configuration and its
+ * Port-ID filter row — an RXPID_ADDR select + an RXPID_RD read, no wait, no clear-on-read register; the logger reads the same
+ * view on its slow ticks) and the router lane's counters (lan_host_lane_get: memory only). Neither prints a key */
+static const char P_gp[] = ROOT "/proc/driver/onu/gpe_gem_port";
+static const char P_hl[] = ROOT "/proc/driver/onu/host_lane";
+static char gpbuf[NGD_GP_FILE], hlbuf[2048];
 
 /* ---- storage: the FAST ring (300 samples x NGD_LIVE_MAX rows: 182,400 B, bss) and the read buffers. The SLOW ring (1440 x
  * up to 61 columns: ~363 KB) lives in live_slow.bin itself, mapped MAP_SHARED (r626, W713 F7/P7: one copy instead of a bss ring
@@ -262,6 +268,11 @@ static void tcg_start(void)
 	tcg_run = true;
 	return;
 fail:
+	for (int i = 0; i < 2; i++) {                  /* (W1436: a pipe made before the failure, closed — pipe2 leaves -1 else) */
+		if (tcg_req[i] >= 0) close(tcg_req[i]);
+		if (tcg_done[i] >= 0) close(tcg_done[i]);
+		tcg_req[i] = tcg_done[i] = -1;
+	}
 	if (logf_) logf_(LOG_NOTICE, "live: no tcont_grant worker thread (%d); tcont_grant stays null", r);
 }
 
@@ -410,9 +421,11 @@ static bool irqth_ticks(const char *key, u64 *ticks)
 enum { TY_RX, TY_TX, TY_LT, TY_DT, TY_VCC, TY_PLOAM, TY_PSM };
 struct sample_cache {
 	long nstat, nmem, nirq, npe, nonust, ngtca;
-	bool stat_t, mem_t, irq_t, pe_t, onust_t, gtca_t, tree_t;
+	bool stat_t, mem_t, irq_t, pe_t, onust_t, gtca_t, tree_t, gp_t, hl_t;
 	struct ngd_live_pe pe;                        /* (read_raw zeroes every member above pe; pe and ga are parsed on read) */
 	struct ngd_live_ga ga;
+	struct ngd_gp gp;                             /* W1437 (part YL): gpe_gem_port counted, host_lane parsed */
+	struct ngd_hl hl;
 	s8 ty[TY_N];                                  /* 0 untried, 1 ok, -1 failed */
 	u8 rx[32], tx[24], lt[2], dt[2], vcc[4], ploam[12], psm[8];
 	struct { const struct ngd_live_cli *c; u32 off, len; s8 st; } cl[24];   /* 7 FAST/MID + 3 SLOW + 8 gpegtcg (phase 5) */
@@ -473,10 +486,40 @@ static bool gtca_get(struct sample_cache *sc)
  * gtc_alarm (DEVIATIONS B55), fed with the PLOAM state of the SAME sample (ty_get caches it: no second ioctl when pon.state
  * is read in this sample too) ---- */
 static struct ngd_tree tree;
+/* the PLOAM state the last sample that read it saw (-1: none, or the read failed). The peak-only reads (W629) run only in O5: in
+ * any other state no GEM port carries traffic. Learnt from the SLOW / FAST samples' own pon.state read, never by a read of its own,
+ * so the gate follows a state change within one SLOW interval */
+static s32 ploam_seen = -1;
 
 static u32 be32_at(const u8 *b)
 {
 	return (u32)b[0] << 24 | (u32)b[1] << 16 | (u32)b[2] << 8 | b[3];
+}
+
+/* W1436: the shared fibre — the driver's /proc/driver/onu/pon_load (raw cumulative counters; no read effect), read in the same
+ * sample as the tree above (the rows' arithmetic: ngd_live.c ngd_pl_*). Absent (an older driver, the host tests): every row null */
+static const char P_pl[] = ROOT "/proc/driver/onu/pon_load";
+static char plbuf[NGD_PL_FILE];
+static struct ngd_pl_state pls;
+
+static void pl_read(struct ngd_pl *p, u64 t_ms)
+{
+	long n = read_into(P_pl, plbuf, sizeof plbuf);
+	if (n > 0) {
+		ngd_pl_parse(plbuf, (u32)n, t_ms, p);
+	} else {
+		memset(p, 0, sizeof *p);
+		p->t_ms = t_ms;
+	}
+}
+
+/* the peak-only reads (W629: every NGD_LIVE_PEAK_MS in O5 while no page watches): the view's 32-bit downstream counters carried
+ * on between two samples, so a SLOW sample's own-downstream figure stays exact at any rate */
+static void pl_keep(u64 t_ms)
+{
+	struct ngd_pl p;
+	pl_read(&p, t_ms);
+	ngd_pl_keep(&pls, &p);
 }
 
 static void tree_read(struct sample_cache *sc, u64 t_ms)
@@ -488,12 +531,20 @@ static void tree_read(struct sample_cache *sc, u64 t_ms)
 	have = gtca_get(sc) && (sc->ga.frm_have & need) == need;
 	ngd_tree_feed(&tree, t_ms, ploam, have, have ? sc->ga.frm[NGD_LIVE_GA_FRM_LAST] : 0u,
 		      have ? sc->ga.frm[NGD_LIVE_GA_FRM_AGE] : 0u);
+	{
+		struct ngd_pl p;
+		pl_read(&p, t_ms);
+		ngd_pl_sample(&pls, &p, ngd_tree_class(&tree));
+	}
 }
 
 static bool tree_value(int op, u64 t_ms, s64 *v)
 {
 	s32 x = op == NGD_OP_TREE_NOW ? tree.now_pm : op == NGD_OP_TREE_MAX ? ngd_tree_max_pm(&tree, t_ms) :
-		op == NGD_OP_TREE_CLASS ? ngd_tree_class(&tree) : NGD_LIVE_NULL;
+		op == NGD_OP_TREE_CLASS ? ngd_tree_class(&tree) : op == NGD_OP_PL_US_MEAN ? pls.us_mean_pm :
+		op == NGD_OP_PL_OWN_DS ? pls.own_ds_kbps : op == NGD_OP_PL_MC_DS ? pls.mc_ds_kbps :
+		op == NGD_OP_PL_TREE_DS ? pls.tree_ds_pm : op == NGD_OP_PL_TREE_DS_MAX ? pls.tree_ds_max_pm :
+		op == NGD_OP_PL_SWEEP ? pls.sweep_state : NGD_LIVE_NULL;
 	if (x == NGD_LIVE_NULL) return false;
 	*v = x;
 	return true;
@@ -622,6 +673,23 @@ static void read_raw(const struct ngd_live *X, struct ngd_live_raw *raw, u32 mas
 			if (!sc.tree_t) { tree_read(&sc, raw->t_ms); sc.tree_t = true; }
 			if ((ok = tree_value(w->op, raw->t_ms, &v))) a = (u64)v;
 			break;
+		case NGD_LS_GEM_PORTS:                    /* W1437: one read per sample for its two rows; counts only */
+			if (!sc.gp_t) {
+				long n = read_into(P_gp, gpbuf, sizeof gpbuf);
+				ngd_gp_parse(gpbuf, n > 0 ? (u32)n : 0u, sizeof gpbuf, &sc.gp);
+				memset(gpbuf, 0, sizeof gpbuf);   /* the Port-IDs do not outlive the parse */
+				sc.gp_t = true;
+			}
+			if ((ok = sc.gp.have)) a = w->op == NGD_OP_GP_DS_ENC ? sc.gp.ds_enc : sc.gp.ds;
+			break;
+		case NGD_LS_HOST_LANE:                    /* W1437: one read per sample for its three rows */
+			if (!sc.hl_t) {
+				long n = read_into(P_hl, hlbuf, sizeof hlbuf);
+				ngd_hl_parse(hlbuf, n > 0 ? (u32)n : 0u, &sc.hl);
+				sc.hl_t = true;
+			}
+			if ((ok = ngd_hl_value(&sc.hl, w->op, &v))) a = (u64)v;
+			break;
 		default:
 			break;
 		}
@@ -631,6 +699,9 @@ static void read_raw(const struct ngd_live *X, struct ngd_live_raw *raw, u32 mas
 			raw->ok[r] = 1;
 		}
 	}
+	if (need_fl & NGD_LIVE_F_PEAK) pl_keep(raw->t_ms);   /* W1436: the peak-only read carries the shared-fibre counters on */
+	if (sc.ty[TY_PLOAM])                          /* this sample read the PLOAM state: the peak gate's view of it */
+		ploam_seen = sc.ty[TY_PLOAM] > 0 ? (s32)be32_at(sc.ploam) : -1;
 	for (u32 r = 0; r < X->nrow; r++)             /* the read's own cost, last: it includes every source above */
 		if (X->row[r].src == NGD_LS_SELF && ngd_live_due_row(&X->row[r], mask)) {
 			raw->a[r] = mono_us() - us0;
@@ -843,7 +914,9 @@ static void inv_read(void)
 		bool used;
 		if (cli_call(&ngd_live_cli_gpegtcg[i]) >= 0 && ngd_live_gem_used(clibuf, &used) && used) inv.gem_in_use |= 1u << i;
 	}
-	L.peak_watch = inv.gem_in_use != 0;               /* W629: the peak-only reads run only while a GEM index is in use */
+	/* W629: the peak-only reads run only while a GEM index is in use, and (NGD-07, W1433 AU10) only in O5 — the PLOAM state this
+	 * SLOW sample read (ploam_seen); ngd_live_due() reads the same flag, so no wake-up is planned for a read that would not run */
+	L.peak_watch = inv.gem_in_use != 0 && ploam_seen == 5;
 }
 
 static void render_inv(struct ngd_live_out *o, const void *arg)

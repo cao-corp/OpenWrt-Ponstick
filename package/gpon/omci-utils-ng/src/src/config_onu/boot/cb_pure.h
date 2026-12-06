@@ -97,6 +97,11 @@ void cb_gpei(struct cb_cmd *c, const char *fw, const char *const uni[4], const c
  * $autoneg_mode $invtx $invrx` (max frame 1518, invtx / invrx 0 on every arm this image has) */
 void cb_lanpcs(struct cb_cmd *c, const char *port, const char *lanpe, const char *phy, const char *mux, const char *mode,
 	       const char *clk, const char *aneg);
+/* the lan step's `lanpcs` for LAN port 0 (the router's lane), port disabled (`lanpe 0` follows), no PHY (-1): sgmii_mode (the
+ * falcon_sgmii_mode number) 0 = auto -> THE host lane (src/common/omng_host_lane.h: what omcid programs on that port, so its
+ * CFG_SET at its start finds the record equal and mod_onu skips it); 1-5 -> lan.sh's decode_sgmii_mode (the owner's explicit
+ * lane, which omcid's ME 11 update replaces, as on stock2). #CLONE-DELTA(native bring-up) D-34 (TASKS #868, W1441 LP) */
+void cb_lanpcs_host(struct cb_cmd *c, int sgmii_mode, const char *clk);
 
 /* ---- lct.sh's `ip=` ----
  * fields 1, 3 and 4 of `echo $ip` split on ':' (lct_ip_fields / the vendor's `echo $ip | awk FS=":"`) */

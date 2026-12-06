@@ -43,7 +43,6 @@ test-lldp_mndp: $(BH)/lm_frames $(BM)/omng | $(SCRATCH)
 	$(LM_CHECK)
 test-lldp_mndp-mutants: $(BH)/lm_frames $(BM)/omng $(BM)/libng.a | $(SCRATCH)
 	d=$(LM_WORK).mut.$$$$; python3 $(LM_DIR)/test/lm_mutate.py --top $(abspath .) --work $$d \
-	        --host-cc "$(HOSTCC) $(HOST_TEST_FL) $(LM_INC)" --pure "$(PURE_SRC)" \
 	        --mips-cc "$(CC) $(STATICFL) $(OMNG_INC) $(OMNG_FL_lldp_mndp) $(LDSTATIC)" --mips-src "$(OMNG_SRC_lldp_mndp)" \
 	        --mips-link "$(abspath $(OMNG_SH_OBJS)) $(abspath $(BM))/libng.a $(OMNG_UB_LIBS) -lpthread -lm" \
 	        --image $(BIG)/openwrt-build/openwrt/build_dir/target-mips_24kc_musl/root-lantiq; rc=$$?; \

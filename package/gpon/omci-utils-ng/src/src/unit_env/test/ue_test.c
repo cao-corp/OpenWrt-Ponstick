@@ -868,7 +868,7 @@ static void t_reset_small(void)
 {
 	char fs[13];
 	expect(ue_factory_serial("fake00000001", fs) && str_eq(fs, "FAKE00000001"), "ue:reset.fserial_upper");
-	expect(ue_factory_serial("<UNIT-GPON-SERIAL>", fs) && str_eq(fs, "<UNIT-GPON-SERIAL>"), "ue:reset.fserial_plain");
+	expect(ue_factory_serial("HWTC5EED1A2B", fs) && str_eq(fs, "HWTC5EED1A2B"), "ue:reset.fserial_plain");
 	expect(!ue_factory_serial("FAKE0000000G", fs), "ue:reset.fserial_nothex");
 	expect(!ue_factory_serial("FAKE0000001", fs) && !ue_factory_serial("FAKE000000011", fs), "ue:reset.fserial_len");
 	expect(!ue_factory_serial("FA E00000001", fs) && !ue_factory_serial(NULL, fs) && !ue_factory_serial("", fs),

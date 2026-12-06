@@ -20,27 +20,26 @@ QH_DIR  := src/qos_hw
 # and a build here that links the applet derives from it
 OMNG_SRC_qos_hw := $(QH_DIR)/qos_hw.c
 QH_INC  := -I$(QH_DIR) -Isrc/common -Isrc/omci_ngd
-QH_HDRS := $(QH_DIR)/qh.h src/common/omng_status.h src/omci_ngd/ngd_drv.h src/omci_ngd/ngd_live.h $(HDRS)
 # the live sampler's never-list (ngd_live_verb_forbidden): qh_cmd refuses its verbs too; gc-sections drops the rest of the file
 QH_NEVER := src/omci_ngd/ngd_live.c
 QH_WORK ?= $(abspath $(SCRATCH))/qos_hw
 
 $(BH)/qh_test: $(QH_DIR)/test/qh_test.c $(QH_DIR)/qh.c $(QH_NEVER) src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(QH_INC) -o $@ $< $(QH_DIR)/qh.c $(QH_NEVER) src/common/omng_status.c $(PURE_SRC)
-$(BM)/qh_test: $(QH_DIR)/test/qh_test.c $(QH_DIR)/qh.c $(QH_NEVER) src/common/omng_status.c $(QH_HDRS) $(BM)/libng.a
+$(BM)/qh_test: $(QH_DIR)/test/qh_test.c $(QH_DIR)/qh.c $(QH_NEVER) src/common/omng_status.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(QH_INC) $(LDSTATIC) -o $@ $< $(QH_DIR)/qh.c $(QH_NEVER) src/common/omng_status.c $(BM)/libng.a
 $(BM)/qos_hw.sbx: $(OMNG_SRC_qos_hw) $(QH_DIR)/qh.c $(QH_DIR)/qh_main.c $(QH_NEVER) src/omci_ngd/ngd_drv.c src/common/omng_status.c \
-                   $(QH_HDRS) $(BM)/libng.a
+                   $(BM)/libng.a
 	$(CC) $(STATICFL) $(QH_INC) -DNGD_SANDBOX $(LDSTATIC) -o $@ $(OMNG_SRC_qos_hw) $(QH_DIR)/qh.c $(QH_DIR)/qh_main.c $(QH_NEVER) src/omci_ngd/ngd_drv.c \
 	      src/common/omng_status.c $(BM)/libng.a
 
 TOOL_BINS  += $(BM)/qh_test $(BM)/qos_hw.sbx
 TOOL_TESTS += test-qos_hw
 
-.PHONY: test-qos_hw test-qos_hw-unit test-qos_hw-sbx test-qos_hw-mutants test-qos_hw-rpc
+.PHONY: test-qos_hw test-qos_hw-unit test-qos_hw-sbx test-qos_hw-mutants test-qos_hw-rpc test-qos_hw-rpc-mutants
 # QH_BEHAVIOUR_TESTS: every part but the mutation run (the top Makefile's test-behaviour / test-mutants split, #512)
 QH_BEHAVIOUR_TESTS := test-qos_hw-unit test-qos_hw-sbx test-qos_hw-rpc
-test-qos_hw: $(QH_BEHAVIOUR_TESTS) test-qos_hw-mutants
+test-qos_hw: $(QH_BEHAVIOUR_TESTS) test-qos_hw-mutants test-qos_hw-rpc-mutants
 test-qos_hw-unit: $(BH)/qh_test $(BM)/qh_test
 	$(BH)/qh_test
 	$(QEMU) $(BM)/qh_test
@@ -51,11 +50,9 @@ test-qos_hw-sbx: $(BM)/qos_hw.sbx $(BM)/omng $(BH)/qh_test | $(SCRATCH)
 	        --unit $(abspath $(BH)/qh_test) --keep-status $(STATUS_JSON_DIR)
 test-qos_hw-mutants: $(BM)/libng.a
 	$(SCRATCH_LOCK) --ex $(QH_WORK)/mut -- \
-	python3 $(QH_DIR)/test/qh_mutate.py --top $(abspath .) --work $(QH_WORK)/mut \
-	        --host-cc "$(HOSTCC) $(HOST_TEST_FL) $(QH_INC)" --host-lib "$(QH_NEVER) src/common/omng_status.c $(PURE_SRC)" \
-	        --mips-cc "$(CC) $(STATICFL) $(QH_INC) -DNGD_SANDBOX $(LDSTATIC)" \
-	        --mips-lib "$(QH_NEVER) src/omci_ngd/ngd_drv.c src/common/omng_status.c $(abspath $(BM)/libng.a)" --qemu $(QEMU)
+	python3 $(QH_DIR)/test/qh_mutate.py --top $(abspath .) --work $(QH_WORK)/mut --qemu $(QEMU)
 LUCI_GPON_PLUGIN ?= $(BIG)/openwrt-build/openwrt/package/luci-app-gpon/root/usr/share/rpcd/ucode/luci.gpon
-test-qos_hw-rpc: $(BM)/qos_hw.sbx
-	$(SCRATCH_LOCK) --ex $(QH_WORK)/rpc -- python3 $(QH_DIR)/test/qh_rpc.py --plugin $(LUCI_GPON_PLUGIN) --root $(UCODE_ROOT) --bin $(abspath $(BM)/qos_hw.sbx) \
-	        --qemu $(QEMU) --work $(QH_WORK)/rpc --mutants
+# (the behaviour row runs qh_rpc.py without its mutants; test-qos_hw-rpc-mutants — MUTANT_TESTS — runs it with them)
+test-qos_hw-rpc test-qos_hw-rpc-mutants: $(BM)/qos_hw.sbx
+	$(SCRATCH_LOCK) --ex $(QH_WORK)/rpc$(if $(filter %-mutants,$@),.mut) -- python3 $(QH_DIR)/test/qh_rpc.py --plugin $(LUCI_GPON_PLUGIN) --root $(UCODE_ROOT) --bin $(abspath $(BM)/qos_hw.sbx) \
+	        --qemu $(QEMU) --work $(QH_WORK)/rpc$(if $(filter %-mutants,$@),.mut) $(if $(filter %-mutants,$@),--mutants)

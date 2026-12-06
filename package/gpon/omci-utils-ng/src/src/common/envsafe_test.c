@@ -80,9 +80,18 @@ int main(void)
 	/* single-copy config */
 	mk(A, false, 0, "bootcmd=x\nenv_offs=0x40000\nenv_offs_redund=0x80000");
 	expect("single config, U-Boot keeps two copies", run(A, NULL, 0, g, why), OMNG_ENVSAFE_GEOMETRY, why);
+	/* a valid single copy is written like the pair: with U-Boot's own env_offs matching, without one, and the T&W
+	 * board's shape (env_offs=0x60000 = the uboot_env partition's flash offset, W1305 §2.2) */
 	mk(A, false, 0, "bootcmd=x\nenv_offs=0x40000");
 	expect("single config, single U-Boot copy", run(A, NULL, 0, g, why), OMNG_ENVSAFE_OK, why);
+	mk(A, false, 0, "bootcmd=x");
+	expect("single config, no env_offs", run(A, NULL, 0, gu, why), OMNG_ENVSAFE_OK, why);
+	struct omng_envsafe_geo gt[2] = { { true, 0x60000 }, { false, 0 } };
+	mk(A, false, 0, "bootcmd=tw_boot\nactive_image=B\nenv_offs=0x60000");
+	expect("single config, T&W one copy at 0x60000", run(A, NULL, 0, gt, why), OMNG_ENVSAFE_OK, why);
+	expect("single config, env_offs 0x60000 vs config 0x40000", run(A, NULL, 0, g, why), OMNG_ENVSAFE_GEOMETRY, why);
 	expect("single config, fw_sel 1 is impossible", run(A, NULL, 1, g, why), OMNG_ENVSAFE_UNREADABLE, why);
+	expect("single config, no valid copy", run(A, NULL, -1, g, why), OMNG_ENVSAFE_UNREADABLE, why);
 	/* an INCREMENTAL pair (NAND/UBI/file): U-Boot 2011.12's NOR rule does not apply, the counters decide for both */
 	mk(A, true, 2, older); mk(B, true, 3, base);
 	expect("flags (2,3) on a non-NOR pair", omng_envsafe_check(A, B, ES, 1, false, g, why, 200), OMNG_ENVSAFE_OK, why);

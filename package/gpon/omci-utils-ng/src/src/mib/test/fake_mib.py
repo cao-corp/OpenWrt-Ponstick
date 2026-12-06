@@ -149,7 +149,9 @@ def api_dump(desc, items, hidden=()):
         upload = 'no' if (d['flags'] & 1 or (c, i) in hidden) else 'yes'
         mes.append({'class': c, 'inst': i, 'upload': upload, 'origin': 'template',
                     'alarms': '00' * 28 if d['flags'] & 2 else None, 'attrs': attrs})
-        classes[str(c)] = {'name': d['name'], 'flags': d['flags'], 'attrs': meta}
+        # r684 part MB2: whose the layout is (omcid_cli.c omcid_mer_collect): omcid's first unless the scenario states otherwise
+        classes[str(c)] = {'name': d['name'], 'flags': d['flags'], 'layout': d.get('layout', 1),
+                           'added': list(d.get('added', [])), 'attrs': meta}
     ds = 0
     for m in mes:
         if m['class'] == 2 and m['inst'] == 0 and '1' in m['attrs']:
@@ -190,7 +192,7 @@ def meg_to_api(text):
         attrs[str(n)] = o
         meta.append({'n': n, 'name': aname, 'size': size, 'fmt': fmt, 'props': props})
     return ({'class': cls, 'inst': inst, 'upload': upload, 'origin': 'template', 'alarms': alarms, 'attrs': attrs},
-            {'name': name, 'flags': 0, 'attrs': meta})
+            {'name': name, 'flags': 0, 'layout': 1, 'added': [], 'attrs': meta})   # (stock2: one layout, no identity)
 
 
 def api_dump_from_texts(md_text, meg_of):
@@ -223,6 +225,13 @@ class Mib:
         for c, over in spec.get('desc_override', {}).items():
             for a in self.desc[c]['attrs']:
                 if str(a['n']) in over: a['size'] = over[str(a['n'])]
+        # a class printed in another layout ({"desc_attrs": {"336": [rows]}}, the omcc a4 check) — or one omcid's table lacks
+        # (a class of the identity's own: an entry is made) — and (r684 part MB2) whose layout the dump states it is
+        # ({"stated": {"336": {"layout": 2}, "7": {"added": [5, 6]}}}: omcid_cli.c omcid_mer_collect's layout / added)
+        for c, rows in (spec.get('desc_attrs') or {}).items():
+            self.desc.setdefault(c, {'name': 'Class %s' % c, 'flags': 0})['attrs'] = rows
+        for c, st in (spec.get('stated') or {}).items():
+            self.desc[c].update(st)
         self.me = {}
         for c, i, attrs in spec.get('mib', []):
             self.me[(int(c), int(i))] = {int(a): v for a, v in attrs.items()}

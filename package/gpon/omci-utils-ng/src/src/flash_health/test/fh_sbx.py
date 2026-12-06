@@ -7,7 +7,7 @@
     fh_sbx.py --json-only --sbx <flash_health.sbx> --qemu Q --work DIR --status-json DIR   (the test-status-json fixture)
 
 A tree is what the program reads on the unit, written here: sys/kernel/debug/spi-falcon/flash_health/{status,unique_id,eccsr},
-proc/mounts, proc/mtd, sys/class/mtd/mtdN/offset, sys/bus/spi/devices/spi0.0/spi-nor/partname. The status texts are the door's
+proc/mounts, proc/mtd, sys/class/mtd/mtdN/offset, sys/bus/spi/devices/spi0.0/spi-nor/{partname,sfdp}. The status texts are the door's
 (patch 918's format strings; the S25FL128S one is the spare's own, r650 2026-10-13); the eccsr file is 999,424 bytes with
 PLANTED units (ECCDI runs in the JFFS2 overlay, an EECCD unit in the kernel area, an ECCDI|EECCD unit, an EECC unit in image1).
 Groups (each prints PASS/FAIL <name>; the mutation runner keys on the names):
@@ -66,9 +66,29 @@ def sfdp_45g():
     return bytes(b)
 
 
+# W1434 ZC: a part the door does not know — the GigaDevice GD25Q64 (8 MiB) of a Zyxel PMG3000-D20B: patch 918's unknown-part
+# lines with the 6-byte RDID a 3-byte-ID part repeats; spi-nor's copy of its SFDP space in sysfs. The SFDP is SYNTHETIC, written
+# here from JESD216's layout (rev 1.6; the basic table 16 DWORDs at 30h: 1-1-2/1-2-2/1-4-4/1-1-4, 64 Mbit, 1-1-4 6Bh / 8 clocks,
+# QER 110b; a vendor table id C8h, 3 DWORDs at 90h), every other byte 0xFF.
+ST_GD = ("part unknown\njedec c84017c84017\nerr_latch unsupported (part not recognised)\n"
+         "ecc unsupported (part not recognised)\n")
+
+
+def sfdp_gd(n=160):
+    b = bytearray(b"\xff" * n)
+    b[0:24] = bytes([0x53, 0x46, 0x44, 0x50, 0x06, 0x01, 0x01, 0xFF, 0x00, 0x06, 0x01, 0x10, 0x30, 0x00, 0x00, 0xFF,
+                     0xC8, 0x00, 0x01, 0x03, 0x90, 0x00, 0x00, 0xFF])
+    b[0x30:0x3C] = bytes([0xE5, 0x20, 0xF1, 0xFF, 0xFF, 0xFF, 0xFF, 0x03, 0x44, 0xEB, 0x08, 0x6B])
+    b[0x6A] = 0x6F                                                         # DWORD15 bits 22:20 = 110b
+    return bytes(b)
+
+
 # our image booted from image0 (U-Boot names the booting slot "linux"); (idx, name, offset, size)
 MTD_IMAGE0 = [(0, "uboot", 0, 0x40000), (1, "uboot_env", 0x40000, 0x80000), (2, "linux", 0xC0000, 0x740000),
               (3, "rootfs", 0x300000, 0x500000), (4, "rootfs_data", 0x780000, 0x80000), (5, "image1", 0x800000, 0x800000)]
+# the same image on an 8 MiB part (no image1): the chip ends at 0x800000
+MTD_8M = [(0, "uboot", 0, 0x40000), (1, "uboot_env", 0x40000, 0x80000), (2, "linux", 0xC0000, 0x740000),
+          (3, "rootfs", 0x300000, 0x500000), (4, "rootfs_data", 0x780000, 0x80000)]
 MTD_IMAGE1 = [(0, "uboot", 0, 0x40000), (1, "uboot_env", 0x40000, 0x80000), (2, "image0", 0xC0000, 0x740000),
               (3, "linux", 0x800000, 0x800000), (4, "rootfs", 0xA00000, 0x600000), (5, "rootfs_data", 0xF00000, 0x100000)]
 
@@ -179,8 +199,9 @@ def model_scan(data, u0, u1, eio=(), mtds=(), cap=4096):
 
 
 def model_range(mode, mtds):
-    if mode == "all":
-        return 0, UNITS
+    if mode == "all":                           # the door's window, cut at the last partition's end (the chip's)
+        end = min(END, max([off + size for _, _, off, size in mtds if size] or [END]))
+        return 0, (end - MIN + UNIT - 1) // UNIT
     for idx, name, off, size in mtds:
         if name == "linux":
             return (max(off, MIN) - MIN) // UNIT, (min(off + size, END) - MIN + UNIT - 1) // UNIT
@@ -189,7 +210,8 @@ def model_range(mode, mtds):
 
 # ------------------------------------------------------------------------------------------------ the trees
 def write_tree(root, *, status=ST_SPARE, uid=UID128, door=True, debugfs=True, mounts=True, eccsr=None, mtds=MTD_IMAGE0,
-               proc_mtd=True, sysfs="s25fl128s1", sysfs_dev="spi0.0", faults=None, canary=True, sfdp=None):
+               proc_mtd=True, sysfs="s25fl128s1", sysfs_dev="spi0.0", faults=None, canary=True, sfdp=None,
+               nor_sfdp=None):
     shutil.rmtree(root, ignore_errors=True)
     os.makedirs(os.path.join(root, "proc"))
     os.makedirs(os.path.join(root, "sys/bus/spi/devices"))
@@ -219,6 +241,8 @@ def write_tree(root, *, status=ST_SPARE, uid=UID128, door=True, debugfs=True, mo
     if sysfs is not None:
         os.makedirs(os.path.join(root, "sys/bus/spi/devices", sysfs_dev, "spi-nor"))
         open(os.path.join(root, "sys/bus/spi/devices", sysfs_dev, "spi-nor/partname"), "w").write(sysfs + "\n")
+        if nor_sfdp is not None:                 # spi-nor's copy of the SFDP space (a sysfs binary attribute)
+            open(os.path.join(root, "sys/bus/spi/devices", sysfs_dev, "spi-nor/sfdp"), "wb").write(nor_sfdp)
     if faults:
         open(os.path.join(root, "fh_faults"), "w").write("".join("%s\n" % f for f in faults))
 
@@ -430,6 +454,61 @@ def g_sbx(a):
     scenario(a, "no_sfdp_line", 0, tree=dict(sfdp=sfdp_45g()),
              check_fn=lambda s: check("sbx.no_sfdp_line", s.get("sfdp") is None and "sfdp_read" not in s.get("errors", []),
                                       s.get("errors")))
+
+    # W1434 ZC: the GD25Q64. Registers not read (null, never "absent" or "healthy"), its SFDP from spi-nor's copy (size, the
+    # quad-enable bit's place), the scan window ending at the 8 MiB chip's end, exit 1 (not every register readable)
+    gdt = dict(status=ST_GD, uid=None, sysfs="gd25q64", nor_sfdp=sfdp_gd(), mtds=MTD_8M)
+    u0, u1 = model_range("all", MTD_8M)
+
+    def gd(s):
+        f = s.get("sfdp") or {}
+        sc = s.get("scan") or {}
+        check("sbx.gd.fields", s.get("part") == "unknown" and s.get("jedec") == "c84017c84017" and
+              s.get("sysfs_part") == "gd25q64" and s.get("part_match") is None and s.get("supported") is False and
+              s.get("registers") == {"sr1": None, "sr2": None, "sr3": None, "cr1": None, "scur": None} and
+              s.get("err_latch") == {"supported": False, "p_err": None, "e_err": None, "reason": "part not recognised"} and
+              s.get("ecc") == {"supported": False, "reason": "part not recognised"} and s.get("unique_id") is None and
+              s.get("errors") == ["status_unknown_key", "part_unknown", "scan_unsupported"], s)
+        check("sbx.gd.sfdp", f.get("present") is True and f.get("source") == "spi-nor" and f.get("revision") == "1.6" and
+              f.get("headers") == 2 and [t.get("id") for t in f.get("tables", [])] == [0xff00, 0xffc8] and
+              f.get("bfpt_dwords") == 16 and f.get("density") == 8 << 20 and f.get("qer") == 6 and
+              f.get("read_1_1_2") is True and f.get("read_1_1_4") is True and f.get("op_1_1_4") == 0x6B and
+              f.get("quad_enable") == {"register": "sr2", "bit": 1, "from": "spi-nor default", "set": None} and
+              f.get("published_match") is None and f.get("suspend") is None and
+              f.get("bytes") == " ".join(sfdp_gd()[i:i + 4].hex() for i in range(0, 160, 4)), f)
+        check("sbx.gd.scan", sc.get("start") == MIN + u0 * UNIT and sc.get("end") == 0x800000 == MIN + u1 * UNIT and
+              sc.get("units_planned") == u1 - u0 and sc.get("reads") == 0 and sc.get("done") is False and
+              [p.get("name") for p in sc.get("partitions", [])] == ["linux", "rootfs", "rootfs_data"], sc)
+    scenario(a, "gd", 1, args=("--scan", "all"), tree=gdt, check_fn=gd)
+    root = os.path.join(a.work, "sbx_gd_text")
+    write_tree(root, **gdt)
+    d, p = run_sbx(a, root, json_out=False)
+    check("sbx.gd.text", p.returncode == 1 and "spi-nor found gd25q64" in p.stdout and
+          "registers       : not read (the kernel's health door does not know this part)" in p.stdout and
+          "8192 KiB (spi-nor's copy, read at start-up)" in p.stdout and
+          "quad enable     : sr2 bit 1 (spi-nor's default for this part's SFDP), not read" in p.stdout and
+          "Macronix" not in p.stdout and "MX25" not in p.stdout, (p.returncode, p.stdout[:900]))
+    # no SFDP copy (spi-nor read none): nothing claimed, no error; a copy too short for a header: an error
+    scenario(a, "gd_no_sfdp", 1, tree=dict(gdt, nor_sfdp=None),
+             check_fn=lambda s: check("sbx.gd_no_sfdp", s.get("sfdp") is None and
+                                      s.get("errors") == ["status_unknown_key", "part_unknown"], s.get("errors")))
+    scenario(a, "gd_sfdp_short", 2, tree=dict(gdt, nor_sfdp=b"SFDP"),
+             check_fn=lambda s: check("sbx.gd_sfdp_short.err", "sfdp_read" in s.get("errors", []) and s.get("sfdp") is None,
+                                      s.get("errors")))
+    # the copy found through the device listing (not spi0.0) too
+    scenario(a, "gd_listing", 1, tree=dict(gdt, sysfs_dev="spi1.0"),
+             check_fn=lambda s: check("sbx.gd_listing", (s.get("sfdp") or {}).get("source") == "spi-nor" and
+                                      s.get("sysfs_part") == "gd25q64", s.get("sfdp")))
+    # a part the door KNOWS keeps the door's record only: spi-nor's copy is never read for it (the measured parts read as before)
+    scenario(a, "w25_nor_sfdp", 1, tree=dict(status=ST_W25, uid=UID64, sysfs="w25q128", nor_sfdp=sfdp_gd()),
+             check_fn=lambda s: check("sbx.w25_nor_sfdp.same", s.get("sfdp") is None and
+                                      s.get("registers") == {"sr1": 0, "sr2": 2, "sr3": 96, "cr1": None, "scur": None}, s))
+    # a Macronix door SFDP beside a spi-nor copy: the door's is the one read
+    scenario(a, "mx_nor_sfdp", 1, tree=dict(mxt, sysfs="mx25l128xx", nor_sfdp=sfdp_gd()),
+             check_fn=lambda s: check("sbx.mx_nor_sfdp.door", (s.get("sfdp") or {}).get("source") == "door" and
+                                      (s.get("sfdp") or {}).get("published_match") == "MX25L12845G" and
+                                      (s.get("sfdp") or {}).get("quad_enable") == {"register": "sr1", "bit": 6, "from": "sfdp",
+                                                                                   "set": False}, s.get("sfdp")))
 
     # the p_err latch set (a failed program U-Boot left)
     scenario(a, "p_err", 0, tree=dict(status=ST_SPARE.replace("sr1 0x00", "sr1 0x40").replace("p_err=0", "p_err=1")),

@@ -619,7 +619,7 @@ static void bb_table_open(void *u, const char *n)
 static void bb_table_close(void *u)
 {
 	struct bb *x = u;
-	if (--x->depth < 32)
+	if (x->depth > 0 && --x->depth < 32)   /* (W1436: an unbalanced close never indexes ck[-1]) */
 		blobmsg_close_table(&x->b, x->ck[x->depth]);
 }
 static void bb_array_open(void *u, const char *n)
@@ -632,7 +632,7 @@ static void bb_array_open(void *u, const char *n)
 static void bb_array_close(void *u)
 {
 	struct bb *x = u;
-	if (--x->depth < 32)
+	if (x->depth > 0 && --x->depth < 32)   /* (W1436: an unbalanced close never indexes ck[-1]) */
 		blobmsg_close_array(&x->b, x->ck[x->depth]);
 }
 static void bb_u32(void *u, const char *n, uint32_t v)
@@ -772,7 +772,7 @@ static const struct { const char *name; int kind; } g_api_names[] = {
 	{ "status", OMCID_API_STATUS }, { "mib.state", OMCID_API_MIB_STATE }, { "mib.dump", OMCID_API_MIB_DUMP },
 	{ "me.get", OMCID_API_ME_GET }, { "cli", OMCID_API_CLI }, { "services", OMCID_API_SERVICES },
 	{ "tv", OMCID_API_TV }, { "olt_asked", OMCID_API_OLT_ASKED }, { "profile_export", OMCID_API_PROFILE_EXPORT },
-	{ "profile_resolve", OMCID_API_PROFILE_RESOLVE },
+	{ "profile_resolve", OMCID_API_PROFILE_RESOLVE }, { "unit_cells", OMCID_API_UNIT_CELLS },
 };
 
 static int api_kind(const char *method)
@@ -1112,6 +1112,9 @@ static const struct ubus_method g_methods[] = {
 	/* W1230: what the OLT would see with a DRAFT of the owner's identity options laid over the saved configuration — omcid's own
 	 * resolver, nothing written (omcid_profile.h omcid_profile_draft_render); deferred: it reads /etc/config/gpon */
 	UBUS_METHOD("profile_resolve", m_api, p_resolve),
+	/* W1446 ED3 (TASKS #871): the cards that can take a unit value — the custom-profile editor's identity group (omcid_present.h); queued:
+	 * a module card's bytes are read through the getters */
+	UBUS_METHOD_NOARG("unit_cells", m_api),
 	/* (W906, TASKS #658 D3: me.set / me.create / me.delete / simulate — a person writes with the command line — and the W893
 	 * document methods — the files are the one way — went with no caller) */
 };

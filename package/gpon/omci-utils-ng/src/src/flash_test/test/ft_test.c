@@ -134,6 +134,24 @@ static void t_decide(void)
 		ft_decide(&f, FT_WANT_FREE, &t);
 		expect(t.refuse == OMNG_FR_SINGLE && t.booted == 0, "ft:decide.single");
 		expect(refused_is(t.refuse, "\"single_slot\""), "ft:decide.single_name");
+		/* ONE firmware partition (a Zyxel PMG3000-D20B on our image: "linux" from 0x70000, 8 MiB): one_slot alone, nothing else */
+		static const char M1[] = "dev:    size   erasesize  name\nmtd0: 00060000 00010000 \"uboot\"\nmtd1: 00010000 00010000 \"uboot_env\"\n"
+					 "mtd2: 00780000 00010000 \"linux\"\nmtd3: 00010000 00010000 \"SECTION_EGIS\"\n";
+		static const s64 O1[] = { 0, 0x60000, 0x70000, 0x7F0000 };
+		spare_facts(&f);
+		ft_rows_set(&f, (int)mtd_rows(M1, sizeof M1 - 1, f.m, FT_MTD_MAX));
+		for (u32 i = 0; i < f.nm; i++) f.m[i].offset = O1[i];
+		ft_parse_cmdline("mtdparts=sflash:384k(uboot),64k(uboot_env),7680k(linux),64k(SECTION_EGIS)", &f);
+		ft_decide(&f, FT_WANT_FREE, &t);
+		expect(t.refuse == OMNG_FR_ONE_SLOT && t.slot == -1 && refused_is(t.refuse, "\"one_slot\""), "ft:decide.one_slot");
+	}
+	/* the part's limits: known only where its datasheet's are here; another part keeps its name, unknown (refused by the program) */
+	{
+		struct ft_part_caps c;
+		ft_part_caps("gd25q64", false, false, &c);
+		expect(c.known && c.erase_max_ms == 2100 && c.prog_max_ms == 750, "ft:caps.gd25q64");
+		ft_part_caps("mx25l12805d", false, false, &c);
+		expect(!c.known && str_eq(c.name, "mx25l12805d") && !c.erase_max_ms && !c.prog_max_ms, "ft:caps.no_limits");
 	}
 
 	spare_facts(&f);

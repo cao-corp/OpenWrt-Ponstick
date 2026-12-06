@@ -25,23 +25,24 @@ FM_DIR  := src/flash_map
 OMNG_SRC_flash_map := $(FM_DIR)/flash_map.c $(FM_DIR)/fm_core.c
 OMNG_FL_flash_map  := -DFLASH_MAP_MTD_WRITE=1
 FM_INC  := -I$(FM_DIR) -Isrc/config_onu -Isrc/flash_health -Isrc/common
-FM_DEPS := $(FM_DIR)/fm.h src/config_onu/co_uboot.h src/common/omng_status.h src/common/omng_env.h $(HDRS)
 FM_WORK ?= $(abspath $(SCRATCH))/flash_map
-FM_SBX_SRC := $(OMNG_SRC_flash_map) src/config_onu/co_uboot.c src/common/omng_status.c src/common/omng_env.c src/common/omng_unitsnap.c src/common/omng_release.c
+FM_SBX_SRC := $(OMNG_SRC_flash_map) src/config_onu/co_uboot.c src/common/omng_board.c src/common/omng_status.c src/common/omng_env.c src/common/omng_unitsnap.c src/common/omng_release.c
 # OpenWrt's mtd (the reference of the JFFS2 settings image)
 FM_MTD_SRC ?= $(BIG)/openwrt-build/openwrt/package/system/mtd/src
 
-$(BH)/fm_test: $(FM_DIR)/test/fm_test.c $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c $(PURE_SRC) | $(BH)
-	$(HOSTCC) $(HOST_TEST_FL) $(FM_INC) -o $@ $< $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c $(PURE_SRC)
-$(BM)/fm_test: $(FM_DIR)/test/fm_test.c $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c $(FM_DEPS) $(BM)/libng.a
-	$(CC) $(STATICFL) $(FM_INC) $(LDSTATIC) -o $@ $< $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c $(BM)/libng.a
-$(BM)/flash_map.sbx: $(FM_SBX_SRC) $(FM_DEPS) $(BM)/libng.a
+$(BH)/fm_test: $(FM_DIR)/test/fm_test.c $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c src/common/omng_board.c $(PURE_SRC) | $(BH)
+	$(HOSTCC) $(HOST_TEST_FL) $(FM_INC) -o $@ $< $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c src/common/omng_board.c $(PURE_SRC)
+$(BM)/fm_test: $(FM_DIR)/test/fm_test.c $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c src/common/omng_board.c $(BM)/libng.a
+	$(CC) $(STATICFL) $(FM_INC) $(LDSTATIC) -o $@ $< $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c src/common/omng_board.c $(BM)/libng.a
+$(BM)/flash_map.sbx: $(FM_SBX_SRC) $(BM)/libng.a
 	$(CC) $(STATICFL) $(FM_INC) -DFM_SANDBOX -DOMNG_ENVSAFE_TEST_HOOKS $(LDSTATIC) -o $@ $(FM_SBX_SRC) $(BM)/libng.a
 # the JFFS2 reference: mtd's jffs2.c + crc32.c with a harness standing in for mtd.c (fm_jffs2_ref.c), and fm_core's generator
-$(BM)/fm_jffs2_ref: $(FM_DIR)/test/fm_jffs2_ref.c $(FM_MTD_SRC)/jffs2.c $(FM_MTD_SRC)/crc32.c
-	$(CC) -std=gnu11 -Os -mips32r2 -msoft-float -EB -static -w -I$(FM_MTD_SRC) -o $@ $^
-$(BM)/fm_jffs2_ours: $(FM_DIR)/test/fm_jffs2_ours.c $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c $(FM_DEPS) $(BM)/libng.a
-	$(CC) $(STATICFL) $(FM_INC) $(LDSTATIC) -o $@ $< $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c $(BM)/libng.a
+# (its sources by name, never $^: the compiler's dependency files add the headers to the prerequisites)
+FM_JFFS2_REF_SRC := $(FM_DIR)/test/fm_jffs2_ref.c $(FM_MTD_SRC)/jffs2.c $(FM_MTD_SRC)/crc32.c
+$(BM)/fm_jffs2_ref: $(FM_JFFS2_REF_SRC)
+	$(CC) -std=gnu11 -Os -mips32r2 -msoft-float -EB -static -w -I$(FM_MTD_SRC) -o $@ $(FM_JFFS2_REF_SRC)
+$(BM)/fm_jffs2_ours: $(FM_DIR)/test/fm_jffs2_ours.c $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c src/common/omng_board.c $(BM)/libng.a
+	$(CC) $(STATICFL) $(FM_INC) $(LDSTATIC) -o $@ $< $(FM_DIR)/fm_core.c src/config_onu/co_uboot.c src/common/omng_board.c $(BM)/libng.a
 
 TOOL_BINS  += $(BH)/fm_test $(BM)/fm_test $(BM)/flash_map.sbx
 TOOL_TESTS += test-flash_map
@@ -62,10 +63,7 @@ test-flash_map-rpc:
 	d=$(FM_WORK).rpc.$$$$; python3 $(FM_DIR)/test/fm_rpc.py --plugin $(FH_LUCI_PLUGIN) --acl $(FH_LUCI_ACL) \
 	        --root $(FH_UCODE_ROOT) --qemu $(QEMU) --work $$d; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 test-flash_map-mutants: $(BH)/fm_test $(BM)/libng.a | $(SCRATCH)
-	d=$(FM_WORK).mut.$$$$; python3 $(FM_DIR)/test/fm_mutate.py --top $(abspath .) --work $$d \
-	        --host-cc "$(HOSTCC) $(HOST_TEST_FL) $(FM_INC)" --pure "$(PURE_SRC)" \
-	        --mips-cc "$(CC) $(STATICFL) $(FM_INC) -DFM_SANDBOX -DOMNG_ENVSAFE_TEST_HOOKS $(LDSTATIC)" \
-	        --mips-lib $(abspath $(BM))/libng.a --qemu $(QEMU) \
+	d=$(FM_WORK).mut.$$$$; python3 $(FM_DIR)/test/fm_mutate.py --top $(abspath .) --work $$d --qemu $(QEMU) \
 	        --ft-sbx $(abspath $(BM))/flash_test.sbx --spare-env $(SPARE_ENV) && \
 	python3 $(FM_DIR)/test/fm_rpc.py --plugin $(FH_LUCI_PLUGIN) --acl $(FH_LUCI_ACL) --root $(FH_UCODE_ROOT) \
 	        --qemu $(QEMU) --work $$d/rpc --mutants; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc

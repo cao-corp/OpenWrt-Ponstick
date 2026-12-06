@@ -39,6 +39,8 @@ return baseclass.extend({
 		case 'write_protected': return _('The slot is write-protected.');
 		case 'validator': return _('The boot loader settings would not pass the Boot loader page\'s checks.');
 		case 'kernel_size': return _('The boot loader\'s kernel read size would not fit a slot.');
+		case 'one_slot': return _('This module has one firmware slot: there is nothing to copy, switch or test.');
+		case 'part_limits': return _('The module does not know this flash chip\'s erase and write time limits, so it does not test the chip.');
 		}
 		return String(fallback || code || '');
 	}

@@ -220,6 +220,30 @@ const struct ngd_live_row ngd_live_rows[] = {
 	R("pon.tree_us_pm",     G,  NGD_LS_TREE, 0, F, NGD_OP_TREE_NOW, 0, 1, 1, NULL, NULL),
 	R("pon.tree_us_max_pm", ST, NGD_LS_TREE, 0, F, NGD_OP_TREE_MAX, K, 1, 1, NULL, NULL),
 	R("pon.tree_us_class",  ST, NGD_LS_TREE, 0, F, NGD_OP_TREE_CLASS, K, 1, 1, NULL, NULL),
+	/* W1436 (the shared fibre): /proc/driver/onu/pon_load's raw cumulative counters, differenced between two samples (ngd_live.h
+	 * struct ngd_pl_state, one pure function per row), read in the same sample as the three rows above (the class gates the
+	 * upstream mean). The B55 rows above keep their meaning. Kept 24 h: the upstream mean, the module's own downstream and the
+	 * whole fibre's downstream (a SLOW sample = the minute's mean of them while a page watches, else the minute's own figure) */
+	R("pon.tree_us_mean_pm",  G,  NGD_LS_TREE, 0, F, NGD_OP_PL_US_MEAN, K, 1, 1, NULL, NULL),
+	R("pon.own_ds_kbps",      G,  NGD_LS_TREE, 0, F, NGD_OP_PL_OWN_DS, K, 1, 1, NULL, NULL),
+	R("pon.mc_ds_kbps",       G,  NGD_LS_TREE, 0, F, NGD_OP_PL_MC_DS, 0, 1, 1, NULL, NULL),
+	R("pon.tree_ds_pm",       G,  NGD_LS_TREE, 0, F, NGD_OP_PL_TREE_DS, K, 1, 1, NULL, NULL),
+	R("pon.tree_ds_max_pm",   ST, NGD_LS_TREE, 0, F, NGD_OP_PL_TREE_DS_MAX, 0, 1, 1, NULL, NULL),
+	R("pon.sweep_state",      ST, NGD_LS_TREE, 0, F, NGD_OP_PL_SWEEP, 0, 1, 1, NULL, NULL),
+	/* W1437 (part YL, port_scoping/a4_specs/W1437_parts/YL.md): four readings the owner asked for under the fibre bars, none kept
+	 * 24 h (the two counts and the lane's sums are since the driver loaded: any one sample says the whole).
+	 * The module's own downstream data ports and how many of them the OLT encrypts: 7.5.1's gpe_gem_port view, counted (no Port-ID
+	 * leaves the parser). A 4096-entry walk in the driver: SLOW (once a minute, carried between), STATE */
+	R("pon.ds_ports",       ST, NGD_LS_GEM_PORTS, 0, S, NGD_OP_GP_DS, 0, 1, 1, NULL, NULL),
+	R("pon.ds_ports_enc",   ST, NGD_LS_GEM_PORTS, 0, S, NGD_OP_GP_DS_ENC, 0, 1, 1, NULL, NULL),
+	/* upstream allocations the module's GTC rejected (gtctcg allocations_lost = GTC REJ_TC 0x2F8, 32-bit): the SAME reply as
+	 * pon.us_alloc_ps, read in the same sample (cli_get: one gtctcg per sample) — no new driver call */
+	R("pon.us_refused_ps",  RT, NGD_LS_CLI, W32, M, NGD_OP_INT, 0, 1000, 1, "allocations_lost", &c_gtctcg),
+	/* the router lane (/proc/driver/onu/host_lane, memory only): 8b/10b receive errors per second (milli-events, as every _ps),
+	 * losses of sync absorbed before the link was taken down, losses that took it down (counts since the driver loaded) */
+	R("lane.rx_err_ps",     RT, NGD_LS_HOST_LANE, W32, F, NGD_OP_HL_RX_ERR, 0, 1000, 1, NULL, NULL),
+	R("lane.loss_absorbed", ST, NGD_LS_HOST_LANE, 0, F, NGD_OP_HL_ABSORBED, 0, 1, 1, NULL, NULL),
+	R("lane.loss_down",     ST, NGD_LS_HOST_LANE, 0, F, NGD_OP_HL_DOWN, 0, 1, 1, NULL, NULL),
 };
 _Static_assert(sizeof ngd_live_rows / sizeof ngd_live_rows[0] == NGD_LIVE_N, "NGD_LIVE_N = the registry's rows");
 #undef R
@@ -304,6 +328,280 @@ s32 ngd_tree_class(const struct ngd_tree *T)
 	if (T->n_valid >= NGD_TREE_PIN_N && T->last_ms - T->first_ms >= NGD_TREE_PIN_MS) return NGD_TREE_PINNED;
 	return NGD_TREE_UNKNOWN;
 }
+
+/* ============================================================================================ the shared fibre (W1436) */
+const char *const ngd_pl_keys[NGD_PL_N] = {
+	[NGD_PL_PLOAM] = "ploam_state", [NGD_PL_FEC] = "ds_fec", [NGD_PL_US_SAMPLES] = "us_samples",
+	[NGD_PL_US_EXT_SUM] = "us_extent_pm_sum", [NGD_PL_US_SKIPPED] = "us_skipped", [NGD_PL_FRM_RESETS] = "frm_resets",
+	[NGD_PL_RX_FRAMES] = "ds_rx_frames", [NGD_PL_RX_BYTES] = "ds_rx_bytes", [NGD_PL_MC_BYTES] = "ds_mc_bytes",
+	[NGD_PL_MC_GEN] = "ds_mc_gen", [NGD_PL_SWEEP_MODE] = "sweep_mode", [NGD_PL_SWEEP_LATCHED] = "sweep_latched",
+	[NGD_PL_SWEEP_TRIPS] = "sweep_trips", [NGD_PL_SWEEP_LAST_TRIP] = "sweep_last_trip", [NGD_PL_SWEEPS] = "sweeps",
+	[NGD_PL_FOREIGN_SUM] = "ds_foreign_bps_sum", [NGD_PL_CLOSED_BYTES] = "ds_closed_bytes", [NGD_PL_CLOSED_NS] = "ds_closed_ns",
+};
+#define PLB(k) (1u << (k))
+
+static bool pl_ws(char c)
+{
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+/* the largest value a field may hold (the 32-bit registers, the 0/1 flags, the sweep's four modes) */
+static u64 pl_max(u32 k)
+{
+	switch (k) {
+	case NGD_PL_FEC: case NGD_PL_SWEEP_LATCHED: return 1u;
+	case NGD_PL_SWEEP_MODE: return 3u;
+	case NGD_PL_RX_FRAMES: case NGD_PL_RX_BYTES: return 0xffffffffu;
+	default: return ~(u64)0;
+	}
+}
+
+void ngd_pl_parse(const char *s, u32 n, u64 t_ms, struct ngd_pl *p)
+{
+	bool ver = false;
+	memset(p, 0, sizeof *p);
+	p->t_ms = t_ms;
+	for (u32 i = 0; i < n;) {
+		u32 j;
+		const char *eq, *e;
+		u64 x;
+		while (i < n && pl_ws(s[i])) i++;
+		for (j = i; j < n && !pl_ws(s[j]); j++) {}
+		if (j >= n) break;                            /* no whitespace after it: the read was cut short */
+		eq = memchr(s + i, '=', j - i);
+		if (eq && eq > s + i && parse_u64(eq + 1, &e, 0, &x) == 0 && e == s + j) {
+			u32 kl = (u32)(eq - (s + i));
+			if (kl == 16 && !memcmp(s + i, "pon_load_version", 16)) {
+				ver = x == NGD_PL_VERSION;
+			} else {
+				for (u32 k = 0; k < NGD_PL_N; k++) {
+					if (strlen(ngd_pl_keys[k]) != kl || memcmp(s + i, ngd_pl_keys[k], kl)) continue;
+					if (x <= pl_max(k)) {
+						p->v[k] = x;
+						p->have |= PLB(k);
+					} else {
+						p->have &= ~PLB(k);
+					}
+					break;
+				}
+			}
+		}
+		i = j;
+	}
+	p->ok = ver;
+	if (!ver) p->have = 0;                            /* a view of another version: none of its fields is read */
+}
+
+void ngd_pl_init(struct ngd_pl_state *S)
+{
+	memset(S, 0, sizeof *S);
+	S->us_mean_pm = S->own_ds_kbps = S->mc_ds_kbps = S->tree_ds_pm = S->tree_ds_max_pm = S->sweep_state = NGD_LIVE_NULL;
+	S->tree_v = NGD_LIVE_NULL;
+}
+
+/* the one difference of a 32-bit counter whose true difference is at most `up`: (cur - prev) mod 2^32 when it is <= up and the
+ * next candidate (one wrap more) is above up; false when it is above up (a reset) or a wrap more fits (ambiguous) */
+static bool pl_w32_only(u32 prev, u32 cur, u64 up, u64 *d)
+{
+	u64 d0 = (u32)(cur - prev);
+	if (d0 > up || d0 + 0x100000000ull <= up) return false;
+	*d = d0;
+	return true;
+}
+
+/* carry frames / bytes from the last read to this one (t_ms; f, b the registers); false: a new epoch */
+static bool pl_carry(struct ngd_pl_state *S, u64 t_ms, u32 f, u32 b)
+{
+	u64 dt, df, db, up;
+	if (t_ms < S->ext_t) return false;
+	dt = t_ms - S->ext_t + NGD_PL_SLACK_MS;
+	if (!pl_w32_only(S->raw_f, f, dt * (NGD_PL_LINE_BPMS / NGD_PL_FRAME_MIN), &df)) return false;
+	up = dt * NGD_PL_LINE_BPMS;                       /* the line's bytes in the interval, or the frames' payload if fewer */
+	if ((df + NGD_PL_FRAME_SLACK) * NGD_PL_PAYLOAD_MAX < up) up = (df + NGD_PL_FRAME_SLACK) * NGD_PL_PAYLOAD_MAX;
+	if (!pl_w32_only(S->raw_b, b, up, &db)) return false;
+	S->ext_f += df;
+	S->ext_b += db;
+	return true;
+}
+
+void ngd_pl_extend(struct ngd_pl_state *S, struct ngd_pl *p)
+{
+	const u32 need = PLB(NGD_PL_RX_FRAMES) | PLB(NGD_PL_RX_BYTES);
+	u32 f, b;
+	p->ext = false;
+	if (!p->ok || (p->have & need) != need) {
+		S->ext_have = false;                          /* the next read starts a new epoch */
+		return;
+	}
+	f = (u32)p->v[NGD_PL_RX_FRAMES];
+	b = (u32)p->v[NGD_PL_RX_BYTES];
+	if (!S->ext_have || !pl_carry(S, p->t_ms, f, b)) {
+		S->epoch++;
+		S->ext_f = f;
+		S->ext_b = b;
+	}
+	S->ext_have = true;
+	S->raw_f = f;
+	S->raw_b = b;
+	S->ext_t = p->t_ms;
+	p->ext = true;
+	p->epoch = S->epoch;
+	p->frames = S->ext_f;
+	p->bytes = S->ext_b;
+}
+
+/* both reads are version 2 with the fields `need`, b later than a */
+static bool pl_pair(const struct ngd_pl *a, const struct ngd_pl *b, u32 need)
+{
+	return a && b && a->ok && b->ok && (a->have & need) == need && (b->have & need) == need && b->t_ms > a->t_ms;
+}
+
+/* b - a of a cumulative field; false when it went back */
+static bool pl_d(const struct ngd_pl *a, const struct ngd_pl *b, u32 k, u64 *d)
+{
+	if (b->v[k] < a->v[k]) return false;
+	*d = b->v[k] - a->v[k];
+	return true;
+}
+
+/* d bytes over dt_ms in kbit/s; false above the line rate */
+static bool pl_kbps(u64 d, u64 dt_ms, u64 *k)
+{
+	if (!dt_ms || d > ((u64)1 << 50)) return false;
+	*k = d * 8u / dt_ms;
+	return *k <= NGD_PL_RATE_MAX_KBPS;
+}
+
+/* the bytes this module accepted (payload + 5 per GEM frame) between a and b; false across two epochs */
+static bool pl_rx(const struct ngd_pl *a, const struct ngd_pl *b, u64 *d)
+{
+	if (!a->ext || !b->ext || a->epoch != b->epoch || b->frames < a->frames || b->bytes < a->bytes) return false;
+	*d = b->bytes - a->bytes + NGD_PL_FRAME_MIN * (b->frames - a->frames);
+	return true;
+}
+
+/* the shared multicast bytes between a and b; false when the set of multicast ports changed (ds_mc_gen moved) */
+static bool pl_mc(const struct ngd_pl *a, const struct ngd_pl *b, u64 *d)
+{
+	return a->v[NGD_PL_MC_GEN] == b->v[NGD_PL_MC_GEN] && pl_d(a, b, NGD_PL_MC_BYTES, d);
+}
+
+/* pon.tree_us_mean_pm: the mean extent of the driver's short upstream windows between a and b; null with no window sampled, or
+ * while the OLT hands out the whole upstream frame all the time (the class is pinned: no load figure exists there) */
+s32 ngd_pl_us_mean_pm(const struct ngd_pl *a, const struct ngd_pl *b, s32 tree_class)
+{
+	u64 ds, de;
+	if (tree_class == NGD_TREE_PINNED || !pl_pair(a, b, PLB(NGD_PL_US_SAMPLES) | PLB(NGD_PL_US_EXT_SUM))) return NGD_LIVE_NULL;
+	if (!pl_d(a, b, NGD_PL_US_SAMPLES, &ds) || !pl_d(a, b, NGD_PL_US_EXT_SUM, &de) || !ds || de > ds * 1000u)
+		return NGD_LIVE_NULL;
+	return (s32)(de / ds);
+}
+
+/* pon.own_ds_kbps: this module's own downstream — what it accepted (payload + 5 per frame) less the shared multicast */
+s32 ngd_pl_own_ds_kbps(const struct ngd_pl *a, const struct ngd_pl *b)
+{
+	u64 rx, mc, k;
+	if (!pl_pair(a, b, PLB(NGD_PL_MC_BYTES) | PLB(NGD_PL_MC_GEN)) || !pl_rx(a, b, &rx) || !pl_mc(a, b, &mc)) return NGD_LIVE_NULL;
+	if (!pl_kbps(rx, b->t_ms - a->t_ms, &k) || !pl_kbps(mc, b->t_ms - a->t_ms, &k)) return NGD_LIVE_NULL;
+	if (mc > rx)                                      /* the two are counted at two places (GTC payload, the multicast port's PDUs) */
+		return (mc - rx) * NGD_PL_MC_SLACK <= mc ? 0 : NGD_LIVE_NULL;
+	(void)pl_kbps(rx - mc, b->t_ms - a->t_ms, &k);
+	return (s32)k;
+}
+
+/* pon.mc_ds_kbps: the shared multicast this module receives */
+s32 ngd_pl_mc_ds_kbps(const struct ngd_pl *a, const struct ngd_pl *b)
+{
+	u64 mc, k;
+	if (!pl_pair(a, b, PLB(NGD_PL_MC_BYTES) | PLB(NGD_PL_MC_GEN)) || !pl_mc(a, b, &mc) ||
+	    !pl_kbps(mc, b->t_ms - a->t_ms, &k))
+		return NGD_LIVE_NULL;
+	return (s32)k;
+}
+
+/* pon.tree_ds_pm: the whole fibre's downstream over the figures the driver made between a and b (`sweeps` counts them: since
+ * W1437 PL2 one per counted slice, the eight slices' latest foreign rates summed) — this module's own rate in the closed
+ * intervals + the mean foreign rate of those figures, over the capacity (FEC on / off as b reads), at most 1000; null when
+ * there was none (ngd_pl_sample holds the last one a while: pl_tree_held) */
+s32 ngd_pl_tree_ds_pm(const struct ngd_pl *a, const struct ngd_pl *b)
+{
+	const u32 need = PLB(NGD_PL_FEC) | PLB(NGD_PL_SWEEPS) | PLB(NGD_PL_FOREIGN_SUM) | PLB(NGD_PL_CLOSED_BYTES) |
+			 PLB(NGD_PL_CLOSED_NS);
+	u64 sw, fs, cb, cn, kb, pm;
+	if (!pl_pair(a, b, need) || !pl_d(a, b, NGD_PL_SWEEPS, &sw) || !sw || !pl_d(a, b, NGD_PL_FOREIGN_SUM, &fs) ||
+	    !pl_d(a, b, NGD_PL_CLOSED_BYTES, &cb) || !pl_d(a, b, NGD_PL_CLOSED_NS, &cn) || !cn || cb > ((u64)1 << 40))
+		return NGD_LIVE_NULL;
+	kb = cb * 8000000u / cn + fs / sw / 1000u;       /* kbit/s: bytes x 8 x 1e9 / ns / 1000 + bit/s / 1000 */
+	if (kb > NGD_PL_RATE_MAX_KBPS) return NGD_LIVE_NULL;
+	pm = kb * 1000u / (b->v[NGD_PL_FEC] ? NGD_PL_CAP_FEC_KBPS : NGD_PL_CAP_NOFEC_KBPS);
+	return (s32)(pm > 1000u ? 1000u : pm);
+}
+
+/* pon.sweep_state: 0 off · 1 measuring · 2 switched off by a safety check (latched until the owner switches it on again) */
+s32 ngd_pl_sweep_state(const struct ngd_pl *b)
+{
+	if (!b || !b->ok || (b->have & (PLB(NGD_PL_SWEEP_MODE) | PLB(NGD_PL_SWEEP_LATCHED))) !=
+	    (PLB(NGD_PL_SWEEP_MODE) | PLB(NGD_PL_SWEEP_LATCHED)))
+		return NGD_LIVE_NULL;
+	return b->v[NGD_PL_SWEEP_LATCHED] ? 2 : b->v[NGD_PL_SWEEP_MODE] ? 1 : 0;
+}
+
+/* pon.tree_ds_max_pm: the highest pon.tree_ds_pm of the last NGD_TREE_WIN_MS */
+s32 ngd_pl_tree_ds_max_pm(const struct ngd_pl_state *S, u64 now_ms)
+{
+	s32 best = NGD_LIVE_NULL;
+	for (u32 k = 0; k < S->n; k++) {
+		u32 i = (S->head + NGD_TREE_RING - 1u - k) % NGD_TREE_RING;
+		if (S->t[i] > now_ms || now_ms - S->t[i] >= NGD_TREE_WIN_MS) continue;
+		if (best == NGD_LIVE_NULL || (s32)S->pm[i] > best) best = S->pm[i];
+	}
+	return best;
+}
+
+/* pon.tree_ds_pm HELD (W1437 part PL2): the figure is computed over the reads since the one the last figure was computed to,
+ * when this read brings new ones (`sweeps` moved); a read that brings none keeps the last figure until it is
+ * NGD_PL_TREE_HOLD_MS old, then null — a one-second read used to find no complete sweep in ~7 % of seconds and showed null.
+ * True in *fresh when this read computed it. */
+static s32 pl_tree_held(struct ngd_pl_state *S, const struct ngd_pl *p, bool *fresh)
+{
+	*fresh = false;
+	if (S->have_tree_a && pl_pair(&S->tree_a, p, PLB(NGD_PL_SWEEPS)) &&
+	    p->v[NGD_PL_SWEEPS] == S->tree_a.v[NGD_PL_SWEEPS])
+		return S->tree_v != NGD_LIVE_NULL && p->t_ms - S->tree_t <= NGD_PL_TREE_HOLD_MS ? S->tree_v : NGD_LIVE_NULL;
+	S->tree_v = ngd_pl_tree_ds_pm(S->have_tree_a ? &S->tree_a : NULL, p);
+	S->tree_t = p->t_ms;
+	S->tree_a = *p;
+	S->have_tree_a = p->ok;
+	*fresh = S->tree_v != NGD_LIVE_NULL;
+	return S->tree_v;
+}
+
+void ngd_pl_sample(struct ngd_pl_state *S, struct ngd_pl *p, s32 tree_class)
+{
+	const struct ngd_pl *a = S->have_prev ? &S->prev : NULL;
+	bool fresh;
+	ngd_pl_extend(S, p);
+	S->us_mean_pm = ngd_pl_us_mean_pm(a, p, tree_class);
+	S->own_ds_kbps = ngd_pl_own_ds_kbps(a, p);
+	S->mc_ds_kbps = ngd_pl_mc_ds_kbps(a, p);
+	S->tree_ds_pm = pl_tree_held(S, p, &fresh);
+	S->sweep_state = ngd_pl_sweep_state(p);
+	if (fresh) {
+		S->t[S->head] = p->t_ms;
+		S->pm[S->head] = (u16)S->tree_ds_pm;
+		S->head = (S->head + 1u) % NGD_TREE_RING;
+		if (S->n < NGD_TREE_RING) S->n++;
+	}
+	S->tree_ds_max_pm = ngd_pl_tree_ds_max_pm(S, p->t_ms);
+	S->prev = *p;
+	S->have_prev = p->ok;
+}
+
+void ngd_pl_keep(struct ngd_pl_state *S, struct ngd_pl *p)
+{
+	ngd_pl_extend(S, p);
+}
+#undef PLB
 
 /* ============================================================================================ init */
 void ngd_live_init(struct ngd_live *L, const struct ngd_live_row *rows, u32 nrow, u64 *fast_t, s32 *fast_v,
@@ -1420,21 +1718,33 @@ static int ga_frm_index(const char *k, u32 kl)
 	return -1;
 }
 
+/* One '\n'-terminated line of a key=value driver view, copied into line[cap] without its '\n': true = a line, false = the
+ * end. The one walk of gtc_alarm and host_lane. */
+static bool kv_view_line(const char *s, u32 n, u32 *at, char *line, u32 cap)
+{
+	for (u32 i = *at; i < n;) {
+		u32 j = i;
+		while (j < n && s[j] != '\n') j++;
+		if (j >= n) break;                            /* a last line without its '\n': cut by the read, not parsed */
+		if (j - i >= cap) { i = j + 1u; continue; }   /* longer than any line of the format: not ours */
+		memcpy(line, s + i, j - i);
+		line[j - i] = 0;
+		*at = j + 1u;
+		return true;
+	}
+	*at = n;
+	return false;
+}
+
 void ngd_live_ga_parse(const char *s, u32 n, struct ngd_live_ga *ga)
 {
+	char line[64];
 	memset(ga, 0, sizeof *ga);
-	for (u32 i = 0; i < n;) {
-		char line[64];
-		u32 j = i, kl;
+	for (u32 i = 0; kv_view_line(s, n, &i, line, sizeof line);) {
+		u32 kl;
 		const char *e, *eq;
 		u64 x;
 		int f;
-		while (j < n && s[j] != '\n') j++;
-		if (j >= n) break;                            /* a last line without its '\n': cut by the read, not parsed */
-		if (j - i >= sizeof line) { i = j + 1u; continue; }   /* longer than any line of the format: not ours */
-		memcpy(line, s + i, j - i);
-		line[j - i] = 0;
-		i = j + 1u;
 		if (!(eq = strchr(line, '='))) continue;
 		e = eq + 1;
 		if (parse_u64(e, &e, 0, &x) || *e || x > 0xffffffffull) continue;
@@ -1488,6 +1798,91 @@ bool ngd_live_ga_value(const struct ngd_live_ga *ga, int op, const char *key, s6
 	case NGD_OP_GA_RESETS:
 		if (!ga->have_resets) return false;
 		*v = ga->resets & 0x7fffffffu;
+		return true;
+	}
+	return false;
+}
+
+/* W1437 (part YL): /proc/driver/onu/gpe_gem_port (ngd_live.h). The view is 7.5.1's gpe_gem_port_dump (the driver's
+ * drv_onu_gpe_tables.c): every Port-ID whose ICTRLG GPT entry is valid, its GPIX, the OMCI / multicast flags of that GPIX, the
+ * Port-ID filter's decryption bit (gtc_port_id_get, RXPID_RD CR) and the GPIX direction. Counts only. */
+void ngd_gp_parse(const char *s, u32 n, u32 cap, struct ngd_gp *g)
+{
+	static const char head[] = "GEM PORT ID";
+	u32 ds = 0, enc = 0, i;
+	memset(g, 0, sizeof *g);
+	if (!s || !n || (cap && n >= cap - 1u) || s[n - 1] != '\n' || n < sizeof head - 1u || memcmp(s, head, sizeof head - 1u))
+		return;
+	for (i = 0; i < n && s[i] != '\n'; i++) ;
+	for (i++; i < n;) {
+		char line[96];
+		u32 j = i, k;
+		u64 f[6];
+		const char *p;
+		while (j < n && s[j] != '\n') j++;
+		if (j - i >= sizeof line) return;             /* longer than any line of the format */
+		memcpy(line, s + i, j - i);
+		line[j - i] = 0;
+		i = j + 1u;
+		p = line;
+		for (k = 0; k < 6; k++)
+			if (parse_u64(p, &p, 10, &f[k]) || f[k] > 0xffffffffull || (*p && *p != ' ')) return;
+		while (*p == ' ') p++;
+		if (*p || f[2] > 1u || f[3] > 1u || f[4] > 1u || f[5] < 1u || f[5] > 3u) return;
+		if ((f[5] & 2u) && !f[2] && !f[3]) {          /* downstream; not the OMCI channel, not the multicast port */
+			ds++;
+			enc += f[4] != 0;
+		}
+	}
+	g->ds = ds;
+	g->ds_enc = enc;
+	g->have = true;
+}
+
+/* W1437 (part YL): /proc/driver/onu/host_lane (ngd_live.h) */
+void ngd_hl_parse(const char *s, u32 n, struct ngd_hl *h)
+{
+	static const char *const down[3] = { "loss_down_1s", "loss_down_10s", "loss_down_longer" };
+	bool port = false, poll = false;
+	char line[64];
+	memset(h, 0, sizeof *h);
+	for (u32 i = 0; kv_view_line(s, n, &i, line, sizeof line);) {
+		u32 kl;
+		const char *e, *eq;
+		u64 x;
+		if (!(eq = strchr(line, '='))) continue;
+		kl = (u32)(eq - line);
+		e = eq + 1;
+		if (kl == 4 && !memcmp(line, "poll", 4)) { poll = *e && strcmp(e, "none") != 0; continue; }
+		if (kl == 4 && !memcmp(line, "port", 4)) { port = *e >= '0' && *e <= '9'; continue; }   /* -1 = no host lane */
+		if (parse_u64(e, &e, 10, &x) || *e || x > 0xffffffffull) continue;
+		if (kl == 14 && !memcmp(line, "rx_code_errors", 14)) { h->rx_err = (u32)x; h->have_err = true; }
+		else if (kl > 10 && !memcmp(line, "loss_gone_", 10)) {
+			h->gone += (u32)x;                    /* every class: the immediate second read and each look */
+			if (kl == 16 && !memcmp(line + 10, "reread", 6)) h->have_gone = true;
+		} else {
+			for (u32 d = 0; d < 3; d++)
+				if (kl == strlen(down[d]) && !memcmp(line, down[d], kl)) { h->down[d] = (u32)x; h->down_have |= 1u << d; }
+		}
+	}
+	h->lane = port && poll;
+}
+
+bool ngd_hl_value(const struct ngd_hl *h, int op, s64 *v)
+{
+	if (!h->lane) return false;
+	switch (op) {
+	case NGD_OP_HL_RX_ERR:
+		if (!h->have_err) return false;
+		*v = h->rx_err;                               /* a 32-bit counter: the row's W32 delta takes its wrap */
+		return true;
+	case NGD_OP_HL_ABSORBED:
+		if (!h->have_gone) return false;
+		*v = h->gone & 0x7fffffffu;
+		return true;
+	case NGD_OP_HL_DOWN:
+		if (h->down_have != 7u) return false;
+		*v = (h->down[0] + h->down[1] + h->down[2]) & 0x7fffffffu;
 		return true;
 	}
 	return false;

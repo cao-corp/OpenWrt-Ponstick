@@ -121,6 +121,7 @@ static struct {
 	bool allow_boot_env;           /* D6 */
 	/* D7: dirty[0] A0 image, [1] A2 image, [2] nDyingGaspEnable (value dg_pending) */
 	bool dirty[3];
+	bool wr_bad[2];                /* the last host-write flag read of the minor failed (SFP-01: out of the poll set) */
 	u8 dg_pending;
 	u64 due, last_flush;
 	/* status */
@@ -448,23 +449,42 @@ static void cmd_231(u8 val)                     /* fn_4024c0: dying gasp */
 
 /* fn_404910: the EEPROMs the host wrote (readable fds) */
 static const u8 cb_bytes[5] = { 227, 229, 230, 245, 231 };
+/* an A2 byte that is a host COMMAND under the page A2[127] selects (its callback runs): 227 and 229-231 on page 0, 245 on 0x70 */
+static bool cmd_byte(u32 byte, u8 page)
+{
+	return page == 0 ? byte == 227 || (byte >= 229 && byte <= 231) : page == 0x70 && byte == 245;
+}
 /* F7: only a flagged byte OUTSIDE what the unit itself rewrites (A0: any; A2: !sfp_a2_volatile, or >= 128 — upper
  * half / other pages) makes the image dirty and the status identity stale; page select / live-byte traffic costs
  * neither an env load nor a D8 line. Returns whether the identity copies must be re-read. */
 static bool host_writes(const bool readable[2])
 {
-	bool save = true, printed = false, refresh = false;
+	bool printed = false, refresh = false;
 	for (int m = 0; m < 2; m++) {
 		if (!readable[m]) continue;
 		u8 fl[256];
-		if (dev_wr_get(m, fl)) continue;
+		int e = dev_wr_get(m, fl);
+		/* poll reported the descriptor but its flags cannot be read: the main loop leaves it out of the poll set until
+		 * the next DDM pass (one retry a second, never a spin); said once per minor */
+		D.wr_bad[m] = e != 0;
+		if (e) {
+			static bool logged[2];
+			if (!logged[m]) slog(LOG_ERR, "EEPROM %d: the host-write flags cannot be read (error %d); checked again "
+					     "once a second", m, e);
+			logged[m] = true;
+			continue;
+		}
 		D.host_writes++;
 		D.last_hw_at = uptime_s();
 		D.tail_dirty = true;
+		u8 page = 0;
+		if (m == 1) dev_get8(1, 127, &page);
+		/* SFP-CMD-SAVE: a command byte is no stored byte; stock2 instead skipped the WHOLE A2 save of a pass that held one, so
+		 * the other A2 bytes the host wrote beside it were lost at the next boot */
 		bool nonvol = false;
 		for (int i = 0; i < 256; i++) {
 			if (!fl[i]) continue;
-			if (m == 0 || i >= 128 || !sfp_a2_volatile((u32)i)) nonvol = true;
+			if ((m == 0 || i >= 128 || !sfp_a2_volatile((u32)i)) && !(m == 1 && cmd_byte((u32)i, page))) nonvol = true;
 			if (m == 1 && i == 110) refresh = true;         /* host soft TX disable: re-read the A2[110] shadow */
 		}
 		if (nonvol) refresh = true;
@@ -480,15 +500,9 @@ static bool host_writes(const bool readable[2])
 			if (printed) OUT("\n");
 		}
 		if (m == 1) {
-			u8 page = 0;
-			dev_get8(1, 127, &page);
 			for (int k = 0; k < 5; k++) {
 				u32 byte = cb_bytes[k];
-				if (!fl[byte]) continue;
-				if (byte >= 128) {
-					if (page == 0) { if (byte != 227 && byte - 229 >= 3) continue; }
-					else if (page != 0x70 || byte != 245) continue;
-				}
+				if (!fl[byte] || !cmd_byte(byte, page)) continue;
 				u32 idx = (page & 0x70) ? byte + (((u32)page & 0xf) + 1) * 128 : byte;
 				u8 val = 0;
 				dev_get8(1, idx, &val);
@@ -499,11 +513,10 @@ static bool host_writes(const bool readable[2])
 				case 245: cmd_245(val); break;
 				case 231: cmd_231(val); break;
 				}
-				save = false;
 				refresh = true;
 			}
 		}
-		if (save && nonvol) save_mark(m);
+		if (nonvol) save_mark(m);
 	}
 	return refresh;
 }
@@ -568,7 +581,12 @@ static void flush_saves(const char *why)
 	for (int m = 0; m < 2; m++) {
 		if (!D.dirty[m]) continue;
 		memset(img[m], 0, SFP_IMG);
-		if (dev_get(m, img[m], SFP_IMG, 0)) { OUT("Reading EEPROM %d info Error\n", m); D.dirty[m] = false; continue; }
+		if (dev_get(m, img[m], SFP_IMG, 0)) {
+			/* SFP-09: the host's write stays pending and is read again at the next due time, never dropped */
+			OUT("Reading EEPROM %d info Error\n", m);
+			D.due = mono_ms() + SAVE_MIN_GAP_MS;
+			continue;
+		}
 		if (m == 0) {
 			memcpy(D.a0id, img[0], sizeof D.a0id);
 			sfp_br_unapply(img[0]);             /* SFP-BR-LANE (#623): the stored A0 keeps its own byte 12 */
@@ -1228,7 +1246,7 @@ int sfp_daemon(int ctl)
 	env_lock_wait_ms(ENV_LOCK_WAIT_LOOP_MS);                          /* F1: inside the loop a wait stalls the DDM */
 	slog(LOG_INFO, "monitoring started (host boot-env writes %s)", D.allow_boot_env ? "ALLOWED" : "refused");
 
-	/* the poll set never changes after start-up: built once */
+	/* the poll set is built once; only an EEPROM descriptor whose flags read failed leaves it until the next DDM pass */
 	struct pollfd p[4];
 	u32 n = 0;
 	p[n].fd = D.optic; p[n].events = POLLIN; n++;
@@ -1253,6 +1271,8 @@ int sfp_daemon(int ctl)
 			host_reads_drain();                     /* W652 */
 			status_tick();
 			sio_reap();                             /* TASKS #673: the detached children that exited */
+			if (ix0 >= 0) p[ix0].fd = sfp[0];       /* SFP-01: a descriptor left out after a failed read is back */
+			if (ix1 >= 0) p[ix1].fd = sfp[1];
 			last_ddm = D.now;
 			due = false;
 		}
@@ -1290,6 +1310,8 @@ int sfp_daemon(int ctl)
 			if (rd[0] || rd[1]) {
 				dev_ready = true;
 				if (host_writes(rd)) identity_refresh();       /* F7: only when a status field can have changed */
+				if (rd[0] && D.wr_bad[0]) p[ix0].fd = -1;     /* SFP-01: poll ignores it until the next pass */
+				if (rd[1] && D.wr_bad[1]) p[ix1].fd = -1;
 			}
 		}
 		if (D.now - last_ddm >= 1000) due = true;
@@ -1301,7 +1323,7 @@ int sfp_daemon(int ctl)
 	env_lock_wait_ms(SFP_STOP_LOCK_MS);
 	flush_saves("stop");
 	if (D.dirty[0] || D.dirty[1] || D.dirty[2])
-		slog(LOG_ERR, "stopping with an EEPROM save not stored (the U-Boot environment was busy or unreadable): %s%s%s",
+		slog(LOG_ERR, "stopping with an EEPROM save not stored (the U-Boot environment was busy or unreadable, or the EEPROM could not be read): %s%s%s",
 		     D.dirty[0] ? "A0h " : "", D.dirty[1] ? "A2h " : "", D.dirty[2] ? "nDyingGaspEnable" : "");
 	status_publish(true);
 	sio_close(D.optic);

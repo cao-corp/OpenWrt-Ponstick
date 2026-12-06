@@ -3,7 +3,7 @@
 'require rpc';
 'require fs';
 'require ui';
-'require dom';
+'require tools.pp_theme as ppt';
 'require tools.gpon as gpon';
 
 /*
@@ -277,7 +277,7 @@ return view.extend({
 			/* TASKS #671: the flash images, the full backup and which image starts are GPON › Flash — one line, the user 2026-10-28 */
 			kids.push(E('p', {}, [ _('A full backup of the flash, the two firmware images and which one starts:'), ' ',
 				E('a', { 'href': L.url('admin/gpon/flash') }, [ _('GPON › Flash') ]) ]));
-			dom.content(top, kids);
+			ppt.content(top, kids);
 		});
 		return Promise.resolve(this.stock.render.call(this, data)).then(function(node) {
 			/* below LuCI's page title, above its tabs (W853's review: above the title it read as another page's) */

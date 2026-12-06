@@ -50,7 +50,10 @@ command followed by a strip / copy of its output; a single-source `-c` object ru
 several objects is BROKEN here. A compile running longer than FLIGHT_MAX (420 s) is BROKEN, not waited out. It reads what make WOULD run (-n): a recipe
 that computes its sources at run time is read as printed. A file reached only under a define the command does not pass is
 not seen (the compiler's -MM sees what that command compiles). On a tree where nothing is built, a writer-built target says
-only that the writer is in its command ("not built"): the .d half is proved on a tree that built it.
+only that the writer is in its command ("not built"): the .d half is proved on a tree that built it. The MIPS programs and
+objects (build/mips) get their dependencies from the same writer (`depcc.sh --flat build/mips --target $@`: one file per
+compile, build/mips/<its output's path, each / a ,>.d, naming the make target) since 2026-11-30; this tool reads TARGET.d
+only, so it checks build/host and not build/mips.
 """
 import os
 import shlex

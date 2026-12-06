@@ -1,6 +1,8 @@
 # Essential files that will be always kept
 /etc/hosts
-/etc/inittab
+# /etc/inittab is NOT always kept (MA5671A, 2026-12-01): it is a base-files conffile, so sysupgrade keeps it only when it
+# differs from the image's own (its checksum in /lib/apk/packages/base-files.conffiles_static) - an owner's inittab is kept, an
+# unchanged default is not carried over the next image's default (an always-kept lantiq default once outlived its retirement).
 /etc/group
 /etc/passwd
 /etc/profile

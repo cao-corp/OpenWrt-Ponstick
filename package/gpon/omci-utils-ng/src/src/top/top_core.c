@@ -1043,6 +1043,9 @@ int top_main(struct top_ctx *c, int argc, char **argv)
 	else
 		top_interactive(c, group);      /* the live tty UI (W761 §12.5); group==-1 -> the Help page */
 
+	/* leave the page before its descriptor closes: gtop's FW perfmeter sampler thread is joined here (W1433 AU4, APP-04 — the
+	 * vendor never leaves at exit, so its thread still issued ioctls on the closed descriptor until the process ended) */
+	top_select(c, -1);
 	if (c->fd >= 0)
 		close(c->fd);
 	return 0;

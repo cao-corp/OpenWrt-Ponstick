@@ -517,11 +517,20 @@ function read_uptime(P) {
 // (the CLI, the engine's tick), one opened here at the first use and kept for the process. Every read and every action of the
 // assistant goes over it: omci_ngd's live samples, omcid's MIB for the model, and fixes.uc's / profiles.uc's calls of omcid and
 // procd (bus_use / bus). opts.ubus_socket / a test root's socket (paths().ubus_sock): the tests' ubusd.
+// opts.ubus_own (W1433 FX1): the caller is a FORK of the process that holds BUS (rpcd luci.gpon's assist_write): BUS is the
+// parent's socket, shared — a call on it reads replies meant for the parent, and a lost connection ends the parent's event loop
+// (libubus's default connection_lost: uloop_end) — so it is dropped, and opts.ubus or a connection of this process's own is used.
 const BUS_S = 30;                       // a connection of this process's own: ubus's wait per call (omcid's policy.load included)
-let BUS = null;
+let BUS = null, BUS_DROPPED = false;   // (BUS_DROPPED: once per process — every entry point calls bus_use with the same opts)
 function bus_use(opts) {
-	if (type(opts) == 'object' && opts.ubus)
+	if (type(opts) != 'object')
+		return;
+	if (opts.ubus)
 		BUS = opts.ubus;
+	else if (opts.ubus_own && !BUS_DROPPED) {
+		BUS = null;
+		BUS_DROPPED = true;
+	}
 }
 function bus(P, opts) {
 	bus_use(opts);
@@ -1402,9 +1411,15 @@ function absent_dup(inp, same) {
 // UNI this module does not have (absent_uni: a bridge the OLT built for another UNI of its ONT model — W991 G3)
 // — W1334 part K2: nor one of a second bridge whose every VLAN the router already gets and on whose GEM ports no frame travels
 // (absent_dup's `same` duplicates: svc.same_vlan says so; with traffic, or a VLAN no delivered service carries, it counts)
+// — W1437: nor one the owner turned off (reason owner_off: not delivered by his choice — svc.owner_off_one says so, never
+// "broken"; owner_off_services lists them)
 function internet_services(inp) {
 	const same = absent_dup(inp, true).ids;
-	return filter(map_services(inp, false), (x) => x.role != 'broadcast' && x.absent_uni !== true && !same[x.id]);
+	return filter(map_services(inp, false), (x) => x.role != 'broadcast' && x.absent_uni !== true && !same[x.id] &&
+		x.reason != 'owner_off');
+}
+function owner_off_services(inp) {
+	return filter(map_services(inp, false), (x) => x.role != 'broadcast' && x.reason == 'owner_off');
 }
 
 // W1101 (TASKS #699, W1091): the stock ONT's own refusals in force — persona.json persona (only while that omcid runs). W1189
@@ -1703,6 +1718,9 @@ function stage_service(inp, omci, findings) {
 	const n = (d) => length(filter(uc, (x) => x.delivered == d));
 	const facts = { services: uc, unicast: length(uc), delivered: n('yes'), not_delivered: n('no'), unclear: n('unknown'),
 		multicast: length(map_services(inp, true)), vids: vids, router_point: m.router_point ?? null };
+	if (!length(uc) && length(owner_off_services(inp)))
+		return stage('service', 'warn', 'svc.owner_off', facts,
+			'Every service the OLT set up is turned off in the module\'s settings, so none reaches the router.');
 	if (!length(uc))
 		return stage('service', 'err', 'svc.none', facts,
 			'The operator has not set up an internet service on this module yet. The line may still be awaiting activation.');
@@ -2025,6 +2043,13 @@ function service_after_traffic(inp, svc, traffic, findings) {
 const MC_SEEN_FRAMES = 1000;   // omcid_svc.c SVC_MC_SEEN_FRAMES: what `seen` needs (an arrival count is judged on the same scale)
 function find_tv(m, out) {
 	for (let s in (type(m.services) == 'array') ? m.services : []) {
+		if (type(s) == 'object' && (s.mc || s.role == 'multicast') && s.reason == 'owner_off') {   // W1437: mc_vlan x
+			push(out, finding('mc.tv_off_' + (s.id ?? ''), 'info', 'service', 'mc.tv_off', { id: '' + (s.id ?? '') },
+				'TV is turned off in the module\'s settings.',
+				'The router does not receive the TV, and its channel requests are not passed on. Remove the setting to deliver it again.',
+				[]));
+			continue;
+		}
 		if (type(s) != 'object' || !(s.mc || s.role == 'multicast') || s.delivered != 'yes' || s.absent_uni === true ||
 		    type(s.traffic) != 'object')
 			continue;
@@ -2060,6 +2085,11 @@ function find_services(inp, out) {
 	const m = inp.svcmap;
 	if (!m)
 		return;
+	for (let x in map(owner_off_services(inp), service_facts))   // W1437: off by the owner's choice, said as such
+		push(out, finding('svc.owner_off_' + x.id, 'info', 'service', 'svc.owner_off_one', { id: x.id, role: x.role, why: x.why },
+			'A service the OLT set up is turned off in the module\'s settings.',
+			'It does not reach the router, by that setting. Remove the setting to deliver it again.',
+			[ evidence('ev.service_map', { id: x.id, gems: x.gems }, x.why ?? 'Turned off in the module\'s settings.') ]));
 	for (let x in map(internet_services(inp), service_facts))
 		if (x.delivered == 'no')
 			push(out, finding('svc.not_delivered_' + x.id, 'warn', 'service', 'svc.not_delivered_one',

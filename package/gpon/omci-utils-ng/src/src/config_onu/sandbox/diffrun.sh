@@ -68,6 +68,12 @@ C="${BASE:?}/cmp"
 #         (disable_nokia: stock2 skipped it there; Nokia's and stock2's pin_cfg.sh did not); `pins` (our sandbox verb, stock2
 #         has none) pins the A's pad state, TX_FAULT 2 and module-present, the console-on line, and the MA5671A's unchanged
 #         stream (the CHECKs).
+#   UART  (W1410 UART; DEVIATIONS §G "serial console switch") ONE console rule per board, its U-Boot's (omng_board_console_on):
+#         the G-010S-A's runs the console while asc0's bit 0 is clear, an UNSET asc0 included — stock2 read only "0" as on, so
+#         its page showed off and its switch could not turn that console off (initasc_unset_g010sa: the option set;
+#         switchasc_unset_g010sa: asc0 3 written). A Save & Apply switches only when the owner changed gpon.onu.asc (the intent
+#         record): a stale "on" beside a hand-made asc0 3 is left at an unrelated Save (reload_asc_stale_g010sa), a real change
+#         is written (reload_asc_off_g010sa). The MA5671A's rows are unchanged (on only for "0").
 #   SBX   (W908) the stock verbs ignore / disable / switchasc / initasc / rebootcause / rebootnum / reboot and lct_mac / lct_gw
 #         are no longer in the shipped program (init, reload and the boot run them in process): THIS sandbox build keeps them
 #         as test entry points (config_onu.c co_sbx_verb), so each scenario below still compares one function with stock's verb
@@ -166,6 +172,10 @@ SCEN=(
 "switchasc_off_bare2015|switchasc|envset asc0=0 'ver=U-Boot 2015.04'|env_vars:W1178"
 "pins_g010sa_off|pins|envset asc0=3 'ver=U-Boot 2015.04-lantiq-gpon-1.3.6.1 (Feb 07 2018 - 17:12:06)'|spawns:W1178 syslog:W1178|grep -qF 'onu [onu_asc0_pin_cfg_set] [4]' \"\$D/stub.log\" && grep -qF 'optic [optic_pin_cfg_set] [255] [2]' \"\$D/stub.log\" && grep -qF 'gpio_setup.sh [32] [low]' \"\$D/stub.log\" && [ \"\$(grep -n -e onu_asc0_pin_cfg_set -e optic_pin_cfg_set -e 'gpio_setup.sh .32' \"\$D/stub.log\" | cut -d: -f1 | tr '\\n' ' ')\" = \"\$(grep -n -e onu_asc0_pin_cfg_set -e optic_pin_cfg_set -e 'gpio_setup.sh .32' \"\$D/stub.log\" | cut -d: -f1 | sort -n | tr '\\n' ' ')\" ]"
 "pins_g010sa_console|pins|envset asc0=0 'ver=U-Boot 2015.04-lantiq-gpon-1.3.6.1 (Feb 07 2018 - 17:12:06)'|spawns:W1178 syslog:W1178|grep -qF 'onu [onu_asc0_pin_cfg_set] [1]' \"\$D/stub.log\" && grep -qF 'optic [optic_pin_cfg_set] [255] [2]' \"\$D/stub.log\" && ! grep -qF 'gpio_setup.sh [32]' \"\$D/stub.log\" && grep -qF 'The serial console is on' \"\$D/syslog.log\""
+"switchasc_unset_g010sa|switchasc|envset asc0= 'ver=U-Boot 2015.04-lantiq-gpon-1.3.6.1 (Feb 07 2018 - 17:12:06)'|env_vars:UART env_writes:UART syslog:UART|env_is asc0 3"
+"initasc_unset_g010sa|initasc|envset asc0= 'ver=U-Boot 2015.04-lantiq-gpon-1.3.6.1 (Feb 07 2018 - 17:12:06)'|uci_gpon:UART syslog:UART|grep -qF \"option asc '1'\" \"\$D/gpon\""
+"reload_asc_stale_g010sa|reload|uset gpon.onu.asc=1; envset asc0=3 'ver=U-Boot 2015.04-lantiq-gpon-1.3.6.1 (Feb 07 2018 - 17:12:06)'; orig; uset network.lct.vlan=1 network.lct.vlan_id=100|syslog:D17,T621 spawns:T621,W1178|env_is asc0 3"
+"reload_asc_off_g010sa|reload|uset gpon.onu.asc=1; envset asc0=0 'ver=U-Boot 2015.04-lantiq-gpon-1.3.6.1 (Feb 07 2018 - 17:12:06)'; orig; udel gpon.onu.asc|syslog:D17,T621 spawns:T621,W1178|env_is asc0 3"
 "pins_ma5671a|pins|envset asc0=1 'ver=U-Boot 2011.12-lantiq-gpon-1.2.24 (Nov 03 2014 - 22:46:28)'|spawns:W1178 syslog:W1178|! grep -qF onu_asc0_pin_cfg_set \"\$D/stub.log\" && grep -qF 'optic [optic_pin_cfg_set] [255] [255]' \"\$D/stub.log\" && ! grep -qF 'gpio_setup.sh [32]' \"\$D/stub.log\" && ! grep -qF 'serial console' \"\$D/syslog.log\""
 "reboot|reboot|uset gpon.onu.rebootdirect=1 gpon.onu.rebootwait=5|spawns:F15|reboot_seq_ok"
 "init_k15_cause|init|envset rebootcause=2; echo 0 > \$R/tmp/rebootcause|env_vars:F16 env_writes:F16 tmp:F16 syslog:D17 uci_gpon:D17 spawns:D17|file_is \"\$D/tmp/rebootcause\" '0\\n'"

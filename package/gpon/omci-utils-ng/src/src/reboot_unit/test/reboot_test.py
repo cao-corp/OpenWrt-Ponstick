@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """reboot_test.py — the ONE reboot mechanism of omci-utils-ng (src/common/omng_reboot.{h,c}, TASKS #543 W637), with every
-reset primitive stubbed. Run by `make test-reboot`.
+reset primitive stubbed. Run by `make test-reboot` (--no-mutants: the cases and the static gate) and `make test-reboot-mutants`
+(the same, then every --mutant).
 
 THE SEQUENCE (build/mips/reboot_unit_test = the applet + omng_reboot.c compiled with -DOMNG_REBOOT_TEST_HOOKS, under qemu):
 `ubus` and `reboot` are host shell stubs in <case>/bin that append "<time> <argv>" to <case>/events, the sysrq trigger is
@@ -36,6 +37,10 @@ llvm-objdump-18): omng_reboot_start is defined ONCE and called from config_onu's
 applet's main and unit_env's do_reset; the monitor's reboot_now also reaches omng_reboot_run (its in-process fallback). The EEPROM
 monitor's sio_reboot (defined ONCE: the sfp_i2c verbs and the monitor in omci_ngd share it) calls NEITHER: it runs inside
 omci_ngd, a threaded daemon that never forks (TASKS #673), so it spawns `omng reboot_unit --who sfp_i2c`, as omcid does.
+W1441 part FL: the release omng is linked as ONE optimisation unit, which inlines sio_reboot (one caller) — so the property is
+held over the whole program too: the functions calling omng_reboot_start / omng_reboot_run are EXACTLY the four callers above,
+none else (the EEPROM monitor's spawn included, wherever its body lies); where sio_reboot is a symbol (an LTO=0 build) it calls
+neither and is defined once, where it is not its spawn's own text is in the program.
 sfp_i2c's old sio_kill (kill(1, SIGTERM)) is gone from both.
 ⚠ LIMITATIONS: procd, the watchdog driver and the kernel's sysrq are not exercised (no unit); the qemu run measures the
 ORDER and the timing of OUR calls. The call-site gate names static functions: GCC inlining one moves the call into its caller
@@ -260,6 +265,7 @@ def main():
     for o in ("--bin", "--omng", "--omcid", "--applet", "--nm", "--top", "--qemu", "--work"):
         ap.add_argument(o, required=True)
     ap.add_argument("--mutant", action="append", default=[])
+    ap.add_argument("--no-mutants", action="store_true", help="the cases only: no --mutant is asked for (the behaviour row)")
     a = ap.parse_args()
     if os.geteuid() == 0:
         print("reboot_test: BROKEN PROBE: refusing to run as root"); return 2
@@ -369,16 +375,26 @@ def body(a):
     want = {("omng", "cmd_reboot_delay"): ({"start"}, "omng_config_onu_main"), ("omng", "reboot_now"): ({"start", "run"}, None),
             ("omng", "omng_reboot_unit_main"): ({"start"}, None),
             ("omng", "do_reset"): ({"start", "run"}, "omng_unit_env_main")}
+    callers = set()
     for (prog, f), (w, parent) in want.items():
         calls, syms = progs[prog]
         at = f if (f in syms or parent is None) else parent
+        callers.add(at)
         expect("call_sites", w <= calls.get(at, set()), "%s: %s%s calls %s (callers found: %s)"
                % (prog, f, "" if at == f else " (inlined into %s)" % at, sorted(w), calls))
-    # TASKS #673: the EEPROM monitor (a thread of omci_ngd) never runs the sequence in its own process — no fork of the daemon
+    # TASKS #673: the EEPROM monitor (a thread of omci_ngd) never runs the sequence in its own process — no fork of the daemon.
+    # W1441 part FL: held over the whole program (no caller but the four), so it holds wherever the link put sio_reboot's body
     calls, syms = progs["omng"]
-    expect("call_sites", "sio_reboot" in syms and not calls.get("sio_reboot"),
-           "omng: sio_reboot calls neither omng_reboot_start nor omng_reboot_run (it spawns `omng reboot_unit`; found %s)"
-           % sorted(calls.get("sio_reboot", set())))
+    # (the helper's own two functions excepted: omng_reboot_start reaches omng_reboot_run itself)
+    found = set(calls) - {"omng_reboot_start", "omng_reboot_run"}
+    expect("call_sites", found == callers, "omng: omng_reboot_start / omng_reboot_run are called from exactly %s "
+           "(found %s)" % (sorted(callers), sorted(found)))
+    if "sio_reboot" in syms:
+        expect("call_sites", not calls.get("sio_reboot"), "omng: sio_reboot calls neither omng_reboot_start nor "
+               "omng_reboot_run (it spawns `omng reboot_unit`; found %s)" % sorted(calls.get("sio_reboot", set())))
+    else:
+        expect("call_sites", b"the reboot command (omng reboot_unit)\0" in open(a.omng + ".full", "rb").read(),
+               "omng: sio_reboot inlined (the whole-program link) and its spawn of `omng reboot_unit` in the program")
     for name, (calls, syms) in progs.items():
         expect("call_sites", syms.count("omng_reboot_start") == 1, "%s: omng_reboot_start defined once (%d)"
                % (name, syms.count("omng_reboot_start")))
@@ -403,7 +419,8 @@ def body(a):
 
     # one way (TASKS #663): ONE program — the EEPROM monitor's reboot seam is defined once in omng (the sfp_i2c verbs and the
     # monitor in the omci_ngd applet share it), and no omci_ngd ELF of its own is beside omng
-    expect("call_sites", progs["omng"][1].count("sio_reboot") == 1, "omng defines sio_reboot once (%d)" % progs["omng"][1].count("sio_reboot"))
+    # (W1441 part FL: 0 = inlined by the whole-program link, the clause above then holds it; never two)
+    expect("call_sites", progs["omng"][1].count("sio_reboot") <= 1, "omng defines sio_reboot at most once (%d)" % progs["omng"][1].count("sio_reboot"))
     ngd = os.path.join(os.path.dirname(a.omng), "omci_ngd")
     expect("call_sites", os.path.islink(ngd) and os.readlink(ngd) == "omng", "%s is the omng applet symlink" % ngd)
 
@@ -413,6 +430,11 @@ def body(a):
     ok = not FAILS
 
     # mutants: each must FAIL the normal case (m4, step 2c removed: the leave case)
+    if a.no_mutants and a.mutant:
+        print("reboot_test: BROKEN PROBE: --no-mutants with --mutant"); return 2
+    if a.no_mutants:
+        print("reboot_test: %s (no mutants asked)" % ("PASS" if ok else "FAIL"))
+        return 0 if ok else 1
     if not a.mutant:
         print("reboot_test: BROKEN PROBE: no mutant given"); return 2
     for m in a.mutant:

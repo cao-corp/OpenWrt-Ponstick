@@ -2,7 +2,6 @@
 'require baseclass';
 'require rpc';
 'require ui';
-'require dom';
 'require tools.gpon as gpon';
 'require tools.pp_theme as ppt';
 'require tools.pp_flash_words as ppfw';
@@ -357,7 +356,7 @@ function tools(o) {
 			kids.push(E('p', { 'class': 'ppf-bad' }, [ st.error ]));
 		if (st.doc && !st.busy)
 			kids.push.apply(kids, svReport(st.doc));
-		dom.content(node, kids);
+		ppt.content(node, kids);
 	}
 
 	function svPoll(s) {
@@ -443,7 +442,7 @@ function tools(o) {
 			return;
 		const kids = [];
 		if (free == null) {
-			dom.content(node, [ E('p', {}, [ _('Which image runs now is not known, so no image is offered for a test.') ]) ]);
+			ppt.content(node, [ E('p', {}, [ _('Which image runs now is not known, so no image is offered for a test.') ]) ]);
 			return;
 		}
 		kids.push(E('p', {}, [ _('Erases %s, writes test patterns into every block, reads them back and erases it again. The module keeps running from %s. Use it on an image you no longer need, for example before flashing a new firmware into it.')
@@ -457,7 +456,7 @@ function tools(o) {
 			kids.push(E('div', { 'class': 'ppf-meter', 'role': 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(done * 100)) },
 				[ E('i', { 'style': 'width:' + Math.round(done * 100) + '%' }) ]));
 			kids.push(gpon.notice('warn', E('p', {}, [ _('Do not power off the module. If the power fails, it still starts from %s.').format(imageName(running)) ])));
-			dom.content(node, kids);
+			ppt.content(node, kids);
 			return;
 		}
 		if (doc && FT.status.state !== 'none')
@@ -490,7 +489,7 @@ function tools(o) {
 				kids.push(E('div', { 'class': 'ppf-bar' }, [ btn(_('Erase and test %s…').format(imageName(free)), ftConfirm, 'cbi-button-negative') ]));
 			}
 		}
-		dom.content(node, kids);
+		ppt.content(node, kids);
 	}
 
 	function ftResult(d, state) {
@@ -667,7 +666,7 @@ function tools(o) {
 		}
 		steps.push(E('li', { 'class': verified ? '' : 'locked' }, s3));
 
-		dom.content(node, [
+		ppt.content(node, [
 			E('ol', { 'class': 'ppf-steps' }, steps),
 			E('p', { 'class': 'ppf-st' }, [ _('Erasing the whole area is never offered: with both copies empty the module does not start without a serial cable. Repair erases and rewrites one copy at a time, so a valid copy always remains.') ])
 		]);
@@ -857,7 +856,10 @@ function tools(o) {
 		if (d && d.available === false)
 			kids.push(E('p', {}, [ hlReason(d) ]));
 		else if (d) {
-			const name = HL.label || d.part || _('unknown');
+			/* a part the kernel's health reader does not know: its door says "unknown" and reads none of its registers; spi-nor
+			   names it (sysfs_part) */
+			const unread = (d.errors || []).indexOf('part_unknown') >= 0;
+			const name = HL.label || (unread ? d.sysfs_part : d.part) || _('unknown');
 			const el = d.err_latch || {};
 			if (d.supported) {
 				kids.push(E('p', {}, [ _('Chip: %s, with its own error correction.').format(name) ]));
@@ -870,6 +872,8 @@ function tools(o) {
 				if (d.scan)
 					kids.push.apply(kids, hlScan(d.scan));
 			}
+			else if (unread)
+				kids.push(E('p', {}, [ _('Chip: %s. Its status registers were not read: the kernel\'s health reader does not know this chip.').format(name) ]));
 			else
 				kids.push(E('p', {}, [ _('Chip: %s. It has no error correction or error latch of its own to read; its status registers are below.').format(name) ]));
 		}
@@ -896,7 +900,7 @@ function tools(o) {
 				(typeof d.cost_ms === 'number') ? E('li', { 'class': 'ppf-st' }, [ _('Read in %s s.').format((d.cost_ms / 1000).toFixed(1)) ]) : ''
 			]) ]));
 		}
-		dom.content(node, kids);
+		ppt.content(node, kids);
 	}
 
 	function hlLoad(scan) {
@@ -953,7 +957,7 @@ function tools(o) {
 		else
 			bar.push(btn(u ? _('Check again') : _('Check (read only)'), blLoad, 'cbi-button-action'), E('span', { 'class': 'ppf-st' }, [ _('Reads only; nothing is written.') ]));
 		kids.push(E('div', { 'class': 'ppf-bar' }, bar));
-		dom.content(node, kids);
+		ppt.content(node, kids);
 	}
 
 	function blLoad() {

@@ -42,7 +42,7 @@
 
 #define SID_MAX_MODELS 4
 #define SID_MAX_SHA    4
-#define SID_MAX_MAPS   2
+#define SID_MAX_MAPS   3
 #define SID_MAX_PARTS  16
 #define SID_MAX_KEYS   4
 #define SID_MAX_ENV    512u            /* env entries looked at (a U-Boot env holds ~90) */

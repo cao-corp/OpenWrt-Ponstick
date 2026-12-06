@@ -14,6 +14,8 @@
  *   the LAN exception policer    gpon.onu.lan_policer[_cir|_cbs]    N (onu.sh, after gpei)                      knobs
  *   discovery power stepping     gpon.onu.sn_power_cycling          N (onu.sh, after gpei; TASKS #605, new)     knobs
  *   the host path limit          gpon.onu.host_shaper[_rate|_burst] N (after gpei; W1154, new)                  knobs
+ *   the whole-fibre sweep        gpon.onu.pon_load_sweep            N (after gpei; W1436, new)                  knobs
+ *   the upstream start offset    gpon.onu.start_offset              N (after gpei; W1437 part SO, new)          knobs
  *   ignore PLOAM rx-loss         gpon.onu.ignore_rx_loss            N (onu.sh's `config_onu ignore`)            ignore
  *   the LCT unicast MAC filter   network.lct.* + the MAC resolver   C (lct.sh's own lan_port_mac_cfg_set)       — (F5: live here)
  *   the LCT VLAN                 network.lct.vlan / vlan_id         C (lct.sh, F6: new)                         lct_vlan
@@ -51,7 +53,10 @@ void co_knob_lan_watchdog(void);       /* onu.sh lan_watchdog */
 void co_knob_lan_policer(void);        /* onu.sh lan_policer */
 void co_knob_sn_power_cycling(void);   /* TASKS #605 (W872): mod_onu's sn_power_cycling (no shell predecessor) */
 void co_knob_host_shaper(void);        /* W1154: mod_onu's host_shaper, the host netdev's path limit (no shell predecessor) */
-/* onu.sh start()'s three, in its order, then TASKS #605's and W1154's (the boot path's `config_onu knobs`, after gpei) */
+void co_knob_pon_load_sweep(void);     /* W1436: mod_onu's pon_load_sweep; never re-arms a sweep its safety check latched off */
+void co_knob_start_offset(void);       /* W1437 SO: mod_onu's start_offset_mode from gpon.onu.start_offset (default: its .def) */
+/* onu.sh start()'s three, in its order, then TASKS #605's, W1154's, W1436's and W1437's (the boot path's `config_onu knobs`,
+ * after gpei) */
 void co_knobs_onu_boot(void);
 /* the LCT VLAN (network.lct.vlan / vlan_id) against the driver's own `lanplvcg 0`: written only when it differs */
 void co_knob_lct_vlan(void);

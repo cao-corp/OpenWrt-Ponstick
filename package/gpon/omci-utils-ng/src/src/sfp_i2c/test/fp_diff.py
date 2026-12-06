@@ -25,6 +25,10 @@ Input sets (deterministic, seeded; DOMAIN in brackets):
     ddmt / ddmv / ddmb / ddmp / ddmr (sfp_flt.h's sfp_ddm_*, the five EEPROM DDM words the daemon writes) against the same
     libgcc_s operation chain run in the oracle step by step [ddm]: temperature on every raw word under the stock defaults
     and 7 NaN / inf / zero / negative slope-offset pairs + random triples, Vcc / bias on every word, RX / TX power random.
+    SFP-SIGNED-TEMP (W1439 part SM, DEVIATIONS §G): stock's chain runs whole, and where its temperature x 256 (the double
+    before __fixunsdfsi) is BELOW ZERO the word expected is SFF-8472's signed one — floor, saturated at 0x8000 (temp_word
+    below) — instead of stock's 0; at and above zero and for a NaN stock's own word, EXACT. The sub-zero known answers
+    (-0.5, -10, -40, -55 °C, -129 °C saturated, through a zero slope: d = the offset) are checked as literal words too.
 
 Verdict per line:
   EXACT    must be byte-identical: every DDM word [ddm], every arithmetic op and conversion, the libgcc
@@ -49,7 +53,7 @@ Verdict per line:
 Exit 0 iff no EXACT mismatch, no rule broken and the LEDGER equal to the file. A missing oracle input set is a BROKEN PROBE
 (exit 2), never a pass. (TASKS #617 retired the host build of "ours" — sfp_sf.c / sfp_fp.c for x86 — with the code it tested.)
 """
-import argparse, os, random, struct, subprocess, sys
+import argparse, math, os, random, struct, subprocess, sys
 
 
 def _qemu_target_dir():
@@ -322,8 +326,10 @@ def main():
     # [ddm] the five EEPROM DDM words: ours = sfp_flt.h's sfp_ddm_* (the functions sfp_daemon.c calls), stock = the same libgcc_s
     # operation chain run in the oracle step by step (one oracle run per step). EXACT. Temperature: every raw word under the
     # stock defaults, NaN / inf / zero / negative slope-offset pairs, and random (raw, slope, offset) triples.
-    def chain(prog, inputs):
+    def chain(prog, inputs, regs_out=None):
         regs = [dict(x) for x in inputs]
+        if regs_out is not None:
+            regs_out.append(regs)
         for dst, op, s1, s2 in prog:
             lines = ["%s %s%s" % (op, s1[1:] if s1[0] == "#" else rg[s1],
                                   "" if s2 is None else " " + (s2[1:] if s2[0] == "#" else rg[s2])) for rg in regs]
@@ -341,6 +347,10 @@ def main():
     ti += [(r.randrange(65536), f32bits_of(Fraction(r.randrange(5000, 15000), 10000)),
             (lambda v: f32bits_of(Fraction(abs(v), 1000)) | (0x80000000 if v < 0 else 0) if v else 0)(r.randrange(-50000, 50000)))
            for _ in range(n // 2)]
+    # SFP-SIGNED-TEMP known answers: a zero slope makes d the offset exactly (-0.0 + offset); the word each must be, literally
+    KNOWN_T = {(0, 0, 0xbf000000): "ff80", (300, 0, 0xc1200000): "f600", (0, 0, 0xc2200000): "d800",
+               (300, 0, 0xc25c0000): "c900", (0, 0, 0xc3010000): "8000", (300, 0, 0x3f000000): "0080"}
+    ti += sorted(KNOWN_T)
     progs = {
         "ddmt": ([("d", "i2d", "raw", None), ("d", "dsub", "d", "#4071126666666666"), ("s", "f2d", "sl", None),
                   ("d", "dmul", "d", "s"), ("o", "f2d", "of", None), ("d", "dadd", "d", "o"),
@@ -362,10 +372,30 @@ def main():
                       ("t", "smul", "t", "#3b800000"), ("u", "ssub", "s", "t"), ("x", "smul", "se", "u"),
                       ("x", "smul", "x", "#41200000"), ("w", "f2u", "x", None)],
                      [{"sl": F(p[0]), "b": F(p[1]), "m": F(p[2]), "t0": F(p[3])} for p in pin], ["ddmp %x %x %x %x" % p for p in pin])
+    def temp_word(d):
+        """SFP-SIGNED-TEMP (sfp_flt.h sfp_temp_word) for d < 0: the floor as two's complement, -128 °C and below 0x8000"""
+        return "8000" if d <= -32768.0 else "%04x" % (math.floor(d) & 0xffff)
+    n_neg = 0
     for name, (prog, inputs, reqs) in sorted(progs.items()):
-        want = chain(prog, inputs)
+        regs = []
+        want = chain(prog, inputs, regs)
         if want is None:
             print("fp_diff: BROKEN PROBE — the oracle's %s chain answered short" % name); return 2
+        if name == "ddmt":
+            for i, rg in enumerate(regs[0]):
+                d = d_of_bits(rg["d"])                 # stock's temperature x 256, the double __fixunsdfsi was given
+                if d == d and d < 0.0:
+                    want[i] = temp_word(d)
+                    n_neg += 1
+            for i, t in enumerate(ti):
+                if t in KNOWN_T and want[i] != KNOWN_T[t]:
+                    print("fp_diff: BROKEN PROBE — the sub-zero known answer %s is %s by the model, %s literally" % (reqs[i], want[i], KNOWN_T[t]))
+                    return 2
+            if n_neg < 60000:
+                print("fp_diff: BROKEN PROBE — only %d sub-zero temperatures in the ddmt set (the negative pairs fed none)" % n_neg)
+                return 2
+            print("fp_diff: ddmt — %d of %d words below 0 C expected as SFP-SIGNED-TEMP (%d known answers literal), the rest "
+                  "stock's own word" % (n_neg, len(regs[0]), len(KNOWN_T)))
         add(reqs, "ddm"); oracle.extend(want)
     got = run([a.qemu, a.ours], L)
     if len(got) != len(L):

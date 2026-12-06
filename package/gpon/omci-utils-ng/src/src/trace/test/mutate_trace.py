@@ -11,7 +11,7 @@ log or RETIRED with a verdict (RETIRED below). TEST ONLY.
     mutate_trace.py --top <omci-utils-ng> --work <abs dir ending in /build/scratch/trace_mut> --make-vars "<VAR=val ...>"
                     [--only name,name]
 
-For each mutant: a COPY of the tree (src, lib, tools, tests, smoke, Makefile, and build/{mips,host,.flagsig} with their
+For each mutant: a COPY of the tree (src, lib, tools, tests, smoke, Makefile, and build/{mips,host} with their
 mtimes, so only what the mutant touches is rebuilt) under <work>/<name>/omci-utils-ng; each (file, needle, replacement)
 applied — a needle must occur exactly once, else BROKEN; the kind's commands run in the copy; the mutant is CAUGHT only if a
 command fails AND the named assertion is in the output. A CONTROL (the unmutated copy, every kind the mutants use) must pass
@@ -52,7 +52,7 @@ MUTANTS = [
      "unit", "FAIL R8 [250]"),
     ("whole_65296_missing", [(H, "cls == 250u || cls == 65296u ||", "cls == 250u ||")],
      "unit", "FAIL R8 [65296]"),
-    ("whole_65317_missing", [(H, " || cls == 65317u;", ";")],
+    ("whole_65317_missing", [(H, " || cls == 65317u ||", " ||")],
      "unit", "FAIL R8 [65317]"),
     ("zte_247_not_walked", [(H, "\tcase 247u: *sec_out = secret247;", "\tcase 0x10000u: *sec_out = secret247;")],
      "unit", "FAIL R15 [247 attr 10]"),
@@ -315,11 +315,9 @@ def main():
             shutil.copytree(os.path.join(top, sub), os.path.join(c, sub), symlinks=True,
                             ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy2(os.path.join(top, "Makefile"), c)
-        for sub in ("mips", "host"):                         # the current build, mtimes kept
-            shutil.copytree(os.path.join(top, "build", sub), os.path.join(c, "build", sub), symlinks=True,
+        for sub in ("mips", "host"):                         # the current build, mtimes kept (its flag signature with it:
+            shutil.copytree(os.path.join(top, "build", sub), os.path.join(c, "build", sub), symlinks=True,   # build/mips/.flagsig)
                             ignore=shutil.ignore_patterns("hub_*", "omio_mut", "trace_mut"))
-        if os.path.exists(os.path.join(top, "build", ".flagsig")):   # else the Makefile wipes build/mips (flag signature)
-            shutil.copy2(os.path.join(top, "build", ".flagsig"), os.path.join(c, "build", ".flagsig"))
         for f, needle, repl in (mut[1] if mut else []):
             p = os.path.join(c, f)
             t = open(p).read()

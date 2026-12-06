@@ -63,6 +63,11 @@
  * LuCI's cgi-io ACL grants) — the agent's report / issue verbs and gh_issue read them */
 #define OMNG_PONWATCH_DOC "/var/run/pon_watch.json"
 #define OMNG_PONWATCH_PACK "/tmp/pon_report.tgz"
+/* W1446 part RP (TASKS #871): the logger program — gh_issue's foreign session is exported by ITS no-consent export
+ * (`pon_watch --scrub-omci FILE`: the one scrubber) — and the foreign session's own directory (0700, RAM; one session at a time:
+ * a new id replaces it) */
+#define OMNG_BIN_PON_WATCH OMNG_SBIN "pon_watch"
+#define OMNG_GH_FOREIGN "/tmp/omci-ng-foreign"
 
 /* The package manager's per-package file lists (apk: <dir>/<package>.list, one installed path per line, shipped in each package):
  * the GPON userland's name list — pon_watch's BUILD.txt hashes every program the GPON packages install (W941). */

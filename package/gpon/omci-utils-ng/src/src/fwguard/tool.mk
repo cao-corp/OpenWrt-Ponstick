@@ -10,8 +10,9 @@
 FWGUARD_DIR := src/fwguard
 FWGUARD_BB  ?= $(BIG)/openwrt-build/openwrt/build_dir/target-mips_24kc_musl/root-lantiq/bin/busybox
 
-TOOL_TESTS += test-fwguard
+# (the behaviour row runs fwguard_test.py without its mutants; test-fwguard-mutants — MUTANT_TESTS — runs it with them)
+TOOL_TESTS += test-fwguard test-fwguard-mutants
 
-.PHONY: test-fwguard
-test-fwguard:
-	python3 $(FWGUARD_DIR)/test/fwguard_test.py --mutate $(if $(wildcard $(FWGUARD_BB)),--target-busybox $(FWGUARD_BB))
+.PHONY: test-fwguard test-fwguard-mutants
+test-fwguard test-fwguard-mutants:
+	python3 $(FWGUARD_DIR)/test/fwguard_test.py $(if $(filter %-mutants,$@),--mutate) $(if $(wildcard $(FWGUARD_BB)),--target-busybox $(FWGUARD_BB))

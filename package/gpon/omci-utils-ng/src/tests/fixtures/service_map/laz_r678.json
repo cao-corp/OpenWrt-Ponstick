@@ -27,6 +27,7 @@
   "why": "the PVID setting decides"
  },
  "service_check": {
+  "armed_by": null,
   "state": "off",
   "proto": null,
   "vid": null,
@@ -56,14 +57,16 @@
      "direction": "both",
      "tcont": {
       "inst": 32768,
-      "alloc_id": 264
+      "alloc_id": 264,
+      "olt_inst": null
      },
      "pbits": [],
      "queue": {
       "inst": 32775,
       "priority": 7,
       "weight": 128,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -133,14 +136,16 @@
      "direction": "both",
      "tcont": {
       "inst": 32769,
-      "alloc_id": 520
+      "alloc_id": 520,
+      "olt_inst": null
      },
      "pbits": [],
      "queue": {
       "inst": 32783,
       "priority": 7,
       "weight": 128,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -210,14 +215,16 @@
      "direction": "both",
      "tcont": {
       "inst": 32770,
-      "alloc_id": 1032
+      "alloc_id": 1032,
+      "olt_inst": null
      },
      "pbits": [],
      "queue": {
       "inst": 32791,
       "priority": 7,
       "weight": 128,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -287,14 +294,16 @@
      "direction": "both",
      "tcont": {
       "inst": 32770,
-      "alloc_id": 1032
+      "alloc_id": 1032,
+      "olt_inst": null
      },
      "pbits": [],
      "queue": {
       "inst": 32791,
       "priority": 7,
       "weight": 128,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -381,14 +390,16 @@
      "direction": "both",
      "tcont": {
       "inst": 32770,
-      "alloc_id": 1032
+      "alloc_id": 1032,
+      "olt_inst": null
      },
      "pbits": [],
      "queue": {
       "inst": 32791,
       "priority": 7,
       "weight": 128,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -754,5 +765,7 @@
  ],
  "conflicts": [],
  "unknown": [],
- "updated_s": 969131
+ "updated_s": 969131,
+ "not_run": [],
+ "not_run_more": 0
 }

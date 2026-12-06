@@ -30,8 +30,8 @@ GD = os.path.join(HERE, '..', 'goi_decode', 'gd_core.c')
 # (name, file, needle, replacement, the check that must fail)
 MUTANTS = [
     ('sha_ignored', 'board', 'if (sha) {', 'if (0) {', 'real.ma5671a_sha'),
-    ('env_bare_2015', 'board', 'if (BOARDS[i].release && banner_in(ver, strlen(ver), BOARDS[i].release)) {',
-     'if (BOARDS[i].release && strstr(ver, "2015.04") && strstr(BOARDS[i].release, "2015.04")) {', 'match.env_bare_2015_none'),
+    ('env_bare_2015', 'board', 'if (banner_in(ver, strlen(ver), BOARDS[i].release[j])) {',
+     'if (strstr(ver, "2015.04") && strstr(BOARDS[i].release[j], "2015.04")) {', 'match.env_bare_2015_none'),
     ('env_over_bytes', 'board', '\t\treturn NULL;                                  /* the partition was read',
      '\t\t;                                  /* the partition was read', 'match.bytes_beat_env'),
     ('banner_no_paren', 'board', '"U-Boot %s ("', '"%s"', 'match.release_prefix_none'),

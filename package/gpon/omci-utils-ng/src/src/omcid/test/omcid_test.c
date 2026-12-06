@@ -21,12 +21,44 @@
 
 int fails, checks;
 
+/* OMCID_TEST_STOP=<text> (TASKS #834 part BL5: test/cli_mutants.py's early stop): the run ends at the FIRST failing check whose
+ * FAIL line — its first line, as the harness splits the output — contains <text>: that line printed, then the summary (marked
+ * "stopped"), exit 1 without the exit handlers (no leak scan of a run stopped half-way). Up to that check the run IS the whole
+ * run, so its output is a prefix of the whole run's: a mutant the whole run catches by a check naming <text> is caught by the
+ * same first check, and one it does not catch runs every test. Unset or empty: the whole run. */
+static int stop_here(const char *name)
+{
+	static const char *stop;
+	static int got;
+	if (!got) {
+		stop = getenv("OMCID_TEST_STOP");
+		got = 1;
+	}
+	if (!stop || !*stop)
+		return 0;
+	size_t n = strcspn(name, "\r\n");
+	char *line = malloc(n + 6);
+	if (!line)
+		return 0;
+	memcpy(line, "FAIL ", 5);
+	memcpy(line + 5, name, n);
+	line[n + 5] = 0;
+	int hit = strstr(line, stop) != NULL;
+	free(line);
+	return hit;
+}
+
 void expect(int cond, const char *name)
 {
 	checks++;
 	if (!cond) {
 		fails++;
 		SAY("FAIL %s\n", name);
+		if (stop_here(name)) {
+			SAY("omcid_test: %d checks, %d failures (stopped at the first failing check naming OMCID_TEST_STOP)\n", checks,
+			    fails);
+			_exit(1);
+		}
 	}
 }
 
@@ -1166,6 +1198,31 @@ long omcid_test_lib_read(void *user, const char *path, char *buf, u32 cap)
 		return -EFBIG;
 	buf[n] = 0;
 	return (long)n;
+}
+
+/* W1440 S1 (omcid_test.h): the synthetic library's text with synth_rows and synth_slot BY NAME ONLY (evidence provisional) */
+static bool syn_flip_one(char *buf, size_t cap, const char *name)
+{
+	static const char EV[] = ",\"evidence\":\"model\"";
+	char entry[64], *e, *next, *v;
+	size_t len = strlen(buf), add = sizeof "provisional" - sizeof "model";
+	snprintf(entry, sizeof entry, "{\"name\":\"%s\",", name);
+	if (!(e = strstr(buf, entry)))
+		return false;
+	next = strstr(e + 1, "{\"name\":");   /* (the entry's own members only: the next device's object starts there) */
+	v = strstr(e, EV);
+	if (!v || (next && v > next) || len + add + 1u > cap)
+		return false;
+	v += sizeof EV - 1 - (sizeof "model\"" - 1);
+	memmove(v + add, v, len + 1u - (size_t)(v - buf));
+	memcpy(v, "provisional", sizeof "provisional" - 1);
+	return true;
+}
+
+bool omcid_test_syn_by_name(char *buf, size_t cap)
+{
+	bool r = syn_flip_one(buf, cap, "synth_rows");
+	return syn_flip_one(buf, cap, "synth_slot") && r;
 }
 
 const char *omcid_test_lib_file(void)

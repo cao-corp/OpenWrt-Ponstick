@@ -6,6 +6,7 @@
 
 #define KB_VENDOR_ADTN "ADTN"   /* Adtran */
 #define KB_VENDOR_ALCL "ALCL"   /* Nokia */
+#define KB_VENDOR_AVMG "AVMG"   /* AVM */
 #define KB_VENDOR_BDCM "BDCM"   /* BDCOM */
 #define KB_VENDOR_CALX "CALX"   /* Calix */
 #define KB_VENDOR_CDKT "CDKT"   /* C-Data */
@@ -13,6 +14,7 @@
 #define KB_VENDOR_CIOT "CIOT"   /* CIG */
 #define KB_VENDOR_CXNK "CXNK"   /* Calix */
 #define KB_VENDOR_DAHU "DAHU"   /* Dahua */
+#define KB_VENDOR_DLNK "DLNK"   /* D-Link */
 #define KB_VENDOR_DSNW "DSNW"   /* DASAN */
 #define KB_VENDOR_DZSI "DZSI"   /* DZS */
 #define KB_VENDOR_ECIT "ECIT"   /* ECI Telecom */
@@ -23,6 +25,7 @@
 #define KB_VENDOR_HWTC "HWTC"   /* Huawei */
 #define KB_VENDOR_ISKT "ISKT"   /* Iskratel */
 #define KB_VENDOR_LEOX "LEOX"   /* Leox */
+#define KB_VENDOR_MSTC "MSTC"   /* MitraStar */
 #define KB_VENDOR_NOKA "NOKA"   /* Nokia */
 #define KB_VENDOR_NOKW "NOKW"   /* Nokia */
 #define KB_VENDOR_PTIN "PTIN"   /* Altice Labs (PT Inovacao) */

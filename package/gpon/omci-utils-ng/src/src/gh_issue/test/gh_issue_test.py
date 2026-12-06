@@ -741,6 +741,16 @@ def checks(box, pki, state, only=None):
         serve("good")
 
     if want("consent"):
+        # W1446 RP: the sentence true for the kind — model_works: one public issue and NO gist; model_data: the gist with the
+        # scrubbed session / the sealed block; an unknown kind refused
+        rc1, j1, _, _ = box.run("consent", "--kind", "model_works")
+        rc2, j2, _, _ = box.run("consent", "--kind", "model_data")
+        rc3, j3, _, _ = box.run("consent", "--kind", "bug")
+        rc4, j4, _, _ = box.run("consent", "--kind", "nope")
+        check("consent_per_kind", rc1 == 0 and "ONE public issue" in j1["text"] and "no gist" in j1["text"] and
+              rc2 == 0 and "secret gist" in j2["text"] and "sealed block" in j2["text"] and "without personal data" in j2["text"] and
+              rc3 == 0 and "secret gist" in j3["text"] and j3["kind"] == "bug" and rc4 == 2 and j4["code"] == "usage",
+              "%r %r %r %r" % (j1, j2, j3, j4))
         rc, j, _, _ = box.run("consent")
         check("consent", rc == 0 and j and j["code"] == "consent" and "public issue" in j["text"] and "secret gist" in j["text"],
               repr(j))
@@ -835,6 +845,11 @@ def checks(box, pki, state, only=None):
         check("logout", rc == 0 and j and j["code"] == "logged-out" and not os.path.exists(tok_path) and
               j["revoke_url"].endswith(CLIENT_ID), repr(j))
 
+
+    # ---- W1446 part RP (TASKS #871): the foreign session, the model reports (I4, I5) ----------------------------------------
+    if any(want(n) for n in ("foreign", "foreign_bounds", "model_dry", "model_post", "model_fallback")):
+        foreign_and_model(box, state, want)
+
     if want("cli"):
         rc, _, out, _ = box.run("--help")
         check("cli_help", rc == 0 and out.startswith("usage: gh_issue"))
@@ -844,6 +859,215 @@ def checks(box, pki, state, only=None):
     if srv["s"]:
         srv["s"].stop()
     check("token_in_no_output", not any(fg.TOKEN in o for o in OUTPUTS), "a run printed the token")
+
+
+
+# ------------------------------------------------------------------------------------------- W1446 part RP
+# THE FAKES (host shell, run as gh_issue's children through qemu's execve): pon_watch --scrub-omci prints the REAL scrubbed text of
+# foreign_frames.py's session (foreign_scrubbed.txt, the patched logger's output) and keeps the log it was handed; omng
+# `profile scan FILE --json` refuses a file holding OWN_CANARY (this unit's value: the real scan is profile_test.py's group
+# `foreign`) and
+# `agent model_report --json` prints MODEL_DOC (part RU's command, standing in)
+OWN_CANARY = "OWNSERIAL0042"
+MODEL_DOC = {"model": {"device": "g010g_r", "build": "3FE49717AOCK67"}, "fidelity": {"g": 2, "l": "runs", "s": "firmware"},
+             "olt": {"vendor": "ALCL", "version": "x"}, "services_delivered": 3, "hours_in_o5": 51.5, "reregistrations": 1,
+             "requests": {"262": {"set": 8}}, "asked_unknown": [{"attr": "263.5", "reads": 2}], "original_is_model": "yes"}
+FAKE_PW = """#!/bin/sh
+# fake pon_watch --scrub-omci FILE (W1446 RP): mode from %(root)s/fake_pw.mode
+m=$(cat '%(root)s/fake_pw.mode' 2>/dev/null)
+[ "$1" = --scrub-omci ] || exit 3
+cp "$2" '%(root)s/last.omci'
+case "$m" in
+fail) echo 'pon_watch: BROKEN PROBE' >&2; exit 2 ;;
+nomask) echo '# pon_watch --scrub-omci: (no personal-data line)'; echo 'body' ;;
+own) cat '%(fix)s'; echo '#99 t=99s up ONU>OLT tci=0x0099 Get response class 257 (ONU2-G) inst 0x0000 %(own)s' ;;
+*) cat '%(fix)s' ;;
+esac
+"""
+FAKE_OMNG = """#!/bin/sh
+# fake omng (W1446 RP): profile scan FILE --json · agent model_report --json
+if [ "$1" = profile ] && [ "$2" = scan ] && [ "$4" = --json ]; then
+  echo "$3" >> '%(root)s/scans.log'
+  if grep -q '%(own)s' "$3"; then
+    echo '{"ok":false,"code":"refused","refused":{"field":"the file","why":"the GPON serial of this unit","advice":"change it"}}'
+    exit 4
+  fi
+  echo '{"ok":true,"code":"clean","refused":null}'; exit 0
+fi
+if [ "$1" = agent ] && [ "$2" = model_report ]; then cat '%(root)s/model_doc.json'; exit 0; fi
+exit 2
+"""
+
+
+def foreign_and_model(box, state, want):
+    sys.path.insert(0, HERE)
+    import foreign_frames as ff
+    root = box.root
+    fix = os.path.join(HERE, "foreign_scrubbed.txt")
+    os.makedirs(box.path("/usr/sbin"), exist_ok=True)
+    for name, text in (("pon_watch", FAKE_PW), ("omng", FAKE_OMNG)):
+        f = box.path("/usr/sbin/" + name)
+        open(f, "w").write(text % {"root": root, "fix": fix, "own": OWN_CANARY})
+        os.chmod(f, 0o755)
+    open(box.path("/model_doc.json"), "w").write(json.dumps(MODEL_DOC))
+    mode = box.path("/fake_pw.mode")
+    open(mode, "w").write("ok")
+    fdir = box.path("/tmp/omci-ng-foreign")
+    F = ff.frames()
+
+    def put(seq, frames, sid="s1", direction=None):
+        return box.run("foreign", "put", "--input", "-", stdin=json.dumps({"id": sid, "seq": seq, "frames": frames, "dir": direction}))
+
+    def none_of(text, extra=()):
+        low = text.lower()
+        return [c for c in list(ff.CANARIES) + list(extra) if c.lower() in low]
+
+    if want("foreign_bounds") or want("foreign"):
+        bad = []
+        for name, fr in (("40 B", F[0][:80]), ("a device id 0x0b", F[0][:6] + "0b" + F[0][8:]), ("not hex", "zz" * 44),
+                         ("50 B", F[0] + "0000")):
+            rc, j, _, _ = put(0, [fr])
+            if not (rc == 2 and j and j["code"] == "bad-input"):
+                bad.append("%s: %r" % (name, j))
+        rc, j, _, _ = put(0, [F[0]] * 257)
+        if not (rc == 2 and j and j["code"] == "bad-input"):
+            bad.append("257 frames: %r" % j)
+        rc, j, _, _ = put(0, [F[0]], direction="up")
+        if not (rc == 2 and j and j["code"] == "bad-input"):
+            bad.append("dir up: %r" % j)
+        rc, j, _, _ = put(1, [F[0]], sid="nosuch")
+        if not (rc == 6 and j and j["code"] == "unknown-session"):
+            bad.append("no session: %r" % j)
+        check("foreign_bounds", not bad, "; ".join(bad))
+        # at most 4,096 frames a session: the 17th chunk of 256 is refused and the session goes
+        rc, j = 0, None
+        for k in range(17):
+            rc, j, _, _ = put(k, [F[k % len(F)]] * 256, sid="big")
+            if rc:
+                break
+        check("foreign_cap", k == 16 and rc == 6 and j and j["code"] == "too-large" and not os.path.exists(os.path.join(fdir, "frames")),
+              "chunk %d: %r" % (k, j))
+
+    if want("foreign") or want("model_dry") or want("model_post") or want("model_fallback"):
+        open(mode, "w").write("ok")
+        rc1, j1, _, _ = put(0, F[:5])
+        rc2, j2, _, _ = put(2, F[5:])                                  # out of order
+        rc3, j3, _, _ = put(1, F[5:])
+        rcd, jd, outd, errd = box.run("foreign", "done", "--input", "-", stdin='{"id":"s1"}')
+        sess = os.path.join(fdir, "session.txt")
+        txt = open(sess).read() if os.path.exists(sess) else ""
+        log = open(box.path("/last.omci"), "rb").read() if os.path.exists(box.path("/last.omci")) else b""
+        import struct
+        hdr = struct.unpack(">16I", log[:64]) if len(log) >= 64 else (0,) * 16
+        if want("foreign"):
+            check("foreign_put", rc1 == 0 and j1["frames"] == 5 and rc2 == 6 and j2["code"] == "out-of-order" and rc3 == 0 and
+                  j3["frames"] == len(F), "%r %r %r" % (j1, j2, j3))
+            # the frames as a format-3 OMCI log (omci_log.h: 'OMLG', version 3, head = the record count) handed to the logger
+            check("foreign_log", hdr[0] == 0x4F4D4C47 and hdr[1] == 3 and hdr[5] == len(F) and hdr[12] == 0, repr(hdr[:13]))
+            st = os.stat(fdir)
+            check("foreign_done", rcd == 0 and jd and jd["code"] == "foreign-done" and jd["frames"] == len(F) and
+                  jd["path"] == "/tmp/omci-ng-foreign/session.txt" and txt == open(fix).read() and
+                  jd["personal_data"] == "personal data: masked (no consent)" and (st.st_mode & 0o777) == 0o700 and
+                  (os.stat(sess).st_mode & 0o777) == 0o600 and not os.path.exists(box.path("/tmp/omci-ng-foreign/session.omci")),
+                  "%r %s" % (jd, errd[-200:]))
+            check("foreign_no_canary", not none_of(outd + errd + txt), repr(none_of(outd + errd + txt)))
+            # a second session replaces the first
+            rcx, jx, _, _ = put(0, F[:2], sid="s2")
+            check("foreign_replaces", rcx == 0 and jx["frames"] == 2 and not os.path.exists(sess), repr(jx))
+            # the logger's export that does not say "masked": nothing kept; a failing export: refused; an own value: refused
+            for m, code, name in (("nomask", "scrub-failed", "foreign_judged"), ("fail", "scrub-failed", "foreign_scrub_fails"),
+                                  ("own", "own-value", "foreign_own_value")):
+                open(mode, "w").write(m)
+                rcm, jm, om, em = box.run("foreign", "done", "--input", "-", stdin='{"id":"s2"}')
+                check(name, rcm == 6 and jm and jm["code"] == code and not os.path.exists(sess) and OWN_CANARY not in om + em and
+                      (m != "own" or "the GPON serial of this unit" in jm["error"]), "%r" % jm)
+            # back to the planted session for the model checks below
+            open(mode, "w").write("ok")
+            put(0, F[:5])
+            put(1, F[5:])
+            box.run("foreign", "done", "--input", "-", stdin='{"id":"s1"}')
+
+    if want("model_dry") or want("model_post") or want("model_fallback"):
+        sealed = os.path.join(fdir, "sealed.txt")
+        src = box.path("/tmp/unreadable.bin")
+        open(src, "wb").write(b"\x7fELF not a log " * 100)
+        box.run("seal", "--in", src, "--out", sealed)
+
+    def md(**kw):
+        d = {"kind": "model_data", "device": "g010g_r", "consent": True, "session": "/tmp/omci-ng-foreign/session.txt"}
+        d.update(kw)
+        for k in ("session", "sealed"):
+            if d.get(k):
+                d[k] = box.path(d[k])
+        return json.dumps({k: v for k, v in d.items() if v is not None})
+
+    def mw(**kw):
+        d = {"kind": "model_works", "consent": True, "model_report": MODEL_DOC}
+        d.update(kw)
+        return json.dumps({k: v for k, v in d.items() if v is not None})
+
+    if want("model_dry"):
+        rc, j, out, err = box.run("submit", "--dry-run", "--input", "-", stdin=md(sealed="/tmp/omci-ng-foreign/sealed.txt"))
+        g = (j or {}).get("gist") or {}
+        check("model_data_dry", rc == 0 and j["code"] == "dry-run" and j["labels"] == ["model-data", "model:g010g_r"] and
+              j["title"].startswith("[Model data] g010g_r") and g.get("public") is False and
+              g.get("files") == ["README.md", "details.json", "foreign_session.txt", "sealed.txt"] and
+              (g.get("session_head") or "").startswith("# pon_watch --scrub-omci") and j["report"] is None and
+              j["fallback"]["new_issue_url"], repr(j)[:600])
+        check("model_data_dry_no_canary", not none_of(out + err), repr(none_of(out + err)))
+        rc, j, out, err = box.run("submit", "--dry-run", "--input", "-", stdin=mw())
+        check("model_works_dry", rc == 0 and j["labels"] == ["model-works", "model:g010g_r"] and j["gist"] is None and
+              j["model_report_source"] == "input" and '"asked_unknown":[{"attr":"263.5","reads":2}]' in j["body"].replace(" ", "") and
+              j["body"].startswith("g010g_r works on this line: 3 services delivered, 51.5 hours in service. The operator's own ONT "
+                                   "is this model: yes.\n\n") and j["title"].startswith("[Model works] g010g_r"),
+              repr(j)[:600])
+        rc, j, out, err = box.run("submit", "--dry-run", "--input", "-", stdin=json.dumps({"kind": "model_works", "consent": True}))
+        check("model_works_from_omng", rc == 0 and j and j["model_report_source"] == "omng" and j["labels"][1] == "model:g010g_r",
+              repr(j)[:300])
+        planted = dict(MODEL_DOC, note="x " + OWN_CANARY)
+        rc, j, out, err = box.run("submit", "--dry-run", "--input", "-", stdin=mw(model_report=planted))
+        check("model_works_own_value", rc == 6 and j and j["code"] == "own-value" and OWN_CANARY not in out + err, repr(j))
+        rc, j, _, _ = box.run("submit", "--dry-run", "--input", "-", stdin=md(session="/tmp/unreadable.bin"))
+        check("model_data_session_elsewhere", rc == 2 and j and j["code"] == "bad-input", repr(j))
+        rc, j, _, _ = box.run("submit", "--dry-run", "--input", "-", stdin=md(session=None, sealed="/tmp/unreadable.bin"))
+        check("model_data_not_sealed", rc == 2 and j and j["code"] == "bad-input", repr(j))
+        rc, j, _, _ = box.run("submit", "--dry-run", "--input", "-", stdin=json.dumps({"kind": "model_data", "device": "g010g_r"}))
+        check("model_data_nothing", rc == 2 and j and j["code"] == "bad-input", repr(j))
+
+    if want("model_post"):
+        open(box.path("/etc/omci_github.token"), "w").write(fg.TOKEN + "\nocto-owner\ngist,public_repo\n")
+        os.chmod(box.path("/etc/omci_github.token"), 0o600)
+        forget_last(box)
+        state.reset()
+        rc, j, out, err = box.run("submit", "--input", "-", stdin=mw())
+        iss = [r for r in state.requests if r["method"] == "POST" and r["path"].endswith("/issues")]
+        body = json.loads(iss[0]["body"]) if iss else {}
+        check("model_works_post", rc == 0 and j and j["code"] == "posted" and j["gist"] is None and
+              not any(r["path"] == "/gists" for r in state.requests) and body.get("labels") == ["model-works", "model:g010g_r"] and
+              "```json" in body.get("body", ""), repr(j)[:300])
+        forget_last(box)
+        state.reset()
+        rc, j, out, err = box.run("submit", "--input", "-", stdin=md(sealed="/tmp/omci-ng-foreign/sealed.txt"))
+        gp = [r for r in state.requests if r["path"] == "/gists"]
+        gdoc = json.loads(gp[0]["body"]) if gp else {}
+        iss = [r for r in state.requests if r["method"] == "POST" and r["path"].endswith("/issues")]
+        body = json.loads(iss[0]["body"]) if iss else {}
+        files = gdoc.get("files", {})
+        check("model_data_post", rc == 0 and j and j["code"] == "posted" and gdoc.get("public") is False and
+              sorted(files) == ["README.md", "details.json", "foreign_session.txt", "sealed.txt"] and
+              files["foreign_session.txt"]["content"] == open(fix).read() and
+              files["sealed.txt"]["content"].startswith("MA5671A-SEALED-1\n") and
+              body.get("labels") == ["model-data", "model:g010g_r"] and j["gist"]["url"] in body.get("body", ""), repr(j)[:300])
+        allbytes = " ".join(r["body"].decode("latin1") if isinstance(r["body"], bytes) else str(r["body"]) for r in state.requests)
+        check("model_post_no_canary", not none_of(out + err + allbytes), repr(none_of(out + err + allbytes)))
+
+    if want("model_fallback"):
+        rc, j, out, _ = box.run("fallback", "--input", "-", stdin=mw())
+        check("model_works_fallback", rc == 0 and j and j["code"] == "fallback" and json.loads(j["document"]) == MODEL_DOC and
+              "asked_unknown" not in j["new_issue_url"] and j["labels"] == ["model-works", "model:g010g_r"], repr(j)[:300])
+        rc, j, out, _ = box.run("fallback", "--input", "-", stdin=md(sealed="/tmp/omci-ng-foreign/sealed.txt"))
+        check("model_data_fallback", rc == 0 and j and [f["name"] for f in j["files"]] == ["foreign_session.txt", "sealed.txt"] and
+              "PLANT" not in j["new_issue_url"], repr(j)[:300])
 
 
 def pem_checks(pem, work):

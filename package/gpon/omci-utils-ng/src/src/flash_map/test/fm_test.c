@@ -409,6 +409,38 @@ static void t_decide(void)
 		f.span = 0x740000 - 4 * FM_BLOCK;
 		expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_NO_FIT, "fm:image1.image0_smaller");
 	}
+	/* ONE firmware partition (a Zyxel PMG3000-D20B on our image, pmg3000_sim.OUR_PARTS): every job refuses one_slot ALONE, the
+	 * map's parts are the kernel's top-level rows by offset; the MA5671A's two layouts are not one */
+	{
+		static const char M3[] = "dev:    size   erasesize  name\nmtd0: 00060000 00010000 \"uboot\"\nmtd1: 00010000 00010000 "
+					 "\"uboot_env\"\nmtd2: 00780000 00010000 \"linux\"\nmtd3: 00010000 00010000 \"SECTION_EGIS\"\n"
+					 "mtd4: 001f0000 00010000 \"kernel\"\nmtd5: 00450000 00010000 \"rootfs\"\n"
+					 "mtd6: 00140000 00010000 \"rootfs_data\"\n";
+		static const s64 O3[] = { 0, 0x60000, 0x70000, 0x7F0000, 0x70000, 0x260000, 0x6B0000 };
+		memset(&f, 0, sizeof f);
+		fm_rows_set(&f, (int)mtd_rows(M3, sizeof M3 - 1, f.m, FM_MTD_MAX));
+		for (u32 i = 0; i < f.nm; i++) f.m[i].offset = O3[i];
+		f.cmdline_read = f.root_flash = f.env_read = true;
+		f.committed = f.valid[0] = f.valid[1] = -1;
+		f.running = fm_running(&f);
+		f.span = 0x6B0000 - 0x70000;
+		expect(fm_one_slot(&f) && f.running == -1, "fm:one.detected");
+		expect(fm_copy_decide(&f, 1, &t) == OMNG_FR_ONE_SLOT && t == -1, "fm:one.copy");
+		expect(fm_layout_decide(&f, true, 0, 1, &op) == OMNG_FR_ONE_SLOT && op == FM_OP_NONE, "fm:one.single");
+		expect(fm_layout_decide(&f, false, FM_FACTORY_B, 1, &op) == OMNG_FR_ONE_SLOT, "fm:one.factory");
+		expect(fm_refusals_layout(&f) == OMNG_FR_ONE_SLOT, "fm:one.boundary");
+		u32 idx[FM_MTD_MAX], n = fm_top_rows(&f, idx, FM_MTD_MAX);
+		expect(n == 4 && idx[0] == 0 && idx[1] == 1 && idx[2] == 2 && idx[3] == 3, "fm:one.top_rows");
+		expect(fm_flash_end(&f) == 0x800000, "fm:one.flash_end");
+		facts0(&f);
+		expect(!fm_one_slot(&f), "fm:one.not_two");
+		static const char M4[] = "dev:    size   erasesize  name\nmtd0: 00040000 00010000 \"uboot\"\nmtd1: 00080000 00010000 "
+					 "\"uboot_env\"\nmtd2: 00f40000 00010000 \"linux\"\n";
+		static const s64 O4[] = { 0, 0x40000, 0xC0000 };
+		fm_rows_set(&f, (int)mtd_rows(M4, sizeof M4 - 1, f.m, FM_MTD_MAX));
+		for (u32 i = 0; i < f.nm; i++) f.m[i].offset = O4[i];
+		expect(!fm_one_slot(&f), "fm:one.not_single");
+	}
 	/* the names disagree with the command line: unknown */
 	facts0(&f);
 	strlcpy(f.mtdparts, "sflash:256k(uboot)ro,512k(uboot_env),7424k(image0),8192k(linux)", sizeof f.mtdparts);
@@ -420,7 +452,7 @@ static void t_decide(void)
 		for (u32 k = 0; k < i; k++) own = own && !str_eq(omng_fr_at(k)->code, r->code) && !str_eq(omng_fr_at(k)->text, r->text);
 		expect(r && r->bit == 1u << i && !str_eq(omng_fr_code(r->bit), "?") && r->text[0] && own, "fm:refusal.named");
 	}
-	expect(!omng_fr_at(OMNG_FR_N) && str_eq(omng_fr_code(1u << OMNG_FR_N), "?"), "fm:refusal.table_end");
+	expect(!omng_fr_at(OMNG_FR_N) && (OMNG_FR_N >= 32 || str_eq(omng_fr_code(1u << (OMNG_FR_N & 31)), "?")), "fm:refusal.table_end");
 }
 
 /* ============================================================================================== JFFS2 */

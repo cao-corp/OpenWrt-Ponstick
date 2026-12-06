@@ -8,7 +8,7 @@ difference, attribute by attribute — then classifies it against a LEDGER of th
 source. "From the OLT point of view there should be no distinction" (user, 2026-11-03): an unledgered difference is a defect.
 
     oem_answer_diff.py diff --worker WORK/worker.json --recording REC --ledger LEDGER.json [--tx TXLOG] [--json OUT] [--show N]
-                       [--expect-open REGISTER]
+                       [--expect-open REGISTER] [--persona DEVICE]
     oem_answer_diff.py selftest                           the classifier's mutants (synthetic frames, no run), < 1 s
 
 WHAT IS COMPARED (per request, by message type):
@@ -552,11 +552,13 @@ def point_json(p):
             "upload": p.upload, "detail": p.detail}
 
 
-def run_diff(worker, rec, ledger_path, show=8, js=None, tx=None, expect_open=None):
+def run_diff(worker, rec, ledger_path, show=8, js=None, tx=None, expect_open=None, persona=None):
     w = json.load(open(worker))
     # the classes laid out by the persona the run answered as (worker.json `persona`, corpus_run's record of omcid.json) — W1171:
-    # the G-010G-R's 65296 is not the FGW6's (attribute 10: 12 bytes, not 24); no persona recorded = the FGW6's first, as before
-    lay = layout(((w.get("persona") or {}).get("name")) or "fgw6")
+    # the G-010G-R's 65296 is not the FGW6's (attribute 10: 12 bytes, not 24); no persona recorded = the FGW6's first, as before;
+    # `persona` (--persona, W1441 part TX): a library device named instead — an installed local profile (x_…) is in no library
+    # this tool reads, so its run names the device it was built from
+    lay = layout(persona or ((w.get("persona") or {}).get("name")) or "fgw6")
     replies = w.get("replies") or []
     recs = records(rec)
     pairs = pairs_of(recs, replies)
@@ -648,13 +650,13 @@ def mib_readout(path):
     return out
 
 
-def run_upload(worker, rec, ledger_path, seq=None, mib=None, js=None, show=400):
+def run_upload(worker, rec, ledger_path, seq=None, mib=None, js=None, show=400, persona=None):
     """ONE upload of a run (the last, or the one whose MIB upload request is `seq`) as `diff` compares it (uploads_of +
     upload_cmp + the ledger) with what a proof of it cites: each side's counts, the MEs of each side, the OLT's Creates of the
     run with both results and whether this upload holds each instance, and each OPEN point's side and whether its instance id
     is that of a 45 / 47 / 130 the OLT created (W1334 T12: until then a scratch script beside the tool, which drifted from it)"""
     w = json.load(open(worker))
-    lay = layout(((w.get("persona") or {}).get("name")) or "fgw6")
+    lay = layout(persona or ((w.get("persona") or {}).get("name")) or "fgw6")
     replies = w.get("replies") or []
     recs = records(rec)
     pairs = pairs_of(recs, replies)
@@ -1001,6 +1003,8 @@ def main(argv=None):
                     "sequence number (default: the last upload)")
     ap.add_argument("--mib", default=None, help="upload: our MIB read-out (omci_mib's dump) - each Create and OPEN point "
                     "says whether it holds the instance")
+    ap.add_argument("--persona", default=None, help="the library device whose class layouts read the run (default: the run's "
+                    "own persona; an installed local profile x_… names the device it was built from)")
     ap.add_argument("--tx", default=None, help="our omcid's sent frames (default: ours/out/omci_tx.log beside --worker)")
     ap.add_argument("--expect-open", default=None, metavar="REGISTER",
                     help="rc 0 iff the OPEN differences are exactly the register's rows (a NEW one or a STALE row: rc 1)")
@@ -1023,8 +1027,10 @@ def main(argv=None):
         ap.error("--tx and --expect-open are diff's (upload compares one upload, no ONU-initiated message)")
     try:
         if a.cmd == "upload":
-            return run_upload(a.worker, a.recording, a.ledger, a.seq, a.mib, a.json, 400 if a.show is None else a.show)
-        return run_diff(a.worker, a.recording, a.ledger, 8 if a.show is None else a.show, a.json, a.tx, a.expect_open)
+            return run_upload(a.worker, a.recording, a.ledger, a.seq, a.mib, a.json, 400 if a.show is None else a.show,
+                              a.persona)
+        return run_diff(a.worker, a.recording, a.ledger, 8 if a.show is None else a.show, a.json, a.tx, a.expect_open,
+                        a.persona)
     except (Broken, OSError, ValueError, KeyError) as e:
         print("oem_answer_diff: BROKEN PROBE: %s" % e)
         return 2

@@ -31,7 +31,6 @@ SID_DIR  := src/stick_id
 # the stick_id applet's files — the ONE list (W917, #658 F-R): omng links it (src/omng/tool.mk, read after every tool.mk),
 # and a build here that links the applet derives from it
 OMNG_SRC_stick_id         := src/stick_id/stick_id.c   # ui_core.c + ui_hash.c: OMNG_SHARED (W852)
-OMNG_DEP_stick_id         := src/stick_id/sticks_gen.h
 # the core and the board / maker reader are OMNG_SHARED (src/omng/tool.mk); since W1291 only stick_id calls them (sfp_i2c's guard of
 # sfp_eeprom.default.a0_source is the census of the router's bus), and the core reads that census through sfp_rd.c
 SID_OMNG_SHARED           := src/stick_id/sid_core.c src/stick_id/sid_read.c
@@ -76,7 +75,7 @@ test-stick_id-rpc:
 	        --root $(SID_UCODE_ROOT) --qemu $(QEMU) --work $$d; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 test-stick_id-mutants: $(BH)/sid_host $(BM)/omng $(BM)/libng.a | $(SCRATCH)
 	d=$(SID_WORK).mut.$$$$; python3 $(SID_DIR)/test/sid_mutate.py --top $(abspath .) --work $$d \
-	        --host-cc "$(HOSTCC) $(HOST_TEST_FL) $(SID_INC)" --pure "$(PURE_SRC)" --qemu $(QEMU) \
+	        --qemu $(QEMU) \
 	        --tester-logs $(SID_TESTER_LOGS) --real $(SID_REAL) && \
 	python3 $(SID_DIR)/test/sid_rpc.py --plugin $(STICK_ID_LUCI_PLUGIN) --acl $(STICK_ID_LUCI_ACL) --root $(SID_UCODE_ROOT) \
 	        --qemu $(QEMU) --work $$d/rpc --mutants; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc

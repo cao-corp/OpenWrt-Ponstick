@@ -58,6 +58,7 @@
 #include "omcid_profile.h"          /* W1189: the status document's `persona` member */
 #include "omcid_equip.h"            /* W1334 part O6i: THE RUN told as omcid_omcc_set tells it (omcid_omcc_version_of) */
 #include "../common/omng_ident.h"
+#include "../common/omng_mac.h"     /* W1446 IDR: the card-identity source mac (omng_mac_unit) */
 #include "../common/omng_status.h"
 #include "omcid_rbjson.h"            /* W1408: the two status documents' text (omcid_doc_render) */
 #include "../config_onu/co_pure.h"   /* co_trim: config_onu reads the identity texts trimmed (TASKS #621) */
@@ -190,19 +191,6 @@ void omcid_ident_lay(const u8 *b, u32 n, u32 size, bool space, u8 *out)
 	memset(out + n, space ? ' ' : 0, size - n);
 }
 
-/* ... a TEXT t in the identity grammar (omng_ident.h), decoded whole.
- * A KNOWN DIFFERENCE FROM r657, not from stock2 (DEVIATIONS §G "ONE identity mechanism"): r657's rule engine read the
- * option's text through a 64-byte buffer (omci_ngd ngd_uci_raw), so a text over 63 characters (an equipment id of twenty
- * \xHH escapes is 80) was cut before it was decoded; here the whole text is decoded */
-static void ident_lay_text(const char *t, u32 size, bool space, u8 *out)
-{
-	u8 b[256];
-	u32 n = omng_ident_decode(t, b, sizeof b);
-	if (n > sizeof b)
-		n = sizeof b;
-	omcid_ident_lay(b, n, size, space, out);
-}
-
 /* the padding in force: THE CELL LOOP's setting row ident_pad — the MODEL's member (W1334 §5.6 part O2: no owner's option; a
  * family never states it), else nul */
 bool omcid_cfg_pad_space(const struct omcid_profile *pr)
@@ -269,7 +257,7 @@ static u8 ident_src(const struct omcid_profile *pr, u32 which, const char *t, co
  * coordinate in the custom profile's `list cell`, which the resolver judged — omcid_profile.c prof_cells; C1: a profile never
  * states a common row — and a SETTING's item of its `list policy`: the card identity, the IOP mask — part O3), the layers under the owner (struct
  * omcid_profile layer[]: the model, the family — §5.5 (A): a statement is in force unless its evidence is provisional and its
- * layer is no model the owner chose by name and no `+` switch applies it, or a `-` switch sets it aside), THE MODULE. A cell
+ * layer is an automatic model or a family and no `+` switch applies it, or a `-` switch sets it aside), THE MODULE. A cell
  * row reads the layer's cell of its coordinate; a SETTING row (no coordinate: the padding, the card identity, the IOP mask —
  * §5.5 (B): the unit, the model, never a family) the model's member. In each layer image 1 takes image 0's version unless it
  * has its own (omcid_profile.h R3).
@@ -349,7 +337,7 @@ static bool setting_states(const struct omcid_profile *pr, u32 l, const struct p
 	const struct omcid_persona *q = omcid_prof_layer(pr, l);
 	if (!q || q->kind == OMCID_PK_FAMILY)
 		return false;
-	return str_eq(f->id, "ident_pad") ? q->ident_pad != 0 : str_eq(f->id, "card_identity") ? q->cp_sync != 0 :
+	return str_eq(f->id, "ident_pad") ? q->ident_pad != 0 : str_eq(f->id, "card_identity") ? q->card_stated :
 	       str_eq(f->id, "iop_mask") ? q->iop_set : false;
 }
 
@@ -557,6 +545,94 @@ const char *omcid_cfg_sw_text(const struct omcid_cfg *c, u32 img, u8 *from)
 	return omcid_cfg_label_text(c, OMCID_PL_SW0 + (img ? 1u : 0u), from);
 }
 
+/* ==== W1446 IDR: THE CARD-IDENTITY DERIVATION (omcid_config.h) ==== */
+void omcid_card_preset(u32 word, u8 *card)
+{
+	memset(card, 0, 6);
+	if (word >= OMCID_ME6_VERSION)
+		card[gk_ucell_kind_of(6, 4)] = GK_CS_ONT_VERSION;
+	if (word >= OMCID_ME6_ALL) {
+		card[gk_ucell_kind_of(6, 5)] = GK_CS_VENDOR_ID;
+		card[gk_ucell_kind_of(6, 9)] = GK_CS_EQUIPMENT_ID;
+	}
+}
+
+u32 omcid_card_word(const u8 *card)
+{
+	if (card[gk_ucell_kind_of(6, 4)] != GK_CS_ONT_VERSION)
+		return OMCID_ME6_OFF;
+	return card[gk_ucell_kind_of(6, 5)] == GK_CS_VENDOR_ID && card[gk_ucell_kind_of(6, 9)] == GK_CS_EQUIPMENT_ID ? OMCID_ME6_ALL :
+	       OMCID_ME6_VERSION;
+}
+
+u16 omcid_card_lay(const struct omcid_ident *id, u16 cls, const struct me_class *k, u8 *data)
+{
+	u16 laid = 0;
+	unsigned kc, ka, kw;
+	for (u32 i = 0; id && k && i < 6u && gk_ucell_kind(i, &kc, &ka, &kw); i++) {
+		if (kc != cls || !(id->card_laid & (1u << i)))
+			continue;
+		for (u8 j = 0; j < k->nattr; j++)
+			if (k->attrs[j].number == ka && k->attrs[j].size == kw && (u32)k->attrs[j].offset + kw <= OMCID_ME_DATA_MAX) {
+				memcpy(data + k->attrs[j].offset, id->card_val[i], kw);
+				laid |= omci_attr_bit((u8)ka);
+			}
+	}
+	return laid;
+}
+
+/* map -> c->id: each kind's source and, where the module lays it, its bytes — a label's as its own coordinate presents it (THE
+ * LAYING), the ONT version not where its text is the stock "CC4.A" (7b.3: r657's rule kept), the serial's vendor
+ * code (W1079 serial_prefix: the 4 letters, never the rest of the credential), the unit's MAC (U-Boot ethaddr, omng_mac.h's
+ * rule), empty = zero bytes; `serial` is the module's own read of 6.3 (never laid). A source with no value in force: not laid */
+static void card_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io, const u8 *map, const char *const *t)
+{
+	struct omcid_ident *id = &c->id;
+	unsigned kc, ka, kw;
+	memcpy(id->card_src, map, sizeof id->card_src);
+	id->card_word = (u8)omcid_card_word(map);
+	for (u32 i = 0; i < 6u && gk_ucell_kind(i, &kc, &ka, &kw); i++) {
+		u8 *v = id->card_val[i];
+		bool laid = true;
+		memset(v, 0, sizeof id->card_val[i]);
+		switch (map[i]) {
+		case GK_CS_ONT_VERSION: case GK_CS_EQUIPMENT_ID: case GK_CS_VENDOR_ID: {
+			/* the label's bytes AS ITS OWN COORDINATE PRESENTS THEM (THE LAYING: 256.2 / 257.1 / 256.1 in force, the model's
+			 * padding), the field's first bytes — the ONT version not where its text is the stock "CC4.A" (7b.3) */
+			u32 w = map[i] == GK_CS_ONT_VERSION ? OMCID_PL_VERSION : map[i] == GK_CS_EQUIPMENT_ID ? OMCID_PL_EQUIP :
+				OMCID_PL_VENDOR;
+			u8 b[32];
+			laid = t[w] && !(w == OMCID_PL_VERSION && str_eq(t[w], OMCID_CFG_STOCK_VER));
+			if (laid) {
+				memset(b, 0, sizeof b);
+				label_lay_text(&c->prof, w, t[w], b);
+				memcpy(v, b, OMCID_PL_LEN[w] < kw ? OMCID_PL_LEN[w] : kw);
+			}
+			break;
+		}
+		case GK_CS_SERIAL_VENDOR:
+			if ((laid = c->serial_prefix[0] != 0))
+				memcpy(v, c->serial_prefix, 4);
+			break;
+		case GK_CS_MAC: {
+			char ea[32];
+			unsigned char m[6];
+			eget(io, "ethaddr", ea, sizeof ea);
+			if ((laid = omng_mac_unit(ea, 0, m)))
+				memcpy(v, m, 6);
+			break;
+		}
+		case GK_CS_EMPTY:
+			break;
+		default:   /* none, and serial: the module's own read */
+			laid = false;
+			break;
+		}
+		if (laid)
+			id->card_laid |= (u16)(1u << i);
+	}
+}
+
 static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 {
 	struct omcid_ident *id = &c->id;
@@ -565,7 +641,6 @@ static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 	const struct omcid_cell *x;
 	struct omcid_cell tmp;
 	const char *t[OMCID_PL__N];
-	bool space;
 	memset(id, 0, sizeof *id);
 	id->on = true;
 	id->tm = -1;
@@ -575,7 +650,6 @@ static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 	 * its own padding, the model's padding fills what it leaves) — every label text below is laid by THE LAYING
 	 * (omcid_cfg_label_lay: the one rule persona.json's label cells read too, W1334 part O9b) */
 	id->pad_space = omcid_cfg_pad_space(pr);
-	space = id->pad_space;
 	/* t[] = the text in force (the unit's taken text, else the model's cell) — the one text every rule below reads: the
 	 * padding and ME 6 'all' included (C2: a refused text is no value anywhere; until part O2 those two read the owner's text
 	 * as it was even where it was refused, r657's rules) */
@@ -595,23 +669,21 @@ static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 	/* the traffic management option (the loop): the custom profile's cell 256.4, else the model's (onu-g-tm-option-N) */
 	if ((x = omcid_prof_cell_val(pr, omcid_prof_row("tm_option"), &tmp)))   /* profile-mutant:tm_cell */
 		id->tm = (int)omcid_cell_num(x);
-	/* ME 6 (R3): the custom profile's item card_identity (0 too: its word's index is the mode), else the base's, else off.
-	 * Mode 1 = 7b.3: every circuit pack's version is the ONU-G version in force unless that text is "CC4.A"; then (all)
-	 * me6-identity / me6-identity-space */
-	u32 card;
-	if (omcid_prof_from(pr, "card_identity") == OMCID_BY_PROFILE && omcid_prof_policy_states(pr, "card_identity", &card))
-		id->me6 = (u8)card;   /* (its words 0 | 1 | all = OMCID_ME6_OFF | _VERSION | _ALL) */
-	else if (omcid_prof_from(pr, "card_identity") == OMCID_BY_MODEL)   /* profile-mutant:card_base */
-		id->me6 = (u8)(d->cp_sync - 1u);
-	if (id->me6 != OMCID_ME6_OFF && t[OMCID_PL_VERSION] && !str_eq(t[OMCID_PL_VERSION], OMCID_CFG_STOCK_VER)) {
-		(void)omng_ident_decode(t[OMCID_PL_VERSION], id->me6_version, 14);
-		id->me6_version_set = true;
-	}
-	if (id->me6 == OMCID_ME6_ALL && t[OMCID_PL_VENDOR] && t[OMCID_PL_VERSION] && t[OMCID_PL_EQUIP]) {
-		id->me6_all = true;   /* (ME 6's attributes 4 / 5 / 9 — no label's own coordinate: the vendor id padded too) */
-		ident_lay_text(t[OMCID_PL_VERSION], 14, space, id->me6_a_version);
-		ident_lay_text(t[OMCID_PL_VENDOR], 4, space, id->me6_a_vendor);
-		ident_lay_text(t[OMCID_PL_EQUIP], 20, space, id->me6_a_equip);
+	id->tm_owner = id->tm >= 0 && omcid_prof_from(pr, "tm_option") != OMCID_BY_MODEL;   /* (W1444 TM: wins over a mode's value) */
+	/* THE CARD-IDENTITY DERIVATION (W1446 IDR; R3): the custom profile's item card_identity (a preset: 0 too), else the base's
+	 * cp_hw_ver_sync, else nothing — card_resolve lays each source's bytes */
+	{
+		u32 card;
+		u8 pre[6];
+		const u8 *map = NULL;
+		if (omcid_prof_from(pr, "card_identity") == OMCID_BY_PROFILE && omcid_prof_policy_states(pr, "card_identity", &card)) {
+			omcid_card_preset(card, pre);
+			map = pre;
+		} else if (omcid_prof_from(pr, "card_identity") == OMCID_BY_MODEL && d) {   /* profile-mutant:card_base */
+			map = d->card;
+		}
+		if (map)
+			card_resolve(c, io, map, t);
 	}
 	/* ME 7: software-version-image(-space) on both instances, then software-version-image-1(-space) on instance 1 — a typed
 	 * version applies (W1189 R3: the on / off option beside it is gone), else the base's sample; in each layer image 1 takes
@@ -635,6 +707,35 @@ static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 	 * the custom profile's, else the model's) */
 	if ((x = omcid_prof_cell_val(pr, omcid_prof_row("product_code"), &tmp)))   /* profile-mutant:product_code */
 		id->product = (int)omcid_cell_num(x);
+	/* W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (gpon.onu.unit_cell) — item by item, as the resolver judges a custom
+	 * profile's cells: an item THE validator's grammar refuses, a coordinate named again and an item past the most are refused
+	 * (counted, never quoted: the values are the unit's own), the others kept */
+	{
+		static char raw[OMCID_UNIT_MAX * (GK_PCELL_ITEM_MAX + 1u) + 1u];
+		char item[GK_PCELL_ITEM_MAX + 1u], why[160];
+		if (uget(io, "gpon.onu.unit_cell", raw, sizeof raw))
+			for (const char *p = raw; *p;) {
+				size_t l = strcspn(p, " ");
+				struct gk_ucell u;
+				bool ok = l && l < sizeof item && id->unit_n < OMCID_UNIT_MAX;
+				if (ok) {
+					memcpy(item, p, l);
+					item[l] = 0;
+					ok = gk_ucell_parse(item, &u, why, sizeof why);
+				}
+				for (u32 j = 0; ok && j < id->unit_n; j++)
+					ok = !(id->unit[j].cls == u.cls && id->unit[j].inst == u.inst && id->unit[j].attr == u.attr);
+				if (ok)
+					id->unit[id->unit_n++] = u;
+				else if (l && id->unit_refused < 255u)
+					id->unit_refused++;
+				p += l;
+				if (*p)
+					p++;
+			}
+		explicit_bzero(raw, sizeof raw);
+		explicit_bzero(item, sizeof item);
+	}
 	/* the LOID pair (D37): UCI first, an absent / blank / refused option leaves the env (stock2's source) */
 	{
 		/* the A2 fields: LOID 191..214, LOID password 215..226 (sfp_img.c) — omng_loid.h's keys and lengths */
@@ -765,6 +866,14 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	(void)uget(io, "gpon.onu.equipment_id", c->equipment_id, sizeof c->equipment_id);
 	(void)uget(io, "gpon.onu.ont_version", c->ont_version, sizeof c->ont_version);
 	(void)uget(io, "gpon.onu.omcc_version", omcc, sizeof omcc);
+	{
+		/* W1447 part USO: the upstream grant scheme's owner setting and learning switch — omcid shows which source chose the
+		 * starting scheme (omcid_soe.c: the one precedence config_onu applied at boot, on the same inputs) */
+		char l[8] = "";
+		(void)uget(io, "gpon.onu.start_offset", c->soe_owner, sizeof c->soe_owner);
+		(void)uget(io, "gpon.onu.start_offset_learn", l, sizeof l);
+		c->soe_learn = gk_flag("gpon.onu.start_offset_learn", l);
+	}
 	{
 		/* Phase 4's input: THE LCT device rule (gk_lct_device, W1035) — netifd's answer, asked only when the configuration has
 		 * the interface; else network.lct.device when the option exists (an empty one too: netifd's precedence), else the
@@ -1068,7 +1177,7 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	}
 	c->xf.id = &c->id;   /* profile-mutant:shape_owner_xf */
 	c->xf.ident = c->id.vendor_src == OMCID_ID_CONFIG || c->id.equip_src == OMCID_ID_CONFIG || c->id.equip_pad ||
-		      c->id.version_set || c->id.me6_version_set || c->id.me6_all;
+		      c->id.version_set || c->id.card_laid;
 	c->xf.active = c->xf.ident || c->xf.prx126 || c->xf.slot >= 0 || c->xf.ip_hosts;
 	/* W1189: the shape-bound facts (R4) and the keys of the profile */
 	omcid_profile_finish(c);
@@ -1339,13 +1448,35 @@ void omcid_cfg_log(const struct omcid_cfg *c, omcid_cfg_say_fn say, void *user)
 			snprintf(l, sizeof l, "[omcid] Patching MIB: pon_slot=%d (0x%02x)", c->xf.slot, (unsigned)c->xf.slot);
 		say(user, l);
 	}
-	if (c->id.me6_version_set) {
-		const char *th = omcid_cfg_label_text(c, OMCID_PL_VERSION, NULL);
-		snprintf(l, sizeof l, "[omcid] Patching MIB: syncing Circuit Pack version to ont_version=%s", th ? th : c->ont_version);
-		say(user, l);
+	{   /* W1446 IDR: the card-identity derivation — r657's two decision lines where its presets say them (7b.3's version sync; 'all'),
+	     * one line for any other kind laid: the kinds and their sources, never a value */
+		const int k4 = gk_ucell_kind_of(6, 4), k5 = gk_ucell_kind_of(6, 5), k9 = gk_ucell_kind_of(6, 9);
+		const struct omcid_ident *x = &c->id;
+		bool v4 = (x->card_laid & (1u << k4)) && x->card_src[k4] == GK_CS_ONT_VERSION;
+		bool all = v4 && (x->card_laid & (1u << k5)) && x->card_src[k5] == GK_CS_VENDOR_ID && (x->card_laid & (1u << k9)) &&
+			   x->card_src[k9] == GK_CS_EQUIPMENT_ID;
+		char w[160] = "";
+		unsigned kc, ka, kw;
+		if (v4) {
+			const char *th = omcid_cfg_label_text(c, OMCID_PL_VERSION, NULL);
+			snprintf(l, sizeof l, "[omcid] Patching MIB: syncing Circuit Pack version to ont_version=%s", th ? th : c->ont_version);
+			say(user, l);
+		}
+		if (all) {
+			snprintf(l, sizeof l, "[omcid] Patching MIB: circuit packs carry the identity (card_identity=all)");
+			say(user, l);
+		}
+		for (u32 i = 0; i < 6u && gk_ucell_kind(i, &kc, &ka, &kw); i++)
+			if ((x->card_laid & (1u << i)) && !(v4 && (int)i == k4) && !(all && ((int)i == k5 || (int)i == k9)))
+				snprintf(w + strlen(w), sizeof w - strlen(w), "%s%u.%u<-%s", w[0] ? " " : "", kc, ka, gk_card_src_word(x->card_src[i]));
+		if (w[0]) {
+			snprintf(l, sizeof l, "[omcid] Patching MIB: the cards carry the identity (%s)", w);
+			say(user, l);
+		}
 	}
-	if (c->id.me6_all) {   /* TASKS #621: the card identity 'all' (r657's shipped-off rule me6-identity) */
-		snprintf(l, sizeof l, "[omcid] Patching MIB: circuit packs carry the identity (card_identity=all)");
+	if (c->id.unit_n || c->id.unit_refused) {   /* W1446 ED1 (4): counted, never a value (the unit's own) */
+		snprintf(l, sizeof l, "[omcid] The unit's own card values (gpon.onu.unit_cell): %u taken, %u refused", (unsigned)c->id.unit_n,
+			 (unsigned)c->id.unit_refused);
 		say(user, l);
 	}
 }
@@ -1413,7 +1544,7 @@ static void ident_render(const struct omcid_rb_ops *rb, const struct omcid_cfg *
 	static const char *const SWR[2] = { "sw_version_0", "sw_version_1" };
 	bool on = c->from_uci && id->on;
 	rb->boolean(rb->u, "applied", on);
-	rb->str(rb->u, "me6", on ? me6n[id->me6 % 3u] : "off");
+	rb->str(rb->u, "me6", on ? me6n[id->card_word % 3u] : "off");   /* (W1446 IDR: the preset the derivation is, or summarises) */
 	if (!on) {
 		rb->null(rb->u, "sources");
 		rb->null(rb->u, "presented");
@@ -1465,7 +1596,8 @@ void omcid_cfg_render(const struct omcid_rb_ops *rb, const struct omcid_cfg *c, 
 	if (c->from_uci) {
 		static const char *const names[] = { "identity", "veip_prx126", "pon_slot", "me6_version", "ip_hosts" };
 		bool on[5] = { c->id.vendor_src == OMCID_ID_CONFIG || c->id.equip_src == OMCID_ID_CONFIG || c->id.equip_pad ||
-			       c->id.version_set || c->id.me6_all, xf->prx126, xf->slot >= 0, c->id.me6_version_set,
+			       c->id.version_set || c->id.card_laid, xf->prx126, xf->slot >= 0,
+			       (c->id.card_laid & (1u << gk_ucell_kind_of(6, 4))) != 0,
 			       xf->ip_hosts != 0 };
 		for (u32 i = 0; i < 5; i++)
 			if (on[i])

@@ -87,10 +87,10 @@ enum omcid_uni_map { OMCID_UNI_MAP_LCT = 0, OMCID_UNI_MAP_VEIP, OMCID_UNI_MAP_XD
 
 /* me.flags bits this group sets (DATA: stock2 keeps them in its struct me word +56): bit 0 = the ME is HIDDEN from the
  * MIB upload (set by ME 11's init when the LAN is not available @0x421eec, by ME 347's init @0x418a1a, and by the template's
- * "?" prefix — data_1v_8q.ini l.53 "? 11 0x0101 ..."); bit 16 = administratively LOCKED (ME 11 @0x421bf0, 264 @0x424872,
- * 329 @0x426c76). Our omcid.h keeps bit 0 for OMCI_ME_F_INITIALIZED, so the values below are OURS (INFERENCE). */
+ * "?" prefix — data_1v_8q.ini l.53 "? 11 0x0101 ..."). Our omcid.h keeps bit 0 for OMCI_ME_F_INITIALIZED, so the value
+ * below is OURS (INFERENCE). Stock2's bit 16 = administratively LOCKED (ME 11 @0x421bf0, 264 @0x424872, 329 @0x426c76, 53,
+ * 83) is written and never read: not kept (W1433 AU6) — the lock lives in the ME's own Administrative-state attribute. */
 #define OMCID_ME_F_HIDDEN       0x00000100u
-#define OMCID_ME_F_ADMIN_LOCKED 0x00010000u
 
 /* G.988 action 18 = Test (omcid.h's OMCI_ACT_TEST is 16 — that is Alarm; reported, not edited). */
 #define OMCID_UNI_ACT_TEST 18u

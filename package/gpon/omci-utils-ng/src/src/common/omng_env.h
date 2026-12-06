@@ -132,7 +132,8 @@ extern void (*omng_env_written_hook)(struct omng_uenv *x);
  *    (every writer of ours asks omng_uenv_safety itself; uboot-tools' fw_setenv refuses on its own — its patch 110). Returns
  *    OMNG_ENVSAFE_*. */
 /* 5. PREINIT (W950): the env config to open before the overlay holds /etc/fw_env.config — NULL (it exists) or tmpcfg, written
- *    with this board's geometry on the mtd /proc/mtd names "uboot_env" (omng_env.c; unit_env's reset and flash_map's preinit). */
+ *    on the mtd /proc/mtd names "uboot_env" with the copies its SIZE holds (omng_envsafe_copies: the pair, or one copy), or
+ *    removed when there is none (omng_env.c; unit_env's reset and flash_map's preinit). */
 const char *omng_uenv_preinit_cfg(const char *tmpcfg);
 #define OMNG_ENV_UNSAFE_FLAG "/var/run/omci-ng/uboot_env_unsafe"
 int omng_env_boot_check(const char *flag, const char *tag);

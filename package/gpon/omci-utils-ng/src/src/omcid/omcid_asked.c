@@ -578,3 +578,36 @@ void omcid_asked_flush(void)
 		doc_write();
 	}
 }
+
+/* ---- W1446 RU (TASKS #871, the interface I3): WHICH OF A MODEL'S UNKNOWN VALUES THIS LINE'S OLT READ — from the expectations above,
+ * nothing new recorded. A value counts as READ when the OLT asked for it: a Get, a Get current data or a Get next whose mask names
+ * the attribute (`read[]`). A Set / Set table / Create does NOT count: the OLT then writes ITS OWN value over the one the module
+ * presents, so the original ONT's value there is not what the OLT decided on (the write is in `written[]`, and a Create's
+ * attributes are not even recorded per attribute: counting them would grow the record for no decision). The MIB upload carries
+ * every attribute of every instance, so it tells nothing about one: not counted either. */
+u32 omcid_asked_reads(u16 cls, u8 attr)
+{
+	for (u32 i = 0; attr >= 1u && attr <= 16u && i < g_ncls; i++)
+		if (g_cls[i].cls == cls)
+			return g_cls[i].read[attr - 1u];
+	return 0;
+}
+
+void omcid_asked_unknown_render(const struct omcid_rb_ops *rb, const char *const *attrs, u32 n)
+{
+	rb->array_open(rb->u, "asked_unknown");
+	for (u32 i = 0; i < n; i++) {
+		unsigned c = 0, a = 0;
+		char tail;
+		u32 r;
+		if (!attrs[i] || sscanf(attrs[i], "%u.%u%c", &c, &a, &tail) != 2 || c > 0xffffu || a < 1u || a > 16u)
+			continue;   /* (not CLASS.ATTRIBUTE: a coordinate of another form names no attribute the OLT reads) */
+		if (!(r = omcid_asked_reads((u16)c, (u8)a)))
+			continue;
+		rb->table_open(rb->u, NULL);
+		rb->str(rb->u, "attr", attrs[i]);
+		rb->u32(rb->u, "reads", r);
+		rb->table_close(rb->u);
+	}
+	rb->array_close(rb->u);
+}

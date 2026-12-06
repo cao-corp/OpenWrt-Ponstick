@@ -3,7 +3,7 @@
 """sid_mutate.py — the mutation half of `make test-stick_id` (TASKS #640, W847): each C mutant of sid_core.c (or of a library
 it reads through: lib/mtd/mtd.c, the mtdparts= parser since W908) must make a NAMED check of sid_test.py fail. TEST ONLY.
 
-    sid_mutate.py --top <omci-utils-ng> --work DIR --host-cc "<cc + flags + includes>" --pure "<lib PURE sources>" --qemu Q
+    sid_mutate.py --top <omci-utils-ng> --work DIR --qemu Q
                   [--tester-logs DIR]
 
 Each mutant is built as a HOST core (sid_host.c + the mutated sid_core.c, ASan/UBSan) and run through sid_test.py's host groups
@@ -11,7 +11,7 @@ Each mutant is built as a HOST core (sid_host.c + the mutated sid_core.c, ASan/U
 exactly once is BROKEN (the runner is stale), never skipped. The runner is tools/mutlib.py (mutants in parallel).
 rc 0 every mutant caught · 1 one survived · 2 BROKEN PROBE
 """
-import argparse, os, re, shlex, sys
+import argparse, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
@@ -106,38 +106,26 @@ def run_test(a, host, d, groups="maker,board,eeprom,user,corpus"):
 
 
 def build(a, d, m=None):
-    """the host core in d from sid_core.c and --pure, with m's edits (sid_core.c or a PURE library) swapped in"""
+    """the host core in d: build/host/sid_host's own command (mutlib.compile_cmd) with m's edits (sid_core.c or a PURE
+    library) swapped in"""
     texts = mutlib.mutate_texts(m, lambda f: open(os.path.join(a.top, f)).read()) if m else {}
-    srcs = [CORE] + ["src/uboot_inspect/ui_core.c", "src/uboot_inspect/ui_hash.c", "src/sfp_i2c/sfp_img.c", "src/sfp_i2c/sfp_rd.c",
-                     "src/common/omng_status.c"] + a.pure.split()
-    for f in texts:
-        if f not in srcs:
-            raise mutlib.Broken("the library %s is not in --pure" % f)
-    paths = []
-    for f in srcs:
-        if f in texts:
-            p = os.path.join(d, os.path.basename(f))
-            open(p, "w").write(texts[f])
-            paths.append(p)
-        else:
-            paths.append(os.path.join(a.top, f))
-    out = os.path.join(d, "sid_host")
-    p = mutlib.sh(shlex.split(a.host_cc) + ["-o", out, os.path.join(a.top, "src/stick_id/test/sid_host.c")] + paths, cwd=a.top)
-    if p.rc:
-        raise mutlib.Broken("does not compile\n" + p.out[-800:])
-    return out
+    swaps = {}                             # build/host/sid_host's own command (a.host_base), each mutated file swapped in
+    for f, text in texts.items():
+        p = os.path.join(d, os.path.basename(f))
+        open(p, "w").write(text)
+        swaps[f] = p
+    return mutlib.rebuild(a.top, a.host_base, "build/host/sid_host", swaps, os.path.join(d, "sid_host"))
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--top", required=True)
     ap.add_argument("--work", required=True)
-    ap.add_argument("--host-cc", required=True)
-    ap.add_argument("--pure", required=True)
     ap.add_argument("--qemu")
     ap.add_argument("--tester-logs")
     ap.add_argument("--real")
     a = ap.parse_args()
+    a.host_base = mutlib.compile_cmd(a.top, "build/host/sid_host", CORE)      # the rule's own command, never a list of ours
     a.top = os.path.abspath(a.top)
 
     def control(d):

@@ -36,15 +36,25 @@ static const struct me_attr td_attrs[] = {
 /* me_update (DATA: stock2 @0x424254): CIR = data 0-3, PIR = 4-7 (big-endian), both x125 when the IOP mask has 0x10
  * (omci_iop_mask_isset(ctx, 16) @0x4242a0 — OLT rates in kbit/s -> bytes/s; MrLenin's DIVERGENCES §11b lists 5 isset
  * calls and misses this sixth); then omci_api_traffic_descriptor_update(me_id, cir, pir, cbs 8-11, pbs 12-15, color
- * mode 16, ingress 17, egress 18, meter type 19). Failure -> -13. CORRECTED vs 4.5.0 (no IOP x125). */
+ * mode 16, ingress 17, egress 18, meter type 19). Failure -> -13. CORRECTED vs 4.5.0 (no IOP x125).
+ * OMCID-FIX(td rate saturates) — W1433 AU6: stock2's x125 is a 32-bit multiply, so a rate above 34,359,738 kbit/s wrapped —
+ * some wraps into the accepted range (34,400,000 -> 5,032,704 B/s, a 40-Mbit/s shaper for a 34-Gbit/s descriptor). The
+ * product is taken in 64 bits and saturates at 0xFFFFFFFF: every such rate is above OMCID_TD_RATE_MAX, so it is refused as
+ * every other out-of-range rate is; nothing in range changes, and no value gains a meaning it did not have. */
+static u32 td_kbit_to_bytes(u32 kbit)
+{
+	u64 b = (u64)kbit * 125u;
+	return b > 0xffffffffu ? 0xffffffffu : (u32)b;
+}
+
 static enum omci_result td_update(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	const u8 *d = me->data;
 	u32 cir = q32(d, 0), pir = q32(d, 4);
 	(void)mib;
 	if (omcid_iop_isset(ctx, 0x10u)) {
-		cir *= 125u;
-		pir *= 125u;
+		cir = td_kbit_to_bytes(cir);
+		pir = td_kbit_to_bytes(pir);
 	}
 	return omci_api_traffic_descriptor_update(ctx, me->instance, cir, pir, q32(d, 8), q32(d, 12),
 						  d[16], d[17], d[18], d[19]) ? OMCI_MR_PROC_ERR : OMCI_MR_OK;

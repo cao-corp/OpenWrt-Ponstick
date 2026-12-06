@@ -1,6 +1,6 @@
 {
  "format": 1,
- "note": "TASKS #497: SHARED by omci-utils-ng config_onu (test/uboot_test.c via uboot_vec.py) and luci-app-gpon tools/gpon_uboot.js (port_scoping/scripts/luci_uboot_check.py). SYNTHETIC values only (D12). Findings are 'level code[:arg]' sorted; diff maps name -> new value, null = delete. The expand strings and line_long entries were computed by an independent Python interpreter of the same U-Boot subset. W735 (2026-10-08): the kernelN_from_sf template (W729's, kept), kernelN_from_sf_std (absent or the stock text; allow class 3 = set or delete) and the boot_imageN retry half (finding sf_fallback / sf_fallback_now); both base hashes re-pinned by Python zlib over the 21 names; the C-only 'sf' section = config_onu uboot_sf's composer. W729's spi_hz_value, sf_differ and 'clock' section are gone with the Clocks page. W1186 (2026-11-09): max_kernel_size and ram_addr are read the way U-Boot reads them (co_uboot.h cu_uboot_hex): an optional lowercase 0x before a hex digit, hex digits, nothing else, at most 0xFFFFFFFF; the 'uboot_hex' section pins that parser in both implementations. sf case s_live_fast_mks_0x: a tester's env holds max_kernel_size=0x400000; the bring-up's uboot_sf fast must compose the same writes. W1189 (2026-11-10, spec \u00a72 G5): the U-Boot variables mib_file and omci_iop_mask are no longer read by this firmware \u2014 finding info unused_variable:NAME for each one set (the old override_mib / override_iop and the UCI facts 'luci' they compared with are gone); both stay delete-only names so the page can remove them.",
+ "note": "TASKS #497: SHARED by omci-utils-ng config_onu (test/uboot_test.c via uboot_vec.py) and luci-app-gpon tools/gpon_uboot.js (port_scoping/scripts/luci_uboot_check.py). SYNTHETIC values only (D12). Findings are 'level code[:arg]' sorted; diff maps name -> new value, null = delete. The expand strings and line_long entries were computed by an independent Python interpreter of the same U-Boot subset. W735 (2026-10-08): the kernelN_from_sf template (W729's, kept), kernelN_from_sf_std (absent or the stock text; allow class 3 = set or delete) and the boot_imageN retry half (finding sf_fallback / sf_fallback_now); both base hashes re-pinned by Python zlib over the 21 names; the C-only 'sf' section = config_onu uboot_sf's composer. W729's spi_hz_value, sf_differ and 'clock' section are gone with the Clocks page. W1186 (2026-11-09): max_kernel_size and ram_addr are read the way U-Boot reads them (co_uboot.h cu_uboot_hex): an optional lowercase 0x before a hex digit, hex digits, nothing else, at most 0xFFFFFFFF; the 'uboot_hex' section pins that parser in both implementations. sf case s_live_fast_mks_0x: a tester's env holds max_kernel_size=0x400000; the bring-up's uboot_sf fast must compose the same writes. W1189 (2026-11-10, spec \u00a72 G5): the U-Boot variables mib_file and omci_iop_mask are no longer read by this firmware \u2014 finding info unused_variable:NAME for each one set (the old override_mib / override_iop and the UCI facts 'luci' they compared with are gone); both stay delete-only names so the page can remove them. W1435 UH (2026-11-29): the console note follows the board's rule (omng_board_console): every facts set carries console true / false / null \u2014 what config_onu uboot_state sends and the page's validator reads (gpon_uboot.js has no copy of the rule) \u2014 and a case may name its board (absent = the default row); the C test checks each case's console fact IS the board's rule on its asc0. The cig_asc0_* cases: unset / 0 / 2 = on, 1 / 3 = off.",
  "known_good_len": 301,
  "envs": {
   "spare": {
@@ -88,7 +88,8 @@
      "kind": "stock"
     }
    ],
-   "identical": true
+   "identical": true,
+   "console": false
   },
   "live": {
    "slots": [
@@ -107,7 +108,8 @@
      "kind": "empty"
     }
    ],
-   "identical": true
+   "identical": true,
+   "console": true
   }
  },
  "cases": [
@@ -1488,6 +1490,153 @@
     "findings": [
      "caution committed_stock",
      "caution console_off"
+    ]
+   },
+   "facts_set": {
+    "console": true
+   }
+  },
+  {
+   "name": "cig_asc0_unset",
+   "why": "W1435 UH: the G-010S-A's U-Boot runs the console while bit 0 of asc0 is clear (unset = on); a console= token on the boot line",
+   "board": "cig",
+   "env": "spare",
+   "facts": "spare",
+   "facts_set": {
+    "console": true
+   },
+   "draft": {},
+   "expect": {
+    "diff": {},
+    "findings": [
+     "caution committed_stock"
+    ]
+   },
+   "env_del": [
+    "asc0"
+   ]
+  },
+  {
+   "name": "cig_asc0_0",
+   "why": "W1435 UH: the G-010S-A's U-Boot runs the console while bit 0 of asc0 is clear (unset = on); a console= token on the boot line",
+   "board": "cig",
+   "env": "spare",
+   "facts": "spare",
+   "facts_set": {
+    "console": true
+   },
+   "draft": {},
+   "expect": {
+    "diff": {},
+    "findings": [
+     "caution committed_stock"
+    ]
+   },
+   "env_set": {
+    "asc0": "0"
+   }
+  },
+  {
+   "name": "cig_asc0_1",
+   "why": "W1435 UH: the G-010S-A's U-Boot runs the console while bit 0 of asc0 is clear (unset = on); a console= token on the boot line",
+   "board": "cig",
+   "env": "spare",
+   "facts": "spare",
+   "facts_set": {
+    "console": false
+   },
+   "draft": {},
+   "expect": {
+    "diff": {},
+    "findings": [
+     "caution committed_stock",
+     "caution console_unused"
+    ]
+   },
+   "env_set": {
+    "asc0": "1"
+   }
+  },
+  {
+   "name": "cig_asc0_2",
+   "why": "W1435 UH: the G-010S-A's U-Boot runs the console while bit 0 of asc0 is clear (unset = on); a console= token on the boot line",
+   "board": "cig",
+   "env": "spare",
+   "facts": "spare",
+   "facts_set": {
+    "console": true
+   },
+   "draft": {},
+   "expect": {
+    "diff": {},
+    "findings": [
+     "caution committed_stock"
+    ]
+   },
+   "env_set": {
+    "asc0": "2"
+   }
+  },
+  {
+   "name": "cig_asc0_3",
+   "why": "W1435 UH: the G-010S-A's U-Boot runs the console while bit 0 of asc0 is clear (unset = on); a console= token on the boot line",
+   "board": "cig",
+   "env": "spare",
+   "facts": "spare",
+   "facts_set": {
+    "console": false
+   },
+   "draft": {},
+   "expect": {
+    "diff": {},
+    "findings": [
+     "caution committed_stock",
+     "caution console_unused"
+    ]
+   },
+   "env_set": {
+    "asc0": "3"
+   }
+  },
+  {
+   "name": "cig_asc0_unset_noconsole",
+   "why": "W1435 UH: on the G-010S-A an unset asc0 is a running console; no console= token on the boot line",
+   "board": "cig",
+   "env": "live",
+   "facts": "live",
+   "env_del": [
+    "asc0"
+   ],
+   "draft": {
+    "set": {
+     "max_kernel_size": "280000"
+    }
+   },
+   "expect": {
+    "diff": {
+     "max_kernel_size": "280000"
+    },
+    "findings": [
+     "caution console_off"
+    ]
+   }
+  },
+  {
+   "name": "default_asc0_unset",
+   "why": "W1435 UH: on a board without a decoded rule an unset asc0 says nothing about the console (as before)",
+   "env": "spare",
+   "facts": "spare",
+   "facts_set": {
+    "console": null
+   },
+   "env_del": [
+    "asc0"
+   ],
+   "draft": {},
+   "expect": {
+    "diff": {},
+    "findings": [
+     "caution committed_stock"
     ]
    }
   },

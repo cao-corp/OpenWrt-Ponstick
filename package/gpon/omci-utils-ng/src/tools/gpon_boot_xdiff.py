@@ -45,7 +45,10 @@ and the new side logs that it moved it — that one line new-only, /etc/omci-ng/
 reader's value, the env's current copy the reference's without the variable; the other copy and the flags are the writes'
 order, not compared), and D-20 (W1000: the boot without an LCT address — the reference's misspelled `[lct.sh] Invaild ip
 address …` line and the new side's `[config_onu] No LCT address …` line, one for one; declared only where the reference HAS the
-lct.sh line — a native reference's own config_onu line is compared as it is), and D-21 (W1023 — W1020 O3; W1026, vie_native.d21
+lct.sh line — a native reference's own config_onu line is compared as it is), and D-31 (W1433 AU3, vie_native.d31's
+pair: lct.sh's `Setting Lct Proto back to static ... uci set network.lct.proto=static`, which set nothing, and the new side's
+`[config_onu] The LCT interface's protocol is <proto>, not static: left as configured.` line, as many times on each side; the
+reference's text is the same in a script and a native reference, so it is declared for both), and D-21 (W1023 — W1020 O3; W1026, vie_native.d21
 — the ONE model, L1 calls it too: the onu step's gtccs / gtci / psmcs / gpei / gpe_tod_nmea_cfg_set CLI texts with every empty or
 refused option at the registry's default, equal only where the new text is exactly that rule over the case's configuration and the
 reference's those values with the empty ones dropped; each refusal's syslog line and boot.refused row new-only, confirmed by the new
@@ -65,6 +68,15 @@ it to /etc/config/network; the new boot writes no copy. Declared only where the 
 `option macaddr` line the new one lacks, the files otherwise equal, its value the MAC the reference's ioctl stream wrote with
 `lan_port_mac_cfg_set` (handed to the model in its stub-stream words: L2 runs the real onu); the uncommitted delta alike
 (tmp/.uci/network holding only network.lct.macaddr lines, the new side none) — any other shape stays a difference.
+And D-33 (W1437 SO2; DEVIATIONS §B B64, §G "start offset option"; vie_native.d33_word / d33_files — the ONE model): the knob
+phase's start-offset knob writes the option's word, or the option table's default (gpon_keys.h .def) over the box's driver
+default (off), and logs ONE line — declared only where the reference has none: that syslog line once (each side's whole kmsg
+view, also where a case does not compare it), its text the knob's for the new side's configuration (its place is L1's axis,
+vie_native.d33_stream), and the parameter file holding exactly that word; any other count, text or value stays a difference.
+And D-34 (W1441 LP, TASKS #868; DEVIATIONS §G "The native bring-up"; vie_native.d34_stream — the ONE model, L1 calls it too): the
+lan step's `lanpcs` CLI text for LAN port 0 under sgmii_mode auto carries THE host lane's duplex / flow / speed / autoneg words
+(omci-utils-ng src/common/omng_host_lane.h, read by the model) where lan.sh's auto decode sent `0 0 0` and `3` — that one line pair,
+every other byte the reference's, declared only where the new stream holds the rewritten text exactly as often.
 D-2 (no /dev/optic0) is L1's new-only case, not run here.
 Anything else that differs is a FAIL.
 FIRST RESULT: port_scoping/a4_specs/W889_native_bringup_proof.md §7.
@@ -581,6 +593,11 @@ def check(ctx, case, bins_ref, bins_new, raw, verbose):
             ri, k27 = d27_stream(ri, ni)
             if k27:
                 note += " (D-27: %d EEPROM load(s) with right checksums)" % k27
+            # D-34 (W1441 LP; vie_native.d34_stream — the ONE model, on the CLI text): LAN port 0's lanpcs under sgmii_mode auto
+            # is THE host lane — the reference's line rewritten in place only where the new stream holds the result as often
+            ri, k34 = n.d34_stream(ri, ni, n.D34_L2)
+            if k34:
+                note += " (D-34: LAN port 0's lanpcs on the host lane)"
         # (W1026: D4_WORDS — gtccs without / with the vendor default's ten words where 7.5.1's scan rejected both — is RETIRED:
         # since W1023's O3 the new gtccs is complete, so it never fired; that line is D-21's below)
         d21o = {}
@@ -723,6 +740,20 @@ def check(ctx, case, bins_ref, bins_new, raw, verbose):
                 fo["dev/kmsg"] = (fo["dev/kmsg"][0], [m for m in fo["dev/kmsg"][1] if m not in r20])
                 fn["dev/kmsg"] = (fn["dev/kmsg"][0], [m for m in fn["dev/kmsg"][1] if m not in n20])
                 note += " (D-20: the LCT address line reworded)"
+        # D-31 (W1433 AU3, vie_native's): the LCT protocol line — lct.sh's "Setting Lct Proto back to static ... uci set
+        # network.lct.proto=static", which set nothing, is config_onu's line saying the protocol is left as configured. The
+        # reference's text is the SAME in a script and a native reference (the native step kept it under [lct.sh]), so unlike D-20
+        # it is declared for both shapes: where the reference has the old line and the new side the new one, as many times
+        if not raw:
+            r31 = [m for m in fo.get("dev/kmsg", ((), ()))[1] if re.fullmatch(n.D31_KMSG[0], m)]
+            n31 = [m for m in fn.get("dev/kmsg", ((), ()))[1] if re.fullmatch(n.D31_KMSG[1], m)]
+            if n31 and r31:
+                times = lambda ms: sum(int(m.rsplit(" x", 1)[1]) for m in ms)
+                if times(r31) != times(n31):
+                    d.append("D-31: the LCT protocol line, %d in the reference and %d in the new stream" % (times(r31), times(n31)))
+                fo["dev/kmsg"] = (fo["dev/kmsg"][0], [m for m in fo["dev/kmsg"][1] if m not in r31])
+                fn["dev/kmsg"] = (fn["dev/kmsg"][0], [m for m in fn["dev/kmsg"][1] if m not in n31])
+                note += " (D-31: the LCT protocol line reworded)"
         # D-25 (W1154, vie_native's): the knob phase's host path limit line (mod_onu's host_shaper) is new-only — declared only
         # where the reference has none, ONE line once (the knob runs once per boot); a second one stays a difference
         if not raw and "dev/kmsg" in fn:
@@ -733,6 +764,27 @@ def check(ctx, case, bins_ref, bins_new, raw, verbose):
                     d.append("D-25: the host path limit line, %s in the new stream" % n25)
                 fn["dev/kmsg"] = (fn["dev/kmsg"][0], [m for m in fn["dev/kmsg"][1] if m not in n25])
                 note += " (D-25: the host path limit line)"
+        # D-33 (W1437 SO2, vie_native's — the ONE model: d33_word / d33_text / d33_files): the start-offset knob writes the option's
+        # word or the option table's default over the box's driver default and logs ONE line — declared only where the reference
+        # has none: that syslog line once (read from each side's WHOLE /dev/kmsg view, also where a case does not compare it —
+        # onu0_absent; its place is L1's axis, as D-25's), its text the knob's for the new side's configuration; then that copy
+        # leaves the compared view and the parameter file holding exactly that word is read as the reference's
+        if not raw:
+            def k33s(side, conv):
+                view = n.kmsg_view(conv(side["files"].get("dev/kmsg", "")), [conv(n.logger_join(l)) for l in side["stream"]])
+                return [m for m in view[1] if re.fullmatch(n.D33_KMSG, m)]
+            r33, n33 = k33s(ref, n.d9), k33s(new, lambda x: x)
+            if n33 and not r33:
+                word, opt = n.d33_word(fn)
+                k33 = "[onu] %s x1" % n.d33_text(word, opt)
+                if n33 != [k33]:
+                    d.append("D-33: the start offset line, %s in the new syslog (want the knob's for this configuration, once)"
+                             % n33)
+                else:
+                    if "dev/kmsg" in fn:
+                        fn["dev/kmsg"] = (fn["dev/kmsg"][0], [m for m in fn["dev/kmsg"][1] if m != k33])
+                    n.d33_files(fo, fn, word)
+                    note += " (D-33: the start offset knob's line and its write)"
         if not raw:
             if k28:
                 # D-28, the file side: the i2c-0 check's per-boot record and the old "is it loaded?" marker file are gone with

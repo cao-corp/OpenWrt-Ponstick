@@ -29,21 +29,19 @@ TRACE_DIR  := src/trace
 # and a build here that links the applet derives from it
 OMNG_SRC_omci_trace       := src/trace/omci_trace.c   # trace_dec.c: OMNG_SEALED_TO_SHARED (W867; omci_rules' replay left omng, W870)
 TRACE_INC  := -I$(TRACE_DIR) -I$(TRACE_DIR)/test -Isrc/common
-TRACE_HDRS := $(TRACE_DIR)/trace_dec.h $(TRACE_DIR)/trace_sbc.h src/common/omci_cred.h \
-              src/common/omci_wire.h src/common/omng_status.h src/common/omci_log.h src/common/omci_keep.h $(HDRS)
 TRACE_SRC  := $(TRACE_DIR)/trace_dec.c src/common/omng_status.c
 TRACE_MUT_ONLY ?=
 
 
 $(BH)/trace_test: $(TRACE_DIR)/test/trace_test.c $(TRACE_SRC) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(TRACE_INC) -o $@ $< src/common/omng_status.c $(PURE_SRC)
-$(BM)/trace_test: $(TRACE_DIR)/test/trace_test.c $(TRACE_SRC) $(TRACE_HDRS) $(BM)/libng.a
+$(BM)/trace_test: $(TRACE_DIR)/test/trace_test.c $(TRACE_SRC) $(BM)/libng.a
 	$(CC) $(STATICFL) $(TRACE_INC) $(LDSTATIC) -o $@ $< src/common/omng_status.c \
 	      $(BM)/libng.a
 # (W714 P1: `text FILE FILL` rebuilds a recording's messages with the recording parser, src/trace/rec_parse.c — omci_rules
 #  replay's until TASKS #672 deleted the rules engine, W975)
 TRACE_MKRING_SRC := $(TRACE_DIR)/rec_parse.c $(TRACE_SRC)
-$(BM)/trace_mkring: $(TRACE_DIR)/test/trace_mkring.c $(TRACE_MKRING_SRC) $(TRACE_HDRS) $(TRACE_DIR)/rec_parse.h $(BM)/libng.a
+$(BM)/trace_mkring: $(TRACE_DIR)/test/trace_mkring.c $(TRACE_MKRING_SRC) $(BM)/libng.a
 	$(CC) $(STATICFL) $(TRACE_INC) -Isrc/omci_ngd $(LDSTATIC) -o $@ $< $(TRACE_MKRING_SRC) $(BM)/libng.a
 # the parser SOUND / COMPLETE against the real renderers (rec_parse_test.c; it ran in test-rules-replay until TASKS #672)
 REC_PARSE_T := $(TRACE_DIR)/test/rec_parse_test.c $(TRACE_DIR)/rec_parse.c $(TRACE_DIR)/trace_dec.c src/common/omng_status.c

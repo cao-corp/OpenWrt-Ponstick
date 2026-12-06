@@ -828,6 +828,8 @@ enum omci_result dp_delete_common(struct mib *mib, struct me *me, struct omci_rs
  * on an ioctl error. me_id is the OMCI instance id. */
 int omci_api_issue(struct omci_ctx *ctx, u32 cmd, void *data, u32 size);
 int omci_api_issue_optic(struct omci_ctx *ctx, u32 cmd, void *data, u32 size);   /* /dev/optic0 (ANI-G) */
+/* TASKS #841 (output only): how many /dev/onu0 requests have failed so far, the last one's id in *cmd (NULL: not wanted) */
+u32 omci_api_issue_failed(u32 *cmd);
 /* T-CONT (262) — create(policy); ME 262's update dispatches set vs delete on alloc_id 0xff/0xffff itself */
 int omci_api_tcont_create(struct omci_ctx *ctx, u16 me_id, u16 policy);
 int omci_api_tcont_destroy(struct omci_ctx *ctx, u16 me_id);
@@ -1090,8 +1092,8 @@ enum omci_result omcid_fb_delete(struct omci_ctx *ctx, struct mib *mib, struct m
 /* ---- ME flags beyond the groups' low 16 bits ---- */
 #define OMCI_ME_F_NO_UPLOAD 0x00000100u   /* never in the MIB-upload snapshot: a template '?' line or a class init that hides
                                             * itself (stock2 me+56 bit 0, tested by mib_copy @0x40bcea). = omcid_uni.h
-                                            * OMCID_ME_F_HIDDEN — ONE bit (merge 2026-10-13); 0x10000 is the groups'
-                                            * ADMIN_LOCKED = stock2 bit 16 */
+                                            * OMCID_ME_F_HIDDEN — ONE bit (merge 2026-10-13); 0x10000 (stock2's
+                                            * write-only admin-lock bit 16) is not kept (W1433 AU6) */
 #define OMCI_ME_F_INACTIVE  0x00020000u   /* a template '*' line: init/update/shutdown skipped, omci_hook called instead
                                             * (stock2 me+56 bit 0x4000 clear — mib_me_create @0x40bff0, me_data_write) */
 #define OMCI_ME_F_NO_IF     0x00080000u   /* W866 (TASKS #633 MT1): an IP host config data (134) instance added by gpon.onu.ip_hosts

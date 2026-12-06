@@ -2,14 +2,94 @@
 # Copyright (C) 2012 OpenWrt.org
 #
 
-[ -e /etc/config/ubootenv ] && exit 0
-
-touch /etc/config/ubootenv
-
 . /lib/uboot-envtools.sh
 . /lib/functions.sh
 
 board=$(board_name)
+
+# Falcon SFP sticks (huawei,ma5671a: our device profile since #541; lantiq,falcon-sfp: the generic one every image through
+# r605 was). ONE image runs on every Falcon stick we support, so WHICH environment the boot loader keeps is decided by the
+# SIZE of the partition named "uboot_env" (/proc/mtd), never by a board name (W1434 part ZB):
+#   >= 0x50000 (the MA5671A's 512 KiB): the REDUNDANT pair, 64 KiB copies at +0x0 and +0x40000 — U-Boot's two-copy
+#     protocol, which fw_setenv follows (the real one since r513, #374); this partition holds the unit's only goi_config;
+#   >= 0x10000 (a T&W board's 64 KiB, the Zyxel PMG3000-D20B: W1305 §2.2 step 1): ONE 64 KiB copy at +0x0 (a 4-byte CRC, no
+#     flag byte), read and written by fw_printenv / fw_setenv and our programs as uboot-envtools handles any non-redundant env
+#     (the board's own firmware writes it too);
+#   smaller, no such partition, or two named so: no environment (no fw_env.config line).
+# The same rule, for a program running in preinit: omci-utils-ng omng_envsafe.h omng_envsafe_copies + omng_env.c
+# omng_uenv_preinit_cfg. Gate 2kq (port_scoping/scripts/fwenv_safety_check.py) runs this file, envsafe_test.py the C copy, over
+# ONE vector list (omci-utils-ng/src/common/env_copies_vectors.json).
+# ⚠ ubootenv_add_uci_config takes ONE (dev,offset,envsize,secsize[,numsectors]) tuple per call and uboot-envtools.sh emits
+#   one /etc/fw_env.config line per ubootenv section: the pair is two calls. #370 (2026-09-09): this replaced the hand-written
+#   files/etc/fw_env.config ("/dev/mtd1 0x0 0x10000 0x10000" + "/dev/mtd1 0x40000 0x10000 0x10000"), byte for byte on
+#   the MA5671A (its uboot_env is mtd1).
+falcon_env_part() { # -> "IDX HEXSIZE" of the ONE /proc/mtd row named "uboot_env", nothing otherwise
+	awk '$4 == "\"uboot_env\"" { n++; r = $1 " " $2 } END { if (n == 1) print r }' /proc/mtd 2>/dev/null
+}
+
+falcon_hex_ok() { # HEX: 1-8 hex digits
+	case "$1" in ""|*[!0-9a-fA-F]*) return 1 ;; esac
+	[ "${#1}" -le 8 ]
+}
+
+falcon_add_env() {
+	local row idx size
+	row="$(falcon_env_part)"
+	idx="${row%%:*}"
+	idx="${idx#mtd}"
+	size="${row#* }"
+	case "$idx" in ""|*[!0-9]*) return 0 ;; esac
+	falcon_hex_ok "$size" || return 0
+	size=$((0x$size))
+	if [ "$size" -ge $((0x50000)) ]; then
+		ubootenv_add_uci_config "/dev/mtd$idx" "0x0" "0x10000" "0x10000" "1"
+		ubootenv_add_uci_config "/dev/mtd$idx" "0x40000" "0x10000" "0x10000" "1"
+	elif [ "$size" -ge $((0x10000)) ]; then
+		ubootenv_add_uci_config "/dev/mtd$idx" "0x0" "0x10000" "0x10000" "1"
+	fi
+}
+
+falcon_num_ok() { # an fw_env.config number: 0x + 1-8 hex digits, or 1-9 decimal digits
+	case "$1" in
+	0x*) falcon_hex_ok "${1#0x}" ;;
+	""|*[!0-9]*) return 1 ;;
+	*) [ "${#1}" -le 9 ] ;;
+	esac
+}
+
+# A KEPT configuration (sysupgrade keeps /etc/config/ubootenv and /etc/fw_env.config) that names a copy lying past the end of
+# its /dev/mtdN partition — the MA5671A pair on a 64 KiB uboot_env, what every image before W1434 wrote there: fw_printenv
+# then fails (-5) and prints uboot-envtools' built-in defaults — is not this unit's layout. Returns 1 for such a file; a file
+# whose every copy fits (the MA5671A's own pair on its 512 KiB) is left exactly as it is.
+falcon_kept_fits() {
+	local dev off len rest idx size
+	[ -r /etc/fw_env.config ] || return 0
+	while read -r dev off len rest; do
+		case "$dev" in /dev/mtd[0-9]*) ;; *) continue ;; esac
+		idx="${dev#/dev/mtd}"
+		case "$idx" in *[!0-9]*) continue ;; esac
+		falcon_num_ok "$off" && falcon_num_ok "$len" || continue
+		size="$(awk -v m="mtd$idx:" '$1 == m { print $2 }' /proc/mtd 2>/dev/null)"
+		falcon_hex_ok "$size" || continue
+		[ $((off + len)) -le $((0x$size)) ] || return 1
+	done < /etc/fw_env.config
+	return 0
+}
+
+case "$board" in
+huawei,ma5671a|\
+lantiq,falcon-sfp)
+	if ! falcon_kept_fits; then
+		rm -f /etc/config/ubootenv /etc/fw_env.config
+		. /lib/functions/omng_say.sh
+		omng_say uboot-envtools "/etc/fw_env.config named a copy of the boot loader settings past the end of its partition: written again from the partition's size." warn
+	fi
+	;;
+esac
+
+[ -e /etc/config/ubootenv ] && exit 0
+
+touch /etc/config/ubootenv
 
 case "$board" in
 bt,homehub-v2b|\
@@ -21,20 +101,7 @@ bt,homehub-v3a)
 	;;
 huawei,ma5671a|\
 lantiq,falcon-sfp)
-	# #541: huawei,ma5671a is our MA5671A device profile; lantiq,falcon-sfp the generic one every image through r605 was.
-	#   Without a matching arm no /etc/fw_env.config is written and fw_printenv/fw_setenv find no environment.
-	# #370 (2026-09-09): replaces the hand-written files/etc/fw_env.config, which said
-	#   /dev/mtd1 0x0      0x10000 0x10000
-	#   /dev/mtd1 0x40000  0x10000 0x10000
-	# i.e. the REDUNDANT (two-copy) U-Boot environment in the 512k uboot_env partition.
-	# ⚠ ubootenv_add_uci_config takes ONE (dev,offset,envsize,secsize[,numsectors]) tuple per
-	#   call and uboot-envtools.sh emits one /etc/fw_env.config line per ubootenv section, so the
-	#   redundant copy is a SECOND call with the second offset — that is how the generated file
-	#   reproduces the two lines byte-for-byte.
-	# ⚠ fw_printenv AND fw_setenv read this (fw_setenv is the real one since r513, #374; it
-	#   follows U-Boot's two-copy protocol) — mtd1 holds this unit's only copy of goi_config.
-	ubootenv_add_uci_config "/dev/mtd1" "0x0" "0x10000" "0x10000" "1"
-	ubootenv_add_uci_config "/dev/mtd1" "0x40000" "0x10000" "0x10000" "1"
+	falcon_add_env
 	;;
 zyxel,p-2812hnu-f1)
 	ubootenv_add_uci_config "/dev/mtd1" "0x0" "0x2000" "0x20000" "1"

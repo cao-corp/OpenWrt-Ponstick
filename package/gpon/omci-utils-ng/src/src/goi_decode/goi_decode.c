@@ -3,8 +3,12 @@
  * (TASKS #539, port_scoping/a4_specs/W630_goi_config_decode.md): this unit's optical calibration (the U-Boot variable
  * goi_config) decoded the way stock `optic config_apply` consumes it, as ONE JSON document (schema goi_decode/1) on stdout.
  *
- * Sources: --env (default) the U-Boot environment through uenv (read-only: no work buffer, no write flag; it takes
- * fw_printenv's lock like fw_printenv) — when the env holds no goi_config the rootfs copy is used (source "rootfs");
+ * Sources: --env (default) THIS unit's own calibration where its board keeps it (W1434 ZA, src/common/omng_board.h cal_*):
+ * the U-Boot environment through uenv (read-only: no work buffer, no write flag; it takes fw_printenv's lock like
+ * fw_printenv) — when the env holds no goi_config the rootfs copy is used (source "rootfs") —, or, on a board whose row names
+ * a calibration RECORD (T&W's SECTION_EGIS), that record, read-only, through the bring-up's own reader (co_goirec.h: what
+ * config_onu boot's step R extracts; source "record"; a record that yields nothing is an error naming why, never the rootfs
+ * copy, which then is not this unit's calibration);
  * --file PATH a file holding the value (the bare value or fw_printenv's "goi_config=…" line); --rootfs the files
  * recover_goi.sh extracted (<root>/etc/config/goi_config, <root>/etc/optic/…). Always read from <root> (default /):
  * etc/config/goi_defaults, the two tables the archive does not carry (rssi1490_corr, text_corr), and — unless --no-live —
@@ -18,6 +22,7 @@
  * rc: 0 a document was printed (it may carry errors) · 1 it could not be rendered · 2 usage. */
 #include "gd.h"
 #include "omng_board.h"
+#include "co_goirec.h"
 #include "uenv/uenv.h"
 #include "omng_env.h"
 #include "base/base.h"
@@ -45,14 +50,48 @@ static char g_def_board[DEF_CAP + 2048];
 static u8 g_arena_mem[ARENA_CAP];
 static struct co_goi g_goi;
 static struct gd_tab g_tab_merged;
+static u8 g_rec[CO_GOIREC_REC_MAX];
+static struct co_goirec g_gr;
+static struct co_goi g_rec_goi;                              /* the record's five files, as the archive gd_render reads */
+static char g_rec_why[256];
+
+/* W1434 ZA: this unit's calibration record (board b names one) -> in->archive, or in->record_why */
+static void read_record(const struct omng_board_row *b, struct gd_in *in)
+{
+	char dev[32];
+	strbuf why;
+	sb_init(&why, g_rec_why, sizeof g_rec_why);
+	in->source = "record";
+	long n = omng_board_cal_read(b, g_rec, sizeof g_rec, dev, sizeof dev);
+	int r = CO_GOIREC_E_SIZE;
+	sb_printf(&why, "the calibration record %s ", b->cal_part);
+	if (n == -ENOENT) sb_puts(&why, "is not on this flash");
+	else if (n == -EMSGSIZE) sb_printf(&why, "(%s) is not %u bytes", dev, b->cal_size);
+	else if (n < 0) sb_printf(&why, "(%s) cannot be read: %s", dev, strerror((int)-n));
+	else {
+		struct co_goirec_fmt f = { b->cal_size, b->cal_store, b->cal_file, b->cal_dir };
+		r = co_goirec_extract(&g_gr, g_rec, (u32)n, &f, &why);
+	}
+	if (r != CO_GOIREC_OK) { in->record_why = sb_str(&why); return; }
+	memset(&g_rec_goi, 0, sizeof g_rec_goi);
+	for (u32 i = 0; i < CO_GOIREC_NFILES; i++) {
+		strlcpy(g_rec_goi.m[i].name, g_gr.f[i].path, sizeof g_rec_goi.m[i].name);
+		g_rec_goi.m[i].data = g_gr.f[i].data;
+		g_rec_goi.m[i].size = g_gr.f[i].size;
+	}
+	g_rec_goi.n = CO_GOIREC_NFILES;
+	in->archive = &g_rec_goi;
+}
 
 static void usage_fd(int fd);
 static void usage(void) { usage_fd(2); }
 static void usage_fd(int fd)
 {
 	io_write_str(fd, "usage: goi_decode [--env | --file PATH | --rootfs] [--root DIR] [--env-config PATH] [--env-lock PATH] [--no-live]\n"
-	                "  the U-Boot goi_config calibration decoded as stock optic config_apply consumes it; one JSON\n"
-	                "  document (schema goi_decode/1) on stdout; nothing is written\n");
+	                "  this unit's laser calibration decoded as stock optic config_apply consumes it; one JSON\n"
+	                "  document (schema goi_decode/1) on stdout; nothing is written\n"
+	                "  --env (default): where this module keeps it - the U-Boot variable goi_config, or the module's own\n"
+	                "  calibration record on a board that keeps it there\n");
 }
 
 static long rd(const char *root, const char *rel, char *buf, u32 cap)
@@ -113,6 +152,10 @@ int main(int argc, char **argv, char **envp)
 		trim_value(g_val);
 		in.value = g_val;
 		in.value_present = true;
+	}
+	const struct omng_board_row *board = str_eq(root, "/") ? omng_board_get(NULL, NULL) : NULL;
+	if (src == S_ENV && board && board->cal_part) {
+		read_record(board, &in);
 	} else if (src == S_ENV) {
 		struct omng_uenv x = { .mem = NULL };                    /* r626 D4: the shared open (mapped images, /var/lock) */
 		int r = omng_uenv_open(&x, envcfg, envlock, 0, false, OMNG_UENV_RT_LOCK, NULL);
@@ -130,7 +173,7 @@ int main(int argc, char **argv, char **envp)
 		omng_uenv_release(&x);
 		if (!in.value) in.source = "rootfs";                      /* nothing in the env: what recover_goi.sh left */
 	}
-	if (!in.value) {
+	if (!in.value && !str_eq(in.source, "record")) {
 		long n = rd(root, "etc/config/goi_config", g_cfg, sizeof g_cfg);
 		if (n >= 0) { in.cfg_text = g_cfg; in.cfg_len = (u32)n; }
 		n = rd(root, "etc/optic/goi_age", g_age, sizeof g_age);
@@ -141,7 +184,7 @@ int main(int argc, char **argv, char **envp)
 		"etc/optic/goi_table_rssi1490_corr.csv", "etc/optic/goi_table_text_corr.csv",
 	};
 	for (u32 i = 0; i < 5; i++) {
-		if (in.value && i < 3) continue;                          /* the archive carries these three */
+		if ((in.value || str_eq(in.source, "record")) && i < 3) continue;   /* the archive / the record carries these three */
 		long n = rd(root, tabf[i], g_tab[i], sizeof g_tab[i]);
 		if (n >= 0) { in.tab_text[i] = g_tab[i]; in.tab_len[i] = (u32)n; }
 	}
@@ -149,9 +192,10 @@ int main(int argc, char **argv, char **envp)
 	if (n >= 0) { in.def_text = g_def; in.def_len = (u32)n; in.def_path = "/etc/config/goi_defaults"; }
 	/* W1178: on THIS unit (root /), what config_apply reads on its board: goi_defaults + the board's own values, and the
 	 * board's legacy-rewrite switch (src/common/omng_board.h); another rootfs (--root, a tester's report) has no board here */
-	if (str_eq(root, "/")) {
-		const struct omng_board_row *b = omng_board_get(NULL, NULL);
+	if (board) {
+		const struct omng_board_row *b = board;
 		in.no_legacy_tref = !b->goi_legacy_tref;
+		in.dcdc_old_place = b->goi_dcdc_old_place;   /* W1435 Z45 */
 		u32 bl = n >= 0 ? omng_board_goi_text(b, g_def, (u32)n, g_def_board, sizeof g_def_board) : 0;
 		if (bl) { in.def_text = g_def_board; in.def_len = bl; }
 	}

@@ -29,14 +29,18 @@
                                                  (named) or an exemption is stale · 2 BROKEN PROBE (make's database)
     suite_stamp.py --list                        the suites
     suite_stamp.py --selftest
-S = omci-utils-ng (default; the goals of `make test-behaviour`) · omci-utils-ng-mutants (`make test-mutants`'s) · luci
-  (port_scoping/suites/luci.tsv) · luci-mutants (port_scoping/suites/luci_mutants.tsv: the LuCI tools' mutation selftests, #524).
+S = omci-utils-ng (default; the goals of `make test-behaviour`) · omci-utils-ng-mutants (`make test-mutants`'s: the mutation rows
+  that gate a release, TASKS #834 BL9) · luci (port_scoping/suites/luci.tsv) · luci-mutants (port_scoping/suites/luci_mutants.tsv:
+  the LuCI tools' mutation rows that gate a release) · omci-utils-ng-mutants-on-demand (`make test-mutants-on-demand`'s) and
+  luci-mutants-on-demand (port_scoping/suites/luci_mutants_on_demand.tsv): the other mutation rows — run by hand, stamped, asked
+  for by nothing.
 --stamps DIR  the stamp store (default omci-utils-ng/build/scratch/.suite_pass/; SUITE_STAMP_STORE too). With it, a DIRTY tree may
               be run and stamped — the store is an experiment's, never the bless's.
 
 WHY. The bless built omci-utils-ng (from git HEAD) and luci-app-gpon without their test suites having run, and the suites rotted
-(TASKS #512, LESSONS F.60). The stamp makes "it passed for THESE inputs" a fact: bless.sh runs a suite when a row is not stamped
-(`run`, through suite_run_guarded.sh), build_verify's gate 2iz refuses an image whose suites are not stamped.
+(TASKS #512, LESSONS F.60). The stamp makes "it passed for THESE inputs" a fact: bless.sh runs the two behaviour suites when a row
+is not stamped (`run`, through suite_run_guarded.sh) and build_verify's gate 2iz refuses an image whose behaviour suites are not
+stamped; the two mutation suites run apart (./mutants.sh), and the release record waits for their stamps (release_record.py).
 PER ROW, ON THE INPUTS IT READS (W912, F-SUITEKEY, 2026-10-25). Until W912 each suite had ONE key over coarse input groups (the whole
 omci-utils-ng tree, the whole rootfs, the whole luci-app-gpon package), so an omcid-only commit re-ran all 32 LuCI rows (~58 CPU-min)
 and a LuCI JS edit all 93 omci-utils-ng targets. Now every row runs under an input RECORDER and its stamp holds the fingerprint of
@@ -220,6 +224,11 @@ SUITES = {
                               "dirty": ["omci-utils-ng", "port_scoping/omci_utils/sandbox_w467", "port_scoping/omci_utils/sandbox_w472"]},
     "luci":                  {"kind": "cmds", "list": "port_scoping/suites/luci.tsv", "jobs": 6, "dirty": ["omci-utils-ng"]},
     "luci-mutants":          {"kind": "cmds", "list": "port_scoping/suites/luci_mutants.tsv", "jobs": 4, "dirty": ["omci-utils-ng"]},
+    # TASKS #834 part BL9 (THE CUT): the mutation rows that no longer gate a release — run by hand, stamped when they pass, asked
+    #   for by nothing (./mutants.sh, release_record.py and gate 2iz name only the two suites above)
+    "omci-utils-ng-mutants-on-demand": {"kind": "make", "dir": "omci-utils-ng", "goals": "ON_DEMAND_MUTANT_TESTS",
+                              "dirty": ["omci-utils-ng", "port_scoping/omci_utils/sandbox_w467", "port_scoping/omci_utils/sandbox_w472"]},
+    "luci-mutants-on-demand": {"kind": "cmds", "list": "port_scoping/suites/luci_mutants_on_demand.tsv", "jobs": 4, "dirty": ["omci-utils-ng"]},
 }
 
 # ---------------------------------------------------------------------------------------------- every test target runs somewhere
@@ -233,7 +242,7 @@ TARGET_EXEMPT = {
     "test-omcid-soak": "a soak (a recorded session N times, RSS / fds per loop) by hand — tools/omcid_fuzz/fuzz.mk: manual",
     "test-omcid-difffuzz": "randomised sequences through stock2's omcid and ours (minutes) by hand — fuzz.mk: manual",
     "test-vexd-only": "a selector: test-vendor-exec-diff for TOOL=<name> only",
-    "test-slot_inspect-rpc": "a subset re-run: test-slot_inspect runs the same slot_inspect_rpc.py --mutants",
+    "test-slot_inspect-rpc": "a subset re-run: test-slot_inspect runs the same slot_inspect_rpc.py (its mutants: test-slot_inspect-rpc-mutants)",
     "test-uboot_inspect-rpc": "a subset re-run: test-uboot_inspect-mutants runs the same uboot_inspect_rpc.py --mutants",
     "test-stick_id-pin": "a filer (TASKS #715): tester_report.py --file runs it with SID_PIN=<report> to add that report's pin",
     "test-qos_prov-pin": "a filer (TASKS #715): tester_report.py --file runs it with QOS_PROV_REC=<report> to write its golden",
@@ -315,13 +324,14 @@ def do_targets(explain=False, ng=None, exempt=None):
         return 2
     deps, phony, recipe, _ = db
     beh, mut = closure(deps, ["test-behaviour"]), closure(deps, ["test-mutants"])
+    ond = closure(deps, ["test-mutants-on-demand"])         # BL9: the on-demand mutation rows' home
     tests = sorted(t for t in phony if t.startswith(("test", "check")))
     if len(beh & set(tests)) < 10:
         print("suite_stamp: targets BROKEN PROBE: test-behaviour reaches %d test targets (a database this thin is a parse failure)"
               % len(beh & set(tests)))
         return 2
     lists = suite_list_targets()
-    top3 = ("test", "test-behaviour", "test-mutants")
+    top3 = ("test", "test-behaviour", "test-mutants", "test-mutants-on-demand")
     where = {}
     for t in tests:
         if t in top3:
@@ -330,6 +340,8 @@ def do_targets(explain=False, ng=None, exempt=None):
             where[t] = "test-behaviour"
         elif t in mut:
             where[t] = "test-mutants"
+        elif t in ond:
+            where[t] = "test-mutants-on-demand"
         elif t in lists:
             where[t] = lists[t]
     changed = True                       # an aggregate (no recipe of its own) is covered when every test target it names is
@@ -348,13 +360,16 @@ def do_targets(explain=False, ng=None, exempt=None):
         for t in tests:
             print("  %-40s %s" % (t, where.get(t) or ("EXEMPT: " + exempt[t] if t in exempt else "-")))
     for t in orphans:
-        print("ORPHAN %s — in neither test-behaviour nor test-mutants nor a suite list: put it in BEHAVIOUR_TESTS / MUTANT_TESTS "
-              "(the top Makefile) or, with its reason, in suite_stamp.py TARGET_EXEMPT" % t)
+        print("ORPHAN %s — in none of test-behaviour, test-mutants, test-mutants-on-demand or a suite list: put it in "
+              "BEHAVIOUR_TESTS / MUTANT_TESTS / ON_DEMAND_MUTANT_TESTS (the top Makefile) or, with its reason, in suite_stamp.py "
+              "TARGET_EXEMPT" % t)
     for t in stale:
         print("STALE exemption %s — %s: delete its TARGET_EXEMPT row" % (t, "no such target" if t not in phony else "now run by " + where[t]))
-    print("suite_stamp: targets %s — %d test targets: %d test-behaviour, %d test-mutants, %d suite list, %d aggregate, %d exempt%s"
-          % ("FAIL" if orphans or stale else "PASS", len(tests) - 3, sum(1 for v in where.values() if v == "test-behaviour"),
-             sum(1 for v in where.values() if v == "test-mutants"), sum(1 for v in where.values() if v.endswith(".tsv")),
+    print("suite_stamp: targets %s — %d test targets: %d test-behaviour, %d test-mutants, %d test-mutants-on-demand, %d suite list, "
+          "%d aggregate, %d exempt%s"
+          % ("FAIL" if orphans or stale else "PASS", len(tests) - len(top3), sum(1 for v in where.values() if v == "test-behaviour"),
+             sum(1 for v in where.values() if v == "test-mutants"), sum(1 for v in where.values() if v == "test-mutants-on-demand"),
+             sum(1 for v in where.values() if v.endswith(".tsv")),
              sum(1 for v in where.values() if v.startswith("aggregate")), len([e for e in exempt if e in phony and e not in where]),
              "; %d orphan(s), %d stale exemption(s)" % (len(orphans), len(stale)) if orphans or stale else ""))
     return 1 if orphans or stale else 0
@@ -1427,7 +1442,8 @@ def write_stamp(suite, name, cmd, inputs, cost, store, recorder="strace"):
     rec = {"suite": suite, "row": name, "cmd": cmd, "stamped": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "t": time.time(),
            "head": _git("rev-parse", "--short=12", "HEAD")[1], "recorder": recorder,
            "wall": round(cost.get("wall", 0.0), 3), "cpu": round(cost.get("cpu", 0.0), 3), "span": round(cost.get("span", 0.0), 3),
-           "cp": round(cost.get("cp", 0.0), 3), "inputs": inputs}
+           "cp": round(cost.get("cp", 0.0), 3), "swait": round(cost.get("swait", 0.0), 1), "mwait": round(cost.get("mwait", 0.0), 1),
+           "inputs": inputs}
     tmp = p + ".tmp.%d" % os.getpid()
     with open(tmp, "w") as f:
         json.dump(rec, f)
@@ -1435,17 +1451,21 @@ def write_stamp(suite, name, cmd, inputs, cost, store, recorder="strace"):
 
 
 # ---------------------------------------------------------------------------------------------- cost on record (W1166 E, W1167)
-# The critical path each suite may take before the pre-flight WARNS (seconds; bless_preflight.py runs `cost --budget`).
-#  · omci-utils-ng (DATA): r678's untraced full run (/tmp/suite_omci-utils-ng.rdzj96hz, run_costs over make's DAG): span 1,268 s,
-#    critical path 1,212 s = one row, test-config_onu-migrate-mutants (7,640 CPU-s), then test-agent 1,073 s, test-vendor-exec-diff
-#    676 s. 1,320 s = that span + ~4 %: today's suite passes, a row that grows by a minute does not. W1168 shards the top two: lower it then.
-#  · luci (DATA traced, INFERENCE untraced): 2026-11-07's traced run: longest row luci_local_render_gate 772 s; two rows measured
-#    both ways ran 0.27x / 0.46x traced (luci_local_render_feed 675 -> 185 s, gpon_boot_xdiff 303 -> 138 s) => ~210-355 s untraced;
-#    480 s until fsrec's first full run puts the number on record.
-#  · the mutants suites (the zip's): luci-mutants' traced longest row 1,249 s (vendor_init_equiv.native.selftest) => ~350-575 s
-#    untraced (the same ratios): 900 s; omci-utils-ng-mutants has no untraced run on record: 1,800 s, a placeholder.
-# A budget is a creep alarm, not a gate: re-set it from `cost` (with its numbers in this comment) when a row is sharded.
-BUDGET_S = {"omci-utils-ng": 1320, "omci-utils-ng-mutants": 1800, "luci": 480, "luci-mutants": 900}
+# The critical path each suite may take before the pre-flight WARNS (seconds; bless_preflight.py runs `cost --budget`): a creep alarm,
+# not a gate. The numbers and their reasons live in BUDGET_FILE (TASKS #834 part BL8: a data file, so a re-set edits no tool every
+# stamped row that imports this one read); re-set one from `cost`, its numbers in its "why". A missing or unreadable file = no budget.
+BUDGET_FILE = os.path.join(REPO, "port_scoping", "bless_timing", "suite_budgets.json")
+
+
+def _budgets(path=BUDGET_FILE):
+    try:
+        j = json.load(open(path))
+    except (OSError, ValueError):
+        return {}
+    return {k: float(v["s"]) for k, v in j.items() if isinstance(v, dict) and "s" in v}
+
+
+BUDGET_S = _budgets()
 
 
 def run_costs(sp, todo, out, db):
@@ -1464,7 +1484,8 @@ def run_costs(sp, todo, out, db):
         for n, _ in todo:
             x = by.get(n)
             if x:
-                rows[n] = {"wall": x["wall"], "cpu": x["cpu"], "span": x["span"], "cp": x["wall"]}
+                rows[n] = {"wall": x["wall"], "cpu": x["cpu"], "span": x["span"], "cp": x["wall"],
+                           "swait": x.get("slot_wait", 0.0), "mwait": x.get("mem_wait", 0.0)}
         top = max(((by[n]["wall"], [n]) for n, _ in todo if n in by), default=(0.0, []))
         return rows, span, top
     deps = db[0] if db else {}
@@ -1492,7 +1513,8 @@ def run_costs(sp, todo, out, db):
                 continue
             c = cpath(g, frozenset())
             rows[n] = {"wall": sum(by[t]["wall"] for t in cl), "cpu": sum(by[t]["cpu"] for t in cl),
-                       "span": max(by[t]["last"] for t in cl) - min(by[t]["first"] for t in cl), "cp": c[0]}
+                       "span": max(by[t]["last"] for t in cl) - min(by[t]["first"] for t in cl), "cp": c[0],
+                       "swait": sum(by[t].get("slot_wait", 0.0) for t in cl), "mwait": sum(by[t].get("mem_wait", 0.0) for t in cl)}
             if c[0] > top[0]:
                 top = c
     finally:
@@ -1511,10 +1533,14 @@ def cost_lines(suite, rows, span=None, top=None, budget=None):
     out.append("suite_stamp: %s critical path %.0f s (%s)" % (suite, cp, chain or "nothing ran"))
     heavy = sorted(rows.items(), key=lambda kv: -kv[1].get("wall", 0.0))[:5]
     if heavy:
+        # TASKS #834 part BL3c: "is this row long, or was it waiting?" — its cases' summed wait for a slot of the test pool, and
+        # of that the part with a slot free and the memory not (tools/test_slots.py, recorded per line by suite_profile)
         out.append("suite_stamp: %s heaviest rows: %s" % (suite, "; ".join(
-            "%s %.0f s wall, %.0f CPU-s" % (n, c.get("wall", 0.0), c.get("cpu", 0.0)) for n, c in heavy)))
+            "%s %.0f s wall, %.0f CPU-s%s" % (n, c.get("wall", 0.0), c.get("cpu", 0.0),
+                                             ", its cases waited %.0f s for a slot (%.0f s of it for memory)" % (c["swait"], c.get("mwait", 0.0))
+                                             if c.get("swait") else "") for n, c in heavy)))
     if budget is not None and cp > budget:
-        out.append("suite_stamp: WARN %s's critical path %.0f s is over its budget %d s (BUDGET_S): a row grew — shard it, or re-set "
+        out.append("suite_stamp: WARN %s's critical path %.0f s is over its budget %d s (port_scoping/bless_timing/suite_budgets.json): a row grew — shard it, or re-set "
                    "the budget from this line with a reason" % (suite, cp, budget))
     return out, cp
 

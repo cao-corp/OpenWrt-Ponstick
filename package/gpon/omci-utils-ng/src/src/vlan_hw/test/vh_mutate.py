@@ -3,8 +3,10 @@
 """vh_mutate.py — every vlan_hw rule is load-bearing (TASKS #542): each mutant below, applied to a COPY of the sources,
 must make its NAMED assertion fail (vh_test's "vh: …" lines, or vh_sbx.py's "vh.*" checks); the unmutated copy must pass first.
 
-    vh_mutate.py --top <omci-utils-ng> --work <dir> --host-cc "…" --host-lib "…" --mips-cc "…" --mips-lib "…" [--qemu Q]
-                 [--only a,b]
+    vh_mutate.py --top <omci-utils-ng> --work <dir> [--qemu Q] [--only a,b]
+
+The unit test and the sandbox are built in the copy by the Makefile's own commands for build/host/vh_test and
+build/mips/vlan_hw.sbx (mutlib.compile_cmd), never a source list of this file's.
 
 rc 0 every mutant caught · 1 a mutant survived · 2 BROKEN PROBE (a needle not found exactly once, a build failed, the
 unmutated copy failed). ⛔ Every delete is under --work.
@@ -15,7 +17,10 @@ report at its place, as before.
 import argparse, os, shutil, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
+import mutlib  # noqa: E402
 import test_slots  # noqa: E402  (#512: the machine-wide case pool)
+
+UNIT_T, SBX_T, LIBNG = "build/host/vh_test", "build/mips/vlan_hw.sbx", "build/mips/libng.a"
 
 
 class Broken(Exception):
@@ -90,14 +95,16 @@ def build_and_run(a, d, where):
     """build the copy in d; run the unit test or the sandbox; returns (rc, output) or raises Broken on a build failure"""
     unit = os.path.join(d, "vh_test")
     sbx = os.path.join(d, "vlan_hw.sbx")
-    rc, out = sh("%s -o %s src/vlan_hw/test/vh_test.c src/vlan_hw/vh.c %s" % (a.host_cc, unit, a.host_lib), d)
-    if rc:
-        raise Broken("vh_mutate: BROKEN: host build\n" + out[-1500:])
+    try:                                   # the copy's relative paths: the command runs in d
+        mutlib.rebuild(d, a.unit_base, UNIT_T, {}, unit)
+    except mutlib.Broken as e:
+        raise Broken("vh_mutate: BROKEN: host build\n" + str(e)[-1500:])
     if where == "unit":
         return sh(unit, d)
-    rc, out = sh("%s -o %s src/vlan_hw/vlan_hw.c src/vlan_hw/vh.c src/qos_hw/qh_main.c %s" % (a.mips_cc, sbx, a.mips_lib), d)
-    if rc:
-        raise Broken("vh_mutate: BROKEN: MIPS build\n" + out[-1500:])
+    try:                                   # libng.a is the tree's own build
+        mutlib.rebuild(d, a.sbx_base, SBX_T, {LIBNG: os.path.join(a.top, LIBNG)}, sbx)
+    except mutlib.Broken as e:
+        raise Broken("vh_mutate: BROKEN: MIPS build\n" + str(e)[-1500:])
     root = os.path.join(d, "sbxroot")
     os.makedirs(root)
     return sh("python3 %s/src/vlan_hw/test/vh_sbx.py --root %s --bin %s --omng %s --unit %s" %
@@ -123,11 +130,17 @@ def failed(out, want, where):
 
 def main():
     ap = argparse.ArgumentParser()
-    for k in ("--top", "--work", "--host-cc", "--host-lib", "--mips-cc", "--mips-lib"):
+    for k in ("--top", "--work"):
         ap.add_argument(k, required=True)
     ap.add_argument("--qemu", default="qemu-mips-static")
     ap.add_argument("--only", default="")
     a = ap.parse_args()
+    try:
+        a.unit_base = mutlib.compile_cmd(a.top, UNIT_T, "src/vlan_hw/vh.c")
+        a.sbx_base = mutlib.compile_cmd(a.top, SBX_T, "src/vlan_hw/vlan_hw.c")
+    except mutlib.Broken as e:
+        print("vh_mutate: BROKEN PROBE: %s" % e)
+        return 2
     a.work = os.path.realpath(a.work)
     if a.work.count("/") < 3:
         print("vh_mutate: BROKEN PROBE: --work too shallow")

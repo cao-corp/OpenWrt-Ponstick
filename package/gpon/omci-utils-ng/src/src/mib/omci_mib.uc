@@ -23,7 +23,8 @@
 // `mib.dump` — not running, no ubusd; the document is still printed, complete=false) · 3 usage ·
 // 4 another build holds the lock (nothing written) · 5 deferred (W760): omcid's MIB was reset < 15 s ago (the API's quiet_ms)
 // — so nothing was read and nothing written; the previous document is printed when there is one
-// (cached, stale, settling) — ask again in settle_ms.
+// (cached, stale, settling) — ask again in settle_ms · 6 a BACKGROUND run (OMNG_MEM_BACKGROUND=1: the logger) not run, the unit
+// short of memory (mem_admit.uc (4)) — nothing read, nothing written, nothing printed.
 // READ-ONLY on omcid: `mib.state` / `mib.dump` on its API. Never writes the MIB.
 'use strict';
 

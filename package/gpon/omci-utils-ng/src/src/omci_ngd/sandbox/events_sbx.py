@@ -34,7 +34,7 @@ EVENTS, NGDJ = "var/run/omci-ng/events.json", "var/run/omci-ng/ngd.json"
 ONU_MASK = 0x0037E1EE
 PW = b"PWCANARY42"                           # a planted PLOAM password (10 bytes)
 KEY = (b"KEYCNRY1", b"\xde\xad\xbe\xef\x13\x57\x9b\xdf")   # two Encryption_Key fragments
-SN = b"HWTC" + bytes([0x6F, 0x97, 0x62, 0x9B])
+SN = b"HWTC" + bytes([0x5E, 0xED, 0x1A, 0x2B])
 NEIGHBOUR = b"NBRX" + bytes([0x11, 0x22, 0x33, 0x44])     # another ONU on the same PON (a broadcast message names it)
 NEIGHBOUR2 = b"QYVW" + bytes([0x55, 0x66, 0x77, 0x88])    # a second one (TASKS #786: named B after NEIGHBOUR's A)
 GPON = "config gpon 'onu'\n\toption iopmask '0'\n"
@@ -591,7 +591,7 @@ def scen_basic(top, binary, keep):
           [e["count"] for e in red] == [2, 3] and all(not e["secret"] and e.get("credential") is None for e in pl if e not in red),
           red)
     snu = [e for e in pl if e["name"] == "Serial_Number_ONU"]
-    check("events.serial_personal", snu and snu[0]["ident"] == "<UNIT-GPON-SERIAL>", snu)
+    check("events.serial_personal", snu and snu[0]["ident"] == "HWTC5EED1A2B", snu)
     dsn = [e for e in pl if e["name"] == "Disable_Serial_Number"]
     txt = t.raw().decode("latin1")
     check("events.neighbour_serial_not_kept", dsn and dsn[0]["ident"] is None and
@@ -641,10 +641,10 @@ def scen_basic(top, binary, keep):
     check("events.schema_valid", not errs, "; ".join(errs[:4]))
     stripped = status_check.strip_personal(json.loads(t.raw()), "ngd_events")
     txt = json.dumps(stripped)
-    check("events.strip_personal", "<UNIT-GPON-SERIAL>" not in txt and "PONID" not in txt and "Serial_Number_ONU" in txt and
+    check("events.strip_personal", "HWTC5EED1A2B" not in txt and "PONID" not in txt and "Serial_Number_ONU" in txt and
           "ident" not in txt and not any(n.decode("latin1") in txt for n in needles) and '"secret": true' in txt, txt[:300])
     kept = json.dumps(status_check.strip_personal(json.loads(t.raw()), "ngd_events", keep_personal=True))
-    check("events.strip_keep_personal", "<UNIT-GPON-SERIAL>" in kept and not any(n.decode("latin1") in kept for n in needles),
+    check("events.strip_keep_personal", "HWTC5EED1A2B" in kept and not any(n.decode("latin1") in kept for n in needles),
           kept[:300])
     nd = json.loads(t.raw(NGDJ) or b"{}")
     check("events.ngd_json_unaffected", not status_check.validate_doc(nd, "omci_ngd", [PW.decode()]),

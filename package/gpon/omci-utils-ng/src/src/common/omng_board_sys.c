@@ -10,6 +10,7 @@
 #include "io/io.h"
 #include <string.h>
 #include <stdio.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/mman.h>
@@ -43,6 +44,29 @@ static bool read_uboot(const struct omng_board_row **row, const char **basis)
 	}
 	if (m != MAP_FAILED) munmap(m, r[i].size);
 	return ok;
+}
+
+long omng_board_cal_read(const struct omng_board_row *b, u8 *buf, u32 cap, char *dev, size_t devcap)
+{
+	char mt[4096], dv[32];
+	if (dev && devcap) dev[0] = 0;
+	if (!b || !b->cal_part) return -ENOENT;
+	if (cap < b->cal_size) return -ENOBUFS;
+	long n = io_read_file("/proc/mtd", mt, sizeof mt);
+	if (n < 0) return n;
+	struct mtd_row r[32];
+	u32 k = mtd_rows(mt, (size_t)n, r, ARRAY_LEN(r));
+	int i = k <= ARRAY_LEN(r) ? mtd_row_find(r, k, b->cal_part) : -1;
+	if (i < 0) return -ENOENT;
+	snprintf(dv, sizeof dv, "/dev/mtd%u", r[i].idx);
+	if (dev) strlcpy(dev, dv, devcap);
+	if (r[i].size != b->cal_size) return -EMSGSIZE;
+	int fd = open(dv, O_RDONLY | O_CLOEXEC, 0);
+	if (fd < 0) return -errno;
+	long got = io_pread_full(fd, buf, b->cal_size, 0);
+	close(fd);
+	if (got < 0) return got;
+	return got == (long)b->cal_size ? got : -EIO;
 }
 
 const struct omng_board_row *omng_board_get(omng_board_env_fn env_ver, const char **basis)

@@ -1,6 +1,5 @@
 'use strict';
 'require view';
-'require dom';
 'require tools.gpon as gpon';
 'require tools.pp_theme as ppt';
 'require tools.pp_pages as ppg';
@@ -33,10 +32,33 @@ const LINKS = [
 	[ 'https://forum.openwrt.org/t/support-ma5671a-sfp-gpon/48042', _('OpenWrt forum'), _('the MA5671A support thread') ]
 ];
 
+/* The contributors and testers (user, 2026-12-01: the names and handles as each gave them — never translated). One entry:
+ * [ name ] · [ handle, 'gh' ] a GitHub account (linked to its profile) · [ handle, 'tg' ] a Telegram handle (shown, not linked) */
+const GH = 'gh', TG = 'tg';
+function THANKS() {
+	return [
+		[ _('Contributors'), _('for firmware dumps, OMCI recordings of their operators\' own ONTs, beta testing and reports:'), [
+			[ 'JPatas' ], [ 'notjones' ], [ 'AliBabacan_0', TG ], [ 'GBember' ], [ 'micallan17', GH ], [ 'sudo' ],
+			[ 'simonebortolin', GH ], [ 'spektykles' ], [ 'Thaad-QR', GH ], [ 'KYTECHNGAMING', GH ], [ 'Tersine Bilgisayarcı' ] ] ],
+		[ _('Beta testers'), _('for running the firmware on their own lines and sending reports:'), [
+			[ 'Optic00', GH ] ] ]
+	];
+}
+/* one person of THANKS(): a GitHub handle is a link to the profile with the word GitHub after it, a Telegram handle the
+ * handle with the word Telegram, anything else the name as given */
+function who(p) {
+	if (p[1] === GH)
+		return E('span', { 'class': 'ppa-who' }, [ E('a', { 'href': 'https://github.com/' + p[0], 'target': '_blank', 'rel': 'noopener noreferrer' }, [ '@' + p[0] ]),
+			E('small', { 'class': 'ppa-via' }, [ 'GitHub' ]) ]);
+	if (p[1] === TG)
+		return E('span', { 'class': 'ppa-who' }, [ '@' + p[0], E('small', { 'class': 'ppa-via' }, [ 'Telegram' ]) ]);
+	return E('span', { 'class': 'ppa-who' }, [ p[0] ]);
+}
+
 function CREDITS() {
 	return [
 		[ 'Wacke Cao', _('for the firmwares he released for the MA5671A and its sister modules — among them 基于新版固件修改 (beta 2026.08.14), whose userland Peter-Pon started from — and his omci-utils, the base our omci-utils-ng grew from; and for testing Peter-Pon on his own fibre.'), WACKE_THREAD ],
-		[ 'Daniil (shteudguy)', _('for testing Peter-Pon on his own fibre; his reports found real bugs.'), DANIIL_GITHUB ],
+		[ 'Daniil (shteudguy)', _('for working out the complete instruction set of the chip\'s packet engine, writing a compiler for it and a fully working layer-3 acceleration firmware for that engine, with its tooling — to be included in Peter-Pon at a later time; and for testing Peter-Pon on his own fibre: his reports found real bugs.'), DANIIL_GITHUB ],
 		[ 'Anthropic', _('for creating Claude, the AI that built this firmware together with us — this project would not have been possible without it.') ],
 		[ 'SpaceX AI', _('for creating Grok, and for the compute Claude runs on.') ],
 		[ _('The OpenWrt project'), _('the operating system and the web interface (LuCI) this firmware is built on.'), 'https://openwrt.org/' ],
@@ -81,6 +103,7 @@ function injectStyle() {
 		'.ppa-links li.ppa-soon { border-style:dashed } .ppa-links li.ppa-soon b { font-weight:650; color:var(--pp-fg, inherit) }',
 		'.ppa-links a .gpa-icon { width:14px; height:14px } .ppa-links small { display:block; color:var(--pp-muted-fg, #5f6b7a); font-size:12.5px; margin-top:.15em }',
 		'.ppa-credits { margin:.2em 0 0; padding-left:1.2em } .ppa-credits li { margin:.3em 0; line-height:1.5; color:inherit }',
+		'.ppa-who { white-space:nowrap } .ppa-via { margin-left:.3em; font-size:.74em; letter-spacing:.03em }',
 		'@media (max-width: 600px) { .ppa-hero { padding:1em .9em .9em } .ppa-tag { font-size:1.05em } .ppa-layer { grid-template-columns:minmax(0, 1fr) } ' +
 			'.ppa-sec { padding:.9em .8em .8em } }'
 	]);
@@ -104,7 +127,7 @@ function wordmark() {
 		'<path class="ppa-star" d="M160 6 L163.4 17.6 L175 21 L163.4 24.4 L160 36 L156.6 24.4 L145 21 L156.6 17.6 Z" fill="' + star + '"/>' +
 		'<text x="190" y="84" font-size="58" font-weight="700" letter-spacing="-1" fill="' + t.fg + '" font-family="inherit">Peter-Pon</text>' +
 		'</svg>');
-	return svg;
+	return ppt.coords(svg);        /* its text sits at an x position (pp_theme.js): left-to-right in any page */
 }
 
 return view.extend({
@@ -137,7 +160,7 @@ return view.extend({
 		gpon.stickId().then(function(r) {   /* TASKS #640 (STATUS_SCHEMA §33): read once per document, never polled */
 			const d = r && r.stick_id;
 			if (!d) {
-				dom.content(box, E('p', { 'class': 'gpa-muted' }, [ _('The module could not be identified (%s).').format((r && r.error) || '?') ]));
+				ppt.content(box, E('p', { 'class': 'gpa-muted' }, [ _('The module could not be identified (%s).').format((r && r.error) || '?') ]));
 				return;
 			}
 			const b = d.board || {}, e = d.eeprom || {}, m = d.maker || {}, u = d.user_set || {};
@@ -167,7 +190,7 @@ return view.extend({
 			if (u.image_name) us.push([ _('Image name'), u.image_name ]);
 			if (us.length)
 				kids.push(gpon.details(_('Set by the user, not used to decide'), [ gpon.kvTable(us) ]));
-			dom.content(box, kids);
+			ppt.content(box, kids);
 		});
 		return E('section', { 'class': 'ppa-sec', 'id': 'ppa-stick' }, [ E('h3', {}, [ gpon.icon('search', 22), _('This module') ]), box ]);
 	},
@@ -232,7 +255,11 @@ return view.extend({
 				E('ul', { 'class': 'ppa-credits' }, CREDITS().map(function(c) {
 					return E('li', {}, [ c[2] ? E('a', { 'href': c[2], 'target': '_blank', 'rel': 'noopener noreferrer' }, [ E('b', {}, [ c[0] ]) ])
 						: E('b', {}, [ c[0] ]), ' — ', c[1] ]);
-				})),
+				}).concat(THANKS().map(function(g) {
+					const row = [ E('b', {}, [ g[0] ]), ' — ', g[1], ' ' ];
+					g[2].forEach(function(p, i) { if (i) row.push(', '); row.push(who(p)); });
+					return E('li', {}, row);
+				}))),
 				E('p', { 'class': 'gpa-small gpa-muted' }, [ _('Peter-Pon never shows its name to the OLT or the router: the OMCI identity, the serial number and the SFP EEPROM strings stay what they must be.') ]) ]),
 			gpon.notice('info', [ E('p', {}, [ _('The PON Logger records what the module does and packs a report you can send.'), ' ',
 				E('a', { 'href': L.url('admin/gpon/logger') }, [ _('Open the PON Logger ›') ]) ]) ], { title: _('Something wrong?') })
@@ -245,7 +272,7 @@ return view.extend({
 			mark.replaceWith(m);
 			mark = m;
 			self.root.querySelector('.ppa-hero').style.setProperty('--ppa-ds', ppt.tokens().series[6]);
-		});
+		}, { node: this.root });
 		return this.root;
 	},
 

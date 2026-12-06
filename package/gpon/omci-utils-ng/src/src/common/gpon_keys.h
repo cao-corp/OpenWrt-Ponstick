@@ -131,7 +131,8 @@
  * GKF_A0 the SFP A0h field lo (sfp_img.h SFP_A0V_*) · GKF_BR the A0h bit rate · GKF_PERSONA auto, generic or a device name of the
  * INSTALLED persona library (the list the program set: gk_persona_devices_set below) — lo 1 (gpon.onu.persona alone, W1334 §5.6):
  * a custom profile section's name too (u_NAME, any well-formed one: whether the section exists is the resolver's to say) · GKF_MCVLAN the TV's delivery (TASKS #740:
- * omng_intent.c omcid_svc_intent_parse_mc, uvlan's grammar — its form for a program is uvlan's, so LuCI's validator needs no kind) ·
+ * omng_intent.c omcid_svc_intent_parse_mc, uvlan's grammar plus the word x — its form for a program is uvlan's with a third argument
+ * "x" (W1437), so LuCI's validator needs no kind) ·
  * GKF_PROW (W1189) a LIST of
  * the owner's rows, arg the row kind ("quirk" "answer" "attr" "class" "fact": src/common/omng_prof_rows.h, THE grammar — gk_check
  * calls omng_prow_parse per item), hi the most items. A list reaches a C reader as its items joined by one space (no item holds a
@@ -179,7 +180,7 @@
 /* the kind and the side start at 1: a row that omits either is a finding (keys_test.c R) */
 enum gk_kind { GKF_UINT = 1, GKF_NUM, GKF_ENUM, GKF_FLAG, GKF_WORD, GKF_TEXT, GKF_SAFE, GKF_FILE, GKF_IDENT, GKF_SERIAL, GKF_PLOAM,
 	       GKF_OMCC, GKF_UVLAN, GKF_TVLAN, GKF_MGMT, GKF_IPV4, GKF_MAC, GKF_A0, GKF_BR, GKF_PERSONA, GKF_MCVLAN, GKF_PROW,
-	       GKF_HEX, GKF_PCELL, GKF_PPOLICY };
+	       GKF_HEX, GKF_PCELL, GKF_PPOLICY, GKF_UCELL };
 enum gk_side { GKS_OLT = 1, GKS_ROUTER, GKS_MODULE };
 enum gk_judge { GKJ_LINE = 0, GKJ_CREDENTIAL, GKJ_ROUTER, GKJ_TV, GKJ_REBOOT };
 
@@ -201,7 +202,8 @@ struct gpon_key {
 				     * most bytes · GKF_A0: lo = the
 				     * field · GKF_PROW / PCELL / PPOLICY: hi = the most items · GKF_IPV4: lo 1 = a /prefix allowed ·
 				     * GKF_IDENT: lo 1 = never zero bytes only (C2) · GKF_PROW "fact": lo 1 = the switches +LAYER.KIND ·
-				     * GKF_PERSONA: lo 1 = a custom profile section's name (u_NAME) is taken too */
+				     * GKF_PERSONA: lo 1 = a custom profile section's name (u_NAME) is taken too ·
+				     * GKF_UCELL: hi = the most items (W1446 ED1: the unit's own card values) */
 	const char *arg;            /* GKF_ENUM: the values, '|' separated · GKF_FLAG: NULL ("0|1") or "1" · GKF_PROW: the row kind */
 	const char *def;
 	enum gk_side side;
@@ -415,6 +417,23 @@ const struct gpon_key GPON_KEYS[] = {
 	  /* (W1334 K2c: the label, the one row that has one — the first-boot notice names this option as the place its old setting
 	   * moved to; ONU Configuration's field is titled so) */
 	  .label = GK_T("The operator's ONT model") },
+	/* W1446 ED1 (4), ED3 (TASKS #871): THE UNIT'S OWN CARD VALUES — the card identity a stock ONT holds PER UNIT (its cardholders'
+	 * equipment ids, its circuit packs' serial, version, vendor id and equipment id). Its ONE home is this option of the unit's own
+	 * section — never a custom profile's, never in an exported document (the profile Share and the export scan search for its values
+	 * as for the serial: src/profile/profile.c). omcid reads it at every load and shows each value, at the OMCI boundary, on ANY
+	 * instance of its class the model in force presents, over what the model states there (ED3: the six kinds are the definition —
+	 * no row's per_unit mark is asked; omcid_present.c THE UNIT'S OWN VALUES); a value whose card is not presented is set aside and
+	 * counted (omcid unit_cells: the editor's read). IN A REPORT: personal — the logger learns every item's value and masks it
+	 * without consent (gpon-pon-watch pon_watch.c unit_cell_item; a card's vendor id stays, D40). GK_LUCI: the ONT Profile page
+	 * writes it (profile.js PROFILE_OPTS: the identity a file of the original ONT shows, and the editor's own rows). No GK_DECL */
+	{ .key = "gpon.onu.unit_cell", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
+	  .flags = GK_LUCI | GK_OLT, .kind = GKF_UCELL, .hi = 48u, .side = GKS_OLT,
+	  .meaning = GK_T("The card identity of the operator's ONT, one value per item: CLASS.INSTANCE.ATTR=VALUE — a cardholder's (5) expected or actual equipment id (4, 5: 20 bytes) or a circuit pack's (6) serial number (3: 8 bytes), version (4: 14), vendor id (5: 4) or equipment id (9: 20), each coordinate at most once, VALUE in the identity grammar (\\0, \\xHH; a blank written \\x20). Shown to the OLT on that card wherever the model in force presents it, over the model's value; a card it does not present: set aside"),
+	  .when = GK_T("the OLT reads the cards (ME 5 / ME 6: a Get or the MIB upload) and then refuses the module, and the operator's ONT's "
+		  "card values are known"),
+	  .verify = GK_T("omcid's log: \"The unit's own card values: K of N shown\" after the re-registration; doc:olt_asked shows the OLT going "
+		  "on past the card reads"),
+	  .risk = GK_T("re-registration (an attempt); the values are this unit's own and never leave it in an exported profile") },
 	/* W1334 §5.6 (step 6): THE CUSTOM PROFILE's options — one row per option under the TYPE key gpon.@profile.OPTION, which
 	 * gk_row() answers for gpon.u_NAME.OPTION (the section's name alone says what it is: no library, no UCI read). Only the
 	 * section gpon.onu.persona names is read, by omcid's resolver (omcid_config.c reads every option; the resolver judges each
@@ -423,37 +442,39 @@ const struct gpon_key GPON_KEYS[] = {
 	 * set, the class facts and the fixed answers as `class` / `attr` / `answer` (THE row grammar, src/common/omng_prof_rows.h),
 	 * the evidence switches as `fact`; the r683 options that said them (gpon.onu.persona_quirk, persona_accept, persona_fact,
 	 * persona_class, persona_attr, persona_answer, persona_dying_gasp, cp_hw_ver_sync, omci_iop_mask) are read no more and the
-	 * first-boot cleaner removes them. No GK_DECL: a section's name is no fixed key of LuCI's declaration */
+	 * first-boot cleaner removes them. No GK_DECL: a section's name is no fixed key of LuCI's declaration. No GK_LUCI since r695
+	 * (W1446 ED2): the ONT Profile page saves a custom profile as its DOCUMENT (luci.gpon profile_doc_put, installed as x_NAME) and
+	 * writes no option of a u_NAME section — it reads one (as its resolve) and deletes it when its document is saved */
 	{ .key = "gpon.@profile.label", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
-	  .flags = GK_LUCI, .kind = GKF_TEXT, .hi = 64u, .side = GKS_MODULE,
+	  .kind = GKF_TEXT, .hi = 64u, .side = GKS_MODULE,
 	  .report = "personal",
 	  .meaning = GK_T("The custom profile's name as the pages show it (printable text, up to 64 characters); the OLT never reads it") },
 	{ .key = "gpon.@profile.base", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
-	  .flags = GK_LUCI, .kind = GKF_PERSONA, .side = GKS_OLT,
+	  .kind = GKF_PERSONA, .side = GKS_OLT,
 	  .report = "diagnostic",
 	  .meaning = GK_T("The model the custom profile is made on: auto (the model the vendor id and equipment id name), generic (no model) or a device of the persona library; never another custom profile") },
 	{ .key = "gpon.@profile.cell", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
-	  .flags = GK_LUCI, .kind = GKF_PCELL, .hi = 32u, .side = GKS_OLT,
+	  .kind = GKF_PCELL, .hi = 32u, .side = GKS_OLT,
 	  .report = "cell",
 	  .meaning = GK_T("Values the OLT reads that replace the model's, one per item: COORD=VALUE, COORD a cell of the identity that is not set on the unit itself (257.3, 7.0.5), each at most once, VALUE in that cell's form (a blank written \\x20)") },
 	{ .key = "gpon.@profile.class", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
-	  .flags = GK_LUCI, .kind = GKF_PROW, .hi = 32u, .arg = "class", .side = GKS_OLT,
+	  .kind = GKF_PROW, .hi = 32u, .arg = "class", .side = GKS_OLT,
 	  .report = "diagnostic",
 	  .meaning = GK_T("Whether the model has a class, one per item: CLASS=absent or CLASS=present") },
 	{ .key = "gpon.@profile.attr", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
-	  .flags = GK_LUCI, .kind = GKF_PROW, .hi = 32u, .arg = "attr", .side = GKS_OLT,
+	  .kind = GKF_PROW, .hi = 32u, .arg = "attr", .side = GKS_OLT,
 	  .report = "diagnostic",
 	  .meaning = GK_T("The access of one attribute as the model has it, one per item: CLASS.N=r, rw, absent or present") },
 	{ .key = "gpon.@profile.answer", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
-	  .flags = GK_LUCI, .kind = GKF_PROW, .hi = 32u, .arg = "answer", .side = GKS_OLT,
+	  .kind = GKF_PROW, .hi = 32u, .arg = "answer", .side = GKS_OLT,
 	  .report = "diagnostic",
 	  .meaning = GK_T("Fixed answers, one per item: CLASS.ACTION[.INSTANCE][/MASK]=RESULT answers the OLT's matching request (/MASK: that attribute mask only) with RESULT before anything else, nothing carried out (0 = done)") },
 	{ .key = "gpon.@profile.policy", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
-	  .flags = GK_LUCI, .kind = GKF_PPOLICY, .hi = 16u, .side = GKS_OLT,
+	  .kind = GKF_PPOLICY, .hi = 16u, .side = GKS_OLT,
 	  .report = "diagnostic",
 	  .meaning = GK_T("The answer policy and the settings that replace the model's, one per item: NAME=WORD, NAME a row of the answer policy (unknown_class, unsupported, card_identity, iop_mask, dying_gasp, …), each at most once, WORD one of its words or a number in its range") },
 	{ .key = "gpon.@profile.fact", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
-	  .flags = GK_LUCI, .kind = GKF_PROW, .hi = 16u, .arg = "fact", .side = GKS_OLT,
+	  .kind = GKF_PROW, .hi = 16u, .arg = "fact", .side = GKS_OLT,
 	  .report = "diagnostic",
 	  .meaning = GK_T("Evidence switches, one per item: +LAYER.KIND applies what the model or the family holds of a fact kind or a cell, not yet confirmed; -LAYER.KIND sets it aside; LAYER model or family, each pair at most once") },
 	/* (TASKS #672, W975 — W970 §1.5: the compatibility engine's switches gpon.onu.engine / engine_auto are retired with its
@@ -744,19 +765,20 @@ const struct gpon_key GPON_KEYS[] = {
 	  .risk = GK_T("a wrong value can cut the router's internet and this API's host link: use --heartbeat") },
 	{ .key = "gpon.onu.tvlan", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
 	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_ROUTER, .kind = GKF_TVLAN, .side = GKS_ROUTER,
-	  .meaning = GK_T("VLAN translation pairs router:operator, comma separated, e.g. 2:41,3:43,4:u,5:44@5 (VLAN 0-4094, operator side also u, @0-8 a priority; at most 16 pairs); a pair R:V is the owner's choice for the service on operator VLAN V: the router gets it on VLAN R (V:V = tagged as the operator sends it)"),
+	  .meaning = GK_T("VLAN translation pairs router:operator, comma separated, e.g. 2:41,3:43,4:u,5:44@5,x:46 (VLAN 0-4094, operator side also u, @0-8 a priority; at most 16 pairs); a pair R:V is the owner's choice for the service on operator VLAN V: the router gets it on VLAN R (V:V = tagged as the operator sends it); x:V = the service on operator VLAN V is not delivered"),
 	  .detail = GK_T("Maps VLANs on the router side to VLANs on the operator side, as comma-separated pairs \"router:operator\".\n"
-		  "Example 2:41,3:43,4:u,5:44@5 — router VLAN 2 goes out as operator VLAN 41, 3 as 43, 4 untagged, and 5 as 44 with 802.1p"
-		  " priority 5.\nVLAN 0-4094, \"u\" = untagged, \"@0-7\" = priority, \"@8\" = the router's priority. At most 16 pairs.\n"
+		  "Example 2:41,3:43,4:u,5:44@5,x:46 — router VLAN 2 goes out as operator VLAN 41, 3 as 43, 4 untagged, 5 as 44 with"
+		  " 802.1p priority 5, and operator VLAN 46 is not delivered to the router.\nVLAN 0-4094, \"u\" = untagged, \"@0-7\" ="
+		  " priority, \"@8\" = the router's priority, \"x:V\" = do not deliver operator VLAN V. At most 16 pairs.\n"
 		  "Untagged frames from the router pass unchanged unless a PVID is set."),
-	  .when = GK_T("the router uses its own VLANs for services the OLT carries on others (doc:service_map services[].delivery, router.vid)"),
+	  .when = GK_T("the router uses its own VLANs for services the OLT carries on others, or a service the router does not use should not reach it (doc:service_map services[].delivery, router.vid)"),
 	  .verify = GK_T("doc:service_map services[].delivery; state services.list delivered"),
 	  .risk = GK_T("a wrong pair can cut the router's internet and this API's host link: use --heartbeat") },
 	/* TASKS #740 (W1160): the TV's delivery at the router's port — omcid's TV arm of R7 (omcid_place.h), live like uvlan / tvlan */
 	{ .key = "gpon.onu.mc_vlan", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
 	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_TV, .kind = GKF_MCVLAN, .side = GKS_ROUTER,
-	  .meaning = GK_T("How the router gets the TV (multicast): u = untagged, 0-4094[@0-7] = on that VLAN with optional egress PCP; empty = as the OLT set it up"),
-	  .when = GK_T("TV is set up (doc:tv services[]) but channels do not play and the router expects TV on another VLAN or untagged"),
+	  .meaning = GK_T("How the router gets the TV (multicast): u = untagged, 0-4094[@0-7][:1-4094] = on that VLAN with optional egress PCP and OLT source VLAN, x = not delivered (the router's channel requests are not passed on); empty = as the OLT set it up"),
+	  .when = GK_T("TV is set up (doc:tv services[]) but channels do not play and the router expects TV on another VLAN or untagged, or the router should not get the TV at all"),
 	  .verify = GK_T("doc:tv watching.channels and their traffic after the change: the trial's verdict does not watch the TV"),
 	  .risk = GK_T("the router's TV stops if it expects the delivery it had") },
 	{ .key = "gpon.onu.igmp_version", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
@@ -860,6 +882,56 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the OLT requests serial numbers but never assigns an ONU-ID (stuck in O3, no Assign_ONU-ID in events --kinds ploam_msg; assistant reg.power_stepping)"),
 	  .verify = GK_T("events --kinds ploam reaches O4 / O5"),
 	  .risk = GK_T("on an OLT that already receives the module it only slows registration") },
+	/* W1437 part SO: mod_onu's start_offset_mode (the upstream start offset in service, DEVIATIONS B64). ⭐ THE DEFAULT IS THE
+	 * .def BELOW (the owner decides: "|auto" or "|off"); the driver's own default is off (7.5.1), the knob writes this one */
+	{ .key = "gpon.onu.start_offset", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .flags = GK_LUCI, .kind = GKF_ENUM, .arg = "off|auto|header|zero", .def = "|auto", .side = GKS_OLT,
+	  .meaning = GK_T("the upstream start offset (the OLT's BW-map scheme): auto = also changed in service when the OLT's grants are "
+		  "refused for 3 s; off = only when the OLT deactivates the module (the original firmware); header / zero = forced; "
+		  "empty = auto"),
+	  .when = GK_T("upload far below the service on an OLT that never deactivates the module, with refused grants (us_grant "
+		  "load refused; get file:/proc/driver/onu/gtc_alarm allocations_lost climbing, bwm_early_prev / bwm_early_cur > 0); "
+		  "header or zero only to force a scheme auto does not reach"),
+	  .verify = GK_T("get file:/proc/driver/onu/gtc_alarm: start_offset_mode, start_offset_bytes, start_offset_last_* (the "
+		  "change made, its evidence); allocations_lost stops climbing during an upload"),
+	  .risk = GK_T("a forced value the OLT does not use makes the module refuse its grants (upload falls) until it is changed; "
+		  "auto changes the offset at most once each way per module start, with no interruption of the service"),
+	  .detail = GK_T("Operators' equipment places this module's upstream data in one of two ways.\nAutomatic (default): when the"
+		  " OLT's grants are being refused, the module adapts its upstream timing by itself.\nAs the original firmware:"
+		  " only when the OLT restarts the module's registration.\nAlways with the header offset / Always without an offset:"
+		  " force one timing; use one only if Automatic does not find the right timing by itself.\nApplied immediately"
+		  " on Save & Apply.") },
+	/* W1447 part USO: the upstream grant scheme's STARTING POINT (common/omng_soe.h) — what worked last with this OLT, and its
+	 * maker's usual scheme, applied at boot before ranging and then `auto`; this one switch backs both out */
+	{ .key = "gpon.onu.start_offset_learn", .trigger = "change", .effect = "next_boot", .owner = "config_onu", .reader = GK_KN,
+	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|1", .side = GKS_OLT,
+	  .meaning = GK_T("1 (the default) = start each boot with the upstream timing that worked last with this OLT (else its maker's "
+		  "usual one), then automatic; 0 = always start automatic from the original firmware's own starting point. Only "
+		  "while gpon.onu.start_offset is not set"),
+	  .when = GK_T("a line whose upload is slow for the first seconds after each start (0 is not needed: a wrong remembered timing "
+		  "is dropped by itself when the OLT changes or keeps refusing the module's upstream)"),
+	  .verify = GK_T("doc:omcid start_offset (source, why); get file:/etc/omci-ng/start_offset_hint"),
+	  .risk = GK_T("off: every start begins as the original firmware does, and the module finds the timing again only once upstream "
+		  "grants are refused"),
+	  .detail = GK_T("The module remembers the upstream timing that worked with this OLT and starts with it at the next start; "
+		  "it then keeps checking and changes it by itself if the OLT needs another.\nOff: every start begins as the "
+		  "original firmware does.\nTaken at the next start.") },
+	/* W1436: mod_onu's pon_load_sweep (the whole-fibre downstream sweep); a sweep its safety check switched off is never switched
+	 * on again by the knob — only by the owner's off and on (co_knobs.c co_knob_pon_load_sweep) */
+	{ .key = "gpon.onu.pon_load_sweep", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_OLT,
+	  .meaning = GK_T("1 = measure how busy the whole fibre's downstream is, all homes on it together; empty or 0 = off"),
+	  .detail = GK_T("The fibre to this home is shared with other homes.\nOn: the module measures how busy the whole fibre is"
+		  " downstream. To do it, its chip briefly accepts the other homes' traffic as well, a small part at a time,"
+		  " counts it and discards it at once: that traffic is never read, kept or passed on, and only one total"
+		  " figure remains. A safety check watches the measurement and switches it off by itself at the first sign"
+		  " that it could disturb this home's own service; it then stays off until the option is switched off and on"
+		  " again or the module restarts.\nOff (default): this module's own traffic, the shared TV and the upstream are still"
+		  " measured. Applied immediately on Save & Apply."),
+	  .when = GK_T("you want the whole fibre's downstream load (live pon.tree_ds_pm), not only this module's own (pon.own_ds_kbps)"),
+	  .verify = GK_T("live pon.sweep_state reads 1 and pon.tree_ds_pm gets values; 2 = its safety check switched it off"),
+	  .risk = GK_T("the chip briefly accepts other homes' frames to count them (discarded at once, never read); its safety check "
+		  "switches it off by itself, and it stays off until the option is switched off and on again or the module restarts") },
 	/* W1154: mod_onu's host_shaper (the host netdev's path limit, DEVIATIONS B54); unset = no limit */
 	{ .key = "gpon.onu.host_shaper", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_OLT,
@@ -1202,8 +1274,9 @@ const struct gpon_key GPON_KEYS[] = {
 	  .detail = GK_T("The module's serial console on the SFP edge pins (3.3 V UART). Which SFP signals those pins carry depends on"
 		  " the board: on the Huawei MA5671A family a host may read them as a transmitter fault (TX_FAULT); on the Nokia"
 		  " G-010S-A they are the module-present and TX_DISABLE pins, so while the console is on a router that checks"
-		  " module-present does not see the module at all.\nApplies after a reboot; the module then keeps the console as"
-		  " set here, so it can serve as the recovery console."),
+		  " module-present does not see the module at all.\nWhere the module can switch these pins itself (the G-010S-A), a Save"
+		  " & Apply moves them at once; otherwise the change applies at the next start. The module keeps the console as set"
+		  " here, so it can serve as the recovery console."),
 	  .when = GK_T("only when the serial console on the SFP edge pins is needed"),
 	  .verify = GK_T("get env:asc0; it applies at the next boot"),
 	  .risk = GK_T("on the MA5671A family some routers read the console pins as TX_FAULT and drop the port after the reboot; on the "
@@ -1592,15 +1665,42 @@ void gk_lct_device(char *out, size_t cap, const char *netifd_dev, const char *de
  * answer: the actions, fact: the fact names; attr / class have none) · W1334 §5.6: ident:N:1 (C2: never zero bytes only) ·
  * prow:fact:MAX:KINDS:LAYERS (the custom profile's switches: the KINDs a switch names, then model|family) ·
  * pcell:MAX:COORD=FORM;COORD=FORM… (every cell a custom profile may hold, with the form of its value) ·
- * ppolicy:MAX:NAME=FORM;NAME=FORM… (every row of the answer policy, enum:WORDS or its form). "" without a row, or when it does
+ * ppolicy:MAX:NAME=FORM;NAME=FORM… (every row of the answer policy, enum:WORDS or its form) ·
+ * ucell:MAX:CLASS.ATTR=ident:N;… (W1446 ED1: the unit's own card values — every coordinate kind, the width of its field). "" without a row, or when it does
  * not fit cap. */
 void gk_form_spec(const struct gpon_key *f, char *out, size_t cap);
-/* the most items of a list (GKF_PROW, GKF_PCELL, GKF_PPOLICY: hi), 0 for an option that is no list */
+/* the most items of a list (GKF_PROW, GKF_PCELL, GKF_PPOLICY, GKF_UCELL: hi), 0 for an option that is no list */
 unsigned gk_list_max(const struct gpon_key *f);
 /* the longest ITEM a list takes, in bytes: a row of the row grammar (longer is no row of any kind), a custom profile's cell
  * (COORD=VALUE: 7.0.5 with every byte of its 25 written \xHH is 106) */
 #define GK_PROW_ITEM_MAX 95u
 #define GK_PCELL_ITEM_MAX 127u
+/* W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (gpon.onu.unit_cell, GKF_UCELL) — one item CLASS.INSTANCE.ATTR=VALUE:
+ * CLASS.ATTR one of the card identity's per-unit attributes (gk_ucell_width: 5.4 / 5.5 cardholder expected / actual equipment id,
+ * 20 bytes; 6.3 circuit pack serial number 8, 6.4 version 14, 6.5 vendor id 4, 6.9 equipment id 20 — G.988 9.1.5 / 9.1.6, the
+ * widths of omcid's own class tables, omcid_me_equip.c), INSTANCE a decimal 0-65535, VALUE in the identity grammar (omng_ident.h:
+ * \0, \xHH, a blank written \x20; a zero byte anywhere — a card's serial is bytes), never empty, at most the field's width (a
+ * shorter value is padded with 0x00). gk_ucell_width: the width, 0 = no such coordinate kind. gk_ucell_parse: one item into *out
+ * (its bytes padded to len = the width): true, or false + why (plain words, never the value) */
+struct gk_ucell { unsigned short cls, inst; unsigned char attr, len; unsigned char b[20]; };
+#define GK_UCELL_KINDS 6u
+unsigned gk_ucell_width(unsigned cls, unsigned attr);
+bool gk_ucell_kind(unsigned i, unsigned *cls, unsigned *attr, unsigned *width);   /* the i-th coordinate kind (0..GK_UCELL_KINDS) */
+bool gk_ucell_parse(const char *item, struct gk_ucell *out, char *why, size_t cap);
+/* W1446 IDR (TASKS #871): WHERE AN ORIGINAL ONT TAKES A CARD-IDENTITY VALUE FROM — the ONE statement a model makes of a derived card
+ * value, per kind of the six above (its member `cp_hw_ver_sync`: an object {"KIND": SOURCE}, or one of the owner's three presets
+ * 0 | 1 | all; omcid_library.c, omcid_config.c card_resolve). The sources: serial (the unit's GPON serial as the OLT reads it, 8
+ * bytes: 6.3 alone) · serial_vendor (its 4-letter vendor code) · ont_version (256.2 in force) · equipment_id (257.1 in force) ·
+ * vendor_id (256.1 in force) · mac (the unit's MAC, 6 bytes) · empty (zero bytes). A text source is laid by the padding in force,
+ * a shorter value padded. gk_card_src_word: the word of a source (NULL: none); gk_card_src_of: a word's source (-1: none);
+ * gk_card_src_fits: the source can fill a field of that width (serial 8 only; mac 6, serial_vendor 4 or wider; a text any);
+ * gk_ucell_kind_of: the index of a kind (gk_ucell_kind), -1 = not one */
+enum gk_card_src { GK_CS_NONE = 0, GK_CS_SERIAL, GK_CS_SERIAL_VENDOR, GK_CS_ONT_VERSION, GK_CS_EQUIPMENT_ID, GK_CS_VENDOR_ID,
+		   GK_CS_MAC, GK_CS_EMPTY, GK_CS__N };
+const char *gk_card_src_word(unsigned s);
+int gk_card_src_of(const char *w);
+bool gk_card_src_fits(unsigned s, unsigned width);
+int gk_ucell_kind_of(unsigned cls, unsigned attr);
 /* W1334 §5.6: what a list names AT MOST ONCE — a custom profile's cell (its COORD), policy item (its NAME) or switch (its
  * LAYER.KIND) — of one item of f into id (cap bytes): true; false for an item of a list without the rule, or no such item */
 bool gk_list_item_id(const struct gpon_key *f, const char *item, char *id, size_t cap);

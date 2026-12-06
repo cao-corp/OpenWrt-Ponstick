@@ -3,7 +3,7 @@
 		"description": "The agent API (omng agent): an AI agent diagnosing and trying changes on the GPON module",
 		"read": {
 			"ubus": {
-				"omci.agent": [ "help", "status", "state", "events", "trace", "live", "get", "history", "report", "issue", "inspect", "wait", "telemetry", "page" ]
+				"omci.agent": [ "help", "status", "state", "events", "trace", "live", "get", "history", "report", "issue", "inspect", "wait", "telemetry", "model_report", "page" ]
 			},
 			"uci": [ "omci_agent" ]
 		},
@@ -18,7 +18,7 @@
 		"description": "The AI agent's own login (user omci-agent, made while agent access is on): the agent API object and nothing else",
 		"read": {
 			"ubus": {
-				"omci.agent": [ "help", "status", "state", "events", "trace", "live", "get", "history", "report", "issue", "inspect", "wait", "telemetry" ]
+				"omci.agent": [ "help", "status", "state", "events", "trace", "live", "get", "history", "report", "issue", "inspect", "wait", "telemetry", "model_report" ]
 			}
 		},
 		"write": {

@@ -33,6 +33,7 @@
   "why": "the OLT's own rule for untagged frames reaches a service: kept"
  },
  "service_check": {
+  "armed_by": null,
   "answers": 0,
   "proto": null,
   "reason": null,
@@ -65,7 +66,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32768,
-      "alloc_id": 259
+      "alloc_id": 259,
+      "olt_inst": null
      },
      "pbits": [
       0,
@@ -77,7 +79,8 @@
       "inst": 32771,
       "priority": 3,
       "weight": 0,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -88,7 +91,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32768,
-      "alloc_id": 259
+      "alloc_id": 259,
+      "olt_inst": null
      },
      "pbits": [
       1,
@@ -98,7 +102,8 @@
       "inst": 32770,
       "priority": 2,
       "weight": 0,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -109,7 +114,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32768,
-      "alloc_id": 259
+      "alloc_id": 259,
+      "olt_inst": null
      },
      "pbits": [
       3
@@ -118,7 +124,8 @@
       "inst": 32769,
       "priority": 1,
       "weight": 0,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -129,7 +136,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32768,
-      "alloc_id": 259
+      "alloc_id": 259,
+      "olt_inst": null
      },
      "pbits": [
       5
@@ -138,7 +146,8 @@
       "inst": 32768,
       "priority": 0,
       "weight": 0,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -464,5 +473,7 @@
   "what": "TASKS #672 (W998): the Service Map omcid's placement compile WROTE for sudo's CIG line (r660, 2026-10-24): priority-tagged (VID 0), VLAN 100 and untagged rows into VLAN 100, four of them filtered on the frame type (W998 G10: us[].ethertype ipv4 / pppoe / arp / ipv6), a multicast service (IGMPv3) and a broadcast port judged downstream — /var/run/omci-ng/service_map.json of the corpus gate's run of session 2026-10-24_r660_sudo_cig on f42d7fa6 (corpus_gate.py run, corpus_run.py, the session's recording cut at its last MIB reset). Regenerate it the same way when the compile's output changes. W1089 (TASKS #696): router_point's source / held / why / plan[] from the corpus gate's run of this session on 756ed71d (the rest as before). W1123 (TASKS #717): every service's delivery {choice, by, olt_vid} and ip_host from the corpus gate's run of this session on the W1123 build (the rest as before). TASKS #727 (W1136): services[].traffic added by hand with the value omcid's compile writes before the tick's first bridge-port read (a multicast service on a bridge port: unknown / not_read, its counts null, channels 0 — the corpus run's multicast core holds no group; an mc: service: unknown / no_bridge_port; null otherwise); the rest as before. W1180 (TASKS #754): each multicast service's `traffic.sent` (null: a bridge-port count has no upstream side) added as W1180's omcid writes it — `traffic` is run-time (corpus_run.py SERVICE_VOLATILE), so no re-run moves anything else.",
   "personal_data": "none: ME / port / VID / GEM ids only (D12 'keep structure')"
  },
- "updated_s": 158006
+ "updated_s": 158006,
+ "not_run": [],
+ "not_run_more": 0
 }

@@ -27,7 +27,13 @@ GBX_OPTIC_FL ?=
 GBX_SHARED_FL := -DSFP_I2C_MTD_WRITE=1
 # …and sfp_i2c.c, whose `main` omng renames per object (-Dmain=sfp_i2c_verbs_main): the harness's programs never call that entry
 GBX_SHARED := $(filter-out src/sfp_i2c/sfp_i2c.c,$(OMNG_SHARED))
-GBX_DEPS := $(GBX_DIR)/gbx_dev.c $(GBX_DIR)/gbx.mk tests/fakedev_reply.h $(BM)/libng.a $(HDRS)
+GBX_DEPS := $(GBX_DIR)/gbx_dev.c $(GBX_DIR)/gbx.mk $(BM)/libng.a
+# the headers: each compile's own list (tools/depcc.sh, as the top Makefile's $(BM) rules), kept in GBX_OUT. A reference
+# revision whose Makefile has no writer (no DEPCC) builds without them: its sources never change under one GBX_OUT key
+ifneq ($(DEPCC),)
+$(GBX_OUT)/%: override CC = $(DEPCC) --flat $(GBX_OUT) --target $@ $(MIPSCC)
+-include $(wildcard $(GBX_OUT)/*.d)
+endif
 
 $(GBX_OUT):
 	mkdir -p $@
@@ -40,7 +46,7 @@ $(GBX_OUT)/optic: $(OMNG_SRC_optic) $(GBX_SHARED) $(GBX_DEPS) | $(GBX_OUT)
 	$(CC) $(STATICFL) $(OMNG_INC) -I. $(GBX_SHARED_FL) $(GBX_OPTIC_FL) $(LDSTATIC) $(GBX_WRAP) -o $@ $(OMNG_SRC_optic) $(GBX_SHARED) $(GBX_DIR)/gbx_dev.c \
 	      $(BM)/libng.a -lm
 
-$(GBX_OUT)/config_onu: $(OMNG_SRC_config_onu) $(GBX_SHARED) $(GBX_ONU_JOIN) $(GBX_DEPS) $(wildcard src/config_onu/*.h src/config_onu/boot/*.h) | $(GBX_OUT)
+$(GBX_OUT)/config_onu: $(OMNG_SRC_config_onu) $(GBX_SHARED) $(GBX_ONU_JOIN) $(GBX_DEPS) | $(GBX_OUT)
 	$(CC) $(STATICFL) $(OMNG_INC) -I. -DCONFIG_ONU_MTD_WRITE=0 $(GBX_SHARED_FL) $(GBX_ONU_FL) $(GBX_OPTIC_FL) $(LDSTATIC) $(GBX_WRAP) -o $@ \
 	      $(OMNG_SRC_config_onu) $(GBX_SHARED) $(GBX_ONU_JOIN) $(GBX_DIR)/gbx_dev.c $(BM)/libng.a -lm
 

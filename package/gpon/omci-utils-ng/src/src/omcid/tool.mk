@@ -20,13 +20,12 @@
 
 OMCID_DIR      := src/omcid
 OMCID_INC      := -I$(OMCID_DIR)
-OMCID_HDRS     := $(wildcard $(OMCID_DIR)/*.h $(OMCID_DIR)/test/*.h) src/common/omci_cli.h $(HDRS)
 # WILDCARDS (2026-10-13 refactor): a new handler group adds src/omcid/omcid_<group>*.c + test/omcid_test_<group>.c and
 # registers itself (OMCID_GROUP / OMCID_UTEST) — it never edits this file. The device tier (MIPS-only: dev_ctl, the 4 fds,
 # RX/TX, the daemon entry) is omcid_api.c + omcid_main.c + any omcid_sys_*.c; EVERY other omcid_*.c is the PURE tier
 # (host + mips: codec, MIB, registry, dispatcher, the groups' handlers and their omci_api layers, which reach the device
-# only through ctx->dev_issue) — but omcid_hook.c, pure code that rides with the SYS group (OMCID_HOOK_SRC below; a harness
-# that lists the tiers itself must leave it out of the unit test too: src/omcid/test/cli_mutants.py).
+# only through ctx->dev_issue) — but omcid_hook.c, pure code that rides with the SYS group (OMCID_HOOK_SRC below). A harness
+# of the unit test takes its sources from this file (src/omcid/test/cli_mutants.py: --srcs), never a tier list of its own.
 OMCID_SYS_SRC  := $(OMCID_DIR)/omcid_api.c $(sort $(wildcard $(OMCID_DIR)/omcid_sys_*.c))
 # TASKS #643 (W857): the logger memory-request client (src/common/omng_yield.c), omcid_sys_swdl.c's mem_yield seam. SYS tier.
 OMCID_SYS_SRC  += src/common/omng_yield.c
@@ -40,7 +39,6 @@ OMCID_SYS_SRC  += src/common/omng_env.c
 # build (tools/omcid_exec_diff/xdiff.mk links $(OMCID_SYS_SRC)) carry it and the PURE unit test does not.
 OMCID_HOOK_SRC := $(OMCID_DIR)/omcid_hook.c
 OMCID_SYS_SRC  += $(OMCID_HOOK_SRC)
-OMCID_HDRS     += src/common/omci_wire.h src/common/omci_cred.h src/common/omci_counters.h src/common/omng_mem.h
 # TASKS #632 N2.7 (W828): the engine's detectors' pure machine (src/omcid/pol/pol_det.c; its SYS half is omcid_sys_detect.c)
 # and the omci_ngd pure helpers omcid's counters document renders with (src/omci_ngd/ngd_pure.c: ngd_omci_json, the tally). Part
 # of the SYS tier. (TASKS #672, W975: the policy stage — the rules module, pol_build / pol_eval / pol_trig / pol_runs — and the
@@ -48,7 +46,6 @@ OMCID_HDRS     += src/common/omci_wire.h src/common/omci_cred.h src/common/omci_
 # message itself, G.988 first, and the VLAN placement is the compiler's, omcid_place.c)
 OMCID_DET_SRC  := src/omcid/pol/pol_det.c src/omci_ngd/ngd_pure.c
 OMCID_SYS_SRC  += $(OMCID_DET_SRC)
-OMCID_HDRS     += $(OMCID_DET_SRC) $(wildcard src/omcid/pol/*.h src/omci_ngd/ngd*.h src/common/*.h)
 OMCID_INC      += -Isrc/omci_ngd -Isrc/common
 # W1280: omcid validates options and reads flags but prints no text of the option table — its copy is built without them
 # (gpon_keys.h GK_T: every text NULL; a printer of them, config_onu keys or the agent, cannot link such a table)
@@ -66,33 +63,30 @@ OMCID_PURE_SRC += $(OMCID_SVC_SRC)
 # TASKS #619: the status document /var/run/omci-ng/omcid.json (omcid_config.c renders it with the common envelope / JSON
 # helpers; the daemon writes it through omng_status_write) and the D17 identity decoder (a header)
 OMCID_PURE_SRC += src/common/omng_status.c
+# W1447 part USO: the upstream grant scheme's record, precedence and keeper (one copy, config_onu applies it at boot)
+OMCID_PURE_SRC += src/common/omng_soe.c
 # TASKS #620: the GPON serial / PLOAM password forms the next boot hands the driver (co_sn_boot_wire, co_pw_boot_bytes —
 # W762's rules, ONE copy shared with config_onu) for the in-process re-registration's credentials
 OMCID_PURE_SRC += src/config_onu/co_pure.c
-OMCID_HDRS     += src/config_onu/co_pure.h
 # W1036 (R2 #2, R5 #3): THE option validator and its number grammar (src/common/gpon_keys.c gk_check / gk_num) — omcid's readers
 # of gpon.onu.omcc_version, omci_iop_mask and pon_slot refuse what the registry refuses; its EEPROM-field kinds need sfp_img.c
 OMCID_PURE_SRC += src/common/gpon_keys.c src/common/gpon_keys_table.c src/sfp_i2c/sfp_img.c
-OMCID_HDRS     += src/common/gpon_keys.h src/sfp_i2c/sfp_img.h src/sfp_i2c/sfp_defaults.h   # (sfp_img.c includes it: -MM, W1334 T5.4)
-OMCID_HDRS     += $(HDRS_gpon_keys) $(HDRS_co_pure)   # (their omng_mac_home.h: omng_netdev_rule; omcid itself reads no MAC home)
 # W1189 (TASKS #734): THE row grammar of the owner's identity changes and its word tables (src/common/omng_prof_rows.c) — the
 # library loader's quirk and fixed-answer words, the resolver's rows
 OMCID_PURE_SRC += src/common/omng_prof_rows.c
-OMCID_HDRS     += src/common/omng_prof_rows.h
 # W1230: THE profile draft's reader (src/common/omng_draft.c) — the ubus method profile_resolve's argument; `omng profile try`
 # reads the same draft
 OMCID_PURE_SRC += src/common/omng_draft.c
-OMCID_HDRS     += src/common/omng_draft.h
 # TASKS #672 (3) (W970 §1.3): the re-registration's leave of the line is omng_line_leave's (its pure core; the MIPS glue
 # omng_line_leave_dev is unused here and dropped by --gc-sections)
 OMCID_PURE_SRC += src/common/omng_line.c
-OMCID_HDRS     += src/common/omng_line.h
 # TASKS #622 follow-up (2026-10-17): the End's cramfs version reader (omcid_fwver.c) inflates /etc/sys.cfg with config_onu's
 # bounded inflate — ONE copy, linked from where omng / optic / goi_decode already link it
 OMCID_PURE_SRC += src/config_onu/co_inflate.c
-OMCID_HDRS     += src/config_onu/co_inflate.h
-OMCID_HDRS     += src/common/omng_status.h src/common/omng_ident.h
 OMCID_TEST_SRC := $(sort $(wildcard $(OMCID_DIR)/test/*.c))
+# W1441 LP (TASKS #868): the boot's LAN port 0 words (config_onu boot cb_pure.c cb_lanpcs_host) — t_uni_boot_lane proves omcid's
+# CFG_SET equals the record they leave; the test programs only, never the daemon's line
+OMCID_TEST_SRC += src/config_onu/boot/cb_pure.c
 
 # the libuci / libubus glue (TASKS #375, 2026-10-14; sysglue/omcid_glue.h): ordinary musl C against the target staging
 # dir's headers (-isystem: libubox's headers are not -Wshadow / -Wstrict-prototypes clean) and its shared libraries. The
@@ -103,7 +97,6 @@ OMCID_TEST_SRC := $(sort $(wildcard $(OMCID_DIR)/test/*.c))
 OMCID_GLUE_DIR  := $(OMCID_DIR)/sysglue
 OMCID_GLUE_SRC  := $(OMCID_GLUE_DIR)/uci_glue.c $(OMCID_GLUE_DIR)/ubus_glue.c
 OMCID_GLUE_NULL := $(OMCID_GLUE_DIR)/null_glue.c
-OMCID_HDRS      += $(wildcard $(OMCID_GLUE_DIR)/*.h)
 TARGET_STAGING  ?= $(firstword $(patsubst %/usr/include/libubus.h,%,$(wildcard $(STAGING_DIR)/usr/include/libubus.h \
                      $(abspath $(TOOLCHAIN)/../target-mips_24kc_musl)/usr/include/libubus.h \
                      $(STAGING_DIR)/target-mips_24kc_musl/usr/include/libubus.h)))
@@ -114,11 +107,27 @@ OMCID_GLUE_LIBS := -L$(TARGET_STAGING)/usr/lib -Wl,-rpath-link,$(TARGET_STAGING)
 # libgcc_s.so.1 of ours, the libraries NEED their own)
 LDDYN           := $(filter-out -static,$(LDSTATIC))
 
-# the daemon (run as itself by crash_inproc.py, and by the exec-diff / api_xdiff harnesses as their instrumented twin xdiff.mk)
-$(BM)/omcid: $(OMCID_MAIN_SRC) $(OMCID_SYS_SRC) $(OMCID_PURE_SRC) $(OMCID_GLUE_SRC) $(OMCID_HDRS) $(BM)/libng.a
+# the daemon (run as itself by crash_inproc.py, and by the exec-diff / api_xdiff harnesses as their instrumented twin xdiff.mk).
+# W1438 (TASKS #856): ONE OBJECT PER SOURCE, then a link. The plain objects ($(BM)/omcidobj/) are what the instrumented twin
+# links (xdiff.mk) and what the daemon links under LTO=0 (a mutation harness's copy: a mutant of one source rebuilds one object
+# and links — mutate_hook.py, pf_mutate.py, fallback_mutants.py; until W1438 the daemon was ONE command over every source, ~24
+# CPU-s per mutant); the daemon itself, a release program, links the LTO objects ($(BL)/omcidobj/: the same compile + LTO_FL)
+# with LTO (the top Makefile's switch). An object is named by its source's path (sysglue/, pol/, src/common/ … keep apart);
+# its dependency file is the compiler's (tools/depcc.sh). OMCID_SRC is the link's order (the one command's until W1438).
+OMCID_SRC   := $(OMCID_MAIN_SRC) $(OMCID_SYS_SRC) $(OMCID_PURE_SRC) $(OMCID_GLUE_SRC)
+OMCID_OBJS  := $(patsubst %.c,$(BM)/omcidobj/%.o,$(OMCID_SRC))
+OMCID_CC     = $(CC) $(STATICFL) $(2) $(OMCID_INC) $(OMCID_GLUE_FL) -c $(1) -o $@
+$(BM)/omcidobj/%.o: %.c
 	$(OMCID_GLUE_CHK)
-	$(CC) $(STATICFL) $(OMCID_INC) $(OMCID_GLUE_FL) $(LDDYN) -o $@ $(OMCID_MAIN_SRC) $(OMCID_SYS_SRC) $(OMCID_PURE_SRC) \
-	    $(OMCID_GLUE_SRC) $(BM)/libng.a $(OMCID_GLUE_LIBS)
+	@mkdir -p $(dir $@)
+	$(call OMCID_CC,$<)
+$(BL)/omcidobj/%.o: %.c
+	$(OMCID_GLUE_CHK)
+	@mkdir -p $(dir $@)
+	$(call OMCID_CC,$<,$(LTO_FL))
+$(BM)/omcid: $(patsubst $(BM)/%,$(REL)/%,$(OMCID_OBJS)) $(REL)/libng.a
+	$(OMCID_GLUE_CHK)
+	$(CC) $(STATICFL) $(LDDYN) $(LTO_LD) -o $@ $(patsubst $(BM)/%,$(REL)/%,$(OMCID_OBJS)) $(REL)/libng.a $(OMCID_GLUE_LIBS)
 
 # the loader + NEEDED closure for qemu runs of the dynamic daemon (lib/ and usr/lib/ of a sysroot; tools/omcid_runtime.py)
 $(BM)/omcid.sysroot/.stamp: $(BM)/omcid tools/omcid_runtime.py
@@ -131,7 +140,7 @@ $(BM)/omcid.stripped: $(BM)/omcid
 
 # the unit test (MIPS, under qemu) — PURE tier only, no device I/O, no daemon main; every test/*.c (omcid_test.c holds
 # main + the shared helpers, each test/omcid_test_<group>.c registers its tests with OMCID_UTEST)
-$(BM)/omcid_test: $(OMCID_TEST_SRC) $(OMCID_PURE_SRC) $(OMCID_HDRS) $(BM)/libng.a
+$(BM)/omcid_test: $(OMCID_TEST_SRC) $(OMCID_PURE_SRC) $(BM)/libng.a
 	$(CC) $(STATICFL) $(OMCID_TEST_INC) $(LDSTATIC) -o $@ $(OMCID_TEST_SRC) $(OMCID_PURE_SRC) $(BM)/libng.a
 
 # the unit test (host, ASan/UBSan) — PURE tier + the lib/ PURE sources compiled for the host
@@ -249,6 +258,8 @@ test-omcid: $(BH)/omcid_test $(BM)/omcid_test
 	python3 tools/omcid_fix_ledger.py
 	python3 tools/attr_shown_lint.py --selftest > /dev/null || python3 tools/attr_shown_lint.py --selftest   # W1342 (TASKS #782)
 	python3 tools/attr_shown_lint.py
+	python3 tools/present_ptr_check.py --selftest > /dev/null || python3 tools/present_ptr_check.py --selftest   # W1440 S4b
+	python3 tools/present_ptr_check.py
 	python3 tools/mem_budget_check.py $(if $(PON_WATCH_SRC),--pon-watch $(PON_WATCH_SRC)) --selftest > /dev/null || \
 	        python3 tools/mem_budget_check.py $(if $(PON_WATCH_SRC),--pon-watch $(PON_WATCH_SRC)) --selftest
 	python3 tools/mem_budget_check.py $(if $(PON_WATCH_SRC),--pon-watch $(PON_WATCH_SRC))
@@ -471,8 +482,8 @@ NETBOX_DIR  := $(OMCID_DIR)/test/netifd_box
 NETBOX_SRC  ?= $(OMCID_DIR)
 NETBOX_BIN  ?= $(BM)/netifd_box_harness
 NETBOX_ROOT ?= $(BIG)/openwrt-build/openwrt/build_dir/target-mips_24kc_musl/root-lantiq
-$(NETBOX_BIN): $(NETBOX_DIR)/harness.c $(NETBOX_SRC)/omcid_net_cfg.c $(NETBOX_SRC)/omcid_net_cfg.h $(NETBOX_SRC)/omcid_net_ops.h \
-               $(NETBOX_SRC)/sysglue/ubus_glue.c $(NETBOX_SRC)/sysglue/omcid_glue.h $(BM)/libng.a
+$(NETBOX_BIN): $(NETBOX_DIR)/harness.c $(NETBOX_SRC)/omcid_net_cfg.c \
+               $(NETBOX_SRC)/sysglue/ubus_glue.c $(BM)/libng.a
 	$(OMCID_GLUE_CHK)
 	$(CC) $(STATICFL) -I$(NETBOX_SRC) $(OMCID_INC) $(OMCID_GLUE_FL) $(LDDYN) -o $@ $(NETBOX_DIR)/harness.c \
 	    $(NETBOX_SRC)/omcid_net_cfg.c $(NETBOX_SRC)/sysglue/ubus_glue.c $(BM)/libng.a $(OMCID_GLUE_LIBS)
@@ -509,9 +520,11 @@ test-omcid-fixes:
 
 # (in MUTANT_TESTS) the command pipe's and the ubus listener's tests can FAIL: each mutant of test/cli_mutants.py (one needle of
 # omcid_cli.c / omcid_ifevent.c / omcid_mib.c replaced) must fail its NAMED checks of the host unit test (the stock2 golden
-# replies, the cli: / ubus: / ifevent: checks); a PER-RUN work dir, removed when every mutant was caught. --pure carries the
-# lib/ sources AND the unit test's non-omcid pure sources (src/common/omng_status.c since #619: the harness globs only
-# src/omcid/omcid_*.c, so a source added to OMCID_PURE_SRC outside src/omcid/ made the control link fail — 2026-10-15)
+# replies, the cli: / ubus: / ifevent: checks); a PER-RUN work dir, removed when every mutant was caught. --srcs = the unit
+# test's own sources, in its rule's order ($(BH)/omcid_test above: the harness lists no tier of its own). TASKS #834 part BL5:
+# the mutants side by side through tools/mutlib.py, the dearest first (the cost file in build/scratch), each run ending at its
+# first failing check naming the mutant's group (OMCID_TEST_STOP), a run past its time limit TIMEOUT (a cost file per OMCID_TEST_ONLY:
+# the targeted rows below run fewer tests per mutant)
 OMCID_WORK ?= $(abspath $(SCRATCH))/omcid_mut
 OMCID_MUT_ONLY ?=
 # ---- TASKS #687 / #672 (1) (W1064); TASKS #694 / #695 (W1091): THE PERSONAS (src/omcid/omcid_persona.h) — DATA read at run time
@@ -523,7 +536,7 @@ OMCID_MUT_ONLY ?=
 #      (OMCID_TEST_ONLY=t_persona: the selection, the configuration, the loader / the local profiles / the fence / the cache,
 #      the row grammar, the FGW6 MIB, the FGW6's answers to the PTIN OLT and omcid's own with the persona off).
 #      test-omcid-persona-mutants: every rule of the mechanism off in turn must fail a "persona" check (cli_mutants.py PE rows).
-OMCID_PERSONA_MUTANTS = $(shell python3 $(OMCID_DIR)/test/cli_mutants.py --top . --work /dev/null --host-cc x --pure x --list | \
+OMCID_PERSONA_MUTANTS = $(shell python3 $(OMCID_DIR)/test/cli_mutants.py --list | \
                           awk '$$1 ~ /^persona_/ { printf "%s%s", s, $$1; s = "," }')
 TOOL_TESTS += test-omcid-persona test-omcid-persona-mutants
 .PHONY: test-omcid-persona test-omcid-persona-mutants
@@ -538,7 +551,7 @@ test-omcid-persona-mutants: $(BH)/omcid_test | $(SCRATCH)
 #      test-omcid-accept: omcid_test_accept.c (OMCID_TEST_ONLY=t_accept: an unknown class, a refused Create, an absent instance,
 #      a held value, the exceptions, the owner's record) and the persona tests' "persona off" half (the PTIN requests with no
 #      persona). test-omcid-accept-mutants: each rule off in turn must fail an "accept" check (cli_mutants.py AC rows).
-OMCID_ACCEPT_MUTANTS = $(shell python3 $(OMCID_DIR)/test/cli_mutants.py --top . --work /dev/null --host-cc x --pure x --list | \
+OMCID_ACCEPT_MUTANTS = $(shell python3 $(OMCID_DIR)/test/cli_mutants.py --list | \
                          awk '$$1 ~ /^accept_/ { printf "%s%s", s, $$1; s = "," }')
 TOOL_TESTS += test-omcid-accept test-omcid-accept-mutants
 .PHONY: test-omcid-accept test-omcid-accept-mutants
@@ -553,7 +566,7 @@ test-omcid-accept-mutants: $(BH)/omcid_test | $(SCRATCH)
 #      presented OMCC; a typed identity no persona names gets the default policy), the default policy's coherence (a Set answered done reads back) and THE RESOURCE REFUSAL (a write the module
 #      drives and cannot fit is refused, recorded in persona.refused[]). test-omcid-mode: omcid_test_mode.c (OMCID_TEST_ONLY=
 #      t_mode). test-omcid-mode-mutants: each rule off in turn must fail a "mode" check (cli_mutants.py MD rows).
-OMCID_MODE_MUTANTS = $(shell python3 $(OMCID_DIR)/test/cli_mutants.py --top . --work /dev/null --host-cc x --pure x --list | \
+OMCID_MODE_MUTANTS = $(shell python3 $(OMCID_DIR)/test/cli_mutants.py --list | \
                        awk '$$1 ~ /^mode_/ { printf "%s%s", s, $$1; s = "," }')
 TOOL_TESTS += test-omcid-mode test-omcid-mode-mutants
 .PHONY: test-omcid-mode test-omcid-mode-mutants
@@ -566,7 +579,7 @@ test-omcid-mode-mutants: $(BH)/omcid_test | $(SCRATCH)
 #      build, the change of OLT (one re-registration), this session's OLT-G row read from the MIB, the MIB text's mode sections.
 #      test-omcid-olt: omcid_test_olt.c (OMCID_TEST_ONLY=t_olt). test-omcid-olt-mutants: each rule off in turn must fail an
 #      "olt mode" check (cli_mutants.py OLT rows)
-OMCID_OLT_MUTANTS = $(shell python3 $(OMCID_DIR)/test/cli_mutants.py --top . --work /dev/null --host-cc x --pure x --list | \
+OMCID_OLT_MUTANTS = $(shell python3 $(OMCID_DIR)/test/cli_mutants.py --list | \
                       awk '$$1 ~ /^olt_/ { printf "%s%s", s, $$1; s = "," }')
 TOOL_TESTS += test-omcid-olt test-omcid-olt-mutants
 .PHONY: test-omcid-olt test-omcid-olt-mutants
@@ -580,7 +593,7 @@ test-omcid-olt-mutants: $(BH)/omcid_test | $(SCRATCH)
 #      set_by_create (omcid_me_datapath.c dp_sbc_layout; tools/attr_shown_lint.py P5). test-omcid-request: omcid_test_request.c
 #      (OMCID_TEST_ONLY=t_request). test-omcid-request-mutants: each rule off in turn must fail a "request layout" check
 #      (cli_mutants.py REQ rows)
-OMCID_REQUEST_MUTANTS = $(shell python3 $(OMCID_DIR)/test/cli_mutants.py --top . --work /dev/null --host-cc x --pure x --list | \
+OMCID_REQUEST_MUTANTS = $(shell python3 $(OMCID_DIR)/test/cli_mutants.py --list | \
                           awk '$$1 ~ /^request_/ { printf "%s%s", s, $$1; s = "," }')
 TOOL_TESTS += test-omcid-request test-omcid-request-mutants
 .PHONY: test-omcid-request test-omcid-request-mutants
@@ -594,7 +607,7 @@ test-omcid-request-mutants: $(BH)/omcid_test | $(SCRATCH)
 #      class, the bounds; /var/run/omci-ng/olt_asked.json and `ubus call omcid olt_asked`.
 #      test-omcid-asked: omcid_test_asked.c (OMCID_TEST_ONLY=t_asked). test-omcid-asked-mutants: each observation / reason / bound
 #      off in turn must fail an "asked" check (cli_mutants.py AS rows).
-OMCID_ASKED_MUTANTS = $(shell python3 $(OMCID_DIR)/test/cli_mutants.py --top . --work /dev/null --host-cc x --pure x --list | \
+OMCID_ASKED_MUTANTS = $(shell python3 $(OMCID_DIR)/test/cli_mutants.py --list | \
                         awk '$$1 ~ /^asked_/ { printf "%s%s", s, $$1; s = "," }')
 TOOL_TESTS += test-omcid-asked test-omcid-asked-mutants
 .PHONY: test-omcid-asked test-omcid-asked-mutants
@@ -608,7 +621,7 @@ test-omcid-asked-mutants: $(BH)/omcid_test | $(SCRATCH)
 test-omcid-mutants: $(BH)/omcid_test | $(SCRATCH)
 	d=$(OMCID_WORK).$$$$; python3 $(OMCID_DIR)/test/cli_mutants.py --top $(abspath .) --work $$d \
 	        --host-cc "$(HOSTCC) $(HOST_TEST_FL) $(OMCID_TEST_INC) -Isrc/config_onu" \
-	        --pure "$(PURE_SRC) $(filter-out $(OMCID_DIR)/omcid_%,$(OMCID_PURE_SRC))" \
+	        --srcs "$(OMCID_TEST_SRC) $(OMCID_PURE_SRC) $(PURE_SRC)" --cost-file $(abspath $(SCRATCH))/omcid_mut$(if $(OMCID_TEST_ONLY),.$(OMCID_TEST_ONLY)).cost.json \
 	        $(if $(OMCID_MUT_ONLY),--only $(OMCID_MUT_ONLY)); rc=$$?; \
 	[ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 
@@ -627,12 +640,12 @@ OMCID_HOOKT     := $(OMCID_DIR)/hooktest
 OMCID_HOOKT_INC := $(OMCID_INC)
 OMCID_HOOK_LINK := $(OMCID_SYS_SRC) $(OMCID_PURE_SRC) $(OMCID_GLUE_NULL) $(BM)/libng.a   # null glue: static, no libubus
 
-$(BM)/omcid_hook_test: $(OMCID_HOOKT)/hook_test.c $(OMCID_SYS_SRC) $(OMCID_PURE_SRC) $(OMCID_GLUE_NULL) $(OMCID_HDRS) $(BM)/libng.a
+$(BM)/omcid_hook_test: $(OMCID_HOOKT)/hook_test.c $(OMCID_SYS_SRC) $(OMCID_PURE_SRC) $(OMCID_GLUE_NULL) $(BM)/libng.a
 	$(CC) $(STATICFL) $(OMCID_HOOKT_INC) $(LDSTATIC) -Wl,--wrap=ioctl -Wl,--wrap=open \
 	      -Wl,--wrap=rename -Wl,--wrap=unlink -Wl,--wrap=mkdir -Wl,--wrap=__stat_time64 -o $@ $< $(OMCID_HOOK_LINK)
 
 # the crash fake: the hook's crash code in a static program that faults on demand (--wrap=ioctl = the driver's CLI)
-$(BM)/omcid_crash_fake: $(OMCID_HOOKT)/crash_fake_inproc.c $(OMCID_SYS_SRC) $(OMCID_PURE_SRC) $(OMCID_HDRS) $(BM)/libng.a
+$(BM)/omcid_crash_fake: $(OMCID_HOOKT)/crash_fake_inproc.c $(OMCID_SYS_SRC) $(OMCID_PURE_SRC) $(BM)/libng.a
 	$(CC) $(STATICFL) $(OMCID_HOOKT_INC) $(LDSTATIC) -Wl,--wrap=ioctl -o $@ $< $(OMCID_HOOK_LINK)
 
 TOOL_BINS  += $(BM)/omcid_hook_test $(BM)/omcid_crash_fake

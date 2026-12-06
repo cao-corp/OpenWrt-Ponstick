@@ -74,6 +74,37 @@ static void refused(struct omcid_intent *out, const char *opt, const char *text,
 	snprintf(r->why, sizeof r->why, "%s", why);
 }
 
+/* W1437: ONE meaning per operator VLAN — an "x:V" whose V the owner also delivers (a pair R:V with a tag on the operator side, or
+ * uvlan V) is left out, the delivery standing (the default: every service reaches the router), and so is a repeated "x:V"; each
+ * said in ref[] (the Service Map's local.refused[]) */
+static void off_conflicts(struct omcid_intent *out, int *rc)
+{
+	u32 k = 0;
+	for (u32 i = 0; i < out->n_tr; i++) {
+		const struct omcid_vid_map *m = &out->tr[i];
+		const char *why = NULL;
+		char t[24];
+		if (omcid_vid_map_off(m)) {
+			if (out->has_untag && out->untag.to_pcp != 15 && out->untag.to_vid == m->to_vid)
+				why = "VLAN also delivered by uvlan: this pair is not used";
+			for (u32 j = 0; j < out->n_tr && !why; j++)
+				if (j != i && !omcid_vid_map_off(&out->tr[j]) && out->tr[j].to_pcp != 15 && out->tr[j].to_vid == m->to_vid)
+					why = "VLAN also delivered by another pair: this pair is not used";
+			for (u32 j = 0; j < k && !why; j++)
+				if (omcid_vid_map_off(&out->tr[j]) && out->tr[j].to_vid == m->to_vid)
+					why = "VLAN already named by an earlier x pair: this pair is not used";
+		}
+		if (why) {
+			*rc = -1;
+			snprintf(t, sizeof t, "x:%u", (unsigned)m->to_vid);
+			refused(out, "tvlan", t, why);
+			continue;
+		}
+		out->tr[k++] = *m;
+	}
+	out->n_tr = (u8)k;
+}
+
 int omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgmt_vlan, struct omcid_intent *out)
 {
 	char buf[256];
@@ -120,14 +151,26 @@ int omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgm
 				continue;
 			}
 			*colon = 0;
-			if (!vid_pcp(g, false, &m.from_vid, &m.from_pcp, &ua) ||
+			trim(g);
+			if (!strcmp(g, "x")) {   /* W1437: "x:V" — operator VLAN V not delivered (no priority on either side) */
+				u32 dv;
+				trim(colon + 1);
+				if (!num(colon + 1, OMCID_INTENT_VID_MAX, &dv)) {
+					rc = -1;
+					refused(out, "tvlan", grp, "not x:VLAN with a VLAN 0-4094: this pair is not used");
+					continue;
+				}
+				m.to_vid = (u16)dv;
+				m.from_pcp = OMCID_VID_DROP;
+				m.to_pcp = -1;
+			} else if (!vid_pcp(g, false, &m.from_vid, &m.from_pcp, &ua) ||
 			    !vid_pcp(colon + 1, true, &m.to_vid, &m.to_pcp, &ub)) {
 				rc = -1;
 				refused(out, "tvlan", grp, "not VLAN 0-4094 (operator side also \"u\"), priority @0-8: this pair is not used");
 				continue;
-			}
-			if (ub)
+			} else if (ub) {
 				m.to_pcp = 15;   /* "u": no tag added (vt_row's b_prio 0xf) */
+			}
 			if (out->n_tr >= OMCID_INTENT_TR_MAX) {
 				/* W1010: the 17th pair and every later one are left out, the first 16 kept — said, not silent */
 				rc = -1;
@@ -136,6 +179,7 @@ int omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgm
 			}
 			out->tr[out->n_tr++] = m;
 		}
+		off_conflicts(out, &rc);
 	}
 	/* mgmt_vlan: the management VID 1..4094 (ip_host_port) */
 	if (mgmt_vlan && *mgmt_vlan) {
@@ -151,15 +195,15 @@ int omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgm
 	return rc;
 }
 
-/* mc_vlan (TASKS #740 + A[@P]:M mvlansource): "u" = untagged; N[@P][:M] = router auth VLAN N (0..4094),
- * optional egress PCP @0..7, optional OLT multicast source VLAN :M (1..4094, writes ME 309 DACL row 0) */
+/* mc_vlan (TASKS #740 + A[@P]:M mvlansource + W1437): "u" = untagged; "x" = not delivered;
+ * N[@P][:M] = router auth VLAN N (0..4094), optional egress PCP @0..7, optional OLT multicast source VLAN :M (1..4094, writes ME 309 DACL row 0) */
 int omcid_svc_intent_parse_mc(const char *mc_vlan, struct omcid_intent *out)
 {
 	char buf[64];
 	u32 v, m = 0;
 	if (!out)
 		return -1;
-	out->has_mc = out->mc_untag = 0;
+	out->has_mc = out->mc_untag = out->mc_off = 0;
 	out->mc_vid = 0;
 	out->mc_olt_vid = 0;
 	out->mc_pcp = -1;
@@ -171,6 +215,10 @@ int omcid_svc_intent_parse_mc(const char *mc_vlan, struct omcid_intent *out)
 		return 0;
 	if (!strcmp(buf, "u")) {
 		out->has_mc = out->mc_untag = 1;
+		return 0;
+	}
+	if (!strcmp(buf, "x")) {
+		out->has_mc = out->mc_off = 1;
 		return 0;
 	}
 	char *colon = strchr(buf, ':');
@@ -203,7 +251,7 @@ int omcid_svc_intent_parse_mc(const char *mc_vlan, struct omcid_intent *out)
 		return 0;
 	}
 	out->mc_pcp = -1;
-	refused(out, "mc_vlan", buf, "not a VLAN 0-4094[@0-7][:1-4094] or \"u\": the TV stays as the OLT set it up");
+	refused(out, "mc_vlan", buf, "not a VLAN 0-4094[@0-7][:1-4094], \"u\" or \"x\": the TV stays as the OLT set it up");
 	return -1;
 }
 

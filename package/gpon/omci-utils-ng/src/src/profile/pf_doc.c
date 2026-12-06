@@ -477,7 +477,17 @@ int pf_import_read(const char *text, u32 n, struct pf_imp *imp, strbuf *dev, cha
 		omng_json_key(dev, key);
 		copy_value(dev, x, 0, &imp->dropped_texts);
 	}
-	sb_puts(dev, "}}\n");
+	sb_putc(dev, '}');
+	{   /* W1446 FL: the library device the export was made from (its name alone) — the installed profile shows that device's
+	     * fidelity (omcid_library.c local_new) */
+		char bname[PF_NAME_MAX] = "";
+		if (imp->based_on.n && get_text(imp->based_on, "name", bname, sizeof bname) && bname[0]) {
+			sb_puts(dev, ",\"based_on\":{\"name\":");
+			omng_json_str(dev, bname);
+			sb_putc(dev, '}');
+		}
+	}
+	sb_puts(dev, "}\n");
 	if (!sb_ok(dev) || dev->len > PF_DEVICE_MAX) {
 		snprintf(why, cap, "the profile's device is larger than a local profile may be (%u KiB)", PF_DEVICE_MAX / 1024u);
 		return -1;

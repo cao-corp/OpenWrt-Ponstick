@@ -17,9 +17,13 @@
 #                              omng applet and /usr/bin/omng_strip left the image — the logger's report is the one way a
 #                              document is stripped on the unit.
 #   make test-common-strip-uc  strip_uc_test.py: strip_personal.uc against status_check.strip_personal on every fixture,
-#                              schema-built, planted and edge-case document (equal as ordered structures), then each of its
-#                              MUTANTS must fail. Runs the TARGET's ucode under $(QEMU) from $(UCODE_ROOT) (no host ucode is
-#                              built), or UCODE_HOST=<a host ucode>; with neither it prints SKIPPED (not a pass) and exits 0
+#                              schema-built, planted and edge-case document (equal as ordered structures), and the host
+#                              omng_strip on the same cases, its stdout byte-identical to the .uc's (the C builds are held to
+#                              the host program by test-common-strip-c: the .uc runs ONCE in the behaviour suite). Runs the
+#                              TARGET's ucode under $(QEMU) from $(UCODE_ROOT) (no host ucode is built), or UCODE_HOST=<a host
+#                              ucode>; with neither it prints SKIPPED (not a pass) and exits 0
+#   make test-common-strip-uc-mutants  (MUTANT_TESTS) the same cases, then each of its MUTANTS must fail one (a mutant's run
+#                              stops at its first failing case, cheapest first; one NOT caught runs every case)
 #   make test-status-json      the documents from THIS run (+ omci_ngd's live documents — the `live` method's fast tail and
 #                              slow ring, live_inv.json; TASKS #498, W900 — qos_hw's document, and config_onu boot's boot.json
 #                              of a complete and an incomplete start-up, TASKS #657 B) (monitor sandbox, sfp_i2c sandbox,
@@ -31,13 +35,15 @@
 #                              comparison, the ruled form)
 #   make test-common-strip-c   omng_strip: the static/syscall gates, then strip_uc_test.py with the host build (ASan/UBSan) and
 #                              the MIPS build (qemu) on every case the .uc runs, each equal to status_check.strip_personal as
-#                              an ordered typed structure AND byte-identical to the .uc's output (when the target's ucode is
-#                              in $(UCODE_ROOT)), the C tool's own cases (broken schemas refused, arguments, the 1 MiB limit,
-#                              deep nesting), 3000 fuzzed documents (repeatable seed) held to the reference, then every C
-#                              mutant (C_MUTANTS, built for the host) must fail a case; and the LIBRARY (below) the same way:
+#                              an ordered typed structure AND byte-identical to the host program's output (which
+#                              test-common-strip-uc holds to the .uc's), the C tool's own cases (broken schemas refused,
+#                              arguments, the 1 MiB limit, deep nesting), 3000 fuzzed documents (repeatable seed) held to the
+#                              reference; and the LIBRARY (below) the same way:
 #                              strip_lib_test (host and MIPS) as one more C stripper on every case, then in ONE process per
 #                              build (the schema compiled once per mode, every case and the fuzz set in a shuffled order)
 #                              byte for byte against the host program
+#   make test-common-strip-c-mutants  (MUTANT_TESTS) the host program on every case, then every C mutant (C_MUTANTS, built for
+#                              the host) must fail a case or a C-only check (stopping at its first failing case)
 #   libomng_strip.a            the same stripper as a library (W891, TASKS #657): omng_strip.c with -DOMNG_STRIP_LIB + lib/arena +
 #                              lib/str in ONE object whose only globals are the omng_strip.h API (ld -r + objcopy, as omng's
 #                              applets). `make release` builds it; the OpenWrt package installs it and omng_strip.h to the
@@ -54,7 +60,7 @@
 COMMON_DIR := src/common
 # STATUS_JSON_DIR (per-run in a `make test`, #514) is set in the top Makefile
 
-$(BM)/status_test: $(COMMON_DIR)/status_test.c $(COMMON_DIR)/omng_status.c $(COMMON_DIR)/omng_status.h $(BM)/libng.a
+$(BM)/status_test: $(COMMON_DIR)/status_test.c $(COMMON_DIR)/omng_status.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(COMMON_DIR) $(LDSTATIC) -o $@ $(COMMON_DIR)/status_test.c \
 	      $(COMMON_DIR)/omng_status.c $(BM)/libng.a
 $(BH)/status_test: $(COMMON_DIR)/status_test.c $(COMMON_DIR)/omng_status.c $(PURE_SRC) | $(BH)
@@ -62,6 +68,18 @@ $(BH)/status_test: $(COMMON_DIR)/status_test.c $(COMMON_DIR)/omng_status.c $(PUR
 
 TOOL_BINS  += $(BM)/status_test
 TOOL_TESTS += test-common-status test-status-json
+
+# W1441 part FL (TASKS #867): the status schema as the image installs it — build/status_schema_v1.json, the source's document
+# written compact (schema_dist.py; the package installs THIS file, the repository keeps the readable one)
+SCHEMA_DIST := $(B)/status_schema_v1.json
+release: $(SCHEMA_DIST)
+# every row that lays a box "as the image's recipe installs it" (tools/omcid_exec_diff: its recipe reader copies each build/ file
+# the recipe names) asks for the built library by $(B)/personas.json: the schema is one of the recipe's build/ files, so the
+# library's index brings it (order-only: the index is not rebuilt for it; the schema's own rule keeps it current)
+$(B)/personas.json: | $(SCHEMA_DIST)
+$(SCHEMA_DIST): $(COMMON_DIR)/status_schema_v1.json $(COMMON_DIR)/schema_dist.py
+	@mkdir -p $(dir $@)
+	python3 $(COMMON_DIR)/schema_dist.py $< $@
 
 # W1025: THE shell log helper files/omng_say.sh (/lib/functions/omng_say.sh: the kernel log before logd, logger after) — its
 # cases and mutants on the host's sh, and every shell script of ours that runs before logd (uci-defaults, START <= 12, what they
@@ -96,18 +114,24 @@ test-common-envguard-mutate:
 
 # 2026-10-17 (a non-Huawei Falcon stick back on its old firmware after one boot of ours): the env-SAFETY layer —
 # omng_envsafe.h's verdict (UNREADABLE / DISAGREE: U-Boot 2011.12 and fw_env would pick different copies / GEOMETRY: U-Boot's
-# own env_offs* vs /etc/fw_env.config) and omng_env.c's omng_uenv_setvars (refuses a write, -EPROTO, unless OK) and
-# omng_env_boot_check (the flag file the shell writers test). Host unit test (ASan/UBSan) of the pure verdict, then the MIPS
-# glue end to end on file envs under qemu (envsafe_test.py: the outcome on the file AND on what U-Boot would boot), the
-# spare's real mtd1 as positive control, then every mutant of the layer must be caught.
+# own env_offs* vs /etc/fw_env.config) and omng_env.c's
+# omng_uenv_setvars (refuses a write, -EPROTO, unless OK), omng_env_boot_check (the published flag file) and
+# omng_uenv_preinit_cfg (the env config a preinit program opens, by the uboot_env partition's size). Host unit test
+# (ASan/UBSan) of the pure verdict, then the MIPS glue end to end on file envs under qemu (envsafe_test.py: the outcome on the
+# file AND on what U-Boot would boot; the T&W board's one-copy env from port_scoping/scripts/pmg3000_sim.py written and read back,
+# W1434 part ZB; the preinit config
+# over env_copies_vectors.json, the vectors gate 2kq runs the shell copy over), the spare's real mtd1 as positive control, then
+# every mutant of the layer must be caught.
 $(BH)/envsafe_test: $(COMMON_DIR)/envsafe_test.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -I$(COMMON_DIR) -o $@ $(COMMON_DIR)/envsafe_test.c $(PURE_SRC)
-TOOL_TESTS += test-common-envsafe
-.PHONY: test-common-envsafe
-test-common-envsafe: $(BH)/envsafe_test $(BM)/libng.a | $(SCRATCH)
+# (envsafe_test.py, envwrite_test.py and envlock_test.py accept only their own work dir: each goal pair shares it, in turn — --ex)
+# (the behaviour row runs envsafe_test.py without its mutants; test-common-envsafe-mutants — MUTANT_TESTS — runs it with them)
+TOOL_TESTS += test-common-envsafe test-common-envsafe-mutants
+.PHONY: test-common-envsafe test-common-envsafe-mutants
+test-common-envsafe test-common-envsafe-mutants: $(BH)/envsafe_test $(BM)/libng.a | $(SCRATCH)
 	$(BH)/envsafe_test
 	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/envsafe -- python3 $(COMMON_DIR)/envsafe_test.py --work $(abspath $(SCRATCH))/envsafe \
-	        --dump $(SPARE_ENV) --mutants \
+	        --dump $(SPARE_ENV) $(if $(filter %-mutants,$@),--mutants) \
 	        --mips-build '$(CC) $(STATICFL) -DOMNG_ENVSAFE_TEST_HOOKS -I{dir} $(LDSTATIC) -o {out} {dir}/envsafe_prog.c {dir}/omng_env.c $(abspath $(BM))/libng.a'
 
 # W1363 (TASKS #792 X2/X3): THE write sequence of every in-process env writer — omng_env.c omng_uenv_write: the credential
@@ -117,22 +141,24 @@ test-common-envsafe: $(BH)/envsafe_test $(BM)/libng.a | $(SCRATCH)
 # --wrap=uenv_set: its --corrupt makes the simulation change a variable outside the batch, the one way to make the tripwire fire;
 # --wrap=io_write_all (W1368): its --fail-write makes a write fail after it touched the media (the one "failed" outcome). W1368
 # also: the keep-a-stored-MAC condition, every step's outcome (ok / refused / failed) and omng_env.h 7. (the child guard).
-TOOL_TESTS += test-common-envwrite
-.PHONY: test-common-envwrite
-test-common-envwrite: $(BM)/libng.a | $(SCRATCH)
+# (the behaviour row runs envwrite_test.py without its mutants; test-common-envwrite-mutants — MUTANT_TESTS — runs it with them)
+TOOL_TESTS += test-common-envwrite test-common-envwrite-mutants
+.PHONY: test-common-envwrite test-common-envwrite-mutants
+test-common-envwrite test-common-envwrite-mutants: $(BM)/libng.a | $(SCRATCH)
 	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/envwrite -- python3 $(COMMON_DIR)/envwrite_test.py --work $(abspath $(SCRATCH))/envwrite \
-	        --mutants \
+	        $(if $(filter %-mutants,$@),--mutants) \
 	        --mips-build '$(CC) $(STATICFL) -I{dir} $(LDSTATIC) -Wl,--wrap=uenv_set -Wl,--wrap=io_write_all -o {out} {dir}/envwrite_prog.c {dir}/omng_env.c $(abspath $(BM))/libng.a'
 
 # TASKS #732 (W1147): the bounded wait for the U-Boot environment lock (omng_env.c lock_take): silent for a reader's normal hold
 # (OMNG_UENV_LOCK_NOTICE_MS), then a notice NAMING the holder (pid + name from /proc/locks), a warning when the bound runs out —
 # the MIPS glue on a file env under qemu against a holder process on the host (envlock_test.py), then each mutant of the rule
 # must fail a case. ~40 s; inside port_scoping/scripts/host_guard.sh like every qemu suite.
-TOOL_TESTS += test-common-envlock
-.PHONY: test-common-envlock
-test-common-envlock: $(BM)/libng.a | $(SCRATCH)
+# (the behaviour row runs envlock_test.py without its mutants; test-common-envlock-mutants — MUTANT_TESTS — runs it with them)
+TOOL_TESTS += test-common-envlock test-common-envlock-mutants
+.PHONY: test-common-envlock test-common-envlock-mutants
+test-common-envlock test-common-envlock-mutants: $(BM)/libng.a | $(SCRATCH)
 	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/envlock -- python3 $(COMMON_DIR)/envlock_test.py --work $(abspath $(SCRATCH))/envlock \
-	        --mutants \
+	        $(if $(filter %-mutants,$@),--mutants) \
 	        --mips-build '$(CC) $(STATICFL) -I{dir} $(LDSTATIC) -o {out} {dir}/envlock_prog.c {dir}/omng_env.c $(abspath $(BM))/libng.a'
 
 .PHONY: test-common-status test-status-json status-json-stamp
@@ -151,7 +177,7 @@ test-common-status: $(BH)/status_test $(BM)/status_test | $(SCRATCH)
 # port_scoping/scripts/release_syntax_check.py (it runs build/mips/release_test --get under qemu)
 $(BH)/release_test: $(COMMON_DIR)/release_test.c $(COMMON_DIR)/omng_release.c | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -I$(COMMON_DIR) -o $@ $(COMMON_DIR)/release_test.c $(COMMON_DIR)/omng_release.c
-$(BM)/release_test: $(COMMON_DIR)/release_test.c $(COMMON_DIR)/omng_release.c $(COMMON_DIR)/omng_release.h $(BM)/libng.a
+$(BM)/release_test: $(COMMON_DIR)/release_test.c $(COMMON_DIR)/omng_release.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(COMMON_DIR) $(LDSTATIC) -o $@ $(COMMON_DIR)/release_test.c $(COMMON_DIR)/omng_release.c $(BM)/libng.a
 TOOL_BINS  += $(BH)/release_test $(BM)/release_test
 TOOL_TESTS += test-common-release
@@ -164,7 +190,7 @@ test-common-release: $(BH)/release_test $(BM)/release_test
 	python3 ../port_scoping/scripts/release_syntax_check.py --tree $(RELEASE_TREE) --reader '$(QEMU) $(abspath $(BM))/release_test' --selftest
 $(BH)/yield_test: $(COMMON_DIR)/yield_test.c $(COMMON_DIR)/omng_yield.c | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -I$(COMMON_DIR) -o $@ $(COMMON_DIR)/yield_test.c $(COMMON_DIR)/omng_yield.c
-$(BM)/yield_test: $(COMMON_DIR)/yield_test.c $(COMMON_DIR)/omng_yield.c $(COMMON_DIR)/omng_yield.h $(BM)/libng.a
+$(BM)/yield_test: $(COMMON_DIR)/yield_test.c $(COMMON_DIR)/omng_yield.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(COMMON_DIR) $(LDSTATIC) -o $@ $(COMMON_DIR)/yield_test.c $(COMMON_DIR)/omng_yield.c $(BM)/libng.a
 TOOL_BINS  += $(BM)/yield_test
 TOOL_TESTS += test-common-yield
@@ -212,28 +238,30 @@ endif
 
 UCODE_HOST ?=
 UCODE_ROOT ?= $(STAGING_DIR)/target-mips_24kc_musl/root-lantiq
-TOOL_TESTS += test-common-strip-uc
-.PHONY: test-common-strip-uc
-test-common-strip-uc:
+TOOL_TESTS += test-common-strip-uc test-common-strip-uc-mutants
+.PHONY: test-common-strip-uc test-common-strip-uc-mutants
+test-common-strip-uc: $(BH)/omng_strip
+test-common-strip-uc test-common-strip-uc-mutants:
 	python3 $(COMMON_DIR)/strip_uc_test.py --ucode "$(UCODE_HOST)" --qemu $(QEMU) --root $(UCODE_ROOT) \
-	        --fixtures $(STATUS_JSON_DIR) --mutants
+	        --fixtures $(STATUS_JSON_DIR) $(if $(filter %-mutants,$@),--mutants,--c-host $(abspath $(BH))/omng_strip)
 
 # TASKS #550 (2026-10-09): the two SoC-pin -> sysfs-number translators — gpio_setup.sh's gpio_num (the vendor scripts, run by
 # the image's busybox) and omng_gpio.h (config_onu, the sfp_i2c daemon; MIPS build) — against each other and a model of the
 # layout, on 9 /sys/class/gpio fixtures (the fixed bases, the dynamic ones, another registration order, none, no directory,
 # foreign chips, missing banks, a 3-digit label) x 167 pins; the pure half on the host; 4 shell + 4 C mutants must be caught
 GPIO_SH ?= $(BIG)/openwrt-build/openwrt/package/gpon/gpon-stack-config/files/usr/sbin/gpio_setup.sh
-$(BM)/gpio_test: $(COMMON_DIR)/gpio_test.c $(COMMON_DIR)/omng_gpio.h $(COMMON_DIR)/omng_gpio.c $(BM)/libng.a
+$(BM)/gpio_test: $(COMMON_DIR)/gpio_test.c $(COMMON_DIR)/omng_gpio.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(COMMON_DIR) $(LDSTATIC) -o $@ $(COMMON_DIR)/gpio_test.c $(COMMON_DIR)/omng_gpio.c $(BM)/libng.a
 $(BH)/gpio_test: $(COMMON_DIR)/gpio_test.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -I$(COMMON_DIR) -o $@ $(COMMON_DIR)/gpio_test.c $(PURE_SRC)
 TOOL_BINS  += $(BM)/gpio_test
-TOOL_TESTS += test-common-gpio
-.PHONY: test-common-gpio
-test-common-gpio: $(BH)/gpio_test $(BM)/gpio_test | $(SCRATCH)
-	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/common_gpio -- python3 $(COMMON_DIR)/gpio_test.py --sh $(GPIO_SH) \
+# (the behaviour row runs gpio_test.py without its mutants; test-common-gpio-mutants — MUTANT_TESTS — runs it with them)
+TOOL_TESTS += test-common-gpio test-common-gpio-mutants
+.PHONY: test-common-gpio test-common-gpio-mutants
+test-common-gpio test-common-gpio-mutants: $(BH)/gpio_test $(BM)/gpio_test | $(SCRATCH)
+	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/common_gpio$(if $(filter %-mutants,$@),.mut) -- python3 $(COMMON_DIR)/gpio_test.py --sh $(GPIO_SH) \
 	        --root $(UCODE_ROOT) --qemu $(QEMU) --mips $(abspath $(BM))/gpio_test --host $(abspath $(BH))/gpio_test \
-	        --work $(abspath $(SCRATCH))/common_gpio --mutants --header $(COMMON_DIR)/omng_gpio.h \
+	        --work $(abspath $(SCRATCH))/common_gpio$(if $(filter %-mutants,$@),.mut) $(if $(filter %-mutants,$@),--mutants) --header $(COMMON_DIR)/omng_gpio.h \
 	        --host-build '$(HOSTCC) $(HOST_TEST_FL) -I$(COMMON_DIR) -o {out} {src} $(PURE_SRC)'
 
 # W529 (TASKS #466 item 1): omng_strip. -Wl,--gc-sections keeps only what it calls; check-static/syscalls gate the binary.
@@ -241,25 +269,30 @@ test-common-gpio: $(BH)/gpio_test $(BM)/gpio_test | $(SCRATCH)
 # of strip_uc_test.py and the sandboxes that strip a document as the logger would (fh_sbx, sid_test)
 $(BH)/omng_strip: $(COMMON_DIR)/omng_strip.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -o $@ $< $(PURE_SRC)
-$(BM)/omng_strip: $(COMMON_DIR)/omng_strip.c $(BM)/libng.a $(HDRS)
+$(BM)/omng_strip: $(COMMON_DIR)/omng_strip.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(LDSTATIC) -o $@ $< $(BM)/libng.a
 TOOL_BINS += $(BM)/omng_strip
 TOOL_TESTS += test-common-strip-c
 .PHONY: test-common-strip-c
 test-common-strip-c: $(BH)/omng_strip $(BM)/omng_strip $(BH)/strip_lib_test $(BM)/strip_lib_test
 	python3 tools/check_static.py --readelf $(READELF) $(BM)/omng_strip
-	python3 $(COMMON_DIR)/strip_uc_test.py --ucode "$(UCODE_HOST)" --qemu $(QEMU) --root $(UCODE_ROOT) \
+	python3 $(COMMON_DIR)/strip_uc_test.py --qemu $(QEMU) \
 	        --fixtures $(STATUS_JSON_DIR) --c-host $(abspath $(BH))/omng_strip --c-mips $(abspath $(BM))/omng_strip --fuzz 3000 \
-	        --c-lib $(abspath $(BH))/strip_lib_test --c-lib-mips $(abspath $(BM))/strip_lib_test \
+	        --c-lib $(abspath $(BH))/strip_lib_test --c-lib-mips $(abspath $(BM))/strip_lib_test
+TOOL_TESTS += test-common-strip-c-mutants
+.PHONY: test-common-strip-c-mutants
+test-common-strip-c-mutants: $(BH)/omng_strip
+	python3 $(COMMON_DIR)/strip_uc_test.py --fixtures $(STATUS_JSON_DIR) --c-host $(abspath $(BH))/omng_strip \
 	        --c-mutants-cc "$(HOSTCC) $(HOST_TEST_FL) -o {out} {src} $(PURE_SRC)"
 
 # W891 (TASKS #657): libomng_strip.a — built in a per-run directory and renamed (a concurrent make never links a half-written
 # archive); built like omng's applet objects (STATICFL, no -fPIC: localising a -fPIC object's cross-object calls leaves
 # CALL16 relocations against local symbols, which ld refuses — a PIE program linking it would fail LOUDLY). The symbol gate: every global the archive DEFINES is an
-# omng_strip_* function of omng_strip.h (anything else would collide with the linking program's own names).
+# omng_strip_* function of omng_strip.h (anything else would collide with the linking program's own names). The three libraries
+# here first remove their previous run's dependency files (named after its per-run directory), so only this run's are read.
 STRIP_LIB_API := omng_strip_schema_load omng_strip_schema_free omng_strip_schema_bytes omng_strip_path omng_strip_doc
-$(BM)/libomng_strip.a: $(COMMON_DIR)/omng_strip.c $(COMMON_DIR)/omng_strip.h lib/arena/arena.c lib/str/str.c $(HDRS) | $(BM)/obj
-	rm -rf $(BM)/obj/strip_lib.$$$$ && mkdir -p $(BM)/obj/strip_lib.$$$$ && d=$(BM)/obj/strip_lib.$$$$ && \
+$(BM)/libomng_strip.a: $(COMMON_DIR)/omng_strip.c lib/arena/arena.c lib/str/str.c | $(BM)/obj
+	rm -f $(BM)/obj,strip_lib.*.d && rm -rf $(BM)/obj/strip_lib.$$$$ && mkdir -p $(BM)/obj/strip_lib.$$$$ && d=$(BM)/obj/strip_lib.$$$$ && \
 	$(CC) $(STATICFL) -DOMNG_STRIP_LIB -I$(COMMON_DIR) -c -o $$d/omng_strip.o $(COMMON_DIR)/omng_strip.c && \
 	$(CC) $(STATICFL) -c -o $$d/arena.o lib/arena/arena.c && \
 	$(CC) $(STATICFL) -c -o $$d/str.o lib/str/str.c && \
@@ -274,8 +307,8 @@ release: $(BM)/libomng_strip.a
 # behind, so `nm -u` lists only what proc_spawn really calls: ~1.5 KB of code, libc alone); the gate also refuses an undefined
 # lib/ symbol (a proc.c change that made proc_spawn reach lib/io or lib/mono fails here, not in the logger's link)
 PROC_LIB_API := proc_spawn
-$(BM)/libomng_proc.a: lib/proc/proc.c lib/proc/proc.h lib/str/str.c $(HDRS) | $(BM)/obj
-	rm -rf $(BM)/obj/proc_lib.$$$$ && mkdir -p $(BM)/obj/proc_lib.$$$$ && d=$(BM)/obj/proc_lib.$$$$ && \
+$(BM)/libomng_proc.a: lib/proc/proc.c lib/str/str.c | $(BM)/obj
+	rm -f $(BM)/obj,proc_lib.*.d && rm -rf $(BM)/obj/proc_lib.$$$$ && mkdir -p $(BM)/obj/proc_lib.$$$$ && d=$(BM)/obj/proc_lib.$$$$ && \
 	$(CC) $(STATICFL) -c -o $$d/proc.o lib/proc/proc.c && \
 	$(CC) $(STATICFL) -c -o $$d/str.o lib/str/str.c && \
 	$(CROSS)ld -r --gc-sections $(addprefix -u ,$(PROC_LIB_API)) -o $$d/proc.rel $$d/proc.o $$d/str.o && \
@@ -289,29 +322,16 @@ $(BM)/libomng_proc.a: lib/proc/proc.c lib/proc/proc.h lib/str/str.c $(HDRS) | $(
 release: $(BM)/libomng_proc.a
 # W1334 part G1b (the second reader's F3): libomng_keys.a — THE option validator (gpon_keys.c gk_check / gk_check_items, the
 # registry gpon_keys_table.c and what they call: omng_intent, omng_prof_rows, co_pure, sfp_img, lib/str), built without the
-# registry's texts (-DGK_NO_TEXTS, as omcid), in ONE object whose only globals are the five calls the logger makes (ld -r
+# registry's texts (-DGK_NO_TEXTS, as omcid), in ONE object whose only globals are the five calls the logger makes and the
+# PROFILE_FIELDS table it reads (W1437: the table is DEFINED once, in omng_prof_rows.c, which this library holds) (ld -r
 # --gc-sections + objcopy, as libomng_proc.a: lib/str's sb_* names would collide with the logger's own). The OpenWrt package
 # installs it with gpon_keys.h and omng_ident.h (Build/InstallDev): the logger judges every `uci show` value of an option the
 # registry has by THE validator (a refused text is never quoted) and reads a custom profile option's report class from its row
-# THE HEADERS A SHARED SOURCE READS, one list per source (the MIPS rules list their headers by hand — the host helpers' are
-# the compiler's, tools/depcc.sh): every MIPS rule that compiles the source names its list, so a new #include in it is added
-# HERE once (N3 gave gpon_keys.c and co_pure.c omng_mac_home.h, and six hand lists missed it). lib/'s are $(HDRS).
-HDRS_gpon_keys := src/common/gpon_keys.h src/common/omng_ident.h src/common/omng_intent.h src/common/omng_prof_rows.h \
-                  src/common/profile_fields.h src/common/omng_mac_home.h src/common/omng_mac.h src/config_onu/co_pure.h \
-                  src/sfp_i2c/sfp_img.h $(HDRS)
-HDRS_co_pure   := src/config_onu/co_pure.h src/common/omng_mac_home.h src/common/omng_mac.h $(HDRS)
-# (r684 TF1: hdr_deps.py, now reading the compile behind build/mips/config_onu.sbx's strip, found these sources' headers missing
-#  from config_onu's and sfp_i2c's hand lists — omng_env.h's own includes, omng_line.h behind omng_reboot.c)
-HDRS_omng_env  := src/common/omng_env.h src/common/omng_envguard.h src/common/omng_envsafe.h src/common/omng_paths.h $(HDRS)
-HDRS_omng_line := src/common/omng_line.h src/common/omng_status.h $(HDRS)
-HDRS_omng_reboot := src/common/omng_reboot.h $(HDRS_omng_line)
-HDRS_omng_service := src/common/omng_service.h src/common/omng_status.h $(HDRS)
-HDRS_gpon_keys_facts := src/common/gpon_keys_facts.h src/common/gpon_keys.h src/common/omng_status.h $(HDRS)
 KEYS_LIB_SRC := src/common/gpon_keys.c src/common/gpon_keys_table.c src/common/omng_intent.c src/common/omng_prof_rows.c \
                 src/config_onu/co_pure.c src/sfp_i2c/sfp_img.c lib/str/str.c
-KEYS_LIB_API := gk_check gk_check_items gk_row gk_persona_devices_set gk_profile_section
-$(BM)/libomng_keys.a: $(KEYS_LIB_SRC) $(HDRS_gpon_keys) $(HDRS_co_pure) src/sfp_i2c/sfp_defaults.h | $(BM)/obj
-	rm -rf $(BM)/obj/keys_lib.$$$$ && mkdir -p $(BM)/obj/keys_lib.$$$$ && d=$(BM)/obj/keys_lib.$$$$ && \
+KEYS_LIB_API := gk_check gk_check_items gk_row gk_persona_devices_set gk_profile_section PROFILE_FIELDS
+$(BM)/libomng_keys.a: $(KEYS_LIB_SRC) | $(BM)/obj
+	rm -f $(BM)/obj,keys_lib.*.d && rm -rf $(BM)/obj/keys_lib.$$$$ && mkdir -p $(BM)/obj/keys_lib.$$$$ && d=$(BM)/obj/keys_lib.$$$$ && \
 	for s in $(KEYS_LIB_SRC); do $(CC) $(STATICFL) -DGK_NO_TEXTS -I$(COMMON_DIR) -c -o $$d/$$(basename $$s .c).o $$s || exit 1; done && \
 	$(CROSS)ld -r --gc-sections $(addprefix -u ,$(KEYS_LIB_API)) -o $$d/keys.rel $$d/*.o && \
 	$(CROSS)objcopy --strip-unneeded $(addprefix --keep-global-symbol=,$(KEYS_LIB_API)) $$d/keys.rel $$d/libomng_keys.o && \
@@ -320,7 +340,7 @@ $(BM)/libomng_keys.a: $(KEYS_LIB_SRC) $(HDRS_gpon_keys) $(HDRS_co_pure) src/sfp_
 	test "$$g" = "$$(printf '%s\n' $(KEYS_LIB_API) | sort | tr '\n' ' ')" || { echo "libomng_keys.a: globals '$$g'" >&2; exit 1; } && \
 	mv -f $$d/libomng_keys.a $@ && rm -rf $$d
 release: $(BM)/libomng_keys.a
-$(BM)/strip_lib_test: $(COMMON_DIR)/strip_lib_test.c $(COMMON_DIR)/omng_strip.h $(BM)/libomng_strip.a
+$(BM)/strip_lib_test: $(COMMON_DIR)/strip_lib_test.c $(BM)/libomng_strip.a
 	$(CC) $(STATICFL) -I$(COMMON_DIR) $(LDSTATIC) -o $@ $(COMMON_DIR)/strip_lib_test.c $(BM)/libomng_strip.a
 $(BH)/strip_lib_test: $(COMMON_DIR)/strip_lib_test.c $(COMMON_DIR)/omng_strip.c lib/arena/arena.c lib/str/str.c | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -DOMNG_STRIP_LIB -I$(COMMON_DIR) -o $@ $(COMMON_DIR)/strip_lib_test.c $(COMMON_DIR)/omng_strip.c \
@@ -346,25 +366,27 @@ test-status-mutants: $(BM)/omci_ngd $(BM)/omci_ngd.sbx $(BM)/sfp_i2c.sbx $(BM)/s
 # report_d12_test.py's MUTANTS list, each of which must fail a named check. W1334 part G1b: also omcid's own persona.json and
 # owner.json for a custom profile on a shipped model (the round trip's profile_rt over the built library: `library`)
 PON_WATCH_C ?= $(BIG)/openwrt-build/openwrt/package/gpon/gpon-pon-watch/src/pon_watch.c
-TOOL_TESTS += test-common-report-d12
-.PHONY: test-common-report-d12
-test-common-report-d12: library | $(SCRATCH)
-	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/report_d12 -- python3 $(COMMON_DIR)/report_d12_test.py \
-	        --pon-watch $(PON_WATCH_C) --work $(abspath $(SCRATCH))/report_d12 \
-	        --cc $(HOSTCC) --mutants
+# (the behaviour row runs report_d12_test.py without its mutants; test-common-report-d12-mutants — MUTANT_TESTS — runs it with them)
+TOOL_TESTS += test-common-report-d12 test-common-report-d12-mutants
+.PHONY: test-common-report-d12 test-common-report-d12-mutants
+test-common-report-d12 test-common-report-d12-mutants: library | $(SCRATCH)
+	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/report_d12$(if $(filter %-mutants,$@),.mut) -- python3 $(COMMON_DIR)/report_d12_test.py \
+	        --pon-watch $(PON_WATCH_C) --work $(abspath $(SCRATCH))/report_d12$(if $(filter %-mutants,$@),.mut) \
+	        --cc $(HOSTCC) $(if $(filter %-mutants,$@),--mutants)
 
 # TASKS #786 / #791 (W1335, DECISIONS D40): a household-shaped REPORT — the REAL logger as a daemon with its pack, the owner's and
 # the OLT's identity set, omcid's lines that print them, and the drop record the REAL omci_ngd model writes for the household's
 # 2026-11-03 drop (ngd_drop_test's replay: our Assign_ONU-ID and a neighbour's back to back) — carries the three maker codes in
 # clear and no personal identity value (no consent), and no other module's ONU-ID / serial (both modes) in any member; then
 # report_ident_test.py's mutants, both ways (an equipment id in clear, a maker code masked)
-TOOL_TESTS += test-common-report-ident
-.PHONY: test-common-report-ident
-test-common-report-ident: $(BH)/ngd_drop_test | $(SCRATCH)
-	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/report_ident -- sh -c '\
-	    NGD_DROP_TEST_DOC=$(abspath $(SCRATCH))/report_ident $(abspath $(BH))/ngd_drop_test >/dev/null && \
-	    python3 $(COMMON_DIR)/report_ident_test.py --pon-watch $(PON_WATCH_C) --drops $(abspath $(SCRATCH))/report_ident/drops.json \
-	            --work $(abspath $(SCRATCH))/report_ident/w --mutants'
+# (the behaviour row runs report_ident_test.py without its mutants; test-common-report-ident-mutants — MUTANT_TESTS — runs it with them)
+TOOL_TESTS += test-common-report-ident test-common-report-ident-mutants
+.PHONY: test-common-report-ident test-common-report-ident-mutants
+test-common-report-ident test-common-report-ident-mutants: $(BH)/ngd_drop_test | $(SCRATCH)
+	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/report_ident$(if $(filter %-mutants,$@),.mut) -- sh -c '\
+	    NGD_DROP_TEST_DOC=$(abspath $(SCRATCH))/report_ident$(if $(filter %-mutants,$@),.mut) $(abspath $(BH))/ngd_drop_test >/dev/null && \
+	    python3 $(COMMON_DIR)/report_ident_test.py --pon-watch $(PON_WATCH_C) --drops $(abspath $(SCRATCH))/report_ident$(if $(filter %-mutants,$@),.mut)/drops.json \
+	            --work $(abspath $(SCRATCH))/report_ident$(if $(filter %-mutants,$@),.mut)/w $(if $(filter %-mutants,$@),--mutants)'
 
 # W855: the daemon applet procd starts bare (monitor; ocal's server is omci_ngd's module since W933) answers --help / -h without
 # starting, refuses an unknown argument
@@ -375,6 +397,19 @@ TOOL_TESTS += test-common-single
 test-common-single: $(BM)/omng $(BM)/monitor
 	python3 $(COMMON_DIR)/single_instance_test.py --bin $(abspath $(BM)) --qemu $(QEMU)
 
+# W1447 part USO: the upstream grant scheme's starting point (omng_soe.c) — the precedence (16 combinations), the three drop rules,
+# no write while nothing changes, the OLT swap, the boot step on a fake driver; host (ASan/UBSan) + MIPS under qemu
+TOOL_TESTS += test-soe
+$(BH)/soe_test: $(COMMON_DIR)/soe_test.c $(COMMON_DIR)/omng_soe.c | $(BH)
+	$(HOSTCC) $(HOST_TEST_FL) -I$(COMMON_DIR) -o $@ $(COMMON_DIR)/soe_test.c $(COMMON_DIR)/omng_soe.c
+$(BM)/soe_test: $(COMMON_DIR)/soe_test.c $(COMMON_DIR)/omng_soe.c $(BM)/libng.a
+	$(CC) $(STATICFL) -I$(COMMON_DIR) $(LDSTATIC) -o $@ $(COMMON_DIR)/soe_test.c $(COMMON_DIR)/omng_soe.c $(BM)/libng.a
+TOOL_BINS  += $(BM)/soe_test
+.PHONY: test-soe
+test-soe: $(BH)/soe_test $(BM)/soe_test
+	$(BH)/soe_test
+	$(QEMU) $(BM)/soe_test
+
 # TASKS #672 (3) (W974): omng_line_leave — the ONE deliberate leave of the PON line (re-registration, reboot, upgrade).
 # test-line: its decision table on a fake driver (line_test.c), host (ASan/UBSan) + MIPS under qemu, then each marked rule of
 # omng_line.c deleted in turn (`line-mutant:NAME`): every mutant must FAIL the test (a marker not on exactly one line =
@@ -382,18 +417,22 @@ test-common-single: $(BM)/omng $(BM)/monitor
 # reader: wanted / doc-tool / doc-false). W1107: + rereg-quiet — a re-registration never sends one, whatever the caller passes.
 # W1334 part R1: the reader walks the identity document to the row dying_gasp with lib/json (+ doc-valid: a cut / corrupt
 # document decides nothing; doc-row: the row found by its id; doc-inforce: its in_force half read) — LINE_JSON links it.
-TOOL_TESTS += test-line
+# (the behaviour row runs line_test without its mutants; test-line-mutants — MUTANT_TESTS — runs it with them)
+TOOL_TESTS += test-line test-line-mutants
 LINE_MUTANTS := o5 stock-reset grace readback wanted rereg-quiet doc-tool doc-false doc-valid doc-row doc-inforce
 LINE_JSON := lib/json/json.c lib/str/str.c
 $(BH)/line_test: $(COMMON_DIR)/line_test.c $(COMMON_DIR)/omng_line.c $(LINE_JSON) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -I$(COMMON_DIR) -o $@ $(COMMON_DIR)/line_test.c $(COMMON_DIR)/omng_line.c $(LINE_JSON)
-$(BM)/line_test: $(COMMON_DIR)/line_test.c $(COMMON_DIR)/omng_line.c $(COMMON_DIR)/omng_line.h $(BM)/libng.a
+$(BM)/line_test: $(COMMON_DIR)/line_test.c $(COMMON_DIR)/omng_line.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(COMMON_DIR) $(LDSTATIC) -o $@ $(COMMON_DIR)/line_test.c $(COMMON_DIR)/omng_line.c $(BM)/libng.a
 TOOL_BINS  += $(BM)/line_test
-.PHONY: test-line
+.PHONY: test-line test-line-mutants
 test-line: $(BH)/line_test $(BM)/line_test
 	$(BH)/line_test
 	$(QEMU) $(BM)/line_test
+# the unmutated host test first (the control), then each marked rule deleted must make it fail
+test-line-mutants: $(BH)/line_test
+	$(BH)/line_test >/dev/null
 	@for m in $(LINE_MUTANTS); do \
 	    n=$$(grep -c "line-mutant:$$m " $(COMMON_DIR)/omng_line.c); \
 	    [ "$$n" = 1 ] || { echo "line mutant $$m: BROKEN PROBE: marker on $$n lines"; exit 2; }; \
@@ -427,12 +466,12 @@ BOARD_BUILD = $(HOSTCC) $(HOST_TEST_FL) -I$(COMMON_DIR) -Isrc/goi_decode -Isrc/c
 BOARD_SYS_BUILD = $(CC) $(STATICFL) -I$(COMMON_DIR) $(LDSTATIC) -o {out} $(COMMON_DIR)/board_sys_test.c $(COMMON_DIR)/omng_board.c \
                   {omng_board_sys} $(abspath $(BM))/libng.a
 $(BM)/board_sys_test: $(COMMON_DIR)/board_sys_test.c $(COMMON_DIR)/omng_board.c $(COMMON_DIR)/omng_board_sys.c \
-                      $(COMMON_DIR)/omng_board.h $(COMMON_DIR)/omng_board_gen.h $(BM)/libng.a
+                      $(BM)/libng.a
 	$(subst {omng_board_sys},$(COMMON_DIR)/omng_board_sys.c,$(subst {out},$@,$(BOARD_SYS_BUILD)))
 TOOL_BINS  += $(BM)/board_sys_test
 TOOL_TESTS += test-common-board
 .PHONY: test-common-board
-test-common-board: $(COMMON_DIR)/board_test.c $(COMMON_DIR)/omng_board.c $(COMMON_DIR)/omng_board.h $(COMMON_DIR)/omng_board_gen.h \
+test-common-board: $(COMMON_DIR)/board_test.c $(COMMON_DIR)/omng_board.c \
                    $(BM)/board_sys_test | $(SCRATCH)
 	python3 src/stick_id/gen_sticks.py --check
 	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/common_board -- python3 $(COMMON_DIR)/board_test.py --build '$(BOARD_BUILD)' \

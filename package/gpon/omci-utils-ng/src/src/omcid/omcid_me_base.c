@@ -16,6 +16,7 @@
 #include "omcid_equip.h"   /* the ONU-G / ONU2-G hooks (handler group "equip", omcid_me_equip.c) */
 #include "omcid_kb_ids.h"   /* the OLT vendor ids, generated from src/kb/kb.json */
 #include "omcid_persona.h"   /* TASKS #735: the stock ONT's attribute access (ME 278 Policy) */
+#include "omcid_present.h"   /* W1443 EA2: the MIB upload request reaches the default allocation's T-CONT */
 #include "base/base.h"
 #include <string.h>
 #include <sys/socket.h>
@@ -347,14 +348,17 @@ bool omcid_set_perm(struct mib *mib, const struct me *me, const struct omci_msg 
 		if (sh.writable)
 			wr |= bit;
 	}
-	if ((mask & (u16)~valid) || (mask & nsup) || (mask & (u16)~wr)) {
+	if ((mask & (u16)~valid) || (mask & nsup)) {
 		omcid_set_rsp(rsp, OMCI_MR_ATTR_FAILED, (u16)(~mask & nsup), mask);
 		*res = OMCI_MR_ATTR_FAILED;
 		return false;
 	}
 	/* W1164: a value the stock ONT's Set refuses (personas.json classes `refuse`: the Huawei ONU-G's battery backup 1 on its
 	 * own maker's OLT, R020 OMCI_ME_OntSet @0x56924) — its result, every other byte 0 (the OEM's OMCI_PRO_SET_MSG_RESULT
-	 * alone), nothing carried out. An OLT frame's answer only: the CLI / API keep omcid's own */
+	 * alone), nothing carried out. An OLT frame's answer only: the CLI / API keep omcid's own. W1440 part HV: asked BEFORE the
+	 * attribute's write access — the stock ONT's own refusal of that very Set is its answer where the attribute it names is one
+	 * the model shows read-only (the household ONT7's ONU-G battery backup: its Set handler takes no byte of it and answers 1,
+	 * W1417 §2.0 row 13); the module's own "not writable" (9) answers only a Set no rule of the model names */
 	if (mib && mib->origin == OMCID_ORIGIN_OLT) {
 		s16 vr = omcid_persona_value_refusal(me, req);
 		if (vr >= 0) {
@@ -362,6 +366,11 @@ bool omcid_set_perm(struct mib *mib, const struct me *me, const struct omci_msg 
 			*res = (enum omci_result)vr;
 			return false;
 		}
+	}
+	if (mask & (u16)~wr) {
+		omcid_set_rsp(rsp, OMCI_MR_ATTR_FAILED, (u16)(~mask & nsup), mask);
+		*res = OMCI_MR_ATTR_FAILED;
+		return false;
 	}
 	*mask_out = mask;
 	return true;
@@ -451,6 +460,7 @@ static enum omci_result onu_data_mib_upload(struct omci_ctx *ctx, struct mib *mi
 	(void)me;
 	if (mib->mib_data_sync != 0 && mib_copy_ex(ctx, mib) != 0)
 		rsp->mt = (u8)(rsp->mt & ~OMCI_MT_AK);   /* no reply (main sends only AK responses) */
+	omcid_present_upload_seen();   /* W1443 EA2: the default allocation's T-CONT's Alloc-ID reaches its image (a Get) now */
 	omci_rsp_put_be16(rsp, req->extended ? mib->copy_num_ext : (u16)mib->copy_num);
 	if (mib->copy_num == 0)
 		return OMCI_MR_PROC_ERR;

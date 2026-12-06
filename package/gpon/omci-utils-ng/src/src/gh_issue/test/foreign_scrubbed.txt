@@ -1,0 +1,33 @@
+# pon_watch --scrub-omci: an OMCI log that is not this unit's, read with `/usr/sbin/omci_trace --mask --file … --hex` and exported as a PON Logger report made without personal data. Never included, even with consent: the GPON serial number (only its 4-letter vendor code is kept), the PLOAM password, the LOID and the LOID password.
+archive_personal_data="personal data: masked (no consent)"
+# omci_trace: 13 record(s) shown, 13 written since the ring was created (it holds the last 13), 0 skipped (being written or overwritten); recording ON; credentials MASKED
+#1 t=0s down OLT>ONU tci=0x0001 MIB reset request class 2 (ONU data) inst 0x0000
+      [hex: 00014f0a0002000000000000000000000000000000000000000000000000000000000000000000000000002800000000]
+#2 t=1s up ONU>OLT tci=0x0001 MIB reset response class 2 (ONU data) inst 0x0000 result 0 (success)
+      [hex: 00012f0a0002000000000000000000000000000000000000000000000000000000000000000000000000002800000000]
+#3 t=2s down OLT>ONU tci=0x0002 Get request class 256 (ONU-G) inst 0x0000 mask 0x2000
+      [hex: 0002490a01000000200000000000000000000000000000000000000000000000000000000000000000000028]
+#4 t=3s up ONU>OLT tci=0x0002 Get response class 256 (ONU-G) inst 0x0000 result 0 (success) mask 0x2000 [masked] [secret]
+      attr 3 Serial number = [blanked by pon_watch: credential]
+#5 t=4s up ONU>OLT tci=0x0003 Get response class 65530 (CTC LOID authentication (vendor-specific)) inst 0x0000 result 0 (success) mask 0xc000 [masked] [secret]
+#6 t=5s up ONU>OLT tci=0x0004 Get response class 134 (IP host config data) inst 0x0001 result 0 (success) mask 0x4000
+#7 t=6s down OLT>ONU tci=0x0005 Set request class 65349 inst 0x0001 mask 0x8000 [masked] [secret]
+#8 t=7s up ONU>OLT tci=0x0005 Set response class 65349 inst 0x0001 result 0 (success)
+      [hex: 0005280aff45000100000000000000000000000000000000000000000000000000000000000000000000002800000000]
+#9 t=8s up ONU>OLT tci=0x0007 MIB upload next response class 2 (ONU data) inst 0x0000 uploads ME 134 (IP host config data) inst 0x0001 mask 0x4000
+#10 t=9s up ONU>OLT tci=0x0008 MIB upload next response class 2 (ONU data) inst 0x0000 uploads ME 134 (IP host config data) inst 0x0001 mask 0x1000
+#11 t=10s up ONU>OLT tci=0x0009 MIB upload next response class 2 (ONU data) inst 0x0000 uploads ME 256 (ONU-G) inst 0x0000 mask 0x2000 [masked] [secret]
+      attr 3 Serial number = [blanked by pon_watch: credential]
+#12 t=11s down OLT>ONU tci=0x000a Set request class 134 (IP host config data) inst 0x0001 mask 0x1000
+#13 t=12s down OLT>ONU tci=0x0006 Create request class 268 (GEM port network CTP) inst 0x0101
+      attr 1 Port-ID = 257
+      attr 2 T-CONT pointer = 0x8000
+      attr 3 Direction = 1
+      attr 4 Traffic management pointer for upstream = 0x0000
+      attr 5 Traffic descriptor profile pointer = 0x0000
+      attr 7 Priority queue pointer for downstream = 0x0000
+      attr 9 Traffic descriptor profile pointer for downstream = 0x0000
+      attr 10 Encryption key ring = 0
+      [hex: 0006440a010c0101010180000100000000000000000000000000000000000000000000000000000000000028]
+# scrub-omci: 8 message byte line(s) left out (personal or credential values in them)
+# scrub-omci: 2 credential attribute value(s) blanked by pon_watch, 0 line(s) left out

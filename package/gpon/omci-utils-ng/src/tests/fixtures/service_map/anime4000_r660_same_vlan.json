@@ -68,6 +68,7 @@
   "why": "as the OLT set up the router's port: its rule for untagged frames reaches no service; the OLT's VLANs reach the router as it sent them"
  },
  "service_check": {
+  "armed_by": null,
   "state": "off",
   "proto": null,
   "vid": null,
@@ -97,7 +98,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32768,
-      "alloc_id": 263
+      "alloc_id": 263,
+      "olt_inst": null
      },
      "pbits": [
       0,
@@ -113,7 +115,8 @@
       "inst": 32768,
       "priority": 0,
       "weight": 0,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -173,7 +176,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32772,
-      "alloc_id": 285
+      "alloc_id": 285,
+      "olt_inst": null
      },
      "pbits": [
       0,
@@ -189,7 +193,8 @@
       "inst": 32804,
       "priority": 4,
       "weight": 0,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -309,7 +314,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32769,
-      "alloc_id": 264
+      "alloc_id": 264,
+      "olt_inst": null
      },
      "pbits": [
       0,
@@ -325,7 +331,8 @@
       "inst": 32776,
       "priority": 0,
       "weight": 0,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -404,7 +411,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32771,
-      "alloc_id": 284
+      "alloc_id": 284,
+      "olt_inst": null
      },
      "pbits": [
       0,
@@ -420,7 +428,8 @@
       "inst": 32798,
       "priority": 6,
       "weight": 0,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -499,7 +508,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32773,
-      "alloc_id": 286
+      "alloc_id": 286,
+      "olt_inst": null
      },
      "pbits": [
       0,
@@ -515,7 +525,8 @@
       "inst": 32812,
       "priority": 4,
       "weight": 0,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -870,5 +881,7 @@
    "raw": 4
   }
  ],
- "updated_s": 963872
+ "updated_s": 963872,
+ "not_run": [],
+ "not_run_more": 0
 }

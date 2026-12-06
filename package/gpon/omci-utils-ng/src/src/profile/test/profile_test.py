@@ -32,7 +32,8 @@ GROUPS
              name installed, a model a setting uses removed — the model setting or a custom profile's base, the answer naming it
              (rc 3); a shipped name lands as x_<name>; removing an absent one is no error; --plan of the module's own export: the
              one owner value that differs (the identity's own comparison), never delivery or a credential
-  omcid      no omcid object (rc 6), an omcid without profile_export (rc 6)
+  omcid      no omcid object (rc 6), an omcid without profile_export (rc 6); W1446 ED1 `doc NAME` (the editor's document: omcid's
+             resolve under that name through the allow-list writer; origin; a NAME outside the grammar)
   trial      the trial through a stand-in journal (OMNG_PROFILE_AGENT): the argv (try profile:<full path> --keep-if-held --note
              import <name> --json and no other word: an import types no owner option), the reply, a refusal (rc 5), no journal
              installed (rc 5); then the journal's revert (omng profile remove) leaves no file
@@ -66,7 +67,7 @@ GROUPS
              refusal by name (a fifth document, the loader's, the attach's, the settings unreadable, the library not loaded)
 Exit 0 every run group passed · 1 a check failed · 2 BROKEN PROBE (no box, no library, a group that could not run its fixture).
 """
-import argparse, base64, copy, glob, json, os, re, shlex, shutil, subprocess, sys, tempfile
+import argparse, base64, copy, glob, json, os, re, shlex, shutil, socket, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ONG = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -76,7 +77,7 @@ from image_box import ImageBox, BoxBroken  # noqa: E402
 
 sys.dont_write_bytecode = True
 GROUPS = ("roundtrip", "privacy", "refusals", "omcid", "older", "trial", "journal", "keep", "upgrade", "try", "choose",
-          "plan")
+          "plan", "foreign")
 
 # ------------------------------------------------------------------------------------------------------------ the unit
 SERIAL = "ZQTC6A97629B"
@@ -86,14 +87,22 @@ LOID = "ZQLOIDCANARY77"
 LOID_SP = "ZQ LOIDBETA72"         # W1334 part P1c: a LOID with a blank, as the boot loader's settings may hold one (the env)
 LPWD = "ZQLPWD8811"
 FS_LPWD, FS_PLOAM = "ZQFSPW4455", "ZQFSPL6677"   # (P1c) the env names FS.com's firmware uses: onu_loid_password, onu_ploam
-MAC = "<UNIT-MAC>"
+MAC = "1a:2b:3c:4d:5f:0b"
 MAC2 = "02:11:22:33:44:55"
 ADDR = "192.0.2.77"
 ADDR2 = "198.51.100.9"            # an interface's address (/proc/net/fib_trie)
+# W1433 part AU1: two addresses on an interface of the box's own network namespace, read from the KERNEL's /proc/net (its files
+# state size 0 — procfs makes their text at the read)
+ADDR_K4, ADDR_K6 = "203.0.113.41", "2001:db8:5::41"
 A0SN = "ZQA0SN445566"
 A0SN_BYTES = b"ZQ\xe9A0SN7788"   # W1334 part M7 (a0): an INVENTED A0h serial holding a byte 0x80-0xff (EEPROM bytes)
 FACTORY = "HWTC0000AA11"
-CANARIES = [SERIAL, SERIAL[4:], PW, PW.encode().hex(), LOID, LPWD, MAC, MAC.replace(":", ""), MAC2, A0SN, FACTORY, ADDR, ADDR2]
+# W1446 ED1 (4): the unit's own card values (gpon.onu.unit_cell) — a cardholder's actual equipment id (text) and a circuit pack's serial
+# (bytes: a zero byte inside), invented
+CARD_EQ = "ZQCARDEQUIP77"
+CARD_SN = b"ZQ\x00\x01CRDS"
+CANARIES = [SERIAL, SERIAL[4:], PW, PW.encode().hex(), LOID, LPWD, MAC, MAC.replace(":", ""), MAC2, A0SN, FACTORY, ADDR, ADDR2,
+            ADDR_K4, ADDR_K6, CARD_EQ, CARD_SN.hex()]
 FIB_TRIE = """Main:
   +-- 0.0.0.0/0 3 0 5
      +-- 127.0.0.0/8 2 0 2
@@ -103,7 +112,7 @@ FIB_TRIE = """Main:
         /32 host LOCAL
 Local:
 """ % ADDR2
-IF_INET6 = "fe80000000000000ea6819fffe675f0b 03 40 20 80     lct0\n00000000000000000000000000000001 01 80 10 80       lo\n"
+IF_INET6 = "fe80000000000000182b3cfffe4d5f0b 03 40 20 80     lct0\n00000000000000000000000000000001 01 80 10 80       lo\n"
 
 GPON_CONFIG = """
 config onu 'onu'
@@ -114,9 +123,12 @@ config onu 'onu'
 	option omci_lpwd '%s'
 	option uvlan '10'
 	option omcc_version '160'
+	list unit_cell '5.257.5=%s'
+	list unit_cell '6.257.3=ZQ\\x00\\x01CRDS'
+	list unit_cell '6.257.5=ZQVN'
 
 config ploam 'ploam'
-""" % (SERIAL, PW, LOID, LPWD)
+""" % (SERIAL, PW, LOID, LPWD, CARD_EQ)
 ENV_TXT = "bootdelay=3\nnSerial=%s\nnPassword=%s\nomci_loid=%s\nomci_lpwd=%s\nethaddr=%s\nipaddr=%s\ngSerial=%s\n" % (
     SERIAL, PW_ENV, LOID, LPWD, MAC, ADDR, FACTORY)
 
@@ -149,6 +161,9 @@ case "$1" in
 	grep -q '"mib":' "$f" && { echo '{"ok":false,"error":"mib: a profile document carries its template inline (mib_text)"}'; exit 1; }
 	[ "$3" = --resolve ] && { echo '{"ok":true,"error":null,"name":"x","devices":1,"stacks":0,"local":[],"persona":{"v":2,"cells":[]},"owner":{"changes":[],"changes_n":0}}'; exit 0; }
 	echo '{"ok":true,"error":null,"name":"x","devices":1,"stacks":0,"local":[]}'; exit 0;;
+--profile-export)
+	[ "$2" = --persona ] && [ -f /w/answer.json ] && { cat /w/answer.json; exit 0; }
+	exit 1;;   # (W1446 ED1: `omng profile doc NAME` asks omcid --profile-export --persona NAME)
 --library-names)
 	for d in fgw6 g010g_r zte_f601 ma5671a_own; do echo "d $d"; done
 	for f in /w/etc/omci-ng/models/x_*.json; do [ -f "$f" ] && { n=${f##*/}; echo "d ${n%.json}"; }; done
@@ -263,9 +278,11 @@ class Sbx:
         e.update(extra or {})
         return e
 
-    def pf(self, *args, env=None, timeout=180):
-        """omng profile ARGS -> (rc, stdout, stderr, the JSON reply or None)"""
-        r = self.box.run("/usr/sbin/omng profile " + " ".join(shlex.quote(x) for x in args), timeout=timeout, env=self.env(env))
+    def pf(self, *args, env=None, timeout=180, pre=None):
+        """omng profile ARGS -> (rc, stdout, stderr, the JSON reply or None); pre: a HOST shell snippet in the box's namespaces
+        before the command (ImageBox.run's: the network namespace's interfaces)"""
+        r = self.box.run("/usr/sbin/omng profile " + " ".join(shlex.quote(x) for x in args), timeout=timeout, env=self.env(env),
+                         pre=pre)
         if r.returncode is None:
             raise Broken("omng profile %s timed out" % " ".join(args))
         j = None
@@ -276,8 +293,8 @@ class Sbx:
                 j = None
         return r.returncode, r.stdout, r.stderr, j
 
-    def sh(self, cmd, env=None, timeout=180):
-        return self.box.run(cmd, timeout=timeout, env=self.env(env))
+    def sh(self, cmd, env=None, timeout=180, pre=None):
+        return self.box.run(cmd, timeout=timeout, env=self.env(env), pre=pre)
 
     def uci(self, key):
         r = self.sh("uci -c /w/etc/config -t /w/tmp/.uci -q get %s" % shlex.quote(key))
@@ -372,9 +389,13 @@ def strip_text(x):
 def folded(a, dev):
     """the installed local profile a device's export must become (W1189 §1.2 LOCAL PROFILES): ONE file, its template inline"""
     n = dev["name"] if dev["name"].startswith("x_") else "x_" + dev["name"]
+    # (W1443 PF: provisional_in_force does not travel — the owner's own profile consents by being his, and the loader refuses the
+    # member on a local profile; W1446 FL: nor does fidelity — the library's own statement of its device, which the installed copy
+    # reaches through its based_on)
     d = {k: strip_text(v) for k, v in dev.items() if not is_text(k) and k not in ("oem", "match", "lines", "operators",
                                                                                      "evidence", "evidence_from", "name",
-                                                                                     "mib_text")}
+                                                                                     "mib_text", "provisional_in_force",
+                                                                                     "fidelity")}
     d["name"] = n
     inline(a, dev, d)
     d["evidence"] = "provisional"
@@ -524,11 +545,29 @@ def g_privacy(a, C, lib):
         cases.append(("a credential in the label (the LOID)", lambda d: d.__setitem__("label", "copy " + LOID), "device.label"))
         cases.append(("the A0h serial in the label", lambda d: d.__setitem__("label", "sn " + A0SN), "device.label"))
         cases.append(("a MAC of this unit in a class default", lambda d: d.setdefault("classes", []).append(
-            {"class": 134, "default": "E8-68-19-67-5F-0B"}), "model.classes"))
+            {"class": 134, "default": "1A-2B-3C-4D-5F-0B"}), "model.classes"))
         cases.append(("the serial as base64 in a get value", lambda d: d.setdefault("classes", []).append(
             {"class": 256, "get": b64_at(SERIAL, 1)}), "model.classes"))
         cases.append(("the LOID password in the family field", lambda d: d.__setitem__("family", LPWD), "model.family"))
         cases.append(("an interface's address in the label", lambda d: d.__setitem__("label", "at " + ADDR2), "device.label"))
+        # W1446 ED1 (4): the unit's own card values (gpon.onu.unit_cell) are searched as the serial is — a text one in the label, a
+        # serial of bytes (a zero byte inside) as hex in a template row
+        cases.append(("a card value of this unit (gpon.onu.unit_cell) in the label", lambda d: d.__setitem__("label", "card " + CARD_EQ),
+                      "device.label"))
+
+        def card_tmpl(d):
+            holder["line"] = ml(d, "65530 0 0x" + CARD_SN.hex())
+        cases.append(("a card serial of this unit (bytes, a zero byte inside) as hex in a template row", card_tmpl, None))
+        # W1446 IDR: a DERIVED card value is the unit's own — the card-identity derivation lays the GPON serial's wire bytes (6.3)
+        # or the MAC (a card field) on every card: a document holding either is refused as the serial / the MAC are
+
+        def der_serial(d):
+            holder["line"] = ml(d, "6 384 248 1 0x" + (SERIAL[:4].encode() + bytes.fromhex(SERIAL[4:])).hex())
+        cases.append(("a derived card serial (the GPON serial's wire bytes) as hex in a card line", der_serial, None))
+
+        def der_mac(d):
+            holder["line"] = ml(d, "6 257 48 1 0x" + MAC.replace(":", ""))
+        cases.append(("a card value derived from the MAC, as hex in a card line", der_mac, None))
         for what, mut, field in cases:
             s.put("answer.json", json.dumps(planted(mut)))
             rc, out, err, j = s.pf("export", "--json")
@@ -537,6 +576,7 @@ def g_privacy(a, C, lib):
             C(rc == 4 and j and j.get("ok") is False and j.get("text") is None and got.startswith(want),
               "refused, field named: " + what, "rc=%s field=%r want %r %s" % (rc, got, want, err[-300:]))
             C(not leaked(out, err), "no value in the refusal: " + what, leaked(out, err))
+        kernel_files(s, C, planted)
         # W1334 part M7 (a0): the A0h serial is EEPROM BYTES carried as characters (sfp_daemon.c json_esc: a byte outside
         # 0x20-0x7e is the character U+00XX) — an INVENTED serial holding the byte 0xe9: its bytes as hex in a template row and
         # as base64 in a get value are found (lib/json jv_bytes reads the needle; read as TEXT, 0xe9 would be c3 a9 and both miss)
@@ -655,6 +695,83 @@ def g_privacy(a, C, lib):
         s.close()
 
 
+
+def g_foreign(a, C, lib):
+    """W1446 part RP (TASKS #871): `scan FILE` — THE SHARE'S SEARCH, the one gh_issue runs over the foreign session the logger
+    exported and over a model report before either leaves. The clean session is the REAL export of a planted foreign session
+    (src/gh_issue/test/foreign_scrubbed.txt: the patched logger's `--scrub-omci` output): it passes; each of this unit's
+    values planted into it, in the spellings the views know, is refused with the kind named and no value in the answer"""
+    fix = os.path.join(ONG, "src", "gh_issue", "test", "foreign_scrubbed.txt")
+    clean = open(fix).read()
+    s = Sbx(a)
+    try:
+        status_docs(s)
+        s.put("tmp/session.txt", clean)
+        rc, out, err, j = s.pf("scan", "/w/tmp/session.txt", "--json")
+        C(rc == 0 and j and j["ok"], "foreign: the logger's export of a foreign session passes the Share's search",
+          out[:300] + err[-300:])
+        for what, line in (("this unit's GPON serial", "      attr 1 Equipment id = \"" + SERIAL + "\""),
+                           ("its serial's hex tail", "      [hex: 0002290a0101000000" + SERIAL[4:].lower() + "]"),
+                           ("its PLOAM password as hex", "      attr 9 x = 0x" + PW.encode().hex()),
+                           ("its LOID", "#7 t=6s down OLT>ONU note " + LOID),
+                           ("its MAC", "      attr 2 MAC address = " + MAC.replace(":", "-").upper()),
+                           ("its address", "      attr 4 IP = " + ADDR)):
+            s.put("tmp/session.txt", clean + line + "\n")
+            rc, out, err, j = s.pf("scan", "/w/tmp/session.txt", "--json")
+            r = (j or {}).get("refused") or {}
+            C(rc == 4 and j and j.get("ok") is False and r.get("why"), "foreign: refused, the kind named: " + what,
+              "rc=%s %s" % (rc, out[:300]))
+            C(not leaked(out, err), "foreign: no value in the refusal: " + what, leaked(out, err))
+    finally:
+        s.close()
+
+def kernel_files(s, C, planted):
+    """W1433 part AU1: the unit's addresses are the KERNEL's files, which state size 0 (procfs makes their text at the read): a
+    reader sized by stat() read none of them, and an export holding this unit's own address passed. Here /w/proc/net is the box's
+    own /proc/self/net, with ADDR_K4 / ADDR_K6 on an interface of the box's network namespace — the size and the text proven first
+    (else BROKEN PROBE: the case would not be the one it says). Then the rule for a needle source: one that is there and cannot be
+    read whole REFUSES (fail closed, never "nothing to search for"); one that is not there holds no value (a kernel without IPv6
+    has no if_inet6)"""
+    pre = ("ip link add au1 type dummy && ip link set au1 up && ip addr add %s/32 dev au1 && ip -6 addr add %s/128 dev au1 nodad"
+           % (ADDR_K4, ADDR_K6))
+    net, files = os.path.join(s.w, "proc/net"), os.path.join(s.w, "proc/net.files")
+    os.rename(net, files)
+    os.symlink("/proc/self/net", net)
+    try:
+        r = s.sh("ls -lnL /w/proc/net/fib_trie /w/proc/net/if_inet6; cat /w/proc/net/fib_trie /w/proc/net/if_inet6", pre=pre)
+        sizes = [l.split()[4] for l in r.stdout.splitlines() if l.startswith("-") and len(l.split()) > 4]
+        k6 = "".join("%02x" % b for b in socket.inet_pton(socket.AF_INET6, ADDR_K6))
+        if r.returncode != 0 or sizes != ["0", "0"] or ADDR_K4 not in r.stdout or k6 not in r.stdout:
+            raise Broken("the kernel's /proc/net in the box: rc %s sizes %s, the two addresses listed %s/%s: %s" % (
+                r.returncode, sizes, ADDR_K4 in r.stdout, k6 in r.stdout, (r.stdout + r.stderr)[-300:]))
+        for what, val in (("an IPv4 address of this unit (/proc/net/fib_trie, size 0)", ADDR_K4),
+                          ("an IPv6 address of this unit (/proc/net/if_inet6, size 0)", ADDR_K6)):
+            s.put("answer.json", json.dumps(planted(lambda d, v=val: d.__setitem__("label", "at " + v))))
+            rc, out, err, j = s.pf("export", "--json", pre=pre)
+            got = ((j or {}).get("refused") or {}).get("field") or ""
+            C(rc == 4 and got == "device.label" and not leaked(out, err), "AU1 the kernel's files read to their end: " + what,
+              "rc=%s field=%r %s" % (rc, got, (out + err)[-300:]))
+    finally:
+        os.unlink(net)
+        os.rename(files, net)
+    # a source that is there and cannot be read: the export refuses, naming it
+    s.put("answer.json", json.dumps(planted(lambda d: None)))
+    for name in ("fib_trie", "if_inet6"):
+        p = os.path.join(net, name)
+        keep = open(p).read()
+        os.unlink(p)
+        os.makedirs(p)
+        rc, out, err, j = s.pf("export", "--json")
+        C(rc == 1 and j and j.get("ok") is False and "/proc/net/" + name in j.get("error", "") and "searched" in j.get("error", ""),
+          "AU1 a needle source that cannot be read refuses the export (fail closed): /proc/net/" + name, (out + err)[-300:])
+        os.rmdir(p)
+        if name == "if_inet6":
+            rc, out, err, j = s.pf("export", "--json")
+            C(rc == 0 and j and j.get("ok"), "AU1 no /proc/net/if_inet6 (a kernel without IPv6): no address of that kind, the "
+              "export passes", (out + err)[-300:])
+        s.put("proc/net/" + name, keep)
+
+
 def export_file(s, a, dev, name="t.json"):
     s.put("answer.json", json.dumps(answer_of(a, dev)))
     rc, out, err, j = s.pf("export", "--json", "--out", "/w/tmp/" + name)
@@ -735,6 +852,15 @@ def g_refusals(a, C, lib):
         rc, out, err, j = s.pf("import", "/w/tmp/p0b.json", "--install-only", "--json")
         C(rc == 3 and "remove it first" in (j or {}).get("error", ""), "a different profile under an installed name: refused",
           out[:300])
+        # W1446 ED1: --replace (the editor's save) writes over the profile of that name — the four-profile cap still holding
+        rc, out, err, j = s.pf("import", "/w/tmp/p0b.json", "--install-only", "--replace", "--json")
+        C(rc == 0 and (j or {}).get("code") == "installed" and '"another"' in (s.get("etc/omci-ng/models/x_p0.json") or ""),
+          "--replace: the profile of that name written over (four installed)", out[:300])
+        rc, out, err, j = s.pf("import", "/w/tmp/p4.json", "--install-only", "--replace", "--json")
+        C(rc == 3 and "4 profiles" in (j or {}).get("error", "") and not s.exists("etc/omci-ng/models/x_p4.json"),
+          "--replace of a name not installed: a fifth, refused", out[:300])
+        rc, out, err, j = s.pf("import", "/w/tmp/p0b.json", "--replace", "--json")
+        C(rc == 2, "--replace without --install-only: usage", out[:200] + err[-200:])
         # remove: refused while a setting uses it — the model setting, a custom profile's base — the answer naming which
         U = "uci -c /w/etc/config -t /w/tmp/.uci"
         s.sh(U + " set gpon.onu.persona=x_p1 && " + U + " set gpon.u_mine=profile && " + U + " set gpon.u_mine.base=x_p2 && " +
@@ -772,6 +898,21 @@ def g_omcid(a, C, lib):
         s.rm("ubus.down")
         rc, out, err, j = s.pf("export", "--json")
         C(rc == 6 and (j or {}).get("code") == "omcid-old", "an omcid without profile_export: rc 6", out[:200])
+        # W1446 ED1: `doc NAME` — omcid's resolve under that name through the allow-list writer, no scan; an omcid that cannot
+        # resolve it: refused; a NAME outside the grammar: usage
+        rc, out, err, j = s.pf("doc", "fgw6", "--json")
+        C(rc == 1 and (j or {}).get("ok") is False, "doc: omcid resolves nothing -> failed", out[:200] + err[-200:])
+        dev = lib["devices"][0]
+        s.put("answer.json", json.dumps(answer_of(a, dev)))
+        rc, out, err, j = s.pf("doc", dev["name"], "--json")
+        d = json.loads((j or {}).get("text") or "null") if rc == 0 else None
+        C(rc == 0 and j.get("origin") == "library" and isinstance(d, dict) and d.get("format") == 4 and
+          d.get("kind") == "export" and isinstance(d.get("model"), dict) and "omcid --profile-export --persona " + dev["name"]
+          in (s.get("calls.log") or ""), "doc NAME: the export document of omcid's resolve under that name", out[:300] + err[-200:])
+        rc, out, err, j = s.pf("doc", "x_my_ont", "--json")
+        C(rc == 0 and j.get("origin") == "imported", "doc x_…: origin imported", out[:200])
+        rc, out, err, j = s.pf("doc", "bad name!", "--json")
+        C(rc == 2, "doc: a NAME outside the grammar: usage", out[:200] + err[-200:])
     finally:
         s.close()
 

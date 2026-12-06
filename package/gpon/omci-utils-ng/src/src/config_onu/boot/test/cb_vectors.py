@@ -43,7 +43,7 @@ LCT_IPS = [
     "1.2.3.[4]:x:1.2.3.1:255.255.255.0", "1.2.3.4=5:x",
 ]
 CMDLINE = ("console=ttyLTQ0,115200 mem=63M maxvpes=1 maxtcs=1 vpe1_load_addr=0x83f00000 vpe1_mem=1M panic=10 "
-           "init=/etc/preinit active_bank=A ethaddr=<UNIT-MAC> machtype=SFP\n")
+           "init=/etc/preinit active_bank=A ethaddr=1A:2B:3C:4D:5F:0B machtype=SFP\n")
 ENV_TEXTS = ["", "X=", "X=1", "X=AB=CD", "X=0x31=x=y", "X=1==", "noequals", "X=a=b\nsecond=line", "X=2\nX=3", "X=-n",
              "X=*", "X=?", "X=[1]", "X=\\t", "X= 1", "X=1 ", "X=sgmii", "X=sgmii_fast", "X=serdes", "X=serdes_noaneg",
              "X=sgmii_fast_auto", "X=0", "X=2", "X=3", "X=4", "X=5", "X=6", "X=true", "X=junk"]
@@ -127,9 +127,9 @@ def main():
     for rf in ("192.168.1.1:192.168.1.2::255.255.255.0:::off\n", "  10.0.0.1:x  \nsecond\n", "\n"):
         cl = CMDLINE.replace("panic=10", "panic=10 ip=192.168.1.10:192.168.1.2:192.168.2.0:255.255.255.0:::off")
         case("ip", [cl, rf], {"cmdline": cl, "reset_ip": rf})
-    for cl in (CMDLINE, CMDLINE.replace("ethaddr=<UNIT-MAC>", "ethaddr="),
-               CMDLINE.replace("ethaddr=<UNIT-MAC> ", ""), CMDLINE + "ethaddr=aa:bb:cc:dd:ee:ff\n",
-               CMDLINE.replace("ethaddr=<UNIT-MAC>", "ethaddr=1:2"), "ethaddr=a:b:c:d:e:f:g h=1\n"):
+    for cl in (CMDLINE, CMDLINE.replace("ethaddr=1A:2B:3C:4D:5F:0B", "ethaddr="),
+               CMDLINE.replace("ethaddr=1A:2B:3C:4D:5F:0B ", ""), CMDLINE + "ethaddr=aa:bb:cc:dd:ee:ff\n",
+               CMDLINE.replace("ethaddr=1A:2B:3C:4D:5F:0B", "ethaddr=1:2"), "ethaddr=a:b:c:d:e:f:g h=1\n"):
         case("serial", [cl], {"cmdline": cl})
     CPU = "system type\t\t: SoC\nmachine\t\t\t: SFP - Huawei MA5671A\ncpu model\t\t: MIPS 34Kc V5.6\n"
     for cl, cpu, model in ((CMDLINE, CPU, None), (CMDLINE + "boardname=easy98000\n", CPU, None),

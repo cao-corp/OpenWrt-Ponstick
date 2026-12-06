@@ -1747,6 +1747,9 @@ OMCID_UTEST(t_request_unknown_items);
 #define UP_SHA "687f8e938ef92faf585fe1d6273c65ab4ed6393b6704f63ecb32a0dc54cd952f"
 #define UP_SHA6 "c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6"
 static bool g_up_tab;
+/* W1440 S1: the library is read with synth_rows BY NAME ONLY (omcid_test_syn_by_name) but for the identity cases, which read
+ * the compiled automatic one (the debt shape) — g_up_auto, set by up_run for a configuration naming the test key test.automatic */
+static bool g_up_auto;
 static bool up_sub(char *buf, long *n, u32 cap, const char *old, const char *with)
 {
 	size_t lo = strlen(old), lw = strlen(with);
@@ -1773,6 +1776,11 @@ static long up_read(void *user, const char *path, char *buf, u32 cap)
 	long n = tab ? omcid_test_lib_read(user, RU_SYN "oem_tables/" UP_SHA ".json", buf, cap) : omcid_test_lib_read(user, path, buf, cap);
 	if (n <= 0)
 		return n;
+	if (!g_up_auto && str_eq(path, RU_SYN "personas.json")) {
+		if (!omcid_test_syn_by_name(buf, cap))
+			return -EIO;
+		n = (long)strlen(buf);
+	}
 	if (str_eq(path, RU_SYN "personas.json") && (u32)n + 2u < cap) {
 		if (g_up_tab)
 			(void)up_sha(buf, UP_SHA, UP_SHA6);
@@ -1811,6 +1819,9 @@ static bool up_run(const struct ra_kv *uci, struct up_out *o)
 	struct mib *m;
 	memset(o, 0, sizeof *o);
 	omcid_test_lib_sweep();
+	g_up_auto = false;
+	for (const struct ra_kv *q = uci; q && q->k; q++)
+		g_up_auto = g_up_auto || str_eq(q->k, "test.automatic");
 	(void)omcid_library_refresh(RU_SYN "personas.json", "src/presets/test/lib_rows/persona/", NULL, up_read, NULL, NULL);
 	ra_resolved(uci, &p);
 	omcid_profile_set(&p);
@@ -1851,7 +1862,8 @@ static void t_request_unknown_upload(void)
 {
 #define UP_NAMED(w) { "gpon.onu.persona", "u_up" }, { "gpon.u_up", "profile" }, { "gpon.u_up.base", "synth_rows" }, \
 	{ "gpon.u_up.policy", "unknown_class=" w }
-#define UP_AUTO(w) { "gpon.onu.vendor_id", "SYNT" }, { "gpon.onu.equipment_id", "SYNTH-ROWS" }, { "gpon.onu.persona", "u_up" }, \
+#define UP_AUTO(w) { "gpon.onu.vendor_id", "SYNT" }, { "gpon.onu.equipment_id", "SYNTH-ROWS" }, { "test.automatic", "1" }, \
+	{ "gpon.onu.persona", "u_up" }, \
 	{ "gpon.u_up", "profile" }, { "gpon.u_up.policy", "unknown_class=" w }
 	static const struct ra_kv N4[] = { UP_NAMED("4"), { NULL, NULL } }, N0[] = { UP_NAMED("0"), { NULL, NULL } };
 	static const struct ra_kv A4[] = { UP_AUTO("4"), { NULL, NULL } }, A0[] = { UP_AUTO("0"), { NULL, NULL } };

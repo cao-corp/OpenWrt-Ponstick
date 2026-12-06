@@ -15,6 +15,7 @@
 #include "base/base.h"
 #include "str/str.h"
 #include "omng_status.h"
+#include "mtd/mtd.h"
 
 #define OMNG_FR_NO_MTD           (1u << 0)   /* /proc/mtd cannot be read, or holds more rows than the tool keeps */
 #define OMNG_FR_RAM_BOOT         (1u << 1)   /* the root is not the flash (/proc/mounts: no /dev/root on /rom) */
@@ -48,7 +49,9 @@
 #define OMNG_FR_LOCKED           (1u << 27)  /* flash_test: the slot has a write-protected block (set by the program) */
 #define OMNG_FR_VALIDATOR        (1u << 28)  /* flash_map: config_onu's U-Boot validator finds an error in the new settings */
 #define OMNG_FR_MKS              (1u << 29)  /* flash_map layout: max_kernel_size would exceed a slot */
-#define OMNG_FR_N                30u
+#define OMNG_FR_ONE_SLOT         (1u << 30)  /* omng_fr_one_slot: the module's flash has ONE firmware partition (both tools) */
+#define OMNG_FR_PART_LIMITS      (1u << 31)  /* flash_test: no erase / program time limits are known for the flash chip */
+#define OMNG_FR_N                32u
 
 struct omng_fr_row { u32 bit; const char *code, *text; };
 
@@ -91,6 +94,9 @@ static inline const struct omng_fr_row *omng_fr_at(u32 i)
 		{OMNG_FR_LOCKED, "write_protected", "The slot is write-protected."},
 		{OMNG_FR_VALIDATOR, "validator", "The boot loader settings would not pass the Boot loader page's checks."},
 		{OMNG_FR_MKS, "kernel_size", "The boot loader's kernel read size would not fit a slot."},
+		{OMNG_FR_ONE_SLOT, "one_slot", "This module has one firmware slot: there is nothing to copy, switch or test."},
+		{OMNG_FR_PART_LIMITS, "part_limits",
+		 "The module does not know this flash chip's erase and write time limits, so it does not test the chip."},
 	};
 	return i < OMNG_FR_N ? &T[i] : NULL;
 }
@@ -108,6 +114,17 @@ static inline const char *omng_fr_text(u32 bit)
 	for (u32 i = 0; i < OMNG_FR_N; i++)
 		if (omng_fr_at(i)->bit == bit) return omng_fr_at(i)->text;
 	return "?";
+}
+
+/* ONE FIRMWARE SLOT, for both tools — decided by what the unit's partition table HAS, never by a board name: a partition "linux"
+ * and none named image0 or image1, where that "linux" is not the single-slot layout's (0xC0000 to the end of a 16 MiB flash:
+ * flash_map's own layout, which a layout change can turn back into two slots). A Zyxel PMG3000-D20B on our image is one (8 MiB:
+ * "linux" from 0x70000 to its calibration block, W1305). `m` = lib/mtd's rows (sysfs offsets filled), `n` of them. */
+static inline bool omng_fr_one_slot(const struct mtd_row *m, u32 n)
+{
+	int li = mtd_row_find(m, n, "linux");
+	if (li < 0 || mtd_row_find(m, n, "image0") != -1 || mtd_row_find(m, n, "image1") != -1) return false;
+	return !(m[li].offset == 0xC0000 && m[li].size == 0x1000000u - 0xC0000u);
 }
 
 /* THE START SETTING, for both tools: nothing when the env was not read (OMNG_FR_ENV says so); START_UNSET when committed_image

@@ -53,7 +53,7 @@
  * are named "the file" (W1334 part P1d: a template may start with '{' — the loader reads that line as class 0 and skips it — so
  * such a file is not refused for its first byte); base64 wrapped across
  * lines, URL-safe base64, a MAC with its leading zeros dropped and an IPv6 address written with dropped zeros are not searched as
- * such (the unit's own addresses are needles as text); the shapes flag a legitimate value of that shape too (refusing is the
+ * such (the unit's own addresses are needles as text; a MAC's EUI-64 interface id is, written so); the shapes flag a legitimate value of that shape too (refusing is the
  * safe side: the owner changes it). Not found either: a value written as the NUMBERS of a template's attribute tokens in decimal
  * or octal (the loader reads them into the class's attribute sizes, which the applet does not hold; hex numbers meet the hex
  * search), an ordinary word inside a longer word of a model's text. The shapes read the JSON view of a string alone. */
@@ -313,6 +313,14 @@ void pf_needle_add(struct pf_needles *s, const char *name, enum pf_vkind kind, c
 		add(s, name, m, 6);
 		u8 e[8] = { (u8)(m[0] ^ 2u), m[1], m[2], 0xff, 0xfe, m[3], m[4], m[5] };   /* its EUI-64 interface id */
 		add(s, name, e, 8);
+		/* and that id as an IPv6 address writes it when a group loses leading zeros (fe80::ff:fe01:203 for 02:00:00:01:02:03,
+		 * the "::" taking a zero first group): the squeezed hex view no longer holds the 16 digits, so its last three groups
+		 * as text (never compressed: each holds ff or fe), any case */
+		if (e[0] < 0x10u || e[2] < 0x10u || e[6] < 0x10u) {
+			char t[24];
+			int tn = snprintf(t, sizeof t, "%x:%x:%x", (u32)e[2] << 8 | e[3], (u32)e[4] << 8 | e[5], (u32)e[6] << 8 | e[7]);
+			add(s, name, (const u8 *)t, (u32)tn);
+		}
 		return;
 	}
 	case PF_V_ADDR:
@@ -321,6 +329,14 @@ void pf_needle_add(struct pf_needles *s, const char *name, enum pf_vkind kind, c
 		add(s, name, (const u8 *)v, n);
 		return;
 	}
+}
+
+void pf_needle_add_bytes(struct pf_needles *s, const char *name, const u8 *b, u32 n)
+{
+	while (n && !b[n - 1])
+		n--;
+	if (n)
+		add(s, name, b, n);
 }
 
 /* ------------------------------------------------------------------------------------------------------------ shapes */
@@ -435,7 +451,7 @@ const char *pf_shape(const u8 *b, u32 n)
 }
 
 /* ------------------------------------------------------------------------------------------------------------ the scan */
-static u8 g_sq[PF_FILE_MAX];
+static u8 *g_sq;
 
 /* a word needle's exact bytes k[0..kn) in h[0..hn) as a whole token (no letter, digit or '_' beside it) -> the offset, or -1 */
 static long find_token(const u8 *h, u32 hn, const u8 *k, u32 kn)
@@ -525,7 +541,8 @@ static const char U_ESC[] = "a text that cannot be read whole: its escapes are e
 static char g_what[160];
 static u8 g_dec[256];
 /* the template view and the identity view of a text (one at a time), and the scratch of the JSON-escape view's reader */
-static u8 g_v[PF_FILE_MAX + 2];
+#define PF_V_CAP (PF_FILE_MAX + 2u)
+static u8 *g_v;
 
 /* the needles over one view (a decoded text), named by path: false = *hit says where */
 static bool view_needles(const struct pf_needles *s, const char *path, const u8 *b, u32 n, enum home home, struct pf_hit *hit)
@@ -677,7 +694,7 @@ static bool views1(const struct pf_needles *s, const char *path, const u8 *b, u3
 	if (!view_needles(s, path, b, n, home, hit)) return false;
 	if (memchr(b, '\\', n)) {
 		const char *p = (const char *)b, *end = (const char *)b + n;
-		while (p < end && k < sizeof g_v - 1u) g_v[k++] = omng_ident_next(&p);
+		while (p < end && k < PF_V_CAP - 1u) g_v[k++] = omng_ident_next(&p);
 		g_v[k] = 0;
 		if (!view_needles(s, path, g_v, k, home, hit)) return false;
 	}
@@ -691,7 +708,7 @@ static bool views1(const struct pf_needles *s, const char *path, const u8 *b, u3
 }
 
 #define PF_ESC_ROUNDS 32u
-static u8 g_esc[PF_FILE_MAX + 2];
+static u8 *g_esc;
 
 /* a text's views (views1), and — esc: a text not walked as a JSON document — the same views of its JSON-ESCAPE VIEW (esc_view, in
  * g_esc: the first from b, each next in place), again over that view until it no longer changes (a document inside a document's
@@ -758,19 +775,22 @@ static bool scan_string(const struct pf_needles *s, const char *path, const u8 *
 	return true;
 }
 
-static u8 g_str[PF_FILE_MAX + 1], g_byt[PF_FILE_MAX + 1];
+#define PF_STR_CAP (PF_FILE_MAX + 1u)
+static u8 *g_str, *g_byt;
 static bool walk(const struct pf_needles *s, struct jv v, char *path, u32 plen, u32 cap, u32 depth, struct pf_hit *hit);
 
 /* a JSON string v (a value, or a key: shapes false) by its JSON views — its characters (jv_str) and its bytes (jv_bytes, when
- * that reads otherwise: a NUL, a character U+0080-U+00FF) — each with its views; when its text is a JSON document, that
- * document's members, and otherwise its JSON-escape view too (rule (i): a text not walked as a document) */
+ * that reads otherwise: a NUL, a character U+0080-U+00FF) — each with its views AND its shapes (W1433 part AU1: the characters'
+ * text ends at a NUL, so another unit's MAC after a \u0000 was read by the bytes view alone, which searched only this unit's
+ * values); when its text is a JSON document, that document's members, and otherwise its JSON-escape view too (rule (i): a text
+ * not walked as a document) */
 static bool scan_jstr(const struct pf_needles *s, struct jv v, char *path, u32 cap, u32 depth, bool shapes, enum home home,
 		      struct pf_hit *hit)
 {
 	const char *at = path[0] ? path : "the file";
-	if (!jv_str(v, (char *)g_str, sizeof g_str)) return unreadable(hit, path, U_TEXT);
+	if (!jv_str(v, (char *)g_str, PF_STR_CAP)) return unreadable(hit, path, U_TEXT);
 	u32 n = (u32)strlen((const char *)g_str);
-	long k = jv_bytes(v, g_byt, sizeof g_byt - 1u);
+	long k = jv_bytes(v, g_byt, PF_STR_CAP - 1u);
 	if (k < 0 && find((const u8 *)v.p, v.n, (const u8 *)"\\u0000", 6, true) >= 0)
 		return unreadable(hit, path, U_TEXT);   /* a NUL beside a character above U+00FF: jv_str's text ends at it */
 	bool tmpl = tmpl_home(path);
@@ -782,7 +802,7 @@ static bool scan_jstr(const struct pf_needles *s, struct jv v, char *path, u32 c
 	if (!scan_string(s, at, g_str, n, shapes, home, tmpl, !doc, hit)) return false;
 	if (k >= 0 && ((u32)k != n || memcmp(g_byt, g_str, n))) {
 		g_byt[k] = 0;
-		if (!views(s, at, g_byt, (u32)k, home, tmpl, !doc, hit)) return false;
+		if (!scan_string(s, at, g_byt, (u32)k, shapes, home, tmpl, !doc, hit)) return false;   /* profile-mutant:bytes_shapes */
 	}
 	if (doc) {
 		char *t = malloc(n + 1u);
@@ -835,15 +855,48 @@ static bool walk(const struct pf_needles *s, struct jv v, char *path, u32 plen, 
 	return true;
 }
 
+/* THE SCAN'S MEMORY (W1436, the outside review): the five views of a text, ~2.4 MB — taken when a scan starts, given back as it
+ * ends. They were .bss of omng, an address range of every omng process though only `profile` scans. No memory for them is a
+ * refusal (never a clean answer: this scan is what keeps the unit's credentials out of an export), said as such */
+static const char U_MEM[] = "a text this unit had no memory to scan";
+static const char ADV_RETRY[] = "try again";
+
+static bool no_memory(struct pf_hit *hit, const char *path)
+{
+	unreadable(hit, path, U_MEM);
+	hit->advice = ADV_RETRY;
+	return false;
+}
+
+static bool pf_bufs_alloc(void)
+{
+	u8 *blk = malloc(PF_FILE_MAX + 2u * PF_V_CAP + 2u * PF_STR_CAP);
+	if (!blk) return false;
+	g_sq = blk;
+	g_v = g_sq + PF_FILE_MAX;
+	g_esc = g_v + PF_V_CAP;
+	g_str = g_esc + PF_V_CAP;
+	g_byt = g_str + PF_STR_CAP;
+	return true;
+}
+
+static void pf_bufs_free(void)
+{
+	free(g_sq);
+	g_sq = g_v = g_esc = g_str = g_byt = NULL;
+}
+
 bool pf_scan_json(const struct pf_needles *s, const char *text, u32 n, struct pf_hit *hit)
 {
 	char path[192] = "";
 	struct jv doc = jv_at(text, text + n);
 	memset(hit, 0, sizeof *hit);
-	if (doc.n && !walk(s, doc, path, 0, sizeof path, 0, hit)) return false;
+	if (!pf_bufs_alloc()) return no_memory(hit, "");
+	if (doc.n && !walk(s, doc, path, 0, sizeof path, 0, hit)) { pf_bufs_free(); return false; }
 	/* the raw bytes: a value no string holds whole (a number, an escape the walk did not decode) */
 	u32 at;
 	const struct pf_needle *d = needles_in(s, (const u8 *)text, n, H_MODEL, &at);
+	pf_bufs_free();
 	if (d) {
 		snprintf(hit->field, sizeof hit->field, "the file");
 		snprintf(g_what, sizeof g_what, "this unit's own value: %s", d->name);
@@ -857,8 +910,11 @@ bool pf_scan_json(const struct pf_needles *s, const char *text, u32 n, struct pf
 bool pf_scan_text(const struct pf_needles *s, const char *field, const char *text, u32 n, struct pf_hit *hit)
 {
 	memset(hit, 0, sizeof *hit);
+	if (!pf_bufs_alloc()) return no_memory(hit, field);
 	/* (a file that is no JSON document: a template — and its JSON-escape view, rule (i)) */
-	return scan_string(s, field, (const u8 *)text, n, true, H_MODEL, true, true, hit);
+	bool ok = scan_string(s, field, (const u8 *)text, n, true, H_MODEL, true, true, hit);
+	pf_bufs_free();
+	return ok;
 }
 
 bool pf_scan_file(const struct pf_needles *s, const char *text, u32 n, struct pf_hit *hit)

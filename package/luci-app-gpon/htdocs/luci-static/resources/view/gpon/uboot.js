@@ -1,6 +1,5 @@
 'use strict';
 'require view';
-'require dom';
 'require rpc';
 'require tools.gpon as gpon';
 'require tools.gpon_uboot as ub';
@@ -187,8 +186,9 @@ function injectStyle() {
 	gpon.injectAssistStyle();
 	ppt.css('uboot', [
 		'.gub-page { max-width:1240px }',
-		/* bootstrap greys every <li> (li { color:var(--text-color-medium) }, 3.95:1): our lists are body text */
-		'#view :is(ul, ol):not(.cbi-tabmenu):not(.cbi-dropdown *):not(.dropdown-menu) > li { color:inherit }',
+		/* bootstrap greys every <li> (li { color:var(--text-color-medium) }, 3.95:1): our lists are body text. Inside THIS page's
+		   root: a rule made of the theme's own names alone is one footstrap fences and re-hosts (see pp_theme.js adapt()) */
+		'#view .gub-page :is(ul, ol):not(.cbi-tabmenu):not(.cbi-dropdown *):not(.dropdown-menu) > li { color:inherit }',
 		'.gub-sr { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0 }',
 		'.gub-grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(280px, 340px); grid-template-areas:"hero hero" "health health" "line side" "main side"; gap:0 1.6em }',
 		'.gub-hero { grid-area:hero } .gub-health { grid-area:health } .gub-linesec { grid-area:line } .gub-main { grid-area:main; min-width:0 }',
@@ -281,7 +281,8 @@ return view.extend({
 		this.facts = {
 			slots: (h.slots || []).map(function(s) { return { present: !!s.present, ok: !!s.ok, size: s.size || 0, kernel: s.kernel || 0, kind: s.kind || null,
 				reason: s.reason || '' }; }),
-			identical: (h.readable && h.redundant) ? !!h.identical : null
+			identical: (h.readable && h.redundant) ? !!h.identical : null,
+			console: (h.console === true || h.console === false) ? h.console : null   /* the board's console rule (config_onu) */
 		};
 		this.resetDraft();
 	},
@@ -547,7 +548,7 @@ return view.extend({
 
 	renderOptionsInto: function() {
 		if (this.optBox)
-			dom.content(this.optBox, this.renderOptions());
+			ppt.content(this.optBox, this.renderOptions());
 	},
 
 	renderExtras: function() {
@@ -668,7 +669,7 @@ return view.extend({
 					const i = self.draft['delete'].indexOf(k);
 					if (i >= 0) self.draft['delete'].splice(i, 1); else self.draft['delete'].push(k);
 					self.change();
-					dom.content(self.fwBox, self.renderFirmware());
+					ppt.content(self.fwBox, self.renderFirmware());
 				} }, [ del ? _('Keep') : _('Remove') ]));
 		});
 		const ro = Object.keys(cat).filter(function(k) { return cat[k].kind === 'firmware' && !over[k] && self.env[k] != null; });
@@ -693,7 +694,7 @@ return view.extend({
 				ev.target.disabled = true;
 				/* a failed request (session expired, rpcd time-out) answers null: the cell then says why, never a dead button */
 				L.resolveDefault(callValue(u.name), null).then(function(r) {
-					dom.content(cell, (r && r.ok) ? E('span', { 'class': 'gub-code' }, [ r.value ]) : _('not shown: %s').format((r && r.error) || _('unknown error')));
+					ppt.content(cell, (r && r.ok) ? E('span', { 'class': 'gub-code' }, [ r.value ]) : _('not shown: %s').format((r && r.error) || _('unknown error')));
 				});
 			} }, [ _('Show') ]) ]);
 			return E('tr', {}, [ E('td', {}, [ u.name ]), cell ]);
@@ -847,9 +848,9 @@ return view.extend({
 	refresh: function() {
 		if (!this.root)
 			return;
-		dom.content(this.lineBox, this.renderLine());
-		dom.content(this.verdictBox, this.renderVerdict());
-		dom.content(this.sideBox, this.renderSide());
+		ppt.content(this.lineBox, this.renderLine());
+		ppt.content(this.verdictBox, this.renderVerdict());
+		ppt.content(this.sideBox, this.renderSide());
 	},
 
 	renderAll: function() {
@@ -869,9 +870,9 @@ return view.extend({
 			this.sec('wrench', _('Firmware switches in the environment'), this.fwBox),
 			details(_('Everything else'), [ this.renderOther() ], this, 'other')
 		]);
-		dom.content(this.optBox, this.renderOptions());
-		dom.content(this.fwBox, this.renderFirmware());
-		dom.content(this.root, E('div', { 'class': 'gub-grid' }, [
+		ppt.content(this.optBox, this.renderOptions());
+		ppt.content(this.fwBox, this.renderFirmware());
+		ppt.content(this.root, E('div', { 'class': 'gub-grid' }, [
 			this.renderHero(), this.renderHealth(),
 			E('section', { 'class': 'gub-sec gub-linesec' }, [ E('h3', {}, [ gpon.icon('code', 22), _('The boot line') ]), this.lineBox ]),
 			this.sideBox, main
@@ -887,7 +888,7 @@ return view.extend({
 		this.root = E('div', { 'class': 'gub-page' });
 		/* TASKS #518: in simple mode this page is not in the menu (still reachable by URL): one line says so */
 		const modeNote = E('div');
-		gpon.loadMode().then(function(x) { if (!x) L.dom.content(modeNote, gpon.expertNote()); });
+		gpon.loadMode().then(function(x) { if (!x) ppt.content(modeNote, gpon.expertNote()); });
 		const page = E('div', {}, [
 			E('h2', {}, [ _('Boot loader') ]),
 			E('div', { 'class': 'cbi-map-descr' }, [ _('The boot loader\'s settings: how the kernel is loaded and what it is told. Changes apply at the next boot.') ]),

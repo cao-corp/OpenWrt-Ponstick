@@ -57,7 +57,7 @@ extern char **environ;                 /* POSIX: the program declares it (musl: 
 #define REVOKE_HOW "Withdraw the module's access on GitHub too: Settings > Applications > Authorized OAuth Apps > Revoke"
 
 /* ------------------------------------------------------------------------------------------- the answer */
-static char g_out[96 * 1024];
+static char g_out[256 * 1024];
 static strbuf g_o;
 static char g_err[400];
 
@@ -261,7 +261,7 @@ static u64 g_job_started;
 
 static void job_state_write(const char *answer, u32 n)
 {
-	static char b[160 * 1024];
+	static char b[300 * 1024];
 	strbuf sb;
 	sb_init(&sb, b, sizeof b);
 	sb_puts(&sb, "{\"action\":");
@@ -316,7 +316,7 @@ static void put_job(void)
 	int fd = open(gh_p(OMNG_GH_JOB_LOCK), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
 	bool running = fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) != 0;
 	if (fd >= 0) close(fd);                                    /* releases it when this test took it */
-	static char b[160 * 1024];
+	static char b[300 * 1024];
 	long n = io_read_file(gh_p(OMNG_GH_JOB), b, sizeof b);
 	struct jv d = n > 0 ? jv_at(b, b + n) : (struct jv){ NULL, 0 }, res;
 	char action[16] = "";
@@ -434,10 +434,13 @@ static int cmd_status(void)
 	return done(GH_OK);
 }
 
-static int cmd_consent(void)
+static int cmd_consent(const char *kind)
 {
+	const char *t = gh_consent_text(kind);
+	if (!t) return refuse(GH_USAGE, "usage", "consent --kind takes bug, suggestion, model_works or model_data, not %s", kind);
 	head(true, "consent");
-	put_str("text", GH_CONSENT_TEXT);
+	put_str("kind", kind && kind[0] ? kind : "bug");
+	put_str("text", t);
 	return done(GH_OK);
 }
 
@@ -768,6 +771,317 @@ static void report_get(const struct gh_input *in, u32 wait_s, struct gh_report *
 	*fd = f;
 }
 
+
+/* ------------------------------------------------------------------------------------------- W1446 part RP: the helpers */
+/* a child's environment: the minimal one (NULL) on the unit; in the tests' sandbox ($OMNG_GH_ROOT) the root handed on to the
+ * programs that read the unit's files (omng profile: OMNG_PROFILE_ROOT) and qemu's own variables (a child under binfmt) */
+static const char *const *child_env(void)
+{
+	static char root[600], ld[600], cpu[64];
+	static const char *env[6];
+	if (!gh_root()[0]) return NULL;
+	u32 k = 0;
+	snprintf(root, sizeof root, "OMNG_PROFILE_ROOT=%s", gh_root());
+	env[k++] = root;
+	env[k++] = "PATH=/usr/sbin:/usr/bin:/sbin:/bin";
+	if (getenv("QEMU_LD_PREFIX")) { snprintf(ld, sizeof ld, "QEMU_LD_PREFIX=%s", getenv("QEMU_LD_PREFIX")); env[k++] = ld; }
+	if (getenv("QEMU_CPU")) { snprintf(cpu, sizeof cpu, "QEMU_CPU=%s", getenv("QEMU_CPU")); env[k++] = cpu; }
+	env[k] = NULL;
+	return env;
+}
+
+static void hex_digest(const void *p, size_t n, char out[65])
+{
+	struct sha256 h;
+	u8 d[SHA256_LEN];
+	sha256_init(&h);
+	sha256_update(&h, p, n);
+	sha256_final(&h, d);
+	for (u32 i = 0; i < SHA256_LEN; i++) snprintf(out + 2 * i, 3, "%02x", d[i]);
+}
+
+/* THE OWN-VALUES SEARCH (R695 I5: "the search the profile Share already does"): `omng profile scan FILE --json`, THE Share's
+ * check — this unit's GPON serial, PLOAM password, LOID pair, MACs and addresses, each in every spelling the scan knows, and
+ * what is shaped like another unit's serial or MAC (src/profile/pf_scan.c) — over the file. 0 = none found · 1 = one found (what = the KIND of value, never the value) · -1 = the search could not run (why):
+ * the caller refuses either way (fail closed — never "nothing to search for") */
+static int own_scan(const char *path, char *what, u32 cap)
+{
+	static char out[16 * 1024];
+	char prog[512];
+	snprintf(prog, sizeof prog, "%s", gh_p(OMNG_PROGRAM_PATH));
+	const char *av[] = { prog, "profile", "scan", path, "--json", NULL };
+	int status = 0;
+	bool trunc = false;
+	what[0] = 0;
+	long n = proc_capture_ex(av, child_env(), PROC_NULL, out, sizeof out, 60000, &status, &trunc);
+	if (n < 0 || !WIFEXITED(status)) { snprintf(what, cap, "the search for this unit's own values could not run"); return -1; }
+	int rc = WEXITSTATUS(status);
+	if (rc == 0) return 0;
+	struct jv d = n > 0 && !trunc ? jv_at(out, out + n) : (struct jv){ NULL, 0 };
+	if (rc == 4 && d.n && jv_get_str(d, "refused.why", what, cap) && what[0]) return 1;
+	snprintf(what, cap, "the search for this unit's own values failed (exit %d)", rc);
+	return -1;
+}
+
+/* the scrubbed session's own header says it was exported WITHOUT personal data: the INDEX.txt line (omng_report.h) among its
+ * first lines, the value exactly MASKED */
+static bool session_masked(const char *t, size_t n)
+{
+	static const char want[] = OMNG_REPORT_PD_KEY "\"" OMNG_REPORT_PD_MASKED "\"";
+	size_t kl = sizeof OMNG_REPORT_PD_KEY - 1;
+	const char *p = t, *e = t + n;
+	for (u32 line = 0; p < e && line < 12; line++) {
+		const char *nl = memchr(p, '\n', (size_t)(e - p));
+		size_t ll = nl ? (size_t)(nl - p) : (size_t)(e - p);
+		if (ll >= kl && !memcmp(p, OMNG_REPORT_PD_KEY, kl))
+			return ll == sizeof want - 1 && !memcmp(p, want, ll);     /* the FIRST such line decides */
+		if (!nl) break;
+		p = nl + 1;
+	}
+	return false;
+}
+
+/* ------------------------------------------------------------------------------------------- W1446 part RP: THE FOREIGN SESSION
+ * (R695 I5) — the original ONT's OMCI frames, extracted from its log by the page (part LU) and handed over in chunks:
+ *   gh_issue foreign put  --input FILE|-   {id, seq, frames:["<hex 44-48 B>", …], dir?:"olt"|"ont"|null}
+ *   gh_issue foreign done --input FILE|-   {id}
+ *   gh_issue foreign clear
+ * BOUNDS (the unit has 64 MB of RAM and /tmp is RAM; the logger's own tree is capped at 4 MB and omcid's recording is 128 KiB):
+ * at most GH_FOREIGN_FRAMES_MAX (4,096) frames a session, GH_FOREIGN_CHUNK_MAX (256) a call — the staged frames 4,096 x 50 B =
+ * 200 KiB, the format-3 log 4,096 x 68 B + 64 = 278 KiB, the exported text at most GH_FILE_TEXT_MAX (900,000 B): under 1.4 MB of
+ * /tmp at most, and ONE session at a time (seq 0 starts a new one and removes the earlier; another id's chunk is refused).
+ * done writes the frames as a format-3 OMCI log (src/common/omci_log.h, omcid's own writer), runs THE LOGGER's no-consent export
+ * of it — `pon_watch --scrub-omci LOG` (omci_trace --mask, then the logger's own line filter and personal-data pass: the export a
+ * PON Logger report made without personal data gets; ONE scrubber, no copy of it here) — keeps the text only when its own header
+ * says "masked", then searches it for this unit's own values: a hit removes it and refuses, naming the kind of value. */
+#include "../common/omci_log.h"
+#define FOREIGN_REC 50u                                   /* a staged frame: dir, len, the bytes (48) */
+static const char *fpath(const char *name)
+{
+	static char ring[4][600];
+	static u32 k;
+	char *o = ring[k++ & 3u];
+	snprintf(o, 600, "%s/%s", gh_p(OMNG_GH_FOREIGN), name);
+	return o;
+}
+
+static bool foreign_dir(void)
+{
+	struct stat st;
+	if (mkdir(gh_p(OMNG_GH_FOREIGN), 0700) && errno != EEXIST) return false;
+	return !lstat(gh_p(OMNG_GH_FOREIGN), &st) && S_ISDIR(st.st_mode) && st.st_uid == geteuid() && !(st.st_mode & 077);
+}
+
+static void foreign_wipe(void)
+{
+	static const char *const names[] = { "id", "frames", "session.omci", "session.txt", "session.txt.tmp" };
+	for (u32 i = 0; i < ARRAY_LEN(names); i++) unlink(fpath(names[i]));
+}
+
+static bool id_ok(const char *id)
+{
+	u32 n = 0;
+	for (; id[n]; n++)
+		if (!((id[n] >= 'a' && id[n] <= 'z') || (id[n] >= 'A' && id[n] <= 'Z') || (id[n] >= '0' && id[n] <= '9') || id[n] == '-' ||
+		      id[n] == '_'))
+			return false;
+	return n >= 1 && n <= 32;
+}
+
+static int cmd_foreign_put(const char *src)
+{
+	static char in[GH_FOREIGN_CHUNK_MAX * 100u + 4096u];
+	long n = !strcmp(src, "-") ? io_read_full(0, in, sizeof in - 1) : io_read_file(src, in, sizeof in);
+	if (n <= 0 || n >= (long)sizeof in - 1) return refuse(GH_USAGE, "bad-input", "the chunk cannot be read, or is larger than %u frames take",
+							     GH_FOREIGN_CHUNK_MAX);
+	in[n] = 0;
+	struct jv d, fr, x;
+	char id[40] = "", dir[8] = "";
+	s64 seq = -1;
+	if (!jv_strict(in, (u32)n, 4, true, &d) || !jv_is(d, '{')) return refuse(GH_USAGE, "bad-input", "the chunk is not one JSON object");
+	if (!jv_get_str(d, "id", id, sizeof id) || !id_ok(id)) return refuse(GH_USAGE, "bad-input", "id must be 1-32 of [A-Za-z0-9_-]");
+	if (!jv_get(d, "seq", &x) || !jv_s64(x, &seq) || seq < 0 || seq > 100000) return refuse(GH_USAGE, "bad-input", "seq must be 0, 1, 2, ...");
+	if (jv_get(d, "dir", &x) && !jv_is_null(x) && (!jv_str(x, dir, sizeof dir) || (strcmp(dir, "olt") && strcmp(dir, "ont"))))
+		return refuse(GH_USAGE, "bad-input", "dir must be olt, ont or null");
+	if (!jv_get(d, "frames", &fr) || !jv_is(fr, '[')) return refuse(GH_USAGE, "bad-input", "frames must be a list of hex messages");
+	static u8 rec[GH_FOREIGN_CHUNK_MAX][FOREIGN_REC];
+	u32 nf = 0;
+	struct jit it;
+	struct jv e;
+	(void)jit_start(fr, &it);
+	while (jit_next(&it, NULL, &e)) {
+		char hex[128];
+		u8 m[48];
+		u32 len = 0;
+		if (nf >= GH_FOREIGN_CHUNK_MAX) return refuse(GH_USAGE, "bad-input", "a chunk carries at most %u frames", GH_FOREIGN_CHUNK_MAX);
+		if (!jv_str(e, hex, sizeof hex) || !gh_frame_parse(hex, m, &len))
+			return refuse(GH_USAGE, "bad-input", "frame %u of chunk %lld is not one OMCI baseline message (44-48 bytes as hex)", nf,
+				      (long long)seq);
+		memset(rec[nf], 0, FOREIGN_REC);
+		rec[nf][0] = (u8)(!dir[0] ? gh_frame_dir(m) : !strcmp(dir, "olt") ? 0u : 1u);
+		rec[nf][1] = (u8)len;
+		memcpy(rec[nf] + 2, m, len);
+		nf++;
+	}
+	if (!foreign_dir()) return refuse(GH_FAILED, "failed", "the foreign session's directory cannot be made");
+	char have[40] = "";
+	long hn = io_read_file(fpath("id"), have, sizeof have);
+	if (hn > 0) have[strcspn(have, "\n")] = 0;
+	struct stat st;
+	s64 held = !stat(fpath("frames"), &st) ? (s64)(st.st_size / FOREIGN_REC) : 0, want_seq = 0;
+	if (seq == 0) {
+		foreign_wipe();                                   /* a second session replaces the first */
+		held = 0;
+		if (io_replace_file(fpath("id"), id, strlen(id), 0600)) return refuse(GH_FAILED, "failed", "the session cannot be started");
+	} else {
+		char nx[24] = "";
+		if (hn <= 0 || strcmp(have, id)) return refuse(GH_FAILED, "unknown-session", "no session %s is being received (start it with seq 0)", id);
+		if (io_read_file(fpath("next"), nx, sizeof nx) > 0) want_seq = strtoll(nx, NULL, 10);
+		if (seq != want_seq) return refuse(GH_FAILED, "out-of-order", "chunk %lld came where chunk %lld was due", (long long)seq,
+						   (long long)want_seq);
+	}
+	if ((u64)held + nf > GH_FOREIGN_FRAMES_MAX) {
+		foreign_wipe();
+		unlink(fpath("next"));
+		return refuse(GH_FAILED, "too-large", "a session holds at most %u messages: this one is longer (send the part around the "
+			      "provisioning)", GH_FOREIGN_FRAMES_MAX);
+	}
+	int fd = open(fpath("frames"), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+	if (fd < 0 || io_write_all(fd, rec, (size_t)nf * FOREIGN_REC) != (long)((size_t)nf * FOREIGN_REC)) {
+		if (fd >= 0) close(fd);
+		return refuse(GH_FAILED, "failed", "the frames cannot be stored");
+	}
+	close(fd);
+	char nx[24];
+	int nl = snprintf(nx, sizeof nx, "%lld\n", (long long)seq + 1);
+	if (io_replace_file(fpath("next"), nx, (size_t)nl, 0600)) return refuse(GH_FAILED, "failed", "the session's state cannot be stored");
+	head(true, "foreign-put");
+	put_str("id", id);
+	sb_printf(&g_o, ",\"seq\":%lld,\"frames\":%lld,\"max\":%u", (long long)seq, (long long)(held + nf), GH_FOREIGN_FRAMES_MAX);
+	return done(GH_OK);
+}
+
+static int cmd_foreign_done(const char *src)
+{
+	char in[256], id[40] = "", have[40] = "";
+	long n = !strcmp(src, "-") ? io_read_full(0, in, sizeof in - 1) : io_read_file(src, in, sizeof in);
+	if (n <= 0 || n >= (long)sizeof in - 1) return refuse(GH_USAGE, "bad-input", "the input cannot be read");
+	in[n] = 0;
+	struct jv d;
+	if (!jv_strict(in, (u32)n, 2, true, &d) || !jv_is(d, '{') || !jv_get_str(d, "id", id, sizeof id) || !id_ok(id))
+		return refuse(GH_USAGE, "bad-input", "the input must be {\"id\":…}");
+	long hn = io_read_file(fpath("id"), have, sizeof have);
+	if (hn > 0) have[strcspn(have, "\n")] = 0;
+	if (hn <= 0 || strcmp(have, id)) return refuse(GH_FAILED, "unknown-session", "no session %s was received", id);
+	/* the frames as a format-3 OMCI log (omcid's own writer: omci_trace and the logger read it as they read omcid's) */
+	struct stat st;
+	if (stat(fpath("frames"), &st) || st.st_size <= 0 || st.st_size % FOREIGN_REC)
+		return refuse(GH_FAILED, "empty", "the session holds no message");
+	u32 nf = (u32)(st.st_size / FOREIGN_REC);
+	u32 bytes = OLOG_HDR_BYTES + nf * olog_align4(OLOG_REC_HDR + 48u) + OLOG_DATA_MIN;
+	bytes = (bytes + 3u) & ~3u;
+	u8 *recs = malloc((size_t)st.st_size), *map = aligned_alloc(8, bytes);
+	if (!recs || !map) { free(recs); free(map); return refuse(GH_FAILED, "failed", "out of memory"); }
+	int fd = open(fpath("frames"), O_RDONLY | O_CLOEXEC);
+	long got = fd >= 0 ? io_read_full(fd, recs, (size_t)st.st_size) : -1;
+	if (fd >= 0) close(fd);
+	if (got != (long)st.st_size) { free(recs); free(map); return refuse(GH_FAILED, "failed", "the frames cannot be read"); }
+	olog_init(map, bytes, 0, 1);
+	for (u32 i = 0; i < nf; i++) {
+		const u8 *r = recs + (size_t)i * FOREIGN_REC;
+		olog_put(map, r[0], 0, r[0] ? 1u /* the ONT */ : 3u /* the OLT */, i, 0, r + 2, r[1], NULL, 0);
+	}
+	free(recs);
+	int w = io_replace_file(fpath("session.omci"), map, bytes, 0600);
+	free(map);
+	if (w) return refuse(GH_FAILED, "failed", "the session's log cannot be written");
+	/* THE LOGGER's no-consent export of it (the one scrubber) */
+	char *out = malloc(GH_SESSION_TEXT_MAX + 2u);
+	if (!out) return refuse(GH_FAILED, "failed", "out of memory");
+	char prog[512];
+	snprintf(prog, sizeof prog, "%s", gh_p(OMNG_BIN_PON_WATCH));
+	const char *av[] = { prog, "--scrub-omci", fpath("session.omci"), NULL };
+	int status = 0;
+	bool trunc = false;
+	long tn = proc_capture_ex(av, child_env(), PROC_NULL, out, GH_SESSION_TEXT_MAX + 2u, 120000, &status, &trunc);
+	unlink(fpath("session.omci"));
+	if (tn < 0 || !WIFEXITED(status) || WEXITSTATUS(status)) {
+		free(out);
+		return refuse(GH_FAILED, "scrub-failed", "the logger's export of the session failed (%s)", tn < 0 ? strerror((int)-tn) : "its exit code");
+	}
+	if (trunc || (u64)tn > GH_SESSION_TEXT_MAX) {
+		free(out);
+		return refuse(GH_FAILED, "too-large", "the exported session is longer than the module can search for its own values (%u "
+			      "bytes): send fewer messages (the part around the provisioning)", GH_SESSION_TEXT_MAX);
+	}
+	if (!session_masked(out, (size_t)tn)) {               /* ⛔ judged by its own text: only "masked" leaves */
+		free(out);
+		return refuse(GH_FAILED, "scrub-failed", "the logger's export does not say it was made without personal data: nothing is kept");
+	}
+	if (io_replace_file(fpath("session.txt"), out, (size_t)tn, 0600)) { free(out); return refuse(GH_FAILED, "failed", "the session cannot be written"); }
+	char dg[65];
+	hex_digest(out, (size_t)tn, dg);
+	free(out);
+	char what[240];
+	int sr = own_scan(fpath("session.txt"), what, sizeof what);
+	if (sr) {
+		unlink(fpath("session.txt"));                     /* ⛔ a hit: nothing of it stays to be sent */
+		return refuse(GH_FAILED, sr > 0 ? "own-value" : "scan-failed", sr > 0 ? "the session holds %s of THIS module: it is not sent"
+			      : "%s: nothing is sent", what);
+	}
+	head(true, "foreign-done");
+	put_str("id", id);
+	sb_printf(&g_o, ",\"frames\":%u,\"bytes\":%ld,\"sha256\":\"%s\",\"path\":", nf, tn, dg);
+	omng_json_str(&g_o, fpath("session.txt") + strlen(gh_root()));
+	put_str("personal_data", OMNG_REPORT_PD_MASKED);
+	return done(GH_OK);
+}
+
+static int cmd_foreign_clear(void)
+{
+	foreign_wipe();
+	unlink(fpath("next"));
+	head(true, "foreign-cleared");
+	return done(GH_OK);
+}
+
+/* ------------------------------------------------------------------------------------------- W1446 part RP: THE SEALED BLOCK (I6) */
+static int cmd_seal(const char *in_path, const char *out_path, const char *key_path)
+{
+	if (!in_path || !out_path) return refuse(GH_USAGE, "usage", "seal needs --in FILE and --out FILE (gh_issue --help)");
+	char why[240];
+	static char key[2048];
+	if (key_path) {
+		long kn = io_read_file(key_path, key, sizeof key);
+		if (kn <= 0) return refuse(GH_USAGE, "bad-input", "the key %s cannot be read", key_path);
+	}
+	int fd = open(in_path, O_RDONLY | O_CLOEXEC);
+	struct stat st;
+	if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode)) { if (fd >= 0) close(fd); return refuse(GH_USAGE, "bad-input", "%s cannot be read", in_path); }
+	if ((u64)st.st_size > GH_SEAL_IN_MAX) {
+		close(fd);
+		return refuse(GH_FAILED, "too-large", "%s is larger than a sealed block takes (%u bytes)", in_path, GH_SEAL_IN_MAX);
+	}
+	u8 *buf = malloc((size_t)st.st_size + 1u);
+	long n = buf ? io_read_full(fd, buf, (size_t)st.st_size) : -ENOMEM;
+	close(fd);
+	if (n != (long)st.st_size) { free(buf); return refuse(GH_FAILED, "failed", "%s cannot be read whole", in_path); }
+	char *text = NULL;
+	u32 tl = 0;
+	int r = gh_seal(buf, (u32)n, key_path ? key : NULL, &text, &tl, why, sizeof why);
+	explicit_bzero(buf, (size_t)n);
+	free(buf);
+	if (r) return refuse(r == -EFBIG ? GH_FAILED : r == -EINVAL ? GH_USAGE : GH_FAILED, r == -EFBIG ? "too-large" : "failed", "%s", why);
+	int wr = io_replace_file(out_path, text, tl, 0600);
+	free(text);
+	if (wr) return refuse(GH_FAILED, "failed", "%s cannot be written (%s)", out_path, strerror(-wr));
+	head(true, "sealed");
+	sb_printf(&g_o, ",\"bytes_in\":%ld,\"bytes_out\":%u,\"max_out\":%u,\"recipient\":", n, tl, GH_SEAL_TEXT_MAX);
+	omng_json_str(&g_o, key_path ? "the key given (--key)" : "the project's key");
+	put_str("path", out_path);
+	return done(GH_OK);
+}
+
 /* ------------------------------------------------------------------------------------------- submit / fallback */
 static char g_in[160 * 1024];
 static u32 g_in_n;
@@ -815,6 +1129,17 @@ static void words_hash(const struct gh_input *in, char hex[65])
 	sha256_update(&h, in->kind, strlen(in->kind));
 	sha256_update(&h, "\n", 1);
 	sha256_update(&h, in->comment, strlen(in->comment));
+	if (gh_model_kind(in)) {                               /* W1446 RP: what a model report carries, not its (optional) words */
+		const char *v[] = { in->device, in->original, in->model_report, in->session, in->sealed };
+		for (u32 i = 0; i < ARRAY_LEN(v); i++) { sha256_update(&h, "\n", 1); sha256_update(&h, v[i], strlen(v[i])); }
+		const char *f[] = { in->session, in->sealed };
+		for (u32 i = 0; i < ARRAY_LEN(f); i++) {
+			struct stat st;
+			char m[64];
+			int ml = f[i][0] && !stat(f[i], &st) ? snprintf(m, sizeof m, "\n%lld.%lld", (long long)st.st_size, (long long)st.st_mtime) : 0;
+			if (ml > 0) sha256_update(&h, m, (size_t)ml);
+		}
+	}
 	sha256_final(&h, d);
 	for (u32 i = 0; i < SHA256_LEN; i++) snprintf(hex + 2 * i, 3, "%02x", d[i]);
 }
@@ -870,6 +1195,14 @@ static bool put_fallback(const struct gh_input *in, const struct gh_module *m, c
 	return true;
 }
 
+/* a gist's head — {"description":…,"public":false,"files":{ — for the report's gist and the model data's alike */
+static void gist_head(strbuf *sb, const char *desc)
+{
+	sb_puts(sb, "{\"description\":");
+	omng_json_str(sb, desc);
+	sb_puts(sb, ",\"public\":false,\"files\":{");      /* ⛔ a SECRET gist: never listed, reachable by its link only */
+}
+
 /* a gist file member: "NAME":{"content":"<text>"} */
 static void gist_member(strbuf *sb, bool first, const char *name, const char *text, u32 n)
 {
@@ -878,6 +1211,262 @@ static void gist_member(strbuf *sb, bool first, const char *name, const char *te
 	sb_puts(sb, ":{\"content\":");
 	omng_json_strn(sb, text, n);
 	sb_putc(sb, '}');
+}
+
+
+/* ------------------------------------------------------------------------------------------- W1446 part RP: the model reports (I4) */
+/* model_works' document: the input's (until part RU's command lands, the page hands it in: said by source "input"), else
+ * `omng agent model_report --json` (source "omng"); NULL and why when neither gives one */
+static const char *model_doc(struct gh_input *in, const char **source, char *why, u32 cap)
+{
+	if (in->model_report_n) { *source = "input"; return in->model_report; }
+	char prog[512];
+	snprintf(prog, sizeof prog, "%s", gh_p(OMNG_PROGRAM_PATH));
+	const char *av[] = { prog, "agent", "model_report", "--json", NULL };
+	int status = 0;
+	bool trunc = false;
+	long n = proc_capture_ex(av, child_env(), PROC_NULL, in->model_report, sizeof in->model_report, 30000, &status, &trunc);
+	struct jv d;
+	if (n <= 0 || trunc || !WIFEXITED(status) || WEXITSTATUS(status) || !jv_strict(in->model_report, (u32)n, 16, true, &d) ||
+	    !jv_is(d, '{')) {
+		in->model_report[0] = 0;
+		snprintf(why, cap, "the module could not make its model report (omng agent model_report): give it as model_report");
+		return NULL;
+	}
+	while (n > 0 && (in->model_report[n - 1] == '\n' || in->model_report[n - 1] == ' ')) in->model_report[--n] = 0;
+	in->model_report_n = (u32)n;
+	struct jv r = { in->model_report, (u32)n };
+	if (!in->device[0] && !jv_get_str(r, "model.device", in->device, sizeof in->device) &&
+	    !jv_get_str(r, "model.name", in->device, sizeof in->device) && !jv_get_str(r, "model", in->device, sizeof in->device))
+		jv_get_str(r, "device", in->device, sizeof in->device);
+	if (in->device[0] && !gh_device_ok(in->device)) in->device[0] = 0;
+	if (!in->original[0]) jv_get_str(r, "original_is_model", in->original, sizeof in->original);
+	*source = "omng";
+	return in->model_report;
+}
+
+/* a model_data file: the foreign session (only THE file `foreign done` wrote, whose own header says "masked") or a sealed block
+ * (only a sealed block's text); its bytes in *buf (malloc()ed), NULL and why when it is not one */
+static char *model_file(const char *path, bool session, u32 *len, char *why, u32 cap)
+{
+	*len = 0;
+	if (session) {
+		char want[600], a[PATH_MAX], b[PATH_MAX];
+		snprintf(want, sizeof want, "%s", fpath("session.txt"));
+		if (!realpath(path, a) || !realpath(want, b) || strcmp(a, b)) {
+			snprintf(why, cap, "session must be the foreign session the module exported (gh_issue foreign done): %s", want + strlen(gh_root()));
+			return NULL;
+		}
+	}
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	struct stat st;
+	u32 max = session ? GH_SESSION_TEXT_MAX : GH_SEAL_TEXT_MAX;
+	if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 || (u64)st.st_size > max) {
+		if (fd >= 0) close(fd);
+		snprintf(why, cap, "%s cannot be read, or is larger than it may be (%u bytes)", path, max);
+		return NULL;
+	}
+	char *b = malloc((size_t)st.st_size + 1u);
+	long n = b ? io_read_full(fd, b, (size_t)st.st_size) : -1;
+	close(fd);
+	if (n != (long)st.st_size) { free(b); snprintf(why, cap, "%s cannot be read whole", path); return NULL; }
+	b[n] = 0;
+	if (session ? !session_masked(b, (size_t)n) : !gh_sealed_ok(b, (u32)n)) {
+		free(b);
+		snprintf(why, cap, session ? "the session's own header does not say it was exported without personal data" :
+			 "%s is not a sealed block (" GH_SEAL_MAGIC ")", path);
+		return NULL;
+	}
+	*len = (u32)n;
+	return b;
+}
+
+static int cmd_submit_model(struct gh_input *in, const struct cfg *c, const struct gh_module *m, struct tok *t, bool dry,
+			    const char *whash)
+{
+	char why[300];
+	const char *source = NULL;
+	bool works = !strcmp(in->kind, "model_works");
+	char *sess = NULL, *seal = NULL;
+	u32 sn = 0, xn = 0;
+	struct gh_part ps = { -1, "" }, px = { -1, "" };
+#define MFAIL(rc, code, ...) do { free(sess); free(seal); explicit_bzero(t, sizeof *t); return refuse(rc, code, __VA_ARGS__); } while (0)
+	if (works) {
+		if (!model_doc(in, &source, why, sizeof why)) MFAIL(GH_FAILED, "model-report-missing", "%s", why);
+		if (!in->device[0]) MFAIL(GH_USAGE, "bad-input", "the model report names no model: give device");
+		/* the document leaves in the PUBLIC issue: searched for this unit's own values first */
+		const char *tmp = gh_p("/var/run/omci_github.doc");
+		if (io_replace_file(tmp, in->model_report, in->model_report_n, 0600)) MFAIL(GH_FAILED, "failed", "the report cannot be staged");
+		int sr = own_scan(tmp, why, sizeof why);
+		unlink(tmp);
+		if (sr) MFAIL(GH_FAILED, sr > 0 ? "own-value" : "scan-failed", sr > 0 ? "the model report holds %s of THIS module: it is "
+			      "not sent" : "%s: nothing is sent", why);
+	} else {
+		if (in->session[0]) {
+			if (!(sess = model_file(in->session, true, &sn, why, sizeof why))) MFAIL(GH_USAGE, "bad-input", "%s", why);
+			char what[240];
+			int sr = own_scan(fpath("session.txt"), what, sizeof what);      /* again: the file may be older than a change */
+			if (sr) MFAIL(GH_FAILED, sr > 0 ? "own-value" : "scan-failed", sr > 0 ? "the session holds %s of THIS module: it is "
+				      "not sent" : "%s: nothing is sent", what);
+			ps.bytes = sn;
+			hex_digest(sess, sn, ps.sha256);
+		}
+		if (in->sealed[0]) {
+			if (!(seal = model_file(in->sealed, false, &xn, why, sizeof why))) MFAIL(GH_USAGE, "bad-input", "%s", why);
+			px.bytes = xn;
+			hex_digest(seal, xn, px.sha256);
+		}
+	}
+	static char title[256], body[96 * 1024], readme[8 * 1024], details[2 * 1024];
+	strbuf tb, bb, rb, db;
+	sb_init(&tb, title, sizeof title);
+	gh_issue_title(&tb, in, m);
+	sb_init(&rb, readme, sizeof readme);
+	sb_init(&db, details, sizeof details);
+	if (!works) { gh_md_readme(&rb, in, m, &ps, &px); gh_md_details(&db, in, m, &ps, &px); }
+	/* the gist (model_data): README.md, details.json, the session, the sealed block */
+	char *gj = NULL;
+	strbuf gb;
+	if (!works) {
+		u32 gcap = 16u * 1024u + (sn + xn) * 6u;
+		if (!(gj = malloc(gcap))) MFAIL(GH_FAILED, "failed", "out of memory");
+		sb_init(&gb, gj, gcap);
+		char desc[200];
+		snprintf(desc, sizeof desc, "Peter-Pon model data: %s (%s)", in->device, m->rev[0] ? m->rev : "revision unknown");
+		gist_head(&gb, desc);
+		gist_member(&gb, true, GH_F_README, rb.buf, rb.len);
+		gist_member(&gb, false, GH_F_DETAILS, db.buf, db.len);
+		if (sess) gist_member(&gb, false, GH_F_SESSION, sess, sn);
+		if (seal) gist_member(&gb, false, GH_F_SEALED, seal, xn);
+		sb_puts(&gb, "}}");
+		if (gb.overflow || rb.overflow || db.overflow) { free(gj); MFAIL(GH_FAILED, "failed", "the gist did not fit in its buffer"); }
+	}
+	if (dry) {
+		sb_init(&bb, body, sizeof body);
+		gh_issue_body(&bb, in, m, works ? NULL : "https://gist.github.com/(the gist made with it)");
+		head(true, "dry-run");
+		put_str("repo", c->repo);
+		put_str("title", title);
+		put_str("body", body);
+		sb_puts(&g_o, ",\"labels\":[");
+		gh_labels(&g_o, in);
+		sb_puts(&g_o, "],\"gist\":");
+		if (works) sb_puts(&g_o, "null");
+		else {
+			sb_printf(&g_o, "{\"public\":false,\"bytes\":%u,\"files\":[\"" GH_F_README "\",\"" GH_F_DETAILS "\"%s%s],\"readme\":", gb.len,
+				  sess ? ",\"" GH_F_SESSION "\"" : "", seal ? ",\"" GH_F_SEALED "\"" : "");
+			omng_json_strn(&g_o, rb.buf, rb.len);
+			sb_puts(&g_o, ",\"details\":");
+			omng_json_strn(&g_o, db.buf, db.len);
+			/* the session's head as it would be posted (the rest: its size and digest in details) */
+			sb_puts(&g_o, ",\"session_head\":");
+			if (sess) omng_json_strn(&g_o, sess, MIN(sn, 2048u)); else sb_puts(&g_o, "null");
+			sb_putc(&g_o, '}');
+		}
+		sb_puts(&g_o, ",\"report\":null");
+		put_str("model_report_source", source);
+		sb_puts(&g_o, ",\"fallback\":{");
+		static char url[GH_URL_MAX + 512];
+		strbuf ub;
+		sb_init(&ub, url, sizeof url);
+		bool cut = false;
+		if (gh_fallback_url(&ub, in, m, &cut)) {
+			sb_puts(&g_o, "\"new_issue_url\":");
+			omng_json_str(&g_o, url);
+			sb_printf(&g_o, ",\"url_bytes\":%u,\"body_cut\":%s", ub.len, cut ? "true" : "false");
+		} else sb_puts(&g_o, "\"new_issue_url\":null");
+		sb_putc(&g_o, '}');
+		free(gj);
+		free(sess);
+		free(seal);
+		return done(GH_OK);
+	}
+	struct gh_resp r;
+	char gist_url[160] = "", gist_id[64] = "";
+	if (!works) {
+		struct gh_piece pc = { gb.buf, gb.len, -1, 0, 0 };
+		struct gh_body b = { &pc, 1 };
+		resp_init(&r);
+		int hr = gh_https("POST", GH_API, "/gists", t->token, false, &b, &r, 120000);
+		free(gj);
+		gj = NULL;
+		if (hr) { free(sess); free(seal); explicit_bzero(t, sizeof *t); return unreachable(&r); }
+		if (r.status == 401) { tok_forget(); MFAIL(GH_NO_LOGIN, "login-expired", "GitHub no longer accepts the module's login (revoked or expired): log in again"); }
+		if (r.status != 201 || !first_str(r.body, "id", gist_id, sizeof gist_id) ||
+		    !first_str(r.body, "html_url", gist_url, sizeof gist_url) || strncmp(gist_url, "https://gist.github.com/", 24)) {
+			char msg[200];
+			gh_message(&r, msg, sizeof msg);
+			MFAIL(GH_FAILED, "gist-refused", "GitHub refused the gist (HTTP %d%s%s)", r.status, msg[0] ? ": " : "", msg);
+		}
+		for (const char *q = gist_id; *q; q++)
+			if (!((*q >= 'a' && *q <= 'f') || (*q >= '0' && *q <= '9'))) { gist_id[0] = 0; break; }
+	}
+	free(sess);
+	free(seal);
+	sess = seal = NULL;
+	sb_init(&bb, body, sizeof body);
+	gh_issue_body(&bb, in, m, works ? NULL : gist_url);
+	static char ij[220 * 1024];
+	strbuf ib;
+	sb_init(&ib, ij, sizeof ij);
+	sb_puts(&ib, "{\"title\":");
+	omng_json_str(&ib, title);
+	sb_puts(&ib, ",\"body\":");
+	omng_json_strn(&ib, bb.buf, bb.len);
+	sb_puts(&ib, ",\"labels\":[");
+	gh_labels(&ib, in);
+	sb_puts(&ib, "]}");
+	char ipath[200];
+	snprintf(ipath, sizeof ipath, "/repos/%s/issues", c->repo);
+	struct gh_piece ipc = { ib.buf, ib.len, -1, 0, 0 };
+	struct gh_body igb = { &ipc, 1 };
+	resp_init(&r);
+	int hr = (ib.overflow || bb.overflow) ? -2 : gh_https("POST", GH_API, ipath, t->token, false, &igb, &r, 60000);
+	char issue_url[200] = "";
+	s64 number = 0;
+	bool ok = hr == 0 && r.status == 201 && first_str(r.body, "html_url", issue_url, sizeof issue_url) &&
+		  !strncmp(issue_url, "https://github.com/", 19);
+	if (ok) {
+		struct jv d = jv_at(r.body, r.body + r.len);
+		number = d.n ? jv_get_s64(d, "number", 0) : 0;
+	}
+	if (!ok) {
+		int st = r.status;
+		struct gh_resp r0 = r;
+		char msg[200];
+		gh_message(&r0, msg, sizeof msg);
+		bool gone = false;
+		if (!works && gist_id[0]) {                       /* no orphan: the gist goes again (best effort) */
+			char gp[96];
+			snprintf(gp, sizeof gp, "/gists/%s", gist_id);
+			struct gh_resp rd;
+			resp_init(&rd);
+			gone = !gh_https("DELETE", GH_API, gp, t->token, false, NULL, &rd, 30000) && rd.status == 204;
+		}
+		explicit_bzero(t, sizeof *t);
+		if (st == 401) tok_forget();
+		if (hr == -2) return refuse(GH_FAILED, "failed", "the issue did not fit in its buffer");
+		if (hr) return unreachable(&r0);
+		if (st == 401) return refuse(GH_NO_LOGIN, "login-expired", "GitHub no longer accepts the module's login: log in again");
+		return refuse(GH_FAILED, "issue-refused", "GitHub refused the issue (HTTP %d%s%s)%s", st, msg[0] ? ": " : "", msg,
+			      works ? "" : gone ? "; the gist was deleted again" : "; the gist could not be deleted: it stays secret, remove it on GitHub");
+	}
+	explicit_bzero(t, sizeof *t);
+	last_write(whash, issue_url, number, works ? NULL : gist_url);
+	head(true, "posted");
+	sb_puts(&g_o, ",\"issue\":{\"url\":");
+	omng_json_str(&g_o, issue_url);
+	sb_printf(&g_o, ",\"number\":%lld}", (long long)number);
+	sb_puts(&g_o, ",\"gist\":");
+	if (!works) {
+		sb_puts(&g_o, "{\"url\":");
+		omng_json_str(&g_o, gist_url);
+		sb_puts(&g_o, ",\"public\":false}");
+	} else sb_puts(&g_o, "null");
+	sb_puts(&g_o, ",\"report\":null");
+	put_str("model_report_source", source);
+	return done(GH_OK);
+#undef MFAIL
 }
 
 static int cmd_submit(const char *self, const char *src, bool dry, bool detach, int job_fd)
@@ -893,6 +1482,7 @@ static int cmd_submit(const char *self, const char *src, bool dry, bool detach, 
 		return refuse(GH_CONSENT, "consent-missing", "the owner's consent is missing: the issue is public and the gist is readable "
 			      "by anyone with its link (consent:true)");
 	struct tok t;
+	memset(&t, 0, sizeof t);
 	if (!dry && !tok_read(&t)) return refuse(GH_NO_LOGIN, "not-logged-in", "the module is not logged in to GitHub: log in first");
 	char whash[65];
 	words_hash(in, whash);
@@ -922,6 +1512,7 @@ static int cmd_submit(const char *self, const char *src, bool dry, bool detach, 
 	}
 	struct gh_module m;
 	module_read(&m, &c);
+	if (gh_model_kind(in)) return cmd_submit_model(in, &c, &m, &t, dry, whash);   /* W1446 RP: no archive, its own texts */
 	u32 wait_s = 12;
 	{
 		struct jv d = jv_at(g_in, g_in + strlen(g_in));
@@ -949,12 +1540,10 @@ static int cmd_submit(const char *self, const char *src, bool dry, bool detach, 
 	if (!jhead) { if (rfd >= 0) close(rfd); return refuse(GH_FAILED, "failed", "out of memory"); }
 	strbuf jb;
 	sb_init(&jb, jhead, jcap);
-	sb_puts(&jb, "{\"description\":");
 	char desc[200];
 	snprintf(desc, sizeof desc, "Peter-Pon %s report (%s)", strcmp(in->kind, "bug") ? "suggestion" : "bug",
 		 m.rev[0] ? m.rev : "revision unknown");
-	omng_json_str(&jb, desc);
-	sb_puts(&jb, ",\"public\":false,\"files\":{");      /* ⛔ a SECRET gist: never listed, reachable by its link only */
+	gist_head(&jb, desc);
 	gist_member(&jb, true, GH_F_README, rb.buf, rb.len);
 	gist_member(&jb, false, GH_F_DETAILS, db.buf, db.len);
 	if (nidx > 0) gist_member(&jb, false, GH_F_INDEX, g_index, (u32)nidx);
@@ -1122,6 +1711,43 @@ static int cmd_fallback(const char *self, const char *src, bool detach, int job_
 	if (detach) return job_detach(self, "fallback", g_in, g_in_n);
 	struct gh_module m;
 	module_read(&m, &c);
+	if (gh_model_kind(in)) {
+		/* W1446 RP: the by-hand route of a model report — the prefilled issue (never the document or the data in a URL), and
+		 * what the owner adds himself: the document's text, or the files to attach */
+		char why[300];
+		const char *source = NULL;
+		if (!strcmp(in->kind, "model_works") && !model_doc(in, &source, why, sizeof why))
+			return refuse(GH_FAILED, "model-report-missing", "%s", why);
+		static char url[GH_URL_MAX + 512];
+		strbuf ub;
+		sb_init(&ub, url, sizeof url);
+		bool cut = false;
+		if (!gh_fallback_url(&ub, in, &m, &cut)) return refuse(GH_FAILED, "failed", "the new-issue link could not be built");
+		head(true, "fallback");
+		sb_puts(&g_o, ",\"new_issue_url\":");
+		omng_json_str(&g_o, url);
+		sb_printf(&g_o, ",\"url_bytes\":%u,\"body_cut\":%s", ub.len, cut ? "true" : "false");
+		sb_puts(&g_o, ",\"labels\":[");
+		gh_labels(&g_o, in);
+		sb_putc(&g_o, ']');
+		if (source) {
+			put_str("how", "Open the link in a browser signed in to GitHub and paste the module's report (below) where the issue "
+				"asks for it.");
+			sb_puts(&g_o, ",\"document\":");
+			omng_json_strn(&g_o, in->model_report, in->model_report_n);
+			put_str("model_report_source", source);
+		} else {
+			put_str("how", "Open the link in a browser signed in to GitHub and attach the files below to the issue (drag them into "
+				"its text box).");
+			sb_puts(&g_o, ",\"files\":[");
+			bool first = true;
+			if (in->session[0]) { sb_puts(&g_o, "{\"name\":\"" GH_F_SESSION "\",\"path\":"); omng_json_str(&g_o, in->session); sb_putc(&g_o, '}'); first = false; }
+			if (in->sealed[0]) { if (!first) sb_putc(&g_o, ','); sb_puts(&g_o, "{\"name\":\"" GH_F_SEALED "\",\"path\":"); omng_json_str(&g_o, in->sealed); sb_putc(&g_o, '}'); }
+			sb_putc(&g_o, ']');
+		}
+		sb_puts(&g_o, ",\"report\":null");
+		return done(GH_OK);
+	}
 	struct jv dj = jv_at(g_in, g_in + strlen(g_in));
 	s64 w = dj.n ? jv_get_s64(dj, "wait_s", 12) : 12;
 	struct gh_report rep;
@@ -1146,12 +1772,17 @@ static int cmd_fallback(const char *self, const char *src, bool detach, int job_
 
 /* ------------------------------------------------------------------------------------------- the command line */
 static const char USAGE[] =
-	"usage: gh_issue status | reachable [--timeout S] | login start | login poll | logout | consent\n"
+	"usage: gh_issue status | reachable [--timeout S] | login start | login poll | logout | consent [--kind K]\n"
 	"       gh_issue submit --input FILE|- [--dry-run | --detach] | fallback --input FILE|- [--detach]\n"
+	"       gh_issue foreign put|done --input FILE|- | foreign clear | seal --in FILE --out FILE [--key PEM]\n"
 	"The GitHub issue backend of the module (LuCI's report form and omng agent issue): a public issue on the project's\n"
 	"repository linking a secret gist with the logger's report (no personal data) and the line details. Login: GitHub's device\n"
 	"flow (login start, then login poll at its interval). One send at a time: --detach answers at once and runs it in the\n"
 	"background; status reports the send (job). Every answer is one JSON object on stdout.\n"
+	"kind (submit): bug, suggestion, model_works (the module's model report: no archive) or model_data (a foreign session the\n"
+	"module exported without personal data, a sealed block, or both). foreign: the original ONT's OMCI frames in chunks, written\n"
+	"as an OMCI log and exported by the logger without personal data. seal: a file encrypted to the project's key (only the\n"
+	"project can open it; --key: another P-256 public key, for tests).\n"
 	"Exit: 0 done, 2 usage or a bad input, 3 consent missing, 4 not logged in, 5 GitHub not reachable, 6 refused or failed.\n";
 
 static int usage_err(const char *fmt, const char *arg)
@@ -1170,16 +1801,20 @@ int main(int argc, char **argv)
 		io_write_str(1, USAGE);
 		return GH_OK;
 	}
-	const char *verb = argv[1], *sub = NULL, *input = NULL;
+	const char *verb = argv[1], *sub = NULL, *input = NULL, *seal_in = NULL, *seal_out = NULL, *seal_key = NULL, *consent_kind = NULL;
 	bool dry = false, detach = false;
 	int job_fd = -1;
 	u32 timeout = 10;
 	int i = 2;
-	if ((!strcmp(verb, "login")) && argc > 2 && argv[2][0] != '-') sub = argv[i++];
+	if ((!strcmp(verb, "login") || !strcmp(verb, "foreign")) && argc > 2 && argv[2][0] != '-') sub = argv[i++];
 	for (; i < argc; i++) {
 		if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { io_write_str(1, USAGE); return GH_OK; }
 		if (!strcmp(argv[i], "--input") && i + 1 < argc) input = argv[++i];
 		else if (!strcmp(argv[i], "--dry-run")) dry = true;
+		else if (!strcmp(argv[i], "--in") && i + 1 < argc && !strcmp(verb, "seal")) seal_in = argv[++i];
+		else if (!strcmp(argv[i], "--out") && i + 1 < argc && !strcmp(verb, "seal")) seal_out = argv[++i];
+		else if (!strcmp(argv[i], "--key") && i + 1 < argc && !strcmp(verb, "seal")) seal_key = argv[++i];
+		else if (!strcmp(argv[i], "--kind") && i + 1 < argc && !strcmp(verb, "consent")) consent_kind = argv[++i];
 		else if (!strcmp(argv[i], "--detach")) detach = true;
 		else if (!strcmp(argv[i], "--job-fd") && i + 1 < argc) {            /* internal: a --detach parent's child */
 			char *e;
@@ -1195,7 +1830,7 @@ int main(int argc, char **argv)
 		} else return usage_err("unknown argument %s", argv[i]);
 	}
 	if (!strcmp(verb, "status")) return cmd_status();
-	if (!strcmp(verb, "consent")) return cmd_consent();
+	if (!strcmp(verb, "consent")) return cmd_consent(consent_kind);
 	if (!strcmp(verb, "reachable")) { wd_arm(timeout + 20); return cmd_reachable(timeout); }
 	if (!strcmp(verb, "logout")) return cmd_logout();
 	if (!strcmp(verb, "login")) {
@@ -1203,6 +1838,15 @@ int main(int argc, char **argv)
 		if (sub && !strcmp(sub, "start")) return cmd_login_start();
 		if (sub && !strcmp(sub, "poll")) return cmd_login_poll();
 		return usage_err("login takes start or poll%s", NULL);
+	}
+	if (!strcmp(verb, "seal")) return cmd_seal(seal_in, seal_out, seal_key);
+	if (!strcmp(verb, "foreign")) {
+		if (sub && !strcmp(sub, "clear")) return cmd_foreign_clear();
+		if (sub && (!strcmp(sub, "put") || !strcmp(sub, "done"))) {
+			if (!input) return usage_err("foreign %s needs --input FILE (or - for standard input)", sub);
+			return !strcmp(sub, "put") ? cmd_foreign_put(input) : cmd_foreign_done(input);   /* (bounded by their children's deadlines) */
+		}
+		return usage_err("foreign takes put, done or clear%s", NULL);
 	}
 	if (!strcmp(verb, "submit") || !strcmp(verb, "fallback")) {
 		if (!input) return usage_err("%s needs --input FILE (or - for standard input)", verb);

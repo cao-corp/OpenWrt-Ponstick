@@ -88,12 +88,15 @@ const char *omcid_src_name(u8 src);
  *   tm_option     ONU-G 256/4 as PRESENTED to the OLT (Get, MIB upload, the command pipe): exactly '0' / '1' / '2' -> that
  *                 value (onu-g-tm-option-N). The MIB keeps the template's value: omcid's own QoS handling reads it
  *                 (omcid_traffic_management_opt) and the rules never changed that — neither does this.
- *   card identity   ME 6 (the policy row card_identity: the custom profile's item, else the model's cp_hw_ver_sync — W1334 §5.6,
- *                 part O3; r657's option gpon.onu.cp_hw_ver_sync): '1' (version) = 7b.3: every circuit pack's attr 4 := the
- *                 decoded ont_version when its text is
- *                 set and is not the text "CC4.A"; 'all' = that, then the rule me6-identity (shipped off until r657): the
- *                 three RAW texts each decoding to a first byte != 0 -> attrs 4 / 5 / 9 := version / vendor / equipment id
- *                 decoded (space-padded with ident_pad 'space': me6-identity-space). Anything else: off.
+ *   card identity   W1446 IDR: THE CARD-IDENTITY DERIVATION — per kind of gpon.onu.unit_cell (5.4, 5.5, 6.3, 6.4, 6.5, 6.9) the
+ *                 source the original takes it from (gpon_keys.h gk_card_src): the custom profile's item card_identity (a preset:
+ *                 0 none, 1 = 6.4 <- ont_version, all = that + 6.5 <- vendor_id + 6.9 <- equipment_id), else the model's
+ *                 cp_hw_ver_sync (a preset word or a map), else nothing (the module's own: 6.3 the GTC serial, 6.5 ONU-G's vendor
+ *                 id). Laid by card_resolve on every card the build makes (the transform stage, circuit_pack_init, a shown card's
+ *                 image; 6.3 at its read); the unit's own gpon.onu.unit_cell value goes over it at the OMCI boundary. Until IDR this
+ *                 was r657's two rules (7b.3: attr 4 := the ONT version unless "CC4.A"; me6-identity: attrs 4 / 5 / 9 when all
+ *                 three texts were set) — now the presets 1 and all, each kind laid where its text is in force, by THE LAYING
+ *                 (the label's bytes as its own coordinate presents them).
  *   omcid_version / omcid_version2   ME 7 attr 1 as PRESENTED (software-version-image*): the RAW text decoding to a first
  *                 byte != 0 -> instance 0 = omcid_version, instance 1 = omcid_version2 when set, else omcid_version
  *                 (space-padded with ident_pad 'space'); an instance whose version is an OLT-pushed one (TASKS #622: a
@@ -122,7 +125,17 @@ const char *omcid_src_name(u8 src);
  *                 deletes the env's LOID pair — W752 §1, W751 §2) and sent it after a Save & Apply until the next boot;
  *                 now what is configured is what is sent, at every boot. */
 enum { OMCID_ME6_OFF = 0, OMCID_ME6_VERSION = 1, OMCID_ME6_ALL = 2 };
+/* W1446 IDR: the three PRESETS of the card-identity derivation (the policy row card_identity's words 0 | 1 | all, its index the
+ * OMCID_ME6_* word): 0 nothing, 1 = 6.4 <- ont_version, all = that + 6.5 <- vendor_id + 6.9 <- equipment_id — into card[6];
+ * omcid_card_word: the preset a map is, else the one it summarises (6.4 <- ont_version: 1, with 6.5 / 6.9 as all: all; else 0);
+ * omcid_card_lay: every derived value of class cls the identity lays, into an image of layout k (the attributes laid) */
+void omcid_card_preset(u32 word, u8 *card);
+u32 omcid_card_word(const u8 *card);
+struct me_class;
+struct omcid_ident;
+u16 omcid_card_lay(const struct omcid_ident *id, u16 cls, const struct me_class *k, u8 *data);
 enum { OMCID_ID_EEPROM = 0, OMCID_ID_CONFIG = 1, OMCID_ID_REFUSED = 2 };   /* vendor / equipment id: where they come from */
+#define OMCID_UNIT_MAX 48u   /* gpon.onu.unit_cell's most items (gpon_keys.h: its row's hi) */
 struct omcid_ident {
 	bool on;                      /* the UCI start: omcid applies this (the argv start: stock2's sources only) */
 	u8   vendor_src, equip_src;   /* OMCID_ID_EEPROM / _CONFIG / _REFUSED (configured but not writable: the EEPROM's) */
@@ -133,19 +146,29 @@ struct omcid_ident {
 	bool version_set;             /* ONU-G attr 2 */
 	u8   version[14];
 	int  tm;                      /* ONU-G attr 4 as presented: -1 = the template's */
+	bool tm_owner;                /* tm is the owner's (the unit's option or his custom profile), never the model's: it wins over
+				       * the model's per-mode value (W1444 TM, omcid_onu_g_init) */
 	int  product;                 /* W1334 §5.5: ONU2-G attr 3 (the vendor product code) laid by the cell loop: the cell in force,
 				       * -1 = none (the MIB's own: a text's filler 0, a module template's value) */
 	int  omcc;                    /* TASKS #687: ONU2-G attr 2 as PRESENTED (the model's, else the family's): -1 = the -o version
 				       * omcid runs */
-	u8   me6;                     /* OMCID_ME6_*: what cp_hw_ver_sync asks for */
-	bool me6_version_set;         /* 7b.3: every ME 6 attr 4 */
-	u8   me6_version[14];
-	bool me6_all;                 /* the me6-identity rule's conditions hold: attrs 4 / 5 / 9 below */
-	u8   me6_a_version[14], me6_a_vendor[4], me6_a_equip[20];
+	/* W1446 IDR: THE CARD-IDENTITY DERIVATION in force (card_resolve: the custom profile's item card_identity — a preset —, else
+	 * the model's cp_hw_ver_sync): per kind (gpon_keys.h gk_ucell_kind: 5.4, 5.5, 6.3, 6.4, 6.5, 6.9) its source (gk_card_src)
+	 * and, where it is laid (card_laid bit k), the field's bytes. `serial` is never held: 6.3 is the module's own read of the GTC
+	 * serial (omcid_me_equip.c). card_word: the preset the map is, or summarises (OMCID_ME6_*: the status, the policy row) */
+	u8   card_src[6];
+	u8   card_word;
+	u16  card_laid;
+	u8   card_val[6][20];
 	bool sw_set[2];               /* ME 7 attr 1 per instance, as presented */
 	u8   sw[2][14];
 	u8   cred_src[2];             /* the LOID pair [0 LOID, 1 LOID password] (D37): OMCID_CRED_* */
 	char cred[2][25];             /* OMCID_CRED_CONFIG: the text the inits take in place of the env's (24 / 12 bytes) */
+	/* W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (gpon.onu.unit_cell; gpon_keys.h gk_ucell_parse) — every item THE validator
+	 * takes, in the option's order (a coordinate named again: the later item refused); unit_refused counts the others (none applied).
+	 * omcid_present.c shows each on its card wherever the model in force presents one (THE UNIT'S OWN VALUES, ED3) */
+	u8   unit_n, unit_refused;
+	struct gk_ucell unit[OMCID_UNIT_MAX];
 };
 enum { OMCID_CRED_ENV = 0, OMCID_CRED_CONFIG = 1, OMCID_CRED_REFUSED = 2 };   /* the LOID pair: where it comes from */
 /* W1189 (R3): THE TEXT IN FORCE of a label value of a resolved configuration (which = OMCID_PL_*, omcid_persona.h) — the
@@ -310,6 +333,8 @@ struct omcid_cfg {
 	bool omcc_bad;               /* gpon.onu.omcc_version set but not a version omcid knows */
 	char omcc_raw[72];           /* its text as read */
 	char iop_word[16];           /* the -i word handed over: the mask in decimal */
+	char soe_owner[16];          /* W1447 part USO: gpon.onu.start_offset as stored ("" = not set) */
+	bool soe_learn;              /* ... gpon.onu.start_offset_learn's truth (gk_flag: default on) */
 	char lct_dev[24];            /* the LCT device as netifd uses it (W1035, gk_lct_device: netifd's answer, else network.lct.device,
 				      * else the first word of network.lct.ifname) */
 	bool lct_dev_set;

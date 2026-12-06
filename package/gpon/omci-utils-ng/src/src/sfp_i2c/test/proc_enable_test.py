@@ -50,15 +50,20 @@ census = LISTEN (0xd0 / 0xd1) — and touches no I2C bus of its own:
                  (W1298 §9 F14: "cannot read" is "never loaded" — the fail-safe direction)
 Exit 0 all hold · 1 a property failed · 2 BROKEN PROBE (a run produced no rc).
   proc_enable_test.py --bin build/mips/sfp_i2c.sbx --work <.../build/scratch/sfp_i2c_sandbox>
-                      --sandbox <sandbox_w472> [--keep]
+                      --sandbox <sandbox_w472> [--keep] [--only SCENARIO,…]   (--only: run and judge those alone)
   proc_enable_test.py ... --mutate --make-dir <omci-utils-ng> --mut-dir <scratch dir>
-      builds each MUTANT of sfp_i2c.c (MUTANTS below: no A0h switch-off, no re-probe, no -P exemption for an A0h that is off)
-      and requires the named scenarios to FAIL; the unmutated binary must pass first. rc 0 all caught · 1 one survived · 2 BROKEN
+      builds each MUTANT of sfp_i2c.c / sfp_daemon.c (MUTANTS below) from build/mips/sfp_i2c.sbx.plan (tools/mutlib.py Plan: the
+      tree plus the mutated file) and requires its named scenarios to FAIL, each mutant a child of this tool (`--only` those
+      scenarios, a sandbox of its own, killed whole past MUT_LIMIT_S: TIMEOUT), side by side through the machine's test pool; the
+      unmutated binary passes every scenario first, each scenario a control of its own (TASKS #834 part BL7). rc 0 all caught ·
+      1 one survived · 2 BROKEN / TIMEOUT; mutlib's controls MUTLIB_PLANT_SURVIVOR=1|each, MUTLIB_PLANT_BROKEN=1, MUTLIB_PLANT_HUNG=1
 """
-import argparse, json, os, re, shlex, signal, subprocess, sys
+import argparse, json, os, re, signal, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sbx_diff as sd                                       # noqa: E402
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools")))
+import mutlib                                               # noqa: E402  (TASKS #834 part BL7: --mutate)
 
 
 def nr12(res):
@@ -220,25 +225,22 @@ def main():
     ap.add_argument("--work", required=True)
     ap.add_argument("--sandbox", required=True)
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--only", default="", help="comma list of scenarios: run and judge only those (a mutant's run)")
     ap.add_argument("--mutate", action="store_true")
     ap.add_argument("--make-dir")
     ap.add_argument("--mut-dir")
     a = ap.parse_args()
+    if a.mutate:                                            # (each mutant's child locks its own sandbox)
+        sys.exit(mutlib.main("proc_enable_test --mutate", lambda: mutate(a)))
     lk = sd.lock_workdir(a.work, "pe")                      # noqa: F841 (held until exit; <work>/pe is this tool's)
-    if a.mutate:
-        sys.exit(mutate(a))
-    rc, failed, broken = run_all(a, a.bin, a.keep, True)
+    rc, failed, broken = run_all(a, a.bin, a.keep, True, [x for x in a.only.split(",") if x] or None)
     sys.exit(rc)
 
 
-def run_all(a, binary, keep, verbose):
-    bad, broken = 0, 0
-    failed = set()
-    # (name, steps). Run ONE AT A TIME in one sandbox (#512, measured: ~3 s serial; four short CLI runs gain ~1.5 s from
-    # the pool and lose more waiting for a slot when the pool is busy); <work>/pe is this tool's alone, so under make -j
-    # it runs beside sbx_diff and thr_restore_test. Raise n to parallelise: each scenario then gets its own sandbox.
+def scenarios():
+    """(name, steps) of every scenario, in the report's order"""
     I, P = ["-d", "yes", "-e", "1", "-P", "enable"], sd.IMG
-    SCEN = [("alone", [("test", ["-P", "enable"], "")]),
+    return [("alone", [("test", ["-P", "enable"], "")]),
             ("load_enable", [("test", I, P)]),
             ("badenv", [("test", ["-d", "yes", "-P", "enable"], P + "; " + sd.BADCRC)]),
             ("free", [("test", I, P + "; " + stats("free", "free"))]),
@@ -283,6 +285,21 @@ def run_all(a, binary, keep, verbose):
                                  live_events(None))]),       # a directory: open() works, read() fails (EISDIR)
             ("mon_loaded", [("oprep", I, P + "; " + stats("free", "free", loaded="1 1")),
                             ("test", ["-a"], sd.CANNED, live_events(None))])]
+
+
+def run_all(a, binary, keep, verbose, only=None):
+    bad, broken = 0, 0
+    failed = set()
+    # (name, steps). Run ONE AT A TIME in one sandbox (#512, measured: ~3 s serial; four short CLI runs gain ~1.5 s from
+    # the pool and lose more waiting for a slot when the pool is busy); <work>/pe is this tool's alone, so under make -j
+    # it runs beside sbx_diff and thr_restore_test. Raise n to parallelise: each scenario then gets its own sandbox.
+    SCEN = scenarios()
+    if only is not None:                                  # TASKS #834 part BL7: a mutant's run — the scenarios its verdict names
+        unknown = sorted(set(only) - {s_[0] for s_ in SCEN})
+        if unknown:
+            print("  BROKEN --only names no scenario: %s" % ", ".join(unknown))
+            return 2, failed, 1
+        SCEN = [s_ for s_ in SCEN if s_[0] in only]
     n = 1
     import queue
     free = queue.Queue()
@@ -311,10 +328,13 @@ def run_all(a, binary, keep, verbose):
         finally:
             free.put(sb)
 
+    ran = {s_[0] for s_ in SCEN}
     res = dict(zip([s[0] for s in SCEN], sd.test_slots.pmap(run, SCEN, jobs=n, rss_mb=sd.RSS_MB, label="proc_enable")))
 
     def report(name, ok, why, res):
         nonlocal bad, broken
+        if name != "no_i2c" and name not in ran:          # BL7: a scenario that did not run (--only) is not judged
+            return
         if res is None or res["rc"] is None:
             broken += 1
             print("  BROKEN %-12s no rc" % name)
@@ -336,106 +356,106 @@ def run_all(a, binary, keep, verbose):
     def banks(r, a0, a2):
         return r and addr_sets(r) == [a0] and addr_sets(r, 1) == [a2]
 
-    r = res["alone"]
+    r = res.get("alone")
     report("alone", r and enabled(r), "processing_enable(1), rc 0 — no judging from bytes or a marker file", r)
-    r = res["load_enable"]
+    r = res.get("load_enable")
     n = nr12(r) if r else []
     report("load_enable", r and enabled(r) and last_set_before(r, n[0]) and banks(r, "d0", "d1"),
            "no census in the stats view: both banks LISTEN, both loaded, enabled after the last set", r)
-    r = res["badenv"]
+    r = res.get("badenv")
     report("badenv", r and not nr12(r) and r["rc"] == 1 and "this run's -d yes loaded nothing" in r["stderr"],
            "env unreadable: nothing loaded, not enabled, rc 1", r)
-    r = res["free"]
+    r = res.get("free")
     report("free", r and enabled(r) and banks(r, "50", "51") and a0_loads(r) and a1_loads(r), "free: served at 50 / 51", r)
-    r = res["occupied"]
+    r = res.get("occupied")
     report("occupied", r and enabled(r) and banks(r, "ff", "51") and not a0_loads(r) and a1_loads(r) and
            "skip A0 init value" in r["stdout"] and inst0_addr(r) == 0xFF and "0x50 is taken by another device" in r["syslog"]
            and quiet(r), "0x50 occupied by a valid chip: A0h OFF, never loaded; A2h served; no warning", r)
-    r = res["auto_blank"]
+    r = res.get("auto_blank")
     report("auto_blank", r and enabled(r) and banks(r, "50", "51") and a0_loads(r) and a1_loads(r) and quiet(r) and
            "(a blank chip: every byte reads 0xFF)" in census_line(r)[1] and "both answer at 0x50" in census_line(r)[1],
            "0x50 occupied by a blank chip: A0h served and loaded (the router reads ours through it), said, no warning", r)
-    r = res["auto_nearblank"]
+    r = res.get("auto_nearblank")
     report("auto_nearblank", r and banks(r, "ff", "51") and not a0_loads(r) and warned(r),
            "0xFF but one byte: not blank — A0h OFF, the warning", r)
-    r = res["auto_invalid"]
+    r = res.get("auto_invalid")
     report("auto_invalid", r and enabled(r) and banks(r, "ff", "51") and not a0_loads(r) and warned(r) and
            "(a device without valid module data)" in census_line(r)[1],
            "0x50 occupied by a device without valid module data: A0h OFF, a WARNING naming 'emulated'", r)
-    r = res["auto_unread"]
+    r = res.get("auto_unread")
     report("auto_unread", r and enabled(r) and banks(r, "ff", "51") and not a0_loads(r) and quiet(r) and
            "(its data could not be read)" in census_line(r)[1], "0x50 occupied, its data not read: A0h OFF as before, no warning", r)
-    r = res["a2_occupied"]
+    r = res.get("a2_occupied")
     report("a2_occupied", r and enabled(r) and banks(r, "ff", "ff") and not a0_loads(r) and a1_loads(r),
            "both occupied: both OFF; A2h loaded all the same (the module's own store)", r)
-    r = res["unknown"]
+    r = res.get("unknown")
     report("unknown", r and enabled(r) and banks(r, "d0", "d1") and a0_loads(r) and a1_loads(r),
            "unknown: both LISTEN (never served blind), loaded for the engine's decision", r)
-    r = res["not_run"]
+    r = res.get("not_run")
     report("not_run", r and enabled(r) and banks(r, "d0", "d1") and "measured nothing" in r["syslog"],
            "no census taken: LISTEN, said", r)
     report("no_i2c", all(x and "/dev/i2c-0" not in x["ioctl"] for x in res.values()), "no scenario touches /dev/i2c-0",
-           res["free"])
-    r = res["src_chip"]
+           res.get("free") or next(iter(res.values()), None))
+    r = res.get("src_chip")
     report("src_chip", r and banks(r, "d0", "51"), "a0_source chip while the census is unknown: A0h listens, never OFF", r)
-    r = res["src_chip_free"]
+    r = res.get("src_chip_free")
     report("src_chip_free", r and banks(r, "50", "51") and "'chip' is ignored: nothing else answers" in r["syslog"],
            "a0_source chip where nothing else answers: refused, A0h served", r)
     for nm, warn in (("src_chip_valid", False), ("src_chip_blank", True), ("src_chip_invalid", True), ("src_chip_unread", False)):
-        r = res[nm]
+        r = res.get(nm)
         report(nm, r and banks(r, "ff", "51") and not a0_loads(r) and (warned(r) if warn else quiet(r)),
                "a0_source chip beside the device at 0x50: A0h OFF (the owner's word)%s" % ("; the warning" if warn else ""), r)
-    r = res["src_emul"]
+    r = res.get("src_emul")
     report("src_emul", r and banks(r, "50", "51"), "a0_source emulated while the census is unknown: obeyed", r)
-    r = res["src_emul_chip"]
+    r = res.get("src_emul_chip")
     report("src_emul_chip", r and banks(r, "ff", "51") and "'emulated' is ignored: the module's own EEPROM chip" in r["syslog"],
            "a0_source emulated beside a valid chip: refused, A0h OFF", r)
-    r = res["src_emul_invalid"]
+    r = res.get("src_emul_invalid")
     report("src_emul_invalid", r and banks(r, "50", "51") and "holds no valid module data" in r["syslog"] and quiet(r),
            "a0_source emulated beside a chip without valid data: obeyed, said", r)
-    r = res["src_emul_blank"]
+    r = res.get("src_emul_blank")
     report("src_emul_blank", r and banks(r, "50", "51") and "holds no valid module data" not in r["syslog"] and quiet(r) and
            "'emulated' is ignored" not in r["syslog"] and
            "both answer at 0x50" in census_line(r)[1], "a0_source emulated beside a blank chip: obeyed, no warning", r)
-    r = res["src_emul_unread"]
+    r = res.get("src_emul_unread")
     report("src_emul_unread", r and banks(r, "ff", "51") and "its data could not be read" in r["syslog"],
            "a0_source emulated beside a device whose data was not read: refused, A0h OFF", r)
-    r = res["src_bad"]
+    r = res.get("src_bad")
     report("src_bad", r and banks(r, "50", "51") and "a0_source" in r["syslog"], "an invalid value: the validator's line, auto", r)
-    r = res["live_chip"]
+    r = res.get("live_chip")
     report("live_chip", r and addr_sets(r) == ["ff"] and inst0_addr(r) == 0xFF and "reload: the emulated A0h is off now" in r["syslog"],
            "a0_source chip saved while the daemon runs + its reload: A0h off at once", r)
-    r = res["live_emul"]
+    r = res.get("live_emul")
     report("live_emul", r and addr_sets(r) == ["50"] and inst0_addr(r) == 0x50 and a0_loads(r) and
            "reload: the emulated A0h is served now" in r["syslog"],
            "a0_source emulated + the reload while A0h is off and was never loaded: loaded, served at once", r)
-    r = res["live_auto_blank"]
+    r = res.get("live_auto_blank")
     report("live_auto_blank", r and addr_sets(r) == ["50"] and inst0_addr(r) == 0x50 and a0_loads(r) and
            "reload: the emulated A0h is served now" in r["syslog"],
            "a0_source chip -> auto beside a blank chip + the reload: A0h loaded, served at once", r)
-    r = res["live_same"]
+    r = res.get("live_same")
     report("live_same", r and addr_sets(r) == [] and "reload: the emulated A0h" not in r["syslog"],
            "auto + a reload with the request unchanged: no address set", r)
     SETUP = "setting it up now"
-    r = res["mon_disabled"]
+    r = res.get("mon_disabled")
     report("mon_disabled", r and enabled(r) and banks(r, "50", "51") and a0_loads(r) and a1_loads(r) and SETUP in r["syslog"]
            and load_before_start_writes(r) and "EEPROM[0]@0x50 EEPROM[1]@0x51" in r["stdout"],
            "no early set-up: the monitor loads both, 50 / 51 (read back at its start), before its own A2h writes, and enables", r)
-    r = res["mon_no_optic"]
+    r = res.get("mon_no_optic")
     gave_up = r and r["rc"] != 0 and len(nr12(r)) == 1 and "val=01" in nr12(r)[0]   # enabled once, then the monitor exits non-zero
     report("mon_no_optic", gave_up and a0_loads(r) and a1_loads(r) and SETUP in r["syslog"] and
            "enabled without it" in r["syslog"],
            "no early set-up and no optic device: the monitor sets the EEPROM up and enables processing before it gives up", r)
-    r = res["mon_failed"]
+    r = res.get("mon_failed")
     report("mon_failed", r and enabled(r) and banks(r, "50", "51") and a1_loads(r) and SETUP in r["syslog"],
            "early set-up loaded nothing: the monitor's own set-up loads and enables", r)
-    r = res["mon_failed_again"]
+    r = res.get("mon_failed_again")
     report("mon_failed_again", r and not nr12(r) and not a1_loads(r) and "could not be loaded" in r["syslog"],
            "the env still unreadable at the monitor: nothing loaded, processing off, said", r)
-    r = res["mon_unreadable"]
+    r = res.get("mon_unreadable")
     report("mon_unreadable", r and enabled(r) and banks(r, "d0", "d1") and a1_loads(r) and SETUP in r["syslog"],
            "a stats view that cannot be read and no early set-up: the monitor sets up (LISTEN: no census), enables", r)
-    r = res["mon_loaded"]
+    r = res.get("mon_loaded")
     report("mon_loaded", r and enabled(r) and addr_sets(r) == [] and addr_sets(r, 1) == [] and not a1_loads(r) and
            SETUP not in r["syslog"], "the early step loaded: the monitor sets nothing up, enables", r)
 
@@ -444,49 +464,71 @@ def run_all(a, binary, keep, verbose):
     return (2 if broken else (1 if bad else 0)), failed, broken
 
 
+# TASKS #834 part BL7: a mutant's run is a CHILD of this tool (`--only` its named scenarios, in a sandbox of its own, a session of
+# its own: mutlib.sh_mutant kills it whole past MUT_LIMIT_S — TIMEOUT, never caught); the longest needs 2 daemon scenarios of
+# ~11 s at their 30 s limits
+MUT_LIMIT_S = 600
+MUT_RSS_MB = 250                 # a child: python + one sandbox's qemu sfp_i2c and its syslogd
+FAIL_RE = re.compile(r"^  (FAIL|BROKEN) (\S+)", re.M)
+
+
+def mut_list():
+    """MUTANTS as mutlib mutants: (name, [(src/sfp_i2c/<file>, needle, replacement)], row = the scenarios that must FAIL)"""
+    return [mutlib.Mutant(m[0], [("src/sfp_i2c/" + (m[4] if len(m) > 4 else "sfp_i2c.c"), m[1], m[2])], row=tuple(m[3]))
+            for m in MUTANTS]
+
+
 def mutate(a):
+    """every MUTANT built from the sandbox build's plan (build/mips/sfp_i2c.sbx.plan: the tree plus the one mutated file, in a
+    shadow of the tree — no copy, no make) and run on the scenarios that must FAIL, side by side through the machine's test
+    pool (tools/mutlib.py run); the unmutated binary passes every scenario first, each scenario a control of its own, side by
+    side. CAUGHT = every named scenario FAILED and none was BROKEN (no rc); SURVIVED = one of them passed. The verdict reads the
+    named scenarios only — the old serial loop ran all 34 per mutant and read the same ones (a BROKEN one elsewhere then failed
+    the mutant; the controls prove every scenario runs on the unmutated binary)."""
     if not (a.make_dir and a.mut_dir):
-        sys.exit("--mutate needs --make-dir and --mut-dir")
+        raise mutlib.Broken("--mutate needs --make-dir and --mut-dir")
     mk, md = os.path.realpath(a.make_dir), os.path.realpath(a.mut_dir)
-    os.makedirs(md, exist_ok=True)
-    p = subprocess.run(["make", "-s", "-n", "-W", "src/sfp_i2c/sfp_i2c.c", "build/mips/sfp_i2c.sbx"], cwd=mk,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
-    cmd = " ".join(l.rstrip("\\").strip() for l in p.stdout.splitlines() if l.strip())
-    m = re.search(r"(\S*gcc .*?-o build/mips/sfp_i2c\.sbx\.full .*?build/mips/libng\.a)", cmd)
-    if p.returncode or not m or " src/sfp_i2c/sfp_i2c.c " not in m.group(1) or " src/sfp_i2c/sfp_daemon.c " not in m.group(1):
-        print("proc_enable_test: BROKEN — cannot read the sbx compile command:\n" + p.stdout[-1500:])
-        return 2
-    base = m.group(1)
-    r0, f0, b0 = run_all(a, a.bin, False, False)
-    if r0:
-        print("proc_enable_test: BROKEN — the unmutated binary does not pass (failed %s, broken %d)" % (sorted(f0), b0))
-        return 2
-    print("  %-12s passes (the control)" % "unmutated")
-    rc = 0
-    for mut in MUTANTS:
-        name, old, new, must = mut[:4]
-        fn = mut[4] if len(mut) > 4 else "sfp_i2c.c"
-        text = open(os.path.join(mk, "src/sfp_i2c", fn)).read()
-        if text.count(old) != 1:
-            print("  BROKEN mutant %s: its text occurs %d times" % (name, text.count(old)))
-            rc = 2
-            continue
-        msrc, mbin = os.path.join(md, name + "_" + fn), os.path.join(md, name + ".sbx")
-        open(msrc, "w").write(text.replace(old, new))
-        c = base.replace(" src/sfp_i2c/%s " % fn, " %s " % msrc).replace("-o build/mips/sfp_i2c.sbx.full",
-                                                                          "-o %s" % mbin)
-        b = subprocess.run(shlex.split(c), cwd=mk, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if b.returncode:
-            print("  BROKEN mutant %s: does not compile\n%s" % (name, b.stdout.decode()[-800:]))
-            rc = 2
-            continue
-        r, failed, broken = run_all(a, mbin, True, False)
-        caught = set(must) <= failed and not broken
-        print("  %-12s %s — failed %s, required %s" % (name, "CAUGHT" if caught else "SURVIVED", sorted(failed), list(must)))
-        if not caught:
-            rc = rc or 1
-    print("proc_enable_test --mutate: rc %d" % rc)
-    return rc
+    plan = mutlib.Plan(mk, "build/mips/sfp_i2c.sbx.plan")
+    me = os.path.abspath(__file__)
+    muts = mut_list()
+
+    def child(binary, d, scen, limit, m=None):
+        """(failed, broken) of one child run of `scen` on `binary` in d's own sandbox"""
+        cmd = [sys.executable, me, "--bin", binary, "--work", os.path.join(d, "build/scratch/sfp_i2c_sandbox"), "--sandbox",
+               a.sandbox, "--only", ",".join(scen)]
+        r = mutlib.sh_mutant(m, cmd, limit) if m else mutlib.sh_bounded(cmd, limit)
+        got = FAIL_RE.findall(r.out)
+        failed, broken = {n for k, n in got if k == "FAIL"}, {n for k, n in got if k == "BROKEN"}
+        if r.rc not in (0, 1, 2) or (r.rc == 1 and not failed) or (r.rc == 2 and not broken) or (r.rc == 0 and got):
+            raise mutlib.Broken("proc_enable_test rc %d%s, FAIL %s BROKEN %s:\n%s" % (
+                r.rc, r.signal_note(), sorted(failed), sorted(broken), r.out[-1500:]))
+        return failed, broken
+
+    def control_of(name):
+        def control(d):
+            failed, broken = child(a.bin, d, (name,), MUT_LIMIT_S)
+            return "failed %s broken %s" % (sorted(failed), sorted(broken)) if failed or broken else None
+        return control
+
+    def one(m, d):
+        prog = plan.rebuild(mutlib.mutate_texts(m, lambda f: open(os.path.join(mk, f)).read()), os.path.join(d, "b"))
+        failed, broken = child(prog, d, m.row, MUT_LIMIT_S, m)
+        detail = "failed %s, required %s" % (sorted(failed), list(m.row))
+        if broken:
+            raise mutlib.Broken("%s; BROKEN (no rc) %s" % (detail, sorted(broken)))
+        return mutlib.verdict(set(m.row) <= failed, detail)
+
+    scen = [n for n, _ in scenarios()]
+    bad = sorted({x for m in muts for x in m.row} - set(scen))
+    if bad:
+        raise mutlib.Broken("MUTANTS name scenarios that do not exist: %s" % ", ".join(bad))
+    if os.environ.get("MUTLIB_ONLY"):                 # a targeted run: the controls of the scenarios its mutants name
+        named = {x for m in mutlib.select(muts, os.environ["MUTLIB_ONLY"]) for x in m.row}
+        scen = [n for n in scen if n in named]
+    return mutlib.run("proc_enable_test", muts, one, control=[(n, control_of(n)) for n in scen], work=md, rss_mb=MUT_RSS_MB,
+                      cost_file=md + ".cost.json", plant_key=lambda m: ",".join(m.row), bounded=True,
+                      plant_broken=lambda ms: mutlib.Mutant("_planted_broken", [(ms[0].edits[0][0], ms[0].edits[0][1],
+                                                            ms[0].edits[0][1] + "\n#error planted build failure\n")], ms[0].row))
 
 
 if __name__ == "__main__":

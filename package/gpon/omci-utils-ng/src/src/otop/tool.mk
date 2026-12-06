@@ -23,19 +23,19 @@ OTOP_INC  := -Isrc/top -Isrc/otop
 # binary (status.o and monitor.o are listed separately so the mut2 (status dBm) / mut3 (monitor tia-gain) builds can
 # swap in their float mutant objects). Add a group's .o here when its otop_*.c lands.
 
-$(OTOP_O) $(BM)/obj/otop_common.o: $(BM)/obj/%.o: $(OTOP_DIR)/%.c $(OTOP_DIR)/otop_common.h src/top/top.h $(HDRS) | $(BM)/obj
+$(OTOP_O) $(BM)/obj/otop_common.o: $(BM)/obj/%.o: $(OTOP_DIR)/%.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OTOP_INC) -c $< -o $@
-$(BM)/obj/otop_monitor_mut3.o: $(OTOP_DIR)/otop_monitor.c $(OTOP_DIR)/otop_common.h src/top/top.h $(HDRS) | $(BM)/obj
+$(BM)/obj/otop_monitor_mut3.o: $(OTOP_DIR)/otop_monitor.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OTOP_INC) -DOTOP_MONITOR_MUTANT_TIA -c $< -o $@
-$(BM)/obj/otop_core.o: src/top/top_core.c src/top/top.h $(HDRS) | $(BM)/obj
+$(BM)/obj/otop_core.o: src/top/top_core.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OTOP_INC) -c $< -o $@
-$(BM)/obj/otop_core_mut1.o: src/top/top_core.c src/top/top.h $(HDRS) | $(BM)/obj
+$(BM)/obj/otop_core_mut1.o: src/top/top_core.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OTOP_INC) -DTOP_MUTANT_PAGE_NOSPACE -DTOP_MUTANT_NO_QUIT -c $< -o $@
 # the status-formatter mutant (W761 §11.5 M5-style): a value scaled wrong by MORE than the §G float tolerance, so the
 # float-aware comparison MUST still catch it (proves the comparison is not a float rubber-stamp).
-$(BM)/obj/otop_status_mut2.o: $(OTOP_DIR)/otop_status.c src/top/top.h $(HDRS) | $(BM)/obj
+$(BM)/obj/otop_status_mut2.o: $(OTOP_DIR)/otop_status.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OTOP_INC) -DOTOP_STATUS_MUTANT_DBM -c $< -o $@
-$(BM)/obj/otop_sim.o: $(OTOP_DIR)/otop_sim.c src/top/top_sim.c tests/fakedev_reply.h src/top/top.h $(HDRS) | $(BM)/obj
+$(BM)/obj/otop_sim.o: $(OTOP_DIR)/otop_sim.c src/top/top_sim.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OTOP_INC) -c $< -o $@
 
 OTOP_LINK = $(CC) $(STATICFL) $(LDSTATIC) -Wl,--wrap=ioctl -o $@ $(filter %.o,$^) $(BM)/libng.a

@@ -1092,6 +1092,18 @@ def control_mcg(a, build, workroot, our):
                 fo = _case_run(do, files, ["ocaldls 0"], cmd, force)
                 _cmp_axes("ocal.mcg.%s.force.%s@%d" % (name, rq, at), fv, fo,
                           uninit=_MCG_FIELDS if verb == "mcg" else ())
+    # #FAITHFUL-FIX(ocal mcg step bound) — OURS ONLY (the vendor would write past its arrays): a coarse step so small that the
+    # vendor's 32-bit n << 2 wraps (n just above 2^30: a few KiB for a billion points), and an infinite one. Each is refused
+    # with the vendor's own answer to a count it cannot hold ("No memory for points", -1) BEFORE any array is filled: no
+    # bias / modulation set (0x8002d010 / 0x8002d012) is issued, and the daemon answers on (the flush verb, the exit rc).
+    files, _, _, _ = _mcg_case("nomem", "mcg", dict(), (10, 0.0, 0.5, 60.0), _LOOP1, _MCG_RANGES)
+    for csc in ("0.0000000540166", "inf"):
+        o = _mcg_flushed(do, files, "ocalmcg 10 %s 0.5 60.0 3" % csc)
+        sweep = [rq for rq in _REQ_RE.findall(o["ioctl"]) if rq in ("8002d010", "8002d012")]
+        check("ocal.mcg.step_bound.%s" % csc,
+              o["ack"].startswith(b"errorcode=-1 ") and b"No memory for points" in o["case_stdout"] and not sweep
+              and o["flush_stdout"] != b"",
+              "ack %r stdout %r sweep requests %d" % (o["ack"][:80], o["stdout"][-160:], len(sweep)))
     fv, fo = dv.stop(), do.stop()
     check("ocal.mcg.exit", fv["rc"] == fo["rc"], "exit rc differs: v=%r o=%r" % (fv["rc"], fo["rc"]))
 

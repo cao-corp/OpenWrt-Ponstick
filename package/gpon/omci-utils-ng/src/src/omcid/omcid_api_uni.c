@@ -14,6 +14,7 @@
 #include "omcid_uni.h"
 #include "omcid_misc.h"   /* omci_api_dotx_port_ext_pkg_pptp_eth_uni_update (one copy) */
 #include "omcid_qos.h"   /* omci_api_uni2lan / omci_api_lport2port (one copy) */
+#include "../common/omng_host_lane.h"   /* the 0x00 lane's six values: THE host lane (W1441 LP) */
 #include "base/base.h"
 #include <string.h>
 
@@ -309,7 +310,18 @@ int omci_api_pptp_ethernet_uni_destroy(struct omci_ctx *ctx, u16 me_id)
  *       LOOP; the failing call's code is returned.
  * The auto-detect table (CONFIRMED vs MrLenin's) writes the capability flags; 0x00 (auto) also forces TBI-PHY 2.5G full
  * (gmux 4, mode 15, duplex 1, flow 4, speed 5, autoneg 3) and 0x03 (1000 full) TBI-MAC 1G (gmux 4, mode 14, duplex 1,
- * flow 4, speed 4, autoneg 0) — the literal values @0x43ef56-0x43ef76 / @0x43eb90-0x43ebaa. The PPPoE filter goes to the
+ * flow 4, speed 4, autoneg 0) — the literal values @0x43ef56-0x43ef76 / @0x43eb90-0x43ebaa.
+ * OMCID-FIX(host lane own) — W1433 AU6: on the HOST LINK's port (host_port: the router's SGMII lane) the lane omcid programs
+ * is ALWAYS the 0x00 lane above (TBI auto-detect 2.5G), whatever attribute 3 holds or an OLT Sets it to: stock2 reached it
+ * through the template's 0x00 at every MIB build, so every unit programs byte for byte what it did; only an OLT's non-zero
+ * value differs — stock2's 0x03 dropped a 2.5G router lane to 1G fixed, the module's only management path and the
+ * subscriber's traffic. The OLT's value is still stored and answered (ME 11 attribute 3) and still selects the capability
+ * flags. The 0x00 lane's six values have ONE home, src/common/omng_host_lane.h (TASKS #868, W1441 LP): the boot programs the
+ * same lane on this port when sgmii_mode is auto (config_onu boot, #CLONE-DELTA(native bring-up) D-34), so the CFG_SET below
+ * equals the stored record outside max_frame_size and mod_onu skips the set-up (no disable / re-enable of the router's lane at
+ * omcid's start; t_uni_boot_lane). An explicit sgmii_mode's lane is replaced here, as on stock2. Any other LAN port keeps
+ * stock2's arms.
+ * The PPPoE filter goes to the
  * LAN-port table (@0x43ebb0, result ignored) before the SETs; max_frame_size into the port config AND gpe_cfg's
  * pdu_size_max_eth. */
 static int pptp_config(struct omci_ctx *ctx, u8 lan, u8 expected, u8 auto_detect, u8 loopback, u16 max_frame, u8 pppoe)
@@ -319,7 +331,7 @@ static int pptp_config(struct omci_ctx *ctx, u8 lan, u8 expected, u8 auto_detect
 	struct lan_loop_cfg loop_old, loop;
 	struct gpe_cfg gpe_old, gpe;
 	u8 port;
-	bool ok;
+	bool ok, host;
 	int rc = omci_api_lport2port(ctx, lan, &port);
 	if (rc != 0)
 		return rc;
@@ -372,11 +384,15 @@ static int pptp_config(struct omci_ctx *ctx, u8 lan, u8 expected, u8 auto_detect
 
 #define CAP5(f, h, m10, m100, m1000) \
 	do { cap.full_duplex = (f); cap.half_duplex = (h); cap.mbit_10 = (m10); cap.mbit_100 = (m100); cap.mbit_1000 = (m1000); } while (0)
+#define LANE_TBI_AUTO() \
+	do { cfg.gmux_mode = OMNG_HOST_LANE_GMUX; cfg.mode = OMNG_HOST_LANE_MODE; cfg.duplex_mode = OMNG_HOST_LANE_DUPLEX; \
+	     cfg.flow_control_mode = OMNG_HOST_LANE_FLOW; cfg.speed_mode = OMNG_HOST_LANE_SPEED; \
+	     cfg.autoneg_mode = OMNG_HOST_LANE_ANEG; } while (0)
+	host = port == host_port(ctx);   /* OMCID-FIX(host lane own): the router's lane never follows the OLT's value */
 	switch (auto_detect) {
 	case 0x00:
 		CAP5(1, 1, 1, 1, 1);
-		cfg.gmux_mode = 4; cfg.mode = 15; cfg.duplex_mode = 1; cfg.flow_control_mode = 4; cfg.speed_mode = 5;
-		cfg.autoneg_mode = 3;
+		LANE_TBI_AUTO();
 		break;
 	case 0x01: CAP5(1, 0, 1, 0, 0); break;
 	case 0x02: CAP5(1, 0, 0, 1, 0); break;
@@ -396,6 +412,9 @@ static int pptp_config(struct omci_ctx *ctx, u8 lan, u8 expected, u8 auto_detect
 	default:   return -1;               /* "auto_detect_cfg error" */
 	}
 #undef CAP5
+	if (host)
+		LANE_TBI_AUTO();   /* OMCID-FIX(host lane own): the 0x00 lane under every value */
+#undef LANE_TBI_AUTO
 
 	(void)omci_api_lan_port_pppoe_modify(ctx, lan, pppoe);
 	cfg.max_frame_size = max_frame;

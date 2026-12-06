@@ -72,9 +72,9 @@ MUTANTS = [
     ("p1c_ident_decoder_off", "pf_scan.c", "\tif (memchr(b, '\\\\', n)) {\n\t\tconst char *p = (const char *)b, *end",
      "\tif (0) {\n\t\tconst char *p = (const char *)b, *end", "pf:p1c-loid-ident_one__x-*"),
     ("p1c_json_decoder_off", "pf_scan.c",
-     "\tif (!jv_str(v, (char *)g_str, sizeof g_str)) return unreadable(hit, path, U_TEXT);\n\tu32 n = (u32)strlen((const char *)g_str);\n"
-     "\tlong k = jv_bytes(v, g_byt, sizeof g_byt - 1u);",
-     "\tif (v.n >= sizeof g_str) return unreadable(hit, path, U_TEXT);\n\tmemcpy(g_str, v.p, v.n);\n\tg_str[v.n] = 0;\n\tu32 n = v.n;\n"
+     "\tif (!jv_str(v, (char *)g_str, PF_STR_CAP)) return unreadable(hit, path, U_TEXT);\n\tu32 n = (u32)strlen((const char *)g_str);\n"
+     "\tlong k = jv_bytes(v, g_byt, PF_STR_CAP - 1u);",
+     "\tif (v.n >= PF_STR_CAP) return unreadable(hit, path, U_TEXT);\n\tmemcpy(g_str, v.p, v.n);\n\tg_str[v.n] = 0;\n\tu32 n = v.n;\n"
      "\tlong k = -1;", "pf:p1c-loid-json__u_all-*"),
     # (P1d: a byte 0x80-0xff of a needle is searched as its UTF-8 character too, in the characters' view: what the bytes view alone
     #  reads now is a string's text after a NUL, which jv_str's text ends at)
@@ -125,8 +125,8 @@ MUTANTS = [
     ("p1c_tmpl_rows_unnamed", "pf_scan.c", " || strstr(path, \"mib_rows_text.texts.\") != NULL;", ";",
      "pf:p1c-loid-tmpl_?s-model.mib_rows_text"),
     ("p1c_tmpl_file_untold", "pf_scan.c",
-     "\treturn scan_string(s, field, (const u8 *)text, n, true, H_MODEL, true, true, hit);",
-     "\treturn scan_string(s, field, (const u8 *)text, n, true, H_MODEL, false, true, hit);", "pf:p1c-loid-tmpl_?s-a_template_file"),
+     "\tbool ok = scan_string(s, field, (const u8 *)text, n, true, H_MODEL, true, true, hit);",
+     "\tbool ok = scan_string(s, field, (const u8 *)text, n, true, H_MODEL, false, true, hit);", "pf:p1c-loid-tmpl_?s-a_template_file"),
     ("p1c_tmpl_escape_s_dropped", "omng_mibtok.h", "\t\t\t} else if (p[1] == 's') {", "\t\t\t} else if (0) {",
      "pf:p1c-loid-tmpl_?s-*"),
     ("p1c_tmpl_escape_0_dropped", "omng_mibtok.h", "\t\t\tif (p[1] == '0') {", "\t\t\tif (0) {", "pf:p1c-loid-tmpl_mix-*"),
@@ -170,6 +170,10 @@ MUTANTS = [
     ("no_base64_shape", "pf_scan.c", "\t\t\tif (hit) return \"a long run of encoded data (base64)\";", "\t\t\t(void)hit;",
      "pf:shape-base64-run"),
     ("base64_shape_takes_names", "pf_scan.c", "(sym || pad || nd >= 3u || len >= 40u)", "(true)", "pf:shipped-library-clean*"),
+    # W1433 part AU1: the bytes view searched for this unit's values only again (a shape after a \u0000 passes)
+    ("bytes_view_no_shapes", "pf_scan.c",
+     "\t\tif (!scan_string(s, at, g_byt, (u32)k, shapes, home, tmpl, !doc, hit)) return false;   /* profile-mutant:bytes_shapes */",
+     "\t\tif (!views(s, at, g_byt, (u32)k, home, tmpl, !doc, hit)) return false;", "pf:shape-after-nul-*"),
     # ---- the allow-list opened; the forced fields
     ("allow_list_open", "pf_doc.c", "\tif (n == 3 && !memcmp(key, \"mib\", 3)) return false;", "\treturn true;", "pf:deny-*"),
     ("provenance_kept", "pf_doc.c", "\t\t\t\tif (jv_str(k, key, sizeof key) && pf_is_text_key(key, (u32)strlen(key))) {",
@@ -238,6 +242,13 @@ BOX_MUTANTS = [
     # W1334 part O9 (b): the journal's refusal code lost again (every refusal trial-failed)
     ("journal_code_lost", "profile.c", "\t\t\treturn PASS[i];   /* profile-mutant:journal_code */", "\t\t\tbreak;", "trial",
      "the journal refuses: its code experiment-open passed*"),
+    # W1433 part AU1: the reader sized by stat() again (the kernel's files state 0: nothing read, no address searched), and a needle
+    # source that cannot be read taken as "nothing to search for"
+    ("slurp_sized_by_stat", "profile.c", "\t\tssize_t r = read(fd, b + got, cap - got);   /* profile-mutant:slurp_to_eof */",
+     "\t\tssize_t r = got >= (size_t)st.st_size ? 0 : read(fd, b + got, cap - got);", "privacy",
+     "AU1 the kernel's files read to their end*"),
+    ("source_failure_silent", "profile.c", "\tif (*t || e == -ENOENT) return true;   /* profile-mutant:source_loud */",
+     "\treturn true;", "privacy", "AU1 a needle source that cannot be read refuses*"),
     ("try_section_unjudged", "profile.c",
      "\tif (omng_draft_section(&d, opt_get(NULL, \"gpon.onu.persona\"), why, sizeof why))   /* profile-mutant:try_section */",
      "\tif (0)", "try", "try: a key of another custom profile is refused*"),

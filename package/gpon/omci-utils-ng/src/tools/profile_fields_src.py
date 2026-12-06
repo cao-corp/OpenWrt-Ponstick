@@ -29,7 +29,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HEADER = os.path.join(HERE, "..", "src", "common", "profile_fields.h")
-START = "static const struct profile_policy PROFILE_POLICY[PP__N] = {"
+START = "const struct profile_policy PROFILE_POLICY[PP__N] = {"
 COLS = ("name", "role", "group", "words", "form", "title", "labels", "help")
 ROLES = ("slot", "rule", "behaviour", "setting")   # the table's order of roles (profile_fields.h: PP_SLOT_N, PP_BEH0)
 MIN_ROWS = 10
@@ -123,7 +123,7 @@ def facts(text=None):
             text = open(HEADER, encoding="utf-8").read()
         except OSError as e:
             raise Broken("%s: %s" % (HEADER, e))
-    rows = [dict(zip(FACT_COLS, r)) for r in _table(text, "static const struct profile_fact PROFILE_FACTS[] = {", len(FACT_COLS),
+    rows = [dict(zip(FACT_COLS, r)) for r in _table(text, "const struct profile_fact PROFILE_FACTS[] = {", len(FACT_COLS),
                                                       "PROFILE_FACTS")]
     if len(rows) < MIN_FACTS:
         raise Broken("profile_fields.h: PROFILE_FACTS read as %d rows (at least %d)" % (len(rows), MIN_FACTS))
@@ -150,7 +150,7 @@ def fields(text=None):
             text = open(HEADER, encoding="utf-8").read()
         except OSError as e:
             raise Broken("%s: %s" % (HEADER, e))
-    return [dict(zip(FIELD_COLS, r)) for r in _table(text, "static const struct profile_field PROFILE_FIELDS[] = {",
+    return [dict(zip(FIELD_COLS, r)) for r in _table(text, "const struct profile_field PROFILE_FIELDS[] = {",
                                                        len(FIELD_COLS), "PROFILE_FIELDS")]
 
 
@@ -163,14 +163,14 @@ def texts(text=None):
         except OSError as e:
             raise Broken("%s: %s" % (HEADER, e))
     out = []
-    for f in _table(text, "static const struct profile_group PROFILE_GROUPS[] = {", 3, "PROFILE_GROUPS"):
+    for f in _table(text, "const struct profile_group PROFILE_GROUPS[] = {", 3, "PROFILE_GROUPS"):
         out += f[1:]
-    for f in _table(text, "static const struct profile_field PROFILE_FIELDS[] = {", 16, "PROFILE_FIELDS"):
+    for f in _table(text, "const struct profile_field PROFILE_FIELDS[] = {", 16, "PROFILE_FIELDS"):
         if f[10] or (f[0] or "").startswith("shape."):          # (a cell row, or a shape row: the layout's)
             out += [f[12], f[15]]
     for r in policy(text):
         out += [r["title"]] + r["labels"] + [r["help"]]
-    for f in _table(text, "static const struct profile_fact PROFILE_FACTS[] = {", 4, "PROFILE_FACTS"):
+    for f in _table(text, "const struct profile_fact PROFILE_FACTS[] = {", 4, "PROFILE_FACTS"):
         out += f[1:3]                                            # (a model's plain field: no text, NULL)
     seen, res = set(), []
     for t in out:
@@ -192,7 +192,7 @@ def vocabulary(rows=None):
 
 
 def selftest():
-    good = '''static const struct profile_policy PROFILE_POLICY[PP__N] = {
+    good = '''const struct profile_policy PROFILE_POLICY[PP__N] = {
 	[PP_A] = { "a", "slot", "answers", "default|4", NULL, "A", "Own|Four", "help" },
 	[PP_B_C] = { "b_c", "slot", "answers", "stock|" "all", NULL, "B", "S|A", NULL },   /* a comment */
 	[PP_U] = { "u", "rule", "answers", "default|refuse|success", NULL, "U", "D|R|S", NULL },
@@ -207,7 +207,7 @@ def selftest():
              ("a label short of the words", good.replace('"Own|Four"', '"Own"'), "one label per word"),
              ("a field that is no string", good.replace('"answers", "default|4"', 'answers, "default|4"'), "not a string"),
              ("a row short of a column", good.replace(', "help" },', ' },'), "has 7 fields"),
-             ("no table", good.replace("PROFILE_POLICY[PP__N]", "PROFILE_POLICY[]"), "no 'static")]
+             ("no table", good.replace("PROFILE_POLICY[PP__N]", "PROFILE_POLICY[]"), "no 'const struct profile_policy")]
     bad = 0
     global MIN_ROWS
     keep, MIN_ROWS = MIN_ROWS, 5
@@ -238,7 +238,7 @@ def selftest():
         print("FAIL the real table: %s" % e)
         bad += 1
     # the fact kinds (W1334 §5.5 "The fact kinds": one row per kind, a `sw` column)
-    fgood = "static const struct profile_fact PROFILE_FACTS[] = {\n" + "".join(
+    fgood = "const struct profile_fact PROFILE_FACTS[] = {\n" + "".join(
         '\t{ "k%d", %s, %s, %s },\n' % (i, '"N"' if i % 3 else "NULL", '"H"' if i % 3 else "NULL", "true" if i % 3 else "false")
         for i in range(12)) + "};\n"
     for what, text, want in (("the facts' control", fgood, None),

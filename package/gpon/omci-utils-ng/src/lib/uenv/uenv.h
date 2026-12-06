@@ -57,6 +57,9 @@
  *   8. THE FD THAT IS WRITTEN IS THE FD THAT IS CHECKED (W487 F5): each copy is reopened O_RDWR once per write,
  *      fstat'ed, and must be the object uenv_open examined (else -ESTALE, nothing written); the char-device
  *      gate (5) is applied to that fd.
+ *   9. A CONFIG LINE WITH AN ENV SIZE OF 0 IS MALFORMED: uenv_parse_config refuses the whole config (-EINVAL). The erase
+ *      size falls back to the env size and is a divisor (check_dev): 0 there was a division by zero (outside audit,
+ *      2026-11-29). fw_env takes the line.
  * ⛔ mtd1 holds the unit's ONLY goi_config. Never point a write at a real /dev/mtd* without an explicit,
  *    per-action decision that allows it (brief of 2026-09-25). The FILE path is what the tests exercise.
  */
@@ -87,6 +90,7 @@ struct uenv_dev {
 struct uenv_cfg { struct uenv_dev dev[2]; u32 ndev; };
 
 /* ---- codec (PURE) ---- */
+/* fw_env.c get_config's grammar; -EINVAL when no line names a device or a line names an env size of 0 (difference 9) */
 int uenv_parse_config(const char *text, u32 len, struct uenv_cfg *cfg);
 /* data/datalen: the variable area (image + 4 or + 5). Returns the value or NULL. Iteration stops at the terminator
  * or at the first string that is not NUL-terminated within datalen (such an entry is never returned). */

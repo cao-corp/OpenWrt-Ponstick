@@ -25,7 +25,7 @@ u32 jv_esc_utf8(const char *p, const char *end, char b[4], u32 *used);
  * convention, src/sfp_i2c/sfp_daemon.c json_esc): its bytes into out (no NUL added; a NUL byte is a byte) -> their count, -1 =
  * not a string, a character at or above U+0100 (not a byte string), or more than cap bytes. TEXT is jv_str's */
 long jv_bytes(struct jv v, u8 *out, u32 cap);
-bool jv_s64(struct jv v, s64 *x);                /* an integer (a fraction is cut) */
+bool jv_s64(struct jv v, s64 *x);                /* an integer in the s64 range (a fraction / exponent is cut); other text false */
 bool jv_bool(struct jv v, bool *b);
 /* iteration over an array's elements or an object's members (key: the key's string span, quotes included) */
 struct jit { const char *p, *end; bool obj, first; };

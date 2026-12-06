@@ -64,7 +64,7 @@ _('Text: the password as typed, up to 10 characters; a shorter one is padded wit
 // gpon.onu.uvlan
 _('Frames arriving untagged from the router are tagged with this VLAN towards the operator, and the tag is removed on the way back.\nLeave empty and the module decides: it keeps the operator\'s own rule when that reaches a service, and otherwise finds the VLAN itself (the Connection page shows which). Set a value only to override it.\nEnter "u" to forward them without a tag.');
 // gpon.onu.tvlan
-_('Maps VLANs on the router side to VLANs on the operator side, as comma-separated pairs "router:operator".\nExample 2:41,3:43,4:u,5:44@5 — router VLAN 2 goes out as operator VLAN 41, 3 as 43, 4 untagged, and 5 as 44 with 802.1p priority 5.\nVLAN 0-4094, "u" = untagged, "@0-7" = priority, "@8" = the router\'s priority. At most 16 pairs.\nUntagged frames from the router pass unchanged unless a PVID is set.');
+_('Maps VLANs on the router side to VLANs on the operator side, as comma-separated pairs "router:operator".\nExample 2:41,3:43,4:u,5:44@5,x:46 — router VLAN 2 goes out as operator VLAN 41, 3 as 43, 4 untagged, 5 as 44 with 802.1p priority 5, and operator VLAN 46 is not delivered to the router.\nVLAN 0-4094, "u" = untagged, "@0-7" = priority, "@8" = the router\'s priority, "x:V" = do not deliver operator VLAN V. At most 16 pairs.\nUntagged frames from the router pass unchanged unless a PVID is set.');
 // gpon.onu.vlandebug
 _('For troubleshooting: the commands the settings service runs, and their failures, go to Status › System Log each time it runs, and so do the GPON monitor\'s commands during its first five rounds after start-up. Leave off otherwise.');
 // gpon.onu.disable_rx_los_status
@@ -83,6 +83,12 @@ _('The sustained rate of the limit, in the packet engine\'s own unit (not bit/s)
 _('How much may arrive at once above the rate before frames are dropped, in the packet engine\'s own unit. Empty = 240000, the original firmware\'s value. From 1 to 1048575.');
 // gpon.onu.sn_power_cycling
 _('For an OLT that requests serial numbers but never registers the module: the transmit power may reach it too weak or too strong.\nOn: until the module is registered, it steps its power (full, −3 dB, −6 dB, full again) every 10 serial number responses, starting from the level the OLT requested. The OLT\'s later power commands are obeyed as usual.\nOff (default): the power stays at the level the OLT requested, as in the original firmware. On an OLT that already receives the module, stepping only slows registration. Applied immediately on Save & Apply.');
+// gpon.onu.start_offset
+_('Operators\' equipment places this module\'s upstream data in one of two ways.\nAutomatic (default): when the OLT\'s grants are being refused, the module adapts its upstream timing by itself.\nAs the original firmware: only when the OLT restarts the module\'s registration.\nAlways with the header offset / Always without an offset: force one timing; use one only if Automatic does not find the right timing by itself.\nApplied immediately on Save & Apply.');
+// gpon.onu.start_offset_learn
+_('The module remembers the upstream timing that worked with this OLT and starts with it at the next start; it then keeps checking and changes it by itself if the OLT needs another.\nOff: every start begins as the original firmware does.\nTaken at the next start.');
+// gpon.onu.pon_load_sweep
+_('The fibre to this home is shared with other homes.\nOn: the module measures how busy the whole fibre is downstream. To do it, its chip briefly accepts the other homes\' traffic as well, a small part at a time, counts it and discards it at once: that traffic is never read, kept or passed on, and only one total figure remains. A safety check watches the measurement and switches it off by itself at the first sign that it could disturb this home\'s own service; it then stays off until the option is switched off and on again or the module restarts.\nOff (default): this module\'s own traffic, the shared TV and the upstream are still measured. Applied immediately on Save & Apply.');
 // gpon.onu.host_shaper
 _('The operator can reach the module itself over the fibre on a management VLAN (for example for TR-069). The original firmware limited that path to 512 kbit/s; this module does not by default.\nOn: the two values below limit it.\nThe router\'s internet, TV and voice never take this path, nor do this page and SSH from the router. Applied immediately on Save & Apply.');
 // gpon.onu.host_shaper_rate
@@ -94,7 +100,7 @@ _('The MAC address of the module\'s own IP host, which the OLT reads. It is the 
 // gpon.onu.lldp_mndp
 _('Announces the module to the router every 30 seconds with LLDP (IEEE 802.1AB) and MNDP (MikroTik neighbour discovery), so it appears in the router\'s neighbour list: its hostname, model, firmware version and the address and MAC of this management interface. Nothing about the fibre line, the operator or the GPON credentials is sent, and nothing is ever sent toward the fibre.\nTurn it on to find the module\'s address from the router (for example MikroTik IP › Neighbors) or to document the network. Off (default): nothing is sent. Applied immediately on Save & Apply.');
 // gpon.onu.asc
-_('The module\'s serial console on the SFP edge pins (3.3 V UART). Which SFP signals those pins carry depends on the board: on the Huawei MA5671A family a host may read them as a transmitter fault (TX_FAULT); on the Nokia G-010S-A they are the module-present and TX_DISABLE pins, so while the console is on a router that checks module-present does not see the module at all.\nApplies after a reboot; the module then keeps the console as set here, so it can serve as the recovery console.');
+_('The module\'s serial console on the SFP edge pins (3.3 V UART). Which SFP signals those pins carry depends on the board: on the Huawei MA5671A family a host may read them as a transmitter fault (TX_FAULT); on the Nokia G-010S-A they are the module-present and TX_DISABLE pins, so while the console is on a router that checks module-present does not see the module at all.\nWhere the module can switch these pins itself (the G-010S-A), a Save & Apply moves them at once; otherwise the change applies at the next start. The module keeps the console as set here, so it can serve as the recovery console.');
 // gpon.onu.rebootdirect
 _('A one-shot action: when a delay is set below, Save & Apply reboots the module after that many seconds; without a delay nothing happens. The setting clears itself at the next boot.');
 // gpon.onu.rebootwait
@@ -222,10 +228,10 @@ _('Accept and store');
 _('Refuse');
 _('Accept without storing');
 _('What the module answers when the OLT requests something it cannot carry out. Accept and store: the module answers done and keeps the request; the Connection page lists it. Refuse: the module answers that it cannot do it. As the model: the rule of the operator\'s ONT model above.');
-_('VLAN rule tag type 0x8100');
+_('VLAN rule tag type read as 0x8100');
 _('Off');
 _('On');
-_('New VLAN rule tables start with the tag type 0x8100, as this model\'s do.');
+_('The OLT reads the tag type 0x8100 in a new VLAN rule table, as this model reports it. Traffic uses 0x8100 either way until the OLT sets one.');
 _('Card vendor code from the MIB');
 _('The cards report the vendor code of the MIB template, not the module\'s.');
 _('Card of any type');

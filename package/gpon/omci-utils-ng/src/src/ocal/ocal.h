@@ -138,10 +138,12 @@ int h_ttw(int fd, const char *a, strbuf *o);
 int h_ftw(int fd, const char *a, strbuf *o);
 
 /* ---- the server (ocal_server.c): create /tmp/pipe + the 12 FIFOs, serve the three cmd pipes (one thread each),
- * dispatch each request line through oc_dispatch. Blocks forever (the vendor cli_dummy_if_start); SIGTERM ends it. ---- */
+ * dispatch each request line through oc_dispatch. Blocks (the vendor cli_dummy_if_start) until a client sends `quit`
+ * (oc_server_quit: every pipe loop ends, then it returns 0); SIGTERM ends the process that hosts it. ---- */
 int oc_server_run(int optic_fd, const char *name, int npipes);
-/* W933 (TASKS #657 C6): the server as a module of omci_ngd (src/omci_ngd/ngd_mod.h): open /dev/optic0, serve; never returns
- * but on a failed open (1, "Can't open …" on its console) */
+void oc_server_quit(void);
+/* W933 (TASKS #657 C6): the server as a module of omci_ngd (src/omci_ngd/ngd_mod.h): open /dev/optic0, serve. Returns 1 on a
+ * failed open ("Can't open …" on its console), 0 after `quit` (the handle closed: where the vendor's process ended) */
 int ocal_module_run(int ctl);
 /* the console: C stdio, or the module's log lines in omci_ngd (slog_console_logs) */
 void oc_vout(FILE *f, const char *fmt, va_list ap);

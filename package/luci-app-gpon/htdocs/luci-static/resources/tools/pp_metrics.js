@@ -99,6 +99,28 @@ def('pon.tree_us_max_pm', { label: _('Upstream allocated on the fibre (peak, 1 m
 def('pon.tree_us_class', { label: _('Fibre load measurable'), desc: _('Whether the OLT\'s upstream allocation follows demand on this line, so the figure shows how busy the fibre is.'),
 	fmt: 'enum', enums: { 0: _('Not yet known'), 1: _('Yes'), 2: _('Not on this line: the OLT schedules the full upstream every second, busy or idle') },
 	kind: 'state', colour: 4, axis: 'bool', min: 0, max: 2 });
+/* The shared fibre in use (the user, 2026-11-30: a bar, not a sentence): upstream as the MEAN of short samples of what the OLT hands
+ * out (the one-second figure above is a maximum and reads flat); downstream as counted traffic of every module, measured only
+ * while the owner's "Measure the whole fibre" is on. Totals only: nothing per home. */
+def('pon.tree_us_mean_pm', { label: _('Fibre upstream in use'), desc: _('Share of the upstream the OLT hands out to all modules on this fibre, averaged over short samples. It is allocation, not traffic.'),
+	unit: '%', scale: 10, dec: 1, kind: 'gauge', colour: 3, axis: 'pct', min: 0, max: 100 });
+def('pon.tree_ds_pm', { label: _('Fibre downstream in use'), desc: _('Share of the downstream that carries traffic for all modules on this fibre. Measured only while "Measure the whole fibre" is on.'),
+	unit: '%', scale: 10, dec: 1, kind: 'gauge', colour: 6, axis: 'pct', min: 0, max: 100 });
+def('pon.tree_ds_max_pm', { label: _('Fibre downstream in use (peak, 1 min)'), desc: _('The highest share of the downstream in use in the last minute.'),
+	unit: '%', scale: 10, dec: 1, kind: 'gauge', colour: 7, axis: 'pct', min: 0, max: 100 });
+def('pon.own_ds_kbps', { label: _('This module\'s downstream'), desc: _('What this module receives for itself, without the TV channels every home on the fibre receives.'),
+	unit: 'bit/s', scale: 0.001, fmt: 'bps', kind: 'rate', colour: 6, axis: 'bps', min: 0 });
+def('pon.mc_ds_kbps', { label: _('TV shared on the fibre'), desc: _('Multicast traffic every module on this fibre receives (TV channels).'),
+	unit: 'bit/s', scale: 0.001, fmt: 'bps', kind: 'rate', colour: 4, axis: 'bps', min: 0 });
+def('pon.sweep_state', { label: _('Whole-fibre measurement'), desc: _('Whether the module is measuring the downstream of the whole fibre.'),
+	fmt: 'enum', enums: { 0: _('Off'), 1: _('Measuring'), 2: _('Switched off by its safety check') },
+	kind: 'state', colour: 5, axis: 'bool', min: 0, max: 2 });
+/* W1437 (part YL): the module's own downstream data ports (the OMCI channel and the multicast TV port excluded) and how many of
+ * them the OLT encrypts (AES, set per port by the OLT; the chip's Port-ID filter holds it). Counts only, read once a minute. */
+def('pon.ds_ports', { label: _('Downstream data ports'), desc: _('The ports the OLT set up to carry this home\'s own downstream data (TV excluded).'),
+	kind: 'state', colour: 3, axis: 'count', min: 0 });
+def('pon.ds_ports_enc', { label: _('Encrypted data ports'), desc: _('How many of this home\'s downstream data ports the OLT encrypts.'),
+	kind: 'state', colour: 2, axis: 'count', min: 0 });
 /* the sampler's own cost per tick. Bands from §9's budget: ≤ 2 % CPU at 1 Hz = 20 ms per second for sampler + rpcd + uhttpd. */
 def('live.sample_us', { label: _('Sampler cost per tick'), desc: _('Time the live sampler spent collecting one sample.'),
 	unit: 'µs', fmt: 'us', kind: 'gauge', colour: 3, axis: 'us', min: 0, bands: { up: true, warn: 20000, err: 100000 } });
@@ -185,6 +207,15 @@ def('uni.link', { label: _('Link to the router'), desc: _('The state of the modu
 /* W638 §8: lanpsg link_status decoded (2/3/4/5 = 10/100/1000/2500; off / down = 0) — the speed the lane really runs at */
 def('uni.speed_mbps', { label: _('Lane speed'), desc: _('The speed the link to the router runs at.'),
 	unit: 'Mbit/s', kind: 'gauge', colour: 5, axis: 'mbps', min: 0 });
+/* W1437 (part YL): the router lane (/proc/driver/onu/host_lane): its code errors, and the losses of sync since the driver
+ * loaded — absorbed (over before the link was taken down) or taken down. Bands INFERENCE: a clean lane counts no error (the
+ * bench spare's reading, W1437 part SG), so any is a warning and one a second an error */
+def('lane.rx_err_ps', { label: _('Code errors on the router link'), desc: _('Errors per second in the signal the module receives from the router.'),
+	unit: '/s', scale: 1000, dec: 3, kind: 'rate', colour: 7, axis: 'eps', min: 0, bands: { up: true, warn: 1, err: 1000 } });
+def('lane.loss_absorbed', { label: _('Link interruptions absorbed'), desc: _('Short losses of the link to the router that ended before the module took the link down.'),
+	kind: 'state', colour: 4, axis: 'count', min: 0 });
+def('lane.loss_down', { label: _('Link outages'), desc: _('Losses of the link to the router that took the link down.'),
+	kind: 'state', colour: 1, axis: 'count', min: 0 });
 def('uni.duplex', { label: _('Duplex'), desc: _('Whether the link to the router sends both ways at once.'),
 	fmt: 'enum', enums: { 0: _('Half Duplex', 'link duplex'), 1: _('Full Duplex') }, kind: 'state', colour: 6, axis: 'bool', min: 0, max: 1 });
 /* lantcg 0, differenced by the sampler. INFERENCE (a port's own view): the UNI port RECEIVES what your router sends, so
@@ -197,6 +228,9 @@ def('pon.us_grant_kbps', { label: _('Upstream granted by the OLT'), desc: _('Eve
 	unit: 'bit/s', scale: 0.001, fmt: 'bps', kind: 'rate', colour: 1, axis: 'bps', min: 0 });
 def('pon.us_alloc_ps', { label: _('Upstream grants'), desc: _('Upstream time slots the OLT grants the module per second.'),
 	unit: '/s', scale: 1000, dec: 0, kind: 'rate', colour: 2, axis: 'hz', min: 0 });
+/* W1437 (part YL): upstream allocations the module's GTC rejected (GTC REJ_TC, the same gtctcg read as pon.us_alloc_ps) */
+def('pon.us_refused_ps', { label: _('Upstream grants refused'), desc: _('Upstream time slots the OLT granted that the module could not use, per second.'),
+	unit: '/s', scale: 1000, dec: 1, kind: 'rate', colour: 7, axis: 'hz', min: 0 });
 def('uni.rx_kbps', { label: _('Traffic up'), desc: _('Data the router sends out through the module (upstream).'),
 	unit: 'bit/s', scale: 0.001, fmt: 'bps', kind: 'rate', colour: 3, axis: 'bps', min: 0 });
 def('uni.tx_kbps', { label: _('Traffic down'), desc: _('Data the module delivers to the router (downstream).'),

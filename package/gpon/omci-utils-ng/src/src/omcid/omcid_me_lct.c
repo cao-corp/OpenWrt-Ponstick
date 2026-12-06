@@ -217,18 +217,14 @@ static enum omci_result lct_init_ex(struct omci_ctx *ctx, struct mib *mib, struc
 	return mib_me_default_init(ctx, mib, me, img);
 }
 
-/* me_update 0x4220d8: attribute 1 in the mask -> me flags: locked bit = (admin == 1) (@0x4220fe-0x42210e, BEFORE the
- * driver call, kept on its failure); omci_api_pptp_lct_uni_update(me_id, admin) — "DRV ERR(%d) Can't update Managed
+/* me_update 0x4220d8: attribute 1 in the mask -> (stock2: me flags locked bit = (admin == 1), @0x4220fe-0x42210e — nothing
+ * reads it, not kept, W1433 AU6) omci_api_pptp_lct_uni_update(me_id, admin) — "DRV ERR(%d) Can't update Managed
  * Entity" -> -13. Nothing else in the mask does anything. */
 static enum omci_result lct_update_ex(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
 	(void)mib;
 	if (!(mask & 0x8000u))
 		return OMCI_MR_OK;
-	if (nd[0] == 1)
-		me->flags |= OMCID_ME_F_ADMIN_LOCKED;
-	else
-		me->flags &= ~OMCID_ME_F_ADMIN_LOCKED;
 	return omci_api_pptp_lct_uni_update(ctx, me->instance, nd[0]) != 0 ? OMCI_MR_PROC_ERR : OMCI_MR_OK;
 }
 

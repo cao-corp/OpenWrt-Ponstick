@@ -6,7 +6,9 @@
 #
 #   build/*/fh_test             unit tests of fh_core.c (host ASan/UBSan + MIPS under qemu): the door's status texts for the
 #                               S25FL128S (the spare's own), the W25Q128, an unknown part and a Macronix c22018 with and
-#                               without SFDP (W1129: the SFDP spaces five datasheets publish, decoded and told apart),
+#                               without SFDP (W1129: the SFDP spaces five datasheets publish, decoded and told apart), a
+#                               GigaDevice GD25Q64 the door does not know (W1434 ZC: a synthetic SFDP — size, QER -> the bit
+#                               spi-nor sets, the scan window cut at an 8 MiB chip's end, Macronix words never on another maker),
 #                               malformed ones, the unique ID,
 #                               /proc/mounts, /proc/mtd, the scan plan (image0- and image1-booted), the scan's accounting
 #                               (counts, partitions, runs, events, unreadable units, truncation), the exit code, the document
@@ -14,7 +16,8 @@
 #                               ./fh_faults (-EBUSY, -EIO units as the door fails them, errnos, the per-read cap); no sleeping
 #   make test-flash_health      unit + fh_sbx.py: the program under qemu over FAKE door trees (qemu -L maps the real paths
 #                               onto them): the spare's S25FL128S with an eccsr file of planted ECCDI / EECCD / EECC units and
-#                               -EIO units, the live unit's W25Q128, an unknown part, no debugfs, no door, busy, malformed,
+#                               -EIO units, the live unit's W25Q128, an unknown part, a GD25Q64 with spi-nor's sysfs SFDP copy
+#                               on an 8 MiB layout (and a W25Q128 beside one: never read), no debugfs, no door, busy, malformed,
 #                               part mismatch, no "linux" partition — every count recomputed in Python from the planted bytes;
 #                               every exit code; the REAL program read-only and STREAMING by `qemu -strace` (O_RDONLY opens only,
 #                               no write but fd 1, no mount/ioctl, every eccsr pread <= 4096 bytes); `omng flash_health`
@@ -32,7 +35,6 @@ FH_DIR  := src/flash_health
 # and a build here that links the applet derives from it
 OMNG_SRC_flash_health := $(FH_DIR)/flash_health.c   # fh_core.c: OMNG_FLASH_READERS
 FH_INC  := -I$(FH_DIR) -Isrc/common
-FH_DEPS := $(FH_DIR)/fh.h src/common/omng_status.h $(HDRS)
 FH_WORK ?= $(abspath $(SCRATCH))/flash_health
 FH_LUCI_PLUGIN ?= $(BIG)/openwrt-build/openwrt/package/luci-app-gpon/root/usr/share/rpcd/ucode/luci.gpon
 FH_LUCI_ACL ?= $(BIG)/openwrt-build/openwrt/package/luci-app-gpon/root/usr/share/rpcd/acl.d/luci-app-gpon.json
@@ -40,9 +42,9 @@ FH_UCODE_ROOT ?= $(STAGING_DIR)/target-mips_24kc_musl/root-lantiq
 
 $(BH)/fh_test: $(FH_DIR)/test/fh_test.c $(FH_DIR)/fh_core.c src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(FH_INC) -o $@ $< $(FH_DIR)/fh_core.c src/common/omng_status.c $(PURE_SRC)
-$(BM)/fh_test: $(FH_DIR)/test/fh_test.c $(FH_DIR)/fh_core.c src/common/omng_status.c $(FH_DEPS) $(BM)/libng.a
+$(BM)/fh_test: $(FH_DIR)/test/fh_test.c $(FH_DIR)/fh_core.c src/common/omng_status.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(FH_INC) $(LDSTATIC) -o $@ $< $(FH_DIR)/fh_core.c src/common/omng_status.c $(BM)/libng.a
-$(BM)/flash_health.sbx: $(OMNG_SRC_flash_health) $(FH_DIR)/fh_core.c src/common/omng_status.c $(FH_DEPS) $(BM)/libng.a
+$(BM)/flash_health.sbx: $(OMNG_SRC_flash_health) $(FH_DIR)/fh_core.c src/common/omng_status.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(FH_INC) -DFH_SANDBOX $(LDSTATIC) -o $@ $(OMNG_SRC_flash_health) $(FH_DIR)/fh_core.c \
 	      src/common/omng_status.c $(BM)/libng.a
 
@@ -64,9 +66,7 @@ test-flash_health-rpc:
 	d=$(FH_WORK).rpc.$$$$; python3 $(FH_DIR)/test/fh_rpc.py --plugin $(FH_LUCI_PLUGIN) --acl $(FH_LUCI_ACL) \
 	        --root $(FH_UCODE_ROOT) --qemu $(QEMU) --work $$d; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 test-flash_health-mutants: $(BH)/fh_test $(BM)/flash_health.sbx $(BM)/omng $(BM)/libng.a | $(SCRATCH)
-	d=$(FH_WORK).mut.$$$$; python3 $(FH_DIR)/test/fh_mutate.py --top $(abspath .) --work $$d \
-	        --host-cc "$(HOSTCC) $(HOST_TEST_FL) $(FH_INC)" --pure "$(PURE_SRC)" \
-	        --mips-cc "$(CC) $(STATICFL) $(FH_INC) $(LDSTATIC)" --mips-lib $(abspath $(BM))/libng.a --qemu $(QEMU) && \
+	d=$(FH_WORK).mut.$$$$; python3 $(FH_DIR)/test/fh_mutate.py --top $(abspath .) --work $$d --qemu $(QEMU) && \
 	python3 $(FH_DIR)/test/fh_rpc.py --plugin $(FH_LUCI_PLUGIN) --acl $(FH_LUCI_ACL) --root $(FH_UCODE_ROOT) \
 	        --qemu $(QEMU) --work $$d/rpc --mutants; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 

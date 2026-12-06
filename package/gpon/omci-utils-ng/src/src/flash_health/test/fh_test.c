@@ -461,6 +461,7 @@ static void t_mx(void)
 	sfdp_e(r.sfdp_raw, 0xF1, 0xEE, 0xC99F);
 	r.sfdp_len = 16;
 	r.sfdp_read = true;
+	r.sfdp_source = "door";
 	fh_sfdp_decode(r.sfdp_raw, FH_SFDP_LEN, &r.sfdp);
 	sb_init(&sb, doc, sizeof doc);
 	fh_render(&sb, &r);
@@ -470,18 +471,177 @@ static void t_mx(void)
 			"\"dwords\":9,\"ptr\":48},{\"id\":65474,\"revision\":\"1.0\",\"dwords\":4,\"ptr\":96}],\"bfpt_dwords\":9,"
 			"\"read_1_1_2\":true,\"read_1_2_2\":true,\"read_1_1_4\":true,\"read_1_4_4\":true,\"read_4_4_4\":false,"
 			"\"op_1_1_4\":107,\"dummy_1_1_4\":8,\"qer\":null,\"four_byte_table\":false,\"suspend\":false,"
-			"\"published_match\":\"MX25L12835E\",\"bytes\":\"53464450 000101ff 00000109 300000ff\"}"),
+			"\"published_match\":\"MX25L12835E\",\"source\":\"door\",\"density\":16777216,\"quad_enable\":null,"
+			"\"bytes\":\"53464450 000101ff 00000109 300000ff\"}"),
 	       "fh:mx.render");
 	sb_init(&sb, doc, sizeof doc);
 	fh_render_text(&sb, &r);
 	expect(sb_ok(&sb) && has(doc, "registers       :  sr1 0x40  scur 0xbf") &&
-	       has(doc, "SFDP            : revision 1.0, 2 table(s), basic table 9 DWORDs; the published table of MX25L12835E") &&
+	       has(doc, "SFDP            : revision 1.0, 2 table(s), basic table 9 DWORDs, 16384 KiB; the published table of MX25L12835E") &&
 	       has(doc, "error latches   : P_ERR 1  E_ERR 0"), "fh:mx.text");
+}
+
+
+/* ---- W1434 ZC: a part the door does not know — the GigaDevice GD25Q64 (8 MiB) of a Zyxel PMG3000-D20B. The door prints
+ * patch 918's unknown-part lines and the 6-byte RDID, which a 3-byte-ID part repeats; spi-nor keeps its copy of the part's SFDP.
+ * The SFDP below is SYNTHETIC, written here from JESD216's layout: rev 1.6, the basic table (16 DWORDs at 30h: 1-1-2 / 1-2-2 /
+ * 1-4-4 / 1-1-4 fast reads, 64 Mbit, QER 110b) and a vendor table id C8h (3 DWORDs at 90h); every other byte 0xFF. ---- */
+static const char ST_GD[] = "part unknown\njedec c84017c84017\nerr_latch unsupported (part not recognised)\n"
+			    "ecc unsupported (part not recognised)\n";
+
+static void sfdp_gd(u8 *b)
+{
+	static const u8 hdr[24] = {0x53, 0x46, 0x44, 0x50, 0x06, 0x01, 0x01, 0xFF, 0x00, 0x06, 0x01, 0x10, 0x30, 0x00, 0x00, 0xFF,
+				   0xC8, 0x00, 0x01, 0x03, 0x90, 0x00, 0x00, 0xFF};
+	/* DWORD1 F1h at 32h (1-1-2, 1-2-2, 1-4-4, 1-1-4), DWORD2 03FFFFFFh (2^26 bits = 8 MiB), DWORD3 1-1-4 6Bh / 8 clocks */
+	static const u8 bfpt[12] = {0xE5, 0x20, 0xF1, 0xFF, 0xFF, 0xFF, 0xFF, 0x03, 0x44, 0xEB, 0x08, 0x6B};
+	memset(b, 0xFF, FH_SFDP_LEN);
+	put(b, 0, hdr, sizeof hdr);
+	put(b, 0x30, bfpt, sizeof bfpt);
+	b[0x6A] = 0x6F;                                     /* DWORD15 byte 2: bits 22:20 = 110b (QER 6) */
+}
+
+static void t_gd(void)
+{
+	struct fh_status s;
+	static struct fh_run r;
+	static u8 b[FH_SFDP_LEN];
+	struct fh_sfdp f;
+	strbuf sb;
+	struct mtd_row m[FH_MTD_MAX];
+	static struct fh_scan sc;
+
+	expect(fh_parse_status(ST_GD, &s) == 0 && !s.part_known && str_eq(s.jedec, "c84017c84017") && s.sr1 == -1 &&
+	       s.sr2 == -1 && s.sr3 == -1 && s.cr1 == -1 && s.scur == -1 && s.sfdp == -1 && !s.latch_supported &&
+	       !s.ecc_supported, "fh:gd.status");
+	sfdp_gd(b);
+	expect(fh_sfdp_decode(b, FH_SFDP_LEN, &f) == 0 && f.signature && f.major == 1 && f.minor == 6 && f.nhdr == 2 &&
+	       f.bfpt_dwords == 16 && f.r112 == 1 && f.r122 == 1 && f.r144 == 1 && f.r114 == 1 && f.op114 == 0x6B &&
+	       f.dummy114 == 8 && f.qer == 6 && f.density == 8388608u && !f.has_4bait && f.mx_suspend == -1, "fh:gd.sfdp.fields");
+	expect(f.qe_reg && str_eq(f.qe_reg, "sr2") && f.qe_bit == 1 && str_eq(f.qe_from, "spi-nor default"), "fh:gd.sfdp.qe");
+	fh_sfdp_for_part(&f, "c84017c84017");
+	expect(f.match == NULL, "fh:gd.sfdp.nomatch");
+
+	/* QER -> the bit spi-nor 6.18 sets (sfdp.c spi_nor_parse_bfpt; 6/7 reserved there: its default SR2 bit 1) */
+	{
+		static const struct { const char *reg; int bit; const char *from; } want[8] = {
+			{NULL, -1, NULL}, {"sr2", 1, "sfdp"}, {"sr1", 6, "sfdp"}, {"sr2", 7, "sfdp"},
+			{"sr2", 1, "sfdp"}, {"sr2", 1, "sfdp"}, {"sr2", 1, "spi-nor default"}, {"sr2", 1, "spi-nor default"}};
+		int ok = 1;
+		for (int q = 0; q < 8; q++) {
+			b[0x6A] = (u8)(0x0F | q << 4);
+			fh_sfdp_decode(b, FH_SFDP_LEN, &f);
+			if (f.qer != q || !str_eq(f.qe_reg, want[q].reg) || f.qe_bit != want[q].bit || !str_eq(f.qe_from, want[q].from))
+				ok = 0;
+		}
+		expect(ok, "fh:sfdp.qer_table");
+		/* a basic table shorter than 15 DWORDs states no QER: nothing claimed */
+		b[11] = 9;
+		fh_sfdp_decode(b, FH_SFDP_LEN, &f);
+		expect(f.qer == -1 && f.qe_reg == NULL && f.qe_bit == -1 && f.density == 8388608u, "fh:sfdp.qer_absent");
+	}
+	/* the density's two forms (JESD216 DWORD2): bit 31 set = 2^N bits; N below a byte = unknown */
+	sfdp_gd(b);
+	b[0x34] = 0x21; b[0x35] = 0x00; b[0x36] = 0x00; b[0x37] = 0x80;        /* 2^33 bits = 1 GiB */
+	expect(fh_sfdp_decode(b, FH_SFDP_LEN, &f) == 0 && f.density == 1073741824u, "fh:sfdp.density_pow2");
+	b[0x34] = 0x02;
+	expect(fh_sfdp_decode(b, FH_SFDP_LEN, &f) == 0 && f.density == 0, "fh:sfdp.density_tiny");
+
+	/* the quad-enable bit SET: an SR1 bit from the door's sr1 (05h on every part); an SR2 bit from the door's "sr2" only where
+	 * it is 35h — the GD25Q64 (QE = S9, GD25Q64C §6) and the W25Q128 — never on the S25FL128S (its sr2 is 07h). Synthetic
+	 * register values. */
+	sfdp_gd(b);
+	fh_sfdp_decode(b, FH_SFDP_LEN, &f);
+	fh_parse_status("part gd25q64\njedec c84017\nsr1 0x00\nsr2 0x02\nerr_latch unsupported (x)\necc unsupported (x)\n", &s);
+	expect(fh_qe_set(&f, &s) == 1, "fh:gd.qe_set");
+	fh_parse_status("part gd25q64\njedec c84017\nsr1 0xff\nsr2 0xfd\nerr_latch unsupported (x)\necc unsupported (x)\n", &s);
+	expect(fh_qe_set(&f, &s) == 0, "fh:gd.qe_clear");
+	fh_parse_status("part s25fl128s1\njedec 0120184d0180\nsr1 0x00\nsr2 0x02\ncr1 0x02\nerr_latch p_err=0 e_err=0\n"
+			"ecc supported\n", &s);
+	expect(fh_qe_set(&f, &s) == -1, "fh:qe_set.sr2_not_35h");
+	b[0x6A] = 0x2F;                                     /* QER 010b: SR1 bit 6 */
+	fh_sfdp_decode(b, FH_SFDP_LEN, &f);
+	fh_parse_status("part x\njedec c84017\nsr1 0x40\nerr_latch unsupported (x)\necc unsupported (x)\n", &s);
+	expect(fh_qe_set(&f, &s) == 1, "fh:qe_set.sr1");
+	fh_parse_status("part x\njedec c84017\nsr1 0xbf\nerr_latch unsupported (x)\necc unsupported (x)\n", &s);
+	expect(fh_qe_set(&f, &s) == 0, "fh:qe_set.sr1_clear");
+	fh_parse_status(ST_GD, &s);
+	expect(fh_qe_set(&f, &s) == -1, "fh:qe_set.no_register");
+	/* the Macronix published tables name only a c22018 */
+	{
+		static const u8 hdr[32] = {0x53, 0x46, 0x44, 0x50, 0x06, 0x01, 0x02, 0xFF, 0x00, 0x06, 0x01, 0x10, 0x30, 0x00, 0x00,
+					   0xFF, 0xC2, 0x00, 0x01, 0x04, 0x10, 0x01, 0x00, 0xFF, 0x84, 0x00, 0x01, 0x02, 0xC0, 0x00,
+					   0x00, 0xFF};
+		static const u8 bfpt[20] = {0xE5, 0x20, 0xF9, 0xFF, 0xFF, 0xFF, 0xFF, 0x07, 0x44, 0xEB, 0x08, 0x6B, 0x08, 0x3B, 0x04,
+					    0xBB, 0xFE, 0xFF, 0xFF, 0xFF};
+		static const u8 mx[8] = {0x00, 0x36, 0x00, 0x27, 0x9D, 0xF9, 0xC0, 0x64};
+		memset(b, 0xFF, FH_SFDP_LEN);
+		put(b, 0, hdr, sizeof hdr);
+		put(b, 0x30, bfpt, sizeof bfpt);
+		b[0x6A] = 0x29;
+		put(b, 0x110, mx, sizeof mx);
+		fh_sfdp_decode(b, FH_SFDP_LEN, &f);
+		fh_sfdp_for_part(&f, "c22018");
+		int mx_kept = f.match && str_eq(f.match, "MX25L12845G");
+		fh_sfdp_decode(b, FH_SFDP_LEN, &f);
+		fh_sfdp_for_part(&f, "c84017c84017");
+		expect(mx_kept && f.match == NULL && fh_jedec_mx("c22018") && !fh_jedec_mx("c84017"), "fh:gd.for_part");
+	}
+
+	/* the scan plan on an 8 MiB part: the window ends at the last partition's end, not at the door's 16 MiB */
+	{
+		static const char T[] = "dev:    size   erasesize  name\n"
+					"mtd0: 00040000 00010000 \"uboot\"\n"
+					"mtd1: 00080000 00010000 \"uboot_env\"\n"
+					"mtd2: 00740000 00010000 \"linux\"\n"
+					"mtd3: 00500000 00010000 \"rootfs\"\n"
+					"mtd4: 00080000 00010000 \"rootfs_data\"\n";
+		static const s64 O[] = {0, 0x40000, 0xC0000, 0x300000, 0x780000};
+		int n = (int)mtd_rows(T, sizeof T - 1, m, FH_MTD_MAX);
+		for (int i = 0; i < n && i < 5; i++) m[i].offset = O[i];
+		expect(n == 5 && fh_scan_plan(&sc, FH_SCAN_ALL, m, (u32)n) == 0 && sc.u0 == 0 && sc.u1 == 475136 &&
+		       fh_unit_addr(sc.u1) == 0x800000u && sc.nparts == 3, "fh:gd.plan.all");
+		/* a partition past the door's window is cut at the window */
+		m[4].size = 0x1000000;
+		expect(fh_scan_plan(&sc, FH_SCAN_ALL, m, (u32)n) == 0 && sc.u1 == FH_UNITS, "fh:plan.all.clip");
+	}
+
+	/* the run: exit 1 (not every register readable), the document and the text */
+	memset(&r, 0, sizeof r);
+	r.available = r.status_read = true;
+	fh_parse_status(ST_GD, &r.st);
+	r.errors = FH_E_PART_UNKNOWN;
+	r.uid_bits = -1;
+	r.sysfs_seen = true;
+	strlcpy(r.sysfs_part, "gd25q64", sizeof r.sysfs_part);
+	sfdp_gd(r.sfdp_raw);
+	r.sfdp_len = 16;
+	r.sfdp_read = true;
+	r.sfdp_source = "spi-nor";
+	fh_sfdp_decode(r.sfdp_raw, FH_SFDP_LEN, &r.sfdp);
+	fh_sfdp_for_part(&r.sfdp, r.st.jedec);
+	expect(fh_exit_code(&r) == 1, "fh:gd.exit");
+	sb_init(&sb, doc, sizeof doc);
+	fh_render(&sb, &r);
+	expect(sb_ok(&sb) && has(doc, "\"supported\":false,\"part\":\"unknown\",\"jedec\":\"c84017c84017\",\"sysfs_part\":\"gd25q64\","
+				  "\"part_match\":null,\"registers\":{\"sr1\":null,\"sr2\":null,\"sr3\":null,\"cr1\":null,\"scur\":null}") &&
+	       has(doc, "\"err_latch\":{\"supported\":false,\"p_err\":null,\"e_err\":null,\"reason\":\"part not recognised\"}") &&
+	       has(doc, "\"qer\":6,") && has(doc, "\"published_match\":null,\"source\":\"spi-nor\",\"density\":8388608,"
+					     "\"quad_enable\":{\"register\":\"sr2\",\"bit\":1,\"from\":\"spi-nor default\",\"set\":null},") &&
+	       has(doc, "\"errors\":[\"part_unknown\"]"), "fh:gd.render");
+	sb_init(&sb, doc, sizeof doc);
+	fh_render_text(&sb, &r);
+	expect(sb_ok(&sb) && has(doc, "part            : unknown (JEDEC c84017c84017); spi-nor found gd25q64\n") &&
+	       has(doc, "registers       : not read (the kernel's health door does not know this part)\n") &&
+	       has(doc, "SFDP            : revision 1.6, 2 table(s), basic table 16 DWORDs, 8192 KiB (spi-nor's copy, read at start-up)\n") &&
+	       has(doc, "quad enable     : sr2 bit 1 (spi-nor's default for this part's SFDP), not read\n") &&
+	       !strstr(doc, "Macronix") && !strstr(doc, "MX25"), "fh:gd.text");
 }
 
 int main(void)
 {
 	t_mx();
+	t_gd();
 	t_status();
 	t_uid();
 	t_misc();

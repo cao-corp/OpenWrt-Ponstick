@@ -74,7 +74,7 @@ OEM_ONLY = {"g010g_r": (65528, 0), "fgw6": (373, 0)}
 # S2's plant (W1334 part M15 (d)): synth_tables' 46 entry turned into a class of its own (`replaces`, attribute 8 of 8 bytes)
 S2_PLANT = (('{"class":46,"name":"SynthBridgeData","actions":256,"attrs"',
              '{"class":46,"name":"SynthBridgeData","actions":256,"replaces":true,"attrs"'),
-            ('{"n":8,"name":"Delay","size":2,"access":"R"}]', '{"n":8,"name":"Delay","size":8,"access":"R"}]'))
+            ('{"n":8,"size":2,"access":"R"}]', '{"n":8,"size":8,"access":"R"}]'))
 
 
 class Broken(Exception):

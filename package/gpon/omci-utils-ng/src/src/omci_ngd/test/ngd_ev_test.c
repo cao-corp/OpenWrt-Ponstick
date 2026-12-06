@@ -160,13 +160,13 @@ static void t_ploam(void)
 	/* a DS message of every type decodes to a name and numbers only */
 	ngd_ev_init(&m);
 	static const u8 c_uo[10] = { 32, 8, 4, 0xaa, 0xab, 0x59, 0x83, 0x25, 0x01, 0x02 };
-	static const u8 c_sn[10] = { 3, 'H', 'W', 'T', 'C', 0x6f, 0x97, 0x62, 0x9b, 0 };
+	static const u8 c_sn[10] = { 3, 'H', 'W', 'T', 'C', 0x5e, 0xed, 0x1a, 0x2b, 0 };
 	static const u8 c_rt[10] = { 0, 0, 0, 0x12, 0x34, 0, 0, 0, 0, 0 };
 	static const u8 c_al[10] = { 0x40, 0x10, 1, 0, 0, 0, 0, 0, 0, 0 };   /* Alloc-ID 1025 = 0x401: abcdefgh ijkl0000 */
 	static const u8 c_pid[10] = { 0x21, 'P', 'O', 'N', '\\', '7', 0x01, 0, 0x01, 0x2c };
 	static const u8 c_dsn[10] = { 0xff, 'A', 'B', 'C', 'D', 1, 2, 3, 4, 0 };
 	static const u8 c_port[10] = { 1, 0x12, 0x30, 0, 0, 0, 0, 0, 0, 0 };
-	static const u8 c_snu[10] = { 'H', 'W', 'T', 'C', 0x6f, 0x97, 0x62, 0x9b, 0x12, 0x34 };
+	static const u8 c_snu[10] = { 'H', 'W', 'T', 'C', 0x5e, 0xed, 0x1a, 0x2b, 0x12, 0x34 };
 	u64 t = 10;
 	/* our own serial first (the upstream Serial_Number_ONU): the reference for the downstream ones */
 	n = ploam_el(b, NGD_ONU_EV_PLOAM_US, 0xff, 0x01, c_snu); ngd_ev_onu(&m, t++, b, n, false);
@@ -182,7 +182,7 @@ static void t_ploam(void)
 	d = render(&m);
 	expect(has(d, "\"name\":\"Upstream_Overhead\",\"onu_id\":255,\"secret\":false,\"info\":\"guard=32 t1=8 t2=4 flags=0x25 preeq=258\",\"ident\":null"),
 	       "ev: Upstream_Overhead decoded");
-	expect(has(d, "\"name\":\"Assign_ONU-ID\",\"onu_id\":255,\"secret\":false,\"info\":\"assign=3 target=self\",\"ident\":\"<UNIT-GPON-SERIAL>\""),
+	expect(has(d, "\"name\":\"Assign_ONU-ID\",\"onu_id\":255,\"secret\":false,\"info\":\"assign=3 target=self\",\"ident\":\"HWTC5EED1A2B\""),
 	       "ev: Assign_ONU-ID for our own serial: serial in ident");
 	expect(has(d, "\"name\":\"Ranging_Time\",\"onu_id\":3,\"secret\":false,\"info\":\"path=0 eqd=4660\""), "ev: Ranging_Time decoded");
 	expect(has(d, "\"name\":\"Assign_Alloc-ID\",\"onu_id\":3,\"secret\":false,\"info\":\"alloc=1025 type=1\""), "ev: Assign_Alloc-ID decoded");
@@ -194,7 +194,7 @@ static void t_ploam(void)
 	       "ev: Disable_Serial_Number decoded; the other module named by its pseudonym (TASKS #786)");
 	expect(!has(d, "ABCD") && !leaks(d, c_dsn + 1, 8), "ev: another ONU's serial is not kept");
 	expect(has(d, "\"info\":\"port=291 enable=1\""), "ev: Configure_Port-ID decoded");
-	expect(has(d, "\"dir\":\"us\",\"id\":1,\"name\":\"Serial_Number_ONU\",\"onu_id\":255,\"secret\":false,\"info\":\"gem=1 power=0\",\"ident\":\"<UNIT-GPON-SERIAL>\""),
+	expect(has(d, "\"dir\":\"us\",\"id\":1,\"name\":\"Serial_Number_ONU\",\"onu_id\":255,\"secret\":false,\"info\":\"gem=1 power=0\",\"ident\":\"HWTC5EED1A2B\""),
 	       "ev: Serial_Number_ONU: serial in ident");
 	expect(has(d, "\"id\":42,\"name\":\"unknown\",\"onu_id\":3,\"secret\":false,\"info\":\"\",\"ident\":null"),
 	       "ev: an unknown type keeps no byte");

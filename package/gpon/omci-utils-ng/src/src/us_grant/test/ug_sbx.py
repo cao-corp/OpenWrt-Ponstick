@@ -105,8 +105,9 @@ def series(start, steps):
     return out
 
 
-def model(samples, window_ms, s0=5, s1=5, signal_at=None, ids=None, split=True):
-    """what us_grant must print for these samples: the sampling loop of us_grant.c main() and ug_core.c's rules, re-written"""
+def model(samples, window_ms, s0=5, s1=5, signal_at=None, ids=None, split=True, lost=(0, 0)):
+    """what us_grant must print for these samples: the sampling loop of us_grant.c main() and ug_core.c's rules, re-written.
+    lost: gtc_alarm's allocations_lost at the window's start and end (None = no gtc_alarm view)"""
     t0 = samples[0][0]
     deadline = t0 + window_ms * 1000
     errs, used = set(), 0
@@ -204,13 +205,20 @@ def model(samples, window_ms, s0=5, s1=5, signal_at=None, ids=None, split=True):
             load = "loaded"
         else:
             load = "idle"
+    # W1437 SO: the allocations the module refused during the window — any while loaded: "refused", no OLT cap measured
+    la = lost[1] - lost[0] if lost is not None and lost[1] >= lost[0] else None
+    if la is None:
+        errs.add("no_lost")
+    if load in ("capped", "loaded") and la:
+        load = "refused"
     out = {
         "intervals": {"valid": acc["valid"], "full": acc["full"], "stalled": acc["stalled"], "implausible": acc["implausible"]},
         "elapsed_ms": rnd(samples[used - 1][0] - t0, 1000), "measured_ms": rnd(acc["dt"], 1000),
         "ploam_state": {"start": s0 if s0 >= 0 else None, "end": s1 if s1 >= 0 else None}, "o5": o5, "load": load,
         "grant_kbps": gk,
         "buckets": {"count": len(buckets), "loaded": sum(loaded)},
-        "cap_kbps": rnd(plateau[1] * 8000, plateau[2]) if (o5 and load and plateau) else None,
+        "cap_kbps": rnd(plateau[1] * 8000, plateau[2]) if (o5 and load and plateau and load != "refused") else None,
+        "lost_allocs": la,
         "plateau": None if not plateau else {
             "kbps": rnd(plateau[1] * 8000, plateau[2]), "min_kbps": plateau[4], "max_kbps": plateau[5],
             "spread_pm": rnd((plateau[5] - plateau[4]) * 1000, plateau[5]), "buckets": plateau[0], "ms": rnd(plateau[2], 1000),
@@ -256,7 +264,7 @@ def model(samples, window_ms, s0=5, s1=5, signal_at=None, ids=None, split=True):
                                      "bytes_per_hit": rnd(by, hi), "share_pm": sh,
                                      "est_kbps": rnd(gk * sh, 1000) if (tot and have and o5) else None})
     order = ["no_octrlg", "octrlg_inactive", "parse", "octrlg_off", "no_status", "not_o5", "stalled", "implausible",
-             "interrupted", "no_split", "split_parse", "octrlg_lost", "too_short"]
+             "interrupted", "no_split", "split_parse", "octrlg_lost", "too_short", "no_lost"]
     out["errors"] = [e for e in order if e in errs]
     return out, used
 
@@ -274,9 +282,14 @@ def octrlg_text(t, c, extra=""):
     return s + "password       = %s\n" % CANARY + extra
 
 
-def write_case(root, samples, s0=5, s1=5, ids=IDS, signal_at=None, inactive=False):
+def write_case(root, samples, s0=5, s1=5, ids=IDS, signal_at=None, inactive=False, lost=(0, 0)):
     shutil.rmtree(root, ignore_errors=True)
     os.makedirs(os.path.join(root, "sbx"))
+    if lost is not None:            # gtc_alarm's shape around the one line read (W1437 SO), a canary in it
+        for n, v in enumerate(lost):
+            open(os.path.join(root, "sbx", "gtc_alarm.%d" % n), "w").write(
+                "alarm=0\nbwm_early_cur=3\nstart_offset_enable=0\nstart_offset_mode=auto\nstart_offset_bytes=0\n"
+                "allocations_lost=%d\nstart_offset_streak=0\nnote=%s\n" % (v, CANARY))
     for i, (t, c) in enumerate(samples):
         extra = "signal=15\n" if signal_at == i else ""
         txt = "octrlg not activated\n" if (inactive and i == 0) else octrlg_text(t, dict(c), extra)
@@ -321,11 +334,11 @@ def compare(name, d, want):
 DOCS = []
 
 
-def scenario(a, name, samples, window_ms=3000, s0=5, s1=5, ids=IDS, signal_at=None, rc=0, args=()):
+def scenario(a, name, samples, window_ms=3000, s0=5, s1=5, ids=IDS, signal_at=None, rc=0, args=(), lost=(0, 0)):
     root = os.path.join(a.work, "sbx_" + name)
-    write_case(root, samples, s0, s1, ids, signal_at)
+    write_case(root, samples, s0, s1, ids, signal_at, lost=lost)
     want, used = model(samples, window_ms, s0 if s0 is not None else -1, s1 if s1 is not None else -1, signal_at, ids,
-                       split="--no-split" not in args)
+                       split="--no-split" not in args, lost=lost)
     d, p = run_sbx(a, root, "--window", str(window_ms), *args)
     compare("sbx.%s" % name, d, want)
     check("sbx.%s.rc" % name, p.returncode == rc, (p.returncode, p.stderr[-300:]))
@@ -377,6 +390,16 @@ def g_sbx(a):
     scenario(a, "no_split", series({}, full(16)), ids=None)
     d, _, _ = scenario(a, "no_split_flag", series({}, full(16)), args=("--no-split",))   # the file exists: never read
     check("sbx.no_split_flag.unread", sec(d).get("split") is None and sec(d).get("alloc_ids") == [], sec(d))
+    # W1437 SO: grants the module refused during the 400 Mbit/s plateau — "refused", no cap, the count; idle stays idle; no
+    # gtc_alarm view (an older driver) or a count that went back (an interval reset): no_lost, the verdict as before
+    d, _, _ = scenario(a, "refused_400", series({}, full(16)), lost=(1000, 5200))
+    check("sbx.refused_400.values", sec(d).get("load") == "refused" and sec(d).get("cap_kbps") is None and
+          sec(d).get("lost_allocs") == 4200 and (sec(d).get("plateau") or {}).get("kbps") == 400000, sec(d))
+    scenario(a, "refused_idle", series({}, full(16, g=3744000, da=600, idl=716800, al=803)), lost=(10, 99))
+    d, _, _ = scenario(a, "no_lost", series({}, full(16)), lost=None)
+    check("sbx.no_lost.values", sec(d).get("load") == "capped" and sec(d).get("lost_allocs") is None and
+          "no_lost" in sec(d).get("errors", []), sec(d))
+    scenario(a, "lost_back", series({}, full(16)), lost=(5000, 10))
     g_live(a)
     # "octrlg not activated": rc 2, the document says why
     root = os.path.join(a.work, "sbx_inactive")
@@ -634,6 +657,7 @@ def g_mips(a):
     shutil.rmtree(pre, ignore_errors=True)
     os.makedirs(onu)
     open(os.path.join(onu, "status"), "w").write("PLOAM[0]\ncurrent state = 5\nprevious state = 4\n")
+    open(os.path.join(onu, "gtc_alarm"), "w").write("alarm=0\nallocations_lost=6835\nstart_offset_mode=auto\n")
     open(os.path.join(onu, "tcont_grant"), "w").write(
         "samples=64\nalloc=517 slot=0 omcc=0 hits=4 bytes=38052 bytes_per_s=1 idx_mask=0x2 flags_or=0x080\n")
     w = Writer(os.path.join(onu, "octrlg"))
@@ -680,7 +704,7 @@ def g_mips(a):
     sl = strace_lines(p.stderr)
     opens = [l for l in sl if re.search(r" open(at)?\(", l)]
     paths = set(re.findall(r'open(?:at)?\((?:[^,]*,)?"([^"]+)"', " ".join(opens)))
-    ok_paths = {"/proc/driver/onu/octrlg", "/proc/driver/onu/status", "/proc/driver/onu/tcont_grant"}
+    ok_paths = {"/proc/driver/onu/octrlg", "/proc/driver/onu/status", "/proc/driver/onu/tcont_grant", "/proc/driver/onu/gtc_alarm"}
     rw = [l for l in opens if re.search(r"O_(WRONLY|RDWR|CREAT|TRUNC|APPEND)", l)]
     writes = [l for l in sl if re.search(r" (write|writev|pwrite64|pwritev)\(", l) and not re.search(r" (write|writev)\(1,", l)]
     forbidden = [l for l in sl if re.search(r" (ioctl|unlink|unlinkat|rename|renameat2?|mkdir|mkdirat|ftruncate64|truncate64|"

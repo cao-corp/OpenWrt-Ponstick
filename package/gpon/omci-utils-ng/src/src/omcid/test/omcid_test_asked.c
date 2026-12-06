@@ -383,6 +383,41 @@ static void t_asked_expects(void)
 }
 OMCID_UTEST(t_asked_expects);
 
+/* W1446 RU (TASKS #871, I3): asked_unknown — of a model's unknown attributes, those this line's OLT READ (Get / Get current data /
+ * Get next naming them), with the count; a Set naming one is the OLT's own value and does not count; a coordinate of another form
+ * and an attribute never read are left out */
+static void t_asked_unknown(void)
+{
+	static const char *const ua[] = { "256.1", "256.4", "11.8", "263.5", "7.0.1", "bad" };
+	static char out[1024];
+	struct omcid_rbjson j;
+	const struct omcid_rb_ops *rb;
+	strbuf sb;
+	u8 b[32];
+	afix(NULL);
+	(void)olt_get(256, 0, 0x8000);          /* 256.1 read twice */
+	(void)olt_get(256, 0, 0x8000);
+	memset(b, 0, sizeof b);
+	b[0] = 0x01; b[3] = 0x05;               /* 11.8 written (mask 0x0100), never read */
+	(void)olt(OMCI_ACT_SET, 11, 0x0101, b, 5);
+	set_be16(b, 0x0800);                    /* 263.5 read once by Get current data */
+	(void)olt(OMCI_ACT_GET_CURRENT, 263, 0x8001, b, 2);
+	sb_init(&sb, out, sizeof out);
+	sb_putc(&sb, '{');
+	rb = omcid_rbjson_init(&j, &sb, false);
+	omcid_asked_unknown_render(rb, ua, ARRAY_LEN(ua));
+	sb_putc(&sb, '}');
+	sb_putc(&sb, 0);
+	expect(!sb.overflow && omcid_asked_reads(256, 1) == 2 && omcid_asked_reads(11, 8) == 0 &&
+	       str_eq(out, "{\"asked_unknown\":[{\"attr\":\"256.1\",\"reads\":2},{\"attr\":\"263.5\",\"reads\":1}]}"),
+	       "asked unknown: the unknown attributes the OLT read (256.1 x2, 263.5 x1); a written one (11.8), one never read (256.4) "
+	       "and a coordinate that names no attribute are left out");
+	if (!str_eq(out, "{\"asked_unknown\":[{\"attr\":\"256.1\",\"reads\":2},{\"attr\":\"263.5\",\"reads\":1}]}"))
+		SAY("  asked unknown: %s\n", out);
+	afix_done();
+}
+OMCID_UTEST(t_asked_unknown);
+
 /* ------------------------------------------------------------------------------------------------ bounds */
 static void t_asked_bound(void)
 {

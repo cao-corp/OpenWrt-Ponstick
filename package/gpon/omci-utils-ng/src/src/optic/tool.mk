@@ -35,31 +35,31 @@ OC_SHARED   := src/goi_decode/gd_core.c src/goi_decode/gd_fields.c src/config_on
                src/common/omng_board.c src/common/omng_board_sys.c
 OC_SHARED_O := $(patsubst %.c,$(BM)/obj/oc_%.o,$(notdir $(OC_SHARED)))
 
-$(BM)/obj/oc_gd_core.o: src/goi_decode/gd_core.c $(HDRS) | $(BM)/obj
+$(BM)/obj/oc_gd_core.o: src/goi_decode/gd_core.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -c $< -o $@
-$(BM)/obj/oc_gd_fields.o: src/goi_decode/gd_fields.c $(HDRS) | $(BM)/obj
+$(BM)/obj/oc_gd_fields.o: src/goi_decode/gd_fields.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -c $< -o $@
-$(BM)/obj/oc_co_goi.o: src/config_onu/co_goi.c $(HDRS) | $(BM)/obj
+$(BM)/obj/oc_co_goi.o: src/config_onu/co_goi.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -c $< -o $@
-$(BM)/obj/oc_co_inflate.o: src/config_onu/co_inflate.c $(HDRS) | $(BM)/obj
+$(BM)/obj/oc_co_inflate.o: src/config_onu/co_inflate.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -c $< -o $@
-$(BM)/obj/oc_co_pure.o: src/config_onu/co_pure.c $(HDRS_co_pure) | $(BM)/obj
+$(BM)/obj/oc_co_pure.o: src/config_onu/co_pure.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -c $< -o $@
-$(BM)/obj/oc_omng_status.o: src/common/omng_status.c $(HDRS) | $(BM)/obj
+$(BM)/obj/oc_omng_status.o: src/common/omng_status.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -c $< -o $@
 # W1178: the board fact config_apply's goi_defaults text and legacy-rewrite switch come from (src/common/omng_board.h)
-$(BM)/obj/oc_omng_board.o: src/common/omng_board.c src/common/omng_board.h src/common/omng_board_gen.h $(HDRS) | $(BM)/obj
+$(BM)/obj/oc_omng_board.o: src/common/omng_board.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -c $< -o $@
-$(BM)/obj/oc_omng_board_sys.o: src/common/omng_board_sys.c src/common/omng_board.h $(HDRS) | $(BM)/obj
+$(BM)/obj/oc_omng_board_sys.o: src/common/omng_board_sys.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -c $< -o $@
 
-$(BM)/obj/optic_cli.o: $(OMNG_SRC_optic) $(OPTIC_DIR)/optic_cal.h $(HDRS) | $(BM)/obj
+$(BM)/obj/optic_cli.o: $(OMNG_SRC_optic) | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -c $< -o $@
-$(BM)/obj/optic_cal.o: $(OPTIC_DIR)/optic_cal.c $(OPTIC_DIR)/optic_cal.h src/goi_decode/gd.h $(HDRS) | $(BM)/obj
+$(BM)/obj/optic_cal.o: $(OPTIC_DIR)/optic_cal.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -c $< -o $@
-$(BM)/obj/optic_cal_mut2.o: $(OPTIC_DIR)/optic_cal.c $(OPTIC_DIR)/optic_cal.h src/goi_decode/gd.h $(HDRS) | $(BM)/obj
+$(BM)/obj/optic_cal_mut2.o: $(OPTIC_DIR)/optic_cal.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -DOPTIC_MUTANT_TABLE -c $< -o $@
-$(BM)/obj/optic_sim.o: $(OPTIC_DIR)/optic_sim.c tests/fakedev_reply.h $(HDRS) | $(BM)/obj
+$(BM)/obj/optic_sim.o: $(OPTIC_DIR)/optic_sim.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -c $< -o $@
 
 # cases/optic.py's config_apply control cross-checks our SET payloads against omng goi_decode's wire values (the
@@ -82,7 +82,7 @@ $(BM)/optic_cli_test_mut2: $(BM)/obj/optic_cli.o $(BM)/obj/optic_cal_mut2.o $(BM
 
 # mut3: the no-stop mutant (optic_cal with -DOPTIC_MUTANT_NOSTOP: a failed SET stage keeps sending, the pre-W859 rule) —
 # cases/optic.py control_config_apply_lines asserts its fail.* rows CATCH it (the ioctl stream and the exit code diverge).
-$(BM)/obj/optic_cal_mut3.o: $(OPTIC_DIR)/optic_cal.c $(OPTIC_DIR)/optic_cal.h src/goi_decode/gd.h $(HDRS) | $(BM)/obj
+$(BM)/obj/optic_cal_mut3.o: $(OPTIC_DIR)/optic_cal.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -DOPTIC_MUTANT_NOSTOP -c $< -o $@
 $(BM)/optic_cli_test_mut3: $(BM)/obj/optic_cli.o $(BM)/obj/optic_cal_mut3.o $(BM)/obj/optic_sim.o $(OC_SHARED_O) $(BM)/libng.a
 	$(CC) $(STATICFL) $(LDSTATIC) -Wl,--wrap=ioctl -Wl,--wrap=rename -o $@ $(BM)/obj/optic_cli.o $(BM)/obj/optic_cal_mut3.o \
@@ -90,7 +90,7 @@ $(BM)/optic_cli_test_mut3: $(BM)/obj/optic_cli.o $(BM)/obj/optic_cal_mut3.o $(BM
 
 # mut4 (RV3): the in-place laser CSV write (optic_sim.c's -DOPTIC_SIM_INPLACE seam over io_replace_file) — cases/optic.py
 # control_config_save_atomic asserts a reset inside the write CATCHES it (the file left cut).
-$(BM)/obj/optic_sim_inplace.o: $(OPTIC_DIR)/optic_sim.c tests/fakedev_reply.h $(HDRS) | $(BM)/obj
+$(BM)/obj/optic_sim_inplace.o: $(OPTIC_DIR)/optic_sim.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OPTIC_INC) -DOPTIC_SIM_INPLACE -c $< -o $@
 $(BM)/optic_cli_test_mut4: $(BM)/obj/optic_cli.o $(BM)/obj/optic_cal.o $(BM)/obj/optic_sim_inplace.o $(OC_SHARED_O) $(BM)/libng.a
 	$(CC) $(STATICFL) $(LDSTATIC) -Wl,--wrap=ioctl -Wl,--wrap=rename -Wl,--wrap=io_replace_file -o $@ $(BM)/obj/optic_cli.o \

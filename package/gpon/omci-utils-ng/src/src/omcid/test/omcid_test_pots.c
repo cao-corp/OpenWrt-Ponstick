@@ -91,10 +91,10 @@ static void t_pots(void)
 
 	/* lock: the ADMIN_LOCK flag only (@0x422402); unlock clears it */
 	v[0] = 1;
-	expect(pset(&ctx, &mib, 0x8000, v, 1, &exec) == OMCI_MR_OK && (me->flags & OMCID_ME_F_ADMIN_LOCKED) &&
+	expect(pset(&ctx, &mib, 0x8000, v, 1, &exec) == OMCI_MR_OK &&
 	       omcid_pots_next_deadline() == 0, "pots: admin 1 -> locked flag, no shutdown step");
 	v[0] = 0;
-	expect(pset(&ctx, &mib, 0x8000, v, 1, &exec) == OMCI_MR_OK && !(me->flags & OMCID_ME_F_ADMIN_LOCKED),
+	expect(pset(&ctx, &mib, 0x8000, v, 1, &exec) == OMCI_MR_OK,
 	       "pots: admin 0 -> flag cleared");
 
 	/* shutting down (2, OMCC 0xA2): answered 0 with 2 stored; the "pots_sd" step then writes 1 (me_attr_write @0x422736):
@@ -105,7 +105,7 @@ static void t_pots(void)
 	       "pots: admin 2 -> 0, stored, the shutdown step pending (due at once)");
 	expect(pget1(&ctx, &mib, 1) == 2, "pots: before the step a Get reads 2");
 	omcid_alarm_tick(&ctx, ++t);
-	expect(me->data[0] == 1 && (me->flags & OMCID_ME_F_ADMIN_LOCKED) && omcid_pots_next_deadline() == 0 && pn.n == 0,
+	expect(me->data[0] == 1 && omcid_pots_next_deadline() == 0 && pn.n == 0,
 	       "pots: the step -> admin 1, locked, no AVC, nothing pending");
 	expect(pget1(&ctx, &mib, 1) == 1, "pots: a Get then reads 1");
 

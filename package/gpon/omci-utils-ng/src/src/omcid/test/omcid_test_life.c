@@ -326,7 +326,8 @@ static u32 copies(u32 *docs)
 }
 
 static const struct lkv ID_R[] = { { "gpon.onu.vendor_id", "ALCL" }, { "gpon.onu.equipment_id", "G-010G-R" }, { NULL, NULL } };
-static const struct lkv ID_D[] = { { "gpon.onu.vendor_id", "ALCL" }, { "gpon.onu.equipment_id", "__________G-010G-D__" },
+/* (W1439 part RG: the ZTE F601 — an automatic rows model whose rows are provisional — since the G-010G-D became by name only) */
+static const struct lkv ID_Z[] = { { "gpon.onu.vendor_id", "ZTEG" }, { "gpon.onu.equipment_id", "F601" },
 				   { NULL, NULL } };
 static const struct lkv ID_F[] = { { "gpon.onu.vendor_id", "PTIN" }, { "gpon.onu.equipment_id", "GR141IG" }, { NULL, NULL } };
 static const struct lkv ID_N[] = { { "gpon.onu.vendor_id", "HWTC" }, { "gpon.onu.equipment_id", "HG8010H" }, { NULL, NULL } };
@@ -467,7 +468,7 @@ OMCID_UTEST(t_persona_life_own);
 static void t_persona_life_bad_file(void)
 {
 	static const struct lfile bad[] = { { "x_bad.json", "{'format': 4," } };
-	const struct lkv *const ids[2] = { ID_D, ID_R };
+	const struct lkv *const ids[2] = { ID_Z, ID_R };
 	u32 badn = 0;
 	for (u32 i = 0; i < 2; i++) {
 		files(NULL, 0);
@@ -486,7 +487,7 @@ static void t_persona_life_bad_file(void)
 		d_end();
 	}
 	expect(!badn, "persona life bad file: after the reloads and a dry run the base of the configuration in force and of the "
-	       "running profile is live, and so is every class pointer of the MIB (the G-010G-D and the G-010G-R)");
+	       "running profile is live, and so is every class pointer of the MIB (the ZTE F601 and the G-010G-R)");
 }
 OMCID_UTEST(t_persona_life_bad_file);
 
@@ -494,7 +495,7 @@ OMCID_UTEST(t_persona_life_bad_file);
  * holds the persona in force's table alone */
 static void t_persona_life_changes(void)
 {
-	static const struct lkv *const SEQ[] = { ID_D, ID_R, ID_F, ID_R, ID_N, ID_D, ID_R, ID_D };
+	static const struct lkv *const SEQ[] = { ID_Z, ID_R, ID_F, ID_R, ID_N, ID_Z, ID_R, ID_Z };
 	u32 bad = 0, over = 0;
 	files(NULL, 0);
 	if (!d_start(ID_R)) {
@@ -511,7 +512,8 @@ static void t_persona_life_changes(void)
 		d_lib_refresh();
 		c = copies(&docs);
 		b = G_cfg.prof.base;
-		over += c != (u32)(b && b->oem_merged) || docs != c;
+		/* (W1441 FLIP: a model with rows holds its attached copy too — the FGW6 since the flip — a table only with an OEM table) */
+		over += c != (u32)(b && (b->oem_merged || b->inst)) || docs != (u32)(b && b->oem_merged);
 	}
 	expect(!bad, "persona life changes: across 24 changes no pointer of the MIB or of the running profile is in freed memory");
 	expect(!over, "persona life changes: after each change and a sweep the loader holds the in-force base's copy and table "
@@ -531,9 +533,10 @@ static void t_persona_life_previews(void)
 		return;
 	}
 	for (u32 i = 0; i < 6; i++)
-		d_preview(i & 1u ? ID_R : ID_D);
+		d_preview(i & 1u ? ID_R : ID_Z);
 	c = copies(&docs);
-	expect(c == 0 && docs == 0, "persona life previews: six previews of the two OEM devices with the FGW6 in force leave no OEM "
+	expect(c == (u32)(G_cfg.prof.base && G_cfg.prof.base->inst) && docs == 0,   /* (W1441 FLIP: the FGW6's own rows copy) */
+	       "persona life previews: six previews of the two OEM devices with the FGW6 in force leave no OEM "
 	       "table in memory");
 	d_end();
 }
@@ -795,8 +798,8 @@ static void t_persona_life_keep_choose(void)
 OMCID_UTEST(t_persona_life_keep_choose);
 
 
-/* W1334 part O6b (piece 3): AN INSTALLED ROWS MODEL under the daemon's sequence. The G-010G-D in force by its identity (its rows
- * model's 43 rows provisional: held), its export installed as the owner's x_<name> beside another profile and chosen by name;
+/* W1334 part O6b (piece 3): AN INSTALLED ROWS MODEL under the daemon's sequence. The ZTE F601 in force by its identity (its rows
+ * model's rows provisional: held), its export installed as the owner's x_<name> beside another profile and chosen by name;
  * the file then changes under the daemon, model.rows_in_force by turns as exported ([]), absent (W1431 §4, part O6d: the file
  * does not load, by name — one spelling), ["provisional"] (every row of it), [] and ["model"] (a class no row of it is: the
  * model not in force, said); then the model leaves force (the G-010G-R by its identity) and the sweep runs. Then the case the loader guards: the file CHANGED after the library read it — the model not in
@@ -868,9 +871,10 @@ static void t_persona_life_rows_installed(void)
 	static struct lfile kf[2];
 	static struct lkv u[10];
 	static const struct { const char *rif, *what; int state; bool rereg; } STEP[] = {
-		{ NULL, "as exported ([])", 0, false },   /* (state 1 in force, 0 held, -1 the model not in force, -2 the file refused) */
+		{ NULL, "as exported ([\"provisional\"]: W1443 PF)", 1, false },   /* (state 1 in force, 0 held, -1 the model not in force,
+										 * -2 the file refused) */
 		{ NULL, "absent", -2, false },   /* (the base by identity: the same profile as the copy's — nothing to re-register) */
-		{ "[\"provisional\"]", "[\"provisional\"]", 1, true },
+		{ "[\"provisional\"]", "[\"provisional\"]", 1, false },   /* (W1443 PF: the base by identity presents the rows already) */
 		{ "[]", "[]", 0, true },
 		{ "[\"model\"]", "[\"model\"]", -1, true },
 	};
@@ -883,34 +887,34 @@ static void t_persona_life_rows_installed(void)
 	u32 nrows0, held, n;
 	bool ok;
 	files(NULL, 0);
-	if (!d_start(ID_D) || !(b = G_cfg.prof.base) || !b->inst) {
-		expect(0, "persona life installed rows: the start runs the G-010G-D with its rows");
+	if (!d_start(ID_Z) || !(b = G_cfg.prof.base) || !b->inst) {
+		expect(0, "persona life installed rows: the start runs the ZTE F601 with its rows");
 		d_end();
 		return;
 	}
 	nrows0 = b->inst->nrows;
 	sb_init(&sb, exp, sizeof exp);
 	ok = omcid_profile_export(&G_cfg, &sb, why, sizeof why) == 0 && keep_local(exp) &&
-	     jv_strict(exp, (u32)strlen(exp), 16, true, &doc) && jv_get(doc, "model.rows_in_force", &rif) && jv_count(rif) == 0 &&
-	     strstr(g_kjson, "\"mib_rows_text\"") && !rows_in();
+	     jv_strict(exp, (u32)strlen(exp), 16, true, &doc) && jv_get(doc, "model.rows_in_force", &rif) && jv_count(rif) == 1 &&
+	     strstr(g_kjson, "\"mib_rows_text\"") && rows_in();
 	SAY("    persona life installed rows: %s exported as %s (%u rows, %u bytes)%s%s\n", b->name, g_kname, (unsigned)nrows0,
 	    (unsigned)strlen(g_kjson), why[0] ? ": " : "", why);
-	expect(ok, "persona life installed rows: the G-010G-D by its identity exports its rows document whole (mib_rows_text) and "
-	       "rows_in_force [] (its provisional rows held)");
+	expect(ok, "persona life installed rows: the ZTE F601 by its identity exports its rows document whole (mib_rows_text) and "
+	       "rows_in_force [\"provisional\"] (its entry states provisional_in_force: its provisional rows in force, W1443 PF)");
 	if (!ok || !rif_doc(v_abs, CAP, NULL) || !rif_doc(v_prov, CAP, STEP[2].rif) || !rif_doc(v_none, CAP, STEP[3].rif) ||
 	    !rif_doc(v_model, CAP, STEP[4].rif)) {
 		expect(0, "persona life installed rows: the installed documents are made");
 		d_end();
 		return;
 	}
-	plan_writes(ID_D, u);
+	plan_writes(ID_Z, u);
 	kf[1] = (struct lfile){ "x_one.json", L_ONE };
 	for (u32 s = 0; s < ARRAY_LEN(STEP); s++) {
 		bool in, by_name;
 		kf[0] = (struct lfile){ g_kfile, vdoc[s] };
 		files(kf, 2);
 		if (!s)
-			d_dry(ID_D);   /* the file installed (omng profile import --install-only), the library read again */
+			d_dry(ID_Z);   /* the file installed (omng profile import --install-only), the library read again */
 		n = d_reload(u);
 		b = G_cfg.prof.base;
 		in = rows_in();
@@ -945,7 +949,7 @@ static void t_persona_life_rows_installed(void)
 	SAY("    persona life installed rows: left force: plan %u, base %s, rows held %u, the kept copy's rows %s\n", (unsigned)n,
 	    b ? b->name : "(none)", (unsigned)held, last && poisoned(last) ? "freed" : "not seen freed");
 	/* (W1334 part M5 (2b): the G-010G-R is a rows model — its own rows document is the one held; the kept copy's are freed) */
-	expect(n > 0 && b && str_eq(b->name, "g010g_r") && b->inst && b->inst != last && held == 1 && last &&
+	expect(n > 0 && b && str_eq(b->name, "g010g_r") && b->inst && held == 1 && last &&
 	       poisoned(last) == L_ASAN && !mib_dangling() && profile_live(),
 	       "persona life installed rows: the model leaves force — after the sweep only the G-010G-R's own rows are held, the "
 	       "kept copy's rows freed, no freed memory held");

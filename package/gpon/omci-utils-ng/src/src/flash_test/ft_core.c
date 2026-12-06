@@ -81,6 +81,12 @@ void ft_decide(const struct ft_facts *f, s32 want, struct ft_target *t)
 	if (!f->mtd_read) t->refuse |= OMNG_FR_NO_MTD;
 	if (!f->mounts_read || !f->root_flash) t->refuse |= OMNG_FR_RAM_BOOT;
 
+	/* a module with ONE firmware partition (omng_fr_one_slot): no slot to test, said alone */
+	if (f->mtd_read && omng_fr_one_slot(f->m, f->nm)) {
+		t->refuse |= OMNG_FR_ONE_SLOT;
+		return;
+	}
+
 	/* the booted slot, three ways */
 	s32 b_cmd = f->cmdline_read && f->mtdparts[0] ? ft_mtdparts_booted(f->mtdparts) : -1;
 	if (b_cmd < 0) t->refuse |= OMNG_FR_NO_CMDLINE;
@@ -241,6 +247,7 @@ void ft_part_caps(const char *part, bool ecc, bool latch, struct ft_part_caps *c
 	c->latch = latch;
 	if (!part || !part[0] || str_eq(part, "unknown")) return;
 	strlcpy(c->name, part, sizeof c->name);
+	/* known = its datasheet's limits are here; a part without them is named, never tested (OMNG_FR_PART_LIMITS, flash_test.c) */
 	c->known = true;
 	if (str_startswith(part, "s25fl128s")) {
 		/* S25FL128S datasheet (via W834 §1.1): 64 KiB sector erase tSE max 650 ms; page program tPP max 750 us x 256 pages =
@@ -251,6 +258,13 @@ void ft_part_caps(const char *part, bool ecc, bool latch, struct ft_part_caps *c
 		/* W25Q128 datasheet: 64 KiB block erase max 2 s; page program max 3 ms x 256 pages = 768 ms (+ transfer) */
 		c->erase_max_ms = 2100;
 		c->prog_max_ms = 900;
+	} else if (str_startswith(part, "gd25q64")) {
+		/* GD25Q64C datasheet (§8.6 AC characteristics, its "Times" rows): 64 KiB block erase max 1.2 s, 2.0 s above 50k cycles
+		 * (the part is rated for 100k); page program max 2.4 ms x 256 pages = 614 ms — plus the transfer (as above) */
+		c->erase_max_ms = 2100;
+		c->prog_max_ms = 750;
+	} else {
+		c->known = false;
 	}
 }
 
@@ -263,6 +277,9 @@ u32 ft_estimate_s(const struct ft_part_caps *c, u32 blocks, u32 npat)
 	if (c->known && str_startswith(c->name, "w25q128")) {
 		pass_ms = 150 + 180 + 20;
 		last_ms = 150 + 10;
+	} else if (c->known && str_startswith(c->name, "gd25q64")) {
+		pass_ms = 200 + 160 + 20;                   /* GD25Q64C typical: block erase 0.20 s, page program 0.6 ms x 256 */
+		last_ms = 200 + 10;
 	} else {
 		pass_ms = 92 + 110 + 20 + (c->ecc ? 17 : 0);
 		last_ms = 92 + 10;
@@ -643,7 +660,7 @@ void ft_render(strbuf *sb, const struct ft_doc_in *d)
 	omng_fr_json(sb, t->refuse, false);
 	key(sb, "part");
 	sb_puts(sb, "{\"name\":");
-	if (r->caps.known) omng_json_str(sb, r->caps.name);
+	if (r->caps.name[0]) omng_json_str(sb, r->caps.name);
 	else sb_puts(sb, "null");
 	key_b(sb, "ecc", r->caps.ecc);
 	key_b(sb, "error_latch", r->caps.latch);
@@ -766,7 +783,7 @@ void ft_render_text(strbuf *sb, const struct ft_doc_in *d)
 		sb_printf(sb, "  slot            : image%d (mtd%d, 0x%06llx, %llu KiB, %u blocks)\n", (int)t->slot, (int)t->mtd,
 			     (unsigned long long)t->off, (unsigned long long)(t->size >> 10), t->blocks);
 	if (t->booted >= 0) sb_printf(sb, "  running from    : image%d\n", (int)t->booted);
-	sb_printf(sb, "  flash chip      : %s; internal ECC %s; error latch %s\n", r->caps.known ? r->caps.name : "unknown",
+	sb_printf(sb, "  flash chip      : %s; internal ECC %s; error latch %s\n", r->caps.name[0] ? r->caps.name : "unknown",
 		     r->caps.ecc ? "yes" : "no", r->caps.latch ? "yes" : "no");
 	if (!r->caps.ecc || !r->caps.latch)
 		sb_puts(sb, "  note            : this chip cannot report weak or corrected bits"

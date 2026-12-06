@@ -383,7 +383,7 @@ u16 sfp_ddm_flags(const u16 thr[4][5], int warn, const u16 v[5])
 }
 
 /* D31: the MA5671A factory alarm/warning thresholds, A2[0..39]. PROVENANCE (DATA): the spare unit's stored
- * `sfp_a2_info` (SN <UNIT-GPON-SERIAL>), identical in both CRC-valid copies of every full env dump of it in
+ * `sfp_a2_info` (SN HWTC5EED1A2B), identical in both CRC-valid copies of every full env dump of it in
  * device_backup/spare/ — 23 dumps, 46 copies, from spare_mtd1_uboot_env.bin (file dated 2026-07-09, before any of
  * our tools wrote its env) to pre_r591_uboot_page_2026-09-29/mtd1.bin; the only MA5671A sample we have with non-zero
  * thresholds (the live unit's and the second tester's are all zero — S2 victims). INFERENCE: Huawei programs every

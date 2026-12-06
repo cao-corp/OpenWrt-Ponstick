@@ -34,9 +34,14 @@
 #    The recipe runs are omcid's own (TASKS #632 N2.2 / N2.3). Design and measurements: port_scoping/omci_utils/DESIGN_OMNG_492.md.
 #
 # SOURCE: the omci-utils-ng tree of the main repository (../../omci-utils-ng from the openwrt checkout), taken from its
-#   COMMITTED state — `git archive HEAD omci-utils-ng` — never the working tree: agents edit that tree while images are
+#   COMMITTED state — `git archive <commit> omci-utils-ng` — never the working tree: agents edit that tree while images are
 #   built, and an image must not carry half of an edit. So COMMIT omci-utils-ng before building an image; the commit is
-#   recorded in the image at /usr/share/omci-ng/SOURCE. The source overlay zip (make_overlay_zip.sh) stages the tree
+#   recorded in the image at /usr/share/omci-ng/SOURCE. <commit> (W1438 BLS3) is the LAST commit that changed omci-utils-ng
+#   or lang_repack (the two trees the release ships from that commit, release_record.py SHIPPED_MAIN), not HEAD: their
+#   trees there ARE HEAD's (checked below, else HEAD), so the image is the same — but a commit that touches neither (a doc,
+#   a ledger, a translation, a tool of port_scoping) no longer changes SOURCE, the package, the image's apk database and so
+#   every stamped test row that copies the rootfs (r687: 7 omci-utils-ng + 16 luci rows re-ran, ~530 + ~550 s, for
+#   0f1a36fce, a port_scoping-only commit). The source overlay zip (make_overlay_zip.sh) stages the tree
 #   into ./src/ of this package; when ./src/Makefile exists it is used instead (no git there).
 #   PKG_FILE_DEPENDS hashes the working tree into the prepare stamp — a conservative trigger; bless.sh cleans and
 #   recompiles this package every time anyway.
@@ -76,7 +81,7 @@ define Package/omci-utils-ng
   SUBMENU:=GPON
   TITLE:=omci-utils-ng: GPON helpers, one multi-call program /usr/sbin/omng (config_onu, monitor, pipes, sfp_i2c, vlan_injector, …) + omci_ngd + our omcid
   DEPENDS:=@TARGET_lantiq_falcon +gpon-stack-bin +kmod-gpon-onu-drv +kmod-gpon-optic-drv \
-	+libuci +libubus +libubox +ubus +libuclient +libustream-mbedtls +zlib
+	+libuci +libubus +libubox +ubus +libuclient +libustream-mbedtls +libmbedtls +zlib
 endef
 
 # W892 (TASKS #657 A5; W887 §2.2-2.4; DESIGN_657_NATIVE_TOPOLOGY.md §2 "the assist split"): the Connection Assistant, the MIB
@@ -122,9 +127,11 @@ ifneq ($(OMCI_NG_REPO),)
 define Build/Prepare
 	rm -rf $(PKG_BUILD_DIR)
 	mkdir -p $(PKG_BUILD_DIR)
-	git -C $(OMCI_NG_REPO) archive --format=tar HEAD omci-utils-ng | tar -xf - --strip-components=1 -C $(PKG_BUILD_DIR)
+	c=$$$$(git -C $(OMCI_NG_REPO) log -1 --format=%H HEAD -- omci-utils-ng lang_repack); \
+	{ [ -n "$$$$c" ] && git -C $(OMCI_NG_REPO) diff --quiet "$$$$c" HEAD -- omci-utils-ng lang_repack; } || c=HEAD; \
+	git -C $(OMCI_NG_REPO) archive --format=tar "$$$$c" omci-utils-ng | tar -xf - --strip-components=1 -C $(PKG_BUILD_DIR) && \
 	printf 'omci-utils-ng %s-r%s from git %s (tree %s)%s\n' '$(PKG_VERSION)' '$(PKG_RELEASE)' \
-		"$$$$(git -C $(OMCI_NG_REPO) rev-parse --short=12 HEAD)" "$$$$(git -C $(OMCI_NG_REPO) rev-parse --short=12 HEAD:omci-utils-ng)" \
+		"$$$$(git -C $(OMCI_NG_REPO) rev-parse --short=12 "$$$$c")" "$$$$(git -C $(OMCI_NG_REPO) rev-parse --short=12 "$$$$c:omci-utils-ng")" \
 		"$$$$(git -C $(OMCI_NG_REPO) diff --quiet HEAD -- omci-utils-ng || echo ' — the working tree had UNCOMMITTED changes, not built')" \
 		> $(PKG_BUILD_DIR)/SOURCE
 endef
@@ -169,9 +176,13 @@ define Build/Compile
 	$(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-readelf -dW $(OMNG_OUT)/omcid.stripped | grep -q 'NEEDED.*libubus\.so' || { echo "omci-utils-ng: $(OMNG_OUT)/omcid.stripped does not link libubus (a stale static build?)" >&2; exit 1; }
 	# omng (TASKS #663): static — no PT_INTERP, so no NEEDED — and it carries the omci_ngd applet with libubus linked in
 	! $(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-readelf -lW $(OMNG_OUT)/omng | grep -q INTERP || { echo "omci-utils-ng: $(OMNG_OUT)/omng is not static" >&2; exit 1; }
-	# gh_issue (TASKS #764, #777 R2): dynamic, NEEDED = libuclient + libubox (+ libc.so); libustream-ssl is libuclient's dlopen
+	# gh_issue (TASKS #764, #777 R2): dynamic, NEEDED = libuclient + libubox + libz + libmbedcrypto (W1446 part RP: the sealed
+	# block, the image's own mbedTLS — +libmbedtls, which +libustream-mbedtls already pulls in) (+ libc.so); libustream-ssl is
+	# libuclient's dlopen
 	$(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-readelf -dW $(OMNG_OUT)/gh_issue.stripped | grep -q 'NEEDED.*libuclient\.so' || { echo "omci-utils-ng: $(OMNG_OUT)/gh_issue.stripped does not link libuclient" >&2; exit 1; }
-	test "$$$$($(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-nm $(OMNG_OUT)/omng.full | grep -cwE 'T (omng_omci_ngd_main|ubus_connect_ctx)')" = 2 || \
+	# (W1441 part FL: omng is linked as ONE LTO unit, so its symbols are local — `t` — and libubus is named by ubus_handle_data,
+	#  the socket reader ubus_connect_ctx installs: address-taken, it survives the link that inlines ubus_connect_ctx)
+	test "$$$$($(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-nm $(OMNG_OUT)/omng.full | grep -cwE '[Tt] (omng_omci_ngd_main|ubus_handle_data)')" = 2 || \
 	  { echo "omci-utils-ng: $(OMNG_OUT)/omng.full lacks the omci_ngd applet or libubus (a build from before TASKS #663?)" >&2; exit 1; }
 endef
 
@@ -227,6 +238,9 @@ define Package/omci-utils-ng/install
 	# --source) reads these lines
 	$(INSTALL_DIR) $(1)/usr/share/omci-ng/persona
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/build/personas.json $(1)/usr/share/omci-ng/personas.json
+	# W1446 ED1: the custom-profile editor's schema (src/presets/profile_schema.py: the statements a profile document may carry,
+	# generated from the compiler's and the loader's registries; luci.gpon profile_schema serves it)
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/build/profile_schema.json $(1)/usr/share/omci-ng/profile_schema.json
 	# W1303: each OEM table document is its own file, named by its OEM binary's sha256; omcid reads only the one the persona in
 	# force names (missing = no model persona, said in omcid.json persona.base.table). Gate 2kw clause T checks every one ships.
 	$(INSTALL_DIR) $(1)/usr/share/omci-ng/oem_tables
@@ -260,8 +274,9 @@ define Package/omci-utils-ng/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/src/config_onu/files/gpon_config_migrate $(1)/usr/libexec/omci-ng/gpon_config_migrate
 	$(INSTALL_DIR) $(1)/usr/share/omci-ng
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/SOURCE $(1)/usr/share/omci-ng/SOURCE
-	# the status schema: the rule of the logger's stripper (libomng_strip, linked into pon_watch, compiles it at start)
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/common/status_schema_v1.json $(1)/usr/share/omci-ng/status_schema_v1.json
+	# the status schema: the rule of the logger's stripper (libomng_strip, linked into pon_watch, compiles it at start) — the
+	# release build's compact copy (W1441 part FL: build/status_schema_v1.json, src/common/schema_dist.py; the same document)
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/build/status_schema_v1.json $(1)/usr/share/omci-ng/status_schema_v1.json
 	# /etc/omci-ng/ — the unit's own state (olt_type, sfp_a0_original, cred_change.state, the agent's trials, the unit_env
 	# snapshot …) — is kept across sysupgrade. (The ISP rules — rules.d, /etc/config/omci_rules, the user dir's README — left
 	# with the rules engine, TASKS #672 Part 2.)
@@ -334,6 +349,8 @@ define Package/omci-utils-ng-assist/install
 	# rails above) and its HTTP door: rpcd's ucode object omci.agent (every method runs `omng agent <verb> --json`) + its ACL group
 	$(INSTALL_DIR) $(1)/usr/share/omci-ng/agent $(1)/usr/share/rpcd/ucode $(1)/usr/share/rpcd/acl.d
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/agent/agent.uc $(1)/usr/share/omci-ng/agent/agent.uc
+	# W1440 part TU: a bounded trial's evidence collector, loaded by agent.uc from beside it (try --bounded is refused without it)
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/agent/trial_collect.uc $(1)/usr/share/omci-ng/agent/trial_collect.uc
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/agent/rpcd/omci.agent $(1)/usr/share/rpcd/ucode/omci.agent
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/agent/rpcd/omci-agent.json $(1)/usr/share/rpcd/acl.d/omci-agent.json
 endef

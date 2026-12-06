@@ -14,6 +14,12 @@
  *   txttcnt  (0x9814)         allocations served (= GTC ALL_TC on fibre, W769 §3.1)
  * All 32-bit and free-running: deltas are taken modulo 2^32 between samples UG_INTERVAL_MS apart (txtcnt wraps in 27.6 s at
  * the full line rate).
+ * ⚠ OCTRLG counts only the allocations the module SERVED. A grant the GTC framer refused (W1437 part SO: an OLT whose dynamic
+ * grants start at SStart 0 while the module's start offset is 0 — BWMSTAT TCOVLP+PLOGAP) never reaches OCTRLG, so a plateau
+ * there is what the module accepted, not what the OLT granted. The driver counts the refused ones (GTC_REJ_TC, as the 1 s
+ * sweep accumulates it): /proc/driver/onu/gtc_alarm `allocations_lost`, read at both ends of the window (lost_allocs). Any
+ * refused during an O5 window with load => load "refused" (cap_kbps null: no OLT cap was measured). DATA for the threshold 0:
+ * the household Huawei line reads 0 refused in service (DEVIATIONS B50's live read), a tester's line climbs every second.
  */
 #ifndef UG_H
 #define UG_H
@@ -94,6 +100,9 @@ struct ug_id {
 };
 /* 0 parsed (n rows, possibly 0) · -1 not the view's shape */
 int ug_parse_tcont_grant(const char *text, struct ug_id *ids, u32 cap, u32 *n);
+/* /proc/driver/onu/gtc_alarm's `allocations_lost=` line (the refused-allocation count of the current counter interval,
+ * DEVIATIONS B64): 0 parsed · -1 absent (a driver without the line) or not a number */
+int ug_parse_lost(const char *text, u64 *v);
 
 /* what the program saw, besides the counters */
 #define UG_E_NO_OCTRLG      0x0001u   /* /proc/driver/onu/octrlg unreadable */
@@ -109,11 +118,15 @@ int ug_parse_tcont_grant(const char *text, struct ug_id *ids, u32 cap, u32 *n);
 #define UG_E_SPLIT_PARSE    0x0400u
 #define UG_E_LOST           0x0800u   /* octrlg became unreadable mid-window */
 #define UG_E_TOO_SHORT      0x1000u   /* no valid interval */
+#define UG_E_NO_LOST        0x2000u   /* the refused-allocation count was not readable at both ends, or went back (an interval
+                                       * reset): refused and capped cannot be told apart */
 struct ug_run {
 	u32 window_ms;
 	u64 elapsed_us;            /* first sample -> last sample */
 	int state0, state1;        /* -1 unknown */
 	u32 errors;
+	bool lost_have;            /* lost_allocs is a reading */
+	u64 lost_allocs;           /* allocations the module refused during the window */
 	bool split_wanted;
 	bool split_read;           /* tcont_grant read and parsed: alloc_ids[] comes from it */
 	u32 n_ids;

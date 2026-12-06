@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* mibdump.c — the host half of `make test-mib_build_equiv` (TASKS #619; mib_build_equiv.py drives it).
  *
- *   omcid_mibdump --root DIR [--doc FILE] [--persona FILE] [--owner FILE] [--export FILE] [-- <omcid options>]
+ *   omcid_mibdump --root DIR [--doc FILE] [--persona FILE] [--owner FILE] [--export FILE] [--lan-mode N] [-- <omcid options>]
  *
  * Builds omcid's MIB exactly as the daemon's start does (omcid_main.c main) — the SAME option parse (omcid_opts_parse), the
  * SAME persona library load first (omcid_library_refresh over DIR's usr/share/omci-ng/personas.json, its persona/ templates
@@ -22,6 +22,10 @@
  *   me <class> <instance> <flags> <data hex>             the MIB after the build, class / instance order
  *   ioctl <fd> <cmd> <size> <request hex>                the device stream of the init sequence + the build
  *   upload <n> <content hex>                             the MIB upload's answer (n = -1) and every upload-next's (baseline)
+ *   bind <class> <shown> <engine | ->                     W1440 S4c: THE BINDING as built (omcid_present.h), after the `me`
+ *                                                         lines — each bound QoS entity (its OLT id, the engine instance it
+ *                                                         runs), then each QoS entity shown alone (`-`); none where the model's
+ *                                                         rows do not engage the rule (every shipped model today)
  * --doc FILE: also write the status document /var/run/omci-ng/omcid.json would hold after this start (STATUS_SCHEMA.md §24:
  * the daemon's own composition, omcid_doc_render — the section, then the facts; pid 1, the times 0) — `make test-omcid-json`
  * validates it against the schema. --persona FILE: the same for omcid's identity document /var/run/omci-ng/persona.json
@@ -35,6 +39,10 @@
  * --iphost (r684 part IH1): also print, after the `me` lines (and the `class` lines), `iphost <instance | ->` — THE IP host the
  * build bound to the host interface (omcid_me_uni.c THE IP HOST; `-` none): the binding is no byte of the MIB, and this fake
  * device has no host netdev, so an `me` or `upload` line never shows it.
+ * --names (W1441 part FL): also print, after the `me` lines, `names <class> <instance> <class name>|<n>=<attribute name>|…` for every
+ * ME in md's order — the names the CLI dump, ubus mib.dump (the LuCI MIB viewer, the logger's mib.log, `omng mib`) print, read
+ * through THE record both read (omcid_cli.c omcid_mer_collect, values off): the proof that an installed table's change of text
+ * changes no name an owner sees.
  * --export FILE: also write the export of the profile this start resolved (W1189: omcid_profile_export, what `ubus call omcid
  * profile_export` answers) — the gate profile_fields_check.py reads it (clause E); rc 2 when there is none.
  * DIR stands for the unit's root: etc/config/<pkg> + tmp/.uci/<pkg> (the uci CLI's view: the file + its saved delta),
@@ -45,6 +53,12 @@
  * A build never identifies an OLT: a record stored or a re-registration asked for is this tool's failure, rc 2.
  * The device answers like the unit test's recorder (capability 256 256 1 0 88 2594 4; port map {8, 0 .. 7}; every other
  * read zeros); no EEPROM hook (the ONU-G / ONU2-G inits keep the template's identity bytes, so the transform shows).
+ * --lan-mode N (W1440 S0): the LAN port configuration read (FIO_LAN_PORT_CFG_GET) answers interface mode N, as a unit's does
+ * once its bring-up configured the port (lan.sh / config_onu cb_sgmii_decode: 3 SGMII, 14 TBI_SERDES, 15 TBI_AUTODETECT, the
+ * default). Without it the read answers mode 0 (OFF), and ME 11's init then hides its PPTP from the MIB upload
+ * (omci_api_pptp_ethernet_uni_lan_is_available, stock2 @0x43f08c: "LAN not available" -> the hidden bit), so a PPTP build
+ * uploads one record fewer than a unit does. tools/corpus/oem_upload_diff.py (the upload against the OEM's) passes it. The
+ * default stays 0: the tools that compare two builds of this tool (mib_build_equiv, mib_slot_check, ...) see no change.
  * rc 0 printed · 1 the build failed (printed as `error …`) · 2 usage / unreadable input, a build that moved the kept OLT, or
  * THIS TOOL'S READER BLIND: DIR's
  * configuration has the custom profile gpon.onu.persona names (a section of type `profile`) and the resolver did not find it —
@@ -61,10 +75,12 @@
 #include "omcid_config.h"
 #include "omcid_library.h"   /* W1400: the persona library, loaded as the daemon's start loads it */
 #include "omcid_persona.h"   /* W1400: a "persona:<name>" template */
+#include "omcid_present.h"   /* W1440 S4c: the binding as built (`bind` lines) */
 #include "omcid_profile.h"   /* W1189: --export; W1400: the running profile (omcid_profile_set) */
 #include "omcid_olt.h"       /* W1334 part M12: the kept OLT (the mode a model's MIB is built in) */
 #include "omcid_equip.h"
 #include "omcid_uni.h"         /* r684 part IH1: --iphost (THE IP host) */
+#include "omcid_cli.h"         /* W1441 part FL: --names (omcid_mer_collect) */
 #include "omcid_ubusapi.h"   /* TASKS #632 N1.1: the facts the document carries (session, mib_state, olt) */
 #include "pol/pol_det.h"     /* TASKS #632 N2.7: ... and the engine's detectors (detect) */
 #include "omcid_facts.h"     /* W906: one renderer */
@@ -83,6 +99,7 @@
 
 static const char *g_root = "";
 static FILE *g_out;
+static u32 g_lan_mode;   /* --lan-mode: the LAN port configuration read's interface mode (0 = OFF: the recorder's zeros) */
 
 static long slurp(const char *rel, char *buf, u32 cap)
 {
@@ -316,6 +333,8 @@ static int dev_issue(struct omci_ctx *ctx, int fd, u32 cmd, void *data, u32 size
 			b[0] = 8;   /* data_8g_4q.ini describes 8 LAN ports (the unit test's corpus run uses 8 too) */
 			for (u8 i = 0; i < 8; i++)
 				b[1 + i] = i;
+		} else if (cmd == OMCID_IOC_LAN_PORT_CFG_GET && size >= 20) {
+			w[4] = g_lan_mode;   /* struct lan_port_cfg_751 .mode (offset 0x10): the port the bring-up configured */
 		}
 	}
 	return 0;
@@ -422,7 +441,7 @@ int main(int argc, char **argv)
 	static char *cargv[64];
 	static struct omcid_cfg_io io = { NULL, io_uci_get, io_env_get, io_is_file, NULL, 0 };   /* no netifd: the rule over the configuration (W1035) */
 	const char *doc = NULL, *pdoc = NULL, *odoc = NULL, *exp = NULL;
-	bool classes = false, iphost = false;
+	bool classes = false, iphost = false, names = false;
 	const struct omcid_library *lib;
 	int i, n = 0, rc;
 	g_out = stdout;
@@ -441,11 +460,15 @@ int main(int argc, char **argv)
 			classes = true;
 		else if (!strcmp(argv[i], "--iphost"))
 			iphost = true;
+		else if (!strcmp(argv[i], "--names"))
+			names = true;
+		else if (!strcmp(argv[i], "--lan-mode") && i + 1 < argc)
+			g_lan_mode = (u32)strtoul(argv[++i], NULL, 0);
 		else if (!strcmp(argv[i], "--"))
 			break;
 		else {
 			fprintf(stderr, "usage: omcid_mibdump --root DIR [--doc FILE] [--persona FILE] [--owner FILE] [--export FILE] "
-				"[--classes] [--iphost] [-- <omcid options>]\n");
+				"[--classes] [--iphost] [--names] [--lan-mode N] [-- <omcid options>]\n");
 			return 2;
 		}
 	}
@@ -545,12 +568,32 @@ int main(int argc, char **argv)
 				(unsigned)c->attrs[a].readable, (unsigned)c->attrs[a].writable);
 		fprintf(g_out, " sbc=0x%04x tbl=0x%04x\n", (unsigned)c->sbc_mask, (unsigned)(c->tbl ? c->tbl->tbl_mask : 0u));
 	}
+	for (struct me *me = names ? omcid_mib_walk(&m, NULL) : NULL; me; me = omcid_mib_walk(&m, me)) {
+		struct omcid_mer *r = omcid_mer_scratch();
+		if (omcid_mer_collect(&ctx, &m, me->class_id, me->instance, 0, 0, false, r))
+			continue;
+		fprintf(g_out, "names %u %u %s", (unsigned)me->class_id, (unsigned)me->instance, r->name ? r->name : "");
+		for (u8 a = 0; a < r->nattr; a++)
+			fprintf(g_out, "|%u=%s", (unsigned)r->at[a].n, r->at[a].name ? r->at[a].name : "");
+		fputc('\n', g_out);
+	}
 	if (iphost) {
 		const struct me *ih = omcid_iphost_me(&m);
 		if (ih)
 			fprintf(g_out, "iphost %u\n", (unsigned)ih->instance);
 		else
 			fprintf(g_out, "iphost -\n");
+	}
+	{   /* W1440 S4c: the binding as built */
+		u16 bc, bs, be;
+		for (u32 k = 0; omcid_present_bound_at(k, &bc, &bs, &be); k++)
+			fprintf(g_out, "bind %u %u %u\n", (unsigned)bc, (unsigned)bs, (unsigned)be);
+		for (u32 k = 0; omcid_present_at(k); k++) {
+			const struct omcid_present_ent *e = omcid_present_at(k);
+			if (e->kind == OMCID_PRESENT_SHOWN &&   /* (a SHOWN entry of a QoS class is the binding's: S3 never makes one) */
+			    (e->me.class_id == 262 || e->me.class_id == 277 || e->me.class_id == 278))
+				fprintf(g_out, "bind %u %u -\n", (unsigned)e->me.class_id, (unsigned)e->me.instance);
+		}
 	}
 	(void)upload(&ctx, &m);
 	if (doc || pdoc || odoc) {

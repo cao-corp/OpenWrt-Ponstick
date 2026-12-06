@@ -3,7 +3,8 @@
  "label": "Altice Labs ONT7-SFU GS0100GH",
  "oem": "Altice Labs (PT Inovacao) ONT7-SFU GS0100GH, one-port GPON SFU, Lantiq omcid 7.4.2, build 3FE7SWS4040018",
  "src": "DATA: W1411 — a GS0100GH unit's full SPI-flash dump, build 3FE7SWS4040018, read statically by port_scoping/scripts/lantiq_omcid_mib.py (the template, the omcid's class records, the cells); the dumped unit's own board. Nothing executed; no serial, password, MAC or calibration value is copied",
- "evidence": "model",
+ "evidence": "provisional",
+ "evidence_src": "W1189 §6 Q1 (decided): automatic only once the entry reproduces the OEM's own session with nothing open, and a line runs on it; W1439 part RG (the owner, 2026-12-01: what failed on his own model's line may happen to every other) holds every model to it. Neither half holds here. What stands behind the entry: one GS0100GH unit's flash, build 3FE7SWS4040018, read statically (W1411: its Lantiq omcid 7.4.2 template, the omcid's class records, the cells); nothing executed. What is missing: no recording of a GS0100GH answering an OLT is held, and no line has run it (no filed session or corpus file presents GS0100GH). Offered by name only (provisional) until a line runs on it",
  "evidence_from": [
   "firmware"
  ],

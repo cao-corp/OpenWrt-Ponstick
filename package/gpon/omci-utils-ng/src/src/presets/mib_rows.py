@@ -17,6 +17,8 @@ A decode writes TWO documents, never one mixing both:
                     TEXT alone included (W1334 §5.3 THE SHAPE, W1416: one shape, on a text as on rows):
                       file          a text of persona/ (its lines), and / or
                       classes       [ROW…]; a class stated in both is refused (the landing checks `file`, this library cannot)
+                                    — but a T-CONT / queue / scheduler row (ENGINE_VALUED) beside the text's own lines of its
+                                    class (W1441 part TX: the rows are what the OLT is SHOWN, the text what the module RUNS)
                       not_created   [{class, when, address}]   decoded: the stock ONT makes none under this configuration, or never
                       not_decoded   [class…]
                       values_not_decoded  WORDS: the decode did not read the objects whole (what it read; what settles the
@@ -32,6 +34,18 @@ A decode writes TWO documents, never one mixing both:
                       modes         {MODE: {"not_known": WORDS[, "src"]}}   a mode of the model's own list whose MIB the decode
                                     did NOT read (W1344's member, a member of every form since W1416): what the model states
                                     naming no mode loads in it as it is, and the owner is told — compiled to `mib_not_known`
+                      upload        [PLAN…]   THE UPLOAD PLAN (W1440 §2.8-2.9, part S2): the OEM's MIB upload record list, per
+                                    mode — only beside rows (it is compiled into the rows document). PLAN = {"records": [REC…],
+                                    "src": WORDS[, "modes": [NAME…]][, "evidence": model | provisional]}: at most one plan holds
+                                    in a mode (no `modes` = every mode); `evidence` defaults to mib.evidence. REC = {"class",
+                                    "id", "mask": 4 lowercase hex digits} in the OEM's order, each one upload-next record, plus
+                                    at most one of "upload_values": {ATTR: hex} (a cell the OEM uploads with another value
+                                    than it answers to a Get — ATTR a bit of the mask) and "raw": {"bytes": hex (0-26 bytes),
+                                    "sources": one letter a byte, c = a constant of the code, u = per unit, n = not held,
+                                    r = recorded: the OEM ONT's own upload, W1445} (a record of a class no layout in force lays
+                                    out: its bytes as stated; a `u` or `n` byte is a VALUE UNKNOWN, counted at the compile). The FACTS (a mask in the layout in force, the sizes,
+                                    the instance stated, a value unknown only where no identity alone applies it) are
+                                    lib_dist.py's (upload_compile)
                       src           where the document comes from
                     THE MODEL HAS ROWS (has_rows) iff it states `classes`, `not_created` or `not_decoded` — exactly the members
                     the compiled rows document carries; an empty one is refused (it states nothing). WITH rows: `configuration`,
@@ -41,9 +55,16 @@ A decode writes TWO documents, never one mixing both:
                     STATEMENT NAMES A MODE STATED NOT KNOWN: a row's `modes` / `not_uploaded_in` naming a key of `mib.modes` is
                     refused (the text's `[mode …]` headers are lib_dist.py's: this library cannot read the text).
                     ROW = {"class", "ids": [n…] | "parent", "parents": [{"class"[, "except_ids"]}…], "modes", "values" {ATTR: hex},
-                           "values_by_id" {ID: {ATTR: hex}}, "per_unit" {ATTR: WORDS}, "not_uploaded": true | [id…],
-                           "not_uploaded_in", "evidence", "routine", "address", "rule", "src"}
+                           "values_by_id" {ID: {ATTR: hex}}, "get_values" {ATTR: hex}, "get_values_by_id" {ID: {ATTR: hex}},
+                           "get_own" [attr…], "per_unit" {ATTR: WORDS}, "not_uploaded": true | [id…], "not_uploaded_in", "evidence", "routine",
+                           "address", "rule", "src"}
                     Nothing else is a member. ATTR and ID are decimal strings; a value is lowercase hex of whole bytes.
+                    W1443 SV: `get_values` / `get_values_by_id` — what the OEM ANSWERS A GET where it is not what it uploads
+                    (`values` / `values_by_id`: both, the upload and the Get); an attribute stated only there is uploaded
+                    as it too (one stated, the other follows). `get_own` [attr…] (ascending): a Get answers the module's
+                    own value there whatever the row uploads (an OEM that uploads a stored value and answers a Get from a
+                    live read — the Realtek trio's 263.1). Only on a list row of a class whose instance the MODULE
+                    holds (a class decoded in its ids alone, the UNI 11 / VEIP 329): lib_dist.py refuses it elsewhere.
                     A ROW NAMES NO CELL COORDINATE (W1334 §5.3 3b, W1389 finding 12): `values`, `values_by_id` and `per_unit`
                     hold no attribute at a coordinate of ident_cells.COORDS (256.1 / .2 / .4, 257.1 / .2 / .3, 7.I.1-6 — read
                     from that module, never a list of this one's): the cell is the one carrier. split_cells() moves such
@@ -65,6 +86,16 @@ PPTP LCT UNI 83 — the module's management port, made by the module's own code 
 `values` / `values_by_id` here — the decodes put the OEM's values of those classes in the evidence document (the loader never
 makes such a row; a value in it would read as one to apply). THE ONE TABLE of them is the daemon's (W1334 §5.3, part M2:
 src/omcid/omcid_persona.c ENGINE_OWNED, beside the closure); this tuple is checked equal to it (lib_dist.py --selftest).
+SHOWN_OVER_OWNED (W1443 SV): of those, the PPTP Ethernet UNI 11 and the VEIP 329 — and (W1444 S4) the UNI-G 264 beside them,
+which the module's template makes with its UNI and whose validation refuses the OEMs' config option status (0x000e beyond
+stock2's mask 0x7000) — a row of one may state the stock ONT's values: SHOWN values (lib_dist.py rows_compile: compiled as the
+row's id_common / id_values, never on its line — the module's instance runs its own bytes; omcid_present.c lays them over the
+answer at the OMCI boundary).
+ENGINE_VALUED (W1440 §2.3, part S4D): of those, the T-CONT 262, priority queue 277 and traffic scheduler 278 — a row of one
+STATES the stock ONT's values (`values` / `values_by_id`: what the OLT reads of the OEM's QoS entities — 277 attributes 6 / 7
+and 278 attributes 1 / 2 say how they hang together; the queue option, sizes, weight, policy, mode), and its ids stay the
+engine's index as before. Compiled into the row's lines like any list row's (lib_dist.py); the module's build skips an
+engine-owned class's lines, so nothing on the unit reads the values yet (the binding is a later part's: design §2.4).
 MODULE_MADE (W1334 §5.3 THE BINDING, part M2): the classes the module's own code makes beside a parent — ME 46 beside 45
 (omcid_me_bridge.c), 79 / 48 / 49 / 50 beside 47 and 303 / 304 beside 302 (omcid_me_misc.c) — src/omcid/omcid_persona.c
 MODULE_MADE, checked equal the same way. Neither is ever the model's own class (no `replaces`, no class for the MIB alone): a row
@@ -122,14 +153,23 @@ FORMAT = 'mib-rows-1'
 EVIDENCE_FORMAT = 'mib-evidence-1'
 HEAD = ('format', 'model', 'oem', 'image', 'binary', 'sha256', 'image_sha256', 'mib')
 MIB_MEMBERS = ('file', 'classes', 'not_created', 'not_decoded', 'values_not_decoded', 'configuration', 'builds', 'evidence',
-               'modes', 'src')
+               'modes', 'upload', 'src')
+PLAN_MEMBERS = ('records', 'src', 'modes', 'evidence')
+REC_MEMBERS = ('class', 'id', 'mask', 'upload_values', 'raw')
+RECORD_VALUES = 26                 # the values of one baseline upload-next record (omcid.h OMCID_MIB_COPY_VALUES)
+RAW_SOURCES = 'cunr'               # a raw byte's source: a constant of the code / per unit / not held / RECORDED
+                                   # (W1445: the OEM ONT's own recording of the upload — a byte held)
+_MASK = re.compile(r'^[0-9a-f]{4}$')
 ROWS = ('classes', 'not_created', 'not_decoded')   # what the compiled rows document carries: has_rows()
-ROW_MEMBERS = ('class', 'ids', 'parents', 'modes', 'values', 'values_by_id', 'per_unit', 'not_uploaded', 'not_uploaded_in',
-               'evidence', 'routine', 'address', 'rule', 'src')
+ROW_MEMBERS = ('class', 'ids', 'parents', 'modes', 'values', 'values_by_id', 'get_values', 'get_values_by_id', 'get_own', 'per_unit',
+               'default_alloc_ids', 'unassigned_alloc_id', 'not_uploaded', 'not_uploaded_in', 'evidence', 'routine', 'address', 'rule', 'src')
+SHOWN_OVER_OWNED = (11, 263, 264, 329)   # W1443 SV: the classes whose row states SHOWN values (UNI, ANI-G, UNI-G, VEIP);
+                                   # W1443 ND3: also beside a MIB text that holds the class (the row is shown, the text runs)
 NOT_CREATED_MEMBERS = ('class', 'when', 'address')
 KINDS = ('product', 'operator', 'unit', 'assumed', 'module')
 EVIDENCE = ('model', 'provisional')
 ENGINE_OWNED = (11, 83, 262, 277, 278, 287, 288, 289, 329)
+ENGINE_VALUED = (262, 277, 278)
 MODULE_MADE = (46, 48, 49, 50, 79, 303, 304)
 HANDLED = (2, 5, 6, 7, 11, 24, 45, 46, 47, 48, 49, 50, 51, 52, 53, 78, 79, 83, 84, 89, 130, 131, 133, 134, 135, 136, 137, 157,
            158, 171, 256, 257, 262, 263, 264, 266, 267, 268, 272, 273, 274, 276, 277, 278, 280, 281, 287, 288, 289, 290, 296, 298,
@@ -426,7 +466,7 @@ def check(doc, modes=None):
                     elif 'except_ids' in p and not (isinstance(p['except_ids'], list) and
                                                     all(isinstance(i, int) for i in p['except_ids'])):
                         bad.append('%s: except_ids is [id…]' % where)
-            for k in ('values_by_id',):
+            for k in ('values_by_id', 'get_values', 'get_values_by_id', 'get_own'):
                 if k in r:
                     bad.append('%s: %s on a "parent" row (no id is known before the parent)' % (where, k))
             if isinstance(r.get('not_uploaded'), list):
@@ -449,36 +489,86 @@ def check(doc, modes=None):
             if nk:
                 bad.append('%s: %s names %s, stated not known (mib.modes) — no statement names a mode the model does not '
                            'know: one that names no mode loads there' % (where, k, ', '.join(nk)))
-        if 'values' in r:
-            bad += _attr_map(where + ' values', r['values'])
-        if 'values_by_id' in r:
-            v = r['values_by_id']
-            if not (isinstance(v, dict) and v):
-                bad.append('%s: values_by_id is {ID: {ATTR: hex}}' % where)
-            else:
-                for i, m in v.items():
-                    if not (isinstance(i, str) and i.isdigit() and str(int(i)) == i):
-                        bad.append('%s: values_by_id id %r is not decimal' % (where, i))
-                    elif isinstance(ids, list) and int(i) not in ids:
-                        bad.append('%s: values_by_id names id %s, not one of the row\'s' % (where, i))
-                    bad += _attr_map('%s values_by_id %s' % (where, i), m)
+        for vk, bk in (('values', 'values_by_id'), ('get_values', 'get_values_by_id')):
+            if vk in r:
+                bad += _attr_map(where + ' ' + vk, r[vk])
+            if bk in r:
+                v = r[bk]
+                if not (isinstance(v, dict) and v):
+                    bad.append('%s: %s is {ID: {ATTR: hex}}' % (where, bk))
+                else:
+                    for i, m in v.items():
+                        if not (isinstance(i, str) and i.isdigit() and str(int(i)) == i):
+                            bad.append('%s: %s id %r is not decimal' % (where, bk, i))
+                        elif isinstance(ids, list) and int(i) not in ids:
+                            bad.append('%s: %s names id %s, not one of the row\'s' % (where, bk, i))
+                        bad += _attr_map('%s %s %s' % (where, bk, i), m)
+        if 'get_own' in r:
+            g = r['get_own']
+            if not (isinstance(g, list) and g and all(isinstance(a, int) and not isinstance(a, bool) and 1 <= a <= 16 for a in g)
+                    and g == sorted(set(g))):
+                bad.append('%s: get_own is [attr…] (1-16, ascending, each once)' % where)
+            elif {str(a) for a in g} & (set(r.get('get_values') or {}) |
+                                        set(a for m in (r.get('get_values_by_id') or {}).values() for a in m)):
+                bad.append('%s: get_own names an attribute get_values states' % where)
         if 'per_unit' in r:
             bad += _attr_map(where + ' per_unit', r['per_unit'], words=True)
-            stated = set((r.get('values') or {})) | set(a for m in (r.get('values_by_id') or {}).values() for a in m)
+            stated = set((r.get('values') or {})) | set(a for m in (r.get('values_by_id') or {}).values() for a in m) | \
+                set((r.get('get_values') or {})) | set(a for m in (r.get('get_values_by_id') or {}).values() for a in m)
             if isinstance(r['per_unit'], dict) and stated & set(r['per_unit']):
                 bad.append('%s: attribute(s) %s both per unit and stated' % (where, sorted(stated & set(r['per_unit']))))
         at = []
-        for m in ('values', 'per_unit'):
+        for m in ('values', 'get_values', 'per_unit'):
             if isinstance(r.get(m), dict):
                 at += [x for a in r[m] for x in cell_coords(c, ids, a)]
-        if isinstance(r.get('values_by_id'), dict):
-            at += [x for i, m in r['values_by_id'].items() if isinstance(i, str) and i.isdigit() and isinstance(m, dict)
+        for bk in ('values_by_id', 'get_values_by_id'):
+            if not isinstance(r.get(bk), dict):
+                continue
+            at += [x for i, m in r[bk].items() if isinstance(i, str) and i.isdigit() and isinstance(m, dict)
                    for a in m for x in cell_coords(c, [int(i)], a)]
         if at:
             bad.append('%s: attribute(s) at the cell coordinate(s) %s — a row names no cell (the cell is the one carrier: the '
                        'evidence document\'s cells)' % (where, ', '.join(sorted(set(at)))))
-        if c in ENGINE_OWNED and ('values' in r or 'values_by_id' in r):
+        if c in ENGINE_OWNED and c not in ENGINE_VALUED and c not in SHOWN_OVER_OWNED and \
+                any(k in r for k in ('values', 'values_by_id', 'get_values', 'get_values_by_id', 'get_own')):
             bad.append('%s: an engine-owned class carries no values (its OEM values go to the evidence document)' % where)
+        if c == 262:
+            # W1442 EA: a T-CONT row states attribute 1 (the Alloc-ID) only as the OEM's IN-USE constant (the household's 0x8000 =
+            # 0x0001, a firmware constant): the binding shows that T-CONT alone (omcid_present.c). Unassigned (0x00ff / 0xffff) is
+            # what the module's own T-CONT reads — stated, it would hide a free T-CONT from the OLT. (`per_unit` 1 — the GN630V's
+            # — states no bytes: the line's Alloc-ID stays the OLT's, nothing binds on it. A line's own Alloc-ID cannot be told
+            # from a constant here; the front ends never write one: their NOT_WRITTEN)
+            a1 = [(r.get('values') or {}).get('1')] + [m.get('1') for m in (r.get('values_by_id') or {}).values()
+                                                       if isinstance(m, dict)]
+            for v in a1:
+                if v is not None and (not isinstance(v, str) or len(v) != 4 or v.lower() in ('00ff', 'ffff')):
+                    bad.append('%s: attribute 1 (the Alloc-ID) %r — a T-CONT row states it only as the OEM\'s in-use constant, '
+                               '2 bytes, never unassigned (00ff / ffff): unassigned is the module\'s own T-CONT\'s value' %
+                               (where, v))
+        if 'default_alloc_ids' in r:
+            # W1443 EA2: the ids whose Alloc-ID is THE DEFAULT ALLOCATION'S — the unit's own ONU-ID, a line's number the OEM writes
+            # at every MIB upload (the Huawei firmwares' T-CONT 0x8000): never a value on a row, the engine presents its own
+            # (omcid_present.c: in use, shown alone). A 262 row's ids; never beside a stated attribute 1 at the same id
+            da = r['default_alloc_ids']
+            st = '1' in (r.get('values') or {})
+            if c != 262 or not isinstance(da, list) or not da or not isinstance(ids, list) or \
+                    not all(isinstance(i, int) and i in ids for i in da) or len(set(da)) != len(da):
+                bad.append('%s: default_alloc_ids is a list of the row\'s own ids, on a T-CONT (262) row' % where)
+            elif any(st or '1' in (((r.get('values_by_id') or {}).get(str(i))) or {}) for i in da):
+                bad.append('%s: default_alloc_ids beside a stated attribute 1 at the same id — the default allocation\'s Alloc-ID '
+                           'is the line\'s, the engine presents it; a stated one is a constant: one or the other' % where)
+        if 'unassigned_alloc_id' in r:
+            # W1444 UM: THE OEM'S "NO ALLOC-ID" MARKER — the value its firmware uploads and answers in a T-CONT's attribute 1 while
+            # the T-CONT is unassigned (G.988 allows 0x00ff and 0xffff: which one is a constant of that firmware). Never "in use":
+            # a stated attribute 1 means in use (EA), so the two exclude each other on a row (omcid_present.c)
+            ua = r['unassigned_alloc_id']
+            byid = r.get('values_by_id') or {}
+            if c != 262 or not isinstance(ua, str) or ua.lower() not in ('00ff', 'ffff'):
+                bad.append('%s: unassigned_alloc_id is "00ff" or "ffff" (the firmware\'s marker of an unassigned T-CONT), on a '
+                           'T-CONT (262) row' % where)
+            elif '1' in (r.get('values') or {}) or any(isinstance(m, dict) and '1' in m for m in byid.values()):
+                bad.append('%s: unassigned_alloc_id beside a stated attribute 1 — a stated Alloc-ID means IN USE: one or the '
+                           'other' % where)
         if 'not_uploaded' in r:
             nu = r['not_uploaded']
             if nu is True:
@@ -499,7 +589,115 @@ def check(doc, modes=None):
         for k in ('routine', 'address', 'rule'):
             if not (isinstance(r.get(k), str) and r[k].strip()):
                 bad.append('%s: %s missing' % (where, k))
+    # W1440 S4c: THE BINDING (omcid_present.c) engages on a model whose rows of 277 / 278 state, at EVERY id, 277 attributes 6
+    # and 7 and 278 attributes 1 and 2 — a statement for some ids and not all would engage nothing silently: refused, ids named
+    need, have, lack = {277: ('6', '7'), 278: ('1', '2')}, False, []
+    for r in (mib.get('classes') if isinstance(mib.get('classes'), list) else []):
+        c = r.get('class') if isinstance(r, dict) else None
+        if c not in need or not isinstance(r.get('ids'), list):
+            continue
+        for i in r['ids']:
+            st = set(r.get('values') or {}) | set(((r.get('values_by_id') or {}).get(str(i))) or {})
+            have = have or any(a in st for a in need[c])
+            if not all(a in st for a in need[c]):
+                lack.append('%s #0x%04x' % (c, i) if isinstance(i, int) else '%s #%r' % (c, i))
+    if have and lack:
+        bad.append('the binding attributes (277 attributes 6 and 7, 278 attributes 1 and 2) are stated at some ids and not at %s'
+                   ' — a partial statement engages no binding: state them at every id, or at none' % ', '.join(lack))
+    if 'upload' in mib:
+        if not rows:
+            bad.append('mib.upload beside no rows — the plan is compiled into the rows document')
+        bad += check_upload(mib['upload'], modes, set(mm))
     return bad
+
+
+def check_upload(up, modes=None, not_known=()):
+    """[problem…] of mib.upload's SHAPE (the docstring's PLAN and REC): its members, types and bounds, one plan a mode, a mask's
+    lowercase hex, upload_values at bits of the mask, raw bytes and their sources. modes: the model's mode list (None: the names
+    are not checked; [] = it has none); not_known: the modes mib.modes states not known (a plan naming one is refused, as a row)"""
+    bad = []
+    if not (isinstance(up, list) and up):
+        return ['mib.upload: [PLAN…], not empty']
+    held = {}
+    for p, plan in enumerate(up):
+        where = 'mib.upload plan %d' % p
+        if not isinstance(plan, dict):
+            bad.append('%s is not an object' % where)
+            continue
+        for k in plan:
+            if k not in PLAN_MEMBERS:
+                bad.append('%s: %r is not a member (%s)' % (where, k, ', '.join(PLAN_MEMBERS)))
+        if not (isinstance(plan.get('src'), str) and plan['src'].strip()):
+            bad.append('%s: src missing' % where)
+        if 'evidence' in plan and plan['evidence'] not in EVIDENCE:
+            bad.append('%s: evidence one of %s' % (where, ', '.join(EVIDENCE)))
+        ms = plan.get('modes')
+        if 'modes' in plan:
+            if not (isinstance(ms, list) and ms and all(isinstance(m, str) and m for m in ms) and len(set(ms)) == len(ms)):
+                bad.append('%s: modes is [NAME…] of distinct names' % where)
+                ms = []
+            elif modes is not None and set(ms) - set(modes):
+                bad.append('%s: modes %s are not names of the model\'s modes %s' % (where, sorted(set(ms) - set(modes)),
+                                                                                    list(modes)))
+            elif set(ms) & set(not_known):
+                bad.append('%s: modes names %s, stated not known (mib.modes)' % (where, ', '.join(sorted(set(ms) &
+                                                                                                         set(not_known)))))
+        mine = set(ms) if 'modes' in plan else {'*'}   # ('*': every mode)
+        for q, theirs in held.items():
+            if '*' in mine or '*' in theirs or mine & theirs:
+                bad.append('%s: holds in a mode plan %d holds in — one plan a mode' % (where, q))
+        held[p] = mine
+        recs = plan.get('records')
+        if not (isinstance(recs, list) and recs):
+            bad.append('%s: records is [REC…], not empty' % where)
+            continue
+        for n, r in enumerate(recs):
+            rw = '%s record %d' % (where, n)
+            if not isinstance(r, dict):
+                bad.append('%s is not an object' % rw)
+                continue
+            for k in r:
+                if k not in REC_MEMBERS:
+                    bad.append('%s: %r is not a member (%s)' % (rw, k, ', '.join(REC_MEMBERS)))
+            if not all(isinstance(r.get(k), int) and not isinstance(r.get(k), bool) and 0 <= r[k] <= 65535 for k in ('class', 'id')):
+                bad.append('%s: class and id are 0..65535' % rw)
+            if not (isinstance(r.get('mask'), str) and _MASK.match(r['mask'])):
+                bad.append('%s: mask is 4 lowercase hex digits' % rw)
+                continue
+            mask = int(r['mask'], 16)
+            if 'upload_values' in r and 'raw' in r:
+                bad.append('%s: upload_values and raw — a raw record states its bytes whole' % rw)
+            if 'upload_values' in r:
+                uv = r['upload_values']
+                bad += _attr_map(rw + ' upload_values', uv)
+                if isinstance(uv, dict):
+                    off = [a for a in uv if isinstance(a, str) and a.isdigit() and 1 <= int(a) <= 16 and
+                           not mask & (0x8000 >> (int(a) - 1))]
+                    if off:
+                        bad.append('%s: upload_values at attribute(s) %s, not in its mask' % (rw, ', '.join(sorted(off))))
+            if 'raw' in r:
+                rv = r['raw']
+                if not (isinstance(rv, dict) and set(rv) == {'bytes', 'sources'} and isinstance(rv['bytes'], str) and
+                        isinstance(rv['sources'], str)):
+                    bad.append('%s: raw is exactly {"bytes": hex, "sources": one letter a byte}' % rw)
+                    continue
+                if rv['bytes'] and not _HEX.match(rv['bytes']):
+                    bad.append('%s: raw bytes are lowercase hex of whole bytes' % rw)
+                elif len(rv['bytes']) // 2 > RECORD_VALUES:
+                    bad.append('%s: raw holds %d bytes — a record holds at most %d' % (rw, len(rv['bytes']) // 2, RECORD_VALUES))
+                elif len(rv['sources']) != len(rv['bytes']) // 2 or set(rv['sources']) - set(RAW_SOURCES):
+                    bad.append('%s: raw sources is one of %s per byte (%d bytes)' % (rw, '/'.join(RAW_SOURCES),
+                                                                                    len(rv['bytes']) // 2))
+    return bad
+
+
+def value_unknown(rec):
+    """a plan record is a VALUE UNKNOWN (W1440 D7): a raw record one of whose bytes is per unit or not held — or which states no
+    byte at all though its mask names attributes (the record's bytes are not held)"""
+    rv = rec.get('raw')
+    if not isinstance(rv, dict):
+        return False
+    return bool(set(rv.get('sources') or '') - {'c', 'r'}) or (not rv.get('bytes') and rec.get('mask') != '0000')
 
 
 def check_modes(doc, modes):
@@ -568,6 +766,30 @@ def not_uploaded_of(ids, uploaded):
     return True if len(nu) == len(ids) else nu
 
 
+GET_MEMBERS = ('id_get_common', 'id_get_values')   # W1443 SV: the compiled Get values (what the OEM answers a Get, not uploads)
+
+
+def id_values_compiled(ids, common, byid, names=('id_common', 'id_values')):
+    """W1441 CR: a compiled list row's values per id (lib_dist.py rows_compile; omcid_library.h THE COMPILED ROWS). An id's image
+    is the row's values with that id's values_by_id over them; the attributes whose bytes are EQUAL AT EVERY ID are stated once,
+    `id_common` {ATTR: hex}, and `id_values` {ID: {ATTR: hex}} keeps per id only the others (an id holding none of its own is
+    absent; a member is absent when empty). ids: the row's, in order; common {attr: bytes}; byid {id: {attr: bytes}} -> the
+    members to add to the row, in that order. W1443 SV: names = GET_MEMBERS compiles a row's get_values / get_values_by_id the
+    same way (id_get_common / id_get_values)"""
+    imgs = [(i, {**common, **byid.get(i, {})}) for i in ids]
+    same = {a: v for a, v in (imgs[0][1] if imgs else {}).items() if all(img.get(a) == v for _, img in imgs)}
+    out, own = {}, {}
+    if same:
+        out[names[0]] = {str(a): same[a].hex() for a in sorted(same)}
+    for i, img in imgs:
+        d = sorted(a for a in img if a not in same)
+        if d:
+            own[str(i)] = {str(a): img[a].hex() for a in d}
+    if own:
+        out[names[1]] = own
+    return out
+
+
 def dumps(doc):
     """one key per line at the top and in mib, one row / entry / input / cell per line — stable, diffable"""
     def j(v):
@@ -581,6 +803,16 @@ def dumps(doc):
                 lines.append('%s%s: {' % (ind, j(k)))
                 lines += block(v, ind + '  ')
                 lines.append('%s}%s' % (ind, comma))
+            elif k == 'upload' and isinstance(v, list) and all(isinstance(p, dict) and isinstance(p.get('records'), list)
+                                                                for p in v):
+                # (W1440 part S2: a plan's members on its first line, then one record a line)
+                lines.append('%s%s: [' % (ind, j(k)))
+                for n, p in enumerate(v):
+                    head = ', '.join('%s: %s' % (j(a), j(b)) for a, b in p.items() if a != 'records')
+                    lines.append('%s  {%s%s"records": [' % (ind, head, ', ' if head else ''))
+                    lines.append(',\n'.join('%s    %s' % (ind, j(r)) for r in p['records']))
+                    lines.append('%s  ]}%s' % (ind, ',' if n + 1 < len(v) else ''))
+                lines.append('%s]%s' % (ind, comma))
             elif isinstance(v, list) and v and isinstance(v[0], dict) or k in ('configuration', 'cells') and isinstance(v, dict) and v:
                 items = list(v.items()) if isinstance(v, dict) else v
                 op, cl = ('{', '}') if isinstance(v, dict) else ('[', ']')
@@ -653,7 +885,59 @@ def selftest():
     mut('two evidence words in one class', lambda d: rows(d).append(row(262, [0x8002], 'r', 'a', 'k', evidence='model')),
         'two evidence words')
     mut('not_uploaded_in alone', lambda d: rows(d)[0].update(not_uploaded_in=['x']), 'not_uploaded_in without')
-    mut('an engine-owned row with values', lambda d: rows(d)[1].update(values={'1': '00ff'}), 'engine-owned')
+    mut('an engine-owned row with values (the self-description 287)', lambda d: rows(d).append(row(287, [0], 'r', '0xb', 'one',
+                                                                                                  values={'1': '22'})),
+        'engine-owned')
+    mut('an engine-owned row with Get values (the LCT 83)', lambda d: rows(d).append(row(83, [0x0501], 'r', '0xb', 'slot 5',
+                                                                                         get_values={'1': '00'})),
+        'engine-owned')
+    mut('get_values_by_id naming an id not the row\'s', lambda d: rows(d)[5].update(get_values_by_id={'1': {'1': '18'}}),
+        'not one of the row')
+    # W1443 SV: the UNI 11 / VEIP 329 state SHOWN values (and a Get value beside the upload's)
+    import copy as _q
+    qs = _q.deepcopy(good)
+    rows(qs).append(row(11, [0x0101], 'r', '0xb', 'slot 1', values={'1': '22', '8': '07f0'}, get_values={'1': '2f'}))
+    rows(qs).append(row(329, [0x0601], 'r', '0xb', 'veip', values_by_id={'1537': {'5': '01'}}))
+    out.append(('the UNI 11 / VEIP 329 state shown values, a Get value beside the upload\'s', check(qs) == []))
+    # W1440 part S4D: an engine-valued class (ENGINE_VALUED: T-CONT, priority queue, traffic scheduler) states its OEM's values
+    qd = _q.deepcopy(good)
+    rows(qd)[1].update(values={'3': '01'})
+    rows(qd).append(row(277, [0x8001, 0x0000], 'r', '0xc', 'two queues', values={'1': '00', '7': '0000'},
+                        values_by_id={'32769': {'6': '80010000'}, '0': {'6': '00000000'}}))
+    rows(qd).append(row(278, [0x8001], 'r', '0xd', 'one', values={'1': '8000', '2': '0000'}))
+    out.append(('rows of the engine-valued classes 262 / 277 / 278 with values hold', check(qd) == []))
+    # W1442 EA: a T-CONT's in-use Alloc-ID constant holds; unassigned is refused
+    qa = _q.deepcopy(qd)
+    rows(qa).append(row(262, [0x8005], 'r', '0xe', 'in use', values_by_id={'32773': {'1': '0001'}}))
+    out.append(('a T-CONT row stating an in-use Alloc-ID constant holds', check(qa) == []))
+    # W1443 EA2: default_alloc_ids holds on a 262 row's own ids; beside a stated attribute 1, or on another class, refused
+    qe = _q.deepcopy(qd)
+    rows(qe).append(row(262, [0x8006, 0x8007], 'r', '0xf', 'default', default_alloc_ids=[0x8006]))
+    out.append(('a T-CONT row naming its default allocation\'s id holds', check(qe) == []))
+    # W1444 UM: unassigned_alloc_id holds as 00ff / ffff on a 262 row; another value, or beside a stated attribute 1, refused
+    qm = _q.deepcopy(qd)
+    rows(qm).append(row(262, [0x8006], 'r', '0xf', 'marker', unassigned_alloc_id='ffff'))
+    out.append(('a T-CONT row stating its firmware\'s unassigned marker holds', check(qm) == []))
+    for bad1, how in (({'unassigned_alloc_id': '0000'}, '"00ff" or "ffff"'),
+                      ({'unassigned_alloc_id': 'ffff', 'values': {'1': '0001'}}, 'one or the other')):
+        qb = _q.deepcopy(qd)
+        rows(qb).append(dict(row(262, [0x8006], 'r', '0xf', 'refused'), **bad1))
+        out.append(('unassigned_alloc_id refused: %s' % how, any(how in x for x in check(qb))))
+    for bad1, how in (({'default_alloc_ids': [0x8006], 'values_by_id': {'32774': {'1': '0001'}}}, 'one or the other'),
+                      ({'default_alloc_ids': [0x9000]}, 'the row\'s own ids')):
+        qb = _q.deepcopy(qd)
+        rows(qb).append(dict(row(262, [0x8006], 'r', '0xf', 'refused'), **bad1))
+        out.append(('default_alloc_ids %s is refused' % how, any(how in x for x in check(qb))))
+    for bad1, how in (({'values': {'1': '00ff'}}, 'never unassigned'), ({'values_by_id': {'32773': {'1': 'ffff'}}}, 'never unassigned')):
+        qb = _q.deepcopy(qd)
+        rows(qb).append(dict(row(262, [0x8005], 'r', '0xe', 'refused'), **bad1))
+        out.append(('a T-CONT row stating attribute 1 %s is refused' % sorted(bad1), any(how in x for x in check(qb))))
+    qp = _q.deepcopy(qd)
+    rows(qp)[-1].update(values={'1': '8000'})   # (W1440 S4c: the scheduler without its attribute 2 — a partial statement)
+    out.append(('a partial binding statement is refused, the id named',
+                any('partial statement' in x and '278 #0x8001' in x for x in check(qp))))
+    out.append(('ENGINE_VALUED is 262, 277, 278 — each engine-owned', ENGINE_VALUED == (262, 277, 278) and
+                set(ENGINE_VALUED) <= set(ENGINE_OWNED)))
     mut('an LCT UNI row (83) with a value', lambda d: rows(d).append(row(83, [0x0501], 'r', '0xa', 'slot 5', values={'1': '00'})),
         'engine-owned')
     mut('an LCT UNI row (83) with values_by_id',
@@ -703,6 +987,66 @@ def selftest():
         out.append(('refused with the modes: ' + why, any(needle in g for g in check(d, ['third_party', 'huawei']))))
     out += selftest_shape(good)
     out += selftest_mandatory()
+    out += selftest_upload(good)
+    return out
+
+
+def selftest_upload(good):
+    """W1440 part S2: mib.upload's shape — a plan holds (order, a split, an upload-only value, a raw record), and each broken
+    rule is refused by its words; value_unknown on the three raw forms -> [(why, ok)]"""
+    import copy
+    out = []
+    plan = {'src': 's', 'records': [
+        {'class': 257, 'id': 0, 'mask': 'f800', 'upload_values': {'2': '86'}},
+        {'class': 257, 'id': 0, 'mask': '0780'},
+        {'class': 2, 'id': 0, 'mask': '8000'},
+        {'class': 65297, 'id': 257, 'mask': 'f800', 'raw': {'bytes': '0001', 'sources': 'cn'}}]}
+    d = copy.deepcopy(good)
+    d['mib']['upload'] = [plan]
+    out.append(('an upload plan beside rows holds', check(d) == []))
+    md = copy.deepcopy(d)
+    md['mib']['upload'] = [dict(plan, modes=['a']), dict(plan, modes=['b'], evidence='model')]
+    out.append(('two plans of two modes hold against the model\'s modes', check(md, ['a', 'b']) == []))
+
+    def mut(why, f, needle, modes=None, base=d):
+        x = copy.deepcopy(base)
+        f(x)
+        out.append(('refused: ' + why, any(needle in g for g in check(x, modes))))
+    up = lambda x: x['mib']['upload']
+    rec = lambda x, n: up(x)[0]['records'][n]
+    mut('an empty upload', lambda x: x['mib'].update(upload=[]), 'mib.upload: [PLAN…], not empty')
+    mut('a plan without records', lambda x: up(x)[0].pop('records'), 'records is [REC…]')
+    mut('a plan without src', lambda x: up(x)[0].pop('src'), 'src missing')
+    mut('a member of no plan', lambda x: up(x)[0].update(seq=1), "'seq' is not a member")
+    mut('a member of no record', lambda x: rec(x, 0).update(case='0x1'), "'case' is not a member")
+    mut('an upper-case mask', lambda x: rec(x, 2).update(mask='8000'.upper().replace('8', 'F')), 'mask is 4 lowercase hex')
+    mut('a 0x mask', lambda x: rec(x, 2).update(mask='0x8000'), 'mask is 4 lowercase hex')
+    mut('a hex id', lambda x: rec(x, 2).update(id='0x0000'), 'class and id are 0..65535')
+    mut('upload_values off the mask', lambda x: rec(x, 1).update(upload_values={'1': '00'}), 'not in its mask')
+    mut('upload_values and raw', lambda x: rec(x, 3).update(upload_values={'1': '00'}), 'upload_values and raw')
+    mut('raw past 26 bytes', lambda x: rec(x, 3).update(raw={'bytes': '00' * 27, 'sources': 'n' * 27}), 'at most 26')
+    mut('raw sources of another length', lambda x: rec(x, 3)['raw'].update(sources='c'), 'raw sources is one of')
+    mut('a raw source letter of none', lambda x: rec(x, 3)['raw'].update(sources='cx'), 'raw sources is one of')
+    mut('two plans in one mode', lambda x: up(x).append(dict(plan)), 'one plan a mode')
+    mut('a plan naming a mode the model lacks', lambda x: up(x)[0].update(modes=['z']), "not names of the model's modes",
+        ['a', 'b'])
+    mut('a plan of every mode beside one of mode a', lambda x: up(x).append(dict(plan, modes=['a'])), 'one plan a mode',
+        ['a', 'b'])
+    def text_only(x):
+        for k in ROWS + ('evidence', 'values_not_decoded'):
+            x['mib'].pop(k, None)
+        x['mib']['file'] = 'm.ini'
+    mut('an upload beside no rows', text_only, 'mib.upload beside no rows')
+    out.append(('value_unknown: a raw record with a byte not held or per unit, or no byte under a mask; never a constant one '
+                'nor a plain record', [value_unknown(r) for r in (
+                    {'mask': 'f800', 'raw': {'bytes': '0001', 'sources': 'cn'}},
+                    {'mask': 'f800', 'raw': {'bytes': '01', 'sources': 'u'}},
+                    {'mask': 'f800', 'raw': {'bytes': '', 'sources': ''}},
+                    {'mask': '0000', 'raw': {'bytes': '', 'sources': ''}},
+                    {'mask': 'c000', 'raw': {'bytes': '0102', 'sources': 'cc'}},
+                    {'mask': 'c000'})] == [True, True, True, False, False, False]))
+    out.append(('dumps writes one record a line and reads back the same plan',
+                json.loads(dumps(d)) == d and dumps(d).count('{"class": 257, "id": 0') == 2))
     return out
 
 

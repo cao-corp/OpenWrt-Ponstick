@@ -803,7 +803,7 @@ static void test_boot_config_values(void)
 	/* usable: the configured value, rendered as -g renders the bytes -i8 stores */
 	static const struct { const char *cfg, *want; } sn_ok[] = {
 		{ "HWTC12345678", "HWTC12345678" }, { "hwtc1234abcd", "hwtc1234ABCD" }, { "4857544312345678", "HWTC12345678" },
-		{ "485754436f97629b", "<UNIT-GPON-SERIAL>" }, { "ALCLfcd03b4e", "ALCLFCD03B4E" }, { "A!~Z00ff00FF", "A!~Z00FF00FF" } };
+		{ "485754435eed1a2b", "HWTC5EED1A2B" }, { "ALCLfcd03b4e", "ALCLFCD03B4E" }, { "A!~Z00ff00FF", "A!~Z00FF00FF" } };
 	for (u32 i = 0; i < ARRAY_LEN(sn_ok); i++) {
 		CHECK(co_sn_config(sn_ok[i].cfg, t) == CO_ID_SET && str_eq(t, sn_ok[i].want), "configured serial %s -> %s", sn_ok[i].cfg,
 		      sn_ok[i].want);
@@ -870,7 +870,7 @@ static void test_mac(void)
 	char b[600];
 	struct omng_mac_pick r;
 	static const struct { const char *s; int rc; } k[] = {
-		{ "02:11:22:33:44:55", OMNG_MAC_OK }, { "AC:9A:96:00:02:00", OMNG_MAC_OK }, { "e8:68:19:67:5F:0D", OMNG_MAC_OK },
+		{ "02:11:22:33:44:55", OMNG_MAC_OK }, { "AC:9A:96:00:02:00", OMNG_MAC_OK }, { "1a:2b:3c:4d:5F:0D", OMNG_MAC_OK },
 		{ "", OMNG_MAC_EMPTY }, { NULL, OMNG_MAC_EMPTY }, { "00:00:00:00:00:00", OMNG_MAC_ZERO },
 		{ "ff:ff:ff:ff:ff:ff", OMNG_MAC_BROADCAST }, { "FF:FF:FF:FF:FF:FF", OMNG_MAC_BROADCAST },
 		{ "01:00:5e:00:00:01", OMNG_MAC_MULTICAST }, { "0b:11:22:33:44:55", OMNG_MAC_MULTICAST },

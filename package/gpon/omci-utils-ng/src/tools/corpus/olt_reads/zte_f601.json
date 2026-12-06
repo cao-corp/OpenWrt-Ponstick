@@ -1,0 +1,6 @@
+{
+  "format": "olt-reads-1",
+  "model": "zte_f601",
+  "about": "W1443 part DVT: THE TRANSCRIPTION — the decision values the OLT reads from zte_f601's OEM ONT (upload and Get), each value transcribed from the record its src names; no front end writes this file. decision_values.py reads it beside a front end's own olt_reads (the model's evidence document), one key in one of them only; a value no record gives is left out.",
+  "olt_reads": {}
+}

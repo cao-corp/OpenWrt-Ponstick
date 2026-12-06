@@ -589,6 +589,12 @@ static long sfp_i2c_eeprom_ioctl(struct sfp_i2c_instance *inst, unsigned int cmd
 		if (copy_from_user(buf, (void __user *)(uintptr_t)ctrl.pdata, len)) {
 			/* residual deliberately discarded */
 		}
+		/* #FAITHFUL-FIX(eeprom short copy-in) — stock hands the handler size_in bytes of which only `len` came from this
+		 * caller: the rest is whatever the previous ioctl left in io_buf, and i2c_eeprom_set stores `count` bytes of it
+		 * (the count is the caller's header) into the EEPROM the host reads. Ours zeroes the part the caller did not send
+		 * (found by the outside hand-over, W1448 part DRV F-SFP01.1; DEVIATIONS §C) */
+		if (len < e->size_in)
+			memset(buf + len, 0, e->size_in - len);
 	}
 
 	/* ⛔ THE UNIFORM 3-ARG CALL IS LOAD-BEARING, NOT A STYLE CHOICE (W38 A0.1, 2026-08-20).
@@ -1062,6 +1068,10 @@ static int sfp_tc_hw_smp(bool on)
 	ret = request_irq(irq, sfp_tc_sda_isr, IRQF_TRIGGER_FALLING, "sfp_i2c_sda", &tc_sda_irq);
 	if (ret) {
 		pr_err("[%s] GPIO%d IRQ %d: request failed (%d)\n", SFP_I2C_NAME, SFP_I2C_GPIO_SDA, irq, ret);
+		/* W1436 part DF item 5 (found by the outside review): only freeing the pin's IRQ undoes a route, and there is
+		   none to free — route the bank back to CPU0, or every other GPIO1 pin's IRQ stays refused (-EBUSY) */
+		if (cpu)
+			(void)falcon_gpio_irq_route_cascade(irq, 0);
 		goto out;
 	}
 	tc_sda_irq = irq;
@@ -1145,7 +1155,9 @@ static int sfp_tc_load(u32 load_addr)
 		       "stock line is mem=63M)\n", SFP_I2C_NAME, (unsigned long)CPHYSADDR(load_addr));
 		return -EBUSY;
 	}
-	if (request_firmware(&fw, SFP_TC_FW_NAME, sfp_i2c_dev[0])) {
+	/* W1436 part DF item 5 (found by the outside review): init does not test device_create's result, so the node may be an
+	   ERR_PTR — request_firmware would dereference it in its messages; NULL is a device it accepts */
+	if (request_firmware(&fw, SFP_TC_FW_NAME, IS_ERR_OR_NULL(sfp_i2c_dev[0]) ? NULL : sfp_i2c_dev[0])) {
 		pr_err("[%s] Error loading engine: %s!\n", SFP_I2C_NAME, SFP_TC_FW_NAME);
 		return -ENOENT;
 	}
@@ -1393,9 +1405,11 @@ static __attribute__((__noipa__)) int __init sfp_i2c_init(void)
 	/* ⚠ The label really is an error sentence in the oracle. Reproduced, not tidied. */
 	ret = gpio_request(SFP_I2C_GPIO_UNLOCK, "gpio34 request failed\n");
 	if (ret) {
-		/* ⚠ AND 39/40 ARE DELIBERATELY NOT FREED HERE — stock jumps straight to the error
-		 * printer on this path (@0xf4 `bnez` -> 0x3e8), skipping the two gpio_free calls its
-		 * other paths perform. */
+		/* #FAITHFUL-FIX(sfp_i2c gpio34 unwind) — stock jumps straight to the error printer on this path
+		 * (@0xf4 `bnez` -> 0x3e8), skipping the two gpio_free calls its other paths perform: SDA and SCL stay
+		 * claimed and a reload answers -EBUSY. Ours frees them (W1448 part DRV F-SFP01.2; DEVIATIONS §C) */
+		gpio_free(i2c_slave_dev->gpio_scl);
+		gpio_free(i2c_slave_dev->gpio_sda);
 		goto err_pin;   /* W36 D3: the callee's errno, not a hard -EBUSY */
 	}
 	/* Return value deliberately unchecked, as in stock. */

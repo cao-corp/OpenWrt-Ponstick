@@ -36,10 +36,6 @@ NGD_DIR   := src/omci_ngd
 # the ngd_guard applet's files — the ONE list (W917, #658 F-R): omng links it (src/omng/tool.mk, read after every tool.mk),
 # and a build here that links the applet derives from it
 OMNG_SRC_ngd_guard := $(NGD_DIR)/ngd_guard.c
-NGD_HDRS  := $(NGD_DIR)/ngd.h $(NGD_DIR)/ngd_ev.h $(NGD_DIR)/ngd_drv.h $(NGD_DIR)/ngd_live.h \
-             $(NGD_DIR)/ngd_shaper.h $(NGD_DIR)/ngd_ubus.h $(NGD_DIR)/ngd_api.h $(NGD_DIR)/ngd_drop.h src/common/omci_counters.h \
-             src/common/omng_status.h src/common/omng_ident.h src/common/omci_log.h src/common/omng_mem.h \
-             src/trace/trace_dec.h $(HDRS)
 # TASKS #701 (W1097): ngd_drop.c, the drop recorder — it names OMCI actions / results with the recording's own decoder
 # (src/trace/trace_dec.c: OMNG_SHARED in omng, so the applet list below filters it out; the test and sandbox links take it here)
 NGD_PURE  := $(NGD_DIR)/ngd_pure.c $(NGD_DIR)/ngd_ev.c $(NGD_DIR)/ngd_live.c $(NGD_DIR)/ngd_shaper.c $(NGD_DIR)/ngd_api.c \
@@ -68,7 +64,7 @@ OMNG_FL_omci_ngd  = $(OMCID_GLUE_FL) -DNGD_MODULES -DSFP_I2C_MTD_WRITE=1 -DOCAL_
 # omci_ngd.sbx: TEST ONLY — the same daemon code with -DNGD_SANDBOX (every path relative to $OMCI_NGD_ROOT; its ubusd socket
 # ./var/run/ubus/ubus.sock), no module; static like the shipped program, the same libubus / libubox archives (a prerequisite
 # added in src/omng/tool.mk: TARGET_STAGING is src/omcid/tool.mk's, read after this file)
-$(BM)/omci_ngd.sbx: $(NGD_DIR)/omci_ngd.c $(NGD_PURE) $(NGD_SYS) $(NGD_UBUS) $(NGD_HDRS) $(NGD_DIR)/ngd_mod.c $(NGD_DIR)/ngd_mod.h \
+$(BM)/omci_ngd.sbx: $(NGD_DIR)/omci_ngd.c $(NGD_PURE) $(NGD_SYS) $(NGD_UBUS) $(NGD_DIR)/ngd_mod.c \
                     $(BM)/libng.a
 	$(OMCID_GLUE_CHK)
 	$(CC) $(STATICFL) $(NGD_INC) $(OMCID_GLUE_FL) -DNGD_SANDBOX $(LDSTATIC) -o $@ $(NGD_DIR)/omci_ngd.c \
@@ -78,23 +74,23 @@ $(BM)/omci_ngd.sbx: $(NGD_DIR)/omci_ngd.c $(NGD_PURE) $(NGD_SYS) $(NGD_UBUS) $(N
 # <tree>/usr/sbin/omng, the path omci_ngd.sbx execs relative to its root; test/mutate.py builds one per mutant beside its
 # omci_ngd.sbx (a mutant in ngd_guard.c reaches the guardian)
 NGD_GUARD_SRC := $(OMNG_SRC_ngd_guard) $(NGD_DIR)/ngd_drv.c
-$(BM)/ngd_guard.sbx: $(NGD_GUARD_SRC) $(NGD_PURE) $(NGD_HDRS) $(BM)/libng.a
+$(BM)/ngd_guard.sbx: $(NGD_GUARD_SRC) $(NGD_PURE) $(BM)/libng.a
 	$(CC) $(STATICFL) $(NGD_INC) -DNGD_SANDBOX $(LDSTATIC) -o $@ $(NGD_GUARD_SRC) $(NGD_PURE) $(BM)/libng.a
-$(BM)/ngd_test: $(NGD_DIR)/test/ngd_test.c $(NGD_PURE) $(NGD_HDRS) $(BM)/libng.a
+$(BM)/ngd_test: $(NGD_DIR)/test/ngd_test.c $(NGD_PURE) $(BM)/libng.a
 	$(CC) $(STATICFL) $(NGD_INC) $(LDSTATIC) -o $@ $< $(NGD_PURE) $(BM)/libng.a
 $(BH)/ngd_test: $(NGD_DIR)/test/ngd_test.c $(NGD_PURE) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(NGD_INC) -o $@ $< $(NGD_PURE) $(PURE_SRC)
 # TASKS #701 (W1097): the drop recorder — a replayed drop through the real event model, a day of ring traffic, the bounds
-$(BM)/ngd_drop_test: $(NGD_DIR)/test/ngd_drop_test.c $(NGD_PURE) $(NGD_HDRS) $(BM)/libng.a
+$(BM)/ngd_drop_test: $(NGD_DIR)/test/ngd_drop_test.c $(NGD_PURE) $(BM)/libng.a
 	$(CC) $(STATICFL) $(NGD_INC) $(LDSTATIC) -o $@ $< $(NGD_PURE) $(BM)/libng.a
 $(BH)/ngd_drop_test: $(NGD_DIR)/test/ngd_drop_test.c $(NGD_PURE) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(NGD_INC) -o $@ $< $(NGD_PURE) $(PURE_SRC)
-$(BM)/ngd_ev_test: $(NGD_DIR)/test/ngd_ev_test.c $(NGD_PURE) $(NGD_HDRS) $(BM)/libng.a
+$(BM)/ngd_ev_test: $(NGD_DIR)/test/ngd_ev_test.c $(NGD_PURE) $(BM)/libng.a
 	$(CC) $(STATICFL) $(NGD_INC) $(LDSTATIC) -o $@ $< $(NGD_PURE) $(BM)/libng.a
 $(BH)/ngd_ev_test: $(NGD_DIR)/test/ngd_ev_test.c $(NGD_PURE) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(NGD_INC) -o $@ $< $(NGD_PURE) $(PURE_SRC)
 # -DNGD_LIVE_PUSH_PROBE (r626 P7): ngd_live_push calls the test's probe between a sample's values and its time
-$(BM)/ngd_live_test: $(NGD_DIR)/test/ngd_live_test.c $(NGD_PURE) $(NGD_HDRS) $(BM)/libng.a
+$(BM)/ngd_live_test: $(NGD_DIR)/test/ngd_live_test.c $(NGD_PURE) $(BM)/libng.a
 	$(CC) $(STATICFL) $(NGD_INC) -DNGD_LIVE_PUSH_PROBE=ngd_live_test_probe $(LDSTATIC) -o $@ $< $(NGD_PURE) $(BM)/libng.a
 $(BH)/ngd_live_test: $(NGD_DIR)/test/ngd_live_test.c $(NGD_PURE) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(NGD_INC) -DNGD_LIVE_PUSH_PROBE=ngd_live_test_probe -o $@ $< $(NGD_PURE) $(PURE_SRC)
@@ -105,11 +101,11 @@ TOOL_TESTS += test-omci_ngd
 
 .PHONY: test-omci_ngd test-omci_ngd-unit test-omci_ngd-gates test-omci_ngd-sbx test-omci_ngd-mutants \
         test-omci_ngd-init test-omci_ngd-events test-omci_ngd-live test-omci_ngd-live-unit test-omci_ngd-live-golden \
-        test-omci_ngd-live-sbx test-omci_ngd-live-rpc
+        test-omci_ngd-live-sbx test-omci_ngd-live-rpc test-omci_ngd-live-rpc-mutants
 # NGD_BEHAVIOUR_TESTS: every part but the mutation run — the top Makefile's test-behaviour takes them, test-mutants the rest (#512)
 NGD_BEHAVIOUR_TESTS := test-omci_ngd-unit test-omci_ngd-gates test-omci_ngd-init test-omci_ngd-sbx \
                        test-omci_ngd-events test-omci_ngd-live test-omci_ngd-modcrash
-test-omci_ngd: $(NGD_BEHAVIOUR_TESTS) test-omci_ngd-mutants
+test-omci_ngd: $(NGD_BEHAVIOUR_TESTS) test-omci_ngd-mutants test-omci_ngd-live-rpc-mutants
 
 # TASKS #498 phase 1: the live sampler
 test-omci_ngd-live: test-omci_ngd-live-unit test-omci_ngd-live-golden test-omci_ngd-live-sbx test-omci_ngd-live-rpc
@@ -127,15 +123,16 @@ test-omci_ngd-live-sbx: $(BM)/omci_ngd.sbx $(BM)/ngd_guard.sbx | $(SCRATCH)
 # the cost harness (NOT part of `make test`): FAST/SLOW ticks against a fake /proc in a directory, counted with
 # port_scoping/scripts/icount.py (IMPL_OMCI_NGD.md "§ live sampler" has the recipe and the numbers)
 $(BM)/live_bench: $(NGD_DIR)/test/live_bench.c $(NGD_DIR)/ngd_live.c $(NGD_DIR)/ngd_shaper.c $(NGD_DIR)/ngd_live_sys.c \
-                  $(NGD_DIR)/ngd_drv.c $(NGD_DIR)/ngd_drop.c src/common/omng_status.c $(NGD_HDRS) $(BM)/libng.a
+                  $(NGD_DIR)/ngd_drv.c $(NGD_DIR)/ngd_drop.c src/common/omng_status.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(NGD_INC) -DNGD_LIVE_BENCH $(LDSTATIC) -o $@ $(NGD_DIR)/test/live_bench.c $(NGD_DIR)/ngd_live.c \
 	      $(NGD_DIR)/ngd_shaper.c $(NGD_DIR)/ngd_live_sys.c $(NGD_DIR)/ngd_drv.c $(NGD_DIR)/ngd_drop.c src/common/omng_status.c \
 	      $(BM)/libng.a
 LUCI_GPON_PLUGIN ?= $(BIG)/openwrt-build/openwrt/package/luci-app-gpon/root/usr/share/rpcd/ucode/luci.gpon
-test-omci_ngd-live-rpc:
-	$(SCRATCH_LOCK) --ex $(NGD_SBXW)/live_rpc -- \
+# (the behaviour row runs live_check.py rpc without its mutants; test-omci_ngd-live-rpc-mutants — MUTANT_TESTS — runs it with them)
+test-omci_ngd-live-rpc test-omci_ngd-live-rpc-mutants:
+	$(SCRATCH_LOCK) --ex $(NGD_SBXW)/live_rpc$(if $(filter %-mutants,$@),.mut) -- \
 	python3 $(NGD_DIR)/test/live_check.py rpc --plugin $(LUCI_GPON_PLUGIN) --root $(UCODE_ROOT) --qemu $(QEMU) \
-	        --work $(NGD_SBXW)/live_rpc --mutants
+	        --work $(NGD_SBXW)/live_rpc$(if $(filter %-mutants,$@),.mut) $(if $(filter %-mutants,$@),--mutants)
 
 # the init script against stubbed procd helpers, and its START against our image's omcid.sh (#482: the slot right before it)
 OMCID_INITS ?= $(BIG)/openwrt-build/openwrt/package/gpon/gpon-stack-config/files/etc/init.d/omcid.sh
@@ -167,18 +164,20 @@ test-omci_ngd-drops: $(BH)/ngd_drop_test $(BH)/omng_strip
 	        --c $(BH)/omng_strip --schema src/common/status_schema_v1.json
 
 # the daemon (TASKS #663, W938): the omng applet — build/mips/omci_ngd is a symlink to omng, omng is static (check_static.py:
-# no PT_INTERP, no PT_DYNAMIC, so no libubus / libubox NEEDED), its libubus code is IN it (ubus_connect_ctx defined), and
-# omng.full defines omng_omci_ngd_main. The daemon's own strings are read from its applet object (NGD_AP: what the daemon
-# carries, ngd_guard / /usr/sbin/omng included — the whole omng names both anyway); every "the shipped program must not
+# no PT_INTERP, no PT_DYNAMIC, so no libubus / libubox NEEDED), its libubus code is IN it (ubus_handle_data defined: libubus-io.c's
+# socket reader, the uloop callback ubus_connect_ctx installs — address-taken, so it stays a function in the whole-program LTO
+# link, which inlines ubus_connect_ctx itself; W1441 part FL), and omng.full defines omng_omci_ngd_main (local `t` under that
+# link). The daemon's own strings are read from its PLAIN applet object (NGD_AP, a prerequisite since the release link reads the
+# LTO objects: what the daemon carries, ngd_guard / /usr/sbin/omng included — the whole omng names both anyway); every "the shipped program must not
 # contain" check reads the WHOLE omng (no applet may carry a sandbox switch either). It subscribes to omcid's mib.reset and
 # olt.identity events only (TASKS #672: the five that fed the deleted compatibility engine are gone) and reads none of omcid's
 # documents but omcid.json; the sandbox build is static too
 NGD_AP := $(BM)/omngobj/ap/omci_ngd.o
-test-omci_ngd-gates: $(BM)/omci_ngd $(BM)/omng $(BM)/omng.full $(BM)/omci_ngd.sbx $(BM)/ngd_guard.sbx $(BM)/obj/ocal_cli.o
+test-omci_ngd-gates: $(BM)/omci_ngd $(BM)/omng $(BM)/omng.full $(BM)/omci_ngd.sbx $(BM)/ngd_guard.sbx $(BM)/obj/ocal_cli.o $(NGD_AP)
 	@test -L $(BM)/omci_ngd && test "$$(readlink $(BM)/omci_ngd)" = omng || { echo "gate: build/mips/omci_ngd is not the omng applet symlink (TASKS #663)"; exit 1; }
 	python3 tools/check_static.py --readelf $(READELF) $(BM)/omng $(BM)/omci_ngd.sbx
-	@$(CROSS)nm $(BM)/omng.full | grep -qE ' T omng_omci_ngd_main$$' || { echo "gate: omng.full does not define omng_omci_ngd_main"; exit 1; }
-	@$(CROSS)nm $(BM)/omng.full | grep -qE ' T ubus_connect_ctx$$' || { echo "gate: omng.full does not carry libubus (ubus_connect_ctx)"; exit 1; }
+	@$(CROSS)nm $(BM)/omng.full | grep -qE ' [Tt] omng_omci_ngd_main$$' || { echo "gate: omng.full does not define omng_omci_ngd_main"; exit 1; }
+	@$(CROSS)nm $(BM)/omng.full | grep -qE ' [Tt] ubus_handle_data$$' || { echo "gate: omng.full does not carry libubus (ubus_handle_data)"; exit 1; }
 	@! $(READELF) -dW $(BM)/omng | grep -q NEEDED || { echo "gate: omng NEEDs a shared library"; exit 1; }
 	@strings $(NGD_AP) | grep -qx 'olt.identity' && strings $(NGD_AP) | grep -qx 'mib.reset' || { echo "gate: the omci_ngd applet does not take omcid's mib.reset / olt.identity events (probe broken)"; exit 2; }
 	@! strings $(NGD_AP) | grep -qxE 'omci\.(refused|stall|provisioned)|recipe\.run|policy\.loaded|/usr/bin/omci_assist' || { echo "gate: the omci_ngd applet still takes the deleted engine's events or starts its tick (TASKS #672)"; exit 1; }
@@ -250,10 +249,4 @@ test-omci_ngd-mutants: $(BM)/libng.a
 	$(OMCID_GLUE_CHK)
 	$(SCRATCH_LOCK) --ex $(NGD_SBXW)/mut -- \
 	python3 $(NGD_DIR)/test/mutate.py --src $(abspath $(NGD_DIR)) --work $(NGD_SBXW)/mut \
-	        --mips-cc "$(CC) $(STATICFL) $(NGD_INC) $(OMCID_GLUE_FL) -DNGD_SANDBOX $(LDSTATIC)" \
-	        --mips-lib "$(abspath src/common/omng_status.c) $(addprefix $(abspath .)/,$(filter-out $(NGD_DIR)/%,$(NGD_SYS))) \
-	                    $(abspath $(BM)/libng.a) $(OMNG_UB_LIBS) -lpthread" \
-	        --guard-cc "$(CC) $(STATICFL) $(NGD_INC) -DNGD_SANDBOX $(LDSTATIC)" \
-	        --guard-lib "$(abspath src/common/omng_status.c) $(abspath $(BM)/libng.a)" \
-	        --host-cc "$(HOSTCC) $(HOST_TEST_FL) $(NGD_INC)" --host-lib "$(PURE_SRC) src/common/omng_status.c" \
 	        --stock2 $(STOCK2_GPON) --top $(abspath .) --gpon-pkg $(BIG)/openwrt-build/openwrt/package/gpon --only "$(NGD_MUT_ONLY)"

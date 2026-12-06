@@ -59,7 +59,7 @@ static void t_mode_select(void)
 	expect(own && f, "mode: the FGW6 and the MA5671A (its own firmware) personas are in the shipped library");
 	if (!own || !f)
 		return;
-	expect(omcid_persona_match("PTIN", "GR141IG") == f, "mode select: PTIN / GR141IG -> the FGW6 (its identity)");
+	expect(omcid_persona_match("PTIN", "GR141IG") == omcid_persona_device("fgw6"), "mode select: PTIN / GR141IG -> the FGW6 (its identity)");
 	expect(omcid_persona_match("HWTC", "MA5671A-G1") == NULL && omcid_persona_match("SPGA", "SPGMAC") == NULL &&
 	       omcid_persona_match(NULL, NULL) == NULL && omcid_persona_match("", "") == NULL,
 	       "mode select: the ONU-G strings alone never select the MA5671A (nor does no identity)");
@@ -569,7 +569,11 @@ static void t_mode_probe(void)
 	expect(msend(OMCI_ACT_TEST, 247, 1, c, 0) != OMCI_MR_OK && !noted(247, 1, OMCI_ACT_TEST, OMCI_MR_UNKNOWN_ME_INST) &&
 	       !noted(247, 1, OMCI_ACT_TEST, OMCI_MR_UNKNOWN_ME),
 	       "mode probe: the ZTE F601 (it refuses ME 247's Test) keeps omcid's answer, not recorded");
-	expect(get1(247, 0, 0x2000) == OMCI_MR_OK, "mode probe: a Get of ME 247 under the F601 is answered (no refusal row names it)");
+	{   /* (W1443 PF: the F601's rows in force — say what a Get of its 247 #0 attribute 3 gets now) */
+		u8 r247 = get1(247, 0, 0x2000);
+		SAY("    mode probe: a Get of ME 247 #0 attribute 3 under the F601 -> result %u\n", (unsigned)r247);
+		expect(r247 == OMCI_MR_OK, "mode probe: a Get of ME 247 under the F601 is answered (no refusal row names it)");
+	}
 	mfix(omcid_persona_find("ma5671a_own"));
 	expect(get1(11, 0x0103, 0x0100) == OMCI_MR_UNKNOWN_ME_INST && get1(441, 0, 0x8000) == OMCI_MR_UNKNOWN_ME &&
 	       omcid_persona_notes(NULL, NULL) == 0, "mode probe: the strict ma5671a_own (chosen by name) fakes nothing");
@@ -985,6 +989,43 @@ static void t_mode_huawei_onug(void)
 	omcid_test_persona_set(NULL);
 }
 OMCID_UTEST(t_mode_huawei_onug);
+
+/* W1440 part HV: the stock ONT's refusal of a Set comes BEFORE the module's own "attribute not writable" — the household ONT7
+ * answers 1 to the OLT's Set of ONU-G attribute 6, which its model shows read-only (W1417 §2.0 row 13). Here ONU-G attribute 4
+ * (read-only in the module's class, no stack restating it) with a rule refusing every value with result 1: the rule's 1, nothing
+ * written; a Set the rule does not name (attribute 6, writable) carried out; a read-only attribute no rule names (attribute 5)
+ * still the module's 9; the CLI keeps omcid's own 9 */
+static void t_mode_refuse_before_wr(void)
+{
+	static const struct omcid_val_refusal vr = { 4, OMCI_MR_PROC_ERR, 0, 0, 0xffffffffu };
+	static struct omcid_lib_class lc;
+	static struct omcid_persona fs;
+	mfix(NULL);
+	expect(onug_set(0x1000, 1) == OMCI_MR_ATTR_FAILED, "refuse before wr: control — no rule, ONU-G 4 read-only -> 9");
+	memset(&lc, 0, sizeof lc);
+	lc.cls.class_id = 256;
+	lc.refuse = &vr;
+	lc.nrefuse = 1;
+	lc.evidence = OMCID_PEV_MAKER;
+	memset(&fs, 0, sizeof fs);
+	fs.name = "hv";
+	fs.kind = OMCID_PK_FAMILY;
+	fs.unsupported = OMCID_UNSUP_DEFAULT;
+	fs.classes = &lc;
+	fs.nclasses = 1;
+	omcid_test_stack_set(&fs);
+	expect(onug_set(0x1000, 0x55) == OMCI_MR_PROC_ERR && get_be16(g_r.content + 1) == 0 && get_be16(g_r.content + 3) == 0,
+	       "refuse before wr: the stock ONT's refusal of a read-only attribute -> its 1, every mask 0 (not the module's 9)");
+	expect(get1(256, 0, 0x1000) == OMCI_MR_OK && g_r.content[3] != 0x55, "refuse before wr: nothing written");
+	expect(onug_set(0x0400, 0) == OMCI_MR_OK, "refuse before wr: a Set the rule does not name (attribute 6) -> carried out");
+	expect(onug_set(0x0800, 1) == OMCI_MR_ATTR_FAILED,
+	       "refuse before wr: a read-only attribute no rule names (attribute 5) -> the module's 9");
+	(void)omcid_mib_origin(&M, OMCID_ORIGIN_CLI);
+	expect(onug_set(0x1000, 1) == OMCI_MR_ATTR_FAILED, "refuse before wr: the CLI keeps omcid's own answer (9)");
+	(void)omcid_mib_origin(&M, OMCID_ORIGIN_OLT);
+	omcid_test_stack_set(NULL);
+}
+OMCID_UTEST(t_mode_refuse_before_wr);
 
 /* ------------------------------------------------------------------------------------------------ TASKS #745 (W1163) */
 /* an EXTENDED request (device id 0x0B, AR set, no MIC) through the dispatcher: the answer's content in g_r */

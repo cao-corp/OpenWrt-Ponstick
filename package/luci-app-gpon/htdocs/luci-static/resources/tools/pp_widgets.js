@@ -14,6 +14,10 @@
  *       a 240° radial gauge in SVG: the health bands as a thin outer ring, the value arc in its health colour
  *   stateStrip({ live, id?: 'pon.state', window?: '24h', height?: 30 }) -> { node, draw(), runs(), destroy() }
  *       the O-states over time as coloured bands (a null = a gap, drawn hatched), a legend with the time spent in each
+ *   fibreBar({ compact? })                                  -> { node, ids, paint(v) }   (no poller: the caller hands it values)
+ *   fibre({ live, compact? })                               -> { node, update(), destroy() }
+ *       the fibre this module shares with other homes, one bar per direction: this module · TV for every home (downstream) ·
+ *       the other homes · free; a tick at the last minute's peak; "not measured" hatched where the whole fibre is not counted
  * Colours come from tools.pp_theme.tokens() at draw time; health colours are its ok / warn / err.
  * ⚠ LIMITATIONS: sparklines and the strip follow the poller's history (FAST for 5 min, SLOW beyond), so a strip over 24 h shows
  *   minute resolution (the SLOW ring keeps the minute's LAST state); the gauge's maximum must come from the caller (min/max
@@ -64,7 +68,29 @@ function injectStyle() {
 			'background:var(--background-color-high, #fff); color:var(--text-color-highest, #1f2328); border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); ' +
 			'box-shadow:0 6px 18px rgba(0,0,0,.14); font-variant-numeric:tabular-nums }',
 		'.ppw-strip-tip[hidden] { display:none }',
-		'@media (prefers-reduced-motion: reduce) { .ppw-gauge .ppw-arc { transition:none } }'
+		'.ppw-fib { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.42em 1.8em; min-width:0 }',
+		'@media (max-width: 640px) { .ppw-fib { grid-template-columns:minmax(0, 1fr) } }',
+		'.ppw-fib-big { grid-template-columns:minmax(0, 1fr); margin-bottom:.5em }',
+		'.ppw-fib-lg, .ppw-fib-n { grid-column:1 / -1 }',
+		'.ppw-fib-r { display:grid; grid-template-columns:1.1em minmax(0, 1fr) 3.6em; align-items:center; gap:.5em; min-width:0 }',
+		'.ppw-fib-a { font-weight:700; text-align:center; color:var(--ppw-fib-c, inherit) }',
+		'.ppw-fib-w { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }',
+		'.ppw-fib-b { position:relative; display:flex; height:12px; border-radius:6px; overflow:hidden; background:var(--ppw-fib-track, rgba(127,127,127,.18)) }',
+		'.ppw-fib-b > span { flex:none; height:100%; width:0; transition:width .6s cubic-bezier(.2,.8,.2,1) }',
+		'.ppw-fib-b > .ppw-fib-nm { flex:1 1 auto; width:auto; background:repeating-linear-gradient(135deg, var(--ppw-fib-hatch, rgba(127,127,127,.3)) 0 3px, transparent 3px 7px) }',
+		'.ppw-fib-b > .ppw-fib-nm[hidden] { display:none }',
+		'.ppw-fib-pk { position:absolute; top:-2px; bottom:-2px; width:2px; margin-left:-1px; border-radius:1px; background:var(--ppw-fib-c, currentColor); opacity:.85; transition:left .6s cubic-bezier(.2,.8,.2,1) }',
+		'.ppw-fib-pk[hidden] { display:none }',
+		'.ppw-fib-bw { position:relative; min-width:0 }',
+		'.ppw-fib-v { font-variant-numeric:tabular-nums; font-weight:650; text-align:end; white-space:nowrap }',
+		'.ppw-fib-n { font-size:12.5px; color:var(--pp-muted-fg, #5f6368); line-height:1.45; min-height:1.45em; min-width:0 }',
+		'.ppw-fib-lg { display:flex; flex-wrap:wrap; gap:.3em 1em; font-size:12px; margin-top:.15em; color:var(--pp-muted-fg, inherit) }',
+		'.ppw-fib-lg span { display:inline-flex; align-items:center; gap:.35em; white-space:nowrap }',
+		'.ppw-fib-lg i { width:10px; height:10px; border-radius:3px; flex:none; background:var(--ppw-fib-sw, transparent) }',
+		'.ppw-fib-lg i.ppw-fib-h { background:repeating-linear-gradient(135deg, var(--ppw-fib-hatch, rgba(127,127,127,.3)) 0 3px, transparent 3px 7px) }',
+		'.ppw-fib-big .ppw-fib-b { height:18px; border-radius:9px } .ppw-fib-big .ppw-fib-r { grid-template-columns:1.1em minmax(0, 7.5em) minmax(0, 1fr) 4.4em; gap:.5em }',
+		'.ppw-fib-big .ppw-fib-v { font-size:1.25em }',
+		'@media (prefers-reduced-motion: reduce) { .ppw-gauge .ppw-arc, .ppw-fib-b > span, .ppw-fib-pk { transition:none } }'
 	]);
 }
 
@@ -289,7 +315,7 @@ function gauge(o) {
 	const m = ppm.get(o.id) || { label: o.id, scale: 1 };
 	const S = o.size || 150, cx = S / 2, cy = S / 2, r = S / 2 - 12, A0 = 150, A1 = 390;
 	const NS = 'http://www.w3.org/2000/svg';
-	const svg = document.createElementNS(NS, 'svg');
+	const svg = ppt.coords(document.createElementNS(NS, 'svg'));   /* its texts sit at x positions (pp_theme.js) */
 	svg.setAttribute('viewBox', '0 0 ' + S + ' ' + Math.round(S * 0.86));
 	svg.setAttribute('width', S);
 	svg.setAttribute('role', 'img');
@@ -491,6 +517,133 @@ function stateStrip(o) {
 	return { node: node, draw: draw, runs: runs, destroy: function() { if (ro) ro.disconnect(); unsub(); unwatch(); } };
 }
 
+/* ---------------------------------------------------------------- the shared fibre
+ * The fibre between the OLT and the splitter is shared by every home on it. One bar per direction, each 100 % of that direction:
+ *   ↑ upstream   = what the OLT hands out to all modules (pon.tree_us_mean_pm, the mean of short samples), of which this
+ *                  module's own grant (pon.us_grant_kbps of 1,244,160 kbit/s); the tick = the last minute's peak of the
+ *                  one-second figure (pon.tree_us_max_pm). An OLT that hands out the whole upstream all the time, busy or idle
+ *                  (pon.tree_us_class 2), says nothing about load: no fill, said in words.
+ *   ↓ downstream = counted traffic of all modules (pon.tree_ds_pm) — only while the owner's whole-fibre measurement is on
+ *                  (pon.sweep_state 1). Without it the bar draws what this module receives anyway — its own traffic and the TV
+ *                  shared by every home — and hatches the rest as not measured, never as free.
+ * Totals only: no figure per home exists anywhere. The widths are marks, coloured from the theme's tokens; no text is coloured. */
+const FIB_IDS = [ 'pon.state', 'pon.tree_us_mean_pm', 'pon.tree_us_max_pm', 'pon.tree_us_class', 'pon.us_grant_kbps',
+	'pon.tree_ds_pm', 'pon.tree_ds_max_pm', 'pon.own_ds_kbps', 'pon.mc_ds_kbps', 'pon.sweep_state' ];
+const FIB_US_KBPS = 1244160, FIB_DS_KBPS = 2488320;
+
+function fibreBar(o) {
+	injectStyle();
+	o = o || {};
+	const mkRow = function(arrow, wordText) {
+		const own = E('span'), tv = E('span'), oth = E('span'), nm = E('span', { 'class': 'ppw-fib-nm', 'hidden': 'hidden' });
+		const pk = E('span', { 'class': 'ppw-fib-pk', 'hidden': 'hidden' });
+		const val = E('span', { 'class': 'ppw-fib-v' }, [ '—' ]);
+		const bar = E('div', { 'class': 'ppw-fib-b' }, [ own, tv, oth, nm ]);
+		const a = E('span', { 'class': 'ppw-fib-a', 'aria-hidden': 'true' }, [ arrow ]);
+		const node = E('div', { 'class': 'ppw-fib-r', 'role': 'img' }, [ a ].concat(o.compact ? [] : [ E('span', { 'class': 'ppw-fib-w' }, [ wordText ]) ],
+			[ E('div', { 'class': 'ppw-fib-bw' }, [ bar, pk ]), val ]));
+		return { node: node, own: own, tv: tv, oth: oth, nm: nm, pk: pk, val: val, a: a };
+	};
+	const us = mkRow('↑', _('Upstream')), ds = mkRow('↓', _('Downstream'));
+	const note = E('div', { 'class': 'ppw-fib-n' });
+	const sw = function(cls) { return E('i', cls ? { 'class': cls } : {}); };
+	const lgOwn = sw(), lgTv = sw(), lgOth = sw();
+	const legend = E('div', { 'class': 'ppw-fib-lg' }, [
+		E('span', {}, [ lgOwn, _('This module') ]), E('span', {}, [ lgTv, _('TV for every home') ]),
+		E('span', {}, [ lgOth, _('Other homes') ]), E('span', {}, [ sw('ppw-fib-h'), _('Not measured') ]) ]);
+	/* the compact form (the Overview card) carries no note line: a line that comes and goes moved everything under it when
+	 * the state changed — there the reason is the bars' tooltip; the large form keeps the line's height whether it has text or not */
+	const node = E('div', { 'class': 'ppw-fib' + (o.compact ? '' : ' ppw-fib-big') }, [ us.node, ds.node, legend ].concat(o.compact ? [] : [ note ]));
+	const pm = function(x) { return Math.max(0, Math.min(1000, x)); };
+	const pct = function(x) { return (x / 10).toFixed(2) + '%'; };
+	const word = function(x) { return typeof x === 'number' ? ppm.format('pon.tree_ds_pm', Math.round(x)) : '—'; };
+
+	function paint(v) {
+		const t = ppt.tokens(node), a = t.alpha;
+		const cu = t.series[3], cd = t.series[6];
+		node.style.setProperty('--ppw-fib-track', a(t.fg, t.dark ? 0.14 : 0.09));
+		node.style.setProperty('--ppw-fib-hatch', a(t.fg, t.dark ? 0.30 : 0.22));
+		const tone = function(r, c) {
+			r.a.style.setProperty('--ppw-fib-c', c);
+			r.pk.style.setProperty('--ppw-fib-c', t.fg);
+			r.own.style.background = c;
+			r.tv.style.background = a(c, 0.62);
+			r.oth.style.background = a(c, 0.34);
+		};
+		tone(us, cu);
+		tone(ds, cd);
+		/* the legend names TONES (strong · middle · light), so its swatches carry no direction's hue */
+		lgOwn.style.setProperty('--ppw-fib-sw', a(t.fg, 0.85));
+		lgTv.style.setProperty('--ppw-fib-sw', a(t.fg, 0.52));
+		lgOth.style.setProperty('--ppw-fib-sw', a(t.fg, 0.28));
+		const up = v['pon.state'] === 5;
+		const num = function(id) { return (up && typeof v[id] === 'number') ? v[id] : null; };
+		const put = function(r, own, tv, tree, peak, label) {
+			const known = tree !== null;
+			const o_ = own !== null ? pm(own) : 0, t_ = tv !== null ? pm(tv) : 0;
+			const all = known ? Math.max(pm(tree), Math.min(1000, o_ + t_)) : null;
+			r.own.style.width = pct(known ? Math.min(o_, all) : o_);
+			r.tv.style.width = pct(known ? Math.min(t_, all - Math.min(o_, all)) : t_);
+			r.oth.style.width = pct(known ? Math.max(0, all - o_ - t_) : 0);
+			return [ known, all, label ];
+		};
+		const notes = [];
+		/* upstream */
+		const cls = up ? v['pon.tree_us_class'] : null;
+		const uOwn = num('pon.us_grant_kbps') !== null ? num('pon.us_grant_kbps') / FIB_US_KBPS * 1000 : null;
+		const uTree = cls === 2 ? null : num('pon.tree_us_mean_pm');
+		const u = put(us, uOwn, null, uTree, null);
+		us.nm.toggleAttribute('hidden', u[0] || cls === 2 || !up);
+		us.val.textContent = u[0] ? word(u[1]) : '—';
+		const uPk = cls === 2 ? null : num('pon.tree_us_max_pm');
+		us.pk.toggleAttribute('hidden', uPk === null || !u[0]);
+		if (uPk !== null)
+			us.pk.style.left = pct(pm(uPk));
+		us.node.setAttribute('aria-label', _('Upstream') + ': ' + (u[0] ? word(u[1]) : (cls === 2 ? _('not measurable on this line') : _('not measured'))));
+		us.node.title = _('Upstream: how much of each frame the OLT hands out to all modules on this fibre. The dark part is this module\'s; the tick is the last minute\'s peak.');
+		if (cls === 2)
+			notes.push(_('Upstream: this OLT hands out the whole upstream all the time, busy or idle, so its load cannot be read.'));
+		/* downstream */
+		const dOwn = num('pon.own_ds_kbps') !== null ? num('pon.own_ds_kbps') / FIB_DS_KBPS * 1000 : null;
+		const dTv = num('pon.mc_ds_kbps') !== null ? num('pon.mc_ds_kbps') / FIB_DS_KBPS * 1000 : null;
+		const sweep = up ? v['pon.sweep_state'] : null;
+		const dTree = sweep === 1 ? num('pon.tree_ds_pm') : null;
+		const d = put(ds, dOwn, dTv, dTree, null);
+		ds.nm.toggleAttribute('hidden', d[0] || !up);
+		ds.val.textContent = d[0] ? word(d[1]) : '—';
+		const dPk = sweep === 1 ? num('pon.tree_ds_max_pm') : null;
+		ds.pk.toggleAttribute('hidden', dPk === null || !d[0]);
+		if (dPk !== null)
+			ds.pk.style.left = pct(pm(dPk));
+		ds.node.setAttribute('aria-label', _('Downstream') + ': ' + (d[0] ? word(d[1]) : _('not measured')));
+		ds.node.title = _('Downstream: how much of the fibre carries traffic for all modules on it. The dark part is this module\'s, the middle one the TV every home receives.');
+		if (up && sweep === 2)
+			notes.push(_('Downstream: the whole-fibre measurement switched itself off after a safety check.'));
+		else if (up && !d[0] && !o.compact)
+			notes.push(_('Downstream: only this module\'s own traffic and the shared TV are counted. "Measure the whole fibre" in ONU Configuration counts the rest.'));
+		if (!up)
+			notes.push(_('Shown while the module is in service.'));
+		note.textContent = notes.join(' ');
+		if (o.compact)
+			node.title = notes.join(' ');
+	}
+	return { node: node, ids: FIB_IDS, paint: paint };
+}
+
+function fibre(o) {
+	const w = fibreBar(o);
+	function update() {
+		const v = {};
+		FIB_IDS.forEach(function(id) { const l = o.live.latest(id); v[id] = (l && typeof l.v === 'number') ? l.v : null; });
+		w.paint(v);
+	}
+	const later = rafDraw(update, w.node);
+	const unsub = o.live.subscribe(FIB_IDS, function(P, ev) { if (ev.type === 'data') later(); });
+	const unwatch = ppt.watch(later);
+	later();
+	return { node: w.node, update: update, destroy: function() { unsub(); unwatch(); } };
+}
+
 function tiles(list) {
 	injectStyle();
 	return E('div', { 'class': 'ppw-tiles' }, list.map(function(t) { return t.node; }));
@@ -501,5 +654,7 @@ return baseclass.extend({
 	tiles: tiles,
 	gauge: gauge,
 	stateStrip: stateStrip,
+	fibreBar: fibreBar,
+	fibre: fibre,
 	healthWord: healthWord
 });

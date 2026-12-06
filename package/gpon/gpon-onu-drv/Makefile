@@ -2,21 +2,24 @@
 # GPON ONU (FALC ON MAC/GTC/GPE) driver — ported from Lantiq 4.5.0 source.
 # Depends on kmod-gpon-optic-drv (mod_onu uses mod_optic) and kmod-ltq-ifxos.
 #
+# THE SOURCE IS src/ (W1436, TASKS #808): the whole driver tree — the public 4.5.0 tarball with our port applied —
+# committed here and copied into build_dir by Build/Prepare/Default. A change to the driver is an edit there; git is its
+# history. Until W1436 the package downloaded the tarball and applied a series of 558 patches (the names DEVIATIONS.md and
+# the code comments still cite are those patches', as labels).
+#
 include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=gpon_onu_drv
+# PKG_VERSION names build_dir's gpon_onu_drv-4.5.0 directory, the path every tool reads: keep it.
 PKG_VERSION:=4.5.0
 PKG_RELEASE:=108
 # The DRIVER BUILD TAG (user, 2026-10-07): the image revision in which THIS driver's source last changed. Written into
 # pp_driver_rev.h at prepare time, printed after the 7.5.1 banner and as modinfo `peterpon=` (#FAITHFUL-DEVIATION(driver build
 # tag), DEVIATIONS §B). port_scoping/scripts/driver_rev.py (gate 2jr) fails a build whose driver source changed while this did
 # not — bump it to the new image's label with `driver_rev.py --record <label>`, never by hand.
-PP_DRIVER_REV:=r684
+PP_DRIVER_REV:=r696
 
-PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-PKG_SOURCE_URL:=https://raw.githubusercontent.com/kbridgers/VOLTE4GFAX/master/dl
-PKG_HASH:=skip
 PKG_MAINTAINER:=Pedro Teixeira <pedroteixeira@metric4.io>
 PKG_LICENSE:=BSD-2-Clause-Patent GPL-2.0
 

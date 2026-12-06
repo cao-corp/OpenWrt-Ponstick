@@ -3,11 +3,11 @@
 """ft_mutate.py — every rule of `omng flash_test` is load-bearing (W840, TASKS #638 step 5): each MUTANT below (one needle of
 src/flash_test replaced) must make its NAMED check FAIL; the unmutated copy must pass every check the mutants use first.
 
-    ft_mutate.py --top <omci-utils-ng> --work <dir> --host-cc "<cc + flags + includes>" --pure "<lib/ PURE sources>"
-                 --mips-cc "<cc + sandbox flags + includes + link flags>" --mips-lib <libng.a> --qemu Q
+    ft_mutate.py --top <omci-utils-ng> --work <dir> --qemu Q
 
 Each mutant: a copy of src/flash_test with ONE needle replaced (occurring exactly once, else BROKEN PROBE); the host unit test
-and the MIPS sandbox are rebuilt from it; the named check must then fail:
+and the MIPS sandbox are rebuilt from it by the Makefile's own commands for build/host/ft_test and build/mips/flash_test.sbx
+(mutlib.rule_builder); the named check must then fail:
   unit           build/host ft_test (its "FAIL ft:<name>" lines)
   <group>.<n>    ft_sbx.py --only <group> against the mutant's sandbox (cut runs every 8th operation here; the full sweep is
                  test-flash_test's)
@@ -19,6 +19,7 @@ then see the flash outside the slot change. rc 0 every mutant caught · 1 a muta
 import argparse, os, re, shutil, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
+import mutlib  # noqa: E402
 import test_slots  # noqa: E402
 
 RANGES = ("\t\t\t\tif (lo < FT_MTD0_END) t->refuse |= OMNG_FR_MTD0;\n"
@@ -100,26 +101,6 @@ MUTANTS = [
 ]
 
 
-def cc_for(cc, src):
-    return cc.replace("-Isrc/flash_test", "-I" + src)
-
-
-def build(a, src, out):
-    os.makedirs(out, exist_ok=True)
-    host, sbx = os.path.join(out, "ft_test"), os.path.join(out, "flash_test.sbx")
-    cmds = [
-        "%s -I%s -o %s %s/test/ft_test.c %s/ft_core.c src/common/omng_status.c %s" % (cc_for(a.host_cc, src), src, host, src,
-                                                                                     src, a.pure),
-        "%s -I%s -o %s %s/flash_test.c %s/ft_core.c src/flash_health/fh_core.c src/common/omng_status.c src/common/omng_env.c %s"
-        % (cc_for(a.mips_cc, src), src, sbx, src, src, a.mips_lib),
-    ]
-    for c in cmds:
-        p = subprocess.run(c, shell=True, cwd=a.top, capture_output=True, text=True)
-        if p.returncode:
-            raise RuntimeError(p.stderr[-600:])
-    return host, sbx
-
-
 def run_check(a, want, host, sbx, work):
     """(rc, [failed check names]) for the side the wanted check lives on"""
     if want.startswith("unit:"):
@@ -146,8 +127,8 @@ def one(a, m):
         return (name, "broken", "needle occurs %d times" % n)
     open(path, "w").write(text.replace(needle, repl))
     try:
-        host, sbx = build(a, src, os.path.join(d, "bin"))
-    except RuntimeError as e:
+        host, sbx = a.build(src, os.path.join(d, "bin"))
+    except mutlib.Broken as e:
         return (name, "nobuild", str(e))
     rc, fails = run_check(a, want, host, sbx, os.path.join(d, "t"))
     shutil.rmtree(os.path.join(d, "t"), ignore_errors=True)
@@ -156,9 +137,16 @@ def one(a, m):
 
 def main():
     ap = argparse.ArgumentParser()
-    for k in ("--top", "--work", "--host-cc", "--pure", "--mips-cc", "--mips-lib", "--qemu"):
+    for k in ("--top", "--work", "--qemu"):
         ap.add_argument(k, required=True)
     a = ap.parse_args()
+    try:
+        a.build = mutlib.rule_builder(a.top, "src/flash_test", [
+            ("build/host/ft_test", "src/flash_test/ft_core.c", "ft_test", None),
+            ("build/mips/flash_test.sbx", "src/flash_test/flash_test.c", "flash_test.sbx", None)])
+    except mutlib.Broken as e:
+        print("ft_mutate: BROKEN PROBE: %s" % e)
+        return 2
     a.work = os.path.abspath(a.work)
     if os.path.isdir(a.work):
         shutil.rmtree(a.work)
@@ -171,8 +159,8 @@ def main():
     for h in SHARED:
         shutil.copy(os.path.join(a.top, "src/common", h), os.path.join(ctl, "src"))
     try:
-        bins = build(a, os.path.join(ctl, "src"), os.path.join(ctl, "bin"))
-    except RuntimeError as e:
+        bins = a.build(os.path.join(ctl, "src"), os.path.join(ctl, "bin"))
+    except mutlib.Broken as e:
         print("ft_mutate: BROKEN PROBE: the control does not build: %s" % e)
         return 2
     sides = sorted({("unit:" if m[4].startswith("unit:") else m[4].split(".")[0]) for m in MUTANTS})

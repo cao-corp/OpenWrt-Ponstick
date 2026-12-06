@@ -180,7 +180,11 @@ static int exc_meter_get(struct omci_ctx *ctx, struct gpe_meter_cfg *m)
 /* omci_api_start's ANI-exception step (DATA: stock2 @0x432f2e-0x432fe6; not in 4.5.0): already available -> -3 ("ANI exception
  * meter exists"); FIO_GPE_METER_CREATE; FIO_GPE_METER_CFG_SET {idx, 320000, 320000, 240000, 240000, color 0, mode 2};
  * FIO_GPE_SCE_CONSTANTS_GET, ani_exception_meter_id = idx, ani_exception_enable = 1, _SET; then available, rate 40.
- * Every failure returned with nothing recorded. */
+ * Every failure returned with nothing recorded.
+ * OMCID-FIX(exception meter create cleanup) — a stock2 defect NOT copied: a failure AFTER the meter exists (the CFG_SET, the
+ *   constants' GET or SET) returns with the meter left in the driver and recorded nowhere, so the next start's adopt finds
+ *   ani_exception_enable clear and creates another — one more meter per failed start (an outside review, 2026-11-29). Ours
+ *   deletes the meter it made on those paths (FIO_GPE_METER_DELETE; the step's own error is the one returned). */
 int omci_api_ani_exception_meter_create(struct omci_ctx *ctx)
 {
 	struct gpe_meter_cfg m;
@@ -197,17 +201,19 @@ int omci_api_ani_exception_meter_create(struct omci_ctx *ctx)
 	m.cbs = m.pbs = EXC_METER_BURST;
 	m.mode = EXC_METER_MODE;
 	rc = omci_api_issue(ctx, OMCID_IOC_GPE_METER_CFG_SET, &m, (u32)sizeof m);
-	if (rc != 0)
+	if (rc == 0) {
+		memset(sce, 0, sizeof sce);
+		rc = omci_api_issue(ctx, OMCID_IOC_GPE_SCE_CONSTANTS_GET, sce, (u32)sizeof sce);
+	}
+	if (rc == 0) {
+		sce[15] = idx;   /* gpe_sce_constants.ani_exception_meter_id @0x3c (DWARF; `sw v1,92(sp)`, struct at sp+32) */
+		sce[16] = 1;     /* ani_exception_enable @0x40 (`sw s1,96(sp)`) */
+		rc = omci_api_issue(ctx, OMCID_IOC_GPE_SCE_CONSTANTS_SET, sce, (u32)sizeof sce);
+	}
+	if (rc != 0) {
+		(void)omci_api_meter_delete(ctx, (u8)idx);   /* OMCID-FIX(exception meter create cleanup) */
 		return rc;
-	memset(sce, 0, sizeof sce);
-	rc = omci_api_issue(ctx, OMCID_IOC_GPE_SCE_CONSTANTS_GET, sce, (u32)sizeof sce);
-	if (rc != 0)
-		return rc;
-	sce[15] = idx;   /* gpe_sce_constants.ani_exception_meter_id @0x3c (DWARF; `sw v1,92(sp)`, struct at sp+32) */
-	sce[16] = 1;     /* ani_exception_enable @0x40 (`sw s1,96(sp)`) */
-	rc = omci_api_issue(ctx, OMCID_IOC_GPE_SCE_CONSTANTS_SET, sce, (u32)sizeof sce);
-	if (rc != 0)
-		return rc;
+	}
 	exc_meter.avail = true;
 	exc_meter.idx = idx;
 	exc_meter.rate = EXC_METER_PPS_INIT;
@@ -439,11 +445,46 @@ int omci_api_mcast_ext_vlan_clear(struct omci_ctx *ctx, u16 me_id, u16 lan)
 	return omci_api_lan_port_ext_vlan_mc_set(ctx, lan, 0, 0, 0, 0);
 }
 
-/* gpe_lan_port_table (PE 67) MC ext-VLAN fields (DATA: DWARF via stock2's byte stores @0x446494-0x4464f6) */
-#define LP_EXT_VLAN_MC_INDEX_EGRESS  2, 19, 0x7fu
-#define LP_EXT_VLAN_MC_INDEX_INGRESS 2,  6, 0x7fu
-#define LP_EXT_VLAN_MC_EN_INGRESS    3, 31, 0x1u
-#define LP_EXT_VLAN_MC_EN_EGRESS     4, 27, 0x1u
+/* TASKS #842 (ours, no stock2 counterpart): the LAN port's multicast pair READ BACK from the hardware row (table 67) — 1 when
+ * its four fields are exactly what omci_api_mcast_ext_vlan_set(me_id, lan, us_ctrl, ., ds_ctrl, .) leaves: a direction with a
+ * control enabled at the entry mapped for key 309 << 16 | me_id, a direction with control 0 disabled at index 0; 0 when they
+ * are not (another writer's pair, a write that did not take); < 0 the row could not be read. The judge of "the pair is this
+ * subscriber's" (omcid_place.c tv_realise). Not for a subscriber under a ZTE ME 65282, whose own builder writes the egress pair
+ * with the ZTE key's entry. */
+int omci_api_mcast_ext_vlan_check(struct omci_ctx *ctx, u16 me_id, u16 lan, u8 us_ctrl, u8 ds_ctrl)
+{
+	struct gpe_table_entry e;
+	const u8 ctrl[2] = { us_ctrl, ds_ctrl };
+	u32 key = 0x01350000u | me_id;
+	if (omci_api_table_read(ctx, OMCID_GPE_TBL_LAN_PORT, lan & 0xffffu, OMCID_GPE_SZ_LAN_PORT, &e) != 0)
+		return OMCI_API_ERROR;
+	for (u8 d = 0; d < 2; d++) {
+		u32 en = d ? gte_get(&e, LP_EXT_VLAN_MC_EN_EGRESS) : gte_get(&e, LP_EXT_VLAN_MC_EN_INGRESS);
+		u32 at = d ? gte_get(&e, LP_EXT_VLAN_MC_INDEX_EGRESS) : gte_get(&e, LP_EXT_VLAN_MC_INDEX_INGRESS);
+		u32 idx;
+		if (!ctrl[d]) {
+			if (en || at)
+				return 0;
+		} else if (omci_api_ext_vlan_idx_lookup(key, d, &idx) != OMCI_API_SUCCESS || !en || at != (idx & 0x7fu)) {
+			return 0;
+		}
+	}
+	return 1;
+}
+
+/* TASKS #841 (ours): the LAN port's PLAIN egress set read back from its row (table 67 d3[15]) — 1 on, 0 off, < 0 unreadable. Why
+ * the owner's TV choice needs it (DATA, the spare 2026-11-29, W1410 part TV1's record §5): a downstream frame of a joined group
+ * meets the multicast egress set; every other downstream frame meets the plain egress pointer — its entry even with the enable
+ * bit off (entry 0, the row's init value). Beside an enabled plain set only the joined TV takes the owner's tag. */
+int omci_api_lan_port_plain_egress_on(struct omci_ctx *ctx, u16 lan)
+{
+	struct gpe_table_entry e;
+	if (omci_api_table_read(ctx, OMCID_GPE_TBL_LAN_PORT, lan, OMCID_GPE_SZ_LAN_PORT, &e) != 0)
+		return OMCI_API_ERROR;
+	return gte_get(&e, LP_EXT_VLAN_ENABLE_EGRESS) ? 1 : 0;
+}
+
+/* (the gpe_lan_port_table (PE 67) MC ext-VLAN fields LP_EXT_VLAN_MC_*: omcid_vlan.h, beside the LAN row's plain ones) */
 
 /* not in 4.5.0 (stock2 @0x446460): table_read(67, lan, 32) (a failure -> -1), the four fields, table_write (its result). */
 int omci_api_lan_port_ext_vlan_mc_set(struct omci_ctx *ctx, u32 lan, u8 egress_en, u8 egress_idx, u8 ingress_en,

@@ -22,7 +22,7 @@ OSIM_DIR  := src/omci_simulate
 OMNG_SRC_omci_simulate := $(OSIM_DIR)/omci_simulate.c
 OSIM_SRC  := $(OMNG_SRC_omci_simulate) src/pipes/pipe_client.c src/pipes/omci_cli_call.c src/common/omng_ubus.c
 OSIM_INC  := -Isrc/pipes
-OSIM_DEPS := $(OSIM_SRC) src/pipes/pipe_client.h src/pipes/omci_cli_call.h src/common/omng_ubus.h src/common/omci_cli.h $(HDRS) $(BM)/libng.a $(OSIM_DIR)/tool.mk
+OSIM_DEPS := $(OSIM_SRC) $(BM)/libng.a $(OSIM_DIR)/tool.mk
 
 $(BM)/omci_simulate_test: $(OSIM_DEPS)
 	$(CC) $(STATICFL) $(OSIM_INC) $(LDSTATIC) -o $@ $(OSIM_SRC) $(BM)/libng.a
@@ -33,7 +33,7 @@ $(BM)/omci_simulate_test_mut_noretry: $(OSIM_DEPS)
 # /bin/ubus is this bridge onto the case's fake FIFO server (src/pipes/test/ubus_fifo_bridge.c, TEST ONLY), which records the
 # bytes beside the vendor's FIFO writes. Named omci_simulate_* so `make test-vexd-only TOOL=omci_simulate` builds it too.
 $(BM)/omci_simulate_ubus_bridge: src/pipes/test/ubus_fifo_bridge.c src/pipes/pipe_client.c src/common/omng_ubus.c \
-		src/pipes/pipe_client.h src/common/omng_ubus.h $(HDRS) $(BM)/libng.a $(OSIM_DIR)/tool.mk
+		$(BM)/libng.a $(OSIM_DIR)/tool.mk
 	$(CC) $(STATICFL) $(OSIM_INC) $(LDSTATIC) -o $@ src/pipes/test/ubus_fifo_bridge.c src/pipes/pipe_client.c \
 	      src/common/omng_ubus.c $(BM)/libng.a
 

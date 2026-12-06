@@ -538,6 +538,35 @@ function fitTables() {
 		const key = slots ? slotKey(t, home) : null;
 		const known = slots ? slots.get(key) : null;
 
+		/* SOMEBODY ELSE'S SCROLLER, SOMEBODY ELSE'S DECISION. An app that puts its table in a box of
+		 * its own with `overflow-x: auto` has already answered the question this file asks, and
+		 * every answer here would overrule it: inside a 598px box a wide table overflows by
+		 * definition, so the ladder ends in a card stack however much room the page has.
+		 * luci-app-filemanager parks its listing in a `div.resizeable` of exactly that width and
+		 * came out as cards on a 1280px screen, with 1224px of column beside it (docs/third-party-
+		 * apps.md: what the theme may do to a foreign table). Asked before the slot's answer is
+		 * applied, so a table that was carded before this rule existed is un-carded rather than
+		 * re-carded.
+		 *
+		 * Asked mid-scroll too, and kept on the slot like any other answer. Asked only after the
+		 * mid-scroll branch below, a table re-drawn every poll tick inside such a box took that
+		 * branch's cramped guess and was carded under the reader's thumb, then un-carded at rest
+		 * (an interrupt table on a 390px phone: 152 -> 517px and back, every second); and
+		 * returning before the slot was written left that guess to every later tick. With the
+		 * answer kept, a fresh table mid-scroll reads nothing; one with no answer yet asks
+		 * `inScroller()` (computed style up to the content root, no layout) rather than guess.
+		 * At rest it is always asked again, so a box that stops scrolling is re-decided there. */
+		const foreign = (fit.scrolling() && known) ? !!known.foreign : fit.inScroller(t);
+		if (foreign) {
+			t.classList.add('fs-fitted');
+			t.classList.remove('fs-stacked', 'fs-drop-xs');
+			if (slots && !(known && known.foreign)) {
+				slots.set(key, { foreign: true, stack: false, drop: false, breakCol: -1 });
+				_slots.set(home, slots);
+			}
+			return;
+		}
+
 		/* The answer still goes on mid-scroll, and it must: letting a freshly polled table wait for
 		 * the scrolling to stop makes the reader watch the tables fold into cards under their
 		 * thumb, which is the hardest jerk of all. The answer is a write, forces nothing, and keeps
@@ -549,21 +578,6 @@ function fitTables() {
 			 * layout. */
 			applyDecision(t, known || { stack: chrome.contentWidth() < CRAMPED, drop: false, breakCol: -1 });
 			fit.deferMeasurement();
-			return;
-		}
-
-		/* SOMEBODY ELSE'S SCROLLER, SOMEBODY ELSE'S DECISION. An app that puts its table in a box of
-		 * its own with `overflow-x: auto` has already answered the question this file asks, and
-		 * every answer here would overrule it: inside a 598px box a wide table overflows by
-		 * definition, so the ladder ends in a card stack however much room the page has.
-		 * luci-app-filemanager parks its listing in a `div.resizeable` of exactly that width and
-		 * came out as cards on a 1280px screen, with 1224px of column beside it (docs/third-party-
-		 * apps.md: what the theme may do to a foreign table). Asked before the slot's answer is
-		 * applied, so a table that was carded before this rule existed is un-carded rather than
-		 * re-carded. */
-		if (fit.inScroller(t)) {
-			t.classList.add('fs-fitted');
-			t.classList.remove('fs-stacked', 'fs-drop-xs');
 			return;
 		}
 

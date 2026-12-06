@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* ocal_cli.c — main, the dispatch table (all 77 verbs), the built-ins (help/quit/what) and the handlers.
  *
- * main (vendor @0x402bc8): open("/dev/optic0"); [cli_core_setup]; serve three pipes (oc_server_run, blocks forever);
- * SIGTERM ends the process (the vendor's cli_dummy_if_start is an infinite wait, killed on SIGTERM, rc 143).
+ * main (vendor @0x402bc8): open("/dev/optic0"); [cli_core_setup]; serve three pipes (oc_server_run, until `quit`);
+ * SIGTERM ends the process (the vendor's cli_dummy_if_start waits for `quit` and is killed on SIGTERM, rc 143).
  *
  * Every one of the 77 verbs is dispatched (OC_VERBS). The handlers are here; the float verbs, the searches and the MPD
  * characterisation are in ocal_cal.c, the CSV table verbs in ocal_table.c, the vendor's goi_config loader / saver and the
@@ -34,6 +34,7 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <sys/ioctl.h>
+#include <pthread.h>
 
 /* THE SINGLE MTD SWITCH of ocal's env write (W1363): 1 in the shipped program (src/omci_ngd/tool.mk OMNG_FL_omci_ngd: ocal's
  * server is a module of omci_ngd), 0 in every test build (src/ocal/tool.mk) — omng_env.h's guard writes a char-device env only
@@ -1156,12 +1157,14 @@ static const struct oc_verb *find_verb(const char *name)
 	return 0;
 }
 
-/* run ONE command line: name = first whitespace-delimited token; args = the rest (strtok_r semantics). */
-static void dispatch_line(int fd, char *line, strbuf *out)
+/* run ONE command line: name = first whitespace-delimited token; args = the rest (strtok_r semantics). true = it was `quit`:
+ * lib_cli's built-in prints nothing and ends the server (its exit callback; ocal_server.c), the request's later lines not run
+ * (lib_cli's pipe_exec: "quit was found, ignore following commands") */
+static bool dispatch_line(int fd, char *line, strbuf *out)
 {
 	char *p = line;
 	while (*p == ' ' || *p == '\t') p++;
-	if (*p == 0) return;                           /* empty line: lib_cli runs `help` for an empty name — but an
+	if (*p == 0) return false;                     /* empty line: lib_cli runs `help` for an empty name — but an
 	                                                * all-whitespace line after tokenising yields no name; skip. */
 	char *name = p;
 	while (*p && *p != ' ' && *p != '\t') p++;
@@ -1169,14 +1172,21 @@ static void dispatch_line(int fd, char *line, strbuf *out)
 	if (*p) { *p = 0; args = p + 1; }              /* args = immediately after the single delimiter (strtok_r) */
 	else args = p;                                 /* no args: point at the terminating NUL */
 
-	if (str_eq(name, "help")) { builtin_help(out); return; }
-	if (str_eq(name, "what")) { sb_printf(out, "%s\n", WHAT_STR); return; }
-	if (str_eq(name, "quit")) { _exit(0); }
+	if (str_eq(name, "help")) { builtin_help(out); return false; }
+	if (str_eq(name, "what")) { sb_printf(out, "%s\n", WHAT_STR); return false; }
+	if (str_eq(name, "quit")) { oc_server_quit(); return true; }
 
 	const struct oc_verb *v = find_verb(name);
-	if (v && v->fn) { v->fn(fd, args, out); return; }
+	if (v && v->fn) { v->fn(fd, args, out); return false; }
 	sb_puts(out, "errorcode=-1 (unknown command)\n");
+	return false;
 }
+
+/* #CLONE-DELTA(ocal dispatch lock) (§G): the three pipe threads share ONE /dev/optic0 descriptor, and mod_optic's ioctl takes
+ * no lock of its own (7.5.1's neither), so two commands on two pipes could interleave in the driver's per-descriptor buffer
+ * and one client read the other's answer. One command runs at a time, whichever pipe it came on — its ioctls, its file writes
+ * and the handlers' static state with it. */
+static pthread_mutex_t oc_cmd_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void oc_dispatch(int fd, char *reqbuf, strbuf *out)
 {
@@ -1187,16 +1197,20 @@ void oc_dispatch(int fd, char *reqbuf, strbuf *out)
 		while (*nl && *nl != '\n') nl++;
 		bool more = (*nl == '\n');
 		if (more) *nl = 0;
-		dispatch_line(fd, s, out);
-		if (!more) break;
+		pthread_mutex_lock(&oc_cmd_lock);
+		bool quit = dispatch_line(fd, s, out);
+		pthread_mutex_unlock(&oc_cmd_lock);
+		if (quit || !more) break;
 		s = nl + 1;
 	}
 }
 
 /* ------------------------------------------------------------------------------- the server ------------------ */
 /* W933 (TASKS #657 C6): the server is a MODULE of omci_ngd (src/omci_ngd/ngd_mod.h), run on the module's thread: the vendor
- * main's open("/dev/optic0") and its three pipes (oc_server_run, which never returns: its threads block in open(); the process's
- * end ends them, as SIGTERM ended the vendor's — measured rc 143). The command line that started it until then is ocal_main.c. */
+ * main's open("/dev/optic0") and its three pipes (oc_server_run: its threads block in open(); the process's end ends them, as
+ * SIGTERM ended the vendor's — measured rc 143). A client's `quit` ends the server; the handle is closed and 0 returned, as the
+ * vendor's main did once cli_dummy_if_start returned (W793 §2): the module ends, omci_ngd goes on (W1436). The command line
+ * that started it until then is ocal_main.c. */
 int ocal_module_run(int ctl)
 {
 	(void)ctl;                                     /* the vendor's server took no signal but its end */
@@ -1205,7 +1219,7 @@ int ocal_module_run(int ctl)
 		oc_out(stderr, "Can't open %s\n", GPON_OPTIC_DEV);
 		return 1;
 	}
-	oc_server_run(fd, "ocal", 3);                  /* blocks forever */
+	oc_server_run(fd, "ocal", 3);                  /* until `quit` */
 	close(fd);
 	return 0;
 }

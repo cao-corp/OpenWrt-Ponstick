@@ -92,9 +92,9 @@ MUTANTS = [
      "		if (omcid_prof_from(pr, \"iop_mask\") == OMCID_BY_PROFILE && omcid_prof_policy_states(pr, \"iop_mask\", &m)) {\n			m = 0;\n			c->iop_src = OMCID_SRC_UCI;"),
     # (W1334 part RL1: EXPECTED's vie:ident_hostile row stays true only while a refused ont_version is synced nowhere)
     ("config: a refused ont_version synced", "omcid_config.c",
-     "\tif (id->me6 != OMCID_ME6_OFF && t[OMCID_PL_VERSION] && !str_eq(t[OMCID_PL_VERSION], OMCID_CFG_STOCK_VER)) {",
-     "\tif (!t[OMCID_PL_VERSION] && c->ont_version[0])\n\t\tt[OMCID_PL_VERSION] = c->ont_version;\n"
-     "\tif (id->me6 != OMCID_ME6_OFF && t[OMCID_PL_VERSION] && !str_eq(t[OMCID_PL_VERSION], OMCID_CFG_STOCK_VER)) {"),
+     "\t\tif (map)\n\t\t\tcard_resolve(c, io, map, t);",   # (W1446 IDR2: re-aimed at THE CARD-IDENTITY DERIVATION)
+     "\t\tif (!t[OMCID_PL_VERSION] && c->ont_version[0])\n\t\t\tt[OMCID_PL_VERSION] = c->ont_version;\n"
+     "\t\tif (map)\n\t\t\tcard_resolve(c, io, map, t);"),
 ]
 
 

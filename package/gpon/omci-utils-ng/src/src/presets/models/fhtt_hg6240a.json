@@ -1,0 +1,346 @@
+{
+ "format": "oem-model-1",
+ "id": "fhtt_hg6240a",
+ "label": "FiberHome HG6240A (Fiberhome OLT preset), with the WAN its OLT names in vendor classes",
+ "engine": {
+  "family": "fiberhome",
+  "src": "the identity's maker (FHTT) and the OLT's: a FiberHome OLT provisioning a FiberHome HGU (W1447 part FH)"
+ },
+ "identity": {
+  "src": "the library label fhtt_hg6240a's cells (a public preset: Nijika mod omci_info.asp 'Fiberhome Mode'), unchanged — the identity the line ran with. The original HGU's (HG6143D) own values are not held: no capture or firmware of it",
+  "256.1": {
+   "text": "FHTT"
+  },
+  "257.1": {
+   "text": "HG6240A"
+  },
+  "257.2": {
+   "v": 128
+  },
+  "7.0.1": {
+   "text": "RP2775"
+  },
+  "256.2": {
+   "not_known": "the original HGU's own value: a capture of its MIB upload or its firmware"
+  },
+  "256.4": {
+   "not_known": "the original HGU's own value: a capture of its MIB upload or its firmware"
+  },
+  "7.0.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.0.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.0.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.1.1": {
+   "not_known": "the original HGU's own value: a capture of its MIB upload or its firmware"
+  },
+  "7.1.2": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.1.3": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  },
+  "7.1.4": {
+   "per_unit": "the unit's own boot state: which bank it committed and booted, and whether each holds an image. Nothing is presented from the model"
+  }
+ },
+ "service_point": {
+  "class": 11,
+  "src": "DATA: the line's OLT bridges its other unicast service to a bridge port of TP type 1 naming the PPTP Ethernet UNI 0x0101 (tester_logs/2026-12-01_r684_daniil_fh_persona run-mib: ME 47 0x0000 TP type 1 -> 257)"
+ },
+ "mib": {
+  "not_decoded": "no firmware of the original HGU is held: its MIB shape is unknown; the module's own template is the shape (W1447 part FH)",
+  "src": "W1447 part FH: nothing of the original HGU's MIB is held (no capture of its session, no firmware)"
+ },
+ "classes": [
+  {
+   "class": 65321,
+   "name": "WAN profile",
+   "evidence": "provisional",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "WAN count",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "IPv6 WAN count",
+     "size": 2,
+     "access": "RW"
+    }
+   ],
+   "src": "INFERENCE, two sources: the contributor's reverse engineering of a FiberHome HGU OMCI library (AN5506-04F libnomci.so; his persona x_fhtt_bridge_me, TASKS #866 hand-off, private) and this tree's oem_tables/mitrastar_100XNT0b23_4.json (a third party's FiberHome-OLT classes), which agrees on attributes 1-8 and differs from 9 on. Checked on the line (W1447_parts/FH.md item 2): under this layout the OLT's Set 0x07f4 of instance 0 decodes to mode 1, type 1, a VID in range, priority 0 and attribute 14 = the very GEM IW TP id the OLT created in the same pass"
+  },
+  {
+   "class": 65322,
+   "name": "WAN configuration",
+   "evidence": "provisional",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "WAN index",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "WAN name 1",
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "WAN name 2",
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "WAN name 3",
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "WAN name 4",
+     "size": 16,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "connection mode",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "WAN connection type",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "VLAN id",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "name": "priority",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "name": "NAT enable",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "name": "address mode",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "name": "QoS enable",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 13,
+     "name": "connection status",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 14,
+     "name": "WAN GEM IW TP pointer",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 15,
+     "name": "DHCP remote id",
+     "size": 10,
+     "access": "RW"
+    }
+   ],
+   "service": {
+    "tp_attr": 14,
+    "vid_attr": 8,
+    "pcp_attr": 9
+   },
+   "src": "INFERENCE, two sources: the contributor's reverse engineering of a FiberHome HGU OMCI library (AN5506-04F libnomci.so; his persona x_fhtt_bridge_me, TASKS #866 hand-off, private) and this tree's oem_tables/mitrastar_100XNT0b23_4.json (a third party's FiberHome-OLT classes), which agrees on attributes 1-8 and differs from 9 on. Checked on the line (W1447_parts/FH.md item 2): under this layout the OLT's Set 0x07f4 of instance 0 decodes to mode 1, type 1, a VID in range, priority 0 and attribute 14 = the very GEM IW TP id the OLT created in the same pass. `service`: attribute 14 names the WAN's GEM interworking TP and 8 its VLAN (9 its priority) — the line's OLT gives that TP no bridge port (the HGU routes the WAN inside): W1447_parts/FH.md"
+  },
+  {
+   "class": 65338,
+   "name": "WAN extended VLAN",
+   "evidence": "provisional",
+   "attrs": [
+    {
+     "n": 1,
+     "name": "VLAN mode",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "translation enable",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "translation VID",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "translation CoS",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "QinQ enable",
+     "size": 1,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "QinQ TPID",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "S-VLAN id",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "S-VLAN CoS",
+     "size": 2,
+     "access": "RW"
+    }
+   ],
+   "src": "INFERENCE, two sources: the contributor's reverse engineering of a FiberHome HGU OMCI library (AN5506-04F libnomci.so; his persona x_fhtt_bridge_me, TASKS #866 hand-off, private) and this tree's oem_tables/mitrastar_100XNT0b23_4.json (a third party's FiberHome-OLT classes), which agrees on attributes 1-8 and differs from 9 on. Checked on the line (W1447_parts/FH.md item 2): under this layout the OLT's Set 0x07f4 of instance 0 decodes to mode 1, type 1, a VID in range, priority 0 and attribute 14 = the very GEM IW TP id the OLT created in the same pass"
+  },
+  {
+   "class": 65349,
+   "name": "strings (content unknown)",
+   "evidence": "provisional",
+   "creatable": true,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "attribute 1",
+     "size": 2,
+     "access": "RW"
+    },
+    {
+     "n": 2,
+     "name": "string 1",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 3,
+     "name": "string 2",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 4,
+     "name": "string 3",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 5,
+     "name": "string 4",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 6,
+     "name": "string 5",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 7,
+     "name": "string 6",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 8,
+     "name": "string 7",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 9,
+     "name": "string 8",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 10,
+     "name": "string 9",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 11,
+     "name": "string 10",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 12,
+     "name": "string 11",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 13,
+     "name": "string 12",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 14,
+     "name": "string 13",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 15,
+     "name": "string 14",
+     "size": 25,
+     "access": "RW"
+    },
+    {
+     "n": 16,
+     "name": "string 15",
+     "size": 25,
+     "access": "RW"
+    }
+   ],
+   "src": "INFERENCE: the contributor's layout (15 strings of 25 bytes after a 2-byte attribute); consistent with the line's OLT setting each one alone (a 25-byte attribute fits a baseline Set only by itself: 13 one-attribute Sets per instance, W1447_parts/FH.md). Masked whole in every export (omci_cred.h, W1439)"
+  }
+ ],
+ "classes_src": "W1447 part FH (TASKS #866): the four FiberHome classes the line's OLT writes; their layouts are provisional (no firmware of the original HGU is held)"
+}

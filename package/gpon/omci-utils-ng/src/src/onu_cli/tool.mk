@@ -18,9 +18,9 @@ ONU_DIR   := src/onu_cli
 # and a build here that links the applet derives from it
 OMNG_SRC_onu := $(addprefix $(ONU_DIR)/,onu_cli.c onu_sce.c)
 ONU_O        := $(patsubst $(ONU_DIR)/%.c,$(BM)/obj/%.o,$(OMNG_SRC_onu))
-$(ONU_O) $(BM)/obj/onu_sim.o: $(BM)/obj/%.o: $(ONU_DIR)/%.c $(HDRS) | $(BM)/obj
+$(ONU_O) $(BM)/obj/onu_sim.o: $(BM)/obj/%.o: $(ONU_DIR)/%.c | $(BM)/obj
 	$(CC) $(STATICFL) -c $< -o $@
-$(BM)/obj/onu_sce_scemut.o: $(ONU_DIR)/onu_sce.c $(HDRS) | $(BM)/obj
+$(BM)/obj/onu_sce_scemut.o: $(ONU_DIR)/onu_sce.c | $(BM)/obj
 	$(CC) $(STATICFL) -DONU_SCE_MUTANT -c $< -o $@
 
 ONU_LINK = $(CC) $(STATICFL) $(LDSTATIC) -Wl,--wrap=ioctl -o $@ $(filter %.o,$^) $(BM)/libng.a

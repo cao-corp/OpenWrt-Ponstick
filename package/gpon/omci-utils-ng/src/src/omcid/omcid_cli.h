@@ -78,6 +78,12 @@ struct omcid_mer {
 	bool values, has_alarms;     /* has_alarms false = meg's "-" */
 	u8  alarms[OMCID_ALARM_BITMAP_SIZE];
 	u8  nattr;
+	/* r684 part MB2: WHOSE the layout of the printed attributes is (mib.dump's class `layout` / `added`, the fact the MIB page
+	 * judges a print by): layout 1 / 2 = omcid's own first / second layout of the class (omcid_model_layout: the model row
+	 * attr_info prints from), 0 = a class of the identity's own (no model row, omcid_model_of); added = the attributes the
+	 * identity appended past omcid's last (a DERIVED class, omcid_lib_class.added; omci_attr_bit order) */
+	u8  layout;
+	u16 added;
 	struct omcid_mer_attr at[16];   /* the attributes meg prints at this OMCC, in number order */
 	u8  data[OMCID_ME_DATA_MAX + 256];   /* the ME through every getter (zero past OMCID_ME_DATA_MAX) */
 	u32 tlen;

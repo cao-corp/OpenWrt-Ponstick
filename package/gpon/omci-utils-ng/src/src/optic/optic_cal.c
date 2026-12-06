@@ -510,7 +510,9 @@ static int cal_tc(const float *val, const u8 *valid, int tmin, int tmax, int T0,
 	float tc_s = (float)tc_d;                         /* truncdfsf2 */
 	if (tc_s > 1000.0f) tc_s = 1000.0f;
 	else if (tc_s < -1000.0f) tc_s = -1000.0f;
-	return (int)(short)(long)round((double)tc_s);     /* round + __fixdfsi + seh */
+	/* round + __fixdfsi + seh. A NaN ratio (two zero rows, a negative one) passes both clamps: cal_fixd gives the vendor's
+	 * soft-float answer for it, where C's (long) of a NaN is undefined */
+	return (int)(short)cal_fixd(round((double)tc_s));
 }
 
 /* the laser's Tci (s16 of __fixdfsi) and Tcd (u8 of __fixunsdfsi) — config_apply @0x406040..0x4060f6 */
@@ -717,6 +719,7 @@ static int cal_load_inputs(struct gd_in *in, const char *def_text, u32 def_len, 
 	in->source = "rootfs";
 	if (!board) board = omng_board_get(NULL, NULL);
 	in->no_legacy_tref = !board->goi_legacy_tref;   /* W1178: the G-010S-A's optic CLI has no legacy V0K_Tref rewrite */
+	in->dcdc_old_place = board->goi_dcdc_old_place; /* W1435 Z45: T&W runs the calibration's old-place DC/DC values */
 	if (def_text) {                                 /* the boot's normalised copy (optic_cal_lines.def_text) */
 		in->def_text = def_text;
 		in->def_len = def_len;

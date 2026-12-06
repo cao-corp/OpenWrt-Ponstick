@@ -2,7 +2,10 @@
 # Copyright (C) 2006-2010 OpenWrt.org
 # Copyright (C) 2006 Carlos Sobrinho
 
-START=19
+# MA5671A (W1439 BO, 2026-12-01): START 19 -> 39, after omcid (S33, which enables the LAN port) and after the firewall (S38), so ssh
+# listens only under a loaded ruleset; its ~1 s start (longer on a first boot's host-key generation) leaves the LAN's path. ssh now
+# answers a second or two after the first ping instead of with it. STOP unchanged.
+START=39
 STOP=50
 
 USE_PROCD=1

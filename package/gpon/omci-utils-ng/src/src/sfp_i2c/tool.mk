@@ -32,7 +32,7 @@
 #                             0x50 not served / not detected / judged by one byte, the warning beside an invalid one dropped or
 #                             always given (RV3), the monitor never
 #                             / always setting the EEPROM up, the monitor enabling an empty EEPROM) must each fail a named scenario
-#                             (~55 min, measured 2026-11-27; not in `make test`)
+#                             (not in `make test`; its wall time: port_scoping/bless_timing/parts/BL7.md)
 #   make test-sfp_i2c-thrjson-mutate      TASKS #545 (W646): seven mutants of sfp_thr.c (img_test) and three of sfp_daemon.c
 #                             (sandbox scenarios) — the tests of the status `thresholds` object must catch each (~1.5 min)
 #
@@ -66,8 +66,6 @@ SFP_SYS     := $(SFP_APPLET_SYS) $(SFP_DAEMON) src/common/omng_gpio.c src/common
 # W1244 (SFP-A0-SRC): sfp_eeprom.default.a0_source is checked by THE validator (gk_check and the grammars it calls); since W1291 its
 # guard is the census of the router's bus (sfp_rd.c), no longer stick_id's board verdict
 SFP_SYS     += src/common/gpon_keys.c src/common/gpon_keys_table.c src/common/omng_prof_rows.c src/common/omng_intent.c src/config_onu/co_pure.c
-SFP_HDRS    := $(wildcard $(SFP_DIR)/*.h) src/common/gpon_keys.h src/common/omng_status.h src/common/omng_envguard.h src/common/omng_reboot.h src/common/omng_gpio.h \
-               src/common/omng_env.h src/common/omng_paths.h $(HDRS_gpon_keys) $(HDRS_co_pure) $(HDRS_omng_env) $(HDRS)
 SFP_FAKEDEV := $(TOP)/port_scoping/omci_utils/sandbox_w472/fakedev.c
 SFP_STOCK2  ?= $(BIG)/unpacked/stock2/rootfs
 SFP_OBIN    := $(BM)/sfp_oracle
@@ -84,12 +82,30 @@ $(BM)/obj/sfp_fakedev.o: $(SFP_FAKEDEV) | $(BM)/obj
 	@# fakedev's entry points carry libc names (it is an LD_PRELOAD shim for the stock ELF): renamed fdv_* so that in our musl
 	@# .sbx they never shadow the C library's for the rest of the program (sfp_io_fake.c calls them by these names)
 	$(CROSS)objcopy $(foreach f,open close ioctl kill select,--redefine-sym $(f)=fdv_$(f)) $@.tmp $@ && rm -f $@.tmp
-$(BM)/sfp_i2c.sbx: $(SFP_PURE) $(SFP_SYS) $(SFP_DIR)/sfp_io_fake.c $(BM)/obj/sfp_fakedev.o $(SFP_HDRS) $(BM)/libng.a \
-                   src/omci_ngd/ngd_mod.c src/omci_ngd/test/ngd_mod_host.c src/omci_ngd/ngd_mod.h
-	$(CC) $(STATICFL) -I$(SFP_DIR) -Isrc/common -Isrc/omci_ngd -Isrc/config_onu -Isrc/stick_id -Isrc/uboot_inspect -DSFP_I2C_MTD_WRITE=0 \
-	      -DSFP_DAEMON_SBX $(LDSTATIC) -o $@.full \
-	      $(SFP_PURE) $(SFP_SYS) src/omci_ngd/ngd_mod.c src/omci_ngd/test/ngd_mod_host.c $(SFP_DIR)/sfp_io_fake.c $(BM)/obj/sfp_fakedev.o $(BM)/libng.a -lm -lpthread
-	$(STRIP) -o $@ $@.full
+# THE COMMANDS, ONE DEFINITION EACH (TASKS #834 part BL7): the rule below runs them and $(BM)/sfp_i2c.sbx.plan writes them for the
+# mutation rows (tools/mutlib.py Plan: a mutant = this build with one file changed — proc_enable_test.py --mutate)
+SFP_SBX_IN = $(SFP_PURE) $(SFP_SYS) src/omci_ngd/ngd_mod.c src/omci_ngd/test/ngd_mod_host.c $(SFP_DIR)/sfp_io_fake.c \
+             $(BM)/obj/sfp_fakedev.o $(BM)/libng.a
+SFP_SBX_CC = $(CC) $(STATICFL) -I$(SFP_DIR) -Isrc/common -Isrc/omci_ngd -Isrc/config_onu -Isrc/stick_id -Isrc/uboot_inspect \
+             -DSFP_I2C_MTD_WRITE=0 -DSFP_DAEMON_SBX $(LDSTATIC) -o $(1) $(SFP_SBX_IN) -lm -lpthread
+$(BM)/sfp_i2c.sbx: $(SFP_SBX_IN)
+	$(call SFP_SBX_CC,$@.full)
+	$(call OMNG_STRIP,$@,$@.full)
+# THE BUILD PLAN (TASKS #834 part BL7; the format and how it is written: src/omng/tool.mk's omng.plan): the sandbox build's one
+# compile-and-link step and its strip, for proc_enable_test.py --mutate — a mutant of sfp_i2c.c / sfp_daemon.c re-runs them in a
+# shadow of the tree (no tree copy, no make in the row)
+TOOL_BINS += $(BM)/sfp_i2c.sbx.plan
+$(BM)/sfp_i2c.sbx.plan: $(BM)/sfp_i2c.sbx
+	rm -f $@.tmp
+	$(call OMNG_PLAN_REC,# $@ — the sandbox build's plan: written by make (src/sfp_i2c/tool.mk) and read by tools/mutlib.py Plan)
+	$(call OMNG_PLAN_REC,P$(OMNG_T)$(BM)/sfp_i2c.sbx)
+	$(call OMNG_PLAN_REC,E$(OMNG_T)STAGING_DIR$(OMNG_T)$(STAGING_DIR))
+	@test -s $(call BM_DEPFILE,$(BM)/sfp_i2c.sbx.full) || \
+	  { echo "$@: no dependency file $(call BM_DEPFILE,$(BM)/sfp_i2c.sbx.full) (its compile did not run through tools/depcc.sh)" >&2; exit 1; }
+	$(call OMNG_PLAN_REC,H$(OMNG_T)$(call BM_DEPS_READ,$(BM)/sfp_i2c.sbx.full,$(SFP_SBX_IN)))
+	$(call OMNG_PLAN_REC,S$(OMNG_T)$(BM)/sfp_i2c.sbx.full$(OMNG_T)$(SFP_SBX_IN) @H$(OMNG_T)$(call SFP_SBX_CC,$(BM)/sfp_i2c.sbx.full))
+	$(call OMNG_PLAN_REC,S$(OMNG_T)$(BM)/sfp_i2c.sbx$(OMNG_T)$(BM)/sfp_i2c.sbx.full$(OMNG_T)$(call OMNG_STRIP,$(BM)/sfp_i2c.sbx,$(BM)/sfp_i2c.sbx.full))
+	mv -f $@.tmp $@
 
 # ---- unit tests (PURE code) ----
 # (TASKS #617: test/sf_host_test.c — sfp_sf.c's soft-float against the x86 SSE unit — left with sfp_sf.c; the operations it
@@ -97,12 +113,12 @@ $(BM)/sfp_i2c.sbx: $(SFP_PURE) $(SFP_SYS) $(SFP_DIR)/sfp_io_fake.c $(BM)/obj/sfp
 #  of the float code tests the host's libraries, not the musl/libgcc ones omng ships — fp_cli is MIPS only.)
 $(BH)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -I$(SFP_DIR) -o $@ $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c -lm
-$(BM)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(SFP_HDRS) $(BM)/libng.a
+$(BM)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(SFP_DIR) $(LDSTATIC) -o $@ $(SFP_DIR)/test/img_test.c \
 	      $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(BM)/libng.a -lm
 # fp_cli: OUR side of the float differential — the same compiler, flags, musl and libgcc as omng; links sfp_i2c's own
 # formatters (sfp_thr.c sfp_fmt_dbm) and the integer ones -t prints through (sfp_img.c)
-$(BM)/fp_cli: $(SFP_DIR)/test/fp_cli.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_HDRS) $(BM)/libng.a
+$(BM)/fp_cli: $(SFP_DIR)/test/fp_cli.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(SFP_DIR) $(LDSTATIC) -o $@ $(SFP_DIR)/test/fp_cli.c \
 	      $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(BM)/libng.a -lm
 
@@ -112,7 +128,7 @@ SFP_OFL := -w -O1 -fPIC -mabicalls -mno-plt -msoft-float -fno-builtin -nostdlib 
 $(SFP_OBIN)/libc.so.0 $(SFP_OBIN)/libm.so.0 $(SFP_OBIN)/libgcc_s.so.1: $(SFP_DIR)/test/oracle_stubs.c
 	mkdir -p $(SFP_OBIN)
 	$(CC) $(SFP_OFL) -shared -Wl,-soname,$(notdir $@) -o $@ $<
-$(SFP_OBIN)/uclibc_oracle: $(SFP_DIR)/test/uclibc_oracle.c $(SFP_DIR)/test/oracle_start.S $(SFP_DIR)/test/fp_proto.h \
+$(SFP_OBIN)/uclibc_oracle: $(SFP_DIR)/test/uclibc_oracle.c $(SFP_DIR)/test/oracle_start.S \
 		$(SFP_OBIN)/libc.so.0 $(SFP_OBIN)/libm.so.0 $(SFP_OBIN)/libgcc_s.so.1
 	$(CC) $(SFP_OFL) -nostartfiles -I$(SFP_DIR)/test -Wl,--dynamic-linker=/lib/ld-uClibc.so.0 -o $@ \
 	      $(SFP_DIR)/test/oracle_start.S $(SFP_DIR)/test/uclibc_oracle.c \
@@ -159,7 +175,7 @@ check-sfp_i2c: $(BM)/sfp_i2c $(BM)/sfp_i2c.sbx $(BM)/omng.full
 
 # W487 F2: the shipped MTD guard (SFP_I2C_MTD_WRITE=1, exactly as shipped) run from 6 paths in a user-ns chroot
 $(BM)/sfp_mtd_guard_test: $(SFP_DIR)/test/mtd_guard_test.c $(SFP_DIR)/sfp_env.c $(SFP_DIR)/sfp_img.c src/common/omng_env.c \
-		$(SFP_HDRS) $(BM)/libng.a
+		$(BM)/libng.a
 	$(CC) $(STATICFL) -I$(SFP_DIR) -DSFP_I2C_MTD_WRITE=1 $(LDSTATIC) -o $@ \
 	      $(SFP_DIR)/test/mtd_guard_test.c $(SFP_DIR)/sfp_img.c src/common/omng_env.c $(BM)/libng.a
 test-sfp_i2c-mtdguard: $(BM)/sfp_mtd_guard_test
@@ -167,7 +183,7 @@ test-sfp_i2c-mtdguard: $(BM)/sfp_mtd_guard_test
 
 # W523: sfp_env.c's env_update on ONE batch from argv, FILE-backed env only (MTD switch 0) — run by
 # src/common/envguard_test.py (make test-common-envguard): the credential guard, omng_envguard.h
-$(BM)/envguard_sfp: $(SFP_DIR)/test/envguard_sfp.c $(SFP_DIR)/sfp_env.c $(SFP_DIR)/sfp_img.c src/common/omng_env.c $(SFP_HDRS) \
+$(BM)/envguard_sfp: $(SFP_DIR)/test/envguard_sfp.c $(SFP_DIR)/sfp_env.c $(SFP_DIR)/sfp_img.c src/common/omng_env.c \
 		$(BM)/libng.a
 	$(CC) $(STATICFL) -I$(SFP_DIR) -Isrc/common -DSFP_I2C_MTD_WRITE=0 $(LDSTATIC) -o $@ \
 	      $(SFP_DIR)/test/envguard_sfp.c $(SFP_DIR)/sfp_img.c src/common/omng_env.c $(BM)/libng.a
@@ -194,8 +210,10 @@ test-sfp_i2c-procenable: $(BM)/sfp_i2c.sbx
 	python3 $(SFP_DIR)/test/proc_enable_test.py --bin $(abspath $(BM))/sfp_i2c.sbx \
 	        --work $(SFP_SBXW) --sandbox $(TOP)/port_scoping/omci_utils/sandbox_w472
 
-# SFP-A0-CHIP (TASKS #640, W842): the mutants of proc_enable_test.py's MUTANTS, each against its named scenarios
-test-sfp_i2c-procenable-mutate: $(BM)/sfp_i2c.sbx
+# SFP-A0-CHIP (TASKS #640, W842): the mutants of proc_enable_test.py's MUTANTS, each against its named scenarios; since TASKS
+# #834 part BL7 on tools/mutlib.py: each mutant built from $(BM)/sfp_i2c.sbx.plan (no make in the row), each scenario of the
+# control and each mutant's named scenarios in sandboxes of their own, side by side through the machine's test pool
+test-sfp_i2c-procenable-mutate: $(BM)/sfp_i2c.sbx $(BM)/sfp_i2c.sbx.plan
 	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/sfp_i2c_pe_mut -- python3 $(SFP_DIR)/test/proc_enable_test.py --bin $(abspath $(BM))/sfp_i2c.sbx \
 	        --work $(SFP_SBXW) --sandbox $(TOP)/port_scoping/omci_utils/sandbox_w472 \
 	        --mutate --make-dir $(CURDIR) --mut-dir $(abspath $(SCRATCH))/sfp_i2c_pe_mut

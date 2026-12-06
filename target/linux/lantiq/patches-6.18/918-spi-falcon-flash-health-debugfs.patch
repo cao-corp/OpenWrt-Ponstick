@@ -2,22 +2,26 @@ From: MA5671A port <pedroteixeira@metric4.io>
 Subject: spi: falcon: read-only flash_health debugfs door (ECC status, error latches, unique ID, SFDP)
 
 MA5671A TASKS #607 (design: port_scoping/FLASH_ECC_607_DESIGN.md, registers
-W795), Macronix c22018 added by W1129. The flash part's own health
-registers, read-only by construction, in
+W795), Macronix c22018 added by W1129, GigaDevice c84017 by W1435 ZD.
+The flash part's own health registers, read-only by construction, in
 /sys/kernel/debug/spi-falcon/flash_health/:
 
  - status: "key value" lines - part (spi-nor's partname for the JEDEC ID;
    "mx25l128xx" for Macronix c22018, which spi-nor leaves unnamed), jedec,
    the part's status/configuration registers (S25FL128S: sr1 sr2 cr1;
-   W25Q128: sr1 sr2 sr3; Macronix c22018: sr1 scur), sfdp (Macronix
-   c22018: "present" / "absent", the JESD216 signature at SFDP address 0),
+   W25Q128 and GD25Q64: sr1 sr2 sr3; Macronix c22018: sr1 scur), sfdp
+   (Macronix c22018 and GD25Q64: "present" / "absent", the JESD216
+   signature at SFDP address 0),
    err_latch (S25FL128S SR1 P_ERR/E_ERR; Macronix with SFDP: SCUR P_FAIL
-   bit 5 / E_FAIL bit 6; W25Q128 and the MX25L12805D: unsupported) and ecc
+   bit 5 / E_FAIL bit 6; W25Q128, GD25Q64 and the MX25L12805D:
+   unsupported) and ecc
    (supported / unsupported).
  - unique_id: the factory-programmed ID in hex - S25FL128S: OTP bytes
    0x0-0xF (128-bit random number, OTPR 4Bh, 3 address bytes + 1 dummy
    byte, 001-98283 §9.7.2/§8.1); W25Q128: Read Unique ID 4Bh, 4 dummy
-   bytes, 64 bits (W25Q128FV §8.2.28). One opcode, two operations: keyed
+   bytes, 64 bits (W25Q128FV §8.2.28); GD25Q64: Read Unique ID 4Bh, 3
+   address bytes (000000h) + 1 dummy byte, 128 bits (GD25Q64C §7.28). One
+   opcode, two operations: keyed
    off the part, never issued to a part not in the table. Macronix: none
    (its ESN is in the secured OTP, reachable only between ENSO B1h and
    EXSO C1h - two commands without a data phase, the main array reading
@@ -27,11 +31,12 @@ registers, read-only by construction, in
    address bytes, 8 dummy clocks, the status shifted out 16 times per unit
    and streaming on while CS# is held, §9.3.11; ECCSR[7:3] undefined). A
    unit whose 16 copies disagree fails the read (-EIO) instead of being
-   reported. W25Q128 and Macronix (no internal ECC): -EOPNOTSUPP.
+   reported. W25Q128, GD25Q64 and Macronix (no internal ECC): -EOPNOTSUPP.
  - sfdp: binary, 512 bytes, the part's SFDP space from address 0 (RDSFDP
    5Ah: 3 address bytes + 1 dummy byte, MX25L12835F §9-39) - which of the
-   nine Macronix parts sharing c22018 this is. Macronix c22018 only;
-   others -EOPNOTSUPP.
+   nine Macronix parts sharing c22018 this is; GD25Q64 (GD25Q64C §7.35, the
+   same shape): its quad enable requirement. Macronix c22018 and GD25Q64
+   only; others -EOPNOTSUPP.
 
 Read-only by construction: 0444 files whose file_operations have no write
 path (userland supplies only a file position); every command comes from a
@@ -70,7 +75,7 @@ F-FLASH-HEALTH.
  #include <linux/unaligned.h>
  
  #include <asm/addrspace.h>
-@@ -1064,6 +1068,609 @@
+@@ -1064,6 +1068,631 @@
  	.dirmap_read	= falcon_sflash_dirmap_read,
  };
  
@@ -82,13 +87,14 @@ F-FLASH-HEALTH.
 + *
 + *   status     text, "key value" lines: part, jedec, the part's status and
 + *              configuration registers, sfdp (present / absent: Macronix
-+ *              c22018 only), err_latch, ecc
++ *              c22018 and GigaDevice c84017 only), err_latch, ecc
 + *   unique_id  text: the part's factory-programmed ID in hex
 + *   eccsr      binary, 999424 bytes: byte p = ECCSR[2:0] of the 16-byte ECC
 + *              unit at flash address 0xC0000 + 16 * p (S25FL128S only)
 + *   sfdp       binary, 512 bytes: the part's SFDP space from address 0, as
-+ *              RDSFDP 5Ah returns it (Macronix c22018 only: which of the
-+ *              parts sharing that ID it is, W1129)
++ *              RDSFDP 5Ah returns it (Macronix c22018: which of the parts
++ *              sharing that ID it is, W1129; GigaDevice c84017: its quad
++ *              enable requirement and size)
 + *
 + * Read-only by construction:
 + *  - every file is 0444 and its file_operations have no .write: userland
@@ -113,8 +119,9 @@ F-FLASH-HEALTH.
 + * is OTP Read - three address bytes, one dummy byte - on the S25FL128S
 + * (datasheet 001-98283 §9.7.2) but Read Unique ID - no address, four dummy
 + * bytes - on the W25Q128 (W25Q128FV §8.2.28), so one opcode byte is two
-+ * different operations; a part not in falcon_sflash_hparts[] gets RDSR1 and
-+ * RDID only. ECCRD (§9.3.11): a 32-bit address with the four low bits zero,
++ * different operations (the GD25Q64's Read Unique ID has the OTPR's shape,
++ * below); a part not in falcon_sflash_hparts[] gets RDSR1 and RDID only.
++ * ECCRD (§9.3.11): a 32-bit address with the four low bits zero,
 + * eight dummy clocks, then the unit's ECCSR shifted out 16 times, and the
 + * next unit's while CS# stays low; ECCSR[7:3] are undefined ("don't care"),
 + * so only [2:0] are compared and reported. The W25Q128 has no internal ECC
@@ -141,6 +148,19 @@ F-FLASH-HEALTH.
 + * CLSR 30h or power-down; on the F and G parts they show the LAST program /
 + * erase, and a program or erase into a protected area sets them too.
 + *
++ * GigaDevice JEDEC ID c84017 (W1435 ZD, spi-nor's gd25q64; the GD25Q64C
++ * datasheet - the C and the later E revision share the ID, the C's is the
++ * conservative set): three status registers, read by RDSR 05h / 35h / 15h
++ * (§7.4) - the W25Q128's three commands, so the entry shares its hops. SR1:
++ * S0 WIP, S1 WEL, S2-S6 BP0-BP4, S7 SRP0; SR2: S8 SRP1, S9 QE, S10 SUS2,
++ * S11-S13 LB1-LB3, S14 CMP, S15 SUS1; SR3: S20 HPF, S21-S22 DRV0-DRV1, the
++ * rest reserved (§6). Read Unique ID 4Bh: a 3-byte address 000000h, ONE
++ * dummy byte, the 128-bit ID (§7.28) - the S25FL128S's OTPR shape, not the
++ * W25Q128's (no address, four dummy bytes). RDSFDP 5Ah: three address
++ * bytes, one dummy byte (§7.35). The part has no program/erase fail flag
++ * and no internal ECC (§6 lists every status bit): reported as
++ * unsupported, never as 0.
++ *
 + * Serialisation: spi-mem's own locks in its order (bus_lock_mutex, then
 + * io_mutex: spi_mem_access_start()), held across an RDSR1 busy check and
 + * the read it guards. Every spi-nor command and every direct-window read
@@ -159,11 +179,12 @@ F-FLASH-HEALTH.
 +#define FALCON_SFLASH_HOP_FL_RDCR	0x35	/* S25FL128S: configuration register 1 */
 +#define FALCON_SFLASH_HOP_FL_ECCRD	0x18	/* S25FL128S: ECC status read */
 +#define FALCON_SFLASH_HOP_FL_OTPR	0x4B	/* S25FL128S: OTP read */
-+#define FALCON_SFLASH_HOP_W_RDSR2	0x35	/* W25Q128: status register 2 */
-+#define FALCON_SFLASH_HOP_W_RDSR3	0x15	/* W25Q128: status register 3 */
++#define FALCON_SFLASH_HOP_W_RDSR2	0x35	/* W25Q128, GD25Q64: status register 2 */
++#define FALCON_SFLASH_HOP_W_RDSR3	0x15	/* W25Q128, GD25Q64: status register 3 */
 +#define FALCON_SFLASH_HOP_W_RUID	0x4B	/* W25Q128: read unique ID */
++#define FALCON_SFLASH_HOP_GD_RUID	0x4B	/* GD25Q64: read unique ID */
 +#define FALCON_SFLASH_HOP_MX_RDSCUR	0x2B	/* Macronix c22018: security register */
-+#define FALCON_SFLASH_HOP_MX_RDSFDP	0x5A	/* Macronix c22018 (not 05D): SFDP */
++#define FALCON_SFLASH_HOP_RDSFDP	0x5A	/* Macronix c22018 (not 05D), GD25Q64: SFDP */
 +
 +#define FALCON_SFLASH_SR1_WIP		0x01	/* every part: WIP / BUSY */
 +#define FALCON_SFLASH_SR1_P_ERR		0x40	/* S25FL128S only */
@@ -175,7 +196,7 @@ F-FLASH-HEALTH.
 +#define FH_LATCH_NONE			0
 +#define FH_LATCH_SR1			1	/* S25FL128S SR1 P_ERR/E_ERR */
 +#define FH_LATCH_MX_SCUR		2	/* Macronix SCUR P_FAIL/E_FAIL, with SFDP */
-+#define FALCON_SFLASH_SFDP_LEN		512	/* every published c22018 table ends below 0x120 */
++#define FALCON_SFLASH_SFDP_LEN		512	/* c22018's published tables end below 0x120, GD25Q64's 0xA0 */
 +
 +/* ECCRD: 16-byte units, from image0 on (mtd0 + mtd1 = the first 0xC0000) */
 +#define FALCON_SFLASH_ECC_UNIT		16
@@ -208,7 +229,8 @@ F-FLASH-HEALTH.
 +	FH_W_RDSR3,
 +	FH_W_RUID,
 +	FH_MX_RDSCUR,
-+	FH_MX_RDSFDP,
++	FH_RDSFDP,
++	FH_GD_RUID,
 +	FH_NUM
 +};
 +
@@ -228,8 +250,10 @@ F-FLASH-HEALTH.
 +	[FH_W_RUID]	= { "unique_id", FALCON_SFLASH_HOP_W_RUID, 0, 4, 8, 0 },
 +	/* MX25L12835F §9-28: no address, no dummy, the security register out */
 +	[FH_MX_RDSCUR]	= { "scur", FALCON_SFLASH_HOP_MX_RDSCUR, 0, 0, 1, 0 },
-+	/* MX25L12835F §9-39: three address bytes, one dummy byte, from 0 */
-+	[FH_MX_RDSFDP]	= { "sfdp", FALCON_SFLASH_HOP_MX_RDSFDP, 3, 1, FALCON_SFLASH_SFDP_LEN, 0 },
++	/* MX25L12835F §9-39, GD25Q64C §7.35: three address bytes, one dummy byte, from 0 */
++	[FH_RDSFDP]	= { "sfdp", FALCON_SFLASH_HOP_RDSFDP, 3, 1, FALCON_SFLASH_SFDP_LEN, 0 },
++	/* GD25Q64C §7.28: a 3-byte address 000000h, one dummy byte, the 128-bit ID */
++	[FH_GD_RUID]	= { "unique_id", FALCON_SFLASH_HOP_GD_RUID, 3, 1, 16, 0 },
 +};
 +
 +struct falcon_sflash_hpart {
@@ -252,7 +276,10 @@ F-FLASH-HEALTH.
 +	  { FH_RDSR1, FH_W_RDSR2, FH_W_RDSR3 }, -1, FH_W_RUID, FH_LATCH_NONE, -1 },
 +	/* spi-nor names no part for c22018; never 35h (EQIO) or 15h here */
 +	{ "mx25l128xx", { 0xc2, 0x20, 0x18 }, 3,
-+	  { FH_RDSR1, FH_MX_RDSCUR, -1 }, -1, -1, FH_LATCH_MX_SCUR, FH_MX_RDSFDP },
++	  { FH_RDSR1, FH_MX_RDSCUR, -1 }, -1, -1, FH_LATCH_MX_SCUR, FH_RDSFDP },
++	/* GD25Q64C §6 / §7.4: no fail flag, no ECC; 4Bh with 3 address bytes + 1 dummy */
++	{ "gd25q64", { 0xc8, 0x40, 0x17 }, 3,
++	  { FH_RDSR1, FH_W_RDSR2, FH_W_RDSR3 }, -1, FH_GD_RUID, FH_LATCH_NONE, FH_RDSFDP },
 +};
 +
 +/* the read-class opcodes: nothing else ever reaches SFCMD from here */
@@ -262,12 +289,12 @@ F-FLASH-HEALTH.
 +	case FALCON_SFLASH_HOP_RDID:
 +	case FALCON_SFLASH_HOP_RDSR1:
 +	case FALCON_SFLASH_HOP_FL_RDSR2:
-+	case FALCON_SFLASH_HOP_FL_RDCR:		/* = W25Q128 RDSR2 */
++	case FALCON_SFLASH_HOP_FL_RDCR:		/* = W25Q128 / GD25Q64 RDSR2 */
 +	case FALCON_SFLASH_HOP_FL_ECCRD:
-+	case FALCON_SFLASH_HOP_FL_OTPR:		/* = W25Q128 read unique ID */
++	case FALCON_SFLASH_HOP_FL_OTPR:		/* = W25Q128 / GD25Q64 read unique ID */
 +	case FALCON_SFLASH_HOP_W_RDSR3:
 +	case FALCON_SFLASH_HOP_MX_RDSCUR:
-+	case FALCON_SFLASH_HOP_MX_RDSFDP:
++	case FALCON_SFLASH_HOP_RDSFDP:
 +		return true;
 +	default:
 +		return false;
@@ -680,7 +707,7 @@ F-FLASH-HEALTH.
  static int falcon_sflash_probe(struct platform_device *pdev)
  {
  	struct falcon_sflash *priv;
-@@ -1121,9 +1728,14 @@
+@@ -1121,9 +1750,14 @@
  	platform_set_drvdata(pdev, host);
  
  	ret = devm_spi_register_controller(&pdev->dev, host);

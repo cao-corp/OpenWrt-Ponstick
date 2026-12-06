@@ -20,9 +20,6 @@
  *   split(main, aside, o)       -> node   two columns (aside sticky) while the container is at least 60em wide, else one column with
  *                                                      the aside after main's child o.asideAfter (W1234; the ONT Profile page)
  *   kvDiff(rows)                -> node   kv's table comparing two states: [ label, now, then, tip? ] — "now → then" + the word "changes"
- *   itemCard(o) · itemList(o)   a removable card (header button opening its editor in place, labelled parts, a state chip, ×) and
- *                                                      the list that owns "+ Add", focus on add / remove, the undo line, announcements
- *                                                      (W1234, W1225 §3.3 / §3.11: the ONT Profile page's blocks)
  *   folds(key, bar, sections)   -> { isFolded(id), onChange(fn) }   every section card gets a fold button in its header: a folded
  *                                                      card shows its header only (and how many readings in it are out of range),
  *                                                      its chip is dimmed (a click unfolds it), "Show all" ends the bar while one
@@ -128,7 +125,7 @@ function injectStyle() {
 		'.ppg-tag.ok { color:var(--pp-ok-fg, var(--success-color-high, #2e7d32)); border-color:currentColor }',
 		'.ppg-tag.warn { color:var(--pp-warn-fg, #b45309); border-color:currentColor }',
 		'.ppg-tag.err { color:var(--pp-err-fg, var(--error-color-high, #c62828)); border-color:currentColor }',
-		/* W1234: a section header's actions, split(), kvDiff(), itemCard() / itemList() */
+		/* W1234: a section header's actions, split(), kvDiff() */
 		'.ppg-sec-acts { display:flex; flex-wrap:wrap; gap:.4em; align-items:center; margin-left:auto }',
 		'.ppg-split { container-type:inline-size; container-name:ppg-split }',
 		'.ppg-split-in { display:flex; flex-direction:column }',
@@ -141,34 +138,6 @@ function injectStyle() {
 			'top:calc(var(--fs-bar-live, var(--fs-bar-h, 0px)) + 4.2em); max-height:calc(100vh - var(--fs-bar-live, var(--fs-bar-h, 0px)) - 5em) } }',
 		'.ppg-kvd .ppg-was { text-decoration:line-through; text-decoration-thickness:1px }',
 		'.ppg-kvd .ppg-tag { margin-left:.2em }',
-		'.ppg-its { list-style:none; margin:.4em 0 0; padding:0; display:flex; flex-direction:column; gap:.55em }',
-		/* color: bootstrap gives every li its medium text colour (cascade.css `li`): a card is not list text */
-		'.ppg-its > li { margin:0; list-style:none; color:inherit }',
-		'.ppg-its-empty[hidden] { display:none }',
-		'.ppg-it { border:1px solid var(--border-color-medium, rgba(127,127,127,.3)); border-radius:12px; padding:.45em .6em .55em; min-width:0 }',
-		'.ppg-it-h { display:flex; align-items:center; gap:.4em .6em; flex-wrap:wrap }',
-		'.ppg-it-h > .ppg-it-head { flex:1 1 14em; display:flex; align-items:center; gap:.55em; min-width:0; min-height:2.75em; height:auto; ' +
-			'margin:0; padding:.25em .2em; text-align:left; cursor:pointer; color:inherit; font:inherit; line-height:1.3; ' +
-			'background:transparent; background-image:none; border:0; border-radius:8px; box-shadow:none; text-transform:none; letter-spacing:normal }',
-		'.ppg-it-h > .ppg-it-head[aria-disabled="true"] { cursor:default }',
-		'.ppg-it-h > .ppg-it-head:focus-visible, .ppg-it-h > .ppg-it-rm:focus-visible { outline:2px solid var(--primary-color-high, #1976d2); outline-offset:2px }',
-		'.ppg-it-head > .gpa-icon { color:var(--primary-color-high, #1976d2) }',
-		'.ppg-it-tt { display:flex; flex-direction:column; min-width:0 }',
-		'.ppg-it-title { font-weight:600; overflow-wrap:anywhere }',
-		'.ppg-it-tt > .ppg-it-code { font-size:90%; overflow-wrap:anywhere; background:none; padding:0; color:inherit }',
-		'.ppg-it-h > .ppg-it-rm { flex:none; display:inline-flex; align-items:center; justify-content:center; width:2.75em; height:2.75em; ' +
-			'margin:0; padding:0; border-radius:50%; cursor:pointer; color:inherit; background:transparent; background-image:none; box-shadow:none; ' +
-			'border:1px solid var(--border-color-medium, rgba(127,127,127,.35)) }',
-		'.ppg-it-parts { display:flex; flex-wrap:wrap; gap:.15em 1.2em; margin:.15em 0 0 .25em; font-size:92% }',
-		'.ppg-it-parts > div { display:flex; gap:.35em; min-width:0 } .ppg-it-parts dt { color:var(--pp-muted-fg, #5f6b7a); font-weight:normal }',
-		'.ppg-it-parts dd { margin:0; overflow-wrap:anywhere }',
-		'.ppg-it-ed { margin-top:.55em; padding-top:.6em; border-top:1px solid var(--border-color-low, rgba(127,127,127,.2)) }',
-		'.ppg-it-ed[hidden] { display:none }',
-		'.ppg-its-menu { display:flex; flex-wrap:wrap; gap:.45em; align-items:center; margin:.2em 0 .5em } .ppg-its-menu[hidden] { display:none }',
-		'.ppg-its-menu-l { font-weight:600 }',
-		'@keyframes ppg-it-in { from { opacity:0; transform:translateY(-4px) } to { opacity:1; transform:none } }',
-		'.ppg-it-in { animation:ppg-it-in .15s ease-out }',
-		'@media (prefers-reduced-motion: reduce) { .ppg-it-in { animation:none } }',
 		'@media (prefers-reduced-motion: reduce) { .ppg-pill.live i { animation:none } .ppg-bl-f, .ppg-dw-m, .ppg-stack span { transition:none } }',
 		'@media (max-width: 600px) { .ppg-sec { padding:.9em .8em .8em; border-radius:14px } .ppg-bl-r { grid-template-columns:minmax(0, 7em) minmax(0, 1fr) auto } ' +
 			'.ppg-kv td:first-child { width:46% } }'
@@ -285,7 +254,7 @@ function chipBar(items, o) {
 			const s = document.getElementById('ppg-' + it.id);
 			clicked = it.id;
 			mark(it.id);
-			if (s) s.scrollIntoView({ behavior: ppt.reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+			if (s) ppt.reveal(s, { behavior: ppt.reducedMotion() ? 'auto' : 'smooth', block: 'start' });
 			if (o.onSelect) o.onSelect(it.id);
 		});
 		chips[it.id] = b;
@@ -297,9 +266,12 @@ function chipBar(items, o) {
 		raf = 0;
 		if (!bar.isConnected)
 			return;
-		/* at the bottom of the page the last sections can never reach the top third: the lowest one whose top is in view wins */
-		const bottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
-		const lim = bottom ? window.innerHeight - 40 : window.innerHeight / 3;
+		/* at the bottom of the page the last sections can never reach the top third: the lowest one whose top is in view wins.
+		 * W1410: of the element that scrolls the page — footstrap's side-menu layout scrolls its content column, not the window */
+		const sc = ppt.scroller(), top = sc ? sc.getBoundingClientRect().top : 0, vh = sc ? sc.clientHeight : window.innerHeight;
+		const bottom = sc ? sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2
+			: window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+		const lim = top + (bottom ? vh - 40 : vh / 3);
 		let best = items.length ? items[0].id : null;
 		items.forEach(function(it) {
 			const s = document.getElementById('ppg-' + it.id);
@@ -307,11 +279,12 @@ function chipBar(items, o) {
 				best = it.id;
 		});
 		if (bottom && clicked && document.getElementById('ppg-' + clicked) &&
-		    document.getElementById('ppg-' + clicked).getBoundingClientRect().top < window.innerHeight)
+		    document.getElementById('ppg-' + clicked).getBoundingClientRect().top < top + vh)
 			best = clicked;                                 /* a chip clicked near the end: keep the one the reader asked for */
 		if (best) mark(best);
 	}
-	ppt.on(window, 'scroll', function() { if (!raf) raf = window.requestAnimationFrame(spy); }, { passive: true, node: bar });
+	/* capture: a scroll of an element does not bubble, but it reaches the window's capture phase — the column's as the window's */
+	ppt.on(window, 'scroll', function() { if (!raf) raf = window.requestAnimationFrame(spy); }, { passive: true, capture: true, node: bar });
 	window.setTimeout(spy, 0);
 	return { node: bar, select: function(id) { mark(id); }, current: function() { return current; }, spy: spy, chips: chips };
 }
@@ -359,181 +332,6 @@ function kvDiff(rows) {
 				E('span', { 'class': 'ppg-tag warn' }, [ _('changes') ]) ])
 		]);
 	}));
-}
-
-/* ---------------------------------------------------------------- removable cards and their list (W1234, W1225 §3.3 / §3.11)
- * itemCard({ kind, icon, title, parts, code, state, locked, onRemove, editor, open }) -> { node, setState(state), setFace(o), open(),
- *   close(), focus() }: one item — a header button (title, the code line; aria-expanded) that opens its editor in place, labelled
- *   parts [[label, value]], a state chip ({ st: ok|warn|err|info|wait, text } — a word with an icon) and × (named "Remove: title
- *   code"). editor(card) -> node, built when first opened; locked: no editor and a lock icon (× stays: taking a value away is
- *   always possible); noRemove: no ×
- * itemList({ label, add: { label, kinds: [{ id, label }] | () => [...], onAdd(id) }, empty }) -> { node, addButton, add(card, focus,
- *   before), remove(card, text, onUndo, stay), cards(), clear(), menu(on) }: the list of a group — "+ Add" (addButton: the section's
- *   header slot) opens the group's kinds as buttons (one kind: that card at once; a kind that exists once is the caller's to leave
- *   out); add() puts the card before `before` (else last) and, with focus, opens it and puts focus on its first field; remove()
- *   takes the card out at once, leaves gpon.undoLine(text) where it stood for 8 s and puts focus on the next card, else on "+ Add"
- *   (stay: the focus stays where it is — another control removed it); both are announced (gpon.announce). A 150 ms opacity
- *   transition on add, none under prefers-reduced-motion
- * ⚠ LIMITATIONS: the list does not sort — its caller adds cards where they belong (the ONT Profile page sorts by the data);
- *   an undo line outlives a re-render of the list only if the caller keeps the list. */
-let itemSeq = 0;
-
-function itemCard(o) {
-	injectStyle();
-	o = o || {};
-	const uid = 'ppg-it' + (++itemSeq);
-	const title = E('span', { 'class': 'ppg-it-title' });
-	const code = E('code', { 'class': 'ppg-it-code' });
-	const chip = E('span', { 'class': 'ppg-it-state' });
-	const parts = E('dl', { 'class': 'ppg-it-parts' });
-	const body = E('div', { 'class': 'ppg-it-ed', 'id': uid + '-ed', 'hidden': '' });
-	let built = false, face = {};
-	const head = E('button', { 'type': 'button', 'class': 'ppg-it-head', 'aria-expanded': 'false', 'aria-controls': uid + '-ed' },
-		[ o.icon ? gpon.icon(o.locked ? 'lock' : o.icon, 18) : '', E('span', { 'class': 'ppg-it-tt' }, [ title, code ]) ]);
-	const rm = E('button', { 'type': 'button', 'class': 'ppg-it-rm' }, [ gpon.icon('cross', 16) ]);
-	const node = E('li', { 'class': 'ppg-it' + (o.locked ? ' ppg-it-locked' : ''), 'data-kind': o.kind || null },
-		[ E('div', { 'class': 'ppg-it-h' }, [ head, chip, o.noRemove ? '' : rm ]), parts, body ]);
-	const card = { node: node, head: head };
-	const setState = function(st) {
-		L.dom.content(chip, (st && st.text) ? [ gpon.chip(st.st || 'info', st.icon || null, st.text) ] : []);
-	};
-	const setFace = function(f) {
-		face = Object.assign(face, f || {});
-		title.textContent = face.title == null ? '' : String(face.title);
-		code.textContent = face.code == null ? '' : String(face.code);
-		code.style.display = (face.code == null || face.code === '') ? 'none' : '';
-		L.dom.content(parts, (face.parts || []).filter(function(p) { return p && p[1] != null && p[1] !== ''; }).map(function(p) {
-			return E('div', {}, [ E('dt', {}, [ p[0] ]), E('dd', {}, [ p[1] ]) ]);
-		}));
-		rm.setAttribute('aria-label', _('Remove: %s').format([ face.title, face.code ].filter(function(x) { return x; }).join(' ')));
-		rm.setAttribute('title', rm.getAttribute('aria-label'));
-	};
-	const open = function() {
-		if (o.locked || !o.editor)
-			return;
-		if (!built) {
-			built = true;
-			L.dom.content(body, [ o.editor(card) ]);
-		}
-		body.hidden = false;
-		head.setAttribute('aria-expanded', 'true');
-	};
-	const close = function() {
-		body.hidden = true;
-		head.setAttribute('aria-expanded', 'false');
-	};
-	head.addEventListener('click', function() { if (body.hidden) open(); else close(); });
-	if (o.locked || !o.editor)
-		head.setAttribute('aria-disabled', 'true');
-	rm.addEventListener('click', function() { if (o.onRemove) o.onRemove(card); });
-	card.setState = setState;
-	card.setFace = setFace;
-	card.open = open;
-	card.close = close;
-	card.focus = function() {
-		const f = body.hidden ? null : body.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea');
-		(f || head).focus();
-	};
-	setFace({ title: o.title, code: o.code, parts: o.parts });
-	setState(o.state);
-	if (o.open)
-		open();
-	return card;
-}
-
-function itemList(o) {
-	injectStyle();
-	o = o || {};
-	const list = E('ul', { 'class': 'ppg-its', 'aria-label': o.label || '' });
-	const empty = o.empty ? E('p', { 'class': 'ppg-empty ppg-its-empty' }, [ o.empty ]) : null;
-	const menu = E('div', { 'class': 'ppg-its-menu', 'hidden': '' });
-	const node = E('div', { 'class': 'ppg-itl' }, [ menu, list, empty || '' ]);
-	const cards = [];
-	const motion = function(el, on) {
-		if (ppt.reducedMotion())
-			return;
-		el.classList.add(on ? 'ppg-it-in' : 'ppg-it-out');
-		window.setTimeout(function() { el.classList.remove('ppg-it-in'); }, 170);
-	};
-	const sync = function() { if (empty) empty.hidden = cards.length > 0; };
-	let addButton = null;
-	const showMenu = function(on) {
-		const kinds = (o.add && typeof o.add.kinds === 'function') ? o.add.kinds() : ((o.add && o.add.kinds) || []);
-		if (on && kinds.length === 1 && o.add.onAdd) {    /* one kind: no menu, the card itself */
-			menu.hidden = true;
-			o.add.onAdd(kinds[0].id);
-			return;
-		}
-		L.dom.content(menu, on ? [ E('span', { 'class': 'ppg-its-menu-l' }, [ _('Add:') ]) ].concat(kinds.map(function(k) {
-			return E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-neutral ppg-its-kind', 'click': function() {
-				showMenu(false);
-				if (o.add.onAdd) o.add.onAdd(k.id);
-			} }, [ gpon.icon('plus', 16), k.label ]);
-		})).concat([ E('button', { 'type': 'button', 'class': 'btn cbi-button ppg-its-kind', 'click': function() { showMenu(false); if (addButton) addButton.focus(); } },
-			[ _('Cancel') ]) ]) : []);
-		menu.hidden = !on;
-		if (addButton)
-			addButton.setAttribute('aria-expanded', on ? 'true' : 'false');
-		if (on) {
-			const b = menu.querySelector('button');
-			if (b) b.focus();
-		}
-	};
-	if (o.add) {
-		addButton = E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-add gpa-btn ppg-its-add', 'aria-expanded': 'false',
-			'click': function() { showMenu(menu.hidden); } }, [ gpon.icon('plus', 16), o.add.label || _('Add') ]);
-	}
-	const api = {
-		node: node, addButton: addButton, menu: showMenu,
-		cards: function() { return cards.slice(); },
-		add: function(card, focus, before) {
-			const i = before ? cards.indexOf(before) : -1;
-			if (i >= 0) {
-				list.insertBefore(card.node, before.node);
-				cards.splice(i, 0, card);
-			}
-			else {
-				list.appendChild(card.node);
-				cards.push(card);
-			}
-			sync();
-			if (focus) {
-				motion(card.node, true);
-				card.open();
-				card.focus();
-				gpon.announce(_('Added: %s').format(card.node.querySelector('.ppg-it-tt').textContent));
-			}
-			return card;
-		},
-		remove: function(card, text, onUndo, stay) {
-			const i = cards.indexOf(card);
-			if (i < 0)
-				return;
-			const next = cards[i + 1] || null;
-			cards.splice(i, 1);
-			let li = null;
-			const u = gpon.undoLine(_('Removed: %s').format(text || ''), function() {
-				if (li) li.remove();
-				if (onUndo) onUndo();
-			});
-			li = E('li', { 'class': 'ppg-it-undo' }, [ u.node ]);
-			list.insertBefore(li, card.node);
-			card.node.remove();
-			window.setTimeout(function() { if (li && !li.firstChild) li.remove(); }, 8100);
-			sync();
-			if (!stay)                         /* (stay: the removal came from another control, which keeps the focus) */
-				(next ? next.head : (addButton || u.button)).focus();
-			gpon.announce(_('Removed: %s').format(text || '') + ' ' + _('Undo is available for a few seconds.'));
-			return u;
-		},
-		clear: function() {
-			cards.splice(0, cards.length);
-			L.dom.content(list, []);
-			sync();
-		}
-	};
-	sync();
-	return api;
 }
 
 /* folds(key, bar, sections): the reader hides the sections he does not follow (the user, 2026-11-11). Each card's header gets
@@ -615,6 +413,15 @@ function kv(rows) {
 	}));
 }
 
+/* the values of the same rows written into a kv() table in place (a live page's next reading; each value text or empty) */
+function kvUpdate(table, rows) {
+	rows.filter(function(r) { return r; }).forEach(function(r, i) {
+		const tr = table.rows[i], v = r[1];
+		if (tr && tr.cells[1])
+			tr.cells[1].textContent = (v == null || v === '') ? '—' : String(v);
+	});
+}
+
 function box(title, kids) {
 	injectStyle();
 	return E('div', { 'class': 'ppg-box' }, [ title ? E('h4', {}, [ title ]) : '' ].concat(kids || []));
@@ -685,21 +492,35 @@ function dbmWindow(o) {
 	return { node: node, update: update, bar: node.querySelector('.ppg-dw'), pos: pos, geo: { lo: DW_LO, hi: DW_HI, top: 10, h: 10 } };
 }
 
-/* ---------------------------------------------------------------- a stacked bar */
+/* ---------------------------------------------------------------- a stacked bar
+ * -> { node, update(o) }: built for o's parts; update() writes another reading of the SAME parts (count and order) into the bar
+ * in place, so a live page does not re-draw it every tick (and the segments' width transition runs) */
 function stack(o) {
 	injectStyle();
-	const t = ppt.tokens();
-	const total = o.total > 0 ? o.total : o.parts.reduce(function(s, p) { return s + (p.raw > 0 ? p.raw : 0); }, 0);
-	const bar = E('div', { 'class': 'ppg-stack', 'role': 'img', 'aria-label': o.parts.map(function(p) { return p.label + ' ' + ppm.format(o.fmt, p.raw); }).join(', ') });
+	const bar = E('div', { 'class': 'ppg-stack', 'role': 'img' });
 	const lg = E('div', { 'class': 'ppg-legend' });
-	o.parts.forEach(function(p, i) {
-		const c = p.colour || t.series[i % 8];
-		const w = (total > 0 && p.raw > 0) ? p.raw / total * 100 : 0;
-		bar.appendChild(E('span', { 'style': 'width:' + w.toFixed(2) + '%;background:' + c, 'title': p.label }));
-		lg.appendChild(E('span', {}, [ E('i', { 'style': 'background:' + c }), p.label + ' · ' + ppm.format(o.fmt, p.raw) +
-			(total > 0 && p.raw != null ? ' (' + Math.round(w) + '%)' : '') ]));
+	const segs = o.parts.map(function() {
+		const seg = E('span'), sw = E('i'), tx = document.createTextNode('');
+		bar.appendChild(seg);
+		lg.appendChild(E('span', {}, [ sw, tx ]));
+		return { seg: seg, sw: sw, tx: tx };
 	});
-	return E('div', { 'class': 'ppg-stackw' }, [ bar, lg ]);
+	function update(q) {
+		const t = ppt.tokens();
+		const total = q.total > 0 ? q.total : q.parts.reduce(function(s, p) { return s + (p.raw > 0 ? p.raw : 0); }, 0);
+		bar.setAttribute('aria-label', q.parts.map(function(p) { return p.label + ' ' + ppm.format(q.fmt, p.raw); }).join(', '));
+		q.parts.forEach(function(p, i) {
+			const g = segs[i], c = p.colour || t.series[i % 8];
+			const w = (total > 0 && p.raw > 0) ? p.raw / total * 100 : 0;
+			g.seg.style.width = w.toFixed(2) + '%';
+			g.seg.style.background = c;
+			g.seg.title = p.label;
+			g.sw.style.background = c;
+			g.tx.data = p.label + ' · ' + ppm.format(q.fmt, p.raw) + (total > 0 && p.raw != null ? ' (' + Math.round(w) + '%)' : '');
+		});
+	}
+	update(o);
+	return { node: E('div', { 'class': 'ppg-stackw' }, [ bar, lg ]), update: update };
 }
 
 return baseclass.extend({
@@ -712,10 +533,9 @@ return baseclass.extend({
 	section: section,
 	folds: folds,
 	kv: kv,
+	kvUpdate: kvUpdate,
 	kvDiff: kvDiff,
 	split: split,
-	itemCard: itemCard,
-	itemList: itemList,
 	box: box,
 	barList: barList,
 	dbmWindow: dbmWindow,

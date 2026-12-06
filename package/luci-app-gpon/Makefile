@@ -35,8 +35,8 @@
 #    Record: port_scoping/USERLAND_PROVENANCE_2026-09-03.md §7.
 #
 # ⭐ SIX PAGES ARE OURS, NOT THE DONOR'S (TASKS #498 added Status → Under the hood, Realtime — Status → Realtime Graphs itself
-#   since #531 (user, 2026-10-03; menu.d/luci-peterpon-realtime.json is shipped, stock's tabs hidden: they draw only the management
-#   port here) — and System → About; the donor's Module Info page is retired into Under the hood's Identity section; the Overview
+#   since #531 (user, 2026-10-03; menu.d/luci-peterpon-realtime.json is shipped; stock's tabs, which draw only the management
+#   port here, are not shipped since W1439 FS: package/luci-overrides/modules/luci-mod-status) — and System → About; the donor's Module Info page is retired into Under the hood's Identity section; the Overview
 #   box became the "Fibre (GPON)" card, include/15_gpon.js. Design + as built: port_scoping/omci_utils/DESIGN_LIVE_PAGES_498.md;
 #   checks: luci_live_check.py, luci_takeover_check.py).
 #  · GPON -> Connection (view/gpon/connection.js, TASKS #486 P4, 2026-09-28; the menu's first page) — the Connection
@@ -80,7 +80,9 @@ LUCI_DESCRIPTION:=ONU identity/VLAN/interoperability, optical calibration and mo
 # W892 (TASKS #657 A5): + ucode-mod-math (the login banner /usr/libexec/peterpon-banner imports it) and ucode-mod-ubus (luci.gpon's
 # reads of omcid's ubus API) — both came only through omci-utils-ng's DEPENDS, which moved them to the optional
 # omci-utils-ng-assist. NO dependency on that package: every page tolerates its absence ('not_installed').
-LUCI_DEPENDS:=+luci-base +gpon-stack-config +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-math +ucode-mod-ubus +uclient-fetch
+# W1433 AU8: + ucode-mod-uloop — luci.gpon answers a trial from rpcd's event loop (deferred(), every()); it came only through
+# netifd
+LUCI_DEPENDS:=+luci-base +gpon-stack-config +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-math +ucode-mod-ubus +ucode-mod-uloop +uclient-fetch
 LUCI_PKGARCH:=all
 
 PKG_LICENSE:=Apache-2.0

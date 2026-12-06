@@ -72,9 +72,11 @@ static void t_persona_match(void)
 {
 	const struct omcid_persona *f = omcid_persona_find("fgw6");
 	expect(f != NULL && omcid_library_current()->ndev >= 1, "persona: the FGW6 persona is in the shipped library (read at run time)");
-	expect(omcid_persona_match("PTIN", "GR141IG") == f, "persona match: PTIN + GR141IG -> fgw6");
-	expect(omcid_persona_match(" PTIN ", "GR141IG\\x00\\x00") == f, "persona match: trimmed, \\xHH decoded (config_onu's reading)");
-	expect(omcid_persona_match("PTIN", "GR141IG_2226") == f, "persona match: the equipment id is a PREFIX (the FGW6's own test)");
+	/* (W1441 FLIP: the identity chooses the LIBRARY'S device; omcid_persona_find returns its attached copy, which a model with
+	 * rows — the FGW6 since the flip — holds apart) */
+	expect(omcid_persona_match("PTIN", "GR141IG") == omcid_persona_device("fgw6"), "persona match: PTIN + GR141IG -> fgw6");
+	expect(omcid_persona_match(" PTIN ", "GR141IG\\x00\\x00") == omcid_persona_device("fgw6"), "persona match: trimmed, \\xHH decoded (config_onu's reading)");
+	expect(omcid_persona_match("PTIN", "GR141IG_2226") == omcid_persona_device("fgw6"), "persona match: the equipment id is a PREFIX (the FGW6's own test)");
 	/* the negative control is an identity NO device can hold (W1334 part T25): the FGW6's own vendor id and equipment id behind
 	 * a control character — the loader refuses a match prefix holding one (omcid_library.c text_rule), so no landing claims it
 	 * (the control was a real PTIN SFU's, GS0100GH, until a landed model of that box named it) */
@@ -156,7 +158,7 @@ static void t_persona_config(void)
 	/* W1189 (R4): a named template replaces the SHAPE only — the device stays in force (until r680 it was set aside whole:
 	 * omcid's own defaults then) */
 	p_resolve(&c, id_mib);
-	expect(c.prof.base == f && c.prof.matched == f && c.tmpl_src == OMCID_SRC_UCI && !c.prof.shape_device &&
+	expect(c.prof.base == f && c.prof.matched == omcid_persona_device("fgw6") && c.tmpl_src == OMCID_SRC_UCI && !c.prof.shape_device &&
 	       c.prof.shape[OMCID_SH_TEMPLATE].from == OMCID_BY_UNIT && has_word(&c, "-o", "160") && c.id.tm == 1 && c.id.omcc == 134 &&
 	       c.prof.unsupported == OMCID_UNSUP_SUCCESS,
 	       "persona config: an explicit mib_file replaces the shape only: the FGW6 stays in force (its answers, its OMCC and "
@@ -345,7 +347,7 @@ static void t_persona_owner(void)
 		static const struct pkv pf[] = { { "gpon.onu.vendor_id", "PTIN" }, { "gpon.onu.equipment_id", "GR141IG" },
 						 { "gpon.onu.persona", "fgw6" }, { NULL, NULL } };
 		p_resolve(&c, pf);
-		expect(c.prof.base == f && c.prof.base_by == OMCID_BASE_OWNER && c.prof.matched == f && c.prof.idmatch == 1,
+		expect(c.prof.base == f && c.prof.base_by == OMCID_BASE_OWNER && c.prof.matched == omcid_persona_device("fgw6") && c.prof.idmatch == 1,
 		       "persona owner device: fgw6 over its own identity -> identity_match true");
 	}
 	/* generic: no device, the serial maker's family stays (a cloned HWTC serial: PTIN names no family since W1414) */
@@ -354,7 +356,7 @@ static void t_persona_owner(void)
 						 { "gpon.onu.nSerial", "HWTC12345678" }, { "gpon.onu.persona", "generic" },
 						 { NULL, NULL } };
 		p_resolve(&c, pg);
-		expect(!c.prof.base && c.prof.generic && c.prof.base_by == OMCID_BASE_OWNER && c.prof.matched == f &&
+		expect(!c.prof.base && c.prof.generic && c.prof.base_by == OMCID_BASE_OWNER && c.prof.matched == omcid_persona_device("fgw6") &&
 		       c.prof.idmatch == -1 && c.tmpl_src == OMCID_SRC_AUTO && c.prof.family && str_eq(c.prof.family->name, "huawei") &&
 		       c.prof.family_by == OMCID_FAM_SERIAL,
 		       "persona owner generic: no device (the PTIN identity's fgw6 set aside), the auto template, the family of the "
@@ -490,7 +492,7 @@ static void t_persona_library(void)
 	       "persona library: the FGW6's stack (broadcom), label values, line, operator and router advice (VLAN 12 tagged, DHCP, "
 	       "the vendor class, IGMP 2, the gateway's MAC)");
 	p = in_lib(base, "g010g_r");
-	expect(p && str_eq(p->family_name, "cig") && p->cp_sync == 1u + OMCID_ME6_VERSION && str_eq(omcid_test_ctext(p, "7.0.1"),
+	expect(p && str_eq(p->family_name, "cig") && p->card_stated && omcid_card_word(p->card) == OMCID_ME6_VERSION && str_eq(omcid_test_ctext(p, "7.0.1"),
 	       "3FE49717AOCK38") && !omcid_persona_picture(p) && p->nlines == 2 && p->policy_set &&
 	       p->policy.slot[OMCID_POL_UNKNOWN_CLASS] == OMCID_UC_4 && p->policy.slot[OMCID_POL_ABSENT_INSTANCE] == OMCID_AI_5,
 	       "persona library: the G-010G-R's stack (cig), its card identity (cp_hw_ver_sync 1), its software version sample");
@@ -620,7 +622,7 @@ static void t_persona_library(void)
 	       p->advice[6].kind == OMCID_RA_MTU && p->advice[6].num == 1492,
 	       "persona library format 3: router_advice — the seven kinds, each with its own members, required, evidence (default: "
 	       "the device's), lines");
-	expect(p && omcid_test_cnum(p, "257.2") == 133 && omcid_test_cnum(p, "256.4") == 2 && !p->mib && p->ident_pad == 2 && p->cp_sync == 1u + OMCID_ME6_ALL && p->iop_set &&
+	expect(p && omcid_test_cnum(p, "257.2") == 133 && omcid_test_cnum(p, "256.4") == 2 && !p->mib && p->ident_pad == 2 && p->card_stated && omcid_card_word(p->card) == OMCID_ME6_ALL && p->iop_set &&
 	       p->iop_mask == 0xffffffffu && str_eq(p->module_mib, "data_1v_8q.ini") && str_eq(p->uni_type, "veip") &&
 	       str_eq(p->veip_layout, "prx126") && str_eq(p->pon_slot, "14") && str_eq(p->ip_hosts, "2") && !p->dying_gasp,
 	       "persona library format 3: the model fields a device without a template of its own carries — omcc, tm_option, "
@@ -660,7 +662,7 @@ static void t_persona_library(void)
 	l = mini_lib("{'name': 'd1', 'label': 'x', 'cp_hw_ver_sync': '1', 'mib': 'fgw6.ini', 'label_values': {'ont_version': "
 		     "'VER\\\\x41'}, 'sink_classes': [329], 'router_point': 11}", NULL, NULL);
 	p = in_lib(l, "d1");
-	expect(l && l->loaded && p && p->cp_sync == 1u + OMCID_ME6_VERSION && !omcid_test_pol_words(&p->policy) &&
+	expect(l && l->loaded && p && p->card_stated && omcid_card_word(p->card) == OMCID_ME6_VERSION && !omcid_test_pol_words(&p->policy) &&
 	       str_eq(omcid_test_ctext(p, "256.2"), "VERA") && p->nsink == 1 && p->router_cls == 11,
 	       "persona library format 3: cp_hw_ver_sync and the ont_version sample are the entry's own fields (the resolver reads "
 	       "them: no quirk bit, no decoded copy)");
@@ -1929,7 +1931,10 @@ static void t_persona_g010gr_mib(void)
 		for (u32 i = 0; i < g->mib_len; i++)
 			lines += g->mib[i] == '\n';
 		for (u32 r = 0; g->inst && r < g->inst->nrows; r++)
-			own += g->inst->rows[r].parent ? 0u : g->inst->rows[r].nids;
+			own += g->inst->rows[r].parent || g->inst->rows[r].cls == 262 || g->inst->rows[r].cls == 277 ||
+			       g->inst->rows[r].cls == 278 || omcid_shown_over_owned(g->inst->rows[r].cls) ? 0u : g->inst->rows[r].nids;
+			       /* (W1441 FLIP: the QoS rows make none: shown; W1443 ND3 / W1444 N4: nor the UNI / UNI-G rows beside the
+			        * text's own lines) */
 		expect(res->err == 0 && res->unsupported == 0 && own == 3 && res->created == lines + own,
 		       "persona g010g_r: the template loads, every line one ME (none passed over), and its rows' three own instances");
 		if (res->err || res->unsupported)
@@ -2051,8 +2056,8 @@ static void t_persona_g010gr_mib(void)
 		/* (W1189 R3: the G-010G-R's entry states cp_hw_ver_sync 1 and its ONT version sample; the resolver turns the two into
 		 * the identity the circuit pack's init reads — no quirk bit) */
 		p_resolve(&cc, gid);
-		base_sync = cc.prof.base == g && cc.id.me6 == OMCID_ME6_VERSION && omcid_prof_from(&cc.prof, "card_identity") == OMCID_BY_MODEL &&
-			    cc.id.me6_version_set && !memcmp(cc.id.me6_version, "3FE49165BDAA\0\0", 14) &&
+		base_sync = cc.prof.base == g && cc.id.card_word == OMCID_ME6_VERSION && omcid_prof_from(&cc.prof, "card_identity") == OMCID_BY_MODEL &&
+			    t_card(&cc.id, 6, 4) && !memcmp(t_card(&cc.id, 6, 4), "3FE49165BDAA\0\0", 14) &&
 			    omcid_prof_from(&cc.prof, "ont_version") == OMCID_BY_MODEL &&
 			    !(omcid_test_pol_words(&cc.prof.policy) & (TQ_GET_UNDEF_1 | TQ_GET_UNDEF_3 | TQ_GET_UNDEF_9_BARE));
 		omcid_ident_set(&cc.id);
@@ -2677,9 +2682,11 @@ static void t_persona_shown(void)
 OMCID_UTEST(t_persona_shown);
 
 /* (C) W1333 M2 (W1329 §6.1, TASKS #780's symptom): `absent_instance_5` answers 5 only against a CLOSED instance set — the base's
- * own MIB text in force (the G-010G-R). The G-010G-D, the FG1000R and the MitraStar run the module's shape: no evidence the OEM
- * lacks an instance the module lacks, so the default policy answers (W1079: fake it) — W1329's eight requests and the Set of
- * ME 290 #257 -> 0 */
+ * own MIB text in force (the G-010G-R), or a model's own rows in force. The G-010G-D, the FG1000R and the MitraStar run the
+ * module's shape with their rows; since W1439 part RG they are provisional (by name only), so their rows are never held as on a
+ * model the identity chose: each of W1329's eight requests is answered 5 exactly where it names an instance the closure says the
+ * stock ONT lacks, and by the default policy (0) elsewhere — the Set of ME 290 #257 too (TASKS #780). (No shipped automatic
+ * model with absent_instance_5 runs an open instance set any more.) */
 static void sh_absent8(u8 out[8])
 {
 	u8 z[2] = { 0, 0 }, one = 1, a2[2] = { 0x04, 0x00 };
@@ -2695,30 +2702,37 @@ static void sh_absent8(u8 out[8])
 
 static void t_persona_closed(void)
 {
-	static const char *const OPEN[] = { "g010g_d", "sercomm_fg1000r", "mstc_gpt2742gx4x5v6" };
-	char t[200];
-	for (u32 i = 0; i < ARRAY_LEN(OPEN); i++) {
+	static const char *const ROWS[] = { "g010g_d", "sercomm_fg1000r", "mstc_gpt2742gx4x5v6" };
+	static const struct { u16 cls, inst; } AT[8] = { { 11, 0x0102 }, { 262, 0x8008 }, { 6, 0x0101 }, { 5, 0x0101 },
+							 { 263, 0x8000 }, { 277, 0xff00 }, { 264, 0x0102 }, { 134, 1 } };
+	char t[240];
+	for (u32 i = 0; i < ARRAY_LEN(ROWS); i++) {
 		u8 r[8], one = 1, d290 = 0;
-		bool all0 = true, nokia = str_eq(OPEN[i], "g010g_d"), fg = str_eq(OPEN[i], "sercomm_fg1000r");
-		if (!sh_env(OPEN[i], false)) {
-			snprintf(t, sizeof t, "persona closed: %s's daemon MIB (the module's shape) builds", OPEN[i]);
+		u32 n5 = 0;
+		bool each = true, nokia = str_eq(ROWS[i], "g010g_d"), fg = str_eq(ROWS[i], "sercomm_fg1000r");
+		if (!sh_env(ROWS[i], false)) {
+			snprintf(t, sizeof t, "persona closed: %s's daemon MIB (the module's shape) builds", ROWS[i]);
 			expect(0, t);
 			continue;
 		}
 		sh_absent8(r);
 		/* (the FG1000R's own table makes UNI-G attribute 2 read-only — realtek_oem_tables.py: AdminState read, not write — so
-		 * its Set of an instance answered as present is the OEM's 9, TASKS #782; every other request is answered done) */
-		for (u32 k = 0; k < 8; k++)
-			all0 = all0 && r[k] == (fg && k == 6 ? (u8)OMCI_MR_ATTR_FAILED : (u8)OMCI_MR_OK);
+		 * its Set of an instance answered as present is the OEM's 9, TASKS #782; every other present one is answered done) */
+		for (u32 k = 0; k < 8; k++) {
+			bool lacks = omcid_persona_instances_closed(NULL, AT[k].cls, AT[k].inst);
+			n5 += lacks;
+			each = each && r[k] == (lacks ? (u8)OMCI_MR_UNKNOWN_ME_INST :
+						fg && k == 6 ? (u8)OMCI_MR_ATTR_FAILED : (u8)OMCI_MR_OK);
+		}
 		if (nokia)   /* TASKS #780: the G-010G-D creates ME 290 per UNI itself */
 			d290 = sh_req(OMCI_ACT_SET, 290, 0x0101, 0x8000, &one, 1);
-		snprintf(t, sizeof t, "persona closed: %s on the module's shape — W1329's eight requests on instances the module lacks%s "
-			 "answered by the default policy (its instances are no closed set)", OPEN[i], nokia ? " and Set 290 #257" : "");
-		expect(omcid_persona_slot(OMCID_POL_ABSENT_INSTANCE) == OMCID_AI_5 && !omcid_persona_instances_closed(NULL, 11, 0x0102) && all0 &&
-		       d290 == OMCI_MR_OK, t);
-		if (!all0 || d290)
-			SAY("  persona closed %s: %u %u %u %u %u %u %u %u / 290: %u\n", OPEN[i], r[0], r[1], r[2], r[3], r[4], r[5], r[6],
-			    r[7], d290);
+		snprintf(t, sizeof t, "persona closed: %s (provisional: by name only) with its rows in force — W1329's eight requests "
+			 "answered 5 where its closed set lacks the instance, else by the default policy%s", ROWS[i],
+			 nokia ? "; Set 290 #257 -> 0" : "");
+		expect(omcid_persona_slot(OMCID_POL_ABSENT_INSTANCE) == OMCID_AI_5 && each && n5 > 0 && n5 < 8 && d290 == OMCI_MR_OK, t);
+		if (!each || !n5 || n5 == 8 || d290)
+			SAY("  persona closed %s: %u %u %u %u %u %u %u %u (closed %u) / 290: %u\n", ROWS[i], r[0], r[1], r[2], r[3], r[4],
+			    r[5], r[6], r[7], (unsigned)n5, d290);
 		sh_end();
 	}
 	if (!sh_env("g010g_r", true)) {

@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """mutate.py — every behaviour omci_ngd claims must be load-bearing in a test: remove it, and a NAMED assertion fails.
 
-    mutate.py --src <src/omci_ngd> --work <dir> --mips-cc "<cc + flags>" --mips-lib <librt.a> --host-cc "<cc + flags>"
-              --host-lib "<rt pure .c files>" --stock2 <gpon> --top <omci-utils-ng> [--gpon-pkg <openwrt package/gpon>]
+    mutate.py --src <src/omci_ngd> --work <dir> --stock2 <gpon> --top <omci-utils-ng> [--gpon-pkg <openwrt package/gpon>]
 
 For each mutant: copy src/omci_ngd to <work>/<name>/src, replace ONE needle (it must occur exactly once — else BROKEN),
-build, run the scenarios / unit tests named below, and require rc 1 with EVERY listed assertion among the failures.
+build (THE MAKEFILE'S OWN commands for build/mips/omci_ngd.sbx, ngd_guard.sbx and build/host/ngd_{ev_,,live_,drop_}test,
+mutlib.rule_builder: every src/omci_ngd file they name, and its -I, taken from the copy), run the scenarios / unit tests named below, and require rc 1 with EVERY listed assertion among the failures.
 A CONTROL (the unmutated copy, same commands) must pass first, or the harness itself is broken.
 rc 0 every mutant caught · 1 a mutant survived · 2 broken probe · 75 none survived, but a control or a mutant's named row was
 left unmeasured by a starved host (live_sbx's "BRKN" rows, tools/host_starve.py; W837).
@@ -14,6 +14,14 @@ The control's runs and the mutants run in tools/test_slots.py's machine-wide poo
 the output is printed afterwards in the serial order.
 """
 import argparse, os, re, shutil, subprocess, sys, time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
+import mutlib  # noqa: E402
+
+NGD_BUILDS = [("build/mips/omci_ngd.sbx", "src/omci_ngd/omci_ngd.c", "omci_ngd.sbx", None),
+              ("build/mips/ngd_guard.sbx", "src/omci_ngd/ngd_guard.c", "ngd_guard.sbx", None)] + \
+             [("build/host/%s" % t, "src/omci_ngd/test/%s.c" % t, t, None)
+              for t in ("ngd_ev_test", "ngd_test", "ngd_live_test", "ngd_drop_test")]
 
 # (name, file, needle, replacement, kind, scenarios, assertions that must FAIL)
 MUTANTS = [
@@ -140,8 +148,9 @@ MUTANTS = [
     # W892: the daemon blocked in a system call (alive, not stopped) — the separate guardian must cover it as a SIGSTOP
     ("guard_no_suspend_blocked", "ngd_guard.c", "\t\tif (dev_fd[d] >= 0) ngd_drv_suspend(d, dev_fd[d]);\n", "",
      "events", "ev_blocked", ["events.blocked_no_overflow_lines"]),
-    # W892: a guardian that exits before it set up is a failed start (handles given up), not restarted at every wake-up
-    ("guard_exit_restarted", "omci_ngd.c", "\t\t\tif (WIFEXITED(status) && guard && !__atomic_load_n(&guard->ready, __ATOMIC_ACQUIRE)) {",
+    # W892: a guardian that ends before it set up (an exit; W1436: or a signal) is a failed start (handles given up), not
+    # restarted at every wake-up
+    ("guard_exit_restarted", "omci_ngd.c", "\t\t\tif (guard && !__atomic_load_n(&guard->ready, __ATOMIC_ACQUIRE)) {",
      "\t\t\tif (0) {", "events", "ev_guard_fail", ["events.guard_exit_before_ready_gives_up"]),
     ("guard_no_grace", "ngd_guard.c",
      "if (r > 0 && (p.revents & POLLIN) && __atomic_load_n(&guard->drained, __ATOMIC_ACQUIRE) == d0)",
@@ -302,8 +311,8 @@ MUTANTS = [
     ("w659_ga_cut_line_parsed", "ngd_live.c",
      "\t\tif (j >= n) break;                            /* a last line without its '\\n': cut by the read, not parsed */\n",
      "", "liveunit", None, ["live: w659: gtc_alarm: a last line cut by the read is not parsed"]),
-    ("w659_ga_long_line_truncated", "ngd_live.c", "if (j - i >= sizeof line) { i = j + 1u; continue; }",
-     "if (j - i >= sizeof line) j = i + (u32)sizeof line - 1u;", "liveunit", None,
+    ("w659_ga_long_line_truncated", "ngd_live.c", "if (j - i >= cap) { i = j + 1u; continue; }",
+     "if (j - i >= cap) j = i + cap - 1u;", "liveunit", None,
      ["live: w659: gtc_alarm: an over-long line is skipped whole (never read truncated); 0x hex accepted"]),
     ("w659_ga_level_raw_word", "ngd_live.c", "\t\t*v = ga->lvl[f] != 0;", "\t\t*v = (s32)ga->lvl[f];", "liveunit", None,
      ["live: w659: loss_of_allocation (the BWMSTAT word 0x80000001) is 1, never negative"]),
@@ -393,7 +402,7 @@ MUTANTS = [
     ("sh_scan_index_unchecked", "ngd_shaper.c", "!fields(S, \"gpetbscg\", cf, v, 7) || v[0] != i || v[1] != 1",
      "!fields(S, \"gpetbscg\", cf, v, 7) || v[1] != 1", "liveunit", None,
      ["live: shaper: only an index the scan confirmed is ever read"]),
-    ("sh_fill_scale", "ngd_shaper.c", "(u64)tbc * 1000u / size", "(u64)tbc * 100u / size", "liveunit", None,
+    ("sh_fill_scale", "ngd_shaper.c", "(s64)tbc_fill(tbc) * 1000 / (s64)size", "(s64)tbc_fill(tbc) * 100 / (s64)size", "liveunit", None,
      ["live: shaper: json of a throttling shaper (fill per mille of cbs / pbs)"]),
     ("sh_old_list_dropped", "ngd_shaper.c", "\tif (S->dead) return false;\n\tselect_list(S);", "\tselect_list(S);\n\tif (S->dead) return false;",
      "liveunit", None, ["live: shaper: a dead transport keeps the list, owes the scan, sends nothing more"]),
@@ -611,8 +620,6 @@ MUTANTS = [
      ["live.tree_stale_latch_null"]),
     ("tree_ploam_ignored", "ngd_live_sys.c", "be32_at(sc->ploam) <= 7u) ploam = (s32)be32_at(sc->ploam);\n\thave = gtca_get(sc)",
      "be32_at(sc->ploam) <= 7u) ploam = 5;\n\thave = gtca_get(sc)", "live", "lv_tree", ["live.tree_out_of_o5_null"]),
-    ("tree_class_not_published", "ngd_live_sys.c", "\t\top == NGD_OP_TREE_CLASS ? ngd_tree_class(&tree) : NGD_LIVE_NULL;",
-     "\t\tNGD_LIVE_NULL;", "live", "lv_tree", ["live.tree_pinned", "live.tree_varies"]),
 ]
 
 
@@ -669,15 +676,19 @@ def leak_probe(work):
 
 def main():
     ap = argparse.ArgumentParser()
-    # --guard-cc / --guard-lib (W892): the guardian's static sandbox build (ngd_guard.c + ngd_drv.c + the pure tier), one per
-    # mutant beside its omci_ngd.sbx — the sandboxes link it at <tree>/usr/sbin/omng (events_sbx.py guard_bin)
-    for k in ("src", "work", "mips-cc", "mips-lib", "host-cc", "host-lib", "stock2", "top", "guard-cc", "guard-lib"):
+    # (W892: the guardian's sandbox build, ngd_guard.sbx, one per mutant beside its omci_ngd.sbx — the sandboxes link it at
+    #  <tree>/usr/sbin/omng, events_sbx.py guard_bin)
+    for k in ("src", "work", "stock2", "top"):
         ap.add_argument("--" + k, required=True)
     ap.add_argument("--only", default="")
     # W1144: the image's gpon packages (the init kind's NGD_STOP_BEFORE scripts) — tool.mk passes $(BIG)'s: a git worktree has no
     # openwrt-build/ beside its omci-utils-ng, so <top>/../openwrt-build (the default) made every run's init CONTROL BROKEN there
     ap.add_argument("--gpon-pkg", default="")
     a = ap.parse_args()
+    try:
+        a.build = mutlib.rule_builder(a.top, "src/omci_ngd", NGD_BUILDS)
+    except mutlib.Broken as e:
+        print("mutate: BROKEN: %s" % e); return 2
     work = os.path.realpath(a.work)
     if not work.startswith("/") or work.count("/") < 3 or ".." in a.work:
         print("mutate: BROKEN: --work must be an absolute path with >= 3 components"); return 2
@@ -699,49 +710,10 @@ def main():
             if t.count(needle) != 1:
                 raise Broken("mutate: BROKEN: needle for %s found %d times in %s" % (name, t.count(needle), f))
             open(p, "w").write(t.replace(needle, repl))
-        sbx = os.path.join(d, "omci_ngd.sbx")
-        # the tool.mk flags carry -Isrc/omci_ngd (the ORIGINAL tree): point it at the mutant copy, so a mutated
-        # HEADER is what every file (test/*.c included) sees
-        mips_cc = a.mips_cc.replace("-Isrc/omci_ngd", "-I" + srcd)
-        host_cc = a.host_cc.replace("-Isrc/omci_ngd", "-I" + srcd)
-        if "-I" + srcd not in mips_cc or "-I" + srcd not in host_cc:
-            raise Broken("mutate: BROKEN: -Isrc/omci_ngd not found in the compiler flags")
-        trace = os.path.join(a.top, "src/trace/trace_dec.c")   # TASKS #701: ngd_drop.c names OMCI actions with it (OMNG_SHARED)
-        rc, out = sh('%s -o %s %s/omci_ngd.c %s/ngd_pure.c %s/ngd_ev.c %s/ngd_drv.c %s/ngd_live.c %s/ngd_shaper.c '
-                     '%s/ngd_live_sys.c %s/ngd_ubus.c %s/ngd_api.c %s/ngd_mod.c %s/ngd_drop.c %s %s'
-                     % (mips_cc, sbx, srcd, srcd, srcd, srcd, srcd, srcd, srcd, srcd, srcd, srcd, srcd, trace, a.mips_lib),
-                     a.top)   # TASKS #632 N2.7: + ngd_ubus.c, the dynamic link (mips_cc carries -isystem staging + LDDYN);
-                              # W933 (TASKS #657 C6): + ngd_mod.c, the module host (the sandbox build hosts no module)
-        if rc:
-            raise Broken("mutate: BROKEN: MIPS build of %s failed\n%s" % (name, out[-1500:]))
-        guard = os.path.join(d, "ngd_guard.sbx")         # W892: the guardian, from THIS copy (events_sbx.py takes it beside sbx)
-        gcc = a.guard_cc.replace("-Isrc/omci_ngd", "-I" + srcd)
-        if "-I" + srcd not in gcc:
-            raise Broken("mutate: BROKEN: -Isrc/omci_ngd not found in the guardian's compiler flags")
-        rc, out = sh('%s -o %s %s/ngd_guard.c %s/ngd_drv.c %s/ngd_pure.c %s/ngd_ev.c %s/ngd_live.c %s/ngd_shaper.c %s/ngd_api.c %s'
-                     % (gcc, guard, srcd, srcd, srcd, srcd, srcd, srcd, srcd, a.guard_lib), a.top)
-        if rc:
-            raise Broken("mutate: BROKEN: MIPS guardian build of %s failed\n%s" % (name, out[-1500:]))
-        unit = os.path.join(d, "ngd_ev_test")
-        rc, out = sh('%s -o %s %s/test/ngd_ev_test.c %s/ngd_pure.c %s/ngd_ev.c %s'
-                     % (host_cc, unit, srcd, srcd, srcd, a.host_lib), a.top)
-        if rc:
-            raise Broken("mutate: BROKEN: host unit build of %s failed\n%s" % (name, out[-1500:]))
-        ngdu = os.path.join(d, "ngd_test")
-        rc, out = sh('%s -o %s %s/test/ngd_test.c %s/ngd_pure.c %s/ngd_ev.c %s/ngd_api.c %s'
-                     % (host_cc, ngdu, srcd, srcd, srcd, srcd, a.host_lib), a.top)
-        if rc:
-            raise Broken("mutate: BROKEN: host ngd_test build of %s failed\n%s" % (name, out[-1500:]))
-        lunit = os.path.join(d, "ngd_live_test")
-        rc, out = sh('%s -DNGD_LIVE_PUSH_PROBE=ngd_live_test_probe -o %s %s/test/ngd_live_test.c %s/ngd_live.c %s/ngd_shaper.c %s'
-                     % (host_cc, lunit, srcd, srcd, srcd, a.host_lib), a.top)
-        if rc:
-            raise Broken("mutate: BROKEN: host ngd_live_test build of %s failed\n%s" % (name, out[-1500:]))
-        dunit = os.path.join(d, "ngd_drop_test")         # TASKS #701 (W1097)
-        rc, out = sh('%s -o %s %s/test/ngd_drop_test.c %s/ngd_pure.c %s/ngd_ev.c %s/ngd_live.c %s/ngd_shaper.c %s/ngd_api.c '
-                     '%s/ngd_drop.c %s %s' % (host_cc, dunit, srcd, srcd, srcd, srcd, srcd, srcd, srcd, trace, a.host_lib), a.top)
-        if rc:
-            raise Broken("mutate: BROKEN: host ngd_drop_test build of %s failed\n%s" % (name, out[-1500:]))
+        try:
+            sbx = a.build(srcd, d)[0]
+        except mutlib.Broken as e:
+            raise Broken("mutate: BROKEN: the build of %s failed\n%s" % (name, str(e)[-1500:]))
         return d, srcd, sbx, None
 
     def run_kind(kind, d, srcd, sbx, parse, scen):

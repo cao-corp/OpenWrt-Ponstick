@@ -3,16 +3,20 @@
 """lm_mutate.py — a test of lm_check.py (TASKS #789, W1337): each mutant of `omng lldp_mndp` or its service must make a NAMED check
 of lm_check.py fail, and the unmutated copy (the control) must pass the same parts.
 
-USAGE  lm_mutate.py --top <omci-utils-ng> --work DIR --host-cc "CC FLAGS" --pure "LIB SOURCES" --mips-cc "CC FLAGS"
+USAGE  lm_mutate.py --top <omci-utils-ng> --work DIR --mips-cc "CC FLAGS"
                     --mips-src "$(OMNG_SRC_lldp_mndp)" --mips-link "OBJECTS ARCHIVES LIBS" --image <root-lantiq> [--only NAME,…]
 Each mutant is a copy of src/lldp_mndp with ONE text replaced (the needle must occur exactly once, or the mutant is BROKEN — a
-needle that rotted must not pass as "caught"); the host frame tool and, for the Q mutants, a standalone MIPS build of the applet
+needle that rotted must not pass as "caught"); the host frame tool (build/host/lm_frames's own command, mutlib.compile_cmd)
+and, for the Q mutants, a standalone MIPS build of the applet
 are built from the copy and lm_check.py runs the parts the mutant concerns. The applet's files are make's ONE list
 (--mips-src = OMNG_SRC_lldp_mndp, each mapped into the copy) and it is linked with what omng links beside it (--mips-link: the
 shared objects, libng.a, the ubus archives — src/lldp_mndp/tool.mk passes them), so this build cannot drift from omng's (W1341).
 EXIT 0 every mutant caught and the control passed · 1 a mutant survived (or was caught only by unnamed checks) · 2 BROKEN
 """
 import argparse, os, shutil, subprocess, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
+import mutlib  # noqa: E402
 
 # name, file, needle, replacement, parts, the checks that must fail (any of them)
 MUTANTS = [
@@ -44,11 +48,11 @@ def run(cmd, **kw):
 
 def build(a, src, out, mips):
     os.makedirs(out, exist_ok=True)
-    r = run("%s -o %s/lm_frames %s/test/lm_frames.c %s/lm_core.c %s" % (a.host_cc, out, src, src,
-                                                                     " ".join(os.path.join(a.top, p) for p in a.pure.split())),
-            cwd=a.top)
-    if r.returncode:
-        return "host build: " + r.stderr[-400:]
+    try:                                   # build/host/lm_frames's own command (mutlib.compile_cmd), src/lldp_mndp from the copy
+        mutlib.rebuild(a.top, a.host_base, "build/host/lm_frames", mutlib.dir_swaps(a.host_base, "src/lldp_mndp", src),
+                       os.path.join(out, "lm_frames"))
+    except mutlib.Broken as e:
+        return "host build: " + str(e)[-400:]
     if mips:
         srcs = []
         for f in a.mips_src.split():
@@ -72,11 +76,16 @@ def check(a, src, out, parts):
 
 def main():
     ap = argparse.ArgumentParser()
-    for o in ("--top", "--work", "--host-cc", "--pure", "--mips-cc", "--mips-src", "--mips-link", "--image"):
+    for o in ("--top", "--work", "--mips-cc", "--mips-src", "--mips-link", "--image"):
         ap.add_argument(o, required=True)
     ap.add_argument("--only")
     a = ap.parse_args()
     a.top = os.path.abspath(a.top)
+    try:
+        a.host_base = mutlib.compile_cmd(a.top, "build/host/lm_frames", "src/lldp_mndp/lm_core.c")
+    except mutlib.Broken as e:
+        print("BROKEN PROBE: %s" % e)
+        return 2
     only = set(a.only.split(",")) if a.only else None
     base = os.path.join(a.top, "src/lldp_mndp")
     os.makedirs(a.work, exist_ok=True)

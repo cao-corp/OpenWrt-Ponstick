@@ -288,10 +288,18 @@ static void opt_s(strbuf *sb, const char *key, s32 v)
 	else sb_printf(sb, ",\"%s\":%d", key, (int)v);
 }
 
+/* a bucket counter (TBC) as a fill level: the counter is 25 bits while a bucket size (MBS) is 24 (the TMU register header:
+ * TBSTR TBC 0x01FFFFFF, MBS 0x00FFFFFF), so bit 24 set is no fill above the size but a NEGATIVE one — the bucket in debt,
+ * two's complement over 25 bits (NGD-04 of an outside review; INFERENCE from the widths, display only) */
+static s32 tbc_fill(u32 v)
+{
+	return (s32)((v & 0x01ffffffu) << 7) >> 7;
+}
+
 static void fill_pm(strbuf *sb, const char *key, const struct ngd_sh_ent *e, u32 tbc, u32 size)
 {
 	if (!e->have || e->thr < 0 || !size) sb_printf(sb, ",\"%s\":null", key);
-	else sb_printf(sb, ",\"%s\":%llu", key, (unsigned long long)((u64)tbc * 1000u / size));
+	else sb_printf(sb, ",\"%s\":%lld", key, (long long)((s64)tbc_fill(tbc) * 1000 / (s64)size));
 }
 
 static u32 pop(u64 v)
@@ -330,7 +338,9 @@ void ngd_sh_body(struct ngd_live_out *o, const struct ngd_sh *S)
 		sb_printf(sb, ",\"sbin\":%u,\"mode\":%u,\"cir\":%u,\"pir\":%u,\"cbs\":%u,\"pbs\":%u,\"capped\":%s", e->sbin, e->mode,
 			     e->cir, e->pir, e->cbs, e->pbs, e->cir < NGD_SH_RATE_MAX || e->pir < NGD_SH_RATE_MAX ? "true" : "false");
 		for (u32 w = 0; w < NGD_SH_NW; w++) {
-			if (e->have) sb_printf(sb, ",\"%s\":%u", ngd_sh_words[w], e->w[w]);
+			if (e->have && (w == NGD_SH_TBC0 || w == NGD_SH_TBC1))
+				sb_printf(sb, ",\"%s\":%d", ngd_sh_words[w], (int)tbc_fill(e->w[w]));   /* a bucket in debt reads negative */
+			else if (e->have) sb_printf(sb, ",\"%s\":%u", ngd_sh_words[w], e->w[w]);
 			else sb_printf(sb, ",\"%s\":null", ngd_sh_words[w]);
 		}
 		fill_pm(sb, "fill0_pm", e, e->w[NGD_SH_TBC0], e->cbs);

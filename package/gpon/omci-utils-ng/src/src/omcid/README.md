@@ -255,8 +255,11 @@ refusal rows, the layouts and defaults); the measure against the OEM's own answe
 
 ## The default policy — every session no persona overrides (TASKS #689 "Added", W1066; W1079 — OMCID-FIX(default accept))
 The class's handler runs first, as always; a Create / Delete / Set / Set table it REFUSES for want of hardware is answered success
-and STORED by `omcid_accept.c` — outside the MIB, so nothing of it is driven, placed, mapped or uploaded — and counted in the MIB data
-sync. A Get of what the OLT created OR SET reads it back (never "Set 0 / Get 5"; the model's layout for a class omcid models; a class
+and STORED by `omcid_accept.c` — outside the MIB, so nothing of it is driven or uploaded; what the OLT created or configured there is
+the engine's RECORD, which the placement realises at the router's port where it can (an ext-VLAN operation, a bridge port listed as
+not realised, the RF video and voice services listed) and the owner's not-delivered list reads — and counted in the MIB data sync.
+Under a model's own `success` rule the RECORD is kept the same way (W1430 (f), part C7: `omcid_accept_record`) but answers nothing:
+the answer is the rule's, no Get reads it, no probe is faked from it; under `refuse` nothing is recorded. A Get of what the OLT created OR SET reads it back (never "Set 0 / Get 5"; the model's layout for a class omcid models; a class
 it does not model keeps each write as sent and reads back a Get of exactly that mask); a Get of a value the class refused on an ME the
 module has reads the held value. A PROBE — a Get / Get next / Get current data / Test of what nobody created or set — is answered as
 an existing ME would (the model's layout with zeros, the mask cut to the attributes it knows; else success with no attribute; a Get

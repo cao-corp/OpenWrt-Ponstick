@@ -67,6 +67,7 @@
 #include "omcid_config.h"  /* the transform stage's configuration and its edit log */
 #include "omcid_uni.h"     /* r684 part IH1: THE IP host (the module's, which ip_hosts counts from) */
 #include "omcid_persona.h" /* TASKS #687: the persona's circuit-pack vendor */
+#include "omcid_present.h"   /* W1440 S3: the ANI-side card pair at the stated id */
 #include "omcid_olt.h"     /* W1344: the base's mode in force (its text's sections) */
 #include "base/base.h"
 #include "omng_mibtok.h"   /* the line reader, the cut, the tokenizer (0x403c70) and the escape decoder (0x403ea0-0x403f6e): ONE
@@ -401,19 +402,19 @@ static void xform_line(struct omcid_mib_xform *xf, const struct me_class *cls, u
 		}
 		if (cls_id == 257 && in == 0 && (id->equip_src == OMCID_ID_CONFIG || id->equip_pad))
 			xf_set(xf, cls, cls_id, out, data, nstored, 1, id->equip, sizeof id->equip, OMCID_XF_EDIT_IDENT);
-		if (cls_id == 6) {
-			/* 7b.3 (the version), the vendor id stock2's init reads with ONU-G's, then (all) me6-identity over both */
-			const u8 *ver = id->me6_all ? id->me6_a_version : id->me6_version_set ? id->me6_version : NULL;
-			const u8 *ven = id->me6_all ? id->me6_a_vendor : id->vendor_src == OMCID_ID_CONFIG ? id->vendor : NULL;
-			/* TASKS #687: the persona's OEM keeps the template's vendor id on its circuit packs (the FGW6: BRCM) */
-			if (!id->me6_all && omcid_persona_quirk(OMCID_PQ_CP_VENDOR_FROM_MIB))
-				ven = NULL;
-			if (ver)
-				xf_set(xf, cls, cls_id, out, data, nstored, 4, ver, 14, OMCID_XF_EDIT_IDENT);
-			if (ven)
-				xf_set(xf, cls, cls_id, out, data, nstored, 5, ven, 4, OMCID_XF_EDIT_IDENT);
-			if (id->me6_all)
-				xf_set(xf, cls, cls_id, out, data, nstored, 9, id->me6_a_equip, 20, OMCID_XF_EDIT_IDENT);
+		if (cls_id == 6 && !(id->card_laid & (1u << gk_ucell_kind_of(6, 5)))) {
+			/* the vendor id stock2's init reads with ONU-G's — TASKS #687: the persona's OEM keeps the template's on its circuit
+			 * packs (the FGW6: BRCM) */
+			if (id->vendor_src == OMCID_ID_CONFIG && !omcid_persona_quirk(OMCID_PQ_CP_VENDOR_FROM_MIB))
+				xf_set(xf, cls, cls_id, out, data, nstored, 5, id->vendor, 4, OMCID_XF_EDIT_IDENT);
+		}
+		if (cls_id == 5 || cls_id == 6) {
+			/* W1446 IDR: THE CARD-IDENTITY DERIVATION (omcid_config.h card_src) — every kind of the class the identity lays, over
+			 * the line's value (7b.3's version and r657's me6-identity are its presets 1 and all) */
+			unsigned kc, ka, kw;
+			for (u32 i = 0; i < 6u && gk_ucell_kind(i, &kc, &ka, &kw); i++)
+				if (kc == cls_id && (id->card_laid & (1u << i)))
+					xf_set(xf, cls, cls_id, out, data, nstored, (u8)ka, id->card_val[i], kw, OMCID_XF_EDIT_IDENT);
 		}
 	}
 }
@@ -438,6 +439,16 @@ static int parse_line(struct omci_ctx *ctx, struct mib *m, struct omng_mibtok_st
 	/* OMCID-FIX(mib transform stage): stock2 creates the file's lines as written; ours transforms them (UCI start) */
 	if (xf && xf->active)
 		xform_line(xf, mib_class_lookup(m, cls_id), cls_id, &inst, data, nstored, filt != 2);
+	/* W1440 S3 (design §2.7, the M25 way: the engine's instance IS at the stated id, no conversion): under a model with rows the
+	 * module's ANI-side card pair — the template's cardholder / circuit pack line of a PON plug-in type (0x0180) — is laid at the
+	 * id the model's rows state for a card of a PON type (omcid_present_ani_id: a class in its ids alone, a row in force; none =
+	 * where it stands). Nothing reads the template's ANI-side id (grep of src/, tools/ and the pages: a comment alone) */
+	if (filt == 1 && (cls_id == 5 || cls_id == 6)) {
+		const struct me_attr *t = class_attr(mib_class_lookup(m, cls_id), 1);
+		int ani = t && nstored >= 1 && omcid_present_pon_type(data[t->offset]) ? omcid_present_ani_id() : -1;
+		if (ani >= 0)
+			inst = (u16)ani;
+	}
 	if (filt == 1 && !omcid_persona_inst_line_at(m, cls_id, inst)) {   /* persona-mutant:alone_line_at */
 		if (xf) {
 			xf->nedit = nedit;

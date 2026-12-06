@@ -988,6 +988,16 @@
     "evidence": "provisional",
     "src": "DATA: W1082 — libnomci std_fh_onu_omci_me_handle: an unknown class -> result 4, except is_me_ignored {72, 73, 135, 140, 276} -> 0"
    },
+   "start_offset": {
+    "v": [
+     {
+      "olt": "FHTT",
+      "scheme": "header"
+     }
+    ],
+    "evidence": "provisional",
+    "src": "DATA, one line (W1447 FH: tester_logs/*daniil_fh*): behind a FiberHome OLT the module refused upstream grants while the flag was 0 (unpatched r684: allocations_lost climbing about 1.3 a second idle, +19,087 in 324 s under upload) and none once it was 1 (24 -> 24 over 180 s): that OLT places its grants at SStart 0, the header offset. A starting hint only (common/omng_soe.h): the driver's own detection and the keeper correct it; no other maker until a line shows it"
+   },
    "known_classes": {
     "v": [
      2,

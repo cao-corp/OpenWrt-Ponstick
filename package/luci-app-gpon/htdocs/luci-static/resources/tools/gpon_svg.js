@@ -28,6 +28,8 @@
  *   gsvg.serviceLanes(map, o)   -> spec { kind:'lanes', … }  PURE: service_map.json (W970 §2.2) -> lanes; o = { olt/onu/router:
  *                                                            { title, subtitle, status, tip }, fibre/cable: { label, status }, title }
  *   laneLayout(spec, width)     -> geometry                  PURE; render()/mount() draw a spec whose kind is 'lanes'
+ *   mount() tells its page of every (re)draw: a bubbling 'gsvg:drawn' event on the container — a page that paints live values into a
+ *   drawing (laneFlow) listens and paints them again, since a redraw (the box changed width) starts from the spec alone.
  *   gsvg.laneFlow(root, rates, fmt)                          the live traffic on the drawn lanes: dots run along a lane, faster as its
  *                                                            rate grows; the router's third shows fmt(down, up) (TASKS #700)
  *   THE ENGINE'S THREE COLUMNS (TASKS #700, the user 2026-11-04: "designing the display the same way the engine works"): under each
@@ -507,6 +509,7 @@ function reasonText(code, svc) {
 	case 'no_gem_port': return { text: _('the OLT gave it no GEM port'), normal: false };
 	case 'olt_incomplete': return { text: _('the OLT\'s set-up is incomplete'), normal: false };
 	case 'owner_setting': return { text: _('a local VLAN setting replaced it'), normal: false };
+	case 'owner_off': return { text: _('turned off in the settings'), normal: true };
 	case 'no_vlan_match': return { text: _('no VLAN from the router reaches it'), normal: false };
 	case 'duplicate_upstream': return { text: _('two services take the same VLAN'), normal: false };
 	/* r684 (the delivery line): one router port — a VLAN the router already gets from a service of the router's bridge, a service
@@ -609,7 +612,8 @@ function serviceLanes(map, o) {
 			: (bind.cls === 329) ? _('on the VEIP') : (bind.cls === 11) ? _('on the Ethernet port') : null;
 		const plan = gems ? (where ? _('GEM %s · %s').format(gems, where) : _('GEM %s').format(gems)) : (where || '');
 		const olt = (svc.plan && Array.isArray(svc.plan.olt)) ? svc.plan.olt : null;
-		const decision = cut ? null
+		const decision = (cut && svc.decision === 'owner_override') ? _('local setting')
+			: cut ? null
 			: (svc.decision === 'routed' || (svc.decision == null && bind && !bind.present)) ? _('rerouted to its port')
 			: (svc.decision === 'owner_override' || (svc.decision == null && laneLocal(map, ov))) ? _('local setting')
 			: (svc.decision === 'admitted') ? _('passed on by the module')
@@ -617,7 +621,7 @@ function serviceLanes(map, o) {
 			: null;
 		const why = cut ? why0.text : null;
 		return { id: String(svc.id), members: [ String(svc.id) ], kind: kind, tone: (kind === 'other') ? (tone++ % 3) : 0,
-			title: title, name: title, left: sideText(ov), right: cut ? '' : sideText(r), mid: cut ? _('not delivered') : vlanOp(op), op: op,
+			title: title, name: title, left: sideText(ov), right: cut ? ((svc.reason === 'owner_off') ? _('off') : '') : sideText(r), mid: cut ? _('not delivered') : vlanOp(op), op: op,
 			dir: (kind === 'tv') ? 'down' : 'both',
 			text: (pv.length && pv.every(function(k) { return /^[0-9]+$/.test(k); })) ? _('The operator carries this service on %s.').format(sideText(pv))
 				: laneSentence(kind, r, ov, op),
@@ -688,11 +692,12 @@ function laneLayout(spec, width) {
 		ly.mid = { x: xs[1], w: midW, lines: wrap(l.mid || '', midW - 10, LANE.PILL, true) };
 		const room = function(a, b) { return Math.max(24, (b - a) - midW / 2 - 18); };
 		const lw = Math.min(room(lx[0], xs[1]), textWidth(l.left || '', LANE.PILL, true) + 18);
-		const rw = Math.min(room(xs[1], lx[1]), textWidth(l.right || '', LANE.PILL, true) + 18);
+		const rtxt = l.right || ((l.cut && spec && spec.change && spec.change[l.id]) ? _('off') : '');
+		const rw = Math.min(room(xs[1], lx[1]), textWidth(rtxt, LANE.PILL, true) + 18);
 		ly.x0 = lx[0];
 		ly.x2 = lx[1];
 		ly.left = { x: (lx[0] + xs[1] - midW / 2) / 2, w: lw, lines: wrap(l.left || '', lw - 10, LANE.PILL, true) };
-		ly.right = { x: (xs[1] + midW / 2 + lx[1]) / 2, w: rw, lines: wrap(l.right || '', rw - 10, LANE.PILL, true) };
+		ly.right = { x: (xs[1] + midW / 2 + lx[1]) / 2, w: rw, lines: wrap(rtxt, rw - 10, LANE.PILL, true) };
 		/* a pill's text wraps and the pill grows: the lane line moves down by half the growth, what is under it by all of it */
 		const grow = (Math.max(1, ly.left.lines.length, ly.right.lines.length, ly.mid.lines.length) - 1) * LANE.CAPLINE;
 		ly.lineY = y + 34 + grow / 2;
@@ -800,6 +805,8 @@ function el(tag, attrs, kids) {
 	for (const k in (attrs || {}))
 		if (attrs[k] != null)
 			e.setAttribute(k, attrs[k]);
+	if (tag === 'svg')
+		ppt.coords(e);                 /* every drawing here places its texts by x: left-to-right in any page (pp_theme.js) */
 	(kids || []).forEach(function(c) {
 		if (c != null)
 			e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
@@ -1004,6 +1011,8 @@ function renderLanes(spec, width) {
 			g.appendChild(el('circle', { 'class': 'lane-stop', 'cx': x0, 'cy': y, 'r': 6 }));
 			g.appendChild(pill(ly.left, y, 'side'));
 			g.appendChild(pill(ly.mid, y, 'stop'));
+			if (spec.onchange && spec.change && spec.change[l.id])
+				g.appendChild(actPill(ly.right, y, spec.change[l.id], function() { spec.onchange(l.id); }));
 		}
 		else {
 			g.appendChild(el('path', { 'class': 'lane-line' + ((l.op === 'unknown' || l.op === 'unset' || l.op === 'blocked') ? ' unknown' : ''), 'd': 'M' + x0 + ',' + y + ' L' + x2 + ',' + y }));
@@ -1283,6 +1292,10 @@ function mount(container, spec) {
 		while (container.firstChild)
 			container.removeChild(container.firstChild);
 		container.appendChild(render(cur, w));
+		/* a draw replaces the whole drawing, and with it whatever its page painted INTO the old one (the live rates on the lanes,
+		 * laneFlow): the page is told, in the same turn, and paints them again — never empty until its next live sample
+		 * (TASKS #839: a box that changed width redrew the Services diagram, its lanes' rates gone for up to 3 s) */
+		container.dispatchEvent(new CustomEvent('gsvg:drawn', { bubbles: true }));
 	};
 	if (typeof ResizeObserver !== 'undefined')
 		new ResizeObserver(function() {
@@ -2011,7 +2024,7 @@ function stick(o) {
 		ro = new ResizeObserver(function() { if (!raf) raf = window.requestAnimationFrame(measure); });
 		ro.observe(node);
 	}
-	stopWatch = ppt.watch(function() { applyTokens(); paint(); }, { global: !!o.global });
+	stopWatch = ppt.watch(function() { applyTokens(); paint(); }, { global: !!o.global, node: node });
 
 	return {
 		node: node,

@@ -426,10 +426,9 @@ static char g_val[64 * 1024];
 /* uci:CFG[.SEC[.OPT]] */
 static int get_uci(strbuf *sb, const char *spec)
 {
-	static char file[256 * 1024];
-	static u8 mem[1024 * 1024] __attribute__((aligned(8)));
 	char b[256], *pkg, *sec, *opt, *val;
 	char cd[300], sd[300];
+	struct ucf_big big = {0};
 	struct arena a;
 	ucf_pkg p;
 	if (strlcpy(b, spec, sizeof b) >= sizeof b || ucf_split_ptr(b, &pkg, &sec, &opt, &val) || val || !pkg ||
@@ -440,10 +439,10 @@ static int get_uci(strbuf *sb, const char *spec)
 	snprintf(cd, sizeof cd, "%s/etc/config", ag_root());
 	snprintf(sd, sizeof sd, "%s/tmp/.uci", ag_root());
 	struct ucf_dirs d = { cd, sd };
-	arena_init(&a, mem, sizeof mem);
-	int r = ucf_load(&p, &a, pkg, &d, file, sizeof file);
-	if (r == -ENOENT) { sb_puts(sb, ",\"ok\":true,\"exists\":false,\"value\":null"); return 0; }
+	int r = ucf_load_grow(&p, &a, pkg, &d, &big);
+	if (r == -ENOENT) { ucf_big_free(&big); sb_puts(sb, ",\"ok\":true,\"exists\":false,\"value\":null"); return 0; }
 	if (r) {
+		ucf_big_free(&big);
 		sb_printf(sb, ",\"ok\":false,\"error\":\"cannot read /etc/config/%s: %s\"", pkg, strerror(-r));
 		return AG_REFUSED;
 	}
@@ -462,6 +461,7 @@ static int get_uci(strbuf *sb, const char *spec)
 			sb_puts(sb, ",\"note\":");
 			omng_json_str(sb, GK_NOTE_NONE);
 		}
+		ucf_big_free(&big);
 		return 0;
 	}
 	/* a whole package or section: {section: {".type": T, option: value | [values]}} */
@@ -491,6 +491,7 @@ static int get_uci(strbuf *sb, const char *spec)
 	}
 	sb_putc(sb, '}');
 	if (sec && fs) { sb_puts(sb, ",\"note\":\"no such section\""); }
+	ucf_big_free(&big);
 	return 0;
 }
 
@@ -1035,10 +1036,12 @@ int ag_get(int argc0, char **argv0)
 		}
 	}
 	if (!ntargets) return ag_fail(AG_USAGE, json, "usage", "get needs a TARGET (omng agent help targets lists them)");
-	/* (a document up to AG_JV_FILE_MAX fits one answer: mib.json is 150 KB on a unit — W1042 F5; BSS, touched only as written) */
-	static char ob[AG_JV_FILE_MAX + 128 * 1024];
+	/* (a document up to AG_JV_FILE_MAX fits one answer: mib.json is 150 KB on a unit — W1042 F5; taken for this call, given back as it returns: W1436) */
+	const u32 ob_cap = AG_JV_FILE_MAX + 128u * 1024u;
+	char *ob = malloc(ob_cap);
+	if (!ob) return ag_fail(AG_REFUSED, json, "internal", "out of memory");
 	strbuf sb;
-	sb_init(&sb, ob, sizeof ob);
+	sb_init(&sb, ob, ob_cap);
 	int worst = 0;
 	sb_puts(&sb, ",\"values\":[");
 	bool first = true;
@@ -1081,30 +1084,35 @@ int ag_get(int argc0, char **argv0)
 		if (rc == AG_USAGE || (rc == AG_NEED_ACK && worst != AG_USAGE) || (rc && !worst)) worst = rc;
 	}
 	sb_puts(&sb, "]}\n");
-	if (!sb_ok(&sb)) return ag_fail(AG_REFUSED, json, "internal", "the values do not fit the answer buffer (ask for fewer targets)");
+	if (!sb_ok(&sb)) { free(ob); return ag_fail(AG_REFUSED, json, "internal", "the values do not fit the answer buffer (ask for fewer targets)"); }
 	if (worst)        /* every failing target said why in its own row; stderr gets one line */
 		dprintf(2, "omng agent: get: a target was %s (see its row)\n", worst == AG_USAGE ? "malformed" :
 			worst == AG_NEED_ACK ? "refused without --read-clears" : "not read");
 	/* the whole answer: the head, then the rows */
-	static char whole[sizeof ob + 1024];      /* (as large as the rows: a smaller one cut a big answer to nothing) */
+	const u32 whole_cap = ob_cap + 1024u;
+	char *whole = malloc(whole_cap);
+	if (!whole) { free(ob); return ag_fail(AG_REFUSED, json, "internal", "out of memory"); }
 	strbuf w;
-	sb_init(&w, whole, sizeof whole);
+	sb_init(&w, whole, whole_cap);
 	ag_json_head(&w, worst == 0, worst == 0 ? "get" : worst == AG_USAGE ? "usage" : worst == AG_NEED_ACK ? "needs-ack" : "refused");
 	ag_json_clock(&w);
 	sb_putn(&w, sb.buf, sb.len);
+	free(ob);
 	if (json) {
 		int r = ag_out(&w);
+		free(whole);
 		return r ? r : worst;
 	}
 	/* the human form: one "target: value" per row; a structured value as JSON */
 	struct jv d = jv_at(w.buf, w.buf + w.len), arr, row, v;
 	struct jit it;
-	static char tb[sizeof ob];
+	char *tb = malloc(ob_cap);
+	char *s = malloc(FILE_DOC_TEXT_MAX);
+	if (!tb || !s) { free(s); free(tb); free(whole); return ag_fail(AG_REFUSED, json, "internal", "out of memory"); }
 	strbuf h;
-	sb_init(&h, tb, sizeof tb);
+	sb_init(&h, tb, ob_cap);
 	if (jv_get(d, "values", &arr) && jit_start(arr, &it))
 		while (jit_next(&it, NULL, &row)) {
-			static char s[FILE_DOC_TEXT_MAX];   /* (one value: a status document get file: reads whole, at most) */
 			char t[512];
 			jv_get_str(row, "target", t, sizeof t);
 			sb_puts(&h, t);
@@ -1118,7 +1126,7 @@ int ag_get(int argc0, char **argv0)
 			char note[512];
 			bool has_note = jv_get_str(row, "note", note, sizeof note) && note[0];
 			if (jv_get(row, "error", &v)) {
-				if (jv_str(v, s, sizeof s)) { sb_puts(&h, "ERROR "); sb_puts(&h, s); }
+				if (jv_str(v, s, FILE_DOC_TEXT_MAX)) { sb_puts(&h, "ERROR "); sb_puts(&h, s); }
 			} else if (!known && has_note) {
 				sb_puts(&h, note);                     /* key: of an option the registry does not know: the note IS the answer */
 				has_note = false;
@@ -1126,7 +1134,7 @@ int ag_get(int argc0, char **argv0)
 				/* absent — never confused with an empty value (W1001 F3) */
 				sb_puts(&h, setting ? "(not set)" : "(absent)");
 			} else if (jv_get(row, "value", &v)) {
-				if (jv_is(v, '"') && jv_str(v, s, sizeof s)) {
+				if (jv_is(v, '"') && jv_str(v, s, FILE_DOC_TEXT_MAX)) {
 					if (s[0]) sb_puts(&h, s); else sb_puts(&h, setting ? "\"\" (set, empty)" : "\"\"");
 				} else jv_put(&h, v);
 			}
@@ -1134,5 +1142,8 @@ int ag_get(int argc0, char **argv0)
 			sb_putc(&h, '\n');
 		}
 	int r = ag_out(&h);
+	free(s);
+	free(tb);
+	free(whole);
 	return r ? r : worst;
 }

@@ -1,9 +1,9 @@
 {
  "about": "omcid's Service Map (var/run/omci-ng/service_map.json) at the session's end, without compiled_ms / mib_gen: the corpus gate's axis service_map",
  "pinned_from": {
-  "commit": "585cc71c (image r682)",
-  "run": "/home/pedro/ma5671a_scratch_keep/tmp/w1306_run682",
-  "why": "W1306 M3: the r682 sessions of the three G-010G-R lines (sudo's and kytech's ISAM, Tersine's Turknet), pinned from their own image (r682 = 585cc71c, measured)"
+  "commit": "29c481cc6",
+  "run": "/home/pedro/ma5671a_scratch_keep/agents/L_TX/cg/gate1/run",
+  "why": "W1444 CG (port_scoping/a4_specs/W1444_parts/CG.md): the Service Map at the W1444 join with the ids re-expressed judged right \u2014 members newer than this golden (service_check, not_run_more) and the presentation's (W1441 FLIP / W1443 PF: olt_inst, the bound queue / T-CONT, not_run 277.7 'stored' \u2014 the recorded ids, CG \u00a73); services delivered as at r689"
  },
  "service_map": {
   "conflicts": [],
@@ -22,6 +22,81 @@
    "tvlan": [],
    "untag": null
   },
+  "not_run": [
+   {
+    "attrs": [
+     7
+    ],
+    "class": 268,
+    "instance": 2047,
+    "why": "nowhere"
+   },
+   {
+    "attrs": [
+     7
+    ],
+    "class": 277,
+    "instance": 32771,
+    "why": "stored"
+   },
+   {
+    "attrs": [
+     7
+    ],
+    "class": 277,
+    "instance": 32770,
+    "why": "stored"
+   },
+   {
+    "attrs": [
+     7
+    ],
+    "class": 277,
+    "instance": 32769,
+    "why": "stored"
+   },
+   {
+    "attrs": [
+     7
+    ],
+    "class": 277,
+    "instance": 32768,
+    "why": "stored"
+   },
+   {
+    "attrs": [
+     7
+    ],
+    "class": 268,
+    "instance": 268,
+    "why": "nowhere"
+   },
+   {
+    "attrs": [
+     7
+    ],
+    "class": 268,
+    "instance": 269,
+    "why": "nowhere"
+   },
+   {
+    "attrs": [
+     7
+    ],
+    "class": 268,
+    "instance": 270,
+    "why": "nowhere"
+   },
+   {
+    "attrs": [
+     7
+    ],
+    "class": 268,
+    "instance": 271,
+    "why": "nowhere"
+   }
+  ],
+  "not_run_more": 0,
   "overlay": [],
   "router_point": {
    "class": 11,
@@ -42,11 +117,12 @@
   },
   "service_check": {
    "answers": 0,
+   "armed_by": "start",
    "proto": null,
-   "reason": null,
+   "reason": "observer_unavailable",
    "requests": 0,
-   "since_s": null,
-   "state": "off",
+   "since_s": 406496,
+   "state": "unavailable",
    "vid": null,
    "watch_on": false
   },
@@ -93,16 +169,18 @@
        7
       ],
       "queue": {
-       "inst": 32771,
+       "inst": 32792,
+       "olt_inst": 32771,
        "policy": "weighted",
-       "priority": 3,
+       "priority": 0,
        "weight": 0
       },
       "rate_down": null,
       "rate_up": null,
       "tcont": {
        "alloc_id": 259,
-       "inst": 32768
+       "inst": 32768,
+       "olt_inst": 32768
       }
      },
      {
@@ -114,16 +192,18 @@
        2
       ],
       "queue": {
-       "inst": 32770,
+       "inst": 32784,
+       "olt_inst": 32770,
        "policy": "weighted",
-       "priority": 2,
+       "priority": 0,
        "weight": 0
       },
       "rate_down": null,
       "rate_up": null,
       "tcont": {
        "alloc_id": 259,
-       "inst": 32768
+       "inst": 32768,
+       "olt_inst": 32768
       }
      },
      {
@@ -134,16 +214,18 @@
        3
       ],
       "queue": {
-       "inst": 32769,
+       "inst": 32776,
+       "olt_inst": 32769,
        "policy": "weighted",
-       "priority": 1,
+       "priority": 0,
        "weight": 0
       },
       "rate_down": null,
       "rate_up": null,
       "tcont": {
        "alloc_id": 259,
-       "inst": 32768
+       "inst": 32768,
+       "olt_inst": 32768
       }
      },
      {
@@ -155,6 +237,7 @@
       ],
       "queue": {
        "inst": 32768,
+       "olt_inst": 32768,
        "policy": "weighted",
        "priority": 0,
        "weight": 0
@@ -163,7 +246,8 @@
       "rate_up": null,
       "tcont": {
        "alloc_id": 259,
-       "inst": 32768
+       "inst": 32768,
+       "olt_inst": 32768
       }
      }
     ],

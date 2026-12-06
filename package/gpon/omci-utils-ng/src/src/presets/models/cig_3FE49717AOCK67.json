@@ -89,17 +89,23 @@
     "values_by_id": {
      "257": {
       "1": "2f",
+      "2": "2f",
+      "3": "01",
+      "4": "2020202020202020202020202020202020202020",
       "5": "0000000000000000000000000000000000000000"
      },
      "384": {
       "1": "f8",
+      "2": "f8",
+      "3": "01",
+      "4": "2020202020202020202020202020202020202020",
       "5": "0000000000000000000000000000000000000000"
      }
     },
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table Cardholder: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table Cardholder: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); at attribute(s) 2, 3, 4, which the OLT may write: the AOCK38 build's executed first upload (CIG MecMgr run offline on the ISAM session, W1171: omci-utils-ng/tools/corpus/mecmgr_sweep/m1_created/run-omci_trace.txt), at the same id — the attributes the OLT may write, which a store cannot prove as made"
    },
    {
     "class": 6,
@@ -152,10 +158,29 @@
     "ids": [
      257
     ],
+    "values": {
+     "1": "2f",
+     "3": "00",
+     "4": "00",
+     "5": "00",
+     "7": "00",
+     "8": "0600",
+     "9": "00",
+     "10": "0000",
+     "11": "02",
+     "12": "00",
+     "13": "05",
+     "14": "00",
+     "15": "00"
+    },
+    "per_unit": {
+     "2": "run-time: what the unit reads or computes (SensedType)",
+     "6": "run-time: what the unit reads or computes (OpState)"
+    },
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "engine-owned: the stock ONT's ids, its values in the evidence only where the rule allows"
+    "rule": "the store's rows of table EthUni: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); at attribute(s) 1, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, which the OLT may write: the AOCK38 build's executed first upload (CIG MecMgr run offline on the ISAM session, W1171: omci-utils-ng/tools/corpus/mecmgr_sweep/m1_created/run-omci_trace.txt), at the same id — the attributes the OLT may write, which a store cannot prove as made"
    },
    {
     "class": 40,
@@ -221,13 +246,25 @@
     "ids": [
      0
     ],
+    "values": {
+     "1": "0000",
+     "2": "1c20",
+     "3": "0000",
+     "4": "0258",
+     "5": "0000",
+     "6": "0000",
+     "7": "0000",
+     "8": "0000",
+     "9": "0000",
+     "10": "0000"
+    },
     "per_unit": {
      "11": "run-time: what the unit reads or computes (ShedStatus)"
     },
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table PwrShedding: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table PwrShedding: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); at attribute(s) 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, which the OLT may write: the AOCK38 build's executed first upload (CIG MecMgr run offline on the ISAM session, W1171: omci-utils-ng/tools/corpus/mecmgr_sweep/m1_created/run-omci_trace.txt), at the same id — the attributes the OLT may write, which a store cannot prove as made"
    },
    {
     "class": 134,
@@ -299,10 +336,11 @@
       "9": "00000000000000000000000000000000"
      }
     },
+    "not_uploaded": true,
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table PortMap: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table PortMap: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); never uploaded: made and never uploaded (AOCK38 executed: in its table dump, absent from its upload — W1392 row 19)"
    },
    {
     "class": 256,
@@ -358,10 +396,11 @@
      32774,
      32775
     ],
+    "not_uploaded": true,
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table TcAdapter: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table TcAdapter: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); never uploaded: made and never uploaded (AOCK38 executed: absent from its upload; its table dump holds the store's ids — W1392 §4 \"every other class has the same ids\")"
    },
    {
     "class": 262,
@@ -375,10 +414,14 @@
      32774,
      32775
     ],
+    "values": {
+     "2": "01",
+     "3": "01"
+    },
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "engine-owned: the stock ONT's ids, its values in the evidence only where the rule allows"
+    "rule": "the store's rows of table Tcont (a T-CONT / queue / scheduler row: its values state what the OLT reads of the stock ONT's entity): their ids; the stored bytes of the attributes the OLT cannot write; never the Alloc-ID"
    },
    {
     "class": 263,
@@ -407,12 +450,15 @@
      257
     ],
     "values": {
-     "3": "02"
+     "1": "000e",
+     "2": "00",
+     "3": "02",
+     "4": "0000"
     },
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table Unig: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table Unig: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); at attribute(s) 1, 2, 4, which the OLT may write: the AOCK38 build's executed first upload (CIG MecMgr run offline on the ISAM session, W1171: omci-utils-ng/tools/corpus/mecmgr_sweep/m1_created/run-omci_trace.txt), at the same id — the attributes the OLT may write, which a store cannot prove as made"
    },
    {
     "class": 277,
@@ -490,10 +536,245 @@
      32830,
      32831
     ],
+    "values": {
+     "1": "00",
+     "2": "0ccc",
+     "3": "02ee",
+     "4": "0000",
+     "5": "0000",
+     "7": "0000",
+     "8": "01",
+     "9": "0000",
+     "10": "00000000",
+     "11": "0000",
+     "12": "0000",
+     "13": "0000000000000000",
+     "14": "00ff",
+     "15": "09",
+     "16": "00"
+    },
+    "values_by_id": {
+     "16": {
+      "6": "01010000"
+     },
+     "17": {
+      "6": "01010001"
+     },
+     "18": {
+      "6": "01010002"
+     },
+     "19": {
+      "6": "01010003"
+     },
+     "20": {
+      "6": "01010004"
+     },
+     "21": {
+      "6": "01010005"
+     },
+     "22": {
+      "6": "01010006"
+     },
+     "23": {
+      "6": "01010007"
+     },
+     "32768": {
+      "6": "80000000"
+     },
+     "32769": {
+      "6": "80010000"
+     },
+     "32770": {
+      "6": "80020000"
+     },
+     "32771": {
+      "6": "80030000"
+     },
+     "32772": {
+      "6": "80040000"
+     },
+     "32773": {
+      "6": "80050000"
+     },
+     "32774": {
+      "6": "80060000"
+     },
+     "32775": {
+      "6": "80070000"
+     },
+     "32776": {
+      "6": "80000001"
+     },
+     "32777": {
+      "6": "80010001"
+     },
+     "32778": {
+      "6": "80020001"
+     },
+     "32779": {
+      "6": "80030001"
+     },
+     "32780": {
+      "6": "80040001"
+     },
+     "32781": {
+      "6": "80050001"
+     },
+     "32782": {
+      "6": "80060001"
+     },
+     "32783": {
+      "6": "80070001"
+     },
+     "32784": {
+      "6": "80000002"
+     },
+     "32785": {
+      "6": "80010002"
+     },
+     "32786": {
+      "6": "80020002"
+     },
+     "32787": {
+      "6": "80030002"
+     },
+     "32788": {
+      "6": "80040002"
+     },
+     "32789": {
+      "6": "80050002"
+     },
+     "32790": {
+      "6": "80060002"
+     },
+     "32791": {
+      "6": "80070002"
+     },
+     "32792": {
+      "6": "80000003"
+     },
+     "32793": {
+      "6": "80010003"
+     },
+     "32794": {
+      "6": "80020003"
+     },
+     "32795": {
+      "6": "80030003"
+     },
+     "32796": {
+      "6": "80040003"
+     },
+     "32797": {
+      "6": "80050003"
+     },
+     "32798": {
+      "6": "80060003"
+     },
+     "32799": {
+      "6": "80070003"
+     },
+     "32800": {
+      "6": "80000004"
+     },
+     "32801": {
+      "6": "80010004"
+     },
+     "32802": {
+      "6": "80020004"
+     },
+     "32803": {
+      "6": "80030004"
+     },
+     "32804": {
+      "6": "80040004"
+     },
+     "32805": {
+      "6": "80050004"
+     },
+     "32806": {
+      "6": "80060004"
+     },
+     "32807": {
+      "6": "80070004"
+     },
+     "32808": {
+      "6": "80000005"
+     },
+     "32809": {
+      "6": "80010005"
+     },
+     "32810": {
+      "6": "80020005"
+     },
+     "32811": {
+      "6": "80030005"
+     },
+     "32812": {
+      "6": "80040005"
+     },
+     "32813": {
+      "6": "80050005"
+     },
+     "32814": {
+      "6": "80060005"
+     },
+     "32815": {
+      "6": "80070005"
+     },
+     "32816": {
+      "6": "80000006"
+     },
+     "32817": {
+      "6": "80010006"
+     },
+     "32818": {
+      "6": "80020006"
+     },
+     "32819": {
+      "6": "80030006"
+     },
+     "32820": {
+      "6": "80040006"
+     },
+     "32821": {
+      "6": "80050006"
+     },
+     "32822": {
+      "6": "80060006"
+     },
+     "32823": {
+      "6": "80070006"
+     },
+     "32824": {
+      "6": "80000007"
+     },
+     "32825": {
+      "6": "80010007"
+     },
+     "32826": {
+      "6": "80020007"
+     },
+     "32827": {
+      "6": "80030007"
+     },
+     "32828": {
+      "6": "80040007"
+     },
+     "32829": {
+      "6": "80050007"
+     },
+     "32830": {
+      "6": "80060007"
+     },
+     "32831": {
+      "6": "80070007"
+     }
+    },
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "engine-owned: the stock ONT's ids, its values in the evidence only where the rule allows"
+    "rule": "the store's rows of table PriQ (a T-CONT / queue / scheduler row: its values state what the OLT reads of the stock ONT's entity): their ids; the stored bytes of the attributes the OLT cannot write; at attribute(s) 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, which the OLT may write, the build's default row (a store value other than it is the line's: the evidence counts it); attribute 3 (AllocQSize) from the store: MecMgr writes it per queue at start and the OLT may write it: the stored bytes are the value as made unless the line rewrote them; attribute 6 (RelatedPort) from the store: MecMgr writes it per queue at start (T-CONT or UNI, priority) and the OLT may write it: the stored bytes are the value as made unless the line rewrote them; never the Alloc-ID"
    },
    {
     "class": 278,
@@ -507,10 +788,41 @@
      32774,
      32775
     ],
+    "values": {
+     "2": "0000",
+     "3": "01",
+     "4": "00"
+    },
+    "values_by_id": {
+     "32768": {
+      "1": "8000"
+     },
+     "32769": {
+      "1": "8001"
+     },
+     "32770": {
+      "1": "8002"
+     },
+     "32771": {
+      "1": "8003"
+     },
+     "32772": {
+      "1": "8004"
+     },
+     "32773": {
+      "1": "8005"
+     },
+     "32774": {
+      "1": "8006"
+     },
+     "32775": {
+      "1": "8007"
+     }
+    },
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "engine-owned: the stock ONT's ids, its values in the evidence only where the rule allows"
+    "rule": "the store's rows of table Scheduler (a T-CONT / queue / scheduler row: its values state what the OLT reads of the stock ONT's entity): their ids; the stored bytes of the attributes the OLT cannot write; at attribute(s) 4, which the OLT may write, the build's default row (a store value other than it is the line's: the evidence counts it); never the Alloc-ID"
    },
    {
     "class": 305,
@@ -549,6 +861,9 @@
     "ids": [
      0
     ],
+    "modes": [
+     "alu"
+    ],
     "values": {
      "11": "00000011"
     },
@@ -559,12 +874,15 @@
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table Alu47GenericV2: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table Alu47GenericV2: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); made only in mode(s) alu: the stock ONT's table lookup finds no table of the class in the other(s) (libmib MIB_GetTableIndexByClassId: the mode's std types, the release switch)"
    },
    {
     "class": 65297,
     "ids": [
      257
+    ],
+    "modes": [
+     "alu"
     ],
     "per_unit": {
      "3": "the unit's own MCVid (line provisioning): not read"
@@ -572,22 +890,41 @@
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table Alu47UniSMV2: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table Alu47UniSMV2: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); made only in mode(s) alu: the stock ONT's table lookup finds no table of the class in the other(s) (libmib MIB_GetTableIndexByClassId: the mode's std types, the release switch)"
+   },
+   {
+    "class": 65301,
+    "ids": [
+     257
+    ],
+    "modes": [
+     "alu"
+    ],
+    "evidence": "provisional",
+    "routine": "mib_Save",
+    "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
+    "rule": "a class libmib words OLT-created that the stock ONT makes by itself: MecMgr makes it beside the UNI (AOCK38 executed: uploaded at 0x0101 before any Create); the store holds it at a structural id only — its ids only; made only in mode(s) alu: the stock ONT's table lookup finds no table of the class in the other(s) (libmib MIB_GetTableIndexByClassId: the mode's std types, the release switch)"
    },
    {
     "class": 65302,
     "ids": [
      0
     ],
+    "modes": [
+     "alu"
+    ],
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table Alu47CigOntGeneric1: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table Alu47CigOntGeneric1: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); made only in mode(s) alu: the stock ONT's table lookup finds no table of the class in the other(s) (libmib MIB_GetTableIndexByClassId: the mode's std types, the release switch)"
    },
    {
     "class": 65304,
     "ids": [
      0
+    ],
+    "modes": [
+     "alu"
     ],
     "per_unit": {
      "1": "the unit's own NtpState (per-unit table): not read",
@@ -604,22 +941,28 @@
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table Alu47NtpConfigV2: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table Alu47NtpConfigV2: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); made only in mode(s) alu: the stock ONT's table lookup finds no table of the class in the other(s) (libmib MIB_GetTableIndexByClassId: the mode's std types, the release switch)"
    },
    {
     "class": 65305,
     "ids": [
      257
     ],
+    "modes": [
+     "alu"
+    ],
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table Alu40DsVlantagBehvSM1: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table Alu40DsVlantagBehvSM1: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); made only in mode(s) alu: the stock ONT's table lookup finds no table of the class in the other(s) (libmib MIB_GetTableIndexByClassId: the mode's std types, the release switch)"
    },
    {
     "class": 65308,
     "ids": [
      257
+    ],
+    "modes": [
+     "alu"
     ],
     "per_unit": {
      "5": "run-time: what the unit reads or computes (OperStatus)",
@@ -632,22 +975,28 @@
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table ALUDot3ahEFMOamLclCfgDat: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table ALUDot3ahEFMOamLclCfgDat: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); made only in mode(s) alu: the stock ONT's table lookup finds no table of the class in the other(s) (libmib MIB_GetTableIndexByClassId: the mode's std types, the release switch)"
    },
    {
     "class": 65318,
     "ids": [
      257
     ],
+    "modes": [
+     "alu"
+    ],
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table AluGatewayUniLPT: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table AluGatewayUniLPT: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); made only in mode(s) alu: the stock ONT's table lookup finds no table of the class in the other(s) (libmib MIB_GetTableIndexByClassId: the mode's std types, the release switch)"
    },
    {
     "class": 65528,
     "ids": [
      0
+    ],
+    "modes": [
+     "alu"
     ],
     "per_unit": {
      "1": "the unit's own OperatorID (per-unit table): not read",
@@ -657,7 +1006,7 @@
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table AluOnuLoopDetect: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table AluOnuLoopDetect: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); made only in mode(s) alu: the stock ONT's table lookup finds no table of the class in the other(s) (libmib MIB_GetTableIndexByClassId: the mode's std types, the release switch)"
    },
    {
     "class": 65530,
@@ -670,13 +1019,14 @@
      "3": "the unit's own Password (per-unit table): not read",
      "4": "the unit's own AuthState (per-unit table): not read"
     },
+    "not_uploaded": true,
     "evidence": "provisional",
     "routine": "mib_Save",
     "address": "libmib mib_Save (the store: Config JFFS2 ont.mib, CRC-32 verified), document 3FE49717AOCK67",
-    "rule": "the store's rows of table LoidAuth: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save)"
+    "rule": "the store's rows of table LoidAuth: their ids; their bytes at the attributes the OLT cannot write (as made, or written by the unit's own code before the save); never uploaded: made and never uploaded (AOCK38 executed: in its table dump, absent from its upload — W1392 row 19)"
    }
   ],
-  "values_not_decoded": "a unit's store: each row states its instances' ids and the stored bytes of the attributes the OLT cannot write and the unit does not compute at run time; an attribute the OLT can write, a table attribute and a text attribute outside the reader's rule are NOT DECODED here (the store holds what the line wrote): a run of this build's MecMgr, or a recording of its upload, settles them",
+  "values_not_decoded": "a unit's store: each row states its instances' ids and the stored bytes of the attributes the OLT cannot write and the unit does not compute at run time; an attribute the OLT can write, a table attribute and a text attribute outside the reader's rule are NOT DECODED here (the store holds what the line wrote) — but on a T-CONT / queue / scheduler row, whose rule says which of them it states and from where: a run of this build's MecMgr, or a recording of its upload, settles them",
   "configuration": {
    "eeprom_hw_function_major": {
     "not_known": "known only as not 0xa9: the stored traffic-scheduler count is 10, where this build writes the T-CONT count (8 on this unit) only when the input is 0xa9; the board's EEPROM record (flash 0x65000 / 0x75000) decoded settles it",
@@ -714,5 +1064,10 @@
   "document": "cig_3FE49717AOCK67",
   "src": "DATA: DATA: port_scoping/scripts/cig_mib_tables.py --oem-tables (libmib <Name>_Init stores, read statically; the table index = mib_GetTableInfoPtr's jump table; on_when = MIB_AluIsTableOnCurVersion @0x168f0, decoded in the tool) — W1297; pinned by W1392 (oem_tables/cig_3FE49717AOCK67.json: the decode's table document, moved from port_scoping/a4_specs/W1392_data/cig_3FE49717AOCK67.oem-tables.json byte for byte; 176 tables against AOCK38's 174: + 425, + 456; 263.15 / .16; 65296.11 and a 13th attribute — W1392 §3)"
  },
- "policy_src": "NOT STATED — how the stock ONT answers a class outside its table (no unknown_class; W1431 §5, W1432 §7, W1434 §2.1): its table document states its class set NOT whole (classes_whole false: its front end read the tables, not the dispatcher's routes), so no word is stated over that set; and the decode did not read the rule either. Its table document's class_rule is the table SELECTION rule (MIB_GetTableIndexByClassId @0x16fa0: the first table of the class, in index order, whose std type is …), and no MecMgr of this build was run (engine.src), so what its dispatcher answers a class it has no table for is not known; omcid's own answer stands (the default policy) and nothing of its answers moves"
+ "policy": {
+  "absent_instance": "5"
+ },
+ "policy_src": "absent_instance 5 — INFERENCE from DATA (W1443 part ND3): a Get / Set / Delete of an instance the stock ONT does not hold of a class it has is answered 5 by CIG's MecMgr of the AOCK38 build, EXECUTED (W1137 / W1171: 46 #0, 65530 #1, 65305 #0x0102, circuit pack 0xff01, scheduler 0xff00, MAC bridge 5 — the g010g_r model's absent_instance_5); this build's receive function is AOCK38's but for gp offsets and two strings (W1392 §7) and its SingleGet @0x4d1318 is AOCK38's @0x4ce6f8 instruction for instruction over 0x408 bytes but its two $gp set-ups (a normalised llvm-objdump diff), so the same lookup answers it; no MecMgr of this build was run. NOT STATED — how the stock ONT answers a class outside its table (no unknown_class; W1431 §5, W1432 §7, W1434 §2.1): its table document states its class set NOT whole (classes_whole false: its front end read the tables, not the dispatcher's routes), so no word is stated over that set; and the decode did not read the rule either. Its table document's class_rule is the table SELECTION rule (MIB_GetTableIndexByClassId @0x16fa0: the first table of the class, in index order, whose std type is …), and no MecMgr of this build was run (engine.src), so what its dispatcher answers a class it has no table for is not known; omcid's own answer stands (the default policy) and nothing of its answers moves",
+ "cp_hw_ver_sync": {"6.4": "ont_version", "6.5": "vendor_id"},
+ "cp_hw_ver_sync_src": "DATA (W1446 IDR, from this model's own class 6 row, its per_unit words): 6.4 'a copy of cell 256.2 (MecMgr copies ONU-G's value)', 6.5 'a copy of cell 256.1'; 6.3 is the unit's own SerialNum, not read: not stated"
 }

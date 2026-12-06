@@ -19,7 +19,9 @@
 #include "omcid_tv.h"      /* W1150: the `tv` method's document */
 #include "omcid_asked.h"   /* W1158: the `olt_asked` method's document */
 #include "omcid_uni.h"     /* r684 part IH1: THE IP host (mib.state iphost) */
+#include "omcid_present.h" /* W1446 ED3: the `unit_cells` method (omcid_present_unit_render) */
 #include "omcid_olt.h"     /* W1344: omcid.json olt, the OLT's identity's one owner */
+#include "omcid_soe.h"   /* W1447 part USO */
 #include "omci_cred.h"    /* the recorder's credential rule (omio_tr_whole) — ONE rule for the ring, the dump, the events */
 #include "../common/omci_cli.h"   /* W914: the `cli` method's contract */
 #include "../common/omng_draft.h"   /* W1230: the draft's bound (the glue's copy is OMCID_API_SET_MAX) */
@@ -109,6 +111,7 @@ const char *omcid_reset_by_name(u8 by) { return by < OMCID_RESET_BY_N ? g_origin
 
 static const char *const g_kind_name[OMCID_API__N] = {
 	"", "status", "mib.state", "mib.dump", "me.get", "cli", "services", "tv", "olt_asked", "profile_export", "profile_resolve",
+	"unit_cells",
 };
 
 u8 omcid_mib_origin(struct mib *m, u8 origin)
@@ -237,6 +240,7 @@ void omcid_api_facts_render(const struct omcid_rb_ops *rb, const struct mib *mib
 	rb->table_close(rb->u);
 	rb->table_close(rb->u);
 	omcid_olt_facts_render(rb);   /* W1344: the OLT's identity's one owner (omcid_olt.h) */
+	omcid_soe_render(rb);         /* W1447 part USO: the upstream grant scheme's starting point (omcid_soe.h) */
 	/* TASKS #632 step 3: the OMCI flow (g_omci above) — the monitor's liveness signal; it rewrites omcid.json at most once a
 	 * second while OMCI flows (doc_tick), so a hung omcid leaves it standing while the driver's count moves */
 	rb->table_open(rb->u, "omci");
@@ -454,7 +458,9 @@ static void render_me(const struct omcid_rb_ops *rb, const struct omcid_mer *r, 
 	rb->table_close(rb->u);
 }
 
-/* a class's metadata (DESIGN_N1 §2.2 "classes"): name, flags, the attributes meg prints at this OMCC */
+/* a class's metadata (DESIGN_N1 §2.2 "classes"): name, flags, whose layout it is (r684 part MB2: `layout` 1 / 2 omcid's first /
+ * second, 0 the identity's own class; `added` the attributes the identity appended — omcid_cli.h omcid_mer), the attributes meg
+ * prints at this OMCC */
 static void render_class(const struct omcid_rb_ops *rb, const struct omcid_mer *r)
 {
 	char key[8], ps[12];
@@ -462,6 +468,12 @@ static void render_class(const struct omcid_rb_ops *rb, const struct omcid_mer *
 	rb->table_open(rb->u, key);
 	rb->str(rb->u, "name", r->name ? r->name : "");
 	rb->u32(rb->u, "flags", r->cprop);
+	rb->u32(rb->u, "layout", r->layout);
+	rb->array_open(rb->u, "added");
+	for (u8 n = 1; n <= 16; n++)
+		if (r->added & omci_attr_bit(n))
+			rb->u32(rb->u, NULL, n);
+	rb->array_close(rb->u);
 	rb->array_open(rb->u, "attrs");
 	for (u32 k = 0; k < r->nattr; k++) {
 		const struct omcid_mer_attr *a = &r->at[k];
@@ -919,6 +931,7 @@ void omcid_api_run(struct omci_ctx *ctx, struct mib *mib, const struct omcid_api
 	case OMCID_API_SERVICES:     omcid_svc_ubus(rb); break;       /* TASKS #672 (W970 §2.2): the Service Map document */
 	case OMCID_API_TV:           omcid_tv_ubus(rb); break;        /* W1150: the TV / multicast overview (tv.json's members) */
 	case OMCID_API_OLT_ASKED:    omcid_asked_ubus(rb); break;     /* W1158: olt_asked.json's section, from memory */
+	case OMCID_API_UNIT_CELLS:   omcid_present_unit_render(ctx, mib, rb); break;   /* W1446 ED3: the editor's identity group */
 	case OMCID_API_PROFILE_EXPORT: {                              /* W1189: the applied profile as an export */
 		char why[200] = "";
 		if (!g_env || !g_env->profile_export)

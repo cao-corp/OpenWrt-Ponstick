@@ -30,12 +30,25 @@
 /* The single driver-ioctl seam. Routes through ctx->dev_issue when bound (daemon -> dev_ctl on /dev/onu0; test ->
  * capture shim); a NULL hook / NULL ctx is a successful no-op (the host skeleton has no device). W1079: a request the driver
  * refuses (rc < 0) marks the frame's RESOURCE REFUSAL cause (omcid_persona.h) — what tells "could not fit" from "not here" */
+static u32 g_issue_failed, g_issue_failed_cmd;   /* TASKS #841 (output only): the multicast core's igmp.failed_last */
+
+u32 omci_api_issue_failed(u32 *cmd)
+{
+	if (cmd)
+		*cmd = g_issue_failed_cmd;
+	return g_issue_failed;
+}
+
 int omci_api_issue(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
 {
 	if (ctx && ctx->dev_issue) {
 		int rc = ctx->dev_issue(ctx, cmd, data, size);
 		if (rc < 0)
 			omcid_resource_mark(OMCID_RES_DRIVER);
+		if (rc != 0) {
+			g_issue_failed++;
+			g_issue_failed_cmd = cmd;
+		}
 		return rc;
 	}
 	return 0;
@@ -89,7 +102,8 @@ int omci_api_tcont_destroy(struct omci_ctx *ctx, u16 me_id)
  * fixes mcc_enable = 1 -> the exception mask 0x00800000.
  *  1. GEMPORTCTP map (stock2 type 19, value gem_port_id << 16 | gpix) miss: FIO_GPE_GEM_PORT_GET by id; a failure means
  *     the port is new -> FIO_GPE_GEM_PORT_ADD {id, direction, encryption 0} (failure -> err); then explicit_map.
- *     A hit: FIO_GPE_GEM_PORT_SET {id, gpix, direction} (failure -> err).
+ *     A hit: FIO_GPE_GEM_PORT_SET {id, gpix, direction} (failure -> err); ours SETs the port's current state (a
+ *     GEM_PORT_GET first) with those three replaced (the fix's comment at the arm).
  *  2. direction & 1 (US): us_add(gpix, us_pq & 0xff) (result only logged); ani_exception_setup(gpix, US, profile 5,
  *     egress |= mask) — a failure is RETURNED.
  *  3. direction & 2 (DS): DS ingress colour marking 3 (7.5.1; 4.5.0 1) (logged); ani_exception_setup(gpix, DS, 5,
@@ -125,8 +139,27 @@ int omci_api_gem_port_network_ctp_update(struct omci_ctx *ctx, u16 me_id, u16 ge
 		if (omci_qos_map_explicit(ctx, QOS_MAP_GEMCTP, me_id, ((u32)gem_port_id << 16) | gpix) != OMCI_API_SUCCESS)
 			goto err;
 	} else {
+		/* OMCID-FIX(gem set keeps port state): the SET is the port's CURRENT state with only what ME 268 sets
+		 * replaced (id, gpix, direction). Stock2's arm (0x43b558-0x43b5b0) SETs the buffer it zeroed at 0x43b47a, and the
+		 * 7.5.1 gpe_gem_port_set (0x22224) writes what it is given: is_omci / is_mc (+0x8 / +0xc) as the GPIX's ingress
+		 * queue, encryption_enable (+0x18) as the Port-ID's decryption bit (cleared for any value but 1) — so an OLT Set
+		 * of a mapped CTP undid the OLT's PLOAM encryption and turned the multicast port (is_mc, from the type-6 bridge
+		 * port) into a unicast one. The GET answers the three: the bit per Port-ID, is_omci / is_mc from the GPIX's
+		 * ingress config, which the driver writes only for a port with downstream — so those two are carried only when
+		 * the GET's port is this gpix and has downstream. A failed GET (no index for this Port-ID: a Set of attribute 1,
+		 * or a removed port) keeps stock2's zeroed SET. */
+		struct gpe_gem_port cur;
 		gpix = v & 0xffffu;   /* "map gem_port_id %d - gpix %d already defined" */
+		memset(&cur, 0, sizeof cur);
+		cur.gem_port_id = gem_port_id;
 		memset(&g, 0, sizeof g);
+		if (omci_api_issue(ctx, OMCID_IOC_GPE_GEM_PORT_GET, &cur, sizeof cur) == 0) {
+			g.encryption_enable = cur.encryption_enable;
+			if (cur.gem_port_index == gpix && (cur.data_direction & 2u)) {
+				g.gem_port_is_omci = cur.gem_port_is_omci;
+				g.gem_port_is_mc = cur.gem_port_is_mc;
+			}
+		}
 		g.gem_port_index = gpix;
 		g.gem_port_id = gem_port_id;
 		g.data_direction = direction;

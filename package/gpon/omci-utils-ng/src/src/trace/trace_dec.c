@@ -358,6 +358,21 @@ static const struct trc_attr a268[] = {                                         
 	{ 2, TRC_P, "Traffic management pointer for upstream" }, { 2, TRC_P, "Traffic descriptor profile pointer" },
 	{ 1, TRC_U, "UNI counter" }, { 2, TRC_P, "Priority queue pointer for downstream" }, { 1, TRC_U, "Encryption state" },
 	{ 2, TRC_P, "Traffic descriptor profile pointer for downstream" }, { 1, TRC_U, "Encryption key ring" } };
+/* W1440 TD: the priority queue (277, G.988 9.2.10) and the traffic scheduler (278, 9.2.11) — what an OLT writes to the QoS
+ * tree (weights, policy, pointers). Sizes: omcid751_me.json (stock2's records 277 / 278 — OUR omcid's layout of record), every
+ * attribute; names: G.988. Related port = slot/port or the T-CONT ME (2 bytes) + the priority (2): hex; the two packet-drop
+ * attributes are byte vectors (min/max thresholds, max_p green / yellow): hex */
+static const struct trc_attr a277[] = {                                                                      /* DATA */
+	{ 1, TRC_U, "Queue configuration option" }, { 2, TRC_U, "Maximum queue size" }, { 2, TRC_U, "Allocated queue size" },
+	{ 2, TRC_U, "Discard-block counter reset interval" }, { 2, TRC_U, "Threshold value for discarded blocks" },
+	{ 4, TRC_H, "Related port" }, { 2, TRC_P, "Traffic scheduler pointer" }, { 1, TRC_U, "Weight" },
+	{ 2, TRC_U, "Back pressure operation" }, { 4, TRC_U, "Back pressure time" },
+	{ 2, TRC_U, "Back pressure occur queue threshold" }, { 2, TRC_U, "Back pressure clear queue threshold" },
+	{ 8, TRC_H, "Packet drop queue thresholds" }, { 2, TRC_H, "Packet drop max_p" }, { 1, TRC_U, "Queue drop w_q" },
+	{ 1, TRC_U, "Drop precedence colour marking" } };
+static const struct trc_attr a278[] = {                                                                      /* DATA */
+	{ 2, TRC_P, "T-CONT pointer" }, { 2, TRC_P, "Traffic scheduler pointer" }, { 1, TRC_U, "Policy" },
+	{ 1, TRC_U, "Priority/weight" } };
 static const struct trc_attr a281[] = {   /* sizes: omcid751_me.json (stock2's record 0x466e70); gen_sbc checks 1-4, 7-8 */
 	{ 2, TRC_P, "GEM port network CTP ptr" }, { 1, TRC_U, "Interworking option" }, { 2, TRC_P, "Service profile ptr" },
 	{ 2, TRC_P, "Interworking TP ptr" }, { 1, TRC_U, "PPTP counter" }, { 1, TRC_U, "Operational state" },
@@ -383,7 +398,7 @@ const struct trc_attr *trc_attr_table(u32 cls, u32 *n)
 #define T(c, a) case c: *n = ARRAY_LEN(a); return a
 	switch (cls) {
 	T(2, a2); T(7, a7); T(11, a11); T(47, a47); T(84, a84); T(130, a130); T(131, a131); T(171, a171); T(256, a256);
-	T(257, a257); T(262, a262); T(268, a268); T(281, a281); T(309, a309); T(310, a310); T(329, a329);
+	T(257, a257); T(262, a262); T(268, a268); T(277, a277); T(278, a278); T(281, a281); T(309, a309); T(310, a310); T(329, a329);
 	}
 #undef T
 	*n = 0;

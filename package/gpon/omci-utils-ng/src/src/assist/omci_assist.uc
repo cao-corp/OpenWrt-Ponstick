@@ -13,7 +13,8 @@
 //          --no-trace
 // TASKS #672 (W970 §1.5, D11): the engine's automatic tier, the provider profiles and the per-OLT memory are deleted; the
 // services are omcid's Service Map (STATUS_SCHEMA §39) — this program decodes no MIB.
-// Exit: 0 done · 1 the fix was refused or failed, or explain found no such finding · 2 usage.
+// Exit: 0 done · 1 the fix was refused or failed, or explain found no such finding · 2 usage · 6 a BACKGROUND run
+// (OMNG_MEM_BACKGROUND=1: the logger) not run, the unit short of memory (mem_admit.uc (4)).
 // Library directory: /usr/share/omci-ng/assist (OMCI_ASSIST_LIB overrides it). Notes: port_scoping/isp_compat/IMPL_P3_ASSIST.md.
 'use strict';
 const LIB = getenv('OMCI_ASSIST_LIB') ?? '/usr/share/omci-ng/assist';

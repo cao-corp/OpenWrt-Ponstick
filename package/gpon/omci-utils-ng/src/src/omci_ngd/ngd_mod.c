@@ -23,15 +23,25 @@ static void *mod_thread(void *arg)
 	slog_thread(&m->lt);
 	m->rc = m->run(m->ctl[0]);
 	slog_thread(NULL);                               /* its log stream ends: its last count said, its socket closed */
-	__atomic_store_n(&m->done, 1, __ATOMIC_RELEASE);
 	u8 b = 1;
 	(void)!write(m->done_fd[1], &b, 1);
+	/* LAST: once `done` reads 1 the host may close done_fd (ngd_mod_release: a detached thread is never joined) */
+	__atomic_store_n(&m->done, 1, __ATOMIC_RELEASE);
 	return NULL;
 }
 
 void ngd_mod_process_init(void)
 {
 	signal(SIGPIPE, SIG_IGN);
+}
+
+static void mod_fds_close(struct ngd_mod *m)
+{
+	close(m->ctl[0]);
+	close(m->ctl[1]);
+	close(m->done_fd[0]);
+	close(m->done_fd[1]);
+	m->ctl[0] = m->ctl[1] = m->done_fd[0] = m->done_fd[1] = -1;
 }
 
 int ngd_mod_start(struct ngd_mod *m)
@@ -55,11 +65,7 @@ int ngd_mod_start(struct ngd_mod *m)
 	pthread_attr_destroy(&at);
 	pthread_sigmask(SIG_SETMASK, &old, NULL);
 	if (r) {
-		close(m->ctl[0]);
-		close(m->ctl[1]);
-		close(m->done_fd[0]);
-		close(m->done_fd[1]);
-		m->ctl[0] = m->ctl[1] = m->done_fd[0] = m->done_fd[1] = -1;
+		mod_fds_close(m);
 		return r;
 	}
 	m->started = true;
@@ -87,10 +93,13 @@ int ngd_mod_stop(struct ngd_mod *m, u32 wait_ms)
 	}
 	pthread_join(m->th, NULL);
 	m->started = false;
-	close(m->ctl[0]);
-	close(m->ctl[1]);
-	close(m->done_fd[0]);
-	close(m->done_fd[1]);
-	m->ctl[0] = m->ctl[1] = m->done_fd[0] = m->done_fd[1] = -1;
+	mod_fds_close(m);
 	return m->rc;
+}
+
+void ngd_mod_release(struct ngd_mod *m)
+{
+	if (!m->started || m->stoppable || ngd_mod_running(m)) return;
+	m->started = false;
+	mod_fds_close(m);
 }

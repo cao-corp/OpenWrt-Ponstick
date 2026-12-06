@@ -72,6 +72,8 @@ struct src {
 	char error[OMCID_LIB_WHY_MAX];  /* why not: one reason, whole */
 	bool cached, mark;
 	u32  pins;                      /* W1303: holders of an entry of its own array (omcid_library_hold) */
+	const struct omcid_fid_ask *fasks;   /* W1446 FL: the shipped text's `fidelity_asks` (nfasks) */
+	u32  nfasks;
 	struct oem_tab *tabs;           /* W1299: the shipped text's OEM table index (top-level `oem_tables`: id, sha256, label — W1303:
 					 * the tables themselves are their own files, read for the persona in force: omcid_library_attach) */
 	u32  ntabs;
@@ -147,6 +149,8 @@ struct pctx {
 	u8 nmodes;
 	bool table;                     /* W1334 C2: the classes being parsed are an OEM table document's (tab_body): its entries,
 					 * and theirs alone, carry the table's `actions` word */
+	const struct omcid_fid_ask *fasks;   /* W1446 FL: the shipped text's asks table (a device's `fidelity.asks` names them) */
+	u32 nfasks;
 };
 
 static bool fail(struct pctx *c, const char *fmt, ...) ATTR_PRINTF(2, 3);
@@ -181,13 +185,60 @@ static char *lstrn(struct pctx *c, const char *s, u32 n)
 /* ---------------------------------------------------------------------------- the JSON helpers */
 static bool key_text(struct jv k, char *out, u32 cap) { return jv_str(k, out, cap); }
 
+/* MEMBER VIEWS (W1438 PRF, TASKS #857). member() walks an object from its first member, finding the end of every member before
+ * the one it wants by scanning the text; a function that asks one object for many members paid that walk per member (a model's
+ * ~30 lookups, a class's, the library's own four) — most of a start's instructions once the models' ids were read once. A VIEW is
+ * an object's member spans, found in ONE walk (the same jit walk member() makes) and HELD by the function that parses the object
+ * while it runs: the text cannot change under it meanwhile (the spans it parses point into it). member() answers from a view of
+ * the very same span — the same members in the same order, so the same first match, and the same "absent" past a malformed
+ * member (both walks stop there). An object of more than MV_MAX members, or a view past MV_DEPTH, is simply not held: member()
+ * walks it as before. mv_release(depth) drops every view held since mv_depth() returned depth (the holder's wrapper, on every
+ * return of the function it wraps). Static: the parse is single-threaded (omcid's one loop). */
+#define MV_MAX   64u
+#define MV_DEPTH 8u
+static struct mview { struct jv obj; u32 n; struct jv k[MV_MAX], v[MV_MAX]; } g_mv[MV_DEPTH];
+static u32 g_nmv;
+
+static u32 mv_depth(void) { return g_nmv; }
+static void mv_release(u32 depth) { g_nmv = depth < g_nmv ? depth : g_nmv; }
+static void mv_hold(struct jv obj)
+{
+	struct mview *w = g_nmv < MV_DEPTH ? &g_mv[g_nmv] : NULL;
+	struct jit it;
+	struct jv k, v;
+	if (!w || !obj.n || !jit_start(obj, &it) || !it.obj)
+		return;
+	w->obj = obj;
+	w->n = 0;
+	while (jit_next(&it, &k, &v)) {
+		if (w->n == MV_MAX)
+			return;   /* (too many members: not held) */
+		w->k[w->n] = k;
+		w->v[w->n++] = v;
+	}
+	g_nmv++;
+}
+
 /* the member `key` of an object, false when absent */
 static bool member(struct jv obj, const char *key, struct jv *out)
 {
 	struct jit it;
 	struct jv k, v;
 	char kt[48];
-	if (!obj.n || !jit_start(obj, &it) || !it.obj)
+	if (!obj.n)
+		return false;
+	for (u32 d = g_nmv; d-- > 0;) {
+		const struct mview *w = &g_mv[d];
+		if (w->obj.p != obj.p || w->obj.n != obj.n)
+			continue;
+		for (u32 i = 0; i < w->n; i++)
+			if (key_text(w->k[i], kt, sizeof kt) && str_eq(kt, key)) {
+				*out = w->v[i];
+				return true;
+			}
+		return false;
+	}
+	if (!jit_start(obj, &it) || !it.obj)
 		return false;
 	while (jit_next(&it, &k, &v))
 		if (key_text(k, kt, sizeof kt) && str_eq(kt, key)) {
@@ -1058,7 +1109,7 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 {
 	static const char *const ok[] = { "class", "name", "evidence", "creatable", "attrs", "get_values", "defaults",
 					  "zero_defaults", "access", "absent", "present", "refuse", "not_uploaded", "pm", "replaces", "when",
-					  "mode", "known", "actions", "layout", "not_read", "unsupported", NULL };
+					  "mode", "known", "actions", "layout", "not_read", "unsupported", "service", NULL };
 	static const char *const aok[] = { "n", "name", "size", "access", "table", "source", NULL };
 	static const char *const gok[] = { "n", "hex", NULL };
 	struct jv v, x;
@@ -1623,7 +1674,39 @@ static bool one_class(struct pctx *c, struct jv o, bool template_dev, u8 ev, str
 	 * kept: omcid_layout_of(def_on) names the layout of omcid's class the entry was laid on, which the module registers while
 	 * the entry is in force — omcid_fallback.c omcid_layout_stated) */
 	lc->def_on = layout;   /* persona-mutant:def_on */
+	/* W1447 part FH (TASKS #866): `service` {tp_attr, vid_attr[, pcp_attr]} — the attributes of an instance of the class that give a service the
+	 * OLT set up with no bridge port: tp a GEM interworking TP's id (2 bytes), vid its VLAN (2 bytes, the low 12 bits), pcp its
+	 * priority (1 or 2 bytes); each an attribute the entry's layout has */
+	if (member(o, "service", &v)) {
+		static const char *const sok[] = { "tp_attr", "vid_attr", "pcp_attr", NULL };
+		static const char *const sk[3] = { "tp_attr", "vid_attr", "pcp_attr" };
+		u8 *dst[3] = { &lc->svc_tp, &lc->svc_vid, &lc->svc_pcp };
+		if (!jv_is(v, '{') || !keys_ok(c, v, sok, what, NULL) || !member(v, "tp_attr", &x) || !member(v, "vid_attr", &x))
+			return fail(c, "%s: service names its tp_attr and vid_attr", what);
+		for (u32 k = 0; k < 3; k++) {
+			s64 n;
+			const struct me_attr *a;
+			if (!member(v, sk[k], &x))
+				continue;
+			if (!vint(c, x, 1, 16, "service attribute", &n) || !(a = attr_of(layout, (u8)n)) || a->size < (k == 2 ? 1u : 2u) ||
+			    a->size > 2u)
+				return fail(c, "%s: service %s names attribute n of the class of %s bytes", what, sk[k],
+					    k == 2 ? "1 or 2" : "2");
+			*dst[k] = (u8)n;
+		}
+	}
 	return true;
+}
+
+/* one class entry, its object's members looked up through a view held while it is parsed (W1438 PRF: member views) */
+static bool one_class_held(struct pctx *c, struct jv o, bool template_dev, u8 ev, struct omcid_lib_class *lc, struct gl *gl)
+{
+	u32 d = mv_depth();
+	bool ok;
+	mv_hold(o);
+	ok = one_class(c, o, template_dev, ev, lc, gl);
+	mv_release(d);
+	return ok;
 }
 
 static bool gets_keep(struct pctx *c, struct omcid_persona *p, const struct gl *gl)
@@ -1663,7 +1746,7 @@ static bool classes_of(struct pctx *c, struct jv o, struct omcid_persona *p, u32
 		if (!fact_ev(c, x, p->evidence, &ev))
 			goto out;
 		lc = &a[k];
-		if (!one_class(c, x, p->mib != NULL, ev, lc, gl))
+		if (!one_class_held(c, x, p->mib != NULL, ev, lc, gl))
 			goto out;
 		/* W1297, W1344: a class may have one entry per mode and OLT release — every earlier entry of it states `mode` or
 		 * `when` (the last may state neither); the first in force is the class's */
@@ -1979,6 +2062,29 @@ static bool facts_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 			p->answers = (u8)w;
 			p->answers_ev = (s8)ev;
 		}
+		/* W1447 part USO: `start_offset` {v: [{olt, scheme}], evidence, src} — olt an OLT-G maker code (4 characters), scheme
+		 * header | zero, at most 4; a starting hint whatever its evidence (the keeper and the driver's own detection correct it) */
+		p->nsoe = 0;
+		if (member(o, "start_offset", &f)) {
+			static const char *const sok[] = { "olt", "scheme", NULL };
+			static const char *const SOE_WORDS[] = { "zero", "header", NULL };
+			struct jit it;
+			struct jv x, y;
+			if (!fact_obj(c, f, "start_offset", &v) || !fact_ev(c, f, p->evidence, &ev) || !jv_is(v, '['))
+				return fail(c, "start_offset is {v: [{olt, scheme}], evidence, src}");
+			(void)jit_start(v, &it);
+			while (jit_next(&it, NULL, &x)) {
+				char mk[8];
+				if (p->nsoe >= ARRAY_LEN(p->soe) || !keys_ok(c, x, sok, "start_offset", NULL) || !member(x, "olt", &y) ||
+				    !jv_str(y, mk, sizeof mk) || strlen(mk) != 4 || !member(x, "scheme", &y))
+					return fail(c, "start_offset: at most 4 items {olt: a maker code of 4 characters, scheme}");
+				if (!word_of(c, y, SOE_WORDS, "start_offset scheme", &w))
+					return false;
+				memcpy(p->soe[p->nsoe].olt, mk, 5);
+				p->soe[p->nsoe].flag = (u8)w;
+				p->nsoe++;
+			}
+		}
 	}
 	return true;
 }
@@ -2005,6 +2111,10 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 {
 	struct omcid_cell a[PROFILE_FIELDS_N];
 	bool txt[PROFILE_FIELDS_N];
+	/* each cell's row, found ONCE (W1438 PRF): the checks below and the ordering pass asked profile_field_cell again per cell and per
+	 * row (63 x cells, each a snprintf + a walk of the table: 9 % of a start); a cell's coordinate is a row's (profile_cell_parse),
+	 * so its row is this very pointer */
+	const struct profile_field *row[PROFILE_FIELDS_N];
 	struct jv v, k, x, y;
 	struct jit it;
 	u32 n = 0;
@@ -2014,7 +2124,7 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 		return fail(c, "cells must be an object {coordinate: cell}");
 	memset(a, 0, sizeof a);
 	while (jit_next(&it, &k, &x)) {
-		static const char *const ok[] = { "text", "hex", "v", "per_unit", "not_known", "inferred", "evidence", NULL };
+		static const char *const ok[] = { "text", "hex", "v", "per_unit", "not_known", "inferred", "evidence", "modes", NULL };
 		const struct profile_field *f;
 		struct omcid_cell *e;
 		char kt[24], form[256], t[80];
@@ -2039,7 +2149,23 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 			return fail(c, "cells: %s must be an object {text | hex | v | per_unit | not_known}", kt);
 		if (!family && member(x, "evidence", &y))
 			return fail(c, "cells: %s — a model's cell is at its entry's evidence (no evidence of its own)", kt);
+		if (member(x, "modes", &y)) {   /* W1444 TM: 256.4's value per mode of the model — by name (checked at the use) */
+			struct jit mi;
+			struct jv mk, mv, vv;
+			if (family || cls != 256 || attr != 4 || !jit_start(y, &mi) || !mi.obj || !jv_count(y) || jv_count(y) > 8u)
+				return fail(c, "cells: %s — modes {MODE: {\"v\": 0-2}} on a model's 256.4 alone", kt);
+			p->ntm_mode = 0;
+			while (jit_next(&mi, &mk, &mv)) {
+				char mn[24];
+				s64 mv_n;
+				if (!key_text(mk, mn, sizeof mn) || !mn[0] || !member(mv, "v", &vv) || !vint(c, vv, 0, 2, "cells: 256.4 modes v", &mv_n) ||
+				    !(p->tm_mode[p->ntm_mode] = lstrn(c, mn, (u32)strlen(mn))))
+					return fail(c, "cells: %s — modes {MODE: {\"v\": 0-2}}", kt);
+				p->tm_mode_v[p->ntm_mode++] = (u8)mv_n;
+			}
+		}
 		txt[n] = false;
+		row[n] = f;
 		e = &a[n++];
 		e->cls = (u16)cls;
 		e->inst = (u16)inst;
@@ -2147,7 +2273,7 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 				return fail(c, "cells: image %u's product code / hash rides on its version (7.%u.1), which is no value", i, i);
 		/* a text an owner's option of the row takes: the identity texts, and a version that is no picture's */
 		for (u32 i = 0; i < n; i++) {
-			const struct profile_field *f = profile_field_cell(a[i].cls, a[i].inst, a[i].attr);
+			const struct profile_field *f = row[i];
 			char t[4 * 25 + 1];
 			if (a[i].state != OMCID_CELL_VALUE || !txt[i] || !f->uci || (a[i].cls == 7 && flags[0]))
 				continue;
@@ -2163,7 +2289,7 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 			return fail(c, "out of memory");
 		for (u32 r = 0; r < PROFILE_FIELDS_N; r++)   /* in PROFILE_FIELDS' order */
 			for (u32 i = 0; i < n; i++)
-				if (PROFILE_FIELDS[r].cell && profile_field_cell(a[i].cls, a[i].inst, a[i].attr) == &PROFILE_FIELDS[r])
+				if (PROFILE_FIELDS[r].cell && row[i] == &PROFILE_FIELDS[r])
 					keep[j++] = a[i];
 		p->cells = keep;
 		p->ncells = j;
@@ -2205,7 +2331,181 @@ static bool leaves_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 /* W1334 §5.5, library format 4: a DEVICE is its ENTRY (who the model is to the owner and the OLT) + the MODEL the entry names
  * (what the stock ONT is: its own statements, at the entry's evidence) — one struct omcid_persona of kind MODEL */
 static const char *const ENTRY_KEYS[] = { "name", "label", "oem", "evidence", "evidence_from", "match", "model", "lines",
-					  "operators", "router_advice", NULL };
+					  "operators", "router_advice", "provisional_in_force", "fidelity", NULL };
+
+/* ------------------------------------------------------------------------- W1446 FL: A MODEL'S FIDELITY (omcid_persona.h) */
+static const char *const FID_LINES[] = { "none", "runs", "matched", NULL };
+static const char *const FID_SOURCES[] = { "recording", "firmware", "display", "text", "identity", NULL };
+static const char *const FID_WHERE[] = { "original", "module", NULL };
+
+const char *omcid_fid_word(u32 kind, u32 i)
+{
+	const char *const *w = kind ? FID_SOURCES : FID_LINES;
+	for (u32 k = 0; w[k]; k++)
+		if (k == i)
+			return w[k];
+	return NULL;
+}
+
+static bool fid_word(struct pctx *c, struct jv o, const char *key, const char *const *words, u8 *out)
+{
+	char t[16] = "";
+	struct jv v;
+	if (!member(o, key, &v) || !jv_str(v, t, sizeof t))
+		return fail(c, "fidelity: %s is missing", key);
+	for (u8 k = 0; words[k]; k++)
+		if (str_eq(t, words[k])) {
+			*out = k;
+			return true;
+		}
+	return fail(c, "fidelity: %s \"%s\" is not one of its words", key, t);
+}
+
+static bool fid_id_ok(const char *s)
+{
+	u32 n = s ? (u32)strlen(s) : 0u;
+	if (!n || n > OMCID_FID_ID_MAX || !((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= '0' && s[0] <= '9')))
+		return false;
+	for (u32 i = 0; i < n; i++)
+		if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') || s[i] == '_' || s[i] == '.' || s[i] == '-'))
+			return false;
+	return true;
+}
+
+/* the shipped text's `fidelity_asks` {ID: {where, family, cmds [1-8], doc}} -> c->fasks / c->nfasks (src/presets/lib_dist.py
+ * fidelity_of: the one writer) */
+static bool fid_asks_of(struct pctx *c, struct jv v)
+{
+	static const char *const ok[] = { "where", "family", "cmds", "doc", "private", NULL };
+	struct jit it;
+	struct jv k, x, y, z;
+	u32 n = jv_count(v);
+	struct omcid_fid_ask *a;
+	if (!jv_is(v, '{') || n > 64u)
+		return fail(c, "fidelity_asks is an object of at most 64 asks");
+	if (!(a = aalloc(c->A, (n ? n : 1u) * (u32)sizeof *a)))
+		return fail(c, "out of memory");
+	(void)jit_start(v, &it);
+	while (jit_next(&it, &k, &x)) {
+		struct omcid_fid_ask *q = &a[c->nfasks];
+		char t[OMCID_FID_ID_MAX + 2u] = "";
+		struct jit ic;
+		u8 w;
+		memset(q, 0, sizeof *q);
+		if (!jv_str(k, t, sizeof t) || !fid_id_ok(t) || !(q->id = lstrn(c, t, (u32)strlen(t))))
+			return fail(c, "fidelity_asks: an ask id is a-z, 0-9, _ . -, 1-%u characters", (unsigned)OMCID_FID_ID_MAX);
+		if (!jv_is(x, '{') || !keys_ok(c, x, ok, "an ask", NULL) || !fid_word(c, x, "where", FID_WHERE, &w) ||
+		    !fstr(c, x, "family", 48, true, &q->family) || !fstr(c, x, "doc", OMCID_FID_ID_MAX, true, &q->doc) ||
+		    !fid_id_ok(q->doc))
+			return fail(c, "fidelity_asks %s: {where, family, cmds, doc}", q->id);
+		q->where = FID_WHERE[w];
+		if (!member(x, "private", &y) || !vbool(c, y, "fidelity_asks: private", &q->priv))
+			return false;
+		if (!member(x, "cmds", &y) || !jv_is(y, '[') || !jv_count(y) || jv_count(y) > OMCID_FID_CMDS_MAX)
+			return fail(c, "fidelity_asks %s: cmds is a list of 1-%u commands", q->id, (unsigned)OMCID_FID_CMDS_MAX);
+		(void)jit_start(y, &ic);
+		while (jit_next(&ic, NULL, &z))
+			if (!vstr(c, z, OMCID_FID_CMD_MAX, "a command", &q->cmds[q->ncmds++]))
+				return false;
+		c->nfasks++;
+	}
+	c->fasks = a;
+	return true;
+}
+
+/* a shipped device's `fidelity` {g, l, s, k, i, u, z, ua, asks} -> p->fid; never on a profile document (the library's own) */
+/* a decision value of `ua` (src/presets/lib_dist.py _fid_attr_ok: the same rule — tools/corpus/decision_values.py's KEY): CLASS.ATTR,
+ * a class 1-65535 and an attribute 1-16, decimal with no leading zero; or CLASS.WORD for a value that is no one attribute (a-z
+ * then a-z / _, at most 11: `262.in_use`) */
+static bool fid_coord_ok(const char *s)
+{
+	unsigned c = 0, a = 0;
+	u32 d = 0;
+	if (*s == '0')
+		return false;
+	while (*s >= '0' && *s <= '9' && d < 6u)
+		c = c * 10u + (unsigned)(*s++ - '0'), d++;
+	if (!d || c > 65535u || *s++ != '.')
+		return false;
+	if (*s >= 'a' && *s <= 'z') {
+		for (d = 0; (*s >= 'a' && *s <= 'z') || (d && *s == '_'); s++)
+			if (++d > 11u)
+				return false;
+		return !*s;
+	}
+	if (*s == '0')
+		return false;
+	for (d = 0; *s >= '0' && *s <= '9' && d < 3u; d++)
+		a = a * 10u + (unsigned)(*s++ - '0');
+	return d && !*s && a >= 1u && a <= 16u;
+}
+
+static bool fid_of(struct pctx *c, struct jv v, struct omcid_persona *p)
+{
+	static const char *const ok[] = { "g", "l", "s", "k", "i", "u", "p", "z", "ua", "asks", NULL };
+	static const char *const NUM[] = { "k", "i", "u", "z" };
+	struct omcid_fid *f;
+	struct jv x, y;
+	struct jit it;
+	s64 n;
+	u16 *num[4];
+	if (c->ship)
+		return fail(c, "fidelity: a profile document never carries it (the library's own, by its device)");
+	if (!jv_is(v, '{') || !keys_ok(c, v, ok, "fidelity", NULL))
+		return fail(c, "fidelity is {g, l, s, k, i, u, p, z, ua, asks}");
+	if (!(f = aalloc(c->A, (u32)sizeof *f)))
+		return fail(c, "out of memory");
+	memset(f, 0, sizeof *f);
+	num[0] = &f->k;
+	num[1] = &f->i;
+	num[2] = &f->u;
+	num[3] = &f->z;
+	if (!member(v, "g", &x) || !vint(c, x, 1, 3, "fidelity: g", &n))
+		return false;
+	f->g = (u8)n;
+	if (!fid_word(c, v, "l", FID_LINES, &f->l) || !fid_word(c, v, "s", FID_SOURCES, &f->s))
+		return false;
+	for (u32 i = 0; i < 4u; i++) {
+		if (!member(v, NUM[i], &x) || !vint(c, x, 0, 65535, "fidelity: a count", &n))
+			return false;
+		*num[i] = (u16)n;
+	}
+	if (member(v, "p", &x)) {   /* (the fourth count, part FT3's: absent until fidelity.json states it) */
+		if (!vint(c, x, 0, 65535, "fidelity: p", &n))
+			return false;
+		f->p = (u16)n;
+		f->has_p = true;
+	}
+	if (!member(v, "ua", &x) || !jv_is(x, '[') || jv_count(x) > OMCID_FID_UA_MAX)
+		return fail(c, "fidelity: ua is a list of at most %u coordinates", (unsigned)OMCID_FID_UA_MAX);
+	if (jv_count(x)) {
+		const char **ua = aalloc(c->A, jv_count(x) * (u32)sizeof *ua);
+		if (!ua)
+			return fail(c, "out of memory");
+		(void)jit_start(x, &it);
+		while (jit_next(&it, NULL, &y)) {
+			if (!vstr(c, y, 17, "fidelity: ua", &ua[f->nua]) || !fid_coord_ok(ua[f->nua]))
+				return fail(c, "fidelity: ua names CLASS.ATTR or CLASS.WORD (a class 1-65535, an attribute 1-16)");
+			f->nua++;
+		}
+		f->ua = ua;
+	}
+	if (!member(v, "asks", &x) || !jv_is(x, '[') || jv_count(x) > OMCID_FID_ASKS_MAX)
+		return fail(c, "fidelity: asks is a list of at most %u ask ids", (unsigned)OMCID_FID_ASKS_MAX);
+	(void)jit_start(x, &it);
+	while (jit_next(&it, NULL, &y)) {
+		char t[OMCID_FID_ID_MAX + 2u] = "";
+		const char *id = NULL;
+		for (u32 k = 0; jv_str(y, t, sizeof t) && k < c->nfasks && !id; k++)
+			if (str_eq(c->fasks[k].id, t))
+				id = c->fasks[k].id;
+		if (!id)
+			return fail(c, "fidelity: asks names \"%s\", which is no ask of the library's table", t);
+		f->asks[f->nasks++] = id;
+	}
+	p->fid = f;
+	return true;
+}
 static const char *const MODEL_KEYS[] = { "id", "family", "leaves", "cells", "modes", "identify", "mib", "mib_not_known", "mib_rows",
 					  "module_mib", "uni_type", "veip_layout", "pon_slot", "ip_hosts", "ident_pad", "cp_hw_ver_sync", "iop_mask", "router_point", "unsupported", "dying_gasp",
 					  "sink_classes", "me_types", "test_readings", "policy", "oem_tables", "classes",
@@ -2274,6 +2574,14 @@ static bool rows_on_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 	return true;
 }
 
+/* W1443 SV: the classes whose row states SHOWN values over the module's own instance — the UNI 11, the VEIP 329 and (W1444
+ * S4) the UNI-G 264 and the ANI-G 263 (mib_rows.SHOWN_OVER_OWNED): ONE copy here, read by text_rows_one, the rows frame's values rule and the
+ * presentation's shown values (omcid_present.c over_build) */
+bool omcid_shown_over_owned(u32 cls)
+{
+	return cls == 11 || cls == 263 || cls == 264 || cls == 329;
+}
+
 /* W1334 part M34: THE RULE "A CLASS IS STATED BY ONE OF THE MODEL'S TEXT AND ITS ROWS" — lib_dist.py rows_compile's (a class stated
  * by a model's MIB text AND by its rows is refused: the set of its instances is their union, one statement a class), held where
  * the loader meets the two: the model's text (p->mib) and its rows document doc (rows_frame's) — a class its rows, its
@@ -2281,7 +2589,13 @@ static bool rows_on_of(struct pctx *c, struct jv o, struct omcid_persona *p)
  * line) is refused, the class and the text's instance of it named. Called by a profile document's load (its mib_text and its
  * mib_rows_text inline: rows_named_of — so the import and --check-profile refuse it) and by the attach (a shipped model's rows
  * document is read there: rows_body — the model is then not in force, said). Until part M34 the compile alone held it: an
- * edited text the loader took built its MIB to a -10 at the start (the fallback's defaults). No text: nothing to judge */
+ * edited text the loader took built its MIB to a -10 at the start (the fallback's defaults). No text: nothing to judge.
+ * W1441 part TX, W1443 part ND3 (the coordinator's ruling): BESIDE A TEXT, THE ROWS ARE WHAT THE OLT IS SHOWN, THE TEXT IS WHAT
+ * THE MODULE RUNS — a ROW of the T-CONT 262, priority queue 277 or traffic scheduler 278 (compiled with no line, its values per
+ * id: the OLT's view, omcid_present.c THE BINDING RULE) or of the engine-owned UNI 11 / VEIP 329 (shown_over_owned: compiled
+ * with no line beside a text, its values SHOWN over the text's own instance — omcid_present.c THE SHOWN VALUES) stands beside
+ * the text's own lines of its class, which still make the instances and program the hardware; their not_created /
+ * not_decoded, and every other class, stay refused (lib_dist.py rows_compile, the same rule) */
 #define WHY_TEXT_ROWS "class %u, instance %u, is stated by the model's text and by its rows"
 WHY_FITS(WHY_TEXT_ROWS, 0, 10u, FAIL_MAX);
 static bool text_rows_one(struct pctx *c, const struct omcid_persona *p, struct jv doc)
@@ -2300,6 +2614,8 @@ static bool text_rows_one(struct pctx *c, const struct omcid_persona *p, struct 
 		while (jit_next(&it, NULL, &x)) {
 			if (!(k ? jv_s64(x, &cls) : member(x, "class", &y) && jv_s64(y, &cls)) || cls < 1 || cls > 65535)
 				continue;   /* (a malformed row: rows_body's to refuse) */
+			if (!k && (cls == 262 || cls == 277 || cls == 278 || omcid_shown_over_owned((u32)cls)))
+				continue;   /* (W1441 part TX, W1443 ND3: shown beside the text that runs) */
 			if ((i = omcid_mibfile_text_inst(p->mib, p->mib_len, (u16)cls)) >= 0)   /* persona-mutant:text_rows_one */
 				return fail(c, WHY_TEXT_ROWS, (unsigned)cls, (unsigned)i);
 		}
@@ -2774,6 +3090,23 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 		}
 		p->ids = ids;
 	}
+	/* W1443 PF: `provisional_in_force` {"by": "owner", "date": "YYYY-MM-DD"} — the owner's consent in data for an AUTOMATIC
+	 * device's provisional statements (omcid_persona_consents). Never on a local profile (the owner's own consents by being his),
+	 * never on a device only a name chooses (it would say nothing) — refused as the compiler refuses it (lib_dist.py) */
+	if (member(e, "provisional_in_force", &v)) {
+		static const char *const ok[] = { "by", "date", NULL };
+		const char *by = NULL;
+		if (c->ship)
+			return fail(c, "provisional_in_force: a local profile never states it (the owner's own profile consents by being his)");
+		if (!jv_is(v, '{') || !keys_ok(c, v, ok, "provisional_in_force", NULL) || !fstr(c, v, "by", 8, true, &by) ||
+		    !str_eq(by, "owner") || !fstr(c, v, "date", 10, true, &p->pif_date) || strlen(p->pif_date) != 10u)
+			return fail(c, "provisional_in_force is {\"by\": \"owner\", \"date\": \"YYYY-MM-DD\"}");
+		if (!omcid_persona_automatic(p))
+			return fail(c, "provisional_in_force on a device that is not automatic");
+		p->pif = true;   /* lib-mutant:pif_read */
+	}
+	if (member(e, "fidelity", &v) && !fid_of(c, v, p))   /* (W1446 FL) */
+		return false;
 	/* the model's FAMILY (W1334 §5.5: a family of the library; none named = the serial's maker code names it on the unit) */
 	if (!fstr(c, o, "family", 24, false, &p->family_name))
 		return false;
@@ -2834,13 +3167,37 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 		return false;
 	if (pad)
 		p->ident_pad = str_eq(pad, "space") ? 2u : 1u;
-	/* the card identity: a word of THE vocabulary's row card_identity (0 | 1 | all, its index the OMCID_ME6_* mode) — W1334
-	 * §5.6, part O3: its option gpon.onu.cp_hw_ver_sync left the registry; the member keeps its name */
+	/* the card identity (W1446 IDR: THE ONE STATEMENT of a derived card value): an object {"KIND": SOURCE} — KIND one of the six of
+	 * gpon.onu.unit_cell (gpon_keys.h gk_ucell_kind), SOURCE a word of gk_card_src that fits the kind's width — or a word of THE
+	 * vocabulary's row card_identity (0 | 1 | all: the owner's presets, omcid_card_preset). W1334 §5.6, part O3: its option
+	 * gpon.onu.cp_hw_ver_sync left the registry; the member keeps its name */
 	if (member(o, "cp_hw_ver_sync", &v)) {
 		u32 cw;
-		if (!pp_word(c, v, PP_CARD_IDENTITY, "cp_hw_ver_sync", &cw))
-			return false;
-		p->cp_sync = (u8)(1u + cw);
+		if (jv_is(v, '{')) {
+			struct jit ci;
+			struct jv cx, kv;
+			char k[16], cw2[24];
+			(void)jit_start(v, &ci);
+			while (jit_next(&ci, &kv, &cx)) {
+				unsigned cl = 0, at = 0, cls, attr, wd;
+				int ki, s;
+				if (!jv_str(kv, k, sizeof k) || sscanf(k, "%u.%u", &cl, &at) != 2 || (ki = gk_ucell_kind_of(cl, at)) < 0)
+					return fail(c, "cp_hw_ver_sync: %s is not a kind of the card identity (5.4, 5.5, 6.3, 6.4, 6.5, 6.9)", k);
+				if (!jv_str(cx, cw2, sizeof cw2) || (s = gk_card_src_of(cw2)) < 0)
+					return fail(c, "cp_hw_ver_sync %s: one of serial, serial_vendor, ont_version, equipment_id, vendor_id, mac, empty", k);
+				(void)gk_ucell_kind((unsigned)ki, &cls, &attr, &wd);
+				if (!gk_card_src_fits((unsigned)s, wd))
+					return fail(c, "cp_hw_ver_sync %s: %s does not fit its %u bytes", k, cw2, wd);
+				if (p->card[ki])
+					return fail(c, "cp_hw_ver_sync: %s named twice", k);
+				p->card[ki] = (u8)s;
+			}
+		} else {
+			if (!pp_word(c, v, PP_CARD_IDENTITY, "cp_hw_ver_sync", &cw))
+				return false;
+			omcid_card_preset(cw, p->card);
+		}
+		p->card_stated = true;
 	}
 	if (member(o, "iop_mask", &v)) {
 		if (!vint(c, v, 0, 4294967295ll, "iop_mask", &i64))
@@ -2877,6 +3234,19 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 		p->fact_ev[OMCID_PF_POLICY] = p->evidence;   /* W1334 §5.5: a model's statement has its entry's evidence */
 	}
 	return dying_gasp_of(c, o, p) && facts_of(c, o, p) && oem_link(c, o, p);
+}
+
+/* one device of its entry e and its model o, both objects' members looked up through views held while they are parsed (W1438 PRF:
+ * member views) */
+static bool device_held(struct pctx *c, struct jv e, struct jv o, struct omcid_persona *p)
+{
+	u32 d = mv_depth();
+	bool ok;
+	mv_hold(e);
+	mv_hold(o);
+	ok = device_of(c, e, o, p);
+	mv_release(d);
+	return ok;
 }
 
 /* W1299: hex text of n bytes -> out */
@@ -2975,7 +3345,7 @@ static bool oem_merge(struct arena *A, struct omcid_persona *p, const struct oem
 
 /* ---------------------------------------------------------------------------- a family */
 /* W1334 §5.5: a FAMILY — a layer document of its own: the model's family, else the one the serial's maker code names */
-static const char *const FAM_KEYS[] = { "name", "label", "maker", "software", "maker_codes", "evidence", "answers", "cells",
+static const char *const FAM_KEYS[] = { "name", "label", "maker", "software", "maker_codes", "evidence", "answers", "start_offset", "cells",
 					"known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers",
 					"classes", "policy", "ext_lengths", "modes", "identify", NULL };
 
@@ -3023,36 +3393,51 @@ static bool tab_id_ok(const char *s);
 /* W1334 §5.5: a model's id — 1-40 of A-Z a-z 0-9 _ (a model document's file name in the source; a local one's: its device's) */
 static bool model_id_ok(const char *s) { return tab_id_ok(s); }
 
-/* the model of that id in models (each named once: used[] counts), else fails */
-static bool model_find(struct pctx *c, struct jv models, const char *id, u8 *used, struct jv *out)
+/* THE MODELS' IDS, READ ONCE (W1438 PRF, TASKS #857): each element of models and the id it carries ("" = none: not an object,
+ * no "id", or an id that is no text of at most 47 bytes). model_find walked the whole models list once per device, finding each
+ * element's end by scanning its text — 37 % of the instructions of a start, before the MIB could be built; the walk here is the
+ * same jit walk as jv_count's (so ix[i] is element i of the list, as used[i] is), done once */
+struct model_ix { struct jv x; char id[48]; };
+static void models_index(struct jv models, struct model_ix *ix, u32 n)
 {
 	struct jit it;
 	struct jv x, v;
 	u32 i = 0;
-	(void)jit_start(models, &it);
-	while (jit_next(&it, NULL, &x)) {
-		char mid[48] = "";
-		if (jv_is(x, '{') && member(x, "id", &v) && jv_str(v, mid, sizeof mid) && str_eq(mid, id)) {
-			if (used[i]++)
-				return fail(c, "model %s is named by two devices (a model's statements take its ONE entry's evidence)", id);
-			*out = x;
-			return true;
-		}
+	if (!jit_start(models, &it))
+		return;
+	while (i < n && jit_next(&it, NULL, &x)) {
+		ix[i].x = x;
+		if (!jv_is(x, '{') || !member(x, "id", &v) || !jv_str(v, ix[i].id, sizeof ix[i].id))
+			ix[i].id[0] = 0;
 		i++;
 	}
+}
+
+/* the model of that id among the n models of ix — the first element whose id it is (each named once: used[] counts), else fails.
+ * id is never "" (model_id_ok: 1-40 characters), so an element without an id is never it */
+static bool model_find(struct pctx *c, const struct model_ix *ix, u32 n, const char *id, u8 *used, struct jv *out)
+{
+	for (u32 i = 0; i < n; i++)
+		if (str_eq(ix[i].id, id)) {
+			if (used[i]++)
+				return fail(c, "model %s is named by two devices (a model's statements take its ONE entry's evidence)", id);
+			*out = ix[i].x;
+			return true;
+		}
 	return fail(c, "model \"%s\" is not a model of the library", id);
 }
 
-/* the entries of one kind into out (room for every element of list): the devices (each with the model it names, of models)
- * or the families */
-static bool entries(struct pctx *c, struct jv list, struct jv models, bool dev, struct omcid_persona *out, u32 *n)
+/* the entries of one kind into out (room for every element of list): the devices (each with the model it names, of the
+ * nm_models models of ix) or the families */
+static bool entries_of(struct pctx *c, struct jv list, struct jv models, const struct model_ix *ix, u32 nm_models, bool dev,
+		       struct omcid_persona *out, u32 *n)
 {
 	struct jit it;
 	struct jv x, nm, mv, m;
 	char name[32], mid[48];
 	const char *kind = dev ? "device" : "family";
-	u32 nm_models = dev ? jv_count(models) : 0;
 	u8 *used = NULL;
+	u32 d0 = mv_depth();
 	*n = 0;
 	if (dev && models.n && !jv_is(models, '['))
 		return fail(c, "models must be a list");
@@ -3069,6 +3454,8 @@ static bool entries(struct pctx *c, struct jv list, struct jv models, bool dev, 
 		return fail(c, "%s must be a list", dev ? "devices" : "families");
 	(void)jit_start(list, &it);
 	while (jit_next(&it, NULL, &x)) {
+		mv_release(d0);
+		mv_hold(x);   /* (W1438 PRF: the entry's members are looked up one by one; the previous entry's view dropped) */
 		if (!jv_is(x, '{') || !member(x, "name", &nm) || !jv_str(nm, name, sizeof name) || !name_ok(name))
 			return fail(c, "a %s without a name (a-z, 0-9, _; at most 24)", kind);
 		for (u32 k = 0; k < *n; k++)
@@ -3082,7 +3469,7 @@ static bool entries(struct pctx *c, struct jv list, struct jv models, bool dev, 
 		if (dev) {
 			if (!member(x, "model", &mv) || !jv_str(mv, mid, sizeof mid) || !model_id_ok(mid))
 				return fail(c, "a device names its model (1-40 of A-Z, a-z, 0-9, _)");
-			if (!model_find(c, models, mid, used, &m) || !device_of(c, x, m, &out[*n]))
+			if (!model_find(c, ix, nm_models, mid, used, &m) || !device_held(c, x, m, &out[*n]))
 				return false;
 		} else if (!family_of(c, x, &out[*n]) || !identify_of(c, x, &out[*n])) {   /* W1334 §5.4.1: its rules, beside its modes */
 			return false;
@@ -3094,6 +3481,24 @@ static bool entries(struct pctx *c, struct jv list, struct jv models, bool dev, 
 		if (!used[i])
 			return fail(c, "a model no device names (the models list's entry %u)", (unsigned)i + 1u);
 	return true;
+}
+
+static bool entries(struct pctx *c, struct jv list, struct jv models, bool dev, struct omcid_persona *out, u32 *n)
+{
+	u32 nm_models = dev ? jv_count(models) : 0, d = mv_depth();
+	struct model_ix *ix = NULL;
+	bool ok;
+	if (nm_models && jv_is(models, '[')) {   /* (models that are no list: entries_of refuses them before any lookup) */
+		if (!(ix = malloc(nm_models * sizeof *ix))) {
+			*n = 0;
+			return fail(c, "out of memory");
+		}
+		models_index(models, ix, nm_models);
+	}
+	ok = entries_of(c, list, models, ix, nm_models, dev, out, n);
+	mv_release(d);
+	free(ix);
+	return ok;
 }
 
 static bool cross_checks(struct pctx *c, struct omcid_persona *p, u32 ndev, u32 n)
@@ -3240,13 +3645,14 @@ static bool tab_body(struct pctx *c, struct oem_tab *t, const char *text, u32 le
 /* the shipped text -> S's entries, or c->err */
 static bool ship_parse(struct pctx *c, struct src *S, const char *text, u32 len)
 {
-	static const char *const TOP[] = { "format", "devices", "models", "families", "oem_tables", NULL };
+	static const char *const TOP[] = { "format", "devices", "models", "families", "oem_tables", "fidelity_asks", NULL };
 	struct jv sd, sdev = { NULL, 0 }, smod = { NULL, 0 }, sstk = { NULL, 0 }, v;
 	struct omcid_persona *p;
 	u32 nd = 0, ns = 0, wd, ws;
 	s64 fmt;
 	if (!jv_strict(text, len, 32, true, &sd) || !jv_is(sd, '{'))
 		return fail(c, "the library is not one JSON object");
+	mv_hold(sd);   /* (W1438 PRF: its members are looked up one by one below) */
 	/* W1334 Part 4: the format first — an older document's members are not this format's, and its reason is the plain one */
 	if (member(sd, "format", &v) && jv_s64(v, &fmt) && fmt >= 1 && fmt < PROFILE_FORMAT)
 		return fail(c, "the library was %s", PROFILE_FORMAT_EARLIER);
@@ -3256,6 +3662,10 @@ static bool ship_parse(struct pctx *c, struct src *S, const char *text, u32 len)
 		return false;
 	if (member(sd, "oem_tables", &v) && !tabs_of(c, S, v))   /* W1299: before the devices that name them */
 		return false;
+	if (member(sd, "fidelity_asks", &v) && !fid_asks_of(c, v))   /* W1446 FL: before the devices that name them */
+		return false;
+	S->fasks = c->fasks;
+	S->nfasks = c->nfasks;
 	(void)member(sd, "devices", &sdev);
 	(void)member(sd, "models", &smod);
 	(void)member(sd, "families", &sstk);
@@ -3279,6 +3689,15 @@ static bool ship_parse(struct pctx *c, struct src *S, const char *text, u32 len)
 	return true;
 }
 
+/* the shipped text -> S's entries (the document's view, held by ship_parse, dropped on every return: W1438 PRF) */
+static bool ship_parse_held(struct pctx *c, struct src *S, const char *text, u32 len)
+{
+	u32 d = mv_depth();
+	bool ok = ship_parse(c, S, text, len);
+	mv_release(d);
+	return ok;
+}
+
 /* the shipped library's text parsed: a text that did not load carries the reason (ok false). NULL = out of memory */
 static struct src *ship_new(const char *text, u32 len, const char *tmpl_dir, omcid_lib_read_fn rd, void *user)
 {
@@ -3293,7 +3712,7 @@ static struct src *ship_new(const char *text, u32 len, const char *tmpl_dir, omc
 	c.user = user;
 	if (!text || !len) {
 		snprintf(S->error, sizeof S->error, "no library file");
-	} else if (ship_parse(&c, S, text, len)) {
+	} else if (ship_parse_held(&c, S, text, len)) {
 		S->ok = true;
 	} else {
 		snprintf(S->error, sizeof S->error, "%s", c.err[0] ? c.err : "the library does not load");
@@ -3330,7 +3749,7 @@ static bool export_members(struct pctx *c, struct jv doc)
  * never NULL but on an allocation failure; ok false = why in its error; name (28 bytes) = the device's name as far as read */
 static struct src *local_new(const struct src *ship, const char *file, const char *text, u32 len, bool export_ok, char *name)
 {
-	static const char *const TOP[] = { "format", "device", "model", NULL };
+	static const char *const TOP[] = { "format", "device", "model", "based_on", NULL };
 	static const char *const XTOP[] = { "format", "device", "model", "kind", "made_with", "based_on", "changes", "line",
 					    "verdict", NULL };
 	struct pctx c;
@@ -3405,8 +3824,20 @@ static struct src *local_new(const struct src *ship, const char *file, const cha
 		(void)fail(&c, "out of memory");
 		goto out;
 	}
-	if (!device_of(&c, dev, mod, p))
+	if (!device_held(&c, dev, mod, p))
 		goto out;
+	/* W1446 FL: the library device the profile was made from (its export's based_on name; the importer keeps it beside the
+	 * device: src/profile/pf_doc.c) — persona.json's fidelity is that device's. Absent, or not a name: none */
+	if (member(doc, "based_on", &v)) {
+		struct jv bn;
+		char bt[32] = "";
+		if (!jv_is(v, '{'))
+			(void)fail(&c, "based_on must be an object");
+		else if (member(v, "name", &bn) && jv_str(bn, bt, sizeof bt) && name_ok(bt) && !(p->based_on = lstrn(&c, bt, (u32)strlen(bt))))
+			(void)fail(&c, "out of memory");
+		if (c.err[0])
+			goto out;
+	}
 	S->p = p;
 	S->n = S->ndev = 1;
 	ok = true;
@@ -3607,6 +4038,8 @@ static struct lib_full *view_new(struct src *ship, const struct lset *L)
 	V->pub.p = ship->p;
 	V->pub.n = ship->n;
 	V->pub.ndev = ship->ndev;
+	V->pub.fasks = ship->fasks;   /* (W1446 FL) */
+	V->pub.nfasks = ship->nfasks;
 	if (L->nloc) {
 		struct omcid_persona *a = malloc((ship->n + L->nloc) * sizeof *a);
 		if (!a) {
@@ -3678,10 +4111,12 @@ static void att_sweep(const struct omcid_persona *const *bases, u32 nb);
 const struct omcid_library *omcid_library_refresh(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
 						  omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user)
 {
-	static char sbuf[OMCID_LIB_TEXT_MAX];
+	char *sbuf = malloc(OMCID_LIB_TEXT_MAX);
+	if (!sbuf)
+		return omcid_library_current();
 	/* (W1334 part M17: a path past the loader's bound is refused whole — the reasons that name it are sized from the bound) */
 	bool too_long = path_long(shipped_path) || path_long(tmpl_dir) || path_long(local_dir);
-	long sn = too_long ? -ENAMETOOLONG : rd ? rd(user, shipped_path, sbuf, sizeof sbuf) : -ENOENT;
+	long sn = too_long ? -ENAMETOOLONG : rd ? rd(user, shipped_path, sbuf, OMCID_LIB_TEXT_MAX) : -ENOENT;
 	struct sha256 h;
 	u8 key[SHA256_LEN];
 	struct src *ship;
@@ -3696,8 +4131,10 @@ const struct omcid_library *omcid_library_refresh(const char *shipped_path, cons
 		sha256_update(&h, sn == -ENOENT ? "a" : sn == -EFBIG ? "b" : sn == 0 ? "e" : sn == -ENAMETOOLONG ? "n" : "x", 1);
 	sha256_final(&h, key);
 	if (!(ship = src_find(key, NULL))) {
-		if (!(ship = ship_new(sn > 0 ? sbuf : NULL, sn > 0 ? (u32)sn : 0u, tmpl_dir, rd, user)))
+		if (!(ship = ship_new(sn > 0 ? sbuf : NULL, sn > 0 ? (u32)sn : 0u, tmpl_dir, rd, user))) {
+			free(sbuf);
 			return omcid_library_current();
+		}
 		WHY_FITS(WHY_LIB_LONG, 0, 10u, sizeof ship->error);   /* (a u32 in digits) */
 		WHY_FITS(WHY_LIB_READ, sizeof "larger than the loader reads", OMCID_LIB_PATH_MAX, sizeof ship->error);
 		if (sn == -ENAMETOOLONG)
@@ -3707,6 +4144,7 @@ const struct omcid_library *omcid_library_refresh(const char *shipped_path, cons
 				 "larger than the loader reads" : sn == 0 ? "empty" : "cannot be read");
 		memcpy(ship->key, key, sizeof key);
 	}
+	free(sbuf);
 	/* the local profiles (each read into a buffer of its own: locals_load) */
 	locals_load(&L, ship, local_dir, rd, ls, user);
 	view_key(ship, &L, key);
@@ -3932,14 +4370,16 @@ static bool inst_dec(const char *t, u32 max, u32 *out)
 	return v <= max;
 }
 
-/* a parent row's values {"ATTR": hex}: attribute 1-16, each once, the bytes 1-255 */
-static bool inst_vals(struct pctx *c, struct jv v, const char *what, struct omcid_inst_row *r)
+/* values {"ATTR": hex}: attribute 1-16, each once, the bytes 1-255 -> *out, *nout (a parent row's `values`; W1440 S3: a list
+ * row's values at one id, `id_values`) */
+static bool inst_vals_to(struct pctx *c, struct jv v, const char *what, const struct omcid_inst_val **out, u16 *nout)
 {
 	struct jit it;
 	struct jv k, x;
 	u32 n = jv_count(v);
 	struct omcid_inst_val *a;
 	u16 seen = 0;
+	*nout = 0;
 	if (!jv_is(v, '{') || !n || n > 16u)
 		return fail(c, "%s: values is an object of 1-16 attributes", what);
 	if (!(a = aalloc(c->A, n * (u32)sizeof *a)))
@@ -3955,9 +4395,105 @@ static bool inst_vals(struct pctx *c, struct jv v, const char *what, struct omci
 		    !(b = aalloc(c->A, len)) || !hex_n(h, b, len))
 			return fail(c, "%s: attribute %u's value is the hex of 1-255 bytes", what, (unsigned)attr);
 		seen |= omci_attr_bit((u8)attr);
-		a[r->nvals++] = (struct omcid_inst_val){ (u8)attr, (u8)len, b };
+		a[(*nout)++] = (struct omcid_inst_val){ (u8)attr, (u8)len, b };
 	}
-	r->vals = a;
+	*out = a;
+	return true;
+}
+
+static bool inst_vals(struct pctx *c, struct jv v, const char *what, struct omcid_inst_row *r)
+{
+	return inst_vals_to(c, v, what, &r->vals, &r->nvals);
+}
+
+/* W1440 S3: a list row's `id_values` {"ID": {"ATTR": hex}} — each id one of the row's, once. W1441 CR: beside it `id_common`
+ * {"ATTR": hex}, the values equal at EVERY id of the row stated once (src/presets/mib_rows.py id_values_compiled), id_values then
+ * holding per id only the others. Both are expanded HERE into r->idv: an entry per id of the row (the ids order), each its full
+ * set in attribute order, the common values' bytes SHARED (pointed to, never copied) — every consumer reads an id's values as it
+ * did (omcid_present.c). An attribute stated both in id_common and at an id is REFUSED: the compiler never writes one (common =
+ * equal at every id), and refusing leaves every reader one rule — common + own, no precedence to agree on. A row without
+ * id_common is read as before (id_values alone is this form with nothing common: r689's documents, an installed profile's
+ * mib_rows_text among them). vv / vc: the members, NULL where absent */
+/* (W1443 SV: the same form twice on a row — its values, id_common / id_values, and its Get values, id_get_common / id_get_values:
+ * one reader, its targets and member names) */
+struct idv_dst {
+	const char *mv, *mc;                     /* the members' names */
+	const struct omcid_inst_idval **idv;
+	u16 *nidv;
+	const struct omcid_inst_val **icv;
+	u16 *nicv;
+};
+static bool inst_idvals(struct pctx *c, const struct jv *vv, const struct jv *vc, const char *what, const struct omcid_inst_row *r,
+			const struct idv_dst *d)
+{
+	struct jit it;
+	struct jv key, y;
+	u32 n = vv ? jv_count(*vv) : 0;
+	struct omcid_inst_idval *a = NULL, *x;
+	u16 cmask = 0, nown = 0;
+	if (vc) {
+		if (!inst_vals_to(c, *vc, what, d->icv, d->nicv))
+			return false;
+		for (u16 k = 0; k < *d->nicv; k++)
+			cmask |= omci_attr_bit((*d->icv)[k].attr);
+	}
+	if (vv) {
+		if (!jv_is(*vv, '{') || !n || n > r->nids)
+			return fail(c, "%s: %s is an object of 1-%u of its ids", what, d->mv, (unsigned)r->nids);
+		if (!(a = aalloc(c->A, n * (u32)sizeof *a)))
+			return fail(c, "out of memory");
+		(void)jit_start(*vv, &it);
+	}
+	while (vv && jit_next(&it, &key, &y)) {
+		char kt[8] = "";
+		u32 id;
+		u16 i;
+		if (!jv_str(key, kt, sizeof kt) || !inst_dec(kt, 65535, &id))
+			return fail(c, "%s: %s: an id is a decimal 0-65535", what, d->mv);
+		for (i = 0; i < r->nids && r->ids[i] != id; i++)
+			;
+		if (i == r->nids)
+			return fail(c, "%s: %s names id %u, which is not one of its ids", what, d->mv, (unsigned)id);
+		for (i = 0; i < nown; i++)
+			if (a[i].id == id)
+				return fail(c, "%s: %s names id %u twice", what, d->mv, (unsigned)id);
+		a[nown].id = (u16)id;
+		if (!inst_vals_to(c, y, what, &a[nown].vals, &a[nown].nvals))
+			return false;
+		for (i = 0; i < a[nown].nvals; i++)
+			if (cmask & omci_attr_bit(a[nown].vals[i].attr))
+				return fail(c, "%s: %s states attribute %u at id %u, which %s states for every id", what, d->mv,
+					    (unsigned)a[nown].vals[i].attr, (unsigned)id, d->mc);
+		nown++;
+	}
+	if (!*d->nicv) {
+		*d->idv = a;
+		*d->nidv = nown;
+		return true;
+	}
+	if (!(x = aalloc(c->A, r->nids * (u32)sizeof *x)))
+		return fail(c, "out of memory");
+	for (u16 j = 0; j < r->nids; j++) {
+		const struct omcid_inst_val *by[17] = { NULL };
+		const struct omcid_inst_idval *o = NULL;
+		struct omcid_inst_val *w;
+		u16 m = 0;
+		for (u16 i = 0; i < nown && !o; i++)
+			if (a[i].id == r->ids[j])
+				o = &a[i];
+		for (u16 k = 0; k < *d->nicv; k++)
+			by[(*d->icv)[k].attr] = &(*d->icv)[k];
+		for (u16 k = 0; o && k < o->nvals; k++)
+			by[o->vals[k].attr] = &o->vals[k];
+		if (!(w = aalloc(c->A, (*d->nicv + (o ? o->nvals : 0u)) * (u32)sizeof *w)))
+			return fail(c, "out of memory");
+		for (u8 t = 1; t <= 16u; t++)
+			if (by[t])
+				w[m++] = *by[t];
+		x[j] = (struct omcid_inst_idval){ r->ids[j], m, w };
+	}
+	*d->idv = x;
+	*d->nidv = r->nids;
 	return true;
 }
 
@@ -3992,7 +4528,8 @@ static bool inst_parents(struct pctx *c, struct jv v, const char *what, struct o
 static bool inst_row(struct pctx *c, struct jv x, const struct omcid_persona *p, u32 k, struct omcid_inst_row *r)
 {
 	static const char *const LIST[] = { "class", "evidence", "ids", "modes", "named", "unit", "named_by_id", "not_uploaded",
-					    "not_uploaded_in", NULL };
+					    "not_uploaded_in", "id_common", "id_values", "id_get_common", "id_get_values",
+					    "get_own", "default_alloc_ids", "unassigned_alloc_id", NULL };
 	static const char *const PARENT[] = { "class", "evidence", "parents", "modes", "values", "named", "unit", "not_uploaded",
 					      "not_uploaded_in", NULL };
 	char what[40], sub[56];
@@ -4070,6 +4607,29 @@ static bool inst_row(struct pctx *c, struct jv x, const struct omcid_persona *p,
 		if (r->modes && (r->nu_modes & ~r->modes))
 			return fail(c, "%s: not_uploaded_in names a mode the row does not hold in", what);
 	}
+	/* W1443 EA2: a T-CONT row's ids whose Alloc-ID is the default allocation's (the unit's ONU-ID: omcid_present.c presents the
+	 * engine's own) — a set of the row's ids, on 262 alone */
+	if (member(x, "default_alloc_ids", &v)) {
+		if (r->cls != 262 || !inst_ids(c, v, 1, what, &r->dalloc, &r->ndalloc))
+			return r->cls != 262 ? fail(c, "%s: default_alloc_ids on a T-CONT (262) row alone", what) : false;
+		for (u16 i = 0; i < r->ndalloc; i++) {
+			bool in = false;
+			for (u16 j = 0; j < r->nids && !in; j++)
+				in = r->ids[j] == r->dalloc[i];
+			if (!in)
+				return fail(c, "%s: default_alloc_ids names %u, not an id of the row", what, (unsigned)r->dalloc[i]);
+		}
+	}
+	/* W1444 UM: the firmware's "no Alloc-ID" marker of an unassigned T-CONT (00ff / ffff) — 262 alone */
+	if (member(x, "unassigned_alloc_id", &v)) {
+		u8 mk[2];
+		if (r->cls != 262 || !hex_bytes(c, v, mk, 2, "unassigned_alloc_id"))
+			return r->cls != 262 ? fail(c, "%s: unassigned_alloc_id on a T-CONT (262) row alone", what) : false;
+		r->unalloc = (u16)(mk[0] << 8 | mk[1]);
+		if (r->unalloc != 0x00ffu && r->unalloc != 0xffffu)
+			return fail(c, "%s: unassigned_alloc_id is 00ff or ffff", what);
+		r->has_unalloc = true;
+	}
 	if (member(x, "named_by_id", &v)) {
 		struct jit it;
 		struct jv key, y;
@@ -4099,6 +4659,20 @@ static bool inst_row(struct pctx *c, struct jv x, const struct omcid_persona *p,
 			r->nbyid++;
 		}
 		r->byid = a;
+	}
+	{   /* (W1440 S3: checked against ids_alone in rows_body; W1441 CR: id_common beside it; W1443 SV: the Get values the same way) */
+		const struct idv_dst dv = { "id_values", "id_common", &r->idv, &r->nidv, &r->icv, &r->nicv },
+				     dg = { "id_get_values", "id_get_common", &r->gdv, &r->ngdv, &r->gcv, &r->ngcv };
+		struct jv vc;
+		bool hv = member(x, "id_values", &v), hc = member(x, "id_common", &vc);
+		if ((hv || hc) && !inst_idvals(c, hv ? &v : NULL, hc ? &vc : NULL, what, r, &dv))
+			return false;
+		if (member(x, "get_own", &v) && !inst_named(c, v, what, &r->gown))
+			return false;
+		hv = member(x, "id_get_values", &v);
+		hc = member(x, "id_get_common", &vc);
+		if ((hv || hc) && !inst_idvals(c, hv ? &v : NULL, hc ? &vc : NULL, what, r, &dg))
+			return false;
 	}
 	return true;
 }
@@ -4132,7 +4706,7 @@ static bool inst_text(struct pctx *c, struct jv v, const struct omcid_persona *p
  * profile document's copy: the id names the model it was compiled for, any well-formed id) -> *doc; false = why (c->err) */
 static bool rows_frame(struct pctx *c, const char *text, u32 len, const char *want_id, struct jv *doc)
 {
-	static const char *const TOP[] = { "format", "id", "texts", "instances", NULL };
+	static const char *const TOP[] = { "format", "id", "texts", "instances", "upload", NULL };
 	struct jv v;
 	char s[48] = "";
 	if (!jv_strict(text, len, 32, true, doc) || !jv_is(*doc, '{'))
@@ -4160,13 +4734,118 @@ static bool rows_beside_of(struct pctx *c, struct jv doc, bool *out)
 	return true;
 }
 
+/* W1440 part S2: ONE compiled upload plan's records (hex of the packed records, THE COMPILED ROWS `upload`) -> pl, in c's
+ * arena. The loader BOUNDS what it reads (the compile checked the facts: lib_dist.py upload_compile): 1-OMCID_UPLOAD_RECS_MAX
+ * records of class (2) id (2) mask (2) kind (1) length (1) body; a PLAIN record no body, a RAW one at most 26 bytes, a VALUES one
+ * (attribute 1-16 of its mask, ascending, length 1-26, bytes)… holding 1-26 bytes in all; nothing past the last record */
+static bool upload_recs(struct pctx *c, struct jv v, const char *what, struct omcid_upload_plan *pl)
+{
+	char *t;
+	u8 *b = NULL;
+	u32 n = 0, nb, o, k = 0;
+	bool ok;
+	struct omcid_upload_rec *r;
+	/* (the hex text is read into a buffer of its own, given back at once: the attachment keeps the bytes alone) */
+	t = jv_is(v, '"') ? malloc(v.n + 1u) : NULL;
+	ok = t && jv_str(v, t, v.n + 1u) && (n = (u32)strlen(t)) && !(n % 2u) && (b = aalloc(c->A, n / 2u)) && hex_n(t, b, n / 2u);
+	free(t);
+	if (!ok)
+		return fail(c, "%s: records is hex of the packed records, not empty", what);
+	nb = n / 2u;
+	for (o = 0; o + 8u <= nb; o += 8u + b[o + 7])
+		k++;
+	if (o != nb || !k || k > OMCID_UPLOAD_RECS_MAX)
+		return fail(c, "%s: records holds 1-%u whole records", what, (unsigned)OMCID_UPLOAD_RECS_MAX);
+	if (!(r = aalloc(c->A, k * (u32)sizeof *r)))
+		return fail(c, "out of memory");
+	pl->recs = r;
+	pl->nrecs = (u16)k;
+	for (o = 0; o < nb; o += 8u + b[o + 7], r++) {
+		r->cls = get_be16(b + o);
+		r->inst = get_be16(b + o + 2u);
+		r->mask = get_be16(b + o + 4u);
+		r->kind = b[o + 6];
+		r->len = b[o + 7];
+		r->body = b + o + 8u;
+		if (r->kind > OMCID_UPR_RAW || (r->kind == OMCID_UPR_PLAIN && r->len) || (r->kind == OMCID_UPR_VALUES && !r->len) ||
+		    (r->kind == OMCID_UPR_RAW && r->len > OMCID_MIB_COPY_VALUES))
+			return fail(c, "%s: record %u (class %u): a plain record has no body, a values one some, a raw one at most %u "
+				    "bytes", what, (unsigned)(r - pl->recs), (unsigned)r->cls, (unsigned)OMCID_MIB_COPY_VALUES);
+		if (r->kind == OMCID_UPR_VALUES) {
+			u32 q = 0, sum = 0;
+			u8 last = 0;
+			while (q < r->len) {
+				u8 a = r->body[q], l = q + 1u < r->len ? r->body[q + 1u] : 0;
+				if (a < 1u || a > 16u || a <= last || !(r->mask & omci_attr_bit(a)) || !l || q + 2u + l > r->len)
+					return fail(c, "%s: record %u (class %u): an upload-only value is (attribute of its mask, ascending, "
+						    "length 1-%u, its bytes)", what, (unsigned)(r - pl->recs), (unsigned)r->cls,
+						    (unsigned)OMCID_MIB_COPY_VALUES);
+				last = a;
+				sum += l;
+				q += 2u + l;
+			}
+			if (sum > OMCID_MIB_COPY_VALUES)
+				return fail(c, "%s: record %u (class %u): its upload-only values hold more than %u bytes", what,
+					    (unsigned)(r - pl->recs), (unsigned)r->cls, (unsigned)OMCID_MIB_COPY_VALUES);
+		}
+	}
+	return true;
+}
+
+/* W1440 part S2: the rows document's `upload` (absent: none) -> out->plans: 1-OMCID_UPLOAD_PLANS_MAX plans {modes, evidence,
+ * unknown, records}, at most one holding in a mode (a plan without modes holds in every mode: then it is the only one) */
+static bool upload_plans(struct pctx *c, struct jv doc, const struct omcid_persona *p, struct omcid_inst *out)
+{
+	static const char *const PLAN[] = { "modes", "evidence", "unknown", "records", NULL };
+	struct jv v, x, y;
+	struct jit it;
+	struct omcid_upload_plan *a;
+	u32 n, k = 0;
+	char what[24];
+	if (!member(doc, "upload", &v))
+		return true;
+	if (!jv_is(v, '[') || !(n = jv_count(v)) || n > OMCID_UPLOAD_PLANS_MAX)
+		return fail(c, "upload is a list of 1-%u plans", (unsigned)OMCID_UPLOAD_PLANS_MAX);
+	if (!(a = aalloc(c->A, n * (u32)sizeof *a)))
+		return fail(c, "out of memory");
+	(void)jit_start(v, &it);
+	while (jit_next(&it, NULL, &x)) {
+		struct omcid_upload_plan *pl = &a[k];
+		u32 w;
+		s64 u;
+		memset(pl, 0, sizeof *pl);
+		snprintf(what, sizeof what, "upload plan %u", (unsigned)k);
+		if (!jv_is(x, '{') || !keys_ok(c, x, PLAN, what, NULL))
+			return fail(c, "%s: {modes, evidence, unknown, records}", what);
+		if (member(x, "modes", &y) && !inst_modes(c, y, p, what, &pl->modes))
+			return false;
+		if (!member(x, "evidence", &y) || !word_of(c, y, ROW_EV, what, &w))
+			return fail(c, "%s: its evidence is model or provisional", what);
+		pl->evidence = w ? OMCID_PEV_PROVISIONAL : OMCID_PEV_MODEL;
+		if (!member(x, "records", &y) || !upload_recs(c, y, what, pl))
+			return false;
+		if (member(x, "unknown", &y)) {
+			if (!vint(c, y, 1, pl->nrecs, what, &u))
+				return fail(c, "%s: unknown is 1 to its record count", what);
+			pl->unknown = (u16)u;
+		}
+		for (u32 q = 0; q < k; q++)
+			if (!a[q].modes || !pl->modes || (a[q].modes & pl->modes))
+				return fail(c, "%s: holds in a mode plan %u holds in (one plan a mode)", what, (unsigned)q);
+		k++;
+	}
+	out->plans = a;
+	out->nplans = k;
+	return true;
+}
+
 /* THE DOCUMENT (text, len bytes) of p's rows -> *out (want_id: rows_frame's; shipped: p is a model of the shipped index, else a
  * profile document's — its text-or-not checked at its parse, rows_named_of), every member in c's arena; false = why */
 static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char *text, u32 len, const char *want_id,
 		      bool shipped, struct omcid_inst *out)
 {
 	static const char *const INST[] = { "rows", "not_created", "not_decoded", "ids_alone", "values_not_decoded", "beside_text",
-					    NULL };
+					    "value_unknown", NULL };
 	static const char *const TEXTS[] = { "model", "provisional", NULL };
 	struct jv x, v, y;
 	struct jit it;
@@ -4179,13 +4858,15 @@ static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char 
 		return false;
 	if (!text_rows_one(c, p, x))   /* (W1334 part M34: the attach — a shipped model's text and its rows document meet here) */
 		return false;
+	if (!upload_plans(c, x, p, out))   /* W1440 part S2: the upload plans (x is the document until the rows reuse it) */
+		return false;
 	if (!member(x, "texts", &v) || !jv_is(v, '{') || !keys_ok(c, v, TEXTS, "texts", NULL))
 		return fail(c, "texts is an object {model, provisional}");
 	for (u32 e = 0; e < 2u; e++)
 		if (member(v, TEXTS[e], &y) && !inst_text(c, y, p, TEXTS[e], out, e))
 			return false;
 	if (!member(x, "instances", &v) || !jv_is(v, '{') || !keys_ok(c, v, INST, "instances", NULL))
-		return fail(c, "instances: {rows, not_created, not_decoded, ids_alone, values_not_decoded, beside_text}");
+		return fail(c, "instances: {rows, not_created, not_decoded, ids_alone, value_unknown, values_not_decoded, beside_text}");
 	if (!rows_beside_of(c, x, &out->beside_text))
 		return false;
 	/* W1431 §1.2: a SHIPPED model's index says whether it states its own MIB text, and its rows must say the same */
@@ -4213,6 +4894,12 @@ static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char 
 		return fail(c, "not_decoded is a list of at most %u classes", (unsigned)OMCID_INST_ROWS_MAX);
 	/* W1334 part M9: the classes DECODED IN THEIR IDS ALONE — bounded, ascending (omcid_persona_module_gives searches them), each a
 	 * class a row of the document states */
+	if (member(v, "value_unknown", &y)) {   /* W1440 S3J: the shown instances' zero bytes, counted at the compile */
+		s64 u;
+		if (!vint(c, y, 1, 0x7fffffff, "value_unknown", &u))
+			return fail(c, "value_unknown is a whole number 1 or more (absent = none)");
+		out->value_unknown = (u32)u;
+	}
 	if (member(v, "ids_alone", &y)) {
 		if (jv_count(y) > OMCID_INST_ROWS_MAX || !vids(c, y, "ids_alone", false, &out->ids_alone, &out->nids_alone) ||
 		    !out->nids_alone)
@@ -4233,8 +4920,20 @@ static bool rows_body(struct pctx *c, const struct omcid_persona *p, const char 
 		bool alone = false;
 		for (u32 i = 0; i < out->nids_alone && !alone; i++)
 			alone = out->ids_alone[i] == rows[r].cls;
-		if (!rows[r].parent && rows[r].not_uploaded && !alone)   /* persona-mutant:list_nu_alone */
+		bool qos = rows[r].cls == 262 || rows[r].cls == 277 || rows[r].cls == 278;   /* (W1440 S4c: compiled as an ids-alone row's) */
+		bool uni = omcid_shown_over_owned(rows[r].cls);   /* (W1443 SV: the UNI / VEIP's shown values: mib_rows SHOWN_OVER_OWNED) */
+		if (!rows[r].parent && rows[r].not_uploaded && !alone && !qos)   /* persona-mutant:list_nu_alone */
 			return fail(c, "row %u (class %u): not_uploaded on a list row of a class not in ids_alone (its lines carry it)",
+				    (unsigned)r, (unsigned)rows[r].cls);
+		/* (W1440 S3: a row's values per id are an ids-alone row's alone — any other list row's values are its lines; W1440 S4c:
+		 * and a QoS row's, 262 / 277 / 278, whose lines the engine keeps — its values are the SHOWN image of the bound entity,
+		 * omcid_present.c THE BINDING RULE) */
+		if (rows[r].nidv && !alone && !qos && !uni)
+			return fail(c, "row %u (class %u): id_values on a list row of a class not in ids_alone (its lines carry them)",
+				    (unsigned)r, (unsigned)rows[r].cls);
+		/* (W1443 SV: a Get value is a SHOWN value over an instance the module holds — a class in its ids alone, the UNI, the VEIP) */
+		if ((rows[r].ngdv || rows[r].gown) && !alone && !uni)
+			return fail(c, "row %u (class %u): id_get_values on a list row of a class not in ids_alone, nor the UNI / VEIP",
 				    (unsigned)r, (unsigned)rows[r].cls);
 	}
 	if (member(v, "values_not_decoded", &y)) {
@@ -4440,8 +5139,10 @@ static bool rows_get(const struct lib_full *V, struct oem_att *a, char *why, siz
 	c.A = &a->RA;
 	if (n > 0 && !(ok = rows_body(&c, &a->p, buf, (u32)n, a->S->ship ? NULL : a->p.model_id, !a->S->ship, &a->inst)))
 		snprintf(why, cap, "%s", c.err[0] ? c.err : "the rows do not load");
-	for (u32 e = 0; ok && a->p.rows_on_stated && e < 2u; e++) {
-		/* W1334 part O6b: rows_in_force names only a class some row of the document is (an export writes no other) */
+	for (u32 e = 0; ok && a->p.rows_on_stated && e < 1u; e++) {
+		/* W1334 part O6b: rows_in_force names only a class some row of the document is (an export writes no other). W1443 RT:
+		 * `model` alone — `provisional` naming no row is the CONSENT the export carries (the base consented: what is held
+		 * while provisional with no row to carry it, D7, is not held here either: omcid_persona_consent_of) */
 		bool any = false;
 		for (u32 r = 0; r < a->inst.nrows && !any; r++)
 			any = a->inst.rows[r].evidence == (e ? OMCID_PEV_PROVISIONAL : OMCID_PEV_MODEL);

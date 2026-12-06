@@ -2,7 +2,6 @@
 'require view';
 'require form';
 'require uci';
-'require dom';
 'require rpc';
 'require tools.gpon as gpon';
 'require tools.gpon_svg as gsvg';
@@ -336,7 +335,7 @@ return view.extend({
 		const self = this;
 		window.setTimeout(function() {
 			Promise.all([ L.resolveDefault(callGoiDecode(), { error: 'rpc' }), L.resolveDefault(gpon.callStatus(), {}) ]).then(function(r) {
-				dom.content(decoded, self.decoded(r[0] || { error: 'rpc' }, r[1] || {}));
+				ppt.content(decoded, self.decoded(r[0] || { error: 'rpc' }, r[1] || {}));
 			});
 		}, 0);
 

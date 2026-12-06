@@ -1,0 +1,518 @@
+{
+  "format": "olt-reads-1",
+  "model": "ptin_ont7sfu_bl",
+  "about": "W1443 part DVT: THE TRANSCRIPTION — the decision values the OLT reads from ptin_ont7sfu_bl's OEM ONT (upload and Get), each value transcribed from the record its src names; no front end writes this file. decision_values.py reads it beside a front end's own olt_reads (the model's evidence document), one key in one of them only; a value no record gives is left out. W1445 part OC2: the model's reference is now the ONT's own RECORDING (oem_upload_refs.json kind `recording`): the upload side is read from it, so every upload value here is `unknown` (decision_values refuses a transcribed one beside a recording).",
+  "olt_reads": {
+    "256.4": {
+      "upload": "unknown",
+      "get": "01",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: = the ONT's display 1 (walked)",
+      "tag": "DATA"
+    },
+    "256.6": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1442_parts/HT.md §1: upload constant 0; the display 0",
+      "tag": "DATA"
+    },
+    "257.4": {
+      "upload": "unknown",
+      "get": "01",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1442_parts/HT.md §1: upload 1; the display 1",
+      "tag": "DATA"
+    },
+    "257.5": {
+      "upload": "unknown",
+      "get": "01",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1442_parts/HT.md §1: upload 1; the display 1",
+      "tag": "DATA"
+    },
+    "257.6": {
+      "upload": "unknown",
+      "get": "0024",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: / display read ptin_fill_me_ont2_g's struct, latch 2: 0x24 @0x1c3a4",
+      "tag": "DATA"
+    },
+    "257.7": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: / display read the struct, latch 2: 0 @0x1c3b8",
+      "tag": "DATA"
+    },
+    "257.8": {
+      "upload": "unknown",
+      "get": "01",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1442_parts/HT.md §0.3 / §1: upload 1; the display 1",
+      "tag": "DATA"
+    },
+    "257.9": {
+      "upload": "unknown",
+      "get": "unknown",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1442_parts/HT.md §0.3: upload case 9 = 0x0020; not displayed, the Get's struct word not read",
+      "tag": "DATA"
+    },
+    "263.1": {
+      "upload": "unknown",
+      "get": "01",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1442_parts/HT.md §1: upload 1; the display 1",
+      "tag": "DATA"
+    },
+    "263.2": {
+      "upload": "unknown",
+      "get": "0008",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1442_parts/HT.md §1: the OEM's upload code 7; the display 8 (upload-next immediates, Get / display a struct)",
+      "tag": "DATA"
+    },
+    "263.3": {
+      "upload": "unknown",
+      "get": "0030",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1442_parts/HT.md §1: the OEM's upload code 0x0050; the display 0x0030",
+      "tag": "DATA"
+    },
+    "263.4": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1442_parts/HT.md §1: upload 0; the display 0",
+      "tag": "DATA"
+    },
+    "263.5": {
+      "upload": "unknown",
+      "get": "01",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1442_parts/HT.md §1: upload 1; the display 1 (stated since W1446 OC3, the decision: ledger display-263-5)",
+      "tag": "DATA"
+    },
+    "262.1@0x8000": {
+      "upload": "unknown",
+      "get": "empty",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1440_parts/S4D.md §0.4 / §6.2 — the OEM's dispatcher hands a Get of 262 / 277 / 278 to no handler: result 0, no attribute (the evidence's dispatcher[\"9\"])",
+      "tag": "DATA"
+    },
+    "262.1": {
+      "upload": "unknown",
+      "get": "empty",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1440_parts/S4D.md §0.4 / §6.2 — the OEM's dispatcher hands a Get of 262 / 277 / 278 to no handler: result 0, no attribute (the evidence's dispatcher[\"9\"])",
+      "tag": "DATA"
+    },
+    "262.2": {
+      "upload": "unknown",
+      "get": "empty",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1440_parts/S4D.md §0.4 / §6.2 — the OEM's dispatcher hands a Get of 262 / 277 / 278 to no handler: result 0, no attribute (the evidence's dispatcher[\"9\"])",
+      "tag": "DATA"
+    },
+    "262.3": {
+      "upload": "unknown",
+      "get": "empty",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1440_parts/S4D.md §0.4 / §6.2 — the OEM's dispatcher hands a Get of 262 / 277 / 278 to no handler: result 0, no attribute (the evidence's dispatcher[\"9\"])",
+      "tag": "DATA"
+    },
+    "262.in_use": {
+      "upload": "unknown",
+      "src": "upload: READ from the recording (W1445); W1442_parts/HT.md §0.2: 0x8000 uploads Alloc-ID 0x0001, 0x8001-0x8007 0x00ff",
+      "tag": "DATA"
+    },
+    "277.6": {
+      "upload": "unknown",
+      "get": "empty",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1440_parts/S4D.md §0.4 / §6.2 — the OEM's dispatcher hands a Get of 262 / 277 / 278 to no handler: result 0, no attribute (the evidence's dispatcher[\"9\"])",
+      "tag": "DATA"
+    },
+    "277.7": {
+      "upload": "unknown",
+      "get": "empty",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1440_parts/S4D.md §0.4 / §6.2 — the OEM's dispatcher hands a Get of 262 / 277 / 278 to no handler: result 0, no attribute (the evidence's dispatcher[\"9\"])",
+      "tag": "DATA"
+    },
+    "277.8": {
+      "upload": "unknown",
+      "get": "empty",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1440_parts/S4D.md §0.4 / §6.2 — the OEM's dispatcher hands a Get of 262 / 277 / 278 to no handler: result 0, no attribute (the evidence's dispatcher[\"9\"])",
+      "tag": "DATA"
+    },
+    "278.1": {
+      "upload": "unknown",
+      "get": "empty",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1440_parts/S4D.md §0.4 / §6.2 — the OEM's dispatcher hands a Get of 262 / 277 / 278 to no handler: result 0, no attribute (the evidence's dispatcher[\"9\"])",
+      "tag": "DATA"
+    },
+    "278.2": {
+      "upload": "unknown",
+      "get": "empty",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1440_parts/S4D.md §0.4 / §6.2 — the OEM's dispatcher hands a Get of 262 / 277 / 278 to no handler: result 0, no attribute (the evidence's dispatcher[\"9\"])",
+      "tag": "DATA"
+    },
+    "278.3": {
+      "upload": "unknown",
+      "get": "empty",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1440_parts/S4D.md §0.4 / §6.2 — the OEM's dispatcher hands a Get of 262 / 277 / 278 to no handler: result 0, no attribute (the evidence's dispatcher[\"9\"])",
+      "tag": "DATA"
+    },
+    "278.4": {
+      "upload": "unknown",
+      "get": "empty",
+      "src": "upload: READ from the recording (W1445: the reference is the ONT's own recording, never transcribed); Get: W1440_parts/S4D.md §0.4 / §6.2 — the OEM's dispatcher hands a Get of 262 / 277 / 278 to no handler: result 0, no attribute (the evidence's dispatcher[\"9\"])",
+      "tag": "DATA"
+    },
+    "5.1@0x0101": {
+      "upload": "unknown",
+      "get": "18",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-921 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "5.1@0x0103": {
+      "upload": "unknown",
+      "get": "26",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-921 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "5.2@0x0101": {
+      "upload": "unknown",
+      "get": "18",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-921 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "5.2@0x0103": {
+      "upload": "unknown",
+      "get": "26",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-921 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "5.3@0x0101": {
+      "upload": "unknown",
+      "get": "01",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-921 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "5.3@0x0103": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-921 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "5.6@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-921 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "5.6@0x0103": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-921 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "5.7@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-921 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "5.7@0x0103": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-921 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.1@0x0101": {
+      "upload": "unknown",
+      "get": "18",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.1@0x0102": {
+      "upload": "unknown",
+      "get": "20",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.1@0x0103": {
+      "upload": "unknown",
+      "get": "26",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.1@0x0181": {
+      "upload": "unknown",
+      "get": "f8",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.2@0x0101": {
+      "upload": "unknown",
+      "get": "01",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.2@0x0102": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.2@0x0103": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.2@0x0181": {
+      "upload": "unknown",
+      "get": "01",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.6@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.6@0x0102": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.6@0x0103": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.6@0x0181": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.8@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.8@0x0102": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.8@0x0103": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.8@0x0181": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.10@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.10@0x0102": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.10@0x0103": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.10@0x0181": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.11@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.11@0x0102": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.11@0x0103": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.11@0x0181": {
+      "upload": "unknown",
+      "get": "08",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.12@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.12@0x0102": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.12@0x0103": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.12@0x0181": {
+      "upload": "unknown",
+      "get": "24",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.13@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.13@0x0102": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.13@0x0103": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.13@0x0181": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.14@0x0101": {
+      "upload": "unknown",
+      "get": "00000000",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.14@0x0102": {
+      "upload": "unknown",
+      "get": "00000000",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.14@0x0103": {
+      "upload": "unknown",
+      "get": "00000000",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "6.14@0x0181": {
+      "upload": "unknown",
+      "get": "00000000",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-922 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "11.1@0x0101": {
+      "upload": "unknown",
+      "get": "22",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-906 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "11.2@0x0101": {
+      "upload": "unknown",
+      "get": "22",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-906 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "11.3@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-906 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "11.4@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-906 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "11.5@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-906 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "11.8@0x0101": {
+      "upload": "unknown",
+      "get": "0000",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-906 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "11.9@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-906 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "11.10@0x0101": {
+      "upload": "unknown",
+      "get": "0000",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-906 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "11.11@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-906 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "11.12@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-906 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "11.13@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-906 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "11.14@0x0101": {
+      "upload": "unknown",
+      "get": "00",
+      "src": "upload: READ from the recording (W1445); Get: the unit's own display buga-906 of 2026-12-03, on fibre after the OLT's provisioning (the firmware's Get reads the struct the display prints: W1442 HT §6 / get_side); private file, its non-identity field transcribed",
+      "tag": "DATA"
+    },
+    "257.2@0x0000": {
+      "get": "80",
+      "src": "recording (W1446 RM): the household's ONT7-SFU on its line, 2026-12-03 (its log table, ptinlog2rec), recording-omci_trace.txt — the ONT's own Get answer, first at seq 13",
+      "tag": "DATA"
+    }
+  },
+  "line": {
+    "matched": {
+      "verdict": "SAME SET-UP",
+      "tool": "omci-utils-ng/tools/corpus/olt_setup_diff.py",
+      "date": "2026-12-03",
+      "image": "r694",
+      "src": "TASKS #820, the third trial (2026-12-03, 120 s, by name): olt_setup_diff.py against the real ONT's own session reads VERDICT: SAME SET-UP — set-up requests 126 / 126 aligned equal, ONLY A 0, ONLY B 0, REORDERED 0, OTHER VALUES 0 (the Set of the Alloc-ID on T-CONT 0x8001 and the 56 Sets of 277 attribute 7 included); evidence private (~/ma5671a_scratch_keep/agents/G1/trial/ptin_trial3/setup_diff.txt). Not switched: the line does not run the model."
+    }
+  }
+}

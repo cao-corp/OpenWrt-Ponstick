@@ -425,6 +425,65 @@
     "marks": [],
     "swlog_entries": 0
    }
+  },
+  {
+   "match": "^2026\\-11\\-28_r684_dn_provider_alcl$",
+   "maker": "probably",
+   "filed": "2026-11-28_r684_dn_provider_alcl",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-11\\-30_r684_dn_provider_zte$",
+   "maker": "probably",
+   "filed": "2026-11-30_r684_dn_provider_zte",
+   "evidence": {
+    "board": "unknown None",
+    "env_keys": [
+     "gSerial"
+    ],
+    "gserial_vendor": null,
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   },
+   "vendor": "HWTC",
+   "board": "unknown"
+  },
+  {
+   "match": "^2026\\-11\\-30_dev_pavel$",
+   "maker": "factory",
+   "filed": "2026-11-30_dev_pavel",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "swlog_0",
+     "swlog_1",
+     "swlog_2",
+     "swlog_3"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial",
+     "the factory firmware's upgrade log swlog"
+    ],
+    "swlog_entries": 4
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
   }
  ]
 }

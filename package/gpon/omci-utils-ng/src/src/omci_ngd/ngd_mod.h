@@ -11,7 +11,8 @@
  *   · logs under its own tag on its own socket and, in the supervisor, has its console (what it printed on stdout / stderr
  *     as a process, which procd put in the log as "<name>[<pid>]: …") turned into the same log lines — slog_thread().
  * A module that returns on SIGTERM (`stoppable`, the EEPROM monitor: it flushes its pending env saves) is joined at the host's
- * stop; one that never returns (ocal: the vendor's server was killed, measured rc 143) ends with the process.
+ * stop; one that does not (ocal: the vendor's server was killed, measured rc 143) ends with the process — or earlier by its own
+ * end (ocal: /dev/optic0 did not open, or a client sent `quit`): its thread is detached, the host releases it (ngd_mod_release).
  * Each module's children are its own: the host reaps only the pids it started (omci_ngd's reap()), never waitpid(-1). */
 #ifndef NGD_MOD_H
 #define NGD_MOD_H
@@ -44,6 +45,9 @@ int ngd_mod_signal(struct ngd_mod *m, int sig);
 /* Stop a stoppable module: SIGTERM, then wait up to wait_ms for its loop to return. Its exit code, or -ETIMEDOUT (the thread
  * is left; the process is about to end). A module that is not stoppable, or not running: 0 at once. */
 int ngd_mod_stop(struct ngd_mod *m, u32 wait_ms);
+/* A module that is not stoppable and whose loop returned: its (detached) thread is past its last use of m, so its four
+ * descriptors are closed and it is no longer started (nothing left to poll or read). Anything else: nothing. */
+void ngd_mod_release(struct ngd_mod *m);
 /* W1038 (R4 #8): a module's detached children (the EEPROM monitor's hand-over, its reboot) are reaped by the module's own loop
  * (kids[], sfp_io_rt.c) — so one still running when the loop ENDED (a crash, the stop, a module given up for the boot) stayed a
  * zombie until the process exited. The host calls this at each of its wake-ups (a child's SIGCHLD is one): while the loop is not

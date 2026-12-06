@@ -212,7 +212,7 @@
  *             its values_by_id of that id over them; at every cell coordinate (src/presets/ident_cells.py COORDS: 256.1 / .2,
  *             257.1 / .2 / .3, 7.I.1-6) the filler; ONU-G attribute 4 = the module's TM option (2); a per_unit attribute zero;
  *             NOT the class's defaults (they are the class's initial image, laid by that one mechanism — W1334 §5.3 THE
- *             BINDING). The engine-owned classes (mib_rows.py ENGINE_OWNED) are written like any row and carry no value.
+ *             BINDING). The engine-owned classes (mib_rows.py ENGINE_OWNED) are written like any row and carry no value — but 262 / 277 / 278 (ENGINE_VALUED, W1440 S4c): no line, their values per id in the row's id_values.
  *     instances  {rows, not_created, not_decoded, ids_alone, values_not_decoded, beside_text}: rows — one per source row, in its order, at most
  *             OMCID_INST_ROWS_MAX: {"class", "evidence": model | provisional} + "ids": [id…] (a LIST row: the set, 1-
  *             OMCID_INST_IDS_MAX distinct ids) or "parents": [{"class"[, "except_ids": [id…]]}…] (a PARENT row: 1-8 parent
@@ -232,13 +232,35 @@
  *             the class tables upload neither stated, defaulted nor per unit, src/presets/lib_dist.py ids_alone; such a class
  *             has no line in the texts, and its rows carry class, evidence, ids | parents, modes and not_uploaded /
  *             not_uploaded_in where stated — on a list row `true` alone (W1435 §3.2, part M32 (3): the template's line at each of
- *             its ids is laid hidden in those modes; a list row of any other class carries none) — no value, nothing named) and values_not_decoded WORDS (1-OMCID_INST_WORDS_MAX characters: what persona.base.
+ *             its ids is laid hidden in those modes; a list row of any other class carries none) — nothing named; a list row
+ *             "id_common": {"ATTR": hex} then "id_values": {"ID": {"ATTR": hex}} (W1441 CR: the values EQUAL AT EVERY ID of the
+ *             row once in id_common, id_values per id only the others — an id with none of its own absent, a member absent when
+ *             empty, never one attribute in both; an id's values are the two together, the loader expands them per id;
+ *             W1440 S3: its values at that id, an id of the row, each id once — the bytes
+ *             of the shown-only instance where the module does not hold the id, omcid_present.c; W1440 S4c: likewise a list row of
+ *             the QoS classes 262 / 277 / 278, whose values at an id are the OLT's view of that T-CONT / queue / scheduler — and
+ *             where 277's state attributes 6 (4 bytes) and 7 (2) and 278's 1 and 2 (2 each) at every id they give, THE BINDING
+ *             RULE engages, omcid_present.c; W1443 SV: likewise a list row of the UNI 11 / VEIP 329, its values SHOWN over the
+ *             module's own instance at an id it holds (never on its line); a list row of any other class carries none); then
+ *             "id_get_common" / "id_get_values" in the same form (W1443 SV: what the OEM ANSWERS A GET where it is not what it
+ *             uploads — on a list row of a class in its ids alone or of 11 / 329 alone: omcid_present.c THE SHOWN VALUES) and
+ *             "get_own": [attr…] ascending (a Get answers the module's own value there, whatever the row uploads));
+ *             value_unknown N (W1440 S3J: 1 or more — the bytes of its shown instances no row value or class
+ *             default gives, the zeros the daemon counts: lib_dist.py shown_value_unknown; absent = none) and values_not_decoded WORDS (1-OMCID_INST_WORDS_MAX characters: what persona.base.
  *             instances.words shows), each only when the model states it; beside_text true (W1431 §1.2) where the model's
  *             own MIB text stands beside its rows — the rows are then NOT its whole statement of instances (omcid_persona.c
  *             omcid_persona_rows_whole) —, absent where they are. THE LOADER REFUSES, by name, a shipped model whose index
  *             states its text (`mib`) and whose rows do not say beside_text, or say it with no text (rows_body), and a
  *             profile document carrying its text (mib_text) beside rows that do not say it (rows_named_of); a profile
  *             document may carry rows that say it without the text — an export writes the text only where it is the shape.
+ *     upload  (W1440 part S2; only where the model states mib.upload) THE UPLOAD PLAN: [{"modes": [name…] (absent = every
+ *             mode), "evidence": model | provisional, "unknown": N (its records whose value is not held, 1-its count; absent =
+ *             none), "records": HEX}…], 1-OMCID_UPLOAD_PLANS_MAX plans, at most one holding in a mode. HEX packs the OEM's
+ *             records in its order, 1-OMCID_UPLOAD_RECS_MAX of them: class (2) id (2) mask (2) kind (1) length (1) body, numbers
+ *             big-endian; kind 0 PLAIN (no body), 1 VALUES (body: attribute of the mask, its length, its bytes — ascending, at
+ *             most 26 bytes of values), 2 RAW (body: the record's bytes, 0-26). Read into struct omcid_inst.plans
+ *             (omcid_persona.h THE UPLOAD PLAN); walked by omcid_mib.c mib_copy_plan while in force (the plan's evidence in
+ *             force for the instances kind, its modes holding the mode in force).
  *     NOT compiled (the source's evidence): per_unit words, routine / address / rule / src, configuration, builds,
  *     mib.evidence (each row carries its own), not_created's when / address.
  *   WHAT THE LOADER CAN RELY ON (checked at the compile; the loader BOUNDS it and checks what it can see alone — the members,
@@ -409,6 +431,8 @@ struct omcid_library {
 	u32 local_more;                 /* files of the local directory local[] does not name (never read): past its rows, or
 					 * with a name that is no local document's */
 	u8 key[32];                     /* the content key: SHA-256 over what the library was read from */
+	const struct omcid_fid_ask *fasks;   /* W1446 FL: the shipped library's `fidelity_asks` (nfasks of them; none = NULL) */
+	u32 nfasks;
 };
 
 /* THE loader (the daemon, its check mode and the tests — the only one, W1218): the shipped library at shipped_path and the

@@ -22,11 +22,9 @@ OMNG_SRC_slot_verify := $(addprefix $(SV_DIR)/,slot_verify.c sv_core.c)   # the 
 SV_INC  := -I$(SV_DIR) -Isrc/slot_inspect -Isrc/slot_inspect/xz-embedded -Isrc/flash_test -Isrc/flash_health -Isrc/common
 SV_SRC  := $(OMNG_SRC_slot_verify) $(addprefix src/slot_inspect/,si_core.c si_sqfs.c si_erofs.c si_pkg.c si_xz.c) \
            src/flash_test/ft_core.c src/flash_health/fh_core.c src/common/omng_status.c src/common/omng_env.c
-SV_DEPS := $(SV_DIR)/sv.h src/slot_inspect/si.h src/flash_test/ft.h src/flash_health/fh.h src/common/omng_env.h $(HDRS) \
-           $(wildcard src/slot_inspect/xz-embedded/*.h src/slot_inspect/xz-embedded/*.c)
 SV_WORK ?= $(abspath $(SCRATCH))/slot_verify
 
-$(BM)/slot_verify.sbx: $(SV_SRC) $(SV_DEPS) $(BM)/libng.a
+$(BM)/slot_verify.sbx: $(SV_SRC) $(BM)/libng.a
 	$(CC) $(STATICFL) $(SV_INC) -DSV_SANDBOX $(LDSTATIC) -o $@ $(SV_SRC) $(BM)/libng.a
 
 TOOL_BINS  += $(BM)/slot_verify.sbx

@@ -150,6 +150,12 @@ void omcid_asked_counts(struct omcid_asked_counts *c);
 const struct omcid_asked_row *omcid_asked_row_at(u32 i);
 const struct omcid_asked_cls *omcid_asked_cls_at(u32 i);
 void omcid_asked_reset(void);
+/* W1446 RU (TASKS #871, I3): how often this line's OLT READ attribute attr of class cls (a Get / Get current data / Get next naming
+ * it; a write does not count: omcid_asked.c says why); _unknown_render: persona.json's `fidelity.asked_unknown` — of a model's
+ * unknown attributes ("CLASS.ATTRIBUTE" texts, the library entry's `ua`), the ones read, [{"attr", "reads"}], into the caller's
+ * open table (part FL's `fidelity` member calls it) */
+u32  omcid_asked_reads(u16 cls, u8 attr);
+void omcid_asked_unknown_render(const struct omcid_rb_ops *rb, const char *const *attrs, u32 n);
 
 /* omcid_accept.c's exception list (the module's own entities, the default policy keeps omcid's answer for them): ONE list, read
  * here for the `own_entity` reason */

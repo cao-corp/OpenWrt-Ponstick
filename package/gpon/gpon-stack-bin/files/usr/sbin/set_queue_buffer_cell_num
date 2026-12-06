@@ -1,14 +1,16 @@
 #!/bin/sh
 # ⚠⚠ WARNING — #CLONE-DELTA(set_queue_buffer_cell_num warning, D34 / TASKS #618, 2026-10-15). Read before running.
-#   Nothing in the image runs this script; it is a tinkerer's tool from the stock2 donor, unchanged below this header.
+#   Nothing in the image runs this script; it is a tinkerer's tool from the stock2 donor, below this header
+#   unchanged but for its error test (the second point).
 #   It REWRITES the egress queue configuration of 72 queues — upstream 0-63 and downstream 128-135 — one
 #   `onu gpeeqcs` (gpe_egress_queue_cfg_set) each, on a running data path: it reads a queue with `onu gpeeqcg`
 #   and writes it back with the four green/yellow drop thresholds (max and min) replaced by your cell count.
 #   * gpe_egress_queue_cfg_set is the driver call CLAUDE.md lists as hazard #69: per call 7.5.1 walks 256 queue-map
 #     entries and up to 512 queue links with polled register reads and drains the enqueue path in a loop with no
 #     bound (port_scoping/EGRESS_QUEUE_CFG_SET_ORACLE_SPEC_2026-08-07.md §0) — here 72 times in a row.
-#   * Its error test, [ "$errorcode"=="0" ], is a single word and therefore ALWAYS true: when a read fails it
-#     still writes, with empty fields.
+#   * #CLONE-DELTA(set_queue_buffer_cell_num error test, W1433): stock2's error test, [ "$errorcode"=="0" ], was one
+#     word and therefore always true, so a failed read went on to write the queue with empty fields; it is
+#     [ "$errorcode" = "0" ] here (both loops), and a queue whose read failed is reported and left alone.
 #   Use it only on a bench unit, never on one carrying traffic. Nothing is stored: a reboot restores the queues.
 
 #log() {
@@ -64,7 +66,7 @@ for queue_index in `seq 0 63`; do
     drop_probability_yellow=$(echo "$formatted" | awk 'BEGIN{FS=" "} {print $16}')
     coloring_mode=$(echo "$formatted" | awk 'BEGIN{FS=" "} {print $17}')
 
-    if [ "$errorcode"=="0" ];then
+    if [ "$errorcode" = "0" ];then
         $onu gpeeqcs $queue_index $enable $sbin_enable $weight $wred_enable $avg_weight $drop_threshold_unassigned $reservation_threshold $drop_threshold_red $1 $1 $1 $1 $drop_probability_green $drop_probability_yellow $coloring_mode
     else
         echo "onu gpe_egress_queue_cfg_get $queue_index return failed!!!   $result"
@@ -97,7 +99,7 @@ for queue_index in `seq 128 135`; do
     drop_probability_yellow=$(echo "$formatted" | awk 'BEGIN{FS=" "} {print $16}')
     coloring_mode=$(echo "$formatted" | awk 'BEGIN{FS=" "} {print $17}')
 
-    if [ "$errorcode"=="0" ];then
+    if [ "$errorcode" = "0" ];then
         $onu gpeeqcs $queue_index $enable $sbin_enable $weight $wred_enable $avg_weight $drop_threshold_unassigned $reservation_threshold $drop_threshold_red $2 $2 $2 $2 $drop_probability_green $drop_probability_yellow $coloring_mode
     else
         echo "onu gpe_egress_queue_cfg_get $queue_index return failed!!!   $result"

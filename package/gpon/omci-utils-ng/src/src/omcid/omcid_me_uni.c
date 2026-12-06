@@ -338,7 +338,8 @@ static bool circuit_pack_admin(struct omci_ctx *ctx, struct mib *mib, u8 type, u
 
 /* ============================================================================ 11 PPTP Ethernet UNI ========= */
 /* me_update (DATA: stock2 @0x421bbc). Nothing to do when only read-only attributes are in the mask (mask & 0xb9ff == 0,
- * `li v0,17921; neg` @0x421bc8). An Administrative-state change first records the lock in the ME's flags (bit 16). Then
+ * `li v0,17921; neg` @0x421bc8). (stock2 records an Administrative-state change in the ME's flags, bit 16, first; nothing
+ * reads that bit — not kept, W1433 AU6.) Then
  * omci_api_pptp_ethernet_uni_update with the NEW data (expected type, auto detection, loopback, max frame size, DTE/DCE,
  * pause time, bridged/IP, PPPoE filter, power control — arg order @0x421c02-0x421c36); failure -> -13. Only when the admin
  * state is in the mask: 1 (lock) -> _disabled; 0 (unlock) -> _enabled UNLESS the UNI-G of the same instance (attr 2) or the
@@ -351,12 +352,6 @@ static int pptp_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 	(void)initializing;
 	if ((mask & 0xb9ffu) == 0)
 		return 0;
-	if (mask & 0x0800u) {
-		if (nd[4] == 1)
-			me->flags |= OMCID_ME_F_ADMIN_LOCKED;
-		else
-			me->flags &= ~OMCID_ME_F_ADMIN_LOCKED;
-	}
 	if (omci_api_pptp_ethernet_uni_update(ctx, me->instance, nd[0], nd[2], nd[3], get_be16(nd + 7), nd[9], get_be16(nd + 10),
 					      nd[12], nd[15], nd[16]) != 0)
 		return -13;
@@ -428,8 +423,8 @@ static void pptp_refresh(struct omci_ctx *ctx, struct mib *mib, struct me *me, u
 }
 
 /* ===================================================================================== 264 UNI-G ============ */
-/* me_update (DATA: stock2 @0x42483c): only an Administrative-state change (mask 0x4000) acts. The lock bit in the flags;
- * the NEW admin state is written into this ME's data FIRST (`sb v0,2(a0)` @0x424892, so the PPTP's own unlock check sees
+/* me_update (DATA: stock2 @0x42483c): only an Administrative-state change (mask 0x4000) acts. (stock2's lock bit in the flags
+ * has no reader: not kept, W1433 AU6.) The NEW admin state is written into this ME's data FIRST (`sb v0,2(a0)` @0x424892, so the PPTP's own unlock check sees
  * it); then the PPTP Ethernet UNI of the same instance: lock -> _disabled (failure -13), unlock -> that ME re-runs its whole
  * update on its current data (me_refresh @0x40b6a0: me_update with every valid attribute); then a PPTP POTS UNI (53) of the
  * same instance (mib_me_find @0x4248ee; the voice templates pair UNI-G 0x0601 / 0x0602 with ME 53 0x0601 / 0x0602): lock ->
@@ -442,10 +437,6 @@ static int unig_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 	(void)initializing;
 	if (!(mask & 0x4000u))
 		return 0;
-	if (nd[2] == 1)
-		me->flags |= OMCID_ME_F_ADMIN_LOCKED;
-	else
-		me->flags &= ~OMCID_ME_F_ADMIN_LOCKED;
 	me->data[2] = nd[2];
 	p = mib_me_find(mib, 11, me->instance);
 	if (p) {
@@ -478,8 +469,9 @@ static int default_init(struct omci_ctx *ctx, struct mib *mib, struct me *me, co
 }
 
 /* ======================================================================================= 329 VEIP ========== */
-/* me_update (DATA: stock2 @0x426c48): only an Administrative-state change (mask bit 15) acts. 1 (lock): flags bit 16 set,
- * omci_api_pptp_ethernet_uni_DISABLED(me_id) (failure -> -13 "Can't lock port"). Otherwise: flags bit 16 cleared, the first
+/* me_update (DATA: stock2 @0x426c48): only an Administrative-state change (mask bit 15) acts (stock2 also sets / clears flags bit 16, which
+ * nothing reads: not kept, W1433 AU6). 1 (lock): omci_api_pptp_ethernet_uni_DISABLED(me_id) (failure -> -13 "Can't lock
+ * port"). Otherwise: the first
  * circuit pack of type 48 (the VEIP circuit pack, data_1v_8q.ini l.62) read for its admin state; unlocked (or absent) ->
  * omci_api_pptp_ethernet_uni_ENABLED(me_id) (failure -> -13 "Can't unlock port").
  * ⚠ REFUTED: SPEC_me_handlers §329 / MrLenin's 8311 tree "always force-UNLOCK" — stock2 honours the lock.
@@ -491,11 +483,8 @@ static int veip_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 	(void)initializing;
 	if (!(mask & 0x8000u))
 		return 0;
-	if (nd[0] == 1) {
-		me->flags |= OMCID_ME_F_ADMIN_LOCKED;
+	if (nd[0] == 1)
 		return omci_api_pptp_ethernet_uni_disabled(ctx, me->instance) != 0 ? -13 : 0;
-	}
-	me->flags &= ~OMCID_ME_F_ADMIN_LOCKED;
 	{
 		u8 cp_admin = 0;
 		(void)circuit_pack_admin(ctx, mib, 48, &cp_admin);

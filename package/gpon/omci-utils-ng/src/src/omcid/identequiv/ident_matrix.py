@@ -114,6 +114,13 @@ EXPECTED = [
     (r"^equip__0$", "W1334 §5.6 C2 (part O2): an equipment id of zero bytes only is refused and the EEPROM's own applies — "
      "differs from r657 only where the EEPROM holds another (A2 stored, at boot: r657's config_onu had written its default "
      "SPGMAC over it)", r"\|stored\|boot$"),
+    # W1446 IDR (THE CARD-IDENTITY DERIVATION, omcid_config.c card_resolve): the presets 1 and all are maps over ONE source rule —
+    # ont_version is the 256.2 in force, never the stock text "CC4.A" (7b.3's rule, kept for every preset). r657 applied that rule
+    # to '1' alone: its me6-identity ('all') laid CC4.A on every circuit pack. Ours lays no version there (the template's); the
+    # vendor id and equipment id of 'all' are laid as before
+    (r"^all_cc4a$", "W1446 IDR: card identity 'all' with ont_version 'CC4.A' — the ont_version source never derives the stock text "
+     "(7b.3's rule, now one rule for every preset): the circuit packs keep their template's version (r657: me6-identity laid "
+     "CC4.A under 'all')"),
     (r"^full$", "W1334 §5.6 (part O2): gpon.onu.ident_pad is read no more — the texts zero-filled (r657: ident_pad space; its "
      "card identity and TM option are the custom profile's, O3_RETIRED / O2_CELLS, and equal r657's)"),
 ]
@@ -949,10 +956,11 @@ MUTANTS = [
     # part O2: "pad: the equipment id / the version never padded" went with gpon.onu.ident_pad — the padding is the MODEL's
     # alone, and this matrix has no model: omcid_test_resolve.c t_persona_resolve_r3 and cli_mutants persona_pad_* prove it)
     ("tm: never presented", "omcid_me_equip.c", "	if (id && id->tm >= 0)\n		me->data[26] = (u8)id->tm;", "	if (0)\n		me->data[26] = (u8)id->tm;"),
-    ("me6: the CC4.A test dropped", "omcid_config.c", "!str_eq(t[OMCID_PL_VERSION], OMCID_CFG_STOCK_VER)", "1"),
-    ("me6: all without the rule", "omcid_config.c",
-     "	if (id->me6 == OMCID_ME6_ALL && t[OMCID_PL_VENDOR] && t[OMCID_PL_VERSION] && t[OMCID_PL_EQUIP]) {",
-     "	if (0) {"),
+    # (W1446 IDR2: re-aimed at THE CARD-IDENTITY DERIVATION, omcid_config.c card_resolve / omcid_card_preset — the r657 rules are
+    # its presets 1 and all)
+    ("me6: the CC4.A test dropped", "omcid_config.c",
+     "laid = t[w] && !(w == OMCID_PL_VERSION && str_eq(t[w], OMCID_CFG_STOCK_VER));", "laid = t[w] != NULL;"),
+    ("me6: all lays the version alone", "omcid_config.c", "	if (word >= OMCID_ME6_ALL) {", "	if (0) {"),
     # (part T18) the card identity's home since W1334 part O3: the custom profile's item card_identity (O3_RETIRED) — the cases
     # cp_1*, all_* and mig_me6_* must differ when omcid does not read it
     ("me6: the custom profile's card identity not read", "omcid_config.c",

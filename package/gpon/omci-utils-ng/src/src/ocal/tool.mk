@@ -37,26 +37,26 @@ OCAL_ENGINE_O := $(BM)/obj/optic_cal.o $(BM)/obj/oc_gd_core.o $(BM)/obj/oc_gd_fi
 # handlers, the server, sscanf and dispatch (its current_level_get averages in float too, as the vendor's engine does) —
 # float is allowed in omng (TASKS #606, 2026-10-21). The link appends -lm (after libng.a, before libc) + -lpthread.
 
-$(patsubst $(OCAL_DIR)/%.c,$(BM)/obj/%.o,$(OCAL_MODULE_SRC)): $(BM)/obj/%.o: $(OCAL_DIR)/%.c $(OCAL_DIR)/ocal.h $(OCAL_DIR)/ocal_usage.h $(HDRS) | $(BM)/obj
+$(patsubst $(OCAL_DIR)/%.c,$(BM)/obj/%.o,$(OCAL_MODULE_SRC)): $(BM)/obj/%.o: $(OCAL_DIR)/%.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OCAL_INC) $(OCAL_TEST_FL) -c $< -o $@
-$(BM)/obj/ocal_main_hosted.o: $(OCAL_DIR)/ocal_main.c $(OCAL_DIR)/ocal.h src/omci_ngd/ngd_mod.h $(HDRS) | $(BM)/obj
+$(BM)/obj/ocal_main_hosted.o: $(OCAL_DIR)/ocal_main.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OCAL_INC) -Isrc/omci_ngd -DOCAL_HOSTED_TEST -c $< -o $@
-$(BM)/obj/ngd_mod.o: src/omci_ngd/ngd_mod.c src/omci_ngd/ngd_mod.h $(HDRS) | $(BM)/obj
+$(BM)/obj/ngd_mod.o: src/omci_ngd/ngd_mod.c | $(BM)/obj
 	$(CC) $(STATICFL) -Isrc/omci_ngd -c $< -o $@
-$(BM)/obj/ngd_mod_host.o: src/omci_ngd/test/ngd_mod_host.c src/omci_ngd/ngd_mod.h $(HDRS) | $(BM)/obj
+$(BM)/obj/ngd_mod_host.o: src/omci_ngd/test/ngd_mod_host.c | $(BM)/obj
 	$(CC) $(STATICFL) -Isrc/omci_ngd -c $< -o $@
-$(BM)/obj/ocal_cli_mut1.o: $(OCAL_DIR)/ocal_cli.c $(OCAL_DIR)/ocal.h $(OCAL_DIR)/ocal_usage.h $(HDRS) | $(BM)/obj
+$(BM)/obj/ocal_cli_mut1.o: $(OCAL_DIR)/ocal_cli.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OCAL_INC) $(OCAL_TEST_FL) -DOCAL_MUTANT -c $< -o $@
-$(BM)/obj/ocal_cal_mut1.o: $(OCAL_DIR)/ocal_cal.c $(OCAL_DIR)/ocal.h $(OCAL_DIR)/ocal_usage.h $(HDRS) | $(BM)/obj
+$(BM)/obj/ocal_cal_mut1.o: $(OCAL_DIR)/ocal_cal.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OCAL_INC) -DOCAL_MUTANT -c $< -o $@
-$(BM)/obj/ocal_sim.o: $(OCAL_DIR)/ocal_sim.c $(OCAL_DIR)/ocal.h tests/fakedev_reply.h $(HDRS) | $(BM)/obj
+$(BM)/obj/ocal_sim.o: $(OCAL_DIR)/ocal_sim.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OCAL_INC) -c $< -o $@
 
 # W1337: the release files' one reader (ocal_cli.c's image revision)
-$(BM)/obj/omng_release.o: src/common/omng_release.c src/common/omng_release.h $(HDRS) | $(BM)/obj
+$(BM)/obj/omng_release.o: src/common/omng_release.c | $(BM)/obj
 	$(CC) $(STATICFL) -c $< -o $@
 # W1363: THE env write sequence calibration_status_set runs (src/common/omng_env.c)
-$(BM)/obj/oc_omng_env.o: src/common/omng_env.c src/common/omng_env.h src/common/omng_envguard.h src/common/omng_envsafe.h $(HDRS) | $(BM)/obj
+$(BM)/obj/oc_omng_env.o: src/common/omng_env.c | $(BM)/obj
 	$(CC) $(STATICFL) -Isrc/common -c $< -o $@
 OCAL_TAIL_O := $(BM)/obj/ocal_sim.o $(OCAL_ENGINE_O) $(BM)/obj/omng_release.o $(BM)/obj/oc_omng_env.o
 
@@ -70,9 +70,9 @@ $(BM)/ocal_test_mut1: $(call OBJ_SWAP,ocal_cal,ocal_cal_mut1,$(call OBJ_SWAP,oca
 # W843: the debug-printer mutants (cases/ocal.py control_print_mutants must see their stdout diverge from the vendor's):
 #   ocal_test_mut_gate  the ERR level test signed (-DOCAL_MUT_GATE: level -1 then prints ERR lines the vendor never prints)
 #   ocal_test_mut_text  one site's text changed (-DOCAL_MUT_TEXT: bosa_loopmode_set's "... execution FAILED")
-$(BM)/obj/ocal_cli_mut_gate.o: $(OCAL_DIR)/ocal_cli.c $(OCAL_DIR)/ocal.h $(OCAL_DIR)/ocal_usage.h $(HDRS) | $(BM)/obj
+$(BM)/obj/ocal_cli_mut_gate.o: $(OCAL_DIR)/ocal_cli.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OCAL_INC) $(OCAL_TEST_FL) -DOCAL_MUT_GATE -c $< -o $@
-$(BM)/obj/ocal_cli_mut_text.o: $(OCAL_DIR)/ocal_cli.c $(OCAL_DIR)/ocal.h $(OCAL_DIR)/ocal_usage.h $(HDRS) | $(BM)/obj
+$(BM)/obj/ocal_cli_mut_text.o: $(OCAL_DIR)/ocal_cli.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OCAL_INC) $(OCAL_TEST_FL) -DOCAL_MUT_TEXT -c $< -o $@
 $(BM)/ocal_test_mut_gate: $(call OBJ_SWAP,ocal_cli,ocal_cli_mut_gate,$(OCAL_O)) $(OCAL_TAIL_O) $(BM)/libng.a
 	$(OCAL_LINK)
@@ -85,11 +85,11 @@ TOOL_BINS += $(BM)/ocal_test $(BM)/ocal_test_mut1 $(BM)/ocal_test_mut_gate $(BM)
 #   ocal_test_mut_fit      the characterisation's parabola zero crossing moved by 0.25 (-DOCAL_MUT_FIT, ocal_cal.c)
 #   ocal_test_mut_restore  the loop-mode restore gate widened to "found anything but 1" (-DOCAL_MUT_RESTORE, ocal_cal.c)
 #   ocal_test_mut_errtext  one goi-loader stderr text changed (-DOCAL_MUT_ERRTEXT, ocal_goi.c)
-$(BM)/obj/ocal_cal_mut_fit.o: $(OCAL_DIR)/ocal_cal.c $(OCAL_DIR)/ocal.h $(OCAL_DIR)/ocal_usage.h $(HDRS) | $(BM)/obj
+$(BM)/obj/ocal_cal_mut_fit.o: $(OCAL_DIR)/ocal_cal.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OCAL_INC) -DOCAL_MUT_FIT -c $< -o $@
-$(BM)/obj/ocal_cal_mut_restore.o: $(OCAL_DIR)/ocal_cal.c $(OCAL_DIR)/ocal.h $(OCAL_DIR)/ocal_usage.h $(HDRS) | $(BM)/obj
+$(BM)/obj/ocal_cal_mut_restore.o: $(OCAL_DIR)/ocal_cal.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OCAL_INC) -DOCAL_MUT_RESTORE -c $< -o $@
-$(BM)/obj/ocal_goi_mut_errtext.o: $(OCAL_DIR)/ocal_goi.c $(OCAL_DIR)/ocal.h $(HDRS) | $(BM)/obj
+$(BM)/obj/ocal_goi_mut_errtext.o: $(OCAL_DIR)/ocal_goi.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OCAL_INC) -DOCAL_MUT_ERRTEXT -c $< -o $@
 $(BM)/ocal_test_mut_fit: $(call OBJ_SWAP,ocal_cal,ocal_cal_mut_fit,$(OCAL_O)) $(OCAL_TAIL_O) $(BM)/libng.a
 	$(OCAL_LINK)
@@ -103,7 +103,7 @@ TOOL_BINS += $(BM)/ocal_test_mut_fit $(BM)/ocal_test_mut_restore $(BM)/ocal_test
 # "goi_calibrated" with the numeric value, never a credential — and only for a uint-parsed input. W1363: the handler writes in
 # process (omng_env.h's write sequence), so the test runs it for REAL on a file env in a chroot (css_env_test.py) and compares
 # the env before / after. The module has no main (W933); the test provides its own. ----
-$(BM)/obj/ocal_css_env_test.o: $(OCAL_DIR)/test/css_env_test.c $(OCAL_DIR)/ocal.h $(HDRS) | $(BM)/obj
+$(BM)/obj/ocal_css_env_test.o: $(OCAL_DIR)/test/css_env_test.c | $(BM)/obj
 	$(CC) $(STATICFL) $(OCAL_INC) $(OCAL_TEST_FL) -c $< -o $@
 $(BM)/ocal_css_test: $(BM)/obj/ocal_css_env_test.o $(filter-out %/ocal_server.o %/ocal_main_hosted.o %/ngd_mod.o %/ngd_mod_host.o,$(OCAL_O)) \
 		$(OCAL_ENGINE_O) $(BM)/obj/omng_release.o $(BM)/obj/oc_omng_env.o $(BM)/libng.a
@@ -116,6 +116,23 @@ test-ocal-css: $(BM)/ocal_css_test | $(SCRATCH)
 
 TOOL_BINS += $(BM)/ocal_css_test
 TOOL_TESTS += test-ocal-css
+
+# ---- the calibration file is replaced whole or not at all (#CLONE-DELTA(ocal goi atomic save)): og_sanitize run for real in a
+# chroot, once with every file write past 64 bytes failing (goi_config and the VAPD table must be as before) and once without
+# (the positive control: both rewritten). ----
+$(BM)/obj/ocal_goi_save_test.o: $(OCAL_DIR)/test/goi_save_test.c | $(BM)/obj
+	$(CC) $(STATICFL) $(OCAL_INC) $(OCAL_TEST_FL) -c $< -o $@
+$(BM)/ocal_goi_save_test: $(BM)/obj/ocal_goi_save_test.o $(filter-out %/ocal_server.o %/ocal_main_hosted.o %/ngd_mod.o %/ngd_mod_host.o,$(OCAL_O)) \
+		$(OCAL_ENGINE_O) $(BM)/obj/omng_release.o $(BM)/obj/oc_omng_env.o $(BM)/libng.a
+	$(CC) $(STATICFL) $(LDSTATIC) -o $@ $(filter %.o,$^) $(BM)/libng.a -lpthread -lm
+
+.PHONY: test-ocal-goi-save
+test-ocal-goi-save: $(BM)/ocal_goi_save_test | $(SCRATCH)
+	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/ocal_goi_save -- python3 $(OCAL_DIR)/test/goi_save_test.py \
+	        --prog $(abspath $(BM)/ocal_goi_save_test) --work $(abspath $(SCRATCH))/ocal_goi_save
+
+TOOL_BINS += $(BM)/ocal_goi_save_test
+TOOL_TESTS += test-ocal-goi-save
 
 # vendor_exec_diff (cases/ocal.py): the prerequisite binaries + the --our-* flags the top Makefile assembles.
 VEXD_BINS += $(BM)/ocal_test $(BM)/ocal_test_mut1 $(BM)/ocal_test_mut_gate $(BM)/ocal_test_mut_text \

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 r"""migrate_test.py --rootfs ROOT --script FILE --stub FILE --say FILE --work DIR --omng BUILD/MIPS/OMNG [--mutants] [--only RE]
                    [-v] [--corpus-testers DIR] [--corpus-configs DIR ...]
-                   [--co-top OMCI_UTILS_NG --co-cc CC --co-strip STRIP --co-cflags FLAGS --co-ldflags FLAGS]  (with --mutants)
+                   [--plan BUILD/MIPS/OMNG.PLAN --catch-file FILE --cost-file FILE]  (with --mutants)
 — /usr/libexec/omci-ng/gpon_config_migrate (W922, TASKS #657 D2 step 4: the retired option gpon.ploam.nPassword; W927, D3: THE
 table's other rows — the renames to 7.5.1's names, the retired options, olt_remote_debug, six PEs; see TABLE CASES below) RUN with the
 image's own busybox sh + uci under qemu-mips (tools/image_box.py run_root), on a throw-away box per case, through its uci-defaults
@@ -90,9 +90,9 @@ an unknown x_ name (t_reset_r682_all, t_reset_persona_nofile), (d) a value the m
 list, a configuration with a custom profile (reset); K: what the carry wrote passes `config_onu key_check` in the box; the cut
 c1b_before_carry (between the deletes and the writes); n_carried / n_carried_only: the reader lists kept rows first ("kept: now
 on"). T: one carry row; its COORD a custom-profile cell whose form (`config_onu keys`) is CARRY_FORMS (the option's r682 range).
---mutants with --co-*: also the READER's mutants (CO_MUTANTS, config_onu.c) — a standalone config_onu rebuilt from a mutated
-copy (ident_mutate.build_img, in a tree of links to --co-top) behind a wrapper at /usr/sbin/omng; its control (the unmutated
-copy, built the same way) must pass every row-9 case first.
+--mutants --plan: also the READER's mutants (CO_MUTANTS, config_onu.c) — omng rebuilt with the mutated copy (tools/mutlib.py
+Plan over build/mips/omng.plan: the steps config_onu.c reaches, over the tree's own objects) at /usr/sbin/omng in the box; its
+control: the plan's rebuild of the unmutated copy is --omng byte for byte (the program every row-9 case passed with).
 LEFTOVERS (W1133): t_leftovers* — an /etc tree holding everything an image from r600 to r677 (or stock2 / another firmware a
 tester kept) left that this image does not read: every RETIRED option, the sfp_pins tx_fault / mod_def sections, /etc/config/
 omci_rules and omci, /etc/omci-ng/rules.d (README + rule files, the assistant's 60-assistant-*.rules among them),
@@ -109,7 +109,14 @@ section the same value. An empty corpus where one was asked for is a BROKEN PROB
 src/common/test/say_test.py; these prove THIS script reaches the helper's rule) must make at least one case fail (the corpus is
 not re-run for them). Row 9's mutants (RESET_MUTANTS) are the only ones that run the t_reset_* / u_* cases, the power-cut mutants
 (CUT_MUTANTS) the only ones that run the t_cut_* cases; a cut whose line a mutant removed fails the case (the mutants are written
-not to touch them).
+not to touch them). They run after the behaviour run passed (their control), through tools/mutlib.py (TASKS #834 part BL6):
+every mutant side by side in the test pool, its cases one after another, and the FIRST case that fails decides it (CAUGHT
+"<case>: <its first failing check>"); a mutant no case fails runs every case (SURVIVED, rc 1). --catch-file keeps the case
+that caught each mutant, which runs first next time (a mutant with none: the cases that caught the most of its kind first),
+--cost-file each mutant's time (the dearest start first) — the order alone, never a verdict. A box run is bounded (run_box: 120 s, the box's processes killed): a mutant whose run hangs reads
+TIMEOUT (rc 2). mutlib's controls: MUTLIB_PLANT_SURVIVOR=1|each (one identity mutant per kind must SURVIVE), MUTLIB_PLANT_BROKEN=1
+(a reader mutant that does not compile: BROKEN), MUTLIB_PLANT_HUNG=1 (the script sleeping at its first line: TIMEOUT),
+MUTLIB_ONLY=<label,…>.
 Exit: 0 pass · 1 a check failed · 2 BROKEN PROBE (no rootfs / uci / busybox, no --omng, no image box, the box did not run, a mutant needle
 not exactly once, an empty corpus) · 3 usage.
 Every case (and every mutant's case) runs in tools/test_slots.py's machine-wide pool (W1168); OMNG_TEST_SLOTS=1 = the serial reference.
@@ -117,10 +124,11 @@ LIMITATIONS: emulation — logger and fw_printenv are stubs (the real fw_printen
 the stub models only its `-n NAME` answer and exit code); the boot readers' constant (config_onu co_pure.h
 CO_PW_VENDOR_DEFAULT_WORDS) is proven by their own tests (cb_box_test cfg_bad, omcid_test, cc_test), not here. Synthetic values only.
 """
-import argparse, json, os, re, shutil, stat, subprocess, sys, tempfile
+import argparse, copy, json, os, re, shutil, stat, subprocess, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
 import image_box  # noqa: E402  (W929: THE image box)
 import test_slots  # noqa: E402  (W1168: every case — the mutants' too — in the machine-wide case pool)
+import mutlib  # noqa: E402  (TASKS #834 part BL6: the mutants — side by side, the first failing case decides, the plan rebuild)
 
 DEFAULT = "0x30 0x30 0x30 0x30 0x30 0x30 0x30 0x30 0x30 0x30"
 OTHER = "0x51 0x58 0x43 0x41 0x4e 0x41 0x52 0x59 0x37 0x37"           # "QXCANARY77": a canary, never in a log
@@ -132,7 +140,7 @@ LOG_MOVED = "The PLOAM password moved from the old option gpon.ploam.nPassword t
 LOG_BAD = "The old option gpon.ploam.nPassword held no PLOAM password the module could use: removed."
 
 
-class Broken(Exception):
+class Broken(mutlib.Broken):
     pass
 
 
@@ -240,6 +248,9 @@ def build_box(rootfs, d, say_text):
 def run_box(d, script, timeout=120):
     env = dict(os.environ, QEMU_CPU="34Kf", PATH="/usr/sbin:/usr/bin:/sbin:/bin")
     env.pop("QEMU_STRACE", None)
+    # (a SIGKILL of the box is not judged here by mutlib.death: the power-cut cases kill their own script with `kill -9 $$` on
+    #  purpose, so rc -9 is one of this test's own endings. A kill for MEMORY while the mutants run is seen by mutlib.run itself —
+    #  the cgroup's kill count, oom_kills — and makes the whole run BROKEN, whatever its cases read.)
     return image_box.run_root(d, ["/bin/busybox", "sh", "-c", "cd / && sh " + script], kill_after=timeout, env=env, netns=False,
                               raise_timeout=True)
 
@@ -337,6 +348,8 @@ MUTANTS = [
     ("the bad form silent", "\tomng_say config_onu \"The old option gpon.ploam.nPassword held no PLOAM password",
      "\t: \"The old option gpon.ploam.nPassword held no PLOAM password"),
 ]
+# (W922's own mutants run the nPassword cases first, the rows' after them the table cases first — the order only, mutant_table)
+PW_LABELS = {m[0] for m in MUTANTS}
 
 
 # ------------------------------------------------------------------------------------------------ W927 (TASKS #657 D3)
@@ -1286,19 +1299,15 @@ def etc_tree(d):
 
 
 def install_reader(a, d, reader=None):
-    """the notice's reader in the box at /usr/sbin/omng: the image's omng (--omng), or — a C mutant's or its control's — a
-    standalone config_onu build behind a two-line wrapper that takes `omng config_onu …` as `config_onu …`"""
+    """the notice's reader in the box at /usr/sbin/omng: the image's omng (--omng), or a reader mutant's omng (its plan
+    rebuild, run_mutants) — reader = ("omng", path)"""
     reader = reader or a.reader
     if reader is None:
         raise Broken("migrate_test: BROKEN PROBE: the identity cases need --omng (build/mips/omng)")
     kind, path = reader
-    if kind == "omng":
-        shutil.copy2(path, os.path.join(d, "usr/sbin/omng"))
-        return
-    shutil.copy2(path, os.path.join(d, "usr/sbin/config_onu.bin"))
-    with open(os.path.join(d, "usr/sbin/omng"), "w") as f:
-        f.write('#!/bin/sh\n[ "$1" = config_onu ] || exit 99\nshift\nexec /usr/sbin/config_onu.bin "$@"\n')
-    os.chmod(os.path.join(d, "usr/sbin/omng"), 0o755)
+    if kind != "omng":
+        raise Broken("migrate_test: BROKEN PROBE: a reader of kind %r (only omng)" % kind)
+    shutil.copy2(path, os.path.join(d, "usr/sbin/omng"))
 
 
 def box_sh(d, text, timeout=120):
@@ -2296,9 +2305,9 @@ CUT_MUTANTS = [
      '\tfor opt in $opts; do\n\t\tuci -q delete "gpon.onu.$opt" && changed gpon\n\tdone\n'),
 ]
 MUTANTS += CUT_MUTANTS
-# row 9's mutants of the READER (config_onu.c cmd_notice): a standalone config_onu rebuilt from the mutated copy (--co-*),
-# behind install_reader's wrapper; each must make a reset or notice case fail. The control (the unmutated copy, the same way)
-# must pass them first.
+# row 9's mutants of the READER (config_onu.c cmd_notice): omng rebuilt with the mutated copy (--plan, mutlib.Plan: the tree's
+# own build, the steps config_onu.c reaches), in the box as /usr/sbin/omng; each must make a reset or notice case fail. The
+# control: the plan's rebuild of the unmutated copy is the tree's omng byte for byte (the behaviour run's subject).
 CO_MUTANTS = [
     ("W1403 --dismiss leaving the file", "\t\tif (unlink(OMNG_IDENTITY_RESET) == 0 || errno == ENOENT)\n",
      "\t\tif (1)\n"),
@@ -2348,34 +2357,127 @@ PLACE_MUTANTS = [
 CO_SRC = "src/config_onu/config_onu.c"
 
 
-def co_reader(a, work, name, mutant=None):
-    """a standalone config_onu built (ident_mutate.build_img: the shipped flags, CO_PROG) in a tree of links to --co-top whose
-    config_onu.c is the mutated copy -> ("standalone", path)"""
-    import types
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import ident_mutate
-    root = os.path.join(work, name)
-    shutil.rmtree(root, ignore_errors=True)
-    os.makedirs(os.path.join(root, "src", "config_onu"))
-    for top_dir in ("lib", "tools", "build"):
-        os.symlink(os.path.join(a.co_top, top_dir), os.path.join(root, top_dir))
-    for e in os.listdir(os.path.join(a.co_top, "src")):
-        if e != "config_onu":
-            os.symlink(os.path.join(a.co_top, "src", e), os.path.join(root, "src", e))
-    for e in os.listdir(os.path.join(a.co_top, "src", "config_onu")):
-        if e != "config_onu.c":
-            os.symlink(os.path.join(a.co_top, "src", "config_onu", e), os.path.join(root, "src", "config_onu", e))
-    text = open(os.path.join(a.co_top, CO_SRC)).read()
-    if mutant:
-        if text.count(mutant[1]) != 1:
-            raise Broken("migrate_test: BROKEN PROBE: C mutant %r: the needle matches %d times" % (mutant[0], text.count(mutant[1])))
-        text = text.replace(mutant[1], mutant[2])
-    open(os.path.join(root, CO_SRC), "w").write(text)
-    ns = types.SimpleNamespace(cc=a.co_cc, cflags=a.co_cflags, ldflags=a.co_ldflags, strip=a.co_strip, top=a.co_top)
-    binp, err = ident_mutate.build_img(ns, root)
-    if not binp:
-        raise Broken("migrate_test: BROKEN PROBE: config_onu (%s) does not build: %s" % (name, err[-600:]))
-    return ("standalone", binp)
+SCRIPT_REL, SAY_REL = NEEDLES_IN["MUTANTS"], NEEDLES_IN["SAY_MUTANTS"]
+
+
+def mutant_table():
+    """every mutant of the five tables as a mutlib.Mutant (TASKS #834 part BL6); row = its kind, which says the cases it runs:
+      pw      MUTANTS' first list (W922, nPassword)            the nPassword cases first, then the table cases
+      script  MUTANTS (the other rows, W927 / W1133 / W1189)   the table cases first, then the nPassword cases
+      say     SAY_MUTANTS (the log helper)                     the same
+      reset   RESET_MUTANTS (row 9)                            row 9's cases first, then the same
+      cut     CUT_MUTANTS (the power cuts)                     the cut cases first, then the same
+      place   PLACE_MUTANTS (the cleaner's table)              T on the mutated table: a "T place" check must fail
+      reader  CO_MUTANTS (config_onu.c, the notice's reader)   the notice cases, then row 9's cases — omng rebuilt from the plan
+    (the selection is the one the serial loop made, W1403: a script mutant never runs the reader's own cases, only row 9's
+    mutants row 9's, only the cut mutants the cuts; the order inside it is the order only)"""
+    reset, cut = {m[0] for m in RESET_MUTANTS}, {m[0] for m in CUT_MUTANTS}
+    out = []
+    for label, needle, repl in MUTANTS:
+        out.append(mutlib.Mutant(label, [(SCRIPT_REL, needle, repl)],
+                                 "reset" if label in reset else "cut" if label in cut else "pw" if label in PW_LABELS else "script"))
+    out += [mutlib.Mutant(label, [(SAY_REL, needle, repl)], "say") for label, needle, repl in SAY_MUTANTS]
+    out += [mutlib.Mutant(label, [(SCRIPT_REL, needle, repl)], "place") for label, needle, repl in PLACE_MUTANTS]
+    out += [mutlib.Mutant(label, [(CO_SRC, needle, repl)], "reader") for label, needle, repl in CO_MUTANTS]
+    return out
+
+
+def mutant_cases(kind, cs):
+    """the cases a mutant of `kind` runs, in the order it runs them (mutant_table)"""
+    plain = [c for c in cs if c.get("kind") not in ("notice", "reset", "cut")]
+    if kind != "pw":                                    # the table cases first (the nPassword cases are the ones without a kind)
+        plain = [c for c in plain if c.get("kind")] + [c for c in plain if not c.get("kind")]
+    if kind == "reader":
+        return [c for c in cs if c.get("kind") == "notice"] + [c for c in cs if c.get("kind") == "reset"]
+    if kind in ("reset", "cut"):
+        return [c for c in cs if c.get("kind") == kind] + plain
+    return plain
+
+
+def one_any(a, c, script_text, tag="", say_text=None, reader=None):
+    """one case of any kind -> its lines (FAIL … for a failed check)"""
+    k = c.get("kind")
+    if k == "reset":
+        return one_reset(a, c, script_text, tag, say_text, reader)
+    if k == "notice":
+        return one_notice(a, c, script_text, tag, say_text, reader)
+    if k == "cut":
+        return one_cut(a, c, script_text, tag, say_text, reader)
+    if k == "corpus_boot":
+        return one_boot_corpus(a, c, script_text, tag, say_text, reader)
+    return (one_table if k else one)(a, c, script_text, tag, say_text)
+
+
+# the planted hang (MUTLIB_PLANT_HUNG=1): the script sleeps at its first line — the box's time limit (run_box) must end it
+HANG_NEEDLE = "#!/bin/sh\n# SPDX-License-Identifier: GPL-2.0-only\n"
+
+
+def run_mutants(a, text, cs):
+    """--mutants (TASKS #834 part BL6, on tools/mutlib.py): every mutant side by side in the test pool, each in a directory of
+    its own; a mutant's cases run one after another and the FIRST case that fails decides it (mutlib.FirstCatch — the case that
+    caught it last runs first, --catch-file; one with none, the cases that caught the most of its kind; a mutant not caught runs
+    every case); a reader mutant's omng is the tree's own build
+    with its config_onu.c (mutlib.Plan over --plan: the steps that file reaches, over the tree's objects — no tree copy, no make).
+    The controls: the behaviour run above (every case and T on the unmutated script, the tree's omng) and the plan's rebuild of
+    the unmutated config_onu.c, which must be --omng byte for byte (so the behaviour run is its test)."""
+    if not a.plan:
+        raise Broken("migrate_test: BROKEN PROBE: --mutants needs --plan (build/mips/omng.plan: the reader mutants' omng)")
+    tree = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(a.plan)), "..", ".."))
+    try:
+        plan = mutlib.Plan(tree, os.path.relpath(os.path.abspath(a.plan), tree))
+    except mutlib.Broken as e:
+        raise Broken("migrate_test: BROKEN PROBE: %s" % e)
+    orig = {SCRIPT_REL: text, SAY_REL: a.say_text, CO_SRC: open(os.path.join(tree, CO_SRC)).read()}
+    muts = mutant_table()
+    for m in muts:                                      # every needle first: a broken one runs nothing
+        try:
+            mutlib.mutate_texts(m, orig.__getitem__)
+        except mutlib.Broken as e:
+            raise Broken("migrate_test: BROKEN PROBE: mutant %r: %s" % (m.name, e))
+    fc = mutlib.FirstCatch(a.catch_file, groups={m.name: m.row for m in muts})   # (a new mutant: its kind's catches first)
+
+    def sub(d):
+        b = copy.copy(a)
+        b.work = d
+        return b
+
+    def control_reader(d):
+        prog = plan.rebuild({CO_SRC: orig[CO_SRC]}, d)
+        if open(prog, "rb").read() != open(a.omng, "rb").read():
+            return "the plan's rebuild of the unmutated config_onu.c is not --omng byte for byte (%s, %s)" % (prog, a.omng)
+        return None
+
+    def one_m(m, d):
+        texts = mutlib.mutate_texts(m, orig.__getitem__)
+        b, tag = sub(d), " [%s]" % m.name
+        if m.row == "place":
+            fails = [l for l in check_reset_static(b, texts[SCRIPT_REL]) if l.startswith("FAIL T place")]
+            return mutlib.caught(fails[0]) if fails else mutlib.survived("no T place check failed")
+        reader = None
+        if m.row == "reader":
+            # (-Wno-error as the standalone build had it: a mutant may leave a warning the tree's -Werror refuses — W1403's
+            #  "a long value cut" a misleading indentation, "the record read raw" an unused function)
+            reader = ("omng", plan.rebuild({CO_SRC: texts[CO_SRC]}, os.path.join(d, "build"), warnings_ok=True))
+        script, say = texts.get(SCRIPT_REL, text), texts.get(SAY_REL)
+        return fc.judge(m, mutant_cases(m.row, cs), key=lambda c: c["name"],
+                        fails=lambda c: [l for l in one_any(b, c, script, tag, say, reader) if l.startswith("FAIL ")])
+
+    def plant_broken(ms):
+        return mutlib.Mutant("_planted_broken", [(CO_SRC, CO_MUTANTS[0][1], CO_MUTANTS[0][1] + "#error a planted build failure\n")],
+                             "reader")
+
+    def plant_hung(ms):
+        return mutlib.Mutant("_planted_hang", [(SCRIPT_REL, HANG_NEEDLE, HANG_NEEDLE + "/bin/busybox sleep 100000\n")], "script")
+
+    rc = mutlib.run("migrate_mut", muts, one_m, control=[("reader", control_reader)], work=os.path.join(a.work, "mut"),
+                    rss_mb=MUT_RSS_MB, jobs=a.jobs, plant_key=lambda m: m.row, plant_broken=plant_broken,
+                    plant_hung=plant_hung, cost_file=a.cost_file)
+    fc.save()
+    return rc
+
+
+# a mutant's peak (MB): one case's box at a time (the cases' own rss_mb) plus a reader mutant's relink
+MUT_RSS_MB = 150
 
 
 def main():
@@ -2393,9 +2495,11 @@ def main():
     ap.add_argument("--corpus-testers", help="W927: tester reports (their BUILD*.scrubbed.txt `uci show`)")
     ap.add_argument("--corpus-configs", action="append", default=[], help="W927: trees holding etc/config/gpon (repeatable)")
     ap.add_argument("--omng", help="W1403: build/mips/omng — the notice's reader (`omng config_onu notice`) and `config_onu keys`")
-    ap.add_argument("--co-top", help="W1403, with --mutants: omci-utils-ng, to rebuild config_onu for the reader's mutants")
-    for k in ("cc", "strip", "cflags", "ldflags"):
-        ap.add_argument("--co-" + k, default="", help="W1403: the cross build of config_onu (as ident_mutate.py's --%s)" % k)
+    ap.add_argument("--plan", help="with --mutants: build/mips/omng.plan — a reader mutant's omng is the tree's build with its "
+                    "config_onu.c (tools/mutlib.py Plan)")
+    ap.add_argument("--catch-file", help="with --mutants: where the case that caught each mutant is kept; it runs first next time "
+                    "(the order only — keep it in build/scratch)")
+    ap.add_argument("--cost-file", help="with --mutants: each mutant's last run time; the dearest start first (the order only)")
     a = ap.parse_args()
     a.reader = ("omng", os.path.abspath(a.omng)) if a.omng else None
     try:
@@ -2446,20 +2550,8 @@ def main():
             raise Broken("migrate_test: BROKEN PROBE: the box did not answer (rc %d, %r %r)" %
                          (p.returncode, p.stdout[-200:], p.stderr[-200:]))
 
-        def one_any(c, script_text, tag="", say_text=None, reader=None):
-            k = c.get("kind")
-            if k == "reset":
-                return one_reset(a, c, script_text, tag, say_text, reader)
-            if k == "notice":
-                return one_notice(a, c, script_text, tag, say_text, reader)
-            if k == "cut":
-                return one_cut(a, c, script_text, tag, say_text, reader)
-            if k == "corpus_boot":
-                return one_boot_corpus(a, c, script_text, tag, say_text, reader)
-            return (one_table if k else one)(a, c, script_text, tag, say_text)
-
         def run_all(script_text, tag="", which=None, say_text=None):
-            return test_slots.pmap(lambda c: one_any(c, script_text, tag, say_text), cs if which is None else which,
+            return test_slots.pmap(lambda c: one_any(a, c, script_text, tag, say_text), cs if which is None else which,
                                    jobs=a.jobs, rss_mb=100, label="migrate")
         res = [check_table_static(text), check_reset_static(a, text)] + run_all(text)
         nfail = 0
@@ -2484,71 +2576,12 @@ def main():
             nfail += cfail
         rc = 1 if nfail else 0
         if a.mutants and rc == 0:
-            survived = []
-            muts = [m + ("script",) for m in MUTANTS] + [m + ("say",) for m in SAY_MUTANTS]
-            for label, needle, repl, where in muts:              # every needle first: a broken one runs nothing
-                src = text if where == "script" else a.say_text
-                if src.count(needle) != 1:
-                    raise Broken("migrate_test: BROKEN PROBE: mutant %r: the needle matches %d times" % (label, src.count(needle)))
-            # W1168: every (mutant, case) pair in ONE pool run — mutant after mutant, each waiting for its slowest case, held the
-            # row at ~20 min; the verdicts are counted per mutant from the results, in the mutants' order, as before
-            texts = [(" [%s]" % label,) + ((text.replace(needle, repl), None) if where == "script" else
-                                            (text, a.say_text.replace(needle, repl))) for label, needle, repl, where in muts]
-            # W1403: a script mutant never runs the reader's own cases (n_*: they read a written record, no script), and only
-            # row 9's mutants (RESET_MUTANTS) run row 9's cases (ten box runs each); every other mutant runs exactly the cases
-            # it ran before
-            reset_labels = {m[0] for m in RESET_MUTANTS}
-            cut_labels = {m[0] for m in CUT_MUTANTS}      # K2: the power-cut mutants run the cut cases, and only they do
-
-            def cases_of(label):
-                return [c for c in cs if c.get("kind") != "notice" and (c.get("kind") != "reset" or label in reset_labels) and
-                        (c.get("kind") != "cut" or label in cut_labels)]
-            sel = [cases_of(label) for label, _, _, _ in muts]
-            pairs = [(t, c) for t, sc in zip(texts, sel) for c in sc]   # (one mutated text per mutant, shared by its cases)
-            flat = test_slots.pmap(lambda p: one_any(p[1], p[0][1], p[0][0], p[0][2]), pairs, jobs=a.jobs, rss_mb=100,
-                                   label="migrate-mut")
-            off = 0
-            for k, (label, _, _, _) in enumerate(muts):
-                runs = flat[off:off + len(sel[k])]
-                off += len(sel[k])
-                caught = sum(l.startswith("FAIL ") for lines in runs for l in lines)
-                print("  mutant %-34s %s" % (label, "caught (%d checks)" % caught if caught else "SURVIVED"))
-                if not caught:
-                    survived.append(label)
-            # K2c: the table's place mutants — T on each mutated table (one box each): a "T place" check must fail
-            for label, needle, repl in PLACE_MUTANTS:
-                if text.count(needle) != 1:
-                    raise Broken("migrate_test: BROKEN PROBE: mutant %r: the needle matches %d times" % (label, text.count(needle)))
-            for label, needle, repl in PLACE_MUTANTS:
-                caught = sum(l.startswith("FAIL T place") for l in check_reset_static(a, text.replace(needle, repl)))
-                print("  mutant %-34s %s" % (label, "caught (%d checks)" % caught if caught else "SURVIVED"))
-                if not caught:
-                    survived.append(label)
-            # W1403: the reader's mutants (config_onu.c) — the control first, on the row-9 cases, through the same wrapper
-            rcs = [c for c in cs if c.get("kind") in ("reset", "notice")]
-            if a.co_top and rcs:
-                cw = os.path.join(a.work, "co_mut")
-                os.makedirs(cw, exist_ok=True)
-                ctl = co_reader(a, cw, "control")
-                bad = [l for lines in test_slots.pmap(lambda c: one_any(c, text, " [reader control]", None, ctl), rcs,
-                                                      jobs=a.jobs, rss_mb=100, label="migrate-co") for l in lines if l.startswith("FAIL ")]
-                if bad:
-                    raise Broken("migrate_test: BROKEN PROBE: the unmutated config_onu (the reader's control) fails: %s" % bad[:3])
-                print("  reader control: config_onu rebuilt from the tree passes %d row-9 cases" % len(rcs))
-                for k, m in enumerate(CO_MUTANTS):
-                    rd = co_reader(a, cw, "m%02d" % k, m)
-                    runs = test_slots.pmap(lambda c: one_any(c, text, " [%s]" % m[0], None, rd), rcs, jobs=a.jobs, rss_mb=100,
-                                           label="migrate-co")
-                    caught = sum(l.startswith("FAIL ") for lines in runs for l in lines)
-                    print("  mutant %-34s %s" % (m[0], "caught (%d checks)" % caught if caught else "SURVIVED"))
-                    if not caught:
-                        survived.append(m[0])
-                shutil.rmtree(cw, ignore_errors=True)
-            elif a.co_top is None:
-                print("  (the reader's mutants not run: no --co-top)")
-            if survived:
-                print("migrate_test: %d mutant(s) survived" % len(survived))
-                rc = 1
+            rc = run_mutants(a, text, cs)
+            if rc == 1:
+                print("migrate_test: a mutant survived")
+            elif rc:
+                print("migrate_test: BROKEN PROBE: the mutants could not all be judged (rc %d)" % rc)
+                return 2
         print("migrate_test: %s" % ("PASS" if rc == 0 else "FAIL"))
         return rc
     except Broken as e:

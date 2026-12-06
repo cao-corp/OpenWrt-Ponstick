@@ -98,6 +98,17 @@ ONU_STATUS = ("spinlocks\n     ictrlc-spinlock max duration =        0 ticks (  
               "    tmu-isr max duration =  2000000 ticks (10000 usec)\n   link-isr max duration =        0 ticks (    0 usec)\n"
               " config-isr max duration =     1000 ticks (    5 usec)\nploam-state[5] max gtc_ds duration =    41000 ticks (  205 usec)\n")
 GRANT_BPS, GRANT_BASE, ALLOC_PS = 812500, 2 ** 32 - 3 * 812500, 16000   # W638: 6.5 Mbit/s granted, wrapping 3 s after start
+REFUSED_PS, LANE_ERR_PS = 400, 12                # W1437 YL: refused upstream allocations, router-lane code errors per second
+# W1437 YL: the driver's GEM port view (gpe_gem_port_dump's format): the OMCI channel, two data ports (one decrypted), an
+# upstream-only port and the multicast port -> pon.ds_ports 2, pon.ds_ports_enc 1
+GEM_PORT_VIEW = "GEM PORT ID  GEM PORT IDX  OMCI  MC  ENCRYPT  DIR\n" + "".join(
+    "%11d  %12d  %4d  %2d  %7d  %3d\n" % r for r in ((1, 0, 1, 0, 0, 3), (1100, 1, 0, 0, 1, 3), (1101, 2, 0, 0, 0, 2),
+                                                     (1102, 3, 0, 0, 1, 1), (4000, 4, 0, 1, 0, 2)))
+# W1437 YL: the router lane view (B56 / B62 / B63 keys): 3 + 1 + 2 + 1 absorbed losses, 1 + 1 that took the link down
+HOST_LANE = ("port=0\npoll=serdes\nspeed=2500\nan=on\nin_sync=yes\ndecision=page\npolls=1200\nsync_losses=9\nrekicks=1\n"
+             "rate_switches=0\nbringups=1\nan_pages=2\nan_fallbacks=0\nsgmii_swaps=0\nlink=up\nlook=none\nlooks=40\n"
+             "loss_gone_reread=3\nloss_gone_4ms=1\nloss_gone_12ms=0\nloss_gone_28ms=2\nloss_gone_60ms=0\nloss_gone_124ms=1\n"
+             "loss_down_1s=1\nloss_down_10s=0\nloss_down_longer=1\nloss_down_open=0\nrx_code_errors=%d\nrx_code_errors_full=0\n")
 # W659: W653's views. §1.1 + §3.1 lines appended to pe_live (TSE 1 never RUN, TSE 2 half, TSE 3 one idle read, TSE 4/5 always RUN)
 PE_W653 = ("tse_samples=1024\ntsestat_and=0x31\ntsestat_or=0x3d\ntse0_idle=0\ntse1_idle=1024\ntse2_idle=512\ntse3_idle=1\n"
            "tse4_idle=0\ntse5_idle=0\nfsqm_peak_state=1\nfsqm_pool=18368\nfsqm_min_free=18303\nfsqm_peak_used=65\n"
@@ -481,6 +492,8 @@ class Proc(threading.Thread):
         self.views, self.gtca = False, "absent"                 # W659: W653's lines in pe_live; gtc_alarm "file" | "empty" | absent
         self.frm = None                                         # W1282: (resets, last, last_age_ms, now) of B55's lines, or None
         self.sf_acks = 3                                        # W659: sig_fail's acknowledges (+1 per 0.25 s while views)
+        self.lane_err = 2 ** 32 - 20                            # W1437 YL: host_lane rx_code_errors (wraps 32-bit within 2 s)
+        put(tree, "proc/driver/onu/gpe_gem_port", GEM_PORT_VIEW)
         put(tree, "proc/driver/onu/status", ONU_STATUS)
         put(tree, "proc/1/stat", "1 (procd) S 0 1 1 0 -1 4194560 900 0 0 0 50 60 0 0 20 0 1 0 12 0 0\n")
         put(tree, "proc/302/stat", "302 (irq/84-tmu) S 2 0 0 0 -1 2129984 0 0 0 0 0 9 0 0 -51 0 1 0 15 0 0\n")
@@ -500,6 +513,7 @@ class Proc(threading.Thread):
             % (u, self.idle, self.irqj, self.sirqj, u, self.idle, self.irqj, self.sirqj, self.intr, self.ctxt))
         put(self.t, "proc/301/stat", "301 (irq/101-gtc_ds) S 2 0 0 0 -1 2129984 0 0 0 0 3 %d 0 0 -51 0 1 0 15 0 0\n"
             % self.gtcds_ticks)
+        put(self.t, "proc/driver/onu/host_lane", HOST_LANE % (self.lane_err % 2 ** 32))
         put(self.t, "proc/interrupts", "           CPU0       \n  7:  %10d       MIPS   7  timer\n 83:          0       icu  83  fsqm\n"
             " 84:       1059       icu  84  tmu\n101:          4       icu 101  gtc_ds\n147:        500       icu 147  fsqm_err\n"
             % self.timer)
@@ -531,6 +545,7 @@ class Proc(threading.Thread):
             self.gtcds_ticks += 1              # W638: 4 USER_HZ ticks per second = 40 per mille
             self.timer += 25                   # 100 interrupts per second
             self.iqt5 += 500                   # 2000 packets per second through ingress queue 5
+            self.lane_err += LANE_ERR_PS // 4  # W1437 YL: 12 code errors per second on the router lane
             if self.views:
                 self.sf_acks += 1              # W659: sig_fail acknowledged 4 times per second
             self.write()
@@ -784,8 +799,8 @@ class LiveDev(threading.Thread):
             return ("errorcode=0 bip=0 hec_error_corr=%d hec_error_uncorr=0 bwmap_error_corr=0 bwmap_error_uncorr=0 fec_error_corr=0 "
                     "fec_words_corr=0 fec_words_uncorr=0 fec_words_total=0 fec_seconds=0 tx_gem_frames_total=0 tx_gem_bytes_total=%d "
                     "tx_gem_idle_frames_total=0 rx_gem_frames_total=0 rx_gem_bytes_total=0 rx_gem_frames_dropped=0 omci_drop=0 "
-                    "drop=0 rx_oversized_frames=0 allocations_total=%d allocations_lost=0 "
-                    % (2 * el, int(GRANT_BASE + GRANT_BPS * el) % 2 ** 32, int(ALLOC_PS * el)))
+                    "drop=0 rx_oversized_frames=0 allocations_total=%d allocations_lost=%d "
+                    % (2 * el, int(GRANT_BASE + GRANT_BPS * el) % 2 ** 32, int(ALLOC_PS * el), int(REFUSED_PS * el)))
         if verb == "gtcrg":
             return "errorcode=0 ranged_delay_enable=1 random_delay=0 preassigned_delay=0 ranged_delay=1234 "
         if verb == "gpeigsg":
@@ -1011,7 +1026,9 @@ def scen_basic(top, binary, keep):
             # W638: lanpsg link_status 5 = 2.5G; the ISR maxima of /proc/driver/onu/status; no thread = null
             "uni.speed_mbps": 2500, "irq.gtc_ds.max_us": 205, "irq.gtc_us.max_us": 2, "irq.tmu.max_us": 10000,
             "irq.link.max_us": 0, "irq.config.max_us": 5, "irq.gtc_us.cpu_pm": None, "irq.link.cpu_pm": None,
-            "irq.config.cpu_pm": None, "irq.tmu.cpu_pm": 0}
+            "irq.config.cpu_pm": None, "irq.tmu.cpu_pm": 0,
+            # W1437 YL: the GEM port view counted (2 data ports, 1 decrypted); the router lane's sums
+            "pon.ds_ports": 2, "pon.ds_ports_enc": 1, "lane.loss_absorbed": 7, "lane.loss_down": 2}
     want.update({"gem.%d.%s_kbps" % (i, d): None for i in range(2, 8) for d in ("rx", "tx")})   # not in use: null (§17.2)
     want.update({i: None for i in W659_IDS})       # W659: the default fake is an older driver (no W653 line, no gtc_alarm): null
     got = {k: last(k) for k in want}
@@ -1030,7 +1047,9 @@ def scen_basic(top, binary, keep):
     w638 = {k: last(k) for k in ("cpu.irq_pm", "pon.us_grant_kbps", "pon.us_alloc_ps", "irq.gtc_ds.cpu_pm")}
     grants = [x for x in (m.get("pon.us_grant_kbps") or []) if x is not None]
     # W1056: cpu.irq_pm is a ratio of two deltas of one file (no time base): exact; the others are rates over the gap
-    wr, wc, wtxt = win.rates(tl, {"pon.us_alloc_ps": span(16000000, 0.25), "irq.gtc_ds.cpu_pm": span(40, 0.5)})
+    wr, wc, wtxt = win.rates(tl, {"pon.us_alloc_ps": span(16000000, 0.25), "irq.gtc_ds.cpu_pm": span(40, 0.5),
+                                  "pon.us_refused_ps": span(REFUSED_PS * 1000, 0.25),     # W1437 YL: the same gtctcg reply
+                                  "lane.rx_err_ps": span(LANE_ERR_PS * 1000, 0.3)})      # W1437 YL: across the 32-bit wrap
     gr, gc, gtxt = win.rates(tl, {"pon.us_grant_kbps": span(6500, 0.25)}, n=16, skip_none=True)   # every non-null grant
     wshape = near(w638["cpu.irq_pm"], 50, 0.3) and len(grants) >= 8 and w638["pon.us_grant_kbps"] is not None
     check_timed("live.w638_rates", wshape and wr and gr, wshape and wc and gc, (w638, (m.get("pon.us_grant_kbps") or [])[-12:]),

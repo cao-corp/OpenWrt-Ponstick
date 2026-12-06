@@ -27,7 +27,6 @@
 #include "omcid_table.h"   /* omci_tbl_set */
 #include "omcid_alarm.h"   /* omcid_arc_interval_set, omcid_avc_send, omcid_class_avc_mask */
 #include "omcid_equip.h"   /* omcid_omcc_supports (0x4086a0) */
-#include "omcid_uni.h"     /* OMCID_ME_F_ADMIN_LOCKED (me+56 bit 16) */
 #include "omcid_pool.h"     /* W874: the pending steps past the static part */
 #include "base/base.h"
 #include <string.h>
@@ -96,7 +95,8 @@ static enum omci_result pots_validate(struct mib *mib, const struct me *me, cons
  *     @0x4223ee — before the commit, so arc_interval_set reads it), then arc_interval_set 0x4291b4(ctx, me, &data[4], 1)
  *     (@0x4223f0) — a non-zero result returned;
  *  2. Administrative state not in the mask (`srl 15` @0x4223e0) -> 0;
- *  3. the ADMIN_LOCK flag (me+56 bit 16) set for 1, cleared otherwise (@0x4223fa-0x42240e);
+ *  3. the ADMIN_LOCK flag (me+56 bit 16) set for 1, cleared otherwise (@0x4223fa-0x42240e) — not kept: nothing reads it
+ *     (W1433 AU6);
  *  4. 1 (lock) -> 0; anything else: the "pots_sd" thread stopped (0x422384 @0x422420, its error returned); then 2 (shutting
  *     down) -> the thread started (@0x42244c, its result returned); 0 -> 0. */
 static enum omci_result pots_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
@@ -109,11 +109,8 @@ static enum omci_result pots_update(struct omci_ctx *ctx, struct mib *mib, struc
 	}
 	if (!(mask & POTS_ADMIN_BIT))
 		return OMCI_MR_OK;
-	if (nd[0] == 1) {
-		me->flags |= OMCID_ME_F_ADMIN_LOCKED;
+	if (nd[0] == 1)
 		return OMCI_MR_OK;
-	}
-	me->flags &= ~OMCID_ME_F_ADMIN_LOCKED;
 	sd_stop(me->instance);
 	if (nd[0] == 2)
 		return sd_start(me->instance);

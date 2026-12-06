@@ -5,8 +5,8 @@
 # THE SWITCH is gpon.onu.lldp_mndp, OFF by default, and this script is its one reader: an instance exists only while the option is
 # exactly 1, so with it off nothing runs and nothing is sent. A Save & Apply of /etc/config/gpon reloads the service (procd's gpon
 # trigger): the instance appears or goes at once (its stop sends the LLDP shutdown frame, TTL 0). The device is network.lct.device
-# as stored (board.d: lct0); the program refuses any device but lct0..lct3, the interfaces toward the router, and says so in the
-# system log.
+# as stored (board.d: lct0; empty = lct0). Any other device than lct0..lct3, the interfaces toward the router, starts no instance
+# and says so once in the system log (the program would refuse it with rc 2, and procd would only respawn the refusal).
 # START=96: after the network (S20) and the GPON bring-up; the program re-reads the address every round.
 
 START=96
@@ -21,7 +21,13 @@ start_service() {
 	set -f; set -- $on; set +f
 	[ "$#" = 1 ] && [ "$1" = 1 ] || return 0
 	config_load network
-	config_get dev lct device
+	config_get dev lct device lct0
+	[ -n "$dev" ] || dev=lct0
+	case "$dev" in
+	lct[0-3]) ;;
+	*)	logger -t lldp_mndp -p daemon.warn "not started: network.lct.device is $dev; announcements go only on lct0 to lct3"
+		return 0 ;;
+	esac
 	procd_open_instance
 	procd_set_param command "$PROG" lldp_mndp run --dev "$dev"
 	procd_set_param respawn 3600 5 5

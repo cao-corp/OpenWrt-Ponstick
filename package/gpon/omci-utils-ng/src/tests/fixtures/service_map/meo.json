@@ -38,6 +38,7 @@
   "why": "the OLT's rule for untagged frames reaches no service, and no service VLAN is free to give them"
  },
  "service_check": {
+  "armed_by": null,
   "answers": 0,
   "proto": null,
   "reason": null,
@@ -70,7 +71,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32768,
-      "alloc_id": 270
+      "alloc_id": 270,
+      "olt_inst": null
      },
      "pbits": [
       6,
@@ -80,7 +82,8 @@
       "inst": 32768,
       "priority": 0,
       "weight": 1,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": {
       "cir": 8000,
@@ -97,7 +100,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32768,
-      "alloc_id": 270
+      "alloc_id": 270,
+      "olt_inst": null
      },
      "pbits": [
       4,
@@ -107,7 +111,8 @@
       "inst": 32769,
       "priority": 1,
       "weight": 1,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": {
       "cir": 8000,
@@ -124,7 +129,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32768,
-      "alloc_id": 270
+      "alloc_id": 270,
+      "olt_inst": null
      },
      "pbits": [
       2,
@@ -134,7 +140,8 @@
       "inst": 32770,
       "priority": 2,
       "weight": 1,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": {
       "cir": 8000,
@@ -151,7 +158,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32768,
-      "alloc_id": 270
+      "alloc_id": 270,
+      "olt_inst": null
      },
      "pbits": [
       0,
@@ -161,7 +169,8 @@
       "inst": 32771,
       "priority": 3,
       "weight": 1,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": {
       "cir": 8000,
@@ -256,7 +265,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32769,
-      "alloc_id": 271
+      "alloc_id": 271,
+      "olt_inst": null
      },
      "pbits": [
       6,
@@ -266,7 +276,8 @@
       "inst": 32776,
       "priority": 0,
       "weight": 1,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": {
       "cir": 125000,
@@ -283,7 +294,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32769,
-      "alloc_id": 271
+      "alloc_id": 271,
+      "olt_inst": null
      },
      "pbits": [
       4,
@@ -293,7 +305,8 @@
       "inst": 32777,
       "priority": 1,
       "weight": 1,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": {
       "cir": 125000,
@@ -310,7 +323,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32769,
-      "alloc_id": 271
+      "alloc_id": 271,
+      "olt_inst": null
      },
      "pbits": [
       2,
@@ -320,7 +334,8 @@
       "inst": 32778,
       "priority": 2,
       "weight": 1,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": {
       "cir": 125000,
@@ -337,7 +352,8 @@
      "direction": "both",
      "tcont": {
       "inst": 32769,
-      "alloc_id": 271
+      "alloc_id": 271,
+      "olt_inst": null
      },
      "pbits": [
       0,
@@ -347,7 +363,8 @@
       "inst": 32779,
       "priority": 3,
       "weight": 1,
-      "policy": "weighted"
+      "policy": "weighted",
+      "olt_inst": null
      },
      "rate_up": {
       "cir": 125000,
@@ -785,5 +802,7 @@
  ],
  "conflicts": [],
  "unknown": [],
- "updated_s": 137242
+ "updated_s": 137242,
+ "not_run": [],
+ "not_run_more": 0
 }

@@ -478,11 +478,10 @@ static void t_eq_onu_g_set(void)
 	xfer(&ctx, &mib, 4, OMCI_ACT_SET, 256, 0, c, 3, rsp, &r);
 	expect(r.content[0] == OMCI_MR_OK && H.nuni == 2 && H.uni_locked[0] == 0x0101 && H.uni_locked[1] == 0x0102,
 	       "onu-g admin lock: each class-11 UNI locked through the UNI hook, in instance order");
-	expect(g->flags & 0x10000u, "onu-g admin lock: the ME lock flag (stock2 me+56 bit 16)");
 	g_fake_updates = 0;
 	c[2] = 0;
 	xfer(&ctx, &mib, 5, OMCI_ACT_SET, 256, 0, c, 3, rsp, &r);
-	expect(r.content[0] == OMCI_MR_OK && g_fake_updates == 2 && !(g->flags & 0x10000u),
+	expect(r.content[0] == OMCI_MR_OK && g_fake_updates == 2,
 	       "onu-g admin unlock: each UNI's own update re-run (me_refresh), flag cleared");
 	/* a UNI lock failure fails the Set (and nothing is stored) */
 	H.uni_rc = -1;
@@ -530,7 +529,7 @@ static void t_eq_onu_g_get(void)
 	struct omci_ctx ctx;
 	static struct mib mib;
 	static struct cap cap;
-	u8 c[2], rsp[OMCI_FRAME_MAX], sn[8] = { 'H', 'W', 'T', 'C', 0x6f, 0x97, 0x62, 0x9b };
+	u8 c[2], rsp[OMCI_FRAME_MAX], sn[8] = { 'H', 'W', 'T', 'C', 0x5e, 0xed, 0x1a, 0x2b };
 	struct omci_msg r;
 	struct me *g;
 	eq_setup(&ctx, &mib, &cap, false, 0xa2);
@@ -1320,7 +1319,7 @@ static void t_eq_circuit_pack(void)
 	mib_me_create(&mib, 329, 0x0e01, NULL);
 	set_be16(c, 0x0400); c[2] = 1;
 	xfer(&ctx, &mib, 1, OMCI_ACT_SET, 6, 0x0101, c, 3, rsp, &r);
-	expect(r.content[0] == OMCI_MR_OK && H.nuni == 1 && H.uni_locked[0] == 0x0101 && (p->flags & 0x10000u),
+	expect(r.content[0] == OMCI_MR_OK && H.nuni == 1 && H.uni_locked[0] == 0x0101,
 	       "circuit pack type 47 admin lock: the class-11 UNI locked");
 	H.nuni = 0;
 	set_be16(c, 0x0100); c[2] = 1;   /* attr 8 alone: the admin state (still 1) is not in the Set */
@@ -1334,7 +1333,7 @@ static void t_eq_circuit_pack(void)
 	p->data[0] = 32; H.nuni = 0; g_fake_updates = 0;
 	c[2] = 0;
 	xfer(&ctx, &mib, 3, OMCI_ACT_SET, 6, 0x0101, c, 3, rsp, &r);
-	expect(r.content[0] == OMCI_MR_OK && H.nuni == 0 && g_fake_updates == 0 && !(p->flags & 0x10000u),
+	expect(r.content[0] == OMCI_MR_OK && H.nuni == 0 && g_fake_updates == 0,
 	       "circuit pack type 32: no walk");
 	p->data[0] = 47;
 	p->data[28] = 1;   /* stored admin 1, so the unlock below is a change */
@@ -1712,9 +1711,7 @@ static void t_eq_ident(void)
 	memcpy(id.equip, "CFG-EQUIPMENT\0\0\0\0\0\0\0", 20);
 	id.version_set = true;
 	memcpy(id.version, "CFG-VER\0\0\0\0\0\0\0", 14);
-	id.me6 = OMCID_ME6_ALL;
-	id.me6_version_set = true;
-	memcpy(id.me6_version, "ME6-VER\0\0\0\0\0\0\0", 14);
+	t_card_set(&id, 6, 4, "ME6-VER", 7);   /* (W1446 IDR: the derivation 6.4 <- ont_version, as laid) */
 	omcid_ident_set(&id);
 	mib_init(&mib);
 	g = mib_me_find(&mib, 256, 0);
@@ -1750,10 +1747,9 @@ static void t_eq_ident(void)
 	p = mib_me_create(&mib, 6, 0x0101, NULL);
 	expect(p && !memcmp(p->data + 10, "ME6-VER\0", 8) && !memcmp(p->data + 24, "CFGV", 4) && zero(p->data + 31, 20),
 	       "ident: ME 6 version (7b.3) and vendor id (with ONU-G's)");
-	id.me6_all = true;
-	memcpy(id.me6_a_version, "ALL-VER       ", 14);
-	memcpy(id.me6_a_vendor, "ALLV", 4);
-	memcpy(id.me6_a_equip, "ALL-EQUIPMENT       ", 20);
+	t_card_set(&id, 6, 4, "ALL-VER       ", 14);
+	t_card_set(&id, 6, 5, "ALLV", 4);
+	t_card_set(&id, 6, 9, "ALL-EQUIPMENT       ", 20);
 	p = mib_me_create(&mib, 6, 0x0102, NULL);
 	expect(p && !memcmp(p->data + 10, "ALL-VER       ", 14) && !memcmp(p->data + 24, "ALLV", 4) &&
 	       !memcmp(p->data + 31, "ALL-EQUIPMENT       ", 20), "ident: ME 6 'all' = the rule me6-identity's attrs 4 / 5 / 9");

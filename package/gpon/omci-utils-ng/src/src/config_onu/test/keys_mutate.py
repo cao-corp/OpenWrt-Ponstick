@@ -72,8 +72,8 @@ MUTANTS = [
      "\t\tif (l < 3 || p[1] != ' ' || p[0] != 'd' || l - 2 >= sizeof one)\n\t\t\treturn false;",
      "\t\tif (l < 3 || p[1] != ' ' || (p[0] != 'd' && p[0] != 's') || l - 2 >= sizeof one)\n\t\t\treturn false;"),
     ("a row item not asked to the row grammar", "gpon_keys.c",
-     "\t\t\tif (k == -2 ? !pcell_item(item, pw, sizeof pw) : !omng_prow_parse((enum omng_prow_kind)k, item, &row, pw, sizeof pw)) {",
-     "\t\t\tif (k == -2 ? !pcell_item(item, pw, sizeof pw) : 0) {"),
+     "\t\t\tif (k == -3 ? !gk_ucell_parse(item, &uc, pw, sizeof pw) : k == -2 ? !pcell_item(item, pw, sizeof pw) :\n\t\t\t    !omng_prow_parse((enum omng_prow_kind)k, item, &row, pw, sizeof pw)) {",
+     "\t\t\tif (k == -3 ? !gk_ucell_parse(item, &uc, pw, sizeof pw) : k == -2 ? !pcell_item(item, pw, sizeof pw) :\n\t\t\t    0) {"),
     ("a row list's item count not checked", "gpon_keys.c",   # (part O5b: list_walk, the one walk of a list)
      "\tif (n > f->hi) {", "\tif (0) {"),
     ("an empty item (two spaces) taken", "gpon_keys.c",
@@ -86,9 +86,9 @@ MUTANTS = [
     ("the row form without the grammar's words", "gpon_keys.c",
      "\t\t\tput_words(&sb, w, \"|\");\n", ""),
     ("the answer list takes 64 rows", "gpon_keys.h",
-     'GK_LUCI, .kind = GKF_PROW, .hi = 32u, .arg = "answer",', 'GK_LUCI, .kind = GKF_PROW, .hi = 64u, .arg = "answer",'),
+     '.kind = GKF_PROW, .hi = 32u, .arg = "answer",', '.kind = GKF_PROW, .hi = 64u, .arg = "answer",'),
     ("the class list read as attribute rows", "gpon_keys.h",
-     'GK_LUCI, .kind = GKF_PROW, .hi = 32u, .arg = "class",', 'GK_LUCI, .kind = GKF_PROW, .hi = 32u, .arg = "attr",'),
+     '.kind = GKF_PROW, .hi = 32u, .arg = "class",', '.kind = GKF_PROW, .hi = 32u, .arg = "attr",'),
     # W1265 (TASKS #767) / W1280: the row's texts — a row without its side, an identity option called router-side, the TSV escape
     # of a part mark
     ("a row without its side (asc)", "gpon_keys.h",

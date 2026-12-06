@@ -3,7 +3,8 @@
  "label": "Vivo MitraStar GPT-2742GX4X5v6",
  "oem": "MitraStar GPT-2742GX4X5v6 home gateway (Vivo, Brazil): EcoNet EN7523 family, MitraStar's own OMCI stack MOS, firmware GL_g2.5_100XNT0b23_4 (software 100XNT0b1); 4 LAN, 2 phone ports",
  "src": "DATA: a full NAND dump of a GPT-2742GX4X5v6 a tester sent (firmware_stash/incoming_gbember_mitrastar_2026-11-16/raw/full-nand.bin, sha256 81d9bd90…; port_scoping/FIRMWARE_RESOURCES.md §15), read statically (port_scoping/a4_specs/W1324_mitrastar_2742gx4x5v6.md: mosapp's class, handler and attribute tables, libmos.so's meInfo, the shipped user configurations, the two image tags) — nothing executed. Only firmware facts and the two images' versions are taken; no serial, password, MAC, key or account value is copied",
- "evidence": "model",
+ "evidence": "provisional",
+ "evidence_src": "W1189 §6 Q1 (decided): automatic only once the entry reproduces the OEM's own session with nothing open, and a line runs on it; W1439 part RG (the owner, 2026-12-01: what failed on his own model's line may happen to every other) holds every model to it. Neither half holds here. What stands behind the entry: the gateway's own firmware read statically (W1324: mosapp's class, handler and attribute tables, libmos.so's meInfo, the shipped user configurations, the two image tags); nothing executed. What is missing: the dump holds no OMCI log, so no recording of it answering an OLT is held (W1324 §5), and no line has run it: the two filed sessions that type its identity (2026-11-15_r682_gbember_vivo and _b) ran on r682 with no device in force, not on this entry. Offered by name only (provisional) until a line runs on it",
  "evidence_from": [
   "firmware"
  ],

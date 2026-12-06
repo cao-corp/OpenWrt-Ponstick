@@ -332,8 +332,10 @@ void vslog(int pri, const char *fmt, va_list ap)
 	sb_init(&sb, line, sizeof line);
 	line_head(&sb, pri, ts, &plen);
 	u32 hdr = sb.len;
-	/* the message: formatted into the remaining room; truncation keeps the head (never fails) */
+	/* the message: formatted into the remaining room; truncation keeps the head. A failed format (-1: EOVERFLOW, EILSEQ) is
+	 * an empty message — cast to u32 it read as the whole room, unwritten stack bytes sent as the line */
 	int n = vsnprintf(line + sb.len, sizeof line - sb.len, fmt, ap);
+	if (n < 0) n = 0;
 	u32 len = sb.len + (u32)MIN((u32)n, (u32)(sizeof line - 1 - sb.len));
 	while (len > hdr && line[len - 1] == '\n') len--;
 	if (len > 1023) len = 1023;

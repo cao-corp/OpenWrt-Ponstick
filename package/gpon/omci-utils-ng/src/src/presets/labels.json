@@ -1,6 +1,34 @@
 {
- "about": "The LABEL DEVICES of the persona library (W1189 §1.2; TASKS #486 P6; W1334: identity cells): the identity texts of operators' ONT boxes, from public sources — the cells a source gives, by the coordinate the OLT reads (ident_cells.py: 256.1 ONU-G vendor id, 256.2 its version, 257.1 ONU2-G equipment id, 7.0.1 / 7.1.1 the software images' versions, 257.2 the OMCC version) and, where a source gives it, the service point (the UNI kind). Evidence provisional, no match list: only the owner's pick (gpon.onu.persona) chooses one, and only then do its facts apply (W1189 §1.4 R6). Never a serial, password, MAC, key or LOID. WRITTEN ONLY BY gen_labels.py (never by hand); checked by test_library.py (make test-library); compiled into the one library by lib_dist.py.",
+ "about": "The LABEL DEVICES of the persona library (W1189 §1.2; TASKS #486 P6; W1334: identity cells): the identity texts of operators' ONT boxes, from public sources and testers' own read-outs of their operators' units (each entry's src says which) — the cells a source gives, by the coordinate the OLT reads (ident_cells.py: 256.1 ONU-G vendor id, 256.2 its version, 257.1 ONU2-G equipment id, 7.0.1 / 7.1.1 the software images' versions, 257.2 the OMCC version) and, where a source gives it, the service point (the UNI kind). Evidence provisional, no match list: only the owner's pick (gpon.onu.persona) chooses one, and only then do its facts apply (W1189 §1.4 R6). Never a serial, password, MAC, key or LOID. WRITTEN ONLY BY gen_labels.py (never by hand); checked by test_library.py (make test-library); compiled into the one library by lib_dist.py.",
  "devices": [
+  {
+   "name": "hwtc_245h",
+   "label": "Huawei HG8245H (a tester's read-out)",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "494.B"
+    },
+    "257.1": {
+     "text": "245H"
+    },
+    "257.2": {
+     "v": 176
+    },
+    "7.0.1": {
+     "text": "V3R015C10S155"
+    },
+    "7.1.1": {
+     "text": "V3R015C10S155"
+    }
+   },
+   "src": "a tester's hand-typed read-out of his operator's unit (2026-12-01; no upload, no recording): hg8245h_omci_dumps.txt lines 1 (ONU-G), 9 (ONU2-G), 26 and 567 (the software images)",
+   "note": "UNVERIFIED: typed by hand from the unit, selected entities only; no OLT session with this box was captured · the equipment id is the four characters \"245H\" the unit's ONU2-G holds (his hex), not \"HG8245H\" · both software images carry this version (his read-out of instances 0 and 1)"
+  },
   {
    "name": "hwtc_eg8010hv6",
    "label": "Huawei EG8010Hv6",
@@ -1111,28 +1139,6 @@
     }
    },
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"Nokia-I-240W-A\" @0x43bb08"
-  },
-  {
-   "name": "fhtt_hg6240a",
-   "label": "FiberHome HG6240A (Fiberhome OLT preset)",
-   "evidence": "provisional",
-   "engine": "fiberhome",
-   "identity": {
-    "256.1": {
-     "text": "FHTT"
-    },
-    "257.1": {
-     "text": "HG6240A"
-    },
-    "257.2": {
-     "v": 128
-    },
-    "7.0.1": {
-     "text": "RP2775"
-    }
-   },
-   "src": "Nijika mod (M110 240408 rel250326) omci_info.asp:352, \"Fiberhome Mode\"",
-   "note": "the source's hardware version is 15 characters; ONU-G carries 14, so it is not filled in"
   },
   {
    "name": "asky_rtf3505vw_n1",

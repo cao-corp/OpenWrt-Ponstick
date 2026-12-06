@@ -35,6 +35,15 @@
  * the module does not hold, only what it can honestly serve there — the Get family and the Sets (acc_takes); every other
  * request of such an id is the dispatcher's, answered as a held instance of its class is (omcid_accept_unheld_answer).
  * Cleared at every MIB rebuild (mib_reset_ex).
+ * THE RECORD AND THE ANSWER (W1430 (f), W1440 part C7): the store is two things — it ANSWERS (a Get read back, a Set / Delete of
+ * a stored entity answered from here, a probe answered as present) and it RECORDS what the OLT configured on what the module
+ * lacks (CREATED, CONFIGURED: class, instance, the attributes written and their values) for its readers (the placement, the
+ * owner's not-delivered list). The answer is the profile's; the record is the engine's, kept under EVERY profile that answers
+ * such a write done: the default policy (both halves, as above) and a model's own `success` rule (omcid_accept_record, called by
+ * omcid_persona_answer once that rule has answered 0). Under a model the entry is RECORD ONLY (acc_ent.rec): no Get reads it,
+ * no Set or Delete is answered from it, no probe is faked from it, the upload never holds it (it is no MIB instance), the
+ * dispatcher's instance tests never see it (omcid_accept_kind); a growth the memory floor refuses leaves the answer and the
+ * frame's resource cause as they were. Under a model's `refuse` rule nothing is recorded: the OLT was told.
  * THE SIZE (TASKS #746, W1163): the store GROWS — one anonymous mapping (omcid_rows.h), doubled when an entry finds no free slot,
  * a growth admitted only above the unit's memory floor (omng_mem.h). A fixed 48 entries filled in a Huawei HGU's own session
  * (hw_issue119: 48 by the 48th refused request — ME 277 queues the OLT shaped to that ONT's MIB — and 55 more requests then
@@ -64,6 +73,7 @@ struct acc_raw { u16 mask; u8 len; u8 v[ACC_RAW_LEN]; };
 struct acc_row { u8 attr, len; u16 off; };   /* a table row: its attribute, its bytes at rowb[off] */
 struct acc_ent {
 	u8 kind;
+	u8 rec;                           /* RECORD ONLY (part C7): kept under a model's `success` rule — answers nothing */
 	u8 nraw, nrows;
 	u16 held;                         /* HELD: the attributes whose OLT value is in me.data */
 	u16 rused;                        /* rowb bytes taken */
@@ -124,12 +134,21 @@ void omcid_accept_reset(void)
 	/* the synthesized classes stay (their tables are rebuilt from the same model) */
 }
 
+/* the entry of (class, instance): rec 0 = one that ANSWERS (every answering path), 1 = a record-only one (part C7), 2 = either
+ * (the record's readers) */
+static struct acc_ent *acc_lookup(u16 cls, u16 inst, u8 rec)
+{
+	for (u32 i = 0, n = acc_cap(); i < n; i++) {
+		struct acc_ent *e = acc_at(i);
+		if (e->kind != ACC_FREE && e->me.class_id == cls && e->me.instance == inst && (rec == 2 || e->rec == rec))
+			return e;
+	}
+	return NULL;
+}
+
 static struct acc_ent *acc_find(u16 cls, u16 inst)
 {
-	for (u32 i = 0, n = acc_cap(); i < n; i++)
-		if (acc_at(i)->kind != ACC_FREE && acc_at(i)->me.class_id == cls && acc_at(i)->me.instance == inst)
-			return acc_at(i);
-	return NULL;
+	return acc_lookup(cls, inst, 0);
 }
 
 static void acc_drop(struct acc_ent *e)
@@ -243,6 +262,42 @@ static struct acc_ent *acc_new(u16 cls, u16 inst, u8 kind)
 		acc_image(&e->me);   /* persona-mutant:store_new_image (W1334 part M33, D1: the instance the stock ONT holds, before its
 		                      * first write and after it alike) */
 	return e;
+}
+
+static void raw_add(struct acc_ent *e, u16 mask, const u8 *v, u32 len);
+static bool acc_write(struct mib *mib, struct acc_ent *e, const struct omci_msg *m, struct omci_rsp *rsp);
+
+/* THE RECORD's two kinds (part C7: ONE way under every profile that answers the write done) — a Create the module could not carry
+ * out: the instance the stock ONT holds (acc_new's image), the Create's content over it; a class with no layout keeps the content
+ * as sent (mask 0). NULL = no room (the memory floor) */
+static struct acc_ent *rec_created(const struct omci_msg *m)
+{
+	struct acc_ent *e = acc_new(m->class_id, m->instance, ACC_CREATED);
+	if (!e)
+		return NULL;
+	if (e->me.cls)
+		dp_sbc_parse(e->me.cls, m, e->me.data);   /* (over the probe's image, acc_new: W1334 part M4e) */
+	else if (m->content_len)
+		raw_add(e, 0, m->content, m->content_len);   /* (mask 0: the set-by-create values, kept for the record) */
+	return e;
+}
+
+/* ... a Set / Set table of an instance the module does not have, written into `had` (the entry of that id already there) or a new
+ * CONFIGURED entry: 1 kept (*out the entry), 0 no room (the memory floor), -1 the class refuses those attributes (rsp holds its
+ * answer, 9 — a new entry is given back) */
+static int rec_configured(struct mib *mib, const struct omci_msg *m, struct acc_ent *had, struct omci_rsp *rsp, struct acc_ent **out)
+{
+	struct acc_ent *e = had ? had : acc_new(m->class_id, m->instance, ACC_CONFIGURED);
+	*out = NULL;
+	if (!e)
+		return 0;
+	if (!acc_write(mib, e, m, rsp)) {
+		if (e != had)
+			acc_drop(e);
+		return -1;
+	}
+	*out = e;
+	return 1;
 }
 
 static void row_add(struct acc_ent *e, u8 attr, const u8 *v, u32 len)
@@ -412,6 +467,10 @@ static void acc_get(struct omci_ctx *ctx, struct mib *mib, struct me *me, const 
 bool omcid_accept_serve(struct omci_ctx *ctx, struct mib *mib, const struct omci_msg *m, struct omci_rsp *rsp)
 {
 	struct acc_ent *e;
+	/* (part C7: an OLT Create of an id the record holds under a model — the module tries it, its class's own answer; carried out, the
+	 * module holds the instance and the record of it is over; refused, omcid_accept_record records it again) */
+	if (mib && m && m->action == OMCI_ACT_CREATE)
+		acc_drop(acc_lookup(m->class_id, m->instance, 1));
 	if (!mib || !m || !rsp || !acc_takes(mib, m))   /* persona-mutant:serve_unheld */
 		return false;
 	e = acc_find(m->class_id, m->instance);
@@ -660,14 +719,8 @@ bool omcid_accept_answer(struct mib *mib, const struct omci_msg *m, struct omci_
 	case OMCI_ACT_CREATE:
 		if (real)
 			return false;
-		e = acc_new(m->class_id, m->instance, ACC_CREATED);
-		if (!e)
+		if (!(e = rec_created(m)))
 			return false;
-		if (e->me.cls) {
-			dp_sbc_parse(e->me.cls, m, e->me.data);   /* (over the probe's image, acc_new: W1334 part M4e) */
-		} else if (m->content_len) {
-			raw_add(e, 0, m->content, m->content_len);   /* (mask 0: the set-by-create values, kept for the record) */
-		}
 		break;
 	default:   /* Set / Set table */
 		if (real) {
@@ -702,12 +755,10 @@ bool omcid_accept_answer(struct mib *mib, const struct omci_msg *m, struct omci_
 			/* (an entry of this id already: a LOCAL overlay instance answers the OLT as absent, so its Sets come here
 			 * each time rather than through omcid_accept_serve) */
 			struct acc_ent *had = acc_find(m->class_id, m->instance);
-			e = (had && had->kind == ACC_CONFIGURED) ? had : acc_new(m->class_id, m->instance, ACC_CONFIGURED);
-			if (!e)
+			int k = rec_configured(mib, m, had && had->kind == ACC_CONFIGURED ? had : NULL, &scratch, &e);
+			if (k == 0)
 				return false;
-			if (!acc_write(mib, e, m, &scratch)) {
-				if (e != had)
-					acc_drop(e);
+			if (k < 0) {
 				if (!scratch.clen)
 					return false;
 				/* W1079: the class refuses those attributes even where it exists (9): the answer an existing ME gives */
@@ -728,6 +779,74 @@ bool omcid_accept_answer(struct mib *mib, const struct omci_msg *m, struct omci_
 }
 
 bool omcid_accept_took(void) { return g_took; }
+
+/* W1439 part FHB: THE PROFILE IN FORCE ANSWERS DONE a write of class cls (action) that the class refuses on what the module lacks
+ * — a model's own `success` rule, or the default policy (no rule of its own) unless the class is an exception, a documented
+ * refusal row of the stock ONT names it, or the stock ONT lacks the class (omcid_accept_answer's class-level tests above). Under
+ * a `refuse` rule: false — stock2's refusal stands. The engine's carry rules read it (omcid_me_datapath.c: a GEM port network
+ * CTP's upstream queue, a GEM interworking TP's option): where the OLT would be told "done" anyway, what the module CAN carry out
+ * is carried out rather than stored */
+bool omcid_accept_answers_done(u16 cls, u8 action)
+{
+	u8 u = omcid_persona_unsupported();
+	if (u == OMCID_UNSUP_SUCCESS)
+		return true;
+	if (u != OMCID_UNSUP_DEFAULT || excepted(cls))
+		return false;
+	return !omcid_persona_refusal(cls, action) && omcid_persona_known(cls);
+}
+
+/* W1430 (f), W1440 part C7: THE RECORD UNDER A MODEL'S OWN `success` RULE — omcid_persona_answer has answered the OLT's write 0 (the
+ * rule's answer, untouched here); what the default policy would have recorded of it is recorded, RECORD ONLY (acc_ent.rec: it
+ * answers nothing, the file's head). res = the result the module's own path gave. The same cases as the default policy's record:
+ * a write the module refused (not 0, 7 or 6), of a class outside the exceptions, that no resource refusal ended (the owner's
+ * refused[] is that one's record), on what the module does NOT hold (a Create it could not carry out: CREATED; a Set / Set table
+ * of an absent instance: CONFIGURED, into the record of that id if one is there; a Delete: the record of that id goes — the state
+ * the OLT asked for holds). An ME the module holds is the module's: its refused values are an answer of the default policy
+ * (HELD), never the record. A growth the memory floor refuses records nothing and leaves the frame's resource cause as it was. */
+void omcid_accept_record(struct mib *mib, const struct omci_msg *m, u8 res)
+{
+	struct acc_ent *e = NULL, *had;
+	struct omci_rsp scratch;
+	const u32 full = g_full;
+	if (!mib || !m || !is_write(m->action) || res == OMCI_MR_OK || res == OMCI_MR_INSTANCE_EXISTS || res == OMCI_MR_DEVICE_BUSY ||
+	    excepted(m->class_id) || g_res != OMCID_RES_NONE)
+		return;
+	if (res != OMCI_MR_UNKNOWN_ME && res != OMCI_MR_UNKNOWN_ME_INST && mib_me_find(mib, m->class_id, m->instance))
+		return;
+	had = acc_lookup(m->class_id, m->instance, 1);
+	memset(&scratch, 0, sizeof scratch);
+	switch (m->action) {
+	case OMCI_ACT_DELETE:
+		acc_drop(had);
+		return;
+	case OMCI_ACT_CREATE:
+		acc_drop(had);   /* (a Create of an id recorded before: the record starts again from it) */
+		e = rec_created(m);
+		break;
+	default:
+		(void)rec_configured(mib, m, had, &scratch, &e);
+		break;
+	}
+	/* (g_took stays false: the ledger, omcid_asked.c, says how the OLT was ANSWERED — `as_oem`, the model's rule —, and the record
+	 * answers nothing; its `kept` is the default policy's answer from the store) */
+	if (e)
+		e->rec = 1;
+	/* a growth the floor refused: no cause for this frame (entered with none) and no request the store "could not take" — the
+	 * OLT's request was answered by the rule (the memory warning omcid_rows logs once stays: the owner's) */
+	g_res = OMCID_RES_NONE;
+	g_full = full;
+}
+
+/* the tests (part C7): the record's entry of (class, instance) under any profile — 0 none, 1 created, 2 configured (a HELD entry,
+ * an answer of the default policy, reads 0) — and *rec whether it is record only */
+int omcid_accept_recorded(u16 cls, u16 inst, bool *rec)
+{
+	const struct acc_ent *e = acc_lookup(cls, inst, 2);
+	if (rec)
+		*rec = e && e->rec;
+	return e && (e->kind == ACC_CREATED || e->kind == ACC_CONFIGURED) ? e->kind : 0;
+}
 
 /* W1435 §2.3, W1334 part M33 (D2): AN INSTANCE A MODEL'S ROWS STATE THAT THE MODULE DOES NOT HOLD ANSWERS EVERY REQUEST AS A HELD
  * INSTANCE OF ITS CLASS DOES — the stock ONT holds it. The store serves its values (acc_takes: the Get family and the Sets the
@@ -790,6 +909,8 @@ int omcid_accept_kind(u16 cls, u16 inst, u16 *held)
 	return e ? e->kind : 0;
 }
 
+/* THE RECORD's READERS (below): every entry the OLT created or configured, record-only ones included (part C7: under a model's
+ * `success` rule as under the default policy) */
 /* TASKS #696 (the placement's R5, omcid_place.c): what the OLT CREATED here that the module could not, read-only — the next
  * stored entity of class cls after prev (NULL = the first) as an ME (its layout's image; a class with no layout is skipped),
  * and its table rows of attribute attr in arrival order (row i; NULL past the last) */
@@ -818,9 +939,26 @@ const struct me *omcid_accept_created_next(u16 cls, const struct me *prev)
 	return NULL;
 }
 
+/* W1447 part FH: the next entry of class cls after prev (NULL = the first) the OLT CREATED or CONFIGURED, with a layout — the
+ * values the OLT wrote to an instance the module does not hold (the placement's read of a class that names a service) */
+const struct me *omcid_accept_written_next(u16 cls, const struct me *prev)
+{
+	bool after = prev == NULL;
+	for (u32 i = 0, n = acc_cap(); i < n; i++) {
+		const struct acc_ent *e = acc_at(i);
+		if (!after) {
+			after = &e->me == prev;
+			continue;
+		}
+		if ((e->kind == ACC_CREATED || e->kind == ACC_CONFIGURED) && e->me.class_id == cls && e->me.cls)
+			return &e->me;
+	}
+	return NULL;
+}
+
 const u8 *omcid_accept_row_at(const struct me *me, u8 attr, u32 i, u32 *len)
 {
-	const struct acc_ent *e = me ? acc_find(me->class_id, me->instance) : NULL;
+	const struct acc_ent *e = me ? acc_lookup(me->class_id, me->instance, 2) : NULL;   /* (the record's reader: part C7) */
 	for (u32 k = 0; e && k < e->nrows; k++)
 		if (e->rows[k].attr == attr && i-- == 0) {
 			if (len)

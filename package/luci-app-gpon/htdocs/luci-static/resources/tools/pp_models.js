@@ -2,13 +2,14 @@
 'require baseclass';
 'require tools.gpon as gpon';
 'require tools.pp_theme as ppt';
+'require tools.pp_fidelity as ppfid';
 
 /*
  * pp_models — THE model chooser (W1225 §2, built by W1229): the operator's ONT model picked from the persona library, at the
  * two places that pick one — ONU Configuration's "What the OLT sees" (mode `choose`: it hands back the value of
  * gpon.onu.persona, which LuCI's footer saves: D39) and the Connection page's identity form (mode `fill`: it hands back a device,
  * whose name the form sends and whose label values it shows as placeholders — W1242; no Automatic / generic rows). The generic parts are gpon.js's (dialog, searchList,
- * pickButton, evidenceChips, foldText); this file holds only what is about models.
+ * pickButton, foldText; the grade mark and the statement are pp_fidelity's); this file holds only what is about models.
  *
  *   forget()           the next library() reads it again (a local profile was removed)
  *   library(persona)   -> Promise(library.json + makers | { error })   luci.gpon profile_library, fetched when a dialog first
@@ -19,7 +20,8 @@
  *                         installed, service_point {class, words}, cells[] {id, value, hex, state, words, inferred}, router_advice});
  *                         its versions; an entry with no equipment ID is its own row); title = the labels' common start cut at a
  *                         word, else the one label; sp = its service point ('VEIP' | 'PPTP') where every version states the same
- *                         one, else null)
+ *                         one, else null; mark = pp_fidelity's grade mark of its best version (library.json g / l), beside its
+ *                         title — the legend line under the list while any row has one)
  *   spOf(d)            PURE -> 'VEIP' | 'PPTP' | null   an entry's service point (service_point.class 329 | 11)
  *   (cellOf(d, id)     PURE, internal -> the value of the entry's cell `id` (a row id of the identity table: vendor_id, equipment_id, …) where
  *                         the model states one, else null)
@@ -169,6 +171,10 @@ function models(lib) {
 		r.versions = (r.devices.length > 1) ? r.devices.map(function(d) { return { name: String(d.name), text: versionText(r, d) }; }) : null;
 		const sps = r.devices.map(spOf);
 		r.sp = (sps[0] && sps.every(function(x) { return x === sps[0]; })) ? sps[0] : null;
+		/* how well the module knows it (W1446 LU, library.json g / l — part FL): the best grade of its versions, ✓ where a line runs
+		 * or matched one of them; '' with no grade */
+		const gs = r.devices.map(function(d) { return +d.g || 0; }), ls = r.devices.map(function(d) { return d.l; });
+		r.mark = ppfid.mark(Math.max.apply(null, gs), (ls.indexOf('matched') >= 0) ? 'matched' : (ls.indexOf('runs') >= 0) ? 'runs' : null);
 	});
 	return rows;
 }
@@ -356,19 +362,14 @@ function open(o) {
 			bits.push(N_(r.versions.length, '%d version', '%d versions').format(r.versions.length));
 		return E('div', { 'class': 'ppm-l2' }, [ bits.join(' · ') ].concat((why != null) ? [ bits.length ? ' — ' : '', E('span', { 'class': 'ppm-why' }, [ WHY(why) ]) ] : []));
 	};
-	const badgesOf = function(r) {
-		const d = r.best || {};
-		return gpon.evidenceChips({ match: d.grade, lines: r.lines }, { quiet: true });
-	};
-	const textOf = function(nodes) { return nodes.map(function(n) { return n.textContent; }).join(', '); };
-	const item = function(id, section, title, sub, badges, extra) {
-		const node = E('div', { 'class': 'ppm-row' }, [ E('div', { 'class': 'ppm-l1' }, [ E('span', { 'class': 'ppm-title' }, [ title ]),
-			badges && badges.length ? E('span', { 'class': 'gpa-chips' }, badges) : '' ]), sub || '' ]);
+	/* a row: its title (a model's with its grade mark — W1446 LU2: the mark is the one indicator, no evidence chips) and its line */
+	const item = function(id, section, title, sub, extra) {
+		const node = E('div', { 'class': 'ppm-row' }, [ E('div', { 'class': 'ppm-l1' }, [ E('span', { 'class': 'ppm-title' }, [ title ]) ]), sub || '' ]);
 		return Object.assign({ id: id, section: section, node: node,
-			name: [ section, title, badges ? textOf(badges) : '', sub ? sub.textContent : '' ].filter(function(x) { return x; }).join(', ') }, extra || {});
+			name: [ section, title, sub ? sub.textContent : '' ].filter(function(x) { return x; }).join(', ') }, extra || {});
 	};
 	const rowItem = function(r, section, why) {
-		return item('r:' + r.key, section, withSp(r.title, r.sp), rowLine2(r, why), badgesOf(r), { kind: 'row', row: r });
+		return item('r:' + r.key, section, withSp(r.title, r.sp) + r.mark, rowLine2(r, why), { kind: 'row', row: r });
 	};
 	/* a custom profile's model: its base (a library device, or the detected model) with the base's service point (design §6.C) */
 	const baseOf = function(p) {
@@ -381,7 +382,7 @@ function open(o) {
 	};
 	const profileItem = function(p, section) {
 		const b = baseOf(p);
-		return item('p:' + p.name, section, withSp(String(p.label || p.name), b ? spOf(b) : null), profileSub(p), null,
+		return item('p:' + p.name, section, withSp(String(p.label || p.name), b ? spOf(b) : null), profileSub(p),
 			{ kind: 'profile', value: String(p.name), profile: p });
 	};
 	const autoSub = function() {
@@ -397,12 +398,12 @@ function open(o) {
 			/* no library: what needs none — Automatic, the generic ONT, the saved name, the names of the option's key form */
 			const SN = _('Models (names only)');
 			if (!fill) {
-				out.push(item('auto', _('Suggested'), _('Automatic (recommended)'), E('div', { 'class': 'ppm-l2' }, [ autoSub() ]), null, { kind: 'auto' }));
-				out.push(item('generic', _('Suggested'), genText, null, null, { kind: 'generic' }));
+				out.push(item('auto', _('Suggested'), _('Automatic (recommended)'), E('div', { 'class': 'ppm-l2' }, [ autoSub() ]), { kind: 'auto' }));
+				out.push(item('generic', _('Suggested'), genText, null, { kind: 'generic' }));
 			}
 			const qf = gpon.foldText(query);
 			names.filter(function(n) { const f = gpon.foldText(n); return !query || f.text.indexOf(qf.text) >= 0 || (qf.tight && f.tight.indexOf(qf.tight) >= 0); })
-				.forEach(function(n) { out.push(item('n:' + n, SN, n, null, null, { kind: 'name', value: n })); });
+				.forEach(function(n) { out.push(item('n:' + n, SN, n, null, { kind: 'name', value: n })); });
 			return fill ? [] : out;
 		}
 		const SUG = _('Suggested'), LOC = gpon.profileGroup('profiles').title || '';
@@ -435,7 +436,7 @@ function open(o) {
 			mk.rows.forEach(function(r) { shown[r.key] = true; out.push(Object.assign(rowItem(r, sec.section, null), sec)); });
 		}
 		if (!fill)
-			out.push(item('auto', SUG, _('Automatic (recommended)'), E('div', { 'class': 'ppm-l2' }, [ autoSub() ]), null, { kind: 'auto' }));
+			out.push(item('auto', SUG, _('Automatic (recommended)'), E('div', { 'class': 'ppm-l2' }, [ autoSub() ]), { kind: 'auto' }));
 		const sug = suggest(rows.filter(function(r) { return !shown[r.key]; }), ctx);
 		sug.forEach(function(x) { shown[x.row.key] = true; out.push(rowItem(x.row, SUG, x.why)); });
 		/* the saved choice, when no suggestion is it */
@@ -448,7 +449,7 @@ function open(o) {
 			}
 		}
 		if (!fill)
-			out.push(item('generic', SUG, genText, E('div', { 'class': 'ppm-l2' }, [ _('Answers as the maker\'s ONTs do, with no model\'s own values.') ]), null, { kind: 'generic' }));
+			out.push(item('generic', SUG, genText, E('div', { 'class': 'ppm-l2' }, [ _('Answers as the maker\'s ONTs do, with no model\'s own values.') ]), { kind: 'generic' }));
 		if (!fill)
 			profiles.forEach(function(p) { out.push(profileItem(p, LOC)); });
 		return out;
@@ -471,14 +472,12 @@ function open(o) {
 			more.push(_('Installed on this module from a profile file.'));
 		if (more.length)
 			kids.push(E('p', {}, [ more.join(' ') ]));
-		if (d.grade === 'provisional' && !(+d.lines > 0))
-			kids.push(gpon.notice('warn', [ _('These values come from a public summary, not from a recording of this ONT on an OLT. Check them against the ONT before use.') ]));
 		return kids;
 	};
 	const drawDetail = function() {
 		const kids = [];
 		if (!sel) {
-			L.dom.content(detail, [ E('p', { 'class': 'gpa-muted' }, [ _('Choose a model to see what the OLT then receives.') ]) ]);
+			ppt.content(detail, [ E('p', { 'class': 'gpa-muted' }, [ _('Choose a model to see what the OLT then receives.') ]) ]);
 			return sync();
 		}
 		if (sel.kind === 'auto') {
@@ -497,22 +496,24 @@ function open(o) {
 		}
 		else {
 			const r = sel.row, d = devOfSel();
-			kids.push(E('h5', {}, [ d ? withSp(devLabel(d), spOf(d)) : withSp(r.title, r.sp) ]));
-			const ch = gpon.evidenceChips({ match: (d || r.best).grade, lines: d ? +d.lines || 0 : r.lines });
-			if (ch.length)
-				kids.push(E('div', { 'class': 'gpa-chips' }, ch));
+			kids.push(E('h5', {}, [ d ? withSp(devLabel(d), spOf(d)) + ppfid.mark(d.g, d.l) : withSp(r.title, r.sp) + r.mark ]));
 			if (r.versions) {
 				const vs = E('select', { 'class': 'cbi-input-select', 'id': 'ppm-version' },
 					[ E('option', { 'value': '' }, [ _('Choose a version') ]) ].concat(r.versions.map(function(v) {
-						return E('option', { 'value': v.name }, [ r.sp ? v.text : withSp(v.text, spOf(r.devices.filter(function(d) { return d.name === v.name; })[0])) ]);
+						const vd = r.devices.filter(function(d) { return d.name === v.name; })[0] || {};
+						return E('option', { 'value': v.name }, [ (r.sp ? v.text : withSp(v.text, spOf(vd))) + ppfid.mark(vd.g, vd.l) ]);
 					})));
 				vs.value = sel.version || '';
 				vs.addEventListener('change', function() { sel.version = vs.value || null; drawDetail(); const f = document.getElementById('ppm-version'); if (f) f.focus(); });
 				kids.push(E('div', { 'class': 'ppm-ver' }, [ E('label', { 'for': 'ppm-version' }, [ _('Version') ]), vs ]));
 			}
+			/* how well the module knows the SELECTED model (W1446 LU2): its library entry's counts (pp_fidelity.of); the model in
+			 * force's is persona.json's, which adds what this line's OLT asked for */
+			if (d)
+				kids.push(ppfid.statement((pe && pe.name === d.name && pe.fidelity) ? pe.fidelity : ppfid.of(d)) || '');
 			kids.push.apply(kids, facts(d));
 		}
-		L.dom.content(detail, kids);
+		ppt.content(detail, kids);
 		sync();
 	};
 	const use = function(d) {
@@ -586,14 +587,14 @@ function open(o) {
 	const body = E('div', { 'class': 'ppm' });
 	const draw = function() {
 		build();
-		L.dom.content(errBox, failed ? E('div', { 'class': 'ppm-err' }, [ gpon.notice('warn', [ E('p', {}, [ _('The list of models cannot be read now.') ]) ]),
+		ppt.content(errBox, failed ? E('div', { 'class': 'ppm-err' }, [ gpon.notice('warn', [ E('p', {}, [ _('The list of models cannot be read now.') ]) ]),
 			E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-neutral', 'click': function() {
 				libCache = null;
 				failed = false;
 				sl.input.disabled = true;
 				library(pe).then(function(r) { lib = (r && !r.error) ? r : null; failed = !lib; draw(); sl.input.focus(); });
 			} }, [ _('Try again') ]) ]) : []);
-		L.dom.content(body, [ errBox, sl.node, detail ]);
+		ppt.content(body, [ errBox, sl.node, rows.some(function(r) { return r.mark; }) ? ppfid.legend() : '', detail ]);
 		sl.refresh();
 		preselect();
 		/* the serial number's maker's models stay in view at the top under their line while the saved choice is Automatic (choosing it
@@ -609,7 +610,7 @@ function open(o) {
 		body: [ body ],
 		actions: [ { label: _('Cancel'), cancel: true },
 			{ label: useLabel, cls: 'cbi-button-action important ppm-use', disabled: true, fn: function(d) { use(d); } } ] });
-	L.dom.content(body, [ E('p', { 'class': 'spinning' }, [ _('Reading the list of models…') ]) ]);
+	ppt.content(body, [ E('p', { 'class': 'spinning' }, [ _('Reading the list of models…') ]) ]);
 	return library(pe).then(function(r) {
 		lib = (r && !r.error) ? r : null;
 		failed = !lib;

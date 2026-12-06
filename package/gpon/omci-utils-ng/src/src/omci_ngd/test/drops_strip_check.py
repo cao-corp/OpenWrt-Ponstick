@@ -17,7 +17,7 @@ Writes drops.canaries beside the document (test-status-json's --all reads it). r
 import argparse, importlib.util, json, os, subprocess, sys
 
 CANARIES = ["qZ7xPw4kR2", "PONID12"]
-DIGITS = ["6f97629b", "6F97629B", "c4512a77", "C4512A77", "111,151,98,155"]
+DIGITS = ["5eed1a2b", "5EED1A2B", "c4512a77", "C4512A77", "94,237,26,43"]
 
 
 def main():

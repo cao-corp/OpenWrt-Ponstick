@@ -6,54 +6,47 @@
 'require tools.pp_pages as ppg';
 'require tools.pp_models as ppmod';
 'require tools.pp_theme as ppt';
+'require tools.pp_fidelity as ppfid';
+'require tools.pp_report as ppr';
+'require tools.pp_profile_doc as ppd';
+'require rpc';
 
 /*
  * GPON › ONT Profile — an Expert page — what the module presents to the OLT, row by row, and the owner's CUSTOM PROFILES (W1345: the
- * r684 identity pages' design §3 / §6; the backend contract W1334 §5.5 "THE TABLES" and §5.6 "the custom profile", "Writers",
- * "Status and the page"). Top to bottom:
+ * r684 identity pages' design §3 / §6; the backend contract W1334 §5.5 "THE TABLES"; W1446 part ED2: a custom profile is its
+ * DOCUMENT, edited from the schema). Top to bottom:
  *  · the one-time notice of the identity settings an update reset (gpon.identityNotice) and "How identity works" (gpon.identityHow,
  *    collapsed: the page's one long explanation, the same text ONU Configuration offers);
- *  · MODEL — the model in force, how it was chosen (detected / chosen on this module / a custom profile on its base), its grade and
- *    evidence; read-only: the chooser is ONU Configuration's (link). The model documents installed from a profile file are listed
- *    with "Remove" (luci.gpon profile_remove; the backend refuses one a setting names and says which);
- *  · CUSTOM PROFILES (its title and lead the tables' group `profiles`: the place a first-boot notice row names) — the unit's UCI
- *    sections `config profile 'u_NAME'` (several; the name made from the label, unique, `u_` + 1-22
- *    of a-z0-9_): label, base, "in use"; Use / Stop using it (gpon.onu.persona = the section / `auto`), Edit, Delete (asks first, lists
- *    its values; the one in use: persona back to `auto` in the same Save); "Create a custom profile" (its label, its base: the
- *    detected model or a named one);
- *  · THE ROWS — every row of the identity's tables (key_forms profile.cells[], in their order) joined by id with persona.cells[] (of
- *    omcid's profile_resolve of the page's draft while a custom profile is edited) — gpon.identityRows —, under the tables' groups
- *    (key_forms profile.groups[]; a group no row sits in is not drawn here — `profiles` is the section above), each gpon.cellRow.
- *    Its home decides: a common row's — and uni_type's (design §7.2) — is ONU Configuration › What the OLT sees (read-only here;
- *    ONE line at the top of the group links there, a single such row carries the link itself); the other shape rows'
- *    (kind shape: gpon.onu.veip_layout, pon_slot, ip_hosts, mib_file) is this page (the switch "Set on this unit"); every other
- *    row's is the custom profile being
- *    edited (the switch "Set in the custom profile": its `list cell` / `list policy` item) — with none edited, read-only, no link
- *    of their own (the table's head says to edit a custom profile; a row keeps a link only when it leads to another page). The rows whose model value is not known and that show nothing (no value in force, none
- *    set) fold, per group, into one line "N values this model does not state" at the group's foot that opens them (open or
- *    closed is the viewer's, kept across redraws, never saved); a row with a value or an owner's value is never folded. Under
- *    their groups, the profile's row lists (`list class` / `attr` / `answer`, THE row grammar of omng_prof_rows through
- *    gpon.rowParse / rowFormat) and its evidence switches (`list fact`: +LAYER.KIND applies a held fact, -LAYER.KIND sets one
- *    aside; LAYER model | family, the fact's scope); the
- *    suggestions omcid offers from what the OLT asked ("From this line") add answer rows;
- *  · "Remove every value set here" — a dialog lists every value of the owner (the six values set on this unit, every custom profile
- *    and its items) and, confirmed, deletes them (persona back to `auto` when it named a profile) — staged, saved by the footer;
- *  · WHAT THE OLT WILL SEE (the aside: the rows that differ from now, what Save & Apply does, "Try it first" — the journal's trial
- *    of the draft), SHARE (download the profile in force; upload a file: its plan — the model it installs and the values set on
- *    this unit that stay and replace that model's, overridesNote — then its trial).
- * SAVE: LuCI's footer (D39). handleSave writes the staged changes (uci.set / uci.unset / uci.add / uci.remove, then uci.save): the
- *   edited sections, the created and deleted ones, gpon.onu.persona, the shape options, the removals; Save & Apply then LuCI's apply,
- *   never after a refused save (a row switched on with nothing set, a value its form refuses).
- * THE DRAFT (profile_resolve {set}, W1334 §5.6): the shape options and removals as "gpon.onu.OPTION", the custom profile being
- *   edited as "gpon.u_NAME.OPTION" with gpon.onu.persona = that profile (omcid takes the keys of the ONE section the draft's persona
- *   names) — so while a profile is edited the rows and the aside show it IN USE, which the aside says when it is not.
- * Reads: uci gpon (+ uci changes); luci.gpon key_forms (the identity's tables, every row's form), apply_caps, profile_get,
- *   profile_preview, profile_library (the models' labels and service points), mib_templates, olt_asked, identity_notice; omci.agent
- *   page. Writes: uci gpon (the footer); luci.gpon profile_try, profile_import_try, profile_remove, identity_notice_dismiss;
- *   omci.agent confirm / revert (the trial bar).
- * ⚠ LIMITATIONS: without omcid's answer the rows carry the identity table's static half (no model value: "not known now"); without
- *   key_forms' profile tables (an older config_onu) the page has no groups to draw and says so. The entity names of a row's class
- *   come from the olt_asked ledger (a class the OLT never addressed shows its number).
+ *  · MODEL — the model in force, how it was chosen (detected / chosen on this module / a custom profile on its base), how well the
+ *    module knows the original ONT and how to help improve the model (W1446 LU: tools/pp_fidelity, the report form's model kinds in a
+ *    dialog, tools/pp_report); read-only: the chooser is ONU Configuration's (link);
+ *  · CUSTOM PROFILES (its title and lead the tables' group `profiles`) — the installed profile documents (x_NAME: library.json's
+ *    installed entries) and the older UCI sections `config profile 'u_NAME'` not yet saved as one: "in use"; Use / Stop using it
+ *    (gpon.onu.persona, staged), Edit, Delete (an x_ document removed by the module — it refuses one a setting names —; a u_ section
+ *    staged); "Create a custom profile" (its name, its base);
+ *  · THE EDITOR (Edit / Create; W1446 ED2, the owner's redesign): the profile as its document (luci.gpon profile_doc_get: a u_NAME
+ *    section is read as its resolve), its base model's document beside it, the schema and the class layouts (profile_schema) —
+ *    tools/pp_profile_doc's STUDIO: three doors (a file from the original ONT, compared with what the module presents — mib_get —;
+ *    a search over the values with editing in place, the loader checking as you type; the line's requests), "What the OLT will see"
+ *    in the aside (every change, each with Undo; Try it first; Save), and below the fold this unit's identity and every statement by
+ *    section. Save: profile_doc_put (dry run, then the install as x_NAME); a u_NAME in use then staged as x_NAME in gpon.onu.persona.
+ *    While a profile is edited the Values card below is its title alone (one list on screen);
+ *  · THE ROWS — every row of the identity's tables (key_forms profile.cells[], in their order) joined by id with persona.cells[]
+ *    (gpon.identityRows) under the tables' groups, each gpon.cellRow: a common row's — and uni_type's — home is ONU Configuration (read
+ *    only here, one line links there), the other shape rows' (gpon.onu.veip_layout, pon_slot, ip_hosts, mib_file) this page ("Set on
+ *    this unit"); every other row is read-only (a custom profile's values are its document's: the editor). Rows the model does not
+ *    state fold per group into one line;
+ *  · "From this line" — what the OLT asked that the module did not carry out: each with its answer (one click where a record says it,
+ *    else chosen), added to the profile's document (the one open, else the one in use, else a new one);
+ *  · "Remove every value set here", WHAT THE OLT WILL SEE (the aside, while no profile is edited), SHARE.
+ * SAVE: LuCI's footer (D39) for the unit's options (gpon.onu.persona, the shape options, gpon.onu.unit_cell, the identity door 1
+ *   writes, the removals) and a deleted u_ section; a profile's document is saved by the editor (the loader judges it first).
+ * Reads: uci gpon (+ uci changes); luci.gpon key_forms, apply_caps, profile_get, profile_preview, profile_library, profile_schema,
+ *   profile_doc_get, mib_get, mib_templates, olt_asked, identity_notice; omci.agent page. Writes: uci gpon (the footer); luci.gpon
+ *   profile_doc_put, profile_try, profile_import_try, profile_remove, identity_notice_dismiss; omci.agent confirm / revert.
+ * ⚠ LIMITATIONS: without omcid's answer the rows carry the identity table's static half; without key_forms' profile tables the page
+ *   has no groups to draw and says so. Door 1 compares with the model IN FORCE (what mib_get reads): a profile on another model is
+ *   used first.
  */
 
 /* PROFILE-OPTS BEGIN — the options this page writes, by their registry key (gpon_keys_check.py K1 / K10, luci_ui_mode_check.py and
@@ -68,47 +61,35 @@ const PROFILE_OPTS = {
 	"gpon.onu.pon_slot": { "what": "shape" },
 	"gpon.onu.ip_hosts": { "what": "shape" },
 	"gpon.onu.mib_file": { "what": "shape" },
-	"gpon.@profile.label": { "what": "profile" },
-	"gpon.@profile.base": { "what": "profile" },
-	"gpon.@profile.cell": { "what": "profile", "list": true },
-	"gpon.@profile.policy": { "what": "profile", "list": true },
-	"gpon.@profile.class": { "what": "profile", "list": true, "row": "class" },
-	"gpon.@profile.attr": { "what": "profile", "list": true, "row": "attr" },
-	"gpon.@profile.answer": { "what": "profile", "list": true, "row": "answer" },
-	"gpon.@profile.fact": { "what": "profile", "list": true }
+	"gpon.onu.unit_cell": { "what": "unit", "list": true }
 };
 /* PROFILE-OPTS END */
 
-const LISTS = [ 'cell', 'policy', 'class', 'attr', 'answer', 'fact' ];
-const ROW_LISTS = [ 'class', 'attr', 'answer' ];
+/* W1446 ED2: the profile DOCUMENT's calls (part ED1's rpc): the schema + the class layouts of the model in force, a profile as a document
+ * (an installed one, a library device, or a u_NAME section's resolve), and the save (THE ONE LOADER judges it: dry_run first) */
+const callProfileSchema = rpc.declare({ object: 'luci.gpon', method: 'profile_schema' });
+const callProfileDocGet = rpc.declare({ object: 'luci.gpon', method: 'profile_doc_get', params: [ 'name' ] });
+const callProfileDocPut = rpc.declare({ object: 'luci.gpon', method: 'profile_doc_put', params: [ 'name', 'doc', 'dry_run' ] });
+/* door 1 compares a file of the original ONT with what the module presents (the MIB page's call: the model in force's MIB) */
+const callMibGet = rpc.declare({ object: 'luci.gpon', method: 'mib_get', params: [ 'share', 'format', 'known_key' ] });
+const callAgentConfirm = rpc.declare({ object: 'omci.agent', method: 'confirm', params: [ 'args' ] });
+
 
 function str(v) { return (v == null) ? '' : String(v); }
 function arr(v) { return Array.isArray(v) ? v.map(String) : (v == null || v === '') ? [] : [ String(v) ]; }
-function num(s, lo, hi) {
-	const t = str(s).trim();
-	return (/^[0-9]{1,5}$/.test(t) && +t >= lo && +t <= hi) ? +t : null;
-}
-function hex4(n) { return '0x' + ('000' + (+n).toString(16)).slice(-4); }
 /* the link to the home of the rows ONU Configuration › What the OLT sees edits */
 function onuLink() { return { href: L.url('admin/gpon/config_onu') + '#ident', text: _('Change on ONU Configuration › What the OLT sees') }; }
 
-/* W1334 §5.6: a profile section's name — `u_` + 1 to 22 of a-z0-9_, made from the label, unique among the unit's sections */
-function sectionName(label, taken) {
-	let base = String(label || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 22).replace(/_+$/, '');
+/* W1446 ED2: an installed profile's name — `x_` + 1 to 38 of a-z0-9_ (luci.gpon profile_doc_put), from a section's name or a label */
+function docName(from, taken) {
+	let base = String(from || '').replace(/^[ux]_/, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 34).replace(/_+$/, '');
 	if (!base)
 		base = 'profile';
-	let name = 'u_' + base, n = 2;
-	while (taken(name)) {
-		const tail = '_' + n++;
-		name = 'u_' + base.slice(0, 22 - tail.length).replace(/_+$/, '') + tail;
-	}
+	let name = 'x_' + base, n = 2;
+	while (taken && taken(name))
+		name = 'x_' + base + '_' + n++;
 	return name;
 }
-
-/* an item of `list cell` / `list policy`: KEY=VALUE (a blank inside a value is written \x20: an item holds no blank, W1334 §5.6) */
-function itemKey(t) { const i = str(t).indexOf('='); return (i > 0) ? str(t).slice(0, i) : null; }
-function itemValue(t) { const i = str(t).indexOf('='); return (i > 0) ? str(t).slice(i + 1).replace(/\\x20/g, ' ') : null; }
-function itemOf(key, value) { return key + '=' + str(value).replace(/ /g, '\\x20'); }
 
 function injectStyle() {
 	ppt.css('gpp', [
@@ -121,20 +102,9 @@ function injectStyle() {
 		'.gpp-row > select { flex:0 1 22em; min-width:0; max-width:100% }',
 		'.gpp-cells { display:flex; flex-direction:column; gap:1em; margin:.4em 0 .8em }',
 		'.gpp-cells > .gpon-cell { padding-bottom:.8em; border-bottom:1px solid var(--border-color-low, rgba(127,127,127,.18)) }',
-		'.gpp-ed { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 13em), 1fr)); gap:.6em 1em; align-items:start }',
-		'.gpp-f { display:flex; flex-direction:column; gap:.25em; min-width:0 }',
-		'.gpp-f > label { font-weight:600; font-size:92% }',
-		'.gpp-f input[type="text"], .gpp-f select { width:100% !important; max-width:100% !important; min-width:0; box-sizing:border-box }',
-		'.gpp-f-wide { grid-column:1 / -1 }',
-		'.gpp-bits { display:flex; flex-wrap:wrap; gap:.25em .7em; margin-top:.2em }',
-		'.gpp-bits label { display:inline-flex; align-items:center; gap:.25em; font-weight:normal; cursor:pointer; min-width:2.6em }',
-		'.gpp-bits label.gpp-seen { font-weight:700 }',
 		'.gpp-err { color:var(--pp-err-fg, var(--error-color-high, #c62828)); font-size:92% }',
 		'.gpp-err:empty { display:none }',
 		'.gpp-help { font-size:92%; color:var(--pp-muted-fg, #5f6b7a); line-height:1.45 }',
-		'.gpp-facts { list-style:none; margin:.2em 0 0; padding:0 } .gpp-facts > li { display:flex; flex-wrap:wrap; gap:.3em .8em; ' +
-			'align-items:center; margin:.3em 0; color:inherit }',
-		'.gpp-facts > li > span { flex:1 1 14em; min-width:0 }',
 		'.gpp-profs { list-style:none; margin:.4em 0; padding:0; display:flex; flex-direction:column; gap:.5em }',
 		'.gpp-profs > li { display:flex; flex-wrap:wrap; gap:.4em .8em; align-items:center; margin:0; padding:.5em .7em; color:inherit; ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.3)); border-radius:10px }',
@@ -153,13 +123,22 @@ function injectStyle() {
 		'.gpp-dlg-f { display:flex; flex-direction:column; gap:.3em; margin:.6em 0 }',
 		'.gpp-dlg-f > label { font-weight:600 }',
 		'.gpp-dlg-f input[type="text"], .gpp-dlg-f select { width:100% !important; max-width:30em !important; box-sizing:border-box }',
-		'.gpp-rm-list { margin:.3em 0 .3em 1.2em; padding:0 } .gpp-rm-list li { color:inherit; overflow-wrap:anywhere }'
+		'.gpp-rm-list { margin:.3em 0 .3em 1.2em; padding:0 } .gpp-rm-list li { color:inherit; overflow-wrap:anywhere }',
+		/* W1446 ED2: the document editor's two groups */
+		'.gpp-doc { margin:.8em 0 0; padding:.7em .8em; border:2px solid var(--border-color-medium, rgba(127,127,127,.35)); border-radius:12px }',
+		'.gpp-doc > h4 { margin:0 0 .4em }',
+		'.gpp-grp { margin:.6em 0 } .gpp-grp > summary { cursor:pointer; font-weight:650; padding:.3em 0 }',
+		'.gpp-fold-all { margin:1em 0 .4em; padding-top:.6em; border-top:1px solid var(--border-color-low, rgba(127,127,127,.25)) }',
+		'.gpp-fold-all > summary { cursor:pointer; font-weight:600 }',
+		'.gpp-strip { list-style:none; margin:.8em 0; padding:0; display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 12em), 1fr)); gap:.6em }',
+		'.gpp-strip > .gpp-step { margin:0; padding:.6em .7em; border-radius:10px; color:var(--pp-muted-fg, #5f6b7a); ' +
+			'border:1px solid var(--border-color-low, rgba(127,127,127,.25)) }',
+		'.gpp-strip > .gpp-step.gpp-step-on { color:inherit; border:2px solid var(--primary-color-high, #1976d2) }',
+		'.gpp-strip > .gpp-step > strong { display:block; margin-bottom:.3em }',
+		'.gpp-strip .btn { white-space:normal; overflow-wrap:normal; word-break:normal; max-width:100%; height:auto }',
+		'.gpp-units { list-style:none; margin:.3em 0; padding:0 } .gpp-units > li { display:flex; flex-wrap:wrap; gap:.3em .7em; ' +
+			'align-items:center; margin:.2em 0; color:inherit; overflow-wrap:anywhere }'
 	]);
-}
-
-/* ---------------------------------------------------------------- words (one place each) */
-function rowTitle(kind) {
-	return { answer: _('Fixed answer'), attr: _('Attribute'), 'class': _('Entity class') }[kind] || kind;
 }
 
 function actionWord(a) {
@@ -189,27 +168,6 @@ function resultWord(r) {
 	case 9: return _('9: attributes failed');
 	}
 	return String(r);
-}
-
-/* an attribute row's access in words: `absent` HIDES the attribute from the OLT (its Get, Set and upload) — the module keeps it and
- * runs on it as before */
-function accessWord(a) {
-	return { r: _('read only'), rw: _('writable'), absent: _('hidden from the OLT'), present: _('present') }[a] || String(a);
-}
-
-/* why the module did not apply a row of the custom profile (omcid's owner.changes[].why, fixed texts) in the page's words; another
- * text (the row parser's own words) as the module wrote it */
-function rowWhy(w) {
-	const t = str(w);
-	return {
-		'the module\'s class does not let the OLT read that attribute': _('the module\'s class does not let the OLT read that attribute'),
-		'the model states that class per OLT': _('the model states that class per OLT'),
-		'the model states that class itself': _('the model states that class itself'),
-		'an earlier row already names it': _('an earlier row already names it'),
-		'the module does not model that class': _('the module does not model that class'),
-		'that class has no such attribute': _('that class has no such attribute'),
-		'there are more rows than the option holds': _('there are more rows than the list holds')
-	}[t] || t;
 }
 
 /* a persona in words */
@@ -247,15 +205,14 @@ return view.extend({
 	loadFromUci: function() {
 		const self = this;
 		this.profiles = uci.sections('gpon', 'profile').map(function(x) {
-			const p = { name: x['.name'], label: str(x.label != null ? x.label : x['.name']), base: str(x.base || 'auto'), lists: {} };
-			LISTS.forEach(function(l) { p.lists[l] = arr(x[l]); });
-			return p;
+			return { name: x['.name'], label: str(x.label != null ? x.label : x['.name']), base: str(x.base || 'auto') };
 		});
 		this.persona = str(uci.get('gpon', 'onu', 'persona'));
+		this.unitCells = arr(uci.get('gpon', 'onu', 'unit_cell'));
+		this.identity = {};
 		this.shape = {};
 		this.shapeOpts().forEach(function(o) { self.shape[o] = str(uci.get('gpon', 'onu', o)); });
 		this.dropCommon = false;
-		this.editing = null;
 		this.saved = this.snapshot();
 	},
 
@@ -270,19 +227,23 @@ return view.extend({
 	},
 
 	snapshot: function() {
-		return JSON.stringify({ p: this.profiles.map(function(p) { return [ p.name, p.label, p.base, p.lists, !!p.deleted ]; }), persona: this.persona,
-			shape: this.shape, drop: this.dropCommon });
+		return JSON.stringify({ p: this.profiles.map(function(p) { return [ p.name, !!p.deleted ]; }), persona: this.persona,
+			shape: this.shape, drop: this.dropCommon, unit: this.unitCells, ident: this.identity });
 	},
 	dirty: function() { return this.snapshot() !== this.saved; },
 
 	profile: function(name) { return this.profiles.filter(function(p) { return p.name === name && !p.deleted; })[0] || null; },
-	live: function() { return this.profiles.filter(function(p) { return !p.deleted; }); },
+	live: function() {
+		const docs = ((this.lib && Array.isArray(this.lib.devices)) ? this.lib.devices : []).filter(function(d) { return d && d.installed === true; })
+			.map(function(d) { return { name: String(d.name), label: String(d.label || d.name), base: String((d.based_on && d.based_on.name) || d.model || ''), doc: true }; });
+		/* (a u_NAME section saved as its document is deleted in the same step, staged: one profile, one entry) */
+		return this.profiles.filter(function(p) { return !p.deleted; }).concat(docs);
+	},
 
 	/* ---------------------------------------------------------------- the draft (W1334 §5.6) and omcid's resolve of it */
 	draftSet: function() {
 		const self = this, set = {}, saved = JSON.parse(this.saved);
-		const ed = this.editing ? this.profile(this.editing) : null;
-		const persona = ed ? ed.name : this.persona;
+		const persona = this.persona;
 		if (persona !== str(uci.get('gpon', 'onu', 'persona')))
 			set['gpon.onu.persona'] = persona;
 		this.shapeOpts().forEach(function(o) {
@@ -291,11 +252,9 @@ return view.extend({
 		});
 		if (this.dropCommon)
 			this.commonOpts().forEach(function(o) { set['gpon.onu.' + o] = ''; });
-		if (ed) {
-			set['gpon.' + ed.name + '.label'] = ed.label;
-			set['gpon.' + ed.name + '.base'] = ed.base;
-			LISTS.forEach(function(l) { set['gpon.' + ed.name + '.' + l] = ed.lists[l].slice(); });
-		}
+		if (JSON.stringify(this.unitCells) !== JSON.stringify(saved.unit || []))
+			set['gpon.onu.unit_cell'] = this.unitCells.slice();
+		Object.keys(this.identity || {}).forEach(function(o) { set['gpon.onu.' + o] = self.identity[o]; });
 		return set;
 	},
 
@@ -340,8 +299,6 @@ return view.extend({
 		const tk = this.tableKey();
 		if (tk !== this.drawnKey)
 			this.drawRows();
-		else
-			this.rowStates();
 		this.drawAside();
 		this.drawLine();
 	},
@@ -350,8 +307,7 @@ return view.extend({
 	pe: function() { return (this.mode === 'ok' && this.then) ? this.then : this.now; },
 
 	tableKey: function() {
-		const ed = this.editing ? this.profile(this.editing) : null;
-		return JSON.stringify([ this.editing, ed ? ed.base : null, this.persona, (this.pe() || {}).name || null, this.mode === 'ok' ]);
+		return JSON.stringify([ this.persona, (this.pe() || {}).name || null, this.mode === 'ok' ]);
 	},
 
 	changed: function() {
@@ -369,11 +325,29 @@ return view.extend({
 
 	/* a row's choices: mib_file's shipped templates, else cellRow's (a policy row's words, else its form's) */
 	choicesOf: function(c) {
-		if (c.id === 'shape.template' && this.mt && Array.isArray(this.mt.templates))
-			return this.mt.templates.map(function(t) {
-				const port = t.veip ? 'VEIP' : t.pptp_uni ? (t.pptp_uni > 1 ? _('%d Ethernet ports').format(t.pptp_uni) : _('1 Ethernet port')) : '—';
-				return [ String(t.file), String(t.file) + ' (' + port + ')' ];
+		if (c.id === 'shape.template' && this.mt && Array.isArray(this.mt.templates)) {
+			/* TASKS #849: a template is named by what the OLT is shown of it — the ports and their kind, the phone lines, the
+			 * queues of each T-CONT, all read from the file's content by luci.gpon mib_templates — and its file name comes last;
+			 * the list goes by port kind, port count, phone lines, queues (the file names alone sorted "alu_…" before "data_…") */
+			const kind = function(t) { return t.pptp_uni ? 0 : t.veip ? 1 : 2; };
+			const ports = function(t) { return (t.pptp_uni || 0) + (t.veip || 0); };
+			const qpt = function(t) { return (t.tconts > 0 && t.us_queues % t.tconts === 0) ? t.us_queues / t.tconts : 0; };
+			return this.mt.templates.slice().sort(function(a, b) {
+				return kind(a) - kind(b) || ports(a) - ports(b) || (a.pots || 0) - (b.pots || 0) || qpt(b) - qpt(a) ||
+					(String(a.file) < String(b.file) ? -1 : String(a.file) > String(b.file) ? 1 : 0);
+			}).map(function(t) {
+				const w = [];
+				if (t.pptp_uni)
+					w.push(t.pptp_uni > 1 ? _('%d Ethernet ports').format(t.pptp_uni) : _('1 Ethernet port'));
+				if (t.veip)
+					w.push(t.veip > 1 ? _('%d home-gateway ports (VEIP)').format(t.veip) : _('1 home-gateway port (VEIP)'));
+				if (t.pots)
+					w.push(t.pots > 1 ? _('%d phone lines').format(t.pots) : _('1 phone line'));
+				if (qpt(t))
+					w.push(_('%d queues per T-CONT').format(qpt(t)));
+				return [ String(t.file), (w.length ? w.join(' · ') + ' — ' : '') + String(t.file) ];
 			});
+		}
 		return null;
 	},
 
@@ -399,35 +373,14 @@ return view.extend({
 				return this.shape[o] !== '' ? this.shape[o] : null;
 			return null;
 		}
-		const ed = this.editing ? this.profile(this.editing) : null;
-		if (!ed || !h.list)
-			return null;
-		const it = (ed.lists[h.list] || []).filter(function(t) { return itemKey(t) === str(h.key); })[0];
-		return it != null ? itemValue(it) : null;
+		return null;
 	},
 
-	/* a row's widget changed: its value to its home (the shape option, or the edited profile's item) */
+	/* a row's widget changed: its value to its home (a shape option of the unit; a profile's values are its document's: the editor) */
 	setHome: function(c, v) {
 		const h = c.place || {};
-		if (h.store === 'unit') {
+		if (h.store === 'unit')
 			this.shape[str(h.uci).split('.')[2]] = str(v);
-		}
-		else {
-			const ed = this.editing ? this.profile(this.editing) : null;
-			if (!ed || !h.list)
-				return;
-			const key = str(h.key), list = ed.lists[h.list] || [];
-			const at = list.map(itemKey).indexOf(key);
-			if (v === '' || v == null) {
-				if (at >= 0)
-					list.splice(at, 1);
-			}
-			else if (at >= 0)
-				list[at] = itemOf(key, v);
-			else
-				list.push(itemOf(key, v));
-			ed.lists[h.list] = list;
-		}
 		this.changed();
 	},
 
@@ -450,7 +403,7 @@ return view.extend({
 		const self = this, h = c.place || {};
 		const expert = true;
 		const there = gpon.onuDraws(c);
-		const editable = !there && ((h.store === 'unit') || (h.store === 'profile' && !!this.editing));
+		const editable = !there && h.store === 'unit';
 		if (there)
 			return gpon.cellRow(c, { home: false, expert: expert, help: this.helpOf(c), choices: this.choicesOf(c),
 				link: (o && o.noLink) ? null : onuLink() });
@@ -473,18 +426,22 @@ return view.extend({
 		const self = this;
 		if (!this.rowsBox)
 			return;
+		/* (while a profile is edited the Values card is its title alone: ONE list on screen, the editor's — W1446 ED2) */
+		if (this.doc) {
+			this.drawnKey = null;
+			this.widgets = [];
+			return ppt.content(this.rowsBox, '');
+		}
 		this.drawnKey = this.tableKey();
 		this.widgets = [];
 		const all = (this.tables && this.tables.groups) || [];
 		if (!all.length) {
-			L.dom.content(this.rowsBox, [ gpon.notice('warn', [ E('p', {}, [ _('The module did not give the identity\'s tables: the rows cannot be drawn. Reload the page; if it stays so, the firmware is older than this page.') ]) ]) ]);
+			ppt.content(this.rowsBox, [ gpon.notice('warn', [ E('p', {}, [ _('The module did not give the identity\'s tables: the rows cannot be drawn. Reload the page; if it stays so, the firmware is older than this page.') ]) ]) ]);
 			return;
 		}
 		const rows = this.rows();
 		const groups = all.filter(function(g) { return rows.some(function(c) { return c && c.group === g.id; }); });
-		const ed = this.editing ? this.profile(this.editing) : null;
-		const head = ed ? E('p', { 'class': 'gpp-line' }, [ _('Editing the custom profile %s.').format(ed.label) ])
-			: this.live().length ? E('p', { 'class': 'gpp-line' }, [ _('Edit a custom profile to change these.') ])
+		const head = this.live().length ? E('p', { 'class': 'gpp-line' }, [ _('Edit a custom profile to change these.') ])
 			: E('p', { 'class': 'gpp-line' }, [ _('Create a custom profile to change these.') ]);
 		/* per group: the rows in the tables' order — those homed on ONU Configuration under ONE line linking there (when more than
 		 * one; a single such row keeps its own link) —, then the rows the model does not state folded into one line that opens
@@ -509,336 +466,11 @@ return view.extend({
 					[ E('div', { 'class': 'gpp-cells' }, fold.map(function(c) { return self.rowNode(c, { noLink: false }); })) ],
 					{ 'class': 'gpp-fold', open: !!self.folds[g.id], key: g.id, onToggle: function(k, open) { self.folds[k] = open; } }));
 			const kids = [ E('div', { 'class': 'gpp-cells' }, cells) ];
-			if (g.id === 'answers')
-				kids.push(self.factsBox(), self.listsBox());
 			return ppg.section({ id: g.id, title: g.title, lead: g.lead, body: kids });
 		});
-		L.dom.content(this.rowsBox, [ head ].concat(secs, [ this.removeAllBox() ]));
+		ppt.content(this.rowsBox, [ head ].concat(secs, [ this.removeAllBox() ]));
 	},
 
-	/* ---------------------------------------------------------------- the evidence switches (`list fact`, design §3.5) */
-	factsBox: function() {
-		const self = this, pe = this.pe(), ed = this.editing ? this.profile(this.editing) : null;
-		const names = {};
-		((this.tables && this.tables.facts) || []).forEach(function(f) { names[f.kind] = f.name || f.kind; });
-		const facts = ((pe && pe.facts) || []).filter(function(f) { return f && f.kind && names[f.kind]; });
-		if (!facts.length)
-			return '';
-		const items = facts.map(function(f) {
-			/* the switch names the layer that states the fact and its kind (W1334 §5.6 `list fact`: +LAYER.KIND applies a held
-			 * statement, -LAYER.KIND sets one aside; LAYER model | family) */
-			const key = str(f.scope || 'model') + '.' + str(f.kind);
-			const item = ed ? (ed.lists.fact || []).filter(function(t) { return t.slice(1) === key; })[0] : null;
-			const state = item ? ((item.charAt(0) === '+') ? _('applied by the custom profile') : _('set aside by the custom profile'))
-				: gpon.factHeld(f) ? _('held: not confirmed for this model') : _('in force');
-			let b = '';
-			const put = function(v) {
-				ed.lists.fact = (ed.lists.fact || []).filter(function(t) { return t.slice(1) !== key; }).concat(v ? [ v ] : []);
-				self.changed();
-				self.drawRows();
-			};
-			if (ed && item)
-				b = E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-neutral', 'click': function() { put(null); } }, [ _('Back to the model\'s') ]);
-			else if (ed && gpon.factHeld(f))
-				b = E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-neutral', 'click': function() { put('+' + key); } }, [ _('Apply') ]);
-			else if (ed)
-				b = E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-neutral', 'click': function() { put('-' + key); } }, [ _('Set aside') ]);
-			const lw = (f.scope === 'family') ? gpon.layerWords('family', pe) : null;
-			return E('li', { 'data-fact': key }, [ E('span', {}, [ names[f.kind], lw ? ' (' + lw.tag + ')' : '', ' · ', state ]), b ]);
-		});
-		return E('div', {}, [ E('h4', {}, [ _('Evidence switches') ]), E('ul', { 'class': 'gpp-facts' }, items) ]);
-	},
-
-	/* ---------------------------------------------------------------- the row lists (`list class` / `attr` / `answer`) */
-	/* the edited profile's rows; with none edited, the profile in use's, read-only */
-	listsBox: function() {
-		const self = this, ed = this.editing ? this.profile(this.editing) : null;
-		const src = ed || this.profile(this.persona);
-		/* with no profile edited, ONE line for the three lists (the coordinator's review 2026-11-18, E), not one under each */
-		const box = E('div', {}, ed ? [] : [ E('p', { 'class': 'gpp-line', 'data-rows-note': '' }, [
-			_('Edit a custom profile to add an entity class, an attribute or a fixed answer.') ]) ]);
-		ROW_LISTS.forEach(function(kind) {
-			const items = src ? src.lists[kind] : [];
-			const list = ppg.itemList({ label: rowTitle(kind), empty: ed ? _('None: the model\'s apply.') : null,
-				add: ed ? { label: _('Add'), kinds: function() { return (ed.lists[kind].length < 32) ? [ { id: kind, label: rowTitle(kind) } ] : []; },
-					onAdd: function() { self.addRow(kind, null, true, null); } } : null });
-			self.lists[kind] = list;
-			items.forEach(function(t) { list.add(self.cardOf({ kind: kind, text: t, parts: gpon.rowParse(kind, t), edited: false }), false); });
-			box.appendChild(E('div', { 'data-rows': kind }, [ E('div', { 'class': 'gpp-row' }, [ E('strong', {}, [ rowTitle(kind) ]),
-				list.addButton || '' ]), list.node ]));
-		});
-		return box;
-	},
-
-	defaultParts: function(kind) {
-		switch (kind) {
-		case 'answer': return { kind: kind, cls: null, action: 'get', inst: null, mask: 0, result: null };
-		case 'attr': return { kind: kind, cls: null, attr: 1, access: 'r' };
-		case 'class': return { kind: kind, cls: null, access: 'absent' };
-		}
-		return null;
-	},
-
-	/* a row block: { kind, text (the stored or formatted item), parts, edited, from } — the item list is the edited profile's */
-	addRow: function(kind, parts, focus, from) {
-		const ed = this.editing ? this.profile(this.editing) : null;
-		if (!ed)
-			return null;
-		const b = { kind: kind, text: '', parts: parts || this.defaultParts(kind), edited: true, fresh: true, from: from };
-		const card = this.cardOf(b);
-		this.lists[kind].add(card, !!focus);
-		this.syncRows(kind);
-		return b;
-	},
-
-	rowComplete: function(b) {
-		return !!(b.parts && gpon.rowFormat(b.parts) && (b.kind !== 'answer' || b.parts.result != null));
-	},
-
-	/* the edited profile's items of a list, from its cards (an incomplete row is left out: Save refuses while one is) */
-	syncRows: function(kind) {
-		const ed = this.editing ? this.profile(this.editing) : null;
-		const l = this.lists[kind];
-		if (!ed || !l)
-			return;
-		const self = this;
-		ed.lists[kind] = l.cards().map(function(c) { return c.block; }).filter(function(b) { return b && self.rowComplete(b); })
-			.map(function(b) { return b.edited ? gpon.rowFormat(b.parts) : b.text; });
-		this.changed();
-	},
-
-	faceOf: function(b) {
-		const p = b.parts || {}, self = this;
-		const ent = function(cls) {
-			if (cls == null) return null;
-			const n = self.names[cls];
-			return n ? '%d %s'.format(cls, n) : String(cls);
-		};
-		const parts = [];
-		if (b.kind === 'answer') {
-			parts.push([ _('Request:'), p.action ? actionWord(p.action) : null ], [ _('Entity:'), ent(p.cls) ],
-				[ _('Instance:'), (p.cls == null) ? null : (p.inst == null) ? _('every instance') : String(p.inst) ],
-				[ _('Attributes:'), (p.cls == null) ? null : !p.mask ? _('any') : this.maskAttrs(p.mask) + ' (' + hex4(p.mask) + ')' ],
-				[ _('Answer:'), (p.result == null) ? _('not chosen') : resultWord(p.result) ]);
-			if (b.from)
-				parts.push([ _('Offered from:'), b.from ]);
-		}
-		else if (b.kind === 'attr')
-			parts.push([ _('Entity:'), ent(p.cls) ], [ _('Attribute:'), p.attr != null ? String(p.attr) : null ], [ _('Access:'), p.access ? accessWord(p.access) : null ]);
-		else if (b.kind === 'class')
-			parts.push([ _('Entity:'), ent(p.cls) ], [ _('The model:'), p.access === 'absent' ? _('does not have it') : p.access === 'present' ? _('has it') : null ]);
-		return { title: rowTitle(b.kind), code: b.edited ? (gpon.rowFormat(b.parts) || '') : b.text, parts: parts };
-	},
-
-	stateOf: function(b) {
-		if (!b.parts)
-			return { st: 'err', text: _('Not a valid row: correct it or remove it') };
-		if (!this.rowComplete(b))
-			return { st: 'warn', text: (b.kind === 'answer' && b.parts.result == null) ? _('Not complete: choose the answer') : _('Not complete') };
-		const v = b.edited ? gpon.rowFormat(b.parts) : b.text;
-		const chk = (this.mode === 'ok' && this.preview) ? (this.preview.checks || []).filter(function(c) { return c && c.ok === false && c.item === v; })[0] : null;
-		if (chk)
-			return { st: 'err', text: _('Refused: %s').format(str(chk.why)) };
-		/* what the resolver made of the row (the draft's owner.changes[]: { uci, n, value, state, why }), by its list and its text */
-		const name = this.editing || this.persona, items = (this.profile(name) || { lists: {} }).lists[b.kind] || [];
-		const own = (this.mode === 'ok' && this.preview && this.preview.owner && Array.isArray(this.preview.owner.changes)) ?
-			this.preview.owner.changes.filter(function(c) { return c && c.uci === 'gpon.' + name + '.' + b.kind &&
-				(c.value === v || (c.value == null && items[c.n] === v)); })[0] : null;
-		if (own && own.state === 'refused')
-			return { st: 'err', text: _('Refused: %s').format(rowWhy(own.why)) };
-		if (own && own.state === 'same')
-			return { st: 'ok', text: _('It is so already') };
-		if (own && own.state === 'unused')
-			return { st: 'warn', text: _('Not used with the settings in force') };
-		return { st: 'ok', text: _('In the custom profile') };
-	},
-
-	/* every row card's state again (a preview answered) */
-	rowStates: function() {
-		const self = this;
-		Object.keys(this.lists || {}).forEach(function(k) {
-			const l = self.lists[k];
-			(l && l.cards ? l.cards() : []).forEach(function(c) { if (c && c.block && c.setState) c.setState(self.stateOf(c.block)); });
-		});
-	},
-
-	maskAttrs: function(mask) {
-		const out = [];
-		for (let n = 1; n <= 16; n++)
-			if (mask & (0x8000 >> (n - 1)))
-				out.push(String(n));
-		return out.join(', ');
-	},
-
-	cardOf: function(b) {
-		const self = this, ed = this.editing ? this.profile(this.editing) : null;
-		const f = this.faceOf(b);
-		const card = ppg.itemCard({ kind: b.kind, icon: 'talk', title: f.title, code: f.code, parts: f.parts, state: this.stateOf(b), locked: !ed,
-			onRemove: ed ? function() {
-				self.lists[b.kind].remove(card, f.title + ' ' + (f.code || ''), function() { self.lists[b.kind].add(card, true); self.syncRows(b.kind); });
-				self.syncRows(b.kind);
-			} : null,
-			editor: ed ? function(c) { return self.rowEditor(b, c); } : null });
-		card.block = b;
-		card.node.setAttribute('data-row', b.kind);
-		b.card = card;
-		if (b.fresh)
-			card.open();
-		return card;
-	},
-
-	edited: function(b) {
-		if (b.card) {
-			b.card.setFace(this.faceOf(b));
-			b.card.setState(this.stateOf(b));
-		}
-		this.syncRows(b.kind);
-	},
-
-	field: function(label, ctl, o) {
-		o = o || {};
-		const id = 'gpp-f' + (++this.seq);
-		ctl.id = id;
-		return E('div', { 'class': 'gpp-f' + (o.wide ? ' gpp-f-wide' : '') }, [ E('label', { 'for': id }, [ label ]), ctl ].concat(o.extra || []));
-	},
-
-	select: function(list, value, onChange) {
-		const s = E('select', { 'class': 'cbi-input-select' }, list.map(function(c) {
-			return E('option', { 'value': c[0], 'selected': (String(c[0]) === String(value)) ? '' : null }, [ c[1] ]);
-		}));
-		s.addEventListener('change', function() { onChange(s.value); });
-		return s;
-	},
-
-	/* the attributes the OLT read or wrote for a class (the ledger's expects[]: numbers, never values) */
-	seenAttrs: function(cls, action) {
-		const out = {};
-		const ex = (this.asked && Array.isArray(this.asked.expects)) ? this.asked.expects : [];
-		ex.forEach(function(c) {
-			if (!c || +c['class'] !== +cls) return;
-			const m = (action === 'set' || action === 'set_table') ? c.written : c.read;
-			Object.keys(m || {}).forEach(function(n) { out[+n] = true; });
-		});
-		return out;
-	},
-
-	rowEditor: function(b, card) {
-		const self = this, kind = b.kind;
-		if (!b.parts)
-			b.parts = this.defaultParts(kind);
-		const p = b.parts;
-		const err = E('div', { 'class': 'gpp-err', 'aria-live': 'polite' });
-		const text = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'value': (b.edited ? gpon.rowFormat(p) : b.text) || '',
-			'spellcheck': 'false', 'autocomplete': 'off' });
-		const fields = [];
-		let sync = function() {};
-		const done = function() {
-			b.edited = true;
-			b.fresh = false;
-			text.value = gpon.rowFormat(b.parts) || '';
-			text.setAttribute('aria-invalid', 'false');
-			L.dom.content(err, []);
-			self.edited(b);
-		};
-		const clsIn = function() {
-			const dl = 'gpp-dl' + (++self.seq);
-			const i = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'inputmode': 'numeric', 'list': dl, 'value': p.cls == null ? '' : String(p.cls),
-				'placeholder': _('a number, 0-65535') });
-			const opts = Object.keys(self.names).map(Number).sort(function(x, y) { return x - y; }).map(function(c) {
-				return E('option', { 'value': String(c) }, [ '%d %s'.format(c, self.names[c]) ]);
-			});
-			i.addEventListener('input', function() { b.parts.cls = num(i.value, 0, 65535); done(); sync(); });
-			return [ i, E('datalist', { 'id': dl }, opts) ];
-		};
-		const takeText = function(apply) {
-			text.addEventListener('input', function() {
-				const q = gpon.rowParse(kind, text.value.trim());
-				if (!q) { text.setAttribute('aria-invalid', 'true'); return; }
-				b.parts = q;
-				apply(q);
-				done();
-				sync();
-			});
-		};
-		if (kind === 'answer') {
-			const ci = clsIn();
-			const act = this.select(gpon.rowWords('answer').map(function(a) { return [ a, actionWord(a) ]; }), p.action, function(v) {
-				b.parts.action = v;
-				if (!['set', 'get', 'get_next', 'get_current_data', 'set_table'].includes(v))
-					b.parts.mask = 0;
-				done();
-				sync();
-			});
-			const instIn = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'inputmode': 'numeric', 'value': p.inst == null ? '' : String(p.inst),
-				'placeholder': _('a number, 0-65535') });
-			const instSel = this.select([ [ 'every', _('Every instance') ], [ 'one', _('One instance') ] ], p.inst == null ? 'every' : 'one', function(v) {
-				b.parts.inst = (v === 'every') ? null : num(instIn.value, 0, 65535);
-				instIn.hidden = (v === 'every');
-				if (v !== 'every' && b.parts.inst == null) { instIn.focus(); b.parts.inst = 0; instIn.value = '0'; }
-				done();
-			});
-			instIn.hidden = (p.inst == null);
-			instIn.addEventListener('input', function() { const n = num(instIn.value, 0, 65535); if (n != null) { b.parts.inst = n; done(); } });
-			const bitsBox = E('div', { 'class': 'gpp-bits' });
-			const maskSel = this.select([ [ 'any', _('Any attributes') ], [ 'these', _('These attributes only') ] ], p.mask ? 'these' : 'any', function(v) {
-				bitsBox.hidden = (v === 'any');
-				if (v === 'any') b.parts.mask = 0;
-				done();
-			});
-			const drawBits = function() {
-				const seen = self.seenAttrs(b.parts.cls, b.parts.action);
-				L.dom.content(bitsBox, Array.from({ length: 16 }, function(_x, k) {
-					const n = k + 1, bit = 0x8000 >> k;
-					const cb = E('input', { 'type': 'checkbox', 'value': String(n) });
-					cb.checked = !!(b.parts.mask & bit);
-					cb.addEventListener('change', function() { b.parts.mask = cb.checked ? (b.parts.mask | bit) : (b.parts.mask & ~bit); done(); });
-					return E('label', { 'class': seen[n] ? 'gpp-seen' : null, 'title': seen[n] ? _('The OLT used this attribute') : '' }, [ cb, String(n) ]);
-				}));
-			};
-			drawBits();
-			bitsBox.hidden = !p.mask;
-			const masked = function() { return ['set', 'get', 'get_next', 'get_current_data', 'set_table'].includes(b.parts.action); };
-			const res = this.select([ [ '', _('Choose the answer') ] ].concat([ 0, 1, 2, 3, 4, 5, 6, 7, 9 ].map(function(r) { return [ String(r), resultWord(r) ]; })),
-				p.result == null ? '' : String(p.result), function(v) { b.parts.result = (v === '') ? null : +v; done(); });
-			sync = function() {
-				maskSel.disabled = !masked();
-				if (!masked()) { maskSel.value = 'any'; bitsBox.hidden = true; }
-				drawBits();
-			};
-			sync();
-			fields.push(this.field(_('Entity class'), ci[0], { extra: [ ci[1] ] }), this.field(_('Request'), act),
-				this.field(_('Instance'), instSel, { extra: [ instIn ] }), this.field(_('Attributes'), maskSel, { extra: [ bitsBox ] }),
-				this.field(_('Answer'), res));
-			takeText(function(q) {
-				ci[0].value = String(q.cls); act.value = q.action;
-				instSel.value = (q.inst == null) ? 'every' : 'one'; instIn.hidden = (q.inst == null); instIn.value = (q.inst == null) ? '' : String(q.inst);
-				maskSel.value = q.mask ? 'these' : 'any'; bitsBox.hidden = !q.mask; res.value = String(q.result);
-			});
-		}
-		else if (kind === 'attr') {
-			const ci = clsIn();
-			const at = this.select(Array.from({ length: 16 }, function(_x, k) { return [ String(k + 1), String(k + 1) ]; }), String(p.attr || 1),
-				function(v) { b.parts.attr = +v; done(); });
-			const ac = this.select(gpon.rowWords('attr').map(function(a) { return [ a, accessWord(a) ]; }), p.access, function(v) { b.parts.access = v; done(); });
-			fields.push(this.field(_('Entity class'), ci[0], { extra: [ ci[1] ] }), this.field(_('Attribute'), at), this.field(_('Access'), ac));
-			takeText(function(q) { ci[0].value = String(q.cls); at.value = String(q.attr); ac.value = q.access; });
-		}
-		else if (kind === 'class') {
-			const ci = clsIn();
-			const ac = this.select([ [ 'absent', _('The model does not have it') ], [ 'present', _('The model has it') ] ], p.access, function(v) { b.parts.access = v; done(); });
-			fields.push(this.field(_('Entity class'), ci[0], { extra: [ ci[1] ] }), this.field(_('The model'), ac));
-			takeText(function(q) { ci[0].value = String(q.cls); ac.value = q.access; });
-		}
-		const help = gpon.keyText('gpon.@profile.' + kind);
-		fields.push(this.field(_('As a row'), text, { wide: true, extra: [ err, E('div', { 'class': 'gpp-help' }, [ _('What a guide or an agent writes. Paste a row here to fill in the fields.') ]) ] }));
-		if (help)
-			fields.push(E('div', { 'class': 'gpp-f gpp-f-wide' }, [ gpon.details(_('What it does'), E('div', { 'class': 'gpp-help', 'style': 'white-space:pre-line' }, [ help ])) ]));
-		if (!b.parts && !b.edited)
-			L.dom.content(err, [ _('The stored row "%s" is not one the module takes.').format(str(b.text)) ]);
-		return E('div', { 'class': 'gpp-ed' }, fields);
-	},
-
-	/* ---------------------------------------------------------------- remove every value set here (design §3.6, §6.D) */
 	removeAllBox: function() {
 		const self = this;
 		const btn = E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-remove', 'data-act': 'remove-all' }, [ _('Remove every value set here') ]);
@@ -859,11 +491,7 @@ return view.extend({
 					out.push(_('%s on this unit: %s').format(row ? row.name : o, v));
 				}
 			});
-		this.live().forEach(function(p) {
-			const n = LISTS.reduce(function(a, l) { return a + (p.lists[l] || []).length; }, 0);
-			out.push(N_(n, 'The custom profile %s, %d value', 'The custom profile %s, %d values').format(p.label, n));
-			LISTS.forEach(function(l) { (p.lists[l] || []).forEach(function(it) { out.push('  ' + it); }); });
-		});
+		this.live().filter(function(p) { return !p.doc; }).forEach(function(p) { out.push(_('The custom profile %s').format(p.label)); });
 		return out;
 	},
 
@@ -882,7 +510,7 @@ return view.extend({
 					self.profiles.forEach(function(p) { p.deleted = true; });
 					if (/^u_/.test(self.persona))
 						self.persona = 'auto';
-					self.editing = null;
+					self.doc = null;
 					d.close();
 					self.renderAll();
 					self.changed();
@@ -916,7 +544,12 @@ return view.extend({
 		if (!this.modelBox)
 			return;
 		const pe = this.now, kids = [];
-		kids.push(E('div', { 'class': 'gpp-model-name' }, [ pe ? modelLabel(pe) : _('Not known: the GPON service is not running.') ]));
+		/* how well the module knows the original ONT (W1446 LU / LU2, pp_fidelity — THE indicator: no evidence chips): persona.json's
+		 * fidelity of the model in force (part FL), else its library entry's (pp_fidelity.of); its mark beside the name */
+		const ld = (pe && pe.name) ? this.libDevice(pe.name) : null;
+		const fid = (pe && pe.fidelity && typeof pe.fidelity === 'object') ? pe.fidelity : ppfid.of(ld);
+		const mk = fid ? ppfid.mark(fid.g, fid.l) : '';
+		kids.push(E('div', { 'class': 'gpp-model-name' }, [ pe ? modelLabel(pe) + mk : _('Not known: the GPON service is not running.') ]));
 		const b = (pe && pe.base) || {};
 		if (b.profile && b.profile.name)
 			kids.push(E('p', { 'class': 'gpp-line' }, [ _('The custom profile %s, on %s.').format(str(b.profile.label || b.profile.name), this.baseText(b.profile.base)) ]));
@@ -932,46 +565,30 @@ return view.extend({
 				? _('Family: %s, from the serial number\'s maker code %s.').format(String(fam.label || fam.name), str(pe.serial_maker_code) || '?')
 				: _('Family: %s.').format(String(fam.label || fam.name)) ]));
 		if (pe && pe.name) {
-			const ev = pe.evidence || {};
-			const chips = gpon.evidenceChips({ match: ev.match, from: ev.from, lines: ev.lines });
-			if (chips.length)
-				kids.push(E('div', { 'class': 'gpa-chips' }, chips));
 			/* whose instances the OLT is shown (persona.base.instances, §5.6) — said only where they are not the model's own */
 			const ins = b.instances || null;
 			if (ins && ins.source === 'module')
 				kids.push(E('p', { 'class': 'gpp-line gpp-help', 'data-instances': ins.held ? 'held' : str(ins.known) }, [ ins.held
-					? _('Instances: read from the firmware, not confirmed on a line; the module\'s own are presented until it is switched on.')
+					? _('Instances: read from the firmware, not yet seen on a line; the module\'s own are presented until it is switched on.')
 					: _('Instances: not known for this model; the module\'s own are presented.') ]));
+			kids.push(ppfid.statement(fid) || '');
 		}
 		if (this.trial)
 			kids.push(E('p', { 'class': 'gpp-line gpa-muted' }, [ _('On trial — it is kept if the line stays up, else undone.') ]));
 		kids.push(E('p', { 'class': 'gpp-line' }, [ E('a', { 'href': L.url('admin/gpon/config_onu') + '#ident', 'data-link': 'chooser' }, [
 			_('Change the model on ONU Configuration ›') ]) ]));
-		/* the model documents installed from a profile file (library.json installed entries): Remove (the backend refuses one a
-		 * setting names, and says which) */
-		const inst = (this.lib && Array.isArray(this.lib.devices)) ? this.lib.devices.filter(function(d) { return d && d.installed === true; }) : [];
-		if (inst.length) {
-			kids.push(E('h4', {}, [ _('Installed from a profile file') ]));
-			inst.forEach(function(d) {
-				const out = E('span', { 'class': 'gpp-help', 'aria-live': 'polite' });
-				const rm = E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-remove', 'data-remove': d.name }, [ _('Remove') ]);
-				rm.addEventListener('click', function() {
-					rm.disabled = true;
-					L.resolveDefault(gpon.callProfileRemove(d.name), null).then(function(r) {
-						if (r && r.ok === true) {
-							ppmod.forget();
-							rm.parentNode.remove();
-							gpon.announce(_('Removed: %s').format(String(d.label || d.name)));
-							return;
-						}
-						rm.disabled = false;
-						L.dom.content(out, [ self.removeRefusal(r) ]);
-					});
-				});
-				kids.push(E('div', { 'class': 'gpp-row' }, [ E('span', {}, [ String(d.label || d.name) ]), rm, out ]));
-			});
+		/* "Help improve this model": its asks (profile_library's fidelity_asks) and the report form's two model kinds, in a dialog
+		 * (pp_report); the "How to" pages need the project's repository (gh_status), read once */
+		if (fid && pe.name) {
+			const dev = String(pe.name), label = modelLabel(pe);
+			kids.push(ppfid.help(fid, this.lib && this.lib.fidelity_asks, { repo: this.ghRepo || null,
+				onReport: function(kind, btn) { ppr.open({ kind: kind, device: dev, label: label, opener: btn }); } }) || '');
+			if (this.ghRepo === undefined) {
+				this.ghRepo = null;
+				ppr.repo().then(function(r) { if (r) { self.ghRepo = r; self.drawModel(); } });
+			}
 		}
-		L.dom.content(this.modelBox, kids);
+		ppt.content(this.modelBox, kids);
 	},
 
 	/* the tables' group `id` (its title and lead), or {} without the tables */
@@ -995,40 +612,300 @@ return view.extend({
 			return;
 		const live = this.live();
 		if (!live.length) {
-			L.dom.content(this.profBox, [ E('p', { 'class': 'ppg-empty' }, [ _('None yet: the module answers with the model\'s values.') ]) ]);
+			ppt.content(this.profBox, [ E('p', { 'class': 'ppg-empty' }, [ _('None yet: the module answers with the model\'s values.') ]), this.docNode() ]);
 			return;
 		}
-		L.dom.content(this.profBox, [ E('ul', { 'class': 'gpp-profs' }, live.map(function(p) {
+		ppt.content(this.profBox, [ E('ul', { 'class': 'gpp-profs' }, live.map(function(p) {
 			const inUse = (self.persona === p.name);
 			const btn = function(label, act, fn, cls) {
 				return E('button', { 'type': 'button', 'class': 'btn cbi-button ' + (cls || 'cbi-button-neutral'), 'data-act': act, 'click': fn }, [ label ]);
 			};
 			const acts = [ inUse ? btn(_('Stop using it'), 'stop', function() { self.persona = 'auto'; self.changed(); })
 				: btn(_('Use this profile'), 'use', function() { self.persona = p.name; self.changed(); }, 'cbi-button-action'),
-				(self.editing === p.name) ? btn(_('Close the editor'), 'close', function() { self.editing = null; self.renderAll(); self.changed(); })
-					: btn(_('Edit'), 'edit', function() { self.editing = p.name; self.renderAll(); self.changed(); }),
+				(self.doc && self.doc.from === p.name) ? btn(_('Close the editor'), 'close', function() { self.doc = null; self.docSeq = (self.docSeq || 0) + 1; self.drawProfiles(); self.drawAside(); self.drawRows(); })
+					: btn(_('Edit'), 'edit', function() { self.openDoc({ from: p.name, label: p.label }); }),
 				btn(_('Delete this profile'), 'delete', function(ev) { self.deleteDialog(p, ev.currentTarget); }, 'cbi-button-remove') ];
 			const meta = [ E('strong', {}, [ p.label ]), ' ', E('span', { 'class': 'gpp-help' }, [ _('on %s').format(self.baseText(p.base)) ]),
 				inUse ? E('span', { 'class': 'ppg-tag' }, [ _('in use') ]) : '' ];
 			const kids = [ E('div', {}, meta) ].concat(acts);
-			if (self.editing === p.name) {
-				/* the base (changeable) and the label of the profile being edited */
-				const base = E('select', { 'class': 'cbi-input-select', 'id': 'gpp-ed-base' }, self.baseChoices(p.base).map(function(c) {
-					return E('option', { 'value': c[0] }, [ c[1] ]); }));
-				base.value = p.base;
-				base.addEventListener('change', function() { p.base = base.value; self.changed(); });
-				const label = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'id': 'gpp-ed-label', 'maxlength': '64', 'value': p.label });
-				const err = E('span', { 'class': 'gpp-err', 'aria-live': 'polite' });
-				label.addEventListener('input', function() {
-					const r = gpon.vKey('gpon.@profile.label')(null, label.value);
-					L.dom.content(err, (r === true) ? [] : [ String(r) ]);
-					if (r === true && label.value !== '') { p.label = label.value; self.drawTop(); self.refreshPreview(false); }
-				});
-				kids.push(E('div', { 'class': 'gpp-row', 'style': 'flex-basis:100%' }, [ E('label', { 'for': 'gpp-ed-label' }, [ _('Name') ]), label, err,
-					E('label', { 'for': 'gpp-ed-base' }, [ _('Base') ]), base ]));
+			return E('li', { 'data-profile': p.name, 'data-editing': (self.doc && self.doc.from === p.name) ? '1' : null, 'data-in-use': inUse ? '1' : null }, kids);
+		})), this.docNode() ]);
+	},
+
+	/* ---------------------------------------------------------------- THE PROFILE DOCUMENT EDITOR (W1446 ED2, TASKS #871)
+	 * Edit (or Create) opens the profile as its DOCUMENT (luci.gpon profile_doc_get: an installed x_ profile, a u_NAME section's
+	 * resolve, or — Create — the base model's), beside the base model's document (what the model states itself) and the schema with
+	 * the class layouts of the model in force (profile_schema). Two groups: "This unit's identity" (the unit's own values: they stay on
+	 * the module, the footer saves them) and "What the model states" (tools/pp_profile_doc, rendered from the schema). Save: the loader
+	 * judges the document first (profile_doc_put dry_run: its sentence at the row it names), then installs it under its x_ name; a
+	 * u_NAME section in use is then replaced by it in gpon.onu.persona (staged: the footer saves it, as every choice of this page). */
+	openDoc: function(o) {
+		const self = this, seq = (this.docSeq = (this.docSeq || 0) + 1);
+		this.doc = { from: o.from, label: o.label || '', create: !!o.create, loading: true, error: null };
+		this.drawProfiles();
+		this.drawRows();
+		const schema = this.schemaAns ? Promise.resolve(this.schemaAns) : L.resolveDefault(callProfileSchema(), null);
+		const get = o.from ? L.resolveDefault(callProfileDocGet(o.from), null) : Promise.resolve(null);
+		return Promise.all([ schema, get ]).then(function(r) {
+			if (seq !== self.docSeq || !self.doc)
+				return;
+			const sc = r[0], d = r[1];
+			if (sc && sc.ok === true)
+				self.schemaAns = sc;
+			if (!sc || sc.ok !== true || !d || d.ok !== true || !d.doc) {
+				self.doc.loading = false;
+				self.doc.error = (!sc || sc.ok !== true) ? ((sc && sc.error) || _('The editor\'s schema cannot be read.'))
+					: ((d && d.error) || _('The profile cannot be read as a document.'));
+				return self.drawProfiles();
 			}
-			return E('li', { 'data-profile': p.name, 'data-editing': (self.editing === p.name) ? '1' : null, 'data-in-use': inUse ? '1' : null }, kids);
-		})) ]);
+			const doc = d.doc, bn = (doc.based_on && doc.based_on.name) || (d.origin === 'library' ? String(d.name || '') : '');
+			if (o.create && doc.device)
+				doc.device.label = self.doc.label;
+			const base = (bn && bn !== d.name) ? L.resolveDefault(callProfileDocGet(bn), null) : Promise.resolve(d.origin === 'library' ? d : null);
+			return base.then(function(b) {
+				if (seq !== self.docSeq || !self.doc)
+					return;
+				const taken = function(n) { return ((self.lib && self.lib.devices) || []).some(function(x) { return x && x.name === n; }); };
+				self.doc.loading = false;
+				self.doc.origin = d.origin;
+				self.doc.saveAs = (d.origin === 'imported') ? d.name : docName(o.create ? self.doc.label : o.from, taken);
+				const base = (b && b.ok === true) ? b.doc : null;
+				/* ONE document: the studio holds it; the editor below the fold shows the same and hands its changes back */
+				self.doc.ed = ppd.editor({ schema: sc.schema, layouts: sc.layouts || {}, doc: doc, base: base, root: 'model', onChange: function() {
+					if (self.doc && self.doc.st) self.doc.st.reset(self.doc.ed.value()); } });
+				self.doc.st = ppd.studio({ schema: sc.schema, layouts: sc.layouts || {}, doc: doc, base: base,
+					check: function(d2) {
+						if (d2.device) d2.device.label = self.doc.label;
+						return L.resolveDefault(callProfileDocPut(self.doc.saveAs, d2, true), null).then(function(r) {
+							return { ok: !!(r && r.verdict && r.verdict.ok === true), rows: (r && r.verdict && r.verdict.rows) || [], error: r && r.error };
+						});
+					},
+					onChange: function() { if (self.doc && self.doc.ed) self.doc.ed.reset(self.doc.st.value()); ppt.content(self.doc.say, ''); },
+					onLine: function() { const s2 = document.getElementById('ppg-line'); if (s2) ppt.reveal(s2, { behavior: ppt.reducedMotion() ? 'auto' : 'smooth', block: 'start' }); },
+					/* door 1: what the module presents (the model in force), whether the edited profile is that model, the identity
+					 * coordinates of this unit, its use, the sealed path, the strip */
+					mes: function() {
+						return L.resolveDefault(callMibGet(false, 'json'), null).then(function(r) {
+							let m = null;
+							try { m = (r && typeof r.doc === 'string') ? JSON.parse(r.doc) : null; } catch (e) {}
+							return (m && m.mib && Array.isArray(m.mib.mes)) ? m.mib.mes : null;
+						});
+					},
+					modelName: modelLabel(self.now),
+					inForce: !!(self.now && self.now.name && ((doc.based_on && doc.based_on.name) || d.name) === self.now.name),
+					useProfile: function() { self.persona = self.doc.from; self.changed();
+						gpon.announce(_('This profile is chosen: Save & Apply makes it the one in use.')); },
+					identity: self.identityKinds(),
+					useIdentity: function(list) { self.useIdentity(list); },
+					onSealed: function(f) { ppr.open({ kind: 'model_data', device: (self.now && self.now.name) || null, label: self.doc.label, file: f }); },
+					strip: function(f) { self.doc.file = f; return self.stripNode(); },
+					fold: null,
+					actions: self.docActions() });
+				self.drawProfiles();
+				self.drawAside();
+			});
+		});
+	},
+
+	/* the editor's node under the profile list (nothing while no profile is edited) */
+	docNode: function() {
+		const self = this, d = this.doc;
+		if (!d)
+			return '';
+		if (d.loading)
+			return E('div', { 'class': 'gpp-doc', 'data-doc': 'loading' }, [ E('p', { 'class': 'spinning' }, [ _('Reading the profile…') ]) ]);
+		if (d.error)
+			return E('div', { 'class': 'gpp-doc', 'data-doc': 'error' }, [ gpon.notice('warn', E('p', {}, [ String(d.error) ])) ]);
+		d.say = d.say || E('div', { 'aria-live': 'polite' });
+		const label = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'id': 'gpp-doc-label', 'maxlength': '64', 'value': d.label });
+		label.addEventListener('input', function() { d.label = label.value; });
+		const check = E('button', { 'type': 'button', 'class': 'btn cbi-button', 'data-act': 'doc-check', 'click': function() { return self.saveDoc(true); } }, [ _('Check') ]);
+		const unit = this.unitGroup();
+		const model = E('details', { 'class': 'gpp-grp', 'data-group': 'model' }, [
+			E('summary', {}, [ _('What the model states') ]),
+			E('p', { 'class': 'gpp-help' }, [ _('The model\'s own statements are greyed: override one to change it, set one aside to remove it, or add a statement.') ]),
+			d.ed.node ]);
+		/* below the fold, for those who want it: this unit's identity, and every statement of the model */
+		const fold = E('details', { 'class': 'gpp-fold-all', 'data-fold': 'all' }, [ E('summary', {}, [ _('Everything else: this unit\'s identity, tables, answers, every statement') ]),
+			unit, model, E('div', { 'class': 'gpp-acts' }, [ check ]) ]);
+		return E('div', { 'class': 'gpp-doc', 'data-doc': d.saveAs }, [
+			E('h4', {}, [ d.create ? _('New profile') : _('Editing %s').format(d.label || d.from) ]),
+			E('div', { 'class': 'gpp-row' }, [ E('label', { 'for': 'gpp-doc-label' }, [ _('Name') ]), label ]),
+			d.st.node, fold, d.say ]);
+	},
+
+	/* the card's buttons: Try it first (saved, then the bounded trial of it), Save (the loader judges it, then it is installed) */
+	docActions: function() {
+		const self = this;
+		return [ E('button', { 'type': 'button', 'class': 'btn cbi-button', 'data-act': 'doc-try', 'title': _('Saves it, then the module tries it on the line and goes back by itself'),
+			'click': function(ev) { const b = ev.currentTarget; return self.saveDoc(false).then(function(ok) { if (ok && self.doc) { self.persona = self.doc.saveAs; self.tryFirst(b); } }); } }, [ _('Try it first') ]),
+			E('button', { 'type': 'button', 'class': 'btn cbi-button-action important', 'data-act': 'doc-save', 'title': _('The module checks it, then keeps it; you can still undo each change'),
+			'click': function() { return self.saveDoc(false); } }, [ _('Save the profile') ]) ];
+	},
+
+	/* door 1's identity: the identity cells (key_forms' tables: coordinate, where it is kept) and the unit's own card kinds (the form
+	 * of gpon.onu.unit_cell) */
+	identityKinds: function() {
+		const t = this.tables || {};
+		const cells = (t.cells || []).filter(function(c) { return c && c.cell; }).map(function(c) {
+			return { coord: String(c.cell), store: c.store || (c.place && c.place.store) || null, home: c.home || (c.place && c.place.uci) || null };
+		});
+		const spec = String((this.forms && this.forms['gpon.onu.unit_cell']) || '');
+		const kinds = spec.split(':').slice(2).join(':').split(';').map(function(x) { return x.split('=')[0]; }).filter(function(x) { return /^[0-9]+\.[0-9]+$/.test(x); });
+		return { cells: cells, kinds: kinds };
+	},
+
+	/* "Use them": the original's identity as this unit's — a cell kept on the unit into its option (gpon.onu.*), a card value into
+	 * gpon.onu.unit_cell; staged, the footer saves */
+	useIdentity: function(list) {
+		const self = this;
+		this.identity = this.identity || {};
+		list.forEach(function(d) {
+			if (d.cell && d.cell.store === 'unit' && /^gpon\.onu\./.test(String(d.cell.home || '')))
+				self.identity[String(d.cell.home).split('.')[2]] = d.text;
+			else if (!d.cell) {
+				const c = String(d.coord).split('.'), item = c[0] + '.' + d.inst + '.' + c[c.length - 1] + '=' + d.text;
+				self.unitCells = self.unitCells.filter(function(x) { return x.split('=')[0] !== item.split('=')[0]; }).concat([ item ]);
+			}
+		});
+		this.changed();
+	},
+
+	/* the strip, the same for everyone: Try it on the line -> its verdict -> Keep it -> Send this improvement to the project */
+	stripNode: function() {
+		const self = this, d = this.doc, t = this.trial, v = t && t.op ? String(t.op.verdict || 'pending') : null;
+		const kept = !!(d && d.kept);
+		const verdict = !t ? (kept ? _('Kept.') : _('Not tried yet.'))
+			: /^(better|kept|held|ok|same)$/.test(v) ? _('The line stayed up and the internet was delivered.')
+			: (v === 'worse') ? _('The line got worse: the module went back by itself.')
+			: _('Trying it now: if the line drops, the module goes back by itself.');
+		const step = function(n, on, label, kids) {
+			return E('li', { 'class': 'gpp-step' + (on ? ' gpp-step-on' : ''), 'data-step': String(n) }, [ E('strong', {}, [ label ]) ].concat(kids));
+		};
+		const tryB = E('button', { 'type': 'button', 'class': 'btn cbi-button-action', 'data-act': 'strip-try', 'title': _('Saves this profile, then tries it; you can undo it'),
+			'click': function(ev) { const b = ev.currentTarget; return self.saveDoc(false).then(function(ok) { if (ok && self.doc) { self.persona = self.doc.saveAs; self.tryFirst(b); } }); } }, [ _('Try it on the line') ]);
+		const keepB = E('button', { 'type': 'button', 'class': 'btn cbi-button-positive', 'data-act': 'strip-keep', 'disabled': t ? null : '',
+			'title': _('Ends the trial and keeps the profile'), 'click': function() {
+				return L.resolveDefault(callAgentConfirm([ t.id ]), null).then(function(r) { if (r && r.ok !== false) { d.kept = true; self.reload(); } else gpon.notify(false, _('Not kept: %s').format(String((r && r.error) || _('no answer')))); });
+			} }, [ _('Keep it') ]);
+		const sendB = E('button', { 'type': 'button', 'class': 'btn cbi-button', 'data-act': 'strip-send', 'disabled': (t || kept) ? null : '',
+			'title': _('Opens the report form with this file; nothing is sent before you agree'), 'click': function(ev) {
+				ppr.open({ kind: 'model_data', device: (self.now && self.now.name) || null, label: d.label, file: d.file, opener: ev.currentTarget }); } }, [ _('Open the report') ]);
+		return E('ol', { 'class': 'gpp-strip', 'data-strip': t ? (kept ? 'kept' : 'tried') : (kept ? 'kept' : 'start') }, [
+			step(1, !t && !kept, _('Try it on the line'), [ E('p', { 'class': 'gpp-help' }, [ _('The module tries this and goes back by itself if the line drops.') ]), tryB ]),
+			step(2, !!t, _('Its verdict'), [ E('p', { 'data-verdict': '' }, [ verdict ]) ]),
+			step(3, !!t, _('Keep it'), [ keepB ]),
+			step(4, kept, _('Send this improvement to the project'), [ sendB ]) ]);
+	},
+
+	/* "This unit's identity": the identity rows whose home is the unit (ONU Configuration's), and the unit's own card values
+	 * (gpon.onu.unit_cell: its kinds from the option's own form — key_forms — on the cards the document's rows show) */
+	unitGroup: function() {
+		const self = this;
+		const rows = this.rows().filter(function(c) { return c.place && c.place.store === 'unit'; });
+		const spec = String((this.forms && this.forms['gpon.onu.unit_cell']) || '');
+		const kf = spec.split(':'), kinds = kf.slice(2).join(':').split(';').map(function(x) {
+			const i = x.indexOf('=');
+			return (i > 0) ? { coord: x.slice(0, i), form: x.slice(i + 1) } : null;
+		}).filter(Boolean);
+		const list = E('ul', { 'class': 'gpp-units' });
+		const draw = function() {
+			ppt.content(list, self.unitCells.map(function(item, i) {
+				const eq = item.indexOf('='), coord = (eq > 0) ? item.slice(0, eq) : item, val = (eq > 0) ? item.slice(eq + 1) : '';
+				return E('li', { 'data-unit-cell': coord }, [ E('code', {}, [ coord ]), ' ', E('span', {}, [ val ]),
+					E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-remove', 'click': function() {
+						self.unitCells.splice(i, 1); draw(); self.changed(); } }, [ _('Remove') ]) ]);
+			}));
+		};
+		draw();
+		const ed = this.doc && this.doc.ed, doc = ed ? ed.value() : null;
+		const cards = function(coord) {
+			const cls = +String(coord).split('.')[0];
+			return ppd.instancesOf((self.schemaAns || {}).schema, doc, cls);
+		};
+		const kSel = E('select', { 'class': 'cbi-input-select', 'data-unit': 'kind' }, kinds.map(function(k) {
+			const lo = ((self.schemaAns || {}).layouts || {})[k.coord.split('.')[0]], a = lo && (lo.attrs || []).filter(function(x) { return +x.n === +k.coord.split('.')[1]; })[0];
+			return E('option', { 'value': k.coord }, [ k.coord + (a ? ' ' + String(a.name || '') : '') + (lo ? ' (' + String(lo.name || '') + ')' : '') ]);
+		}));
+		const iSel = E('select', { 'class': 'cbi-input-select', 'data-unit': 'instance' });
+		const fill = function() { ppt.content(iSel, cards(kSel.value).map(function(n) { return E('option', { 'value': String(n) }, [ String(n) ]); })); };
+		kSel.addEventListener('change', fill);
+		fill();
+		const val = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'data-unit': 'value', 'placeholder': _('the value, as the unit holds it') });
+		const err = E('div', { 'class': 'gpp-err', 'aria-live': 'polite' });
+		const add = E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-add', 'data-act': 'unit-add', 'click': function() {
+			if (!kSel.value || iSel.value === '' || val.value === '')
+				return ppt.content(err, _('Choose the kind and the card, and type the value.'));
+			const c = kSel.value.split('.'), item = c[0] + '.' + iSel.value + '.' + c[1] + '=' + val.value;
+			const r = gpon.vKey('gpon.onu.unit_cell')(null, self.unitCells.concat([ item ]));
+			if (r !== true)
+				return ppt.content(err, String(r));
+			ppt.content(err, '');
+			self.unitCells.push(item);
+			val.value = '';
+			draw();
+			self.changed();
+		} }, [ _('Add a card value') ]);
+		return E('details', { 'class': 'gpp-grp', 'data-group': 'unit', 'open': this.unitCells.length ? '' : null }, [
+			E('summary', {}, [ _('This unit\'s identity') ]),
+			E('p', { 'class': 'gpp-help' }, [ _('These stay on this module: a downloaded profile never carries them.') ]),
+			rows.length ? E('ul', { 'class': 'gpp-units' }, rows.map(function(c) {
+				const v = c.in_force && c.in_force.value != null ? String(c.in_force.value) : '';
+				return E('li', { 'data-cell': c.id }, [ E('span', {}, [ String(c.name || c.id) ]), ' ', E('code', {}, [ v !== '' ? v : _('(empty)') ]) ]);
+			})) : '',
+			rows.length ? E('p', { 'class': 'gpp-line' }, [ E('a', { 'href': onuLink().href }, [ onuLink().text ]) ]) : '',
+			kinds.length ? E('h5', {}, [ _('The unit\'s own card values') ]) : '', list,
+			kinds.length ? E('div', { 'class': 'gpp-row' }, [ kSel, iSel, val, add ]) : '', err ]);
+	},
+
+	/* Check / Save: the loader judges the edited document (dry run); refused, its sentence at the row it names and nothing installed;
+	 * taken and not a dry run, it is installed under its x_ name */
+	saveDoc: function(dryOnly) {
+		const self = this, d = this.doc;
+		if (!d || !d.ed)
+			return Promise.resolve(false);
+		const doc = d.st.value();
+		if (doc.device)
+			doc.device.label = d.label;
+		ppt.content(d.say, E('p', { 'class': 'spinning' }, [ _('The module is checking the profile…') ]));
+		return L.resolveDefault(callProfileDocPut(d.saveAs, doc, true), null).then(function(r) {
+			if (!r || !r.verdict || r.verdict.ok !== true) {
+				const rows = (r && r.verdict && Array.isArray(r.verdict.rows) && r.verdict.rows.length) ? r.verdict.rows
+					: [ { path: '', sentence: (r && r.error) || _('no answer') } ];
+				d.ed.verdict(rows);
+				ppt.content(d.say, gpon.notice('err', E('p', {}, [ _('The module refuses the profile: nothing is saved. Its reason is shown at the statement.') ])));
+				return false;
+			}
+			d.ed.clear();
+			if (dryOnly) {
+				ppt.content(d.say, gpon.notice('ok', E('p', {}, [ _('The module takes the profile.') ])));
+				return true;
+			}
+			return L.resolveDefault(callProfileDocPut(d.saveAs, doc, false), null).then(function(s) {
+				if (!s || s.ok !== true || s.installed !== true) {
+					d.ed.verdict((s && s.verdict && s.verdict.rows) || [ { path: '', sentence: (s && s.error) || _('no answer') } ]);
+					ppt.content(d.say, gpon.notice('err', E('p', {}, [ _('The profile was not saved: %s').format((s && s.error) || _('no answer')) ])));
+					return false;
+				}
+				/* a u_NAME section is replaced by its document: the section deleted, the document in use where the section was (both
+				 * staged: the footer's Save & Apply) */
+				if (d.from && /^u_/.test(d.from)) {
+					if (self.persona === d.from)
+						self.persona = d.saveAs;
+					const sec = self.profile(d.from);
+					if (sec)
+						sec.deleted = true;
+				}
+				d.from = d.saveAs;
+				d.origin = 'imported';
+				d.create = false;
+				ppmod.forget();
+				ppmod.library(self.now).then(function(lib) { if (lib && Array.isArray(lib.devices)) { self.lib = lib; self.drawModel(); } });
+				ppt.content(d.say, gpon.notice('ok', E('p', {}, [ _('Saved as %s.').format(d.saveAs) ])));
+				self.changed();
+				return true;
+			});
+		});
 	},
 
 	/* a base: the detected model, or a model of the library (never another profile section, W1334 §5.6) */
@@ -1051,7 +928,7 @@ return view.extend({
 		const err = E('div', { 'class': 'gpp-err', 'aria-live': 'polite' });
 		const check = function() {
 			const r = (input.value === '') ? _('Type a name.') : gpon.vKey('gpon.@profile.label')(null, input.value);
-			L.dom.content(err, (r === true) ? [] : [ String(r) ]);
+			ppt.content(err, (r === true) ? [] : [ String(r) ]);
 			return r === true;
 		};
 		input.addEventListener('input', check);
@@ -1063,34 +940,35 @@ return view.extend({
 				{ label: _('Create'), cls: 'cbi-button-action important', fn: function(d) {
 					if (!check())
 						return;
-					const name = sectionName(input.value, function(n) { return self.profiles.some(function(p) { return p.name === n; }); });
-					const lists = {};
-					LISTS.forEach(function(l) { lists[l] = []; });
-					self.profiles.push({ name: name, label: input.value, base: base.value, lists: lists, isNew: true });
-					self.editing = name;
 					d.close();
-					self.renderAll();
-					self.changed();
-					gpon.announce(_('Created: %s').format(input.value));
+					/* (W1446 ED2: a new profile is a DOCUMENT — the base's, under its own name, installed on its first save) */
+					self.openDoc({ from: (base.value === 'auto') ? ((self.now && self.now.name) || null) : base.value, label: input.value, create: true });
 				} } ] });
 	},
 
 	deleteDialog: function(p, btn) {
 		const self = this;
-		const items = [];
-		LISTS.forEach(function(l) { (p.lists[l] || []).forEach(function(it) { items.push(it); }); });
 		gpon.dialog({ title: _('Delete this profile'), opener: btn, body: [
-			E('p', {}, [ _('The custom profile %s is deleted with its values:').format(p.label) ]),
-			items.length ? E('ul', { 'class': 'gpp-rm-list' }, items.map(function(it) { return E('li', {}, [ E('code', {}, [ it ]) ]); }))
-				: E('p', {}, [ _('It holds no value.') ]),
+			E('p', {}, [ _('The custom profile %s is deleted with everything it changes.').format(p.label) ]),
 			(self.persona === p.name) ? E('p', {}, [ _('It is in use: the module then answers with the detected model.') ]) : '' ],
 			actions: [ { label: _('Cancel'), cancel: true },
 				{ label: _('Delete'), cls: 'cbi-button-remove important', fn: function(d) {
+					if (self.doc && self.doc.from === p.name)
+						self.doc = null;
+					if (p.doc) {   /* (an installed document: the module removes it now, and refuses one a setting names) */
+						return L.resolveDefault(gpon.callProfileRemove(p.name), null).then(function(r) {
+							d.close();
+							if (r && r.ok === true) {
+								ppmod.forget();
+								return ppmod.library(self.now).then(function(lib) { if (lib && Array.isArray(lib.devices)) self.lib = lib; self.renderAll(); self.changed();
+									gpon.announce(_('Deleted: %s').format(p.label)); });
+							}
+							gpon.notify(false, String(self.removeRefusal(r)));
+						});
+					}
 					p.deleted = true;
 					if (self.persona === p.name)
 						self.persona = 'auto';
-					if (self.editing === p.name)
-						self.editing = null;
 					d.close();
 					self.renderAll();
 					self.changed();
@@ -1109,8 +987,8 @@ return view.extend({
 	sugSource: function(s) {
 		const pe = this.pe();
 		const who = (pe && pe.name) ? modelLabel(pe) : _('The model');
-		const ev = { model: _('confirmed'), maker: _('from the maker\'s firmware'), provisional: _('not yet confirmed') }[s.evidence] || str(s.evidence);
-		return _('%s answers %s (%s).').format(who, resultWord(s.result), ev);
+		/* (W1446 LU2: no evidence word — how well the model is known is its statement's, on the Model card) */
+		return _('%s answers %s.').format(who, resultWord(s.result));
 	},
 
 	drawLine: function() {
@@ -1118,22 +996,21 @@ return view.extend({
 		if (!this.lineBox)
 			return;
 		if (this.mode === 'down') {
-			L.dom.content(this.lineBox, [ E('p', { 'class': 'ppg-empty' }, [ _('The module\'s GPON service is not running: the requests are shown once it runs.') ]) ]);
+			ppt.content(this.lineBox, [ E('p', { 'class': 'ppg-empty' }, [ _('The module\'s GPON service is not running: the requests are shown once it runs.') ]) ]);
 			return;
 		}
 		if (this.mode !== 'ok' || !this.preview) {
-			L.dom.content(this.lineBox, [ E('p', { 'class': 'ppg-empty' }, [ _('Not checked yet') ]) ]);
+			ppt.content(this.lineBox, [ E('p', { 'class': 'ppg-empty' }, [ _('Not checked yet') ]) ]);
 			return;
 		}
 		const sg = Array.isArray(this.preview.suggest) ? this.preview.suggest : [];
 		const more = +this.preview.suggest_more || 0;
 		const conn = E('a', { 'href': L.url('admin/gpon/connection') }, [ _('All requests: Connection ›') ]);
 		if (!sg.length) {
-			L.dom.content(this.lineBox, [ E('p', { 'class': 'ppg-empty' }, [ _('Nothing to answer: every request of the OLT was carried out or is answered by the profile.') ]),
+			ppt.content(this.lineBox, [ E('p', { 'class': 'ppg-empty' }, [ _('Nothing to answer: every request of the OLT was carried out or is answered by the profile.') ]),
 				E('p', {}, [ conn ]) ]);
 			return;
 		}
-		const ed = this.editing ? this.profile(this.editing) : null;
 		const items = sg.map(function(s) {
 			const cls = +s['class'];
 			const name = s.name ? '%s (%d)'.format(s.name, cls) : _('item %d').format(cls);
@@ -1146,19 +1023,34 @@ return view.extend({
 			const line2 = E('p', { 'class': 'gpa-small' }, [ N_(+s.n || 1, '%s, once', '%s, %d times').format(how, +s.n || 1) + (after.length ? '; ' + after.join('; ') : '') + '.' ]);
 			const line3 = (s.evidence != null) ? E('p', { 'class': 'gpa-small' }, [ self.sugSource(s), s.not_in_force ? ' ' + _('Not in force: %s.').format(String(s.not_in_force)) : '' ])
 				: E('p', { 'class': 'gpa-small gpa-muted' }, [ _('No record says how the operator\'s ONT answers it: choose the answer when its block opens.') ]);
-			const add = ed ? E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-add gpa-btn', 'click': function() { self.addFromSuggestion(s); } },
-				[ gpon.icon('plus', 16), _('Add an answer') ]) : E('span', { 'class': 'gpp-help' }, [ _('Edit a custom profile to add an answer.') ]);
+			/* one click: the answer the record gives; none: the result is asked first (the schema's words) */
+			const known = (s.evidence != null && s.result != null);
+			const res = known ? null : E('select', { 'class': 'cbi-input-select', 'data-answer': 'result', 'aria-label': _('The answer') },
+				[ E('option', { 'value': '' }, [ _('Choose the answer') ]) ].concat(Object.keys(self.words().results || {}).map(function(k) {
+					return E('option', { 'value': k }, [ k + ': ' + _(self.words().results[k]) ]); })));
+			const add = E('div', { 'class': 'gpp-acts' }, [ res || '', E('button', { 'type': 'button', 'class': 'btn cbi-button cbi-button-add gpa-btn', 'data-act': 'answer',
+				'title': _('Adds this answer to the profile; Undo is in the list of changes'), 'click': function() {
+					if (res && res.value === '') return res.focus();
+					self.addFromSuggestion(s, known ? +s.result : +res.value); } }, [ gpon.icon('plus', 16), _('Add this answer') ]) ]);
 			return E('li', { 'data-row': str(s.row) }, [ E('div', {}, [ line1, line2, line3 ]), add ]);
 		});
-		L.dom.content(this.lineBox, [ E('ul', { 'class': 'gpp-sug' }, items),
+		ppt.content(this.lineBox, [ E('ul', { 'class': 'gpp-sug' }, items),
 			E('p', {}, [ more ? N_(more, '%d more request.', '%d more requests.').format(more) + ' ' : '', conn ]) ]);
 	},
 
-	addFromSuggestion: function(s) {
-		const parts = { kind: 'answer', cls: +s['class'], action: String(s.action), inst: (s.inst == null) ? null : +s.inst, mask: 0,
-			result: (s.evidence != null && s.result != null) ? +s.result : null };
-		return this.addRow('answer', parts, true, (s.evidence != null) ? this.sugSource(s) : null);
+	/* an answer to the OLT's request into the profile's document — the one open, else the custom profile in use, else a new one on the
+	 * model in force (W1446 ED2: the answer is a statement of the document) */
+	addFromSuggestion: function(s, result) {
+		const self = this;
+		const go = function() { if (self.doc && self.doc.st) { self.doc.st.addAnswer(s, result); gpon.announce(_('The answer is in the list of changes: try it or save it.')); } };
+		if (this.doc && this.doc.st)
+			return Promise.resolve(go());
+		const cur = this.live().filter(function(p) { return p.name === self.persona; })[0];
+		return this.openDoc(cur ? { from: cur.name, label: cur.label } : { from: (this.now && this.now.name) || null, label: _('My profile'), create: true }).then(go);
 	},
+
+	/* the schema's words (OLT results, requests), once the editor's schema is read */
+	words: function() { return ((this.schemaAns && this.schemaAns.schema) || {}).words || {}; },
 
 	/* #add=answer:CLASS.ACTION[.INSTANCE] (the Connection page's ledger): an answer row in the custom profile being edited — or in
 	 * the one in use, which is then opened for editing */
@@ -1169,23 +1061,20 @@ return view.extend({
 		if (sec) {
 			const el = document.getElementById(sec[1]);
 			if (el)
-				el.scrollIntoView({ block: 'start' });
+				ppt.reveal(el, { block: 'start' });
 			return;
 		}
 		const m = /^#add=answer:([0-9]{1,5})\.([a-z_]+)(?:\.([0-9]{1,5}))?$/.exec(h);
 		if (!m || gpon.rowWords('answer').indexOf(m[2]) < 0 || +m[1] > 65535)
 			return;
-		if (!this.editing && this.profile(this.persona)) {
-			this.editing = this.persona;
-			this.renderAll();
-		}
-		if (this.editing) {
-			const sg = (this.preview && Array.isArray(this.preview.suggest)) ? this.preview.suggest : [];
-			const s = sg.filter(function(x) { return x && +x['class'] === +m[1] && x.action === m[2] && (m[3] == null || +x.inst === +m[3]); })[0];
-			if (s)
-				this.addFromSuggestion(s);
-			else
-				this.addRow('answer', { kind: 'answer', cls: +m[1], action: m[2], inst: (m[3] == null) ? null : +m[3], mask: 0, result: null }, true);
+		const sg = (this.preview && Array.isArray(this.preview.suggest)) ? this.preview.suggest : [];
+		const s = sg.filter(function(x) { return x && +x['class'] === +m[1] && x.action === m[2] && (m[3] == null || +x.inst === +m[3]); })[0];
+		/* (the request's answer into the profile's document; with no record of the answer, the line's entry asks for it) */
+		if (s && s.evidence != null && s.result != null)
+			this.addFromSuggestion(s, +s.result);
+		else {
+			const el = document.getElementById('ppg-line');
+			if (el) ppt.reveal(el, { block: 'start' });
 		}
 		try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
 	},
@@ -1222,7 +1111,7 @@ return view.extend({
 	},
 
 	say: function(kind, text, more) {
-		L.dom.content(this.shareOut, text ? gpon.notice(kind, [ E('p', {}, [ text ]) ].concat(more || [])) : '');
+		ppt.content(this.shareOut, text ? gpon.notice(kind, [ E('p', {}, [ text ]) ].concat(more || [])) : '');
 	},
 
 	downloadDialog: function(btn) {
@@ -1237,11 +1126,11 @@ return view.extend({
 			actions: [ { label: _('Cancel'), cancel: true }, { label: _('Download'), icon: 'download', cls: 'cbi-button-action important', fn: function(d) {
 				const o = op.value.trim(), c = co.value.trim().toUpperCase();
 				if (o !== '' && !/^[A-Za-z0-9.,&()'\/+-]([A-Za-z0-9 .,&()'\/+-]{0,38}[A-Za-z0-9.,&()'\/+-])?$/.test(o)) {
-					L.dom.content(err, [ _('Operator: 1 to 40 letters, digits, blanks and . , - & ( ) \' / +') ]);
+					ppt.content(err, [ _('Operator: 1 to 40 letters, digits, blanks and . , - & ( ) \' / +') ]);
 					return;
 				}
 				if (c !== '' && !/^[A-Z][A-Z]$/.test(c)) {
-					L.dom.content(err, [ _('Country: two capital letters.') ]);
+					ppt.content(err, [ _('Country: two capital letters.') ]);
 					return;
 				}
 				d.busy(true);
@@ -1346,8 +1235,6 @@ return view.extend({
 			}
 			const kids = [ E('p', {}, [ E('strong', {}, [ _('Model:') ]), ' ', String(p.label || p.name || ''),
 				p.base ? ' ' + _('(based on %s)').format(self.baseText(String(p.base))) : '' ]) ];
-			if (p.grade)
-				kids.push(E('div', { 'class': 'gpa-chips' }, gpon.evidenceChips({ match: p.grade })));
 			/* the values set on this unit that replace the file's model (the plan's overrides[], gpon.overridesNote's count and rows) and
 			 * the settings the module refuses — each by its option's name and the reason, never the refused text */
 			const ov = gpon.overridesNote({ plan: Array.isArray(p.overrides) ? p.overrides : [] });
@@ -1430,13 +1317,13 @@ return view.extend({
 		const self = this;
 		if (!this.pvBox)
 			return;
+		/* a profile document open: the card of everything it changes (W1446 ED2) */
+		if (this.doc && this.doc.st)
+			return ppt.content(this.pvBox, [ this.doc.st.card ]);
 		const kids = [];
 		const set = this.draftSet();
 		const sum = E('p', { 'class': 'gpp-pv-sum', 'aria-live': 'polite' });
 		kids.push(sum);
-		const ed = this.editing ? this.profile(this.editing) : null;
-		if (ed && this.persona !== ed.name)
-			kids.push(E('p', { 'class': 'gpp-help' }, [ _('Shown with the custom profile %s in use (it is not: "Use this profile" makes it so).').format(ed.label) ]));
 		let table = null;
 		if (this.mode === 'down') {
 			kids.push(gpon.notice('wait', [ E('p', {}, [ _('The module\'s GPON service is not running: the changes are checked when it starts.') ]) ]));
@@ -1472,7 +1359,7 @@ return view.extend({
 		kids.push(tryBox);
 		if (table)
 			kids.push(table);
-		L.dom.content(this.pvBox, kids);
+		ppt.content(this.pvBox, kids);
 	},
 
 	tryFirst: function(btn) {
@@ -1504,7 +1391,7 @@ return view.extend({
 		L.resolveDefault(gpon.callProfileTry(set, true, undefined), null).then(function(r) {
 			const kids = [];
 			if (!r || r.ok !== true) {
-				const say = function(why) { L.dom.content(body, [ gpon.notice('err', [ E('p', {}, [ why ]) ]) ]); };
+				const say = function(why) { ppt.content(body, [ gpon.notice('err', [ E('p', {}, [ why ]) ]) ]); };
 				if (r && r.code === 'experiment-open')
 					return gpon.trialBusyText(r.experiment).then(say);
 				say((r && r.code === 'no-trials') ? _('Trials are not available on this module: save the changes instead.')
@@ -1520,7 +1407,7 @@ return view.extend({
 				kids.push(gpon.notice('warn', [ E('p', {}, [ _('No light reaches the module: the trial cannot be decided, and its changes are undone when it ends.') ]) ]));
 			if (needs.some(function(n) { return /^--accept-one-way/.test(n); })) {
 				kids.push(gpon.notice('err', [ E('p', {}, [ _('These changes cannot be tried: save them instead.') ]) ]));
-				L.dom.content(body, kids);
+				ppt.content(body, kids);
 				return;
 			}
 			if (needs.indexOf('--i-understand') >= 0) {
@@ -1530,7 +1417,7 @@ return view.extend({
 					N_(+r.attempts_24h || 0, 'The module re-registered once in the last 24 hours. Try it anyway: the OLT counts another attempt.',
 						'The module re-registered %d times in the last 24 hours. Try it anyway: the OLT counts another attempt.').format(+r.attempts_24h || 0) ]) ]));
 			}
-			L.dom.content(body, kids);
+			ppt.content(body, kids);
 			ok = true;
 			const b = go();
 			if (b)
@@ -1542,13 +1429,11 @@ return view.extend({
 	drawTop: function() {
 		if (!this.topBox)
 			return;
-		const ed = this.editing ? this.profile(this.editing) : null;
-		L.dom.content(this.topBox, [ E('span', { 'class': 'gpp-sum' }, [ ed ? _('Editing %s').format(ed.label) : (modelLabel(this.now) || '') ]),
+		ppt.content(this.topBox, [ E('span', { 'class': 'gpp-sum' }, [ this.doc ? _('Editing %s').format(this.doc.label || this.doc.from || '') : (modelLabel(this.now) || '') ]),
 			this.dirty() ? E('span', { 'class': 'ppg-tag warn' }, [ _('not saved') ]) : this.stagedAny ? E('span', { 'class': 'ppg-tag warn' }, [ _('saved, not applied') ]) : '' ]);
 	},
 
 	renderAll: function() {
-		this.lists = {};
 		this.rowsBox = E('div', { 'class': 'gpp-rows' });
 		const model = this.modelSection();
 		const custom = this.customSection();
@@ -1559,7 +1444,7 @@ return view.extend({
 		const bar = ppg.chipBar([ { id: 'model', label: _('Model'), icon: 'plate' }, { id: 'custom', label: this.group('profiles').title || '', icon: 'sliders' },
 			{ id: 'rows', label: _('Values'), icon: 'sliders' }, { id: 'line', label: _('From this line'), icon: 'talk' },
 			{ id: 'share', label: _('Share'), icon: 'download' } ], { label: _('Sections') });
-		L.dom.content(this.root, [ bar.node, ppg.split([ model, custom, rows, line, share ], aside, { asideAfter: model }) ]);
+		ppt.content(this.root, [ bar.node, ppg.split([ model, custom, rows, line, share ], aside, { asideAfter: model }) ]);
 		this.drawRows();
 		this.drawAside();
 		this.drawLine();
@@ -1581,6 +1466,8 @@ return view.extend({
 			self.mode = self.running ? 'wait' : 'down';
 			self.renderAll();
 			self.refreshPreview(true);
+			if (self.doc && self.doc.st)
+				self.doc.st.redrawDoor();
 		});
 	},
 
@@ -1593,6 +1480,7 @@ return view.extend({
 		this.widgets = [];
 		this.folds = {};
 		this.tables = gpon.profileTables();
+		this.forms = data[1] || null;
 		this.caps = data[2] || {};
 		this.setNow(data[3]);
 		this.trial = gpon.trialOf(data[4]);
@@ -1612,10 +1500,17 @@ return view.extend({
 		this.root = E('div', { 'class': 'gpp-page' });
 		this.topBox = E('div', { 'class': 'gpp-top' });
 		const modeNote = E('div');
-		gpon.loadMode().then(function(x) { if (!x) L.dom.content(modeNote, gpon.expertNote()); });
+		gpon.loadMode().then(function(x) { if (!x) ppt.content(modeNote, gpon.expertNote()); });
 		this.renderAll();
 		const first = this.running ? this.refreshPreview(true) : Promise.resolve();
 		Promise.resolve(first).then(function() { window.setTimeout(function() { self.fromHash(); }, 0); });
+		/* the editor's schema after the page (the words "From this line" answers with; the editor reads it again only if this failed) */
+		L.resolveDefault(callProfileSchema(), null).then(function(sc) {
+			if (sc && sc.ok === true) {
+				self.schemaAns = self.schemaAns || sc;
+				self.drawLine();
+			}
+		});
 		/* the library (the models' labels and service points, the installed model documents) after the page */
 		ppmod.library(this.now).then(function(lib) {
 			if (lib && Array.isArray(lib.devices)) {
@@ -1635,10 +1530,8 @@ return view.extend({
 	handleSave: function(ev) {
 		const self = this;
 		const bad = this.widgets.filter(function(w) { w.triggerValidation(); return !w.isValid(); });
-		const incomplete = ROW_LISTS.some(function(k) { const l = self.lists[k]; return l && l.cards().some(function(c) { return c.block && !self.rowComplete(c.block); }); });
-		if (bad.length || incomplete) {
-			ui.addNotification(null, E('p', {}, [ bad.length ? String(bad[0].getValidationError() || _('A value is refused.'))
-				: _('Complete or remove the rows marked "Not complete", then save again.') ]), 'danger');
+		if (bad.length) {
+			ui.addNotification(null, E('p', {}, [ String(bad[0].getValidationError() || _('A value is refused.')) ]), 'danger');
 			return Promise.resolve(false);
 		}
 		if (!this.dirty())
@@ -1660,28 +1553,18 @@ return view.extend({
 		});
 		if (this.dropCommon)
 			this.commonOpts().forEach(function(o) { uci.unset('gpon', 'onu', o); });
-		this.profiles.forEach(function(p) {
-			if (p.deleted) {
-				if (!p.isNew)
-					uci.remove('gpon', p.name);
-				return;
-			}
-			if (p.isNew)
-				uci.add('gpon', 'profile', p.name);
-			uci.set('gpon', p.name, 'label', p.label);
-			uci.set('gpon', p.name, 'base', p.base);
-			LISTS.forEach(function(l) {
-				if ((p.lists[l] || []).length)
-					uci.set('gpon', p.name, l, p.lists[l].slice());
-				else
-					uci.unset('gpon', p.name, l);
-			});
-		});
+		Object.keys(this.identity || {}).forEach(function(o) { uci.set('gpon', 'onu', o, self.identity[o]); });
+		if (JSON.stringify(this.unitCells) !== JSON.stringify(saved.unit || [])) {
+			if (this.unitCells.length)
+				uci.set('gpon', 'onu', 'unit_cell', this.unitCells.slice());
+			else
+				uci.unset('gpon', 'onu', 'unit_cell');
+		}
+		/* (a custom profile's values are its document, saved by the editor: here only a deleted section of an older profile) */
+		this.profiles.forEach(function(p) { if (p.deleted) uci.remove('gpon', p.name); });
 		return uci.save().then(function() {
 			self.stagedAny = true;
-			const ed = self.editing;
 			self.loadFromUci();
-			self.editing = (ed && self.profile(ed)) ? ed : null;
 			self.cache = {};
 			self.renderAll();
 			self.refreshPreview(true);

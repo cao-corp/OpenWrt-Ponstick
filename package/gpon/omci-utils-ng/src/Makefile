@@ -3,7 +3,8 @@
 #
 #   make release         MIPS: what the OpenWrt image package installs (package/gpon/omci-utils-ng), in build/mips/:
 #                        omng (static musl, multi-call; omci_ngd one of its applets) and omcid.stripped (OUR omcid); the
-#                        package links every tool's path to omng
+#                        package links every tool's path to omng. Each is LINKED WITH LTO (LTO_FL / LTO below, W1438);
+#                        `make LTO=0 release` links them without it
 #   make                 everything above + build/mips/<applet> (symlinks to omng: what the tests and callers run),
 #                        build/mips/libng.a (lib/: what no C library has — TASKS #608 (2), W833; lib/README.md)
 #   make test            = check + test-host + test-mips + test-lib-regress + every tool's tests (src/*/tool.mk) + test-omng
@@ -87,32 +88,79 @@ WARN       := -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -W
 STATICFL   := -std=gnu11 -Os -fno-caller-saves -fno-plt -fno-common -fvisibility=hidden -fno-asynchronous-unwind-tables \
               -fno-unwind-tables -ffunction-sections -fdata-sections $(ARCHFLAGS) $(WARN) -Ilib
 LDSTATIC   := -static -static-libgcc -Wl,--gc-sections -Wl,-z,noexecstack -Wl,--build-id=none
+# LINK-TIME OPTIMISATION — THE SWITCH (W1438, TASKS #856). The programs the image ships (RELEASE_BINS: omng, omcid, gh_issue)
+# are LINKED with GCC's link-time optimisation: the whole program optimised at its link (W1438_parts/LTO.md: the sizes). Every
+# other program — the tests, the sandbox twins, the instrumented builds, a mutant — is built as before and pays nothing for it.
+#   LTO_FL  THE flag list: every compile of the release programs' objects and their links. -flto-partition=one: the program is
+#           ONE optimisation unit — smaller and half the CPU of GCC's default partitioning, and its output cannot depend on how
+#           many jobs ran (W1438_parts/LTO.md, measured; the release links are byte-identical from build to build).
+#   $(BL)   the release programs' OWN objects: lib/'s (BL/libng.a), omng's (BL/omngobj), omcid's (BL/omcidobj) — each the plain
+#           object's compile + LTO_FL, slim (GIMPLE only: a quarter of a plain compile's CPU; a link that reads one optimises
+#           it, so no test links one) and archived by gcc-ar (the archive index of GIMPLE symbols needs the plugin). The plain
+#           objects in $(BM) (obj/, libng.a, omngobj/, omcidobj/) stay what every test, twin and mutant links.
+#   LTO     1: the release programs link $(BL)'s objects with LTO_FL; 0: they link the plain objects in an ordinary link (their
+#           build until W1438). Default 1, but 0 for a build directory below build/scratch/ — a mutation harness's copy of the
+#           tree (or its BM=) rebuilding a release program around one mutated file pays one plain object and an ordinary link,
+#           never the whole program's optimisation. So a test row that runs a release program of THIS tree runs the LTO one, and
+#           a mutant is built as the mutation rows always built it. A row that copies $(BM) to rebuild a release program there
+#           names $(PLAIN_RELINK) (below) as a prerequisite: the copy then holds every plain object of the relink.
+#   REL     where the release links take their objects: $(BL) or $(BM); LTO_LD what they add: LTO_FL or nothing.
+LTO_FL     := -flto=auto -flto-partition=one
+BL         := $(BM)/lto
+LTO        ?= $(if $(findstring /build/scratch/,$(abspath $(BM))/),0,1)
+LTO_ON      = $(filter 1,$(LTO))
+REL         = $(if $(LTO_ON),$(BL),$(BM))
+LTO_LD      = $(if $(LTO_ON),$(LTO_FL))
 # Objects do not depend on the flags above, so a flag change (D23, 2026-09-26: `make release` then said "Nothing to be done")
-# would silently keep the old code. A signature of every MIPS flag set is kept in $(B)/.flagsig; when it changes, the MIPS
-# outputs ($(BM)) are removed and rebuilt. Host builds ($(BH)) use host flags and are left alone.
-FLAGSIG    := $(shell printf '%s\n' '$(STATICFL)' '$(LDSTATIC)' | md5sum | cut -c1-16)
-$(shell mkdir -p $(B); if [ "$$(cat $(B)/.flagsig 2>/dev/null)" != "$(FLAGSIG)" ]; then rm -rf $(BM); echo $(FLAGSIG) > $(B)/.flagsig; fi)
-# The HOST helpers ($(BH)/<name>: one command compiles several sources and links them) depend on every file their compile
-# reads because the COMPILER says which: tools/depcc.sh runs each one's command with GCC writing <name>.d (one rule per
-# source, -MP), and make reads those files, so no host rule lists a header by hand (W1334 T6: hand lists missed one in 21 of
-# the 46 helpers, and three helpers did not depend on the lib/ sources they compile; tools/hdr_deps.py checks every helper,
-# `make check-hdr-deps`). -MMD would not do: in a several-source command each compile rewrites the one file, and only the
-# last source's headers survive. `override`: a HOSTCC given on the command line is wrapped too. A tree whose helpers were
-# built before this rule has no .d files: build/host is emptied once (its marker), so no helper outlives the lists it was
-# built under. (The MIPS programs and objects still list their headers by hand; the headers a SHARED source reads are one list
-# per source, src/common/tool.mk HDRS_<source>, which every MIPS rule compiling it names.)
-$(BH)/%: override HOSTCC := $(abspath tools/depcc.sh) $(HOSTCC)
+# would silently keep the old code. A signature of every MIPS flag set is kept in $(BM)/.flagsig; when it changes, the MIPS
+# outputs ($(BM)) are removed and rebuilt. Host builds ($(BH)) use host flags and are left alone. The signature lives IN the
+# directory it describes (W1438; until then $(B)/.flagsig): a harness that copies build/mips to rebuild one mutant there
+# copies it too — mutate_hook.py and fallback_mutants.py did not copy $(B)/.flagsig, so each mutant's copy was emptied and
+# rebuilt whole. The marker of a build by the compiler's dependency lists (below) is checked here as well: either missing
+# empties $(BM) and writes both.
+FLAGSIG    := $(shell printf '%s\n' '$(STATICFL)' '$(LDSTATIC)' '$(LTO_FL)' | md5sum | cut -c1-16)
+$(shell if [ "$$(cat $(BM)/.flagsig 2>/dev/null)" != "$(FLAGSIG)" ] || [ ! -f $(BM)/.deps_by_compiler ]; then \
+          rm -rf $(BM) && mkdir -p $(BM) && : > $(BM)/.deps_by_compiler && echo $(FLAGSIG) > $(BM)/.flagsig; fi)
+# Every program and object depends on every file its compile reads because the COMPILER says which: tools/depcc.sh runs each
+# compile command ($(BH)/…: HOSTCC, $(BM)/…: CC) with GCC writing a dependency file (one rule per source, -MP), and make reads
+# those files, so no rule lists a header by hand. Hand lists went stale twice: W1334 T6 (they missed a header in 21 of the 46
+# host helpers, and three helpers did not depend on the lib/ sources they compile; tools/hdr_deps.py checks every helper,
+# `make check-hdr-deps`) and 2026-11-30 (a field added in the MIDDLE of omng_board.h's struct: the MIPS objects whose lists
+# did not name the header read every later field one place off — r686's re-bless). -MMD would not do: a program here is ONE
+# command that compiles several sources and links them, and each compile rewrites the one file. The MIPS files are flat in
+# $(BM) (--flat: build/mips/obj,lib,str,str.o.d), so make reads $(BM)'s listing only, and name the rule's target (--target
+# $@: a recipe that compiles into $@.full and strips it, or several files into one applet). `override`: a compiler given on
+# the command line is wrapped too. A tree built before this rule has no .d files: its build dir is emptied once (its marker),
+# so nothing outlives the lists it was built under. ⚠ A recipe names its sources, never `$^`: the dependency files add every
+# header to the prerequisites ($< stays the rule's own first one).
+DEPCC      := $(abspath tools/depcc.sh)
+MIPSCC     := $(CC)
+$(BH)/%: override HOSTCC := $(DEPCC) $(HOSTCC)
+$(BM)/%: override CC = $(DEPCC) --flat $(BM) --target $@ $(MIPSCC)
 $(shell [ -f $(BH)/.deps_by_compiler ] || { rm -rf $(BH) && mkdir -p $(BH) && : > $(BH)/.deps_by_compiler; })
--include $(wildcard $(BH)/*.d)
+# ($(BM)'s marker: the flag signature's line above)
+-include $(wildcard $(BH)/*.d $(BM)/*.d)
+# As .flagsig for LTO: $(BM)/.lto holds the mode the release programs in $(BM) were linked in; another mode removes them (the
+# links only: each object set is the same in either mode). LTO_PROGS: what a release link writes, the program and its strip.
+LTO_PROGS  := $(BM)/omng.full $(BM)/omng $(BM)/omcid $(BM)/omcid.stripped $(BM)/gh_issue $(BM)/gh_issue.stripped
+$(shell if [ "$$(cat $(BM)/.lto 2>/dev/null)" != "$(LTO)" ]; then rm -f $(LTO_PROGS); echo '$(LTO)' > $(BM)/.lto; fi)
+# BM_DEPFILE(OUT): the dependency file of an output below $(BM) (depcc.sh --flat); BM_DEPS_READ(OUTS,SOURCES): the files those
+# compiles read that are not SOURCES and lie in the tree (their headers, a #included .c), each as a tree path (src/x/../y.h is
+# src/y.h) — a build plan's H record (src/omng/tool.mk). NO_DEPCC(CMD): a compile command without the writer — a build plan's
+# step (a mutant's build writes no .d)
+COMMA      := ,
+BM_DEPFILE  = $(BM)/$(subst /,$(COMMA),$(patsubst $(BM)/%,%,$(1))).d
+BM_DEPS_READ = $(sort $(filter-out $(2),$(patsubst $(CURDIR)/%,%,$(filter $(CURDIR)/%,$(abspath $(filter-out %: \,$(shell cat \
+               $(foreach o,$(1),$(call BM_DEPFILE,$(o))))))))))
+NO_DEPCC    = $(subst $(DEPCC) --flat $(BM) --target $@ ,,$(1))
 
 # lib/ (TASKS #608 (2), W833: rt/ went — what musl has is musl's; each library here is what no C library, or only an OpenWrt
 # shared library, has; lib/README.md gives each one's reason): PURE (also compiled for the host tests) + SYS (MIPS programs)
 PURE_SRC   := lib/str/str.c lib/parse/parse.c lib/arena/arena.c lib/crc32/crc32.c lib/sha256/sha256.c lib/sha512crypt/sha512crypt.c lib/ucf/ucf.c \
               lib/uenv/uenv.c lib/mtd/mtd.c lib/gpon/cli_join.c lib/json/json.c
 SYS_SRC    := lib/io/io.c lib/mono/mono.c lib/proc/proc.c lib/evloop/evloop.c lib/slog/slog.c lib/gpon/gpon.c
-HDRS       := $(wildcard lib/*/*.h)
-
 LIB_OBJS   := $(patsubst lib/%.c,$(BM)/obj/lib/%.o,$(PURE_SRC) $(SYS_SRC))
+LIB_LTO_OBJS := $(patsubst $(BM)/%,$(BL)/%,$(LIB_OBJS))
 
 .PHONY: all test test-host test-mips check check-gen check-syscall-lint check-spdx sizes clean
 .PHONY: test-lib-regress test-uenv-fault test-uenv-model test-uci-race test-clock
@@ -127,6 +175,12 @@ TOOL_TESTS :=
 OBJ_SWAP = $(patsubst $(BM)/obj/$(1).o,$(BM)/obj/$(2).o,$(3))
 .DEFAULT_GOAL := all
 -include $(filter-out src/omng/tool.mk,$(sort $(wildcard src/*/tool.mk))) src/omng/tool.mk
+# W1438: PLAIN_RELINK = every plain object an LTO=0 link of a release program reads (omng's, omcid's, libng.a — the LTO switch
+# above). A mutation row that COPIES $(BM) and rebuilds a release program in the copy (its default there is LTO=0) has it as a
+# prerequisite, so the copy holds those objects and a mutant pays one object and a link; without it the copy would compile
+# every plain object of the program per mutant. (Here, after every tool.mk: omng's lists are defined by the last one.)
+PLAIN_RELINK := $(call OMNG_LINK_IN,$(BM)) $(OMCID_OBJS)
+test-unit_env-mutants test-status-mutants test-trace-mutants test-profile-mutants test-omcid-hook-mutants: $(PLAIN_RELINK)
 # the omcid exec-diff harness (#375): `make omcid-xdiff-bin` = OUR daemon linked with the fake-driver --wrap backend
 -include tools/omcid_exec_diff/xdiff.mk
 # the omcid coverage ledger (#375): stock2's handler-reachable functions + ioctls vs ours (`make test-omcid-coverage`)
@@ -163,6 +217,31 @@ TOOL_TESTS += test-landing-walk
 .PHONY: test-landing-walk
 test-landing-walk:
 	python3 tools/corpus/landing_walk.py --selftest
+# W1440 stage S0 (TASKS #865): every model's upload against its OEM's record list, by name and by identity (host python + the
+# decode gate's host harness, no qemu; selftest ~3 s, the table ~15 s). The register tools/corpus/oem_upload_distance.json is a
+# ratchet: a distance that GROWS fails; one that fell is rewritten with `oem_upload_diff.py --all --absent-ok --write-register`
+TOOL_TESTS += test-oem-upload
+.PHONY: test-oem-upload
+test-oem-upload:
+	python3 -I tools/corpus/oem_upload_diff.py --selftest
+	python3 -I tools/corpus/oem_upload_diff.py --all --absent-ok
+# W1443 part DVT (TASKS #865): per model the DECISION VALUES the OLT reads, upload AND Get, the OEM's (tools/corpus/olt_reads/ +
+# a front end's own olt_reads; a recording read where one is the reference) against ours (the measure's host build + real Gets replayed into the
+# instrumented omcid under qemu: ~50 s a model, two at a time). The register tools/corpus/decision_values.json is a ratchet: a count
+# of DIFFERS / unknown rows that GROWS fails; one that fell is locked in with `decision_values.py --all --absent-ok --write-register`
+TOOL_TESTS += test-decision-values
+.PHONY: test-decision-values
+test-decision-values: $(BM)/omcid_xdiff
+	python3 -I tools/corpus/decision_values.py --selftest
+	python3 -I tools/corpus/decision_values.py --all --absent-ok
+# W1446 part FT (TASKS #871): per shipped model the FIDELITY grade by evidence (fidelity.py's RULE) and its asks — the generated
+# tools/corpus/fidelity.json (I1) must be what the data gives now: a grade that changes while its data does not fails, and so does a
+# stale entry (rewrite with `fidelity.py --all --absent-ok --write`). Host python + the measure's host builds, no qemu (~1 min)
+TOOL_TESTS += test-fidelity
+.PHONY: test-fidelity
+test-fidelity:
+	python3 -I tools/corpus/fidelity.py --selftest
+	python3 -I tools/corpus/fidelity.py --check --absent-ok
 
 # what the OpenWrt image package installs (package/gpon/omci-utils-ng; nothing sandbox-only, nothing outside this tree):
 # omng and, since TASKS #375's swap (2026-10-14), OUR omcid (stripped; build/mips/omcid keeps the symbols for the gates).
@@ -173,6 +252,7 @@ test-landing-walk:
 #  libubox linked statically into omng: src/omng/tool.mk)
 # TASKS #764 (W1274): gh_issue, the GitHub issue backend — its own DYNAMIC program (libustream-ssl is a shared object: a static
 # omng cannot load TLS), installed at /usr/libexec/omci-ng/gh_issue (src/gh_issue/tool.mk)
+# W1438 (TASKS #856): each of them is LINKED WITH LTO (LTO_FL / LTO above, the one switch: their links add $(LTO_LD))
 RELEASE_BINS := $(BM)/omng $(BM)/omcid.stripped $(BM)/gh_issue.stripped
 .PHONY: release
 release: $(RELEASE_BINS)
@@ -183,50 +263,64 @@ $(BM)/obj $(BM)/test $(BH) $(SCRATCH):
 	mkdir -p $@
 
 # ---- MIPS objects ----
-$(BM)/obj/lib/%.o: lib/%.c $(HDRS) | $(BM)/obj
+# (LIB_CC / LIBNG_AR: one definition each — these rules run them, for the plain objects and, + LTO_FL, for the release programs'
+# own in $(BL) (W1438), and omng's build plan writes them, src/omng/tool.mk). gcc-ar is ar with GCC's plugin loaded: it indexes
+# an LTO object's symbols, which a plain ar cannot read (an ordinary object's index is the same)
+LIB_CC   = $(CC) $(STATICFL) $(3) -c $(1) -o $(2)
+LIBNG_AR = rm -f $(1).tmp.$$$$ && $(CROSS)gcc-ar rcs $(1).tmp.$$$$ $(2) && mv -f $(1).tmp.$$$$ $(1)
+$(BM)/obj/lib/%.o: lib/%.c | $(BM)/obj
 	@mkdir -p $(dir $@)
-	$(CC) $(STATICFL) -c $< -o $@
+	$(call LIB_CC,$<,$@)
+$(BL)/obj/lib/%.o: lib/%.c
+	@mkdir -p $(dir $@)
+	$(call LIB_CC,$<,$@,$(LTO_FL))
 
 # built under a temporary name and renamed: a concurrent make in the same tree never links a half-written archive
 $(BM)/libng.a: $(LIB_OBJS)
-	rm -f $@.tmp.$$$$ && $(CROSS)ar rcs $@.tmp.$$$$ $^ && mv -f $@.tmp.$$$$ $@
+	$(call LIBNG_AR,$@,$^)
+$(BL)/libng.a: $(LIB_LTO_OBJS)
+	$(call LIBNG_AR,$@,$^)
 
 # lib/proc/proc.c is compiled into lib_test with its test hooks (-DPROC_TEST_HOOKS: the forced fallback and the back-off
 # counters, W1352) ahead of libng.a, whose proc.o is then never pulled; libng.a carries no hook
-$(BM)/lib_test: tests/lib_test.c lib/proc/proc.c $(BM)/libng.a $(HDRS)
+$(BM)/lib_test: tests/lib_test.c lib/proc/proc.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(LDSTATIC) -DPROC_TEST_HOOKS -o $@ tests/lib_test.c lib/proc/proc.c $(BM)/libng.a
 
 # ---- tests ----
-# #512 (2026-10-01): the suite in TWO halves —
-#   test-behaviour  every test of the code itself (gate 2iz: every bless needs it; bless.sh runs it when its inputs changed)
-#   test-mutants    the MUTATION runs, which test the TESTS (each mutant must be caught): ~72 % of the suite's CPU; the tester
-#                   release needs them — bless.sh runs them since W1172 (suite omci-utils-ng-mutants) and 2iz requires them.
-# `make test` = both. STAMPS (W912, 2026-10-25): tools/suite_stamp.py runs each GOAL of these two lists under strace and stamps it
-# for the inputs it read (its make closure's files + its traced reads), so `suite_stamp.py --suite omci-utils-ng run` re-runs only
-# the goals whose inputs changed; a plain `make test` runs everything and stamps nothing. EVERY test target is in one of the two
-# lists, run by a suite list row, or exempted with its reason — `make check` (check-test-targets) fails otherwise.
-# W912 (2026-10-25): mutation proofs and harnesses that ran in NO suite (each said "not in `make test`"; `make test` showed some
-# broken for days, and one mutant's anchor had rotted): every one is a test of a test, so it gates the tester release.
-# The per-row stamps (tools/suite_stamp.py) re-run each only when the inputs it reads change.
-ORPHAN_MUTANT_TESTS := test-common-envguard-mutate test-config_onu-mutate test-config_onu-ident-mutate test-pipes-mutate \
-                   test-sfp_i2c-a0v-mutate test-sfp_i2c-a2keep-mutate test-sfp_i2c-loid586-mutate \
-                   test-sfp_i2c-handover-mutate test-sfp_i2c-stopflush-mutate test-sfp_i2c-authmode-mutate test-sfp_i2c-spawn-mutate \
-                   test-proc-host-mutate \
-                   test-sfp_i2c-procenable-mutate test-sfp_i2c-rdmap-mutate test-sfp_i2c-thrjson-mutate test-sfp_i2c-thrrestore-mutate \
-                   test-sfp_i2c-wp-mutate test-ident-matrix-mutants
-MUTANT_TESTS    := test-assist-mutants test-status-mutants test-config_onu-uboot-mutate \
-                   test-slot_inspect-mutants test-omci_ngd-mutants test-qos_hw-mutants test-mib-mutants \
-                   test-uboot_inspect-mutants test-vlan_hw-mutants test-qos_prov-mutants test-slog-mutants \
-                   test-us_grant-mutants test-flash_health-mutants test-stick_id-mutants test-omcid-hook-mutants test-omcid-mutants \
-                   test-monitor-sbx-mutants test-pol-det-mutants test-trace-mutants \
-                   test-unit_env-mutants test-agent-mutants \
-                   test-flash_test-mutants test-slot_verify-mutants test-omcid-fallback-mutants test-omcid-record-mutants test-omcid-logtarget-mutants test-omcid-envopen-mutants test-flash_map-mutants \
-                   test-config_onu-keys-mutants test-omcid-persona-mutants test-omcid-accept-mutants test-omcid-mode-mutants test-omcid-asked-mutants \
-                   test-omcid-olt-mutants test-omcid-request-mutants \
-                   test-config_onu-credchange-mutants test-config_onu-migrate-mutants test-config_onu-boot-mutants \
-                   test-config_onu-boot-estop-mutants test-mgmt_probe-mutants test-profile-mutants test-gh_issue-mutants \
-                   test-lldp_mndp-mutants test-omcid-netifd-mutants \
-                   $(ORPHAN_MUTANT_TESTS)
+# #512 (2026-10-01), TASKS #834 (5) and BL9: the suite in THREE lists —
+#   test-behaviour          every test of the code itself (gate 2iz: every bless needs it; bless.sh runs it when its inputs changed)
+#   test-mutants            the MUTATION runs that gate a release (suite omci-utils-ng-mutants: ./mutants.sh, the release record)
+#   test-mutants-on-demand  every other mutation run, by hand (suite omci-utils-ng-mutants-on-demand; nothing asks for it)
+# `make test` = all three. STAMPS (W912, 2026-10-25): tools/suite_stamp.py runs each GOAL of a list under its input recorder and
+# stamps it for the inputs it read (its make closure's files + its traced reads), so `suite_stamp.py --suite S run` re-runs only the
+# goals whose inputs changed; a plain `make test` runs everything and stamps nothing. EVERY test target is in one of the three lists,
+# run by a suite list row, or exempted with its reason — `make check` (check-test-targets) fails otherwise.
+# THE CUT (TASKS #834 part BL9, 2026-11-29 — the coordinator's decision, the user's delegation: ~/ma5671a_scratch_keep/agents/REL/bl/
+# BL9_CUT.md). A mutation run tests a TEST (each mutant must be caught). MUTANT_TESTS = the mutation rows that GATE A RELEASE: only
+# where a silently toothless test is costly — flash / boot / env writes (the first twelve), the bring-up and the laser's calibration
+# (the next five), credentials or personal data leaving the unit (the last six). ./mutants.sh runs them (suite omci-utils-ng-mutants,
+# rows whose inputs changed) and release_record.py writes no record while one lacks a passing run. ON_DEMAND_MUTANT_TESTS = every
+# other mutation row: run it BY HAND after changing THAT test — `make -C omci-utils-ng test-<x>-mutants`, or all of them
+# `make -C omci-utils-ng test-mutants-on-demand` (stamped: suite_stamp.py --suite omci-utils-ng-mutants-on-demand run); nothing asks
+# for their stamps. (W912 put every mutation proof that ran in no suite into the release's list; BL9 sorts that list in two.)
+MUTANT_TESTS := test-unit_env-mutants test-flash_test-mutants test-flash_map-mutants test-slot_verify-mutants test-config_onu-uboot-mutate \
+                test-common-envguard-mutate test-common-envsafe-mutants test-common-envwrite-mutants test-common-envlock-mutants \
+                test-fwguard-mutants test-reboot-mutants test-sfp_i2c-a2keep-mutate \
+                test-config_onu-boot-mutants test-config_onu-boot-estop-mutants test-goi_normalise-mutants test-config_onu-goirec-mutants test-config_onu-boot-record-mutants \
+                test-common-strip-c-mutants test-profile-mutants test-common-report-d12-mutants test-common-report-ident-mutants \
+                test-gh_issue-mutants test-config_onu-credchange-mutants
+ON_DEMAND_MUTANT_TESTS := test-assist-mutants test-status-mutants test-slot_inspect-mutants test-omci_ngd-mutants test-qos_hw-mutants \
+                          test-mib-mutants test-uboot_inspect-mutants test-vlan_hw-mutants test-qos_prov-mutants test-slog-mutants \
+                          test-us_grant-mutants test-flash_health-mutants test-stick_id-mutants test-omcid-hook-mutants test-omcid-mutants \
+                          test-monitor-sbx-mutants test-pol-det-mutants test-trace-mutants test-agent-mutants test-omcid-fallback-mutants \
+                          test-omcid-record-mutants test-omcid-logtarget-mutants test-omcid-envopen-mutants test-config_onu-keys-mutants test-omcid-persona-mutants \
+                          test-omcid-accept-mutants test-omcid-mode-mutants test-omcid-asked-mutants test-omcid-olt-mutants test-omcid-request-mutants \
+                          test-config_onu-migrate-mutants test-mgmt_probe-mutants test-lldp_mndp-mutants test-omcid-netifd-mutants test-common-strip-uc-mutants \
+                          test-common-gpio-mutants test-line-mutants test-config_onu-migrate-report-mutants test-qos_hw-rpc-mutants test-omci_ngd-live-rpc-mutants \
+                          test-unit_env-rpc-mutants test-slot_inspect-rpc-mutants test-config_onu-mutate test-config_onu-ident-mutate test-pipes-mutate \
+                          test-sfp_i2c-a0v-mutate test-sfp_i2c-loid586-mutate test-sfp_i2c-handover-mutate test-sfp_i2c-stopflush-mutate test-sfp_i2c-authmode-mutate \
+                          test-sfp_i2c-spawn-mutate test-proc-host-mutate test-sfp_i2c-procenable-mutate test-sfp_i2c-rdmap-mutate test-sfp_i2c-thrjson-mutate \
+                          test-sfp_i2c-thrrestore-mutate test-sfp_i2c-wp-mutate test-ident-matrix-mutants
 # W912: behaviour checks that ran in no suite — the omcid encoder's proof (2 s), omci_trace --assist == diagnose.uc (~40 s), the
 # identity matrix against r657 (~45 s), the vendor-CLI exec diff (#589's onu / otop / gtop applets vs the vendor ELFs, ~6 min)
 # W1168: the vendor-CLI exec diff as one goal per TOOL (test-vendor-exec-diff-<tool>; test-vendor-exec-diff is their aggregate) so
@@ -234,12 +328,13 @@ MUTANT_TESTS    := test-assist-mutants test-status-mutants test-config_onu-uboot
 VEXD_TOOLS  := $(sort $(basename $(notdir $(filter-out tools/vendor_exec_diff/cases/_%,$(wildcard tools/vendor_exec_diff/cases/*.py)))))
 VEXD_SHARDS := $(addprefix test-vendor-exec-diff-,$(VEXD_TOOLS))
 ORPHAN_BEHAVIOUR_TESTS := test-omcid-xdiff-encode test-trace-assist test-ident-matrix $(VEXD_SHARDS)
-BEHAVIOUR_TESTS := $(filter-out $(MUTANT_TESTS) test-omci_ngd test-qos_hw test-vlan_hw,check test-host test-mips test-lib-regress \
+BEHAVIOUR_TESTS := $(filter-out $(MUTANT_TESTS) $(ON_DEMAND_MUTANT_TESTS) test-omci_ngd test-qos_hw test-vlan_hw,check test-host test-mips test-lib-regress \
                    $(TOOL_TESTS)) $(NGD_BEHAVIOUR_TESTS) $(QH_BEHAVIOUR_TESTS) $(VH_BEHAVIOUR_TESTS) $(ORPHAN_BEHAVIOUR_TESTS)
-.PHONY: test-behaviour test-mutants
-test: test-behaviour test-mutants
+.PHONY: test-behaviour test-mutants test-mutants-on-demand
+test: test-behaviour test-mutants test-mutants-on-demand
 test-behaviour: $(BEHAVIOUR_TESTS)
 test-mutants: $(MUTANT_TESTS)
+test-mutants-on-demand: $(ON_DEMAND_MUTANT_TESTS)
 
 # #512 (2026-10-01): the test targets run IN PARALLEL by default — `make -k test` was 30-60 min serial, mostly sandboxes sitting
 # out wall-clock windows one after another. TEST_JOBS targets at once (a command-line -jN overrides it: `make -j1 -k test` is
@@ -261,7 +356,7 @@ $(STATUS_JSON_PRODUCERS): | status-json-stamp
 # (Only when test-status-json runs in the same make — `test`, `test-behaviour`, or suite_stamp's goal list with both: run alone
 # they read the last validated set, instead of first running every sandbox.)
 ifneq ($(filter test test-behaviour test-status-json,$(MAKECMDGOALS)),)
-test-common-strip-uc test-common-strip-c: | test-status-json
+test-common-strip-uc test-common-strip-c test-common-strip-uc-mutants test-common-strip-c-mutants: | test-status-json
 endif
 
 HOST_TEST_FL := -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra \
@@ -290,7 +385,7 @@ test-lib-regress: test-uenv-model test-uenv-fault test-uci-race test-clock test-
 # must not depend on the machine's load the producer syncs with the fake logd (it waits until the queue was read).
 # In a fresh network namespace (unshare -rn): net.unix.max_dgram_qlen 10, the unit's — the laptop's 512 would hide every case;
 # the program measures the queue first and is a BROKEN PROBE (rc 2) on any other. Its mutants: test-slog-mutants.
-$(BM)/slog_drop_test: tests/slog_drop_test.c src/omci_ngd/ngd_mod.c src/omci_ngd/ngd_mod.h $(BM)/libng.a $(HDRS)
+$(BM)/slog_drop_test: tests/slog_drop_test.c src/omci_ngd/ngd_mod.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(LDSTATIC) -o $@ tests/slog_drop_test.c src/omci_ngd/ngd_mod.c $(BM)/libng.a
 .PHONY: test-slog-drop
 test-slog-drop: $(BM)/slog_drop_test | $(SCRATCH)
@@ -314,18 +409,18 @@ test-proc-host-mutate: | $(SCRATCH)
 test-uenv-model:
 	python3 tests/protocol_model.py
 
-$(BM)/test/uenv_inj.o: lib/uenv/uenv.c tests/uenv_inject.h $(HDRS) | $(BM)/test
+$(BM)/test/uenv_inj.o: lib/uenv/uenv.c | $(BM)/test
 	$(CC) $(STATICFL) -include tests/uenv_inject.h -c $< -o $@
-$(BM)/uenv_fault: tests/uenv_fault.c $(BM)/test/uenv_inj.o $(BM)/libng.a $(HDRS)
+$(BM)/uenv_fault: tests/uenv_fault.c $(BM)/test/uenv_inj.o $(BM)/libng.a
 	$(CC) $(STATICFL) $(LDSTATIC) -o $@ tests/uenv_fault.c $(BM)/test/uenv_inj.o $(BM)/libng.a
 test-uenv-fault: $(BM)/uenv_fault | $(SCRATCH)
 	python3 tests/uenv_fault.py $(BM)/uenv_fault $(abspath $(SCRATCH))/uenv_fault.$$$$ --qemu $(QEMU)
 
-$(BM)/test/ucf_slow.o: lib/ucf/ucf.c tests/uci_delay_rename.h $(HDRS) | $(BM)/test
+$(BM)/test/ucf_slow.o: lib/ucf/ucf.c | $(BM)/test
 	$(CC) $(STATICFL) -include tests/uci_delay_rename.h -c $< -o $@
-$(BM)/uci_race: tests/uci_race.c $(BM)/libng.a $(HDRS)
+$(BM)/uci_race: tests/uci_race.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(LDSTATIC) -o $@ tests/uci_race.c $(BM)/libng.a
-$(BM)/uci_race_slow: tests/uci_race.c $(BM)/test/ucf_slow.o $(BM)/libng.a $(HDRS)
+$(BM)/uci_race_slow: tests/uci_race.c $(BM)/test/ucf_slow.o $(BM)/libng.a
 	$(CC) $(STATICFL) $(LDSTATIC) -o $@ tests/uci_race.c $(BM)/test/ucf_slow.o $(BM)/libng.a
 test-uci-race: $(BM)/uci_race $(BM)/uci_race_slow | $(SCRATCH)
 	tests/uci_race.sh $(QEMU) $(abspath $(BM)/uci_race) $(abspath $(BM)/uci_race_slow) $(abspath $(SCRATCH))/uci_race.$$$$
@@ -333,12 +428,12 @@ test-uci-race: $(BM)/uci_race $(BM)/uci_race_slow | $(SCRATCH)
 # the ONE CLI join (lib/gpon/cli_join.c, W917 #658 F-Q) with its trailing space dropped — linked BEFORE libng.a, so it is the
 # join the program uses (the archive's member is then never pulled): the mutant vexd's onu / optic mut1 builds carry, which
 # their controls MUST catch
-$(BM)/test/cli_join_nospace.o: lib/gpon/cli_join.c $(HDRS) | $(BM)/test
+$(BM)/test/cli_join_nospace.o: lib/gpon/cli_join.c | $(BM)/test
 	$(CC) $(STATICFL) -DGPON_MUTANT_JOIN_NO_SPACE -c $< -o $@
 
-$(BM)/test/mono_noclock.o: lib/mono/mono.c tests/clock_inject.h $(HDRS) | $(BM)/test
+$(BM)/test/mono_noclock.o: lib/mono/mono.c | $(BM)/test
 	$(CC) $(STATICFL) -include tests/clock_inject.h -c $< -o $@
-$(BM)/clock_fail: tests/clock_fail.c $(BM)/test/mono_noclock.o $(BM)/libng.a $(HDRS)
+$(BM)/clock_fail: tests/clock_fail.c $(BM)/test/mono_noclock.o $(BM)/libng.a
 	$(CC) $(STATICFL) $(LDSTATIC) -o $@ tests/clock_fail.c $(BM)/test/mono_noclock.o $(BM)/libng.a
 test-clock: $(BM)/clock_fail | $(SCRATCH)
 	cd $(SCRATCH) && d=clock.$$$$ && mkdir "$$d" && cd "$$d" && timeout 60 $(QEMU) $(abspath $(BM)/clock_fail); \

@@ -1,0 +1,16 @@
+# hand_gemctp_set.txt — the exec-diff feed for OMCID-FIX(gem set keeps port state) (TASKS #858, W1438 part GE2): an OLT Set of a
+# mapped GEM port network CTP (ME 268). Stock2 SETs the GEM port from a zeroed buffer; ours SETs its current state (a GET first),
+# so a multicast port keeps is_mc 1 (ledger entry 268-set-keeps-port-state). The set-up is hand_w878_tblcopy.txt's first frames.
+# Run: --hand-file …/hand_gemctp_set.txt --mib data_1g_8q_us1280_ds512.ini --lct --omcc 162 --ours …/omcid_xdiff
+# TCI ACTION CLASS INSTANCE [CONTENT-HEX]   (actions: 4 Create, 8 Set)
+0x8000  4   45    0x0001 010101ffff0f0005000f0000000000012c  # MAC bridge service profile 1
+0x8001  4   268   0x0105 01058000038007000000870000  # GEM port network CTP 0x0105 (port 0x105, both directions)
+0x8002  4   266   0x0105 010501000100000fff  # GEM IWTP 0x0105
+0x8003  4   47    0x0101 0001010501050000000101010000  # bridge port 0x0101: the GEM IWTP
+0x8004  4   47    0x2081 0001210101010000000101010000  # bridge port 0x2081: PPTP UNI 0x0101
+0x8005  4   268   0x0fff 0fff800002800700000000000000  # GEM port network CTP 0x0fff (multicast, DS)
+0x8006  4   281   0x0fff 0fff01000100000fff00  # multicast GEM IWTP 0x0fff
+0x8007  4   47    0x01ff 00011f060fff0000000101010000  # bridge port 0x01ff: the multicast IWTP (GEM port 0xfff marked multicast)
+0x8008  8   268   0x0105 02000088  # Set of the unicast CTP: DS priority queue 0x0088 (a change: the GET's state, is_mc 0)
+0x8009  8   268   0x0fff 02000001  # Set of the multicast CTP: DS priority queue 0x0001 (a change: stock2 is_mc 0, ours 1)
+0x800a  8   268   0x0fff 02000001  # the same value again: no change, no update on either side

@@ -197,6 +197,31 @@ static void test_json(void)
 		struct jv v = jv_at("\"abc\"", "\"abc\"" + 5);
 		CHECK(jv_bytes(v, two, sizeof two) == -1, "jv_bytes: more bytes than cap is no byte string");
 	}
+	/* jv_s64 (W1433 AU4, APP-07): the whole s64 range at both ends, one past either refused; the WHOLE token — a JSON fraction /
+	 * exponent cut, any other text refused. Until AU4 a bound 16 times too small refused from about 5.8e17 and "12abc" read 12 */
+	{
+		static const struct { const char *t; bool ok; s64 want; } S[] = {
+			{ "0", true, 0 }, { "-0", true, 0 }, { "42", true, 42 }, { "-17", true, -17 },
+			{ "576460752303423488", true, 576460752303423488LL },
+			{ "922337203685477580", true, 922337203685477580LL },
+			{ "9223372036854775807", true, INT64_MAX }, { "9223372036854775808", false, 0 },
+			{ "-9223372036854775808", true, INT64_MIN }, { "-9223372036854775809", false, 0 },
+			{ "99999999999999999999", false, 0 },
+			{ "1.5", true, 1 }, { "-2.25e3", true, -2 }, { "3E+2", true, 3 },
+			{ "12abc", false, 0 }, { "1.", false, 0 }, { "7e", false, 0 }, { "1.2.3", false, 0 }, { "5x", false, 0 },
+			{ "-", false, 0 }, { "abc", false, 0 }, { "true", false, 0 },
+		};
+		for (size_t i = 0; i < sizeof S / sizeof S[0]; i++) {
+			s64 x = 12345;
+			struct jv v = { S[i].t, (u32)strlen(S[i].t) };
+			bool ok = jv_s64(v, &x);
+			CHECK(ok == S[i].ok && (!ok || x == S[i].want), "jv_s64 case %u (%s): %s %lld", (unsigned)i, S[i].t,
+			      ok ? "read" : "refused", (long long)x);
+		}
+		s64 x = 0;
+		CHECK(jv_get_s64(jv_at("{\"n\":9223372036854775807}", "{\"n\":9223372036854775807}" + 25), "n", -1) == INT64_MAX &&
+		      !jv_s64((struct jv){ "", 0 }, &x), "jv_s64: INT64_MAX through a document; an empty value refused");
+	}
 }
 
 static void test_cli_join(void)
@@ -805,6 +830,13 @@ static void test_uenv_codec(const char *dump_path, const char *etc)
 	static const char CFG2[] = "  # not a comment in col 0 -> skipped (sscanf fails)\n/f 010 10000\nbad\n/g 0x20 200 20 2\n/h 0 1\n";
 	CHECK(uenv_parse_config(CFG2, sizeof CFG2 - 1, &cfg) == 0 && cfg.ndev == 2 && cfg.dev[0].offset == 8 &&
 	      cfg.dev[0].envsize == 0x10000 && cfg.dev[1].sectors == 2 && cfg.dev[1].erasesize == 0x20, "hex sizes, octal offset, 2-line cap");
+	/* an env size of 0 (check_dev's erase-size fallback, then a divisor): the config is refused, on either line */
+	static const char CFG0[] = "/dev/mtd1 0x0 0 0x10000\n", CFG0B[] = "/dev/mtd1 0x0 0x10000 0x10000\n/dev/mtd1 0x40000 0x0 0 1\n";
+	CHECK(uenv_parse_config(CFG0, sizeof CFG0 - 1, &cfg) == -EINVAL && uenv_parse_config(CFG0B, sizeof CFG0B - 1, &cfg) == -EINVAL,
+	      "an env size of 0 refused (a malformed line, never a zero divisor)");
+	static const char CFG1[] = "/dev/mtd1 0x0 0x10000 0x10000 1\n";       /* the one-copy line files/lantiq writes (W1434 ZB) */
+	CHECK(uenv_parse_config(CFG1, sizeof CFG1 - 1, &cfg) == 0 && cfg.ndev == 1 && cfg.dev[0].envsize == 0x10000 &&
+	      cfg.dev[0].sectors == 1, "the one-copy line");
 #ifdef HOST_TEST
 	{
 		char path[600];
@@ -1465,6 +1497,50 @@ static void test_uci_files(void)
 		r = ucf_commit_edit("gpon", edit_probe, &es, &dirs, &a, &changed);
 		stat(p, &st);
 		CHECK(r == 0 && !changed && st.st_ino == ino, "edit: no change = file not rewritten");
+	}
+	/* W1433 AU4 (APP-01): an arena that runs out while the pending delta is applied is -ENOMEM BEFORE anything is written —
+	 * the file and the delta as they were, so the callers (co_sys.c, monitor.c: they grow on rc < 0) grow and retry. Until
+	 * AU4 the line was taken for malformed and skipped, the commit wrote the file and truncated the delta: the change lost.
+	 * The arena: what a no-delta commit uses + the delta's copy + 1 KiB (the export fits, the delta line's token does not). */
+	{
+		static char dl[3200];
+		strbuf ds;
+		sb_init(&ds, dl, sizeof dl);
+		sb_puts(&ds, "gpon.onu.asc='");
+		for (int i = 0; i < 2500; i++) sb_putc(&ds, 'B');
+		sb_puts(&ds, "'\n");
+		CHECK(sb_ok(&ds) && io_replace_file(dp, "", 0, 0600) == 0, "oom: the delta emptied");
+		arena_init(&a, g_arena_mem, sizeof g_arena_mem);
+		r = ucf_commit_edit("gpon", NULL, NULL, &dirs, &a, &changed);
+		u32 base = a.used;
+		CHECK(r == 0 && !changed && base > 0, "oom: a no-delta commit's arena use measured (%d, %u)", r, base);
+		CHECK(io_replace_file(dp, ds.buf, ds.len, 0600) == 0, "oom: a pending delta with a 2500-byte value written");
+		stat(p, &st);
+		ino = st.st_ino;
+		arena_init(&a, g_arena_mem, base + ds.len + 1 + 1024);
+		r = ucf_commit_edit("gpon", NULL, NULL, &dirs, &a, &changed);
+		static char dback[3200];
+		long dn = io_read_file(dp, dback, sizeof dback);
+		stat(p, &st);
+		CHECK(r == -ENOMEM && !changed && st.st_ino == ino && dn == (long)ds.len && !memcmp(dback, ds.buf, ds.len),
+		      "oom: the arena too small for the delta: -ENOMEM, the file not rewritten, the delta kept (%d, delta %ld of %u)",
+		      r, dn, ds.len);
+		arena_init(&a, g_arena_mem, sizeof g_arena_mem);           /* the callers' retry with a grown arena */
+		r = ucf_commit_edit("gpon", NULL, NULL, &dirs, &a, &changed);
+		arena_init(&a, g_arena_mem, sizeof g_arena_mem);
+		ucf_load(&pk, &a, "gpon", &dirs, fb, sizeof fb);
+		const char *v = ucf_get(&pk, "onu", "asc");
+		CHECK(r == 0 && changed && v && strlen(v) == 2500 && stat(dp, &st) == 0 && st.st_size == 0,
+		      "oom: the retry with a grown arena commits the delta (%d)", r);
+		/* a line malformed by its own text is still skipped, as uci does (the commit goes on with the rest) */
+		static const char D4[] = "gpon.onu.asc='4'\ngpon.onu.x='unterminated\n";
+		CHECK(io_replace_file(dp, D4, sizeof D4 - 1, 0600) == 0, "malformed: a delta whose last line is malformed");
+		arena_init(&a, g_arena_mem, sizeof g_arena_mem);
+		r = ucf_commit_edit("gpon", NULL, NULL, &dirs, &a, &changed);
+		arena_init(&a, g_arena_mem, sizeof g_arena_mem);
+		ucf_load(&pk, &a, "gpon", &dirs, fb, sizeof fb);
+		CHECK(r == 0 && changed && str_eq(ucf_get(&pk, "onu", "asc"), "4") && !ucf_get(&pk, "onu", "x") &&
+		      stat(dp, &st) == 0 && st.st_size == 0, "malformed: the good line committed, the malformed one skipped (%d)", r);
 	}
 	(void)out;
 	/* reader waits for the writer's lock (bounded) */

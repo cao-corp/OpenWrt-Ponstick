@@ -36,6 +36,7 @@
   "why": "no VLAN operation at the router's port: untagged frames cross unchanged, and no service of the OLT's takes them; the OLT's VLANs reach the router as it sent th"
  },
  "service_check": {
+  "armed_by": null,
   "state": "off",
   "proto": null,
   "vid": null,
@@ -65,14 +66,16 @@
      "direction": "both",
      "tcont": {
       "inst": 32768,
-      "alloc_id": 266
+      "alloc_id": 266,
+      "olt_inst": null
      },
      "pbits": [],
      "queue": {
       "inst": 32775,
       "priority": 7,
       "weight": 0,
-      "policy": null
+      "policy": null,
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -148,14 +151,16 @@
      "direction": "both",
      "tcont": {
       "inst": 32769,
-      "alloc_id": 522
+      "alloc_id": 522,
+      "olt_inst": null
      },
      "pbits": [],
      "queue": {
       "inst": 32783,
       "priority": 7,
       "weight": 0,
-      "policy": null
+      "policy": null,
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -232,14 +237,16 @@
      "direction": "both",
      "tcont": {
       "inst": 32770,
-      "alloc_id": 778
+      "alloc_id": 778,
+      "olt_inst": null
      },
      "pbits": [],
      "queue": {
       "inst": 32791,
       "priority": 7,
       "weight": 0,
-      "policy": null
+      "policy": null,
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -500,5 +507,7 @@
  ],
  "conflicts": [],
  "unknown": [],
- "updated_s": 963974
+ "updated_s": 963974,
+ "not_run": [],
+ "not_run_more": 0
 }

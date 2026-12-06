@@ -13,6 +13,7 @@
 CONFIG_CMDLINE="rootfstype=erofs mem=63M mem=1008K@0x3f04000"
 CONFIG_CMDLINE_BOOL=y
 # CONFIG_CMDLINE_OVERRIDE is not set
+CONFIG_LOG_BUF_SHIFT=16
 # CONFIG_MIPS_CMDLINE_BUILTIN_EXTEND is not set
 # ── footprint (2026-09-23, user: "performance and space reduction", within OpenWrt's own options) ──────────
 # Built-in features OpenWrt's generic/lantiq configs enable that this board has no use for. Every one was
@@ -142,6 +143,12 @@ CONFIG_HZ=250
 # CONFIG_CRYPTO_GCM is not set
 # CONFIG_CRYPTO_GHASH is not set
 # CONFIG_CRYPTO_NULL is not set
+# ── (W1439 FS, 2026-12-01) the SSC SPI controller driver (lantiq config-6.18 builds it in): falcon.dtsi's spi@100d00 is
+#    `status = "disabled"` and falcon_huawei_ma5671a.dts never enables it (our flash is the EBU's, spi-falcon), so the driver bound
+#    nothing; it exports no symbol and no shipped or oracle module imports an spi_* / ssc symbol. 5,871 B text + 112 B data
+#    (spi-lantiq-ssc.o), ~2.3 KB as LZMA (stand-in: its code and data sections through xz --format=lzma -9e).
+#    ⚠ Re-enable it for lantiq_easy98000* (falcon_lantiq_easy98000.dtsi enables &spi for its EEPROM).
+# CONFIG_SPI_LANTIQ_SSC is not set
 
 # ── Kernel hardening OFF (user, 2026-10-02: "the likelihood of someone launching such a sophisticated attack against a gpon
 #    is nil and any performance is welcome"; kernel-prims §9 "V1", fork/pipe/exec -1..-3 % INFERENCE, -22 KB lzma measured).
@@ -225,3 +232,25 @@ CONFIG_PSTORE_CONSOLE=y
 CONFIG_REED_SOLOMON=y
 CONFIG_REED_SOLOMON_DEC8=y
 CONFIG_REED_SOLOMON_ENC8=y
+
+# ── (W1441 FL, TASKS #867) four kernel features nothing on this module uses, for flash and RAM (the user, 2026-12-01: "saving
+#    flash wherever we can, as long as it does not impact performance in a negative way"). Users checked against r689 — every
+#    module of the image and the five 7.5.1 oracle modules (`nm -u` against the removed objects' globals), every ELF of the rootfs,
+#    the built-in callers (each guarded by the option: inline stubs / cond_syscall) and a kconfig solve of this merge (what else
+#    goes: DIMLIB, NET_SELFTESTS, OF_MDIO, FWNODE_MDIO, SWPHY, PHYLIB_LEDS, the NET_SCH_* defaults, SYSVIPC_SYSCTL — nothing more).
+#    W1441_parts/FL.md (e) has the lists. DEVIATIONS §G "Flash (W1441 part FL)"; PHYLIB also B9.
+#  - ETHTOOL_NETLINK: the generic-netlink ethtool family. Its one asker, netifd, resolves it only for PoE (PSE) control and runs
+#    without it; link settings go through the SIOCETHTOOL ioctl, which stays (net/ethtool ioctl.o / common.o are obj-y), and so
+#    does mod_onu_netdev's ethtool_op_get_link.
+#  - PHYLIB (+ FIXED_PHY, which OF_MDIO selects): no MDIO bus and no PHY on this board — our modules import no phy_* / mdio*
+#    symbol, the DTS has no ethernet / mdio / phy / fixed-link node. ⚠ 7.5.1's mod_onu / mod_onu_netdev DO import them (its
+#    "Falcon MDIO" bus and the phydev arms): DEVIATIONS B9 — a board with a PHY needs PHYLIB back with that bus.
+#  - NET_SCHED: no tc, no qdisc setting anywhere (fw4 is nftables). Every netdev then gets pfifo_fast (sch_generic.c's built-in
+#    default) instead of fq_codel; they carry the module's management traffic only.
+#  - SYSVIPC: no shmget / semget / msgget / ftok importer among the rootfs's dynamic ELFs, none in the two static programs'
+#    unstripped twins (busybox: ipcs / ipcrm / syslogd's IPC buffer are off), none in our sources or any module.
+# CONFIG_ETHTOOL_NETLINK is not set
+# CONFIG_PHYLIB is not set
+# CONFIG_FIXED_PHY is not set
+# CONFIG_NET_SCHED is not set
+# CONFIG_SYSVIPC is not set

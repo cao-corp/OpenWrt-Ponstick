@@ -24,8 +24,8 @@
  *
  * Simple / Expert mode (TASKS #518): isExpert · loadMode · modeSwitch · expertNote — the "mode" block after switchCtl.
  *
- * Controls (W1225 §4.1, W1229): chip · evidenceChips · foldText · dialog (THE way to open a dialog) · searchList · pickButton;
- * trials and live lines (W1234): trialOf · trialBusyText · trialBar · announce · undoLine · latest; the
+ * Controls (W1225 §4.1, W1229): chip · foldText · dialog (THE way to open a dialog) · searchList · pickButton;
+ * trials and live lines (W1234): trialOf · trialBusyText · trialBar · announce · latest; the
  * route strip (W1227): personaShort · lineStages · route · openTab · onTab · followUntil — their blocks before saveFile.
  * The row grammar of the identity's rows both ways (W1234): rowParse · rowFormat · rowWords — in KEYS-PURE, beside the validator.
  * The identity's cells and its one-time notice (W1345, W1401): cellRow · cellCoord · identityRows · identityRowOf · layerWords ·
@@ -601,11 +601,13 @@ function kIntent(kind, a, s) {
 	s = s.slice(0, 255);
 	if (kind === 'uvlan') {
 		s = kTrim(s);
+		if (a[2] === 'x' && s === 'x')       /* mc_vlan's word x (omcid_svc_intent_parse_mc): the TV not delivered */
+			return null;
 		return (s === '' || s === 'u' || kNum(s, +a[1]) !== null) ? null : { code: 'uvlan' };
 	}
 	if (kind === 'mcvlan') {
 		s = kTrim(s);
-		if (s === '' || s === 'u') return null;
+		if (s === '' || s === 'u' || (a[2] === 'x' && s === 'x')) return null;
 		const m = /^([0-9]+)(?:@([0-9]+))?(?::([0-9]+))?$/.exec(s);
 		if (m && kNum(m[1], +a[1]) !== null &&
 		    (m[2] == null || kNum(m[2], 7) !== null) &&
@@ -620,6 +622,7 @@ function kIntent(kind, a, s) {
 	}
 	const vmax = +a[1], pmax = +a[2], most = +a[3];
 	const groups = s.split(',').filter(function(g) { return g !== ''; });   /* strtok_r: no empty group */
+	const off = [], dlv = {};
 	let n = 0;
 	for (let i = 0; i < groups.length; i++) {
 		const g = groups[i], c = g.indexOf(':');
@@ -628,12 +631,26 @@ function kIntent(kind, a, s) {
 				return { code: 'tvlan_pair', text: g };
 			continue;
 		}
-		if (!kVidPcp(g.slice(0, c), false, vmax, pmax) || !kVidPcp(g.slice(c + 1), true, vmax, pmax))
+		if (kTrim(g.slice(0, c)) === 'x') {   /* "x:V": operator VLAN V not delivered (no priority) */
+			const v = kNum(kTrim(g.slice(c + 1)), vmax);
+			if (v === null)
+				return { code: 'tvlan_pair', text: g };
+			off.push({ v: v, text: g });
+		} else if (!kVidPcp(g.slice(0, c), false, vmax, pmax) || !kVidPcp(g.slice(c + 1), true, vmax, pmax)) {
 			return { code: 'tvlan_pair', text: g };
+		} else {
+			const b = kTrim(g.slice(c + 1).split('@')[0]);
+			if (b !== 'u')
+				dlv[+b] = true;
+		}
 		if (n >= most)
 			return { code: 'tvlan_many', n: groups.length };
 		n++;
 	}
+	/* one meaning per operator VLAN (omng_intent.c off_conflicts): an x:V whose V a pair delivers, or a repeated x:V, is refused */
+	for (let i = 0; i < off.length; i++)
+		if (dlv[off[i].v] || off.slice(0, i).some(function(o) { return o.v === off[i].v; }))
+			return { code: 'tvlan_pair', text: off[i].text };
 	return null;
 }
 
@@ -949,10 +966,10 @@ function keyRefusal(spec, r) {
 	case 'ploam_hex_len': return _('Hex: 20 hex digits (10 bytes), or 0x followed by fewer, padded with zeros.');
 	/* TASKS #707 (W1109): what the stock firmware sent for any other code — the refusal's second sentence (gpon_keys.c's too) */
 	case 'omcc': return _('Enter a known OMCC version: 128-134, 150, 160-164 or 176-180.');
-	case 'uvlan': return _('Enter a VLAN ID from 0 to 4094, or "u".');
-	case 'mcvlan': return _('Enter a VLAN ID from 0 to 4094 (optionally @0-7 for PCP), or "u".');
+	case 'uvlan': return a[2] === 'x' ? _('Enter a VLAN ID from 0 to 4094, "u", or "x".') : _('Enter a VLAN ID from 0 to 4094, or "u".');
+	case 'mcvlan': return _('Enter a VLAN ID from 0 to 4094 (optionally @0-7 for PCP, :1-4094 for source VLAN), "u", or "x".');
 	case 'tvlan_many': return _('At most 16 pairs (%d given).').format(r.n);
-	case 'tvlan_pair': return _('Invalid entry "%s". Use pairs such as 2:41,3:43,4:u,5:44@5 (VLAN 0-4094, "u" = untagged, "@0-8" = priority).').format(r.text);
+	case 'tvlan_pair': return _('Invalid entry "%s". Use pairs such as 2:41,3:43,4:u,5:44@5,x:46 (VLAN 0-4094, "u" = untagged, "@0-8" = priority, "x:V" = do not deliver VLAN V, once and not also in another pair).').format(r.text);
 	case 'mgmt': return _('Enter a VLAN ID from 1 to 4094.');
 	case 'ipv4': return _('Enter an IPv4 address such as 192.168.1.1 (no leading zeros, no prefix length).');
 	case 'a0_text': return _('1 to %d printable characters, not starting with a space.').format(+a[1]);
@@ -1488,7 +1505,7 @@ function applyNoticeWatch(map, caps, root, box) {
 		timer = null;
 		return pendingEffects(map, caps).then(function(r) {
 			const c = r ? applyNoticeContent(r.reasons, r.reboot) : null;
-			L.dom.content(box, c ? notice('warn', c.body, { title: c.title }) : null);
+			ppt.content(box, c ? notice('warn', c.body, { title: c.title }) : null);
 		});
 	};
 	const later = function() {
@@ -2127,7 +2144,7 @@ function revealCard(el, o) {
 		return;
 	o = o || {};
 	const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-	el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+	ppt.reveal(el, { behavior: reduce ? 'auto' : 'smooth', block: 'center' });
 	el.focus({ preventScroll: true });
 	if (o.open !== false)
 		el.querySelectorAll(':scope > details').forEach(function(d) { d.open = true; });
@@ -2211,7 +2228,7 @@ function modeSwitch(expert, isDirty) {
 				if (!r || !r.ok || r.expert !== on) {
 					inp.disabled = false;
 					back();
-					L.dom.content(msg, notice('err', E('p', {}, [ _('The mode could not be changed: %s').format((r && r.error) || _('no answer')) ])));
+					ppt.content(msg, notice('err', E('p', {}, [ _('The mode could not be changed: %s').format((r && r.error) || _('no answer')) ])));
 					return;
 				}
 				try { ui.menu.flushCache(); } catch (e) {}
@@ -2315,12 +2332,6 @@ function adviceItem(a) {
  * One home each; every page of ours that needs one of these calls it here.
  *   chip(state, icon, text)                  -> the one chip: a word with an icon, never colour alone (state = ok | warn | err |
  *                                               info | wait)
- *   evidenceChips({ match, from, lines }, { quiet })  -> [node]   a model's evidence in words. Full (the summary card,
- *       the chooser's detail pane): one badge per source of a confirmed model (from: firmware / recording; none stated =
- *       firmware), "From the maker's firmware", the warning "Not yet confirmed on a line", "Works on N lines". quiet (the
- *       chooser's rows): the POSITIVE badges only — "Confirmed", "From the maker's firmware", "Works on N lines" — and "Not yet
- *       confirmed" as muted text for a provisional model on no line (83 of 87
- *       models in 2026-11: a mark on everything marks nothing)
  *   foldText(s)                              -> { text, tight }   the search form of a text: lower case, diacritics folded;
  *                                               tight = its letters and digits only ("HG-8245" -> "hg8245")
  *   dialog({ title, body, actions, focus, wide, stack, opener, onClose })  -> { node, close(), busy(on) }
@@ -2390,14 +2401,9 @@ function injectCtlStyle() {
 		'.gpa-pick-row { display:flex; flex-wrap:wrap; gap:.5em; align-items:center }',
 		'.gpa-pick-row > .gpa-pick-text { font-weight:600; overflow-wrap:anywhere }',
 		'.gpa-pick-sub { font-size:90%; color:var(--pp-muted-fg, #666) }',
-		'.gpa-chips { display:flex; flex-wrap:wrap; gap:.35em; align-items:center }',
-		'.gpa-chips .gpa-risk { font-size:80% }',
-		/* W1234: announce()'s region (read, never seen), undoLine(), trialBar()'s rows */
+		/* W1234: announce()'s region (read, never seen), trialBar()'s rows */
 		'.gpa-sr { position:absolute !important; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); ' +
 			'clip-path:inset(50%); white-space:nowrap; border:0 }',
-		'.gpa-undo { display:flex; flex-wrap:wrap; align-items:center; gap:.4em .8em; padding:.45em .8em; margin:.4em 0; border-radius:10px; ' +
-			'border:1px dashed var(--border-color-medium, rgba(127,127,127,.45)) }',
-		'.gpa-undo > span { min-width:0; overflow-wrap:anywhere }',
 		'.gpa-trial-acts { display:flex; flex-wrap:wrap; gap:.6em; margin-top:.6em }',
 		/* min-width:0 + overflow-wrap: a long option name (uci:gpon.onu.omcc_version) ran past the card's edge (W1251, 2026-11-12) */
 		'.gpa-trial-list { margin:.3em 0 .3em 1.2em; padding:0; min-width:0 } .gpa-trial-list li { color:inherit; display:list-item; overflow-wrap:anywhere } ' +
@@ -2408,30 +2414,6 @@ function injectCtlStyle() {
 function chip(st, ic, text) {
 	injectAssistStyle();
 	return E('span', { 'class': 'gpa-risk gpa-s-' + (st || 'info') }, [ icon(ic || STATE_ICON[st] || 'info', 16), text ]);
-}
-
-function evidenceChips(ev, o) {
-	const e = ev || {}, quiet = !!(o && o.quiet), lines = +e.lines || 0, out = [];
-	if (e.match === 'model') {
-		if (quiet)
-			out.push(chip('ok', 'check', _('Confirmed')));
-		else {
-			const from = Array.isArray(e.from) && e.from.length ? e.from : [ 'firmware' ];
-			if (from.indexOf('firmware') >= 0)
-				out.push(chip('ok', 'check', _('Confirmed from its firmware')));
-			if (from.indexOf('recording') >= 0)
-				out.push(chip('ok', 'check', _('Confirmed from a recording')));
-		}
-	}
-	else if (e.match === 'maker')
-		out.push(chip('info', 'info', _('From the maker\'s firmware')));
-	else if (e.match === 'provisional' && !quiet)
-		out.push(chip('warn', 'alert', _('Not yet confirmed on a line')));
-	if (lines >= 1)
-		out.push(chip('ok', 'globe', N_(lines, 'Works on %d line', 'Works on %d lines').format(lines)));
-	if (quiet && e.match === 'provisional' && lines < 1)
-		out.push(E('span', { 'class': 'gpa-muted gpa-small' }, [ _('Not yet confirmed') ]));
-	return out;
 }
 
 function foldText(s) {
@@ -2648,7 +2630,7 @@ function searchList(o) {
 		if (act >= 0) {
 			input.setAttribute('aria-activedescendant', os[act].id);
 			if (scroll !== false && os[act].scrollIntoView)
-				os[act].scrollIntoView({ block: 'nearest' });
+				ppt.reveal(os[act], { block: 'nearest' });
 			if (o.onActive)
 				o.onActive(items[act]);
 		}
@@ -2689,7 +2671,7 @@ function searchList(o) {
 		});
 		if (!items.length && o.empty)
 			kids.push(E('div', { 'class': 'gpa-sl-empty', 'role': 'presentation' }, [ o.empty(input.value) ]));
-		L.dom.content(list, kids);
+		ppt.content(list, kids);
 		act = -1;
 		input.removeAttribute('aria-activedescendant');
 		const ci = items.map(function(it) { return it.id; }).indexOf(chosen);
@@ -2763,7 +2745,7 @@ function pickButton(o) {
 	}
 	const set = function(t, s) {
 		text.textContent = (t == null) ? '' : String(t);
-		L.dom.content(sub, (s == null || s === '') ? [] : [ s ]);
+		ppt.content(sub, (s == null || s === '') ? [] : [ s ]);
 		sub.style.display = (s == null || s === '') ? 'none' : '';
 		button.setAttribute('aria-label', (look.reliable ? '' : _('Change…') + ' ') + (o.label ? o.label + ': ' : '') + text.textContent);
 	};
@@ -2807,7 +2789,6 @@ function pickButton(o) {
  *   cellsReplacing(persona) -> [ { id, owner, model } ]   THE rows whose owner's value replaces the model's: persona.cells[] with
  *                            `same` false (W1419: no overrides[] in the status; the import plan's overrides[] is the same list for
  *                            the file's model) — every "replaces the model's in N places" and every list of them counts this
- *   factHeld(f)             -> bool   a fact the layers hold but do not apply: `why` = provisional (W1419: no facts[].held)
  *   overridesNote(o)        -> node | null   the owner's values that replace the model's ({ id, owner { value, hex, store }, model
  *                            { value, hex, state, words } } rows, each named by its id's row of the tables): o.persona — their
  *                            number (cellsReplacing; o.link: a link to the ONT Profile page); o.list — each one named with both
@@ -3051,8 +3032,8 @@ const CellWidget = ui.AbstractElement.extend({
 		this.ro.style.display = on ? 'none' : '';
 		this.ro.value = (m && m.state !== 'not known' && m.value != null) ? cellText(m, this.choices) : '';
 		this.ro.placeholder = (m && m.state === 'value' && m.value === '') ? _('(empty)') : '';
-		L.dom.content(this.below, this.modelLine(on));
-		L.dom.content(this.hexBox, (!on && m && m.state === 'value' && this.o.expert && cellBinary(m)) ? [ _('hex %s').format(String(m.hex || '')) ] : []);
+		ppt.content(this.below, this.modelLine(on));
+		ppt.content(this.hexBox, (!on && m && m.state === 'value' && this.o.expert && cellBinary(m)) ? [ _('hex %s').format(String(m.hex || '')) ] : []);
 	},
 
 	changed: function() {
@@ -3179,11 +3160,6 @@ function cellsReplacing(pe) {
 		.map(function(c) { return { id: c.id, owner: c.owner || null, model: c.model || null }; });
 }
 
-/* a fact the layers hold and do not apply (W1419: `why` = provisional — no `held` member) */
-function factHeld(f) {
-	return !!(f && f.why === 'provisional');
-}
-
 /* one override in ONE form: its name (the tables' row of its id) and both values — "Vendor ID — set here: HWTC · the model's: ALCL";
  * a model half with no value (the module's own, not known): its source in words */
 function overrideText(ov) {
@@ -3270,7 +3246,7 @@ function identityNotice(doc) {
 				return;
 			}
 			btn.disabled = false;
-			L.dom.content(err, [ E('p', {}, [ _('Not dismissed: %s').format(String((r && r.error) || _('no answer'))) ]) ]);
+			ppt.content(err, [ E('p', {}, [ _('Not dismissed: %s').format(String((r && r.error) || _('no answer'))) ]) ]);
 		});
 	});
 	const more = +d.more || 0;
@@ -3298,8 +3274,6 @@ function identityNotice(doc) {
  *                                (nodes: what it changed), "Keep now" / "Undo now" (omci.agent confirm / revert), then how it
  *                                ended; o.title, o.onDone(verb, reply) — the page reads the journal again there
  *   announce(text)             one polite live region per page (a screen reader hears "Added: …", "Removed: …")
- *   undoLine(text, onUndo, ms) -> { node, cancel() }   a line that stands where an item was removed — "Removed: X · Undo" — for
- *                                ms (default 8 s); Undo runs onUndo and takes the line away
  *   latest(fn, ms)             -> ask(…args) -> Promise   a call made once input settles (ms after the last ask, default 800;
  *                                at most one a second): only the NEWEST ask's promise settles, with fn's answer — an older one
  *                                never does (its caller has a newer answer coming)
@@ -3357,7 +3331,7 @@ function trialBar(t, o) {
 		return L.resolveDefault((verb === 'confirm' ? callAgentConfirm : callAgentRevert)([ t.id ]), null).then(function(r) {
 			const ok = !!(r && r.rc === 0);
 			if (ok)
-				L.dom.content(out, E('p', {}, [ verb === 'confirm' ? _('Kept.') : _('Undone.') ]));
+				ppt.content(out, E('p', {}, [ verb === 'confirm' ? _('Kept.') : _('Undone.') ]));
 			else {
 				btns.forEach(function(b) { b.disabled = false; });
 				notify(false, _('The action on the trial failed: %s').format(String((r && (r.error || r.code)) || _('no answer'))));
@@ -3388,26 +3362,6 @@ function announce(text) {
 	}
 	r.textContent = '';
 	window.setTimeout(function() { r.textContent = String(text == null ? '' : text); }, 30);
-}
-
-function undoLine(text, onUndo, ms) {
-	injectCtlStyle();
-	let timer = null;
-	const node = E('div', { 'class': 'gpa-undo', 'role': 'status' });
-	const cancel = function() {
-		if (timer)
-			window.clearTimeout(timer);
-		timer = null;
-		node.remove();
-	};
-	const btn = E('button', { 'type': 'button', 'class': 'btn gpa-btn cbi-button-neutral gpa-undo-btn', 'click': function() {
-		cancel();
-		if (onUndo)
-			onUndo();
-	} }, [ icon('undo', 16), _('Undo') ]);
-	L.dom.content(node, [ E('span', {}, [ text ]), btn ]);
-	timer = window.setTimeout(cancel, ms || 8000);
-	return { node: node, button: btn, cancel: cancel };
 }
 
 function latest(fn, ms) {
@@ -3693,7 +3647,7 @@ function route(o) {
 				r.hint.link ? [ ' ', E('a', { 'href': url }, [ _('The Connection page says why ›') ]) ] : [])) ]));
 		else
 			kids.push(E('p', { 'class': 'gpa-rt-foot' }, [ E('a', { 'href': url }, [ _('The Connection page shows this live ›') ]) ]));
-		L.dom.content(node, kids);
+		ppt.content(node, kids);
 	};
 	return {
 		node: node,
@@ -3724,7 +3678,7 @@ function openTab(root, name) {
 	a.click();
 	const menu = a.closest('.cbi-tabmenu');
 	if (menu && menu.getBoundingClientRect().top < 0 && menu.scrollIntoView)
-		menu.scrollIntoView({ block: 'start' });
+		ppt.reveal(menu, { block: 'start' });
 	return true;
 }
 
@@ -3900,7 +3854,6 @@ return baseclass.extend({
 	adviceItem: adviceItem,
 	mibLink: mibLink,
 	chip: chip,
-	evidenceChips: evidenceChips,
 	foldText: foldText,
 	dialog: dialog,
 	searchList: searchList,
@@ -3909,7 +3862,6 @@ return baseclass.extend({
 	cellCoord: cellCoord,
 	overridesNote: overridesNote,
 	cellsReplacing: cellsReplacing,
-	factHeld: factHeld,
 	cellSourceText: cellSource,
 	identityRows: identityRows,
 	identityRowOf: identityRowOf,
@@ -3927,10 +3879,7 @@ return baseclass.extend({
 	trialBusyText: trialBusyText,
 	trialBar: trialBar,
 	announce: announce,
-	undoLine: undoLine,
 	latest: latest,
-	rowParse: rowParse,
-	rowFormat: rowFormat,
 	rowWords: rowWords,
 	personaShort: personaShort,
 	lineStages: lineStages,

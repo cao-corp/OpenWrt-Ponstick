@@ -17,13 +17,12 @@ POL_INC      := -I$(POL_DIR) -Isrc/common -Isrc/omci_ngd
 # omcid's renderer of `detect` and its JSON builder — the tests check the document as omcid writes it (-I$(OMCID_DIR) for their
 # headers)
 POL_FACTS    := $(OMCID_DIR)/omcid_facts.c $(OMCID_DIR)/omcid_rbjson.c
-POL_FACTS_H  := $(OMCID_DIR)/omcid_facts.h $(OMCID_DIR)/omcid_rbjson.h $(OMCID_DIR)/sysglue/omcid_rb.h
 POL_TD_INC   := $(POL_INC) -I$(OMCID_DIR)
 
 POL_DET_SRC := $(POL_DIR)/pol_det.c src/omci_ngd/ngd_pure.c src/common/omng_status.c $(POL_FACTS)
 $(BH)/pol_det_test: $(POL_DIR)/test/pol_det_test.c $(POL_DET_SRC) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(POL_TD_INC) -o $@ $(POL_DIR)/test/pol_det_test.c $(POL_DET_SRC) $(PURE_SRC)
-$(BM)/pol_det_test: $(POL_DIR)/test/pol_det_test.c $(POL_DET_SRC) $(POL_DIR)/pol_det.h $(POL_FACTS_H) src/omci_ngd/ngd.h $(BM)/libng.a
+$(BM)/pol_det_test: $(POL_DIR)/test/pol_det_test.c $(POL_DET_SRC) $(BM)/libng.a
 	$(CC) $(STATICFL) $(POL_TD_INC) $(LDSTATIC) -o $@ $(POL_DIR)/test/pol_det_test.c $(POL_DET_SRC) $(BM)/libng.a
 TOOL_BINS  += $(BH)/pol_det_test $(BM)/pol_det_test
 TOOL_TESTS += test-pol-det

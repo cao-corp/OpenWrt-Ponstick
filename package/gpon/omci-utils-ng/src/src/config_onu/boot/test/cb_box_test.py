@@ -20,6 +20,9 @@ Cases (each a fresh box):
              lan stage still runs (`lani` …) (F4), and, with no `ip=` on the command line, its LCT step logs the one config_onu
              line naming the address it keeps (D-20)
   noonu      no /dev/onu0 (wait 500 ms): one err line, every step runs (F6)
+  lct_proto  W1433 (D-31): network.lct.proto 'dhcp', then unset: the lan stage's LCT step leaves the protocol alone (no
+             `uci set network.lct.proto`), says so in one config_onu line naming it, and still commits network — never lct.sh's
+             "Setting Lct Proto back to static ... uci set network.lct.proto=static", which named a change it never made
   crash_i    step I's child dies on SIGSEGV: N still runs (gpei in the stream), boot.json I crashed, rc 1 (F3)
   hang_o     step O's child hangs past its bound (5 s): stopped, N skipped, boot_incomplete (F4); no `omng goi_normalise` child
              runs (W908 F-B: the normaliser is in process, nothing is bound, so N4's unbind is gone)
@@ -37,6 +40,14 @@ Cases (each a fresh box):
              password (the canary) and every other value, the two refused ones replaced by the registry's defaults (3, 11000) and
              the absent one by its default (100); one daemon.err line per refusal names the option, the value and the rule;
              boot.json refused[] holds exactly the two (status_check valid, no canary)
+  record     W1434 ZA: a board whose sticks.json row names a calibration RECORD (T&W's: /proc/mtd's "uboot" holds that boot
+             loader's banner, SECTION_EGIS a synthetic record of port_scoping/scripts/pmg3000_sim.py), no stamp: step R alone
+             (CB_TEST_ONLY=R) writes the five files == pmg3000_sim.goi_files with the env path's modes, the stamp, one line naming
+             the record, R ok, no fw_printenv pipeline; a second boot reads nothing (the stamp)
+  record_bad a damaged record (its CRC), the boot loader's defaults over an erased block (no archive), no SECTION_EGIS on the
+             map: R failed, NOTHING written (the shipped goi_config byte for byte, no table, no stamp), one line saying why
+  env_path   the MA5671A's path (no board row: the default) without the stamp: step R runs the env pipeline as before
+             (`Recovering goi_config from U-Boot.`; the box has no fw_printenv, so R fails), no record is read, nothing written
   (the canary: every other case plants a CONFIGURED hex PLOAM password whose ten words are the canary — N3: they reach `gtccs`
              and no log line; until W922 step 4 the canary sat in gpon.ploam.nPassword, the fallback this box's unreadable env
              used)
@@ -51,6 +62,7 @@ rc 0 every case passed · 1 a case failed · 2 BROKEN (a box could not be built 
 import argparse, json, os, shutil, subprocess, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "tools"))
 from image_box import run_root  # noqa: E402  (W929: THE image box)
+SIM_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "..", "port_scoping", "scripts")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATUS_CHECK = os.path.abspath(os.path.join(HERE, "../../../common/status_check.py"))
@@ -76,13 +88,13 @@ config interface 'lct'
 	option proto 'static'
 	option ipaddr '192.168.1.1'
 	option netmask '255.255.255.0'
-	option macaddr 'e8:68:19:67:5f:0d'
+	option macaddr '1a:2b:3c:4d:5f:0d'
 """
 # W922 step 4: the canary is a configured PLOAM password (hex notation), whose ten words gtccs carries as these two halves
 CANARY_HEX = "c1c2c3c4c5c6c7c8c9ca"
 CANARY = ("0xc1 0xc2 0xc3 0xc4 0xc5", "0xc6 0xc7 0xc8 0xc9 0xca")
 VENDOR_DEFAULT = "0x30 0x30 0x30 0x30 0x30 0x30 0x30 0x30 0x30 0x30"
-CMDLINE = "console=ttyLTQ0,115200 mem=63M panic=10 ethaddr=<UNIT-MAC>\n"
+CMDLINE = "console=ttyLTQ0,115200 mem=63M panic=10 ethaddr=1a:2b:3c:4d:5f:0b\n"
 OMCID_T = r'''procd_open_instance() { echo "procd_open_instance $*" >> /stub.log; }
 procd_set_param() { :; }
 procd_close_instance() { echo "procd_close_instance" >> /stub.log; }
@@ -168,7 +180,7 @@ def main():
         ap.add_argument("--" + o, required=True)
     ap.add_argument("--control-co")
     ap.add_argument("--only", default="", help="cases to run, comma-separated (refuse,normal,nooptic,noonu,crash_i,hang_o,"
-                                               "gtccs_n3,cfg_wins,cfg_bad,ploam_bad,control); default all")
+                                               "lct_proto,gtccs_n3,cfg_wins,cfg_bad,ploam_bad,record,record_bad,env_path,control); default all")
     ap.add_argument("--keep-status", help="a status-json directory: the normal run's boot.json -> boot/boot.json and the "
                                           "nooptic run's -> boot/boot.incomplete.json, + boot/boot.canaries")
     a = ap.parse_args()
@@ -281,6 +293,25 @@ def main():
             ok("noonu", "/dev/onu0 did not appear" in vl, "one err line for /dev/onu0")
             ok("noonu", "onu ploam_init" in log and "onu gpei" in log and rd(R, "var/run/omci-ng/boot_incomplete") is None,
                "every step runs; no boot_incomplete")
+        if wanted('lct_proto'):
+            # D-31 (W1433 AU3 SC-1): a protocol other than static is the owner's — kept, and the line says so
+            for proto, words in (("dhcp", "The LCT interface's protocol is dhcp, not static: left as configured."),
+                                 (None, "The LCT interface has no protocol set (not static): left as configured.")):
+                build(R, a)
+                net = NETWORK.replace(
+                    "\toption device 'lct0'\n\toption proto 'static'\n",
+                    "\toption device 'lct0'\n" + ("\toption proto '%s'\n" % proto if proto else ""))
+                if net.count("option proto") != 1 + bool(proto):
+                    raise Broken("lct_proto: the network file was not rewritten")
+                open(os.path.join(R, "etc/config/network"), "w").write(net)
+                run(R, ["/usr/sbin/config_onu", "boot", "lan", "--at-boot"])
+                log, vl = rd(R, "stub.log") or "", rd(R, "tmp/.w532cmd") or ""
+                what = proto or "unset"
+                ok("lct_proto", "logger <-t> <[config_onu]> <%s>" % words in vl, "proto %s: the line says it is left (%s)" % (what, words))
+                ok("lct_proto", "proto=static" not in vl and "Setting Lct Proto" not in vl,
+                   "proto %s: no line naming a change to static" % what)
+                ok("lct_proto", "network.lct.proto" not in log, "proto %s: the protocol is not touched" % what)
+                ok("lct_proto", "uci commit network" in log, "proto %s: network still committed (the vendor's commit)" % what)
         if wanted('crash_i'):
             # F3: a crash in step I
             build(R, a)
@@ -362,6 +393,86 @@ def main():
             ok("ploam_bad", good and sorted(ref) == [("gpon.ploam.ploam_timeout_1", "x1", "11000"),
                                                     ("gpon.ploam.rogue_msg_repeat_upstream_reset", "4", "3")],
                "boot.json refused[] = exactly the two (got %s)" % ref)
+        if wanted('record') or wanted('record_bad') or wanted('env_path'):
+            # W1434 ZA: the calibration record block (step R on a board whose row names one)
+            sys.path.insert(0, os.path.abspath(SIM_DIR))
+            import pmg3000_sim as S
+            shipped = open(os.path.join(a.tree, "package/gpon/gpon-stack-config/files/etc/config/goi_config"), "rb").read()
+            files = ("etc/optic/goi_table_laser_ref_base.csv", "etc/optic/goi_table_laser_ref.csv", "etc/optic/goi_table_vapd_bd.csv",
+                     "etc/optic/goi_age", "etc/config/goi_config")
+
+            def tw_box(record, egis=True):
+                build(R, a)
+                os.unlink(os.path.join(R, "etc/optic/.goi_recovered"))
+                rows = ['mtd0: 00060000 00010000 "uboot"', 'mtd1: 00010000 00010000 "uboot_env"', 'mtd2: 00720000 00010000 "linux"']
+                if egis:
+                    rows.append('mtd3: 00010000 00010000 "SECTION_EGIS"')
+                    open(os.path.join(R, "dev/mtd3"), "wb").write(record)
+                open(os.path.join(R, "proc/mtd"), "w").write("dev:    size   erasesize  name\n" + "\n".join(rows) + "\n")
+                open(os.path.join(R, "dev/mtd0"), "wb").write(S.boot_part(S.VER_2014))
+
+            def r_only():
+                return run(R, ["/usr/sbin/config_onu", "boot", "chain", "--at-boot"], {"CB_TEST_ONLY": "R"})
+
+            def nothing_written(case):
+                ok(case, open(os.path.join(R, "etc/config/goi_config"), "rb").read() == shipped
+                   and not any(os.path.exists(os.path.join(R, f)) for f in files[:4])
+                   and not os.path.exists(os.path.join(R, "etc/optic/.goi_recovered")),
+                   "nothing written: the shipped goi_config, no table, no stamp")
+        if wanted('record'):
+            tgz = S.egis_tar(4)
+            tw_box(S.egis_block(tgz))
+            rc, out, err = r_only()
+            vl = rd(R, "tmp/.w532cmd") or ""
+            good, doc = schema_ok(R)
+            ok("record", step(doc, "R").get("result") == "ok", "R ok (%s, rc %d)" % (step(doc, "R").get("result"), rc))
+            want = S.goi_files(tgz)
+            got = {f: open(os.path.join(R, f), "rb").read() for f in files if os.path.exists(os.path.join(R, f))}
+            ok("record", got == want, "the five files == pmg3000_sim.goi_files (differing: %s)" %
+               sorted(f for f in files if got.get(f) != want.get(f)))
+            modes = {f: os.stat(os.path.join(R, f)).st_mode & 0o777 for f in got}
+            ok("record", modes == {f: (0o644 if f.endswith(".csv") else 0o755) for f in files}, "the env path's modes %s" % modes)
+            ok("record", os.path.exists(os.path.join(R, "etc/optic/.goi_recovered")), "the stamp")
+            ok("record", "Recovering goi_config from SECTION_EGIS." in vl and
+               "Laser calibration read from SECTION_EGIS (its APD table built from Tref and VAPD_bd_ref)." in vl
+               and "from U-Boot" not in vl and "No laser calibration" not in vl, "the record's lines, not the env's")
+            ok("record", "fw_printenv" not in (rd(R, "stub.log") or "") + err, "no fw_printenv pipeline")
+            open(os.path.join(R, "tmp/.w532cmd"), "w").close()
+            open(os.path.join(R, "dev/mtd3"), "wb").write(b"\xff" * 65536)      # the record gone: a second boot must not look
+            r_only()
+            ok("record", "recover_goi" not in (rd(R, "tmp/.w532cmd") or "") and
+               {f: open(os.path.join(R, f), "rb").read() for f in files} == want, "a second boot reads nothing (the stamp)")
+        if wanted('record_bad'):
+            good_blk = S.egis_block(S.egis_tar(4))
+            bad = bytearray(good_blk)
+            bad[200] ^= 1
+            for label, blk, egis, words in (
+                    ("a damaged record", bytes(bad), True, "the calibration record SECTION_EGIS has a checksum that does not match"),
+                    ("the boot loader's defaults over an erased block", S.egis_reinit(b"\xff" * 65536), True,
+                     "the calibration record SECTION_EGIS holds no calibration archive"),
+                    ("no SECTION_EGIS on the map", b"", False, "the calibration record SECTION_EGIS is not on this flash")):
+                tw_box(blk, egis)
+                rc, out, err = r_only()
+                vl = rd(R, "tmp/.w532cmd") or ""
+                good, doc = schema_ok(R)
+                ok("record_bad", step(doc, "R").get("result") == "failed", "%s: R failed (%s)" % (label, step(doc, "R").get("result")))
+                lines = [ln for ln in vl.split("\n") if "No laser calibration read" in ln]
+                ok("record_bad", len(lines) == 1 and words in lines[0] and lines[0].rstrip("> ").endswith("Nothing was written."),
+                   "%s: one line saying why: %r" % (label, lines))
+                ok("record_bad", "from U-Boot" not in vl and "fw_printenv" not in (rd(R, "stub.log") or "") + err,
+                   "%s: the env pipeline not run (the row names the record)" % label)
+                nothing_written("record_bad")
+        if wanted('env_path'):
+            build(R, a)
+            os.unlink(os.path.join(R, "etc/optic/.goi_recovered"))
+            open(os.path.join(R, "dev/mtd3"), "wb").write(S.egis_block(S.egis_tar(4)))   # a record on the flash, not named by the map
+            rc, out, err = r_only()
+            vl = rd(R, "tmp/.w532cmd") or ""
+            good, doc = schema_ok(R)
+            ok("env_path", "Recovering goi_config from U-Boot." in vl and "SECTION_EGIS" not in vl and "No laser calibration" not in vl,
+               "the env pipeline's line, no record read")
+            ok("env_path", step(doc, "R").get("result") == "failed", "R failed: the box has no fw_printenv (%s)" % step(doc, "R").get("result"))
+            nothing_written("env_path")
         if wanted('control'):
             # the F1 control: an older build that skipped -g on the guard's refusal
             if a.control_co:

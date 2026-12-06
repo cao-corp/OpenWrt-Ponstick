@@ -9,7 +9,7 @@
 // rpcd refuses a `stdin` there (ubus status 2) before this code runs.
 //
 //   ubus call omci.agent <verb> '{"args":["…", …]}'                   verb: help status state events trace live get history
-//                                                                    report issue inspect wait telemetry (read ACL) · try confirm
+//                                                                    report issue inspect wait telemetry model_report (read ACL) · try confirm
 //                                                                    revert extend do run
 //                                                                    (write ACL). rpcd checks the declared argument TYPES before
 //                                                                    this code runs: args not a list / stdin not a string is ubus
@@ -25,7 +25,7 @@
 // omci-agent-token (acl.d omci-agent.json) grants these methods and nothing else (not `page`); its password is a random token
 // from /etc/omci_agent.token (0600, line 1) — `page` is the one answer that carries it, inside the prompt: the owner copies it
 // to the agent, never the root password.
-// Switched off (omci_agent.main.enabled != '1'): the program refuses every verb but help, status and telemetry (rc 5); `page`
+// Switched off (omci_agent.main.enabled != '1'): the program refuses every verb but help, status, telemetry and model_report (rc 5); `page`
 // answers.
 // THE MONITORING KEY (TASKS #739 item 7, src/agent/ag_monitor.c): a second object, omci.monitor, with ONE method — telemetry
 // (`omng agent telemetry --json`: read only, no words from the caller) — the only thing the monitoring login omci-monitor (ACL
@@ -54,7 +54,7 @@ const LOGIN_USER = 'omci-agent';
 const TMP = '/tmp';
 const SECS = 28;
 const REPLY_MAX = 512 * 1024;
-const READ = [ 'help', 'status', 'state', 'events', 'trace', 'live', 'get', 'history', 'report', 'issue', 'inspect', 'wait', 'telemetry' ];
+const READ = [ 'help', 'status', 'state', 'events', 'trace', 'live', 'get', 'history', 'report', 'issue', 'inspect', 'wait', 'telemetry', 'model_report' ];
 // the monitoring object's methods: read verbs that answer while the API is off, taking no caller words (agent_ref_check.py V)
 const MONITOR = [ 'telemetry' ];
 const MON_TOKEN = (getenv('OMNG_AGENT_ROOT') ?? '') + '/etc/omci_monitor.token';

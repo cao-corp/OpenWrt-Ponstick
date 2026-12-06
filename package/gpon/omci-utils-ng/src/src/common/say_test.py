@@ -16,7 +16,8 @@ CLAUSES:
   M  each mutant of the helper (the socket test inverted either way, another priority, the text through printf's format) must
      make H fail.
   S  the SOURCE: every shell script of ours that runs before logd — the uci-defaults of omci-utils-ng (src/*/files/NN_*),
-     luci-app-gpon (root/etc/uci-defaults), package/gpon/*/files/etc/uci-defaults and falcon's base-files; every init script of
+     luci-app-gpon (root/etc/uci-defaults), package/gpon/*/files/etc/uci-defaults, falcon's base-files and uboot-envtools'
+     files/lantiq (30_uboot-envtools: ours in its Falcon arm, W1434 part ZB); every init script of
      ours with START <= 12; and every /usr/libexec/omci-ng/<name> shell script one of them runs (omci-utils-ng src/*/files/<name>)
      — calls no `logger` and writes no /dev/kmsg itself (comment lines aside), and a script that calls omng_say sources
      /lib/functions/omng_say.sh. Its controls: a copy of gpon_config_migrate back on logger, of 95_uboot_sf_fast back on
@@ -131,7 +132,8 @@ def early_scripts(owrt):
     pats = [os.path.join(ONG, "src/*/files/[0-9][0-9]_*"),
             os.path.join(owrt, "package/luci-app-gpon/root/etc/uci-defaults/*"),
             os.path.join(owrt, "package/gpon/*/files/etc/uci-defaults/*"),
-            os.path.join(owrt, "target/linux/lantiq/falcon/base-files/etc/uci-defaults/*")]
+            os.path.join(owrt, "target/linux/lantiq/falcon/base-files/etc/uci-defaults/*"),
+            os.path.join(owrt, "package/boot/uboot-tools/uboot-envtools/files/lantiq")]
     for pat in pats:
         for p in glob.glob(pat):
             if os.path.isfile(p) and not p.endswith("~"):

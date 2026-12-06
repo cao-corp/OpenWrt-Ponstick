@@ -190,10 +190,43 @@ static bool table_is_layout(const struct fm_facts *f, s32 run)
 	       (u64)oth->offset == fm_slot_off(l, 1 - run) && oth->size == fm_slot_size(l, 1 - run);
 }
 
+bool fm_one_slot(const struct fm_facts *f)
+{
+	return f->mtd_read && omng_fr_one_slot(f->m, f->nm);
+}
+
+u32 fm_top_rows(const struct fm_facts *f, u32 *idx, u32 cap)
+{
+	u32 n = 0;
+	for (u32 i = 0; i < f->nm && n < cap; i++) {
+		const struct mtd_row *r = &f->m[i];
+		bool inside = r->offset < 0 || !r->size;
+		for (u32 k = 0; k < f->nm && !inside; k++) {
+			const struct mtd_row *o = &f->m[k];
+			inside = k != i && o->offset >= 0 && o->size > r->size && r->offset >= o->offset &&
+				 (u64)r->offset + r->size <= (u64)o->offset + o->size;
+		}
+		if (inside) continue;
+		u32 j = n++;
+		for (; j && f->m[idx[j - 1]].offset > r->offset; j--) idx[j] = idx[j - 1];
+		idx[j] = i;
+	}
+	return n;
+}
+
+u32 fm_flash_end(const struct fm_facts *f)
+{
+	u64 end = 0;
+	for (u32 i = 0; i < f->nm; i++)
+		if (f->m[i].offset >= 0 && (u64)f->m[i].offset + f->m[i].size > end) end = (u64)f->m[i].offset + f->m[i].size;
+	return end > 0xffffffffu ? 0 : (u32)end;
+}
+
 /* ============================================================================================== the decisions */
 u32 fm_refusals_common(const struct fm_facts *f)
 {
 	u32 r = 0;
+	if (fm_one_slot(f)) return OMNG_FR_ONE_SLOT;           /* nothing of the two-slot model applies: said once, plainly */
 	if (!f->mtd_read) r |= OMNG_FR_NO_MTD;
 	if (!f->root_flash) r |= OMNG_FR_RAM_BOOT;
 	s32 run = f->running;
@@ -228,6 +261,10 @@ u32 fm_copy_decide(const struct fm_facts *f, u32 alen, s32 *target)
 	u32 r = fm_refusals_common(f);
 	s32 t = f->running >= 0 ? 1 - f->running : -1;
 	*target = t;
+	if (r & OMNG_FR_ONE_SLOT) {
+		*target = -1;
+		return r;
+	}
 	if (f->lay.kind == FM_L_SINGLE) {
 		r |= OMNG_FR_SINGLE;
 		*target = -1;
@@ -257,6 +294,7 @@ void fm_boundary_range(u32 span, u32 *lo, u32 *hi)
 u32 fm_refusals_layout(const struct fm_facts *f)
 {
 	u32 r = fm_refusals_common(f);
+	if (r & OMNG_FR_ONE_SLOT) return r;
 	if (f->running != 0) r |= OMNG_FR_NOT_IMAGE0;
 	return r | omng_fr_start(f->env_read, f->committed, -1, true);
 }
@@ -265,6 +303,7 @@ u32 fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 alen, u8 
 {
 	u32 r = fm_refusals_layout(f);
 	*op = FM_OP_NONE;
+	if (r & OMNG_FR_ONE_SLOT) return r;
 	if (!single && (b % FM_BLOCK || b <= FM_SLOT0_OFF || b >= FM_FLASH_SIZE)) return r | OMNG_FR_BOUNDARY;
 	if (f->lay.kind == FM_L_UNSUPPORTED) return r;
 	u32 cur = f->lay.b;

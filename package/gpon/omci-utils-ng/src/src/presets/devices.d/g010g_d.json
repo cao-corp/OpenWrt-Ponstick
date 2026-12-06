@@ -3,7 +3,8 @@
  "label": "Nokia G-010G-D",
  "oem": "Nokia G-010G-D single-port GPON SFU (Realtek RTL9607F, aarch64), Nokia's own OMCI stack omciMgr (the G-010S-A code line), firmware 3TN00816JJLJ25 (2024-08-15)",
  "src": "DATA: a full flash dump of a G-010G-D a contributor sent (firmware_stash/incoming_simone_2026-11-15/raw/NOKIA_ONT_1.bin, sha256 68f3f664…; W1300 §2), read statically — its parser's descriptor records, per-OLT tables, class gate and answer rules, and omciMgr's ME code (port_scoping/a4_specs/W1303_me441_g010g_d.md). Nothing executed. No serial, password, MAC or calibration value is copied",
- "evidence": "model",
+ "evidence": "provisional",
+ "evidence_src": "W1189 §6 Q1 (decided): automatic only once the entry reproduces the OEM's own session with nothing open, and a line runs on it; W1439 part RG (the owner, 2026-12-01: what failed on his own model's line may happen to every other) holds every model to it. Neither half holds here. What stands behind the entry: the G-010G-D's own firmware read statically (W1300 §2, W1303: its parser's descriptor records, per-OLT tables, class gate and answer rules, omciMgr's ME code); nothing executed. What is missing: no recording of a G-010G-D answering an OLT is held, and no line has run it (no filed session has it in force, by its identity or by name, and none types its identity). Offered by name only (provisional) until a line runs on it",
  "evidence_from": [
   "firmware"
  ],

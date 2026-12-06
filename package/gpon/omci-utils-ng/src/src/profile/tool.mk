@@ -36,13 +36,12 @@ PF_INC  := -I$(PF_DIR) -Isrc/common -Isrc/config_onu -Isrc/sfp_i2c
 # (CO_PROWS: the row grammar's implementation, src/common/omng_prof_rows.c — src/config_onu/tool.mk's one name for it)
 PF_PURE := $(PF_DIR)/pf_scan.c $(PF_DIR)/pf_doc.c src/common/gpon_keys.c src/common/gpon_keys_table.c src/common/omng_draft.c src/common/omng_status.c src/common/omng_intent.c \
            src/config_onu/co_pure.c src/sfp_i2c/sfp_img.c $(CO_PROWS)
-PF_DEPS := $(PF_DIR)/pf.h src/common/profile_fields.h src/common/omng_prof_rows.h src/common/omng_draft.h $(HDRS_gpon_keys) $(HDRS_co_pure) $(HDRS)
 PF_WORK ?= $(abspath $(SCRATCH))/profile
 PF_ROOTFS ?= $(BIG)/openwrt-build/openwrt/build_dir/target-mips_24kc_musl/root-lantiq
 
 $(BH)/pf_test: $(PF_DIR)/test/pf_test.c $(PF_PURE) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(PF_INC) -o $@ $< $(PF_PURE) $(PURE_SRC)
-$(BM)/pf_test: $(PF_DIR)/test/pf_test.c $(PF_PURE) $(PF_DEPS) $(BM)/libng.a
+$(BM)/pf_test: $(PF_DIR)/test/pf_test.c $(PF_PURE) $(BM)/libng.a
 	$(CC) $(STATICFL) $(PF_INC) $(LDSTATIC) -o $@ $< $(PF_PURE) $(BM)/libng.a
 
 TOOL_BINS  += $(BH)/pf_test $(BM)/pf_test

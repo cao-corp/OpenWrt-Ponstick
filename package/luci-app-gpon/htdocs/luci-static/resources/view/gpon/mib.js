@@ -1,6 +1,5 @@
 'use strict';
 'require view';
-'require dom';
 'require ui';
 'require rpc';
 'require tools.gpon as gpon';
@@ -204,7 +203,7 @@ return view.extend({
 			else
 				kids.push(E('div', { 'class': 'pmv-state', 'role': 'status' }, [ E('div', { 'class': 'pmv-spin' }), E('div', {}, [
 					E('b', {}, [ _('Reading the MIB from omcid…') ]), E('span', { 'class': 'gpa-muted' }, [ _('The first reading takes a few seconds. This page updates by itself.') ]) ]) ]));
-			dom.content(this.root, kids);
+			ppt.content(this.root, kids);
 			return;
 		}
 		const s = this.doc.mib;
@@ -222,7 +221,7 @@ return view.extend({
 		this.detailBox = E('div');
 		kids.push(E('div', { 'class': 'pm-main pm' }, [ E('div', {}, [ E('h3', { 'class': 'pmv-sec', 'style': 'margin-top:0' }, [ gpon.icon('code', 18), _('Every managed entity') ]), this.list.node ]),
 			E('div', {}, [ E('h3', { 'class': 'pmv-sec', 'style': 'margin-top:0' }, [ gpon.icon('info', 18), _('Details') ]), this.detailBox ]) ]));
-		dom.content(this.root, kids);
+		ppt.content(this.root, kids);
 		if (!this.sel) this.sel = this.defaultSel();
 		this.redraw();
 	},
@@ -262,7 +261,7 @@ return view.extend({
 		const gm = this.graph && this.graph.model();
 		const group = (key && gm && gm.groups[key] && !this.idx.byKey[key]) ? gm.groups[key] : null;
 		const ghost = (key && gm && gm.nodes[key] && gm.nodes[key].ghost) ? gm.nodes[key] : null;
-		dom.content(this.detailBox, pmb.detailView(this.idx, group ? null : (key ? key.replace(/^ghost:/, '') : null), { group: group,
+		ppt.content(this.detailBox, pmb.detailView(this.idx, group ? null : (key ? key.replace(/^ghost:/, '') : null), { group: group,
 			chips: ghost ? ghost.chips : null, onSelect: function(k) { self.select(k, true); },
 			changedAttrs: (this.chg && key && this.chg[key]) || [], showTemplate: this.cmp === 'template' }));
 	},
@@ -278,7 +277,7 @@ return view.extend({
 		if (this.idx.byKey[this.sel] && p.length === 2 && history.replaceState)
 			history.replaceState(null, '', pmb.meHash(+p[0], +p[1]));
 		if (scrollGraph && nid && this.graph.node.scrollIntoView)
-			this.detailBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+			ppt.reveal(this.detailBox, { block: 'nearest', behavior: 'smooth' });
 	},
 
 	fromHash: function() {
@@ -375,7 +374,7 @@ return view.extend({
 			E('div', { 'class': 'cbi-map-descr' }, [ _('Every managed entity of the module\'s OMCI database — what the OLT provisioned, what the MIB template brought, what this module added — drawn, listed and decoded. For troubleshooting.') ]),
 			note, this.root
 		]);
-		if (!this.expert) L.dom.content(note, gpon.expertNote());
+		if (!this.expert) ppt.content(note, gpon.expertNote());
 		this.renderAll();
 		ppt.on(window, 'hashchange', L.bind(this.fromHash, this), { node: this.root });
 		window.setTimeout(L.bind(this.fromHash, this), 0);

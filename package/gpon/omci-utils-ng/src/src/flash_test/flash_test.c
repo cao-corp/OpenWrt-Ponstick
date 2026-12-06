@@ -667,6 +667,7 @@ int main(int argc, char **argv, char **envp)
 	door_caps(&R.caps, part, sizeof part);
 	gather();
 	ft_decide(&F, want, &R.t);
+	if (!R.caps.known) R.t.refuse |= OMNG_FR_PART_LIMITS;   /* a part whose limits we lack is named and never tested */
 	R.flash_bad_old = F.flash_bad_present ? F.flash_bad : NULL;
 
 	if (str_eq(verb, "plan")) {

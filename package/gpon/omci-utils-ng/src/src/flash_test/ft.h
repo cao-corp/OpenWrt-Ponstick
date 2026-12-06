@@ -25,7 +25,8 @@
  *   other slot is invalid too) · a retired slot · any range touching U-Boot (mtd0, [0, 0x40000)) or its environment (mtd1,
  *   [0x40000, 0xC0000)) · a slot that is not exactly where U-Boot's table on the command line puts it (image0 at 0xC0000 up to
  *   the boundary, image1 from it to 16 MiB — 0x800000 on the factory layout; `omng flash_map` may move it, W950 — 64 KiB erase
- *   blocks) · an unreadable or unsafe env.
+ *   blocks) · an unreadable or unsafe env · a module with ONE firmware partition (omng_fr_one_slot: nothing to test) · a flash
+ *   chip whose datasheet limits are not in ft_part_caps (it is named and not tested).
  *
  * WHAT IT CANNOT SEE: on the live unit's Winbond W25Q128 there is no internal ECC and no program/erase error latch (spi-nor's
  * generic ready check only waits for WIP — DATA, kernel 6.18 spi-nor/core.c spi_nor_sr_ready; winbond.c sets no ready hook
@@ -148,7 +149,8 @@ struct ft_part_caps {
 	char name[32];
 	u32 erase_max_ms, prog_max_ms;     /* datasheet maxima per 64 KiB block (+ the transfer), 0 = unknown */
 };
-/* the caps of a part by spi-nor's name (s25fl128s0/1, w25q128) */
+/* the caps of a part by spi-nor's name (s25fl128s0/1, w25q128, gd25q64): known = its datasheet limits are here; another part keeps
+ * its name and is not known */
 void ft_part_caps(const char *part, bool ecc, bool latch, struct ft_part_caps *c);
 
 enum { FT_S_IDLE = 0, FT_S_RUNNING, FT_S_DONE, FT_S_REFUSED, FT_S_INTERRUPTED, FT_S_FAILED };

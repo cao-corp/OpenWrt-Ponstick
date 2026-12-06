@@ -70,17 +70,26 @@ struct ev {
 	u64 t;
 	u8 kind;                /* an index of KIND */
 	u32 k;                  /* the rank among same-time events (set after sorting) */
-	u32 off, len;           /* the event's extra JSON members (",\"x\":…") in g_extra */
+	u32 off, len;           /* the event's extra JSON members (",\"x\":…") in g_em->extra */
 	u32 count;              /* refused: the burst's answers (0: no count member) */
 };
 enum { K_BOOT, K_PLOAM, K_PLOAM_MSG, K_ALARM, K_LINK, K_OPTIC, K_DROP, K_MIB_RESET, K_MIB_UPLOAD, K_REFUSED, K_OMCID, K_AGENT,
        K_N };
 static const char *const KIND[K_N] = { "boot", "ploam", "ploam_msg", "alarm", "link", "optic", "drop", "mib_reset", "mib_upload",
 				       "refused", "omcid_start", "agent" };
-static struct ev g_ev[EV_MAX];
+/* THE VERB'S MEMORY (W1436, the outside review): the events, their extra members and the two answers — taken when `events`
+ * starts (events_verb), given back as it returns (ag_events). As .bss of omng they were an address range of every omng process
+ * (omci_ngd and the monitor included) though only this verb ever touches them. */
+struct ev_mem {
+	struct ev ev[EV_MAX];
+	char extra[384 * 1024];
+	char ob[AG_REPLY_MAX + 64 * 1024];
+	char hb[AG_REPLY_MAX + 64 * 1024];
+};
+static struct ev_mem *g_em;
+static struct ev *g_ev;         /* g_em->ev */
 static u32 g_nev;
-static char g_extra[384 * 1024];
-static strbuf g_x;
+static strbuf g_x;              /* into g_em->extra */
 static char g_lost[12288];   /* (W1288: up to 8 gaps x 4 kinds beside the counted rows) */
 
 static struct ev *add(u64 t, u8 kind)
@@ -545,7 +554,7 @@ static void collect(u64 since_t, bool from_start, u64 up, const char *boot8, u32
 {
 	g_nev = 0;
 	g_lost[0] = 0;
-	sb_init(&g_x, g_extra, sizeof g_extra);
+	sb_init(&g_x, g_em->extra, sizeof g_em->extra);
 	struct ev *b = add(0, K_BOOT);
 	done(b);
 	g_drops = jv_file_grow(ag_p(AG_D_DROPS), &g_dropbuf);
@@ -614,7 +623,7 @@ static void close_with_wall(strbuf *sb, u64 t_ms)
 	sb_putc(sb, '}');
 }
 
-int ag_events(int argc, char **argv)
+static int events_verb(int argc, char **argv)
 {
 	struct ag_args pa;
 	int pr = ag_parse(argc, argv, &pa);
@@ -647,6 +656,9 @@ int ag_events(int argc, char **argv)
 	bool from_start = !cboot[0] || boot_changed;
 	u64 deadline = mono_ms() + (u64)wait * 1000u, sig = 0;
 	u32 first = 0;
+	if (!(g_em = calloc(1, sizeof *g_em)))             /* (given back by ag_events) */
+		return ag_fail(AG_REFUSED, json, "internal", "out of memory");
+	g_ev = g_em->ev;
 	for (;;) {
 		u64 s2 = sources_sig();
 		if (s2 != sig) {
@@ -664,9 +676,8 @@ int ag_events(int argc, char **argv)
 		} else if (mono_ms() >= deadline) break;
 		mono_sleep_ms(500);
 	}
-	static char ob[AG_REPLY_MAX + 64 * 1024];
 	strbuf sb;
-	sb_init(&sb, ob, sizeof ob);
+	sb_init(&sb, g_em->ob, sizeof g_em->ob);
 	u32 n = 0, i;
 	u64 lt = from_start ? 0 : ct;
 	u32 lk = from_start ? 0 : ck;
@@ -683,7 +694,7 @@ int ag_events(int argc, char **argv)
 		if (n == max || sb.len > AG_REPLY_MAX - 4096u) { more = true; break; }
 		if (n) sb_putc(&sb, ',');
 		sb_printf(&sb, "\n{\"t_ms\":%llu,\"kind\":\"%s\"", (unsigned long long)e->t, KIND[e->kind]);
-		sb_putn(&sb, g_extra + e->off, e->len);
+		sb_putn(&sb, g_em->extra + e->off, e->len);
 		if (e->count) sb_printf(&sb, ",\"count\":%u", e->count);
 		sb_putc(&sb, '}');
 		close_with_wall(&sb, e->t);
@@ -700,9 +711,8 @@ int ag_events(int argc, char **argv)
 	sb_printf(&sb, ",\"more\":%s,\"count\":%u}\n", more ? "true" : "false", n);
 	if (!sb_ok(&sb)) return ag_fail(AG_REFUSED, json, "internal", "the events do not fit the answer buffer (use --max)");
 	if (json) return ag_out(&sb);
-	static char hb[AG_REPLY_MAX + 64 * 1024];
 	strbuf h;
-	sb_init(&h, hb, sizeof hb);
+	sb_init(&h, g_em->hb, sizeof g_em->hb);
 	struct jv d = jv_at(sb.buf, sb.buf + sb.len), arr, e, row;
 	struct jit it;
 	char w[48];
@@ -721,6 +731,15 @@ int ag_events(int argc, char **argv)
 		}
 	sb_printf(&h, "# cursor %s%s\n", cur, more ? " (more: call again with --since it)" : "");
 	return ag_out(&h);
+}
+
+int ag_events(int argc, char **argv)
+{
+	int r = events_verb(argc, argv);
+	free(g_em);
+	g_em = NULL;
+	g_ev = NULL;
+	return r;
 }
 
 /* ---------------------------------------------------------------------------------------------------------------- trace */
@@ -1021,9 +1040,11 @@ int ag_trace(int argc, char **argv)
 	}
 	/* a filtered selection's --last N: the newest N matches (the older ones skipped) */
 	u32 skip = filtered && last && matches > last ? matches - last : 0;
-	static char ob[AG_REPLY_MAX + 128 * 1024];
+	const u32 ob_cap = AG_REPLY_MAX + 128u * 1024u;   /* (W1436: the answer, taken here and given back below; .bss until then) */
+	char *ob = malloc(ob_cap);
+	if (!ob) { rec_close(&m); return ag_fail(AG_REFUSED, json, "internal", "out of memory"); }
 	strbuf sb;
-	sb_init(&sb, ob, sizeof ob);
+	sb_init(&sb, ob, ob_cap);
 	u32 next = since, n = 0;
 	bool more = false;
 	if (f.summary) memset(&g_sum, 0, sizeof g_sum);
@@ -1059,14 +1080,20 @@ int ag_trace(int argc, char **argv)
 			tsum_json(&sb, &g_sum);
 			sb_printf(&sb, ",\"next_seq\":%u,\"more\":false,\"count\":%u}\n", next, n);
 		} else tsum_text(&sb, &g_sum);
-		if (!sb_ok(&sb)) return ag_fail(AG_REFUSED, json, "internal", "the summary does not fit the answer buffer");
-		return ag_out(&sb);
+		int rc = sb_ok(&sb) ? ag_out(&sb) : ag_fail(AG_REFUSED, json, "internal", "the summary does not fit the answer buffer");
+		free(ob);
+		return rc;
 	}
-	if (!sb_ok(&sb)) return ag_fail(AG_REFUSED, json, "internal", "the records do not fit the answer buffer");
+	if (!sb_ok(&sb)) {
+		free(ob);
+		return ag_fail(AG_REFUSED, json, "internal", "the records do not fit the answer buffer");
+	}
 	if (json) sb_printf(&sb, "],\"next_seq\":%u,\"more\":%s,\"count\":%u}\n", next, more ? "true" : "false", n);
 	else sb_printf(&sb, "# next: omng agent trace --since %u%s%s\n", next, more ? " (more: the reply was full)" : "",
 		       inf.enabled ? "" : " (the recording is off)");
-	return ag_out(&sb);
+	int rc = ag_out(&sb);
+	free(ob);
+	return rc;
 }
 
 /* ----------------------------------------------------------------------------------------------------------------- live */
@@ -1078,15 +1105,29 @@ int ag_trace(int argc, char **argv)
 #define LV_PAGE_MAX 192u
 #define LV_SAMPLES (1440u + LV_PAGE_MAX)
 #define LV_COLS 80u
-static char g_ub[512 * 1024];
-static char g_doc[320 * 1024];
 static u64 g_lt[LV_SAMPLES];
 static u32 g_lseq[LV_SAMPLES];
 static u32 g_ln;
 struct lv_col { char id[48]; strbuf v; };
 static struct lv_col g_col[LV_COLS];
 static u32 g_ncol;
-static char g_colmem[LV_COLS][24 * 1024];
+/* THE VERB'S MEMORY (W1436, the outside review): ubus's answer, one document, the columns and the two answers — taken at the
+ * first ubus call (lv_call), given back by ag_live as it returns and by telemetry once it has read its sample
+ * (ag_live_release). As .bss of omng they were an address range of every omng process. */
+struct lv_mem {
+	char ub[512 * 1024];
+	char doc[320 * 1024];
+	char colmem[LV_COLS][24 * 1024];
+	char ob[AG_REPLY_MAX + 64 * 1024];
+	char hb[AG_REPLY_MAX + 64 * 1024];
+};
+static struct lv_mem *g_lm;
+
+void ag_live_release(void)
+{
+	free(g_lm);
+	g_lm = NULL;
+}
 
 /* telemetry's read (ag_live_newest): a failure returns its rc and prints nothing */
 static bool g_lv_quiet;
@@ -1095,17 +1136,20 @@ static bool g_lv_quiet;
 static int lv_call(u32 slow_since, bool json, u32 *slow_seq, struct jv *slow_doc)
 {
 	char args[160];
+	if (!g_lm && !(g_lm = calloc(1, sizeof *g_lm)))
+		return g_lv_quiet ? AG_REFUSED : ag_fail(AG_REFUSED, json, "internal", "out of memory");
+	char *ub = g_lm->ub, *doc = g_lm->doc;
 	/* since 2^32-1 = past every FAST sample: the FAST document comes as its newest one only (the smallest the method gives) */
 	snprintf(args, sizeof args, "{\"since\":4294967295,\"slow\":true,\"slow_since\":%u,\"watch\":false}", slow_since);
 	const char *av[] = { ag_p(AG_UBUS), "-t", "10", "call", "omci_ngd", "live", args, NULL };
 	int st = 0;
 	bool trunc = false;
-	long n = proc_capture_ex(av, NULL, PROC_NULL, g_ub, sizeof g_ub - 1, 20000, &st, &trunc);
-	g_ub[n > 0 ? n : 0] = 0;
+	long n = proc_capture_ex(av, NULL, PROC_NULL, ub, sizeof g_lm->ub - 1, 20000, &st, &trunc);
+	ub[n > 0 ? n : 0] = 0;
 	if (n <= 0 || !WIFEXITED(st) || WEXITSTATUS(st) || trunc)
 		return g_lv_quiet ? AG_NOTHING : ag_fail(AG_NOTHING, json, "no-sampler", "omci_ngd's live sampler did not answer (ubus %s): is omci_ngd running?",
 			       n <= 0 ? "gave nothing" : trunc ? "answered more than this reader holds" : "failed");
-	struct jv r = jv_at(g_ub, g_ub + n), docs, d;
+	struct jv r = jv_at(ub, ub + n), docs, d;
 	struct jit it;
 	*slow_seq = (u32)jv_get_s64(r, "slow_seq", 0);
 	slow_doc->p = NULL;
@@ -1113,8 +1157,8 @@ static int lv_call(u32 slow_since, bool json, u32 *slow_seq, struct jv *slow_doc
 	if (!jv_get(r, "docs", &docs) || !jit_start(docs, &it))
 		return g_lv_quiet ? AG_REFUSED : ag_fail(AG_REFUSED, json, "internal", "omci_ngd's live answer has no documents");
 	while (jit_next(&it, NULL, &d)) {
-		if (!jv_str(d, g_doc, sizeof g_doc)) continue;
-		struct jv x = jv_at(g_doc, g_doc + strlen(g_doc)), tool;
+		if (!jv_str(d, doc, sizeof g_lm->doc)) continue;
+		struct jv x = jv_at(doc, doc + strlen(doc)), tool;
 		char tn[24];
 		if (jv_get(x, "tool", &tool) && jv_str(tool, tn, sizeof tn) && str_eq(tn, "live_slow")) {
 			*slow_doc = x;
@@ -1145,7 +1189,7 @@ static struct lv_col *lv_col(const char *id)
 	if (g_ncol == LV_COLS) return NULL;
 	struct lv_col *c = &g_col[g_ncol];
 	strlcpy(c->id, id, sizeof c->id);
-	sb_init(&c->v, g_colmem[g_ncol], sizeof g_colmem[0]);
+	sb_init(&c->v, g_lm->colmem[g_ncol], sizeof g_lm->colmem[0]);   /* (g_lm: lv_take runs after a good lv_call) */
 	g_ncol++;
 	return c;
 }
@@ -1217,7 +1261,7 @@ bool ag_live_newest(struct jv *doc, u32 *idx, u64 *t_ms)
 	return true;
 }
 
-int ag_live(int argc, char **argv)
+static int live_verb(int argc, char **argv)
 {
 	struct ag_args pa;
 	int pr = ag_parse(argc, argv, &pa);
@@ -1262,9 +1306,8 @@ int ag_live(int argc, char **argv)
 	/* next = the last sample given (nothing given: as far as the ring was read); more = the ring holds samples after it */
 	u32 next = g_ln ? g_lseq[g_ln - 1] : cur;
 	bool more = next < seq;
-	static char ob[AG_REPLY_MAX + 64 * 1024];
 	strbuf sb;
-	sb_init(&sb, ob, sizeof ob);
+	sb_init(&sb, g_lm->ob, sizeof g_lm->ob);         /* (g_lm: the first lv_call above took it) */
 	ag_json_head(&sb, true, "live");
 	ag_json_clock(&sb);
 	sb_printf(&sb, ",\"source\":\"omci_ngd SLOW ring\",\"newest_seq\":%u,\"samples\":%u,\"seq\":[", seq, g_ln);
@@ -1290,9 +1333,8 @@ int ag_live(int argc, char **argv)
 	if (!sb_ok(&sb)) return ag_fail(AG_REFUSED, json, "internal", "the samples do not fit the answer (use --metrics)");
 	if (json) return ag_out(&sb);
 	/* the human form: a header line (the metric ids), then one line per sample: seq t_ms wall and each metric's value */
-	static char hb[AG_REPLY_MAX + 64 * 1024];
 	strbuf h;
-	sb_init(&h, hb, sizeof hb);
+	sb_init(&h, g_lm->hb, sizeof g_lm->hb);
 	static const char *pos[LV_COLS];
 	sb_puts(&h, "# seq t_ms wall");
 	for (u32 c = 0; c < g_ncol; c++) {
@@ -1315,4 +1357,11 @@ int ag_live(int argc, char **argv)
 	}
 	sb_printf(&h, "# next: omng agent live --since %u%s\n", next, more ? " (more)" : "");
 	return ag_out(&h);
+}
+
+int ag_live(int argc, char **argv)
+{
+	int r = live_verb(argc, argv);
+	ag_live_release();
+	return r;
 }

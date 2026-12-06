@@ -1,6 +1,5 @@
 'use strict';
 'require view';
-'require dom';
 'require poll';
 'require ui';
 'require rpc';
@@ -1142,8 +1141,9 @@ function injectStyle() {
 	gpon.injectAssistStyle();
 	ppt.css('connection', [
 		'.gpc-page { max-width:1100px }',
-		/* bootstrap greys every <li> (li { color:var(--text-color-medium) }, 3.95:1): our lists are body text */
-		'#view :is(ul, ol):not(.cbi-tabmenu):not(.cbi-dropdown *):not(.dropdown-menu) > li { color:inherit }',
+		/* bootstrap greys every <li> (li { color:var(--text-color-medium) }, 3.95:1): our lists are body text. Inside THIS page's
+		   root: a rule made of the theme's own names alone is one footstrap fences and re-hosts (see pp_theme.js adapt()) */
+		'#view .gpc-page :is(ul, ol):not(.cbi-tabmenu):not(.cbi-dropdown *):not(.dropdown-menu) > li { color:inherit }',
 		'.gpc-sec { margin:0 0 1.8em } .gpc-sec > h3 { margin:0 0 .6em; font-size:1.2em; display:flex; align-items:center; gap:.5em }',
 		'.gpc-sec > h3 .gpa-icon { opacity:.75 }',
 		'.gpc-count { display:inline-block; align-self:center; font-size:.75em; line-height:1.6; font-weight:600; padding:0 .6em; ' +
@@ -1219,10 +1219,10 @@ function btn(cls, iconName, label, fn) {
 function tvItems(tv) {
 	return String(tv == null ? '' : tv).split(',').map(function(x) { return x.trim(); }).filter(function(x) { return x !== ''; });
 }
-/* one side of a tvlan pair ("41", "u", "44@5", " 2 ") -> '41' | 'u' | null */
+/* one side of a tvlan pair ("41", "u", "x", "44@5", " 2 ") -> '41' | 'u' | 'x' | null */
 function tvSide(t) {
-	const m = /^\s*([0-9]+|u)\s*(?:@\s*[0-9]+\s*)?$/.exec(t == null ? '' : String(t));
-	return m ? String(m[1] === 'u' ? 'u' : +m[1]) : null;
+	const m = /^\s*([0-9]+|u|x)\s*(?:@\s*[0-9]+\s*)?$/.exec(t == null ? '' : String(t));
+	return m ? String((m[1] === 'u' || m[1] === 'x') ? m[1] : +m[1]) : null;
 }
 function tvPair(item) {
 	const p = String(item).split(':');
@@ -1242,7 +1242,10 @@ function notInForceWhy(rec) {
 	case 'pair_replaced': return _('A later translation with the same router VLAN is the one in use.');
 	/* TASKS #740 (W1160): why the owner's TV choice cannot be in force (tv.json choosable / choice reason) */
 	case 'no_tv': return _('The OLT has set up no TV for the router\'s port.');
-	case 'no_mc_profile': return _('The OLT sends TV to the router\'s port without TV settings (the TV VLAN and which channels may be joined). TV reaches the router as the OLT sends it, so there is nothing to choose.');
+	/* TASKS #841: the choice on a line with no TV settings of the OLT's (the LAN port's own TV tag rule) */
+	case 'profile_no_subscriber': return _('The OLT\'s TV settings are not attached to the router\'s port.');
+	case 'no_port_vlan_set': return _('The router\'s port has no VLAN handling of its own on this line, so the module cannot change the TV\'s tag alone.');
+	case 'joins_dropped': return _('On this line the router\'s channel requests would not reach the OLT on that VLAN.');
 	case 'zte_tags': return _('The OLT sets the TV VLANs with its maker\'s own rule, and the module keeps it.');
 	case 'join_vlan_unknown': return _('The module cannot tell on which VLAN the OLT expects the channel requests.');
 	case 'two_tags': return _('The OLT expects the channel requests with two VLAN tags, and the module cannot add both.');
@@ -1251,30 +1254,35 @@ function notInForceWhy(rec) {
 	case 'not_received': return _('With the VLAN rules now in place, the router would not receive this service in the chosen way.');
 	/* r684 (part V1): the router's own port cannot admit the VLAN the entry names */
 	case 'filter_refuses': return _('The VLAN filter of the router\'s port cannot take this VLAN.');
+	case 'per_gem_rule': return _('On this line the operator changes this VLAN for each channel before it reaches the router\'s port, so the module cannot turn the service off there.');
 	}
 	return (rec && rec.why) || '';
 }
 
-/* the owner's TV choice from gpon.onu.mc_vlan (TASKS #740): null = automatic · 'u' = untagged · N = VLAN N */
+/* the owner's TV choice from gpon.onu.mc_vlan (TASKS #740): null = automatic · 'x' = not delivered · 'u' = untagged · N = VLAN N */
 function tvChoiceOf(v) {
 	const t = (v == null) ? '' : String(v).trim();
-	return (t === '') ? null : (t === 'u') ? { choice: 'untagged' } : /^[0-9]+$/.test(t) ? { choice: 'vlan', vid: +t } : null;
+	return (t === '') ? null : (t === 'x') ? { choice: 'none' } : (t === 'u') ? { choice: 'untagged' } : /^[0-9]+$/.test(t) ? { choice: 'vlan', vid: +t } : null;
 }
 
 function ownerDelivery(uv, tv, v) {
 	const V = String(v);
+	const hit = tvItems(tv).map(tvPair).filter(function(x) { return x.o === V && x.r != null; })[0];
+	if (hit && hit.r === 'x')
+		return { choice: 'none' };   /* (one meaning per VLAN: the module refuses an x:V beside a delivery of V) */
 	if (uv != null && String(uv).trim() === V)
 		return { choice: 'untagged' };
-	const hit = tvItems(tv).map(tvPair).filter(function(x) { return x.o === V && x.r != null; })[0];
 	return !hit ? null : (hit.r === V) ? { choice: 'tagged' } : (hit.r === 'u') ? { choice: 'untagged' } : { choice: 'vlan', vid: +hit.r };
 }
-/* the uvlan / tvlan that give operator VLAN v the choice c ('auto' | 'untagged' | 'tagged' | 'vlan' with c.vid); every other
- * setting kept as written. -> { uvlan, tvlan } (null = the option removed) */
+/* the uvlan / tvlan that give operator VLAN v the choice c ('auto' | 'none' | 'untagged' | 'tagged' | 'vlan' with c.vid); every
+ * other setting kept as written. -> { uvlan, tvlan } (null = the option removed) */
 function deliveryEdit(uv, tv, v, c) {
 	const V = String(v), u0 = (uv == null) ? '' : String(uv).trim();
 	let u = (u0 === '' || u0 === V) ? null : u0;
 	const keep = tvItems(tv).filter(function(x) { return tvPair(x).o !== V; });
-	if (c.choice === 'untagged')
+	if (c.choice === 'none')
+		keep.push('x:' + V);
+	else if (c.choice === 'untagged')
 		u = V;
 	else if (c.choice === 'tagged')
 		keep.push(V + ':' + V);
@@ -1284,7 +1292,7 @@ function deliveryEdit(uv, tv, v, c) {
 }
 /* a choice in words (what the router gets) */
 function deliveryWords(c, v) {
-	return !c ? _('automatic') : (c.choice === 'untagged') ? _('untagged (no VLAN)')
+	return !c ? _('automatic') : (c.choice === 'none') ? _('not delivered') : (c.choice === 'untagged') ? _('untagged (no VLAN)')
 		: (c.choice === 'tagged') ? _('VLAN %d').format(v) : _('VLAN %d').format(c.vid);
 }
 
@@ -1546,7 +1554,10 @@ return view.extend({
 			const base = (v === 'untagged') ? _('untagged (no VLAN)') : (v === 'any') ? _('any VLAN') : (num(v) != null) ? _('VLAN %d').format(num(v)) : null;
 			return (base && num(r.pcp) != null) ? _('%s, priority %d').format(base, num(r.pcp)) : base;
 		};
-		const sc = (m.service_check && typeof m.service_check === 'object') ? m.service_check : null;
+		/* (W1440 TI: omcid also arms the check at its start and after a re-registration — armed_by start / reregistration; these
+		 * lines speak of a VLAN change, so they show only the check a VLAN change armed) */
+		const sc = (m.service_check && typeof m.service_check === 'object' &&
+			(m.service_check.armed_by == null || m.service_check.armed_by === 'router_setting')) ? m.service_check : null;
 		const scLine = !sc ? null
 			: (sc.state === 'watching') ? _('Checking the last VLAN change: waiting for the router to ask for an address.')
 			: (sc.state === 'answered') ? _('The last VLAN change works: the router\'s address request was answered.')
@@ -1610,7 +1621,7 @@ return view.extend({
 				const lo = m.local || {};
 				const rec = !st ? null : (st.choice === 'untagged') ? ((lo.untag && num(lo.untag.olt_vid) === v) ? lo.untag : null)
 					: (Array.isArray(lo.tvlan) ? lo.tvlan.filter(function(t) {
-						return num(t.olt_vid) === v && num(t.router_vid) === (st.choice === 'tagged' ? v : st.vid);
+						return num(t.olt_vid) === v && ((st.choice === 'none') ? t.router_vid === 'none' : num(t.router_vid) === (st.choice === 'tagged' ? v : st.vid));
 					})[0] : null);
 				if (!same && rec && rec.placed === false)
 					li.appendChild(E('span', { 'class': 'gpc-pending', 'title': notInForceWhy(rec) }, [ ' → ', deliveryWords(st, v), ' ',
@@ -1646,7 +1657,7 @@ return view.extend({
 			sec.appendChild(P(_('The OLT set up these services on another port. The module delivers them to the router.'), 'gpa-muted gpa-small gpc-note'));
 		/* the local VLAN settings (ONU Configuration), only when set */
 		const lo = m.local || {}, local = [];
-		const vidOf = function(v) { return (v === 'untagged') ? _('untagged') : String(v); };
+		const vidOf = function(v) { return (v === 'untagged') ? _('untagged') : (v === 'none') ? _('off') : String(v); };
 		/* W1140: a setting omcid could not put in force says so here too (placed false) */
 		const nif = function(o) { return (o && o.placed === false) ? ' ' + _('(not in force)') : ''; };
 		if (lo.untag && lo.untag.olt_vid != null)
@@ -1770,6 +1781,7 @@ return view.extend({
 					(gsvg.serviceLanes({ services: [ otherU ] }).lanes[0] || {}).title || _('VLAN %d').format(+u0))
 				: _('For a router port without VLANs.')),
 			radio('vlan', _('Another VLAN'), _('The router uses this VLAN; the module changes it to VLAN %d for the operator.').format(v), vid),
+			radio('none', _('Do not deliver'), _('The module drops this service, both ways, so none of its traffic reaches the router.')),
 			err
 		]);
 		const pick = function() {
@@ -1781,7 +1793,7 @@ return view.extend({
 			if (c.choice === 'vlan') {
 				const n = +vid.value;
 				if (!/^[0-9]+$/.test(String(vid.value).trim()) || n < 1 || n > 4094) {
-					dom.content(err, _('Enter a VLAN from 1 to 4094.'));
+					ppt.content(err, _('Enter a VLAN from 1 to 4094.'));
 					return;
 				}
 				if (n === v)
@@ -1791,7 +1803,7 @@ return view.extend({
 					const taken = svcs.some(function(x) { return x && x !== sv && num(x.router && x.router.vid) === n; }) ||
 						tvItems(tv).map(tvPair).some(function(x) { return x.r === String(n) && x.o !== String(v); });
 					if (taken) {
-						dom.content(err, _('VLAN %d already carries another service to the router.').format(n));
+						ppt.content(err, _('VLAN %d already carries another service to the router.').format(n));
 						return;
 					}
 					c.vid = n;
@@ -1803,7 +1815,7 @@ return view.extend({
 				return (r === true) ? null : r;
 			}).filter(function(x) { return x; })[0];
 			if (bad) {
-				dom.content(err, String(bad));
+				ppt.content(err, String(bad));
 				return;
 			}
 			[ [ 'uvlan', ed.uvlan ], [ 'tvlan', ed.tvlan ] ].forEach(function(k) {
@@ -1816,7 +1828,7 @@ return view.extend({
 				dlg.close();
 				self.renderAll();
 			}).catch(function(e) {
-				dom.content(err, _('The choice could not be kept: %s').format(e && e.message ? e.message : String(e)));
+				ppt.content(err, _('The choice could not be kept: %s').format(e && e.message ? e.message : String(e)));
 			});
 		};
 		let dlg = null;
@@ -1837,57 +1849,69 @@ return view.extend({
 		if (!this.uciOk || !tv || tv.present !== true || !Array.isArray(tv.services) || !tv.services.length || tv.services[0].service == null)
 			return null;
 		const set = uci.get('gpon', 'onu', 'mc_vlan') != null;
-		return ((tv.choosable && tv.choosable.ok === true) || set || tv.choice) ? String(tv.services[0].service) : null;
+		return ((tv.choosable && (tv.choosable.ok === true || tv.choosable.off === true)) || set || tv.choice) ? String(tv.services[0].service) : null;
 	},
 
 	chooseTv: function() {
 		const self = this, tv = this.tv || {}, now = (tv.choosable && tv.choosable.now) || null;
+		const vlanOk = !!(tv.choosable && tv.choosable.ok === true), offOk = !!(tv.choosable && tv.choosable.off === true);
 		const svcs = (this.map && Array.isArray(this.map.services)) ? this.map.services : [];
 		const tvSvc = String((tv.services && tv.services[0] && tv.services[0].service) || '');
 		const cur = tvChoiceOf(uci.get('gpon', 'onu', 'mc_vlan'));
 		const name = 'gpc-tvd';
-		const radio = function(val, label, note, extra) {
+		const radio = function(val, label, note, extra, dis) {
 			const r = E('input', { 'type': 'radio', 'name': name, 'value': val, 'id': name + '-' + val });
+			if (dis)
+				r.disabled = true;
 			if ((cur ? cur.choice : 'auto') === val)
 				r.checked = true;
 			return E('div', { 'class': 'gpc-choice' }, [ r, ' ', E('label', { 'for': name + '-' + val }, [ label ]),
 				note ? E('div', { 'class': 'gpa-small gpa-muted gpc-choice-note' }, [ note ]) : '', extra || '' ]);
 		};
 		const vid = E('input', { 'type': 'number', 'min': '1', 'max': '4094', 'class': 'cbi-input-text gpc-vid', 'aria-label': _('Router VLAN') });
+		if (!vlanOk && !(cur && cur.choice === 'vlan'))
+			vid.disabled = true;
 		if (cur && cur.choice === 'vlan')
 			vid.value = String(cur.vid);
-		vid.addEventListener('focus', function() { const r = document.getElementById(name + '-vlan'); if (r) r.checked = true; });
+		vid.addEventListener('focus', function() { const r = document.getElementById(name + '-vlan'); if (r && !r.disabled) r.checked = true; });
 		const err = E('div', { 'class': 'gpc-err', 'aria-live': 'polite' });
 		const engine = !now ? null : now.untagged ? _('untagged') : (num(now.vid) != null) ? _('VLAN %d').format(num(now.vid)) : null;
+		const whyNoVlan = !vlanOk ? (notInForceWhy(tv.choosable) || '') : '';
 		const body = E('div', { 'class': 'gpc-form' }, [
 			P(_('Choose how the router receives TV and asks for channels.')),
 			radio('auto', _('Automatic', 'delivery choice'), engine ? _('As the OLT set up the router\'s port. Now: %s.').format(engine) : _('As the OLT set up the router\'s port.')),
-			radio('untagged', _('Untagged', 'delivery choice'), _('For a router port without VLANs.')),
-			radio('vlan', _('Another VLAN'), _('The router receives TV and asks for channels on this VLAN; the module changes it to the VLAN the OLT uses.'), vid),
+			radio('untagged', _('Untagged', 'delivery choice'), vlanOk ? _('For a router port without VLANs.') : whyNoVlan, null,
+				!vlanOk && !(cur && cur.choice === 'untagged')),
+			radio('vlan', _('Another VLAN'), vlanOk ? _('The router receives TV and asks for channels on this VLAN; the module changes it to the VLAN the OLT uses.') : whyNoVlan, vid,
+				!vlanOk && !(cur && cur.choice === 'vlan')),
+			radio('none', _('Do not deliver'), _('The router does not receive TV; its channel requests are not passed on.'), null,
+				!offOk && !(cur && cur.choice === 'none')),
 			err
 		]);
 		const save = function() {
 			const r = body.querySelector('input[name="' + name + '"]:checked');
 			const c = r ? r.value : 'auto';
 			let val = null;
-			if (c === 'untagged')
+			if (c === 'none')
+				val = 'x';
+			else if (c === 'untagged')
 				val = 'u';
 			else if (c === 'vlan') {
 				const n = +vid.value;
 				if (!/^[0-9]+$/.test(String(vid.value).trim()) || n < 1 || n > 4094) {
-					dom.content(err, _('Enter a VLAN from 1 to 4094.'));
+					ppt.content(err, _('Enter a VLAN from 1 to 4094.'));
 					return;
 				}
 				/* the router's VLAN must not already carry another service */
 				if (svcs.some(function(x) { return x && String(x.id) !== tvSvc && num(x.router && x.router.vid) === n; })) {
-					dom.content(err, _('VLAN %d already carries another service to the router.').format(n));
+					ppt.content(err, _('VLAN %d already carries another service to the router.').format(n));
 					return;
 				}
 				val = String(n);
 			}
 			const bad = gpon.vKey('gpon.onu.mc_vlan')('onu', val == null ? '' : val);
 			if (bad !== true) {
-				dom.content(err, String(bad));
+				ppt.content(err, String(bad));
 				return;
 			}
 			if (val == null)
@@ -1898,7 +1922,7 @@ return view.extend({
 				dlg.close();
 				self.renderAll();
 			}).catch(function(e) {
-				dom.content(err, _('The choice could not be kept: %s').format(e && e.message ? e.message : String(e)));
+				ppt.content(err, _('The choice could not be kept: %s').format(e && e.message ? e.message : String(e)));
 			});
 		};
 		const dlg = gpon.dialog({ title: _('TV: what the router gets'), body: body,
@@ -1910,9 +1934,10 @@ return view.extend({
 	tvChoiceLine: function() {
 		const tv = this.tv || {}, ch = tv.choice || null;
 		const staged = this.uciOk ? tvChoiceOf(uci.get('gpon', 'onu', 'mc_vlan')) : null;
-		const applied = !ch ? null : (ch.router_vid === 'untagged' || ch.router_vid === 'u') ? { choice: 'untagged' }
+		const applied = !ch ? null : (ch.router_vid === 'none') ? { choice: 'none' }
+			: (ch.router_vid === 'untagged' || ch.router_vid === 'u') ? { choice: 'untagged' }
 			: (num(ch.router_vid) != null) ? { choice: 'vlan', vid: num(ch.router_vid) } : null;
-		const words = function(c) { return !c ? _('automatic') : (c.choice === 'untagged') ? _('untagged (no VLAN)') : _('VLAN %d').format(c.vid); };
+		const words = function(c) { return !c ? _('automatic') : (c.choice === 'none') ? _('not delivered') : (c.choice === 'untagged') ? _('untagged (no VLAN)') : _('VLAN %d').format(c.vid); };
 		const same = (!staged && !applied) || (staged && applied && staged.choice === applied.choice && staged.vid === applied.vid);
 		if (!same)
 			return E('p', { 'class': 'gpa-small gpc-pending', 'data-tv-choice': 'staged' }, [ _('TV to the router: %s').format(words(staged)), ' ',
@@ -2054,6 +2079,9 @@ return view.extend({
 				return gpon.trialBusyText(null).then(function(t) { gpon.notify(false, t); });
 			if (r && r.code === 'needs-values' && f.fix.kind === 'ask')
 				return self.askForm(f);
+			/* still running after the backend's wait (an identity fix's trial): the page's 10-s refresh shows how it ended */
+			if (r && r.code === 'pending')
+				return gpon.notify(true, _('The change is still being made: this page shows it when it is done.'));
 			if (!r || !r.ok)
 				return gpon.notify(false, _('The change was not made: %s').format(why(r)));
 			if (r.code === 'unchanged')
@@ -2099,6 +2127,8 @@ return view.extend({
 						actions: [ { label: _('Cancel'), cancel: true, cls: 'gpa-btn cbi-button-neutral' },
 							{ label: _('Undo anyway'), icon: 'undo', cls: 'cbi-button-action important', fn: function() { resolve(self.undoFinding(f, true)); } } ] });
 				});
+			if (r && r.code === 'pending')
+				return gpon.notify(true, _('Still undoing: this page shows it when it is done.'));
 			if (!r || !r.ok)
 				return gpon.notify(false, _('Undo failed: %s').format(why(r)));
 			gpon.notify(true, _('Undone: %s').format(w.action || w.title));
@@ -2163,7 +2193,7 @@ return view.extend({
 							pb.set(String(r.device.label || r.device.name), null);
 						} });
 				} });
-			dom.content(presetBox, [ E('label', { 'for': 'gpc-ask-preset' }, [ _('The operator\'s ONT model') ]), pb.node,
+			ppt.content(presetBox, [ E('label', { 'for': 'gpc-ask-preset' }, [ _('The operator\'s ONT model') ]), pb.node,
 				E('div', { 'class': 'gpc-where' }, [ gpon.icon('info', 16), _('The module then answers the OLT as this model.') ]), modelErr ]);
 		}
 		/* the values the OLT reads: set on their one home (its help says where each is found on the operator's ONT) */
@@ -2524,7 +2554,7 @@ return view.extend({
 		this.renderAll();
 		const sec = this.root && this.root.querySelector('[data-sec="tv"]');
 		if (sec && sec.scrollIntoView)
-			sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+			ppt.reveal(sec, { behavior: 'smooth', block: 'start' });
 	},
 
 	/* ---------------------------------------------------------------- speeds and priorities (QoS) */
@@ -2719,14 +2749,10 @@ return view.extend({
 		else
 			kids.push(E('p', { 'class': 'gpa-small gpa-muted gpc-more' }, [ _('Expert mode adds the speeds and priorities (QoS) and the details for experts to this page.'), ' ',
 				E('a', { 'href': L.url('admin/gpon/config_onu') }, [ _('Open the switch ›') ]) ]));
-		/* TASKS #765: the reader stays where they were. Swapping the whole page moves the browser's scroll position: its scroll
-		 * anchor is in the removed nodes (footstrap: re-anchored to the page's top, "Use this choice" 387 -> 75 px), and the
-		 * diagrams are drawn only after the swap (gsvg.mount reads its box), so for that moment a shorter page clamps it */
-		const sx = window.scrollX, sy = window.scrollY;
-		dom.content(this.root, kids);
+		/* TASKS #765 / W1410: the reader stays where he was — ppt.content() holds him once the diagrams are drawn too (gsvg.mount
+		 * reads its box after the swap, in this same task: until then the page is short and the browser clamps its scroll) */
+		ppt.content(this.root, kids);
 		this.mounts.forEach(function(x) { gsvg.mount(x[0], x[1]); });
-		if (window.scrollY !== sy)
-			window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
 		if (this.P) {
 			this.liveSubscribe();
 			this.liveUpdate(false);
@@ -2775,6 +2801,12 @@ return view.extend({
 		this.liveOff = null;
 		this.liveKey = null;
 		this.root = E('div', { 'class': 'gpc-page' });
+		/* a diagram that redraws itself (its box changed width) starts from its spec: the live rates this page painted on its
+		 * lanes are painted again at once from the newest sample (gsvg.mount's 'gsvg:drawn'; TASKS #839) */
+		this.root.addEventListener('gsvg:drawn', L.bind(function() {
+			if (this.P)
+				this.liveUpdate(false);
+		}, this));
 		const page = E('div', {}, [
 			E('h2', {}, [ _('Connection') ]),
 			E('div', { 'class': 'cbi-map-descr' }, [ _('The state of the fibre link, step by step, and what to do when something is wrong.') ]),

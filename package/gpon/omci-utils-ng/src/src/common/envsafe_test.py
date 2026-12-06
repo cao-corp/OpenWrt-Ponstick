@@ -13,18 +13,31 @@ both CRCs good -> copy 0 only for flags (1,0), else copy 1; one good -> that one
   · noop     = rc 0 written=0, the file byte-identical
   · check    = the boot check's verdict, the flag file present with that verdict (absent when ok; a stale one removed)
 then the REAL dumps (positive controls, verdict only — no value is printed): the spare's mtd1 must read ok at 0x40000, and
-a pretend base of 0x50000 must read geometry. Then each MUTANT of the layer (a copy with one check removed) must fail a case.
+a pretend base of 0x50000 must read geometry.
+ONE COPY (W1434 part ZB): a T&W board's env (port_scoping/scripts/pmg3000_sim.py's unit env: ONE 64 KiB copy, a 4-byte CRC,
+env_offs=0x60000) under a one-line /etc/fw_env.config is read and written like the pair: a write lands (rc 0 written=1),
+and the file, read back with pmg3000_sim's own parser, has a good CRC, still has no flag byte, holds the batch's change and
+every other variable byte for byte; a delete likewise; the boot check reads ok; an unchanged batch is a silent noop; its
+env_offs against the wrong pretend base still reads geometry (refused, nothing written).
+PREINIT: omng_uenv_preinit_cfg on every /proc/mtd form of env_copies_vectors.json (no /etc/fw_env.config): the copies the
+file it writes names (none = no file, a stale one removed) — the rule uboot-envtools files/lantiq applies in shell
+(fwenv_safety_check.py runs that one over the same vectors); /etc/fw_env.config present -> NULL.
+Then each MUTANT of the layer (a copy with one check removed) must fail a case.
 
   envsafe_test.py --mips-build "<cc cmd with {dir} {out}>" --work <.../build/scratch/envsafe> [--dump FILE ...] [--mutants]
 rc 0 all PASS · 1 a case FAILED (or a mutant survived) · 2 BROKEN PROBE (the program did not run; a positive control wrote
-nothing; a dump missing)
+nothing; a dump missing; pmg3000_sim.py or the vectors missing)
 """
-import argparse, os, re, shutil, struct, subprocess, sys, zlib
+import argparse, json, os, re, shutil, struct, subprocess, sys, zlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 from image_box import run_root  # noqa: E402  (W929: THE image box)
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
+VECTORS = os.path.join(HERE, "env_copies_vectors.json")
+SIM_DIR = os.path.realpath(os.path.join(HERE, "..", "..", "..", "port_scoping", "scripts"))   # pmg3000_sim.py (W1305)
+CFG_PAIR = "/dev/envfile 0x0 0x10000 0x10000\n/dev/envfile 0x40000 0x10000 0x10000\n"
+CFG_ONE = "/dev/envfile 0x0 0x10000 0x10000\n"
 SRC = ["envsafe_prog.c", "omng_env.c", "omng_env.h", "omng_envsafe.h", "omng_envguard.h", "omng_paths.h"]
 ES = 0x10000
 FLAG = "/var/run/omci-ng/uboot_env_unsafe"
@@ -101,14 +114,14 @@ def cases():
     yield ("no_offs_write", image(NEW, 1), image(OLD, 0), "40000", [("rebootcause", "0")], "written")
 
 
-def build_root(R, prog, raw):
+def build_root(R, prog, raw, cfg=CFG_PAIR):
     if os.path.lexists(R):
         shutil.rmtree(R)
     for d in ("etc", "dev", "proc", "tmp", "var/lock", "var/run/omci-ng", "bin"):
         os.makedirs(os.path.join(R, d))
     open(os.path.join(R, "dev/null"), "w").close()
-    open(os.path.join(R, "etc/fw_env.config"), "w").write("/dev/envfile 0x0 0x10000 0x10000\n"
-                                                           "/dev/envfile 0x40000 0x10000 0x10000\n")
+    if cfg is not None:
+        open(os.path.join(R, "etc/fw_env.config"), "w").write(cfg)
     open(os.path.join(R, "dev/envfile"), "wb").write(raw)
     shutil.copy(prog, os.path.join(R, "bin/prog"))
     os.chmod(os.path.join(R, "bin/prog"), 0o755)
@@ -183,6 +196,125 @@ def one_case(work, prog, name, c0, c1, base, req, want, quiet=False):
     return not why, "; ".join(why)
 
 
+def tw_sim():
+    """pmg3000_sim (W1305: the simulated PMG3000-D20B — its unit env is ONE 64 KiB copy, CRC32 + data, env_offs=0x60000), or None"""
+    if not os.path.isfile(os.path.join(SIM_DIR, "pmg3000_sim.py")):
+        return None
+    sys.path.insert(0, SIM_DIR)
+    import pmg3000_sim                               # noqa: E402
+    return pmg3000_sim
+
+
+# name, file base, request ("check" | [(name, value)...]), expectation ("written" | "refused" | "noop" | "check:<verdict>")
+ONE_COPY = [
+    ("onecopy_write", "60000", [("rebootcause", "0")], "written"),
+    ("onecopy_two_and_delete", "60000", [("rebootcause", "1"), ("active_image", "")], "written"),
+    ("onecopy_unknown_base", None, [("rebootcause", "0")], "written"),
+    ("onecopy_noop_silent", "60000", [("active_image", "B")], "noop"),
+    ("onecopy_check", "60000", "check", "check:ok"),
+    ("onecopy_geometry", "40000", "check", "check:geometry"),
+    ("onecopy_geometry_write", "40000", [("rebootcause", "0")], "refused"),
+]
+
+
+def one_copy_case(work, prog, sim, name, base, req, want):
+    """-> (ok, text) or (None, text) for a broken probe"""
+    R = os.path.join(work, "root")
+    pairs0 = sim.unit_env()
+    raw0 = sim.env_bytes(pairs0)
+    build_root(R, prog, raw0, CFG_ONE)
+    flagp = os.path.join(R, FLAG.lstrip("/"))
+    if req == "check" and want == "check:ok":
+        open(flagp, "w").write("stale\n")            # a stale flag from an earlier boot must be removed
+    out = run_prog(R, ["check"] if req == "check" else ["set"] + ["%s=%s" % kv_ for kv_ in req], base)
+    raw1 = open(os.path.join(R, "dev/envfile"), "rb").read()
+    why = []
+    if want.startswith("check:"):
+        v = want.split(":", 1)[1]
+        m = re.match(r"verdict=(\w+)$", out)
+        if not m:
+            return None, "no verdict line: %r" % out
+        if m.group(1) != v:
+            why.append("verdict %s, want %s" % (m.group(1), v))
+        has = os.path.exists(flagp)
+        if v == "ok" and has:
+            why.append("flag file present after ok")
+        if v != "ok" and (not has or not open(flagp).read().startswith(v + ": ")):
+            why.append("flag file missing or not '%s: …'" % v)
+        if raw1 != raw0:
+            why.append("the check WROTE the env")
+        return not why, "; ".join(why)
+    m = re.match(r"rc=(-?\d+) written=([01]) why=(.*)$", out)
+    if not m:
+        return None, "no rc line: %r" % out
+    rc, wr, txt = int(m.group(1)), m.group(2) == "1", m.group(3)
+    if want in ("refused", "noop"):
+        if want == "refused" and (rc != EPROTO or wr):
+            why.append("rc %d written %d (want %d, refused)" % (rc, wr, EPROTO))
+        if want == "noop" and (rc != 0 or wr or txt):
+            why.append("rc %d written %d why %r (want a silent noop)" % (rc, wr, txt))
+        if raw1 != raw0:
+            why.append("the env file changed")
+        return not why, "; ".join(why)
+    # written: read back with the SIMULATOR's parser (its own model of T&W's format: CRC32 over bytes 4.., no flag byte)
+    exp = dict(pairs0)
+    for k, v in req:
+        if v:
+            exp[k] = v
+        else:
+            exp.pop(k, None)
+    ok, pairs1 = sim.env_parse(raw1)
+    if rc != 0 or not wr:
+        why.append("rc %d written %d why %r (want 0, written)" % (rc, wr, txt))
+    if len(raw1) != len(raw0):
+        why.append("the file is %d bytes, was %d" % (len(raw1), len(raw0)))
+    if not ok:
+        why.append("the written copy's CRC (bytes 4.., no flag byte) is wrong")
+    elif dict(pairs1) != exp:
+        why.append("variables differ from the old env + the batch: %s" % sorted(
+            k for k in set(exp) | set(dict(pairs1)) if exp.get(k) != dict(pairs1).get(k)))
+    if raw1 == raw0:
+        return None, "positive control wrote nothing"
+    return not why, "; ".join(why)
+
+
+def preinit_cfg_copies(text):
+    """the copies a written config names: [[dev, offset]...]; every line must be <dev> <off> 0x10000 0x10000"""
+    out = []
+    for l in text.splitlines():
+        f = l.split()
+        if len(f) != 4 or f[2:] != ["0x10000", "0x10000"]:
+            return None
+        out.append(f[:2])
+    return out
+
+
+def preinit_cases(work, prog):
+    """-> [(name, ok, text)] or None (broken probe)"""
+    try:
+        vec = json.load(open(VECTORS))["vectors"]
+    except (OSError, ValueError, KeyError):
+        return None
+    res = []
+    for v in vec:
+        R = os.path.join(work, "root")
+        build_root(R, prog, b"", None)
+        open(os.path.join(R, "proc/mtd"), "w").write(v["proc_mtd"])
+        tmpc = os.path.join(R, "tmp/pre.cfg")
+        open(tmpc, "w").write("stale\n")             # a config left by an earlier run must not stand for this unit's
+        out = run_prog(R, ["preinit", "/tmp/pre.cfg"], None)
+        if out != "cfg=/tmp/pre.cfg":
+            return None
+        got = preinit_cfg_copies(open(tmpc).read()) if os.path.exists(tmpc) else []
+        res.append(("preinit_" + v["name"], got == v["copies"], "" if got == v["copies"] else "names %r, want %r" % (got, v["copies"])))
+    R = os.path.join(work, "root")
+    build_root(R, prog, b"", CFG_PAIR)
+    open(os.path.join(R, "proc/mtd"), "w").write(vec[0]["proc_mtd"])
+    out = run_prog(R, ["preinit", "/tmp/pre.cfg"], None)
+    res.append(("preinit_config_present", out == "cfg=none" and not os.path.exists(os.path.join(R, "tmp/pre.cfg")), out))
+    return res
+
+
 def run_all(work, prog, dumps, quiet=False):
     fails = 0
     for name, c0, c1, base, req, want in cases():
@@ -191,6 +323,29 @@ def run_all(work, prog, dumps, quiet=False):
             if not quiet:
                 print("%-26s BROKEN PROBE: %s" % (name, txt))
             return None
+        fails += not ok
+        if not quiet:
+            print("%-26s %s %s" % (name, "PASS" if ok else "FAIL", txt))
+    tw = tw_sim()
+    if tw is None:
+        if not quiet:
+            print("one copy: BROKEN PROBE: no %s/pmg3000_sim.py" % SIM_DIR)
+        return None
+    for name, base, req, want in ONE_COPY:
+        ok, txt = one_copy_case(work, prog, tw, name, base, req, want)
+        if ok is None:
+            if not quiet:
+                print("%-26s BROKEN PROBE: %s" % (name, txt))
+            return None
+        fails += not ok
+        if not quiet:
+            print("%-26s %s %s" % (name, "PASS" if ok else "FAIL", txt))
+    pre = preinit_cases(work, prog)
+    if pre is None:
+        if not quiet:
+            print("preinit: BROKEN PROBE (no vectors %s, or the program gave no cfg= line)" % VECTORS)
+        return None
+    for name, ok, txt in pre:
         fails += not ok
         if not quiet:
             print("%-26s %s %s" % (name, "PASS" if ok else "FAIL", txt))
@@ -221,6 +376,11 @@ MUTANTS = [
     ("noop_refused", "omng_env.c", "if (!any && !(e->flags & UENV_SYNC_COPIES)) return 0;", ""),
     ("file_base_ignored", "omng_env.c", "g->abs = base + (u64)d->offset;\n\t\tg->known = true;\n\t}\n#endif",
      "g->abs = base + (u64)d->offset;\n\t\tg->known = false;\n\t}\n#endif"),
+    ("preinit_always_pair", "omng_env.c", "u32 copies = at >= 0 ? omng_envsafe_copies(r[at].size) : 0;",
+     "u32 copies = at >= 0 ? 2 : 0;"),
+    ("pair_rule_too_early", "omng_envsafe.h", "size >= OMNG_ENVSAFE_COPY1_OFF + OMNG_ENVSAFE_COPY_SIZE ? 2",
+     "size >= OMNG_ENVSAFE_COPY1_OFF ? 2"),
+    ("preinit_stale_kept", "omng_env.c", "\tif (!copies) {\n\t\tunlink(tmpcfg);", "\tif (!copies) {\n\t\t(void)0;"),
 ]
 
 

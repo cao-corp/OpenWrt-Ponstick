@@ -467,6 +467,14 @@ int omcid_mer_collect(struct omci_ctx *ctx, struct mib *mib, u16 class_id, u16 i
 	}
 	r->cprop = class_prop(class_id);
 	r->name = class_name(class_id, cls);
+	{
+		/* r684 part MB2: the layout attr_info prints from (its model row: omcid_model_of, the same call) — never inferred
+		 * again by a reader from the OMCC version (the identity may state the layout: omcid_layout_stated) */
+		const struct omcid_lib_class *lib = cls->attrs ? omcid_persona_lib_of(cls) : NULL;
+		const struct omcid_model_class *mc = omcid_model_of(cls);
+		r->added = lib ? lib->added : 0u;
+		r->layout = (lib && !lib->added) ? 0u : (mc && mc == omcid_model_layout(class_id, 2u)) ? 2u : 1u;
+	}
 	for (u8 n = 1; n <= 16; n++)
 		if (!attr_info(ctx, class_id, cls, n, &at[n - 1]))
 			at[n - 1].valid = false;

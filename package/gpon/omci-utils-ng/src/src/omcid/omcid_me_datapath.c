@@ -20,6 +20,8 @@
 #include "omcid.h"
 #include "omcid_qos.h"   /* the QoS group finishes ME 262 / 268 (TASKS #375) */
 #include "omcid_mcast.h" /* omci_api_gem_interworking_tp_op_state_get (stock2 @0x43b378), ported for ME 281 */
+#include "omcid_persona.h"   /* W1439 part FHB: omcid_accept_answers_done (the carry rules below) */
+#include "omcid_present.h"   /* W1439 part FHB: the one list "configured, not run as asked"; a pointer the binding sent nowhere */
 #include "base/base.h"
 #include <string.h>
 
@@ -27,6 +29,27 @@
  * get_be16 (W906, measured): read through the struct, GCC knows the member's alignment and merges the two byte loads into
  * one lhu; through get_be16's pointer it does not (+72 B of .text over this file's eleven calls) */
 static u16 dp_rd16(const struct me *m, u16 off) { return (u16)((u32)m->data[off] << 8 | m->data[off + 1]); }
+
+/* W1439 part FHB: the action (Create / Set) whose class validate is running — dp_create / dp_set set it around their validate
+ * calls, 0 outside them (a validate called on its own carries nothing). The carry rules below read it: the profile's answer to a
+ * refused write is per action (omcid_accept_answers_done) */
+static u8 dp_vact;
+static enum omci_result dp_validate(me_validate_fn vf, u8 act, struct mib *mib, const struct me *me, const u8 *data, u16 *exec)
+{
+	enum omci_result r;
+	u8 was = dp_vact;
+	dp_vact = act;
+	r = vf(mib, me, data, exec);
+	dp_vact = was;
+	return r;
+}
+
+/* W1439 part FHB: THE CARRY RULES' COMMON TEST — an OLT frame's Create / Set, under a profile that answers done what the class
+ * refuses (the default policy; a model's `success` rule — never a `refuse` one, where stock2's refusal stands) */
+static bool carry_ok(const struct mib *mib, u16 cls)
+{
+	return dp_vact && mib && mib->origin == OMCID_ORIGIN_OLT && omcid_accept_answers_done(cls, dp_vact);
+}
 
 /* ================================================================== shared generic datapath action handlers
  * Exported (omcid.h): the later handler groups wire these same handlers into their classes (the bridge group does). */
@@ -89,7 +112,7 @@ enum omci_result dp_create(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 	me_validate_fn vf = omcid_class_validate(me->cls);
 	if (vf) {
 		u16 exec = 0;
-		result = vf(mib, me, me->data, &exec);
+		result = dp_validate(vf, OMCI_ACT_CREATE, mib, me, me->data, &exec);
 		/* the first validate is the create worker's, BEFORE mib_me_create (0x429c9e-0x429d22): its rc -> 1, a
 		 * set-by-create attribute flagged -> 3 + those; either refusal leaves no ME and runs no shutdown
 		 * (mib_me_discard). A flagged attribute OUTSIDE the set-by-create mask passes here and fails in the init's
@@ -111,7 +134,7 @@ enum omci_result dp_create(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 		 * same data gives the same verdict; what the second run adds is its side effects - 268's me_attr_get of
 		 * ONU-G (its serial-number getter, a driver read - #375 phase 3, r604 k215). */
 		exec = 0;
-		(void)vf(mib, me, me->data, &exec);   /* me_data_write does not test the rc (@0x40b06e) */
+		(void)dp_validate(vf, OMCI_ACT_CREATE, mib, me, me->data, &exec);   /* me_data_write does not test the rc (@0x40b06e) */
 		if (exec & omcid_me_valid_mask(mib, me->cls))
 			result = OMCI_MR_PROC_ERR;            /* -7 -> 1 */
 	}
@@ -162,7 +185,7 @@ enum omci_result dp_set(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 	}
 	if (result == OMCI_MR_OK && omcid_class_validate(me->cls)) {
 		u16 exec = 0;
-		enum omci_result v = omcid_class_validate(me->cls)(mib, me, stage, &exec);
+		enum omci_result v = dp_validate(omcid_class_validate(me->cls), OMCI_ACT_SET, mib, me, stage, &exec);
 		if (v != OMCI_MR_OK) {
 			result = OMCI_MR_PROC_ERR;
 		} else if (exec & mask) {
@@ -287,6 +310,28 @@ static const struct me_attr gemctp_attrs[] = {
  * validate reads the OMCC-version mask (omci ctx+4416). Set by gemctp_create/gemctp_set around dp_create/dp_set. */
 static struct omci_ctx *gemctp_vctx;
 
+/* stock2's validate requires the upstream traffic-management pointer to name a priority queue (below): ONU-G attribute 4 (as the
+ * OLT reads it) 0, or 2 with the session's OMCC version in mask 1020 */
+static bool us_pq_named(const struct omci_ctx *ctx, u8 tm)
+{
+	return tm == 0 || (tm == 2 && omcid_omcc_isset(ctx, 1020u));
+}
+
+/* OMCID-FIX(ctp queue carried) — W1439 part FHB: A GEM PORT NETWORK CTP WHOSE UPSTREAM QUEUE THE MODULE NEITHER HOLDS NOR SHOWS IS
+ * CARRIED OUT on its own T-CONT. Stock2 refuses the Create / Set (attribute 4), and under a profile that answers such a write done
+ * (the default policy, a `success` rule) the OLT was told "done" while nothing was built: the GEM port network CTP was stored, its
+ * GEM interworking TP after it refused too (no CTP), and the service the OLT set up never existed (a FiberHome OLT naming an
+ * upstream queue of its own ONT's numbering). Carried here: the direction carries upstream traffic, the T-CONT the CTP names
+ * exists, the pointer names no ME 277 and is no id the binding sent nowhere (a QoS entity a model SHOWS keeps its refusal,
+ * omcid_present_nowhere) -> attribute 4 is not flagged, the OLT's value is kept as written (it reads it back), and the GEM port
+ * runs on the T-CONT's first upstream queue (omcid_gemctp_us_queue OMCID_USQ_CARRIED: tcont_first_queue, the queue the engine
+ * takes where a CTP names the T-CONT itself) and is recorded `carried` in "configured, not run as asked". A `refuse` rule
+ * (ma5671a_own) keeps stock2's refusal; a T-CONT the module lacks keeps its refusal (attribute 2) under every profile */
+static bool usq_carry(struct mib *mib, u16 tcont, u16 tm_us, u8 dir)
+{
+	return (dir & 1u) && mib_me_find(mib, 262, tcont) && !omcid_present_nowhere(mib, 277, tm_us) && carry_ok(mib, 268);
+}
+
 /* me_validate (DATA: stock2 @0x417948): the generic validate; ONU-G (256,0) must exist and its attr 4 (traffic management
  * option) is read (either failure -> processing error). Direction 2 (DS only) -> nothing else. A T-CONT pointer != 0 must
  * resolve (else attr 2). The US traffic-management pointer: option 0 -> it must be a priority queue; option 2 AND the
@@ -315,9 +360,7 @@ enum omci_result omcid_gemctp_validate(struct mib *mib, const struct me *me, con
 		*exec_mask |= 0x4000u;
 		tcont_bad = true;
 	}
-	if (tm == 0) {
-		pq_check = true;
-	} else if (tm == 2 && omcid_omcc_isset(gemctp_vctx, 1020u)) {
+	if (us_pq_named(gemctp_vctx, tm)) {
 		pq_check = true;
 	} else if (tm == 1) {
 		if (tcont == tm_us && !mib_me_find(mib, 262, tm_us))
@@ -325,7 +368,7 @@ enum omci_result omcid_gemctp_validate(struct mib *mib, const struct me *me, con
 	} else if (tcont_bad) {
 		*exec_mask |= 0x1000u;
 	}
-	if (pq_check && !mib_me_find(mib, 277, tm_us))
+	if (pq_check && !mib_me_find(mib, 277, tm_us) && !usq_carry(mib, tcont, tm_us, data[4]))   /* OMCID-FIX(ctp queue carried) */
 		*exec_mask |= 0x1000u;
 	return OMCI_MR_OK;
 }
@@ -376,26 +419,51 @@ static bool gem2pq_alloc(struct omci_ctx *ctx, struct mib *mib, const u8 *d, boo
 	return false;
 }
 
+/* OMCID-FIX(tcont first queue) — W1433 AU6: the T-CONT's first upstream queue is the first ME 277 (instance order) whose
+ * Related port (attribute 6, data 9-12) names this T-CONT in its high 16 bits; stock2's formula
+ * ((T-CONT & 0x7fff) + 0x1000) << 3 only when the MIB holds none. The formula assumes 8 upstream queues per T-CONT, which
+ * every 8-queue template and persona has (0x8000 + 8t: the walk finds the same queue). The 4-queue templates (*_4q.ini;
+ * data_1g_4q.ini l.113-121: T-CONT 0x8001 owns 0x8004-0x8007) broke it: 0x8001 got 0x8008, T-CONT 0x8002's queue, and
+ * T-CONTs 0x8004-0x8007 got queues that do not exist. */
+static u16 tcont_first_queue(struct mib *mib, u16 tcont)
+{
+	for (struct me *m = mib_me_next(mib, 277, NULL); m; m = mib_me_next(mib, 277, m))
+		if (get_be16(m->data + 9) == tcont)
+			return m->instance;
+	return (u16)(((tcont & 0x7fffu) + 0x1000u) << 3);
+}
+
 /* THE UPSTREAM QUEUE OF A GEM PORT (W1430 §4 (e)): the priority-queue pointer the module hands the driver for the GEM port on
  * CTP me (DATA: stock2 me_update @0x417730-0x417870), decided HERE once and read by the programming (gemctp_update, take
  * true) and by the owner's Service Map (omcid_place.c gem_read, take false: option 1's allocator read, never written). It
  * follows the traffic management option the module RUNS (omcid_traffic_management_opt: the template's, latched — what ONU-G
  * attribute 4 presents to the OLT never moves it), the direction (attr 3) and the two pointers (attr 2 T-CONT, attr 4 US):
  *   option 1 + direction 3: the allocator's queue (gem2pq_alloc) -> OMCID_USQ_ALLOC, or OMCID_USQ_NONE when it has none;
- *   option 2 + direction 3 + the two pointers equal: the T-CONT's first upstream queue ((T-CONT & 0x7fff) + 0x1000) << 3
- *     (@0x41785e-0x417870; gemctp_update stores it as attr 4 and switches ani_pcp on) -> OMCID_USQ_TCONT_FIRST;
+ *   option 2 + direction 3 + the two pointers equal: the T-CONT's first upstream queue (tcont_first_queue below; stock2:
+ *     ((T-CONT & 0x7fff) + 0x1000) << 3, @0x41785e-0x417870; gemctp_update stores it as attr 4 and switches ani_pcp on)
+ *     -> OMCID_USQ_TCONT_FIRST;
+ *   W1439 part FHB, OMCID-FIX(ctp queue carried): the direction carries upstream traffic, stock2's validate requires attr 4 to
+ *     name a queue (us_pq_named: ONU-G attribute 4 as the OLT reads it), it names none and the T-CONT exists — a CTP only the
+ *     carry rule let in (usq_carry: under any other profile it was refused) -> the T-CONT's first upstream queue, attr 4 kept as
+ *     the OLT wrote it, no ani_pcp switch -> OMCID_USQ_CARRIED (the driver gets what the same CTP naming that queue gets);
  *   otherwise attr 4 as stored -> OMCID_USQ_STORED — or OMCID_USQ_DOWN where the direction carries no upstream traffic
  *     (bit 0 clear: the api writes no upstream row; the pointer is handed all the same).
  * *pq = the pointer handed (unchanged on OMCID_USQ_NONE) */
 enum omcid_usq omcid_gemctp_us_queue(struct omci_ctx *ctx, struct mib *mib, const struct me *me, bool take, u16 *pq)
 {
 	const u8 *d = me->data;
+	const struct me *g;
 	u8 tm = omcid_traffic_management_opt(ctx);
 	if (tm == 1 && d[4] == 3)
 		return gem2pq_alloc(ctx, mib, d, take, pq) ? OMCID_USQ_ALLOC : OMCID_USQ_NONE;
 	if (tm == 2 && d[4] == 3 && get_be16(d + 2) == get_be16(d + 5)) {
-		*pq = (u16)(((get_be16(d + 2) & 0x7fffu) + 0x1000u) << 3);
+		*pq = tcont_first_queue(mib, get_be16(d + 2));
 		return OMCID_USQ_TCONT_FIRST;
+	}
+	if ((d[4] & 1u) && (g = mib_me_find(mib, 256, 0)) != NULL && us_pq_named(ctx, g->data[26]) &&
+	    !mib_me_find(mib, 277, get_be16(d + 5)) && mib_me_find(mib, 262, get_be16(d + 2))) {
+		*pq = tcont_first_queue(mib, get_be16(d + 2));   /* OMCID-FIX(ctp queue carried) */
+		return OMCID_USQ_CARRIED;
 	}
 	*pq = get_be16(d + 5);
 	return (d[4] & 1u) ? OMCID_USQ_STORED : OMCID_USQ_DOWN;
@@ -437,7 +505,11 @@ static enum omci_result gemctp_update(struct omci_ctx *ctx, struct mib *mib, str
 						  get_be16(d + 7),    /* attr5 Traffic desc prof ptr US */
 						  ds_pq,        /* attr7 Priority queue ptr DS (0xffff if absent) */
 						  get_be16(d + 13));  /* attr9 Traffic desc prof ptr DS */
-	return rc < 0 ? OMCI_MR_PROC_ERR : OMCI_MR_OK;
+	if (rc < 0)
+		return OMCI_MR_PROC_ERR;
+	if (usq == OMCID_USQ_CARRIED)   /* OMCID-FIX(ctp queue carried): "configured, not run as asked" */
+		omcid_present_not_run_carried(268, me->instance, omci_attr_bit(4));
+	return OMCI_MR_OK;
 }
 
 /* me_shutdown (DATA: stock2 @0x417a74): omci_api_gem_port_network_ctp_destroy(me_id, port id, US TD pointer = attr 5)
@@ -585,7 +657,11 @@ static enum omci_result gemiwtp_update(struct omci_ctx *ctx, struct mib *mib, st
 						 dp_rd16(me, 5),  /* attr4 Interworking TP ptr */
 						 me->data[11],    /* attr8 GAL loopback config */
 						 &l);
-	return rc != 0 ? OMCI_MR_PROC_ERR : OMCI_MR_OK;
+	if (rc != 0)
+		return OMCI_MR_PROC_ERR;
+	if (me->data[2] != 1 && me->data[2] != 5 && me->data[2] != 6)   /* OMCID-FIX(iw option kept): "configured, not run as asked" */
+		omcid_present_not_run_carried(266, me->instance, omci_attr_bit(2));
+	return OMCI_MR_OK;
 }
 
 /* attribute 6 (Operational state) — stock2's get handler op_state_get @0x4170f0 (record 266 attr 6): data_size must be 1
@@ -618,6 +694,16 @@ static enum omci_result gemiwtp_validate(struct mib *mib, const struct me *me, c
 	(void)me;
 	if (mib && !mib_me_find(mib, 268, (u16)((u32)data[0] << 8 | data[1])))
 		*exec |= 0x8000u;
+	/* OMCID-FIX(iw option kept) — W1439 part FHB: A GEM INTERWORKING TP WHOSE ONLY FAULT IS AN INTERWORKING OPTION STOCK2 HAS NO ARM
+	 * FOR is carried out. Stock2's default validate takes attribute 2 from {1, 5, 6} alone (omcid_validate_tbl.c vd_cp_266_2) and
+	 * refuses any other value (attribute 2, result 3); under a profile that answers such a write done (the default policy, a
+	 * `success` rule) the TP was stored and never built (a FiberHome OLT's vendor option value). Carried: every other check
+	 * passes (its CTP exists, every other attribute in range) -> not flagged, the OLT's value kept (it reads it back), and the
+	 * update programs what stock2's code does for an option it has no walk for (omci_api_gem_interworking_tp_update: the GEM IW TP
+	 * -> GPIX map and the GAL loopback, no bridge walk, no bridge direction — a TP-type-5 bridge port on it writes its downstream
+	 * GEM row as option 6 whatever the TP's option, omcid_api_bridge.c), recorded `carried`. A `refuse` rule keeps the refusal */
+	if (*exec == 0x4000u && carry_ok(mib, 266))
+		*exec = 0;
 	return OMCI_MR_OK;
 }
 

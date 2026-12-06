@@ -3,11 +3,12 @@
 """fh_mutate.py — every rule of `omng flash_health` is load-bearing (TASKS #607 item 2): each MUTANT below (one needle of
 src/flash_health replaced) must make its NAMED check FAIL; the unmutated copy must pass every check the mutants use first.
 
-    fh_mutate.py --top <omci-utils-ng> --work <dir> --host-cc "<cc + flags + includes>" --pure "<lib/ PURE sources>"
-                 --mips-cc "<cc + flags + includes + link flags>" --mips-lib <librt.a> --qemu Q
+    fh_mutate.py --top <omci-utils-ng> --work <dir> --qemu Q
 
 Each mutant: a copy of src/flash_health with ONE needle replaced (occurring exactly once, else BROKEN PROBE); from the copy the
-host unit test, the MIPS sandbox program and the standalone MIPS program are rebuilt; the named check must then fail:
+host unit test, the MIPS sandbox program and the standalone MIPS program are rebuilt by the Makefile's own commands
+(mutlib.rule_builder: build/host/fh_test, build/mips/flash_health.sbx, and that command without -DFH_SANDBOX); the named check
+must then fail:
   unit  build/host fh_test (its "FAIL fh:<name>" lines)
   sbx   fh_sbx.py --only sbx against the mutant's sandbox build
   mips  fh_sbx.py --only mips against the mutant's real program
@@ -17,6 +18,7 @@ The read-only and streaming guards are safety twins (write_sneaks_in → mips.re
 import argparse, os, re, shutil, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
+import mutlib  # noqa: E402
 import test_slots  # noqa: E402
 
 # (name, file, needle, replacement, side unit|sbx|mips, the check that must FAIL)
@@ -92,31 +94,28 @@ MUTANTS = [
     ("sfdp_short_accepted", "flash_health.c", "\t\t\tif (r >= 8) {", "\t\t\tif (r >= 0) {", "sbx", "sbx.mx_sfdp_short.err"),
     ("sfdp_busy_not_hard", "fh.h", "FH_E_SCAN_REFUSED | FH_E_SFDP_BUSY |", "FH_E_SCAN_REFUSED |", "sbx",
      "sbx.mx_sfdp_busy_forever.rc"),
+    # W1434 ZC: a part the door does not know (the GD25Q64, 8 MiB): spi-nor's SFDP copy, the chip's end, nothing claimed
+    ("plan_whole_window", "fh_core.c", "if (end > FH_ECC_MIN) units_of(FH_ECC_MIN, end, &s->u0, &s->u1);", "(void)end;",
+     "unit", "fh:gd.plan.all"),
+    ("density_in_bits", "fh_core.c", ": ((u64)w2 + 1) / 8;", ": ((u64)w2 + 1);", "unit", "fh:gd.sfdp.fields"),
+    ("qer_reserved_is_none", "fh_core.c", '{"sr2", 1, true}, {"sr2", 1, true},', '{NULL, -1, false}, {NULL, -1, false},',
+     "unit", "fh:gd.sfdp.qe"),
+    ("qe_from_door_sr2", "fh_core.c", 'str_eq(f->qe_reg, "sr2") && door_sr2_is_35h(st->jedec)', 'str_eq(f->qe_reg, "sr2")', "unit",
+     "fh:qe_set.sr2_not_35h"),
+    ("match_any_maker", "fh_core.c", "if (!fh_jedec_mx(jedec)) s->match = NULL;", "(void)jedec;", "unit", "fh:gd.for_part"),
+    ("unknown_regs_blank", "fh_core.c",
+     'sb_puts(sb, "  registers       : not read (the kernel\'s health door does not know this part)\\n");',
+     'sb_puts(sb, "  registers       :\\n");', "unit", "fh:gd.text"),
+    ("macronix_words_any_maker", "fh_core.c", 'else if (fh_jedec_mx(st->jedec)) sb_puts(sb, "; no published Macronix table");',
+     'else sb_puts(sb, "; no published Macronix table");', "unit", "fh:gd.text"),
+    ("nor_sfdp_never_read", "flash_health.c", "if (!run.st.part_known && run.st.sfdp < 0) {", "if (0) {", "sbx", "sbx.gd.sfdp"),
+    ("nor_sfdp_for_every_part", "flash_health.c", "if (!run.st.part_known && run.st.sfdp < 0) {", "if (run.st.sfdp < 0) {",
+     "sbx", "sbx.w25_nor_sfdp.same"),
+    ("nor_sfdp_short_accepted", "flash_health.c", "if (nr >= 8) {", "if (nr >= 0) {", "sbx", "sbx.gd_sfdp_short.err"),
+    ("nor_listing_dir_lost", "flash_health.c", "strlcpy(nor_dir, d, sizeof nor_dir);", "", "sbx", "sbx.gd_listing"),
+    ("nor_source_named_door", "flash_health.c", 'run.sfdp_source = "spi-nor";', 'run.sfdp_source = "door";', "sbx",
+     "sbx.gd.sfdp"),
 ]
-
-
-def cc_for(cc, src):
-    """the compiler line with the mutant copy in place of src/flash_health (a quoted include from test/ finds ITS fh.h)"""
-    return cc.replace("-Isrc/flash_health", "-I" + src)
-
-
-def build(a, src, out):
-    """host fh_test, the MIPS sandbox and the standalone MIPS program from the source dir src; raises on failure"""
-    os.makedirs(out, exist_ok=True)
-    host, sbx, real = (os.path.join(out, n) for n in ("fh_test", "flash_health.sbx", "flash_health"))
-    cmds = [
-        "%s -I%s -o %s %s/test/fh_test.c %s/fh_core.c src/common/omng_status.c %s" % (cc_for(a.host_cc, src), src, host, src,
-                                                                                     src, a.pure),
-        "%s -I%s -DFH_SANDBOX -o %s %s/flash_health.c %s/fh_core.c src/common/omng_status.c %s" % (
-            cc_for(a.mips_cc, src), src, sbx, src, src, a.mips_lib),
-        "%s -I%s -o %s %s/flash_health.c %s/fh_core.c src/common/omng_status.c %s" % (cc_for(a.mips_cc, src), src, real, src,
-                                                                                     src, a.mips_lib),
-    ]
-    for c in cmds:
-        p = subprocess.run(c, shell=True, cwd=a.top, capture_output=True, text=True)
-        if p.returncode:
-            raise RuntimeError(p.stderr[-600:])
-    return host, sbx, real
 
 
 def run_side(a, side, host, sbx, real, work):
@@ -142,8 +141,8 @@ def one(a, m):
         return (name, "broken", "needle occurs %d times" % n)
     open(path, "w").write(text.replace(needle, repl))
     try:
-        host, sbx, real = build(a, src, os.path.join(d, "bin"))
-    except RuntimeError as e:
+        host, sbx, real = a.build(src, os.path.join(d, "bin"))
+    except mutlib.Broken as e:
         return (name, "nobuild", str(e))
     rc, fails = run_side(a, side, host, sbx, real, os.path.join(d, "t"))
     return (name, "caught" if want in fails else "survived", "rc %d fails %s" % (rc, fails[:6]))
@@ -153,12 +152,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--top", required=True)
     ap.add_argument("--work", required=True)
-    ap.add_argument("--host-cc", required=True)
-    ap.add_argument("--pure", required=True)
-    ap.add_argument("--mips-cc", required=True)
-    ap.add_argument("--mips-lib", required=True)
     ap.add_argument("--qemu", required=True)
     a = ap.parse_args()
+    try:
+        a.build = mutlib.rule_builder(a.top, "src/flash_health", [
+            ("build/host/fh_test", "src/flash_health/fh_core.c", "fh_test", None),
+            ("build/mips/flash_health.sbx", "src/flash_health/flash_health.c", "flash_health.sbx", None),
+            ("build/mips/flash_health.sbx", "src/flash_health/flash_health.c", "flash_health", "-DFH_SANDBOX")])
+    except mutlib.Broken as e:
+        print("fh_mutate: BROKEN PROBE: %s" % e)
+        return 2
     a.work = os.path.abspath(a.work)
     if os.path.isdir(a.work):
         shutil.rmtree(a.work)
@@ -170,8 +173,8 @@ def main():
     shutil.copytree(os.path.join(a.top, "src/flash_health"), os.path.join(ctl, "src"),
                     ignore=shutil.ignore_patterns("__pycache__"))
     try:
-        bins = build(a, os.path.join(ctl, "src"), os.path.join(ctl, "bin"))
-    except RuntimeError as e:
+        bins = a.build(os.path.join(ctl, "src"), os.path.join(ctl, "bin"))
+    except mutlib.Broken as e:
         print("fh_mutate: BROKEN PROBE: the control does not build: %s" % e)
         return 2
     wanted = {}

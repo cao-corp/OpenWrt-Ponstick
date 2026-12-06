@@ -1,0 +1,6 @@
+{
+  "format": "olt-reads-1",
+  "model": "fhtt_hg6240a",
+  "about": "W1443 part DVT: THE TRANSCRIPTION — the decision values the OLT reads from fhtt_hg6240a's OEM ONT (upload and Get), each value transcribed from the record its src names; no front end writes this file. decision_values.py reads it beside a front end's own olt_reads (the model's evidence document), one key in one of them only; a value no record gives is left out. W1447 part FH holds nothing of the original HGU's MIB (no capture of its session, no firmware; oem_upload_refs.json kind none), so no value is transcribed (the form of zte_f601's).",
+  "olt_reads": {}
+}

@@ -27,6 +27,9 @@ CLAUSES (each printed ok / FAIL):
   S3 crash     SIGKILL: the process is gone (every module with it)
   S4 respawn   started again (procd's respawn): the monitor says "restarted: BOSA TX left as it is" (its once-per-boot marker
                survived), sfp_i2c.json names the NEW pid, ocal answers again, omci_ngd is ready again
+  S4q quit     (W1436) `quit` on ocal_1 ends ocal alone, as it ended the vendor's ocal process: its reply ends (EOF), no ocal
+               thread is left, no cmd FIFO has a reader, omci_ngd logs "ocal ended (code 0)" and runs on (until then the
+               command _exit()ed the whole omci_ngd); S5 then stops it in order, the monitor first
   S5 stop      SIGTERM: exit code 0 within 6 s; the monitor's "monitoring stopped" comes BEFORE omci_ngd's "exiting" (the
                supervisor stops it first: its pending env saves)
 USAGE  mod_crash.py --work DIR [--bin ELF] [--sysroot DIR] [--expect-fail]
@@ -38,7 +41,7 @@ EXIT   0 pass · 1 a clause failed · 2 BROKEN (image_box refused: no qemu-mips 
 LIMITATIONS: no driver behind the devices (every ioctl fails: the DDM passes fail, as on a unit whose optic driver answers
 nothing); no ubusd (the sfp_* methods are init_test.sh's and events_sbx.py's); the respawn is immediate (procd waits 5 s).
 """
-import argparse, os, shutil, signal, socket, subprocess, sys, threading, time
+import argparse, errno, os, shutil, signal, socket, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.abspath(os.path.join(HERE, "../../.."))           # omci-utils-ng
@@ -273,6 +276,24 @@ def main():
         clause("S4.ngd_ready", wait(lambda: log.find(tagged("omci_ngd", pid2, "ready")), 10), "no ready line")
         r = ocal_help(root)
         clause("S4.ocal_answers", r and len(r) > 20, "reply %r" % (r[:60] if r else r))
+        # ---- S4q quit (W1436): ocal ends, omci_ngd (the monitor, its pending saves) does not
+        r = ocal_help(root, text="quit", pipe=1)
+        clause("S4q.quit_reply_ends", r is not None, "no end of reply on ocal_1_ack")
+        clause("S4q.ocal_thread_gone", wait(lambda: (lambda n: n and "ocal" not in n)(threads(pid2)), 10),
+               "threads %s" % threads(pid2))
+
+        def no_reader(i):
+            try:
+                fd = os.open(os.path.join(root, "tmp/pipe/ocal_%d_cmd" % i), os.O_WRONLY | os.O_NONBLOCK)
+            except OSError as e:
+                return e.errno == errno.ENXIO
+            os.close(fd)
+            return False
+        clause("S4q.no_server", wait(lambda: all(no_reader(i) for i in range(3)), 5), "a cmd FIFO still has a reader")
+        clause("S4q.logged", wait(lambda: log.find(tagged("omci_ngd", pid2, "ocal ended (code 0)")), 10),
+               "no 'omci_ngd[%d]: ocal ended (code 0)' line" % pid2)
+        clause("S4q.ngd_runs_on", p2.poll() is None and not log.find(tagged("omci_ngd", pid2, "exiting")),
+               "omci_ngd ended (rc %s)" % p2.returncode)
         # ---- S5 stop
         t0 = time.time()
         os.kill(pid2, signal.SIGTERM)

@@ -18,13 +18,13 @@ OMNG_SRC_gtop := $(addprefix $(GTOP_DIR)/,gtop.c gtop_fmt.c)
 GTOP_O        := $(patsubst $(GTOP_DIR)/%.c,$(BM)/obj/%.o,$(OMNG_SRC_gtop))
 GTOP_INC  := -Isrc/top -Isrc/otop
 
-$(GTOP_O): $(BM)/obj/%.o: $(GTOP_DIR)/%.c $(GTOP_DIR)/gtop_help_body.h src/otop/otop_common.h src/top/top.h $(HDRS) | $(BM)/obj
+$(GTOP_O): $(BM)/obj/%.o: $(GTOP_DIR)/%.c | $(BM)/obj
 	$(CC) $(STATICFL) $(GTOP_INC) -c $< -o $@
-$(BM)/obj/gtop_core.o: src/top/top_core.c src/top/top.h $(HDRS) | $(BM)/obj
+$(BM)/obj/gtop_core.o: src/top/top_core.c | $(BM)/obj
 	$(CC) $(STATICFL) $(GTOP_INC) -c $< -o $@
-$(BM)/obj/gtop_core_mut1.o: src/top/top_core.c src/top/top.h $(HDRS) | $(BM)/obj
+$(BM)/obj/gtop_core_mut1.o: src/top/top_core.c | $(BM)/obj
 	$(CC) $(STATICFL) $(GTOP_INC) -DTOP_MUTANT_NO_HDR_IOCTL -DTOP_MUTANT_NO_QUIT -DTOP_MUTANT_NO_CUSTOM_KEY -c $< -o $@
-$(BM)/obj/gtop_sim.o: $(GTOP_DIR)/gtop_sim.c src/top/top_sim.c tests/fakedev_reply.h src/top/top.h $(HDRS) | $(BM)/obj
+$(BM)/obj/gtop_sim.o: $(GTOP_DIR)/gtop_sim.c src/top/top_sim.c | $(BM)/obj
 	$(CC) $(STATICFL) $(GTOP_INC) -c $< -o $@
 
 GTOP_LINK = $(CC) $(STATICFL) $(LDSTATIC) -Wl,--wrap=ioctl -o $@ $(filter %.o,$^) $(BM)/libng.a -lpthread

@@ -61,8 +61,9 @@
  *   danger  vpe1_removed        not all three VPE1 tokens are on the line (sfp_i2c's VPE1 firmware cannot load)
  *   danger  no_gpei             the bench datapath-skip token is on the line
  *   caution line_long:S         the U-Boot-built bootargs of valid slot S is longer than CU_KNOWN_GOOD_LEN
- *   caution console_off         asc0 = "0" (serial console on, ONU Configuration) and no console= token
- *   caution console_unused      asc0 set and not "0" (serial pins not the UART) but a console= token
+ *   caution console_off         the serial console on by the board's rule (omng_board_console: asc0 "0"; on the G-010S-A bit 0
+ *                               clear, unset included) and no console= token
+ *   caution console_unused      the console off by the board's rule (serial pins not the UART) but a console= token
  *   danger  no_recovery         bootdelay 0 and no console= token: no way to recover from serial
  *   info    unused_variable:N   (W1189 §2 G5) N = mib_file or omci_iop_mask is set: this firmware does not read it (the options
  *                               gpon.onu.mib_file / omci_iop_mask are their one home); the page offers to remove it (DEL_NAMES)
@@ -156,9 +157,11 @@ void cu_slots_from_proc_mtd(const char *text, u32 len, int idx[2], u32 size[2]);
 enum { CU_INFO, CU_CAUTION, CU_DANGER, CU_ERROR };
 struct cu_finding { u8 level; char code[24]; char arg[40]; };
 struct cu_findings { u32 n; struct cu_finding f[CU_MAXF]; };
+struct omng_board_row;
 struct cu_facts {
 	struct cu_slotfact slot[2];
 	int identical;                             /* the two env copies' data: 1 same · 0 differ · -1 unknown */
+	const struct omng_board_row *board;        /* W1435 UH: this unit's board row, for its console rule (NULL = the default row) */
 };
 void cu_validate(const struct cu_env *old, const struct cu_env *nw, const struct cu_facts *f, struct cu_findings *out);
 u32 cu_errors(const struct cu_findings *fs);

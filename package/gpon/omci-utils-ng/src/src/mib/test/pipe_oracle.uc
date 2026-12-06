@@ -8,7 +8,9 @@
 // REAL omci_pipe — since W914 the front end of OUR omcid's ubus method `cli` (omcid has ONE transport; --batch went with it).
 //
 //   const O = loadfile('…/pipe_oracle.uc')();
-//   O.dump({ pipe, replies? })  -> { gen, seq, data_sync, omcc, me_count, mes, classes } | { error }   (the whole MIB)
+//   O.dump({ pipe, replies?, stated? })  -> { gen, seq, data_sync, omcc, me_count, mes, classes } | { error }   (the whole MIB)
+//     stated: { "<c>": { layout, added } } — whose each class's layout is (r684 part MB2, mib.dump's class `layout` / `added`):
+//     the text cannot carry it, so the harness hands the API's (api_xdiff); none = omcid's first layout, nothing appended
 //   O.parse_md(text) · O.parse_meg(text, full) · O.attr_decode(a) · O.check_request(cmd) · O.run_batch(ctx, cmds, env)
 //
 // THE REPLY FORMAT (DATA: captured from stock2's omcid on the bench spare, 2026-09-28, src/mib/test/fixtures/real_stock2;
@@ -327,7 +329,8 @@ function dump(opts) {
 			else attrs['' + n] = { raw: hexenc(a.data) };
 		}
 		push(mes, { class: c, inst: i, upload: upload_of(out), origin: 'template', alarms: alarms_of(out), attrs: attrs });
-		classes['' + c] ??= { name: p.name, flags: 0, attrs: meta };
+		let st = (opts.stated ?? {})['' + c] ?? {};
+		classes['' + c] ??= { name: p.name, flags: 0, layout: st.layout ?? 1, added: st.added ?? [], attrs: meta };
 		if (c == 2 && i == 0 && attrs['1'] && attrs['1'].raw != null) ds = int(attrs['1'].raw, 16);
 	}
 	return { gen: 1, seq: 0, data_sync: ds, omcc: 160, me_count: length(mes), mes: mes, classes: classes, pipe_calls: ctx.calls };

@@ -6,14 +6,15 @@
  *   us_grant [--window MS] [--no-split]
  *
  * It reads /proc/driver/onu/octrlg every UG_INTERVAL_MS for MS milliseconds (default 10000, 3000-20000), /proc/driver/onu/status
- * (the PLOAM state) before and after, and /proc/driver/onu/tcont_grant once afterwards for the per-Alloc-ID split (skipped
- * with --no-split). READ-ONLY: three files opened O_RDONLY, no ioctl, no driver handle, nothing armed — so there is nothing to
+ * (the PLOAM state) and /proc/driver/onu/gtc_alarm (the allocations the module refused, W1437 part SO) before and after, and
+ * /proc/driver/onu/tcont_grant once afterwards for the per-Alloc-ID split (skipped with --no-split). READ-ONLY: four files opened
+ * O_RDONLY (gtc_alarm has no read effect: DEVIATIONS B39), no ioctl, no driver handle, nothing armed — so there is nothing to
  * undo on a signal or a timeout: SIGINT / SIGTERM / SIGHUP end the window early and the document says "interrupted".
  * ⚠ The BW-map trace (gtcbcs / gtcbn) is deliberately NOT used (W769 §2: it may stop upstream and parks the PLOAM state machine
  * in O0 on a reset while armed).
  * Exit: 0 printed · 2 a usage error (W855: it was 1) or the OCTRLG view is missing / not active (the document says why) · 3 output not written.
  * UG_SANDBOX build (tests only): the views are ./sbx/octrlg.<n> (sample n; its "t_us=" line is the clock, a "signal=N" line
- * raises signal N after the read), ./sbx/status.0 / .1 and ./sbx/tcont_grant; sleeping is a no-op.
+ * raises signal N after the read), ./sbx/status.0 / .1, ./sbx/gtc_alarm.0 / .1 and ./sbx/tcont_grant; sleeping is a no-op.
  */
 #include "ug.h"
 #include "omng_status.h"
@@ -30,10 +31,12 @@
 #define OCTRLG_CAP  4096u
 #define STATUS_CAP  65536u
 #define TCONT_CAP   8192u
+#define ALARM_CAP   4096u
 
 static char octrlg_buf[OCTRLG_CAP];
 static char status_buf[STATUS_CAP];
 static char tcont_buf[TCONT_CAP];
+static char alarm_buf[ALARM_CAP];
 static char out[16384];
 static volatile int stop_sig;
 
@@ -70,6 +73,10 @@ static long read_tcont(void)
 {
 	return io_read_file("sbx/tcont_grant", tcont_buf, sizeof tcont_buf);
 }
+static long read_alarm(u32 n)
+{
+	return io_read_file(n ? "sbx/gtc_alarm.1" : "sbx/gtc_alarm.0", alarm_buf, sizeof alarm_buf - 1);
+}
 static u64 now_us(void)
 {
 	return sbx_clock_us;
@@ -93,6 +100,11 @@ static long read_tcont(void)
 {
 	return io_read_file("/proc/driver/onu/tcont_grant", tcont_buf, sizeof tcont_buf);
 }
+static long read_alarm(u32 n)
+{
+	(void)n;
+	return io_read_file("/proc/driver/onu/gtc_alarm", alarm_buf, sizeof alarm_buf - 1);
+}
 static u64 now_us(void)
 {
 	return mono_us();
@@ -109,7 +121,8 @@ static void usage_to(int fd)
 	dprintf(fd, "usage: us_grant [--window MS] [--no-split]\n"
 		      "  the upstream the OLT grants this ONU, from the OCTRLG counters over MS ms (default %u, %u-%u), read-only;\n"
 		      "  one omci-ng/1 JSON document (tool us_grant) on stdout. Measure WHILE the router uploads: the cap shows only\n"
-		      "  as a grant PLATEAU (load \"capped\"). A diagnostic: never shown on a page.\n"
+		      "  as a grant PLATEAU (load \"capped\"); load \"refused\" = the module refused some of the OLT's grants\n"
+		      "  (lost_allocs), so the rate is not the OLT's. A diagnostic: never shown on a page.\n"
 		      "  exit 0 ok, 2 a usage error or no OCTRLG view, 3 output not written\n",
 		   UG_WINDOW_DEF_MS, UG_WINDOW_MIN_MS, UG_WINDOW_MAX_MS);
 }
@@ -132,6 +145,15 @@ static int state_now(u32 n, struct ug_run *r)
 	return s;
 }
 
+/* W1437 SO: the refused-allocation count now (gtc_alarm's allocations_lost); false = not readable */
+static bool lost_now(u32 n, u64 *v)
+{
+	long r = read_alarm(n);
+	if (r < 0) return false;
+	alarm_buf[r] = 0;
+	return ug_parse_lost(alarm_buf, v) == 0;
+}
+
 /* one sample; 0 ok, else the UG_E_* bit that stops the window */
 static u32 sample(u32 n, struct ug_ctr *c)
 {
@@ -148,9 +170,10 @@ int main(int argc, char **argv, char **envp)
 	static struct ug_acc acc;
 	static struct ug_run run;
 	struct ug_ctr prev, cur;
-	u64 t0_ms = mono_ms(), t_first, t_prev, deadline;
+	u64 t0_ms = mono_ms(), t_first, t_prev, deadline, lost0 = 0, lost1 = 0;
 	u32 n = 0, e;
 	int rc = 0;
+	bool have0;
 	strbuf sb;
 	(void)envp;
 
@@ -179,6 +202,7 @@ int main(int argc, char **argv, char **envp)
 	ug_acc_init(&acc);
 
 	run.state0 = state_now(0, &run);
+	have0 = lost_now(0, &lost0);
 	e = sample(n++, &prev);
 	t_first = t_prev = now_us();
 	if (e) {
@@ -211,6 +235,12 @@ int main(int argc, char **argv, char **envp)
 		}
 		run.elapsed_us = t_prev - t_first;
 		run.state1 = state_now(1, &run);
+		if (have0 && lost_now(1, &lost1) && lost1 >= lost0) {
+			run.lost_have = true;
+			run.lost_allocs = lost1 - lost0;
+		} else {
+			run.errors |= UG_E_NO_LOST;
+		}
 		if (run.split_wanted) {
 			if (read_tcont() < 0) run.errors |= UG_E_NO_SPLIT;
 			else if (ug_parse_tcont_grant(tcont_buf, run.ids, UG_MAX_IDS, &run.n_ids)) run.errors |= UG_E_SPLIT_PARSE;

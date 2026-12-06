@@ -48,6 +48,7 @@
 #include "omcid_config.h"  /* the identity omcid applies (TASKS #621) */
 #include "omcid_persona.h" /* TASKS #687: the persona's ME type list and circuit-pack vendor */
 #include "omcid_olt.h"     /* W1344: the OLT-G row, the kept OLT */
+#include "omcid_present.h" /* W1440 part HV: a test result names the shown id (omcid_present_rsp_out) */
 #include "../config_onu/co_pure.h"   /* co_omcc_known: the ONE list of OMCC versions (TASKS #666) */
 #include "base/base.h"
 #include <string.h>
@@ -249,8 +250,6 @@ static enum omci_result uni_walk(struct omci_ctx *ctx, struct mib *mib, u16 clas
 	}
 	return OMCI_MR_OK;
 }
-#define OMCID_EQUIP_F_ADMIN_LOCKED 0x10000u   /* stock2 me+56 bit 16, set on admin lock (0x4206d2 / 0x4117ba), cleared on
-						 * unlock; its reader is outside this group (alarm path, not decoded) */
 
 /* =============================================================================== volatile attributes */
 enum omci_result omcid_equip_volatile_read(struct omci_ctx *ctx, const struct me *me, u8 *data, u16 mask, bool upload)
@@ -312,7 +311,12 @@ enum omci_result omcid_equip_volatile_read(struct omci_ctx *ctx, const struct me
 			set_be16(data + 17, v);
 		}
 		break;
-	case 6:     /* Circuit pack: 0x4116b4 = the GTC serial number, as ONU-G's */
+	case 6:     /* Circuit pack: 0x4116b4 = the GTC serial number, as ONU-G's — W1446 IDR: unless the card-identity derivation lays
+		     * 6.3 from another source (its `serial` IS this read) */
+		if ((mask & 0x2000u) && omcid_ident_get() && (omcid_ident_get()->card_laid & (1u << gk_ucell_kind_of(6, 3)))) {
+			memcpy(data + 2, omcid_ident_get()->card_val[gk_ucell_kind_of(6, 3)], 8);
+			break;
+		}
 		if ((mask & 0x2000u) && omci_api_onu_g_serial_number_get(ctx, me->instance, data + 2) != 0)
 			return OMCI_MR_PROC_ERR;
 		break;
@@ -418,6 +422,10 @@ void omcid_onu_g_init(struct mib *mib, struct me *me)
 	g_traff_mgmt_opt = me->data[26];
 	if (id && id->tm >= 0)
 		me->data[26] = (u8)id->tm;
+	/* W1444 TM: the model's value for the mode in force (cell 256.4's `modes`: the Huawei firmwares force 0 under a third-party
+	 * OLT) — what the OLT reads in that mode, never what the module runs (the latch above); the owner's own value wins */
+	if (!(id && id->tm_owner) && omcid_persona_tm_presented() >= 0)
+		me->data[26] = (u8)omcid_persona_tm_presented();
 	if (id && id->version_set)                 /* TASKS #621: the configured version (the transform stage's bytes) */
 		memcpy(me->data + 4, id->version, 14);
 	if (omcid_omcc_supports(0x300u)) {
@@ -491,7 +499,8 @@ enum omci_result omcid_onu_g_validate(struct mib *mib, const struct me *me, cons
 	return OMCI_MR_OK;
 }
 
-/* stock2 me_update 0x4206a4: attr 7 (admin, mask 0x0200) in the Set -> the ME's lock flag, then the PPTP Ethernet UNI walk
+/* stock2 me_update 0x4206a4: attr 7 (admin, mask 0x0200) in the Set -> the ME's lock flag (me+56 bit 16, 0x4206d2: nothing of
+ * ours reads it, not kept — W1433 AU6), then the PPTP Ethernet UNI walk
  * (class 11) with the new admin state; a walk error returns it (no omci_api call). Then omci_api_onu_g_update(battery
  * @28, traffic mgmt @26) (0x420716; it never fails), and ctx+2028 = traffic mgmt (0x420724). Ours hands the api the option
  * the module runs and leaves it as the init latched it (OMCID-FIX(tm mode own)): an OLT write of attribute 4 is stored only */
@@ -499,12 +508,7 @@ enum omci_result omcid_onu_g_update(struct omci_ctx *ctx, struct mib *mib, struc
 {
 	if (g_set_mask & 0x0200u) {
 		u8 admin = me->data[29];
-		enum omci_result r;
-		if (admin == 1)
-			me->flags |= OMCID_EQUIP_F_ADMIN_LOCKED;
-		else
-			me->flags &= ~OMCID_EQUIP_F_ADMIN_LOCKED;
-		r = uni_walk(ctx, mib, 11, admin, false);
+		enum omci_result r = uni_walk(ctx, mib, 11, admin, false);
 		if (r != OMCI_MR_OK)
 			return r;
 	}
@@ -761,15 +765,10 @@ static void circuit_pack_init(struct mib *mib, struct me *me)
 	/* TASKS #621: cp_hw_ver_sync — 7b.3's version (attr 4 @10), then 'all' = the rule me6-identity over attrs 4 / 5 / 9.
 	 * TASKS #748 (W1171): the G-010G-R's circuit packs carry the ONU-G version (MecMgr @0x43abe8-0x43ac20) — its library
 	 * entry states cp_hw_ver_sync "1" (W1189 R3: the owner's option, else the base's), the same rule */
-	if (id && id->me6_version_set)
-		memcpy(me->data + 10, id->me6_version, 14);
-	if (id && id->me6_all) {
-		memcpy(me->data + 10, id->me6_a_version, 14);
-		memcpy(me->data + 24, id->me6_a_vendor, 4);
-		memcpy(me->data + 31, id->me6_a_equip, 20);
-	}
+	(void)omcid_card_lay(id, 6, me->cls, me->data);   /* W1446 IDR: THE CARD-IDENTITY DERIVATION (its presets: the rules above) */
 }
-/* update 0x411788: attr 6 (admin, mask 0x0400) in the Set -> the lock flag, then by Type (@0): 22/23/47 -> walk class 11,
+/* update 0x411788: attr 6 (admin, mask 0x0400) in the Set -> (stock2: the lock flag, 0x4117ba — not kept, nothing reads it)
+ * then by Type (@0): 22/23/47 -> walk class 11,
  * 48 -> walk class 329 (VEIP), any other type -> no walk (0x4117d2-0x4117ea). Walk error -> returned. */
 static enum omci_result circuit_pack_update(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
@@ -778,10 +777,6 @@ static enum omci_result circuit_pack_update(struct omci_ctx *ctx, struct mib *mi
 	if (!(g_set_mask & 0x0400u))
 		return OMCI_MR_OK;
 	admin = me->data[28];
-	if (admin == 1)
-		me->flags |= OMCID_EQUIP_F_ADMIN_LOCKED;
-	else
-		me->flags &= ~OMCID_EQUIP_F_ADMIN_LOCKED;
 	type = me->data[0];
 	if (type == 22 || type == 23 || type == 47)
 		cls = 11;
@@ -1203,6 +1198,7 @@ int omcid_equip_test_result(struct omci_ctx *ctx, u16 class_id, u16 instance, u1
 	} else {
 		return -EINVAL;
 	}
+	omcid_present_rsp_out(ctx ? ctx->mib : NULL, &r);   /* W1440 §2.2 EGRESS (part HV): as alarms and AVCs — a bound entity's id */
 	if (omci_rsp_finalize(&r, buf, cap, &len) != 0)
 		return -ENOBUFS;
 	return (int)len;

@@ -14,6 +14,7 @@
  */
 #include "omcid_svc.h"
 #include "omcid_place.h"
+#include "omcid_present.h"   /* W1440 S4c: the record "configured, not run as asked" */
 #include "omcid_overlay.h"
 #include "omcid.h"
 #include "omcid_rbjson.h"
@@ -22,6 +23,7 @@
 #include "omcid_pm.h"      /* TASKS #727: the bridge-port totals */
 #include "omcid_mcc.h"     /* TASKS #727: the channels the multicast core holds */
 #include "omcid_mcast.h"   /* igmp_version live override */
+#include "omcid_persona.h" /* W1447 part FH: the classes that state a service (the trigger) */
 #include "omcid_tv.h"      /* TASKS #750: ... the TV channels among its groups (omcid_tv_channels) */
 #include "../common/omng_status.h"
 #include "sysglue/omcid_rb.h"
@@ -92,6 +94,9 @@ static bool g_has_gen;
 static u32 g_gen;
 static bool g_started;                  /* W1090: the start's intent_set has run (a later one is a reload) */
 static u32 g_check_since_s;             /* W1090: the CLOCK_MONOTONIC second the service-level check was armed (0 = never) */
+/* W1440 TI: what armed it last (the document's armed_by): the start, a re-registration, a router-side setting */
+enum { SVC_ARM_NONE, SVC_ARM_START, SVC_ARM_REREG, SVC_ARM_ROUTER };
+static u8 g_check_by;
 static const char *g_doc = OMCID_SVC_DOC;
 /* W1007: the document's header (STATUS_SCHEMA §39): the writer's pid (the daemon sets it; 0 = unknown: null) and updated_s, the
  * CLOCK_MONOTONIC second of the compile that made the map (omcid_oltreq_mono: the daemon's mono_s hook) — so a reader has the
@@ -112,7 +117,7 @@ static bool placement_class(u16 cls)
 	for (u32 i = 0; i < ARRAY_LEN(c); i++)
 		if (c[i] == cls)
 			return true;
-	return false;
+	return omcid_persona_service_class(cls);   /* W1447 part FH: a class the model in force states a service in */
 }
 
 /* ---- the intent: its parser is src/common/omng_intent.c (W1023: one grammar with the option registry's validator) ---- */
@@ -282,11 +287,13 @@ static void untagged_json(const struct omcid_rb_ops *rb, const struct omcid_pl_m
 	rb->table_close(rb->u);
 }
 
-/* W1090: the service-level check of the last router-side change (the agent's revert timer reads it) */
+/* W1090: the service-level check — armed at the start, after every re-registration and by a router-side change (W1440 TI:
+ * armed_by says which); the agent's revert timer reads it for a router-side trial, a bounded trial collects it */
 static void check_json(const struct omcid_rb_ops *rb, const struct omcid_pl_map *m)
 {
 	static const char *const cs[6] = { "off", "watching", "answered", "unanswered", "no_request", "unavailable" };
 	static const char *const pr[3] = { NULL, "dhcp", "pppoe" };
+	static const char *const by[4] = { NULL, "start", "reregistration", "router_setting" };
 	const struct omcid_ut_state *t = omcid_ut_state();
 	if (!m->compiled) {
 		rb->null(rb->u, "service_check");
@@ -308,6 +315,10 @@ static void check_json(const struct omcid_rb_ops *rb, const struct omcid_pl_map 
 		rb->u32(rb->u, "since_s", g_check_since_s);
 	else
 		rb->null(rb->u, "since_s");
+	if (t->check != OMCID_UT_C_OFF && g_check_by > SVC_ARM_NONE && g_check_by <= SVC_ARM_ROUTER)
+		rb->str(rb->u, "armed_by", by[g_check_by]);
+	else
+		rb->null(rb->u, "armed_by");
 	rb->boolean(rb->u, "watch_on", omcid_ut_exc_on());
 	if (t->check_reason == OMCID_UT_REASON_OBSERVER)
 		rb->str(rb->u, "reason", "observer_unavailable");
@@ -485,6 +496,10 @@ static void gem_json(const struct omcid_rb_ops *rb, const struct omcid_pl_gem *g
 			rb->u32(rb->u, "alloc_id", g->alloc);
 		else
 			rb->null(rb->u, "alloc_id");
+		if (g->tcont_olt >= 0)   /* W1440 S4c (D12): bound by the model's QoS presentation — the OLT's id beside the module's */
+			rb->u32(rb->u, "olt_inst", (u32)g->tcont_olt);
+		else
+			rb->null(rb->u, "olt_inst");
 		rb->table_close(rb->u);
 	} else {
 		rb->null(rb->u, "tcont");
@@ -504,6 +519,10 @@ static void gem_json(const struct omcid_rb_ops *rb, const struct omcid_pl_gem *g
 			rb->str(rb->u, "policy", g->q_policy == 1 ? "strict" : "weighted");
 		else
 			rb->null(rb->u, "policy");
+		if (g->queue_olt >= 0)
+			rb->u32(rb->u, "olt_inst", (u32)g->queue_olt);
+		else
+			rb->null(rb->u, "olt_inst");
 		rb->table_close(rb->u);
 	} else {
 		rb->null(rb->u, "queue");
@@ -575,14 +594,17 @@ static void map_json(const struct omcid_rb_ops *rb)
 	}
 	untagged_json(rb, m);   /* W1090 (TASKS #692) */
 	check_json(rb, m);
+	omcid_present_not_run_render(rb);   /* W1440 S4c: "configured, not run as asked" (W1439 FHB: and the engine's own carries) */
 	rb->array_open(rb->u, "services");
 	for (u32 i = 0; m->compiled && i < m->nsvc; i++) {
 		const struct omcid_pl_svc *s = &m->svc[i];
 		rb->table_open(rb->u, NULL);
 		/* W995 (G1): a multicast GEM IW TP on no bridge is its own service, named by its ME 281 */
 		/* W1090 (TASKS #700): an RF video UNI the OLT set up is one too, named by its ME 82 (no bridge, no ANI side) */
-		snprintf(id, sizeof id, s->video ? "video:0x%04x" : s->unbridged ? "mc:0x%04x" : "bp:0x%04x",
-			 (unsigned)(s->video || s->unbridged ? s->tp_inst : s->me47));
+		/* W1439 FHB (P4): so is a unicast GEM IW TP on no bridge or one the default policy stored (tp:, its ME 266), and a stored
+		 * GEM port network CTP no TP names (ctp:, its ME 268) */
+		snprintf(id, sizeof id, s->video ? "video:0x%04x" : !s->unbridged ? "bp:0x%04x" : s->mc ? "mc:0x%04x" :
+			 s->tp_cls == 268 ? "ctp:0x%04x" : "tp:0x%04x", (unsigned)(s->video || s->unbridged ? s->tp_inst : s->me47));
 		rb->str(rb->u, "id", id);
 		if (s->unbridged || s->video)
 			rb->null(rb->u, "bridge");
@@ -704,7 +726,10 @@ static void map_json(const struct omcid_rb_ops *rb)
 	for (u32 i = 0; m->compiled && i < m->intent.n_tr; i++) {
 		const struct omcid_vid_map *t = &m->intent.tr[i];
 		rb->table_open(rb->u, NULL);
-		rb->u32(rb->u, "router_vid", t->from_vid);
+		if (omcid_vid_map_off(t))
+			rb->str(rb->u, "router_vid", "none");   /* W1437: "x:V", not delivered */
+		else
+			rb->u32(rb->u, "router_vid", t->from_vid);
 		if (t->from_pcp >= 0)
 			rb->u32(rb->u, "router_pcp", (u32)t->from_pcp);
 		else
@@ -748,11 +773,13 @@ static void map_json(const struct omcid_rb_ops *rb)
 	 * choice leaves every earlier document as it was) */
 	if (m->compiled && m->intent.has_mc) {
 		rb->table_open(rb->u, "tv");
-		if (m->intent.mc_untag)
+		if (m->intent.mc_off)
+			rb->str(rb->u, "router_vid", "none");   /* W1437: "x", the TV not delivered */
+		else if (m->intent.mc_untag)
 			rb->str(rb->u, "router_vid", "untagged");
 		else
 			rb->u32(rb->u, "router_vid", m->intent.mc_vid);
-		rb->boolean(rb->u, "placed", m->tv_placed);
+		rb->boolean(rb->u, "placed", m->tv_placed || m->tv_off);
 		if (m->tv_placed)
 			vid_json(rb, "join_vid", m->tv_join);
 		else
@@ -927,6 +954,15 @@ static bool router_side_differs(const struct omcid_intent *a, const struct omcid
 	return a->n_tr && memcmp(a->tr, b->tr, a->n_tr * sizeof a->tr[0]);
 }
 
+/* the service-level check armed now (omcid_untag.h: it watches whether the router's own DHCP / PPPoE requests get answered; it
+ * OBSERVES only — nothing is reverted, no answer to the OLT changes) */
+static void check_arm(u32 now_ms, u8 by)
+{
+	omcid_ut_check_arm(now_ms);
+	g_check_since_s = omcid_oltreq_mono();   /* (a reader matches it to ITS moment: the agent's apply time) */
+	g_check_by = by;
+}
+
 int omcid_svc_intent_set(struct omci_ctx *ctx, const struct omcid_intent *in)
 {
 	struct omcid_intent prev = g_intent;
@@ -939,19 +975,30 @@ int omcid_svc_intent_set(struct omci_ctx *ctx, const struct omcid_intent *in)
 	}
 	omci_mcast_owner_igmp_ver_set(g_intent.igmp_version);
 	omci_mcast_owner_vlan_set(ctx, ctx ? ctx->mib : NULL,
-				  (g_intent.has_mc && !g_intent.mc_untag) ? g_intent.mc_vid : 0u,
+				  (g_intent.has_mc && !g_intent.mc_untag && !g_intent.mc_off) ? g_intent.mc_vid : 0u,
 				  g_intent.mc_pcp, g_intent.mc_olt_vid);
-	/* W1090: a router-side setting changed after the start (a reload: LuCI, the agent, the assistant) -> the service-level
-	 * check watches whether the router's own DHCP / PPPoE requests get answered (omcid_untag.h) */
-	if (g_started && router_side_differs(&prev, &g_intent)) {
-		omcid_ut_check_arm(now);
-		g_check_since_s = omcid_oltreq_mono();   /* (the reader matches it to ITS change: the agent's apply time) */
-	}
+	/* the service-level check is armed at the START (W1440 TI, LT §6.2: a boot is a moment a line can come up registered and
+	 * without service — until then it armed only on the change below, and read `off` through a whole failed trial) and when a
+	 * router-side setting changed after it (W1090: a reload by LuCI, the agent, the assistant); omcid_svc_line_restarted arms it
+	 * after every re-registration */
+	if (!g_started)
+		check_arm(now, SVC_ARM_START);
+	else if (router_side_differs(&prev, &g_intent))
+		check_arm(now, SVC_ARM_ROUTER);
 	g_started = true;
 	if (!ctx || !ctx->mib)
 		return 0;
 	g_dirty = false;
 	return compile(ctx, now) < 0 ? -1 : 0;
+}
+
+/* W1440 TI: an in-process re-registration ran — every change of what the OLT sees (the identity, the model, the stack) goes
+ * through one, and the one after an OLT Activate stands in for the vendor's reboot: the line comes up again, registered or not,
+ * with service or not. The check is armed (observing only); the reload's omcid_svc_intent_set that follows re-arms it as a
+ * router-side change when one came with it */
+void omcid_svc_line_restarted(struct omci_ctx *ctx)
+{
+	check_arm(ctx && ctx->run.now_ms ? (u32)ctx->run.now_ms() : 0u, SVC_ARM_REREG);
 }
 
 /* TASKS #727 (W1136): read each counted multicast service's bridge-port totals (every SVC_MC_READ_MS, after the first compile)
@@ -1126,6 +1173,7 @@ void omcid_svc_init(struct omci_ctx *ctx)
 	memset(&g_intent, 0, sizeof g_intent);
 	g_started = false;
 	g_check_since_s = 0;
+	g_check_by = SVC_ARM_NONE;
 	omcid_ut_reset();
 	omcid_overlay_clear();
 	omcid_place_reset();

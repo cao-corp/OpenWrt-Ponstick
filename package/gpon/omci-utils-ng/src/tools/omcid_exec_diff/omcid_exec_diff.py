@@ -1940,6 +1940,8 @@ def load_abi(d):
 #   kind "teardown-fix"  a SEQUENCE of adjacent calls (`seq`: request id + in-payload prefix each) stock2 makes in its SIGTERM
 #                 teardown and ours must not (side "stock2"): removed from stock2's teardown; ASSERTED like a fix (stock2
 #                 exactly `count`, ours 0) — W1029, the teardown's twin of "fix", which covers the startup stream only
+#   kind "start-extra"  a call OURS makes in its startup stream and stock2 never makes there (side "ours"): removed from
+#                 ours's startup stream; ASSERTED like a fix (stock2 0, ours exactly `count`) — the mirror of "fix" (W1440 XD)
 # the GPE tables mod_onu 7.5.1 reads BY INDEX on FIO_GPE_TABLE_ENTRY_GET (DATA, 2026-10-14): every PE table (id 0x40..
 # 0x4f: gpe_table_entry_intresp 0x32d38 -> sce_pe_table_entry_read, which takes id - 0x40 < 16, 0x31cb0) and the COP
 # tables whose cop_tbl_cfg type is < 2 (cop_read, 0x30ac0); the other COP tables are searched by the entry's data
@@ -1974,6 +1976,15 @@ EXPECTED = [
               "with the locked update — FIO_GPE_EXCEPTION_PROFILE_CFG_GET / SET of profile 1 clearing the management punt bits "
               "0x10488000, then the LCT port's LAN_EXCEPTION_CFG GET / SET (lct0 unreachable until an omcid starts again); "
               "ours makes none of it (the exception meter is still disabled and deleted, as stock2's)"},
+    # (the read is matched by its whole input — row 13, the precondition's FIRST row, and nothing else: rows 20 / 26, the LAN /
+    #  ANI profile reads and any exception-bit write that follows a precondition that HOLDS stay undeclared and fail the clause)
+    {"id": "svc-check-at-start", "kind": "start-extra", "dev": "onu", "req": 0xc0140544,
+     "in_prefix": "0000000d" + "00" * 16, "count": 1,
+     "cause": "W1440 TI (W1440_parts/TI.md item 1): ours arms its service-level check at the start (omcid_svc.c "
+              "omcid_svc_intent_set -> check_arm SVC_ARM_START); its first tick (omcid_untag.c omcid_ut_tick -> obs_ready) READS "
+              "the observer's precondition, FIO_GPE_EXCEPTION_QUEUE_CFG_GET of redirection row 13 first; the row does not copy "
+              "to an exc queue (here the fake driver's zeros, on every image today queue 255, snooping 0), so the check ends "
+              "unavailable and nothing is written; stock2 has no such check"},
     # (TASKS #622, 2026-10-15: the "no-download-test-mode" fix entry is gone — ours issues stock2's startup row
     # FIO_ONU_TEST_MODE_SET "omci_download_enable=1" in ME 7's default PRETEND mode; the REFUSE mode's "=0" is not run here)
     {"id": "stock2-child-tod-sync", "kind": "child", "dev": "onu", "reqs": (0x40140428, 0x80140426),
@@ -1984,13 +1995,16 @@ EXPECTED = [
     {"id": "pm-poll-counter-reads", "kind": "periodic", "dev": "onu",
      "names": ("FIO_GPE_TMU_COUNTER_GET", "FIO_LAN_TOTAL_COUNTER_GET", "FIO_GPE_SCE_COUNTER_GET", "FIO_LAN_COUNTER_GET",
                "FIO_GTC_COUNTER_GET", "FIO_GPE_BRIDGE_PORT_COUNTER_GET", "FIO_GTC_STATUS_GET",
-               "FIO_GPE_GEM_TOTAL_COUNTER_GET"),
+               "FIO_GPE_GEM_TOTAL_COUNTER_GET", "FIO_GPE_BRIDGE_PORT_TOTAL_COUNTER_GET"),
      "cause": "the daemons' PM threads read these counters on a TIMER (INFERENCE: they land in frames whose request has "
               "nothing to do with counters - a Create of ME 296 or 273 - and in a different frame each run), so a frame's "
               "list splits them by time: they are taken out of the PER-FRAME comparison on both sides and their run "
               "totals are reported instead (the startup stream keeps them). W1150: ours's TV document reads the multicast "
               "GEM port's totals (FIO_GPE_GEM_TOTAL_COUNTER_GET) and the LAN port's (FIO_LAN_TOTAL_COUNTER_GET) on its own "
-              "60-s timer once a multicast service is compiled - read-only, nothing cleared"},
+              "60-s timer once a multicast service is compiled - read-only, nothing cleared. W1439 TP: the Service Map's "
+              "multicast evidence reads a bridge port's totals the same way (FIO_GPE_BRIDGE_PORT_TOTAL_COUNTER_GET, "
+              "omci_api_mac_bridge_port_total_get, ours only, never cleared by a read): one run had it in frame k355, the "
+              "next in k257 and k355"},
     {"id": "me-type-table-dup", "kind": "table", "cls": 287, "inst": 0, "mask": 0x8000, "entry": 2, "dup": "009d",
      "cause": "OMCID-FIX(me type table dup): stock2's ME 287 attr 1 (ME type table) lists class 157 twice (its class "
               "table 0x44f670); ours lists it once - the Get's table size is 2 more on stock2's side and the Get next "
@@ -2139,10 +2153,37 @@ def ledger_new():
     return {"hits": {e["id"]: 0 for e in EXPECTED}, "fix": {}}
 
 
+CALL_KEY = re.compile(r"^(\S+ (\S+) len=\d+) in=([0-9a-f.~]*)(.*)$")   # norm_line's typed key: (dev name len) in=HEX rest
+
+
+def extra_words_equal(e, ka, rest):
+    """an "extra" entry's optional `words` ({request name: byte offsets}): ka and rest are the same calls in the same order,
+    and every difference is a 4-byte word of a call so named, at one of its offsets, that is 0 on stock2's side (ka) ->
+    the set of first in-words (the request's key: a GEM port id) of the calls that differ; None when they do not match"""
+    w = e.get("words")
+    if not w or len(ka) != len(rest):
+        return None
+    ids = set()
+    for x, y in zip(ka, rest):
+        if x == y:
+            continue
+        mx, my = CALL_KEY.match(x), CALL_KEY.match(y)
+        if not mx or not my or mx.group(1) != my.group(1) or mx.group(4) != my.group(4) or mx.group(2) not in w or \
+                len(mx.group(3)) != len(my.group(3)) or not re.fullmatch(r"[0-9a-f]{8,}", mx.group(3)[:8]):
+            return None
+        hx, hy = mx.group(3), my.group(3)
+        for o in range(0, len(hx), 8):
+            if hx[o:o + 8] != hy[o:o + 8] and (o // 2 not in w[mx.group(2)] or hx[o:o + 8] != "00000000"):
+                return None
+        ids.add(int(hx[:8], 16))
+    return ids
+
+
 def ledger_extra(frame, ka, kb, ledger):
     """the "extra" entries (frame level): for a request of the entry's action on one of its classes, ours's calls named in
-    the entry are dropped from kb - only when stock2 issued none of them and what is left equals ka exactly; else kb is
-    returned unchanged (the frame stays a difference, in full)"""
+    the entry are dropped from kb - only when stock2 issued none of them and what is left equals ka exactly (or, for an
+    entry with `words`, differs from it only in those words, stock2's 0: extra_words_equal); else kb is returned unchanged
+    (the frame stays a difference, in full)"""
     if not ledger or ka == kb or len(frame) < 8:
         return kb
     act, cls = frame[2] & 0x1f, int.from_bytes(frame[4:6], "big")
@@ -2155,9 +2196,11 @@ def ledger_extra(frame, ka, kb, ledger):
         if any(named(k) for k in ka):
             continue
         rest = [k for k in kb if not named(k)]
-        if rest == ka and len(rest) < len(kb):
+        ids = set() if rest == ka else extra_words_equal(e, ka, rest)
+        if len(rest) < len(kb) and ids is not None:
             ledger["hits"][e["id"]] += 1
-            return rest
+            ledger.setdefault("kept_words", {}).setdefault(e["id"], set()).update(ids)
+            return list(ka)
     for e in EXPECTED:
         if e["kind"] != "zero-words" or act not in e["acts"] or len(ka) != len(kb):
             continue
@@ -2231,6 +2274,24 @@ def ledger_state(sa, sb, ledger, key=None):
                 l = m
             out.append(l)
         sa = out
+    kept = ((ledger or {}).get("kept_words") or {}).get("268-set-keeps-port-state") or set()
+    if kept:
+        # 268-set-keeps-port-state's driver state: a GEM port whose ledgered SET differed in is_omci / is_mc /
+        # encryption_enable (stock2's 0) holds those values in ours's model — stock2's line is taken as ours when the two
+        # differ in omci= / mc= / enc= alone, stock2's 0
+        out = []
+        for l in sa:
+            w = l.split()
+            if len(w) >= 2 and w[0] == "gem" and w[1].isdigit() and int(w[1]) in kept:
+                m = next((x for x in sb if x.split()[:2] == w[:2]), None)
+                mw = m.split() if m else []
+                if m and m != l and len(mw) == len(w) and all(
+                        a == b or (a.split("=")[0] in ("omci", "mc", "enc") and a.split("=")[0] == b.split("=")[0] and
+                                   a.endswith("=0")) for a, b in zip(w, mw)):
+                    ledger["hits"]["268-set-keeps-port-state"] += 1
+                    l = m
+            out.append(l)
+        sa = out
     rows = (ledger or {}).get("stock2_rows") or set()
     if not rows:
         return sa
@@ -2283,6 +2344,27 @@ def ledger_fix(la, lb, ledger):
         ledger["fix"][e["id"]] = {"stock2": len(hit_a), "ours": len(hit_b), "expected": e["count"], "occurred": ok}
         ledger["hits"][e["id"]] = len(drop)
     return la, lb
+
+
+def ledger_start_extra(la, lb, ledger):
+    """the "start-extra" entries over two startup line lists (a = stock2, b = ours): ours's matching calls removed when it made
+    exactly `count` of them and stock2 none (occurred); otherwise ours's list is left whole, so the extra call still differs"""
+    def match(e, l):
+        m = TYPED.match(l)
+        return bool(m) and m.group(2) == e["dev"] and int(m.group(3), 16) == e["req"] and \
+            (m.group(6) or "").startswith(e["in_prefix"])
+    for e in EXPECTED:
+        if e["kind"] != "start-extra":
+            continue
+        hit_a = [l for l in la if match(e, l)]
+        idx_b = [i for i, l in enumerate(lb) if match(e, l)]
+        ok = len(idx_b) == e["count"] and not hit_a
+        if ok:
+            drop = set(idx_b)
+            lb = [l for i, l in enumerate(lb) if i not in drop]
+        ledger["fix"][e["id"]] = {"stock2": len(hit_a), "ours": len(idx_b), "expected": e["count"], "occurred": ok}
+        ledger["hits"][e["id"]] = e["count"] if ok else 0
+    return lb
 
 
 def ledger_exit_extra(la, lb, ledger):
@@ -2345,7 +2427,8 @@ def ledger_teardown_fix(la, lb, ledger):
 def teardown_ledger_selftest():
     """W1029: the teardown ledger's own controls, synthetic lines (no daemon): the declared host-link-kept pair (and, W1035, the
     lct-punt-kept sequence) is dropped from stock2's side and nothing else — an UNDECLARED teardown difference still makes the
-    two lists differ. Returns (the wrong cases, the number of cases)."""
+    two lists differ (W1440 XD: and the start-up's svc-check-at-start, the same rule on ours's side). Returns (the wrong cases,
+    the number of cases)."""
     def L(seq, req, inp):
         return "%d onu req=0x%08x size=52 len=52 in=%s" % (seq, req, inp)
     # (W1035: the host link's block is four calls — its GPE row's valid RMW (table 67, row 0), then the port-0 pair; `get0` /
@@ -2427,7 +2510,83 @@ def teardown_ledger_selftest():
         out = ledger_state(list(sa), list(sb), led, "state_close")
         if (out == sb) != eq:
             bad.append("%s: equal %s (want %s)" % (what, out == sb, eq))
-    return bad, len(cases) + len(lcases) + len(scases)
+    # 268-set-keeps-port-state (TASKS #858): the frame rule (a Set of 268: ours's extra GET + the SET's words) and the state rule
+    sk = lambda ds: "onu FIO_GPE_GEM_PORT_SET len=28 in=00000fff00000001000000%s000000%s000000020000000000000000" % ds
+    gk = "onu FIO_GPE_GEM_PORT_GET len=4 in=00000fff"
+    st = lambda mc, d="2": "gem 4095 gpix=1 omci=0 mc=%s dir=%s enc=0" % (mc, d)
+    set268 = bytes([0x80, 0x09, 0x48, 0x0a, 0x01, 0x0c, 0x0f, 0xff, 0x02, 0x00]) + bytes(38)
+    fcases = [  # (frame, stock2 calls, ours calls, equal after the rule, the state's GEM ids recorded, what)
+        (set268, [sk(("00", "00"))], [gk, sk(("00", "01"))], True, {4095}, "frame: a 268 Set, is_mc 1 on ours's side"),
+        (set268, [sk(("00", "00"))], [gk, sk(("00", "00"))], True, set(), "frame: a 268 Set, the SET's bytes equal"),
+        (set268, [sk(("00", "01"))], [gk, sk(("00", "00"))], False, None, "frame: stock2's word nonzero still differs"),
+        (set268, [sk(("00", "00"))], [sk(("00", "01"))], False, None, "frame: no extra GET -> not this entry"),
+        (set268[:5] + bytes([0x07]) + set268[6:], [sk(("00", "00"))], [gk, sk(("00", "01"))], False, None,
+         "frame: the same calls on a Set of another class still differ"),
+        (set268, [sk(("00", "00")).replace("00000002", "00000003")], [gk, sk(("00", "01"))], False, None,
+         "frame: another word (direction) differing still differs"),
+    ]
+    for fr, ka, kb, eq, ids, what in fcases:
+        led = ledger_new()
+        out = ledger_extra(fr, list(ka), list(kb), led)
+        got = (led.get("kept_words") or {}).get("268-set-keeps-port-state")
+        if (out == ka) != eq or (eq and got != ids):
+            bad.append("%s: equal %s (want %s), ids %s (want %s)" % (what, out == ka, eq, got, ids))
+    kcases = [  # (GEM ids recorded, stock2 lines, ours lines, equal after the rule, what)
+        ({4095}, [st(0)], [st(1)], True, "state: the recorded port differs in mc alone"),
+        (set(), [st(0)], [st(1)], False, "state: no recorded port -> still differs"),
+        ({4095}, [st(1)], [st(0)], False, "state: stock2's mc 1, ours 0 -> still differs"),
+        ({4095}, [st(0)], [st(1, "3")], False, "state: the direction differs too -> still differs"),
+    ]
+    for ids, sa, sb, eq, what in kcases:
+        led = ledger_new()
+        if ids:
+            led["kept_words"] = {"268-set-keeps-port-state": set(ids)}
+        out = ledger_state(list(sa), list(sb), led, "state_pop")
+        if (out == sb) != eq:
+            bad.append("%s: equal %s (want %s)" % (what, out == sb, eq))
+    # tpid-unset (W1439 part TP, OMCID-FIX(tpid unset)): the frame rule over an ext-VLAN SET's word 0 and the parser's TPID 3
+    ev = lambda w0, w1="80000000": "onu FIO_GPE_EXT_VLAN_SET len=1042 in=0000000000000040%s%s" % (w0, w1) + "00" * 32
+    pc = lambda t3: "onu FIO_GPE_PARSER_CFG_SET len=20 in=81000000" + "00000000" * 2 + t3 + "00000000"
+    gt = lambda w0: "onu FIO_GPE_EXT_VLAN_GET len=1044 in=0000000000000040%s80000000" % w0
+    hcases = [  # (stock2 calls, ours calls, equal after the rule, what)
+        ([ev("00000000"), pc("00000000")], [ev("81008100"), pc("00008100")], True,
+         "halves: both TPIDs and the parser slot 0 on stock2's side, 0x8100 on ours"),
+        ([ev("000088a8")], [ev("810088a8")], True, "halves: the unset output TPID alone, the Set input equal"),
+        ([ev("000088a8")], [ev("00008100")], False, "halves: stock2's 0x88a8 against ours's 0x8100 still differs"),
+        ([ev("81008100")], [ev("00000000")], False, "halves: the sides swapped still differ"),
+        ([ev("00000000", "80000000")], [ev("81008100", "80000001")], False, "halves: another word (the DSCP pointer) differing"),
+        ([pc("00000000")], [pc("81000000")], False, "halves: the parser word's other half differing"),
+        ([gt("00000000")], [gt("81008100")], False, "halves: the same bytes of another request still differ"),
+        ([ev("00000000")], [ev("81008100"), pc("00008100")], False, "halves: a call more on ours still differs"),
+    ]
+    for ka, kb, eq, what in hcases:
+        led = ledger_new()
+        out = ledger_halves(list(ka), list(kb), led)
+        if (out == ka) != eq or (led["hits"]["tpid-unset"] == 1) != eq:
+            bad.append("%s: equal %s (want %s)" % (what, out == ka, eq))
+    # svc-check-at-start (W1440 XD): ours's ONE precondition read of row 13 at the start is dropped from ours's startup and
+    # nothing else — another row, a second read, the exception write a holding precondition would bring still differ
+    def Q(seq, row):
+        return "%d onu req=0xc0140544 size=20 len=20 in=%08x%s" % (seq, row, "00" * 16)
+    q13, q20 = Q(5, 13), Q(6, 20)
+    xw = "7 onu req=0x800c0549 size=12 len=12 in=000000010010000000000000"   # an exception-profile SET
+    ecases = [  # (stock2, ours, occurred, equal after the ledger, what)
+        ([a_, b_], [a_, q13, b_], True, True, "start: the declared read of row 13 on ours's side alone"),
+        ([a_, b_], [a_, b_], False, True, "start: ours no longer reads it (the start arm lost): ABSENT"),
+        ([a_, q13, b_], [a_, q13, b_], False, True, "start: stock2 makes it too: ABSENT"),
+        ([a_, b_], [a_, q13, q13, b_], False, False, "start: the read twice (count 1): ABSENT, the lists differ"),
+        ([a_, b_], [a_, q20, b_], False, False, "start: a read of row 20 alone is not the entry: the lists differ"),
+        ([a_, b_], [a_, q13, q20, b_], True, False, "start: row 13 and then row 20 (the precondition read on): still differs"),
+        ([a_, b_], [a_, q13, xw, b_], True, False, "start: the read and an exception write after it: still differs"),
+        ([a_, b_], [a_, Q(5, 13)[:-2] + "01", b_], False, False, "start: row 13 with other input bytes is not the entry"),
+    ]
+    for sa, sb, occ, eq, what in ecases:
+        led = ledger_new()
+        out = ledger_start_extra(list(sa), list(sb), led)
+        got = led["fix"]["svc-check-at-start"]["occurred"]
+        if got != occ or (out == sa) != eq:
+            bad.append("%s: occurred %s (want %s), equal %s (want %s)" % (what, got, occ, out == sa, eq))
+    return bad, len(cases) + len(lcases) + len(scases) + len(fcases) + len(kcases) + len(hcases) + len(ecases)
 
 
 def ledger_child(lines, ledger):
@@ -2860,13 +3019,72 @@ EXPECTED += [
               "the chunk (W935's hand_w935_msc.txt: the empty service package table at 160 and 162)"},
     {"id": "later-268-key-ring-set-calls", "kind": "extra", "side": "ours", "act": 8, "classes": frozenset([268]),
      "mask_any": 0x0040,
-     "names": frozenset(["FIO_GTC_SERIAL_NUMBER_GET", "FIO_GPE_GEM_PORT_SET", "FIO_GPE_TABLE_ENTRY_GET",
+     "names": frozenset(["FIO_GTC_SERIAL_NUMBER_GET", "FIO_GPE_GEM_PORT_GET", "FIO_GPE_GEM_PORT_SET",
+                         "FIO_GPE_TABLE_ENTRY_GET",
                          "FIO_GPE_TABLE_ENTRY_SET", "FIO_GPE_ANI_EXCEPTION_CFG_GET", "FIO_GPE_ANI_EXCEPTION_CFG_SET",
                          "FIO_GPE_EXCEPTION_PROFILE_CFG_GET", "FIO_GPE_EXCEPTION_PROFILE_CFG_SET"]),
      "cause": "OMCID-FIX(gem ctp key ring): a Set naming ME 268 attr 10 — stock2 refuses it before its validate (no calls); "
               "ours runs the CTP's validate (its ONU-G read: FIO_GTC_SERIAL_NUMBER_GET) and, accepted, the CTP's update "
-              "(the GEM port re-programmed with its unchanged values, as for any changed Set of 268)"},
+              "(the GEM port re-programmed with its unchanged values, as for any changed Set of 268; its decryption read "
+              "first: FIO_GPE_GEM_PORT_GET, OMCID-FIX(gem set keeps port state))"},
+    {"id": "268-set-keeps-port-state", "kind": "extra", "side": "ours", "act": 8, "classes": frozenset([268]),
+     "names": frozenset(["FIO_GPE_GEM_PORT_GET"]), "words": {"FIO_GPE_GEM_PORT_SET": frozenset([0x08, 0x0c, 0x18])},
+     "cause": "OMCID-FIX(gem set keeps port state) (TASKS #858): a Set of a mapped ME 268 - stock2 SETs the GEM port from a "
+              "zeroed buffer (0x43b558-0x43b5b0): is_omci / is_mc / encryption_enable 0, which the 7.5.1 driver writes (a "
+              "multicast port turned unicast, the Port-ID's decryption cleared); ours reads the port with "
+              "FIO_GPE_GEM_PORT_GET and SETs those three as it answered. Matched only on a Set of 268 when stock2 issued no "
+              "GEM_PORT_GET, and removing ours's leaves the same calls, differing (if at all) only in the SET's words +0x08 "
+              "/ +0x0c / +0x18 where stock2's are 0"},
 ]
+
+
+# OMCID-FIX(tpid unset) (W1439 part TP): an ME 171's input / output TPID left 0 (not set by create; an OLT that never Sets them)
+# reaches the hardware as 0x8100 on ours. Every recorded OLT Sets both right after its Create, so the difference is the frames
+# between: the Create's cfg update (both directions' FIO_GPE_EXT_VLAN_SET word 0 = output << 16 | input, the parser's fourth
+# TPID), and the row writes of the same entries before the Set (action_add GETs the entry and SETs it back: the TPIDs ride
+# along). A "default-halves" entry (ledger_halves): the two lists have the same calls in the same order, and every difference
+# is a 2-byte half of a named request at one of its listed byte offsets reading exactly e["a"] on stock2's side and e["b"]
+# on ours's
+EXPECTED += [
+    {"id": "tpid-unset", "kind": "default-halves", "a": "0000", "b": "8100",
+     "halves": {"FIO_GPE_EXT_VLAN_SET": frozenset([8, 10]), "FIO_GPE_PARSER_CFG_SET": frozenset([14])},
+     "cause": "OMCID-FIX(tpid unset): stock2 hands an unset ME 171 TPID (0) to the ext-VLAN tables (ext_vlan_modify 0x43a058) "
+              "and the parser's fourth slot (0x438cb6-0x438cf2) as 0, which the packet engine writes into a frame's tag as "
+              "its type (bench spare 2026-12-01: a downstream VID-12 frame left with TPID 0x0000); ours hands 0x8100. "
+              "Matched only when the lists have the same calls in order and every difference is such a half: stock2 0000, "
+              "ours 8100, at bytes 8 / 10 of FIO_GPE_EXT_VLAN_SET (output / input TPID) or 14 of FIO_GPE_PARSER_CFG_SET"},
+]
+
+
+def ledger_halves(ka, kb, ledger):
+    """the "default-halves" entries (frame level, W1439 part TP): kb -> ka when the two lists have the same calls in the same
+    order and every difference is a 2-byte half of a named request, at one of the entry's byte offsets, reading exactly e["a"]
+    on stock2's side (ka) and e["b"] on ours's (kb); else kb unchanged (the frame stays a difference, in full)"""
+    if not ledger or ka == kb or len(ka) != len(kb):
+        return kb
+    for e in EXPECTED:
+        if e["kind"] != "default-halves":
+            continue
+        ok, hit = True, False
+        for x, y in zip(ka, kb):
+            if x == y:
+                continue
+            mx, my = CALL_KEY.match(x), CALL_KEY.match(y)
+            if not mx or not my or mx.group(1) != my.group(1) or mx.group(4) != my.group(4) or \
+                    mx.group(2) not in e["halves"] or len(mx.group(3)) != len(my.group(3)):
+                ok = False
+                break
+            hx, hy, offs = mx.group(3), my.group(3), e["halves"][mx.group(2)]
+            for o in range(0, len(hx), 4):
+                if hx[o:o + 4] != hy[o:o + 4] and (o // 2 not in offs or hx[o:o + 4] != e["a"] or hy[o:o + 4] != e["b"]):
+                    ok = False
+            if not ok:
+                break
+            hit = True
+        if ok and hit:
+            ledger["hits"][e["id"]] += 1
+            return list(ka)
+    return kb
 
 
 def ledger_get_undef(a, b, ledger):
@@ -2979,6 +3197,7 @@ def xdiff(ra, roota, rb, rootb, frames, abi, la="stock2", lb="ours", verbose=Tru
     if ledger is not None:                     # stock2 vs ours: the raw comparison too, so the ledger's effect is visible
         out["startup_raw"] = stream_diff(ca, cb, abi)
         ca, cb = ledger_fix(ledger_child(ca, ledger), cb, ledger)
+        cb = ledger_start_extra(ca, cb, ledger)
     sd = stream_diff(ca, cb, abi, pled)
     out["startup"] = sd
     out["opens"] = {la: oa, lb: ob}
@@ -3005,6 +3224,7 @@ def xdiff(ra, roota, rb, rootb, frames, abi, la="stock2", lb="ours", verbose=Tru
             r["_kb"] = ledger_periodic([q[0] for q in ib if q], pled, lb)
             r["_kb"] = drop_pending(k, r["_kb"], tpend)
             r["_kb"] = ledger_extra(frames[k]["frame"], r["_ka"], r["_kb"], ledger)
+            r["_kb"] = ledger_halves(r["_ka"], r["_kb"], ledger)
             r["_ka"] = ledger_failed_create(frames[k]["frame"], x["reply"], y["reply"], r["_ka"], r["_kb"], ledger)
             r["ioctls_equal"] = r["_ka"] == r["_kb"]
         else:
@@ -3108,13 +3328,6 @@ def xdiff(ra, roota, rb, rootb, frames, abi, la="stock2", lb="ours", verbose=Tru
             for l in st["diff"][2:2 + 3 * show]:
                 print("      " + l[:200])
     return out
-
-
-# the omci_ngd files the daemon links outside src/omcid (src/omcid/tool.mk: OMCID_DET_SRC's ngd_pure.c, OMCID_HDRS's
-# src/omci_ngd/ngd*.h) — those, so an edit of an omci_ngd file the daemon does not link (omci_ngd.c) never refuses
-def omcid_ngd_linked(top):
-    d = os.path.join(top, "src", "omci_ngd")
-    return [os.path.join(d, "ngd_pure.c")] + sorted(glob.glob(os.path.join(d, "ngd*.h")))
 
 
 def ours_tree(path):
@@ -3374,36 +3587,20 @@ def check_ours_elf(path):
     # "0 differ" for code it never ran (the orchestrator's cli_xdiff pass after the W800/W802 merges). The default build path of
     # this tree must be at least as new as every source it is built from; another path (a base commit's daemon) is the
     # caller's deliberate choice and is not checked.
+    # The question is make's own (`make -q`): since 2026-11-30 every MIPS compile's prerequisites are the compiler's list
+    # (tools/depcc.sh), so make knows exactly which files the daemon was built from. (A hand model of them stood here: W893,
+    # 2026-10-24 — a src/common .c file the daemon does not link, edited by another agent, made every run BROKEN with no rebuild
+    # able to cure it.)
     top = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     if os.path.realpath(path) == os.path.join(top, "build", "mips", "omcid_xdiff"):
-        built = os.path.getmtime(path)
-        newer = []
-        # (W893, 2026-10-24: a src/common .c file the daemon does not link — omng_strip.c, the logger's stripper, edited by
-        #  another agent — made every run BROKEN with no rebuild able to cure it, since make rightly does not rebuild for it.
-        #  src/common's .c files and src/config_onu's files count when the daemon's recipes name them (src/omcid/tool.mk,
-        #  xdiff.mk: OMCID_*_SRC / OMCID_HDRS — omng_status.c, omng_yield.c, co_pure.{c,h}, co_inflate.{c,h}); src/common's
-        #  headers always count, as OMCID_HDRS globs them. config_onu/boot/, W888's, is not the daemon's)
-        recipes = ""
-        for mk in ("src/omcid/tool.mk", "tools/omcid_exec_diff/xdiff.mk"):
-            try:
-                recipes += open(os.path.join(top, mk)).read()
-            except OSError:
-                pass
-        for d in ("src/omcid", "src/common", "lib", "src/config_onu", "tools/omcid_exec_diff"):
-            for root, _dirs, files in os.walk(os.path.join(top, d)):
-                if "/test" in root[len(top):] or "/hooktest" in root[len(top):] or "/build" in root[len(top):]:
-                    continue
-                rel = os.path.relpath(root, top)
-                newer += [os.path.join(root, f) for f in files if f.endswith((".c", ".h"))
-                          and not ((rel.startswith("src/common") and f.endswith(".c") or
-                                    rel.startswith("src/config_onu")) and rel + "/" + f not in recipes)
-                          and os.path.getmtime(os.path.join(root, f)) > built]
-        for q in omcid_ngd_linked(top):
-            if os.path.isfile(q) and os.path.getmtime(q) > built:
-                newer.append(q)
-        if newer:
-            broken("--ours %s is OLDER than %d of its sources (e.g. %s): rebuild with `make -C omci-utils-ng omcid-xdiff-bin`"
-                   % (path, len(newer), os.path.relpath(newer[0], top)))
+        env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES")}
+        q = subprocess.run(["make", "-C", top, "-q", "build/mips/omcid_xdiff"], capture_output=True, text=True, env=env)
+        if q.returncode == 1:
+            broken("--ours %s is OLDER than its sources (make would rebuild it): rebuild with `make -C omci-utils-ng "
+                   "omcid-xdiff-bin`" % path)
+        if q.returncode != 0:
+            broken("--ours %s: `make -q build/mips/omcid_xdiff` answered rc %d: %s"
+                   % (path, q.returncode, (q.stderr or q.stdout).strip()[-300:]))
 
 
 def tail(path, n=2500):
@@ -3976,6 +4173,11 @@ def phase2(a, build, work, frames, recs, abi, result, vroot, vres, mroot, mres):
             print("   %-24s tdfix %s: stock2 %s / ours %s in the teardown (expected %d / 0) -> %s" % (
                   e["id"], e["cause"][:60], fx.get("stock2"), fx.get("ours"), e["count"],
                   "LEDGERED" if fx.get("occurred") else "ABSENT - the ledger no longer holds"))
+        elif e["kind"] == "start-extra":
+            fx = ledger["fix"].get(e["id"], {})
+            print("   %-24s start %s: stock2 %s / ours %s in the startup (expected 0 / %d) -> %s" % (
+                  e["id"], e["cause"][:60], fx.get("stock2"), fx.get("ours"), e["count"],
+                  "LEDGERED" if fx.get("occurred") else "ABSENT - the ledger no longer holds"))
         elif e["kind"] == "exit-extra":
             fx = ledger["fix"].get(e["id"], {})
             print("   %-24s exit  %s: stock2 %s / ours %s at the end of the teardown (expected 0 / %d) -> %s" % (
@@ -4022,8 +4224,15 @@ def phase2(a, build, work, frames, recs, abi, result, vroot, vres, mroot, mres):
     absent = [k for k, v in ledger["fix"].items() if not v["occurred"]]
     check("ours vs stock2: every ledgered FIX difference occurs exactly as ledgered (%s)" % ", ".join(
           "%s %s" % (k, "ok" if v["occurred"] else "ABSENT") for k, v in ledger["fix"].items()), not absent)
+    # (W1440 XD: a failing clause NAMES what is left after the ledger — the one-sided calls per side, the requests whose calls
+    #  agree but whose order does not — so the verdict line alone says what to look at)
+    st = xd["startup"]
+    residual = "; ".join(["only in %s: %s" % (side, ", ".join("%dx %s" % (c, k[:140]) for k, c in lst[:6]) +
+                                               (" (+%d more)" % (len(lst) - 6) if len(lst) > 6 else ""))
+                          for side, lst in (("stock2", st["only_a"]), ("ours", st["only_b"])) if lst] +
+                         (["same calls, other order: " + ", ".join(st["order_differs"][:6])] if st["order_differs"] else []))
     check("ours vs stock2: the startup GPON ioctl streams agree with the expected-difference ledger (normalised; %d vs %d "
-          "calls)" % (xd["startup"]["n_a"], xd["startup"]["n_b"]), xd["startup"]["equal"])
+          "calls)" % (st["n_a"], st["n_b"]), st["equal"], residual)
     other = [r for r in xd["frames"] if not r["reply_equal"]]
     check("ours vs stock2: every reply agrees byte for byte outside volatile attributes (%d of %d frames differ)"
           % (len(other), len(frames)), not other)

@@ -95,11 +95,14 @@ static int usage_fd(int fd)
 		"         (exit 4) when it holds a value of this unit's credentials or identity, or one shaped like a serial, a MAC or\n"
 		"         encoded data — the field is named\n"
 		"  scan FILE [--json]       the same check over any file\n"
-		"  import FILE [--plan | --install-only] [--json]\n"
+		"  import FILE [--plan | --install-only [--replace]] [--json]\n"
 		"         an exported profile, as the model to use: --plan says which of this module's own values would replace\n"
 		"         the model's (nothing written); --install-only installs it under %s (the line does not change);\n"
 		"         neither = install it and try it as the model: only the model setting changes, and the trial reverts by\n"
 		"         itself, and removes the file, unless the line then holds\n"
+		"         --replace (with --install-only): replace the installed profile of that name (the editor's save)\n"
+		"  doc NAME [--json]        the profile document of NAME (a model of the library, an installed profile x_…, or a\n"
+		"         custom profile u_…) as this unit would resolve it — the editor's document; it stays on the unit (no scan)\n"
 		"  list [--json]            the installed profiles (at most %u) and which setting uses each\n"
 		"  remove NAME              remove an installed profile (refused while a setting uses it: the model, or a custom\n"
 		"         profile's base)\n"
@@ -147,26 +150,66 @@ static int done_err(int rc, const char *code, const char *extra, const char *fmt
 }
 
 /* ------------------------------------------------------------------------------------------------------------ files */
-/* a whole file into a malloc()ed buffer (NUL-terminated); NULL when absent / unreadable / larger than max (*big set) */
-static char *slurp(const char *path, u32 max, u32 *n, bool *big)
+/* a whole regular file into a malloc()ed buffer (NUL-terminated, *n bytes), READ TO ITS END and never sized by stat(): the kernel's
+ * files state size 0 (procfs makes their text at the read; sysfs states a page) whatever they hold — sized by st_size, /proc/net/
+ * fib_trie and if_inet6 read as nothing and this unit's addresses were never searched (W1433 part AU1). NULL when absent,
+ * unreadable, not a regular file or larger than max; *err (optional) = why: -errno, -EISDIR / -EINVAL for a directory / another
+ * kind of file, -EFBIG over max (opened non-blocking: a FIFO in a regular file's place never hangs the read) */
+static char *slurp(const char *path, u32 max, u32 *n, int *err)
 {
+	size_t lim = (size_t)max + 1u, cap = 0, got = 0;   /* (lim: one byte past max tells "more than max" from "exactly max") */
+	char *b = NULL;
 	struct stat st;
-	if (big) *big = false;
-	if (stat(path, &st) || !S_ISREG(st.st_mode)) return NULL;
-	if ((u64)st.st_size > max) {
-		if (big) *big = true;
-		return NULL;
+	int e = 0, fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+	if (n) *n = 0;
+	if (fd < 0) e = -errno;
+	else if (fstat(fd, &st)) e = -errno;
+	else if (!S_ISREG(st.st_mode)) e = S_ISDIR(st.st_mode) ? -EISDIR : -EINVAL;
+	else if ((u64)st.st_size > max) e = -EFBIG;
+	else e = io_set_nonblock(fd, false);
+	while (!e) {
+		if (got == cap) {
+			if (cap == lim) {
+				e = -EFBIG;
+				break;
+			}
+			size_t nc = MAX(cap ? cap * 2u : (size_t)4096, (size_t)st.st_size + 1u);
+			char *x = realloc(b, MIN(nc, lim) + 1u);
+			if (!x) {
+				e = -ENOMEM;
+				break;
+			}
+			b = x;
+			cap = MIN(nc, lim);
+		}
+		ssize_t r = read(fd, b + got, cap - got);   /* profile-mutant:slurp_to_eof */
+		if (r < 0 && errno == EINTR) continue;
+		if (r < 0) e = -errno;
+		if (r <= 0) break;
+		got += (size_t)r;
 	}
-	char *b = malloc((size_t)st.st_size + 1);
-	if (!b) return NULL;
-	long r = io_read_file(path, b, (size_t)st.st_size + 1);
-	if (r < 0) {
+	if (fd >= 0) close(fd);
+	if (err) *err = e;
+	if (e) {
 		free(b);
 		return NULL;
 	}
-	b[r] = 0;
-	if (n) *n = (u32)r;
+	b[got] = 0;
+	if (n) *n = (u32)got;
 	return b;
+}
+
+/* a needle source: its text (*t, malloc()ed, *n bytes), or none when it is not there (it holds no value: a kernel without IPv6 has
+ * no if_inet6, the EEPROM daemon has not written sfp_i2c.json yet); false (why) when it is there and cannot be read whole — the
+ * scan then cannot know this unit's values, so the caller refuses: never a silent "nothing to search for" */
+static bool source_read(const char *name, u32 max, char **t, u32 *n, char *why, u32 cap)
+{
+	int e = 0;
+	*t = slurp(rp(name), max, n, &e);
+	if (*t || e == -ENOENT) return true;   /* profile-mutant:source_loud */
+	snprintf(why, cap, "%s cannot be read (%s): this unit's values in it cannot be searched for", name,
+		 e == -EFBIG ? "larger than expected" : strerror(-e));
+	return false;
 }
 
 static int mkdir_p(const char *path, mode_t mode)
@@ -250,11 +293,12 @@ static void env_read(void)
 }
 
 /* the local IPv4 addresses: in /proc/net/fib_trie an address line "|-- A.B.C.D" is followed by its "/32 host LOCAL" line */
-static void addrs_v4(struct pf_needles *s)
+static bool addrs_v4(struct pf_needles *s, char *why, u32 cap)
 {
 	u32 n = 0;
-	char *t = slurp(rp("/proc/net/fib_trie"), 1024 * 1024, &n, NULL), last[48] = "";
-	if (!t) return;
+	char *t, last[48] = "";
+	if (!source_read("/proc/net/fib_trie", 1024 * 1024, &t, &n, why, cap)) return false;
+	if (!t) return true;
 	for (char *l = t; l && *l; ) {
 		char *nl = strchr(l, '\n');
 		if (nl) *nl = 0;
@@ -264,14 +308,16 @@ static void addrs_v4(struct pf_needles *s)
 		l = nl ? nl + 1 : NULL;
 	}
 	free(t);
+	return true;
 }
 
 /* the IPv6 addresses: /proc/net/if_inet6, one per line (32 hex digits, then the interface's numbers and name) */
-static void addrs_v6(struct pf_needles *s)
+static bool addrs_v6(struct pf_needles *s, char *why, u32 cap)
 {
 	u32 n = 0;
-	char *t = slurp(rp("/proc/net/if_inet6"), 256 * 1024, &n, NULL);
-	if (!t) return;
+	char *t;
+	if (!source_read("/proc/net/if_inet6", 256 * 1024, &t, &n, why, cap)) return false;
+	if (!t) return true;
 	for (char *l = t; l && *l; ) {
 		char *nl = strchr(l, '\n');
 		if (nl) *nl = 0;
@@ -292,6 +338,7 @@ static void addrs_v6(struct pf_needles *s)
 		l = nl ? nl + 1 : NULL;
 	}
 	free(t);
+	return true;
 }
 
 /* every source of this unit's values -> the needles; false (why) when a source cannot be read */
@@ -326,9 +373,39 @@ static bool gather(struct pf_needles *s, char *why, u32 cap)
 	pf_needle_add(s, "the factory serial", PF_V_SERIAL, env_get("gSerial"));
 	pf_needle_add(s, "the MAC address", PF_V_MAC, env_get("ethaddr"));
 	pf_needle_add(s, "an address of this unit", PF_V_ADDR, env_get("ipaddr"));
+	/* W1446 ED1 (4), TASKS #871: the unit's own card values (gpon.onu.unit_cell, never in an export of its own) — each item's bytes
+	 * as the OLT reads them (gpon_keys.h gk_ucell_parse), as the serial is searched; an item the grammar refuses, its text as
+	 * typed. Read whole or the scan refuses (a cut list would leave a value unsearched) */
+	{
+		static char uc[48u * 128u + 1u];
+		strbuf sb;
+		sb_init(&sb, uc, sizeof uc);
+		int r = ucf_get_joined(&g_gpon, "onu", "unit_cell", &sb);
+		if (r && r != -ENOENT) {
+			snprintf(why, cap, "the unit's own card values (gpon.onu.unit_cell) cannot be read whole: they cannot be searched for");
+			return false;
+		}
+		for (const char *p = r ? "" : uc; *p;) {
+			size_t l = strcspn(p, " ");
+			char item[GK_PCELL_ITEM_MAX + 1u], w[160];
+			struct gk_ucell u;
+			if (l && l < sizeof item) {
+				memcpy(item, p, l);
+				item[l] = 0;
+				if (gk_ucell_parse(item, &u, w, sizeof w))
+					pf_needle_add_bytes(s, "a card value of this unit", u.b, u.len);
+				else if (strchr(item, '='))
+					pf_needle_add(s, "a card value of this unit", PF_V_TEXT, strchr(item, '=') + 1);
+			}
+			p += l;
+			if (*p)
+				p++;
+		}
+	}
 	/* the EEPROM's identity (sfp_i2c.json, absent on a unit whose EEPROM daemon has not written it yet: no value to read) */
 	u32 n = 0;
-	char *d = slurp(rp(OMNG_STATUS_DIR "/sfp_i2c.json"), 256 * 1024, &n, NULL);
+	char *d;
+	if (!source_read(OMNG_STATUS_DIR "/sfp_i2c.json", 256 * 1024, &d, &n, why, cap)) return false;
 	if (d) {
 		struct jv doc = jv_at(d, d + n);
 		/* (the A0h serial is EEPROM BYTES carried as characters — sfp_daemon.c json_esc: a byte outside 0x20-0x7e is the
@@ -353,24 +430,34 @@ static bool gather(struct pf_needles *s, char *why, u32 cap)
 		}
 		free(d);
 	}
-	/* every interface's MAC */
+	/* every interface's MAC (an interface gone between the listing and the read holds none) */
 	DIR *dir = opendir(rp("/sys/class/net"));
+	if (!dir && errno != ENOENT) {
+		snprintf(why, cap, "/sys/class/net cannot be read (%s): this unit's MAC addresses cannot be searched for", strerror(errno));
+		return false;
+	}
 	if (dir) {
 		struct dirent *e;
-		while ((e = readdir(dir))) {
+		bool ok = true;
+		while (ok && (e = readdir(dir))) {
 			char p[PATH_MAX], v[64];
 			if (e->d_name[0] == '.') continue;
 			snprintf(p, sizeof p, "%s/sys/class/net/%s/address", root(), e->d_name);
-			if (io_read_file(p, v, sizeof v) > 0) pf_needle_add(s, "a MAC address of this unit", PF_V_MAC, v);
+			long r = io_read_file(p, v, sizeof v);
+			if (r > 0) pf_needle_add(s, "a MAC address of this unit", PF_V_MAC, v);
+			else if (r < 0 && r != -ENOENT) {
+				snprintf(why, cap, "the MAC address of %s cannot be read (%s): it cannot be searched for", e->d_name,
+					 strerror((int)-r));
+				ok = false;
+			}
 		}
 		closedir(dir);
+		if (!ok) return false;
 	}
 	/* every address: the kernel's own lists (the local IPv4 addresses of /proc/net/fib_trie, /proc/net/if_inet6) — read as
 	 * files, not through a netlink dump (getifaddrs loops for ever under qemu-user's netlink translation, and a file is what a
 	 * test can plant); loopback is no unit's */
-	addrs_v4(s);
-	addrs_v6(s);
-	return true;
+	return addrs_v4(s, why, cap) && addrs_v6(s, why, cap);
 }
 
 /* the reply members of a scan: ,"not_scannable":[{"value","why"}] */
@@ -563,14 +650,78 @@ end:
 	return rc;
 }
 
+/* ------------------------------------------------------------------------------------------------------------ doc (W1446 ED1) */
+/* the profile DOCUMENT of NAME, as this unit would resolve it with gpon.onu.persona = NAME (`omcid --profile-export --persona
+ * NAME`: nothing started, nothing written), through the allow-list writer an export goes through — the custom-profile editor's
+ * document (luci.gpon profile_doc_get). It never leaves the unit through this command: no scan (the export and the import scan) */
+static int cmd_doc(const char *name)
+{
+	char why[400];
+	size_t nl = strlen(name);
+	if (nl == 0 || nl > 40)
+		return bad("NAME takes 1 to 40 letters, digits, _ and -, not", name);
+	for (size_t i = 0; i < nl; i++)
+		if (!isalnum((unsigned char)name[i]) && name[i] != '_' && name[i] != '-')
+			return bad("NAME takes 1 to 40 letters, digits, _ and -, not", name);
+	const char *argv[] = { rp(OMNG_BIN_OMCID), "--profile-export", "--persona", name, NULL };
+	char *ans = malloc(PF_FILE_MAX + 1), *text = malloc(PF_FILE_MAX + 1);
+	int st = 0, rc = RC_OK;
+	if (!ans || !text) {
+		free(ans);
+		free(text);
+		return done_err(RC_FAIL, "failed", NULL, "out of memory");
+	}
+	long r = proc_capture_ex(argv, (const char *const *)environ, PROC_NULL, ans, PF_FILE_MAX + 1, 30000, &st, NULL);
+	if (r < 0 || (u64)r >= PF_FILE_MAX || !WIFEXITED(st) || WEXITSTATUS(st) != 0) {
+		rc = done_err(r >= 0 && WIFEXITED(st) && WEXITSTATUS(st) == 2 ? RC_USAGE : RC_FAIL, "failed", NULL,
+			      "the profile %s cannot be resolved as a document (omcid --profile-export: %s)", name,
+			      r < 0 ? "not run" : (u64)r >= PF_FILE_MAX ? "its answer is too long" : "refused");
+		goto end;
+	}
+	ans[r] = 0;
+	struct pf_export_in in = { jv_at(ans, ans + r), NULL, NULL, (struct jv){ NULL, 0 }, (struct jv){ NULL, 0 },
+				   (struct jv){ NULL, 0 }, now_ms(), made_with() };
+	strbuf sb;
+	sb_init(&sb, text, PF_FILE_MAX + 1);
+	if (pf_export_write(&in, &sb, why, sizeof why)) {
+		rc = done_err(RC_FAIL, "failed", NULL, "%s", why);
+		goto end;
+	}
+	const char *origin = !strncmp(name, "x_", 2) ? "imported" : !strncmp(name, "u_", 2) ? "section" : "library";
+	if (g_json) {
+		strbuf o;
+		char *ob = malloc(2u * PF_FILE_MAX + 4096u);
+		if (!ob) {
+			rc = done_err(RC_FAIL, "failed", NULL, "out of memory");
+			goto end;
+		}
+		sb_init(&o, ob, 2u * PF_FILE_MAX + 4096u);
+		sb_puts(&o, "{\"ok\":true,\"code\":\"doc\",\"name\":");
+		omng_json_str(&o, name);
+		sb_puts(&o, ",\"origin\":");
+		omng_json_str(&o, origin);
+		sb_puts(&o, ",\"text\":");
+		omng_json_strn(&o, sb_str(&sb), sb.len);
+		sb_puts(&o, "}\n");
+		io_write_all(1, sb_str(&o), o.len);
+		free(ob);
+	} else
+		io_write_all(1, sb_str(&sb), sb.len);
+end:
+	free(ans);
+	free(text);
+	return rc;
+}
+
 /* ------------------------------------------------------------------------------------------------------------ scan */
 static int cmd_scan(const char *file)
 {
 	struct pf_needles s;
 	char why[512];
 	u32 n = 0;
-	bool big = false;
-	char *t = slurp(file, PF_FILE_MAX, &n, &big);
+	int e = 0;
+	char *t = slurp(file, PF_FILE_MAX, &n, &e);
+	bool big = e == -EFBIG;
 	if (!t)
 		return done_err(big ? RC_LOADER : RC_FAIL, big ? "too-big" : "failed", NULL, big ? "%s is larger than a profile may be"
 				: "%s cannot be read", file);
@@ -729,10 +880,11 @@ static int prepare_text(struct imported *x)
 
 static int prepare(const char *file, bool resolve, struct imported *x)
 {
-	bool big = false;
+	int e = 0;
 	memset(x, 0, sizeof *x);
 	x->resolve = resolve;
-	x->text = slurp(file, PF_FILE_MAX, &x->n, &big);
+	x->text = slurp(file, PF_FILE_MAX, &x->n, &e);
+	bool big = e == -EFBIG;
 	if (!x->text)
 		return done_err(big ? RC_LOADER : RC_FAIL, big ? "refused" : "failed", NULL, big ?
 				"%s is larger than a profile may be (%u KiB)" : "%s cannot be read", file, PF_FILE_MAX / 1024u);
@@ -748,7 +900,7 @@ static void release(struct imported *x)
 }
 
 /* the profile installed (its one file); *was = that very profile was installed already */
-static int install(struct imported *x, bool *was)
+static int install(struct imported *x, bool *was, bool replace)
 {
 	char why[400];
 	int fd = lock_take();
@@ -768,11 +920,13 @@ static int install(struct imported *x, bool *was)
 			*was = true;
 			goto end;
 		}
-		rc = done_err(RC_LOADER, "refused", NULL, "a different profile named %s is installed already: remove it first "
-			      "(omng profile remove %s)", x->imp.name, x->imp.name);
-		goto end;
+		if (!replace) {   /* (W1446 ED1: --replace — the editor's save of the profile it opened — writes over it below) */
+			rc = done_err(RC_LOADER, "refused", NULL, "a different profile named %s is installed already: remove it first "
+				      "(omng profile remove %s)", x->imp.name, x->imp.name);
+			goto end;
+		}
 	}
-	if (n >= PF_LOCAL_MAX) {
+	if (!same && n >= PF_LOCAL_MAX) {
 		rc = done_err(RC_LOADER, "refused", NULL, "%u profiles are installed already, the most there may be: remove one first "
 			      "(omng profile list)", n);
 		goto end;
@@ -912,7 +1066,7 @@ static void plan_say(const char *pb, u32 n, const char *file)
 	dprintf(1, "the plan in full: omng profile import %s --plan --json\n", file);
 }
 
-static int cmd_import(const char *file, bool plan, bool only)
+static int cmd_import(const char *file, bool plan, bool only, bool replace)
 {
 	struct imported x;
 	int rc = prepare(file, plan, &x);
@@ -941,7 +1095,7 @@ static int cmd_import(const char *file, bool plan, bool only)
 	}
 	if (only) {
 		bool was = false;
-		rc = install(&x, &was);
+		rc = install(&x, &was, replace);
 		if (!rc) {
 			if (g_json) {
 				dprintf(1, "{\"ok\":true,\"code\":\"%s\",\"name\":\"%s\",\"file\":\"%s/%s.json\"}\n", was ? "unchanged" : "installed",
@@ -969,8 +1123,9 @@ static int cmd_try(const char *file, bool dry, bool iu)
 	char why[400], prog[PATH_MAX];
 	const char *alt = getenv("OMNG_PROFILE_AGENT");
 	u32 n = 0, ac = 0;
-	bool big = false;
-	char *text = slurp(file, OMNG_DRAFT_TEXT_MAX, &n, &big);
+	int e = 0;
+	char *text = slurp(file, OMNG_DRAFT_TEXT_MAX, &n, &e);
+	bool big = e == -EFBIG;
 	if (!text)
 		return done_err(big ? RC_LOADER : RC_FAIL, big ? "refused" : "failed", NULL, big ?
 				"%s is larger than a draft may be (%u bytes)" : "%s cannot be read", file, OMNG_DRAFT_TEXT_MAX);
@@ -1175,15 +1330,16 @@ int main(int argc, char **argv, char **envp)
 	const char *verb = argc > 1 ? argv[1] : NULL;
 	if (verb && (str_eq(verb, "--help") || str_eq(verb, "-h") || str_eq(verb, "help"))) return usage_fd(1);
 	if (!verb) {
-		io_write_str(2, "profile: a command is needed: export, scan, import, list, remove or try\n");
+		io_write_str(2, "profile: a command is needed: export, scan, import, doc, list, remove or try\n");
 		return usage_fd(2);
 	}
 	bool is_export = str_eq(verb, "export"), is_scan = str_eq(verb, "scan"), is_import = str_eq(verb, "import"),
-	     is_list = str_eq(verb, "list"), is_remove = str_eq(verb, "remove"), is_try = str_eq(verb, "try");
-	if (!is_export && !is_scan && !is_import && !is_list && !is_remove && !is_try)
+	     is_list = str_eq(verb, "list"), is_remove = str_eq(verb, "remove"), is_try = str_eq(verb, "try"),
+	     is_doc = str_eq(verb, "doc");
+	if (!is_export && !is_scan && !is_import && !is_list && !is_remove && !is_try && !is_doc)
 		return bad(verb[0] == '-' ? "a command first, not" : "unknown command", verb);
 	const char *out = NULL, *op = NULL, *cc = NULL, *arg = NULL;
-	bool plan = false, only = false, dry = false, iu = false;
+	bool plan = false, only = false, dry = false, iu = false, replace = false;
 	for (int i = 2; i < argc; i++) {
 		const char *a = argv[i];
 		if (str_eq(a, "--json")) g_json = true;
@@ -1193,18 +1349,21 @@ int main(int argc, char **argv, char **envp)
 		else if (is_export && str_eq(a, "--country") && i + 1 < argc) cc = argv[++i];
 		else if (is_import && str_eq(a, "--plan")) plan = true;
 		else if (is_import && str_eq(a, "--install-only")) only = true;
+		else if (is_import && str_eq(a, "--replace")) replace = true;
 		else if (is_try && str_eq(a, "--dry-run")) dry = true;
 		else if (is_try && str_eq(a, "--i-understand")) iu = true;
 		else if (a[0] == '-') return bad("unknown option here (or it needs a value)", a);
-		else if (!arg && (is_scan || is_import || is_remove || is_try)) arg = a;
+		else if (!arg && (is_scan || is_import || is_remove || is_try || is_doc)) arg = a;
 		else return bad("unexpected argument", a);
 	}
 	if (plan && only) return bad("--plan and --install-only exclude each other", "--install-only");
+	if (replace && !only) return bad("--replace goes with --install-only", "--replace");
 	if ((is_scan || is_import || is_try) && !arg) return bad("a FILE is needed after", verb);
-	if (is_remove && !arg) return bad("a NAME is needed after", verb);
+	if ((is_remove || is_doc) && !arg) return bad("a NAME is needed after", verb);
+	if (is_doc) return cmd_doc(arg);
 	if (is_export) return cmd_export(out, op, cc);
 	if (is_scan) return cmd_scan(arg);
-	if (is_import) return cmd_import(arg, plan, only);
+	if (is_import) return cmd_import(arg, plan, only, replace);
 	if (is_list) return cmd_list();
 	if (is_try) return cmd_try(arg, dry, iu);
 	return cmd_remove(arg);

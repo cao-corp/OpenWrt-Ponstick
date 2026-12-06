@@ -1,6 +1,9 @@
 #!/bin/sh /etc/rc.common
 
-START=12
+# MA5671A (W1439 BO, 2026-12-01): START 12 -> 35, after omcid (S33, which enables the LAN port) and load_ocal (S34): ~0.3 s of the
+# boot's one-at-a-time queue leaves the LAN's path. Nothing before S35 calls an rpcd object (session, uci, file, luci, luci.gpon,
+# omci.agent); the first caller is uhttpd (S50). omci_agent (S12) writes /etc/config/rpcd before rpcd reads it, as before.
+START=35
 
 USE_PROCD=1
 NAME=rpcd

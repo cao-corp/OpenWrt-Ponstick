@@ -45,7 +45,7 @@ size_t gk_tsv_text(const char *s, char *out, size_t cap)
 static bool secret_key(const char *key)
 {
 	const struct gpon_key *k = gk_row(key);
-	return k && (k->flags & GK_SECRET);
+	return k && ((k->flags & GK_SECRET) || k->kind == GKF_UCELL);   /* (W1446 ED1: the unit's own card values: never quoted either) */
 }
 
 /* the values of an enum, and of a flag (W1280: "0|1", or its own arg — gpon.onu.disable_rx_los_status takes "1" only) */
@@ -281,7 +281,7 @@ static void put_names(strbuf *sb, const char *list)
 
 unsigned gk_list_max(const struct gpon_key *f)
 {
-	return f && (f->kind == GKF_PROW || f->kind == GKF_PCELL || f->kind == GKF_PPOLICY) ? f->hi : 0u;
+	return f && (f->kind == GKF_PROW || f->kind == GKF_PCELL || f->kind == GKF_PPOLICY || f->kind == GKF_UCELL) ? f->hi : 0u;
 }
 
 /* ---- W1334 §5.6: the custom profile's cells (GKF_PCELL) and its form per coordinate ---- */
@@ -337,6 +337,125 @@ static bool pcell_item(const char *item, char *why, size_t cap)
 	return true;
 }
 
+/* ---- W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (GKF_UCELL; gpon_keys.h gk_ucell_parse) ---- */
+static const struct { unsigned char cls, attr, width; } UCELL_KIND[GK_UCELL_KINDS] = {
+	{ 5, 4, 20 }, { 5, 5, 20 },                    /* cardholder: expected / actual equipment id */
+	{ 6, 3, 8 }, { 6, 4, 14 }, { 6, 5, 4 }, { 6, 9, 20 },   /* circuit pack: serial number, version, vendor id, equipment id */
+};
+
+unsigned gk_ucell_width(unsigned cls, unsigned attr)
+{
+	for (unsigned i = 0; i < GK_UCELL_KINDS; i++)
+		if (UCELL_KIND[i].cls == cls && UCELL_KIND[i].attr == attr)
+			return UCELL_KIND[i].width;
+	return 0;
+}
+
+bool gk_ucell_kind(unsigned i, unsigned *cls, unsigned *attr, unsigned *width)
+{
+	if (i >= GK_UCELL_KINDS)
+		return false;
+	*cls = UCELL_KIND[i].cls;
+	*attr = UCELL_KIND[i].attr;
+	*width = UCELL_KIND[i].width;
+	return true;
+}
+
+/* W1446 IDR: the card-identity sources (gpon_keys.h gk_card_src) */
+static const char *const CARD_SRC[GK_CS__N] = { NULL, "serial", "serial_vendor", "ont_version", "equipment_id", "vendor_id", "mac",
+						 "empty" };
+
+const char *gk_card_src_word(unsigned s) { return s < GK_CS__N ? CARD_SRC[s] : NULL; }
+
+int gk_card_src_of(const char *w)
+{
+	for (unsigned s = 1; w && s < GK_CS__N; s++)
+		if (!strcmp(CARD_SRC[s], w))
+			return (int)s;
+	return -1;
+}
+
+bool gk_card_src_fits(unsigned s, unsigned width)
+{
+	switch (s) {
+	case GK_CS_SERIAL: return width == 8u;
+	case GK_CS_SERIAL_VENDOR: return width >= 4u;
+	case GK_CS_MAC: return width >= 6u;
+	case GK_CS_ONT_VERSION: case GK_CS_EQUIPMENT_ID: case GK_CS_VENDOR_ID: case GK_CS_EMPTY: return width > 0u;
+	default: return false;
+	}
+}
+
+int gk_ucell_kind_of(unsigned cls, unsigned attr)
+{
+	for (unsigned i = 0; i < GK_UCELL_KINDS; i++)
+		if (UCELL_KIND[i].cls == cls && UCELL_KIND[i].attr == attr)
+			return (int)i;
+	return -1;
+}
+
+/* a decimal number 0..max, digits only, at most 5 of them: true + *v and *s past it */
+static bool ucell_num(const char **s, unsigned max, unsigned *v)
+{
+	const char *p = *s;
+	unsigned n = 0, d = 0;
+	while (*p >= '0' && *p <= '9' && d < 6) {
+		n = n * 10u + (unsigned)(*p++ - '0');
+		d++;
+	}
+	if (!d || d > 5 || n > max)
+		return false;
+	*v = n;
+	*s = p;
+	return true;
+}
+
+bool gk_ucell_parse(const char *item, struct gk_ucell *out, char *why, size_t cap)
+{
+	const char *p = item, *v;
+	unsigned cls, inst, attr, w;
+	size_t n;
+	if (cap)
+		why[0] = 0;
+	memset(out, 0, sizeof *out);
+	if (!ucell_num(&p, 65535u, &cls) || *p++ != '.' || !ucell_num(&p, 65535u, &inst) || *p++ != '.' ||
+	    !ucell_num(&p, 16u, &attr) || *p != '=') {
+		snprintf(why, cap, "a card value is written CLASS.INSTANCE.ATTR=VALUE (6.257.3=…), decimal numbers");
+		return false;
+	}
+	if (!(w = gk_ucell_width(cls, attr))) {
+		snprintf(why, cap, "%u.%u is no attribute of the card identity (5.4, 5.5, 6.3, 6.4, 6.5, 6.9)", cls, attr);
+		return false;
+	}
+	v = p + 1;
+	n = strlen(v);
+	if (!n) {
+		snprintf(why, cap, "its VALUE is missing (leave the item out: the model's own value is shown)");
+		return false;
+	}
+	/* the identity grammar's own rules (as GKF_IDENT): printable, no blank (a list item: written \x20), no quote, every backslash
+	 * an escape — and the bytes within the field (a zero byte anywhere: a card's serial is bytes, no C string) */
+	if (!printable(v) || strchr(v, ' ') || strchr(v, '\'')) {
+		snprintf(why, cap, "its VALUE holds a blank or a quote (write a blank \\x20) or a character that is not printable");
+		return false;
+	}
+	for (const char *b = v; (b = strchr(b, '\\')); b++)
+		if (!(b[1] == '0' || (b[1] == 'x' && is_hex(b[2]) && is_hex(b[3])))) {
+			snprintf(why, cap, "a backslash that starts neither \\0 nor \\xHH");
+			return false;
+		}
+	if (!omng_ident_fits(v, w)) {   /* (trailing \0 past the field: padding, as GKF_IDENT takes it) */
+		snprintf(why, cap, "%u.%u.%u holds %u bytes at most", cls, inst, attr, w);
+		return false;
+	}
+	(void)omng_ident_decode(v, out->b, w);
+	out->cls = (unsigned short)cls;
+	out->inst = (unsigned short)inst;
+	out->attr = (unsigned char)attr;
+	out->len = (unsigned char)w;
+	return true;
+}
+
 /* the item's identity a list names at most once (gpon_keys.h gk_list_item_id) */
 bool gk_list_item_id(const struct gpon_key *f, const char *item, char *id, size_t cap)
 {
@@ -350,6 +469,14 @@ bool gk_list_item_id(const struct gpon_key *f, const char *item, char *id, size_
 		if (!eq || (size_t)(eq - item) >= cap)
 			return false;
 		snprintf(id, cap, "%.*s", (int)(eq - item), item);
+		return true;
+	}
+	if (f->kind == GKF_UCELL) {   /* (W1446 ED1: the coordinate, as numbers: 6.0257.3 is 6.257.3) */
+		struct gk_ucell c;
+		char w[160];
+		if (!gk_ucell_parse(item, &c, w, sizeof w))
+			return false;
+		snprintf(id, cap, "%u.%u.%u", c.cls, c.inst, c.attr);
 		return true;
 	}
 	if (f->kind == GKF_PPOLICY && omng_prow_parse(OMNG_PROW_POLICY, item, &r, NULL, 0)) {
@@ -408,13 +535,15 @@ void gk_format_text(const struct gpon_key *f, char *out, size_t cap)
 				 "itself, each at most once; VALUE in that cell's form, a blank written \\x20)", f->hi); break;
 	case GKF_PPOLICY: snprintf(out, cap, "up to %u items, each NAME=WORD (NAME a row of the answer policy, each at most once; WORD "
 				   "one of its words, or a number in its range)", f->hi); break;
+	case GKF_UCELL: snprintf(out, cap, "up to %u items, each CLASS.INSTANCE.ATTR=VALUE (a card value: 5.4 or 5.5, 20 bytes; 6.3, 8; 6.4, 14; "
+				 "6.5, 4; 6.9, 20 — each coordinate at most once; VALUE in the identity grammar, a blank written \\x20)", f->hi); break;
 	case GKF_HEX: snprintf(out, cap, "exactly %u bytes as %u hex digits", f->hi, 2u * f->hi); break;
 	case GKF_SERIAL: snprintf(out, cap, "4 letters and 8 hex digits, or 16 hex digits"); break;
 	case GKF_PLOAM: snprintf(out, cap, "up to 10 printable characters (text) or 20 hex digits (hex)"); break;
 	case GKF_OMCC: snprintf(out, cap, "an OMCC version: 128-134, 150, 160-164 or 176-180"); break;
 	case GKF_UVLAN: snprintf(out, cap, "a VLAN from 0 to 4094, or u"); break;
-	case GKF_MCVLAN: snprintf(out, cap, "a VLAN from 0 to 4094 (optionally @0-7 for PCP), or u"); break;
-	case GKF_TVLAN: snprintf(out, cap, "pairs router:operator[@priority], comma separated, at most 16"); break;
+	case GKF_MCVLAN: snprintf(out, cap, "a VLAN from 0 to 4094 (optionally @0-7 for PCP and :1-4094 for OLT source VLAN), u, or x"); break;
+	case GKF_TVLAN: snprintf(out, cap, "pairs router:operator[@priority] or x:operator, comma separated, at most 16"); break;
 	case GKF_MGMT: snprintf(out, cap, "a VLAN from 1 to 4094"); break;
 	case GKF_IPV4: snprintf(out, cap, f->lo ? "an IPv4 address, optionally /prefix" : "an IPv4 address"); break;
 	case GKF_MAC: snprintf(out, cap, "a unicast MAC address (six hex pairs, colon separated)"); break;
@@ -495,6 +624,13 @@ void gk_form_spec(const struct gpon_key *f, char *out, size_t cap)
 		}
 		break;
 	}
+	case GKF_UCELL: {   /* W1446 ED1: every coordinate kind, its field's width in the identity form */
+		unsigned c, a, w;
+		sb_printf(&sb, "ucell:%u:", f->hi);
+		for (unsigned i = 0; gk_ucell_kind(i, &c, &a, &w); i++)
+			sb_printf(&sb, "%s%u.%u=ident:%u", i ? ";" : "", c, a, w);
+		break;
+	}
 	case GKF_PPOLICY:
 		sb_printf(&sb, "ppolicy:%u:", f->hi);
 		for (u32 i = 0; i < PP__N; i++)
@@ -511,7 +647,8 @@ void gk_form_spec(const struct gpon_key *f, char *out, size_t cap)
 				sb_printf(&sb, n++ ? ",%u" : "%u", v);
 		break;
 	case GKF_UVLAN: sb_printf(&sb, "uvlan:0:%u", OMCID_INTENT_VID_MAX); break;
-	case GKF_MCVLAN: sb_printf(&sb, "mcvlan:0:%u", OMCID_INTENT_VID_MAX); break;
+	/* TASKS #740 + A[@P]:M + W1437 x: mcvlan accepts 0..4094[@0-7][:1-4094], u, or x */
+	case GKF_MCVLAN: sb_printf(&sb, "mcvlan:0:%u:x", OMCID_INTENT_VID_MAX); break;
 	case GKF_TVLAN: sb_printf(&sb, "tvlan:0:%u:%u:%u", OMCID_INTENT_VID_MAX, OMCID_INTENT_PCP_MAX, OMCID_INTENT_TR_MAX); break;
 	case GKF_MGMT: sb_printf(&sb, "mgmt:%u:%u", OMCID_INTENT_MGMT_MIN, OMCID_INTENT_VID_MAX); break;
 	case GKF_IPV4: sb_puts(&sb, f->lo ? "ipv4:prefix" : "ipv4"); break;
@@ -638,12 +775,12 @@ void gk_form_text(const char *form, char *out, size_t cap)
  * reported with no item (that fault ends the walk) */
 static int list_walk(const struct gpon_key *f, const char *key, const char *value, gk_item_fn cb, void *u, char *why, size_t cap)
 {
-	int k = f->kind == GKF_PPOLICY ? OMNG_PROW_POLICY : f->kind == GKF_PCELL ? -2 : prow_kind(f);
+	int k = f->kind == GKF_PPOLICY ? OMNG_PROW_POLICY : f->kind == GKF_PCELL ? -2 : f->kind == GKF_UCELL ? -3 : prow_kind(f);
 	unsigned n = 0, nid = 0;
 	int rc = GK_OK;
-	char ids[32][24], lw[320];
+	char ids[48][24], lw[320];   /* (a list's most: 32, GKF_UCELL 48) */
 	char *w = cb ? lw : why;
-	size_t wc = cb ? sizeof lw : cap, most = f->kind == GKF_PCELL ? GK_PCELL_ITEM_MAX : GK_PROW_ITEM_MAX;
+	size_t wc = cb ? sizeof lw : cap, most = f->kind == GKF_PCELL || f->kind == GKF_UCELL ? GK_PCELL_ITEM_MAX : GK_PROW_ITEM_MAX;
 #define LW_REFUSED(item_, len_) do { \
 		if (!cb) \
 			return GK_REFUSED; \
@@ -681,11 +818,15 @@ static int list_walk(const struct gpon_key *f, const char *key, const char *valu
 			memcpy(item, p, l);
 			item[l] = 0;
 			pw[0] = 0;
-			if (k == -2 ? !pcell_item(item, pw, sizeof pw) : !omng_prow_parse((enum omng_prow_kind)k, item, &row, pw, sizeof pw)) {
-				if (wc)
+			struct gk_ucell uc;
+			if (k == -3 ? !gk_ucell_parse(item, &uc, pw, sizeof pw) : k == -2 ? !pcell_item(item, pw, sizeof pw) :
+			    !omng_prow_parse((enum omng_prow_kind)k, item, &row, pw, sizeof pw)) {
+				if (wc && k == -3)   /* (W1446 ED1: a card value is the unit's own — never quoted, its reason alone) */
+					snprintf(w, wc, "%s: an item is refused: %s", key, pw);
+				else if (wc)
 					snprintf(w, wc, "%s: the row \"%.48s\" is refused: %s", key, item, pw[0] ? pw : "not a row of this list");
 				LW_REFUSED(p, l);
-			} else if (n < ARRAY_LEN(ids) && gk_list_item_id(f, item, id, sizeof id)) {   /* (the first 32: a list's most) */
+			} else if (n < ARRAY_LEN(ids) && gk_list_item_id(f, item, id, sizeof id)) {   /* (the first 48: a list's most) */
 				for (unsigned j = 0; j < nid && !dup; j++)
 					dup = !strcmp(ids[j], id);
 				if (dup) {
@@ -693,7 +834,7 @@ static int list_walk(const struct gpon_key *f, const char *key, const char *valu
 						snprintf(w, wc, "%s: %s is named twice (at most once in a list)", key, id);
 					LW_REFUSED(p, l);
 				} else {
-					memcpy(ids[nid++], id, sizeof id);   /* (nid <= n < 32) */
+					memcpy(ids[nid++], id, sizeof id);   /* (nid <= n < 48) */
 					if (cb)
 						cb(u, p, l, GK_OK, NULL);
 				}
@@ -859,7 +1000,7 @@ static int check_row(const struct gpon_key *f, const char *key, const char *valu
 				return refuse(why, cap, key, value, r);
 		return GK_OK;
 	}
-	case GKF_PROW: case GKF_PCELL: case GKF_PPOLICY:
+	case GKF_PROW: case GKF_PCELL: case GKF_PPOLICY: case GKF_UCELL:
 		return list_walk(f, key, value, NULL, NULL, why, cap);   /* (THE walk of a list: list_walk, above) */
 	}
 	return refuse(why, cap, key, value, "of a kind the validator does not know");

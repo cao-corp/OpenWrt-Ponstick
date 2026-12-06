@@ -212,6 +212,7 @@
   },
   "service_check": {
    "answers": 0,
+   "armed_by": null,
    "proto": null,
    "reason": null,
    "requests": 0,
@@ -257,13 +258,15 @@
        "inst": 32768,
        "policy": "weighted",
        "priority": 0,
-       "weight": 0
+       "weight": 0,
+       "olt_inst": null
       },
       "rate_down": null,
       "rate_up": null,
       "tcont": {
        "alloc_id": 263,
-       "inst": 32768
+       "inst": 32768,
+       "olt_inst": null
       }
      }
     ],
@@ -342,13 +345,15 @@
        "inst": 32804,
        "policy": "weighted",
        "priority": 4,
-       "weight": 0
+       "weight": 0,
+       "olt_inst": null
       },
       "rate_down": null,
       "rate_up": null,
       "tcont": {
        "alloc_id": 285,
-       "inst": 32772
+       "inst": 32772,
+       "olt_inst": null
       }
      }
     ],
@@ -492,13 +497,15 @@
        "inst": 32776,
        "policy": "weighted",
        "priority": 0,
-       "weight": 0
+       "weight": 0,
+       "olt_inst": null
       },
       "rate_down": null,
       "rate_up": null,
       "tcont": {
        "alloc_id": 264,
-       "inst": 32769
+       "inst": 32769,
+       "olt_inst": null
       }
      }
     ],
@@ -587,13 +594,15 @@
        "inst": 32798,
        "policy": "weighted",
        "priority": 6,
-       "weight": 0
+       "weight": 0,
+       "olt_inst": null
       },
       "rate_down": null,
       "rate_up": null,
       "tcont": {
        "alloc_id": 284,
-       "inst": 32771
+       "inst": 32771,
+       "olt_inst": null
       }
      }
     ],
@@ -682,13 +691,15 @@
        "inst": 32812,
        "policy": "weighted",
        "priority": 4,
-       "weight": 0
+       "weight": 0,
+       "olt_inst": null
       },
       "rate_down": null,
       "rate_up": null,
       "tcont": {
        "alloc_id": 286,
-       "inst": 32773
+       "inst": 32773,
+       "olt_inst": null
       }
      }
     ],
@@ -918,7 +929,9 @@
    "source": "olt",
    "why": "as the OLT set up the router's port: its rule for untagged frames reaches no service; the OLT's VLANs reach the router as it sent them"
   },
-  "v": 1
+  "v": 1,
+  "not_run": [],
+  "not_run_more": 0
  },
  "source": {
   "clock": "relative to omcid's newest MIB reset (omci_stats.json mib.last_reset_s)",

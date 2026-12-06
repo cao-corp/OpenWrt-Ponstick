@@ -36,6 +36,12 @@
 #define LP_EXT_VLAN_INDEX_EGRESS  3,  8, 0x7fu
 #define LP_EXT_VLAN_ENABLE_INGRESS 3, 7, 0x1u
 #define LP_EXT_VLAN_INDEX_INGRESS 3,  0, 0x7fu
+/* ... and its multicast ext-VLAN pair, words 2-4 (DATA: DWARF via stock2's byte stores @0x446494-0x4464f6; the multicast
+ * group's omci_api_lan_port_ext_vlan_mc_set writes them, its omci_api_mcast_ext_vlan_check reads them back) */
+#define LP_EXT_VLAN_MC_INDEX_EGRESS  2, 19, 0x7fu
+#define LP_EXT_VLAN_MC_INDEX_INGRESS 2,  6, 0x7fu
+#define LP_EXT_VLAN_MC_EN_INGRESS    3, 31, 0x1u
+#define LP_EXT_VLAN_MC_EN_EGRESS     4, 27, 0x1u
 /* gpe_us_gem_port_table word 0 (DATA: DWARF; stock2 0x445734 bytes data+1 bit 3, data+2) */
 #define USG_EXT_VLAN_INCREMENTAL  0, 19, 0x1u
 #define USG_EXT_VLAN_ENABLE       0, 15, 0x1u

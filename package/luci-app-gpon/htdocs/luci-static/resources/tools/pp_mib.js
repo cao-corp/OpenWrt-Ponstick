@@ -990,7 +990,7 @@ function graphView(idx, o) {
 		if (n.ghost) lines.push(n.sub);
 		if (n.members) lines.push(n.members.slice(0, 8).map(function(k) { return hex4(+k.split('/')[1]); }).join(', ') + (n.members.length > 8 ? ' …' : ''));
 		if (n.origin && !n.ghost) lines.push(originWord(n.origin));
-		L.dom.content(tip, [ E('b', {}, [ n.title ]) ].concat(lines.filter(function(x) { return x; }).map(function(t) { return E('span', {}, [ t ]); })));
+		ppt.content(tip, [ E('b', {}, [ n.title ]) ].concat(lines.filter(function(x) { return x; }).map(function(t) { return E('span', {}, [ t ]); })));
 		tip.removeAttribute('hidden');
 		const x = ev.clientX - box.left + 14, y = ev.clientY - box.top + 14;
 		tip.style.left = Math.min(x, box.width - 310) + 'px';
@@ -1242,8 +1242,8 @@ function listView(idx, o) {
 			d.addEventListener('toggle', function() { open[c] = d.open; });
 			kids.push(d);
 		});
-		L.dom.content(box, kids);
-		L.dom.content(node, [ filterBar(), box ]);
+		ppt.content(box, kids);
+		ppt.content(node, [ filterBar(), box ]);
 	};
 	draw();
 	return {
@@ -1262,7 +1262,7 @@ function listView(idx, o) {
 			if (key) { const c = key.split('/')[0]; open[c] = true; }
 			draw();
 			const r = node.querySelector('.pm-row[data-key="' + key + '"]');
-			if (r && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' });
+			if (r && r.scrollIntoView) ppt.reveal(r, { block: 'nearest' });
 		}
 	};
 }

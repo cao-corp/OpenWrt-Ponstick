@@ -296,6 +296,7 @@ int ag_telemetry(int argc, char **argv)
 	sb_puts(&sb, ",\"family\":");
 	put_at(&sb, ped, "persona.family.name");   /* (W1372, W1334 §5.5: the family layer's name; W1334 part R1: named so) */
 	sb_puts(&sb, "}}\n");
+	ag_live_release();                                /* (md and m point into the minute reader's memory: read no further) */
 	if (!sb_ok(&sb)) return ag_fail(AG_REFUSED, json, "internal", "the snapshot does not fit its buffer");
 	if (json) return ag_out(&sb);
 	/* the text form: one "section.key value" line per scalar of the JSON (the JSON is the reference) */

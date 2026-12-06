@@ -8,6 +8,8 @@
 'require tools.gpon as gpon';
 'require tools.gpon_svg as gsvg';
 'require tools.pp_models as ppm';
+'require tools.pp_fidelity as ppfid';
+'require tools.pp_theme as ppt';
 
 /*
  * GPON ONU configuration — the stock2 donor's page (www/luci-static/resources/view/gpon/config_onu.js),
@@ -151,6 +153,9 @@ const ONU_MODE = {
 	"vlandebug": {},
 	"olt_fw_download": {},
 	"olt_fw_guard": {},
+	"pon_load_sweep": {},
+	"start_offset": {},
+	"start_offset_learn": {},
 	"disable_rx_los_status": {},
 	"ignore_rx_loss": {},
 	"sn_power_cycling": {},
@@ -329,7 +334,7 @@ return view.extend({
 			return ((svcLocal && Array.isArray(svcLocal.refused)) ? svcLocal.refused : []).filter(function(r) { return r && r.option === opt; })
 				.map(function(r) { return stLine('err', _('Not used: "%s".').format(r.text || ''), r.why); });
 		};
-		const vidWord = function(v) { return (v === 'untagged' || v === 'u') ? _('untagged') : _('VLAN %d').format(+v); };
+		const vidWord = function(v) { return (v === 'untagged' || v === 'u') ? _('untagged') : (v === 'none') ? _('not delivered') : _('VLAN %d').format(+v); };
 
 		/* r659 nosy pass: Simple mode has no Automatic Maintenance tab, so its description does not point there */
 		m = new form.Map('gpon', _('GPON ONU Configuration'), gpon.isExpert()
@@ -365,7 +370,9 @@ return view.extend({
 					if (window.location.hash === '#ident')
 						gpon.openTab(el, 'ident');
 					/* (and a link to it from this page: the one-time notice's "Where it is set now") */
-					window.addEventListener('hashchange', function() { if (window.location.hash === '#ident' && mapEl) gpon.openTab(mapEl, 'ident'); });
+					/* (the page's own listener: ppt.on drops it once another page is shown — a bare addEventListener stayed on
+					   window after every in-page visit, holding the whole view) */
+					ppt.on(window, 'hashchange', function() { if (window.location.hash === '#ident' && mapEl) gpon.openTab(mapEl, 'ident'); }, { node: el });
 					strip.current(gpon.onTab(el, function(name) { strip.current(name); }));
 				}
 				else {
@@ -394,11 +401,16 @@ return view.extend({
 			 * page (gpon.onu.mc_vlan); while one is set the tab's text says so, read only, so it never hides that TV reaches the router
 			 * another way than its fields say (a tab text, not an option; its own line, .gpon-tv-line) */
 			const mcv = String(uci.get('gpon', 'onu', 'mc_vlan') || '').trim();
-			const mcm = /^([0-9]+)(?:@([0-7]))?$/.exec(mcv);
+			const mcm = /^([0-9]+)(?:@([0-7]))?(?::([0-9]+))?$/.exec(mcv);
 			const mcWhat = (mcv === 'u') ? _('untagged (no VLAN)') : mcm ? (mcm[2] != null ? _('VLAN %d (PCP %d)').format(+mcm[1], +mcm[2]) : _('VLAN %d').format(+mcm[1])) : null;
+			/* (a sentence of its own for "off": a negation does not fit into "reaches the router %s" in every language) */
+			const mcLine = (mcv === 'x') ? _('TV does not reach the router (turned off).') : mcWhat ? _('TV reaches the router %s.').format(mcWhat) : null;
+			/* W1439 (two owners used this tab's VLAN fields and did not find the TV choice): with no TV choice set the line is a
+			 * pointer to where it is made — one sentence, no claim about what this line's OLT set up */
 			s.tab('vlan', _('Delivery'), E('span', {}, [ _('What the router receives. The OLT does not see these settings.'),
-				mcWhat ? E('span', { 'class': 'gpon-tv-line', 'style': 'display:block; margin-top:.3em' }, [ _('TV reaches the router %s.').format(mcWhat) + ' ',
-					E('a', { 'href': L.url('admin/gpon/connection') }, _('Change it on the Connection page')) ]) : '' ]));
+				E('span', { 'class': 'gpon-tv-line', 'style': 'display:block; margin-top:.3em' }, mcLine
+					? [ mcLine + ' ', E('a', { 'href': L.url('admin/gpon/connection') }, _('Change it on the Connection page')) ]
+					: [ E('a', { 'href': L.url('admin/gpon/connection') }, _('How TV reaches the router is chosen on the Connection page.')) ]) ]));
 			s.tab('advanced', _('Advanced'));
 			s.tab('sfp', _('Module EEPROM'));
 			s.tab('maint', _('Automatic Maintenance'));
@@ -572,7 +584,7 @@ return view.extend({
 			.filter(function(n) { return n && n !== 'auto' && n !== 'generic'; });
 		const genText = persFam.maker ? _('A generic %s ONT', 'the serial number\'s maker').format(String(persFam.maker))
 			: _('A generic ONT of the serial number\'s maker');
-		/* the closed state: the saved choice's name, and one quiet line — the model Automatic picks, its evidence, a trial, or a name
+		/* the closed state: the saved choice's name, and one quiet line — the model Automatic picks, how well the module knows it (its mark and source), a trial, or a name
 		 * the library lacks */
 		const persText = function(v) {
 			if (!v)
@@ -598,14 +610,9 @@ return view.extend({
 			const inForceNow = !picked[v] && pers && pers.name === v;
 			if (inForceNow && trial)
 				return trial.until ? _('On trial until %s.').format(hhmm(trial.until)) : _('On trial — it is kept if the line stays up, else undone.');
-			const e = inForceNow ? { match: (pers.evidence || {}).match, from: (pers.evidence || {}).from }
-				: picked[v] ? { match: picked[v].grade, from: picked[v].evidence_from } : null;
-			if (!e)
-				return null;
-			if (e.match === 'model')
-				return (Array.isArray(e.from) && e.from.indexOf('firmware') < 0 && e.from.indexOf('recording') >= 0)
-					? _('Confirmed from a recording') : _('Confirmed from its firmware');
-			return (e.match === 'maker') ? _('From the maker\'s firmware') : (e.match === 'provisional') ? _('Not yet confirmed on a line') : null;
+			/* how well the module knows it, in one line (W1446 LU2, pp_fidelity: the mark and its source — the one indicator): the model
+			 * in force's persona.json statement, a model just picked its library entry's */
+			return ppfid.brief(inForceNow ? pers.fidelity : picked[v] ? ppfid.of(picked[v]) : null);
 		};
 		/* 3. the owner's values that replace the model's (design §2.3): the saved state's cells[] with `same` false; after a pick,
 		 * omcid's resolve of the draft — the same rows of ITS cells[] (gpon.cellsReplacing; only the newest answer is drawn) */
@@ -615,7 +622,7 @@ return view.extend({
 			const seq = ++ovAsk;
 			const saved = String(uci.get('gpon', sid, 'persona') || '');
 			if (String(val || '') === saved) {
-				L.dom.content(ovBox, gpon.overridesNote({ persona: pers, link: expert }) || []);
+				ppt.content(ovBox, gpon.overridesNote({ persona: pers, link: expert }) || []);
 				return;
 			}
 			const set = { 'gpon.onu.persona': String(val || '') };
@@ -624,10 +631,10 @@ return view.extend({
 				if (v !== String(uci.get('gpon', sid, k) || ''))
 					set['gpon.onu.' + k] = v;
 			});
-			L.dom.content(ovBox, []);
+			ppt.content(ovBox, []);
 			L.resolveDefault(gpon.callProfilePreview(set), null).then(function(r) {
 				if (seq === ovAsk && r && r.ok === true && r.persona)
-					L.dom.content(ovBox, gpon.overridesNote({ list: gpon.cellsReplacing(r.persona) }) || []);
+					ppt.content(ovBox, gpon.overridesNote({ list: gpon.cellsReplacing(r.persona) }) || []);
 			});
 		};
 		o = s.taboption('ident', form.Value, 'persona', _('The operator\'s ONT model'),
@@ -992,6 +999,38 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = true;
 		T(o, K('gpon.onu.olt_fw_guard'));
+
+		/* the shared fibre's downstream, all homes together (totals only): mod_onu's sweep, applied live by config_onu's knob; a
+		 * sweep its safety check switched off stays off until this is switched off and on again (or the module restarts) */
+		o = s.taboption('advanced', form.Flag, 'pon_load_sweep', _('Measure the whole fibre'), _('Count the downstream of every home on this fibre, as one total'));
+		o.enabled = '1';
+		o.disabled = '0';
+		o.default = '0';
+		o.rmempty = true;
+		T(o, K('gpon.onu.pon_load_sweep'));
+
+		/* the upstream start offset (the OLT's allocation scheme): mod_onu's start_offset_mode, applied live by config_onu's knob.
+		 * Empty = automatic — the module takes the original firmware's own decision and applies it in service when grants are
+		 * being refused; "off" is the original firmware exactly (only at the OLT's Deactivate) */
+		o = s.taboption('advanced', form.ListValue, 'start_offset', _('Upstream grant timing'), _('How the module follows the OLT\'s upstream allocation scheme. On Automatic it remembers the timing that worked with this OLT and starts with it next time.'));
+		o.value('auto', _('Automatic'));
+		o.value('off', _('As the original firmware'));
+		o.value('header', _('Always with the header offset'));
+		o.value('zero', _('Always without an offset'));
+		o.default = 'auto';
+		o.rmempty = true;
+		T(o, K('gpon.onu.start_offset'));
+
+		/* W1447 part USO: the one switch that backs out the remembered timing and the maker's usual one (config_onu's boot step,
+		 * omcid's keeper: common/omng_soe.h) — on by default; taken at the next start */
+		o = s.taboption('advanced', form.Flag, 'start_offset_learn', _('Remember the upstream timing'), _('Start with the timing that worked with this OLT. Taken at the next start.'));
+		o.depends('start_offset', '');
+		o.depends('start_offset', 'auto');
+		o.enabled = '1';
+		o.disabled = '0';
+		o.default = '1';
+		o.rmempty = true;
+		T(o, K('gpon.onu.start_offset_learn'));
 
 		/* (W1234, W1231 C1: the compatibility switches — gpon.onu.omci_iop_mask — are on GPON › ONT Profile, the one editor of what
 		 * the OLT sees beyond the label values; failsafe_delay, the other hidden setting of TASKS #486 P6 here, stays below) */

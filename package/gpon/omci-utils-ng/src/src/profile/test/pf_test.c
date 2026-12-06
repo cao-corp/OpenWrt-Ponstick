@@ -2,8 +2,8 @@
 /* pf_test.c — unit tests of `omng profile`'s PURE part (pf_scan.c, pf_doc.c; pf.h). Host x86_64 + ASan/UBSan and MIPS under qemu.
  * Every check name starts with "pf:"; the mutation runner (test/pf_mutate.py) keys on them.
  *
- * The values are SYNTHETIC canaries (ZQ…, 192.0.2.x, 02:… MACs are stated where a real unit's form matters: the e8:68:19 OUI is
- * the module maker's, the serial digits invented). --library FILE (build/personas.json) and --persona-dir DIR (the templates):
+ * The values are SYNTHETIC canaries (ZQ…, 192.0.2.x, locally administered MACs; never a real unit's value in any notation —
+ * port_scoping/scripts/unit_identity_scan.py, W1433 part AU1). --library FILE (build/personas.json) and --persona-dir DIR (the templates):
  * the SHIPPED library and templates must pass the shapes with no needle — the control that keeps the shapes from refusing what
  * every unit ships. */
 #include "pf.h"
@@ -39,7 +39,7 @@ static struct pf_needles g_s;
 #define SERIAL "ZQTC6A97629B"
 #define PW_ENV "0x5a 0x51 0x50 0x57 0x44 0x43 0x41 0x4e 0x41 0x52"   /* ZQPWDCANAR */
 #define LOID "ZQLOIDCANARY77"
-#define MAC "<UNIT-MAC>"
+#define MAC "1a:2b:3c:4d:5f:0b"
 static void unit_needles(void)
 {
 	pf_needles_init(&g_s);
@@ -155,16 +155,23 @@ static void t_scan(void)
 	doc1(d, sizeof d, "\"classes\":[{\"class\":65530,\"get\":", v, "}]");
 	expect(needle_in(d, "device.classes[0].get"), "pf:loid-base64-in-get-value");
 	/* the MAC in every notation, and its EUI-64 */
-	static const char *const MACS[] = { "E8-68-19-67-5F-0B", "e868.1967.5f0b", "<UNIT-MAC>", "\\\\xe8\\\\x68\\\\x19\\\\x67\\\\x5f\\\\x0b",
-					    "fe80::ea68:19ff:fe67:5f0b", "0xE8 0x68 0x19 0x67 0x5F 0x0B" };
+	static const char *const MACS[] = { "1A-2B-3C-4D-5F-0B", "1a2b.3c4d.5f0b", "1a2b3c4d5f0b", "\\\\x1a\\\\x2b\\\\x3c\\\\x4d\\\\x5f\\\\x0b",
+					    "fe80::182b:3cff:fe4d:5f0b", "0x1A 0x2B 0x3C 0x4D 0x5F 0x0B" };
 	for (u32 i = 0; i < ARRAY_LEN(MACS); i++) {
 		char nm[96];
 		doc1(d, sizeof d, "\"classes\":[{\"class\":134,\"default\":", MACS[i], "}]");
 		snprintf(nm, sizeof nm, "pf:mac-notation-%u", i);
 		expect(needle_in(d, "device.classes[0].default"), nm);
 	}
+	{	/* a MAC whose EUI-64 groups lose leading zeros as an IPv6 address (synthetic 02:00:00:…): the compressed text */
+		pf_needles_init(&g_s);
+		pf_needle_add(&g_s, "the MAC address", PF_V_MAC, "02:00:00:01:02:03");
+		doc1(d, sizeof d, "\"label\":", "fe80::FF:FE01:203", "");
+		expect(needle_in(d, "device.label"), "pf:mac-eui64-compressed");
+		unit_needles();
+	}
 	{
-		unsigned char m[6] = { 0xe8, 0x68, 0x19, 0x67, 0x5f, 0x0b };
+		unsigned char m[6] = { 0x1a, 0x2b, 0x3c, 0x4d, 0x5f, 0x0b };
 		base64(m, 6, v);
 		doc1(d, sizeof d, "\"label\":", v, "");
 		expect(needle_in(d, "device.label"), "pf:mac-base64");
@@ -204,6 +211,11 @@ static void t_scan(void)
 	expect(hit_in(d, "device.classes[0].get"), "pf:shape-base64-run");
 	doc1(d, sizeof d, "\"sw_images\":[{\"image\":0,\"version\":", "414c434c4638453544364332000000", "}]");
 	expect(hit_in(d, "device.sw_images[0].version"), "pf:shape-serial-in-hex-bytes");
+	/* W1433 part AU1: a shape AFTER a NUL — the characters' text ends there, the bytes view reads on (its shapes too) */
+	doc1(d, sizeof d, "\"label\":", "a\\u0000 x 021a.2b3c.4d5e", "");
+	expect(hit_in(d, "device.label"), "pf:shape-after-nul-mac");
+	doc1(d, sizeof d, "\"mib_text\":", "256 0 ALCL 1\\u0000\\n6 0x0101 ALCLF8E5D6C2\\n", "");
+	expect(hit_in(d, "device.mib_text line 2"), "pf:shape-after-nul-serial-in-template");
 	/* controls: what the shapes must take */
 	static const char *const OK[] = { "3FE49165BDAA", "0x0000000000000000", "Huawei MA5671A (its own firmware)",
 					  "src/presets/persona/fgw6", "01:00:5e:00:00:01", "3346453439313635424441410000",

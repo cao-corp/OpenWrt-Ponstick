@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* cb_pure.c — see cb_pure.h. Every function names the shell construct it reproduces. */
 #include "cb_pure.h"
+#include "../../common/omng_host_lane.h"   /* THE host lane (D-34) */
 #include "str/str.h"
 #include <string.h>
 #include <stdio.h>
@@ -363,6 +364,20 @@ void cb_lanpcs(struct cb_cmd *c, const char *port, const char *lanpe, const char
 	cb_split(c, aneg);
 	cb_word(c, "0");                        /* $invtx */
 	cb_word(c, "0");                        /* $invrx */
+}
+/* #CLONE-DELTA(native bring-up) D-34 (TASKS #868, W1441 LP): lan.sh's auto decode ("4 15", "0 0 0", aneg 3: speed AUTO, which
+ * mod_onu runs as a 1G lane it never hunts — sgmii_bringup) is replaced by THE host lane; an explicit sgmii_mode keeps lan.sh's */
+void cb_lanpcs_host(struct cb_cmd *c, int sgmii_mode, const char *clk)
+{
+	struct cb_sgmii m;
+	if (sgmii_mode == 0) {
+		m.mux = OMNG_HOST_LANE_MUX_WORDS;
+		m.mode = OMNG_HOST_LANE_MODE_WORDS;
+		m.aneg = OMNG_HOST_LANE_ANEG_WORDS;
+	} else {
+		cb_sgmii_decode(sgmii_mode, &m);
+	}
+	cb_lanpcs(c, "0", "0", "-1", m.mux, m.mode, clk, m.aneg);
 }
 
 /* ------------------------------------------------------------------------------------------------- the wrappers' rules */

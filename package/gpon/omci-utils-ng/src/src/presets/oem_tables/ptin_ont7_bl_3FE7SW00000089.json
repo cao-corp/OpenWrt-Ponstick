@@ -435,6 +435,17 @@
      "avc": null
     },
     {
+     "n": 2,
+     "name": "attribute 2",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
      "n": 3,
      "name": "attribute 3",
      "type": "u8",
@@ -463,6 +474,17 @@
      "size": 1,
      "read": null,
      "write": true,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 6,
+     "name": "attribute 6",
+     "type": "u8",
+     "size": 1,
+     "read": null,
+     "write": null,
      "sbc": false,
      "option": 1,
      "avc": null
@@ -575,7 +597,11 @@
      "ptin_omci_get_me_physical_path_termination_point_ethernet_uni"
     ]
    },
-   "probe_instance": "0x0101"
+   "probe_instance": "0x0101",
+   "notes": [
+    "attribute 2: presence from the upload-next case's mask 0xfffe (no handler's walk sized the bit); size from omcid's own class",
+    "attribute 6: presence from the upload-next case's mask 0xfffe (no handler's walk sized the bit); size from omcid's own class"
+   ]
   },
   {
    "index": 6,
@@ -2167,6 +2193,17 @@
      "sbc": false,
      "option": 1,
      "avc": null
+    },
+    {
+     "n": 9,
+     "name": "attribute 9",
+     "type": "u16",
+     "size": 2,
+     "read": null,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
     }
    ],
    "handlers": {
@@ -2177,7 +2214,10 @@
      "ptin_omci_get_me_ont2_g"
     ]
    },
-   "probe_instance": "0x0000"
+   "probe_instance": "0x0000",
+   "notes": [
+    "attribute 9: presence from the upload-next case's mask 0x0780 (no handler's walk sized the bit); size from omcid's own class"
+   ]
   },
   {
    "index": 23,
@@ -2187,7 +2227,41 @@
    "created_by": "onu",
    "actions": 128,
    "pm": false,
-   "attrs": null,
+   "attrs": [
+    {
+     "n": 1,
+     "name": "attribute 1",
+     "type": "u16",
+     "size": 2,
+     "read": false,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 2,
+     "name": "attribute 2",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    },
+    {
+     "n": 3,
+     "name": "attribute 3",
+     "type": "u8",
+     "size": 1,
+     "read": false,
+     "write": null,
+     "sbc": false,
+     "option": 1,
+     "avc": null
+    }
+   ],
    "handlers": {
     "8": [
      "ptin_omci_set_me_tcont"
@@ -2196,7 +2270,9 @@
    "probe_instance": "0x8000",
    "notes": [
     "the Set handler takes request offsets [10, 11] whatever the mask",
-    "attributes not read: the Set takes request offsets [10, 11] whatever the mask"
+    "attribute 1: presence from the upload-next case's mask 0xe000 (no handler's walk sized the bit); size from omcid's own class",
+    "attribute 2: presence from the upload-next case's mask 0xe000 (no handler's walk sized the bit); size from omcid's own class",
+    "attribute 3: presence from the upload-next case's mask 0xe000 (no handler's walk sized the bit); size from omcid's own class"
    ]
   },
   {
@@ -4068,7 +4144,13 @@
      "ptin_omci_get_me_huawei_unknown_0x15E"
     ]
    },
-   "probe_instance": "0x0000"
+   "probe_instance": "0x0000",
+   "notes": [
+    "attribute 2: named by the upload-next case's mask 0xfc00, but no handler's walk and no class of omcid sizes it: not listed (a class layout needs every size)",
+    "attribute 3: named by the upload-next case's mask 0xfc00, but no handler's walk and no class of omcid sizes it: not listed (a class layout needs every size)",
+    "attribute 5: named by the upload-next case's mask 0xfc00, but no handler's walk and no class of omcid sizes it: not listed (a class layout needs every size)",
+    "attribute 6: named by the upload-next case's mask 0xfc00, but no handler's walk and no class of omcid sizes it: not listed (a class layout needs every size)"
+   ]
   },
   {
    "index": 41,

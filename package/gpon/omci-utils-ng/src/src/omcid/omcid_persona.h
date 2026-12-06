@@ -69,8 +69,10 @@
  *              (W1107, omng_line.h: the data). OMCID-FIX(dying gasp);
  *   unsupported (W1334 §5.5: a model's or the owner's, never a family's — a family's `answers` is shown) OMCID_UNSUP_SUCCESS:
  *              omcid_persona_answer (the dispatcher) answers a failing Create / Delete / Set / Get / Set table with success,
- *              every other content byte 0, a write counted in the MIB data sync — and records it (nothing stored: the FGW6's
- *              stack does not store a class outside its table); OMCID_UNSUP_REFUSE = omcid's own answers (stock2's: a request
+ *              every other content byte 0, a write counted in the MIB data sync — and notes it; nothing answers from what it
+ *              wrote (the FGW6's stack does not store a class outside its table), but a write on what the module lacks is the
+ *              ENGINE's record (W1430 (f), part C7: omcid_accept_record — the placement and the owner read it, no answer does);
+ *              OMCID_UNSUP_REFUSE = omcid's own answers (stock2's: a request
  *              the module cannot carry out is refused with the class's own code, nothing stored); OMCID_UNSUP_DEFAULT (W1091: a
  *              model with no rule of its own) = the default policy below, refined by the persona's answer facts. Refuse /
  *              success replaces the default policy (the profile answers by its own rule);
@@ -225,7 +227,8 @@ _Static_assert(PROFILE_FACTS_N == OMCID_PF__N, "PROFILE_FACTS: one row per OMCID
 
 /* THE BEHAVIOURS (W1334 §5.5): one bit per OEM behaviour that is no answer rule, implemented once at its site — bit i is the
  * vocabulary's behaviour row PP_BEH0 + i (../common/profile_fields.h PROFILE_POLICY):
- *   EVTOCD_TPID_8100    omcid_me_vlan.c evcd_create: a new ME 171 holds input / output TPID 0x8100
+ *   EVTOCD_TPID_8100    omcid_me_vlan.c evcd_create: a new ME 171 holds input / output TPID 0x8100 (what the OLT reads back;
+ *                       the hardware gets 0x8100 for an unset TPID with or without it: omcid_api_vlan.c ev_tpid)
  *   CP_VENDOR_FROM_MIB  omcid_me_equip.c circuit_pack_init: the template's vendor id stays
  *   CP_TYPE_ANY         omcid_me_equip.c omcid_default_validate: a cardholder / circuit pack of any plug-in type
  *   DYN_PWR_LATER       omcid_me_equip.c (TASKS #736): ME 336 in G.988's 12-attribute layout at any OMCC version, its capability
@@ -402,6 +405,11 @@ struct omcid_lib_class {
 	const struct omcid_val_refusal *refuse;   /* W1164: the values the OEM's Set refuses (nrefuse 0 = none) */
 	u8  nrefuse;
 	u8  evidence;
+	/* W1447 part FH (TASKS #866): THE SERVICE AN INSTANCE OF THE CLASS NAMES — the entry's `service` {tp_attr, vid_attr, pcp_attr}: the
+	 * attribute (2 bytes) holding a GEM interworking TP's id, the one (2 bytes, low 12 bits) holding the service's VLAN, and
+	 * optionally the one holding its priority (0 = none). The placement (omcid_place.c place_class_svc) joins such a TP the OLT
+	 * put on no bridge port to the router's bridge; svc_tp 0 = the entry states no service */
+	u8  svc_tp, svc_vid, svc_pcp;
 };
 
 /* ---- W1189 (TASKS #734, the identity redesign; library format 4 since W1334 §5.5 — omcid_library.h, W1189 §1.2) ---- */
@@ -459,6 +467,10 @@ struct omcid_inst_parent {                 /* a parent class of a `parent` row, 
 struct omcid_inst_byid {                   /* `named_by_id`: what that id's values_by_id names (an attribute mask) */
 	u16 id, named;
 };
+struct omcid_inst_idval {                  /* W1440 S3 `id_values`: a list row's values at one id (a class in its ids alone) — */
+	u16 id, nvals;                     /* the bytes of the SHOWN-ONLY instance at an id the module does not hold */
+	const struct omcid_inst_val *vals;
+};
 struct omcid_inst_row {
 	u16  cls;
 	u8   evidence;                         /* the row's own: OMCID_PEV_MODEL | OMCID_PEV_PROVISIONAL */
@@ -476,7 +488,44 @@ struct omcid_inst_row {
 	const struct omcid_inst_parent *parents;
 	const struct omcid_inst_byid *byid;    /* a list row: the ids whose values_by_id name attributes */
 	const struct omcid_inst_val *vals;     /* a parent row's `values`, attribute order */
+	const struct omcid_inst_idval *idv;    /* W1440 S3: a list row of a class in its ids alone (or 262 / 277 / 278), its values
+						* per id — each id's FULL set, attribute order (W1441 CR: the document's id_common
+						* with that id's id_values, expanded at the load, the common bytes shared); the ids
+						* order where the row states id_common, else id_values' document order */
+	const struct omcid_inst_val *icv;      /* W1441 CR: its `id_common` alone (in every idv[] entry too), attribute order */
+	const struct omcid_inst_idval *gdv;    /* W1443 SV: its Get values per id (id_get_common / id_get_values, read as idv[] is):
+						* what the OEM answers a Get where it is not what it uploads (omcid_present.c) */
+	const struct omcid_inst_val *gcv;      /* (id_get_common alone) */
+	u16  nidv, nicv, ngdv, ngcv;
+	u16  gown;                             /* W1443 SV `get_own`: the attributes a Get answers from the module's own instance */
+	const u16 *dalloc;                     /* W1443 EA2 `default_alloc_ids` (262): ids whose Alloc-ID is the default allocation's */
+	u16  ndalloc;
+	u16  unalloc;                          /* W1444 UM `unassigned_alloc_id` (262): the firmware's marker of an unassigned T-CONT */
+	bool has_unalloc;
 };
+/* W1440 §2.8-2.9 (part S2): THE UPLOAD PLAN — the OEM's MIB upload record list a model states per mode (its rows document's
+ * `upload`, omcid_library.h THE COMPILED ROWS). A plan in force makes the MIB-upload snapshot walk the plan (omcid_mib.c
+ * mib_copy_plan): each record whose instance the MIB uploads is packed as the record says (its mask; a PLAIN record the
+ * instance's own bytes, a VALUES record the stated bytes at those attributes), a RAW record is its bytes whatever the MIB holds,
+ * a record whose instance the MIB does not upload is skipped; then every uploaded instance no record names, by today's rule */
+enum { OMCID_UPR_PLAIN = 0, OMCID_UPR_VALUES = 1, OMCID_UPR_RAW = 2 };
+#define OMCID_UPLOAD_RECS_MAX 1024u            /* records of one plan (lib_dist.py UPLOAD_RECS_MAX; the household's: 126) */
+#define OMCID_UPLOAD_PLANS_MAX 8u              /* plans of one model: at most one a mode */
+struct omcid_upload_rec {
+	u16 cls, inst, mask;
+	u8  kind;                              /* OMCID_UPR_* */
+	u8  len;                               /* the body's bytes: RAW at most 26; VALUES (attribute, length, bytes)… */
+	const u8 *body;
+};
+struct omcid_upload_plan {
+	u8  modes;                             /* bit k = the model's mode k; 0 = every mode */
+	u8  evidence;                          /* OMCID_PEV_MODEL | OMCID_PEV_PROVISIONAL: in force as a row of that evidence is */
+	u16 unknown;                           /* its records whose value is not held (the compile's count: W1440 D7) */
+	u16 nrecs;
+	const struct omcid_upload_rec *recs;   /* the OEM's order */
+};
+/* the MIB-upload snapshot of m under plan pl (omcid_mib.c; mib_copy_ex calls it with the plan in force): 0, or <0 = aborted */
+int mib_copy_plan(struct omci_ctx *ctx, struct mib *m, const struct omcid_upload_plan *pl);
 struct omcid_inst {
 	const char *text[2];                   /* the generated lines by evidence class — [0] model, [1] provisional — in the template
 						* loader's own grammar (omcid_mibfile.c); NULL = none */
@@ -488,9 +537,13 @@ struct omcid_inst {
 	const u16 *ids_alone;                  /* W1334 part M9: the classes DECODED IN THEIR IDS ALONE (ascending; the model gives
 						* their ids, the module their bytes — omcid_persona_module_gives) */
 	u32  nids_alone;
+	u32  value_unknown;                    /* W1440 S3J: `value_unknown` — the bytes of its shown instances no row value or class
+						* default gives, counted at the compile (lib_dist.py shown_value_unknown); 0 = none */
 	const char *words;                     /* `values_not_decoded`: the model's words (NULL = it states none) */
 	bool beside_text;                      /* `beside_text` (W1431 §1.2): the rows stand BESIDE the model's MIB text — they are
 						* NOT its whole statement of instances (omcid_persona_rows_whole); false = they are */
+	const struct omcid_upload_plan *plans; /* W1440 part S2: the upload plans, at most one a mode (none: the upload is today's walk) */
+	u32  nplans;
 	u32  bytes;                            /* the memory the parsed rows hold (the attachment's arena): the tests' view */
 	u8   sha[32];                          /* the document's SHA-256 (persona.base.key covers the rows a model states) */
 };
@@ -502,6 +555,35 @@ struct omcid_cell {
 	const u8 *bytes;
 	const char *words;
 };
+
+/* W1446 FL (TASKS #871): A MODEL'S FIDELITY — the library entry's `fidelity` (src/presets/lib_dist.py fidelity_of: compiled from
+ * tools/corpus/fidelity.json, never stated by hand): the evidence grade g (3 measured on the real ONT and matched on a line · 2 a
+ * recording of its upload, or a firmware decode stating every decision value · 1 partly known), the line l, the strongest source
+ * s, the decision values known k / inferred i / not known u, the upload bytes z that go out as zero, the decision values ua that
+ * are not known or inferred, and at most three asks (ids of the library's table, struct omcid_fid_ask) */
+#define OMCID_FID_UA_MAX   40u
+#define OMCID_FID_ASKS_MAX 3u
+#define OMCID_FID_CMDS_MAX 8u
+#define OMCID_FID_ID_MAX   32u
+#define OMCID_FID_CMD_MAX  200u
+enum { OMCID_FID_L_NONE = 0, OMCID_FID_L_RUNS, OMCID_FID_L_MATCHED };
+struct omcid_fid {
+	u8  g, l, s;                           /* grade 1-3 · OMCID_FID_L_* · omcid_fid_word(1, s) */
+	u8  nua, nasks;
+	u16 k, i, u, z;
+	u16 p;                                 /* the fourth count, "the unit's own or live" (part FT3; has_p false = not stated) */
+	bool has_p;
+	const char *const *ua;                 /* nua decision values: CLASS.ATTR, or CLASS.WORD (262.in_use) */
+	const char *asks[OMCID_FID_ASKS_MAX];  /* ask ids (each one of the library's table) */
+};
+struct omcid_fid_ask {                     /* the library's `fidelity_asks`: one ask, compiled once */
+	const char *id, *where, *family, *doc;
+	const char *cmds[OMCID_FID_CMDS_MAX];
+	u8 ncmds;
+	bool priv;                             /* `private`: its output carries the unit's serial or a credential (a FILE, never pasted) */
+};
+/* the words: kind 0 = a line (OMCID_FID_L_*), 1 = a source ("recording", "firmware", "display", "text", "identity"); NULL past */
+const char *omcid_fid_word(u32 kind, u32 i);
 
 struct omcid_persona {
 	const char *name, *label, *oem;
@@ -516,6 +598,10 @@ struct omcid_persona {
 	const char *maker, *software;          /* a FAMILY's maker and its software's name */
 	u8  answers;                           /* OMCID_ANS_*: how the family's dispatcher answers what the OEM ONT lacks (shown) */
 	s8  answers_ev;                        /* its evidence, -1 = not stated */
+	/* W1447 part USO: a FAMILY's `start_offset` {v: {OLT maker code: header | zero}} — the upstream grant scheme the OLTs of a
+	 * maker start with (1 the header offset, 0 none): a STARTING HINT for the keeper (omcid_soe.c), never a lock */
+	struct { char olt[5]; u8 flag; } soe[4];
+	u8  nsoe;
 	/* a DEVICE's presented values and shape */
 	const char *mib;                       /* the template text (read from mib_file); NULL = no template (the module's MIB) */
 	u32 mib_len;
@@ -562,6 +648,14 @@ struct omcid_persona {
 	const char *family_name;               /* MODEL `family`: its OMCI software family, a family's name (NULL = none stated: the
 						* serial's maker code names it) */
 	u32 nlines;                            /* DEVICE `lines`: the lines it is proven on (the list's length) */
+	bool pif;                              /* W1443 PF, DEVICE `provisional_in_force`: the owner's consent in data — its
+						* model's provisional statements in force although the device is automatic
+						* (omcid_persona_consents); never on a local profile */
+	const char *pif_date;                  /* its date (YYYY-MM-DD); NULL = not stated */
+	const struct omcid_fid *fid;           /* W1446 FL, DEVICE `fidelity`: a shipped device's (NULL = none compiled; a local profile
+						* never carries one) */
+	const char *based_on;                  /* W1446 FL: a profile document's `based_on.name` — the library device it was made from
+						* (NULL = none stated): its fidelity is the one persona.json shows for it */
 	u8  evidence_from;                     /* W1208, DEVICE `evidence_from`: what its facts were confirmed from, a set of
 						* OMCID_PEF_* bits (0 = not stated; a local profile: always 0) — shown, never a rule */
 	const char *const *operators;          /* DEVICE `operators`: who issues the model (the picker's grouping) */
@@ -573,7 +667,11 @@ struct omcid_persona {
 	const u16 *absent;                     /* `absent_classes` (a model's / a family's fact), ascending */
 	u32 nabsent;
 	u8  ident_pad;                         /* DEVICE `ident_pad`: 0 = not stated, 1 = nul, 2 = space */
-	u8  cp_sync;                           /* DEVICE `cp_hw_ver_sync`: 0 = not stated, else 1 + OMCID_ME6_* (omcid_config.h) */
+	/* DEVICE `cp_hw_ver_sync` (W1446 IDR): THE CARD-IDENTITY DERIVATION — per kind of gpon_keys.h gk_ucell_kind (5.4, 5.5, 6.3, 6.4,
+	 * 6.5, 6.9) the source the original takes the value from (enum gk_card_src; GK_CS_NONE = as today), card_stated = the member is
+	 * there (an object, or a preset word 0 | 1 | all: omcid_card_preset) */
+	u8  card[6];
+	bool card_stated;
 	bool iop_set;                          /* DEVICE `iop_mask` stated */
 	u32 iop_mask;
 	const char *module_mib;                /* DEVICE `module_mib`: a template of /etc/mibs (exclusive with mib) */
@@ -595,6 +693,11 @@ struct omcid_persona {
 	u8  nmodes;
 	bool modes_tab;                        /* the modes are its OEM table's (oem_tables: merged at the attach), not stated by the
 						* entry (an export names the table, never writes them) */
+	/* W1444 TM: cell 256.4's per-mode values (the cell's `modes`): what the OLT reads of the traffic management option in mode
+	 * tm_mode[i] — by NAME (a table document's modes are merged at the attach, after the cells); omcid_persona_tm_presented */
+	const char *tm_mode[8];
+	u8  tm_mode_v[8];
+	u8  ntm_mode;
 	/* W1334 §5.4.1 (part I1): the `identify` list BESIDE the modes, in the document that states them (a table document's —
 	 * taken at the attach with its modes —, a model's, a family's): 0-OMCID_IDENT_MAX rules; none without modes */
 	const struct omcid_ident_rule *identify;
@@ -628,6 +731,19 @@ int omcid_persona_ids_match(const struct omcid_persona *p, const char *vendor, c
  * profile's evidence is provisional). Any other device is chosen only by name (gpon.onu.persona): omcid_persona_match
  * passes it over, and the loader holds none of its facts back */
 bool omcid_persona_automatic(const struct omcid_persona *p);
+/* W1443 PF: THE ONE CONSENT — the device's model's provisional statements are in force: it is not automatic (only a name chooses
+ * it: whoever picks it consents), or its entry states `provisional_in_force` (the owner's decision, in data). Every reader of
+ * "held while provisional on an automatic model" asks this (omcid_profile.c layers_set / holdable, omcid_present.c D7) */
+bool omcid_persona_consents(const struct omcid_persona *p);
+/* W1443 RT: THE CONSENT OF THE PERSONA IN FORCE for what is held while provisional on an automatic model and has no row of its own
+ * to carry it — D7, a shown instance with value-unknown bytes (omcid_present.c): a profile document's is the one its export
+ * wrote (rows_in_force naming `provisional`: omcid_profile.c writes it where the base consented, its provisional rows or not),
+ * any other persona's omcid_persona_consents — so an export resolves as it was made (tools/corpus/profile_roundtrip.py); d = the
+ * persona asked of (the one in force: omcid_persona_get(); an export's base) */
+bool omcid_persona_consent_of(const struct omcid_persona *d);
+/* W1443 SV / W1444 S4: a class whose row states SHOWN values over the module's own instance (11, 263, 264, 329: mib_rows
+ * SHOWN_OVER_OWNED; omcid_library.c holds the one copy) */
+bool omcid_shown_over_owned(u32 cls);
 /* W1153: a DEVICE of the current library by name (a family's name answers NULL), else NULL */
 const struct omcid_persona *omcid_persona_device(const char *name);
 /* the FAMILY of the serial's 4-letter maker code (its maker_codes; the stick's own serial included: TASKS #707), else NULL */
@@ -666,6 +782,12 @@ bool omcid_persona_quirk(u32 q);
  * class's attributes) — the model's, else the family's unless the profile answers by its own rule — with the owner's
  * gpon.onu.persona_attr rows of that class laid over it (R5); NULL = none */
 const struct omcid_lib_class *omcid_persona_class_fact(u16 cls);
+/* W1447 part FH: the class entries in force that state a service (`service`), each once (-> the count into out, at most max), and
+ * whether class cls is one (the placement's trigger) */
+u32  omcid_persona_service_classes(const struct omcid_lib_class **out, u32 max);
+/* W1447 part USO: the upstream scheme a family in force states for OLT maker olt (4 characters): 1 header, 0 zero, -1 none */
+s8   omcid_persona_soe_default(const char *olt);
+bool omcid_persona_service_class(u16 cls);
 /* TASKS #736, W1334 §5.6 (part O2): ME 7 instance img's flags IN FORCE (the cell loop's 7.img.2-4: the custom profile's, else
  * the model's picture) and the model picture's version, laid over *out — the unit's own picture of the image on the way in;
  * false = no cell of the image is in force */
@@ -730,6 +852,10 @@ bool omcid_persona_inst_line_at(struct mib *mib, u16 cls, u16 inst);
  * list row in force gives, is hidden (never uploaded) where that row states `not_uploaded` in the mode in force (its
  * `not_uploaded_in`, else every mode); never an engine-owned class. Read once, at the laying (omcid_mibfile.c parse_line) */
 bool omcid_persona_row_hides(u16 cls, u16 inst);
+/* W1440 S3 (omcid_present.c): the model's list rows for the presentation table — row i in force and in the mode in force (else
+ * NULL), *hidden its upload statement in that mode; _nrows the rows the model states (0 = none / no model) */
+u32 omcid_persona_inst_nrows(void);
+const struct omcid_inst_row *omcid_persona_shown_row(u32 i, bool *hidden);
 /* W1334 §5.8 part M14 (ii): THE MODEL'S SLOT — of profile p's base, the slot of its row in force (R6's test, in the mode its next
  * MIB build takes) of the UNI class cls the module runs: the slot of the row's first id whose port is 01, slot 1 included (part
  * M25); -1 = no such row or id (the shape step: omcid_config.c) */
@@ -828,6 +954,8 @@ const struct me_class *omcid_persona_class_at(u32 i);
  * which keeps omcid's handlers: W1334 part M18): an ME associated with it is stored, never driven (omcid_me_vlan.c
  * evcd_update), and the OLT's write on it is kept (omcid_asked.c) */
 bool omcid_persona_sink(u16 class_id);
+/* W1444 TM: the model's cell 256.4 value for the mode in force (its `modes`), else -1 — what the OLT reads, set at the ONU-G init */
+int  omcid_persona_tm_presented(void);
 /* W1297, W1344: an entry of persona q is IN FORCE for this session — its mode is q's mode in force (omcid_mode_of) and its
  * `when` holds on the OLT-G row of the live MIB (omcid_olt_row: the release; NULL = every release) */
 bool omcid_persona_when(const struct omcid_persona *q, const struct omcid_lib_class *lc);
@@ -853,8 +981,9 @@ u32 omcid_persona_me_types(u8 *buf, u32 cap);
 
 /* the dispatcher's last step before a response is framed (OLT frames only): under OMCID_UNSUP_SUCCESS, a Create / Delete /
  * Set / Get / Set table whose result is not 0 is answered 0 with every other content byte 0, a write bumps the MIB data
- * sync; with no persona, the default policy's answer (omcid_accept_answer); true = the answer was rewritten. Every rewrite is
- * recorded (omcid_persona_record_render: persona.accepted[] / refused[]). */
+ * sync, and a write on what the module lacks goes into the engine's record (omcid_accept_record, part C7); with no persona, the
+ * default policy's answer (omcid_accept_answer); true = the answer was rewritten. Every rewrite is noted
+ * (omcid_persona_record_render: persona.accepted[] / refused[]). */
 bool omcid_persona_answer(struct mib *mib, const struct omci_msg *m, struct omci_rsp *r);
 /* TASKS #745: the dispatcher's last step before an OLT frame's answer is framed — an EXTENDED answer takes the content length
  * the persona in force states for it (ext_lengths above); a baseline answer, or no persona stating them, is left as built */
@@ -896,6 +1025,9 @@ bool omcid_accept_after(struct mib *mib, struct me *me, const struct omci_msg *m
 bool omcid_accept_answer(struct mib *mib, const struct omci_msg *m, struct omci_rsp *rsp);
 /* W1334 part M33 (N1): the frame's write was KEPT by the store (the ledger's `kept`, omcid_asked.h) */
 bool omcid_accept_took(void);
+/* W1439 part FHB: the profile in force answers done a write of class cls (action) that the class refuses (a `success` rule; the
+ * default policy but for its class-level exceptions) — false under a `refuse` rule (the engine's carry rules, omcid_me_datapath.c) */
+bool omcid_accept_answers_done(u16 cls, u8 action);
 /* W1334 part M33 (D2): the answer the dispatcher gives, before the store and the class, at an instance a row in force states that
  * the module does not hold (under the model's own answer rule), k its registered class: 7 to a Create, 2 to a request k has no
  * handler for, 1 to one whose handler would carry something out there; 0xff = the store's (the Get family and the Sets) */
@@ -908,10 +1040,18 @@ int  omcid_accept_rows_put(u16 cls, u16 inst, u8 attr, const u8 *v, u32 len);
 void omcid_accept_rows_gone(u16 cls, u16 inst);
 void omcid_accept_reset(void);                    /* a MIB rebuild: the store is emptied (mib_reset_ex) */
 u32  omcid_accept_stored(u32 *full);              /* entries held now; *full = requests the store had no room for */
-int  omcid_accept_kind(u16 cls, u16 inst, u16 *held);   /* the tests: 0 none, 1 created, 2 configured, 3 held */
+int  omcid_accept_kind(u16 cls, u16 inst, u16 *held);   /* the tests: 0 none, 1 created, 2 configured, 3 held (an entry that
+                                                         * ANSWERS: a record-only one reads 0 — the dispatcher's test too) */
+/* W1430 (f), W1440 part C7: THE RECORD under a model's own `success` rule — called by omcid_persona_answer once that rule answered
+ * the OLT's write 0 (res: the module's own result); records what the default policy would (CREATED / CONFIGURED on what the
+ * module lacks), RECORD ONLY: it answers nothing. The tests' view of it: 0 none, 1 created, 2 configured; *rec record only */
+void omcid_accept_record(struct mib *mib, const struct omci_msg *m, u8 res);
+int  omcid_accept_recorded(u16 cls, u16 inst, bool *rec);
 /* the placement's read of a CREATED entry (R5, omcid_place.c): the next of class cls after prev (NULL = the first); its table
  * rows of attribute attr in arrival order (row i, *len its size; NULL past the last) */
 const struct me *omcid_accept_created_next(u16 cls, const struct me *prev);
+/* W1447 part FH: the same over CREATED and CONFIGURED entries (the values the OLT wrote where the module holds no instance) */
+const struct me *omcid_accept_written_next(u16 cls, const struct me *prev);
 const u8 *omcid_accept_row_at(const struct me *me, u8 attr, u32 i, u32 *len);
 /* TASKS #717 (W1123): an entity of class cls the OLT created or configured is stored (any layout) — the placement's SIP test */
 bool omcid_accept_class_held(u16 cls);

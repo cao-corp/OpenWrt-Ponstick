@@ -437,25 +437,31 @@ int omng_env_boot_check(const char *flag, const char *tag)
 }
 
 /* W950: the env config of a program running in PREINIT (unit_env's reset, flash_map's layout change): /etc/fw_env.config does not
- * exist yet there (uci-defaults 30_uboot-envtools writes it into the overlay), so the MA5671A geometry it would write
- * (package/boot/uboot-tools/uboot-envtools/files/lantiq: two 64 KiB copies at +0 / +0x40000 of the mtd named "uboot_env") on the
- * mtd /proc/mtd names so, into `tmpcfg`. NULL when /etc/fw_env.config exists (use it); `tmpcfg` otherwise (the open fails when
- * /proc/mtd names no uboot_env). The env-safety verdict (omng_envsafe.h) still checks it against U-Boot's own env_offs /
- * env_offs_redund before any write. Until W950 this was unit_env.c's reset_cfg(). */
+ * exist yet there (uci-defaults 30_uboot-envtools writes it into the overlay), so the one that file would write
+ * (package/boot/uboot-tools/uboot-envtools/files/lantiq) on the ONE mtd /proc/mtd names "uboot_env", into `tmpcfg`: its copies
+ * decided by the partition's size (omng_envsafe_copies — the same rule): the pair at +0 / +0x40000, or one copy at +0 (a 64 KiB
+ * uboot_env: the T&W board's, W1434 part ZB). NULL when /etc/fw_env.config exists (use it); `tmpcfg` otherwise — removed, so the
+ * open fails, when /proc/mtd names no single uboot_env or one too small for a copy. The env-safety verdict (omng_envsafe.h)
+ * still checks it against U-Boot's own env_offs / env_offs_redund before any write. Until W950 this was unit_env.c's
+ * reset_cfg(). */
 const char *omng_uenv_preinit_cfg(const char *tmpcfg)
 {
 	if (access("/etc/fw_env.config", F_OK) == 0) return NULL;
 	char t[4096];
+	struct mtd_row r[32];
 	long n = io_read_file("/proc/mtd", t, sizeof t);
-	if (n <= 0) return tmpcfg;
-	for (u32 i = 0; i < 32; i++) {
-		char nm[32];
-		if (!mtd_name_of(t, (size_t)n, i, nm, sizeof nm) || !str_eq(nm, "uboot_env")) continue;
-		char c[160];
-		int l = snprintf(c, sizeof c, "/dev/mtd%u 0x0 0x10000 0x10000\n/dev/mtd%u 0x40000 0x10000 0x10000\n", i, i);
-		io_replace_file(tmpcfg, c, (size_t)l, 0644);
-		break;
+	u32 nr = n > 0 ? mtd_rows(t, (size_t)n, r, 32) : 0;
+	int at = mtd_row_find(r, nr < 32 ? nr : 32, "uboot_env");
+	u32 copies = at >= 0 ? omng_envsafe_copies(r[at].size) : 0;
+	if (!copies) {
+		unlink(tmpcfg);
+		return tmpcfg;
 	}
+	char c[160];
+	u32 i = r[at].idx;
+	int l = copies == 2 ? snprintf(c, sizeof c, "/dev/mtd%u 0x0 0x10000 0x10000\n/dev/mtd%u 0x40000 0x10000 0x10000\n", i, i)
+			    : snprintf(c, sizeof c, "/dev/mtd%u 0x0 0x10000 0x10000\n", i);
+	io_replace_file(tmpcfg, c, (size_t)l, 0644);
 	return tmpcfg;
 }
 #endif

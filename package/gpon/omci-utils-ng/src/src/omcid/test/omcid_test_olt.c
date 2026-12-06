@@ -196,6 +196,19 @@ static void t_olt_mode_roundtrip(void)
 	rebuild();   /* the re-registration's build */
 	expect(str_eq(mode_name(), "alu") && omcid_persona_known(65296) && !omcid_persona_known(289) && F.reregs == 2,
 	       "olt mode: the next build -> alu; nothing queued again");
+	/* W1444 S4: a read BEFORE the hooks are in place (the configuration's shape step) latches nothing — the first build with
+	 * the hooks loads the record as before (W1443 HE2: else the build ran the model's last mode whatever OLT was kept) */
+	omcid_olt_reset();
+	omcid_olt_hooks_set(NULL);
+	{
+		u32 l0 = F.loads;
+		bool early = !omcid_olt_kept()->known;
+		omcid_olt_hooks_set(&H);
+		fixb(g, NULL);
+		expect(early && F.loads == l0 + 1u && omcid_olt_kept()->known && str_eq(mode_name(), "alu"),
+		       "olt mode: a read of the kept record before the hooks are set latches nothing — the build with them loads it "
+		       "(the ALCL OLT kept: alu)");
+	}
 	omcid_olt_reset();
 	omcid_olt_hooks_set(NULL);
 	omcid_test_persona_set(NULL);

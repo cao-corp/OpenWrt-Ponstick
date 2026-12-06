@@ -5,16 +5,31 @@
  *
  * The door, /sys/kernel/debug/spi-falcon/flash_health/ (the formats are patch 918's, re-derived from its text):
  *   status     "key value" lines: part (spi-nor's partname for the JEDEC ID, or "unknown"), jedec (hex), the part's
- *              registers ("sr1 0x00" …: S25FL128S sr1 sr2 cr1, W25Q128 sr1 sr2 sr3), err_latch ("p_err=N e_err=N" or
+ *              registers ("sr1 0x00" …: S25FL128S sr1 sr2 cr1, W25Q128 and GD25Q64 sr1 sr2 sr3), err_latch ("p_err=N e_err=N" or
  *              "unsupported (why)"), ecc ("supported" or "unsupported (why)"). A read while the part programs/erases: -EBUSY.
- *   unique_id  hex, one line: S25FL128S 128 bits (OTP bytes 0-15), W25Q128 64 bits; -EOPNOTSUPP on an unknown part.
+ *   unique_id  hex, one line: S25FL128S 128 bits (OTP bytes 0-15), W25Q128 64 bits, GD25Q64 128 bits; -EOPNOTSUPP on an
+ *              unknown part.
  *   eccsr      binary, FH_UNITS bytes: byte p = ECCSR[2:0] (bit 2 EECC, bit 1 EECCD, bit 0 ECCDI) of the 16-byte ECC unit at
  *              flash address FH_ECC_MIN + 16 * p. At most 4096 units per read(); a unit whose 16 status copies disagree
  *              ends the read short, and the read that starts AT it fails -EIO; -EBUSY while busy; -EOPNOTSUPP on a part
- *              without internal ECC (the W25Q128). ⇒ the reader STREAMS it (FH_READ_MAX-byte preads into one static
+ *              without internal ECC (the W25Q128, the GD25Q64). ⇒ the reader STREAMS it (FH_READ_MAX-byte preads into one static
  *              buffer: never the whole file in memory — on a 64 MB unit a 1 M-line pipeline once starved the watchdog).
- *   sfdp       binary, FH_SFDP_LEN bytes: the part's SFDP space from address 0 (Macronix c22018 only, W1129; -EOPNOTSUPP on every
- *              other part). The Macronix status also carries `scur 0x..` (the security register) and `sfdp present|absent`.
+ *   sfdp       binary, FH_SFDP_LEN bytes: the part's SFDP space from address 0 (Macronix c22018, W1129, and GigaDevice
+ *              c84017, W1435 ZD; -EOPNOTSUPP on every other part). Their status also carries `sfdp present|absent`, the
+ *              Macronix status `scur 0x..` (the security register).
+ * GigaDevice c84017 (the GD25Q64 of a Zyxel PMG3000-D20B; the door's entry since W1435 ZD, from the GD25Q64C datasheet): sr1 /
+ * sr2 / sr3 = RDSR 05h / 35h / 15h (§7.4; S0 WIP, S1 WEL, S2-S6 BP0-BP4, S7 SRP0 | S8 SRP1, S9 QE, S10 SUS2, S11-S13 LB1-LB3,
+ * S14 CMP, S15 SUS1 | S20 HPF, S21-S22 DRV0-DRV1, §6), shown as bytes; the quad-enable bit's state is read from sr2 bit 1
+ * (fh_qe_set) where the SFDP names that bit. No program/erase fail flag and no internal ECC exist on it (§6): err_latch / ecc
+ * "unsupported (… on this part)", exit 1, like the W25Q128. Unique ID: 4Bh, 3 address bytes + 1 dummy byte, 128 bits (§7.28).
+ * A part the door does NOT know (`part unknown`: any part outside its table — the GD25Q64 too on a kernel before W1435 ZD,
+ * W1434 ZC) gets RDID and RDSR1 inside the door and nothing printed but the 6-byte RDID (a 3-byte-ID part repeats it:
+ * c84017c84017) and the two
+ * "unsupported (part not recognised)" lines: no register, no unique ID, no SFDP, no ECC file is read for it. What flash_health
+ * still says of such a part comes from what spi-nor read at probe and keeps in sysfs (FH_SPI_DEVS/<dev>/spi-nor/: partname,
+ * and `sfdp`, spi-nor's copy of the part's SFDP space — a memory read, no flash command): its size and the quad-enable bit's
+ * place from the SFDP basic table, never a register value. The door's ECC window is FH_DOOR_END whatever the part's size; a
+ * scan ends at the end of the last mtd partition (the kernel cuts every partition at the chip's end) — 8 MiB on a GD25Q64.
  * ECCSR meaning (S25FL128S 001-98283 §7.5.6 / §9.5.1.1, via W795): ECCDI = ECC disabled for that unit (it was programmed more
  * than once — the JFFS2 overlay's units legitimately read 1); EECCD = a single-bit error CORRECTED in the unit's data; EECC =
  * a single-bit error found in the unit's 8-bit ECC code. EECCD/EECC are the bit-rot signal.
@@ -39,9 +54,10 @@
 #define FH_DIR              FH_DEBUGFS "/spi-falcon/flash_health"
 #define FH_SPI_DEVS         "/sys/bus/spi/devices"
 #define FH_ECC_MIN          0x000C0000u                  /* the door's first unit: image0 on (mtd0 + mtd1 are never addressed) */
-#define FH_FLASH_END        0x01000000u                  /* 16 MiB */
+#define FH_DOOR_END         0x01000000u                  /* the door's eccsr window ends here (patch 918 FALCON_SFLASH_WIN_SIZE,
+                                                            16 MiB), whatever the part's size: never the part's end */
 #define FH_ECC_UNIT         16u
-#define FH_UNITS            ((FH_FLASH_END - FH_ECC_MIN) / FH_ECC_UNIT)   /* 999424 = the eccsr file's size */
+#define FH_UNITS            ((FH_DOOR_END - FH_ECC_MIN) / FH_ECC_UNIT)    /* 999424 = the eccsr file's size */
 #define FH_READ_MAX         4096u                        /* the door's per-read() cap, and our buffer */
 #define FH_BUSY_RETRIES     150u                         /* per read: 150 x 20 ms = 3 s > an S25FL128S 256 KB erase (2.6 s max) */
 #define FH_BUSY_SLEEP_MS    20u
@@ -95,14 +111,27 @@ struct fh_sfdp {
 	s32 op114, dummy114;               /* the 1-1-4 opcode and its dummy clocks, -1 unknown */
 	s32 qer;                           /* DWORD15[22:20] (quad enable requirement), -1 when the table is shorter */
 	bool has_4bait;                    /* a 4-byte address instruction table (id 0xff84) */
+	u64 density;                       /* the part's size in bytes (BFPT DWORD2), 0 unknown */
+	const char *qe_reg;                /* where spi-nor sets the quad-enable bit for this QER: "sr1" / "sr2", NULL none or unknown */
+	s8 qe_bit;                         /* … its bit, -1 with qe_reg NULL */
+	const char *qe_from;               /* "sfdp" (the QER names it) | "spi-nor default" (a QER value spi-nor 6.18 reserves: it keeps
+	                                      its default SR2 bit 1), NULL with qe_reg NULL */
 	s8 mx_suspend;                     /* the Macronix table (id 0xffc2): program+erase suspend supported (1/0), -1 none */
 	const char *match;                 /* the c22018 part whose PUBLISHED table this is, NULL none (fh_sfdp_match) */
 };
-/* decode n bytes of the door's sfdp file; returns 0, or -1 when n < 8 (not even a header) */
+/* decode n bytes of an SFDP space (the door's sfdp file or spi-nor's copy); returns 0, or -1 when n < 8 (not even a header) */
 int fh_sfdp_decode(const u8 *b, u32 n, struct fh_sfdp *s);
 /* the Macronix c22018 part whose datasheet publishes this SFDP space's shape, NULL when none (MX25L12835F / -33F / -72F publish
- * none: "contact local Macronix sales channel"); only meaningful for jedec c22018 */
+ * none: "contact local Macronix sales channel"); only meaningful for jedec c22018 (fh_sfdp_for_part clears it on any other) */
 const char *fh_sfdp_match(const struct fh_sfdp *s);
+/* the decoded space against the part it came from: `match` only on a c22018 (MX_SFDP is Macronix's published tables) */
+void fh_sfdp_for_part(struct fh_sfdp *s, const char *jedec);
+/* the door's jedec names a Macronix c22018 (its first three bytes) */
+bool fh_jedec_mx(const char *jedec);
+/* is the quad-enable bit SET, read from the door's registers: a bit in SR1 from the door's sr1 (RDSR1 05h on every part); a
+ * bit in SR2 (JESD216's status register 2, read by 35h) from the door's sr2 only on the parts whose door sr2 IS 35h — the
+ * W25Q128 and the GD25Q64 (on the S25FL128S it is 07h). 1 set · 0 clear · -1 not known */
+int fh_qe_set(const struct fh_sfdp *f, const struct fh_status *st);
 
 /* the partitions: lib/mtd's rows (/proc/mtd + each one's sysfs offset, mtd_rows_load — W908 F-E: one parser for every
  * program) */
@@ -143,7 +172,8 @@ struct fh_scan {
 	u32 reads, busy_retries;
 	u64 ms;
 };
-/* the plan: mode ALL = every unit; mode LINUX = the units of the mtd named "linux" (the slot U-Boot booted — it names the
+/* the plan: mode ALL = every unit of the door's window up to the end of the last mtd partition (the chip's end: the kernel cuts
+ * every partition there; no row = the whole window); mode LINUX = the units of the mtd named "linux" (the slot U-Boot booted — it names the
  * booting slot "linux" in mtdparts). Every partition with a known offset that overlaps the range gets an fh_part, in mtd
  * order. Returns 0, or -1 (LINUX: no "linux" partition with a known offset inside the door's range). */
 int fh_scan_plan(struct fh_scan *s, int mode, const struct mtd_row *m, u32 n);
@@ -192,7 +222,8 @@ struct fh_run {
 	bool uid_read;
 	char uid[40];
 	s32 uid_bits;                      /* -1 none */
-	bool sfdp_read;                    /* the sfdp file was read (status said `sfdp present|absent`) */
+	bool sfdp_read;                    /* an SFDP space was read: the door's (status said `sfdp present|absent`) or spi-nor's copy */
+	const char *sfdp_source;           /* "door" | "spi-nor" (a part the door does not know) */
 	u32 sfdp_len;
 	u8 sfdp_raw[FH_SFDP_LEN];
 	struct fh_sfdp sfdp;

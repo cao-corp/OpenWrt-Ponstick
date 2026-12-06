@@ -25,7 +25,9 @@
       "uboot_sha256": [
         "01e9bd915148c8f4ad80f7dffc63b5c4421e9f26da37cc123b20b87433c2e193"
       ],
-      "uboot_release": "2011.12-lantiq-gpon-1.2.24",
+      "uboot_releases": [
+        "2011.12-lantiq-gpon-1.2.24"
+      ],
       "mtdparts_k": [
         [
           256,
@@ -42,7 +44,7 @@
       "models": [
         {
           "name": "Zyxel PMG3000-D20B",
-          "eeprom": "unknown",
+          "eeprom": "chip",
           "vendor": null
         }
       ],
@@ -51,7 +53,10 @@
         "e7abc5af0c769c7a5f94fc54467b8c44c9a704b1b6c7390e113a5eee9cc89582",
         "60102688269c84da4e1a0d890f131ea533d5fb4aca0f29c6a7c26243508f556d"
       ],
-      "uboot_release": "2011.12-lantiq-gpon-1.2.16-svn24575",
+      "uboot_releases": [
+        "2011.12-lantiq-gpon-1.2.16-svn24575",
+        "2011.12-lantiq-gpon-1.2.16-gDCC7715"
+      ],
       "mtdparts_k": [
         [
           384,
@@ -70,9 +75,88 @@
           384,
           64,
           2624
+        ],
+        [
+          384,
+          64,
+          7296,
+          384,
+          64
         ]
       ],
-      "src": "DATA (W1305): the sha256 of the whole 384 KiB Boot partition. 7be053bf… = 2011.12-lantiq-gpon-1.2.16-svn24575 (Oct 11 2014), the first 384 KiB of two whole-flash dumps of V2.50 units (the git-ignored original of fw_zyxel.bin and zyxel_new_des.bin); e7abc5af… = 2011.12-lantiq-gpon-1.2.16-gDCC7715 (May 05 2016), mtd0 of a V1.00 unit's dump (W1301 §2.1) — this row's release string is the first build's, the second is matched by its sha256; 60102688… = the tracked fw_zyxel.bin's first 384 KiB, whose 2026-10-04 identity scrub also rewrote the boot loader's built-in Lantiq-OUI default MAC text (14 bytes, twice): NO real module carries that hash — it is kept only so the tracked file still names this row (W847 took it for the unit's). The flash map is what the boot loader's tw_boot command ITSELF puts on the kernel command line (it formats the vendor's names in C from the flash size and from the image header's root file system offset, both builds; W1305 §2): 384k(Boot),64k(Env),3648k(ImageA),3648k(ImageB),384k(Config),64k(SECTION_EGIS),<3648k - offset>@…(rootfs) — 2368k for offset 0x140000, which every vendor release we hold carries (eight releases, three dumps) and which our own image for this board carries in that header field for the same reason; 2624k (offset 0x100000) is the text of the env's unused addmtdparts0/1 (W847). Never run on a unit of ours"
+      "src": "DATA (W1305): the sha256 of the whole 384 KiB Boot partition. 7be053bf… = 2011.12-lantiq-gpon-1.2.16-svn24575 (Oct 11 2014), the first 384 KiB of two whole-flash dumps of V2.50 units (the git-ignored original of fw_zyxel.bin and zyxel_new_des.bin); e7abc5af… = 2011.12-lantiq-gpon-1.2.16-gDCC7715 (May 05 2016), mtd0 of a V1.00 unit's dump (W1301 §2.1); the two releases are those two builds' own banners, and each unit's env `ver` carries its build's (all three dumps, W1435 Z45); 60102688… = the tracked fw_zyxel.bin's first 384 KiB, whose 2026-10-04 identity scrub also rewrote the boot loader's built-in Lantiq-OUI default MAC text (14 bytes, twice): NO real module carries that hash — it is kept only so the tracked file still names this row (W847 took it for the unit's). The flash map is what the boot loader's tw_boot command ITSELF puts on the kernel command line (it formats the vendor's names in C from the flash size and from the image header's root file system offset, both builds; W1305 §2): 384k(Boot),64k(Env),3648k(ImageA),3648k(ImageB),384k(Config),64k(SECTION_EGIS),<3648k - offset>@…(rootfs) — 2368k for offset 0x140000, which every vendor release we hold carries (eight releases, three dumps) and which our own image for this board carries in that header field for the same reason; 2624k (offset 0x100000) is the text of the env's unused addmtdparts0/1 (W847). Never run on a unit of ours. The third map, 384k(uboot),64k(uboot_env),7296k(linux),384k(Config),64k(SECTION_EGIS), is the one-slot layout a tester's unit runs our image on (its /proc/cmdline and /proc/mtd, r684, 2026-11-29; a hand conversion: 7296k = ImageA + ImageB, Config and SECTION_EGIS kept where the boot loader put them) — W1435 Z45",
+      "bringup": {
+        "pins": [
+          {
+            "name": "tx_fault",
+            "pin": "45"
+          }
+        ],
+        "pins_src": "DATA (W1305 §2.5, W1435 Z45): both vendor releases hand mod_optic TX_FAULT on GPIO 45 — V2.50 (7.5.1 drivers): etc/uci-defaults/sfp-pins-preconfig adds tx_fault 45 (no restriction), tx_disable 41 (restriction ASC_RX), los 5, and etc/init.d/pin_cfg.sh runs `optic optic_pin_cfg_set $tx_disable_pin $tx_fault_pin` with the los line commented out; V1.00 (6.4 drivers): etc/config/sfp_pins holds tx_fault 45, tx_disable 41, mod_def 255 and its pin_cfg.sh runs the same verb with the console restriction commented out and no LOS step; both kernels' device tree is \"SFP - Lantiq Falcon SFP Stick\", so both scripts run (falcon_board_name SFP). tx_disable stays the shipped sfp_pins' 255: V2.50 sends 255 (no env asc0 on any of the three dumps = mode 0 = ASC_RX restricted), V1.00 sends 41 — the two releases disagree, and which pad carries the host's TX_DISABLE is not decoded",
+        "no_pads": [
+          "5",
+          "6"
+        ],
+        "no_pads_src": "DATA (a tester's first report, r684 kernel log, 2026-11-29): `pinctrl-falcon pinctrl: could not map pin config for \"io5\"` and `pin 6 is not registered … group hrst` — the pad controller registers pads 0 .. fls(PADC_AVAIL) - 1 of a bank from the chip's own AVAIL register (pinctrl-falcon.c pinctrl_falcon_probe) and the GPIO bank as many lines (gpio-falcon.c ngpio = pinctrl_falcon_get_range_size), so this package has no pad 5 or 6 and bank 0 no line for them; none of the 483 files under port_scoping/tester_logs that carry the pad controller's `Init done` line prints either. INFERENCE: every pad of bank 0 from 5 up is absent (fls); only the two the report names are listed. The vendor drives no LOS pin on this board (V2.50 pin_cfg.sh: `onu onu_los_pin_cfg_set` commented out; V1.00: no LOS step)",
+        "goi_defaults": [
+          [
+            "global",
+            "TransmitLevelCheckInterval",
+            "1000"
+          ],
+          [
+            "global",
+            "RogueAlarm_Threshold_P0",
+            "20"
+          ],
+          [
+            "global",
+            "RogueAlarm_Threshold_P1",
+            "120"
+          ],
+          [
+            "dcdc_apd",
+            "VAPD_enable",
+            "1"
+          ],
+          [
+            "dcdc_apd",
+            "VAPD_offset",
+            "3.0"
+          ],
+          [
+            "dcdc_apd",
+            "VAPD_ext_inductivity",
+            "12"
+          ],
+          [
+            "dcdc_apd",
+            "VAPD_ext_supply",
+            "3.30"
+          ],
+          [
+            "dcdc_apd",
+            "VAPD_efficiency",
+            "50"
+          ],
+          [
+            "dcdc_apd",
+            "VAPD_current_limit",
+            "2.00"
+          ]
+        ],
+        "goi_defaults_src": "DATA (W1435 Z45): the nine values the MA5671A's goi_defaults lent this board until now, each the board's own: V2.50's default calibration etc/default/egis/config/goi_defaults (b1b, b1d, b1f byte-identical; what load_egis_file.sh installs when the record's archive does not unpack) holds TransmitLevelCheckInterval 1000, VAPD_enable 1, VAPD_offset 3.0, VAPD_ext_inductivity 12, VAPD_ext_supply 3.30, VAPD_efficiency 50, VAPD_current_limit 2.00, and RogueAlarm_Threshold_P0 20 / P1 120 under monitor (the section our goi_defaults moved to global: #CLONE-DELTA(goi RogueAlarm section)); V1.00's etc/default/egis/config/goi_config holds the five DC/DC values under temperature_tables with the same numbers. None of the nine is in a unit's own calibration at its new place (three dumps, names only); the five DC/DC ones are there at the old place (temperature_tables), and that value wins on this board (goi_dcdc_old_place). The board's other default values (24 keys differ from ours) are not taken: every one of them is in the unit's own file, except V0K_Tref and VAPD_scal_ref_low/high, which the legacy rewrite and the old-layout VAPD_scal_ref decide",
+        "goi_dcdc_old_place": true,
+        "goi_dcdc_old_place_src": "DATA (W1435 Z45): every calibration of this board is Lantiq's OLD layout, its APD DC/DC values under temperature_tables (VAPD_offset, _ext_inductivity, _ext_supply, _efficiency, _current_limit; three dumps of two units, names only; on the calibrated V1.00 unit VAPD_offset is not the template's value: a unit value), and the board's firmware runs THOSE: V1.00's optic CLI reads only temperature_tables.VAPD_* (strings: no dcdc_apd.VAPD_* key), V2.50's start moves the unit's file to goi_defaults (load_egis_file.sh: no other goi file), where the 7.5.1 CLI's dcdc migration (optic 0x40500c, gd_core.c `migrate`) finds no dcdc_apd value and takes the old-place one. Our image loads its own goi_defaults first, whose dcdc_apd.* values would block that migration: on this board a calibration's old-place value beats goi_defaults' new-place one",
+        "calibration": {
+          "partition": "SECTION_EGIS",
+          "size": 65536,
+          "store": 8192,
+          "file": 8328,
+          "dir": "egis"
+        },
+        "calibration_src": "DATA (W1305 §2.2 step 2, §2.3): the unit's laser calibration is a gzip'd tar in the last 64 KiB block of the flash, the partition both maps name SECTION_EGIS (tw_boot's mtdparts= and the hand-made one-slot map a tester's unit runs): +0 a big-endian CRC32 of bytes 4..65535 (what the boot loader's egis_init checks at every start), at 8192 (0x2000) the file store — the big-endian CRC32 of the file and its length —, the file at 8328 (0x2088); its members egis/config/goi_config (Lantiq's OLD layout), egis/optic/goi_table_laser_ref.csv, goi_table_laser_ref_base.csv, goi_age and, on some units, goi_table_vapd_bd.csv. Measured on three whole-flash dumps (two units, private) and modelled by port_scoping/scripts/pmg3000_sim.py; the vendor's own start reads the same store (etc/init.d/load_egis_file.sh, egistool -e). No goi_config variable exists in this board's env"
+      }
     },
     {
       "id": "cig",
@@ -87,7 +171,9 @@
       "uboot_sha256": [
         "c6c461ede9f5d9f3fd8117452a0e9c97e01bb29be40a9e4a2df4e9d39216a837"
       ],
-      "uboot_release": "2015.04-lantiq-gpon-1.3.6.1",
+      "uboot_releases": [
+        "2015.04-lantiq-gpon-1.3.6.1"
+      ],
       "mtdparts_k": [
         [
           256,
@@ -141,7 +227,8 @@
         "pins_src": "DATA (W1178): Nokia's own G-010S-A firmware (unpacked/fw_compat/nokia/g010sa/3FE46398BGCB22/fs): etc/uci-defaults/sfp-pins-preconfig adds tx_fault 2, tx_disable 33 (restriction ASC_RX), los 5, mod_def 32 (restriction ASC_TX); etc/init.d/pin_cfg.sh applies `onu onu_asc0_pin_cfg_set $((1 + asc0))`, `optic optic_pin_cfg_set $tx_disable_pin $tx_fault_pin`, `onu onu_los_pin_cfg_set $los_pin` and `gpio_setup $mod_def_pin low` (\"module availability indication\"); bin/serial: asc0 0 = \"enable serial and disable present pin\", asc0 3 = \"disabled serial and enable present pin\". tx_disable stays the shipped sfp_pins' 255 (INFERENCE from kernel patch 107 and drv_sfp_i2c.c: GPIO 33 is on bank 1, whose interrupt the EEPROM engine routes to CPU1 for its pin 39 alone, so the TX_DISABLE interrupt request would be refused; DEVIATIONS §G `G-010S-A TX_DISABLE`)",
         "asc0_pin_mode": true,
         "asc0_off": "3",
-        "asc0_src": "DATA (W1178): the board's U-Boot built-in environment carries `asc0=3` (the dump's mtd0 strings) and so does the tester unit's env; Nokia's bin/serial writes asc0 0 to open the console and 3 to close it (\"disabled serial and enable present pin\"). asc0_pin_mode: Nokia's pin_cfg.sh selects mod_onu's ASC0 pad state onu_asc0_pin_cfg_set 1 + asc0 (4 = func3: io32 GPIO output low, io33 GPIO input — our DTS falcon_huawei_ma5671a.dts asc0_func3); stock2 and Nokia's G-010S-P firmware have that line commented out. Boards without a row: asc0_off 1 (stock2's config_onu switchasc), no pad state",
+        "asc0_bit0": true,
+        "asc0_src": "DATA (W1178): the board's U-Boot built-in environment carries `asc0=3` (the dump's mtd0 strings) and so does the tester unit's env; Nokia's bin/serial writes asc0 0 to open the console and 3 to close it (\"disabled serial and enable present pin\"). asc0_pin_mode: Nokia's pin_cfg.sh selects mod_onu's ASC0 pad state onu_asc0_pin_cfg_set 1 + asc0 (4 = func3: io32 GPIO output low, io33 GPIO input — our DTS falcon_huawei_ma5671a.dts asc0_func3); stock2 and Nokia's G-010S-P firmware have that line commented out. asc0_bit0 (W1410 UART): the board's U-Boot (this row's sha256) reads the value at board init @0xbf202e84 as getenv_ulong(\"asc0\", 10, 0) — absent = 0, simple_strtoul @0xbf2285b8 (decimal digits, \"0x\" + a hex digit = hex) — and sets the silent boot (gd->flags |= 4) when bit 0 is set, clears it otherwise: the console is on exactly while bit 0 is clear (absent or \"0\" = on). Boards without a row: asc0_off 1 (stock2's config_onu switchasc), no pad state, the console on only for exactly \"0\" (their U-Boot's reading is not decoded)",
         "goi_defaults": [
           [
             "global",
@@ -309,5 +396,5 @@
     }
   ],
   "ouis_src": "DATA (STICK_IDENTIFICATION.md §1.5): ethaddr is USER class — changed by users and cloning guides (the live unit's is U-Boot's default), so the maker of the MAC prefix is shown, never weighed",
-  "models_src": "DATA (STICK_IDENTIFICATION.md §1.4): `eeprom` = what each model's EEPROM is — the MA5671A and the FS stick emulate A0h (every log of ours, five testers' and the FS tester's: `no hardware EEPROM at i2c-0 0x50`), the G-010S-P boot log shows the emulated A0h off beside its chip (`EEPROM[0]@0xFF`), the G-010S-A's own scripts move A0h off (a physical A0h by design); the Zyxel's is not measured (`unknown` = consistent with either). The detector's `fits` = the board's models whose EEPROM matches the measured one; W1169: models[].vendor = the vendor id (kb.json) of the model's maker, the one `model` matches against the maker verdict (FS has no GPON vendor code: null)"
+  "models_src": "DATA (STICK_IDENTIFICATION.md §1.4): `eeprom` = what each model's EEPROM is — the MA5671A and the FS stick emulate A0h (every log of ours, five testers' and the FS tester's: `no hardware EEPROM at i2c-0 0x50`), the G-010S-P boot log shows the emulated A0h off beside its chip (`EEPROM[0]@0xFF`), the G-010S-A's own scripts move A0h off (a physical A0h by design); the Zyxel's is a chip at 0x50 that its boot loader rewrites from the env's eeproma0_1/2 at every start (W1305 §2.2 step 4, both builds), A2h the SoC's at 0x51 (V2.50's sfp_eeprom: addr_eeprom_0 0x80, addr_eeprom_1 0x51), and a tester's unit on our r684 measured it so (`0x50 occupied, 0x51 free` before the emulation, `a chip with valid module data`; W1435 Z45); `unknown` = consistent with either. The detector's `fits` = the board's models whose EEPROM matches the measured one; W1169: models[].vendor = the vendor id (kb.json) of the model's maker, the one `model` matches against the maker verdict (FS has no GPON vendor code: null)"
 }

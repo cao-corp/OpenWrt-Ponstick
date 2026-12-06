@@ -66,10 +66,11 @@ LEDGER = [
     ('omcid_olt.c', ('own_takes',), "W1334 part M23: THE OLT'S REQUEST of OLT-G judged by omcid's OWN class (stock2's Set front "
                                     "on its properties) — what the engine learns of the OLT is its own work, never the OLT's view "
                                     "(omcid_olt.h THE OLT'S IDENTITY)"),
-    ('omcid_persona.c', ('companion_make', 'omcid_persona_row_hides'),
+    ('omcid_persona.c', ('companion_make', 'omcid_persona_row_hides', 'omcid_persona_shown_row'),
      "W1334 part M3a: a `parent` row's INSTANCE flag (struct omcid_inst_row.not_uploaded, a member that shares the class mask's "
      "name) laid when the companion is made, as a template line's `?` is — the upload then reads the ME's own flag; W1435 §3.2 "
-     "(part M32 (3)): a list row's of a class in its ids alone, laid on the template's line at its id the same way"),
+     "(part M32 (3)): a list row's of a class in its ids alone, laid on the template's line at its id the same way; W1440 S3: the "
+     "same flag of a row whose instance is SHOWN (omcid_present.c: an entry the upload never holds is marked hidden)"),
 ]
 
 PROP = r'OMCID_AP_(?:RD|WR|SBC|NOT_SUPP|NO_UPLOAD)\b'

@@ -28,6 +28,10 @@ probe):
             omcid's own machine: the first pin's header and records (its 60-s pre-roll, nothing after the silence), the latest
             pin, the refused log (distinct, the Test request's bytes on its --hex line, an unanswered request, a credential's
             bytes masked by --mask and marked without), --json's "kept", --hex refused with --json
+  keep.fh.* (W1439) a FiberHome OLT's PPPoE configuration (ME 65323: a user name, a password — synthetic) Set by the OLT, one
+            refused, one answered: in the recording (omci.log) and in the kept first and refused logs, read with --mask (text,
+            --hex, --json, --raw), neither value as text or as hex; without --mask both are there and every line holding one
+            is marked (the control: the probe sees them)
   v3.*      (TASKS #632 N2.6) what omcid's log adds: v3.golden.json_extras — every record's mono_ms and origin, an extended
             message whole; v3.canary.* — the `changed` session's canaries kept and marked by default and NONE in any --mask
             output, including one past byte 48 of an extended message, and none from a record's before-image slot (never
@@ -322,6 +326,7 @@ def v3_suite(a, W, run, trace, holds):
     check("v3.pcap.frames_whole", r.returncode == 0 and off == len(b) and [x[2] for x in fr] == [62, 314, 314] and
           [x[3] for x in fr] == [62, 314, 314] and [x[0] for x in fr] == [300, 301, 302], fr)
     keep_suite(a, W, run, trace, holds)
+    keep_fh_suite(a, W, run, trace)
 
 
 def keep_msg(tci, mt, cls, inst, content=b"", up=False):
@@ -396,6 +401,62 @@ def keep_suite(a, W, run, trace, holds):
                                                                    "not_kept": 0}, doc.get("ring"))
     r = trace("--hex", "--json", "--file", rp)
     check("keep.hex_text_only", r.returncode == 2 and b"--hex" in r.stderr, (r.returncode, r.stderr[-200:]))
+
+
+def keep_fh_suite(a, W, run, trace):
+    """W1439: FiberHome's PPPoE configuration (ME 65323) is a credential class (src/common/omci_cred.h omio_tr_whole): a Set
+    of its user name and of its password, through omci.log and omcid's kept-log machine, leaves neither value in any --mask
+    output of the recording or of a kept log (what the logger's export reads)"""
+    user, pwd = b"ZQFHUSER71", b"ZQFHPWD82"            # synthetic canaries, 16-byte attributes padded with 0x00
+    recs = []
+
+    def put(t, down, m):
+        recs.append((t, "down" if down else "up", m))
+    put(100, 1, keep_msg(0x0040, 0x4F, 2, 0)); put(100, 0, keep_msg(0x0040, 0x2F, 2, 0, b"\x00", up=True))
+    # Set of attribute 2 (the user name): answered result 4 (unknown ME) -> the refused log too
+    put(101, 1, keep_msg(0x0041, 0x48, 65323, 1, b"\x40\x00" + user.ljust(16, b"\x00")))
+    put(101, 0, keep_msg(0x0041, 0x28, 65323, 1, b"\x04", up=True))
+    # Set of attribute 4 (the password): answered 0 -> the first provisioning only
+    put(102, 1, keep_msg(0x0042, 0x48, 65323, 1, b"\x10\x00" + pwd.ljust(16, b"\x00")))
+    put(102, 0, keep_msg(0x0042, 0x28, 65323, 1, b"\x00", up=True))
+    # Get response carrying both (mask 0x5000): the values as the module would answer them
+    put(103, 1, keep_msg(0x0043, 0x49, 65323, 1, b"\x50\x00"))
+    put(103, 0, keep_msg(0x0043, 0x29, 65323, 1, b"\x00\x50\x00" + user.ljust(16, b"\x00") + pwd.ljust(16, b"\x00")[:13], up=True))
+    src = os.path.join(W, "keep_fh_session.raw")
+    with open(src, "w") as f:
+        for i, (t, d, m) in enumerate(recs):
+            f.write("%d %d %s %d 0x00 %s\n" % (i + 1, t, d, len(m), (m + bytes(max(0, 48 - len(m)))).hex()))
+    kd = os.path.join(W, "keep_fh")
+    os.makedirs(kd)
+    r = run([a.mkring, "keep", kd, src, "00"])
+    if r.returncode:
+        broken("trace_mkring keep (fh) rc %d: %s" % (r.returncode, r.stderr[-300:]))
+    files = {n: os.path.join(kd, n) for n in ("omci.log", "omci_first.log", "omci_refused.log")}
+    if not all(os.path.exists(p) for p in files.values()):
+        broken("trace_mkring keep (fh) did not write %s" % [n for n, p in files.items() if not os.path.exists(p)])
+
+    def found(out, c):
+        o = out.lower() if isinstance(out, bytes) else out.encode().lower()
+        return c.lower() in o or c.hex().encode() in o
+    # the control: without --mask each file holds the values it should, every text line holding one marked [secret]
+    want = {"omci.log": (user, pwd), "omci_first.log": (user, pwd), "omci_refused.log": (user,)}
+    for n, p in files.items():
+        r = trace("--hex", "--file", p)
+        out = r.stdout
+        held = [c for c in want[n] if found(out, c)]
+        unmarked = [l for l in out.split(b"\n") if any(found(l, c) for c in (user, pwd)) and not l.endswith(b" [secret]")]
+        check("keep.fh.control_%s" % n, r.returncode == 0 and len(held) == len(want[n]) and not unmarked,
+              (r.returncode, [c.decode() for c in held], unmarked[:3]))
+    # the export's read: --mask in every output form, neither value as text or hex
+    for n, p in files.items():
+        leak = []
+        for args in (("--hex",), (), ("--json",), ("--raw",)):
+            r = trace("--mask", *args, "--file", p)
+            if r.returncode != 0:
+                leak.append("%s rc %d" % (" ".join(args) or "text", r.returncode))
+            elif found(r.stdout, user) or found(r.stdout, pwd):
+                leak.append(" ".join(args) or "text")
+        check("keep.fh.none_in_masked_%s" % n, not leak, leak)
 
 
 if __name__ == "__main__":

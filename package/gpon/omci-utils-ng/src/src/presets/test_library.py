@@ -40,6 +40,12 @@ devices.d/, engines.json, labels.json — published, so scanned too).
    section's), so do its service point, its MIB text and its table document; rule 3 runs over every source document too (a
    per-unit / not-known cell's words never reach the compiled library).
 8. MUTANTS: each rule above must refuse a copy with one planted violation — a check that cannot fail is BROKEN PROBE.
+9. (W1440 S1, ONE PRESENTATION) AN AUTOMATIC DEVICE HOLDS NO PROVISIONAL STATEMENT: a device the identity applies (evidence model
+   | maker, a match list) whose model document states anything of evidence provisional is refused — since S1 such a statement
+   is in force for nobody (omcid_profile.c layers_set: only a by-name-only device consents; the owner's +model.KIND applies one),
+   so it is dead weight. AUTO_PROVISIONAL_DEBT is the register of today's exceptions, each with its count of provisional
+   statements and its reason: a device off it, a count that moved, or a row that no longer applies (not automatic, nothing
+   provisional) is a FAIL — the register is changed by hand, in the commit that changes the device.
 The re-derivation from the sources is gen_labels.py --check; the joins (names, families, templates, one entry per box) and the
 format-2 view are lib_dist.py's (--selftest); that the loader takes the result is make test-omcid-persona's.
 """
@@ -71,6 +77,8 @@ ADVICE_COMMON = {'kind', 'required', 'evidence', 'lines'}
 GRADES = ('model', 'maker', 'provisional')
 EVIDENCE_FROM = ('firmware', 'recording')                # src/omcid/omcid_library.c EVFROM_WORDS (W1208)
 LINE_KEYS = {'operator', 'country', 'olt_vendor', 'image'}
+# rule 9's debt register (W1440 S1): automatic devices whose model still states provisional statements — {device: (count, why)}
+AUTO_PROVISIONAL_DEBT = {}   # (W1443 PF: zte_f601's row left — its entry states provisional_in_force)
 
 SERIAL = re.compile(r'(?<![A-Za-z0-9])[A-Za-z]{4}[0-9A-Fa-f]{8}(?![A-Za-z0-9])')
 HEX16 = re.compile(r'[0-9A-Fa-f]{16,}')
@@ -81,8 +89,9 @@ BAD_KEY = re.compile(r'serial|passw|pwd|mac|oui|loid|key|secret|token', re.I)
 # a decode's configuration INPUT's name (rule 3): a name, not a member — BAD_KEY does not judge it; its strings are scanned
 CONFIG_INPUT = '.mib.configuration.<key>'
 # a cell's {"hex"}: $.identity.7.0.1.hex, $.cells.7.0.5.hex (W1342: ME 7's product code / hash); a row's attribute bytes (W1334
-# §5.3 3b): $.mib.classes[N].values.A, $.mib.classes[N].values_by_id.I.A
-BYTE_FIELD = re.compile(r'\.hex$|\.values\.\d+$|\.values_by_id\.\d+\.\d+$')
+# §5.3 3b): $.mib.classes[N].values.A, $.mib.classes[N].values_by_id.I.A; an upload plan's record bytes (W1440 parts S2, HV):
+# $.mib.upload[P].records[N].upload_values.A, $.mib.upload[P].records[N].raw.bytes
+BYTE_FIELD = re.compile(r'\.hex$|\.values\.\d+$|\.values_by_id\.\d+\.\d+$|\.upload_values\.\d+$|\.raw\.bytes$')
 
 
 def strings(x, path='$'):
@@ -362,6 +371,43 @@ def source_problems(src, text_of=persona_text, rows_of=compiled_rows):
     return bad
 
 
+def provisional_statements(x, path='$'):
+    """the paths of every member `evidence` whose value is provisional, in a model document (rule 9)"""
+    if isinstance(x, dict):
+        for k, v in x.items():
+            if k == 'evidence' and v == 'provisional':
+                yield path + '.evidence'
+            yield from provisional_statements(v, '%s.%s' % (path, k))
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            yield from provisional_statements(v, '%s[%d]' % (path, i))
+
+
+def automatic_problems(src, debt=None):
+    """[text] — rule 9 over the source: an automatic device's model states no provisional statement, but for the register's rows
+    (each its count); a register row that no longer applies is stale"""
+    debt = AUTO_PROVISIONAL_DEBT if debt is None else debt
+    devs, models = src[0], src[1]
+    bad, seen = [], set()
+    for d in devs:
+        name = d.get('name')
+        auto = lib_dist.provisional_held(d)   # (W1443 PF: automatic, and no provisional_in_force)
+        n = len(list(provisional_statements(models.get(d.get('model')) or {})))
+        if auto and n:
+            seen.add(name)
+            if name not in debt:
+                bad.append('device %s is automatic and its model states %d provisional statement(s) — held for everyone since '
+                           'one presentation (W1440 S1): dead weight; confirm them, take them out, grade the device by name '
+                           'only, or the owner states provisional_in_force (rule 9)' % (name, n))
+            elif debt[name][0] != n:
+                bad.append('device %s: its model states %d provisional statement(s), the register says %d — update '
+                           'AUTO_PROVISIONAL_DEBT with the change (rule 9)' % (name, n, debt[name][0]))
+    for name in sorted(set(debt) - seen):
+        bad.append('AUTO_PROVISIONAL_DEBT row %s is stale: the device is not automatic or states nothing provisional any more — '
+                   'remove the row (rule 9)' % name)
+    return bad
+
+
 def problems(doc, labels, quirks):
     bad = []
     seen = {}
@@ -512,6 +558,44 @@ def source_mutants(src):
     ]
 
 
+def automatic_mutants(src):
+    """(name, source, register) — each must be refused by automatic_problems (rule 9): planted on the shipped source's automatic
+    devices that hold their provisional statements (lib_dist.provisional_held); a register row the shipped one lacks is
+    planted with the source (W1443 PF: the shipped register is empty)"""
+    devs0 = src[0]
+    autos0 = {d['name']: d['model'] for d in devs0 if lib_dist.provisional_held(d)}
+    reg = dict(AUTO_PROVISIONAL_DEBT)
+    if not reg:   # (a synthetic row: the first held automatic device, one provisional statement planted with it)
+        n0 = sorted(autos0)[0]
+        reg = {n0: (1, 'planted by test_library.py')}
+
+    def m(fn):
+        devs, models, labels, engines = copy.deepcopy(src)
+        autos = {d['name']: d['model'] for d in devs if lib_dist.provisional_held(d)}
+        for n in reg:
+            if n not in AUTO_PROVISIONAL_DEBT and not list(provisional_statements(models[autos[n]])):
+                models[autos[n]].setdefault('mib', {})['evidence'] = 'provisional'
+        fn(models, autos)
+        return devs, models, labels, engines
+
+    def plant_clean(models, autos):   # an automatic model the register does not name: a provisional statement planted
+        mid = next(autos[n] for n in sorted(autos) if n not in reg)
+        models[mid].setdefault('mib', {})['evidence'] = 'provisional'
+
+    def plant_more(models, autos):    # a registered one: one statement more than its row says
+        n = next(n for n in sorted(autos) if n in reg)
+        models[autos[n]]['policy_src_evidence_mutant'] = {'evidence': 'provisional'}
+
+    def clear(models, autos):         # a registered one with nothing provisional left: its row stale
+        for n in sorted(autos):
+            if n in reg:
+                models[autos[n]] = json.loads(json.dumps(models[autos[n]]).replace('"evidence": "provisional"',
+                                                                                   '"evidence": "model"'))
+    return [('an automatic model off the register stating a provisional statement', m(plant_clean), reg),
+            ('a registered automatic model stating one provisional statement more', m(plant_more), reg),
+            ('a register row whose model states nothing provisional (stale)', m(clear), reg)]
+
+
 def config_input_cases(src):
     """(name, source, must_refuse) — rule 3 at a decode's configuration INPUT (W1421 C3 (c)), on a source whose model with rows
     states one (the synthetic library: no shipped model need hold one): the input's NAME is not judged by the key clause (the
@@ -563,7 +647,7 @@ def main():
     labels = json.load(open(os.path.join(HERE, 'labels.json'), encoding='utf-8'))['devices']
     quirks = json.load(open(os.path.join(HERE, 'quirks.json'), encoding='utf-8'))
     rc, broken = 0, 0
-    bad = problems(doc, labels, quirks) + source_problems(src)
+    bad = problems(doc, labels, quirks) + source_problems(src) + automatic_problems(src)
     for b in bad:
         print('FAIL', b)
     print('library: %d devices (%d label devices), %d families; %d problem(s)' % (len(doc['devices']), len(labels),
@@ -601,6 +685,12 @@ def main():
         if not source_problems(mut, *rd):
             print('BROKEN PROBE: source mutant "%s" was NOT refused' % name)
             broken += 1
+    am = automatic_mutants(src)   # (rule 9, W1440 S1)
+    for name, mut, reg in am:
+        if not automatic_problems(mut, reg):
+            print('BROKEN PROBE: rule-9 mutant "%s" was NOT refused' % name)
+            broken += 1
+    sm = sm + [(n, x) for n, x, _r in am]
     print('mutants: %d/%d refused (%d of them on the source)' % (len(ms) + len(sm) - broken, len(ms) + len(sm), len(sm)))
     # W1334 §5.3 3b: the texts a model's ROWS compile to hold the cells' fields as every text does — no shipped model has rows
     # yet, so rule 7's text clause is run on the SYNTHETIC library (test/lib_rows) too, with its own mutant

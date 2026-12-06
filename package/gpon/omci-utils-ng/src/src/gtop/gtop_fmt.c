@@ -334,7 +334,7 @@ int gtop_fmt_bwm_trace(const struct top_ctx *c, int outfd)
  * DATA (W917; until then ours printed constants and sampled once inside the formatter): the group's on_enter (@0x402adc)
  * zeroes the meters, sets the interval to 20 and starts a THREAD (pthread_create, fw_perfmeter_update @0x4029a4) that runs
  * until on_leave (@0x402b3c: the run flag cleared, pthread_join) — cnt_select calls them when the page is entered / left,
- * and -g selects it at start (batch included: there the thread runs until the program exits, nothing joins it). One
+ * and -g selects it at start (batch included: the vendor never leaves at exit, ours leaves before the close — top_main). One
  * sample: FIO_GPE_SCE_STATUS_GET (0x401c0440, 28 B) — the bits set in its first word (TSTAT0, 0 if the call failed) are
  * added to an accumulator; then the FSQM register read 0xc0080101 (8 B, input BE32(32) + BE32(0xbd50002c)) — its second
  * word (0 on a failure) added to another; every 20th sample publishes perfmeter = acc / 20, perc = acc * 100 / 360 (18

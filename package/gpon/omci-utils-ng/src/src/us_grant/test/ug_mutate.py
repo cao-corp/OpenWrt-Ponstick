@@ -3,12 +3,13 @@
 """ug_mutate.py — every rule of `omng us_grant` is load-bearing (TASKS #593, W769): each MUTANT below (one needle of
 src/us_grant replaced) must make its NAMED check FAIL; the unmutated copy must pass every check the mutants use first.
 
-    ug_mutate.py --top <omci-utils-ng> --work <dir> --host-cc "<cc + flags + includes>" --pure "<lib/ PURE sources>"
-                 --mips-cc "<cc + flags + includes + link flags>" --mips-lib <librt.a> --qemu Q [--omng <omng>]
+    ug_mutate.py --top <omci-utils-ng> --work <dir> --qemu Q [--omng <omng>]
                  [--only NAME,...]   (a targeted run of the named mutants and their sides' control)
 
 Each mutant: a copy of src/us_grant with ONE needle replaced (the needle must occur exactly once — else BROKEN PROBE); from the
-copy the host unit test, the MIPS sandbox program and the standalone MIPS program are rebuilt; then the named check runs:
+copy the host unit test, the MIPS sandbox program and the standalone MIPS program are rebuilt by the Makefile's own commands
+(mutlib.rule_builder: build/host/ug_test, build/mips/us_grant.sbx, and that command without -DUG_SANDBOX); then the named check
+runs:
   unit  build/host ug_test (its "FAIL ug:<name>" lines)
   sbx   ug_sbx.py --only sbx  against the mutant's sandbox build
   mips  ug_sbx.py --only mips against the mutant's real program
@@ -22,6 +23,7 @@ or O_RDWR open fails mips.readonly) and no_sigterm_handler (a signal mid-window 
 import argparse, os, re, shutil, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
+import mutlib  # noqa: E402
 import test_slots  # noqa: E402
 
 # (name, file, needle, replacement, side unit|sbx|mips, the check that must FAIL)
@@ -60,8 +62,8 @@ MUTANTS = [
     ("first_run_not_longest", "ug_core.c", "if (run.count > best.count ||", "if (!best.count ||", "unit", "ug:plateau.longest"),
     ("open_bucket_judged", "ug_core.c", "if (a->open.dt_us >= UG_BUCKET_US) {", "if (a->open.dt_us) {", "unit",
      "ug:plateau.open_bucket"),
-    ("unstable_is_cap", "ug_core.c", 'if (ug_bucket_loaded(&a->b[i])) return "loaded";',
-     'if (ug_bucket_loaded(&a->b[i])) return "capped";', "unit", "ug:plateau.unstable"),
+    ("unstable_is_cap", "ug_core.c", 'if (ug_bucket_loaded(&a->b[i])) v = "loaded";',
+     'if (ug_bucket_loaded(&a->b[i])) v = "capped";', "unit", "ug:plateau.unstable"),
     ("stall_guard", "ug_core.c", "if (dt_us > UG_STALL_US) {", "if (0) {", "unit", "ug:stall.dropped"),
     ("stall_guard_sbx", "ug_core.c", "if (dt_us > UG_STALL_US) {", "if (0) {", "sbx", "sbx.stall"),
     ("reset_guard", "ug_core.c", "if (grant > limit || ", "if (", "unit", "ug:reset.implausible"),
@@ -94,30 +96,6 @@ MUTANTS = [
 ]
 
 
-def cc_for(cc, src):
-    """the compiler line with the mutant copy in place of src/us_grant (a quoted include from test/ must find ITS ug.h)"""
-    return cc.replace("-Isrc/us_grant", "-I" + src)
-
-
-def build(a, src, out):
-    """host ug_test, the MIPS sandbox and the standalone MIPS program from the source dir src; raises on failure"""
-    os.makedirs(out, exist_ok=True)
-    host, sbx, real = (os.path.join(out, n) for n in ("ug_test", "us_grant.sbx", "us_grant"))
-    cmds = [
-        "%s -I%s -o %s %s/test/ug_test.c %s/ug_core.c src/common/omng_status.c %s" % (cc_for(a.host_cc, src), src, host, src, src,
-                                                                                     a.pure),
-        "%s -I%s -DUG_SANDBOX -o %s %s/us_grant.c %s/ug_core.c src/common/omng_status.c %s" % (cc_for(a.mips_cc, src), src, sbx,
-                                                                                              src, src, a.mips_lib),
-        "%s -I%s -o %s %s/us_grant.c %s/ug_core.c src/common/omng_status.c %s" % (cc_for(a.mips_cc, src), src, real, src, src,
-                                                                                 a.mips_lib),
-    ]
-    for c in cmds:
-        p = subprocess.run(c, shell=True, cwd=a.top, capture_output=True, text=True)
-        if p.returncode:
-            raise RuntimeError(p.stderr[-600:])
-    return host, sbx, real
-
-
 def run_side(a, side, host, sbx, real, work):
     """(rc, [failed check names], [rows the host starved — "BRKN <name>", W858], the lines that say why: FAIL / BRKN / BROKEN)"""
     if side == "unit":
@@ -147,8 +125,8 @@ def one(a, m):
         return (name, "broken", "needle occurs %d times" % n)
     open(path, "w").write(text.replace(needle, repl))
     try:
-        host, sbx, real = build(a, src, os.path.join(d, "bin"))
-    except RuntimeError as e:
+        host, sbx, real = a.build(src, os.path.join(d, "bin"))
+    except mutlib.Broken as e:
         return (name, "nobuild", str(e))
     rc, fails, brkn, _ = run_side(a, side, host, sbx, real, os.path.join(d, "t"))
     # W858: a timed row the host starved measured nothing — the mutant is neither caught nor survived ("starved", rc 75)
@@ -160,14 +138,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--top", required=True)
     ap.add_argument("--work", required=True)
-    ap.add_argument("--host-cc", required=True)
-    ap.add_argument("--pure", required=True)
-    ap.add_argument("--mips-cc", required=True)
-    ap.add_argument("--mips-lib", required=True)
     ap.add_argument("--qemu", required=True)
     ap.add_argument("--omng", default="")
     ap.add_argument("--only", default="", help="comma list of mutant names (a targeted run; default: every mutant)")
     a = ap.parse_args()
+    try:
+        a.build = mutlib.rule_builder(a.top, "src/us_grant", [
+            ("build/host/ug_test", "src/us_grant/ug_core.c", "ug_test", None),
+            ("build/mips/us_grant.sbx", "src/us_grant/us_grant.c", "us_grant.sbx", None),
+            ("build/mips/us_grant.sbx", "src/us_grant/us_grant.c", "us_grant", "-DUG_SANDBOX")])
+    except mutlib.Broken as e:
+        print("ug_mutate: BROKEN PROBE: %s" % e)
+        return 2
     muts = MUTANTS
     if a.only:
         names = set(a.only.split(","))
@@ -184,8 +166,8 @@ def main():
     ctl = os.path.join(a.work, "_control")
     shutil.copytree(os.path.join(a.top, "src/us_grant"), os.path.join(ctl, "src"), ignore=shutil.ignore_patterns("__pycache__"))
     try:
-        bins = build(a, os.path.join(ctl, "src"), os.path.join(ctl, "bin"))
-    except RuntimeError as e:
+        bins = a.build(os.path.join(ctl, "src"), os.path.join(ctl, "bin"))
+    except mutlib.Broken as e:
         print("ug_mutate: BROKEN PROBE: the control does not build: %s" % e)
         return 2
     wanted = {}

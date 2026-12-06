@@ -1,9 +1,9 @@
 {
  "about": "omcid's Service Map (var/run/omci-ng/service_map.json) at the session's end, without compiled_ms / mib_gen: the corpus gate's axis service_map",
  "pinned_from": {
-  "commit": "c2dcc7fef",
-  "run": "/home/pedro/ma5671a_scratch_keep/agents/L_T36/cr/cg1/run",
-  "why": "W1334 part T37: the replay runs the settings in force when the recorded exchange began (corpus_run settings_in_force) - the owner's identity change before the OLT's MIB reset, recorded by the report, is replayed; the canon and answer goldens re-made from the same run"
+  "commit": "29c481cc6",
+  "run": "/home/pedro/ma5671a_scratch_keep/agents/L_TX/cg/gate1/run",
+  "why": "W1444 CG (port_scoping/a4_specs/W1444_parts/CG.md): the Service Map at the W1444 join with the ids re-expressed judged right \u2014 members newer than this golden (service_check, not_run_more) and the presentation's (W1441 FLIP / W1443 PF: olt_inst, the bound queue / T-CONT, not_run 277.7 'stored' \u2014 the recorded ids, CG \u00a73); services delivered as at r689"
  },
  "service_map": {
   "conflicts": [
@@ -38,6 +38,25 @@
    "tvlan": [],
    "untag": null
   },
+  "not_run": [
+   {
+    "attrs": [
+     7
+    ],
+    "class": 277,
+    "instance": 32783,
+    "why": "stored"
+   },
+   {
+    "attrs": [
+     7
+    ],
+    "class": 277,
+    "instance": 32776,
+    "why": "stored"
+   }
+  ],
+  "not_run_more": 0,
   "overlay": [],
   "router_point": {
    "class": 11,
@@ -58,11 +77,12 @@
   },
   "service_check": {
    "answers": 0,
+   "armed_by": "start",
    "proto": null,
-   "reason": null,
+   "reason": "observer_unavailable",
    "requests": 0,
-   "since_s": null,
-   "state": "off",
+   "since_s": 406771,
+   "state": "unavailable",
    "vid": null,
    "watch_on": false
   },
@@ -106,6 +126,7 @@
       ],
       "queue": {
        "inst": 32783,
+       "olt_inst": 32783,
        "policy": "weighted",
        "priority": 7,
        "weight": 0
@@ -117,7 +138,8 @@
       },
       "tcont": {
        "alloc_id": 271,
-       "inst": 32769
+       "inst": 32768,
+       "olt_inst": 32769
       }
      }
     ],
@@ -211,6 +233,7 @@
       ],
       "queue": {
        "inst": 32776,
+       "olt_inst": 32776,
        "policy": "weighted",
        "priority": 0,
        "weight": 0
@@ -219,7 +242,8 @@
       "rate_up": null,
       "tcont": {
        "alloc_id": 271,
-       "inst": 32769
+       "inst": 32768,
+       "olt_inst": 32769
       }
      }
     ],

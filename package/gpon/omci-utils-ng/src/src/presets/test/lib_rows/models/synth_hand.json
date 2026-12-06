@@ -137,6 +137,20 @@
    "SYNTH6"
   ],
   "evidence": "model",
+  "upload": [
+   {
+    "src": "synthetic (W1440 part S2): an OEM order that is not the classes', a split, an upload-only value, a record of an instance the module lacks, a raw record with a byte not held",
+    "records": [
+     {"class": 65410, "id": 2, "mask": "4000"},
+     {"class": 2, "id": 0, "mask": "8000"},
+     {"class": 257, "id": 0, "mask": "f800", "upload_values": {"4": "02"}},
+     {"class": 257, "id": 0, "mask": "0780"},
+     {"class": 65410, "id": 9, "mask": "8000"},
+     {"class": 65499, "id": 0, "mask": "c000", "raw": {"bytes": "0a00", "sources": "cn"}},
+     {"class": 65410, "id": 1, "mask": "e000"}
+    ]
+   }
+  ],
   "src": "synthetic: the library compiler's test library (lib_dist.py --selftest) — no real device, no unit's value"
  },
  "classes": [

@@ -26,8 +26,6 @@ OMNG_SRC_monitor := $(addprefix $(MON_DIR)/,monitor.c mon_core.c)
 OMNG_FL_monitor  := -DMONITOR_MTD_WRITE=1
 MON_TEST_FL      := -DMONITOR_MTD_WRITE=0
 MON_O            := $(patsubst $(MON_DIR)/%.c,$(BM)/obj/%.o,$(OMNG_SRC_monitor))
-MON_HDRS := $(MON_DIR)/mon_core.h src/common/omng_lct.h src/common/omng_status.h src/common/omng_envguard.h src/common/omng_reboot.h \
-            src/common/omng_env.h src/common/omng_mac.h src/common/omng_cmdline.h src/common/omng_ubus.h src/common/omng_line.h $(HDRS)
 # (W908: + omng_ubus.c — the OLT type through omcid's ubus me.get — and omng_cmdline.c — the restore's MACs from this boot's
 #  ethaddr=; both OMNG_SHARED in the shipped program)
 # (TASKS #672 (3): + omng_line.c — omng_reboot's leave of the PON line, omng_line_leave_dev)
@@ -35,29 +33,29 @@ MON_HDRS := $(MON_DIR)/mon_core.h src/common/omng_lct.h src/common/omng_status.h
 MON_OBJS := $(MON_O) $(BM)/obj/mon_omng_status.o $(BM)/obj/mon_omng_reboot.o $(BM)/obj/mon_omng_line.o \
             $(BM)/obj/mon_omng_env.o $(BM)/obj/mon_omng_ubus.o $(BM)/obj/mon_omng_cmdline.o $(BM)/obj/mon_gpon_keys_table.o
 
-$(MON_O): $(BM)/obj/%.o: $(MON_DIR)/%.c $(MON_HDRS) | $(BM)/obj
+$(MON_O): $(BM)/obj/%.o: $(MON_DIR)/%.c | $(BM)/obj
 	$(CC) $(STATICFL) -I$(MON_DIR) -Isrc/common $(MON_TEST_FL) -c $< -o $@
-$(BM)/obj/mon_omng_status.o: src/common/omng_status.c $(MON_HDRS) | $(BM)/obj
+$(BM)/obj/mon_omng_status.o: src/common/omng_status.c | $(BM)/obj
 	$(CC) $(STATICFL) -Isrc/common -c $< -o $@
-$(BM)/obj/mon_omng_reboot.o: src/common/omng_reboot.c $(MON_HDRS) | $(BM)/obj
+$(BM)/obj/mon_omng_reboot.o: src/common/omng_reboot.c | $(BM)/obj
 	$(CC) $(STATICFL) -Isrc/common -c $< -o $@
-$(BM)/obj/mon_omng_line.o: src/common/omng_line.c $(MON_HDRS) | $(BM)/obj
+$(BM)/obj/mon_omng_line.o: src/common/omng_line.c | $(BM)/obj
 	$(CC) $(STATICFL) -Isrc/common -c $< -o $@
-$(BM)/obj/mon_omng_env.o: src/common/omng_env.c $(MON_HDRS) | $(BM)/obj
+$(BM)/obj/mon_omng_env.o: src/common/omng_env.c | $(BM)/obj
 	$(CC) $(STATICFL) -Isrc/common -c $< -o $@
-$(BM)/obj/mon_omng_ubus.o: src/common/omng_ubus.c $(MON_HDRS) | $(BM)/obj
+$(BM)/obj/mon_omng_ubus.o: src/common/omng_ubus.c | $(BM)/obj
 	$(CC) $(STATICFL) -Isrc/common -c $< -o $@
-$(BM)/obj/mon_omng_cmdline.o: src/common/omng_cmdline.c $(MON_HDRS) | $(BM)/obj
+$(BM)/obj/mon_omng_cmdline.o: src/common/omng_cmdline.c | $(BM)/obj
 	$(CC) $(STATICFL) -Isrc/common -c $< -o $@
-$(BM)/obj/mon_gpon_keys_table.o: src/common/gpon_keys_table.c src/common/gpon_keys.h | $(BM)/obj
+$(BM)/obj/mon_gpon_keys_table.o: src/common/gpon_keys_table.c | $(BM)/obj
 	$(CC) $(STATICFL) -Isrc/common -c $< -o $@
-$(BM)/obj/mon_sim.o: $(MON_DIR)/mon_sim.c $(MON_HDRS) | $(BM)/obj
+$(BM)/obj/mon_sim.o: $(MON_DIR)/mon_sim.c | $(BM)/obj
 	$(CC) $(STATICFL) -I$(MON_DIR) -c $< -o $@
-$(BM)/obj/mon_test.o: $(MON_DIR)/mon_test.c $(MON_HDRS) | $(BM)/obj
+$(BM)/obj/mon_test.o: $(MON_DIR)/mon_test.c | $(BM)/obj
 	$(CC) $(STATICFL) -I$(MON_DIR) -c $< -o $@
 $(BM)/obj/mon_vclock.o: $(MON_DIR)/mon_vclock.c | $(BM)/obj
 	$(CC) $(STATICFL) -c $< -o $@
-$(BM)/obj/mon_vsleep.o: $(MON_DIR)/mon_vsleep.c $(HDRS) | $(BM)/obj
+$(BM)/obj/mon_vsleep.o: $(MON_DIR)/mon_vsleep.c | $(BM)/obj
 	$(CC) $(STATICFL) -c $< -o $@
 
 # W817: TEST BUILDS ONLY — every musl time / sleep / poll / timerfd call of the runtime goes to mon_vclock.c (the sandbox's
@@ -71,7 +69,7 @@ $(BM)/monitor_sim: $(MON_OBJS) $(BM)/obj/mon_sim.o $(BM)/obj/mon_vclock.o $(BM)/
 $(BM)/mon_vsleep: $(BM)/obj/mon_vsleep.o $(BM)/obj/mon_vclock.o $(BM)/libng.a
 	$(CC) $(STATICFL) $(LDSTATIC) $(MON_VCLOCK_WRAP) -o $@ $(BM)/obj/mon_vsleep.o $(BM)/obj/mon_vclock.o $(BM)/libng.a
 # TASKS #632 step 3 (W830): the monitor's stuck check on a REAL omcid (api_xdiff.py --checks stuck: SIGSTOP / slow / alive)
-$(BM)/mon_stuck_probe: $(MON_DIR)/stuck_probe.c $(BM)/obj/mon_core.o $(BM)/obj/mon_gpon_keys_table.o $(MON_HDRS) $(BM)/libng.a
+$(BM)/mon_stuck_probe: $(MON_DIR)/stuck_probe.c $(BM)/obj/mon_core.o $(BM)/obj/mon_gpon_keys_table.o $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(MON_DIR) $(LDSTATIC) -o $@ $(MON_DIR)/stuck_probe.c $(BM)/obj/mon_core.o $(BM)/obj/mon_gpon_keys_table.o \
 	      $(BM)/libng.a
 $(BM)/mon_test: $(BM)/obj/mon_test.o $(BM)/obj/mon_core.o $(BM)/obj/mon_gpon_keys_table.o $(BM)/libng.a
@@ -85,7 +83,7 @@ $(BH)/mon_test: $(MON_DIR)/mon_test.c $(MON_DIR)/mon_core.c src/common/gpon_keys
 # (`--restore`), linked with src/common/envtest_wrap.c (ENVTEST_WRAP: the test's read / writer / char-device triggers)
 $(BM)/envguard_mon: $(MON_DIR)/envguard_mon.c $(MON_DIR)/monitor.c $(BM)/obj/mon_core.o $(BM)/obj/mon_omng_status.o \
 		$(BM)/obj/mon_omng_reboot.o $(BM)/obj/mon_omng_env.o $(BM)/obj/mon_omng_ubus.o $(BM)/obj/mon_omng_cmdline.o \
-		$(BM)/obj/mon_gpon_keys_table.o src/common/envtest_wrap.c $(MON_HDRS) $(BM)/libng.a
+		$(BM)/obj/mon_gpon_keys_table.o src/common/envtest_wrap.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(MON_DIR) -Isrc/common $(MON_TEST_FL) $(LDSTATIC) $(ENVTEST_WRAP) -o $@ $(MON_DIR)/envguard_mon.c \
 	      src/common/envtest_wrap.c \
 	      $(BM)/obj/mon_core.o $(BM)/obj/mon_omng_status.o $(BM)/obj/mon_omng_reboot.o $(BM)/obj/mon_omng_env.o \

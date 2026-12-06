@@ -1150,6 +1150,77 @@ static int msc_pkg_set(struct omci_msc_inst *in, const u8 *row_in)
 	return 0;
 }
 
+/* TASKS #842, OMCID-FIX(a non-router subscriber binds nothing): what a subscriber that HELD its LAN port's multicast pair had
+ * programmed, undone — its static flows (each package row's profile and attribute 2's, as the shutdown removes them) and the
+ * multicast ext-VLAN of its key with the LAN port's four fields (then the ZTE leg's, as the shutdown clears them): the pair is
+ * free for the LAN's owner. Its data (the package rows) stays: it is still stored and answered. */
+static int msc_unbind(struct omci_ctx *ctx, struct mib *mib, struct me *me, struct omci_msc_inst *in)
+{
+	int rc = 0;
+	if (!in->bound)
+		return 0;
+	for (u32 i = 0; i < in->n; i++)
+		profile_sacl_apply(ctx, mib, in, false, get_be16(in->pkg[i] + 10));
+	profile_sacl_apply(ctx, mib, in, false, get_be16(me->data + MSC_D_MOP));
+	if (in->lan >= 0 && (omci_api_mcast_ext_vlan_clear(ctx, me->instance, (u16)in->lan) != 0 ||
+			     omci_api_mcast_zte_ext_vlan_clear(ctx, me->instance, (u16)in->lan) != 0))
+		rc = OMCID_MCAST_ERR_DRV;
+	in->bound = in->tags = in->owner = false;
+	return rc;
+}
+
+/* ... every OTHER subscriber holding LAN lan's pair gives it up (the owner is about to program it: one pair, one holder) */
+static void msc_unbind_others(struct omci_ctx *ctx, struct mib *mib, s32 lan, u16 self)
+{
+	for (u32 i = 0; i < omcid_pool_cap(&msc_tab); i++) {
+		struct omci_msc_inst *o = omcid_pool_at(&msc_tab, i);
+		struct me *m;
+		if (!o->used || !o->bound || o->lan != lan || o->me_id == self)
+			continue;
+		if ((m = mib_me_find(mib, 310, o->me_id)) != NULL)
+			(void)msc_unbind(ctx, mib, m, o);
+		else
+			o->bound = false;
+	}
+}
+
+/* TASKS #841, OMCID-FIX(tv choice) — the owner's TV delivery on a router port the OLT gave NO subscriber (ME 310): no ME is made;
+ * the LAN port's multicast EGRESS set alone is programmed, under the key an OLT subscriber of that bridge port would have (309 << 16
+ * | bp), the INGRESS set left off (the channel requests cross as the port's plain VLAN rules send them). It is one more holder of
+ * the LAN's one pair (TASKS #842): it takes the pair from any subscriber holding it, and gives it up before an OLT subscriber of
+ * the LAN programs (msc_update). A MIB reset or the daemon's stop clears it in the hardware (mcast_reset with a context: it runs
+ * before the VLAN group forgets the ext-VLAN maps, the groups running in source-name order); a MIB build forgets it. */
+static struct { bool held; u16 bp, lan; u8 ds_ctrl; u16 ds_tci; int rc; } g_port;
+
+int omci_mcast_port_tv_clear(struct omci_ctx *ctx)
+{
+	int rc;
+	if (!g_port.held)
+		return 0;
+	rc = omci_api_mcast_ext_vlan_clear(ctx, g_port.bp, g_port.lan);
+	if (rc == 0)
+		memset(&g_port, 0, sizeof g_port);   /* (a failed clear is tried again by the next compile) */
+	return rc;
+}
+
+int omci_mcast_port_tv_set(struct omci_ctx *ctx, struct mib *mib, u16 bp, u16 lan, u8 ds_ctrl, u16 ds_tci)
+{
+	if (g_port.held && (g_port.bp != bp || g_port.lan != lan) && omci_mcast_port_tv_clear(ctx) != 0)
+		return OMCID_MCAST_ERR_DRV;
+	if (mib)
+		msc_unbind_others(ctx, mib, (s32)lan, bp);
+	if (g_port.held && g_port.rc == 0 && g_port.ds_ctrl == ds_ctrl && g_port.ds_tci == ds_tci &&
+	    omci_api_mcast_ext_vlan_check(ctx, bp, lan, 0, ds_ctrl) == 1)
+		return 0;   /* held and read back: nothing to write again */
+	g_port.held = true;   /* (from the first request on: an entry may be mapped under the key) */
+	g_port.bp = bp;
+	g_port.lan = lan;
+	g_port.ds_ctrl = ds_ctrl;
+	g_port.ds_tci = ds_tci;
+	g_port.rc = omci_api_mcast_ext_vlan_set(ctx, bp, lan, 0, 0, ds_ctrl, ds_tci);
+	return g_port.rc;
+}
+
 /* 310 me_update (DATA: stock2 @0x41ec24): the service package row (attribute 6); then the profile = the first row's MOP pointer,
  * else attribute 2; no such 309 / 65531 -> done (0); its SACL applied (add); the MC ext-VLAN of the LAN port (US control =
  * profile attr 5, US TCI = attr 4, DS control / TCI = attr 16 bytes 0 / 1..2 — both 0 when a ZTE ME 65282 of the profile's
@@ -1157,7 +1228,18 @@ static int msc_pkg_set(struct omci_msc_inst *in, const u8 *row_in)
  * The ZTE leg (DATA @0x41ef36-0x41efaa): the ME 65282 found at @0x41eea2 (the same lookup that zeroed the DS control) is read
  * whole through its getters under its lock (me_data_read 0x40ab28, 26 B @0x41ef52; an error returned as is — 65282 has no
  * getter, so the stored bytes), then 0x4438f0(me_id, LAN, control mode = byte 0, n = byte 1, the rows = bytes 2..25); an
- * error -> -13 "DS ExtVLAN update failed" (@0x41ef94-0x41efa8). */
+ * error -> -13 "DS ExtVLAN update failed" (@0x41ef94-0x41efa8).
+ * OMCID-FIX(a non-router subscriber binds nothing) — TASKS #842, a stock2 defect NOT copied: stock2 lets EVERY subscriber whose
+ *   bridge port's TP maps to a LAN port (uni2lan = id - 1 for any class, so a VEIP 0x0101 is LAN 0 as the PPTP 0x0101 is) write
+ *   that LAN's ONE multicast pair, its static flows and its port reset. On a MIB with a VEIP the PT Inovação OLT builds a second
+ *   bridge (the VEIP + an IP host) with its own ME 309 / 310, controls 0 / 0; the profile's refresh timer re-runs every ME 310 in
+ *   instance order, so that subscriber writes last and switches the router's pair off (four filed runs, 2026-11:
+ *   port_scoping/a4_specs/W1410_parts/TV1.md §1).
+ *   Ours: ONE owner — the subscriber of the bridge port that holds the LAN port, by the rule the bridge ports use
+ *   (omcid_place_lan_owner, R1: the compile's router port, before a compile P0's). Any other subscriber is stored and answered,
+ *   never programmed: its update keeps its data and returns; one that held the pair while it was the owner gives it up
+ *   (msc_unbind), and the owner takes it from any other holder before it programs. After each compile the owner's subscriber runs
+ *   again when its binding does not match (omci_mcast_lan_owner_sync). The OLT's answers are stock2's. */
 static u16 mc_own_router, mc_own_olt;   /* mc_vlan A[@P]:M (0 = unset) */
 static s8  mc_own_pcp = -1;
 static u8  mc_own_igmp_ver = 0;         /* gpon.onu.igmp_version: 0 = follow OLT, 1..3 = force */
@@ -1178,7 +1260,6 @@ static void mop_owner_dacl(struct omci_ctx *ctx, struct mib *mib, u16 prof_id)
 	row[14] = 0xef; row[15] = 0xff; row[16] = 0xff; row[17] = 0xff;  /* 239.255.255.255 */
 	(void)mop_acl_set(ctx, mib, in, false, row);
 }
-
 static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
 	struct omci_msc_inst *in = msc_inst(me->instance);
@@ -1196,13 +1277,23 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 		if (rc != 0)
 			return rc;
 	}
-	prof_id = in->n ? get_be16(in->pkg[0] + 10) : get_be16(nd + MSC_D_MOP);
+	if (in->lan >= 0 && !omcid_place_lan_owner(ctx, me->instance)) {   /* OMCID-FIX(a non-router subscriber binds nothing) */
+		in->tags = in->owner = false;
+		return msc_unbind(ctx, mib, me, in);
+	}
+	if (in->lan >= 0) {
+		msc_unbind_others(ctx, mib, in->lan, me->instance);
+		if (g_port.held && g_port.lan == (u16)in->lan)   /* OMCID-FIX(tv choice): the OLT's subscriber takes the pair */
+			(void)omci_mcast_port_tv_clear(ctx);
+	}
+	prof_id =in->n ? get_be16(in->pkg[0] + 10) : get_be16(nd + MSC_D_MOP);
 	prof = mib_me_find(mib, 309, prof_id);
 	if (!prof)
 		prof = mib_me_find(mib, 65531, prof_id);
 	in->tags = in->owner = false;   /* (TASKS #740: set again below when the LAN port's multicast ext-VLAN is programmed) */
 	if (!prof)
 		return 0;
+	in->bound = in->lan >= 0;       /* TASKS #842: from here this subscriber writes its LAN's pair and static flows */
 	profile_sacl_apply(ctx, mib, in, true, prof_id);
 	ext = prof->class_id != 309;
 	pd = prof->data;
@@ -1290,6 +1381,17 @@ void omci_mcast_owner_vlan_set(struct omci_ctx *ctx, struct mib *mib, u16 router
 		(void)msc_update(ctx, mib, m, m->data, 0);
 }
 
+void omci_mcast_lan_owner_sync(struct omci_ctx *ctx, struct mib *mib)
+{
+	if (!mib)
+		return;
+	for (struct me *m = mib_me_next(mib, 310, NULL); m; m = mib_me_next(mib, 310, m)) {
+		struct omci_msc_inst *in = msc_inst(m->instance);
+		if (in && in->lan >= 0 && in->bound != omcid_place_lan_owner(ctx, m->instance))
+			(void)msc_update(ctx, mib, m, m->data, 0);
+	}
+}
+
 /* 310 tbl_copy (DATA: stock2 @0x41e8f8): attribute 6 = rows x 20 B, bytes 0..11 as stored, 12..19 zero; another -> -7.
  * OMCID-FIX(msc preview table) — attribute 7 "Allowed preview groups table" (G.988, 22-B rows, OMCC 0xA1 and later: at the
  *   default -o 160 it stays invalid, so nothing changes on the wire there). Stock2's record 0x468848 has 6 attributes. MaxLinear
@@ -1321,6 +1423,14 @@ static enum omci_result msc_copy(struct omci_ctx *ctx, struct mib *mib, struct m
  * showed); either error -> -13, the rest skipped; the data freed; mcc_port_reset (its error returned) */
 static int msc_teardown(struct omci_ctx *ctx, struct mib *mib, struct me *me, struct omci_msc_inst *in)
 {
+	/* OMCID-FIX(a non-router subscriber binds nothing) — TASKS #842: a subscriber that never held its LAN's pair has nothing to
+	 * undo there — no static flow, no LAN write, no port reset (the joins the core holds on that LAN are the owner's) */
+	if (!in->bound) {
+		msc_pkg_free(in);
+		in->used = false;
+		return 0;
+	}
+	in->bound = false;
 	for (u32 i = 0; i < in->n; i++)
 		profile_sacl_apply(ctx, mib, in, false, get_be16(in->pkg[i] + 10));
 	msc_pkg_free(in);
@@ -1366,8 +1476,8 @@ static enum omci_result msc_create(struct omci_ctx *ctx, struct mib *mib, struct
 		in->lan = lan;
 		rc = msc_update(ctx, mib, me, me->data, dp_sbc_layout(me->cls));   /* (the Create's layout) */
 	}
-	if (rc == 0)
-		rc = omci_mcc_port_reset(ctx, me->instance);
+	if (rc == 0 && omcid_place_lan_owner(ctx, me->instance))   /* OMCID-FIX(a non-router subscriber binds nothing): not a */
+		rc = omci_mcc_port_reset(ctx, me->instance);          /* non-owner's (the LAN's joins are the owner's) */
 	if (rc != 0)   /* the create worker's mapping (0x429d44-0x429d64): -12 / -11 -> 3, -4 -> 6, any other -> 1 */
 		return create_fail(mib, me, rsp, (rc == -11 || rc == -12) ? OMCI_MR_PARAM_ERR :
 				   rc == -4 ? OMCI_MR_DEVICE_BUSY : OMCI_MR_PROC_ERR, 0);   /* its shutdown (msc_shutdown) runs there */
@@ -1751,10 +1861,12 @@ static const struct me_class *const mcast_classes[] = { &me_mgi, &me_mop, &me_ms
 static void mcast_reset(struct omci_ctx *ctx)
 {
 	if (ctx) {
+		(void)omci_mcast_port_tv_clear(ctx);   /* TASKS #841: no ME owns the router port's own TV program — cleared here */
 		timer_mib = ctx->mib;
 	} else {
 		omci_api_mcast_reset();
 		omci_mcc_reset();
+		memset(&g_port, 0, sizeof g_port);
 		timer_mib = NULL;
 	}
 	/* every list's mapping given back first (TASKS #648 (2), W874), then the grown instance chunks */

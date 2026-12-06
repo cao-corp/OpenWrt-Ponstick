@@ -76,6 +76,7 @@ enum {
 	OMCID_API_PROFILE_EXPORT,            /* W1189 (TASKS #734): the applied profile as an export (omcid_profile.h) */
 	OMCID_API_PROFILE_RESOLVE,           /* W1230: what the OLT would see with a DRAFT of the owner's identity options (ptext:
 					      * the draft as JSON, src/common/omng_draft.h) — omcid_profile.h omcid_profile_draft_render */
+	OMCID_API_UNIT_CELLS,                /* W1446 ED3: the cards that can take a unit value (omcid_present.h omcid_present_unit_render) */
 	/* (TASKS #672, W975: policy.list / policy.test / policy.load and recipe.run / recipe.request went with the rules engine
 	 *  and the recipe executor) */
 	OMCID_API__N

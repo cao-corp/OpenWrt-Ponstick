@@ -22,7 +22,6 @@ PIPES_DIR    := src/pipes
 # and a build here that links the applet derives from it
 OMNG_SRC_omci_pipe        := src/pipes/omci_pipe.c
 OMNG_SRC_ocal_pipe        := src/pipes/ocal_pipe.c
-PIPES_HDRS   := $(wildcard $(PIPES_DIR)/*.h) src/common/omci_cli.h src/common/omng_ubus.h $(HDRS)
 PIPES_BINS   := $(BM)/omci_pipe $(BM)/ocal_pipe
 PIPES_STOCK2 ?= $(BIG)/unpacked/stock2/rootfs
 # TEST ONLY (W914): the FIFO engine under the name omci_pipe — pipes_test.py's "ours" for the stock2 omci_pipe scenarios
@@ -31,7 +30,7 @@ PIPES_FIFO_OMCI := $(BM)/test/fifo_omci_pipe
 TOOL_BINS += $(PIPES_BINS) $(PIPES_FIFO_OMCI)
 TOOL_TESTS += test-pipes
 
-$(PIPES_FIFO_OMCI): $(PIPES_DIR)/test/fifo_omci_pipe.c $(PIPES_DIR)/pipe_cli.c $(PIPES_DIR)/pipe_client.c $(PIPES_HDRS) \
+$(PIPES_FIFO_OMCI): $(PIPES_DIR)/test/fifo_omci_pipe.c $(PIPES_DIR)/pipe_cli.c $(PIPES_DIR)/pipe_client.c \
 		$(BM)/libng.a
 	mkdir -p $(BM)/test
 	$(CC) $(STATICFL) -I$(PIPES_DIR) $(LDSTATIC) -o $@ $(PIPES_DIR)/test/fifo_omci_pipe.c $(PIPES_DIR)/pipe_cli.c \

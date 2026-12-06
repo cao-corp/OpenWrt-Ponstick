@@ -23,14 +23,13 @@ MP_DIR  := src/mgmt_probe
 # and a build here that links the applet derives from it
 OMNG_SRC_mgmt_probe := $(addprefix $(MP_DIR)/,mgmt_probe.c mp_core.c)
 MP_INC  := -I$(MP_DIR) -Isrc/common
-MP_DEPS := $(MP_DIR)/mp.h src/common/omng_status.h $(HDRS)
 MP_WORK ?= $(abspath $(SCRATCH))/mgmt_probe
 
 $(BH)/mp_test: $(MP_DIR)/test/mp_test.c $(MP_DIR)/mp_core.c src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(MP_INC) -o $@ $< $(MP_DIR)/mp_core.c src/common/omng_status.c $(PURE_SRC)
-$(BM)/mp_test: $(MP_DIR)/test/mp_test.c $(MP_DIR)/mp_core.c src/common/omng_status.c $(MP_DEPS) $(BM)/libng.a
+$(BM)/mp_test: $(MP_DIR)/test/mp_test.c $(MP_DIR)/mp_core.c src/common/omng_status.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(MP_INC) $(LDSTATIC) -o $@ $< $(MP_DIR)/mp_core.c src/common/omng_status.c $(BM)/libng.a
-$(BM)/mgmt_probe.sbx: $(OMNG_SRC_mgmt_probe) src/common/omng_status.c $(MP_DEPS) $(BM)/libng.a
+$(BM)/mgmt_probe.sbx: $(OMNG_SRC_mgmt_probe) src/common/omng_status.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(MP_INC) -DMP_SANDBOX $(LDSTATIC) -o $@ $(OMNG_SRC_mgmt_probe) \
 	      src/common/omng_status.c $(BM)/libng.a
 
@@ -48,9 +47,7 @@ test-mgmt_probe-sbx: $(BM)/mgmt_probe.sbx $(BM)/omng $(BM)/mgmt_probe | $(SCRATC
 	        --mips $(abspath $(BM))/mgmt_probe --omng $(abspath $(BM))/omng --qemu $(QEMU) --work $$d; rc=$$?; \
 	[ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 test-mgmt_probe-mutants: $(BH)/mp_test $(BM)/mgmt_probe.sbx $(BM)/omng $(BM)/libng.a | $(SCRATCH)
-	d=$(MP_WORK).mut.$$$$; python3 $(MP_DIR)/test/mp_mutate.py --top $(abspath .) --work $$d \
-	        --host-cc "$(HOSTCC) $(HOST_TEST_FL) $(MP_INC)" --pure "$(PURE_SRC)" \
-	        --mips-cc "$(CC) $(STATICFL) $(MP_INC) $(LDSTATIC)" --mips-lib $(abspath $(BM))/libng.a --qemu $(QEMU) \
+	d=$(MP_WORK).mut.$$$$; python3 $(MP_DIR)/test/mp_mutate.py --top $(abspath .) --work $$d --qemu $(QEMU) \
 	        --omng $(abspath $(BM))/omng; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 
 # the document of a synthetic probe (canaries planted in an input it must NOT echo) for common/tool.mk's `test-status-json`

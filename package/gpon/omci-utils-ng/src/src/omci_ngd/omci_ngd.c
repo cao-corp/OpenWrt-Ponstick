@@ -58,7 +58,8 @@
  *     monitor first (its pending env saves are flushed, NGD_MOD_STOP_MS; the init script's stop waits for this process to
  *     exit and the shutdown runs it at K05 — W1038), and a monitor that ended is started again after NGD_MOD_RESPAWN_MS,
  *     procd's rule for the old instance (more than NGD_MOD_RESPAWN_MAX ends each within NGD_MOD_RESPAWN_WINDOW_MS: given
- *     up for the boot, logged). ocal has no restart (its procd instance had none). A module's detached children are its loop's
+ *     up for the boot, logged). ocal has no restart (its procd instance had none): a client's `quit` ends it alone, as it
+ *     ended the vendor's ocal process — never this daemon (W1436). A module's detached children are its loop's
  *     to reap — and this loop's while the module is not running (ngd_mod_reap_idle, W1038). Children are reaped by pid (reap()), never
  *     waitpid(-1): a module's own children are its own (the monitor's hand-over and reboot, ocal's fw_setenv).
  *
@@ -249,7 +250,7 @@ static struct ngd_mod mods[MOD__N];          /* NGD_SANDBOX: no module (never st
 static struct {
 	u64 started_ms, restart_ms;            /* the monitor's last start; its next start (0 = none due) */
 	u32 crashes;                           /* ends within the window, in a row (procd's respawn_count) */
-	bool given_up, ocal_logged;
+	bool given_up;
 } modst;
 
 static void mod_start(int i)
@@ -275,9 +276,9 @@ static void mods_check(u64 now)
 		if (!m->started || ngd_mod_running(m)) continue;
 		u8 b;
 		while (read(m->done_fd[0], &b, 1) == 1) {}
-		if (!m->stoppable) {                          /* ocal: it ended only because /dev/optic0 did not open */
-			if (!modst.ocal_logged) ngd_log(LOG_ERR, "%s ended (code %d); it is not started again", m->name, m->rc);
-			modst.ocal_logged = true;
+		if (!m->stoppable) {                          /* ocal: /dev/optic0 did not open, or a client sent `quit` */
+			ngd_log(LOG_ERR, "%s ended (code %d); it is not started again", m->name, m->rc);
+			ngd_mod_release(m);                       /* not started any more: never read, polled or logged again */
 			continue;
 		}
 		int rc = ngd_mod_stop(m, 0);                  /* joins it (its loop has returned) */
@@ -1200,12 +1201,17 @@ static void reap(void)
 			guard_pid = 0;
 			evm.guard_running = false;
 			evm.dirty = true;
-			if (WIFEXITED(status) && guard && !__atomic_load_n(&guard->ready, __ATOMIC_ACQUIRE)) {
-				/* W892: it exited before it was set up (a usage error, an unmappable or foreign page): restarting
-				 * it would fail the same way at every wake-up — give the handles up, as a failed start does; the
-				 * subscription is retried every NGD_EV_RETRY_MS, a new guardian with it */
-				ngd_log(LOG_ERR, "cannot start the event guardian (it exited with code %d): events not subscribed",
-					WEXITSTATUS(status));
+			if (guard && !__atomic_load_n(&guard->ready, __ATOMIC_ACQUIRE)) {
+				/* W892: it ended before it was set up (a usage error, an unmappable or foreign page; W1436: or a signal —
+				 * a crash at its start, the OOM killer; our own kills never come here, guard_kill waits for them):
+				 * restarting it at once could fail the same way at every wake-up — give the handles up, as a failed
+				 * start does; the subscription is retried every NGD_EV_RETRY_MS, a new guardian with it */
+				if (WIFSIGNALED(status))
+					ngd_log(LOG_ERR, "cannot start the event guardian (it was killed by signal %d): events not subscribed",
+						WTERMSIG(status));
+				else
+					ngd_log(LOG_ERR, "cannot start the event guardian (it exited with code %d): events not subscribed",
+						WEXITSTATUS(status));
 				for (int d = 0; d < 2; d++)
 					if (dev_fd[d] >= 0) dev_down(d, -ECHILD, "guardian");
 				continue;

@@ -23,11 +23,11 @@ OMNG_SRC_gexdump := $(GX_DIR)/gexdump.c
 # OMITTED from the test gexdump.o (-DGX_TEST_SEAMS) and DEFINED by gexdump_sim.o, so they bind cross-object.
 GX_WRAPS := -Wl,--wrap=ioctl
 
-$(BM)/obj/gexdump.o: $(OMNG_SRC_gexdump) $(HDRS) | $(BM)/obj
+$(BM)/obj/gexdump.o: $(OMNG_SRC_gexdump) | $(BM)/obj
 	$(CC) $(STATICFL) -DGX_TEST_SEAMS -c $< -o $@
-$(BM)/obj/gexdump_mut1.o: $(OMNG_SRC_gexdump) $(HDRS) | $(BM)/obj
+$(BM)/obj/gexdump_mut1.o: $(OMNG_SRC_gexdump) | $(BM)/obj
 	$(CC) $(STATICFL) -DGX_TEST_SEAMS -DGX_MUTANT_SKIP_RESTORE -c $< -o $@
-$(BM)/obj/gexdump_sim.o: $(GX_DIR)/gexdump_sim.c $(HDRS) | $(BM)/obj
+$(BM)/obj/gexdump_sim.o: $(GX_DIR)/gexdump_sim.c | $(BM)/obj
 	$(CC) $(STATICFL) -c $< -o $@
 
 $(BM)/gexdump_cli_test: $(BM)/obj/gexdump.o $(BM)/obj/gexdump_sim.o $(BM)/libng.a

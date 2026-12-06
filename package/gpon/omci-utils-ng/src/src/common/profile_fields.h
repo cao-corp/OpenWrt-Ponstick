@@ -80,6 +80,18 @@
 #include <stdio.h>
 #include <string.h>
 
+/* ONE COPY of each table below (found by the outside review of 2026-11-30: as `static` tables of this header they were one copy
+ * per translation unit that used them — six of PROFILE_FIELDS in omcid, five in omng). They are DEFINED in ONE file,
+ * src/common/omng_prof_rows.c (`#define PROFILE_FIELDS_DEF` before its includes; every program that reads a table links it) and
+ * declared everywhere else. Each table's row count stays a constant every file can size an array with (PROFILE_FIELDS_N ...):
+ * written beside the table and checked against its rows where it is defined, so a row added or removed without it fails that
+ * file's compilation. */
+#ifdef PROFILE_FIELDS_DEF
+#define PROFILE_TABLE(type, name, n) _Static_assert(sizeof name / sizeof name[0] == (n), #n ": the rows of " #name)
+#else
+#define PROFILE_TABLE(type, name, n) extern const type name[n]
+#endif
+
 struct profile_field {
 	const char *id, *pclass, *me, *uci, *lib_device, *lib_stack, *module, *kind;
 	bool exported;
@@ -90,7 +102,8 @@ struct profile_field {
 	const char *help;
 };
 
-static const struct profile_field PROFILE_FIELDS[] = {
+#ifdef PROFILE_FIELDS_DEF
+const struct profile_field PROFILE_FIELDS[] = {
 	/* ==== label: the identity texts the OLT reads; the base gives a sample used while the option is empty ==== */
 	{ "vendor_id", "label", "256.1, 6.5", "gpon.onu.vendor_id", "cells.256.1", NULL, "the EEPROM's, else SPGA", "value", true, "diagnostic", "256.1", NULL, "Vendor ID", "values", true, NULL },
 	{ "equipment_id", "label", "257.1", "gpon.onu.equipment_id", "cells.257.1", NULL, "the EEPROM's, else SPGMAC", "value", true, "personal", "257.1", NULL, "Equipment ID", "values", true, NULL },
@@ -186,7 +199,9 @@ static const struct profile_field PROFILE_FIELDS[] = {
 	{ "hardware.iphost_mac", "hardware", "134.2 (the IP host), 347.2", "network.host_dev.macaddr", NULL, NULL, "the host interface's own", "meta", false, "personal", NULL, NULL, "IP host MAC address", NULL, false, NULL },
 	{ "hardware.eeprom_a0", "hardware", NULL, NULL, NULL, NULL, "the module", "meta", false, NULL, NULL, NULL, NULL, NULL, false, NULL },
 };
-#define PROFILE_FIELDS_N (sizeof PROFILE_FIELDS / sizeof PROFILE_FIELDS[0])
+#endif
+#define PROFILE_FIELDS_N 63u
+PROFILE_TABLE(struct profile_field, PROFILE_FIELDS, PROFILE_FIELDS_N);
 
 /* THE DOCUMENT FORMAT this firmware reads — the shipped library, an installed local profile, an export: library format 4
  * (W1334 §5.5) — and the ONE plain reason a document of an older format is refused with wherever it arrives (the loader,
@@ -200,7 +215,8 @@ static const struct profile_field PROFILE_FIELDS[] = {
  * profiles: the place a first-boot notice row names (gpon_config_migrate IDENTITY_RESET, `group:profiles`); the page draws it as
  * that section, never as a section of rows */
 struct profile_group { const char *id, *title, *lead; };
-static const struct profile_group PROFILE_GROUPS[] = {
+#ifdef PROFILE_FIELDS_DEF
+const struct profile_group PROFILE_GROUPS[] = {
 	{ "profiles", "Custom profiles", "A custom profile changes values of a model without changing the model. The profile in use is "
 	  "the one the module answers with." },
 	{ "values", "Presented values", "Values the OLT reads besides the label values. Each one here replaces the model's." },
@@ -210,7 +226,9 @@ static const struct profile_group PROFILE_GROUPS[] = {
 	  "for the symptom it names under \"What each switch does\", or when a setup guide for this line names it." },
 	{ "leave", "Leaving the line", "What the module tells the OLT before it goes off the line." },
 };
-#define PROFILE_GROUPS_N (sizeof PROFILE_GROUPS / sizeof PROFILE_GROUPS[0])
+#endif
+#define PROFILE_GROUPS_N 6u
+PROFILE_TABLE(struct profile_group, PROFILE_GROUPS, PROFILE_GROUPS_N);
 
 /* PROFILE_FACTS (W1334 §5.5 "The fact kinds", W1410) — THE VOCABULARY OF THE FACT KINDS and its ONE home: ONE ROW PER KIND of the
  * resolver's units table (omcid_profile.c UNIT), in the order of omcid_persona.h's enum OMCID_PF_* — THE ROW INDEX IS THE KIND
@@ -228,7 +246,8 @@ static const struct profile_group PROFILE_GROUPS[] = {
  * (r683's fact words were this list with `quirks` for `policy`, `omcc` beside them: a cell's row, which a switch names by the
  * row's id — PROFILE_FIELDS — and no kind) */
 struct profile_fact { const char *kind, *name, *help; bool sw; };
-static const struct profile_fact PROFILE_FACTS[] = {
+#ifdef PROFILE_FIELDS_DEF
+const struct profile_fact PROFILE_FACTS[] = {
 	{ "policy", "Answer policy", "How the stock ONT answers what it does not have or cannot do, and its own behaviours.", true },
 	{ "known_classes", "Known classes", "The classes the stock ONT has.", true },
 	{ "absent_classes", "Absent classes", "Classes the stock ONT does not have.", true },
@@ -244,7 +263,9 @@ static const struct profile_fact PROFILE_FACTS[] = {
 	{ "me_types", NULL, NULL, false },
 	{ "instances", "Instances", "The instances the stock ONT makes by itself, and their values.", true },
 };
-#define PROFILE_FACTS_N (sizeof PROFILE_FACTS / sizeof PROFILE_FACTS[0])
+#endif
+#define PROFILE_FACTS_N 14u
+PROFILE_TABLE(struct profile_fact, PROFILE_FACTS, PROFILE_FACTS_N);
 
 /* PROFILE_POLICY (W1334 §5.5 "THE TABLES", §5.5.2 F1) — THE VOCABULARY of the answer policy and its ONE HOME: the slots of a
  * model's or a family's `policy` and their words, the five behaviours, a model's `unsupported`, and the settings the pages show
@@ -280,7 +301,8 @@ enum profile_policy_row {
 
 struct profile_policy { const char *name, *role, *group, *words, *form, *title, *labels, *help; };
 
-static const struct profile_policy PROFILE_POLICY[PP__N] = {
+#ifdef PROFILE_FIELDS_DEF
+const struct profile_policy PROFILE_POLICY[PP__N] = {
 	[PP_UNKNOWN_CLASS] = { "unknown_class", "slot", "answers", "default|4|0", NULL, "Unknown class", "The module's own answer|Unknown entity (result 4)|Done, with nothing (result 0)", "What the module answers when the OLT asks about a class the stock ONT does not have. Done, with nothing: the module answers success, keeps nothing, carries nothing out and returns no values." },
 	[PP_CREATE_UNKNOWN_CLASS] = { "create_unknown_class", "slot", "answers", "unknown_class|default|4|0", NULL, "Create of an unknown class", "As for an unknown class|The module's own answer|Unknown entity (result 4)|Done, with nothing (result 0)", "What the module answers when the OLT creates an entity of a class the stock ONT does not have. As for an unknown class: the same answer as for any other request about that class." },
 	[PP_ABSENT_INSTANCE] = { "absent_instance", "slot", "answers", "default|5", NULL, "Absent instance", "The module's own answer|Unknown instance (result 5)", "What the module answers when the OLT asks about an instance the stock ONT does not have." },
@@ -288,7 +310,7 @@ static const struct profile_policy PROFILE_POLICY[PP__N] = {
 	[PP_GET_UNDEFINED] = { "get_undefined", "slot", "answers", "default|1|3|9_bare|9_masks", NULL, "Undefined attribute", "The module's own answer|Processing error (result 1)|Parameter error (result 3)|Attribute failed (result 9) without masks|Attribute failed (result 9) with masks", "What the module answers when the OLT reads a value the entity does not have." },
 	[PP_TABLE_WITH_OTHERS] = { "table_with_others", "slot", "answers", "stock|all", NULL, "Table with other values", "As the stock ONT|All of them", "A read of a table together with other values answers all of them at once." },
 	[PP_UNSUPPORTED] = { "unsupported", "rule", "answers", "default|refuse|success", NULL, "What the module cannot carry out", "Accept and store|Refuse|Accept without storing", "What the module answers when the OLT requests something it cannot carry out. Accept and store: the module answers done and keeps the request; the Connection page lists it. Refuse: the module answers that it cannot do it. As the model: the rule of the operator's ONT model above." },
-	[PP_EXT_VLAN_TPID_8100] = { "ext_vlan_tpid_8100", "behaviour", "answers", "off|on", NULL, "VLAN rule tag type 0x8100", "Off|On", "New VLAN rule tables start with the tag type 0x8100, as this model's do." },
+	[PP_EXT_VLAN_TPID_8100] = { "ext_vlan_tpid_8100", "behaviour", "answers", "off|on", NULL, "VLAN rule tag type read as 0x8100", "Off|On", "The OLT reads the tag type 0x8100 in a new VLAN rule table, as this model reports it. Traffic uses 0x8100 either way until the OLT sets one." },
 	[PP_CP_VENDOR_FROM_MIB] = { "cp_vendor_from_mib", "behaviour", "answers", "off|on", NULL, "Card vendor code from the MIB", "Off|On", "The cards report the vendor code of the MIB template, not the module's." },
 	[PP_CP_TYPE_ANY] = { "cp_type_any", "behaviour", "answers", "off|on", NULL, "Card of any type", "Off|On", "A cardholder or circuit pack of any plug-in type is accepted." },
 	[PP_DYN_PWR_LATER] = { "dyn_pwr_later", "behaviour", "answers", "off|on", NULL, "Power saving, newer layout", "Off|On", "Power saving is reported in the newer layout; the module itself never sleeps." },
@@ -297,6 +319,8 @@ static const struct profile_policy PROFILE_POLICY[PP__N] = {
 	[PP_IOP_MASK] = { "iop_mask", "setting", "iop", NULL, "num:0:4294967295", "Compatibility switches", NULL, "One switch per bit of the compatibility mask the GPON service starts with; each switch shows its bit value." },
 	[PP_DYING_GASP] = { "dying_gasp", "setting", "leave", "on|off", NULL, "Dying Gasp", "Announce it|Do not announce it", "A Dying Gasp tells the OLT that the module is about to go off the line, so the OLT does not report a fault." },
 };
+#endif
+PROFILE_TABLE(struct profile_policy, PROFILE_POLICY, PP__N);
 
 /* the index of word w among row r's words, -1 = not one of them */
 static inline int profile_policy_word(const struct profile_policy *r, const char *w)

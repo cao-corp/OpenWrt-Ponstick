@@ -15,6 +15,7 @@
 #include "omcid_place.h"   /* TASKS #696: an OLT ME 171 takes back the slot a LOCAL one holds */
 #include "omcid_alarm.h"   /* omcid_notify_rx */
 #include "omcid_persona.h" /* TASKS #687: the persona's answer rule */
+#include "omcid_present.h" /* W1440 S3: the presentation table */
 #include "omcid_asked.h"   /* W1158 (TASKS #738): the ledger of what the OLT asked and how it was answered */
 #include "base/base.h"
 #include <string.h>
@@ -83,6 +84,17 @@ static u8 rsp_result(const struct omci_rsp *r, enum omci_result hr)
  * answer (TASKS #689, W1066: a refused configuration request stored and answered done, omcid_accept.c) */
 static const struct omci_msg *g_olt_msg;
 static struct mib *g_olt_mib;
+/* W1440 S4b (omcid_present.h THE BOUNDARY): g_olt_msg is the request AS THE ENGINE RUNS IT from the boundary on (its instance and
+ * pointer values engine ids); g_olt_frame the frame as the OLT sent it (what an answer frame is started from); g_out: this
+ * answer goes out through the boundary (engine -> shown) — set only past the shown-only branch, under a table with BOUND entries */
+static const struct omci_msg *g_olt_frame;
+static bool g_out;
+/* W1443 SV (from part BF's record, item 6): a Set naming a SHOWN-ONLY instance — its image takes the values only once the OLT is
+ * ANSWERED done (finish), never before: a Set answered 5 (a shown-alone QoS id that is also an engine-internal one) or refused
+ * leaves the image as it was, so nothing replayed later carries a write the OLT was told failed. The request (its frame, alive
+ * until handle returns) and the entry's ids — re-found in finish: the table may move between the two */
+static const struct omci_msg *g_take_msg;
+static u16 g_take_cls, g_take_inst;
 
 /* W1158 (TASKS #738, omcid_asked.h): what this OLT request was and how each step answered it — filled along the paths below
  * (the result before and after the answer rule, the store), recorded by msg_handle once the answer is built. Observes only. */
@@ -118,7 +130,7 @@ static int finish(struct omci_rsp *rsp, u8 *out, u32 cap, u32 *out_len)
 	if (g_carry0 && g_olt_msg) {   /* persona-mutant:cu_carried_answer (part M22: carried out under the word 0 — its answer) */
 		bool took = rsp->clen && rsp->content[0] == OMCI_MR_OK;
 		g_carry0 = false;
-		omci_rsp_start(rsp, g_olt_msg);
+		omci_rsp_start(rsp, g_olt_frame ? g_olt_frame : g_olt_msg);   /* (the frame's own ids: W1440 S4b) */
 		omci_rsp_put_u8(rsp, (u8)OMCI_MR_OK);
 		if (!took) {
 			mib_data_sync_bump(g_olt_mib);   /* (the class did not count it: the OLT's MIB copy holds it all the same) */
@@ -127,9 +139,23 @@ static int finish(struct omci_rsp *rsp, u8 *out, u32 cap, u32 *out_len)
 		g_failed = false;
 		g_ob.result = omcid_asked_result(g_ob.action, rsp);
 	}
+	if (g_out && g_olt_msg)
+		omcid_present_out(g_olt_mib, g_olt_msg, rsp);   /* W1440 S4b: EGRESS — the answer as the OLT reads it (engine -> shown) */
+	if (g_olt_msg)
+		omcid_present_over_out(g_olt_mib, g_olt_msg, rsp);   /* W1443 SV: the model's Get values on an instance the module holds */
+	if (g_olt_msg)   /* W1444 UM: a T-CONT's "no Alloc-ID" marker while unassigned — by the frame's own (shown) id */
+		omcid_present_marker_out(g_olt_mib, g_olt_frame ? g_olt_frame : g_olt_msg, rsp);
 	if (g_olt_msg)
 		omcid_persona_ext_shape(g_olt_msg, rsp);
+	if (g_take_msg) {   /* W1443 SV: a shown-only instance's Set answered done — its image takes the values now */
+		struct omcid_present_ent *pe = omcid_present_find(g_take_cls, g_take_inst);
+		if (pe && pe->kind == OMCID_PRESENT_SHOWN && rsp->clen && rsp->content[0] == OMCI_MR_OK)
+			omcid_present_take(g_olt_mib, pe, g_take_msg);
+		g_take_msg = NULL;
+	}
 	g_olt_msg = NULL;
+	g_olt_frame = NULL;
+	g_out = false;
 	rc = omci_rsp_finalize(rsp, out, cap, out_len);
 	return rc != 0 ? rc : (int)*out_len;
 }
@@ -177,6 +203,14 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 	struct omci_msg m;
 	struct omci_rsp r;
 	struct me *me, transient;
+	struct omcid_present_ent *pe;   /* W1440 S3: a shown-only instance the request names */
+	/* W1440 S4b (omcid_present.h THE BOUNDARY): em = the request as the engine runs it (= m but for a BOUND entry's ids), ebuf its
+	 * content where pointer values were converted; pv = the instance's verdict; bpe = the BOUND entry the request names */
+	struct omci_msg em;
+	u8 ebuf[OMCI_EXT_CONTENT_MAX];
+	int pv = OMCID_PIN_PASS;
+	struct omcid_present_bnd *bpe = NULL;
+	u8 eres = OMCI_MR_OK;
 	const struct me_class *cls;
 	me_action_fn handler;
 	u32 out_len = 0;
@@ -186,6 +220,8 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 	bool unheld = false;      /* W1334 part M33: an instance a row in force states, the module not holding it (the model's rule) */
 	g_failed = true;
 	g_olt_msg = NULL;
+	g_olt_frame = NULL;
+	g_out = false;
 	if (!mib || !req || !rsp)
 		return -EINVAL;
 	olt = mib->origin == OMCID_ORIGIN_OLT;
@@ -213,6 +249,7 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 
 	omci_rsp_start(&r, &m);
 	g_olt_msg = olt ? &m : NULL;   /* (TASKS #687) the persona's answer rule: OLT frames only */
+	g_olt_frame = g_olt_msg;
 	omcid_resource_begin();        /* W1079: what this frame's handling could not fit (omcid_persona.h) */
 	(void)omcid_persona_value_take();   /* W1164: no OEM value refusal of an earlier frame carries over */
 	g_olt_mib = mib;
@@ -291,7 +328,17 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 		}
 	}
 
-	me  = mib_me_find(mib, m.class_id, m.instance);
+	/* W1440 S4b (omcid_present.h THE BOUNDARY): INGRESS, THE INSTANCE — an OLT request naming a BOUND entry's shown id runs on its
+	 * engine instance (em); in a bound class an engine instance no entry shows is not the OLT's (INTERNAL: no instance). Every
+	 * check above is the OLT's own view (the owner's rows, the class-level words) and keeps the frame's id */
+	em = m;
+	if (olt) {
+		u8 fu = omcid_present_first_use(ctx, mib, &m);   /* W1443 BF: a shown-alone T-CONT the request uses binds first */
+		if (fu != OMCI_MR_OK)
+			return result_only(&r, fu, rsp, rsp_cap, &out_len);
+		pv = omcid_present_in_id(mib, m.class_id, m.instance, &em.instance);
+	}
+	me  = pv == OMCID_PIN_INTERNAL ? NULL : mib_me_find(mib, em.class_id, em.instance);
 	cls = mib_class_lookup(mib, m.class_id);
 	/* W1297, W1344: a class the stock ONT lays out per mode or OLT release (the G-010G-R's cig / alu classes, its 65281 / 65291
 	 * / 65293 / 65308: libmib's MIB_AluIsTableOnCurVersion, read off this session's OLT-G row) — the OLT's request meets the
@@ -311,7 +358,7 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 		me = NULL;
 	/* ME 287 (OMCI) has no MIB instance: stock2 serves instance 0 from a transient ME (msg_handle 0x4096de;
 	 * omcid_me_selfdesc.c) */
-	if (!me && m.action != OMCI_ACT_CREATE && omcid_selfdesc_transient(cls, m.class_id, m.instance, &transient))
+	if (!me && m.action != OMCI_ACT_CREATE && omcid_selfdesc_transient(cls, em.class_id, em.instance, &transient))
 		me = &transient;
 
 	/* W1334 C2 (TASKS #804): THE REQUEST THE CLASS DOES NOT TAKE — answered 2 (command not supported) before the class and before
@@ -323,9 +370,44 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 	 * (the Get family and the Sets its class takes, below); every other request is answered here as on an instance the module holds
 	 * (omcid_accept_unheld_answer: a Create 7, nothing stored; a request the class has no handler for 2; one its handler would carry
 	 * out, which the module cannot at an instance it does not have, 1), the model's rule over it as over a held instance's */
+	/* W1440 S3 (omcid_present.h): A SHOWN-ONLY INSTANCE — one a model's rows state at an id the module does not hold, never an
+	 * engine MIB instance — answers a Get from its image (the model's own rule over the answer, as over a held instance's) and
+	 * takes a Set's values into it; the Set itself, and every other request naming it, goes on as before (below: its answer and
+	 * the record of it unchanged). Nothing driven, no alarm, no AVC. (A BOUND entry is S4's: the boundary converts its ids here) */
+	pe = olt && !me ? omcid_present_find(m.class_id, m.instance) : NULL;
+	if (pe && pe->kind == OMCID_PRESENT_SHOWN && m.action == OMCI_ACT_SET && !action_absent(&m, NULL, &transient, true)) {
+		g_take_msg = &m;   /* (W1443 SV: taken in finish, once answered done) */
+		g_take_cls = m.class_id;
+		g_take_inst = m.instance;
+	} else if (pe && pe->kind == OMCID_PRESENT_SHOWN && m.action == OMCI_ACT_GET &&
+		 !omcid_present_tbl(pe, m.content_len >= 2 ? (u16)get_be16(m.content) : 0)) {
+		omcid_svc_olt_frame(m.class_id, m.action);
+		omcid_present_get(ctx, mib, pe, &m, &r);
+		g_failed = r.clen && r.content[0] != OMCI_MR_OK;
+		g_ob.own = omcid_asked_result(m.action, &r);
+		g_ob.oem_value = omcid_persona_value_take();
+		if (!g_ob.oem_value && omcid_persona_answer(mib, &m, &r)) {
+			g_failed = false;
+			g_ob.rewritten = true;
+			g_ob.kept = omcid_accept_took();
+		}
+		g_ob.result = omcid_asked_result(m.action, &r);
+		return finish(&r, rsp, rsp_cap, &out_len);
+	}
+	/* W1440 S4b (omcid_present.h THE BOUNDARY): INGRESS, THE CONTENT — a Create's / Set's pointer values (THE POINTER TABLE) shown
+	 * -> engine, before the class code and the default policy's store (every stored copy in engine space). From here on every
+	 * path runs on em; an answer leaves through finish(), engine -> shown (EGRESS). The asked ledger keeps the frame as sent */
+	if (olt) {
+		const struct me_class *k = m.action == OMCI_ACT_CREATE ? cls : (me ? me->cls : cls);
+		if (pv != OMCID_PIN_INTERNAL && omcid_present_in_content(mib, k, me, &em, m.instance, ebuf, sizeof ebuf))
+			em.content = ebuf;
+		g_olt_msg = &em;
+		g_out = omcid_present_active();
+		bpe = pv == OMCID_PIN_MAPPED ? omcid_present_bound_of(em.class_id, em.instance) : NULL;
+	}
 	unheld = olt && !me && cls && omcid_persona_replaces_policy() &&
-		 omcid_persona_row_unheld(mib, m.class_id, m.instance);   /* persona-mutant:unheld_as_held */
-	if (olt && action_absent(&m, me, &transient, unheld)) {
+		 omcid_persona_row_unheld(mib, em.class_id, em.instance);   /* persona-mutant:unheld_as_held */
+	if (olt && action_absent(&em, me, &transient, unheld)) {
 		omci_rsp_put_u8(&r, (u8)OMCI_MR_NOT_SUPPORTED);
 		g_ob.own = g_ob.result = omcid_asked_result(m.action, &r);
 		return finish(&r, rsp, rsp_cap, &out_len);
@@ -339,7 +421,7 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 	/* TASKS #689 (W1066): THE DEFAULT POLICY — a request on what the module STORED for the OLT (an entity it created and the
 	 * module could not, an instance it configured that the module lacks) is answered from the store (omcid_accept.c); a probe
 	 * of a configured-only one falls through to omcid's own answer. No persona selected only; OLT frames only. */
-	if (olt && !me && omcid_accept_serve(ctx, mib, &m, &r)) {
+	if (olt && !me && omcid_accept_serve(ctx, mib, &em, &r)) {
 		omcid_svc_olt_frame(m.class_id, m.action);   /* TASKS #696: a write kept there is the OLT's plan too (R5 reads it) */
 		g_failed = r.clen && r.content[0] != OMCI_MR_OK;
 		g_ob.served = true;
@@ -356,11 +438,11 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 		omcid_svc_olt_frame(m.class_id, m.action);
 		/* TASKS #696: an ME 171 of the OLT's naming a LAN whose ext-VLAN slot a LOCAL one of ours holds takes it back first */
 		if (m.class_id == 171 && (m.action == OMCI_ACT_CREATE || m.action == OMCI_ACT_SET))
-			omcid_place_olt_ev(ctx, mib, m.action, m.instance, m.content, m.content_len);
-		if (me != &transient && omcid_overlay_is_local(m.class_id, m.instance)) {
+			omcid_place_olt_ev(ctx, mib, em.action, em.instance, em.content, em.content_len);
+		if (me != &transient && omcid_overlay_is_local(em.class_id, em.instance)) {
 			if (m.action == OMCI_ACT_CREATE && cls->actions[OMCI_ACT_CREATE]) {
-				omcid_overlay_yield(ctx, mib, m.class_id, m.instance);
-				me = mib_me_find(mib, m.class_id, m.instance);
+				omcid_overlay_yield(ctx, mib, em.class_id, em.instance);
+				me = mib_me_find(mib, em.class_id, em.instance);
 			} else {
 				me = NULL;
 			}
@@ -377,9 +459,11 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 		/* Create on a supported class: none of the stub classes (2/256/257) is OLT-created, so the slot is
 		 * NULL -> CMD_NOT_SUPPORTED. TODO (later): create the instance, then call actions[CREATE]
 		 * (SPEC_me_handlers create path). */
+		if (pv == OMCID_PIN_INTERNAL)   /* W1440 S4b: the engine instance at that id is presented elsewhere — the engine's answer */
+			return result_only(&r, OMCI_MR_INSTANCE_EXISTS, rsp, rsp_cap, &out_len);
 		if (!cls->actions[OMCI_ACT_CREATE])
 			return result_only(&r, OMCI_MR_NOT_SUPPORTED, rsp, rsp_cap, &out_len);
-		me = mib_me_create(mib, m.class_id, m.instance, NULL);
+		me = mib_me_create(mib, em.class_id, em.instance, NULL);
 		if (!me) {
 			omcid_resource_mark(OMCID_RES_MIB);   /* W1079: no room for the ME (a resource refusal, never answered done) */
 			return result_only(&r, OMCI_MR_PROC_ERR, rsp, rsp_cap, &out_len);
@@ -409,12 +493,12 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 		/* TASKS #687 (W1065): a promiscuous persona's Get answers the supported attributes only (omcid_persona_get_mask) */
 		struct omci_msg pm;
 		u8 pmc[OMCI_EXT_CONTENT_MAX];
-		const struct omci_msg *mp = &m;
-		if (olt && m.action == OMCI_ACT_GET && m.content_len >= 2 && m.content_len <= sizeof pmc) {
-			u16 mk = get_be16(m.content), keep = omcid_persona_get_mask(mib, me, mk);
+		const struct omci_msg *mp = &em;
+		if (olt && m.action == OMCI_ACT_GET && em.content_len >= 2 && em.content_len <= sizeof pmc) {
+			u16 mk = get_be16(em.content), keep = omcid_persona_get_mask(mib, me, mk);
 			if (keep != mk) {
-				pm = m;
-				memcpy(pmc, m.content, m.content_len);
+				pm = em;
+				memcpy(pmc, em.content, em.content_len);
 				set_be16(pmc, keep);
 				pm.content = pmc;
 				mp = &pm;
@@ -429,27 +513,29 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 		 * data (above) — the class entry's defaults over it, then the class's handler: the content by the Create's layout, the
 		 * validation, the update, the answer, each on that one image (omcid_persona.c) */
 		if (olt && made)
-			(void)omcid_persona_image_lay(me->cls, m.class_id, m.instance, 0, me->data);   /* persona-mutant:image_create */
+			(void)omcid_persona_image_lay(me->cls, em.class_id, em.instance, 0, me->data);   /* persona-mutant:image_create */
 		hr = handler(ctx, mib, me, mp, &r);
 		/* W1334 §5.3 THE MECHANISM "`parent`" (part M3a): an OLT Create its class carried out — the instance stands in the
 		 * MIB; a Create the class refused left none, and the default policy's store that keeps it is no MIB — gets the
 		 * companions the model's rows make beside it, before the answer (omcid_persona.c THE COMPANIONS A ROW MAKES) */
 		if (olt && m.action == OMCI_ACT_CREATE && hr == OMCI_MR_OK &&
-		    mib_me_find(mib, m.class_id, m.instance))   /* persona-mutant:inst_companion_stored */
-			omcid_persona_companions_made(ctx, mib, m.class_id, m.instance);
+		    mib_me_find(mib, em.class_id, em.instance)) {   /* persona-mutant:inst_companion_stored */
+			omcid_persona_companions_made(ctx, mib, em.class_id, em.instance);
+			omcid_present_drop(m.class_id, m.instance);   /* W1440 S3: the engine's instance stands at the id now */
+		}
 		if (view)
 			omcid_overlay_view_end(me);
 		if (oset)
-			omcid_overlay_set_end(mib_me_find(mib, m.class_id, m.instance));
+			omcid_overlay_set_end(mib_me_find(mib, em.class_id, em.instance));
 		/* TASKS #689 (W1066): what the default policy HELD for this ME (a value its class refused): read by an OLT Get, ended
 		 * by a Set the class accepts or by its Delete */
 		if (olt && me != &transient)
-			g_ob.held_read = omcid_accept_after(mib, me, &m, &r);
+			g_ob.held_read = omcid_accept_after(mib, me, &em, &r);
 		mib->ctx = prev;
 		g_failed = hr != OMCI_MR_OK && hr != OMCI_RESULT_NO_REPLY;
 		/* TASKS #672: a row the OLT wrote may have taken ours' place; a Delete drops the ME's entries */
 		if (olt && (m.action == OMCI_ACT_SET || m.action == OMCI_ACT_SET_TABLE || m.action == OMCI_ACT_DELETE))
-			omcid_overlay_olt_wrote(mib, m.class_id, m.instance, m.action,
+			omcid_overlay_olt_wrote(mib, em.class_id, em.instance, m.action,
 						m.action == OMCI_ACT_SET && m.content_len >= 2 ? get_be16(m.content) : 0,
 						rsp_result(&r, hr));
 		if (hr == OMCI_RESULT_NO_REPLY) {   /* the handler declines a reply (ME 7, an AR=0 Download Section) */
@@ -458,16 +544,22 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 		}
 	}
 	mib_unlock(mib);
+	eres = r.clen ? r.content[0] : (u8)OMCI_MR_PROC_ERR;   /* (W1440 S4b: the engine's own result, before the answer rule) */
 
 	g_ob.own = omcid_asked_result(m.action, &r);
 	/* W1164: the stock ONT refuses the value (omcid_set_perm: a persona `refuse` rule) — its answer stands, no answer rule
 	 * rewrites it (the default policy would store a refused value and answer it done) */
 	g_ob.oem_value = g_olt_msg && omcid_persona_value_take();
-	if (g_olt_msg && !g_ob.oem_value && !g_carry0 && omcid_persona_answer(mib, &m, &r)) {   /* (M22: the word answers) */
+	if (g_olt_msg && !g_ob.oem_value && !g_carry0 && omcid_persona_answer(mib, &em, &r)) {   /* (M22: the word answers) */
 		g_failed = false;
 		g_ob.rewritten = true;
 		g_ob.kept = omcid_accept_took();
 	}
+	if (g_out)   /* W1440 S4b / S4c: a Set on a BOUND entry the OLT is answered done is the shown image's too (as written), one the
+		      * engine itself refused counted; a GEM port network CTP's pointers kept as the OLT wrote them */
+		omcid_present_set_taken(mib, bpe, &m, eres, &r);
+	if (g_olt_msg)   /* W1443 SV: a writable attribute the OLT was answered done for is the engine's from then on */
+		omcid_present_over_taken(&m, &r);
 	g_ob.result = omcid_asked_result(m.action, &r);
 	return finish(&r, rsp, rsp_cap, &out_len);
 }
@@ -478,11 +570,17 @@ int msg_handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_len
 {
 	struct omcid_asked_obs prev = g_ob;   /* (a frame handled inside another's handling keeps the outer one's record) */
 	bool prev_on = g_ob_on, prev_carry = g_carry0;
+	const struct omci_msg *prev_take = g_take_msg;   /* (W1443 SV: a nested frame never takes the outer one's Set) */
+	u16 prev_tc = g_take_cls, prev_ti = g_take_inst;
 	int rc;
 	g_ob_on = false;
 	g_carry0 = false;
+	g_take_msg = NULL;
 	rc = handle(ctx, mib, req, req_len, rsp, rsp_cap);
 	g_carry0 = prev_carry;
+	g_take_msg = prev_take;
+	g_take_cls = prev_tc;
+	g_take_inst = prev_ti;
 	if (g_ob_on) {
 		g_ob.cause = omcid_resource_cause();
 		omcid_asked_note(&g_ob);

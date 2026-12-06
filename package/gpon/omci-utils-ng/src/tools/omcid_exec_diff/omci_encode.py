@@ -807,7 +807,7 @@ class Encoder:
             items2 = [(it[0], it[1], it[2], it[3], it[4] & ~0x02, it[5]) for it in (items[i] for i in pre)]
             for i, txt in zip(pre, self.helper.render(items2, mask=False)):
                 again[i] = txt
-        n_pre = n_unnamed = 0
+        n_pre = n_post = n_unnamed = 0
         bad_text, bad_bits, n_bits = [], [], 0
         for k, (f, txt) in enumerate(zip(idx, rendered)):
             t = self.text[f["rec_seq"]]
@@ -825,6 +825,13 @@ class Encoder:
                 if "[secret]" not in l2[0] and FLAGS.sub("", l2[0]) == FLAGS.sub("", want_hdr):
                     lines, ok = l2, True
                     n_pre += 1
+            # W1447 FH: the reverse of D38's case — a class the credential rule took in AFTER the recording was made (W1439:
+            # 65323, 65349) is printed by the current decoder with its trailing " [masked] [secret]", the recording without:
+            # the header is compared without those marks; an attribute line the recording printed still has to match
+            if not ok and FLAGS.search(lines[0]) and not FLAGS.search(want_hdr) and FLAGS.sub("", lines[0]) == want_hdr:
+                lines = [want_hdr] + lines[1:]
+                ok = True
+                n_post += 1
             # W1138: a class the RECORDING's decoder had no name for (ME 441 before W1135) prints "class 441 inst"; the current
             # decoder names it ("class 441 (ONU3-G) inst"). Only the name is new: the header is compared without it.
             if not ok and CLASS_NAME.search(lines[0]) and not CLASS_NAME.search(want_hdr) and \
@@ -864,7 +871,7 @@ class Encoder:
                 bad_bits.append({"seq": f["rec_seq"], "bytes": diff})
         fid_bad = [x for x in self.fidelity if not x[4]]
         return {"frames": len(idx), "text_equal": len(idx) - len(bad_text), "bits_equal": len(idx) - len(bad_bits),
-                "pre_d38_secret": n_pre, "unnamed_class": n_unnamed,
+                "pre_d38_secret": n_pre, "post_rule_secret": n_post, "unnamed_class": n_unnamed,
                 "known_bits": n_bits, "bad_text": bad_text[:20], "bad_bits": bad_bits[:20],
                 "headers_only": sum(1 for f in idx if self.text[f["rec_seq"]]["headers_only"]),
                 "snapshot_fidelity": {"compared": len(self.fidelity), "differ": len(fid_bad),

@@ -7,7 +7,7 @@
 // instructions per rpcd start). The blocks are luci.gpon's, moved verbatim: their markers and PATHS lines are the ones the
 // harnesses rewrite (luci_uboot_check.py, luci_live_check.py, luci_local_render.py, omci-utils-ng's *_rpc.py / goi_decode_test.py).
 // What the blocks need of the plugin is handed in (H: the plugin's helpers and constants, the EXEC block's exec_argv /
-// omng_doc / jparse / spawn_bg / tmp_new / tmp_free); the plugin's stubs call the returned functions by name.
+// omng_doc / jparse / spawn_bg / tmp_new / tmp_free, every); the plugin's stubs call the returned functions by name.
 // ⚠ A cache kept in a block (the clock registers, a slot_verify in flight, the MAC table's last answer) lives as long as this
 //   module is loaded — after HEAVY-IDLE's release it is read again at the next use.
 'use strict';
@@ -16,8 +16,8 @@ import { readfile, open, stat, lsdir, mkdir, unlink, rename, chmod } from 'fs';
 return function(H) {
 // the plugin's helpers and constants (luci.gpon tools_helpers) in ONE declaration, lower-case first: a harness's
 // `^const NAME = …;$` rewrite of a plugin constant then finds the plugin's own line only
-const be32 = H.be32, crc32 = H.crc32, envmap = H.envmap, exec_argv = H.exec_argv, file_age = H.file_age, jparse = H.jparse,
-	mono = H.mono, mt_num = H.mt_num, mt_table = H.mt_table, omng_doc = H.omng_doc, onu_reg = H.onu_reg, read_at = H.read_at,
+const be32 = H.be32, crc32 = H.crc32, envmap = H.envmap, every = H.every, exec_argv = H.exec_argv, file_age = H.file_age,
+	jparse = H.jparse, mono = H.mono, mt_num = H.mt_num, mt_table = H.mt_table, omng_doc = H.omng_doc, onu_reg = H.onu_reg, read_at = H.read_at,
 	run = H.run, shellquote = H.shellquote, slot_names = H.slot_names, spawn_bg = H.spawn_bg, stamp = H.stamp,
 	stamp_age = H.stamp_age, status = H.status, tmp_free = H.tmp_free, tmp_new = H.tmp_new, uptime = H.uptime, ONU = H.ONU,
 	ONU_PROC = H.ONU_PROC, OPTIC = H.OPTIC, BIN_OMNG = H.BIN_OMNG;
@@ -1219,12 +1219,17 @@ function mac_table() {
 // which the applet starts) — nothing here reads, judges or writes a profile itself. The applet answers one JSON line with --json
 // ({ ok, code, error, … }); that reply is returned as it is, with the members the page reads always present. The text of an
 // import goes to a private temporary file (tmp_new: /tmp/luci-gpon-profile.XXXXXX, removed once the applet answered).
-// rpcd must answer well inside its own time limit: a trial (the journal applies the plan; omcid re-registers in process) runs
-// DETACHED and is awaited PROFILE_TRY_WAIT_S; past it the page is told the trial is still starting (the journal then shows it).
+// A trial (the journal applies the plan; omcid re-registers in process) runs DETACHED and its answer is awaited WITHOUT holding
+// rpcd (W1433 AU8: the plugin's deferred() + every(), its reply file read every PROFILE_POLL_MS from rpcd's loop — until r684
+// a `sleep 1` loop inside the method held every rpc of every page for the whole wait) for PROFILE_TRY_WAIT_S; past it the page
+// is told the trial is still starting (the journal then shows it). The wait ends before the page stops waiting: LuCI's rpc.js
+// gives up on a call after 20 s (`L.env.rpctimeout ?? 20`, which nothing sets) — r684's 20 s answered after it, and the page
+// said "Not tried: no answer" while the trial ran.
 // An import's size has ONE bound, the applet's (omci-utils-ng src/profile/pf.h PF_FILE_MAX): the text goes to it whole and its
 // refusal comes back with its own words (the coordinator's review 2026-11-18: no copy of the number here)
 const PROFILE_TMP = '/tmp';
-const PROFILE_TRY_WAIT_S = 20;
+const PROFILE_TRY_WAIT_S = 15;
+const PROFILE_POLL_MS = 250;            // (one read of a missing file per tick: the answer reaches the page at most this late)
 
 // the applet's --json reply (one line), or a failure of our own naming what did not answer; file: the temporary file the applet
 // read — its refusal names it, the page reads "the file"
@@ -1293,39 +1298,53 @@ function profile_import_plan(text) {
 	return d;
 }
 
-// a trial's applet run (`omng profile WORDS…` with the file t.file), DETACHED and awaited PROFILE_TRY_WAIT_S: its answer lands in
-// t.dir/reply whole (renamed); the directory goes 120 s later whatever this call did. -> the applet's reply, or { ok: false,
-// code: 'pending', … } while it still runs
-function profile_detached(t, words, what) {
+// a trial's applet run (`omng profile WORDS…` with the file t.file), DETACHED: its answer lands in t.dir/reply whole (renamed);
+// the directory goes 120 s later whatever this call did. done(the applet's reply) once it is there — read every PROFILE_POLL_MS from
+// rpcd's loop (every) — or done({ ok: false, code: 'pending', … }) when it still runs after PROFILE_TRY_WAIT_S. -> null (done
+// comes later), or the answer now: the applet could not be started / no event loop to wait in (a test's plain ucode: pending)
+function profile_detached(t, words, what, done) {
 	const out = t.dir + '/reply';
-	spawn_bg(sprintf('%s profile %s --json >%s 2>/dev/null; mv %s %s; sleep 120; rm -f %s %s; rmdir %s',
+	const pending = { ok: false, code: 'pending', error: 'the trial is still starting: the page shows it once it runs' };
+	if (!spawn_bg(sprintf('%s profile %s --json >%s 2>/dev/null; mv %s %s; sleep 120; rm -f %s %s; rmdir %s',
 		shellquote(BIN_OMNG), join(' ', map(words, (w) => shellquote(w))), shellquote(out + '.part'),
-		shellquote(out + '.part'), shellquote(out), shellquote(t.file), shellquote(out), shellquote(t.dir)));
-	exec_argv('/bin/sh', [ '-c', 'i=0; while [ ! -e "$1" ] && [ "$i" -lt "$2" ]; do sleep 1; i=$((i+1)); done', 'sh', out,
-		'' + PROFILE_TRY_WAIT_S ], { secs: PROFILE_TRY_WAIT_S + 2 });
-	const txt = readfile(out);
-	if (txt == null)
-		return { ok: false, code: 'pending', error: 'the trial is still starting: the page shows it once it runs' };
-	const d = profile_reply({ out: txt, rc: 0, timed_out: false }, what, t.file);
-	tmp_free(t.dir);
-	return d;
+		shellquote(out + '.part'), shellquote(out), shellquote(t.file), shellquote(out), shellquote(t.dir)))) {
+		tmp_free(t.dir);
+		return { ok: false, code: 'failed', error: sprintf('%s could not be started', what) };
+	}
+	let n = 0;
+	const tick = () => {
+		const txt = readfile(out);
+		if (txt == null && ++n * PROFILE_POLL_MS < PROFILE_TRY_WAIT_S * 1000)
+			return true;
+		if (txt == null)
+			return done(pending);
+		const d = profile_reply({ out: txt, rc: 0, timed_out: false }, what, t.file);
+		tmp_free(t.dir);
+		done(d);
+	};
+	if (!every(PROFILE_POLL_MS, tick))
+		return pending;
+	return null;
 }
 
 // profile_import_try {text} -> { ok, code, name, experiment, revert_in_s, error }: the model document installed, gpon.onu.persona =
-// its name tried (W1334 §5.6: the import writes nothing else; `--labels` is gone)
-function profile_import_try(text) {
+// its name tried (W1334 §5.6: the import writes nothing else; `--labels` is gone). Answered through done (the plugin's deferred)
+// when the trial runs, else returned
+function profile_import_try(text, done) {
+	const shape = (d) => ({ ...d, name: d.name ?? null, experiment: d.experiment ?? null, revert_in_s: d.revert_in_s ?? null,
+		error: (d.ok === true) ? null : (d.error ?? 'failed') });
 	const t = profile_text_file(text);
 	if (t.error)
-		return { ok: false, code: 'usage', name: null, experiment: null, revert_in_s: null, error: t.error };
-	const d = profile_detached(t, [ 'import', t.file ], 'the import');
-	return { ...d, name: d.name ?? null, experiment: d.experiment ?? null, revert_in_s: d.revert_in_s ?? null,
-		error: (d.ok === true) ? null : (d.error ?? 'failed') };
+		return shape({ ok: false, code: 'usage', error: t.error });
+	const d = profile_detached(t, [ 'import', t.file ], 'the import', (x) => done(shape(x)));
+	return d && shape(d);
 }
 
 // W1230: profile_try {set, dry, i_understand} -> the journal's reply ({ ok, code, id, trial, costs, needs, ask, error, … }) with
 // experiment / revert_in_s always present. The draft goes to the applet as a file (its ONE reader judges it); a dry run is
-// answered at once, a trial runs detached (the journal applies it; omcid re-registers in process)
-function profile_try(set, dry, i_understand) {
+// answered at once, a trial runs detached (the journal applies it; omcid re-registers in process) and is answered through done
+// (the plugin's deferred)
+function profile_try(set, dry, i_understand, done) {
 	const none = { experiment: null, revert_in_s: null };
 	if (type(set) != 'object')
 		return { ok: false, code: 'usage', ...none, error: 'set: the options of the draft and their values' };
@@ -1335,16 +1354,78 @@ function profile_try(set, dry, i_understand) {
 	if (t.error)
 		return { ok: false, code: 'usage', ...none, error: t.error };
 	const words = [ 'try', t.file, ...((i_understand === true) ? [ '--i-understand' ] : []) ];
-	let d;
+	const shape = (d) => {
+		const trial = (type(d.trial) == 'object') ? d.trial : null;
+		return { ...d, experiment: d.id ?? null, revert_in_s: trial ? (trial.revert_in_s ?? null) : null,
+			error: (d.ok === true) ? null : (d.error ?? 'failed') };
+	};
 	if (dry === true) {
-		d = profile_reply(exec_argv(BIN_OMNG, [ 'profile', ...words, '--dry-run', '--json' ], { secs: 60 }), 'the dry run', t.file);
+		const d = profile_reply(exec_argv(BIN_OMNG, [ 'profile', ...words, '--dry-run', '--json' ], { secs: 60 }), 'the dry run', t.file);
 		tmp_free(t.dir);
-	} else {
-		d = profile_detached(t, words, 'the trial');
+		return shape(d);
 	}
-	const trial = (type(d.trial) == 'object') ? d.trial : null;
-	return { ...d, experiment: d.id ?? null, revert_in_s: trial ? (trial.revert_in_s ?? null) : null,
+	const d = profile_detached(t, words, 'the trial', (x) => done(shape(x)));
+	return d && shape(d);
+}
+
+// W1446 ED1 (the custom-profile editor): profile_doc_get {name} -> { ok, name, origin, doc, error } — the profile DOCUMENT of
+// NAME (a library device, an installed profile x_…, a custom profile u_…) as this unit would resolve it (`omng profile doc NAME`:
+// omcid --profile-export --persona NAME through the export's allow-list writer; it stays on the unit, so no scan)
+function profile_doc_get(name) {
+	if (type(name) != 'string' || !match(name, /^[A-Za-z0-9_-]{1,40}$/))
+		return { ok: false, code: 'usage', name: null, origin: null, doc: null, error: 'name: 1 to 40 letters, digits, _ and -' };
+	const d = profile_reply(exec_argv(BIN_OMNG, [ 'profile', 'doc', name, '--json' ], { secs: 30 }), 'the document');
+	const doc = (d.ok === true && type(d.text) == 'string') ? jparse(d.text) : null;   // (the one parse: luci.gpon's EXEC block)
+	if (d.ok === true && type(doc) != 'object')
+		return { ok: false, code: 'failed', name: name, origin: null, doc: null, error: 'the document could not be read' };
+	return { ok: d.ok === true, code: d.code ?? null, name: name, origin: d.origin ?? null, doc: doc,
 		error: (d.ok === true) ? null : (d.error ?? 'failed') };
+}
+
+// the loader's refusal sentence -> [{ path, sentence }] (the loader stops at its FIRST refusal: at most one row). The path is the
+// member path the sentence names — its "a: b: c: reason" prefix, the words before the last ": " joined by "." (the applet's own
+// lead-in "the profile is refused" and a "device NAME" left out); the sentence the loader's own words
+function profile_verdict_rows(err) {
+	if (type(err) != 'string' || err == '')
+		return [];
+	let t = replace(err, /^the profile is refused: /, '');
+	const parts = split(t, ': ');
+	const path = [];
+	for (let i = 0; i < length(parts) - 1; i++)
+		if (!match(parts[i], /^device /) && !match(parts[i], / /) || match(parts[i], /^[0-9.]+$/))
+			push(path, parts[i]);
+	return [ { path: join('.', path), sentence: t } ];
+}
+
+// W1446 ED1: profile_doc_put {name, doc, dry_run} -> { ok, name, installed, verdict: { ok, rows }, plan, error } — the edited
+// document judged by THE ONE LOADER (`omng profile import FILE --plan`: the loader and the plan, nothing written) and, when
+// dry_run is false and the loader takes it, installed under its name (`--install-only --replace`: the editor's save writes over
+// the profile it opened; the four-profile cap holds). The device's name is forced to NAME (x_ and lower-case letters, digits, _)
+function profile_doc_put(name, doc, dry_run) {
+	const none = { ok: false, name: name, installed: false, verdict: { ok: false, rows: [] }, plan: null };
+	if (type(name) != 'string' || !match(name, /^x_[a-z0-9_]{1,38}$/))
+		return { ...none, code: 'usage', error: 'name: an installed profile\'s name (x_ and lower-case letters, digits, _)' };
+	if (type(doc) != 'object' || type(doc.device) != 'object' || type(doc.model) != 'object')
+		return { ...none, code: 'usage', error: 'doc: a profile document (its device and its model)' };
+	if (dry_run != null && type(dry_run) != 'bool')
+		return { ...none, code: 'usage', error: 'dry_run is true or false' };
+	doc.device.name = name;
+	const t = profile_text_file(sprintf('%J', doc));
+	if (t.error)
+		return { ...none, code: 'usage', error: t.error };
+	const plan = profile_reply(exec_argv(BIN_OMNG, [ 'profile', 'import', t.file, '--plan', '--json' ], { secs: 30 }), 'the check', t.file);
+	if (plan.ok !== true || dry_run !== false) {
+		tmp_free(t.dir);
+		return { ok: plan.ok === true, code: plan.code ?? null, name: name, installed: false,
+			verdict: { ok: plan.ok === true, rows: (plan.ok === true) ? [] : profile_verdict_rows(plan.error) },
+			plan: (plan.ok === true) ? plan : null, error: (plan.ok === true) ? null : (plan.error ?? 'failed') };
+	}
+	const d = profile_reply(exec_argv(BIN_OMNG, [ 'profile', 'import', t.file, '--install-only', '--replace', '--json' ], { secs: 30 }),
+		'the save', t.file);
+	tmp_free(t.dir);
+	return { ok: d.ok === true, code: d.code ?? null, name: name, installed: d.ok === true,
+		verdict: { ok: d.ok === true, rows: (d.ok === true) ? [] : profile_verdict_rows(d.error) },
+		plan: plan, error: (d.ok === true) ? null : (d.error ?? 'failed') };
 }
 
 // profile_remove {name} -> { ok, code, name } or { ok: false, code, error }: an installed model document /etc/omci-ng/models/x_NAME.json
@@ -1355,5 +1436,5 @@ function profile_remove(name) {
 	return profile_reply(exec_argv(BIN_OMNG, [ 'profile', 'remove', name, '--json' ], { secs: 10 }), 'the removal');
 }
 // PROFILE-END
-return { clock_info, flash_backup_plan, flash_copy_plan, flash_copy_start, flash_health, flash_job_status, flash_layout_plan, flash_layout_start, flash_map, flash_part, flash_test_call, flash_test_status, goi_decode, light_limits, mac_table, profile_export, profile_import_plan, profile_import_try, profile_remove, profile_try, slot_inspect, slot_state, slot_verify_result, slot_verify_start, stick_id, uboot_apply, uboot_inspect, uboot_state, uboot_undo, uboot_value, unit_env_calgate_download, unit_env_calgate_verify, unit_env_envtest_go, unit_env_envtest_plan, unit_env_reset_cancel, unit_env_reset_go, unit_env_reset_plan, unit_env_restore_plan, unit_env_restore_report };
+return { clock_info, flash_backup_plan, flash_copy_plan, flash_copy_start, flash_health, flash_job_status, flash_layout_plan, flash_layout_start, flash_map, flash_part, flash_test_call, flash_test_status, goi_decode, light_limits, mac_table, profile_doc_get, profile_doc_put, profile_export, profile_import_plan, profile_import_try, profile_remove, profile_try, slot_inspect, slot_state, slot_verify_result, slot_verify_start, stick_id, uboot_apply, uboot_inspect, uboot_state, uboot_undo, uboot_value, unit_env_calgate_download, unit_env_calgate_verify, unit_env_envtest_go, unit_env_envtest_plan, unit_env_reset_cancel, unit_env_reset_go, unit_env_reset_plan, unit_env_restore_plan, unit_env_restore_report };
 };

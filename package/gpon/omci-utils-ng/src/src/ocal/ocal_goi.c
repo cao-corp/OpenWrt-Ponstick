@@ -23,6 +23,7 @@
  *    laser age, assuming 0" and uses "0" — into the key "LaserAge"). */
 #include "ocal.h"
 #include "omng_board.h"
+#include "io/io.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -239,11 +240,25 @@ static const char *const OG_SECTIONS[] = {             /* @0x4174b8: the section
 	"omu", "bosa", "fcsi",
 };
 
+/* a whole table file put in place at once: the text written into memory (`*mf`, open_memstream), then the library's atomic
+ * replace (a temporary beside it, renamed over it; the old file's mode kept). 0, or -1 with the old file whole. */
+static int og_commit(const char *path, FILE *mf, char **mb, size_t *ml)
+{
+	int r = fclose(mf) == 0 && *mb ? io_replace_file(path, *mb, *ml, -1) : -1;
+	free(*mb);
+	*mb = 0;
+	return r == 0 ? 0 : -1;
+}
+
 /* @0x40b180: goi_config rewritten from the table — every listed section, its keys in the table's bucket order — and
- * "<file> setting updated" on stdout. 0 / -1 (the file cannot be opened). Keys of other sections are not written. */
+ * "<file> setting updated" on stdout. 0 / -1 (the file cannot be written). Keys of other sections are not written.
+ * #CLONE-DELTA(ocal goi atomic save) (§G): the vendor truncates goi_config and writes it in place, so a reset or a full
+ * overlay in the middle leaves the unit's only calibration file cut short; ours replaces it whole (og_commit) or not at all. */
 static int og_save(const struct og_tab *t)
 {
-	FILE *f = fopen(OG_CONFIG, "we");
+	char *mb = 0;
+	size_t ml = 0;
+	FILE *f = open_memstream(&mb, &ml);
 	if (!f) return -1;
 	for (u32 s = 0; s < sizeof OG_SECTIONS / sizeof OG_SECTIONS[0]; s++) {
 		const char *sec = OG_SECTIONS[s];
@@ -255,7 +270,7 @@ static int og_save(const struct og_tab *t)
 					fprintf(f, "\toption '%s' '%s'\n", e->key + sl + 1, e->val);
 		fputc('\n', f);
 	}
-	fclose(f);
+	if (og_commit(OG_CONFIG, f, &mb, &ml) != 0) return -1;
 	og_out("%s setting updated\n", OG_CONFIG);
 	return 0;
 }
@@ -263,25 +278,30 @@ static int og_save(const struct og_tab *t)
 /* @0x40b398 for the one VAPD_BD row of the legacy rebuild: goi_table_vapd_bd.csv renamed to temp_…, its head copied
  * (fgets 256: comments, and the VAPD_BD type line, up to the first data line), then the row "T;%.3f". A missing old file
  * is "config table <temp path> not found" (the new file is left EMPTY), a line of 127+ characters "read line too long",
- * another type "table type: %s expect: %s" — the last two still write the row. 0 / -1. */
+ * another type "table type: %s expect: %s" — the last two still write the row. 0 / -1.
+ * #CLONE-DELTA(ocal goi atomic save) (§G): the vendor renames the table away first and REMOVES it when the new file cannot be
+ * created (a full overlay: the table is gone), and writes the new one in place; ours reads the table where it is and
+ * replaces it whole (og_commit) — a failure leaves it as it was, with the vendor's "not found" line for the new file. The
+ * temp_… name survives only in the missing-table line, which is the vendor's text. */
 static int og_vapd_write(u16 T, float v)
 {
 	static const char name[] = "goi_table_vapd_bd.csv";
 	char pnew[64], ptmp[64];
 	snprintf(pnew, sizeof pnew, "/etc/optic/%.32s", name);
 	snprintf(ptmp, sizeof ptmp, "/etc/optic/temp_%.27s", name);
-	rename(pnew, ptmp);
-	FILE *in = fopen(ptmp, "re");
-	FILE *out = fopen(pnew, "we");
+	FILE *in = fopen(pnew, "re");
 	if (!in) {
 		og_err("config table %s not found\n", ptmp);
-		if (out) { fflush(out); fclose(out); }
+		FILE *e = fopen(pnew, "we");                 /* the vendor's arm: the new table is left EMPTY */
+		if (e) fclose(e);
 		return -1;
 	}
+	char *mb = 0;
+	size_t ml = 0;
+	FILE *out = open_memstream(&mb, &ml);
 	if (!out) {
 		og_err("config table %s not found\n", pnew);
 		fclose(in);
-		remove(ptmp);
 		return -1;
 	}
 	int r = 0, seen = 0;
@@ -300,11 +320,11 @@ static int og_vapd_write(u16 T, float v)
 	char x[48];
 	oc_f3(x, sizeof x, (double)v);
 	fprintf(out, "%d;%s\n", T, x);
-	fflush(in);
 	fclose(in);
-	remove(ptmp);
-	fflush(out);
-	fclose(out);
+	if (og_commit(pnew, out, &mb, &ml) != 0) {
+		og_err("config table %s not found\n", pnew);
+		return -1;
+	}
 	return r;
 }
 
@@ -443,15 +463,21 @@ int og_sanitize(bool *calibrated, int *ver_n, u32 ver[3])
 		return -2;
 	}
 	u32 n = 0;
+	/* W1435 Z45: on a board whose firmware runs the calibration's old-place DC/DC values (omng_board.h goi_dcdc_old_place; the
+	 * same rule as gd_core.c's migration), a value goi_config holds at the old place also replaces a DEFAULT at the new one —
+	 * never a new-place value goi_config itself holds */
+	struct og_tab cfg;
+	bool old_wins = omng_board_get(NULL, NULL)->goi_dcdc_old_place && og_load(&cfg, 0) == 0;
 	for (u32 i = 0; i < sizeof MOVED / sizeof MOVED[0]; i++) {
-		if (og_getd(&t, MOVED[i].nkey, &d)) continue;
 		const char *v = og_get(&t, MOVED[i].okey);
+		if (og_getd(&t, MOVED[i].nkey, &d) && !(old_wins && v && !og_get(&cfg, MOVED[i].nkey))) continue;
 		if (!v) continue;
 		og_put(&t, MOVED[i].nkey, v, false);
 		og_del(&t, MOVED[i].okey);
 		og_err("%s moved to %s\n", MOVED[i].okey, MOVED[i].nkey);
 		n++;
 	}
+	if (omng_board_get(NULL, NULL)->goi_dcdc_old_place) og_free(&cfg);
 	if (!og_getd(&t, "dcdc_apd.VAPD_enable", &d)) {
 		og_put(&t, "dcdc_apd.VAPD_enable", "1", false);
 		og_err("%s set to %s\n", "dcdc_apd.VAPD_enable", "1");

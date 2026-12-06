@@ -30,6 +30,9 @@ struct omcid_rb_ops;
 int  omcid_svc_intent_set(struct omci_ctx *ctx, const struct omcid_intent *in);
 /* once, after the MIB is built and before the main loop */
 void omcid_svc_init(struct omci_ctx *ctx);
+/* W1440 TI: after every in-process re-registration (omcid_main.c rq_run, before the reload's omcid_svc_intent_set): the line came
+ * up again — the service-level check is armed (the start's intent_set arms it too; it observes only) */
+void omcid_svc_line_restarted(struct omci_ctx *ctx);
 /* every main-loop pass (now = mono ms, truncated: compare by unsigned difference): compiles once 1 s passes with no frame
  * from the OLT after a write to a placement class or a MIB rebuild — or 10 s with no such write, whatever it reads meanwhile */
 void omcid_svc_tick(struct omci_ctx *ctx, u32 now_ms);

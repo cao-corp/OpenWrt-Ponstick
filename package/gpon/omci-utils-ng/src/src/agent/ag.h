@@ -170,6 +170,7 @@ const char *ag_str(const struct ag_args *a, const char *name);   /* NULL = not g
 
 /* ---- the verbs ---- */
 int ag_state(int argc, char **argv);
+int ag_model_report(int argc, char **argv);      /* ag_model.c (W1446 RU): the model_works document; answers while off */
 int ag_get(int argc, char **argv);
 int ag_events(int argc, char **argv);
 int ag_trace(int argc, char **argv);
@@ -211,9 +212,10 @@ const char *ag_rx_mw(struct jv sfp, struct jv mon, double *mw);
 void ag_put_dbm(strbuf *sb, double mw, bool have);
 int ag_telemetry(int argc, char **argv);         /* ag_monitor.c: the monitoring snapshot (answers while the API is off) */
 int ag_monitor_key(int argc, char **argv);       /* ag_monitor.c: the monitoring key's switch (the owner's verb, never over HTTP) */
-/* ag_events.c: the newest minute sample of omci_ngd's SLOW ring (telemetry): its document and the sample's index; false = none
- * or no sampler (nothing printed) */
+/* ag_events.c: the newest minute sample of omci_ngd's SLOW ring (telemetry): its document and the sample's index; false = none,
+ * no sampler or no memory for the read (nothing printed). The document lives in the reader's memory until ag_live_release() */
 bool ag_live_newest(struct jv *doc, u32 *idx, u64 *t_ms);
+void ag_live_release(void);
 s64 ag_idle_deadline_ms(void);                   /* the idle switch-off's moment (uptime ms), -1 = not counting */
 /* agent.c, shared with ag_issue.c: ask the logger to pack now and wait up to wait_s for it. 0 (and *fresh), or the rc already
  * printed through ag_fail (logger off: AG_NOTHING, a signal refused / no report: AG_REFUSED); *pw = pon_watch.json's text */

@@ -375,16 +375,6 @@ def uci_one(k, v):
     return q
 
 
-def uci_show_value(v):
-    """a value as `uci show` printed it between its outer quotes (corpus_run.uci_of: KEY='(.*)') -> what the unit holds: the
-    ITEMS of a list, where `uci show` printed several quoted ('a' 'b' …), else the text unchanged (a quote inside one value
-    is printed '\\'' and stays one value)"""
-    try:
-        items = shlex.split("'%s'" % v)
-    except ValueError:
-        return v
-    return items if len(items) > 1 else v
-
 
 def uci_text(sections):
     """{section: (type, {option: value})} -> a UCI file (a list option's items joined by one blank -> `list` lines); a value
@@ -1720,7 +1710,8 @@ def doc_states(binary, work, library, s2, dev, sn):
         raise Broken("profile_rt states (%s): rc %d %s" % (dev, rc, err[-300:]))
     st = json.loads(out)
     if st.get("base") != dev:
-        raise Broken("profile_rt states: the root naming %s resolved %s" % (dev, st.get("base")))
+        raise Broken("profile_rt states: the root naming %s resolved %s — the library: %s" % (dev, st.get("base"),
+                                                                                           st.get("why") or "no reason given"))
     return st
 
 
@@ -1879,6 +1870,10 @@ def dimension_library(binary, synth, shipped):
     m = copy.deepcopy(tm)
     m["id"] = "rt_atpl"
     m["classes"] = (m.get("classes") or []) + [mixed]
+    # (the copy is a TEMPLATE device: its text and its classes. Since the text models carry rows beside their text (W1441 TX, W1443
+    # FLIP) the shipped model names its rows document by ITS id, which no rt_atpl document follows — the loader refuses a model whose
+    # rows are absent (rightly: one the image does not carry). The dimension needs the text and the MIXED class alone)
+    m.pop("mib_rows", None)
     lib["models"].append(m)
 
     def unworded(mx, ax, ox):
@@ -1893,6 +1888,7 @@ def dimension_library(binary, synth, shipped):
     m = copy.deepcopy(tm)
     m["id"] = "rt_aftp"
     m["classes"] = (m.get("classes") or []) + [unworded(m5, a5, o5)]
+    m.pop("mib_rows", None)   # (as rt_atpl's: a template device, its rows document named by the shipped id)
     lib["models"].append(m)
     return lib
 
@@ -1907,7 +1903,9 @@ def doc_defaults(binary, work, library, s2, dev, sn):
             raise Broken("profile_rt defaults (%s): rc %d %s" % (dev, rc, err[-300:]))
         d = json.loads(out)
         if d.get("base") != dev:
-            raise Broken("profile_rt defaults: the root naming %s resolved %s" % (dev, d.get("base")))
+            # (W1443 PF: the loader's own reason said — a probe that hides it hides the cause)
+            raise Broken("profile_rt defaults: the root naming %s resolved %s — the library: %s" % (
+                dev, d.get("base"), d.get("why") or err.strip()[-300:] or "no reason given"))
         _DEFS[k] = d["attr"]
     return _DEFS[k]
 
@@ -2230,10 +2228,19 @@ def cases(library, s2, cr, only=None, kinds=(), grammar_bin=None, grammar_work=N
         if "nSerial" in uci:
             s_uci = {}
         onu = dict(base_onu)
-        # (W1334 RT2: a list option as the unit holds it — its items, never `uci show`'s printed line as one value)
-        onu.update({k: uci_show_value(v) for k, v in uci.items()})
+        # (W1334 RT2: a list option as the unit holds it — its items, never `uci show`'s printed line as one value; TASKS #833:
+        # corpus_run.uci_of already reads it so, through its uci_show_value, the rule's one home)
+        onu.update(uci)
         onu.update(s_uci)
         onu.pop("iopmask", None)
+        # a session whose settings name a MIB file that is the OWNER's own (not one the image ships, and no report carries it:
+        # 2026-11-30_dev_pavel's) has no root to resolve in — omcid cannot open the file. No case, said where the cases are
+        # listed, never a BROKEN PROBE of the engine
+        mf = onu.get("mib_file")
+        if isinstance(mf, str) and mf and not os.path.isfile(os.path.join(s2, "etc/mibs", mf)):
+            print("LEFT OUT corpus:%s: its mib_file is the owner's own, not a template of the image (the report does not hold "
+                  "it): no root to resolve in" % info["session"])
+            continue
         out.append(("corpus:%s" % info["session"], onu, s_env))
     if only:
         out = [c for c in out if only in c[0]]
@@ -2646,7 +2653,8 @@ def selftest(a):
             return uci_text({"onu": ("gpon", {"k": v})}).count("\tlist k ")
         except Broken:
             return None
-    two, one = uci_show_value("x' 'y"), uci_show_value("it'\\''s")
+    cr0, _s = stock2_dir()
+    two, one = cr0.uci_show_value("x' 'y"), cr0.uci_show_value("it'\\''s")
     res.append(("the corpus's list values: a `uci show` list is its items (%s), written as %s list line(s); the printed line as one "
                 "value %s; a quote inside one value stays one value (%s) — %d corpus session(s) hold a list option" % (
                     two, written(two), "BROKEN" if written("x' 'y") is None else "WRITTEN", "one" if one == "it'\\''s" else one,

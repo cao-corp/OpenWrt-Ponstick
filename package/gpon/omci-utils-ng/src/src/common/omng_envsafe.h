@@ -3,10 +3,13 @@
  * The verdict every env writer of omci-utils-ng must get before it writes (2026-10-17, a tester's non-Huawei Falcon stick came
  * back on its old firmware after one boot of ours; omng_env.h omng_uenv_setvars / omng_env_boot_check are the users).
  *
- * WHY. Our image's /etc/fw_env.config is the MA5671A's (uboot-envtools files/lantiq: /dev/mtd1 0x0 and 0x40000, 0x10000 each).
- * Every Falcon env held in this repo is laid out that way (29 vendor/community fw_env.config, the spare and live mtd1, an ALU
- * G-010S-P mtd1 — all U-Boot 2011.12-lantiq-gpon-1.2.24), but a stick we have never seen may not be. Three ways a write of
- * ours can then change what U-Boot boots or destroy what it holds, none of which uenv's own checks catch except the first:
+ * WHY. Our image's /etc/fw_env.config is decided by the SIZE of the "uboot_env" partition (uboot-envtools files/lantiq, and
+ * omng_envsafe_copies below for a program in preinit): 512 KiB (the MA5671A's, every Huawei / ALU / Nokia Falcon env held in
+ * this repo — 29 vendor/community fw_env.config, the spare and live mtd1, an ALU G-010S-P mtd1, all U-Boot
+ * 2011.12-lantiq-gpon-1.2.24) = the redundant pair at +0x0 / +0x40000, 0x10000 each; 64 KiB (a T&W board, the Zyxel
+ * PMG3000-D20B: W1305 §2.2 step 1, ONE copy, a 4-byte CRC, no flag byte) = one copy at +0x0, read and written like the pair
+ * (the board's own firmware writes it too). A stick we have never seen may still differ. Three ways a write of ours can then
+ * change what U-Boot boots or destroy what it holds, none of which uenv's own checks catch except the first:
  *   UNREADABLE  no copy has a valid CRC at the configured offset/size. uenv already refuses (difference 2), but uboot-envtools'
  *               fw_setenv (goi_store_uboot.sh, platform.sh, the monitor's spawn) substitutes its built-in default env and
  *               WRITES it (fw_env.c fw_env_open "Bad CRC, using default environment" -> dirty -> fw_env_flush).
@@ -33,7 +36,6 @@
 #include "uenv/uenv.h"
 #include <string.h>
 #include <stdio.h>
-#include "uenv/uenv.h"
 
 enum omng_envsafe { OMNG_ENVSAFE_OK = 0, OMNG_ENVSAFE_UNREADABLE = 1, OMNG_ENVSAFE_DISAGREE = 2, OMNG_ENVSAFE_GEOMETRY = 3 };
 
@@ -41,6 +43,18 @@ static inline const char *omng_envsafe_name(int v)
 {
 	return v == OMNG_ENVSAFE_OK ? "ok" : v == OMNG_ENVSAFE_UNREADABLE ? "unreadable" : v == OMNG_ENVSAFE_DISAGREE ? "disagree"
 	     : v == OMNG_ENVSAFE_GEOMETRY ? "geometry" : "?";
+}
+
+/* How many 64 KiB env copies a "uboot_env" partition of `size` bytes holds, by its SIZE alone (never a board name): 2 = the
+ * redundant pair at +0x0 / +0x40000 (it needs 0x50000: the MA5671A's 512 KiB), 1 = one copy at +0x0 (a 64 KiB partition: the
+ * T&W board), 0 = none fits. THE rule of uboot-envtools files/lantiq (the shell copy, for /etc/fw_env.config at first boot) —
+ * gate 2kq (port_scoping/scripts/fwenv_safety_check.py) runs the shell copy, envsafe_test.py this one, over ONE vector list
+ * (env_copies_vectors.json). */
+#define OMNG_ENVSAFE_COPY_SIZE 0x10000u
+#define OMNG_ENVSAFE_COPY1_OFF 0x40000u
+static inline u32 omng_envsafe_copies(u64 size)
+{
+	return size >= OMNG_ENVSAFE_COPY1_OFF + OMNG_ENVSAFE_COPY_SIZE ? 2 : size >= OMNG_ENVSAFE_COPY_SIZE ? 1 : 0;
 }
 
 /* the absolute flash offset of one configured copy (partition offset + config offset); known = false when it cannot be

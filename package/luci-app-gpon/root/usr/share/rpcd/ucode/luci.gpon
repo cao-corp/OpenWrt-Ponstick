@@ -35,6 +35,9 @@
 //   ubus call luci.gpon gh_login_start / gh_login_poll / gh_logout   GitHub's device flow (write ACL)
 //   ubus call luci.gpon gh_send '{"action":"submit"|"fallback",kind,comment,details,report,consent}'   gh_issue starts the
 //                                       send in the background (write ACL): its answer comes in gh_status.job
+//   ubus call luci.gpon foreign_put '{id,seq,frames,dir}' / foreign_done '{id}' / foreign_seal   the original ONT's session for a
+//                                       model_data report (W1446 part RP, TASKS #871; the GH block, write ACL): frames in chunks, then
+//                                       the logger's no-consent export of them; foreign_seal seals the file the page uploaded
 //   ubus call luci.gpon omcid_state     is omcid running, its pid, the PLOAM state and its re-registrations (omcid.json; the page
 //                                       polls it after "Re-register Now"; what omcid answers the OLT as is profile_get's since W1189)
 // The ONT identity ("persona", TASKS #734; W1189 §1.8; the r684 contract W1334 §5.5 / §5.6) — the PROFILE-BEGIN block (the
@@ -102,10 +105,10 @@
 //                                       own log since TASKS #632 N2.6: whole messages, ~1,900 of them; its text ~125 B a message;
 //                                       JSON over 128 KiB is too_big: parsed here, ~12x its size — TASKS #636)
 //   ubus call luci.gpon trace_pcap      `omci_trace --pcap --mask` (for sharing) into a private temp dir, returned base64
-//   ubus call luci.gpon assist_apply '{"id","values"?,"confirm"?}'   fixes.uc apply(id, {values, i_understand}) in process
-//                                       (TASKS #672: setting changes only, one fix per finding); the reply carries CODES.md §6's
-//                                       `code`
-//   ubus call luci.gpon assist_undo '{"id","force"?}'   fixes.uc undo(id, {force}) in process
+//   ubus call luci.gpon assist_apply '{"id","values"?,"confirm"?}'   fixes.uc apply(id, {values, i_understand}) in a fork of rpcd
+//                                       (W1433 AU8; TASKS #672: setting changes only, one fix per finding); the reply carries CODES.md §6's
+//                                       `code`, or code pending past 15 s
+//   ubus call luci.gpon assist_undo '{"id","force"?}'   fixes.uc undo(id, {force}) the same way
 //   ubus call luci.gpon guard_set '{"enabled":true|false}'   gpon.onu.olt_fw_guard '1'/'0' (#485's firmware guard)
 // What the OLT asked for (TASKS #622, DECISIONS D35 / D36) — the OLT-REQUESTS-BEGIN block:
 //   ubus call luci.gpon olt_requests    omcid's /var/run/omci-ng/olt_requests.json section (STATUS_SCHEMA §25: the ME 158
@@ -284,6 +287,16 @@ function stamp_age(path, st) {
 //                                   timed_out }
 //   spawn_bg(cmd)                   a composed shell line started in the background, nothing read back -> false: not started
 //   tmp_new(base, tag) / tmp_free(d)  a private temp directory (mkdtemp: 0700) <base>/luci-gpon-<tag>.XXXXXX, and its removal
+//   every(ms, fn)                   fn() run from rpcd's own event loop every ms until it returns anything but true -> the timer
+//                                   (its .cancel() ends it early) / false: no event loop here (a test's plain ucode). Never throws
+//                                   into the loop: an exception in a uloop callback with no handler ENDS the caller's loop —
+//                                   rpcd's (ucode lib/uloop.c uc_uloop_vm_call -> uloop_end)
+//   deferred(req, fn)               a method whose answer may come later (W1433 AU8): fn(done) returns the answer, or null and
+//                                   calls done(answer) once later (from the loop: every(), a uloop task); meanwhile rpcd answers
+//                                   every other call — a returned req.defer() keeps the request open until req.reply() (rpcd ucode.c
+//                                   rpc_ucode_script_call; past rpcd's -t guard, 30 s, it answers TIMEOUT). A wait INSIDE a method
+//                                   holds every rpc of every page instead: rpcd runs the plugin in its one loop (omci.agent, the
+//                                   agent API's object, defers for the same reason: W1042 F3)
 function jparse(text) {
 	if (type(text) != 'string')
 		return null;
@@ -332,6 +345,35 @@ function tmp_free(d) {
 	for (let e in (lsdir(d) ?? []))
 		unlink(d + '/' + e);
 	rmdir(d);
+}
+
+// the uloop module (rpcd's event loop), required once: null = not tried yet, false = absent (a test's plain ucode)
+let uloop_m = null;
+function uloop_mod() {
+	if (uloop_m == null) {
+		try { uloop_m = require('uloop'); } catch (e) { uloop_m = false; }
+	}
+	return uloop_m;
+}
+
+function every(ms, fn) {
+	const U = uloop_mod();
+	if (!U)
+		return false;
+	let t = null;
+	t = U.timer(ms, () => {
+		let again = false;
+		try { again = fn() === true; } catch (e) { }
+		if (again) t.set(ms); else t.cancel();
+	});
+	return t ?? false;
+}
+
+function deferred(req, fn) {
+	let now = null, later = false;
+	const r = fn((d) => { if (later) req.reply(d); else now = d; });   // (a done() before fn returned: answered as a return)
+	later = true;
+	return r ?? now ?? req.defer();
 }
 // EXEC-END
 
@@ -786,36 +828,47 @@ function omcid_reregister() {
 // the TOOLS module (gpon_tools.uc) — and kept them for rpcd's whole life: once a user had opened the Connection or MIB page, ~1-2 MB of
 // rpcd's anonymous memory stayed until the next reboot (W822: +1.1 MB anon after one assist_get, +0.7 MB after one mib_get on the
 // spare). They are caches of FILES (reloaded the same way when a file changes), so dropping them changes no answer, only the
-// next first use's cost (the image's bytecode: 17 M instructions for the assistant, W824 icount). Each loader
-// re-arms ONE uloop timer (rpcd's own event loop); HEAVY_IDLE_S after the last use the libraries are dropped and collected, and a
-// cache whose answers can no longer be served (qos_hw text past its 60 s, an assistant document past its 5 min stale
-// window) goes with them. While LuCI is open its pages keep the timer re-armed (status polls kb()). Never throws: an exception
-// in a uloop callback with no handler ENDS the caller's event loop (ucode lib/uloop.c uc_uloop_vm_call -> uloop_end) — rpcd's.
+// next first use's cost (the image's bytecode: 17 M instructions for the assistant, W824 icount). EACH library goes on its own
+// last use: every use marks it (memo.used; the document cache: doc_cache_used), and ONE uloop timer (rpcd's own event loop),
+// armed by the first use and never pushed out by a later one, sweeps every HEAVY_IDLE_S while anything is held — a library or
+// the document cache marked since the previous sweep stays (its mark cleared), one not marked is dropped and collected: between
+// HEAVY_IDLE_S and twice that after its last use. So the status polls of an open LuCI page, which use the knowledge base
+// (status -> olt_maker -> kb()) and the document cache, keep those two and nothing else: the assistant, the MIB producer and
+// the TOOLS module a page loaded go once no page uses them (until the outside review of 2026-11-30 one timer re-armed by
+// every use held them all while any LuCI page was open). A cache whose answers can no longer be served (qos_hw text past its
+// 60 s, an assistant document past its 5 min stale window) goes at a sweep too. Never throws: an exception in a uloop callback
+// with no handler ENDS the caller's event loop (ucode lib/uloop.c uc_uloop_vm_call -> uloop_end) — rpcd's.
 // Without the uloop module (a test's plain ucode) nothing is armed: the libraries stay, as before.
 const HEAVY_IDLE_S = 120;
-let heavy_uloop = null, heavy_timer = null, heavy_release_fn = null;   // (heavy_release_fn: set at the end of this file, where
-                                                                       // every cache it drops is declared)
-function heavy_touch() {
-	if (heavy_uloop == null) {
-		try { heavy_uloop = require('uloop'); } catch (e) { heavy_uloop = false; }
-	}
-	if (!heavy_uloop || heavy_release_fn == null)
+let heavy_timer = null, heavy_armed = false, heavy_release_fn = null;   // (heavy_release_fn: set at the end of this file, where
+                                                                        // every cache it drops is declared)
+function heavy_arm(s) {
+	const U = uloop_mod();
+	if (!U || heavy_release_fn == null)
 		return;
 	try {
 		if (heavy_timer)
-			heavy_timer.set(HEAVY_IDLE_S * 1000);
+			heavy_timer.set(s * 1000);
 		else
-			heavy_timer = heavy_uloop.timer(HEAVY_IDLE_S * 1000, () => { try { heavy_release_fn(); } catch (e) { } });
+			heavy_timer = U.timer(s * 1000, () => { heavy_armed = false; try { heavy_release_fn(); } catch (e) { } });
+		heavy_armed = true;
 	} catch (e) { }
 }
 
+// a use: the sweep is armed if it is not (an armed one is left where it is)
+function heavy_touch() {
+	if (!heavy_armed)
+		heavy_arm(HEAVY_IDLE_S);
+}
+
 // LIB-LOAD (W909, W903 F12): every ucode library this plugin loads is a cache of its FILES, kept in one memo per library
-// ({ key, mod, error }; HEAVY-IDLE's release empties them all): lib_load(memo, files, load) -> the module load() returned, loaded
-// again when one of `files` changes ({inode, mtime}: an upgrade), null while one is missing (not installed) or load() threw (the
-// message in memo.error).
+// ({ key, mod, error, used }; HEAVY-IDLE's sweep empties the ones not used since the previous sweep): lib_load(memo, files, load)
+// -> the module load() returned, loaded again when one of `files` changes ({inode, mtime}: an upgrade), null while one is missing
+// (not installed) or load() threw (the message in memo.error).
 const LIB = { kb: {}, assist: {}, mib: {}, qos_prov: {}, tools: {} };
 
 function lib_load(memo, files, load) {
+	memo.used = true;
 	heavy_touch();
 	let key = '';
 	for (let f in files) {
@@ -841,8 +894,9 @@ function lib_load(memo, files, load) {
 // before and after the read) — a document replaced in between is returned but not kept.
 // Memory (TASKS #636, W822/W824): ONLY small documents (≤ DOC_CACHE_ONE_B of text; mib.json and the live rings
 // never) and at most DOC_CACHE_ALL_B of text in all, the least recently used dropped first — ucode objects take ~7× their
-// text (W890 §5: 96.7 KB of r660 documents held 660 kB of anon under qemu); every store re-arms HEAVY-IDLE, whose release
-// drops the cache with the libraries 120 s after LuCI's last use, so rpcd's resting memory does not move.
+// text (W890 §5: 96.7 KB of r660 documents held 660 kB of anon under qemu); every store arms HEAVY-IDLE, whose sweep drops
+// the cache once a whole period passed without a hit or a store (doc_cache_tick did not move), so rpcd's resting memory does
+// not move.
 // ⚠ A value from here is SHARED with the next caller: no caller may change it (copy what you change).
 const DOC_CACHE_ONE_B = 32768;
 const DOC_CACHE_ALL_B = 98304;           // sized for r660's Connection-page set (≈ 92 KB, two of whose documents TASKS #672 removed)
@@ -1545,7 +1599,8 @@ function key_forms() {
 // Design: port_scoping/isp_compat/DESIGN_COMPAT_ASSISTANT.md §5 (these methods) and §4.2 / §3.2 (the documents); as built:
 // port_scoping/isp_compat/IMPL_P4_LUCI.md. This backend only RUNS the assistant's programs and hands their JSON to the page:
 //   omci_assist (P3: diagnosis + fixes) · omci_trace (P1: the OMCI recording); the services are omcid's Service Map (TASKS #672).
-// It never diagnoses anything itself. ⭐ The diagnosis and the fixes run IN THIS PROCESS: P3's diagnose.uc and fixes.uc
+// It never diagnoses anything itself. ⭐ The diagnosis runs IN THIS PROCESS, a fix or an undo in a fork of it (assist_write):
+// P3's diagnose.uc and fixes.uc
 // (ASSIST_LIB, the assistant package — W892: optional) are loaded ONCE per rpcd process (again only when a
 // file changes) and called directly — a full diagnosis costs ~1.5-4.3 s on the unit (IMPL_P3_ASSIST.md §10); the 30 s cache
 // stays. The assistant package not installed gives { error: 'not_installed', what } (the Connection page says so and falls back
@@ -1825,13 +1880,40 @@ function assist_result(r) {
 	return res;
 }
 
-function assist_in_process(fn, id, o) {
-	let r = null, err = null;
-	try { r = fn(id, assist_opts(o)); } catch (e) { err = sprintf('%s', e.message ?? e); }
-	return err ? { ok: false, error: 'the assistant failed: ' + err } : assist_result(r);
+// A FIX OR ITS UNDO never holds rpcd (W1433 AU8): fixes.uc's apply / undo runs a diagnosis (1.5-4.3 s on the unit) and, for an
+// identity fix, the journal's trial or revert as a child (fixes.uc journal(): up to 120 s) — called in this process it held every
+// rpc of every page. It runs in a FORK of rpcd (ucode's uloop.task, lib/uloop.c uc_uloop_task: the loaded libraries, no program
+// start; the child sends its value back over a pipe) and the method's answer comes from the loop (deferred). The child talks to
+// ubus over a connection of ITS OWN (ubus_own: diagnose.uc drops the one it inherited) — a forked copy would share one socket with
+// rpcd: replies read by the wrong process, and a lost connection ends rpcd's loop (libubus connection_lost; W533's
+// class). Past ASSIST_WAIT_S the page is told the change is still being made (it re-reads the findings every 10 s); the wait
+// ends before LuCI's rpc.js gives up at 20 s, as PROFILE_TRY_WAIT_S does.
+const ASSIST_WAIT_S = 15;
+function assist_write(fn, id, o, done) {
+	const U = uloop_mod();
+	let answered = false, wait_t = null;
+	const answer = (d) => {
+		if (answered)
+			return;
+		answered = true;
+		if (wait_t)              // the task answered first: its 15-s fallback goes now, not 15 s later holding this call's closures
+			wait_t.cancel();
+		assist_cache = null;
+		done(d);
+	};
+	const task = U ? U.task(() => {
+		omcid_ubus_c = null;     // the child's own connection, opened by assist_opts; ubus_own: the assistant drops the parent's too
+		let r = null, err = null;
+		try { r = fn(id, assist_opts({ ...o, ubus_own: true })); } catch (e) { err = sprintf('%s', e.message ?? e); }
+		return err ? { ok: false, error: 'the assistant failed: ' + err } : assist_result(r);
+	}, (r) => { try { answer((type(r) == 'object') ? r : assist_result(null)); } catch (e) { } }) : null;     // (never throws into the loop: every)
+	if (!task)
+		return { ok: false, error: 'the change could not be started' };
+	wait_t = every(ASSIST_WAIT_S * 1000, () => answer({ ok: false, code: 'pending', error: 'the change is still being made' }));
+	return null;
 }
 
-function assist_apply(id, values, confirm) {
+function assist_apply(id, values, confirm, done) {
 	if (!assist_id_ok(id))
 		return { ok: false, error: 'not a finding id' };
 	const bad = assist_values_error(values);
@@ -1840,17 +1922,17 @@ function assist_apply(id, values, confirm) {
 	const m = assist_modules();
 	if (!m)
 		return { ok: false, error: LIB.assist.error ? 'the assistant failed: ' + LIB.assist.error : 'not_installed', what: ASSIST_LIB };
-	return assist_in_process(m.F.apply, id, { values: (type(values) == 'object') ? values : {},
-		i_understand: confirm === true || confirm === 1 || confirm === '1' });
+	return assist_write(m.F.apply, id, { values: (type(values) == 'object') ? values : {},
+		i_understand: confirm === true || confirm === 1 || confirm === '1' }, done);
 }
 
-function assist_undo(id, force) {
+function assist_undo(id, force, done) {
 	if (!assist_id_ok(id))
 		return { ok: false, error: 'not a finding id' };
 	const m = assist_modules();
 	if (!m)
 		return { ok: false, error: LIB.assist.error ? 'the assistant failed: ' + LIB.assist.error : 'not_installed', what: ASSIST_LIB };
-	return assist_in_process(m.F.undo, id, { force: force === true || force === 1 || force === '1' });
+	return assist_write(m.F.undo, id, { force: force === true || force === 1 || force === '1' }, done);
 }
 
 // #485's guard reads gpon.onu.olt_fw_guard at every call ('0' = off, anything else = on): nothing to restart
@@ -1972,6 +2054,87 @@ function profile_library() {
 		}
 	}
 	return { ...d, makers: makers };
+}
+
+// W1446 ED1 (the custom-profile editor): profile_schema {} -> { ok, schema, model: { name, oem_tables }, layouts, unit_cells, error } — the
+// schema of the statements a profile document may carry (/usr/share/omci-ng/profile_schema.json, generated from the compiler's
+// and the loader's registries: src/presets/profile_schema.py) and the class layouts of the model in force: every class of its OEM
+// table document (/usr/share/omci-ng/oem_tables/<sha256>.json: the model's `oem_tables` in the shipped library, or in its
+// installed profile's file), then every class of the module's own table (me751.json) the table does not state. W1446 ED3: and the
+// editor's identity group, `unit_cells` — omcid's own answer (its method unit_cells: kinds, the cards of the model in force that can
+// take a unit value with the model's default and the unit's value, the values set aside, the counts; omci-utils-ng
+// omcid_present.h), passed on whole; null while omcid does not answer
+const PROFILE_SCHEMA_DOC = '/usr/share/omci-ng/profile_schema.json';
+const PROFILE_SHIPPED = '/usr/share/omci-ng/personas.json';
+const PROFILE_TABLES_DIR = '/usr/share/omci-ng/oem_tables/';
+const PROFILE_ME751 = '/usr/share/omci-ng/assist/me751.json';
+function profile_model_tables(name) {
+	if (type(name) != 'string')
+		return null;
+	if (match(name, /^x_[a-z0-9_]{1,38}$/)) {
+		const f = jparse(readfile('/etc/omci-ng/models/' + name + '.json'));
+		const m = (type(f) == 'object' && type(f.model) == 'object') ? f.model : null;
+		return (m && type(m.oem_tables) == 'object') ? m.oem_tables.sha256 ?? null : null;
+	}
+	const lib = doc_read(PROFILE_SHIPPED);
+	if (type(lib) != 'object')
+		return null;
+	let mid = null;
+	for (let d in (lib.devices ?? []))
+		if (type(d) == 'object' && d.name == name)
+			mid = d.model ?? null;
+	for (let m in (lib.models ?? []))
+		if (type(m) == 'object' && m.id == mid && type(m.oem_tables) == 'object')
+			return m.oem_tables.sha256 ?? null;
+	return null;
+}
+function profile_schema() {
+	const sc = jparse(readfile(PROFILE_SCHEMA_DOC));
+	if (type(sc) != 'object')
+		return { ok: false, schema: null, model: null, layouts: null,
+			error: stat(PROFILE_SCHEMA_DOC) ? 'the schema cannot be read' : 'the schema is not installed' };
+	const pe = persona_doc(null);
+	const name = (type(pe) == 'object' && type(pe.name) == 'string') ? pe.name : null;
+	const sha = profile_model_tables(name);
+	const layouts = {};
+	const tab = (type(sha) == 'string' && match(sha, /^[0-9a-f]{64}$/)) ? jparse(readfile(PROFILE_TABLES_DIR + sha + '.json')) : null;
+	const me = jparse(readfile(PROFILE_ME751));
+	const mec = (type(me) == 'object' && type(me.classes) == 'object') ? me.classes : {};
+	/* W1446 ED2: the module's own layout of a class (me751.json: attrs [name, size, access, type]) — its names and types name the
+	 * attributes of the OEM table's layout too (the table's own attributes carry n, size and access alone) */
+	const own = function(c) {
+		const k = mec['' + c], at = [];
+		let n = 0;
+		for (let a in ((type(k) == 'object') ? (k.attrs ?? []) : []))
+			if (type(a) == 'array')
+				push(at, { n: ++n, name: a[0], size: a[1], type: a[3], access: a[2] });
+		return { name: (type(k) == 'object') ? k.name ?? null : null, attrs: at };
+	};
+	/* the OEM table document holds `classes` (its class records: class, name, attrs [{n, size, access}]) — W1446 ED2: ED1 read
+	 * `tables`, which the documents never hold, so every layout came from the module's table */
+	for (let t in ((type(tab) == 'object' && type(tab.classes) == 'array') ? tab.classes : [])) {
+		if (type(t) != 'object' || type(t.class) != 'int' || exists(layouts, '' + t.class))
+			continue;
+		const m = own(t.class), at = [];
+		for (let a in (t.attrs ?? []))
+			if (type(a) == 'object') {
+				let mm = null;
+				for (let x in m.attrs)
+					if (x.n == a.n)
+						mm = x;
+				push(at, { n: a.n, name: mm ? mm.name : null, size: a.size, type: mm ? mm.type : null, access: a.access });
+			}
+		layouts['' + t.class] = { name: m.name ?? t.name ?? null, from: 'table', attrs: at };
+	}
+	for (let c, k in mec) {
+		if (exists(layouts, c) || type(k) != 'object')
+			continue;
+		const m = own(c);
+		layouts[c] = { name: m.name, from: 'module', attrs: m.attrs };
+	}
+	const uc = omcid_pid() != null ? omcid_call('unit_cells', {}) : null;
+	return { ok: true, schema: sc, model: { name: name, oem_tables: sha }, layouts: layouts,
+		unit_cells: (type(uc) == 'object' && type(uc.reply) == 'object') ? uc.reply : null, error: null };
 }
 
 // W1230 (the profile builder's "What the OLT will see"): the draft resolved by omcid's own resolver — its method profile_resolve
@@ -2843,7 +3006,7 @@ const TOOLS_LIB = '/usr/share/ucode/luci/gpon_tools.uc';
 // TOOLS-PATHS END
 
 function tools_helpers() {
-	return { BIN_OMNG: BIN_OMNG, ONU: ONU, ONU_PROC: ONU_PROC, OPTIC: OPTIC, be32: be32, crc32: crc32, envmap: envmap, exec_argv: exec_argv, file_age: file_age, jparse: jparse, mono: mono, mt_num: mt_num, mt_table: mt_table, omng_doc: omng_doc, onu_reg: onu_reg, read_at: read_at, run: run, shellquote: shellquote, slot_names: slot_names, spawn_bg: spawn_bg, stamp: stamp, stamp_age: stamp_age, status: status, tmp_free: tmp_free, tmp_new: tmp_new, uptime: uptime };
+	return { BIN_OMNG: BIN_OMNG, ONU: ONU, ONU_PROC: ONU_PROC, OPTIC: OPTIC, be32: be32, crc32: crc32, envmap: envmap, every: every, exec_argv: exec_argv, file_age: file_age, jparse: jparse, mono: mono, mt_num: mt_num, mt_table: mt_table, omng_doc: omng_doc, onu_reg: onu_reg, read_at: read_at, run: run, shellquote: shellquote, slot_names: slot_names, spawn_bg: spawn_bg, stamp: stamp, stamp_age: stamp_age, status: status, tmp_free: tmp_free, tmp_new: tmp_new, uptime: uptime };
 }
 
 function tools_call(name, a) {
@@ -2903,6 +3066,12 @@ function profile_export(...a) {
 }
 function profile_import_plan(...a) {
 	return tools_call('profile_import_plan', a);
+}
+function profile_doc_get(...a) {
+	return tools_call('profile_doc_get', a);
+}
+function profile_doc_put(...a) {
+	return tools_call('profile_doc_put', a);
 }
 function profile_import_try(...a) {
 	return tools_call('profile_import_try', a);
@@ -2972,13 +3141,26 @@ function unit_env_restore_report(...a) {
 }
 // TOOLS-END
 
-// HEAVY-IDLE's release (TASKS #636, W824; the rule: the HEAVY-IDLE block near the top). Every library is a cache of a file and
-// is reloaded the same way; the answer caches go only once they can no longer be served — a timer for the rest when one can.
+// HEAVY-IDLE's sweep (TASKS #636, W824; the rule: the HEAVY-IDLE block near the top). Every library is a cache of a file and
+// is reloaded the same way: one used since the previous sweep stays, the others go; the answer caches go only once they can no
+// longer be served. Armed again while anything is held: a period for what stayed, else the rest of an answer cache's window.
+let heavy_doc_tick = 0;                        // doc_cache_tick at the previous sweep: moved = the document cache was used
 heavy_release_fn = function() {
 	const now = uptime();
-	for (let k in LIB)
-		LIB[k] = {};                           // the libraries (LIB-LOAD)
-	doc_cache_drop();                          // W890: the parsed documents (DOC-CACHE block) go with them
+	let held = false;
+	for (let k in LIB) {                       // the libraries (LIB-LOAD)
+		if (LIB[k].used) {
+			LIB[k].used = false;
+			held = true;
+		}
+		else
+			LIB[k] = {};
+	}
+	if (doc_cache_tick != heavy_doc_tick && length(doc_cache) > 0)
+		held = true;                           // W890: the parsed documents (DOC-CACHE block), on the same rule
+	else
+		doc_cache_drop();
+	heavy_doc_tick = doc_cache_tick;
 	let left = 0;
 	const keep = (age, max) => { if (age < max && max - age > left) left = max - age; return age < max; };
 	if (qos_hw_text != null && !keep(now - qos_hw_ts, QOS_HW_CACHE_S))
@@ -2986,8 +3168,10 @@ heavy_release_fn = function() {
 	if (assist_cache != null && !keep(now - assist_ts, ASSIST_STALE_S + 1))
 		assist_cache = null;
 	gc();
-	if (left > 0 && heavy_timer)
-		heavy_timer.set((left + 1) * 1000);
+	if (held)
+		heavy_arm(HEAVY_IDLE_S);
+	else if (left > 0)
+		heavy_arm(left + 1);
 };
 
 // GH-BEGIN (TASKS #764, W1274; port_scoping/a4_specs/W1274_github_issue_backend.md) — the GitHub report form's backend. EVERY
@@ -3008,9 +3192,24 @@ heavy_release_fn = function() {
 //                   action } | gh_issue's refusal { ok:false, code: consent-missing | not-logged-in | bad-input | busy |
 //                   not-configured, error }; the answer lands in gh_status.job.result
 // The input (preview, send): kind 'bug'|'suggestion', comment, details {country, isp, ont, olt_maker} (any of them '' = "I don't
-// know"), report (bool: the logger's no-consent report in the gist), consent (send/submit only).
+// know"), report (bool: the logger's no-consent report in the gist), consent (send/submit only). W1446 part RP (TASKS #871): kind
+// 'model_works' (model_report: the document of `omng agent model_report --json`, until part RU's command lands; device;
+// original_is_model 'yes'|'no'|'unknown') and 'model_data' (device; session: true = the foreign session foreign_done exported;
+// sealed: true = the block foreign_seal made) — gh_issue judges both files by their own bytes.
+//   gh_consent      {kind}: gh_issue consent --kind — the sentence the owner agrees to, true for that kind (model_works: one
+//                   public issue and no gist; model_data: a public issue and a secret gist with the session / the sealed block)
+//   foreign_put     {id, seq, frames: ['<hex 44-48 B>', …] (≤ 256), dir: 'olt'|'ont'|null}: gh_issue foreign put — seq 0 starts a
+//                   session (and replaces any earlier one), each next seq appends; at most 4,096 frames a session
+//   foreign_done    {id}: gh_issue foreign done — the frames as a format-3 OMCI log, THE LOGGER's no-consent export of it
+//                   (pon_watch --scrub-omci), then the search for this module's own values (a hit refuses, naming the kind of
+//                   value): { ok, code:'foreign-done', frames, bytes, sha256, path, personal_data } | a refusal
+//   foreign_seal    gh_issue seal: the file the page uploaded to FOREIGN_UPLOAD (cgi-io), encrypted to the project's key, as
+//                   FOREIGN_SEALED; the upload is removed either way: { ok, code:'sealed', bytes_in, bytes_out } | a refusal
 // GH-PATHS BEGIN
 const BIN_GH = '/usr/libexec/omci-ng/gh_issue';
+const FOREIGN_SESSION = '/tmp/omci-ng-foreign/session.txt';   // = omci-utils-ng omng_paths.h OMNG_GH_FOREIGN + gh_issue's name
+const FOREIGN_SEALED = '/tmp/omci-ng-foreign/sealed.txt';
+const FOREIGN_UPLOAD = '/tmp/omci-ng-foreign.upload';         // the page's cgi-io upload (acl.d)
 // GH-PATHS END
 
 function gh_run(args, secs, stdin) {
@@ -3026,6 +3225,21 @@ function gh_run(args, secs, stdin) {
 function gh_input(a, consent) {
 	const d = (type(a.details) == 'object') ? a.details : {};
 	const txt = (v) => (type(v) == 'string' && length(v)) ? v : null;
+	if (a.kind == 'model_works' || a.kind == 'model_data') {
+		// W1446 RP: a model report — no logger archive; the files are the two fixed paths, never one the page names
+		const m = { kind: a.kind, comment: '' + (a.comment ?? ''), device: txt(a.device), consent: consent === true };
+		if (a.kind == 'model_works') {
+			if (type(a.model_report) == 'object')
+				m.model_report = a.model_report;
+			m.original_is_model = txt(a.original_is_model);
+		} else {
+			if (a.session === true)
+				m.session = FOREIGN_SESSION;
+			if (a.sealed === true)
+				m.sealed = FOREIGN_SEALED;
+		}
+		return m;
+	}
 	return { kind: (a.kind == 'suggestion' || a.kind == 'feature') ? 'suggestion' : 'bug', comment: '' + (a.comment ?? ''),
 		details: { country: txt(d.country), isp: txt(d.isp), ont: txt(d.ont), olt_maker: txt(d.olt_maker) },
 		report: (type(a.report) == 'bool') ? a.report : null, consent: consent === true, wait_s: 12 };
@@ -3059,6 +3273,32 @@ function gh_send(a) {
 	const inp = gh_write_input(d, a, action == 'submit' && a.consent === true);
 	const r = inp ? gh_run([ action, '--detach', '--input', inp ], 20) : { ok: false, error: 'cannot write the input' };
 	tmp_free(d);
+	return r;
+}
+
+// W1446 RP: the foreign session's chunks and its end (gh_issue's input documents, written to a private temp file)
+function gh_foreign(verb, doc, secs) {
+	const d = tmp_new('/tmp', 'ghfor');
+	if (!d)
+		return { ok: false, error: 'no temporary directory' };
+	const f = d + '/input.json';
+	const r = writefile(f, sprintf('%J\n', doc)) ? gh_run([ 'foreign', verb, '--input', f ], secs) : { ok: false, error: 'cannot write the input' };
+	tmp_free(d);
+	return r;
+}
+
+function foreign_put(a) {
+	const fr = (type(a.frames) == 'array') ? a.frames : null;
+	if (!fr || length(fr) > 256 || type(a.id) != 'string' || type(a.seq) != 'int' || (a.dir != null && a.dir != 'olt' && a.dir != 'ont'))
+		return { ok: false, code: 'bad-input', error: 'foreign_put takes {id, seq, frames: [hex …] (at most 256), dir: olt | ont | null}' };
+	return gh_foreign('put', { id: a.id, seq: a.seq, frames: fr, dir: a.dir ?? null }, 20);
+}
+
+function foreign_seal() {
+	if (!stat(FOREIGN_UPLOAD))
+		return { ok: false, code: 'bad-input', error: 'no file was uploaded to seal' };
+	const r = gh_run([ 'seal', '--in', FOREIGN_UPLOAD, '--out', FOREIGN_SEALED ], 60);
+	unlink(FOREIGN_UPLOAD);
 	return r;
 }
 
@@ -3122,6 +3362,16 @@ const methods = {
 
 	// GH (TASKS #764, W1274): the GitHub report form — gh_issue is the backend (the GH block above)
 	gh_status: { call: function() { return gh_run([ 'status' ], 5); } },
+	// W1446 RP: the consent sentence TRUE FOR THE KIND — the page shows what gh_issue prints, nothing of its own
+	gh_consent: {
+		args: { kind: 'kind' },
+		call: function(req) {
+			const k = (req.args ?? {}).kind ?? 'bug';
+			if (!(k in [ 'bug', 'suggestion', 'feature', 'model_works', 'model_data' ]))
+				return { ok: false, code: 'bad-input', error: 'kind must be bug, suggestion, model_works or model_data' };
+			return gh_run([ 'consent', '--kind', k ], 5);
+		}
+	},
 	gh_prefill: { call: function() { return gh_prefill(); } },
 	gh_reachable: {
 		args: { timeout_s: 6 },
@@ -3132,16 +3382,30 @@ const methods = {
 		}
 	},
 	gh_preview: {
-		args: { kind: 'kind', comment: 'comment', details: {}, report: true },
+		args: { kind: 'kind', comment: 'comment', details: {}, report: true, device: 'device', model_report: {},
+			original_is_model: 'original_is_model', session: true, sealed: true },
 		call: function(req) { return gh_preview(req.args ?? {}); }
 	},
 	gh_login_start: { call: function() { return gh_run([ 'login', 'start' ], 40); } },
 	gh_login_poll: { call: function() { return gh_run([ 'login', 'poll' ], 40); } },
 	gh_logout: { call: function() { return gh_run([ 'logout' ], 10); } },
 	gh_send: {
-		args: { action: 'action', kind: 'kind', comment: 'comment', details: {}, report: true, consent: true },
+		args: { action: 'action', kind: 'kind', comment: 'comment', details: {}, report: true, consent: true,
+			device: 'device', model_report: {}, original_is_model: 'original_is_model', session: true, sealed: true },
 		call: function(req) { return gh_send(req.args ?? {}); }
 	},
+	foreign_put: {
+		args: { id: 'id', seq: 0, frames: [], dir: 'dir' },
+		call: function(req) { return foreign_put(req.args ?? {}); }
+	},
+	foreign_done: {
+		args: { id: 'id' },
+		call: function(req) {
+			const a = req.args ?? {};
+			return (type(a.id) == 'string') ? gh_foreign('done', { id: a.id }, 150) : { ok: false, code: 'bad-input', error: 'foreign_done takes {id}' };
+		}
+	},
+	foreign_seal: { call: function() { return foreign_seal(); } },
 
 	logger_status: { call: function() { return logger_status(); } },
 
@@ -3184,11 +3448,21 @@ const methods = {
 	},
 	profile_import_try: {
 		args: { text: 'text' },
-		call: function(req) { const a = req.args ?? {}; return profile_import_try(a.text); }
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => profile_import_try(a.text, done)); }
 	},
 	profile_remove: {
 		args: { name: 'name' },
 		call: function(req) { const a = req.args ?? {}; return profile_remove(a.name); }
+	},
+	// W1446 ED1: the custom-profile editor — read ACL profile_schema / profile_doc_get, write ACL profile_doc_put
+	profile_schema: { call: function() { return profile_schema(); } },
+	profile_doc_get: {
+		args: { name: 'name' },
+		call: function(req) { const a = req.args ?? {}; return profile_doc_get(a.name); }
+	},
+	profile_doc_put: {
+		args: { name: 'name', doc: {}, dry_run: true },
+		call: function(req) { const a = req.args ?? {}; return profile_doc_put(a.name, a.doc, a.dry_run); }
 	},
 	// W1345: the one-time notice of the identity settings an update reset — read ACL = identity_notice; write ACL =
 	// identity_notice_dismiss
@@ -3202,7 +3476,7 @@ const methods = {
 	},
 	profile_try: {
 		args: { set: {}, dry: false, i_understand: false },
-		call: function(req) { const a = req.args ?? {}; return profile_try(a.set, a.dry, a.i_understand); }
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => profile_try(a.set, a.dry, a.i_understand, done)); }
 	},
 
 	omcid_restart: {
@@ -3238,12 +3512,12 @@ const methods = {
 
 	assist_apply: {
 		args: { id: 'id', values: {}, confirm: false },
-		call: function(req) { const a = req.args ?? {}; return assist_apply(a.id, a.values, a.confirm); }
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => assist_apply(a.id, a.values, a.confirm, done)); }
 	},
 
 	assist_undo: {
 		args: { id: 'id', force: false },
-		call: function(req) { const a = req.args ?? {}; return assist_undo(a.id, a.force); }
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => assist_undo(a.id, a.force, done)); }
 	},
 
 	guard_set: {

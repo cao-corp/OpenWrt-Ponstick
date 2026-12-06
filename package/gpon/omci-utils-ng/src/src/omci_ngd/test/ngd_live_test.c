@@ -2137,6 +2137,313 @@ static void t_tree(void)
 	}
 }
 
+/* ---- W1436: the shared fibre (/proc/driver/onu/pon_load): a fake view file per read, the rows' arithmetic ---- */
+struct plv { u64 fec, uss, use, frames, bytes, mc, gen, mode, latched, sweeps, fsum, cb, cn; };
+
+/* the view as the driver prints it (version 2: one key=value per line), parsed as one read at t */
+static void pl_at(struct ngd_pl *p, u64 t, const struct plv *v, u32 ver)
+{
+	char b[1024];
+	int n = snprintf(b, sizeof b,
+			 "pon_load_version=%u\nploam_state=5\nds_fec=%llu\nus_samples=%llu\nus_extent_pm_sum=%llu\nus_skipped=3\n"
+			 "frm_resets=1200\nds_rx_frames=%llu\nds_rx_bytes=%llu\nds_mc_bytes=%llu\nds_mc_gen=%llu\nsweep_mode=%llu\n"
+			 "sweep_latched=%llu\nsweep_trips=%llu\nsweep_last_trip=0x%x\nsweeps=%llu\nds_foreign_bps_sum=%llu\n"
+			 "ds_closed_bytes=%llu\nds_closed_ns=%llu\n",
+			 ver, (unsigned long long)v->fec, (unsigned long long)v->uss, (unsigned long long)v->use,
+			 (unsigned long long)v->frames, (unsigned long long)v->bytes, (unsigned long long)v->mc,
+			 (unsigned long long)v->gen, (unsigned long long)v->mode, (unsigned long long)v->latched,
+			 (unsigned long long)v->latched, v->latched ? 0x40u : 0u, (unsigned long long)v->sweeps,
+			 (unsigned long long)v->fsum, (unsigned long long)v->cb, (unsigned long long)v->cn);
+	ngd_pl_parse(b, (u32)n, t, p);
+}
+
+static void pl_sample(struct ngd_pl_state *S, u64 t, const struct plv *v, s32 cls)
+{
+	struct ngd_pl p;
+	pl_at(&p, t, v, NGD_PL_VERSION);
+	ngd_pl_sample(S, &p, cls);
+}
+
+static void t_pl(void)
+{
+	struct ngd_pl_state S;
+	struct ngd_pl p;
+	struct plv v = { .fec = 1, .uss = 800, .use = 800u * 300u, .frames = 5000000u, .bytes = 0x10000000u, .mc = 7000000u,
+			 .gen = 2, .mode = 1, .sweeps = 10, .fsum = 10u * 400000000ull, .cb = 9000000u, .cn = 900000000u };
+	/* the view: every field, hex included; another version; a read cut short */
+	pl_at(&p, 1000, &v, NGD_PL_VERSION);
+	expect(p.ok && p.have == (1u << NGD_PL_N) - 1u && p.v[NGD_PL_SWEEP_LAST_TRIP] == 0 && p.v[NGD_PL_US_SKIPPED] == 3 &&
+	       p.v[NGD_PL_RX_BYTES] == 0x10000000u && p.v[NGD_PL_CLOSED_NS] == 900000000u, "live: pl: the version-2 view parsed");
+	pl_at(&p, 1000, &v, 3);
+	expect(!p.ok && !p.have, "live: pl: a view of another version is not read");
+	{
+		static const char cut[] = "pon_load_version=2\nds_mc_bytes=5\nds_rx_frames=99999999999\nfoo=1\nbar\nds_mc_gen=7";
+		ngd_pl_parse(cut, (u32)strlen(cut), 5, &p);
+		expect(p.ok && p.have == 1u << NGD_PL_MC_BYTES && p.v[NGD_PL_MC_BYTES] == 5,
+		       "live: pl: an out-of-range 32-bit register, unknown keys and a last line cut short are not read");
+	}
+	/* the first read: no difference yet; the sweep's state needs one read */
+	ngd_pl_init(&S);
+	pl_sample(&S, 10000, &v, NGD_TREE_VARIES);
+	expect(S.us_mean_pm == NGD_LIVE_NULL && S.own_ds_kbps == NGD_LIVE_NULL && S.mc_ds_kbps == NGD_LIVE_NULL &&
+	       S.tree_ds_pm == NGD_LIVE_NULL && S.tree_ds_max_pm == NGD_LIVE_NULL && S.sweep_state == 1,
+	       "live: pl: the first read: every difference null, the sweep measuring");
+	/* steady state, 1 s: 8 windows of 250 permille; 1,000 frames, 1,000,000 payload bytes, 200,000 of them multicast */
+	v.uss += 8; v.use += 8u * 250u; v.frames += 1000u; v.bytes += 1000000u; v.mc += 200000u;
+	pl_sample(&S, 11000, &v, NGD_TREE_VARIES);
+	expect(S.us_mean_pm == 250 && S.own_ds_kbps == 6440 && S.mc_ds_kbps == 1600 && S.tree_ds_pm == NGD_LIVE_NULL,
+	       "live: pl: steady state: upstream mean 250, own (payload + 5 per frame - multicast) x 8 / ms, multicast; no sweep: null");
+	/* the class pinned: no upstream mean; no window sampled: null */
+	v.uss += 8; v.use += 8u * 990u;
+	pl_sample(&S, 12000, &v, NGD_TREE_PINNED);
+	expect(S.us_mean_pm == NGD_LIVE_NULL && S.own_ds_kbps == 0 && S.mc_ds_kbps == 0, "live: pl: the OLT hands out the whole "
+	       "frame (pinned): the upstream mean is null; nothing received: 0 kbit/s");
+	pl_sample(&S, 13000, &v, NGD_TREE_VARIES);
+	expect(S.us_mean_pm == NGD_LIVE_NULL, "live: pl: no upstream window sampled in the tick: null");
+	/* ds_rx_bytes wraps at 2^32 */
+	v.bytes = 0xffff0000u;
+	pl_sample(&S, 14000, &v, NGD_TREE_VARIES);
+	expect(S.own_ds_kbps == NGD_LIVE_NULL, "live: pl: bytes jumping by more than the line carries in 1 s: a new epoch, null");
+	v.bytes = 0x0001fff0u; v.frames += 100u;          /* + 0x2fff0 = 196,592 bytes through the wrap */
+	pl_sample(&S, 15000, &v, NGD_TREE_VARIES);
+	expect(S.own_ds_kbps == (s32)((196592u + 500u) * 8u / 1000u), "live: pl: a 32-bit wrap of ds_rx_bytes is carried on");
+	/* the multicast ports changed: one difference skipped (own too: it subtracts it) */
+	v.mc += 999999999u; v.gen++; v.bytes += 1000u; v.frames += 1u;
+	pl_sample(&S, 16000, &v, NGD_TREE_VARIES);
+	expect(S.mc_ds_kbps == NGD_LIVE_NULL && S.own_ds_kbps == NGD_LIVE_NULL, "live: pl: ds_mc_gen moved: multicast and own null");
+	v.mc += 125000u; v.bytes += 250000u; v.frames += 200u;
+	pl_sample(&S, 17000, &v, NGD_TREE_VARIES);
+	expect(S.mc_ds_kbps == 1000 && S.own_ds_kbps == (s32)((250000u + 1000u - 125000u) * 8u / 1000u),
+	       "live: pl: the next difference after a multicast change counts again");
+	/* multicast a little above the accepted total (two counting points): own 0; far above: null */
+	v.mc += 102000u; v.bytes += 99500u; v.frames += 100u;
+	pl_sample(&S, 18000, &v, NGD_TREE_VARIES);
+	expect(S.own_ds_kbps == 0, "live: pl: multicast within 1/20 above the total: own 0");
+	v.mc += 200000u; v.bytes += 99500u; v.frames += 100u;
+	pl_sample(&S, 19000, &v, NGD_TREE_VARIES);
+	expect(S.own_ds_kbps == NGD_LIVE_NULL && S.mc_ds_kbps == 1600, "live: pl: multicast far above the total: own null");
+	/* counters that went back: null, never negative */
+	v.mc -= 10u; v.uss -= 1u;
+	pl_sample(&S, 20000, &v, NGD_TREE_VARIES);
+	expect(S.mc_ds_kbps == NGD_LIVE_NULL && S.own_ds_kbps == NGD_LIVE_NULL && S.us_mean_pm == NGD_LIVE_NULL,
+	       "live: pl: a counter that went back: null");
+	v.frames = 100u;                                  /* the frame counter reset by hand: a new epoch */
+	pl_sample(&S, 21000, &v, NGD_TREE_VARIES);
+	expect(S.own_ds_kbps == NGD_LIVE_NULL, "live: pl: ds_rx_frames reset: null");
+	/* sweeps: none, one, several; FEC on / off; the cap; impossible */
+	v.cb += 1250000u; v.cn += 100000000u;             /* closed intervals moved but no sweep completed */
+	pl_sample(&S, 22000, &v, NGD_TREE_VARIES);
+	expect(S.tree_ds_pm == NGD_LIVE_NULL, "live: pl: no sweep completed in the tick: tree_ds_pm null");
+	v.sweeps += 1u; v.fsum += 500000000u; v.cb += 1250000u; v.cn += 100000000u;   /* own 100,000 + foreign 500,000 kbit/s */
+	pl_sample(&S, 23000, &v, NGD_TREE_VARIES);
+	expect(S.tree_ds_pm == 600000 * 1000 / 2329728 && S.tree_ds_max_pm == S.tree_ds_pm,
+	       "live: pl: one sweep: (own in the closed intervals + foreign) over the FEC-on capacity");
+	v.fec = 0; v.sweeps += 1u; v.fsum += 500000000u; v.cb += 1250000u; v.cn += 100000000u;
+	pl_sample(&S, 24000, &v, NGD_TREE_VARIES);
+	expect(S.tree_ds_pm == 600000 * 1000 / 2486400, "live: pl: FEC off: the larger capacity");
+	v.fec = 1; v.sweeps += 3u; v.fsum += 1200000000u; v.cb += 3750000u; v.cn += 300000000u;   /* foreign mean 400,000 */
+	pl_sample(&S, 25000, &v, NGD_TREE_VARIES);
+	expect(S.tree_ds_pm == 500000 * 1000 / 2329728 && S.tree_ds_max_pm == 600000 * 1000 / 2329728,
+	       "live: pl: several sweeps: their mean foreign rate; the window keeps the highest");
+	v.sweeps += 1u; v.fsum += 2400000000ull; v.cb += 1250000u; v.cn += 100000000u;   /* 2,500,000 kbit/s: above the capacity */
+	pl_sample(&S, 26000, &v, NGD_TREE_VARIES);
+	expect(S.tree_ds_pm == 1000 && S.tree_ds_max_pm == 1000, "live: pl: above the capacity: 1000");
+	v.sweeps += 1u; v.fsum += 2600000000ull; v.cb += 1250000u; v.cn += 100000000u;   /* beyond what the line carries */
+	pl_sample(&S, 27000, &v, NGD_TREE_VARIES);
+	expect(S.tree_ds_pm == NGD_LIVE_NULL, "live: pl: a rate the line cannot carry: null");
+	expect(ngd_pl_tree_ds_max_pm(&S, 26000 + NGD_TREE_WIN_MS) == NGD_LIVE_NULL &&
+	       ngd_pl_tree_ds_max_pm(&S, 25000 + NGD_TREE_WIN_MS) == 1000, "live: pl: the window drops values older than WIN_MS");
+	/* W1437 PL2: the figure HELD — a read with no new figure keeps the last one until it is NGD_PL_TREE_HOLD_MS old; the next
+	   figure covers everything since the read the last one was computed to; only fresh figures enter the peak window */
+	{
+		struct ngd_pl_state H;
+		struct plv w = v;
+
+		w.fec = 1; w.mode = 1; w.latched = 0;
+		ngd_pl_init(&H);
+		pl_sample(&H, 40000, &w, NGD_TREE_VARIES);
+		w.sweeps += 8u; w.fsum += 8u * 500000000ull; w.cb += 1250000u; w.cn += 100000000u;
+		pl_sample(&H, 41000, &w, NGD_TREE_VARIES);
+		expect(H.tree_ds_pm == 600000 * 1000 / 2329728, "live: pl: held: a figure");
+		w.cb += 1250000u; w.cn += 100000000u;
+		pl_sample(&H, 42000, &w, NGD_TREE_VARIES);
+		expect(H.tree_ds_pm == 600000 * 1000 / 2329728 && H.n == 1, "live: pl: held: no new figure in the read: the last one");
+		pl_sample(&H, 41000 + NGD_PL_TREE_HOLD_MS + 1, &w, NGD_TREE_VARIES);
+		expect(H.tree_ds_pm == NGD_LIVE_NULL, "live: pl: held: older than the hold: null");
+		w.sweeps += 2u; w.fsum += 2u * 400000000ull; w.cb += 1250000u; w.cn += 100000000u;
+		pl_sample(&H, 47000, &w, NGD_TREE_VARIES);
+		expect(H.tree_ds_pm == 500000 * 1000 / 2329728 && H.n == 2,
+		       "live: pl: held: the next figure covers the closed intervals since the last figure's read");
+	}
+	/* the sweep latched by a safety check: state 2, no sweep, no figure */
+	v.mode = 0; v.latched = 1;
+	pl_sample(&S, 28000, &v, NGD_TREE_VARIES);
+	expect(S.sweep_state == 2 && S.tree_ds_pm == NGD_LIVE_NULL, "live: pl: the sweep latched: state 2, tree_ds_pm null");
+	v.latched = 0;
+	pl_sample(&S, 29000, &v, NGD_TREE_VARIES);
+	expect(S.sweep_state == 0, "live: pl: the sweep off: state 0");
+	/* another version mid-run: every row null; the next version-2 read is a first read again */
+	pl_at(&p, 30000, &v, 3);
+	ngd_pl_sample(&S, &p, NGD_TREE_VARIES);
+	expect(S.sweep_state == NGD_LIVE_NULL && S.own_ds_kbps == NGD_LIVE_NULL, "live: pl: a read of another version: null");
+	pl_sample(&S, 31000, &v, NGD_TREE_VARIES);
+	expect(S.own_ds_kbps == NGD_LIVE_NULL && S.sweep_state == 0, "live: pl: after it, a first read again");
+	/* a minute between two samples (no page open): exact when only one difference fits the frames' payload ... */
+	v.frames += 1000000u; v.bytes = (v.bytes + 3000000000u) & 0xffffffffu; v.mc += 30000000u;
+	pl_sample(&S, 91000, &v, NGD_TREE_VARIES);
+	expect(S.own_ds_kbps == (s32)((3000000000ull + 5000000u - 30000000u) * 8u / 60000u),
+	       "live: pl: a minute's gap, one wrap at most possible: exact");
+	/* ... null where two would fit (more than 2^32 bytes could have passed), exact with the 1-s reads in between */
+	v.frames += 10200000u; v.bytes = (v.bytes + 15000000000ull) & 0xffffffffu; v.mc += 30000000u;
+	pl_sample(&S, 151000, &v, NGD_TREE_VARIES);
+	expect(S.own_ds_kbps == NGD_LIVE_NULL, "live: pl: a minute's gap at 2 Gbit/s without the reads between: null");
+	for (u32 i = 1; i <= 60u; i++) {
+		v.frames += 170000u;
+		v.bytes = (v.bytes + 250000000u) & 0xffffffffu;
+		if (i < 60u) {
+			pl_at(&p, 151000u + 1000u * i, &v, NGD_PL_VERSION);
+			ngd_pl_keep(&S, &p);
+		}
+	}
+	v.mc += 30000000u;
+	pl_sample(&S, 211000, &v, NGD_TREE_VARIES);
+	expect(S.own_ds_kbps == (s32)((60ull * (250000000u + 850000u) - 30000000u) * 8u / 60000u),
+	       "live: pl: a minute at 2 Gbit/s with the 1-s reads between: exact");
+	/* the rows' wiring (contract: three of them kept 24 h) */
+	{
+		static const char *const id[] = { "pon.tree_us_mean_pm", "pon.own_ds_kbps", "pon.mc_ds_kbps", "pon.tree_ds_pm",
+						   "pon.tree_ds_max_pm", "pon.sweep_state" };
+		static const u8 op[] = { NGD_OP_PL_US_MEAN, NGD_OP_PL_OWN_DS, NGD_OP_PL_MC_DS, NGD_OP_PL_TREE_DS,
+					 NGD_OP_PL_TREE_DS_MAX, NGD_OP_PL_SWEEP };
+		static const u8 kind[] = { NGD_LK_GAUGE, NGD_LK_GAUGE, NGD_LK_GAUGE, NGD_LK_GAUGE, NGD_LK_STATE, NGD_LK_STATE };
+		static const bool slow[] = { true, true, false, true, false, false };
+		u32 bad = 0;
+		for (u32 i = 0; i < ARRAY_LEN(id); i++) {
+			u32 r = row_of(id[i]);
+			if (r >= NGD_LIVE_N || ngd_live_rows[r].src != NGD_LS_TREE || ngd_live_rows[r].op != op[i] ||
+			    ngd_live_rows[r].kind != kind[i] || ngd_live_rows[r].per != NGD_LIVE_PER_FAST ||
+			    !(ngd_live_rows[r].fl & NGD_LIVE_F_SLOW) != !slow[i])
+				bad++;
+		}
+		expect(!bad, "live: pl: the six rows' wiring");
+	}
+}
+
+
+/* W1437 (part YL): a gpe_gem_port view as the driver prints it (gpe_gem_port_dump's header and row format); row[i] = {Port-ID,
+ * GPIX, OMCI, multicast, decryption, direction}. Returns its length. */
+static u32 yl_gp_text(char *b, u32 cap, const u32 (*row)[6], u32 n)
+{
+	u32 len = (u32)snprintf(b, cap, "GEM PORT ID  GEM PORT IDX  OMCI  MC  ENCRYPT  DIR\n");
+	for (u32 i = 0; i < n && len < cap; i++)
+		len += (u32)snprintf(b + len, cap - len, "%11d  %12d  %4d  %2d  %7d  %3d\n", (int)row[i][0], (int)row[i][1],
+				     (int)row[i][2], (int)row[i][3], (int)row[i][4], (int)row[i][5]);
+	return len;
+}
+
+/* W1437 (part YL): the owner's four readings — the GEM port view counted, the host lane's sums, and the rows' wiring */
+static void t_yl(void)
+{
+	static const u32 rows[5][6] = {
+		{ 1, 0, 1, 0, 0, 3 },          /* the OMCI channel: not a data port */
+		{ 1100, 1, 0, 0, 1, 3 },       /* data, both directions, decrypted */
+		{ 1101, 2, 0, 0, 0, 2 },       /* data, downstream only, clear */
+		{ 1102, 3, 0, 0, 1, 1 },       /* upstream only: not counted */
+		{ 4000, 4, 0, 1, 0, 2 },       /* the multicast port: not counted */
+	};
+	static char gp[1024];
+	static const char hl[] = "port=0\npoll=serdes\nspeed=2500\nan=on\nin_sync=yes\ndecision=page\npolls=1200\nsync_losses=9\n"
+				 "rekicks=1\nrate_switches=0\nbringups=1\nan_pages=2\nan_fallbacks=0\nsgmii_swaps=0\nlink=up\nlook=none\n"
+				 "looks=40\nloss_gone_reread=3\nloss_gone_4ms=1\nloss_gone_12ms=0\nloss_gone_28ms=2\nloss_gone_60ms=0\n"
+				 "loss_gone_124ms=1\nloss_down_1s=1\nloss_down_10s=0\nloss_down_longer=1\nloss_down_open=0\n"
+				 "rx_code_errors=4294967290\nrx_code_errors_full=0\n";
+	struct ngd_hl h;
+	s64 v = 0, w = 0, x = 0;
+	u32 rw[5][6], n;
+	struct ngd_gp g;
+	n = yl_gp_text(gp, sizeof gp, rows, 5);
+	ngd_gp_parse(gp, n, NGD_GP_FILE, &g);
+	expect(g.have && g.ds == 2 && g.ds_enc == 1, "live: yl: downstream data ports counted (not OMCI, not multicast, not "
+	       "upstream-only) and the decrypted ones among them");
+	n = yl_gp_text(gp, sizeof gp, rows, 0);
+	ngd_gp_parse(gp, n, NGD_GP_FILE, &g);
+	expect(g.have && g.ds == 0 && g.ds_enc == 0, "live: yl: no GEM port (the header alone): 0 and 0, not null");
+	n = yl_gp_text(gp, sizeof gp, rows, 5);
+	ngd_gp_parse(gp, n, n + 1u, &g);
+	expect(!g.have, "live: yl: a read that filled the buffer (possibly cut) is null");
+	ngd_gp_parse(gp, n - 1u, NGD_GP_FILE, &g);
+	expect(!g.have, "live: yl: a view whose last line has no newline is null");
+	ngd_gp_parse(gp + 1, n - 1u, NGD_GP_FILE, &g);
+	expect(!g.have, "live: yl: a text that does not open with the view's header is null");
+	ngd_gp_parse("", 0, NGD_GP_FILE, &g);
+	expect(!g.have, "live: yl: an absent or empty view is null");
+	memcpy(rw, rows, sizeof rw);
+	rw[0][5] = 7;
+	n = yl_gp_text(gp, sizeof gp, (const u32 (*)[6])rw, 5);
+	ngd_gp_parse(gp, n, NGD_GP_FILE, &g);
+	expect(!g.have, "live: yl: a direction outside 1-3 makes the whole view null");
+	memcpy(rw, rows, sizeof rw);
+	rw[3][4] = 2;
+	n = yl_gp_text(gp, sizeof gp, (const u32 (*)[6])rw, 5);
+	ngd_gp_parse(gp, n, NGD_GP_FILE, &g);
+	expect(!g.have, "live: yl: a flag other than 0/1 makes the whole view null");
+	{	/* a line of five fields, or seven */
+		static const char five[] = "GEM PORT ID  x\n 1 0 0 0 1\n", seven[] = "GEM PORT ID  x\n 1 0 0 0 1 2 9\n";
+		ngd_gp_parse(five, sizeof five - 1, NGD_GP_FILE, &g);
+		expect(!g.have, "live: yl: a line of five fields is null");
+		ngd_gp_parse(seven, sizeof seven - 1, NGD_GP_FILE, &g);
+		expect(!g.have, "live: yl: a line of seven fields is null");
+	}
+	ngd_hl_parse(hl, sizeof hl - 1, &h);
+	expect(ngd_hl_value(&h, NGD_OP_HL_RX_ERR, &v) && v == 4294967290ll && ngd_hl_value(&h, NGD_OP_HL_ABSORBED, &w) && w == 7 &&
+	       ngd_hl_value(&h, NGD_OP_HL_DOWN, &x) && x == 2, "live: yl: host lane: the 32-bit error count, every loss_gone_* "
+	       "class summed (3+1+0+2+0+1), the three loss_down_* summed");
+	{
+		static const char none[] = "port=-1\npoll=none\nrx_code_errors=0\nloss_gone_reread=0\nloss_down_1s=0\nloss_down_10s=0\n"
+					   "loss_down_longer=0\n";
+		static const char old[] = "port=0\npoll=serdes\npolls=5\nsync_losses=1\n";                 /* B56 only */
+		static const char part[] = "port=0\npoll=sgmii\nloss_gone_reread=1\nloss_down_1s=1\nloss_down_10s=1\n";
+		static const char wide[] = "port=0\npoll=fixed\nloss_gone_reread=4294967295\nloss_gone_4ms=2\nloss_down_1s=2147483648\n"
+					  "loss_down_10s=1\nloss_down_longer=0\n";
+		ngd_hl_parse(none, sizeof none - 1, &h);
+		expect(!ngd_hl_value(&h, NGD_OP_HL_RX_ERR, &v) && !ngd_hl_value(&h, NGD_OP_HL_ABSORBED, &v) &&
+		       !ngd_hl_value(&h, NGD_OP_HL_DOWN, &v), "live: yl: no host lane (port -1, poll none): every lane row null");
+		ngd_hl_parse(old, sizeof old - 1, &h);
+		expect(!ngd_hl_value(&h, NGD_OP_HL_RX_ERR, &v) && !ngd_hl_value(&h, NGD_OP_HL_ABSORBED, &v) &&
+		       !ngd_hl_value(&h, NGD_OP_HL_DOWN, &v), "live: yl: a driver before the confirmation: null, never 0");
+		ngd_hl_parse(part, sizeof part - 1, &h);
+		expect(ngd_hl_value(&h, NGD_OP_HL_ABSORBED, &v) && v == 1 && !ngd_hl_value(&h, NGD_OP_HL_DOWN, &v),
+		       "live: yl: loss_down without all three lines is null");
+		ngd_hl_parse(wide, sizeof wide - 1, &h);
+		expect(ngd_hl_value(&h, NGD_OP_HL_ABSORBED, &v) && v == 1 && ngd_hl_value(&h, NGD_OP_HL_DOWN, &w) && w == 1,
+		       "live: yl: the sums are published mod 2^31");
+		ngd_hl_parse(hl, 40, &h);                     /* cut inside the lines: nothing past the cut */
+		expect(!ngd_hl_value(&h, NGD_OP_HL_ABSORBED, &v), "live: yl: a read cut short reads no later line");
+	}
+	{	/* the rows' wiring */
+		static const char *const id[] = { "pon.ds_ports", "pon.ds_ports_enc", "pon.us_refused_ps", "lane.rx_err_ps",
+						  "lane.loss_absorbed", "lane.loss_down" };
+		static const u8 src[] = { NGD_LS_GEM_PORTS, NGD_LS_GEM_PORTS, NGD_LS_CLI, NGD_LS_HOST_LANE, NGD_LS_HOST_LANE,
+					  NGD_LS_HOST_LANE };
+		static const u8 op[] = { NGD_OP_GP_DS, NGD_OP_GP_DS_ENC, NGD_OP_INT, NGD_OP_HL_RX_ERR, NGD_OP_HL_ABSORBED,
+					 NGD_OP_HL_DOWN };
+		static const u8 kind[] = { NGD_LK_STATE, NGD_LK_STATE, NGD_LK_RATE, NGD_LK_RATE, NGD_LK_STATE, NGD_LK_STATE };
+		static const u8 per[] = { NGD_LIVE_PER_SLOW, NGD_LIVE_PER_SLOW, NGD_LIVE_PER_MID, NGD_LIVE_PER_FAST,
+					  NGD_LIVE_PER_FAST, NGD_LIVE_PER_FAST };
+		u32 bad = 0, al = row_of("pon.us_alloc_ps"), rf = row_of("pon.us_refused_ps");
+		for (u32 i = 0; i < ARRAY_LEN(id); i++) {
+			u32 r = row_of(id[i]);
+			if (r >= NGD_LIVE_N || ngd_live_rows[r].src != src[i] || ngd_live_rows[r].op != op[i] ||
+			    ngd_live_rows[r].kind != kind[i] || ngd_live_rows[r].per != per[i] || ngd_live_rows[r].fl != 0)
+				bad++;
+		}
+		expect(!bad, "live: yl: the six rows' wiring (none kept 24 h)");
+		expect(al < NGD_LIVE_N && rf < NGD_LIVE_N && ngd_live_rows[rf].cli == ngd_live_rows[al].cli &&
+		       str_eq(ngd_live_rows[rf].key, "allocations_lost") && ngd_live_rows[rf].width == NGD_LIVE_W32 &&
+		       ngd_live_rows[rf].mul == 1000 && ngd_live_rows[rf].per == ngd_live_rows[al].per,
+		       "live: yl: pon.us_refused_ps = the same gtctcg reply as pon.us_alloc_ps (allocations_lost, 32-bit), no new call");
+	}
+}
 int main(int argc, char **argv)
 {
 	if (argc == 2 && str_eq(argv[1], "--ids")) {
@@ -2175,6 +2482,8 @@ int main(int argc, char **argv)
 	t_shaper();
 	t_gtot();
 	t_tree();
+	t_pl();
+	t_yl();
 	SAY("ngd_live_test: %d checks, %d failures\n", checks, fails);
 	return fails ? 1 : 0;
 }

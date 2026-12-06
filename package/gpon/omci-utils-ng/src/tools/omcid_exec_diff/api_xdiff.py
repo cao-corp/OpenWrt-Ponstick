@@ -107,6 +107,7 @@ import status_check  # noqa: E402  (W1150: the TV document's shape is the status
 
 REPO = cli_xdiff.ROOT_REPO
 TOP = os.path.realpath(os.path.join(HERE, "..", ".."))
+XDIFF_OBJ_DIR = "build/mips/omcidobj/"    # the daemon's objects, one per source (src/omcid/tool.mk OMCID_OBJS, W1438)
 IMAGE_ROOT = os.path.join(REPO, "openwrt-build/openwrt/build_dir/target-mips_24kc_musl/root-lantiq")
 TL = os.path.join(REPO, "port_scoping/tester_logs")
 LIVE_DIR = os.path.join(REPO, "device_backup/live_baseline_r649_stock2omcid_20261014")
@@ -143,6 +144,9 @@ METHOD_CASES = {
     "profile_export": "profile_export_doc",   # W1189 (package C2): the profile in force as ONE device entry — exactly its four
                                       # members, the base the status document names, every change a row of its form; twice the
                                       # same; == through the image's ubus CLI (cli_cross)
+    "unit_cells": "unit_cells_doc",   # W1446 ED3: the editor's read of the card identity — the six kinds at their widths, every
+                                      # cell a kind of a card (class 5 / 6) with a default (and a unit value) of exactly its size,
+                                      # no coordinate twice; twice the same
     "reload": "check_session",        # the events check's reregister; omcid_exec_diff.py --reload (TASKS #620)
     "reregister": "check_session",
 }
@@ -677,9 +681,18 @@ def cli_cross(lv, where):
 # daemon's answer (services_doc), the hand-written fixture omci-utils-ng/tests/fixtures/service_map/*.json and the selftest's
 # mutants; Part 3 (the readers) may move it next to the status schema's checks. A top-level member whose name starts with "_" is
 # not the schema's (a fixture's provenance, "_source"); the daemon writes none.
-SM_TOP = ("tool", "v", "pid", "mib_gen", "compiled_ms", "router_point", "lan", "untagged", "service_check", "services", "tconts",
-          "local", "overlay", "conflicts", "unknown", "updated_s")      # W1007: pid + updated_s, the header that gives the map an
-# age; untagged + service_check: the producer's members since W1090 / W1093 (W1147 found this list without them, every fixture refused)
+def _sm_top():
+    """the Service Map's top-level members, from the status schema itself (tools.service_map): this list was kept by hand and fell
+    behind the producer twice (W1147: untagged, service_check; 2026-12-03: not_run, not_run_more, since W1439)"""
+    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/common/status_schema_v1.json")
+    top = tuple((json.load(open(f)).get("tools") or {}).get("service_map") or ())
+    if "services" not in top or "router_point" not in top:
+        print("api_xdiff: BROKEN PROBE: the status schema names no Service Map (tools.service_map) in %s" % f, flush=True)
+        sys.exit(2)
+    return top
+
+
+SM_TOP = _sm_top()
 SM_SERVICE = ("id", "bridge", "ani", "gems", "gem_ports", "mc", "us", "ds", "role", "delivered", "why", "rules",
               "absent_uni", "igmp")      # W995: absent_uni (bool) and igmp (null unless multicast) on every service
 SM_LOCAL = ("untag", "tvlan", "mgmt_vid", "mgmt_delivered", "mgmt_placed", "mgmt_why", "mgmt_reason", "refused")   # W1010: + the
@@ -889,6 +902,40 @@ def olt_asked_doc(lv, where):
     f = os.path.join(lv.root.R, "var/run/omci-ng/olt_asked.json")
     if os.path.isfile(f):
         out += ["%s: olt_asked.json: %s" % (where, p) for p in status_check.validate_text(open(f).read(), "olt_asked", [])]
+    return out
+
+
+UNIT_KINDS = [(5, 4, 20), (5, 5, 20), (6, 3, 8), (6, 4, 14), (6, 5, 4), (6, 9, 20)]   # (gpon_keys GKF_UCELL: class, attr, bytes)
+
+
+def unit_cells_doc(lv, where):
+    """W1446 ED3 (TASKS #871): `unit_cells` answers the card identity the editor shows — `kinds` exactly the six coordinate kinds at
+    their widths, `cells` one row per kind of every cardholder / circuit pack the model in force presents ({class, instance, attr,
+    size, from: module | shown, default: the model's bytes as 2 x size hex digits, unit: null or the unit's own value at the same
+    width}), no coordinate twice, `set_aside` a list; twice the same with nothing between"""
+    a, b = lv.call("unit_cells"), lv.call("unit_cells")
+    if not isinstance(a, dict) or "_status" in a:
+        return ["%s: unit_cells answered %r" % (where, a)]
+    out = []
+    if a != b:
+        out.append("%s: unit_cells answered two different documents back to back" % where)
+    kinds = [(k.get("class"), k.get("attr"), k.get("size")) for k in a.get("kinds") or [] if isinstance(k, dict)]
+    if kinds != UNIT_KINDS:
+        out.append("%s: unit_cells kinds %r, want %r" % (where, kinds, UNIT_KINDS))
+    width = {(c, at): w for c, at, w in UNIT_KINDS}
+    seen = set()
+    hexrx = re.compile(r"^[0-9a-f]*$")
+    if not isinstance(a.get("cells"), list) or not isinstance(a.get("set_aside"), list):
+        return out + ["%s: unit_cells: cells %r / set_aside %r are not lists" % (where, type(a.get("cells")), type(a.get("set_aside")))]
+    for c in a["cells"]:
+        co = (c.get("class"), c.get("instance"), c.get("attr")) if isinstance(c, dict) else None
+        w = width.get((co[0], co[2])) if co else None
+        ok = (w is not None and c.get("size") == w and c.get("from") in ("module", "shown") and isinstance(c.get("default"), str) and
+              len(c["default"]) == 2 * w and hexrx.match(c["default"]) and
+              (c.get("unit") is None or (isinstance(c["unit"], str) and len(c["unit"]) == 2 * w and hexrx.match(c["unit"]))))
+        if not ok or co in seen:
+            out.append("%s: unit_cells: a cell that is no kind at its width, or named twice: %r" % (where, c))
+        seen.add(co)
     return out
 
 
@@ -1311,14 +1358,15 @@ class ConsumerBox:
 # THE ORACLE ROUTE (W906, after #658 W910): OUR omcid's TEXT — md / meg through the real omci_pipe — read by the tests' parser
 # (src/mib/test/pipe_oracle.uc) into a mib.dump, answered by the API model (tools/fake_omcid_api.uc) in this process to the SAME
 # module the shipped program loads (mib.uc). What the text cannot carry comes from OUR omcid's API (/tmp/real.json, written by
-# the harness just before): mib.state (gen, seq, quiet_ms, last_reset, …)
+# the harness just before): mib.state (gen, seq, quiet_ms, last_reset, …) and (r684 part MB2) mib.dump's class `layout` / `added`
+# — whose layout each class is, which no text verb prints (pipe_oracle.uc `stated`)
 ORACLE_RUN_UC = r"""'use strict';
 const fs = require('fs');
 const O = loadfile('/tmp/pipe_oracle.uc')();
-const d = O.dump({ pipe: '/opt/lantiq/bin/omci_pipe' });
+const R = json(fs.readfile('/tmp/real.json'));
+const d = O.dump({ pipe: '/opt/lantiq/bin/omci_pipe', stated: R.stated });
 if (d.error) { print(sprintf('%J\n', { error: 'the oracle: ' + d.error })); exit(0); }
 delete d.pipe_calls;
-const R = json(fs.readfile('/tmp/real.json'));
 for (let k in ['gen', 'seq', 'data_sync', 'omcc']) d[k] = R.state[k];
 const st = {};
 for (let k, v in R.state) if (k != 'ok') st[k] = v;
@@ -1397,7 +1445,13 @@ def consumers(lv, work, where):
     if not isinstance(st, dict) or st.get("ok") is not True:
         out["diffs"].append("BROKEN PROBE: the API's mib.state did not answer (%r)" % (str(st)[:200],))
         return out
-    open(os.path.join(cb.root, "tmp/real.json"), "w").write(json.dumps({"state": st}))
+    # (r684 part MB2: and whose each class's layout is — mib.dump's class `layout` / `added`, which no text prints)
+    _p, _m, meta = dump_all(lv, values=False)
+    if _m is None:
+        out["diffs"].append("BROKEN PROBE: the API's mib.dump did not answer (%r)" % (str(meta)[:200],))
+        return out
+    stated = {c: {"layout": v.get("layout"), "added": v.get("added")} for c, v in meta.items()}
+    open(os.path.join(cb.root, "tmp/real.json"), "w").write(json.dumps({"state": st, "stated": stated}))
     rc1, o1, e1 = cb.run(["/usr/bin/ucode", "/tmp/oracle_run.uc"])
     try:
         x, d2 = json.loads(o1), json.loads(o2)
@@ -2184,15 +2238,24 @@ def build_mutant(x, mid, path, needle, repl, work):
     if not line:
         broken("mutant %s: no link line from make -n" % mid)
     cmd = line[-1].replace("-o build/mips/omcid_xdiff", "-o " + os.path.join(d, "omcid_xdiff"))
-    if (" " + path + " ") in cmd + " ":
-        cmd = cmd.replace(" " + path, " " + mpath)
+    # W1438: the link line names the daemon's OBJECTS (src/omcid/tool.mk OMCID_OBJS: build/mips/omcidobj/<source>.o, built by
+    # the tree's make) and compiles omcidev_wrap.c; a source of the daemon is its object on the line, and the mutated copy
+    # replaces that object (compiled by this command, with its flags). on_line: {source: the token that stands for it}
+    on_line = {}
+    for t in cmd.split():
+        if t.startswith(XDIFF_OBJ_DIR) and t.endswith(".o"):
+            on_line[t[len(XDIFF_OBJ_DIR):-2] + ".c"] = t
+        elif t.endswith(".c"):
+            on_line[t] = t
+    if path in on_line:
+        cmd = (cmd + " ").replace(" " + on_line[path] + " ", " " + mpath + " ", 1).rstrip()
     else:
         # W811 + W815 (2026-10-18, found by both): a file the daemon compiles by #include (omio_entry.c, inside
         # omcid_sys_hook.c as "../omci_io/omio_entry.c") is not on the link line — a plain replace silently built the
         # UNMUTATED daemon and the mutant "survived" (W815 refused such a file). The includer is copied beside the mutated
         # file with that one #include pointed at it, and the copy replaces the includer on the line; a file no source on the
         # line includes is still refused
-        srcs = [t for t in cmd.split() if t.endswith(".c") and os.path.isfile(os.path.join(TOP, t))]
+        srcs = [t for t in on_line if os.path.isfile(os.path.join(TOP, t))]
         hit = None
         for t in srcs:
             txt = open(os.path.join(TOP, t), errors="replace").read()
@@ -2205,7 +2268,8 @@ def build_mutant(x, mid, path, needle, repl, work):
         t, txt, line_inc = hit
         ipath = os.path.join(d, "incl_" + os.path.basename(t))
         open(ipath, "w").write(txt.replace(line_inc, '#include "%s"' % mpath, 1))
-        cmd = cmd.replace(" " + t, " " + ipath).replace(" -o ", " -I%s -o " % os.path.join(TOP, os.path.dirname(t)), 1)
+        cmd = (cmd + " ").replace(" " + on_line[t] + " ", " " + ipath + " ", 1).rstrip()
+        cmd = cmd.replace(" -o ", " -I%s -o " % os.path.join(TOP, os.path.dirname(t)), 1)
     # the mutated copy lives elsewhere: its quoted includes must still find the tree's headers
     cmd = cmd.replace(" -o ", " -I%s -I%s -o " % (os.path.join(TOP, os.path.dirname(path)), os.path.join(TOP, "src/omcid")), 1)
     env = dict(os.environ, STAGING_DIR=os.path.join(REPO, "openwrt-build/openwrt/staging_dir"))
@@ -2266,8 +2330,9 @@ def check_session(x, sess, checks, work, build, abi):
             d7 = olt_asked_doc(lv, "end")                 # W1158: what the OLT asked
             d8 = profile_export_doc(lv, "end")            # W1189: the export of the profile in force
             d9 = profile_resolve_doc(lv, "end")           # W1230: the draft's preview
+            d10 = unit_cells_doc(lv, "end")               # W1446 ED3: the card identity's read
             out.setdefault("equiv", []).append({"at": "end (after the then-reset MIB reset)", "mes": n, "attrs": n2,
-                                                "diffs": d + d2 + d3 + d4 + d5 + d6 + d7 + d8 + d9})
+                                                "diffs": d + d2 + d3 + d4 + d5 + d6 + d7 + d8 + d9 + d10})
         if "property" in checks:
             for _ in range(3):                    # back to back at idle: what moves with no frame
                 _p, m1, _m = dump_all(lv)

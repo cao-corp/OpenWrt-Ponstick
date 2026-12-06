@@ -11,7 +11,8 @@ only (gen_vectors.make_goi: FAKE calibrations; invented serials, MACs, passwords
 Cases (every name starts with "sbx:"; ue_mutate.py keys on them):
   snapshot      written with the chip line, compare-first (a second run leaves the file's inode and mtime), the chip line kept
                 across runs, runtime variables left out, 0600, a damaged env -> rc 1
-  writethrough  `omng config_onu reload` (its switchasc knob — the verb left the shipped program with W908 F-F) changes asc0
+  writethrough  `omng config_onu reload` (its switchasc knob, after the owner changed gpon.onu.asc since the last reload — the
+                intent record, W1410 UART; the verb left the shipped program with W908 F-F) changes asc0
                 -> the snapshot follows (the chip line kept); a no-op run writes nothing
   plan          read-only (the whole tree byte-identical after), the document valid, no VALUE of either module in it
   same          the module's own archive after LCT / console / bootdelay / olt_type / anchor changes: all back in the env and the
@@ -399,10 +400,14 @@ def case_snapshot(a):
 
 
 def case_writethrough(a):
-    b = Box(a, "wt").build("A", gpon=gpon_text("A", "\toption asc '1'\n"))
+    # W1410 UART: a Save & Apply switches the console only on the owner's CHANGE of gpon.onu.asc (config_onu's intent record) —
+    # a first reload records the console off, then the owner ticks it
+    b = Box(a, "wt").build("A", gpon=gpon_text("A"))
+    b.run("config_onu", "reload")
     b.run("unit_env", "snapshot")
     s0 = b.get("etc/omci-ng/unit_env.snapshot")
     chip = [l for l in s0.split(b"\n") if l.startswith(b"# chip ")][0]
+    b.put("etc/config/gpon", gpon_text("A", "\toption asc '1'\n"))
     rc, out, err = b.run("config_onu", "reload")
     e = b.env()
     s1 = b.get("etc/omci-ng/unit_env.snapshot")

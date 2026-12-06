@@ -41,10 +41,21 @@ const VIA = (getenv('OMNG_AGENT_VIA') == 'api') ? 'api' : 'module';
 const VERSION = 'omci-utils-ng agent 1';
 
 const DEFAULT_REVERT_S = 300, MAX_REVERT_S = 3600;
+// THE BOUNDED TRIAL (W1440 part TU; the owner's rule of 2026-12-01: a trial that can cut the line reverts ON THE UNIT within
+// 120 s, saves its own evidence BEFORE reverting, and reverts ONCE). `try --bounded`: the changes are ONE experiment, applied
+// together (one config change event per package: ONE re-registration), and the revert timer (ag_timer.c) reverts it at its
+// deadline ALWAYS — no confirm, no extend, no join, no keep-if-held, no other trigger first, no cool-down. COLLECT_S before the
+// deadline the timer starts the evidence collector (trial_collect.uc, its own process and session): one archive on the overlay
+// (A.evidence/E<n>.tgz, 0600, at most ARCHIVE_MAX_KB), refused before anything is written when the overlay has less than
+// ARCHIVE_MAX_KB + FREE_RESERVE_KB free. The revert never waits for the collector: a collector still running at the revert is
+// killed (its session) and what it had gathered is packed after the restore. The verdict line goes beside the archive
+// (E<n>.verdict), to the system log and to the closing reply. Both are deleted by: rm /etc/omci-ng/agent/evidence/E<n>.*
+const BOUNDED_MAX_S = 120, BOUNDED_MIN_S = 30, COLLECT_S = 25, ARCHIVE_MAX_KB = 192, FREE_RESERVE_KB = 64;
 // DOC_MAX: agent.json's bound — the logger packs a status document only up to 64 KiB (pon_watch.c OMNG_MAX_BYTES), and the
 // document carries EVERY experiment the journal holds (W1032 F11: the user's decision, every try / confirm / revert in the report;
 // it carried the last 20). Only past this bound do the oldest entries stay out (the journal's two generations stay far below it).
 const HISTORY_MAX = 16384, OLD_MAX = 32768, DOC_MAX = 60 * 1024;
+const RUN_TAIL = 4096;          // the bytes of a run's stdout and of its stderr the reply carries: all the run keeps (cmd_run)
 // <door table: gen_ref.py renders it into the reference's safety topic — edit HERE, then run the generator>
 // THE ONE-WAY DOORS, BY EFFECT (W1037). The user's principle (2026-10-28): every ONE-WAY action passes only with
 // --accept-one-way=DOOR, never refused once acknowledged. A door is WHAT AN ACTION DOES to the module — the calibration, the boot
@@ -268,25 +279,27 @@ const NO_STOP = { omci_agent: true };
 // <generated verbs: src/agent/ref/gen_ref.py writes this block from src/agent/ref/agent_ref.in — edit the source, run it>
 // each write verb's options for opts_parse: flags (no value), values (one value), accept (the doors --accept-one-way=DOOR names)
 const OPTS = {
-	try: { accept: [ 'goi_config', 'identity' ], flags: [ 'dry-run', 'permanent', 'keep-if-held', 'across-reboot', 'i-understand' ], values: [ 'revert-after', 'heartbeat', 'join', 'note' ] },
+	try: { accept: [ 'goi_config', 'identity' ], flags: [ 'dry-run', 'bounded', 'wait', 'permanent', 'keep-if-held', 'across-reboot', 'i-understand' ], values: [ 'revert-after', 'heartbeat', 'join', 'note' ] },
 	confirm: { accept: [  ], flags: [  ], values: [  ] },
 	revert: { accept: [  ], flags: [ 'force', 'i-understand' ], values: [ 'why' ] },
 	extend: { accept: [  ], flags: [  ], values: [ 'by' ] },
 	do: { accept: [  ], flags: [ 'i-understand' ], values: [ 'why' ] },
 	run: { accept: [ 'goi_config', 'uboot', 'slot', 'wipe', 'identity', 'github' ], flags: [  ], values: [ 'why', 'timeout' ] },
 	close: { accept: [  ], flags: [  ], values: [ 'why', 'trigger' ] },
+	collect: { accept: [  ], flags: [  ], values: [  ] },
 	doc: { accept: [  ], flags: [  ], values: [  ] },
 };
 // each write verb's reply members (its `out` line + the envelope ok code error rc; a nested object's / list item's members):
 // reply() refuses to answer with a member this table lacks (rc 6 internal) — the reference documents every member
 const OUT = {
-	try: { ask: true, attempts_24h: true, changes: [ 'also', 'class', 'door', 'effect', 'from', 'note', 'olt_visible', 'owner', 'target', 'to' ], costs: [ 'counted', 'host_link', 'reregistrations', 'verdict', 'why' ], diff: true, effects: true, errors: true, id: true, limit: true, needs: true, needs_reboot: true, olt_before: true, preview: [ 'base', 'cells', 'changes', 'checks', 'detail', 'error', 'grade', 'label', 'name', 'overrides', 'plan', 'same', 'suggest' ], retry_in_s: true, revert_costs: true, trial: [ 'across_reboot', 'heartbeat_s', 'keep_if_held', 'revert_in_s' ], warning: true },
+	try: { ask: true, attempts_24h: true, changes: [ 'also', 'class', 'door', 'effect', 'from', 'note', 'olt_visible', 'owner', 'target', 'to' ], costs: [ 'counted', 'host_link', 'reregistrations', 'verdict', 'why' ], diff: true, effects: true, errors: true, id: true, limit: true, needs: true, needs_reboot: true, olt_before: true, preview: [ 'base', 'cells', 'changes', 'checks', 'detail', 'error', 'grade', 'label', 'name', 'overrides', 'plan', 'same', 'suggest' ], retry_in_s: true, revert_costs: true, trial: [ 'across_reboot', 'archive', 'bounded', 'collect_in_s', 'heartbeat_s', 'keep_if_held', 'revert_in_s' ], verdict: [ 'archive', 'archive_bytes', 'collection', 'differs', 'line', 'reverted_at_s', 'settings_equal' ], warning: true },
 	confirm: { id: true, olt: [ 'after', 'before', 'says' ] },
-	revert: { attempts_24h: true, failed: [ 'target', 'why' ], id: true, kept: [ 'target', 'why' ], limit: true, olt: [ 'after', 'before', 'says' ], restarted: true, restored: [ 'from', 'target', 'to', 'why' ], retry_in_s: true },
+	revert: { attempts_24h: true, failed: [ 'target', 'why' ], id: true, kept: [ 'target', 'why' ], limit: true, olt: [ 'after', 'before', 'says' ], restarted: true, restored: [ 'from', 'target', 'to', 'why' ], retry_in_s: true, verdict: [ 'archive', 'archive_bytes', 'collection', 'differs', 'line', 'reverted_at_s', 'settings_equal' ] },
 	extend: { id: true, revert_in_s: true, warning: true },
 	do: { action: true, attempts_24h: true, id: true, limit: true, retry_in_s: true, warning: true },
 	run: { doors: true, duration_ms: true, exit: true, id: true, needs: true, revertible: true, saved: true, stderr_tail: true, stdout_tail: true, warning: true },
-	close: { attempts_24h: true, failed: [ 'target', 'why' ], id: true, kept: [ 'target', 'why' ], limit: true, olt: [ 'after', 'before', 'says' ], restarted: true, restored: [ 'from', 'target', 'to', 'why' ], retry_in_s: true },
+	close: { attempts_24h: true, failed: [ 'target', 'why' ], id: true, kept: [ 'target', 'why' ], limit: true, olt: [ 'after', 'before', 'says' ], restarted: true, restored: [ 'from', 'target', 'to', 'why' ], retry_in_s: true, verdict: [ 'archive', 'archive_bytes', 'collection', 'differs', 'line', 'reverted_at_s', 'settings_equal' ] },
+	collect: { bytes: true, id: true },
 	doc: {  },
 };
 // W1230: every identity option (PROFILE_FIELDS' label, model, family and change homes = gpon_keys.h GK_OLT): what a dry run's
@@ -309,6 +322,10 @@ const A = {
 	hist1: ROOT + '/etc/omci-ng/agent/history.1.jsonl',
 	old: ROOT + '/etc/omci-ng/agent/old',
 	seq: ROOT + '/etc/omci-ng/agent/seq',
+	// W1440 part TU: a bounded trial's evidence (the archive and its verdict line; the owner's private data: 0700 / 0600, read by
+	// no export — the logger packs its own tree and two named /etc/omci-ng files only) and its collector's pid file (RAM)
+	evidence: ROOT + '/etc/omci-ng/agent/evidence',
+	collect_pid: ROOT + '/var/run/omci-ng/agent.collect.pid',
 	run: ROOT + '/var/run/omci-ng',
 	doc: ROOT + '/var/run/omci-ng/agent.json',
 	verdict: ROOT + '/var/run/omci-ng/agent.verdict',
@@ -570,6 +587,40 @@ function undocumented(res) {
 	return bad;
 }
 
+// a reply as text (reply(); a bounded trial's --wait prints its apply with it before it waits)
+function say(res) {
+	if (!res.ok)
+		warn('omng agent: ' + res.error + '\n');
+	else {
+		let s = sprintf('%s%s', res.code, res.id ? ' ' + res.id : '');
+		if (res.trial && res.trial.bounded)
+			s += sprintf(' (a bounded trial: it reverts by itself in %d s, always; its evidence is collected from %d s on into %s)',
+				res.trial.revert_in_s, res.trial.collect_in_s, res.trial.archive);
+		else if (res.trial && res.trial.revert_in_s != null)
+			s += sprintf(' (reverts by itself in %d s unless you confirm it)', res.trial.revert_in_s);
+		print(s + '\n');
+		for (let c in (res.changes ?? [])) {
+			print(sprintf('  %s: %s -> %s%s%s\n', c.target, c.from ?? '(absent)', c.to ?? '(absent)',
+				c['class'] ? '  [' + c['class'] + (c.effect ? ': ' + c.effect : '') + ']' : c.effect ? '  [' + c.effect + ']' : '',
+				c.why ? '  (' + c.why + ')' : ''));
+			if (c.note)
+				print('    ' + c.note + '\n');
+			for (let a in (c.also ?? []))
+				print('    also: ' + a + '\n');
+		}
+		for (let c in (res.kept ?? []))
+			print(sprintf('  kept %s: %s\n', c.target, c.why));
+		if (res.olt && res.olt.says)
+			print('the OLT: ' + res.olt.says + '\n');
+		if (res.warning)
+			print('warning: ' + res.warning + '\n');
+		if (res.stdout_tail != null)
+			print(res.stdout_tail);
+		if (type(res.verdict) == 'object')
+			print(res.verdict.line + '\n');
+	}
+}
+
 function reply(rc, res) {
 	for (let fn in AT_EXIT)
 		fn();
@@ -589,37 +640,13 @@ function reply(rc, res) {
 	res.rc = rc;
 	if (JSON_OUT)
 		print(sprintf('%J\n', res));
-	else {
-		if (!res.ok)
-			warn('omng agent: ' + res.error + '\n');
-		else {
-			let s = sprintf('%s%s', res.code, res.id ? ' ' + res.id : '');
-			if (res.trial && res.trial.revert_in_s != null)
-				s += sprintf(' (reverts by itself in %d s unless you confirm it)', res.trial.revert_in_s);
-			print(s + '\n');
-			for (let c in (res.changes ?? [])) {
-				print(sprintf('  %s: %s -> %s%s%s\n', c.target, c.from ?? '(absent)', c.to ?? '(absent)',
-					c['class'] ? '  [' + c['class'] + (c.effect ? ': ' + c.effect : '') + ']' : c.effect ? '  [' + c.effect + ']' : '',
-					c.why ? '  (' + c.why + ')' : ''));
-				if (c.note)
-					print('    ' + c.note + '\n');
-				for (let a in (c.also ?? []))
-					print('    also: ' + a + '\n');
-			}
-			for (let c in (res.kept ?? []))
-				print(sprintf('  kept %s: %s\n', c.target, c.why));
-			if (res.olt && res.olt.says)
-				print('the OLT: ' + res.olt.says + '\n');
-			if (res.warning)
-				print('warning: ' + res.warning + '\n');
-			if (res.stdout_tail != null)
-				print(res.stdout_tail);
-		}
-	}
+	else
+		say(res);
 	if (!res.ok && JSON_OUT)
 		warn('omng agent: ' + res.error + '\n');
 	exit(rc);
 }
+
 
 // two warnings in one sentence (either may be null)
 function join_warn(a, b) {
@@ -1217,6 +1244,46 @@ function cred_values(env) {
 	return out;
 }
 
+// A COMMAND LINE AS THE HISTORY KEEPS IT (W1433 part AU1): no credential's value, typed or stored, landed or not.
+// (1) BY ITS KEY: a credential's option or U-Boot variable (CRED_KEYS' option names, ENV_CRED's credential variables) written
+//     with a value — NAME=VALUE (uci's gpon.onu.NAME=VALUE, a shell's NAME='VALUE') or fw_setenv [-OPT [ARG]…] NAME VALUE… (to the end of
+//     that command) — whatever the value: a command that did not land, a typo, a value no setting holds;
+// (2) BY ITS VALUE, in every notation: each value present before or after the command (vals = cred_values), as written, as the
+//     text a hex of ASCII spells (a U-Boot nPassword is stored as "0x5a 0x51 …") and as the hex of its ASCII (bare in either case,
+//     or 0x items, separated by blanks, commas, colons or dashes) — the longest value first (one that contains another is masked
+//     whole). -> the line masked
+function cred_line(line, vals) {
+	const names = uniq([ ...map(CRED_KEYS, (k) => split(k, '.')[2]),
+		...map(filter(keys(ENV_CRED), (k) => ENV_CRED[k] == 'credential'), (k) => substr(k, 4)) ]);
+	const alt = join('|', names);
+	line = replace(line, regexp('(^|[^A-Za-z0-9_])(' + alt + ')([\'"]?=)(\'[^\']*\'?|"[^"]*"?|[^ \t;&|)\'"]*)', 'g'),
+		(m, pre, name, eq) => (pre ?? '') + name + eq + '(hidden)');   // agent-mutant:cred_key_eq
+	// (an option may carry an argument — fw_setenv -c FILE nPassword … — so each option is skipped with the word after it when
+	// that word is no option: the name is then whichever word the line's own reading leaves)
+	line = replace(line, regexp('(fw_setenv([ \t]+-[^ \t;&|]*([ \t]+[^- \t;&|][^ \t;&|]*)?)*[ \t]+[\'"]?(' + alt + ')[\'"]?)[ \t]+[^;&|\n]*', 'g'),
+		(m, head) => head + ' (hidden)');                      // agent-mutant:cred_key_setenv
+	const forms = [];
+	for (let v in vals) {
+		push(forms, v, { hex: map(split(v, ''), (c) => ord(c)) });
+		// (a value that IS hex — "0x5a 0x51 …", bare digits — spells bytes: those bytes in any notation, and their text)
+		const hx = match(v, /^[ \t]*((0[xX])?[0-9A-Fa-f]{2}[ \t,:-]*)+$/) ?
+			map(match(v, /[0-9A-Fa-f]{2}/g) ?? [], (x) => hex(x[0])) : [];
+		if (length(hx) >= 4) {
+			push(forms, { hex: hx });
+			if (!length(filter(hx, (x) => x < 0x20 || x > 0x7e)))
+				push(forms, join('', map(hx, (x) => chr(x))));   // agent-mutant:cred_ascii_twin
+		}
+	}
+	const text = filter(forms, (f) => type(f) == 'string');
+	for (let v in sort(uniq(text), (p, n) => length(n) - length(p)))
+		line = replace(line, v, '(hidden)');
+	for (let f in sort(filter(forms, (f) => type(f) == 'object'), (p, n) => length(n.hex) - length(p.hex)))
+		if (length(f.hex) >= 4)
+			line = replace(line, regexp(join('[ \t,:-]*', map(f.hex, (x) => sprintf('(0[xX])?%02x', x))), 'gi'),
+				'(hidden)');                                   // agent-mutant:cred_hex_twin
+	return line;
+}
+
 // RUN_UNDO's records: the pending undo each program of RUN_UNDO keeps in its own state now -> { CLASS[:ID]: argv (what the
 // revert runs) } — one arm per class, as keep_read's per RUN_KEEP class.
 // env: the boot loader settings as read (null = not known: the reset's record cannot be read then). A reset's marker of stage 1
@@ -1258,7 +1325,11 @@ function boot_scripts() {
 					push(todo, w);
 					continue;
 				}
-				const re = regexp('^' + replace(w, /\$\{[^}]*\}|\$[A-Za-z0-9_]+/g, '[A-Za-z0-9_]*') + '$');
+				// (W1433 part AU1: a ${NAME} matched WHOLE — a word holding a stray $, { or } (an unclosed ${) stands for every
+				//  name it could be (.*: more scripts, never fewer — the safe side); the regexp is built from these pieces only)
+				const re = regexp('^' + join('', map(match(w, /\$\{[A-Za-z0-9_]*\}|\$[A-Za-z0-9_]+|[A-Za-z0-9_]+|./g), (x) =>
+					(length(x[0]) > 1 && substr(x[0], 0, 1) == '$') ? '[A-Za-z0-9_]*' :
+					match(x[0], /^[A-Za-z0-9_]+$/) ? x[0] : '.*')) + '$');   // agent-mutant:boot_word
 				for (let k in keys(env))
 					if (match(k, re))
 						push(todo, k);
@@ -1437,7 +1508,7 @@ function profile_expand(c) {
 // an export document, src/profile/pf.h PF_FILE_MAX), written into a private directory (0700, the file 0600) that the try removes
 // when it ends; from there the change is a profile:FILE: the same plan, loader and credential scan (`omng profile import FILE
 // --plan`), the same installation. -> null, or the refusal
-const PROFILE_STDIN_MAX = 160 * 1024;
+const PROFILE_STDIN_MAX = 480 * 1024;                  // = PF_FILE_MAX (src/profile/pf.h): ONE bound for an export
 let STDIN_DIR = null;
 function stdin_profile_done() {
 	if (STDIN_DIR) {
@@ -1958,8 +2029,29 @@ function same(a, b) {
 	return sprintf('%J', a) == sprintf('%J', b);
 }
 
-// write value v for change c. announce: the config.change event (not at boot). -> null, or the error
-function put(c, v, announce) {
+// THE CONFIG CHANGE EVENTS OF ONE WRITE, ONE PER PACKAGE (W1440 part TU): a write (an apply, a revert) collects the packages it
+// committed (put's `ann`, a set) and announces each ONCE, after its last commit — procd's config trigger then runs `config_onu
+// reload` once, and omcid re-reads the configuration once: every change of the write in ONE in-process re-registration. (Until
+// W1440 each change announced its package as it was written: several changes of one package were one re-registration only
+// while procd's one-second trigger delay folded their events; a write slower than that re-registered more than once.)
+// OMNG_AGENT_TEST_EVENTS (a sandbox's: honoured only with OMNG_AGENT_ROOT): each announcement also appended to that file.
+const TEST_EVENTS = (ROOT != '') ? getenv('OMNG_AGENT_TEST_EVENTS') : null;
+function announce(ann) {
+	for (let pkg in sort(keys(ann ?? {}))) {
+		F.bus_call(P, 'service', 'event', { type: 'config.change', data: { package: pkg } });
+		if (TEST_EVENTS) {
+			const f = fs.open(TEST_EVENTS, 'a');
+			if (f) {
+				f.write('config.change ' + pkg + '\n');
+				f.close();
+			}
+		}
+	}
+}
+
+// write value v for change c. ann: the write's set of packages to announce (announce() above), null = none (the boot step:
+// nothing runs yet to read the event). -> null, or the error
+function put(c, v, ann) {
 	if (c.kind == 'profile') {
 		// W1195 (W1189 §1.7): the ONE installer both ways — `omng profile import FILE --install-only` (its loader and its
 		// credential scan again: what it refuses is the error) and `omng profile remove NAME`; omcid reads the directory at its
@@ -1983,8 +2075,8 @@ function put(c, v, announce) {
 			ok = write_atomic(ROOT + c.path, v, c.mode ?? 0644);
 		if (!ok)
 			return sprintf('cannot write %s', c.path);
-		if (announce && substr(c.path, 0, 12) == '/etc/config/')
-			F.bus_call(P, 'service', 'event', { type: 'config.change', data: { package: substr(c.path, 12) } });
+		if (ann && substr(c.path, 0, 12) == '/etc/config/')
+			ann[substr(c.path, 12)] = true;
 		return null;
 	}
 	if (c.kind == 'link') {
@@ -2020,8 +2112,8 @@ function put(c, v, announce) {
 		F.uci_done(cu);
 		if (!ok)
 			return sprintf('cannot write /etc/config/%s', c.cfg);
-		if (announce)
-			F.bus_call(P, 'service', 'event', { type: 'config.change', data: { package: c.cfg } });
+		if (ann)
+			ann[c.cfg] = true;
 		return null;
 	}
 	if (c.kind == 'uci') {
@@ -2037,8 +2129,8 @@ function put(c, v, announce) {
 		F.uci_done(cu);
 		if (!ok)
 			return sprintf('cannot write /etc/config/%s', c.cfg);
-		if (announce)
-			F.bus_call(P, 'service', 'event', { type: 'config.change', data: { package: c.cfg } });
+		if (ann)
+			ann[c.cfg] = true;
 		return null;
 	}
 	if (c.kind == 'env') {
@@ -2055,7 +2147,8 @@ function put(c, v, announce) {
 // e: the experiment record; by: person / timer / boot / switch. -> { restored, kept, failed }
 function restore_all(e, by, force) {
 	const res = { restored: [], kept: [], failed: [] };
-	const announce = by != 'boot';
+	const live = by != 'boot';
+	const ann = live ? {} : null;                       // (the restore's packages, announced once each after it: announce())
 	const chs = e.changes ?? [];
 	for (let i = length(chs) - 1; i >= 0; i--) {
 		const c = chs[i];
@@ -2087,7 +2180,7 @@ function restore_all(e, by, force) {
 			// W1334 part R4b: a service whose state could not be read is put back to the state the trial RECORDED before it (start
 			// / stop are the same whatever it is now), and the reply and the record say so — never decided on a state not read
 			// (a refused read taken as "stopped" left a service the trial had started running, recorded as restored)
-			const err = put(c, old, announce);
+			const err = put(c, old, ann);
 			const why = sprintf('its state could not be read (%s): put back to its state before the trial, %s', nv.why ??
 				'not read', '' + old);
 			c.outcome = err ? 'revert-failed' : 'restored';
@@ -2115,7 +2208,7 @@ function restore_all(e, by, force) {
 			push(res.kept, { target: c.target, why: 'changed-since: it was changed after the experiment wrote it' });
 			continue;
 		}
-		const err = put(c, old, announce);
+		const err = put(c, old, ann);
 		if (err) {
 			c.outcome = 'revert-failed';
 			push(res.failed, { target: c.target, why: err });
@@ -2125,53 +2218,203 @@ function restore_all(e, by, force) {
 			push(res.restored, { target: c.target, from: shown(c, cur), to: shown(c, old) });
 		}
 	}
+	announce(ann);
 	// omcid not running after the restore (procd gave up on a crash loop): started again — never at boot (it has not started yet)
-	if (announce && e.before && e.before.omcid_running && omcid_pid() == null && fs.stat(A.config_onu)) {
+	if (live && e.before && e.before.omcid_running && omcid_pid() == null && fs.stat(A.config_onu)) {
 		sh(argv_cmd([ A.config_onu, 'omcid_restart_process', 'agent' ]), 60);
 		res.restarted = [ 'omcid' ];
 	}
 	return res;
 }
 
-// -> the OLT report the history line got (olt_report), for the closing reply
-function close_open(e, outcome, why, by) {
+// -> the OLT report the history line got (olt_report), for the closing reply. extra: more members of the history line
+function close_open(e, outcome, why, by, extra) {
 	const rep = olt_report(e, by);
-	history_append(entry_of(e, outcome, why, { by_close: by, olt: rep }));
+	history_append(entry_of(e, outcome, why, { by_close: by, olt: rep, ...(extra ?? {}) }));
 	fs.unlink(A.open);
 	fs.unlink(A.verdict);
 	return rep;
 }
 
-function do_revert(e, by, why, force, from_old) {
+// ---------------------------------------------------------------------------------------------- the bounded trial's evidence
+// THE COLLECTOR (W1440 part TU): src/agent/trial_collect.uc beside this file, loaded on the bounded paths only (the collect verb
+// the timer starts, a bounded trial's close, its try). -> its functions, or null (not installed: a bounded trial is refused)
+let COLL = null;
+function collector() {
+	if (COLL == null) {
+		const path = (getenv('OMNG_AGENT_LIB') ?? '/usr/share/omci-ng/agent') + '/trial_collect.uc';
+		try {
+			COLL = loadfile(path)()({ root: ROOT, sh: sh, q: q, uptime_ms: uptime_ms, readjson: readjson, write_atomic: write_atomic,
+				mkdir_p: mkdir_p, shown: shown, self: SELF });
+		} catch (err) {
+			COLL = false;
+		}
+	}
+	return COLL || null;
+}
+
+// the overlay's free KiB where the evidence goes (statvfs: overlayfs answers with its upper file system, the flash) | null.
+// OMNG_AGENT_TEST_FREE_KB: a sandbox's figure (honoured only with OMNG_AGENT_ROOT)
+function free_kb() {
+	if (ROOT != '' && getenv('OMNG_AGENT_TEST_FREE_KB') != null)
+		return int(getenv('OMNG_AGENT_TEST_FREE_KB'));
+	for (let d in [ A.evidence, A.dir, ROOT + '/etc/omci-ng', ROOT + '/etc' ]) {
+		const v = fs.statvfs(d);
+		if (type(v) == 'object' && v.bavail != null)
+			return int(v.bavail * v.frsize / 1024);
+	}
+	return null;
+}
+
+// what refuses a bounded trial before anything is written (null: nothing): a change read only at the next boot (the trial
+// reverts without a reboot), no collector, too little room on the overlay for its evidence
+function bounded_refusal(changes, needs_reboot) {
+	if (needs_reboot)
+		return sprintf('a bounded trial reverts without a reboot: %s takes effect only at the next boot', join(', ', map(filter(changes,
+			(c) => c.effect == 'next_boot' || c.effect == 'uboot'), (c) => c.target)));
+	if (!collector())
+		return 'a bounded trial needs its evidence collector (trial_collect.uc beside the agent API\'s write verbs): it is not installed';
+	const need = ARCHIVE_MAX_KB + FREE_RESERVE_KB, have = free_kb();
+	if (have == null)
+		return 'the free space of the overlay cannot be read, so a bounded trial\'s evidence may not fit: nothing was changed';
+	if (have < need)
+		return sprintf('the overlay has %d KiB free; a bounded trial needs %d KiB (its evidence archive, at most %d KiB, and %d KiB left ' +
+			'free): nothing was changed', have, need, ARCHIVE_MAX_KB, FREE_RESERVE_KB);
+	return null;
+}
+
+// the revert timer running within secs seconds (its pid file names a live process)
+const TIMER_WAIT_S = 10;
+function timer_running(secs) {
+	for (let i = 0; i <= secs * 4; i++) {
+		const pid = trim(fs.readfile(A.run + '/agent.timer.pid') ?? '');
+		if (match(pid, /^[0-9]+$/) && (fs.readfile('/proc/' + pid + '/cmdline') ?? '') != '')
+			return true;
+		sleep(250);
+	}
+	return false;
+}
+
+// the open experiment when it is a bounded trial, else null
+function bounded_open() {
+	const o = readjson(A.open);
+	return (type(o) == 'object' && type(o.bounded) == 'object') ? o : null;
+}
+
+// the refusal of what a bounded trial cannot take (confirm, extend, join, do, run): it reverts at its deadline, always
+function bounded_busy(e, what) {
+	const now = uptime_ms();
+	const left = (type(e.deadline_up_ms) == 'int' && now != null) ? max(0, int((e.deadline_up_ms - now + 999) / 1000)) : null;
+	return sprintf('experiment %s is a bounded trial: it reverts by itself%s, always — %s', e.id,
+		(left != null) ? sprintf(' in %d s', left) : '', what);
+}
+
+// a bounded trial's collector still running is KILLED — its whole session (the timer starts it with setsid: its pid is the
+// session's process group) — never waited for: the revert depends on nothing the collector does. -> true when one was running
+function collector_stop(e) {
+	const t = split(trim(fs.readfile(A.collect_pid) ?? ''), ' ');
+	let was = false;
+	if (length(t) == 2 && t[1] == e.id && match(t[0], /^[0-9]+$/)) {
+		const cmd = () => fs.readfile('/proc/' + t[0] + '/cmdline') ?? '';
+		if (index(cmd(), 'collect') >= 0 && index(cmd(), e.id) >= 0) {
+			was = true;
+			sh(sprintf('kill -9 -%s %s 2>/dev/null', t[0], t[0]), 5);
+			// (dead = no command line: gone, or a zombie its parent, the timer, reaps at its next tick; a process stuck in a driver
+			// call dies when the call returns — not waited for beyond this)
+			for (let i = 0; i < 20 && cmd() != ''; i++)
+				sleep(100);
+		}
+	}
+	fs.unlink(A.collect_pid);
+	return was;
+}
+
+// a bounded trial's close, AFTER its restore: the archive made whole (the collector's own when it finished in time; else what it
+// had gathered — `cut` —, or a manifest alone — `not-started` —, or, at the boot step, the archive marked `interrupted`), the
+// settings read back against the saved values, and THE VERDICT LINE (beside the archive, in the system log, in the reply)
+function bounded_close(e, by, outcome, was_running, t_up) {
+	const C = collector();
+	const arch = ROOT + e.bounded.archive;
+	let how = 'complete', err = null;
+	if (C) {
+		const staged = fs.stat(C.stage(e)) != null;
+		how = (by == 'boot') ? 'interrupted' : (was_running || (staged && fs.stat(arch))) ? 'cut' :
+			fs.stat(arch) ? 'complete' : staged ? 'cut' : 'not-started';
+		if (how != 'complete') {
+			try { C.pack(e, how, by); } catch (x) { err = x.message; }
+		}
+	}
+	else
+		err = 'the evidence collector is not installed';
+	const differs = [];
+	for (let c in e.changes ?? []) {
+		const nv = now_value(c);
+		if (!nv.ok || !same(nv.v, c.old))
+			push(differs, c.target);
+	}
+	const st = fs.stat(arch);
+	const at = (by == 'boot' || t_up == null || e.bounded.armed_up_ms == null) ? null :
+		int((t_up - e.bounded.armed_up_ms + 500) / 1000);
+	const word = (outcome == 'partly') ? 'partly reverted' : 'reverted';
+	const line = sprintf('%s: %s %s · archive %s · settings equal to the saved ones: %s', e.id, word,
+		(at == null) ? 'at the boot after a restart (the trial was interrupted)' : sprintf('at %d s', at),
+		st ? sprintf('%d bytes, %s', st.size, e.bounded.archive) : sprintf('none (%s)', err ?? 'nothing was written'),
+		length(differs) ? 'no (' + join(', ', differs) + ')' : 'yes');
+	mkdir_p(A.evidence, 0700);
+	write_atomic(A.evidence + '/' + e.id + '.verdict', line + '\n', 0600);
+	logline(line);
+	return { line: line, reverted_at_s: at, archive: st ? e.bounded.archive : null, archive_bytes: st ? st.size : null,
+		settings_equal: !length(differs), differs: differs, collection: how };
+}
+
+// THE REVERT ITSELF (no reply: the callers build theirs — do_revert for the verbs; cmd_try's own refusal when a bounded trial's timer
+// did not start, W1440 part TU). -> { r (restore_all's), outcome, rep (the OLT report), bv (a bounded trial's verdict) }; a revert
+// that could not restore everything closes NOTHING (outcome revert-failed): the open journal stays (the boot step retries) and a
+// kept record stays where it is, revertible again (W1037: a kept record's failed revert deleted it, so nothing was left to restore
+// from — what was restored reads `restored` at the next try)
+function revert_core(e, by, why, force, from_old) {
+	// W1440 part TU: a bounded trial's collector first — killed, never waited for
+	const bnd = !from_old && type(e.bounded) == 'object';
+	const was_running = bnd ? collector_stop(e) : false;
 	if (!from_old) {
 		e.state = 'reverting';
 		jwrite(A.open, e);
 		test_stop('after-reverting');
 	}
 	const r = restore_all(e, by, force);
+	const t_up = uptime_ms();
 	const outcome = length(r.failed) ? 'revert-failed' : length(r.kept) ? 'partly' : 'reverted';
 	if (outcome == 'revert-failed') {
-		// a revert that could not restore everything closes NOTHING: the open journal stays (revert-failed: the boot step retries)
-		// and a kept record stays where it is, revertible again (W1037: a kept record's failed revert deleted it, so nothing was
-		// left to restore from — what was restored reads `restored` at the next try)
 		if (!from_old) {
 			e.state = 'revert-failed';
 			jwrite(A.open, e);
 		}
 		logline(sprintf('experiment %s could not be reverted: %s', e.id, r.failed[0].why));
-		return { ok: false, code: 'revert-failed', id: e.id, error: sprintf('%s could not be restored: %s', r.failed[0].target,
-			r.failed[0].why), restored: r.restored, kept: r.kept, failed: r.failed, rc: 6 };
+		return { r: r, outcome: outcome, rep: null, bv: null };
 	}
 	let rep = null;
+	const bv = bnd ? bounded_close(e, by, outcome, was_running, t_up) : null;
 	if (from_old) {
 		history_append(entry_of(e, outcome, why, { by_close: by }));
 		fs.unlink(A.old + '/' + e.id + '.json');
 	}
 	else
-		rep = close_open(e, outcome, why, by);
+		rep = close_open(e, outcome, why, by, bv ? { bounded: bv } : null);
 	logline(sprintf('experiment %s %s by %s%s', e.id, outcome, by, why ? ': ' + why : ''));
-	return { ok: length(r.failed) == 0, code: outcome, id: e.id, restored: r.restored, kept: r.kept, failed: r.failed,
-		restarted: r.restarted ?? [], olt: rep, error: length(r.failed) ? r.failed[0].why : null, rc: length(r.failed) ? 6 : 0 };
+	return { r: r, outcome: outcome, rep: rep, bv: bv };
+}
+
+// a revert as the revert / close verbs answer it
+function do_revert(e, by, why, force, from_old) {
+	const x = revert_core(e, by, why, force, from_old), r = x.r;
+	if (x.outcome == 'revert-failed')
+		return { ok: false, code: 'revert-failed', id: e.id, error: sprintf('%s could not be restored: %s', r.failed[0].target,
+			r.failed[0].why), restored: r.restored, kept: r.kept, failed: r.failed, rc: 6 };
+	const res = { ok: length(r.failed) == 0, code: (x.outcome == 'partly') ? 'partly' : 'reverted', id: e.id, restored: r.restored, kept: r.kept, failed: r.failed,
+		restarted: r.restarted ?? [], olt: x.rep, error: length(r.failed) ? r.failed[0].why : null, rc: length(r.failed) ? 6 : 0 };
+	if (x.bv)
+		res.verdict = x.bv;
+	return res;
 }
 
 // ---------------------------------------------------------------------------------------------- the attempt budget
@@ -2270,12 +2513,62 @@ function profile_preview(changes) {
 		cells: p.cells ?? [] };
 }
 
+// `try --bounded --wait` (W1440 part TU: the one command a person runs for a line trial): the apply's reply at once (text), then,
+// OUTSIDE the lock (the timer's revert takes it), the closing history line of the experiment polled once a second until its
+// verdict is there — then the verdict line (text) or the reply with `verdict` (--json). Nothing here takes part in the revert: a
+// caller whose session drops (the module's line is often its route) loses this output only; the verdict line stays in the
+// system log and beside the archive (E<n>.verdict). Waits at most the trial's time + WAIT_GRACE_S (a busy lock, a failed revert's
+// retries: ag_timer.c), then answers rc 6 with no verdict
+const WAIT_GRACE_S = 180;
+function bounded_wait(r) {
+	for (let fn in AT_EXIT)
+		fn();
+	AT_EXIT = [];
+	if (!JSON_OUT) {
+		say(r);
+		fs.stdout.flush();
+	}
+	const t0 = uptime_ms() ?? 0, limit = ((r.trial.revert_in_s ?? BOUNDED_MAX_S) + WAIT_GRACE_S) * 1000;
+	let v = null;
+	while (v == null && (uptime_ms() ?? 0) - t0 < limit) {
+		sleep(1000);
+		for (let h in history_lines())
+			if (type(h) == 'object' && h.id == r.id && type(h.bounded) == 'object')
+				v = h.bounded;
+	}
+	r.verdict = v;
+	if (!JSON_OUT) {
+		if (v)
+			print(v.line + '\n');
+		else
+			warn(sprintf('omng agent: %s has no verdict yet: its revert has not completed (omng agent history --id %s)\n', r.id, r.id));
+		exit(v ? 0 : 6);
+	}
+	if (!v) {
+		r.ok = false;
+		r.code = 'failed';
+		r.error = sprintf('%s has no verdict yet: its revert has not completed', r.id);
+	}
+	reply(v ? 0 : 6, r);
+}
+
 function cmd_try(args) {
 	const o = opts_parse(args, OPTS.try);
 	if (!length(o.words))
 		refuse(2, 'usage', 'try needs at least one CHANGE (TARGET=VALUE)');
 	const max_s = int(conf('max_revert_after', '' + MAX_REVERT_S)) || MAX_REVERT_S;
-	const rev = secs(o.revert_after, '--revert-after', max_s) ?? (int(conf('revert_after', '' + DEFAULT_REVERT_S)) || DEFAULT_REVERT_S);
+	// W1440 part TU: --bounded (the header's THE BOUNDED TRIAL) — BOUNDED_MIN_S..BOUNDED_MAX_S s, default the maximum, alone
+	const bounded = !!o.bounded;
+	if (o.wait && !bounded)
+		refuse(2, 'usage', '--wait waits for a bounded trial\'s revert: it goes with --bounded');
+	if (bounded && (o.permanent || o.keep_if_held || o.across_reboot || o.heartbeat || o.join))
+		refuse(2, 'usage', '--bounded always reverts at its deadline, as one experiment: leave out --permanent, --keep-if-held, ' +
+			'--across-reboot, --heartbeat and --join');
+	const rev = bounded ? (secs(o.revert_after, '--revert-after', BOUNDED_MAX_S) ?? BOUNDED_MAX_S) :
+		(secs(o.revert_after, '--revert-after', max_s) ?? (int(conf('revert_after', '' + DEFAULT_REVERT_S)) || DEFAULT_REVERT_S));
+	if (bounded && rev < BOUNDED_MIN_S)
+		refuse(2, 'usage', sprintf('a bounded trial runs %d-%d seconds (its evidence is collected in its last %d)', BOUNDED_MIN_S,
+			BOUNDED_MAX_S, COLLECT_S));
 	const hb = secs(o.heartbeat, '--heartbeat', max_s);
 	if (o.permanent && (o.revert_after || o.keep_if_held || o.heartbeat))
 		refuse(2, 'usage', '--permanent has no revert time: leave out --revert-after, --keep-if-held and --heartbeat');
@@ -2291,6 +2584,8 @@ function cmd_try(args) {
 		// joining the Connection assistant's trial made it the API's: gone from the page, the owner's Undo refused, reverted by the
 		// switch). Splitting one trial between two origins is a design of its own; the join across origins is refused by name
 		const other = type(open) == 'object' && (open.via ?? 'api') != VIA;
+		if (type(open) == 'object' && type(open.bounded) == 'object' && o.join == open.id)
+			return { ok: false, code: 'refused', error: bounded_busy(open, 'nothing can be added to it'), id: open.id, rc: 6 };
 		if (other && o.join == open.id)
 			return { ok: false, code: 'refused', error: (VIA == 'api') ?
 				sprintf('experiment %s is the module\'s own trial (made by the Connection assistant or a profile import, not through ' +
@@ -2323,6 +2618,12 @@ function cmd_try(args) {
 		const counted = costs.counted;
 		const view = map(changes, view_of);
 		const needs_reboot = length(filter(changes, (c) => c.effect == 'next_boot' || c.effect == 'uboot')) > 0;
+		// W1440 part TU: a bounded trial reverts without a reboot, and its evidence needs room and its collector
+		if (bounded) {
+			const why = bounded_refusal(changes, needs_reboot);
+			if (why)
+				return { ok: false, code: 'refused', error: why, errors: [ why ], rc: 6, changes: view };
+		}
 		// A DRY RUN NEVER REFUSES what an acknowledgement would pass (W1042 8h: a dry run of the calibration import answered rc 3):
 		// it writes nothing, so it REPORTS the flags the real call would need — needs[]: each door's --accept-one-way, and
 		// --i-understand when the attempt limit would ask for it
@@ -2355,12 +2656,21 @@ function cmd_try(args) {
 			line.tv = tv_reading(null);
 		let e = open;
 		if (!e) {
-			e = { version: 1, kind: 'experiment', id: next_id(), state: 'applying', unit: fingerprint(), boot: boot_id(),
+			const unit = fingerprint();
+			// W1440 part TU: a bounded trial must come back at a power cut — the boot step reverts only a journal it can prove this
+			// module's (its flash unique ID or its calibration): neither readable = refused, nothing written
+			if (bounded && type(unit) == 'object' && unit.uid == null && unit.calibration == null)
+				return { ok: false, code: 'refused', rc: 6, error: 'a bounded trial needs this module\'s flash unique ID or its ' +
+					'calibration to be readable (the boot step reverts only a journal proven this module\'s): neither is; nothing was changed' };
+			e = { version: 1, kind: 'experiment', id: next_id(), state: 'applying', unit: unit, boot: boot_id(),
 				started_s: time(), started_up_ms: now, started_boot: boot8(), start_n: length(changes),
 				applied_up_ms: now, revert_after_s: rev, permanent: !!o.permanent,
 				keep_if_held: !!o.keep_if_held, across_reboot: !!o.across_reboot || needs_reboot, boots_kept: 0,
 				reboot_announced: false, heartbeat_s: hb ?? 0, note: o.note, by: 'person', via: VIA, before: line, changes: [],
 				olt_before: o.permanent ? null : olt_before(rev, tv) };
+			if (bounded)
+				e.bounded = { collect_s: COLLECT_S, archive: substr(A.evidence, length(ROOT)) + '/' + e.id + '.tgz',
+					archive_max_kb: ARCHIVE_MAX_KB, mark: sprintf('experiment %s started:', e.id), armed_up_ms: null };
 		}
 		else {
 			e.state = 'applying';
@@ -2410,10 +2720,11 @@ function cmd_try(args) {
 			}
 		// apply, in order; a failure undoes this call's changes (reverse) and closes it
 		const base = length(e.changes) - length(changes);
+		const ann = {};                                     // (this call's packages, announced once each after the last change)
 		for (let i = 0; i < length(changes); i++) {
 			const c = e.changes[base + i];
 			if (same(c.old, c.new) || c.derived) continue;        // (a derived change is its owner's write: kept, never made here)
-			const err = put(c, c.new, true);
+			const err = put(c, c.new, ann);
 			if (!err)
 				test_stop('after-change-' + (i + 1));
 			if (err) {
@@ -2436,6 +2747,7 @@ function cmd_try(args) {
 				return { ok: false, code: 'failed', error: sprintf('%s: %s; the changes of this call were undone', c.target, err), rc: 6 };
 			}
 		}
+		announce(ann);
 		// (an apply the OLT cannot see — O1 — is marked on the journal and counted at the close if the line came back)
 		if (costs.reregistrations)
 			attempt_apply(e.id, e);
@@ -2456,20 +2768,35 @@ function cmd_try(args) {
 			e.deadline_up_ms = now2 + e.revert_after_s * 1000;
 		if (hb != null) e.heartbeat_s = hb;
 		if (o.keep_if_held) e.keep_if_held = true;
+		if (bounded) e.bounded.armed_up_ms = now2;
 		jwrite(A.open, e);
 		test_stop('after-trial');
-		timer('start');
-		render_doc();
+		// (the syslog line FIRST for a bounded trial: its collector takes the system log from it on — e.bounded.mark)
 		logline(sprintf('experiment %s %s: %s', e.id, open ? 'joined' : 'started', join(', ', map(changes, (c) => c.target))));
+		timer('start');
+		// W1440 part TU: a bounded trial never stays applied without its revert timer — none running within TIMER_WAIT_S of the start:
+		// reverted now, refused
+		if (bounded && !timer_running(TIMER_WAIT_S)) {
+			revert_core(e, 'person', 'the revert timer did not start', true, false);
+			render_doc();
+			return { ok: false, code: 'failed', rc: 6, id: e.id, error: 'the revert timer did not start, so the changes were reverted at once' };
+		}
+		render_doc();
 		return { ok: true, code: 'applied', id: e.id, changes: view2, attempts_24h: at.n + (counted ? 1 : 0), needs_reboot: needs_reboot,
-			olt_before: e.olt_before ?? null, trial: { revert_in_s: int((e.deadline_up_ms - now2 + 999) / 1000), keep_if_held: e.keep_if_held,
+			olt_before: e.olt_before ?? null, trial: bounded ? { revert_in_s: int((e.deadline_up_ms - now2 + 999) / 1000), keep_if_held: false,
+				across_reboot: false, heartbeat_s: 0, bounded: true, collect_in_s: max(0, int((e.deadline_up_ms - now2) / 1000) - COLLECT_S),
+				archive: e.bounded.archive } :
+				{ revert_in_s: int((e.deadline_up_ms - now2 + 999) / 1000), keep_if_held: e.keep_if_held,
 				across_reboot: e.across_reboot, heartbeat_s: e.heartbeat_s },
 			warning: needs_reboot ? ((warning ? warning + '; ' : '') + 'a change takes effect at the next boot: this trial survives one ' +
 				'announced reboot (omng agent do reboot)') : warning,
 			revert_costs: counted ? 'a revert of this trial is another re-registration attempt' : null, costs: costs, rc: 0 };
 	});
+	if (bounded && o.wait && r.ok && r.code == 'applied')
+		bounded_wait(r);
 	reply(r.rc, r);
 }
+
 
 // ---------------------------------------------------------------------------------------------- confirm / revert / extend
 function pick_id(want) {
@@ -2494,6 +2821,8 @@ function keep_open(want, by) {
 	const e = p.open;
 	if (e.state != 'trial')
 		return { ok: false, code: 'not-trial', error: sprintf('experiment %s is %s, not on trial', e.id, e.state), rc: 6 };
+	if (type(e.bounded) == 'object')
+		return { ok: false, code: 'refused', error: bounded_busy(e, 'it cannot be kept'), rc: 6 };
 	e.state = 'kept';
 	mkdir_p(A.old, 0700);
 	jwrite(A.old + '/' + e.id + '.json', e);
@@ -2520,6 +2849,10 @@ function count_undo(e) {
 // heartbeat, the OLT refusing new credentials — trigger refused, which first stores that verdict on the apply's attempt: the
 // timer saw it from the driver), the switch going off (the owner), the boot. -> null = go, else the refusal object (rc 3)
 function undo_gate(e, by, trigger, ack) {
+	// W1440 part TU: a bounded trial's revert is never held — it reverts at its deadline whatever the OLT has said (its apply was
+	// counted; count_undo still counts this one)
+	if (type(e.bounded) == 'object')
+		return null;
 	if (!length(filter(e.changes ?? [], rereg)) || !F.olt_sees(F.line_state(P)))
 		return null;
 	const st = D.read_state(P);
@@ -2653,6 +2986,8 @@ function cmd_extend(args) {
 		const p = pick_id(o.words[0]);
 		if (!p.open || (p.want && p.want != p.open.id) || p.open.state != 'trial')
 			return { ok: false, code: 'nothing-open', error: 'no experiment on trial to extend', rc: 7 };
+		if (type(p.open.bounded) == 'object')
+			return { ok: false, code: 'refused', error: bounded_busy(p.open, 'it cannot be extended'), rc: 6 };
 		const now = uptime_ms() ?? 0;
 		let dl = max(p.open.deadline_up_ms ?? now, now) + add * 1000;
 		let warning = null;
@@ -2693,6 +3028,9 @@ function cmd_do(args) {
 	if (length(o.words) != 1 || !act)
 		refuse(2, 'usage', 'do takes one ACTION: reregister, restart:SERVICE, reboot');
 	const r = locked(() => {
+		const bo = bounded_open();
+		if (bo)
+			return { ok: false, code: 'refused', error: bounded_busy(bo, 'wait for its revert'), rc: 6 };
 		let counted = false;
 		if (act == 'reregister' || act == 'reboot' || act == 'restart:omcid') counted = true;
 		else if (!match(act, /^restart:[a-z0-9_.-]{1,40}$/))
@@ -2767,6 +3105,10 @@ function cmd_run(args) {
 	// held from the doors to the record, the command included, so a concurrent try / confirm / revert answers busy and the
 	// revert timer waits for it (ag_timer.c: busy is no failure)
 	const r = locked(() => {
+		// W1440 part TU: a run holds the lock for its whole command — a bounded trial's revert would wait for it
+		const bo = bounded_open();
+		if (bo)
+			return { ok: false, code: 'refused', error: bounded_busy(bo, 'wait for its revert'), rc: 6 };
 		const scan = door_scan(words);
 		const doors = scan.doors;
 		const missing = filter(doors, (d) => !o.accept[d]);
@@ -2792,7 +3134,13 @@ function cmd_run(args) {
 		const start = started_now();
 		const t0 = start.up_ms ?? 0;
 		const started_s = start.s;
-		const x = sh(sprintf('%s >%s 2>%s </dev/null', argv_cmd(words), q(dir + '/out'), q(dir + '/err')), tmo);
+		// THE CAPTURE IS BOUNDED (W1433 part AU1): the reply keeps the last RUN_TAIL bytes of each stream, so that is all that is
+		// kept — each stream through `tail -c` (a buffer of that size), never the whole output in a file in /tmp (RAM) read back
+		// whole. The command under its OWN timeout: in a pipeline the shell no longer execs it, and the outer one (a backstop)
+		// would stop the shell alone; pipefail = the command's status. A process the command leaves running with its output
+		// open is waited for (until the timeout), as a pipe is
+		const x = sh(sprintf('set -o pipefail; { timeout %d %s 2>&1 >&3 3>&- </dev/null | tail -c %d >%s 3>&-; } 3>&1 | ' +
+			'tail -c %d >%s', tmo, argv_cmd(words), RUN_TAIL, q(dir + '/err'), RUN_TAIL, q(dir + '/out')), tmo + 10);   // agent-mutant:run_tail
 		const out = fs.readfile(dir + '/out') ?? '', err = fs.readfile(dir + '/err') ?? '';
 		fs.unlink(dir + '/out');
 		fs.unlink(dir + '/err');
@@ -2817,12 +3165,8 @@ function cmd_run(args) {
 		// (W1280: each saved change's class — a U-Boot credential's value never reaches the history: ENV_CRED)
 		for (let c in snap)
 			classify(c, null);
-		// no credential's value reaches the history through the command line either, changed or not: every value present before
-		// or after the command (cred_values), by exact value, the longest first (one that contains another is masked whole)
-		let shown_argv = join(' ', words);
-		for (let v in sort(uniq([ ...cred0, ...cred_values(env1) ]), (p, n) => length(n) - length(p)))
-			shown_argv = replace(shown_argv, v, '(hidden)');
-		shown_argv = substr(shown_argv, 0, 400);
+		// no credential's value reaches the history through the command line either, changed or not, typed or stored (cred_line)
+		const shown_argv = substr(cred_line(join(' ', words), uniq([ ...cred0, ...cred_values(env1) ])), 0, 400);
 		// RUN_UNDO: a pending undo the command left in a program's own record makes the run that program's — its undo is the
 		// revert, nothing else the snapshot saw is restored
 		// (env1 null: the settings after the command could not be read — the reset's record is not known then)
@@ -2859,7 +3203,7 @@ function cmd_run(args) {
 			start));
 		render_doc();
 		return { ok: true, code: 'done', id: id, exit: x.rc, duration_ms: (uptime_ms() ?? t0) - t0,
-			stdout_tail: substr(out, -4096), stderr_tail: substr(err, -4096), doors: doors, revertible: kept,
+			stdout_tail: substr(out, -RUN_TAIL), stderr_tail: substr(err, -RUN_TAIL), doors: doors, revertible: kept,
 			saved: map(changes, (c) => c.target), warning: join_warn(kept ? sprintf('what it changed is kept: omng agent revert %s undoes it',
 				id) : null, warning), rc: 0 };
 	});
@@ -2887,11 +3231,39 @@ function cmd_boot(args) {
 		else {
 			const why = (e.state == 'trial') ? 'the module restarted without an announced reboot' :
 				sprintf('the module restarted while the experiment was %s', e.state);
-			do_revert(e, 'boot', why, false, false);
+			revert_core(e, 'boot', why, false, false);
 		}
 	}
 	render_doc();
 	exit(0);
+}
+
+// ---------------------------------------------------------------------------------------------- collect (the timer's)
+// `collect E<n>`: a bounded trial's evidence, while it is still in force (W1440 part TU). Started by the revert timer alone
+// (ag_timer.c: COLLECT_S before the deadline, in a session of its own, its pid in A.collect_pid) — no `omng agent` verb and no
+// rpcd method reaches it. Takes no lock and writes no journal: the revert never waits for it (collector_stop kills it). The work
+// is trial_collect.uc's; in_force() is asked before each item. Exit 0 packed · 7 nothing to collect (no such bounded trial on
+// trial) · 6 the collection failed (what it had is packed by the close); its reply (--json): id, bytes (the archive's)
+function cmd_collect(args) {
+	const o = opts_parse(args, OPTS.collect);
+	const id = o.words[0];
+	if (length(o.words) != 1 || !match(id ?? '', /^E[0-9]{1,6}$/))
+		refuse(2, 'usage', 'collect takes one experiment id (E<n>)');
+	const in_force = () => {
+		const x = readjson(A.open);
+		return type(x) == 'object' && x.id == id && x.state == 'trial' && type(x.bounded) == 'object';
+	};
+	if (!in_force())
+		refuse(7, 'nothing-open', sprintf('%s is not a bounded trial in force: nothing to collect', id), { id: id });
+	const C = collector();
+	if (!C) {
+		logline(sprintf('experiment %s: its evidence collector is not installed', id));
+		refuse(6, 'failed', 'the evidence collector is not installed', { id: id });
+	}
+	const r = C.collect(readjson(A.open), in_force);
+	reply(r.ok ? 0 : 6, r.ok ? { ok: true, code: 'collected', id: id, bytes: r.bytes } :
+		{ ok: false, code: 'failed', id: id, bytes: null, error: 'the collection stopped before its archive was packed (the close packs ' +
+			'what it gathered)' });
 }
 
 // ---------------------------------------------------------------------------------------------- main
@@ -2919,5 +3291,6 @@ else if (verb == 'do') cmd_do(rest);
 else if (verb == 'run') cmd_run(rest);
 else if (verb == 'boot') cmd_boot(rest);
 else if (verb == 'close') cmd_close(rest);
+else if (verb == 'collect') cmd_collect(rest);
 else if (verb == 'doc') { render_doc(); exit(0); }
 else refuse(2, 'usage', sprintf('unknown verb "%s"', verb ?? ''));

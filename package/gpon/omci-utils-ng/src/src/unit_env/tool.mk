@@ -58,8 +58,6 @@ UE_INC   := -I$(UE_DIR) -Isrc/common -Isrc/config_onu -Isrc/sfp_i2c
 UE_SHARED := src/common/omng_unitsnap.c src/common/omng_release.c src/common/gpon_keys_table.c src/config_onu/co_uboot.c src/config_onu/co_pure.c src/sfp_i2c/sfp_img.c \
              src/config_onu/co_goi.c src/config_onu/co_inflate.c src/common/omng_cmdline.c src/common/omng_board.c
 UE_PURE  := $(filter-out %/unit_env.c,$(OMNG_SRC_unit_env)) $(UE_SHARED)
-UE_DEPS  := $(UE_DIR)/ue.h src/common/omng_board.h src/common/omng_board_gen.h src/common/omng_lct.h src/common/omng_unitsnap.h src/common/omng_envguard.h src/config_onu/co_uboot.h src/sfp_i2c/sfp_img.h \
-            src/config_onu/co_pure.h src/config_onu/co_goi.h $(HDRS_co_pure) $(HDRS)
 UE_WORK  ?= $(abspath $(SCRATCH))/unit_env
 UE_ROOT  ?= $(STAGING_DIR)/target-mips_24kc_musl/root-lantiq
 # the platform hook that hands a restore to `omng unit_env restore` (inner tree, W841_inner_unit_env.patch)
@@ -74,26 +72,26 @@ UE_CO     ?= $(abspath $(BM))/config_onu.vie
 
 $(BH)/ue_test: $(UE_DIR)/test/ue_test.c $(UE_PURE) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(UE_INC) -o $@ $< $(UE_PURE) $(PURE_SRC)
-$(BM)/ue_test: $(UE_DIR)/test/ue_test.c $(UE_PURE) $(UE_DEPS) $(BM)/libng.a
+$(BM)/ue_test: $(UE_DIR)/test/ue_test.c $(UE_PURE) $(BM)/libng.a
 	$(CC) $(STATICFL) $(UE_INC) $(LDSTATIC) -o $@ $< $(UE_PURE) $(BM)/libng.a
 
 # TEST ONLY: the restore with $$UE_CUT_AT (a power cut between two of its operations) — never shipped
 $(BM)/unit_env_cut: $(OMNG_SRC_unit_env) $(UE_SHARED) src/common/omng_env.c src/common/omng_status.c src/common/omng_reboot.c \
-                    src/common/omng_line.c $(UE_DEPS) src/common/omng_env.h src/common/omng_status.h src/common/omng_reboot.h \
-                    src/common/omng_line.h $(BM)/libng.a
+                    src/common/omng_line.c \
+                    $(BM)/libng.a
 	$(CC) $(STATICFL) $(UE_INC) -DUE_TEST_HOOKS $(LDSTATIC) -o $@ $(OMNG_SRC_unit_env) $(UE_SHARED) src/common/omng_env.c \
 	      src/common/omng_status.c src/common/omng_reboot.c src/common/omng_line.c $(BM)/libng.a
 
 # W844 (TASKS #637): the FOURTH env writer for src/common/envguard_test.py (make test-common-envguard): unit_env's restore and
 # reset rules (ue_write_ok / ue_reset_write_ok, the envguard's one exception armed or not) on ONE batch from argv, then
 # omng_uenv_setvars on the chroot's file env (UNIT_ENV_MTD_WRITE off: never a /dev/mtd)
-$(BM)/envguard_ue: $(UE_DIR)/test/envguard_ue.c $(UE_PURE) src/common/omng_env.c $(UE_DEPS) src/common/omng_env.h $(BM)/libng.a
+$(BM)/envguard_ue: $(UE_DIR)/test/envguard_ue.c $(UE_PURE) src/common/omng_env.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(UE_INC) $(LDSTATIC) -o $@ $(UE_DIR)/test/envguard_ue.c $(UE_PURE) src/common/omng_env.c $(BM)/libng.a
 
 TOOL_BINS  += $(BH)/ue_test $(BM)/ue_test $(BM)/unit_env_cut $(BM)/envguard_ue
 TOOL_TESTS += test-unit_env test-unit_env-mutants
 
-.PHONY: test-unit_env test-unit_env-unit test-unit_env-sbx test-unit_env-reset test-unit_env-rpc test-unit_env-mutants test-unit_env-json \
+.PHONY: test-unit_env test-unit_env-unit test-unit_env-sbx test-unit_env-reset test-unit_env-rpc test-unit_env-rpc-mutants test-unit_env-mutants test-unit_env-json \
         test-unit_env-envtest
 test-unit_env: test-unit_env-unit test-unit_env-sbx test-unit_env-reset test-unit_env-envtest test-unit_env-rpc
 # (PER-RUN work dirs: several agents run `make test` in this tree at once; removed when the run passed)
@@ -120,11 +118,12 @@ test-unit_env-json: status-json-stamp $(BM)/omng $(BM)/unit_env_cut | $(SCRATCH)
 	d=$(UE_WORK).json.$$$$; python3 $(UE_DIR)/test/ue_status_json.py --omng $(abspath $(BM))/omng \
 	        --cut $(abspath $(BM))/unit_env_cut --root $(UE_ROOT) --status-check src/common/status_check.py --work $$d \
 	        --status-json $(STATUS_JSON_DIR); rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
-test-unit_env-rpc: | $(SCRATCH)
-	d=$(UE_WORK).rpc.$$$$; python3 $(UE_DIR)/test/uer_rpc.py --plugin $(UE_PLUGIN) --acl $(UE_ACL) --root $(UE_UROOT) --work $$d \
-	        --mutants && python3 $(UE_DIR)/test/uee_rpc.py --plugin $(UE_PLUGIN) --acl $(UE_ACL) --root $(UE_UROOT) --work $$d.e \
-	        --mutants && python3 $(UE_DIR)/test/uep_rpc.py --plugin $(UE_PLUGIN) --acl $(UE_ACL) --root $(UE_UROOT) --work $$d.p \
-	        --mutants; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}" "$${d:?}.e" "$${d:?}.p"; exit $$rc
+# (the behaviour row runs uer_rpc.py, uee_rpc.py and uep_rpc.py without its mutants; test-unit_env-rpc-mutants — MUTANT_TESTS — runs it with them)
+test-unit_env-rpc test-unit_env-rpc-mutants: | $(SCRATCH)
+	d=$(UE_WORK).rpc$(if $(filter %-mutants,$@),.mut).$$$$; python3 $(UE_DIR)/test/uer_rpc.py --plugin $(UE_PLUGIN) --acl $(UE_ACL) --root $(UE_UROOT) --work $$d \
+	        $(if $(filter %-mutants,$@),--mutants) && python3 $(UE_DIR)/test/uee_rpc.py --plugin $(UE_PLUGIN) --acl $(UE_ACL) --root $(UE_UROOT) --work $$d.e \
+	        $(if $(filter %-mutants,$@),--mutants) && python3 $(UE_DIR)/test/uep_rpc.py --plugin $(UE_PLUGIN) --acl $(UE_ACL) --root $(UE_UROOT) --work $$d.p \
+	        $(if $(filter %-mutants,$@),--mutants); rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}" "$${d:?}.e" "$${d:?}.p"; exit $$rc
 test-unit_env-mutants: $(BM)/omng $(BM)/unit_env_cut $(BM)/sfp_i2c.sbx $(BM)/config_onu.vie $(BM)/libng.a | $(SCRATCH)
 	d=$(UE_WORK).mut.$$$$; python3 $(UE_DIR)/test/ue_mutate.py --top $(abspath .) --work $$d --root $(UE_ROOT) \
 	        --host-cc "$(HOSTCC) $(HOST_TEST_FL)" --pure "$(PURE_SRC)" --make-vars "TOOLCHAIN=$(TOOLCHAIN) SFP_FAKEDEV=$(SFP_FAKEDEV)" \

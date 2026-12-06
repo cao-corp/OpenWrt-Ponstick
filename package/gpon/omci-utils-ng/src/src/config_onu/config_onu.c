@@ -1273,18 +1273,25 @@ static int cmd_switch_image(void)
 	return 0;
 }
 
+/* the console switch and its page state against env asc0, read by the board's ONE rule (omng_board_console_on: the G-010S-A's
+ * U-Boot runs the console while bit 0 is clear, an absent asc0 included; every other board only for "0"). Switching off writes
+ * the board's off value. #CLONE-DELTA(console switch) W1410 UART (DEVIATIONS §G "serial console switch"): stock2 compared with
+ * "0" alone, so on the G-010S-A a console its U-Boot runs (asc0 unset) read as off and could not be switched off; and a Save &
+ * Apply runs the switch only when the owner changed gpon.onu.asc (cmd_reload: the intent record) */
 static void cmd_switch_asc(void)
 {
 	char ae[CO_V], asc[CO_V];
+	const struct omng_board_row *b = co_board();
 	co_env_get("asc0", ae, sizeof ae);
 	co_uci_get("gpon.onu.asc", asc, sizeof asc);
-	if (!str_eq(ae, "0") && gk_flag("gpon.onu.asc", asc)) {
+	bool on = omng_board_console_on(b, ae), want = gk_flag("gpon.onu.asc", asc);
+	if (!on && want) {
 		co_log("Enabling TTL console, reboot required ...");
 		set_env1("asc0", "0");
 	}
-	if (str_eq(ae, "0") && !gk_flag("gpon.onu.asc", asc)) {
+	if (on && !want) {
 		co_log("Disabling TTL console, reboot required ...");
-		set_env1("asc0", co_board()->asc0_off);
+		set_env1("asc0", b->asc0_off);
 	}
 }
 
@@ -1293,12 +1300,13 @@ static void cmd_init_asc(void)
 	char ae[CO_V], asc[CO_V];
 	co_env_get("asc0", ae, sizeof ae);
 	co_uci_get("gpon.onu.asc", asc, sizeof asc);
-	if (str_eq(ae, "0") && !gk_flag("gpon.onu.asc", asc)) {
+	bool on = omng_board_console_on(co_board(), ae), set = gk_flag("gpon.onu.asc", asc);
+	if (on && !set) {
 		co_log("TTL console enabled, syncing system config ...");
 		co_uci_set("gpon.onu.asc", "1");
 		co_uci_commit("gpon.onu.asc");
 	}
-	if (!str_eq(ae, "0") && gk_flag("gpon.onu.asc", asc)) {
+	if (!on && set) {
 		co_log("TTL console disabled, syncing system config ...");
 		co_uci_delete("gpon.onu.asc");
 		co_uci_commit("gpon.onu.asc");
@@ -1380,6 +1388,9 @@ static void cmd_reboot_delay(void)
  *     not the configured value: an absent anchor means "never set by the user", so anchoring a shipped default on the first
  *     Save & Apply would pin it over a later image's default (measured: cred_test ploam_invalid_nowrite, an unrelated Save
  *     wrote nOntVersion when compared with the env — W798). The record holds each as a CRC (act_val), as for Reboot Once.
+ *   · the serial console switch (gpon.onu.asc -> env asc0) follows a USER CHANGE too (W1410 UART): `init` makes the option equal
+ *     to the env, so a later difference is either the owner's switch or a hand-made env change the option does not know of —
+ *     only the first is written.
  *   · the host MAC -> the env (ethaddr) follows a USER CHANGE too: ethaddr is the unit's own MAC, which a configuration naming
  *     none must never overwrite. (The LCT address / netmask / gateway left this record with W1036: network.lct is their ONE
  *     source and the env is kept equal to it at every apply and boot — apply_lct_net.)
@@ -1389,7 +1400,9 @@ static void cmd_reboot_delay(void)
 static const char *const INTENT_CRED[4] = { "gpon.onu.nSerial", "gpon.onu.omci_loid", "gpon.onu.omci_lpwd",
 					    "gpon.onu.ploam_password" };
 static const char *const INTENT_ACT[2] = { "gpon.onu.rebootdirect", "gpon.onu.rebootwait" };
-static const char *const INTENT_ANCH[2] = { "gpon.onu.ont_version", "gpon.onu.omcid_version" };
+/* the options that follow a USER change (user_changed): the version anchors and the serial console switch (W1410 UART: env asc0
+ * is its target, but a stored "on" older than a hand-made `fw_setenv asc0` must not switch the console back at an unrelated Save) */
+static const char *const INTENT_ANCH[3] = { "gpon.onu.ont_version", "gpon.onu.omcid_version", "gpon.onu.asc" };
 /* N3: the host's CONFIGURED MAC (omng_mac_home.h omng_mac_pick: the home's, else the interface's where no device section names
  * host), recorded under the home's key — act_val of the key the resolver reads (intent_val) */
 #define INTENT_HOST_MAC "network.host_dev.macaddr"
@@ -1492,7 +1505,7 @@ static void intent_save(void)
 		act_val(INTENT_ACT[i], v, sizeof v);
 		sb_printf(&sb, "%s=%s\n", INTENT_ACT[i], v);
 	}
-	for (u32 i = 0; i < 2; i++) {
+	for (u32 i = 0; i < ARRAY_LEN(INTENT_ANCH); i++) {
 		act_val(INTENT_ANCH[i], v, sizeof v);
 		sb_printf(&sb, "%s=%s\n", INTENT_ANCH[i], v);
 	}
@@ -2683,7 +2696,7 @@ static void cmd_reload(void)
 		id_sync_ver_env(ont_ch, omcid_ch);     /* TASKS #559: ont_version / omcid_version -> the env anchors */
 		creds_reconcile(&loid, &pw);
 		anchors_persist(true);                 /* W922: the credentials' env anchors, from the configuration */
-		cmd_switch_asc();                      /* the console switch against env asc0 (both directions) */
+		if (user_changed("gpon.onu.asc")) cmd_switch_asc();     /* the owner's switch, only when he changed it (W1410 UART) */
 		if (act_changed()) cmd_reboot_delay(); /* Reboot Once: an action, once per change (the intent record) */
 		/* #604: reconcile network.mgmt against gpon.onu.mgmt_vlan (it also self-heals a user edit/delete). Inside gpon_ok: a
 		 * GPON read failure must not tear it down (apply_mgmt_vlan re-checks too). */

@@ -228,13 +228,23 @@ static u32 le32_at(const u8 *b)
 
 /* JESD216: the header (signature, revision, NPH) at 0, parameter headers of 8 bytes from 8 (ID LSB, minor, major, length in
  * DWORDs, 24-bit pointer, ID MSB); the basic table (id 0xff00): DWORD1 bits 16/20/21/22 = 1-1-2/1-2-2/1-4-4/1-1-4 fast read,
- * DWORD3 = the 1-4-4 and 1-1-4 dummy clocks + opcodes, DWORD5 bits 0/4 = 2-2-2/4-4-4, DWORD15 bits 22:20 = QER; the Macronix
- * table (id 0xffc2): DWORD2 bits 12/13 = program/erase suspend (every c22018 datasheet that publishes it: same layout) */
+ * DWORD2 = the density (bit 31 clear: bits - 1; set: 2^N bits), DWORD3 = the 1-4-4 and 1-1-4 dummy clocks + opcodes, DWORD5
+ * bits 0/4 = 2-2-2/4-4-4, DWORD15 bits 22:20 = QER; the Macronix table (id 0xffc2): DWORD2 bits 12/13 = program/erase suspend
+ * (every c22018 datasheet that publishes it: same layout).
+ * QER -> the bit spi-nor sets (6.18 drivers/mtd/spi-nor/sfdp.c spi_nor_parse_bfpt, values sfdp.h BFPT_DWORD15_QER_*): 000b none;
+ * 001b, 100b, 101b SR2 bit 1; 010b SR1 bit 6; 011b SR2 bit 7; 110b and 111b it reserves ("reserved value used") and keeps its
+ * default, SR2 bit 1 (core.c spi_nor_init_default_params) — read back with 35h, written with 01h and two bytes. */
+static const struct { const char *reg; s8 bit; bool deflt; } QER_BIT[8] = {
+	{NULL, -1, false}, {"sr2", 1, false}, {"sr1", 6, false}, {"sr2", 7, false},
+	{"sr2", 1, false}, {"sr2", 1, false}, {"sr2", 1, true}, {"sr2", 1, true},
+};
+
 int fh_sfdp_decode(const u8 *b, u32 n, struct fh_sfdp *s)
 {
 	memset(s, 0, sizeof *s);
 	s->bfpt_dwords = s->op114 = s->dummy114 = s->qer = -1;
 	s->r112 = s->r122 = s->r114 = s->r144 = s->r222 = s->r444 = s->mx_suspend = -1;
+	s->qe_bit = -1;
 	if (n < 8) return -1;
 	if (b[0] != 'S' || b[1] != 'F' || b[2] != 'D' || b[3] != 'P') return 0;
 	s->signature = true;
@@ -266,6 +276,12 @@ int fh_sfdp_decode(const u8 *b, u32 n, struct fh_sfdp *s)
 				s->r144 = (s8)!!(w1 & 1u << 21);
 				s->r114 = (s8)!!(w1 & 1u << 22);
 			}
+			if (d->dwords >= 2) {
+				u32 w2 = le32_at(t + 4);
+				s->density = (w2 & 1u << 31) ? ((w2 & 0x7fffffffu) >= 3 && (w2 & 0x7fffffffu) < 64 ?
+								(u64)1 << ((w2 & 0x7fffffffu) - 3) : 0)
+							     : ((u64)w2 + 1) / 8;
+			}
 			if (d->dwords >= 3 && s->r114 == 1) {
 				u32 w3 = le32_at(t + 8);
 				s->dummy114 = (s32)(w3 >> 16 & 0x1f);
@@ -276,7 +292,12 @@ int fh_sfdp_decode(const u8 *b, u32 n, struct fh_sfdp *s)
 				s->r222 = (s8)!!(w5 & 1u);
 				s->r444 = (s8)!!(w5 & 1u << 4);
 			}
-			if (d->dwords >= 15) s->qer = (s32)(le32_at(t + 56) >> 20 & 7);
+			if (d->dwords >= 15) {
+				s->qer = (s32)(le32_at(t + 56) >> 20 & 7);
+				s->qe_reg = QER_BIT[s->qer].reg;
+				s->qe_bit = QER_BIT[s->qer].bit;
+				s->qe_from = !s->qe_reg ? NULL : QER_BIT[s->qer].deflt ? "spi-nor default" : "sfdp";
+			}
 		} else if (d->id == 0xffc2 && s->mx_suspend < 0 && d->dwords >= 2) {
 			u32 w2 = le32_at(t + 4);
 			s->mx_suspend = (s8)((w2 >> 12 & 3) == 3);
@@ -312,6 +333,34 @@ const char *fh_sfdp_match(const struct fh_sfdp *s)
 	return NULL;
 }
 
+bool fh_jedec_mx(const char *jedec)
+{
+	return str_startswith(jedec, "c22018");
+}
+
+void fh_sfdp_for_part(struct fh_sfdp *s, const char *jedec)
+{
+	if (!fh_jedec_mx(jedec)) s->match = NULL;
+}
+
+/* the parts whose door `sr2` is Read Status Register-2 35h, JESD216's status register 2 (kernel patch 918's entries that read
+ * FH_W_RDSR2): the W25Q128 (W25Q128FV §8.2.4) and the GD25Q64 (GD25Q64C §7.4; its QE is S9 = SR2 bit 1, §6). On the S25FL128S
+ * the door's sr2 is 07h, its own SR2, and its 35h is printed as cr1. */
+static bool door_sr2_is_35h(const char *jedec)
+{
+	return str_eq(jedec, "ef4018") || str_eq(jedec, "c84017");
+}
+
+int fh_qe_set(const struct fh_sfdp *f, const struct fh_status *st)
+{
+	s32 reg;
+	if (!f->signature || !f->qe_reg || f->qe_bit < 0) return -1;
+	if (str_eq(f->qe_reg, "sr1")) reg = st->sr1;
+	else if (str_eq(f->qe_reg, "sr2") && door_sr2_is_35h(st->jedec)) reg = st->sr2;
+	else return -1;
+	return reg < 0 ? -1 : (reg >> f->qe_bit) & 1;
+}
+
 /* ---------------------------------------------------------------------------------------------------------- the scan */
 const char *fh_mode_name(int mode)
 {
@@ -330,7 +379,7 @@ int fh_mode_parse(const char *s)
 static bool units_of(u64 lo, u64 hi, u32 *u0, u32 *u1)
 {
 	if (lo < FH_ECC_MIN) lo = FH_ECC_MIN;
-	if (hi > FH_FLASH_END) hi = FH_FLASH_END;
+	if (hi > FH_DOOR_END) hi = FH_DOOR_END;
 	if (lo >= hi) return false;
 	*u0 = (u32)((lo - FH_ECC_MIN) / FH_ECC_UNIT);
 	*u1 = (u32)((hi - FH_ECC_MIN + FH_ECC_UNIT - 1) / FH_ECC_UNIT);
@@ -343,8 +392,12 @@ int fh_scan_plan(struct fh_scan *s, int mode, const struct mtd_row *m, u32 n)
 	memset(s, 0, sizeof *s);
 	s->mode = mode_keep;
 	if (mode == FH_SCAN_ALL) {
+		u64 end = 0;
+		for (u32 i = 0; i < n; i++)          /* the chip's end: the kernel cuts every partition at it (an 8 MiB part: 8 MiB) */
+			if (m[i].offset >= 0 && m[i].size && (u64)m[i].offset + m[i].size > end) end = (u64)m[i].offset + m[i].size;
 		s->u0 = 0;
 		s->u1 = FH_UNITS;
+		if (end > FH_ECC_MIN) units_of(FH_ECC_MIN, end, &s->u0, &s->u1);   /* (a table inside mtd0/mtd1 only: the window) */
 	} else if (mode == FH_SCAN_LINUX) {
 		u32 i;
 		for (i = 0; i < n; i++)
@@ -645,6 +698,22 @@ static void render_sfdp(strbuf *sb, const struct fh_run *r)
 	key_b(sb, "four_byte_table", s->has_4bait);
 	key_s8(sb, "suspend", s->mx_suspend);
 	key_str(sb, "published_match", s->match);
+	key_str(sb, "source", r->sfdp_source);
+	key(sb, "density");
+	if (s->density) sb_putu64(sb, s->density);
+	else sb_puts(sb, "null");
+	key(sb, "quad_enable");
+	if (s->qe_reg) {
+		sb_puts(sb, "{\"register\":");
+		omng_json_str(sb, s->qe_reg);
+		key_u(sb, "bit", (u32)s->qe_bit);
+		key_str(sb, "from", s->qe_from);
+		int qs = fh_qe_set(s, &r->st);
+		omng_json_kv_tri(sb, "set", qs >= 0, qs == 1);
+		sb_putc(sb, '}');
+	} else {
+		sb_puts(sb, "null");
+	}
 	/* the bytes in address order, one DWORD (8 hex digits) per word: JESD216's own unit, and no 32-digit hex run, so the
 	 * logger's credential rule (pon_watch hex_run32) keeps this part-type constant; it holds no unit identity */
 	key(sb, "bytes");
@@ -741,23 +810,37 @@ void fh_render_text(strbuf *sb, const struct fh_run *r)
 			sb_puts(sb, ", spi-nor agrees");
 		else if (st->part_known && r->sysfs_seen)
 			sb_printf(sb, ", spi-nor says %s", r->sysfs_part);
+		else if (r->sysfs_seen)
+			sb_printf(sb, "; spi-nor found %s", r->sysfs_part);
 		sb_putc(sb, '\n');
-		sb_puts(sb, "  registers       :");
-		reg_text(sb, "sr1", st->sr1);
-		reg_text(sb, "sr2", st->sr2);
-		reg_text(sb, "sr3", st->sr3);
-		reg_text(sb, "cr1", st->cr1);
-		reg_text(sb, "scur", st->scur);
-		sb_putc(sb, '\n');
+		if (st->part_known) {
+			sb_puts(sb, "  registers       :");
+			reg_text(sb, "sr1", st->sr1);
+			reg_text(sb, "sr2", st->sr2);
+			reg_text(sb, "sr3", st->sr3);
+			reg_text(sb, "cr1", st->cr1);
+			reg_text(sb, "scur", st->scur);
+			sb_putc(sb, '\n');
+		} else {
+			sb_puts(sb, "  registers       : not read (the kernel's health door does not know this part)\n");
+		}
 		if (r->sfdp_read && r->sfdp.signature) {
 			const struct fh_sfdp *f = &r->sfdp;
 			sb_printf(sb, "  SFDP            : revision %u.%u, %u table(s), basic table %d DWORDs", f->major, f->minor,
 				     f->nhdr, (int)f->bfpt_dwords);
+			if (f->density) sb_printf(sb, ", %u KiB", (u32)(f->density >> 10));
 			if (f->match) sb_printf(sb, "; the published table of %s", f->match);
-			else sb_puts(sb, "; no published Macronix table");
+			else if (fh_jedec_mx(st->jedec)) sb_puts(sb, "; no published Macronix table");
+			if (str_eq(r->sfdp_source, "spi-nor")) sb_puts(sb, " (spi-nor's copy, read at start-up)");
 			sb_putc(sb, '\n');
+			if (f->qe_reg) {
+				int qs = fh_qe_set(f, st);
+				sb_printf(sb, "  quad enable     : %s bit %d%s, %s\n", f->qe_reg, (int)f->qe_bit,
+					     str_eq(f->qe_from, "sfdp") ? "" : " (spi-nor's default for this part's SFDP)",
+					     qs == 1 ? "set" : qs == 0 ? "clear" : "not read");
+			}
 		} else if (r->sfdp_read) {
-			sb_puts(sb, "  SFDP            : absent (an MX25L12805D)\n");
+			sb_puts(sb, fh_jedec_mx(st->jedec) ? "  SFDP            : absent (an MX25L12805D)\n" : "  SFDP            : absent\n");
 		}
 		if (st->latch_supported)
 			sb_printf(sb, "  error latches   : P_ERR %d  E_ERR %d\n", (int)st->p_err, (int)st->e_err);

@@ -22,6 +22,8 @@
  *   and in both: max_kernel_size a number U-Boot reads as itself (co_uboot.h cu_uboot_hex: hex, an optional lowercase 0x); boot_image0/1, kernel0/1_from_sf[_std] in config_onu's templates (co_uboot.h);
  *   bootcmd "run flash_flash", flash_flash "run select_image boot_image", boot_image "run boot_image${c_img};", and a select_image
  *   that reads committed_image, image0_is_valid and image1_is_valid.
+ *   A MODULE WITH ONE FIRMWARE PARTITION (fm_one_slot: e.g. a Zyxel PMG3000-D20B, 8 MiB, "linux" from 0x70000) has none of this:
+ *   `show` and `backup` give the kernel's own partitions, and copy and layout refuse with OMNG_FR_ONE_SLOT alone.
  *
  * FIT (flash_headroom.py's rule, gate 2jt): a slot must hold the running image's span L (kernel + rootfs, up to rootfs_data) and
  * FM_OVERLAY_MIN_BLOCKS erase blocks of overlay. Boundaries move in 64 KiB erase blocks.
@@ -42,7 +44,7 @@
 #include "omng_flash_refuse.h"
 
 #define FM_VERSION            "1"
-#define FM_FLASH_SIZE         0x01000000u          /* 16 MiB SPI-NOR (both units: W726) */
+#define FM_FLASH_SIZE         0x01000000u          /* 16 MiB SPI-NOR (both MA5671A units: W726; a one-slot module: fm_flash_end) */
 #define FM_BLOCK              0x00010000u          /* the erase block */
 #define FM_UBOOT_SIZE         0x00040000u          /* mtd "uboot" [0, 0x40000) */
 #define FM_ENV_OFF            0x00040000u          /* mtd "uboot_env" [0x40000, 0xC0000) */
@@ -114,6 +116,15 @@ struct fm_facts {
 	u32 span;                                  /* L: rootfs_data_off - the running slot's offset (0 unknown) */
 };
 bool fm_rows_set(struct fm_facts *f, int total);
+/* ONE FIRMWARE SLOT (omng_flash_refuse.h omng_fr_one_slot, from the kernel's table): a module whose flash has one "linux" and no
+ * image0 / image1, other than this tool's single-slot layout — e.g. a Zyxel PMG3000-D20B (8 MiB). Nothing of the env layout above
+ * applies: every job refuses OMNG_FR_ONE_SLOT alone, the map and the backup are the kernel's own partitions (fm_top_rows). */
+bool fm_one_slot(const struct fm_facts *f);
+/* the kernel's top-level partitions (none inside a larger one: mtdsplit's kernel / rootfs / rootfs_data are not), by offset:
+ * their positions in f->m into idx (cap of them); returns the count */
+u32 fm_top_rows(const struct fm_facts *f, u32 *idx, u32 cap);
+/* the end of the flash as the kernel's table has it (the last partition's end); 0 when no offset is known */
+u32 fm_flash_end(const struct fm_facts *f);
 /* the running slot from three sources (the command line's linux offset, the linux partition's sysfs offset and size, the names /
  * the single layout) checked against the env layout: 0 / 1, or -1 when they disagree or one is missing. The single layout runs 0. */
 s32 fm_running(const struct fm_facts *f);

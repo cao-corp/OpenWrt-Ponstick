@@ -131,7 +131,7 @@ axis (no golden moves); corpus_gate.py prints it. The run's line ends `UNCALIBRA
 PROBE (a tree / binary / input missing, the daemon never reached its loop, no frame popped, the sentinel's state never dumped,
 vh_host failed) · 3 usage. Every qemu run must be inside port_scoping/scripts/host_guard.sh (the caller's job).
 LIMITS: the README of tools/corpus (W961_corpus_runner.md §LIMITATIONS)."""
-import argparse, glob, hashlib, importlib.util, json, os, re, shutil, subprocess, sys, time
+import argparse, glob, hashlib, importlib.util, json, os, re, shlex, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -377,14 +377,19 @@ SERVICE_MAP_VOLATILE = ("compiled_ms", "mib_gen", "pid", "updated_s")   # W1007:
 # TASKS #727 (W1136): a service's `traffic` is the run's frame counts (the tick's bridge-port reads every 10 s: whether one ran
 # before the session ended, and what the chip state answered) — run-time evidence, not the OLT's provisioning: dropped too
 SERVICE_VOLATILE = ("traffic",)
+# W1444 CG: the service-level check's `since_s` is the CLOCK_MONOTONIC second it was armed (omcid_svc.c g_check_since_s) — the
+# replaying host's uptime, a different number at every run (two runs of one commit: 405782 / 407322): dropped too
+SERVICE_CHECK_VOLATILE = ("since_s",)
 
 
 def service_map_view(doc):
-    """the compared Service Map: omcid's document without its SERVICE_MAP_VOLATILE members and each service's
-    SERVICE_VOLATILE ones; None stays None"""
+    """the compared Service Map: omcid's document without its SERVICE_MAP_VOLATILE members, each service's SERVICE_VOLATILE
+    ones and the service check's SERVICE_CHECK_VOLATILE ones; None stays None"""
     if not isinstance(doc, dict):
         return doc
     out = {k: v for k, v in doc.items() if k not in SERVICE_MAP_VOLATILE}
+    if isinstance(out.get("service_check"), dict):
+        out["service_check"] = {k: v for k, v in out["service_check"].items() if k not in SERVICE_CHECK_VOLATILE}
     if isinstance(out.get("services"), list):
         out["services"] = [{k: v for k, v in s.items() if k not in SERVICE_VOLATILE} if isinstance(s, dict) else s
                            for s in out["services"]]
@@ -457,13 +462,51 @@ def build_file(d):
     return b[0] if b else None
 
 
+def uci_show_value(v):
+    """a value as `uci show` printed it between its outer quotes (uci_of: KEY='(.*)') -> what the unit holds: the ITEMS of a
+    list, where `uci show` printed several quoted ('a' 'b' …), else the text unchanged (a quote inside one value is printed
+    '\\'' and stays one value). TASKS #833: the ONE home of this rule (profile_roundtrip.py reads it from here)"""
+    try:
+        items = shlex.split("'%s'" % v)
+    except ValueError:
+        return v
+    return items if len(items) > 1 else v
+
+
 def uci_of(build_text, pkg):
+    """{section: {option: value}} of a report's `uci show <pkg>` lines; a LIST option is its items (uci_show_value) — TASKS
+    #833: kept as `uci show`'s printed line, it was written as ONE malformed `option` line, which libuci (UCI_FLAG_STRICT)
+    refuses with the whole package ("too many arguments"): the replay ran with none of that file's options"""
     out = {}
     for l in build_text.splitlines():
         m = re.match(r"^%s\.([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)='(.*)'$" % pkg, l)
         if m:
-            out.setdefault(m.group(1), {})[m.group(2)] = m.group(3)
+            out.setdefault(m.group(1), {})[m.group(2)] = uci_show_value(m.group(3))
     return out
+
+
+def uci_put(m, path, section, option, value):
+    """set one option of the NAMED section as the unit holds it: a scalar through the harness's uci_set (an `option` line); a
+    list (uci_of's items) as `list` lines, every earlier `option` / `list` line of that name in the section removed first"""
+    if not isinstance(value, list):
+        m.uci_set(path, section, option, value)
+        return
+    if any("'" in it for it in value):
+        raise Broken("the list option %s holds an item with a quote: not written as one UCI value" % option)
+    keep, sec, start = [], None, None
+    for l in read(path).split("\n"):
+        h = re.match(r"^\s*config\s+\S+\s+['\"]?([^'\"\s]+)['\"]?\s*$", l)
+        if h:
+            sec = h.group(1)
+            if sec == section:
+                start = len(keep)
+        elif sec == section and re.match(r"^\s*(?:option|list)\s+%s\s" % re.escape(option), l):
+            continue
+        keep.append(l)
+    if start is None:
+        raise Broken("no section %r in %s" % (section, path))
+    keep[start + 1:start + 1] = ["\tlist %s '%s'" % (option, it) for it in value]
+    open(path, "w").write("\n".join(keep))
 
 
 # W1062: a RAW record (`omci_trace --raw`, and tools/corpus/pcap2rec.py's output from another ONT's capture): "seq clock_s
@@ -616,7 +659,8 @@ def session_info(d, name):
     else:
         info["image_why"] = "BUILD omcid md5 %s: no commit known to build it" % md5
     info["uci"] = {k: v for k, v in (uci_of(bt, "gpon").get("onu") or {}).items()
-                   if not SKIP_UCI.search(k) and v not in ("<blanked>",) and "*" not in v}
+                   if not SKIP_UCI.search(k) and not any(x == "<blanked>" or "*" in x
+                                                          for x in (v if isinstance(v, list) else [v]))}
     info["rules_uci"] = uci_of(bt, "omci_rules")
     info["serial"] = serial_of(bt, d)               # W1095: the maker code only
     lct = uci_of(bt, "network").get("lct") or {}
@@ -2007,7 +2051,7 @@ def worker(a):
             for k in sorted(uci_section(read(root.p("etc/config/gpon")), "onu")):
                 m.uci_set(root.p("etc/config/gpon"), "onu", k, "")
         for k, v in sorted(uci.items()):
-            m.uci_set(root.p("etc/config/gpon"), "onu", k, v)
+            uci_put(m, root.p("etc/config/gpon"), "onu", k, v)
         for k in spec.get("unset") or []:      # W1203: gone from the base file too (stock2's identity trio, …)
             m.uci_set(root.p("etc/config/gpon"), "onu", k, "")
         if spec.get("profile_items"):         # W1334 part R3b: the owner's custom profile (PROFILE_SECTION)
@@ -2036,7 +2080,7 @@ def worker(a):
             shutil.copyfile(cfg, root.p("etc/config/omci_rules"))
             for sec, opts in (info.get("rules_uci") or {}).items():
                 for k, v in opts.items():
-                    m.uci_set(root.p("etc/config/omci_rules"), sec, k, v)
+                    uci_put(m, root.p("etc/config/omci_rules"), sec, k, v)
         os.makedirs(root.p("etc/omci-ng/rules.d"), exist_ok=True)
         os.makedirs(root.p("var/run/omci-ng"), exist_ok=True)
 

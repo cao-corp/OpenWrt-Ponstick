@@ -18,7 +18,9 @@
 #                              group `trace` = the C reading of the recording `omci_trace --assist` held to trace_norm;
 #                              group `journal` = the identity fixes through THIS tree's journal in the agent test's box: kept /
 #                              undone by its revert timer — W1334 part R2a)
-#   make test-assist-mutants   every signature and safety rule is load-bearing: each mutant must fail assist_test.py
+#   make test-assist-mutants   every signature and safety rule is load-bearing: each mutant must fail assist_test.py (on
+#                              tools/mutlib.py since TASKS #834 part BL7: the mutants side by side, each run ending at its first
+#                              failing check, the check that caught it last time judged first)
 #   make test-assist-golden    rewrite test/golden/*.json from the current code (review the diff before committing it)
 .DEFAULT_GOAL := all
 
@@ -35,7 +37,8 @@ test-assist: $(BM)/omci_trace $(BM)/trace_mkring $(BM)/omng | $(SCRATCH)
 	python3 $(ASSIST_DIR)/test/assist_test.py --rootfs $(ASSIST_ROOTFS) $(ASSIST_TRACE_ARGS)
 
 test-assist-mutants: $(BM)/omci_trace $(BM)/trace_mkring $(BM)/omng | $(SCRATCH)
-	python3 $(ASSIST_DIR)/test/mutate_assist.py
+	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/assist_mut -- python3 $(ASSIST_DIR)/test/mutate_assist.py \
+	        --work $(abspath $(SCRATCH))/assist_mut
 
 test-assist-golden: | $(SCRATCH)
 	python3 $(ASSIST_DIR)/test/assist_test.py --rootfs $(ASSIST_ROOTFS) --update-golden

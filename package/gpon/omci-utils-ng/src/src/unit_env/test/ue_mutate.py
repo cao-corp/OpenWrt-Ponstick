@@ -142,9 +142,9 @@ MUTANTS = [
      "if (!want || !want[0]) row(c, name, UE_A_KEEP, NULL, reason);", "unit", "", "ue:lct.gateway_usable_removed"),
     ("gateway_kept", U, 'set_or_keep(c, "gatewayip", NULL, ogv != CO_GW_OK && ogv != CO_GW_NOT_IPV4 ? "gateway_unusable" : "from_config");',
      'row(c, "gatewayip", UE_A_KEEP, NULL, "from_config");', "unit", "", "ue:same.gateway_removed"),
-    ("console_inverted", U, 'bool now_on = str_eq(now, "0");', 'bool now_on = !str_eq(now, "0");', "unit", "",
+    ("console_inverted", U, 'bool now_on = omng_board_console_on(c->board, now);', 'bool now_on = !omng_board_console_on(c->board, now);', "unit", "",
      "ue:same.asc0_on"),
-    ("nokia_ignored", U, 'row(c, "asc0", UE_A_SET, c->asc0_off, why);', 'row(c, "asc0", UE_A_SET, "1", why);', "unit", "",
+    ("nokia_ignored", U, 'row(c, "asc0", UE_A_SET, c->board->asc0_off, why);', 'row(c, "asc0", UE_A_SET, "1", why);', "unit", "",
      "ue:console.nokia_off"),   # W1178: the board fact's console-off value (was c->nokia ? "3" : "1")
     ("uboot_not_validated", U, "if (x->level != CU_ERROR || has_finding(&before, x)) continue;", "continue;", "unit", "",
      "ue:uboot.refused_rows"),

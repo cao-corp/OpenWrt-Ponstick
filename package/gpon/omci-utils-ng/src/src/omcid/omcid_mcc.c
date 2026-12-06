@@ -1742,6 +1742,7 @@ static void p_ca(u8 *out)   /* stock2 mcc_pkt_rec_ca_get @0x43104c: the IP sourc
 static u16 p_svid(void) { return pk.tags ? (u16)(get_be16(pk.eth + 14) & 0xfffu) : 0u; }
 static u8 p_port(void) { return (u8)(pk.d[1] >> 6); }   /* stock2 @0x43096c: header byte 1 bits 7..6 */
 static struct { bool on; u8 port; u16 from, to; } tv_cvid;   /* TASKS #740: omci_mcc_tv_cvid_set */
+static struct { bool on; u8 port; } tv_block;                /* W1437: omci_mcc_tv_block_set */
 void omci_mcc_tv_cvid_set(bool on, u8 port, u16 from, u16 to)
 {
 	tv_cvid.on = on;
@@ -1870,7 +1871,7 @@ static int pkt_parse(const u8 *frame, u32 len)
 			if (off + xl > len)
 				return PK_BAD(OMCI_MCC_BAD_SHORT);   /* the header runs past the frame */
 			plen -= xl;
-			if (get_be32(pk.d + off + 2) == 0x05020000u) {
+			if (get_be32(pk.d + off + 2) == 0x05020000u && pk.d[off] == 58) {   /* OMCID-FIX(mld router alert next header) */
 				mo = off + xl;
 			} else {
 				nh = pk.d[off];
@@ -2120,8 +2121,25 @@ static int rep_process(struct omci_ctx *ctx)
 	return 0;
 }
 
+/* TASKS #841 (output only): a query's VLAN counted */
+static void qvid_count(u16 vid)
+{
+	for (u8 i = 0; i < g_mcc_st.nqvid; i++)
+		if (g_mcc_st.qvid[i].vid == vid) {
+			g_mcc_st.qvid[i].n++;
+			return;
+		}
+	if (g_mcc_st.nqvid < OMCI_MCC_QVIDS) {
+		g_mcc_st.qvid[g_mcc_st.nqvid].vid = vid;
+		g_mcc_st.qvid[g_mcc_st.nqvid++].n = 1;
+	} else {
+		g_mcc_st.qvid_other++;
+	}
+}
+
 int omci_mcc_rx(struct omci_ctx *ctx, const u8 *frame, u32 len)
 {
+	u32 fseq = omci_api_issue_failed(NULL);   /* TASKS #841 (output only): did a driver request fail in this frame? */
 	int rc;
 	if (!mcc.inited || !frame)
 		return 0;
@@ -2133,10 +2151,17 @@ int omci_mcc_rx(struct omci_ctx *ctx, const u8 *frame, u32 len)
 	}
 	if ((1u << pk.type) & 476u) {
 		g_mcc_st.reports++;
-		MCC_STEP(OMCI_MCC_STEP_SUBSCRIBER);
-		rc = rep_process(ctx);
+		if (tv_block.on && p_port() == tv_block.port) {
+			pk.drop = true;                   /* W1437: the owner turned the TV off (omci_mcc_tv_block_set) */
+			pk.why = PK_WHY_REFUSED;
+			rc = 0;
+		} else {
+			MCC_STEP(OMCI_MCC_STEP_SUBSCRIBER);
+			rc = rep_process(ctx);
+		}
 	} else if ((1u << pk.type) & 33u) {
 		g_mcc_st.queries++;
+		qvid_count(p_svid());
 		MCC_STEP(OMCI_MCC_STEP_QUERY);
 		rc = qry_process(ctx);
 	} else {
@@ -2145,6 +2170,11 @@ int omci_mcc_rx(struct omci_ctx *ctx, const u8 *frame, u32 len)
 	if (rc != 0) {
 		g_mcc_st.failed++;
 		g_mcc_st.failed_why[g_mcc_step < OMCI_MCC_STEP_N ? g_mcc_step : OMCI_MCC_STEP_SUBSCRIBER]++;   /* TASKS #759 */
+		g_mcc_st.has_failed_last = true;                                                                 /* TASKS #841 */
+		g_mcc_st.failed_last_step = g_mcc_step < OMCI_MCC_STEP_N ? g_mcc_step : (u8)OMCI_MCC_STEP_SUBSCRIBER;
+		g_mcc_st.failed_last_has_req = omci_api_issue_failed(&g_mcc_st.failed_last_req) != fseq;
+		g_mcc_st.failed_last_rc = rc;
+		g_mcc_st.failed_last_at_s = (u32)(omci_mcc_now_ms() / 1000u);
 		return 0;                                 /* "packet process failed": not re-injected */
 	}
 	if (pk.drop) {
@@ -2158,6 +2188,36 @@ int omci_mcc_rx(struct omci_ctx *ctx, const u8 *frame, u32 len)
 		return 1;
 	rc = mcc.io.send(mcc.io.user, pk.d, pk.len);  /* stock2 mcc_pkt_send @0x4308fc: the received bytes, unchanged */
 	return rc < 0 ? rc : 1;
+}
+
+/* W1437: the groups the ROUTER joined on LAN port `port` left, as a leave leaves them: each dynamic group deleted, then the
+ * group's forwarding refreshed over the bridge's ports (stock2's mcc_fwd_refresh: the filter row rebuilt, or this port's entry
+ * removed when no port holds the group). A static group (the OLT's own, ME 310's static ACL) stays as the OLT set it */
+static void port_groups_drop(struct omci_ctx *ctx, u8 port)
+{
+	if (port >= OMCID_MCC_PORTS)
+		return;
+	for (struct ml *fl = mcc.port[port].flw_list.head.next; fl != &mcc.port[port].flw_list.head; fl = fl->next) {
+		struct flw *f = ML_ENTRY(fl, struct flw, le);
+		struct ml *gl, *ngl;
+		for (gl = f->grp_list.head.next, ngl = gl->next; gl != &f->grp_list.head; gl = ngl, ngl = gl->next) {
+			struct grp *g = ML_ENTRY(gl, struct grp, le);
+			u8 da[IP_LEN];
+			if (g->is_static)
+				continue;
+			memcpy(da, g->da, IP_LEN);
+			grp_delete(&f->grp_list, g);
+			(void)fwd_refresh(ctx, port, f->id, da);
+		}
+	}
+}
+
+void omci_mcc_tv_block_set(struct omci_ctx *ctx, bool on, u8 port)
+{
+	if (on && mcc.inited && (!tv_block.on || tv_block.port != port))
+		port_groups_drop(ctx, port);
+	tv_block.on = on;
+	tv_block.port = on ? port : 0u;
 }
 
 /* ============================================================================================ timers ===== */

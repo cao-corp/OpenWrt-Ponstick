@@ -45,17 +45,32 @@ LIB_SOURCES  ?= $(BIG)
 LIB_GPON_CFG ?= $(BIG)/openwrt-build/openwrt/package/gpon/gpon-stack-config/files/etc/config/gpon
 LIB_FRAGS    := $(sort $(wildcard $(LIB_DIR)/oem_tables/*.json)) $(LIB_DIR)/gen_oem_classes.py $(LIB_DIR)/engines.json $(LIB_DIR)/labels.json $(sort $(wildcard $(LIB_DIR)/devices.d/*.json)) \
                 $(sort $(wildcard $(LIB_DIR)/models/*.json)) $(sort $(wildcard $(LIB_DIR)/persona/*.ini)) $(LIB_DIR)/quirks.json \
-                $(LIB_DIR)/ident_cells.py $(LIB_DIR)/mib_rows.py $(LIB_DIR)/lib_dist.py src/config_onu/co_pure.c
+                $(LIB_DIR)/ident_cells.py $(LIB_DIR)/mib_rows.py $(LIB_DIR)/lib_dist.py src/config_onu/co_pure.c \
+                $(wildcard tools/corpus/fidelity.json)
 
 TOOL_TESTS += test-library
 
-release: $(LIB_DIST)
+# W1446 ED1: THE PROFILE SCHEMA — the members of the profile document the editor edits, generated from the LOADER's own parse
+# tables (src/omcid/omcid_library.c keys_ok lists, src/profile/pf_doc.c TOP_KEYS; profile_schema.py — its selftest fails both
+# ways: a member the loader parses with no form, a member the compiler emits that the loader does not parse):
+# build/profile_schema.json, for luci.gpon profile_schema
+LIB_SCHEMA   := $(B)/profile_schema.json
+release: $(LIB_DIST) $(LIB_SCHEMA)
 .PHONY: library test-library
-library: $(LIB_DIST)
+library: $(LIB_DIST) $(LIB_SCHEMA)
+$(LIB_SCHEMA): $(LIB_DIR)/profile_schema.py $(LIB_DIR)/ident_cells.py $(LIB_DIR)/mib_rows.py $(LIB_DIR)/lib_dist.py \
+               src/common/profile_fields.h tools/profile_fields_src.py src/omcid/omcid_library.c src/profile/pf_doc.c $(LIB_DIST)
+	@mkdir -p $(dir $@)
+	python3 -B $(LIB_DIR)/profile_schema.py --out $@
 
+# (the touch: lib_dist leaves an output whose bytes did not change alone, time included — so after an edit of a source that
+#  changes nothing compiled (lib_dist.py itself, a comment) make called the library stale for ever, `make -q` of everything
+#  built on it answered 1, and omcid_exec_diff refused its binary as "older than its sources" in six rows of two bless cycles
+#  (r689). The recipe ran: the target is current. suite_stamp keys a file whose time alone moved by its bytes)
 $(LIB_DIST): $(LIB_FRAGS)
 	@mkdir -p $(dir $@)
 	python3 -B $(LIB_DIR)/lib_dist.py --out $@
+	@touch $@
 
 # the not-whole test library, compiled afresh (no file of an earlier compile left beside it)
 LIB_NW       := $(B)/lib_not_whole/personas.json
@@ -83,6 +98,7 @@ test-library: $(LIB_DIST)
 	elif [ $$rc -ne 0 ]; then exit $$rc; fi
 	python3 -B $(LIB_DIR)/ident_cells.py --selftest
 	python3 -B $(LIB_DIR)/mib_rows.py --selftest
+	python3 -B $(LIB_DIR)/profile_schema.py --selftest
 	python3 -B $(LIB_DIR)/lib_dist.py --check $(LIB_DIST)
 	python3 -B $(LIB_DIR)/lib_dist.py --source $(LIB_DIR)/test/lib_rows --check $(LIB_DIR)/test/compiled/personas.json
 	python3 -B $(LIB_DIR)/lib_dist.py --selftest

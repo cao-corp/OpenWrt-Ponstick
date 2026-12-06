@@ -64,7 +64,7 @@ static void join_vs_model(const char *what, const char *const *w)
 static void test_join(void)
 {
 	static const char *const V[][24] = {
-		{ "ploam_init" }, { "gtcsns", "<UNIT-GPON-SERIAL>" },
+		{ "ploam_init" }, { "gtcsns", "HWTC5EED1A2B" },
 		{ "gtccs", "3600000", "5", "9", "10", "255", "3", "255", "3", "0", "11000", "100", "0", "0x30", "0x30", "0x30",
 		  "0x30", "0x30", "0x30", "0x30", "0x30", "0x30", "0x30" },
 		{ "gtci", "0", "0", "0", "0", "0", "0", "0", "0" }, { "psmcs", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0" },
@@ -267,6 +267,21 @@ static void test_sgmii(void)
 		snprintf(got, sizeof got, "%s|%s|%s", s.mux, s.mode, s.aneg);
 		snprintf(want, sizeof want, "%s|%s|%s", T[i].mux, T[i].mode, T[i].aneg);
 		check_s("sgmii decode", got, want);
+	}
+	/* D-34 (W1441 LP): LAN port 0's lanpcs — sgmii_mode auto (0; falcon_sgmii_mode gives 0 for an unknown text too) = THE host lane
+	 * (omcid's 0x00 lane: duplex 1, flow 4, speed 2500 — written out here, the second statement of omng_host_lane.h's values;
+	 * omcid_test t_uni_boot_lane proves the record equal to omcid's CFG_SET), an explicit mode lan.sh's decode */
+	static const struct { int m; const char *clk, *want; } H[] = {
+		{ 0, "0 0", "lanpcs 0 0 -1 4 15 1 4 5 0 0 1518 1 3 0 0 " },
+		{ 0, "1 1", "lanpcs 0 0 -1 4 15 1 4 5 1 1 1518 1 3 0 0 " },
+		{ 3, "0 0", "lanpcs 0 0 -1 4 14 1 0 4 0 0 1518 1 3 0 0 " },
+		{ 5, "0 0", "lanpcs 0 0 -1 4 15 1 0 5 0 0 1518 1 3 0 0 " },
+	};
+	for (u32 i = 0; i < sizeof H / sizeof H[0]; i++) {
+		static struct cb_cmd c;
+		cb_cmd_init(&c, GPON_ONU_CLI_DROP);
+		cb_lanpcs_host(&c, H[i].m, H[i].clk);
+		check_s("lanpcs host lane", c.s, H[i].want);
 	}
 }
 

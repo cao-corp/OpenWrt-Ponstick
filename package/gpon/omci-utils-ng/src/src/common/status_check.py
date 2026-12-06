@@ -60,7 +60,7 @@ SCHEMA FORMS (TASKS #523, W746, 2026-10-09 — for mib.json; every stripper impl
   type "scalar"       any JSON string, number or bool (with ? also null) — a value whose type the producer varies (mib `v`)
   "__optional__": true  an object whose members may be absent (the validator does not report a missing one); the strippers
                       ignore the key, as they ignore "__nullable__"
-  top-level "bare"    tools whose document IS the section, with no envelope (assist, service_map, tv, library: status_check
+  top-level "bare"    tools whose document IS the section, with no envelope (assist, service_map, tv, library, model_report: status_check
                       validates and strips it as the section itself)
   top-level "hex_ok"  schema paths whose strings are bytes as hex BY DESIGN (mib raw values, alarm bitmaps, md5 key parts):
                       the validator's >= 32-hex heuristic skips them (validator only; the strippers do not read it)
@@ -112,6 +112,9 @@ TOOLS = ("monitor", "sfp_i2c", "omci_ngd", "ngd_events", "live", "live_slow", "l
          "library",                                  # library = omcid's library.json: the persona library's devices and
                                                      # stacks for the picker (W1189 §1.5, a BARE document; STATUS_SCHEMA
                                                      # §24.2: a device's label personal, the rest diagnostic)
+         "model_report",                             # model_report = `omng agent model_report --json`: the "this model works
+                                                     # on my line" document (TASKS #871, a BARE document; STATUS_SCHEMA §43:
+                                                     # all diagnostic, nothing of the unit's identity is read into it)
          "tv")                                       # tv = omcid's tv.json, the TV / multicast overview (W1150, a BARE
                                                      # document; STATUS_SCHEMA §41): the OLT's set-up, the router's
                                                      # groups (personal: group / source / client addresses), measured

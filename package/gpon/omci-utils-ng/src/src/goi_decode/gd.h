@@ -98,8 +98,11 @@ s32 gd_seq_index(const struct gd_field *f);
 
 /* ---- inputs ---- */
 struct gd_in {
-	const char *source;            /* "env" | "file" | "rootfs" */
+	const char *source;            /* "env" | "file" | "rootfs" | "record" */
 	const char *value;             /* the env value (NULL: no calibration in the env / not used) */
+	const struct co_goi *archive;  /* W1434 ZA (source "record"): the five files the board's calibration record yields
+	                                  (co_goirec.h), as an unpacked archive — used when value is NULL */
+	const char *record_why;        /* source "record", archive NULL: why the record yields nothing (plain words) */
 	bool value_present;
 	const char *cfg_text; u32 cfg_len;          /* goi_config when not from the value (rootfs source) */
 	const char *def_text; u32 def_len; const char *def_path;     /* goi_defaults (NULL = absent) */
@@ -114,6 +117,9 @@ struct gd_in {
 	bool no_legacy_tref;                        /* W1178: the board's optic CLI has no legacy V0K_Tref 1255 + Tscal_ref rewrite (the
 	                                               G-010S-A, src/common/omng_board.h goi_legacy_tref false): a calibration
 	                                               without measurement.V0K_Tref keeps goi_defaults' value and its own Tscal_ref */
+	bool dcdc_old_place;                        /* W1435 Z45: the board's firmware runs a calibration's old-place APD DC/DC values
+	                                               (src/common/omng_board.h goi_dcdc_old_place, T&W): in the dcdc migration a
+	                                               goi_config temperature_tables.VAPD_* beats a goi_defaults dcdc_apd.VAPD_* */
 };
 
 /* ---- the P0/P1 normaliser (`omng goi_normalise`, TASKS #544; port_scoping/a4_specs/W645_goi_p0p1_normalise.md) ----

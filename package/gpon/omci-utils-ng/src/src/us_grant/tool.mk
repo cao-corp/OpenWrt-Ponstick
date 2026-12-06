@@ -28,14 +28,13 @@ UG_DIR  := src/us_grant
 # and a build here that links the applet derives from it
 OMNG_SRC_us_grant := $(addprefix $(UG_DIR)/,us_grant.c ug_core.c)
 UG_INC  := -I$(UG_DIR) -Isrc/common
-UG_DEPS := $(UG_DIR)/ug.h src/common/omng_status.h $(HDRS)
 UG_WORK ?= $(abspath $(SCRATCH))/us_grant
 
 $(BH)/ug_test: $(UG_DIR)/test/ug_test.c $(UG_DIR)/ug_core.c src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(UG_INC) -o $@ $< $(UG_DIR)/ug_core.c src/common/omng_status.c $(PURE_SRC)
-$(BM)/ug_test: $(UG_DIR)/test/ug_test.c $(UG_DIR)/ug_core.c src/common/omng_status.c $(UG_DEPS) $(BM)/libng.a
+$(BM)/ug_test: $(UG_DIR)/test/ug_test.c $(UG_DIR)/ug_core.c src/common/omng_status.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(UG_INC) $(LDSTATIC) -o $@ $< $(UG_DIR)/ug_core.c src/common/omng_status.c $(BM)/libng.a
-$(BM)/us_grant.sbx: $(OMNG_SRC_us_grant) src/common/omng_status.c $(UG_DEPS) $(BM)/libng.a
+$(BM)/us_grant.sbx: $(OMNG_SRC_us_grant) src/common/omng_status.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(UG_INC) -DUG_SANDBOX $(LDSTATIC) -o $@ $(OMNG_SRC_us_grant) \
 	      src/common/omng_status.c $(BM)/libng.a
 
@@ -53,9 +52,7 @@ test-us_grant-sbx: $(BM)/us_grant.sbx $(BM)/omng $(BM)/us_grant | $(SCRATCH)
 	        --mips $(abspath $(BM))/us_grant --omng $(abspath $(BM))/omng --qemu $(QEMU) --work $$d; rc=$$?; \
 	[ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 test-us_grant-mutants: $(BH)/ug_test $(BM)/us_grant.sbx $(BM)/omng $(BM)/libng.a | $(SCRATCH)
-	d=$(UG_WORK).mut.$$$$; python3 $(UG_DIR)/test/ug_mutate.py --top $(abspath .) --work $$d \
-	        --host-cc "$(HOSTCC) $(HOST_TEST_FL) $(UG_INC)" --pure "$(PURE_SRC)" \
-	        --mips-cc "$(CC) $(STATICFL) $(UG_INC) $(LDSTATIC)" --mips-lib $(abspath $(BM))/libng.a --qemu $(QEMU) \
+	d=$(UG_WORK).mut.$$$$; python3 $(UG_DIR)/test/ug_mutate.py --top $(abspath .) --work $$d --qemu $(QEMU) \
 	        --omng $(abspath $(BM))/omng; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 
 # the document of a synthetic window (canaries planted in an input it must NOT echo) for common/tool.mk's `test-status-json`

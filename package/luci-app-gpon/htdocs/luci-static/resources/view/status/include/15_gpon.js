@@ -5,6 +5,7 @@
 'require tools.pp_live as live';
 'require tools.pp_metrics as ppm';
 'require tools.pp_theme as ppt';
+'require tools.pp_widgets as ppw';
 'require rpc';
 
 /*
@@ -28,7 +29,10 @@
  */
 
 const IDS = [ 'pon.state', 'pon.prev_state', 'pon.los', 'optic.rx_nw', 'optic.tx_nw', 'optic.tx_on', 'optic.laser_c100', 'soc.die_c100',
-	'uni.link', 'uni.duplex', 'uni.rx_kbps', 'uni.tx_kbps' ];
+	'uni.link', 'uni.duplex', 'uni.rx_kbps', 'uni.tx_kbps',
+	/* the shared fibre's bars (ppw.fibreBar's ids) */
+	'pon.tree_us_mean_pm', 'pon.tree_us_max_pm', 'pon.tree_us_class', 'pon.us_grant_kbps', 'pon.tree_ds_pm', 'pon.tree_ds_max_pm',
+	'pon.own_ds_kbps', 'pon.mc_ds_kbps', 'pon.sweep_state' ];
 const callClockSync = rpc.declare({ object: 'luci.gpon', method: 'clock_sync', params: [ 'epoch' ] });
 const RX_LO = -36, RX_HI = -5;          /* the light bar's domain, dBm (−36: the stick's own loss-of-signal level fits, #545) */
 const DETAILS_MS = 60000;
@@ -59,6 +63,7 @@ function injectStyle() {
 		'.ppo-dot { flex:none; width:9px; height:9px; border-radius:50%; background:var(--ppo-c, transparent); box-shadow:0 0 0 3px var(--ppo-halo, transparent) }',
 		'.ppo-dot.none { display:none }',
 		'.ppo-v[data-row="traffic"] .ppo-n > span:last-child { white-space:normal; overflow:visible }',
+		'.ppo-v[data-row="fibre"] { grid-column:1 / -1 } .ppo-v[data-row="fibre"] .ppw-fib { margin-top:.4em }',
 		'.ppo-ds { color:var(--ppo-ds, inherit) } .ppo-us { color:var(--ppo-us, inherit) }',
 		'.ppo-bar { position:relative; height:38px; margin:.2em 0 0 }',
 		'.ppo-trk { position:absolute; left:0; right:0; top:10px; height:7px; border-radius:4px; overflow:hidden; background:var(--ppo-track) }',
@@ -129,6 +134,9 @@ const card = {
 		gpon.lightLimits().then(function(lim) {
 			gpon.lightMarks(bar, gpon.lightMarkList(lim), pos, { lo: RX_LO, hi: RX_HI, top: 10, h: 7 });
 		});
+		/* the fibre this module shares with other homes: one bar per direction (the user, 2026-11-30: prominent, a bar) */
+		this.fib = ppw.fibreBar({ compact: true });
+		this.fibRow = E('div', { 'class': 'ppo-v', 'data-row': 'fibre' }, [ E('div', { 'class': 'ppo-l' }, [ _('Shared fibre in use') ]), this.fib.node ]);
 		this.brand = E('b', {}, [ 'Peter-Pon' ]);
 		this.hideBtn = E('button', { 'class': 'btn cbi-button cbi-button-neutral ppo-hide', 'hidden': 'hidden',
 			'title': _('Uses each box\'s own Hide button. Show brings it back.'),
@@ -137,7 +145,7 @@ const card = {
 		const R = this.rows;
 		this.node = E('div', { 'class': 'ppo-w' }, [ E('div', { 'class': 'ppo' }, [
 			E('div', { 'class': 'ppo-art' }, [ this.stick.node ]),
-			E('div', { 'class': 'ppo-vals' }, [ R.state.node, R.light.node, R.laser.node, R.temp.node, R.link.node, R.traffic.node ]),
+			E('div', { 'class': 'ppo-vals' }, [ R.state.node, R.light.node, R.laser.node, R.temp.node, R.link.node, R.traffic.node, this.fibRow ]),
 			E('div', { 'class': 'ppo-foot' }, [
 				E('span', { 'class': 'ppo-brand' }, [ this.brand, '·', E('a', { 'href': L.url('admin/status/hood') }, [ _('Under the hood ›') ]) ]),
 				this.hideBtn ]),
@@ -296,6 +304,7 @@ const card = {
 			E('span', { 'class': 'ppo-us' }, [ '↑ ' ]), ppm.format('uni.rx_kbps', v['uni.rx_kbps']) ]);
 		put(R.traffic, null, tr_, (this.P && this.P.latest('uni.tx_kbps') && this.P.latest('uni.tx_kbps').v !== null) ? _('live, from the port counters') :
 			_('not measured yet'));
+		this.fib.paint(v);
 		this.stick.update(v);
 		/* the details line: what the old table showed besides the six values */
 		const S = this.status;

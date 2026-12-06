@@ -16,6 +16,7 @@
  * The group's reset hook empties it at MIB build (ctx NULL) and applies stock2's MIB-Reset rules (ctx set).
  */
 #include "omcid_alarm.h"
+#include "omcid_present.h"   /* W1440 S4c: a bound entity's notifications, an internal one's silence */
 #include "omcid_pool.h"      /* W874: the Get-all-alarms snapshot past its static part */
 #include "omcid_loopdet.h"   /* ME 65528: its timers ride on this group's tick, its event 21 on the switch below */
 #include "omcid_equip.h"     /* the U-Boot env write hook: the PLOAM emergency-stop state (driver event 3) */
@@ -250,6 +251,7 @@ static int notify_emit(struct omci_ctx *ctx, u8 mt, u16 class_id, u16 instance, 
 	r.extended = g_ext;
 	r.dev_id = g_ext ? OMCI_DEV_EXTENDED : OMCI_DEV_BASELINE;
 	omci_rsp_put_bytes(&r, content, clen);
+	omcid_present_rsp_out(ctx ? ctx->mib : NULL, &r);   /* W1440 S4c: a bound entity's alarm / AVC names its shown id (its value too) */
 	rc = omci_rsp_finalize(&r, frame, sizeof frame, &n);
 	if (rc < 0)
 		return rc;
@@ -645,6 +647,8 @@ u16 omcid_alarm_snapshot(struct omci_ctx *ctx, struct mib *mib, u8 mode)
 				continue;       /* stock2 @0x41ffc4: no alarm bitmap */
 			if (omcid_persona_class_denied(me->class_id))   /* request-mutant:gaa_denied */
 				continue;       /* (part O10b: a class the OLT holds no copy of is listed by no Get all alarms) */
+			if (omcid_present_internal(me))
+				continue;       /* (W1440 S4c: an engine-internal QoS instance is no instance of the OLT's) */
 			if (omcid_class_prop(me->class_id) & OMCID_ME_PROP_PM)
 				continue;       /* stock2 @0x41ffec 0x40fe60 (prop & 24): PM classes (TCAs) excluded */
 			r = rec_peek(ctx, me);

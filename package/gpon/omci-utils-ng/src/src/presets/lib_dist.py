@@ -95,17 +95,29 @@ ROW NAMES — named [attr…] (its values and per_unit), unit [attr…] (its per
 no value there, so a row's instance takes the class's default at them; a companion the module's own code makes keeps them) and on
 a list row named_by_id {ID: [attr…]} (that id's values_by_id): a stated zero and an attribute it does not name are one token in a
 line —, on a parent row not_uploaded / not_uploaded_in, and on a list row of a class in its ids alone not_uploaded (true) /
-not_uploaded_in (W1435 §3.2, part M32 (3): its instances have no line to carry a `?`)}],
-"not_created": [class…], "not_decoded": [class…], "ids_alone": [class…], "values_not_decoded": WORDS, "beside_text": true}}.
+not_uploaded_in (W1435 §3.2, part M32 (3): its instances have no line to carry a `?`) and id_common {ATTR: hex} + id_values {ID:
+{ATTR: hex}} (W1440 S3: the row's values at an id — its `values` under that id's values_by_id —: what a SHOWN-ONLY instance at
+an id the module does not hold presents, omcid_present.c; W1441 CR: the values equal at every id of the row once in id_common,
+id_values per id only the others, mib_rows.id_values_compiled)}],
+"not_created": [class…], "not_decoded": [class…], "ids_alone": [class…], "value_unknown": N (W1440 S3J: the bytes of its shown
+instances no row value or class default gives — the zeros the daemon counts, shown_value_unknown; absent = none),
+"values_not_decoded": WORDS, "beside_text": true}[,
+"upload": [{"modes": [name…], "evidence", "unknown": N, "records": HEX}…]]} — `upload` only where the model states mib.upload
+(W1440 part S2, upload_compile: THE UPLOAD PLAN, its records packed 8 bytes + body each, as hex).
 WHETHER THE ROWS ARE THE MODEL'S WHOLE STATEMENT (W1431 §1.2): "beside_text": true where the model's `mib` states a `file` beside
 its rows — they are then NOT its whole statement of instances (its text states the rest where it is the shape in force, the
-template in force where it is not: a copy without the text says so too); absent = the rows are the whole statement. A class DECODED IN
+template in force where it is not: a copy without the text says so too); absent = the rows are the whole statement. Beside a
+text a class is stated by ONE of the two — but a T-CONT / queue / scheduler row (ENGINE_VALUED; W1441 part TX) or a UNI / VEIP
+row (SHOWN_OVER_OWNED; W1443 part ND3, compiled with no line there): it stands beside the text's own lines of its class, the text
+what the module RUNS, the row what the OLT is SHOWN (omcid_present.c THE BINDING RULE, THE SHOWN VALUES); an upload plan's record
+may then name an instance of the text. A class DECODED IN
 ITS IDS ALONE (ids_alone(), W1334 part M9: under values_not_decoded, a class one of whose rows leaves at one of its ids an
 attribute the class tables upload neither stated, defaulted nor per unit — values_left(), the one predicate; what the class
 IN FORCE uploads, W1428 F1: under a table document whose lists are not whole, a not-read attribute omcid's class uploads too) is
 listed in
 `ids_alone`, ascending, and compiles no line and nothing its rows name: its rows keep their ids (a parent row its parents) as an
-engine-owned class's do. Neither is in the index: both are read for the persona in force alone. THE JOINS rows_compile() refuses beside mib_rows.check: a class or parent class with no layout
+engine-owned class's do, and (W1440 S3) a list row its values per id (id_values) for the shown-only instance at an id the module
+does not hold. Neither is in the index: both are read for the persona in force alone. THE JOINS rows_compile() refuses beside mib_rows.check: a class or parent class with no layout
 (omcid's own — read from src/omcid/me_desc, the daemon's generator inputs —, a record in the model's class tables, or, where
 those hold none, the model's own class entry with its attributes: W1334 part M11, the layout the loader registers); an
 attribute a row names (values, values_by_id, per_unit) that its class does not PRESENT under the model — defined in a record of
@@ -227,14 +239,53 @@ FORMAT = 4
 MODEL_FORMAT = "oem-model-1"
 
 # an entry's own keys (a `<key>_src` / src / note / about text beside any of them)
-DEVICE_KEYS = ("name", "label", "oem", "evidence", "evidence_from", "match", "model", "lines", "operators", "router_advice")
+DEVICE_KEYS = ("name", "label", "oem", "evidence", "evidence_from", "match", "model", "lines", "operators", "router_advice",
+               "provisional_in_force")
+# W1443 part PF (TASKS #865; the owner, 2026-12-02: "we change de decision just for now. We update the profiles and write that
+# explicitly on the changelog"): THE OWNER'S CONSENT IN DATA — a device entry's `provisional_in_force` = {"by": "owner", "date":
+# "YYYY-MM-DD", "src": WORDS (his words, verbatim)} puts its model's PROVISIONAL statements in force although the device is
+# automatic (omcid_profile.c, the one consent function: consent = not automatic, or the entry states this member). Only a
+# device entry carries it, and only an AUTOMATIC one (match list, evidence not provisional): on a device only a name chooses it
+# would say nothing. A local / imported profile never carries it (an owner's own profile consents by being his).
+PIF_KEYS = ("by", "date", "src")
+PIF_DATE = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
+
+
+def automatic(d):
+    """THE one reading of "the device is automatic" here (omcid_persona.c omcid_persona_automatic): a match list, evidence not
+    provisional"""
+    return bool(d.get("match")) and d.get("evidence") != "provisional"
+
+
+def provisional_in_force_ok(d):
+    """W1443 part PF: the member's form, and refused on a device that is not automatic -> its value or None"""
+    v = d.get("provisional_in_force")
+    if v is None:
+        return None
+    where = "device %s: provisional_in_force" % d.get("name")
+    if not isinstance(v, dict) or sorted(v) != sorted(PIF_KEYS) or v.get("by") != "owner" or \
+            not isinstance(v.get("date"), str) or not PIF_DATE.match(v["date"]) or not isinstance(v.get("src"), str) or \
+            not v["src"].strip():
+        raise Refused("%s is {\"by\": \"owner\", \"date\": \"YYYY-MM-DD\", \"src\": his words}" % where)
+    if not automatic(d):
+        raise Refused("%s on a device that is not automatic (no match list, or its evidence provisional): only a name chooses "
+                      "it, and a model only a name chooses has its provisional statements in force already" % where)
+    return v
+
+
+def provisional_held(d):
+    """THE compiler's reading of omcid_persona_consents' complement: a provisional statement of the device's model is HELD — the
+    device is automatic and its entry states no provisional_in_force (W1443 PF)"""
+    return automatic(d) and not d.get("provisional_in_force")
+
+
 MODEL_SECTIONS = ("engine", "identity", "service_point", "mib", "tables", "modes", "identify")
 MODEL_FACTS = ("unsupported", "dying_gasp", "policy", "ident_pad", "cp_hw_ver_sync", "iop_mask", "sink_classes", "me_types",
                "test_readings", "classes", "known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers",
                "ext_lengths", "module_mib", "veip_layout", "pon_slot", "ip_hosts")
 MODEL_KEYS = ("format", "id", "label") + MODEL_SECTIONS + MODEL_FACTS
 LABEL_KEYS = ("name", "label", "evidence", "engine", "identity", "service_point", "operators")
-ENGINE_KEYS = ("name", "label", "maker", "software", "maker_codes", "modes", "identify", "evidence", "identity", "answers", "policy",
+ENGINE_KEYS = ("name", "label", "maker", "software", "maker_codes", "modes", "identify", "evidence", "identity", "answers", "start_offset", "policy",
                "known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers", "classes", "ext_lengths")
 # W1334 §5.5 (B), §5.5.2 F6: what only a model (or the owner) states IS what a model's key list holds and an engine's lacks —
 # a family stating one is refused by name
@@ -257,7 +308,8 @@ ROW_KEYS = {"refusals": lambda r: (r.get("class"), tuple(sorted(r.get("actions")
             "classes": lambda r: (r.get("class"),)}
 # the order a compiled entry / model / family lists its members in (the loader's ENTRY_KEYS / MODEL_KEYS / FAM_KEYS; the texts
 # follow their member)
-ENTRY_ORDER = ("name", "label", "oem", "evidence", "evidence_from", "match", "model", "lines", "operators", "router_advice")
+ENTRY_ORDER = ("name", "label", "oem", "evidence", "evidence_from", "match", "model", "lines", "operators", "router_advice",
+               "provisional_in_force", "fidelity")
 MODEL_ORDER = ("id", "family", "leaves", "cells", "modes", "identify", "mib", "mib_not_known", "mib_rows", "module_mib", "uni_type",
                "veip_layout", "pon_slot", "ip_hosts", "ident_pad", "cp_hw_ver_sync", "iop_mask",
                "router_point", "unsupported", "dying_gasp", "sink_classes", "me_types", "test_readings", "policy", "oem_tables",
@@ -332,6 +384,7 @@ def source(pr=HERE, labels=True):
         if d.get("name") != name:
             raise Refused("devices.d/%s.json: one device object whose name is the file's (%s)" % (name, name))
         _keys_ok("device %s" % name, d, DEVICE_KEYS)
+        provisional_in_force_ok(d)   # (W1443 part PF)
         devs.append(d)
     for mid, m in _dir_json(pr, "models", "model"):
         if m.get("format") != MODEL_FORMAT or m.get("id") != mid:
@@ -633,6 +686,10 @@ def _model_ok(mid, m, engines, pr):
     if "class" in sp and sp["class"] not in UNI_OF_CLASS:
         raise Refused("%s: service_point.class is 11 (the PPTP Ethernet UNI) or 329 (the VEIP)" % what)
     names = _model_modes(mid, m, pr)
+    pm = ((m.get("identity") or {}).get("256.4") or {}).get("modes")
+    if isinstance(pm, dict) and set(pm) - set(names or ()):   # (W1444 TM: cell 256.4's modes are the model's own)
+        raise Refused("%s: identity 256.4 modes names %s — not a mode of the model (%s)" % (
+            what, ", ".join(sorted(set(pm) - set(names or ()))), ", ".join(names or ()) or "none"))
     mib = mib_form(what, m, names)   # (the shape, mib.modes over the model's modes included: mib_rows.check)
     shape_opts_ok(what, m)           # (W1334 part M14 (iii): each shape option in the LOADER's form)
     if "file" in mib:
@@ -813,6 +870,7 @@ def _sections_bad(text, names, unknown=None):
 # as its `instances`. The form is written once, in this module's docstring (THE COMPILED ROWS).
 _MR = []
 _OMCID = {}
+_OMCID_NAMES = {}   # (class, layout number 1…) -> {n: the model's attribute name}; filled by omcid_model() (W1441 part FL)
 
 
 def mib_rows():
@@ -860,7 +918,37 @@ def template_of(m, pr):
     # (the predicate reads what the class tables UPLOAD and DEFAULT — their records, never the entries this template chooses: so
     # the context it is read on may be built from the template before the subtraction)
     alone = ids_alone(mib, _rows_ctx(m, pr, (got, rows)), "model %s" % m.get("id"))   # (lib_dist-mutant: template_alone)
-    return got - alone, rows - alone
+    # W1444 Z4 (the coordinator's ruling, R694 on 242 / 253): a class in its ids alone that NO template of the module holds (no
+    # line of it in either MODULE_TEMPLATES file) has no instance of the module's at any id — every instance of it is SHOWN-only,
+    # its bytes the row's values, the entry's defaults or zero (ids_alone) —, so they are laid on the MODEL's class: its OEM
+    # record of another layout replaces omcid's (the placeholder "dummy" of 242 / 247 / 253, omcid_model.c). One the module's
+    # templates hold keeps the module's layout (its bytes are the module's)
+    return got - (alone & module_template_classes()), rows - alone
+
+
+_MT_CLASSES = []
+
+
+def module_template_classes():
+    """the classes a line of either module template (MODULE_TEMPLATES, the files the daemon's Phase 1 loads) gives an instance of"""
+    if not _MT_CLASSES:
+        out = set()
+        for name in sorted(set(MODULE_TEMPLATES.values())):
+            with open(os.path.join(HERE, "..", "omcid", "test", "fixtures", "mibs", name), encoding="utf-8") as f:
+                for ln in f:
+                    t = ln.split("#", 1)[0].split()
+                    if not t or t[0].startswith("["):
+                        continue
+                    if t[0] in ("?", "*"):
+                        t = t[1:]
+                    elif t[0][:1] in ("?", "*"):
+                        t = [t[0][1:]] + t[1:]
+                    try:
+                        out.add(int(t[0], 0))
+                    except (ValueError, IndexError):
+                        continue
+        _MT_CLASSES.append(frozenset(out))
+    return _MT_CLASSES[0]
 
 
 def table_templates(models, pr):
@@ -940,9 +1028,12 @@ def omcid_model():
         def lay(rows):   # (the model's `prop` holds R / W / S at its first three characters)
             return {a["n"]: (a["size"], a["fmt"], (a["prop"][0] == "R", a["prop"][1] == "W", a["prop"][2] == "S")) for a in rows}
         for k, v in base.items():
-            _OMCID[int(k)] = [lay(list(v["attrs"]) + list(later.get("append", {}).get(k, [])))]
+            rows = list(v["attrs"]) + list(later.get("append", {}).get(k, []))
+            _OMCID[int(k)] = [lay(rows)]
+            _OMCID_NAMES[(int(k), 1)] = {a["n"]: a.get("name") or "" for a in rows}
         for k, v in later.get("a4", {}).items():
             _OMCID.setdefault(int(k), []).append(lay(v["attrs"]))
+            _OMCID_NAMES[(int(k), len(_OMCID[int(k)]))] = {a["n"]: a.get("name") or "" for a in v["attrs"]}
     return _OMCID
 
 
@@ -1376,8 +1467,13 @@ def ids_alone(mib, ctx, what):
     """W1334 §5.3 THE SHAPE `values` (W1420, L1b; part M9): the classes of a model stating values_not_decoded DECODED IN THEIR
     IDS ALONE — an engine-owned class never (it is the engine's already) —: one of whose rows leaves, for one of its ids, an
     attribute values_left() names. The word is the SET's, as `evidence` is: one such id puts the class to the module. Such a
-    class compiles no line and no value: the model gives its ids, the module its bytes. A row the class tables cannot lay out is
-    left to its own refusal, said in its turn (rows_compile). A model without the word has none (its decode read the whole object)"""
+    class compiles no line: at an id the module holds the model gives the id, the module its bytes. W1440 S3 (design §1.4, §2.6):
+    AN INSTANCE AT EVERY STATED ID — at an id the module does NOT hold the instance is SHOWN-ONLY (omcid_present.c: never an engine
+    MIB instance, nothing driven), its bytes the row's values (compiled as the row's id_values), else the class entry's defaults,
+    else zero — never the module's own bytes (the coordinator's ruling, W1440 S3J) — those zero bytes counted "value unknown":
+    at the compile (shown_value_unknown: the compiled `value_unknown`) and per instance where it is built (the daemon). A row
+    the class tables cannot lay out is left to its own refusal, said in its turn (rows_compile). A model without the word has none
+    (its decode read the whole object)"""
     if "values_not_decoded" not in mib:
         return set()
     eo, out = set(mib_rows().ENGINE_OWNED), set()
@@ -1389,9 +1485,101 @@ def ids_alone(mib, ctx, what):
             info = _class_info(c, ctx, "%s row %d (class %d)" % (what, k, c))
         except Refused:
             continue
-        if any(values_left(c, i, r, info) for i in (r["ids"] if isinstance(r["ids"], list) else [None])):
+        # W1443 SV (E; the coordinator's ruling 2026-12-02): THE DECODE DECIDES, NEVER THE VALUES — for a class the module gives,
+        # a row's values are SHOWN values (omcid_present.c THE SHOWN VALUES: over the module's instance where it holds the id, a
+        # SHOWN-only instance where it does not); they never make it a model-made engine instance. So a row is judged here
+        # without its values: it replaces W1420 L1b's "a row stating every uploaded attribute is decoded whole" (W1441 HB: the
+        # UNI-G 264 line failed the module's validation, the 350 line broke the stock ONT's held-instance answers)
+        bare = {k2: v2 for k2, v2 in r.items() if k2 not in ("values", "values_by_id", "get_values", "get_values_by_id")}
+        if any(values_left(c, i, bare, info) for i in (r["ids"] if isinstance(r["ids"], list) else [None])):
             out.add(c)   # (lib_dist-mutant: ids_alone_none)
     return out
+
+
+# W1440 S3J: THE MODULE'S TEMPLATES by the port type the model states (omcid_config.c Phase 1: gpon.onu.uni_type; their files are
+# stock2's, byte-equal to src/omcid/test/fixtures/mibs/ — decode_compile_check.py FIXTURE_MIBS), and the classes whose slot-1 port
+# ids the slot moves (omcid_mibfile.c xf_slot_port: the ONE list, copied — shown_value_unknown's selftest case compares a count
+# with the daemon's)
+MODULE_TEMPLATES = {11: "data_1g_8q_us1280_ds512.ini", 329: "data_1v_8q.ini"}
+SLOT_PORT_CLASSES = (11, 264, 329, 65297, 65301, 65305, 65306)
+PON_TYPES = range(243, 250)   # G.988 Table 9.1.5-1: the G-PON plug-in types (omcid_present.c omcid_present_pon_type)
+
+
+def _module_held(rows, sp, ids_alone_cls):
+    """the (class, id) the module's template of port type sp lays under the model's rows: its lines, the UNI's card pair and the
+    slot-1 ports moved to the slot of the row of sp whose id's port is 01 (omcid_persona.c omcid_persona_row_slot), the ANI-side
+    pair of a PON type moved to the id a row of a class in its ids alone states for a PON type (omcid_present_ani_id)"""
+    path = os.path.join(HERE, "..", "omcid", "test", "fixtures", "mibs", MODULE_TEMPLATES[sp])
+    slot = next((i >> 8 for r in rows if r["class"] == sp and isinstance(r.get("ids"), list) for i in r["ids"]
+                 if i & 0xff == 1), None)
+    ani = None
+    for r in rows:
+        if r["class"] in (5, 6) and r["class"] in ids_alone_cls and isinstance(r.get("ids"), list) and ani is None:
+            for i in r["ids"]:
+                v = dict(r.get("values") or {})
+                v.update((r.get("values_by_id") or {}).get(str(i)) or {})
+                if v.get("1") and int(v["1"], 16) in PON_TYPES:
+                    ani = i
+                    break
+    out = set()
+    with open(path, encoding="utf-8") as f:
+        for ln in f:
+            t = ln.split("#", 1)[0].split()
+            if not t or t[0].startswith("["):
+                continue
+            if t[0] in ("?", "*"):
+                t = t[1:]
+            elif t[0][:1] in ("?", "*"):
+                t = [t[0][1:]] + t[1:]
+            try:
+                c, i = int(t[0], 0), int(t[1], 0)
+            except (ValueError, IndexError):
+                continue
+            if slot is not None and c in (5, 6) and i & 0xff == 1:
+                i = 0x100 | slot
+            elif slot is not None and c in SLOT_PORT_CLASSES and i >> 8 == 1:
+                i = slot << 8 | (i & 0xff)
+            if ani is not None and c in (5, 6) and len(t) > 2 and int(t[2], 0) in PON_TYPES:
+                i = ani
+            out.add((c, i))
+    return out
+
+
+def shown_value_unknown(m, rows, alone, names, ctx, what, text_insts=None):
+    """W1440 S3J (the coordinator's ruling: no module byte stands in): THE VALUE-UNKNOWN COUNT of the model's SHOWN instances — the
+    stated ids, of a class in its ids alone or of the UNI 11 / VEIP 329 / LCT 83, that the module's template of the model's own
+    port type does not hold (_module_held) — each the bytes of the attributes the class uploads under the model that its row
+    neither states (values, that id's values_by_id) nor defaults: the zeros the daemon lays and counts (omcid_present.c
+    image_build; persona.json presented[].value_unknown). The most of any mode (a row holding in a mode counts in it); beside the
+    model's own MIB text (text_insts) the held instances are the text's. 0 = none"""
+    sp = ((m.get("service_point") or {}).get("class")) or 11
+    held = text_insts if text_insts is not None else _module_held(rows, sp, alone)
+    mr = mib_rows()
+    best = 0
+    for mode in (names or [None]):
+        n = 0
+        for k, r in enumerate(rows):
+            c = r["class"]
+            if not isinstance(r.get("ids"), list) or (mode and r.get("modes") and mode not in r["modes"]):
+                continue
+            if not ((c in alone and c not in mr.MODULE_MADE) or c in (11, 83, 329)):
+                continue
+            try:   # (the layout the daemon lays the image on: the class registered under the model — omcid's for a class
+                   # in its ids alone, never the decode's: omcid_present.c layout_of)
+                info = _class_info(c, ctx, "%s row %d (class %d)" % (what, k, c))
+            except Refused:
+                continue
+            lay = info["layouts"][0]
+            for i in r["ids"]:
+                if (c, i) in held:
+                    continue
+                vals = dict(r.get("values") or {})
+                vals.update((r.get("values_by_id") or {}).get(str(i)) or {})
+                # (a value is laid only at its attribute's width in that layout — the decode's width may differ)
+                said = {int(a) for a, h in vals.items() if int(a) in lay and len(h) // 2 == lay[int(a)][0]} | info["defaulted"]
+                n += sum(lay[a][0] for a in info["uploaded"] - said if a in lay)
+        best = max(best, n)
+    return best
 
 
 def rows_compile(mid, m, names, pr=HERE, tpl=None):
@@ -1407,8 +1595,15 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
         with open(os.path.join(pr, "persona", mib["file"]), encoding="utf-8") as f:
             txt = f.read()
             tc, ti = _text_classes(txt), _text_insts(txt)
-        both = sorted(tc & ({r["class"] for r in rows} | {e["class"] for e in mib.get("not_created", [])} |
-                            set(mib.get("not_decoded", []))))
+        # W1441 part TX, W1443 part ND3 (the coordinator's ruling): BESIDE A TEXT, THE ROWS ARE WHAT THE OLT IS SHOWN, THE TEXT
+        # IS WHAT THE MODULE RUNS — a row of the T-CONT / queue / scheduler (ENGINE_VALUED: no line, its values per id; the text's
+        # instances are the engine's plan, the rows the OLT's view of it — omcid_present.c THE BINDING RULE) or of the
+        # engine-owned UNI / VEIP (SHOWN_OVER_OWNED: its values SHOWN over the text's own instance in the upload and in a Get —
+        # omcid_present.c THE SHOWN VALUES; the text's line still makes the instance and programs the port) stands beside the
+        # text's own lines of its class. Their not_created / not_decoded, and every other class stated by both, stay refused
+        # (omcid_library.c text_rows_one holds the same rule at the load)
+        both = sorted(tc & ({r["class"] for r in rows if r["class"] not in mr.ENGINE_VALUED + mr.SHOWN_OVER_OWNED} |
+                            {e["class"] for e in mib.get("not_created", [])} | set(mib.get("not_decoded", []))))
         if both:
             raise Refused("%s: class(es) %s stated by its MIB text AND by its rows — the set is their union, one statement a "
                           "class" % (what, ", ".join(str(c) for c in both)))
@@ -1484,6 +1679,25 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
             if not any(int(a) in lay for lay in info["layouts"]):
                 raise Refused("%s per_unit: the class has no attribute %s" % (where, a))
         byid = {int(i): vals(v, "values_by_id %s" % i) for i, v in (r.get("values_by_id") or {}).items()}
+        # W1443 SV: SHOWN VALUES on an instance the module holds — what the OEM answers a GET where it is not what it uploads
+        # (get_values / get_values_by_id; one stated, the other follows: omcid_present.c), and on the UNI 11 / VEIP 329
+        # (mib_rows.SHOWN_OVER_OWNED) every stated value: compiled per id beside the row (id_common / id_values, id_get_common /
+        # id_get_values), never on a line — the module's instance keeps and runs its own bytes
+        # (W1444 S4: the ANI-G 263 only beside a MIB text — there the text's own line is the engine's instance, with its
+        # thresholds; a row model's 263 row IS its line, and that line bare would build the ANI-G with SF / SD 0, which the
+        # module's validation refuses: DATA, the GN630V / SK-G7220 / MitraStar builds, creation error -7)
+        over = c in mr.SHOWN_OVER_OWNED and (c != 263 or ti is not None)
+        gcommon = vals(r.get("get_values"), "get_values")
+        gbyid = {int(i): vals(v, "get_values_by_id %s" % i) for i, v in (r.get("get_values_by_id") or {}).items()}
+        gown = list(r.get("get_own") or [])
+        for a in gown:
+            presented(a, "get_own")
+        if (gcommon or gbyid or gown) and not (over or (c in alone and isinstance(r["ids"], list))):
+            raise Refused("%s: get_values on a row of a class whose instance the module does not hold — a Get value is a shown "
+                          "value over the module's own instance (a class decoded in its ids alone, the UNI 11, the VEIP 329)" %
+                          where)
+        # (W1443 SV: the module's plug-in type list (W1334 M12) holds on a LINE's type alone — a stated type of a class in its ids
+        # alone is a SHOWN value, the engine keeps its own card type)
         if c not in alone:   # (a class in its ids alone lays no image: the module's own bytes — lib_dist-mutant: plugin_alone)
             plugin_type_ok(where, c, r["ids"], common, byid, ctx, m)
         # W1408 ruling 1 (§5.3 THE BINDING, "ON A ROW'S INSTANCE TOO"): WHAT THE ROW NAMES, compiled — a stated zero and an
@@ -1532,7 +1746,41 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
                     raise Refused("%s: not_uploaded names ids on a row of a class decoded in its ids alone — the compiled form "
                                   "carries `true` (every id of the row) alone: split the row by its upload" % where)
                 e.update({k2: r[k2] for k2 in ("modes", "not_uploaded", "not_uploaded_in") if k2 in r})
+                # W1440 S3: the row's values at each id that states one — a shown-only instance's bytes where the module does not
+                # hold the id (omcid_present.c); at an id it holds the module's bytes stand, as before (W1441 CR: the values equal
+                # at every id once, id_common — mib_rows.id_values_compiled)
+                e.update(mr.id_values_compiled(ids, common, byid))
+                e.update(mr.id_values_compiled(ids, gcommon, gbyid, mr.GET_MEMBERS))   # (W1443 SV)
+                if gown:
+                    e["get_own"] = gown
             out_rows.append(e)
+            continue
+        if c in mr.ENGINE_VALUED and ids != "parent":
+            # W1440 S4c: ONE FORM — a T-CONT / priority queue / traffic scheduler row (mib_rows.ENGINE_VALUED) compiles its values
+            # per id into `id_values` {ID: {ATTR: hex}}: the bound entity's shown image, read by omcid_present.c THE BINDING
+            # RULE (the loader takes id_values on these classes). No line: the engine's own entities are the template's, and a
+            # stated attribute is the one id_values names (no `named`)
+            # (its upload statement as an ids-alone row carries one: `true` on the row — a row naming some ids is compiled as two
+            # rows, the ids it hides apart; the binding keeps such an entity bound and out of the upload)
+            nu = r.get("not_uploaded")
+            hid = list(ids) if nu is True else [i for i in ids if isinstance(nu, list) and i in nu]
+            for part in ([i for i in ids if i not in hid], hid):
+                if not part:
+                    continue
+                e2 = dict(e, ids=part)
+                if "modes" in r:
+                    e2["modes"] = r["modes"]
+                if part is hid:
+                    e2["not_uploaded"] = True
+                    if "not_uploaded_in" in r:
+                        e2["not_uploaded_in"] = r["not_uploaded_in"]
+                e2.update(mr.id_values_compiled(part, common, byid))   # (W1441 CR: id_common + what differs per id)
+                da = [i for i in (r.get("default_alloc_ids") or []) if i in part]
+                if da:
+                    e2["default_alloc_ids"] = da   # (W1443 EA2: the engine presents its own ONU-ID there — omcid_present.c)
+                if "unassigned_alloc_id" in r:
+                    e2["unassigned_alloc_id"] = r["unassigned_alloc_id"]   # (W1444 UM: the firmware's marker, omcid_present.c)
+                out_rows.append(e2)
             continue
         if ids == "parent":
             e["parents"] = [{k2: p[k2] for k2 in ("class", "except_ids") if k2 in p} for p in r["parents"]]
@@ -1557,9 +1805,23 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
             if named_by_id:
                 e["named_by_id"] = named_by_id
             nu = r.get("not_uploaded")
+            if over:   # (W1443 SV: the UNI's line is the module's own; its stated values are shown, never laid — nor named)
+                pu = sorted(int(a) for a in r.get("per_unit") or {})
+                if pu:
+                    e["named"] = pu
+                else:
+                    e.pop("named", None)
+                e.update(mr.id_values_compiled(ids, common, byid))
+                e.update(mr.id_values_compiled(ids, gcommon, gbyid, mr.GET_MEMBERS))
+                if gown:
+                    e["get_own"] = gown
             for i in ids:
+                if over and ti is not None:   # (W1443 ND3: beside a text the UNI's instance is the text's line — no line here)
+                    continue
                 img = dict(common)
                 img.update(byid.get(i, {}))
+                if over:
+                    img = {}
                 hide = nu is True or (isinstance(nu, list) and i in nu)
                 hmodes = (r.get("not_uploaded_in") or mine) if hide else []
                 shown = [x for x in mine if x not in hmodes]
@@ -1600,13 +1862,137 @@ def rows_compile(mid, m, names, pr=HERE, tpl=None):
         inst["not_decoded"] = list(mib["not_decoded"])
     if alone:
         inst["ids_alone"] = sorted(alone)
+    vu = shown_value_unknown(m, rows, alone, allm, ctx, what, ti)   # (W1440 S3J: the shown instances' zero bytes)
+    if vu:
+        inst["value_unknown"] = vu
     if vnd:
         inst["values_not_decoded"] = mib["values_not_decoded"]
     if ti is not None:   # (lib_dist-mutant: beside_text)
         # W1431 §1.2: the rows stand BESIDE the model's MIB text — what the SOURCE states (`mib.file` beside the rows), so the
         # compiled document says it and travels with it: an export carries it whole, with or without the text
         inst["beside_text"] = True
-    return {"format": ROWS_FORMAT, "id": mid, "texts": texts, "instances": inst}
+    doc = {"format": ROWS_FORMAT, "id": mid, "texts": texts, "instances": inst}
+    if "upload" in mib:   # W1440 part S2: THE UPLOAD PLAN (upload_compile); absent, the document is byte for byte as before
+        beh = set((m.get("policy") or {}).get("behaviours") or [])
+        doc["upload"] = upload_compile(what, mib, allm, ctx, ti, {c for b, c in LAYOUT_BEHAVIOURS.items() if b in beh})
+    return doc
+
+
+UPLOAD_PLAIN, UPLOAD_VALUES, UPLOAD_RAW = 0, 1, 2   # a compiled record's kind (omcid_persona.h OMCID_UPR_*)
+UPLOAD_RECS_MAX = 1024                               # the loader's OMCID_UPLOAD_RECS_MAX (records of one plan)
+
+
+def upload_record(c, i, mask, kind, body):
+    """ONE compiled upload record (THE COMPILED ROWS `upload`): class, id, mask (2 bytes each, big-endian), kind, the body's
+    length, the body -> bytes"""
+    return bytes([c >> 8, c & 255, i >> 8, i & 255, mask >> 8, mask & 255, kind, len(body)]) + body
+
+
+def upload_layouts(c, mask, ctx, stated_lay, rw):
+    """the layouts a PLAIN plan record of class c under `mask` is laid out on (upload_compile's FACTS: every layout the class may
+    take — of a class in stated_lay the one the model's behaviour states, where it is one of them), every bit of the mask an
+    attribute of each, never a table, at most 26 bytes in each -> those layouts; Refused (rw names the record) otherwise. Also
+    read by tools/corpus/candidate_profile.py stamp (W1441 part TX: a record the module cannot lay out is left out of a plan)"""
+    mr = mib_rows()
+    try:
+        info = _class_info(c, ctx, rw)
+    except Refused:
+        raise Refused("%s: its class has no layout under the model, so the module cannot lay the record out — state "
+                      "it raw (its bytes, each with its source)" % rw)
+    bits = [a for a in range(1, 17) if mask & (0x8000 >> (a - 1))]
+    lays = info["layouts"]
+    om = omcid_layouts(c) if c in stated_lay else []
+    if len(om) > 1 and {n: (s, _kind(f, s)) for n, (s, f) in om[1].items()} in lays:   # (W1441 part TX)
+        lays = [{n: (s, _kind(f, s)) for n, (s, f) in om[1].items()}]
+    for lay in lays:
+        off = [a for a in bits if a not in lay or lay[a][1] == "tbl"]
+        if off:
+            raise Refused("%s: mask %04x names attribute(s) %s that the class's layout lacks or holds as a table — a "
+                          "record names only attributes the module can lay out" % (rw, mask, ", ".join(map(str, off))))
+        size = sum(lay[a][0] for a in bits)
+        if size > mr.RECORD_VALUES:
+            raise Refused("%s: its attributes hold %d bytes — one upload-next record holds at most %d" % (
+                rw, size, mr.RECORD_VALUES))
+    return lays
+
+
+def upload_compile(what, mib, allm, ctx, text_insts=None, stated_lay=()):
+    """W1440 §2.8-2.9 (part S2): THE UPLOAD PLAN compiled — mib.upload (its shape mib_rows.check's) -> [{modes?, evidence,
+    unknown?, records: HEX}], one per plan; text_insts: the (class, instance) pairs of the model's own MIB text the rows stand
+    beside (W1441 part TX: a line of the text gives the instance as a row does); stated_lay: the classes whose layout the model's
+    own policy behaviour states (LAYOUT_BEHAVIOURS: dyn_pwr_later, ME 336's second — omcid_fallback.c omcid_layout_stated), read
+    in that layout alone where it is one the class may take. THE FACTS, refused by name:
+      a plain record (no raw)  its class has a layout under the model (_class_info: the one the loader registers); every bit of
+                               its mask an attribute of EVERY layout the class may take, never a table; its attributes' sizes at
+                               most 26 bytes in each; an upload-only value exactly its attribute's size
+      a raw record             its bytes at most 26 (the shape's); the class's layout is not consulted (an undecoded class)
+      the instance             a list row's id holding in a mode of the plan, a class a parent row states, an engine-owned class
+                               (the module gives it), a class the model leaves to the module (not_decoded), a line of the
+                               model's own MIB text (text_insts, any section) — or a raw record
+      a VALUE UNKNOWN          a raw record with a byte per unit or not held, or none under a mask (mib_rows.value_unknown):
+                               COUNTED (`unknown`); where an identity alone could apply the plan — evidence `model` on an
+                               automatic device — the device is refused (lower_device: upload_d7_ok)
+    The records in the plan's order, each upload_record() — kind 0 plain, 1 with upload-only values (body: attribute, length,
+    bytes, per value, ascending), 2 raw (body: the bytes)."""
+    mr = mib_rows()
+    eo = set(mr.ENGINE_OWNED)
+    rows = mib.get("classes", [])
+    nd = set(mib.get("not_decoded") or [])
+    out = []
+    for p, plan in enumerate(mib["upload"]):
+        where = "%s upload plan %d" % (what, p)
+        pm = plan.get("modes") or allm
+        recs = plan["records"]
+        if len(recs) > UPLOAD_RECS_MAX:
+            raise Refused("%s: %d records — the loader reads at most %d a plan" % (where, len(recs), UPLOAD_RECS_MAX))
+        blob, unknown = b"", 0
+        for n, r in enumerate(recs):
+            rw = "%s record %d (class %d id %d)" % (where, n, r["class"], r["id"])
+            c, i, mask = r["class"], r["id"], int(r["mask"], 16)
+            if "raw" in r:
+                unknown += mr.value_unknown(r)
+                blob += upload_record(c, i, mask, UPLOAD_RAW, bytes.fromhex(r["raw"]["bytes"]))
+                continue
+
+            def holds(row):
+                return not row.get("modes") or not pm or set(row["modes"]) & set(pm)
+            stated = any(row["class"] == c and holds(row) and (row["ids"] == "parent" or i in row["ids"]) for row in rows)
+            stated = stated or (text_insts is not None and (c, i) in text_insts)   # (lib_dist-mutant: upload_text_inst)
+            if not (stated or c in eo or c in nd):
+                raise Refused("%s: the model states no such instance (no row in the plan's modes gives it, the class is not "
+                              "engine-owned nor left to the module) — state it, or the record raw" % rw)
+            lays = upload_layouts(c, mask, ctx, stated_lay, rw)
+            body = b""
+            for a in sorted(int(x) for x in r.get("upload_values") or {}):
+                v = bytes.fromhex(r["upload_values"][str(a)])
+                for lay in lays:
+                    if len(v) != lay[a][0]:
+                        raise Refused("%s: upload_values attribute %d holds %d bytes and the attribute is %d" % (
+                            rw, a, len(v), lay[a][0]))
+                body += bytes([a, len(v)]) + v
+            blob += upload_record(c, i, mask, UPLOAD_VALUES if body else UPLOAD_PLAIN, body)
+        e = {}
+        if plan.get("modes"):
+            e["modes"] = list(plan["modes"])
+        e["evidence"] = plan.get("evidence", mib["evidence"])
+        if unknown:
+            e["unknown"] = unknown
+        e["records"] = blob.hex()
+        out.append(e)
+    return out
+
+
+def upload_d7_ok(d, m, rows_doc):
+    """W1440 D7 (part S2): a plan holding a VALUE UNKNOWN (its compiled `unknown`) is never applied by an identity alone — refused
+    when the device is automatic (its match list, its evidence not provisional: omcid_persona.c omcid_persona_automatic) and the
+    plan's evidence is `model` (a provisional statement is held without the owner's consent: omcid_profile.c, the consent rule)"""
+    auto = provisional_held(d)   # (W1443 PF: the one consent — the D7 rule protects an owner who did not choose; the member chooses)
+    for p, e in enumerate((rows_doc or {}).get("upload") or []):
+        if e.get("unknown") and auto and e["evidence"] == "model":
+            raise Refused("device %s: model %s's upload plan %d holds %d record(s) whose value is unknown, and an identity alone "
+                          "applies it (an automatic device, the plan's evidence model) — a value not held is shown only where "
+                          "the owner chose the model: grade the plan provisional, or the device by name only" % (
+                              d["name"], m["id"], p, e["unknown"]))
 
 
 def _token_bytes(t):
@@ -2015,6 +2401,8 @@ def lower_entry(d, mid):
     _texts(out, d, ("evidence", "evidence_from", "match"))
     out["model"] = mid
     _texts(out, d, ("lines", "operators", "router_advice"))
+    if d.get("provisional_in_force"):   # (W1443 PF: what the loader reads — the owner's words stay in the source)
+        out["provisional_in_force"] = {"by": d["provisional_in_force"]["by"], "date": d["provisional_in_force"]["date"]}
     for k in d:
         if is_text(k) and k not in out:
             out[k] = d[k]
@@ -2083,7 +2471,9 @@ def lower_model(m, engines, what, pr=HERE, tpls=None):
 
 def lower_device(d, m, engines, what, pr=HERE, tpls=None):
     """a device entry with its model document -> (ENTRY, MODEL) of library format 4, provenance kept (tpls: table_templates)"""
-    return lower_entry(d, m["id"]), lower_model(m, engines, what, pr, tpls)
+    out = lower_model(m, engines, what, pr, tpls)
+    upload_d7_ok(d, m, out.get("_rows_doc"))
+    return lower_entry(d, m["id"]), out
 
 
 def lower_label(d, engines, what):
@@ -2317,6 +2707,35 @@ def oem_expand(d, label=None, pr=HERE, tpl=None, omcc=None):
     return out
 
 
+def unread_names(e):
+    """W1441 part FL (TASKS #867): the attribute numbers of table entry e whose `name` the daemon NEVER READS, so the unit's copy
+    leaves it out — a RESTATEMENT of omcid's class (omcid_library.c, the arm "W1297: a RESTATEMENT": `attrs`, no `replaces`, no
+    `known`, no `creatable` / `pm`, a class omcid models at the entry's `layout`) and an attribute omcid's class has at that
+    layout, which the model names. That arm stores a `name` only for an attribute it APPENDS (omcid's class lacks it); every
+    other attribute keeps omcid's own descriptor, so each reader of a name — omcid_cli.c attr_info (the CLI dump, the ubus
+    mib.dump behind the LuCI MIB viewer, the logger's mib.log and `omng mib`) and the profile export (added attributes, classes
+    of their own) — shows the model's text, never the table's. Every other entry — a class of its own, `replaces`, `known`
+    false (a kept class's restatement included: left whole), a class omcid lacks — keeps every name. set() = none"""
+    if not isinstance(e.get("attrs"), list) or e.get("replaces") or any(k in e for k in ("known", "creatable", "pm")):
+        return set()
+    omcid_model()
+    names = _OMCID_NAMES.get((e.get("class"), e.get("layout", 1))) or {}
+    return {a["n"] for a in e["attrs"] if isinstance(a, dict) and "name" in a and names.get(a.get("n"))}
+
+
+def installed_table(t):
+    """a table document as the unit gets it (W1441 part FL): t with every attribute name unread_names() gives left out — the
+    same document for the daemon, ~180 KB less on the image (W1441_parts/FL.md (c))"""
+    out = []
+    for e in t.get("classes", []):
+        drop = unread_names(e)
+        if drop:
+            e = dict(e, attrs=[{k: v for k, v in a.items() if k != "name"} if isinstance(a, dict) and a.get("n") in drop else a
+                               for a in e["attrs"]])
+        out.append(e)
+    return dict(t, classes=out) if "classes" in t else t
+
+
 def installed(doc):
     """the library as the unit reads it: (the index, [table documents], [compiled rows]). A model built on an OEM's tables
     names the table {id, sha256} and keeps only its own entries; the index lists each table once {id, sha256, label} (two
@@ -2345,10 +2764,12 @@ def installed(doc):
             e["classes"] = own
         mods.append(_ordered(e, MODEL_ORDER))
     out = {"format": doc["format"], "devices": doc["devices"], "models": mods, "families": doc["families"]}
+    if "fidelity_asks" in doc:   # (W1446 FL: the asks table, once)
+        out["fidelity_asks"] = doc["fidelity_asks"]
     if blocks:
         out["oem_tables"] = [{k: blocks[i][k] for k in ("id", "sha256", "label")} for i in sorted(blocks)]
-    return out, [{k: blocks[i][k] for k in ("id", "sha256", "modes", "identify", "known_classes", "classes") if k in blocks[i]}
-                 for i in sorted(blocks)], rows
+    return out, [installed_table({k: blocks[i][k] for k in ("id", "sha256", "modes", "identify", "known_classes", "classes")
+                                  if k in blocks[i]}) for i in sorted(blocks)], rows
 
 
 TABLE_DIR = "oem_tables"
@@ -2383,8 +2804,8 @@ def views(doc):
 def split_view(v):
     """views()'s inverse for ONE device dict: (its entry, its model) — the entry its own keys (DEVICE_KEYS) naming the model,
     the model every other member under the device's name as its id"""
-    e = {k: x for k, x in v.items() if k in DEVICE_KEYS}
-    m = {k: x for k, x in v.items() if k not in DEVICE_KEYS and k != "id"}
+    e = {k: x for k, x in v.items() if k in DEVICE_KEYS + ("fidelity",)}   # (W1446 FL: compiled, never a source key)
+    m = {k: x for k, x in v.items() if k not in DEVICE_KEYS + ("fidelity",) and k != "id"}
     e["model"] = v["name"]
     return e, dict({"id": v["name"]}, **m)
 
@@ -2422,8 +2843,129 @@ def merge(pr=HERE):
     if len(set(ids)) != len(ids):
         raise Refused("two models with the id %s" % next(i for i in ids if ids.count(i) > 1))
     out = {"format": FORMAT, "devices": entries, "models": mods, "families": [lower_engine(e) for e in eg]}
+    fid = fidelity_of(pr)   # (W1446 FL: each device's fidelity entry, the asks table once)
+    if fid is not None:
+        names = {e["name"] for e in entries}
+        stale = sorted(set(fid["devices"]) - names)
+        if stale:
+            raise Refused("fidelity.json names device(s) the library does not hold: %s" % ", ".join(stale))
+        for e in entries:
+            if e["name"] in fid["devices"]:
+                e["fidelity"] = fid["devices"][e["name"]]
+        out["fidelity_asks"] = fid["asks"]
     loader_texts_check(out, pr)   # W1334 part M6 (iii): every text the loader reads into a fixed buffer, by its own number
     return out
+
+
+# W1446 FL (TASKS #871): THE FIDELITY OF A MODEL — tools/corpus/fidelity.json (I1, written by tools/corpus/fidelity.py: never by
+# hand) compiled into each device entry it names as a compact `fidelity` {g, l, s, k, i, u, z, ua, asks} and the asks ONCE at the
+# index's top (`fidelity_asks` {ID: {where, family, cmds, doc}}: a device lists ids; the asks' texts are the pages' strings). A
+# device the file does not name gets none (fidelity_missing says which). A source tree other than this one (the synthetic library
+# of test/) reads its own fidelity.json, if it holds one
+FIDELITY = os.path.join(HERE, "..", "..", "tools", "corpus", "fidelity.json")
+FID_LINES = ("none", "runs", "matched")
+FID_SOURCES = ("recording", "firmware", "display", "text", "identity")
+FID_WHERE = ("original", "module")
+FID_UA_MAX, FID_ASKS_MAX, FID_CMDS_MAX = 40, 3, 8   # (omcid_persona.h OMCID_FID_UA_MAX / _ASKS_MAX / _CMDS_MAX)
+FID_FAMILY_MAX, FID_TABLE_MAX = 48, 64   # (omcid_library.c fid_asks_of: an ask's family text, the asks a library holds)
+# the I1 member of the FOURTH count, "the unit's own or live" (part FT3: its record names it) -> the compact key `p`. None = the file
+# states none yet: the entry carries no `p` and the documents show null
+FID_P_MEMBER = "unit_own"
+# the members of a fidelity.json device / ask the compiler KNOWINGLY leaves out of the library (no reader on the unit: FT's fixed-byte
+# measure and the line's evidence are ours, the sessions' names are testers'). Any other member is REFUSED by name, so a member a
+# new FT adds (the fourth count) cannot be dropped silently: map it here, or to FID_P_MEMBER
+FID_DEV_COMPILED = ("grade", "line", "source", "known", "inferred", "unknown", "zero_bytes", "unknown_attrs", "asks")
+FID_DEV_LEFT = ("fixed_bytes", "fixed_equal", "fixed_differs", "fixed_differs_attrs", "line_sessions", "line_why")
+FID_ASK_COMPILED = ("where", "family", "cmds", "doc", "private")
+FID_ASK_LEFT = ("settles",)
+_FID_ATTR = re.compile(r"^[1-9][0-9]{0,4}\.([1-9][0-9]?|[a-z][a-z_]{0,10})$")
+
+
+def _fid_attr_ok(x):
+    """a decision value of `ua` as the loader takes it (omcid_library.c fid_coord_ok) — tools/corpus/decision_values.py's KEY:
+    CLASS.ATTR (a class 1-65535, an attribute 1-16), or CLASS.WORD for a value that is no one attribute (`262.in_use`: which
+    T-CONTs the upload shows in use)"""
+    if not isinstance(x, str) or not _FID_ATTR.match(x):
+        return False
+    c, a = x.split(".")
+    return int(c) <= 65535 and (not a.isdigit() or int(a) <= 16)
+_FID_ID = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,31}$")
+
+
+def fidelity_path(pr=HERE):
+    return FIDELITY if pr == HERE else os.path.join(pr, "fidelity.json")
+
+
+def fidelity_of(pr=HERE):
+    """the fidelity document of source tree pr, checked and compacted -> {"devices": {name: entry}, "asks": {id: ask}}, or None
+    (no file). Refused on the first rule it breaks"""
+    path = fidelity_path(pr)
+    if not os.path.isfile(path):
+        return None
+    try:
+        doc = json.load(open(path, encoding="utf-8"))
+    except ValueError as e:
+        raise Refused("fidelity.json: not JSON (%s)" % e)
+    if not isinstance(doc, dict) or doc.get("format") != 1 or not isinstance(doc.get("devices"), dict) or \
+            not isinstance(doc.get("asks"), dict):
+        raise Refused("fidelity.json: {format: 1, devices: {...}, asks: {...}}")
+    asks = {}
+    for aid, a in sorted(doc["asks"].items()):
+        w = "fidelity.json ask %s" % aid
+        if not _FID_ID.match(aid) or not isinstance(a, dict):
+            raise Refused("%s: an ask id is [a-z0-9_.-], 1-32 characters, its entry an object" % w)
+        cmds = a.get("cmds")
+        if a.get("where") not in FID_WHERE or not isinstance(a.get("family"), str) or not a["family"] or \
+                len(a["family"].encode("utf-8")) > FID_FAMILY_MAX or \
+                not isinstance(cmds, list) or not 1 <= len(cmds) <= FID_CMDS_MAX or \
+                not all(isinstance(c, str) and c and len(c) <= 200 for c in cmds) or \
+                not isinstance(a.get("doc"), str) or not _FID_ID.match(a["doc"]):
+            raise Refused("%s: where original|module, family (1-%d bytes), cmds [1-%d texts of at most 200], doc a slug" % (
+                w, FID_FAMILY_MAX, FID_CMDS_MAX))
+        extra = sorted(set(a) - set(FID_ASK_COMPILED) - set(FID_ASK_LEFT))
+        if extra or not isinstance(a.get("private", False), bool):
+            raise Refused("%s: %s" % (w, "private is true | false" if not extra else
+                                      "member(s) %s neither compiled nor knowingly left (lib_dist.py FID_ASK_*)" % ", ".join(extra)))
+        # (private: the ask's output carries the unit's serial or a credential — handed over as a FILE, never pasted: the pages)
+        asks[aid] = {"where": a["where"], "family": a["family"], "cmds": list(cmds), "doc": a["doc"],
+                     "private": a.get("private", False)}
+    devs = {}
+    for name, d in sorted(doc["devices"].items()):
+        w = "fidelity.json device %s" % name
+        if not isinstance(d, dict):
+            raise Refused("%s: an object" % w)
+        extra = sorted(set(d) - set(FID_DEV_COMPILED) - set(FID_DEV_LEFT) - ({FID_P_MEMBER} if FID_P_MEMBER else set()))
+        if extra:
+            raise Refused("%s: member(s) %s neither compiled nor knowingly left (lib_dist.py FID_DEV_* / FID_P_MEMBER)" % (
+                w, ", ".join(extra)))
+        nums = [d.get(k) for k in ("known", "inferred", "unknown", "zero_bytes")]
+        pv = d.get(FID_P_MEMBER) if FID_P_MEMBER else None
+        if pv is not None and (not isinstance(pv, int) or isinstance(pv, bool) or not 0 <= pv <= 65535):
+            raise Refused("%s: %s (the unit's own or live count) is 0-65535" % (w, FID_P_MEMBER))
+        if d.get("grade") not in (1, 2, 3) or d.get("line") not in FID_LINES or d.get("source") not in FID_SOURCES or \
+                not all(isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 65535 for n in nums):
+            raise Refused("%s: grade 1-3, line %s, source %s, known / inferred / unknown / zero_bytes 0-65535" % (
+                w, "|".join(FID_LINES), "|".join(FID_SOURCES)))
+        ua, ak = d.get("unknown_attrs", []), d.get("asks", [])
+        if not isinstance(ua, list) or len(ua) > FID_UA_MAX or not all(_fid_attr_ok(x) for x in ua) or \
+                len(set(ua)) != len(ua):
+            raise Refused("%s: unknown_attrs is at most %d distinct CLASS.ATTR or CLASS.WORD (a class 1-65535, an attribute "
+                          "1-16, a word of a-z and _ up to 11)" % (w, FID_UA_MAX))
+        if not isinstance(ak, list) or len(ak) > FID_ASKS_MAX or len(set(ak)) != len(ak) or not all(x in asks for x in ak):
+            raise Refused("%s: asks is at most %d distinct ids of the asks table" % (w, FID_ASKS_MAX))
+        devs[name] = {"g": d["grade"], "l": d["line"], "s": d["source"], "k": nums[0], "i": nums[1], "u": nums[2]}
+        if pv is not None:
+            devs[name]["p"] = pv
+        devs[name].update({"z": nums[3], "ua": list(ua), "asks": list(ak)})
+    used = {x for v in devs.values() for x in v["asks"]}
+    if len(used) > FID_TABLE_MAX:
+        raise Refused("fidelity.json: the devices name %d asks; a library holds at most %d" % (len(used), FID_TABLE_MAX))
+    return {"devices": devs, "asks": {k: v for k, v in asks.items() if k in used}}
+
+
+def fidelity_missing(doc):
+    """the device names of a merged library that carry no fidelity entry (where the library holds a fidelity table)"""
+    return sorted(e["name"] for e in doc.get("devices", []) if "fidelity" not in e)
 
 
 def dist(x):
@@ -2737,6 +3279,13 @@ def selftest():
                         dict(next(e for e in d["engines"] if e.get("refusals"))["refusals"][0], evidence="provisional")])),
              True),
             ("a model named by two devices", twin_device, True),
+            # W1443 PF: the owner's consent in data — refused on a device only a name chooses, and in another form
+            ("provisional_in_force on a device that is not automatic", lambda p: edit(
+                p, pick(p, "devices.d", lambda d: not d.get("match")), lambda d: d.__setitem__(
+                    "provisional_in_force", {"by": "owner", "date": "2026-12-02", "src": "w"})), True),
+            ("provisional_in_force not by the owner", lambda p: edit(
+                p, pick(p, "devices.d", lambda d: automatic(d)), lambda d: d.__setitem__(
+                    "provisional_in_force", {"by": "the coordinator", "date": "2026-12-02", "src": "w"})), True),
         ]
         for why, plant, must_refuse in cases:
             p = fresh()
@@ -2775,7 +3324,10 @@ def selftest():
         # one). A device whose model has ROWS is counted APART (W1334 §5.8 part M13): it is never lifted — below
         engines = {e["name"]: e for e in eg}
         pl = fresh()
-        pf = model(pl, lambda m: not has_rows(m.get("mib")) and leavable(pl, m, True))
+        pf = model(pl, lambda m: leavable(pl, m, True) and (m.get("mib") or {}).get("file"))
+        # (W1443 GD: no shipped model with a family fact to leave is row-less any more — the planted copy's text model is
+        #  taken WITHOUT its rows, which beside a text are presentation only: a row-less model, as the lift needs)
+        edit(pl, pf, lambda m: [m["mib"].pop(k, None) for k in ("classes", "upload", "configuration", "builds", "evidence")])
         pmid = json.load(open(os.path.join(pl, pf)))["id"]
         edit(pl, pf, lambda m: m["engine"].update(leaves=[leavable(pl, m, True)], leaves_src="the planted copy's evidence"))
         pdevs, pmodels, _, _ = source(pl)
@@ -2950,29 +3502,27 @@ SYNTH_TEXTS = {
                  "[mode b]\n"
                  "? 65400 3\n"                                 # not_uploaded in mode b, the only mode it holds in
                  "65401 1\n",                                  # a class mode b's tables know (its record in mode a)
-        "provisional": "[common]\n? 262 32768\n262 32769\n262 32784\n"   # engine-owned: written; the loader skips them
+        "provisional": "[common]\n"                    # (W1440 S4c: the T-CONT rows — QoS, mib_rows.ENGINE_VALUED — carry no line)
                        "253 1 0x0102 0x03\n"},                 # M2: the OEM's layout (2 + 1 bytes: numbers by size), not omcid's text
     # (W1334 part M9: values_not_decoded — 2, 130, 157, 256, 257 and the added 6, 46, 305 leave an uploaded attribute unsaid, so
-    # they are DECODED IN THEIR IDS ALONE: no line; 131 is stated whole, 7 is cells alone — both made from their lines)
+    # they are DECODED IN THEIR IDS ALONE: no line; 7 is cells alone — made from its lines. W1443 SV (E) replaces W1420 L1b's
+    # "131 is stated whole, made from its line": the decode decides, never the values — 131 states 1 / 2 by value, so it is in
+    # its ids alone too, its values SHOWN over the module's OLT-G)
     "synth_vnd": {
-        "model": "131 0 SYNT Synthetic\\solt\\sg\n",
         "provisional": "7 0\n7 1\n"},
     # (W1334 part M14: synth_vnd with the stock ONT's VEIP in slot 2 — its row of the engine-owned 329 written, the loader skips
     # it; the shape step reads it for the slot)
     "synth_slot": {
-        "model": "131 0 SYNT Synthetic\\solt\\sg\n",
         "provisional": "7 0\n7 1\n329 513\n"},
     # (W1334 part M25: the stock ONT's PPTP UNI in slot 1 — its row of the engine-owned 11 written, the loader skips it; 5 / 6 in
     # their ids alone: no line)
     "synth_slot1": {
-        "model": "131 0 SYNT Synthetic\\solt\\sg\n",
         "provisional": "7 0\n7 1\n11 257\n"},
     "synth_file_rows": {},   # (part M6 (ii): its ONU data 2 #0 is its text's line now — no list row is left, no line)
-    # (M2: a whole decode states ME 2 — the MIB's own; M1c (2): and ONU-G, ONU2-G and both software images, each attribute the
-    # model's (values_not_decoded, evidence model: stated or per unit — 256 on its table's record, 257 / 7 on omcid's layout)
-    "synth_rows_cfg2": {"model": "[common]\n65400 7 0x07\n2 0\n256 0 \\0 \\0 \\0 0x02\n"
-                                 "257 0 \\0 0x00 0x0000 0x01 0x01 0x0040 0x08 0x01 0x0020 0x00000000 0x007f 0x06 0x0002 0x0001\n"
-                                 "7 0\n7 1\n"},
+    # (M2: a whole decode states ME 2 — the MIB's own; M1c (2): and both software images. W1443 SV (E) replaces W1420 L1b for
+    # ONU-G / ONU2-G: they state their attributes BY VALUE, and values never make a class the model's — both in their ids alone,
+    # their values shown over the module's own 256 / 257 #0, no line)
+    "synth_rows_cfg2": {"model": "[common]\n65400 7 0x07\n2 0\n7 0\n7 1\n"},
     # W1416: rows stating mode b NOT KNOWN — the rows that name no mode are [common] (they load in b as they are), the row of
     # mode a its own section; no line can name b (M1c (2): the instances the module's own code needs among them, naming no mode)
     "synth_rows_nk": {"model": "[common]\n2 0\n157 1 0x01\n256 0 \\0 \\0 \\0 0x02\n"
@@ -3042,7 +3592,10 @@ def rows_selftest():
             ("control: the synthetic library as committed", None, None, False),
             # the shape — port_scoping/scripts/mib_rows.py, the one checker
             ("a row value at a cell coordinate (256.4)", R, lambda m: of(m, 256)["values"].update({"4": "01"}), True),
-            ("an engine-owned row with values (T-CONT)", R, lambda m: of(m, 262).update(values={"2": "01"}), True),
+            # (W1440 part S4D: the T-CONT, queue and scheduler state their OEM's values — mib_rows.ENGINE_VALUED; the UNI does not)
+            ("control: an engine-valued row with values (T-CONT)", R, lambda m: of(m, 262).update(values={"2": "01"}), False),
+            ("a Get value on a class whose instance the module does not hold (W1443 SV: a line's class)", R,
+             lambda m: of(m, 65400).update(get_values={"1": "01"}), True),
             ("an engine-owned row with a value (the LCT UNI 83, part M8)", R, lambda m: of(m, 83).update(values={"1": "00"}),
              True),
             ("ids and parent together (listed ids with parents)", R, lambda m: of(m, 46).update(ids=[1]), True),
@@ -3128,7 +3681,9 @@ def rows_selftest():
             # leaves 2 unsaid, which no record defaults)
             ("values_not_decoded: a model row leaving an attribute unsaid that its table does not default", C2,
              lambda m: of(m, 65400)["per_unit"].pop("2"), True),
-            ("a line longer than the template loader reads", V, lambda m: of(m, 157)["values"].update(big), True),
+            ("a line longer than the template loader reads", V,   # (W1443 SV: without the word — a line by its values)
+             lambda m: (m["mib"].pop("values_not_decoded"), m["mib"]["classes"].remove(of(m, 130)), of(m, 157)["values"].update(big)),
+             True),
             ("a class stated by the MIB text and by a row", F, add(257, [0]), True),
             ("values_not_decoded: a model row leaving an uploaded attribute unsaid", V,
              lambda m: of(m, 131)["per_unit"].pop("4"), True),
@@ -3176,7 +3731,8 @@ def rows_selftest():
                          {"class": 65401, "evidence": "model", "ids": [1], "modes": ["b"]},
                          {"class": 256, "evidence": "model", "ids": [0], "named": [8]},
                          {"class": 7, "evidence": "model", "ids": [0, 1]},
-                         {"class": 262, "evidence": "provisional", "ids": [32768, 32769, 32784]},
+                         {"class": 262, "evidence": "provisional", "ids": [32769, 32784]},   # (W1440 S4c: a QoS row's upload
+                         {"class": 262, "evidence": "provisional", "ids": [32768], "not_uploaded": True},   # statement splits it)
                          {"class": 46, "evidence": "provisional", "parents": [{"class": 45, "except_ids": [0]}],
                           "values": {"2": "0000", "5": "00", "7": "0002"}, "named": [2, 5, 7]},
                          {"class": 305, "evidence": "provisional", "parents": [{"class": 45}], "not_uploaded": True,
@@ -3190,14 +3746,15 @@ def rows_selftest():
                          {"class": 65405, "evidence": "model", "ids": [1]},
                          {"class": 83, "evidence": "model", "ids": [257, 1281]}],
                 "not_created": [53], "not_decoded": [48]}
-        want_vnd = [[1, 2, 3, 4]] + [None] * 9   # synth_vnd: per_unit named beside values (131); every other row names nothing —
-        # a class in its ids alone compiles nothing it names (part M9), and 7 is cells alone
-        want_alone = {"synth_vnd": [2, 6, 46, 130, 157, 256, 257, 305],   # (part M9: absent where a model has none)
-                      "synth_slot": [2, 6, 46, 130, 157, 256, 257, 305],   # (part M14: its row of 329 engine-owned, never alone)
-                      "synth_slot1": [2, 5, 6, 256, 257]}   # (part M25: its row of 11 engine-owned, never alone)
-        want_vnd_unit = [[3, 4]] + [None] * 9   # (part M10: 131's per_unit alone; a class in its ids alone compiles no `unit`)
+        want_vnd = [None] * 10   # synth_vnd: no row names anything — a class in its ids alone compiles nothing it names (part M9;
+        # W1443 SV: 131 is one now), and 7 is cells alone
+        want_alone = {"synth_vnd": [2, 6, 46, 130, 131, 157, 256, 257, 305],   # (part M9: absent where a model has none;
+                      "synth_slot": [2, 6, 46, 130, 131, 157, 256, 257, 305],   # W1443 SV: 131 — its values never decide)
+                      "synth_slot1": [2, 5, 6, 131, 256, 257],   # (part M14 / M25: its row of 329 / 11 engine-owned, never alone)
+                      "synth_rows_cfg2": [256, 257]}   # (W1443 SV: ONU-G / ONU2-G stated by value — in their ids alone)
+        want_vnd_unit = [None] * 10   # (part M10: a class in its ids alone compiles no `unit` — W1443 SV: 131 is one now)
         # (part M10: synth_rows_cfg2 — per_unit on list rows of 65400, 2, 256, 257 and on the parent row of 79, a module-made class)
-        want_cfg2_unit = {(65400, "7"): [2, 6], (2, "0"): [1], (256, "0"): [3], (257, "0"): [10], (79, "parent"): list(range(2, 11))}
+        want_cfg2_unit = {(65400, "7"): [2, 6], (2, "0"): [1], (79, "parent"): list(range(2, 11))}   # (W1443 SV: 256 / 257 alone)
 
         def cfg2_unit(g):
             rows = ((g.get("synth_rows_cfg2") or {}).get("instances") or {}).get("rows", [])
@@ -3364,6 +3921,7 @@ def rows_selftest():
         bad += rows_selftest_m2(fresh, em, of, src)
         bad += rows_selftest_m9(fresh, em, of, src, inst_ok)
         bad += rows_selftest_m10(fresh, em, of, src)
+        bad += rows_selftest_tx(fresh, em, src)
         bad += rows_selftest_m11(fresh, em, of, src)
         bad += rows_selftest_m21(fresh, em, of, src)
         bad += rows_selftest_m28(fresh, em, of, src)
@@ -3475,9 +4033,17 @@ def rows_selftest_m9(fresh, em, of, src, inst_ok):
     # ids — #7 stating 2 by id (read whole), #8 leaving 2 unsaid: the class goes to the module WHOLE
     g = comp(C2, lambda m: of(m, 65400).update(ids=[7, 8], evidence="provisional", per_unit={"6": "w"},
                                                values_by_id={"7": {"2": "41424344"}}))
-    bad += say(alone(g, C2) == [65400] and not has_line(g, C2, 65400),
+    bad += say(alone(g, C2) == [256, 257, 65400] and not has_line(g, C2, 65400),   # (W1443 SV: cfg2's 256 / 257 by value)
                "a class one id of which leaves an attribute unsaid is in its ids alone WHOLE (cfg2's 65400 #7 / #8, attribute 2 "
                "unsaid): listed, no line of either id", alone(g, C2) if isinstance(g, dict) else g)
+    # (1b) W1443 SV (E): a row of UNI-G 264 stating every uploaded attribute BY VALUE (the HG8010H's config option status 0x000e
+    # — the module's validation refuses it on its own instance) is still in its ids alone: no line, its values shown
+    g = comp(C2, lambda m: m["mib"]["classes"].append({"class": 264, "ids": [257], "evidence": "provisional", "routine": "r",
+                                                      "address": "0x1", "rule": "planted",
+                                                      "values": {"1": "000e", "2": "00", "3": "00", "4": "0000"}}))
+    bad += say(isinstance(g, dict) and 264 in (alone(g, C2) or []) and not has_line(g, C2, 264),
+               "a 264 row stating every uploaded attribute by value stays in its ids alone (W1443 SV): no line, its values shown",
+               alone(g, C2) if isinstance(g, dict) else g)
     # (2) a model row of it is refused as before; provisional compiles
     g = comp(V, lambda m: of(m, 257).update(evidence="model"))
     bad += say(isinstance(g, str) and "a confirmed row is confirmed in its bytes" in g,
@@ -3517,8 +4083,9 @@ def rows_selftest_m9(fresh, em, of, src, inst_ok):
 def rows_selftest_m10(fresh, em, of, src):
     """W1334 §5.8 part M10 (b) — W1421 D1 and D3, on planted copies of the synthetic library. D1: synth_rows_cfg2 (values_not_decoded,
     table document synth_tables) planted with a row of 247 — a class synth_tables holds in another layout than omcid's, given by no
-    other model — stating nothing (its ids alone): the model does not GIVE it (template_of), so synth_tables carries NO entry of 247,
-    while the model lists it in ids_alone; its control, the row stating 247's uploaded attribute (not in its ids alone): the model
+    other model — stating nothing (its ids alone): the model lists it in ids_alone, and — W1444 Z4 — since no module template holds
+    a 247 its instances are shown-only and synth_tables carries its REPLACING entry (template_of: only a class a module template
+    holds stays on the module's layout; the mutant reading every ids-alone class so carries none); its control, the row stating 247's uploaded attribute (not in its ids alone): the model
     gives 247 and synth_tables carries its replacing entry; the mutant (template_of not reading the predicate) carries it for the
     ids-alone row. An ids-alone row STATING a value at one id (247 #1 by id, #2 leaving it): the value — the decode's reading,
     compiled to nothing — is checked on the layout its tables give the class (1 byte), never on omcid's class the table document
@@ -3556,31 +4123,34 @@ def rows_selftest_m10(fresh, em, of, src):
         return ns
     row = {"class": 247, "ids": [1], "evidence": "provisional", "routine": "r", "address": "0x1", "rule": "planted"}
     bare = (lambda m: m["mib"]["classes"].append(dict(row)))
-    whole = (lambda m: m["mib"]["classes"].append(dict(row, values={"1": "05"})))
+    # (W1443 SV (E) replaces W1421 D1's control "stating 247's uploaded attribute BY VALUE — given": a value never makes a class
+    # the model's; a decode that READ it — per unit — still does)
+    whole = (lambda m: m["mib"]["classes"].append(dict(row, per_unit={"1": "read per unit"})))
     g = got(comp(C2, bare), C2)
-    bad += say(not isinstance(g, str) and 247 in g[0] and g[1] == [],
-               "D1: a class in its ids alone (cfg2's planted 247, stating nothing) is not one the model gives — listed in ids_alone, "
-               "no entry of it in the table document", g)
+    bad += say(not isinstance(g, str) and 247 in g[0] and g[1] == [(None, True)],
+               "D1 (W1444 Z4): a class in its ids alone (cfg2's planted 247, stating nothing) that no module template holds — listed "
+               "in ids_alone, its shown-only instances on the model's class: the replacing entry compiled", g)
     g = got(comp(C2, whole), C2)
     bad += say(not isinstance(g, str) and 247 not in g[0] and g[1] == [(None, True)],
-               "D1 control: the same row stating 247's uploaded attribute — given, its replacing entry compiled", g)
+               "D1 control: the same row reading 247's uploaded attribute per unit — given, its replacing entry compiled", g)
+    g = got(comp(C2, lambda m: m["mib"]["classes"].append(dict(row, values={"1": "05"}))), C2)
+    bad += say(not isinstance(g, str) and 247 in g[0] and g[1] == [(None, True)],
+               "D1 (W1443 SV, W1444 Z4): the same row stating 247's uploaded attribute BY VALUE — still in its ids alone (a value "
+               "is shown), its replacing entry as the bare row's", g)
     # an ids-alone row STATING a value at one id (247 #1: 1 = 05 by id, #2 leaving it — the class-wide grain): its value is the
     # decode's reading in its tables' layout (1 byte), never omcid's 30-byte class — compiled, no entry, no line
     byid = (lambda m: m["mib"]["classes"].append(dict(row, ids=[1, 2], values_by_id={"1": {"1": "05"}})))
     g = got(comp(C2, byid), C2)
-    bad += say(not isinstance(g, str) and 247 in g[0] and g[1] == [],
+    bad += say(not isinstance(g, str) and 247 in g[0] and g[1] == [(None, True)],
                "D1: an ids-alone row stating a value by id (247 #1 = 05, #2 unsaid) — its value checked on its tables' 1-byte "
-               "layout, not omcid's class: compiled, listed, no entry", g)
-    ns = mutant('        info = _class_info(c, actx if c in alone else ctx, where)   # (lib_dist-mutant: alone_layout)\n',
-                '        info = _class_info(c, ctx, where)\n')
-    g = got(comp(C2, byid, ns), C2) if ns else "no needle"
-    bad += say(isinstance(g, str) and "attribute 1 holds 1 bytes" in g,
-               "D1 mutant (the value checked on the class the table document now registers — omcid's): refused", g)
-    ns = mutant('    alone = ids_alone(mib, _rows_ctx(m, pr, (got, rows)), "model %s" % m.get("id"))   '
-                '# (lib_dist-mutant: template_alone)\n', "    alone = set()\n")
+               "layout, not omcid's class: compiled, listed, the replacing entry", g)
+    # (W1444 Z4: the alone_layout mutant — the value read on the class the document registers — no longer moves this answer:
+    # the document now registers the 1-byte class itself for a 247 no module template holds; the case stays the D1 rule's
+    # for a class a template holds)
+    ns = mutant("    return got - (alone & module_template_classes()), rows - alone\n", "    return got - alone, rows - alone\n")
     g = got(comp(C2, bare, ns), C2) if ns else "no needle"
-    bad += say(not isinstance(g, str) and g[1] == [(None, True)],
-               "D1 mutant (template_of not reading the predicate): the ids-alone row's class carries a replacing entry", g)
+    bad += say(not isinstance(g, str) and g[1] == [],
+               "D1 mutant (template_of leaving every ids-alone class to the module, the module templates unread): no entry", g)
     # (every row of the text model provisional: under values_not_decoded a `model` row leaving an attribute unsaid is refused on
     # its own — the mutant must meet THIS refusal alone)
     vnd = (lambda m: (m["mib"].update(values_not_decoded="planted: the decode read the ids alone"),
@@ -3594,6 +4164,90 @@ def rows_selftest_m10(fresh, em, of, src):
     g = comp(F, vnd, ns) if ns else "no needle"
     bad += say(isinstance(g, dict), "D3 mutant (the refusal taken out) compiles the planted text model",
                g if isinstance(g, str) else "")
+    return bad
+
+
+def rows_selftest_tx(fresh, em, src):
+    """W1441 part TX — BESIDE A TEXT, ROWS ARE WHAT IS SHOWN, THE TEXT IS WHAT RUNS, on planted copies of synth_file_rows (its own
+    MIB text): the text given a T-CONT line (262 #0x8000) and the model a 262 row of that id with values compiles — no line of it in
+    the texts, its values in the row's id_values, the rows beside the text; a row of a class the text states that is not a T-CONT,
+    queue or scheduler (2 #0) is still refused, naming it; an upload plan record naming an instance the text alone gives (2 #0)
+    compiles. Mutants: the QoS exception taken out (the 262 row refused); the text's instances not read by the plan (refused).
+    -> the failures"""
+    bad = 0
+    F = "synth_file_rows"
+
+    def say(ok, why, txt=""):
+        print("  %-6s rows: tx %s%s" % ("PASS" if ok else "FAIL", why, "" if ok else ": %s" % (txt,)))
+        return not ok
+
+    def mutant(needle, repl):
+        if src.count(needle) != 1:
+            return None
+        ns = {"__name__": "lib_dist_mutant", "__file__": os.path.abspath(__file__)}
+        exec(compile(src.replace(needle, repl), "lib_dist_mutant", "exec"), ns)
+        return ns
+
+    def comp(fn, ns=None):
+        p = fresh()
+        with open(os.path.join(p, "persona", "synth_file.ini"), "a", encoding="utf-8") as f:
+            f.write("262 0x8000 0x00ff 1 2\n")
+        em(p, F, fn)
+        try:
+            return (ns["merge"] if ns else merge)(p)
+        except (ns["Refused"] if ns else Refused) as e:
+            return str(e)
+
+    def row(c, ids, **kw):
+        r = {"class": c, "ids": ids, "evidence": "provisional", "routine": "r", "address": "0x1", "rule": "planted"}
+        r.update(kw)
+        return r
+    qos = (lambda m: m["mib"]["classes"].append(row(262, [0x8000], values={"2": "01", "3": "01"})))
+    plan = (lambda m: (qos(m), m["mib"].update(upload=[{"src": "planted", "records": [
+        {"class": 2, "id": 0, "mask": "8000"}, {"class": 262, "id": 0x8000, "mask": "6000"}]}])))
+    g = comp(qos)
+    doc = None if isinstance(g, str) else [m["_rows_doc"] for m in g["models"] if m["id"] == F][0]
+    r262 = [r for r in (doc or {}).get("instances", {}).get("rows", []) if r["class"] == 262]
+    bad += say(doc is not None and r262 and r262[0].get("id_common") == {"2": "01", "3": "01"} and
+               "id_values" not in r262[0] and doc["instances"].get("beside_text") is True and
+               not any(ln.startswith(("262 ", "? 262 ")) for t in doc["texts"].values() for ln in t.split("\n")),
+               "a T-CONT row beside a text that holds the T-CONT compiles: its values in id_common (one id: every value is "
+               "common), no line, beside the text",
+               g if isinstance(g, str) else r262)
+    g = comp(lambda m: m["mib"]["classes"].append(row(2, [0])))
+    bad += say(isinstance(g, str) and "class(es) 2 stated by its MIB text AND by its rows" in g,
+               "a row of a class the text states that is no T-CONT / queue / scheduler (2 #0) is still refused", g)
+    uni = (lambda m: m["mib"]["classes"].append(row(11, [0x0101], values={"1": "2f", "8": "0600", "11": "02"})))
+    g = comp(uni)
+    doc = None if isinstance(g, str) else [m["_rows_doc"] for m in g["models"] if m["id"] == F][0]
+    r11 = [r for r in (doc or {}).get("instances", {}).get("rows", []) if r["class"] == 11]
+    bad += say(doc is not None and r11 and r11[0].get("id_common") == {"1": "2f", "8": "0600", "11": "02"} and
+               doc["instances"].get("beside_text") is True and
+               not any(ln.startswith(("11 ", "? 11 ")) for t in doc["texts"].values() for ln in t.split("\n")),
+               "W1443 ND3: a UNI row beside a text that holds the UNI compiles: its values shown (id_common), no line of its "
+               "own (the text's 11 line still makes and programs the module's PPTP)",
+               g if isinstance(g, str) else (r11, (doc or {}).get("instances", {}).get("beside_text"),
+                                             [ln for t in (doc or {}).get("texts", {}).values() for ln in t.split("\n")
+                                              if ln.startswith(("11 ", "? 11 "))]))
+    ns = mutant('        both = sorted(tc & ({r["class"] for r in rows if r["class"] not in mr.ENGINE_VALUED + mr.SHOWN_OVER_OWNED} |\n',
+                '        both = sorted(tc & ({r["class"] for r in rows if r["class"] not in mr.ENGINE_VALUED} |\n')
+    g = comp(uni, ns) if ns else "no needle"
+    bad += say(isinstance(g, str) and "AND by its rows" in g and "11" in g,
+               "mutant (the UNI exception taken out): the UNI row beside the text refused", g if isinstance(g, str) else "")
+    ns = mutant('        both = sorted(tc & ({r["class"] for r in rows if r["class"] not in mr.ENGINE_VALUED + mr.SHOWN_OVER_OWNED} |\n',
+                '        both = sorted(tc & ({r["class"] for r in rows} |\n')
+    g = comp(qos, ns) if ns else "no needle"
+    bad += say(isinstance(g, str) and "AND by its rows" in g and "262" in g,
+               "mutant (the QoS exception taken out): the T-CONT row beside the text refused", g if isinstance(g, str) else "")
+    g = comp(plan)
+    up = None if isinstance(g, str) else [m["_rows_doc"] for m in g["models"] if m["id"] == F][0].get("upload")
+    bad += say(bool(up) and up[0]["records"].startswith("000200008000"),
+               "an upload plan beside the text: its record of 2 #0 (the text's instance, no row) compiles", g if isinstance(g, str) else up)
+    ns = mutant("            stated = stated or (text_insts is not None and (c, i) in text_insts)   "
+                "# (lib_dist-mutant: upload_text_inst)\n", "")
+    g = comp(plan, ns) if ns else "no needle"
+    bad += say(isinstance(g, str) and "the model states no such instance" in g,
+               "mutant (the plan blind to the text's instances): 2 #0 refused", g if isinstance(g, str) else "")
     return bad
 
 
@@ -3668,8 +4322,13 @@ def rows_selftest_m11(fresh, em, of, src):
             for r in m["mib"]["classes"]:
                 if r["class"] != 65410:
                     r["evidence"] = "provisional"
-            of(m, 65410)["values"]["2"] = "0000"   # (the list row and the parent row state a1, a2 — and leave a3)
-            of(m, 65410, 1)["values"]["1"] = "00"
+            # (the list row and the parent row READ a1, a2 per unit — and leave a3. W1443 SV (E) replaces W1420 L1b's reading
+            # by value: a value never decides the class, so the case reads them per unit)
+            for k in (0, 1):
+                r = of(m, 65410, k)
+                r.pop("values", None)
+                r.pop("values_by_id", None)
+                r["per_unit"] = {"1": "read per unit", "2": "read per unit"}
             if not keep_default:
                 m["classes"][0].pop("defaults")
         return fn
@@ -3741,6 +4400,9 @@ def rows_selftest_m21(fresh, em, of, src):
         def m21(m):
             m["tables"] = {"document": DOC, "src": "synthetic: planted (part M21)"}
             of(m, 131)["per_unit"].pop("4")
+            # (W1443 SV (E): a value never decides the class — so the 131 row READS 1 / 2 per unit here, and whether the class is
+            # in its ids alone stays the not-read attribute 4's question, M21's subject)
+            of(m, 131)["per_unit"].update({a: "read per unit" for a in of(m, 131).pop("values", {})})
             if fn:
                 fn(m)
         em(p, V, m21)
@@ -3769,7 +4431,7 @@ def rows_selftest_m21(fresh, em, of, src):
     prov = (lambda m: of(m, 131).update(evidence="provisional"))
     nov = (lambda m: (prov(m), m["mib"].pop("values_not_decoded"), m["mib"]["classes"].remove(of(m, 157)),
                       m["mib"]["classes"].remove(of(m, 130))))
-    named = (lambda m: (prov(m), of(m, 131)["values"].update({"4": "00" * 14})))
+    named = (lambda m: (prov(m), of(m, 131).setdefault("values", {}).update({"4": "00" * 14})))
     d = comp(False, prov)
     bad += say(isinstance(d, dict) and 131 in alone(d) and not line(d, 131) and 305 not in alone(d),
                "not whole: 131 (not_read [4], uploaded by the module's class, stated by no row) in its ids alone, no line; 305 "
@@ -3789,8 +4451,8 @@ def rows_selftest_m21(fresh, em, of, src):
     bad += say(isinstance(d, str) and "attribute 4 is one the class's table document did not read" in d,
                "not whole, a row naming the not-read 4: refused saying it was not read", d)
     # V1 (its second reader): the not-read attributes of the modes the row is in force in
-    in_a = (lambda m: (prov(m), of(m, 131).update(modes=["a"]), of(m, 131)["values"].update({"4": "00" * 14})))
-    in_b = (lambda m: (prov(m), of(m, 131).update(modes=["b"]), of(m, 131)["values"].update({"4": "00" * 14})))
+    in_a = (lambda m: (prov(m), of(m, 131).update(modes=["a"]), of(m, 131).update(per_unit=dict(of(m, 131)["per_unit"], **{"4": "read"}))))
+    in_b = (lambda m: (prov(m), of(m, 131).update(modes=["b"]), of(m, 131).setdefault("values", {}).update({"4": "00" * 14})))
     nov_a = (lambda m: (nov(m), of(m, 131).update(modes=["a"])))
     nov_b = (lambda m: (nov(m), of(m, 131).update(modes=["b"])))
     d = comp(False, in_a, two=True)
@@ -4114,9 +4776,10 @@ def selftest_m12():
                 # attribute unsaid lays no image — the default 00 is never laid, the module gives the bytes: not checked
                 ("a circuit pack row IN ITS IDS ALONE (attribute 2 unsaid) over the class default 00: compiled",
                  row(6, [257], evidence="provisional"), False, "00", None, C2M),
-                ("... the same row stating attribute 2 (so laid, not in its ids alone) over the default 00: refused",
-                 row(6, [257], evidence="provisional", values={"2": "01"}), False, "00",
-                 "its class's default — is the plug-in unit type 0", C2M)):
+                # (W1443 SV (E) replaces W1420 L1b here: a value never takes the class from its ids alone — it is SHOWN, the
+                # engine keeps its own card type, so the module's type list is not read; the list holds on a line's type)
+                ("... the same row stating attribute 2 (still in its ids alone: a shown value) over the default 00: compiled",
+                 row(6, [257], evidence="provisional", values={"2": "01"}), False, "00", None, C2M)):
             p = fresh()
             plant(p, rw, word, dflt, model)
             doc, got = comp(p)
@@ -4704,8 +5367,8 @@ def rows_selftest_m6(fresh, em, of, src):
             ("a family's software", sw, lambda n: [("engines.json", lambda d: d["engines"][0].update(software="S" * n))],
              "family synthfam: software is %d bytes" % (sw + 1)),
             ("a table document's attribute name", an, lambda n: [("oem_tables/synth_tables.json",
-                                                                   lambda d: d["tables"][0]["attrs"][0].update(name="A" * n))],
-             "oem table synth_tables: class 46: attrs[0].name is %d bytes" % (an + 1)),
+                                                                   lambda d: d["tables"][3]["attrs"][0].update(name="A" * n))],
+             "oem table synth_tables: class 65400: attrs[0].name is %d bytes" % (an + 1)),
             ("a rows document's values_not_decoded words", wd,
              lambda n: [(V, lambda m: m["mib"].update(values_not_decoded="W" * n))],
              "model synth_vnd (its compiled rows): instances.values_not_decoded is %d bytes" % (wd + 1))):
@@ -4750,8 +5413,8 @@ def rows_selftest_m6(fresh, em, of, src):
             ("a cell's words holding a tab", [(R, lambda m: m["identity"].update({"257.1": {"not_known": "not\tknown"}}))],
              "cells.257.1.not_known holds the control character U+0009"),
             ("a table document's attribute name holding DEL", [("oem_tables/synth_tables.json",
-                                                                lambda d: d["tables"][0]["attrs"][0].update(name="A\u007f"))],
-             "oem table synth_tables: class 46: attrs[0].name holds the control character U+007F"),
+                                                                lambda d: d["tables"][3]["attrs"][0].update(name="A\u007f"))],
+             "oem table synth_tables: class 65400: attrs[0].name holds the control character U+007F"),
             ("a rows document's values_not_decoded holding a newline",
              [(V, lambda m: m["mib"].update(values_not_decoded="the words\nmore"))],
              "model synth_vnd (its compiled rows): instances.values_not_decoded holds the control character U+000A")):
@@ -4781,6 +5444,7 @@ def rows_selftest_m6(fresh, em, of, src):
 # each a class the module does NOT choose itself: an expression outside this list is a create site the derivation does not know
 CREATE_SITE_VARS = {
     "m.class_id": "the OLT's Create (omcid_dispatch.c)",
+    "em.class_id": "the OLT's Create (omcid_dispatch.c: the request past the presentation boundary, W1440 S4b)",
     "cls_id": "a template line or the command pipe's mec (omcid_mibfile.c, omcid_cli.c)",
     "grp->default_ids[i]": "a handler group's default singleton where no template is read (2, 256, 257)",
     "id": "a persona capability's default instance after the template (omcid_mib.c mib_create_capabilities)",
@@ -4952,7 +5616,7 @@ def handled_from_code(omcid_dir):
 # its restatement where no table of a mode holds it (46, 48, 79, 303 module-made, 256, 7, 305, 2, 257, 157 a group's)
 SYNTH_GIVES = {"synth_rows": ({65400, 65401, 65406, 253, 65403, 65404, 65405},
                               {65400, 65401, 256, 7, 46, 305, 65406, 253, 65403, 65404, 65405}),
-               "synth_rows_cfg2": ({65400}, {65400, 2, 256, 257, 7, 79}), "synth_file_rows": (True, {264, 48, 303}),
+               "synth_rows_cfg2": ({65400}, {65400, 2, 7, 79}),   # (W1443 SV: 256 / 257 in their ids alone — given by none) "synth_file_rows": (True, {264, 48, 303}),
                "synth_text": (True, set()), "synth_nd": (set(), set()),
                # W1334 part M4e: a not-decoded model with a table document of its own build (synth_tables_nd) gives nothing
                "synth_nd_tab": (set(), set()),
@@ -5194,7 +5858,15 @@ def main(argv):
             print("lib_dist: no device named %s" % argv[1], file=sys.stderr)
             return 1
         if argv[:1] in (["--out"], ["--check"]) and len(argv) == 2:
-            files = installed_files(merge(pr))
+            md = merge(pr)
+            if argv[0] == "--out":   # (W1446 FL: the compiler says which devices carry no fidelity entry)
+                miss = fidelity_missing(md)
+                print("lib_dist: fidelity: %s" % (
+                    "no fidelity document (%s): no device carries an entry" % os.path.relpath(fidelity_path(pr))
+                    if "fidelity_asks" not in md else
+                    "every device carries an entry" if not miss else
+                    "%d device(s) without an entry: %s" % (len(miss), ", ".join(miss))), file=sys.stderr)
+            files = installed_files(md)
             want = {os.path.join(os.path.dirname(argv[1]), k) if k != "personas.json" else argv[1]: v for k, v in files.items()}
             have = set()
             for sub in DOC_DIRS:

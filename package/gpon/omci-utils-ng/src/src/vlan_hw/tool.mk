@@ -19,16 +19,15 @@ VH_DIR  := src/vlan_hw
 # and a build here that links the applet derives from it
 OMNG_SRC_vlan_hw := $(addprefix $(VH_DIR)/,vlan_hw.c vh.c)
 VH_INC  := -I$(VH_DIR) -Isrc/qos_hw -Isrc/common -Isrc/omci_ngd
-VH_HDRS := $(VH_DIR)/vh.h src/qos_hw/qh.h src/common/omng_status.h src/omci_ngd/ngd_drv.h src/omci_ngd/ngd_live.h $(HDRS)
 # qh.c for the CLI reply parsers (qh_field / qh_errorcode / qh_words); ngd_live.c for the sampler's never-list
 VH_LIB  := src/qos_hw/qh.c src/omci_ngd/ngd_live.c
 VH_WORK ?= $(abspath $(SCRATCH))/vlan_hw
 
 $(BH)/vh_test: $(VH_DIR)/test/vh_test.c $(VH_DIR)/vh.c $(VH_LIB) src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(VH_INC) -o $@ $< $(VH_DIR)/vh.c $(VH_LIB) src/common/omng_status.c $(PURE_SRC)
-$(BM)/vh_test: $(VH_DIR)/test/vh_test.c $(VH_DIR)/vh.c $(VH_LIB) src/common/omng_status.c $(VH_HDRS) $(BM)/libng.a
+$(BM)/vh_test: $(VH_DIR)/test/vh_test.c $(VH_DIR)/vh.c $(VH_LIB) src/common/omng_status.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(VH_INC) $(LDSTATIC) -o $@ $< $(VH_DIR)/vh.c $(VH_LIB) src/common/omng_status.c $(BM)/libng.a
-$(BM)/vlan_hw.sbx: $(OMNG_SRC_vlan_hw) $(VH_LIB) src/qos_hw/qh_main.c src/omci_ngd/ngd_drv.c src/common/omng_status.c $(VH_HDRS) \
+$(BM)/vlan_hw.sbx: $(OMNG_SRC_vlan_hw) $(VH_LIB) src/qos_hw/qh_main.c src/omci_ngd/ngd_drv.c src/common/omng_status.c \
                    $(BM)/libng.a
 	$(CC) $(STATICFL) $(VH_INC) -DNGD_SANDBOX $(LDSTATIC) -o $@ $(OMNG_SRC_vlan_hw) $(VH_LIB) src/qos_hw/qh_main.c src/omci_ngd/ngd_drv.c \
 	      src/common/omng_status.c $(BM)/libng.a
@@ -51,7 +50,4 @@ test-vlan_hw-sbx: $(BM)/vlan_hw.sbx $(BM)/omng $(BH)/vh_test | $(SCRATCH)
 	        --unit $(abspath $(BH)/vh_test) --keep-status $(STATUS_JSON_DIR)
 test-vlan_hw-mutants: $(BM)/libng.a $(BM)/omng
 	$(SCRATCH_LOCK) --ex $(VH_WORK)/mut -- \
-	python3 $(VH_DIR)/test/vh_mutate.py --top $(abspath .) --work $(VH_WORK)/mut \
-	        --host-cc "$(HOSTCC) $(HOST_TEST_FL) $(VH_INC)" --host-lib "$(VH_LIB) src/common/omng_status.c $(PURE_SRC)" \
-	        --mips-cc "$(CC) $(STATICFL) $(VH_INC) -DNGD_SANDBOX $(LDSTATIC)" \
-	        --mips-lib "$(VH_LIB) src/omci_ngd/ngd_drv.c src/common/omng_status.c $(abspath $(BM)/libng.a)" --qemu $(QEMU)
+	python3 $(VH_DIR)/test/vh_mutate.py --top $(abspath .) --work $(VH_WORK)/mut --qemu $(QEMU)

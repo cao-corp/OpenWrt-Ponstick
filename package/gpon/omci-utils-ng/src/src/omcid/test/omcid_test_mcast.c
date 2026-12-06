@@ -66,6 +66,7 @@ static bool logged(u32 cmd)
 	case OMCID_IOC_GPE_IPV4_MC_FILTER_ADD: case OMCID_IOC_GPE_IPV6_MC_FILTER_ADD:
 	case OMCID_IOC_GPE_VLAN_FID_ADD: case OMCID_IOC_GPE_EXCEPTION_QUEUE_CFG_SET:
 	case OMCID_IOC_GPE_METER_CREATE: case OMCID_IOC_GPE_METER_CFG_SET: case OMCID_IOC_GPE_METER_CFG_GET:
+	case OMCID_IOC_GPE_METER_DELETE:
 	case OMCID_IOC_GPE_SCE_CONSTANTS_GET: case OMCID_IOC_GPE_SCE_CONSTANTS_SET:
 	case OMCID_IOC_GPE_EXT_VLAN_GET: case OMCID_IOC_GPE_EXT_VLAN_SET:
 	case OMCID_IOC_GPE_GEM_PORT_GET: case OMCID_IOC_GPE_GEM_PORT_SET:
@@ -421,6 +422,39 @@ static void t_mc_meter(void)
 	expect(omci_api_ani_exception_meter_rate_update(&ctx, 41) == 0 && M.meter.cir == 328000, "meter: after reset 41 > 40 applies");
 }
 OMCID_UTEST(t_mc_meter);
+
+/* OMCID-FIX(exception meter create cleanup) — an outside review, 2026-11-29: each step after FIO_GPE_METER_CREATE that fails (the
+ * CFG_SET, the constants' GET or SET) deletes the meter the create made, so the next start's adopt — which finds
+ * ani_exception_enable clear — makes one meter, not one more beside a lost one. Mutant: the delete removed (stock2's shape) */
+static void t_mc_meter_fail(void)
+{
+	static const u32 step[3] = { OMCID_IOC_GPE_METER_CFG_SET, OMCID_IOC_GPE_SCE_CONSTANTS_GET, OMCID_IOC_GPE_SCE_CONSTANTS_SET };
+	for (u32 k = 0; k < 3; k++) {
+		struct mib mib;
+		struct omci_ctx ctx;
+		const struct mlog *l;
+		mfix(&ctx, &mib);
+		M.fail_cmd = step[k];
+		expect(omci_api_ani_exception_meter_create(&ctx) != 0 && !omci_api_ani_exception_meter_avail(NULL),
+		       "meter fail: a failed step -> its error, nothing recorded");
+		l = nth(OMCID_IOC_GPE_METER_DELETE, 0);
+		expect(count_cmd(OMCID_IOC_GPE_METER_CREATE) == 1 && count_cmd(OMCID_IOC_GPE_METER_DELETE) == 1 && l && lw(l, 0) == 9,
+		       "meter fail: the meter the create made is deleted");
+		M.fail_cmd = 0;
+		expect(omci_api_ani_exception_meter_adopt(&ctx) == 0 && omci_api_ani_exception_meter_avail(NULL) &&
+		       count_cmd(OMCID_IOC_GPE_METER_CREATE) == 2 && count_cmd(OMCID_IOC_GPE_METER_DELETE) == 1 && M.sce[16] == 1,
+		       "meter fail: the next start's adopt makes ONE meter, the lost one already gone");
+	}
+	/* (a create whose every step answers keeps its meter: no delete) */
+	{
+		struct mib mib;
+		struct omci_ctx ctx;
+		mfix(&ctx, &mib);
+		expect(omci_api_ani_exception_meter_create(&ctx) == 0 && count_cmd(OMCID_IOC_GPE_METER_DELETE) == 0,
+		       "meter fail: a create that succeeds deletes nothing");
+	}
+}
+OMCID_UTEST(t_mc_meter_fail);
 
 static void t_mc_ext_vlan(void)
 {
@@ -1136,6 +1170,36 @@ static void t_mcc_igmpv2(void)
 	expect(omci_mcc_rx(&ctx, f, n) == 0, "a report coming DOWN is blocked");
 }
 OMCID_UTEST(t_mcc_igmpv2);
+
+/* W1437 (OMCID-FIX(owner turns the tv off)): gpon.onu.mc_vlan "x" — the router's joins on its LAN port are neither processed nor
+ * passed on, the groups it joined there are left (the forwarding entry removed), another LAN port is untouched, and switched off
+ * the router's next join works as before */
+static void t_mcc_tv_block(void)
+{
+	struct mib mib;
+	struct omci_ctx ctx;
+	static u8 f[2048];
+	const struct mlog *l;
+	u32 n, sent;
+	mfix(&ctx, &mib);
+	bench(&ctx, &mib);
+	n = igmp2(f, 0x16, 0, IP4(192, 168, 1, 20), IP4(239, 1, 1, 5), IP4(239, 1, 1, 5));
+	expect(omci_mcc_rx(&ctx, f, n) == 1 && mcc_port_groups(0) == 1, "tv off: fixture — the router joined a channel on LAN 0");
+	omci_mcc_tv_block_set(&ctx, true, 0);
+	l = nth(OMCID_IOC_GPE_IPV4_MC_PORT_DELETE, 0);
+	expect(mcc_port_groups(0) == 0 && l && lw(l, 0) == 0 && get_be32(l->b + 16) == IP4(239, 1, 1, 5),
+	       "tv off: switched on, the router's group is left and its forwarding entry removed (dir 0)");
+	sent = M.sent;
+	n = igmp2(f, 0x16, 0, IP4(192, 168, 1, 20), IP4(239, 1, 1, 6), IP4(239, 1, 1, 6));
+	expect(omci_mcc_rx(&ctx, f, n) == 0 && M.sent == sent && mcc_port_groups(0) == 0,
+	       "tv off: a join from the router's LAN is not passed on and makes no group");
+	n = igmp2(f, 0x16, 1, IP4(192, 168, 1, 21), IP4(239, 1, 1, 6), IP4(239, 1, 1, 6));
+	expect(omci_mcc_rx(&ctx, f, n) == 1 && mcc_port_groups(1) == 1, "tv off: another LAN's join is processed as before");
+	omci_mcc_tv_block_set(&ctx, false, 0);
+	n = igmp2(f, 0x16, 0, IP4(192, 168, 1, 20), IP4(239, 1, 1, 5), IP4(239, 1, 1, 5));
+	expect(omci_mcc_rx(&ctx, f, n) == 1 && mcc_port_groups(0) == 1, "tv off: switched off, the router's join works again");
+}
+OMCID_UTEST(t_mcc_tv_block);
 
 /* the PLOAM state change (driver event 3) leaving O5 (stock2 event_cb case 2 @0x4089a4-0x4089d4: previous 5, current not
  * 5 -> mib_walk_by_class(310, 0x406450) -> mcc_port_reset(ctx, me->instance)): a subscriber's joined groups are dropped.

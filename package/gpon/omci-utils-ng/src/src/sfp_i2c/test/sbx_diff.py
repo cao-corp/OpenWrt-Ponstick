@@ -824,6 +824,41 @@ def _start_line(st_want, ou_want):
     return f
 
 
+def _cold_word(raw):
+    """SFP-SIGNED-TEMP (W1439 part SM): the daemon's DDM temperature of driver word `raw` under the default slope / offset
+    (0.9211f / 2.1916f, sfp_daemon.c) is below 0 C: stock's A2[96..97] read 0x0000, ours the floor of the temperature x 256 as
+    two's complement (the same double chain, sfp_flt.h sfp_ddm_temp); A2[112..113] / [116..117] differ in the temperature
+    bits (0xC000) alone, each side's equal to SFF-8472's signed compare of its own word with the A2[0..7] limits both hold
+    (judged only when one of them is not zero, sfp_img.c judged_mask); every other byte of instance 1 identical"""
+    import math
+    f32 = lambda b: struct.unpack(">f", struct.pack(">I", b))[0]
+    d = ((raw - struct.unpack(">d", struct.pack(">Q", 0x4071126666666666))[0]) * f32(0x3f6bcd36) + f32(0x400c432d)) * 256.0
+    want = 0x8000 if d <= -32768.0 else math.floor(d) & 0xffff
+
+    def s16(x):
+        return x - 0x10000 if x & 0x8000 else x
+
+    def tflags(a2, w, warn):
+        hi, lo = (a2[4] << 8 | a2[5], a2[6] << 8 | a2[7]) if warn else (a2[0] << 8 | a2[1], a2[2] << 8 | a2[3])
+        if not any(a2[0:8]):
+            return 0
+        return (0x8000 if s16(hi) < s16(w) else 0) | (0x4000 if s16(w) < s16(lo) else 0)
+
+    def f(st, ou):
+        sa, oa = st["inst1"][1:257], ou["inst1"][1:257]
+        sw, ow = sa[96] << 8 | sa[97], oa[96] << 8 | oa[97]
+        off = [i for i in range(len(st["inst1"])) if st["inst1"][i] != ou["inst1"][i]]
+        flags_ok = all(((sa[o] << 8 | sa[o + 1]) ^ (oa[o] << 8 | oa[o + 1])) & ~0xC000 == 0 and
+                       (oa[o] << 8 | oa[o + 1]) & 0xC000 == tflags(oa, ow, o == 116) and
+                       (sa[o] << 8 | sa[o + 1]) & 0xC000 == tflags(sa, sw, o == 116) for o in (112, 116))
+        ok = d < 0 and sw == 0 and ow == want and sa[0:8] == oa[0:8] and flags_ok and \
+            all(1 + 96 <= i <= 1 + 97 or i in (1 + 112, 1 + 113, 1 + 116, 1 + 117) for i in off)
+        return ok, "temperature %.3f C: stock %04x, ours %04x (want %04x); flags stock %02x%02x/%02x%02x ours %02x%02x/%02x%02x; " \
+            "differing instance-1 bytes %s" % (d / 256.0, sw, ow, want, sa[112], sa[113], sa[116], sa[117], oa[112], oa[113],
+                                               oa[116], oa[117], [i - 1 for i in off][:8])
+    return f
+
+
 # F1 (W488): the env LOCK is held by another process — ours must wait like stock, not read "absent"
 chk_lock_d = chk_prop(lambda st, ou: (bytes(ou["inst1"][1 + 233:1 + 241]) == b"FAKE\0\0\0\1" and ours_waited(ou),
                                       "ours A2 SN %r (want the env's FAKE..01, not the default ff..), waited=%s" % (
@@ -1964,7 +1999,10 @@ def scenarios():
             ("dm_slope_nan2", "nan", "' -nan'", "slope nan, offset nan", "slope nan, offset -nan")):
         D(n, setup_extra="; envset temp_slope %s; envset temp_offset %s" % (sl, of), expect={"stdout": "SFP-MUSL-FLOAT"},
           check=chk_prop(_start_line(st_l, ou_l), "SFP-MUSL-FLOAT start line"))
-    D("dm_cold", setup_extra="; printf '\\x00\\xc8' > %s/4002cb03.bin" % C)                      # 200 K: negative
+    # 200 K: -65.19 C. SFP-SIGNED-TEMP (W1439 part SM, DEVIATIONS §G, sfp_flt.h sfp_temp_word): stock writes 0x0000, ours SFF-8472's
+    # signed word, and the temperature flags follow it against the thresholds both images hold
+    D("dm_cold", setup_extra="; printf '\\x00\\xc8' > %s/4002cb03.bin" % C, expect={"inst1": "SFP-SIGNED-TEMP"},
+      check=chk_prop(_cold_word(200), "SFP-SIGNED-TEMP"))
     D("dm_txoff", setup_extra="; printf '\\x00\\x00\\x00\\x00\\x0a\\x00\\x14\\x00\\x00\\x00\\x00\\x00\\x05\\x00\\x00\\x40"
                               "\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00' > %s/4018cf0d.bin" % C)
     D("dm_bert", setup_extra="; printf '\\x00\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00' > %s/400ccd05.bin; "

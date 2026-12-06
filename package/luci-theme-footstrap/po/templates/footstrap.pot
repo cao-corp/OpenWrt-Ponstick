@@ -442,7 +442,7 @@ msgstr ""
 msgid "System running in recovery (initramfs) mode."
 msgstr ""
 
-#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-select.js:722
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-select.js:736
 msgid "Table"
 msgstr ""
 

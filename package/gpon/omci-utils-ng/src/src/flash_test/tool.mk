@@ -25,15 +25,14 @@ FT_DIR  := src/flash_test
 OMNG_SRC_flash_test := $(FT_DIR)/flash_test.c   # ft_core.c, fh_core.c: OMNG_FLASH_READERS
 OMNG_FL_flash_test        := -DFLASH_TEST_MTD_WRITE=1
 FT_INC  := -I$(FT_DIR) -Isrc/flash_health -Isrc/common
-FT_DEPS := $(FT_DIR)/ft.h src/flash_health/fh.h src/common/omng_status.h src/common/omng_env.h $(HDRS)
 FT_WORK ?= $(abspath $(SCRATCH))/flash_test
 FT_SBX_SRC := $(OMNG_SRC_flash_test) $(FT_DIR)/ft_core.c src/flash_health/fh_core.c src/common/omng_status.c src/common/omng_env.c
 
 $(BH)/ft_test: $(FT_DIR)/test/ft_test.c $(FT_DIR)/ft_core.c src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(FT_INC) -o $@ $< $(FT_DIR)/ft_core.c src/common/omng_status.c $(PURE_SRC)
-$(BM)/ft_test: $(FT_DIR)/test/ft_test.c $(FT_DIR)/ft_core.c src/common/omng_status.c $(FT_DEPS) $(BM)/libng.a
+$(BM)/ft_test: $(FT_DIR)/test/ft_test.c $(FT_DIR)/ft_core.c src/common/omng_status.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(FT_INC) $(LDSTATIC) -o $@ $< $(FT_DIR)/ft_core.c src/common/omng_status.c $(BM)/libng.a
-$(BM)/flash_test.sbx: $(FT_SBX_SRC) $(FT_DEPS) $(BM)/libng.a
+$(BM)/flash_test.sbx: $(FT_SBX_SRC) $(BM)/libng.a
 	$(CC) $(STATICFL) $(FT_INC) -DFT_SANDBOX -DOMNG_ENVSAFE_TEST_HOOKS $(LDSTATIC) -o $@ $(FT_SBX_SRC) $(BM)/libng.a
 
 TOOL_BINS  += $(BH)/ft_test $(BM)/ft_test $(BM)/flash_test.sbx
@@ -54,10 +53,7 @@ test-flash_test-rpc:
 	d=$(FT_WORK).rpc.$$$$; python3 $(FT_DIR)/test/ft_rpc.py --plugin $(FH_LUCI_PLUGIN) --acl $(FH_LUCI_ACL) \
 	        --root $(FH_UCODE_ROOT) --qemu $(QEMU) --work $$d; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 test-flash_test-mutants: $(BH)/ft_test $(BM)/flash_test.sbx $(BM)/libng.a | $(SCRATCH)
-	d=$(FT_WORK).mut.$$$$; python3 $(FT_DIR)/test/ft_mutate.py --top $(abspath .) --work $$d \
-	        --host-cc "$(HOSTCC) $(HOST_TEST_FL) $(FT_INC)" --pure "$(PURE_SRC)" \
-	        --mips-cc "$(CC) $(STATICFL) $(FT_INC) -DFT_SANDBOX -DOMNG_ENVSAFE_TEST_HOOKS $(LDSTATIC)" \
-	        --mips-lib $(abspath $(BM))/libng.a --qemu $(QEMU) && \
+	d=$(FT_WORK).mut.$$$$; python3 $(FT_DIR)/test/ft_mutate.py --top $(abspath .) --work $$d --qemu $(QEMU) && \
 	python3 $(FT_DIR)/test/ft_rpc.py --plugin $(FH_LUCI_PLUGIN) --acl $(FH_LUCI_ACL) --root $(FH_UCODE_ROOT) \
 	        --qemu $(QEMU) --work $$d/rpc --mutants; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 

@@ -5,6 +5,7 @@
  * (BOOLEAN-flag) pair, as mtd1 is. Never shipped.
  *   envsafe_prog check [FLAG]            omng_env_boot_check(FLAG or the default flag, "envsafe") -> "verdict=<name>"
  *   envsafe_prog set NAME=VALUE ...      open (writer) + omng_uenv_setvars -> "rc=<n> written=<0|1> why=<text>"
+ *   envsafe_prog preinit TMPCFG          omng_uenv_preinit_cfg(TMPCFG) -> "cfg=<path|none>" (the test reads the file)
  * An empty VALUE deletes. */
 #include "omng_env.h"
 #include "str/str.h"
@@ -42,6 +43,11 @@ int main(int argc, char **argv, char **envp)
 		dprintf(1, "rc=%d written=%d why=%s\n", r, wr ? 1 : 0, why);
 		return 0;
 	}
-	dprintf(2, "usage: envsafe_prog check [FLAG] | set NAME=VALUE ...\n");
+	if (argc == 3 && str_eq(argv[1], "preinit")) {
+		const char *c = omng_uenv_preinit_cfg(argv[2]);
+		dprintf(1, "cfg=%s\n", c ? c : "none");
+		return 0;
+	}
+	dprintf(2, "usage: envsafe_prog check [FLAG] | set NAME=VALUE ... | preinit TMPCFG\n");
 	return 3;
 }

@@ -4,8 +4,8 @@
  "testers": [
   {
    "tester": "MEO (jpatriarca), Portugal, on a PTIN OLT (from 2026-11)",
-   "sessions": "jpatriarca_ptin|gr141dg",
-   "sessions_source": "W1235: his r678 report (2026-11-09_r678_jpatriarca_ptin) and the capture of his MEO ONT, a GR141DG, on the same line (household:<date>_ptin_gr141dg, private) — this row comes before his Nokia row (meo|jpatriarca), whose ALCL OLT and mapper 4355 are an earlier line",
+   "sessions": "jpatriarca_ptin|gr141dg|r682_jpatriarca",
+   "sessions_source": "W1235: his r678 report (2026-11-09_r678_jpatriarca_ptin) and the capture of his MEO ONT, a GR141DG, on the same line (household:<date>_ptin_gr141dg, private); and his r682 reports (2026-11-13_r682_jpatriarca_meo, 2026-11-20_r682_jpatriarca_reboot: W1439 part PM, DATA — their kernel logs show the T-CONT re-use of this PTIN line's Alloc-ID and none of the Nokia line's; the move to the PTIN OLT predates r682, W1235 §1.2) — this row comes before his Nokia row (meo|jpatriarca), whose ALCL OLT and mapper 4355 are an earlier line",
    "internet": {
     "olt_vid": 12
    },
@@ -64,6 +64,16 @@
    "needed_source": "W959 §0 (uci tvlan='6:47' x14, mgmt_vlan='4015' x8, counted per report from BUILD) — re-checked: the r660 BUILD uci of 2026-10-23_r660_wacke_* (DATA)",
    "worked": "the management VLAN 4015 got its DHCP lease on the stick (r653, 2026-10-16)",
    "worked_source": "port_scoping/ISSUE_604_WACKE_MGMT_VLAN.md:3 + §10 (DATA)"
+  },
+  {
+   "tester": "Daniil's hand-off: a customer line in Russia, a FiberHome OLT provisioning a FiberHome HGU (from 2026-11-30)",
+   "sessions": "daniil_fh",
+   "olt_vendor": "FHTT",
+   "olt_vendor_source": "tester_logs/2026-11-30_r684_daniil_fh_stock/run-omci_trace.scrubbed.txt #6: Set 131 attr 1 OLT vendor id = \"FHTT\"; SUMMARY.txt olt.vendor_id FHTT (DATA)",
+   "needed": "internet on a second GEM port that no MAC bridge port carries: its interworking TP and VLAN are named only in vendor class 65322 (TASKS #866)",
+   "needed_source": "a4_specs/W1447_parts/FH.md item 2 (DATA: the recording's Creates of 268 / 266 inst 0x0038; 65322 attribute 14 = 0x0038 under the contributor's layout)",
+   "worked": "not on our image: unpatched r684 (_stock, _persona) delivers no internet; the contributor's own prototype builds (_thirdparty-*) are NOT ours",
+   "worked_source": "the five reports' Service Maps and his report (claims) — W1447_parts/FH.md"
   },
   {
    "tester": "Daniil (tester2), Russia",

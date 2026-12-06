@@ -28,24 +28,16 @@ CO_BOOT        := $(addprefix $(CO_DIR)/boot/,cb_main.c cb_sys.c cb_steps.c)
 CO_APPLET_SYS  := $(addprefix $(CO_DIR)/,co_sys.c config_onu.c co_knobs.c co_uboot_cmd.c co_stall_sys.c co_cred_sys.c) $(CO_BOOT)
 OMNG_SRC_config_onu := $(CO_APPLET_SYS) $(CO_APPLET_PURE)
 OMNG_FL_config_onu  := -DCONFIG_ONU_MTD_WRITE=1
-CO_PURE  := $(addprefix $(CO_DIR)/,co_pure.c co_goi.c co_inflate.c co_uboot.c) $(CO_APPLET_PURE) src/common/omng_cmdline.c \
+CO_PURE  := $(addprefix $(CO_DIR)/,co_pure.c co_goi.c co_goirec.c co_inflate.c co_uboot.c) $(CO_APPLET_PURE) src/common/omng_cmdline.c \
             src/common/omng_board.c
 # W1189 (§1.3): the owner's identity rows' ONE grammar, which the option validator (src/common/gpon_keys.c) calls per item
 CO_PROWS := src/common/omng_prof_rows.c
-CO_SYS   := $(CO_APPLET_SYS) src/common/omng_gpio.c src/common/omng_board_sys.c src/common/gpon_keys.c src/common/gpon_keys_table.c src/common/gpon_keys_tsv.c src/common/gpon_keys_facts.c src/common/omng_service.c $(CO_PROWS) src/common/omng_intent.c src/common/omng_reboot.c src/common/omng_line.c src/common/omng_env.c src/common/omng_status.c \
+CO_SYS   := $(CO_APPLET_SYS) src/common/omng_soe.c src/common/omng_gpio.c src/common/omng_board_sys.c src/common/gpon_keys.c src/common/gpon_keys_table.c src/common/gpon_keys_tsv.c src/common/gpon_keys_facts.c src/common/omng_service.c $(CO_PROWS) src/common/omng_intent.c src/common/omng_reboot.c src/common/omng_line.c src/common/omng_env.c src/common/omng_status.c \
             src/common/omng_fwzone.c src/common/omng_fwzone_sys.c
 # config_onu as a standalone program (the mutation harnesses' control and mutant builds, cc_test; tools/mkvars.py co_program):
 # its sources, the stored-EEPROM decoder and the goi engine boot/cb_steps.c runs in process — recursive, so omng's list is read
 # wherever it is defined
 CO_PROG   = $(sort $(CO_PURE) $(CO_SYS) $(CO_IMGSRC) $(OMNG_GOI_ENGINE))
-CO_HDRS  := $(wildcard $(CO_DIR)/*.h) $(wildcard $(CO_DIR)/boot/*.h) src/common/omng_lct.h src/common/omng_loid.h src/common/omng_envguard.h src/common/omng_reboot.h src/common/omng_ident.h src/common/omng_gpio.h \
-            src/common/omng_env.h src/common/omng_estop.h src/common/omng_status.h src/common/gpon_keys.h src/common/omng_prof_rows.h src/common/profile_fields.h src/common/omng_draft.h src/common/omng_mac.h src/common/omng_cmdline.h \
-            src/common/omng_fwzone.h src/common/omng_board.h src/common/omng_board_gen.h \
-            src/common/profile_fields.h src/sfp_i2c/sfp_img.h src/sfp_i2c/sfp_defaults.h src/common/omng_flashbad.h \
-            src/common/omng_paths.h $(HDRS_gpon_keys) $(HDRS_co_pure) $(HDRS_omng_env) $(HDRS_omng_line) $(HDRS_omng_reboot) \
-            $(HDRS_omng_service) $(HDRS_gpon_keys_facts) $(HDRS)
-# (the MIPS rules' hand list: gpon_keys_tsv.c and config_onu.c include profile_fields.h, sfp_img.c includes sfp_defaults.h —
-#  W1334 T5.4; the host helpers' dependencies are the compiler's own since W1334 T6, the top Makefile's tools/depcc.sh)
 CO_VEC   := $(SCRATCH)/config_onu_vectors
 CO_SBXW  := $(abspath $(SCRATCH))/config_onu_sandbox
 CO_GRDW  := $(abspath $(SCRATCH))/config_onu_guard
@@ -59,7 +51,7 @@ TOOL_BINS  += $(BM)/config_onu $(BM)/config_onu.sbx
 TOOL_TESTS += test-config_onu
 
 
-$(BM)/config_onu.sbx: $(CO_PURE) $(CO_SYS) $(CO_IMGSRC) $(CO_HDRS) $(BM)/libng.a $(CO_DIR)/tool.mk
+$(BM)/config_onu.sbx: $(CO_PURE) $(CO_SYS) $(CO_IMGSRC) $(BM)/libng.a $(CO_DIR)/tool.mk
 	$(CC) $(STATICFL) -I$(CO_DIR) -DCONFIG_ONU_MTD_WRITE=0 -DCONFIG_ONU_SANDBOX $(LDSTATIC) -o $@.full \
 	      $(CO_PURE) $(CO_SYS) $(CO_IMGSRC) $(BM)/libng.a
 	$(STRIP) -o $@ $@.full
@@ -70,38 +62,38 @@ $(BM)/config_onu.sbx: $(CO_PURE) $(CO_SYS) $(CO_IMGSRC) $(CO_HDRS) $(BM)/libng.a
 # pin_chain_equiv.py (--co), whose boxes hold logging stubs / a stateful pin model under those names. MTD switch 0. Never ship it.
 # The REFERENCE side (a config_onu from before a change) is built from a git revision by vie/mkref.py.
 TOOL_BINS  += $(BM)/config_onu.vie
-$(BM)/config_onu.vie: $(CO_PURE) $(CO_SYS) $(CO_IMGSRC) $(CO_HDRS) $(BM)/libng.a $(CO_DIR)/tool.mk
+$(BM)/config_onu.vie: $(CO_PURE) $(CO_SYS) $(CO_IMGSRC) $(BM)/libng.a $(CO_DIR)/tool.mk
 	$(CC) $(STATICFL) -I$(CO_DIR) -DCONFIG_ONU_MTD_WRITE=0 -DCONFIG_ONU_SANDBOX -DCONFIG_ONU_VIE $(LDSTATIC) -o $@.full \
 	      $(CO_PURE) $(CO_SYS) $(CO_IMGSRC) $(BM)/libng.a
 	$(STRIP) -o $@ $@.full
 
-$(BM)/co_test: $(CO_DIR)/test/co_test.c $(CO_PURE) $(CO_IMGSRC) $(CO_HDRS) $(BM)/libng.a
+$(BM)/co_test: $(CO_DIR)/test/co_test.c $(CO_PURE) $(CO_IMGSRC) $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(CO_DIR) $(LDSTATIC) -o $@ $< $(CO_PURE) $(CO_IMGSRC) $(BM)/libng.a
 
 # W1368: TEST ONLY — config_onu.sbx linked with src/common/envtest_wrap.c (ENVTEST_WRAP: a read that gives no MAC, another
 # writer's change before the write's lock) for test/cred_test.py's w1368_* scenarios (factoryreset keeps a valid ethaddr).
 # MTD switch 0. Never ship it.
 TOOL_BINS  += $(BM)/config_onu.envtest
-$(BM)/config_onu.envtest: $(CO_PURE) $(CO_SYS) $(CO_IMGSRC) $(CO_HDRS) src/common/envtest_wrap.c $(BM)/libng.a $(CO_DIR)/tool.mk
+$(BM)/config_onu.envtest: $(CO_PURE) $(CO_SYS) $(CO_IMGSRC) src/common/envtest_wrap.c $(BM)/libng.a $(CO_DIR)/tool.mk
 	$(CC) $(STATICFL) -I$(CO_DIR) -Isrc/common -DCONFIG_ONU_MTD_WRITE=0 -DCONFIG_ONU_SANDBOX $(LDSTATIC) $(ENVTEST_WRAP) -o $@ \
 	      $(CO_PURE) $(CO_SYS) $(CO_IMGSRC) src/common/envtest_wrap.c $(BM)/libng.a
 
-$(BM)/co_argrec: $(CO_DIR)/test/argrec.c $(HDRS) $(BM)/libng.a
+$(BM)/co_argrec: $(CO_DIR)/test/argrec.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(LDSTATIC) -o $@ $< $(BM)/libng.a
 # W523: co_sys.c's co_env_set on ONE batch from argv (sandbox build: MTD switch 0, no /dev/onu0) — run by
 # src/common/envguard_test.py (make test-common-envguard): the credential guard, omng_envguard.h
-$(BM)/envguard_co: $(CO_DIR)/test/envguard_co.c $(CO_DIR)/co_sys.c $(CO_PURE) src/common/omng_env.c $(CO_HDRS) $(BM)/libng.a
+$(BM)/envguard_co: $(CO_DIR)/test/envguard_co.c $(CO_DIR)/co_sys.c $(CO_PURE) src/common/omng_env.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(CO_DIR) -DCONFIG_ONU_MTD_WRITE=0 -DCONFIG_ONU_SANDBOX $(LDSTATIC) -o $@ \
 	      $(CO_DIR)/test/envguard_co.c $(CO_PURE) src/common/omng_env.c $(BM)/libng.a
 
 # D2 (r626, W715 P6): the per-process UCI package cache against a fresh load, in every way another writer changes the files
-$(BM)/uci_cache_co: $(CO_DIR)/test/uci_cache_co.c $(CO_DIR)/co_sys.c $(CO_PURE) src/common/omng_env.c $(CO_HDRS) $(BM)/libng.a
+$(BM)/uci_cache_co: $(CO_DIR)/test/uci_cache_co.c $(CO_DIR)/co_sys.c $(CO_PURE) src/common/omng_env.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(CO_DIR) -DCONFIG_ONU_MTD_WRITE=0 -DCONFIG_ONU_SANDBOX $(LDSTATIC) -o $@ \
 	      $(CO_DIR)/test/uci_cache_co.c $(CO_PURE) src/common/omng_env.c $(BM)/libng.a
 
 # TASKS #465 (W518): the /etc/init.d/omcid.sh stand-in of ident_test.py (records the restart and its environment, and
 # plays procd's new omcid process on the chroot's /proc)
-$(BM)/co_omcidstub: $(CO_DIR)/test/omcidstub.c $(HDRS) $(BM)/libng.a
+$(BM)/co_omcidstub: $(CO_DIR)/test/omcidstub.c $(BM)/libng.a
 	$(CC) $(STATICFL) $(LDSTATIC) -o $@ $< $(BM)/libng.a
 
 $(BH)/co_test: $(CO_DIR)/test/co_test.c $(CO_PURE) $(CO_IMGSRC) $(PURE_SRC) | $(BH)
@@ -165,7 +157,7 @@ KEYS_TEST_SRC := src/common/gpon_keys.c src/common/gpon_keys_table.c src/common/
 KEYS_SHIPPED  := $(BIG)/openwrt-build/openwrt/package/gpon/gpon-stack-config/files/etc/config
 $(BH)/keys_test: $(CO_DIR)/test/keys_test.c $(KEYS_TEST_SRC) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -I$(CO_DIR) -Isrc/sfp_i2c -o $@ $< $(KEYS_TEST_SRC) $(PURE_SRC)
-$(BM)/keys_test: $(CO_DIR)/test/keys_test.c $(KEYS_TEST_SRC) src/common/gpon_keys.h src/common/omng_intent.h $(CO_HDRS) $(BM)/libng.a
+$(BM)/keys_test: $(CO_DIR)/test/keys_test.c $(KEYS_TEST_SRC) $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(CO_DIR) -Isrc/sfp_i2c $(LDSTATIC) -o $@ $< $(KEYS_TEST_SRC) $(BM)/libng.a
 # W1280 (TASKS #777 R3): the host build of `config_onu keys` (src/agent/ref/keys_tsv.c around gpon_keys_tsv.c gk_keys_tsv, the one
 # printer) — src/agent/ref/gen_ref.py builds and runs it, so the agent reference is made from the program's own output
@@ -244,7 +236,7 @@ test-config_onu-ident: $(BM)/config_onu $(BM)/config_onu.sbx $(BM)/co_argrec $(B
 #      gpon-stack-config files and every vendor image under unpacked/ (GCM_CONFIGS: the ones present), property-checked.
 # W1403 (W1334 §5.5.1): row 9 — the identity settings r684 reset, their record /etc/omci-ng/identity_reset and its reader
 #      `omng config_onu notice` (the image's omng in the box, MIPS): the upgrade's run, a second run, the dismissal, a restore;
-#      the reader's bounds; -mutants adds the reader's mutants (config_onu.c rebuilt as ident_mutate.py builds it).
+#      the reader's bounds; -mutants adds the reader's mutants (config_onu.c: omng rebuilt from $(BM)/omng.plan).
 # K2 (W1334 §5.6): the step 6 rows — the eleven options, the installed profiles (/etc/omci-ng/profiles/x_*), persona while it
 #      names one —, the first boot as base-files runs it (the image's uci_apply_defaults), a power cut at five points, and (the
 #      plain target) every tester report's configuration through that first boot (boot:*).
@@ -252,14 +244,19 @@ test-config_onu-ident: $(BM)/config_onu $(BM)/config_onu.sbx $(BM)/co_argrec $(B
 GCM_ROOT ?= $(STAGING_DIR)/target-mips_24kc_musl/root-lantiq
 GCM_TESTERS ?= $(TOP)/port_scoping/tester_logs
 GCM_CONFIGS ?= $(wildcard $(BIG)/openwrt-build/openwrt/package/gpon/gpon-stack-config/files $(BIG)/unpacked)
+# TASKS #834 part BL6: the mutants through tools/mutlib.py — side by side in the test pool, each ending at the first case that
+#      fails (the case that caught it last first: the catch file; the dearest first: the cost file — build/scratch, the order
+#      only); a reader mutant's omng rebuilt from $(BM)/omng.plan (no tree copy, no make in the row)
 TOOL_TESTS += test-config_onu-migrate test-config_onu-migrate-mutants
 .PHONY: test-config_onu-migrate test-config_onu-migrate-mutants
-test-config_onu-migrate test-config_onu-migrate-mutants: $(BM)/omng $(BM)/libng.a | $(SCRATCH)
+test-config_onu-migrate-mutants: $(BM)/omng.plan
+test-config_onu-migrate test-config_onu-migrate-mutants: $(BM)/omng | $(SCRATCH)
 	d=$(abspath $(SCRATCH))/gpon_config_migrate.$$$$; python3 $(CO_DIR)/test/migrate_test.py --rootfs $(GCM_ROOT) \
 	        --script $(CO_DIR)/files/gpon_config_migrate --stub $(CO_DIR)/files/96_gpon_config_migrate \
 	        --say $(abspath src/common/files/omng_say.sh) --work "$$d" --omng $(abspath $(BM)/omng) \
-	        $(if $(filter %-mutants,$@),--mutants --co-top $(abspath .) --co-cc "$(CC)" --co-strip "$(STRIP)" \
-	            --co-cflags "$(STATICFL) -DCONFIG_ONU_MTD_WRITE=1" --co-ldflags "$(LDSTATIC)",\
+	        $(if $(filter %-mutants,$@),--mutants --plan $(abspath $(BM)/omng.plan) \
+	            --catch-file $(abspath $(SCRATCH))/gpon_config_migrate.catch.json \
+	            --cost-file $(abspath $(SCRATCH))/gpon_config_migrate.cost.json,\
 	            --corpus-testers $(GCM_TESTERS) $(foreach c,$(GCM_CONFIGS),--corpus-configs $(c))); \
 	        rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 # N3 (the r682 tester note and its second reader): THE MACs' ONE HOME — row 10 of the table (`omng config_onu mac_home`, the
@@ -278,13 +275,14 @@ test-config_onu-machome: $(BM)/omng | $(SCRATCH)
 # W1403 (W1334 §5.5.1): the record's values never reach a REPORT — row 9 run in the same box, then the REAL logger (host build,
 #      PON_WATCH_C) as a daemon with its pack on the state the table left, both consent modes; its two mutants (the values in the
 #      table's syslog line, a value copied into omcid.json) must put a planted value in the report (test/reset_report_test.py)
-TOOL_TESTS += test-config_onu-migrate-report
-.PHONY: test-config_onu-migrate-report
-test-config_onu-migrate-report: $(BM)/omng | $(SCRATCH)
-	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/reset_report -- python3 $(CO_DIR)/test/reset_report_test.py \
+# (the behaviour row runs reset_report_test.py without its mutants; test-config_onu-migrate-report-mutants — MUTANT_TESTS — runs it with them)
+TOOL_TESTS += test-config_onu-migrate-report test-config_onu-migrate-report-mutants
+.PHONY: test-config_onu-migrate-report test-config_onu-migrate-report-mutants
+test-config_onu-migrate-report test-config_onu-migrate-report-mutants: $(BM)/omng | $(SCRATCH)
+	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/reset_report$(if $(filter %-mutants,$@),.mut) -- python3 $(CO_DIR)/test/reset_report_test.py \
 	        --rootfs $(GCM_ROOT) --script $(CO_DIR)/files/gpon_config_migrate --stub $(CO_DIR)/files/96_gpon_config_migrate \
 	        --say $(abspath src/common/files/omng_say.sh) --omng $(abspath $(BM)/omng) --pon-watch $(PON_WATCH_C) \
-	        --work $(abspath $(SCRATCH))/reset_report --mutants
+	        --work $(abspath $(SCRATCH))/reset_report$(if $(filter %-mutants,$@),.mut) $(if $(filter %-mutants,$@),--mutants)
 
 # W523: config_onu spawning the REAL sfp_i2c (its sandbox build) on a FILE-backed env and the fake EEPROM — the LuCI
 # LOID set/clear sequence that deleted nPassword on the bench (r569), the next boot's init + -g, every config_onu verb and
@@ -325,10 +323,10 @@ TOOL_TESTS += test-config_onu-uboot-host test-config_onu-uboot-mips test-config_
 
 $(CO_UBV): $(CO_DIR)/test/uboot_vectors.json $(CO_DIR)/test/uboot_vec.py | $(SCRATCH)
 	$(SCRATCH_LOCK) --ex $@ -- python3 $(CO_DIR)/test/uboot_vec.py $< $@
-$(BH)/uboot_test: $(CO_DIR)/test/uboot_test.c $(CO_DIR)/co_uboot.c $(PURE_SRC) | $(BH)
-	$(HOSTCC) $(HOST_TEST_FL) -I$(CO_DIR) -o $@ $< $(CO_DIR)/co_uboot.c $(PURE_SRC)
-$(BM)/uboot_test: $(CO_DIR)/test/uboot_test.c $(CO_DIR)/co_uboot.c $(CO_HDRS) $(BM)/libng.a
-	$(CC) $(STATICFL) -I$(CO_DIR) $(LDSTATIC) -o $@ $< $(CO_DIR)/co_uboot.c $(BM)/libng.a
+$(BH)/uboot_test: $(CO_DIR)/test/uboot_test.c $(CO_DIR)/co_uboot.c src/common/omng_board.c $(PURE_SRC) | $(BH)
+	$(HOSTCC) $(HOST_TEST_FL) -I$(CO_DIR) -o $@ $< $(CO_DIR)/co_uboot.c src/common/omng_board.c $(PURE_SRC)
+$(BM)/uboot_test: $(CO_DIR)/test/uboot_test.c $(CO_DIR)/co_uboot.c src/common/omng_board.c $(BM)/libng.a
+	$(CC) $(STATICFL) -I$(CO_DIR) $(LDSTATIC) -o $@ $< $(CO_DIR)/co_uboot.c src/common/omng_board.c $(BM)/libng.a
 
 test-config_onu-uboot-host: $(BH)/uboot_test $(CO_UBV)
 	$(SCRATCH_LOCK) --sh $(CO_UBV) -- $(BH)/uboot_test $(CO_UBV)
@@ -346,6 +344,30 @@ test-config_onu-uboot-hook: | $(SCRATCH)
 	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/config_onu_uboot_hook -- python3 $(CO_DIR)/test/uboot_hook_test.py \
 	        --hook $(CO_DIR)/files/95_uboot_sf_fast --say $(abspath src/common/files/omng_say.sh) \
 	        --work $(abspath $(SCRATCH))/config_onu_uboot_hook
+
+# ---- W1434 ZA: the calibration RECORD block (co_goirec.c) — config_onu boot's step R and goi_decode on a board whose sticks.json
+#      row names one (src/common/omng_board.h cal_*; T&W's SECTION_EGIS)
+#   build/host/gr_host                    co_goirec.c (+ the archive parsers) on the host with ASan/UBSan
+#   make test-config_onu-goirec           test/goirec_test.py: synthetic records in every layout (pmg3000_sim.py: the uci form, the
+#                                         vendor's commented template, with / without the archive's own APD table) == the
+#                                         simulator's reference byte for byte; gd_host --record (goi_decode's document) calibrated;
+#                                         every refusal (CRCs, an erased block, the boot loader's rewrite, no archive, gzip / tar,
+#                                         a member missing, an unknown line, the declared differences) extracts nothing; the
+#                                         normaliser against the reference's on a generated corpus. GR_REAL="FILE…" adds private
+#                                         records (8 MiB dumps or 64 KiB records): verdicts and file names only
+#   make test-config_onu-goirec-mutants   each of its defects in a copy of co_goirec.c / co_goi.c must make the cases FAIL
+TOOL_TESTS += test-config_onu-goirec test-config_onu-goirec-mutants
+TOOL_BINS  += $(BH)/gr_host
+.PHONY: test-config_onu-goirec test-config_onu-goirec-mutants
+GR_SRC := $(addprefix $(CO_DIR)/,co_goirec.c co_goi.c co_inflate.c co_pure.c)
+$(BH)/gr_host: $(CO_DIR)/test/gr_host.c $(GR_SRC) $(PURE_SRC) | $(BH)
+	$(HOSTCC) $(HOST_TEST_FL) -I$(CO_DIR) -o $@ $< $(GR_SRC) $(PURE_SRC)
+test-config_onu-goirec test-config_onu-goirec-mutants: $(BH)/gr_host $(BH)/gd_host | $(SCRATCH)
+	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/config_onu_goirec -- python3 $(CO_DIR)/test/goirec_test.py \
+	        --gr $(abspath $(BH))/gr_host --gd $(abspath $(BH))/gd_host --defaults $(GD_DEFAULTS) --sim $(BIG)/port_scoping/scripts \
+	        --work $(abspath $(SCRATCH))/config_onu_goirec \
+	        $(if $(filter %-mutants,$@),--mutants --src $(abspath .) --hostcc "$(HOSTCC)" --hostfl "$(HOST_TEST_FL)" \
+	             --pure "$(GR_SRC) $(PURE_SRC)",$(if $(GR_REAL),--real $(GR_REAL)))
 
 # ---- TASKS #657 step B (W884 §5.1, W888): `config_onu boot`'s PURE layer (boot/cb_pure.c) — L0
 #   build/host/cb_test             boot/test/cb_test.c + cb_pure.c on the host (ASan/UBSan); build/mips/cb_test under qemu
@@ -366,7 +388,7 @@ CB_BUSYBOX ?= $(BIG)/openwrt-build/openwrt/build_dir/target-mips_24kc_musl/root-
 CB_TEST_SRC := $(CO_DIR)/boot/test/cb_test.c $(CO_DIR)/boot/cb_pure.c src/common/omng_cmdline.c
 $(BH)/cb_test: $(CB_TEST_SRC) $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) -I$(CO_DIR) -I$(CO_DIR)/boot -o $@ $(CB_TEST_SRC) $(PURE_SRC)
-$(BM)/cb_test: $(CB_TEST_SRC) $(CO_HDRS) $(BM)/libng.a
+$(BM)/cb_test: $(CB_TEST_SRC) $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(CO_DIR) -I$(CO_DIR)/boot $(LDSTATIC) -o $@ $(CB_TEST_SRC) $(BM)/libng.a
 test-config_onu-boot: $(BH)/cb_test $(BM)/cb_test | $(SCRATCH)
 	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/config_onu_boot_vec -- sh -c 'python3 $(CO_DIR)/boot/test/cb_vectors.py \
@@ -379,7 +401,7 @@ test-config_onu-boot: $(BH)/cb_test $(BM)/cb_test | $(SCRATCH)
 TOOL_TESTS += test-config_onu-boot-envsync
 TOOL_BINS  += $(BM)/cb_envsync_co
 .PHONY: test-config_onu-boot-envsync
-$(BM)/cb_envsync_co: $(CO_DIR)/boot/test/cb_envsync_co.c $(CO_DIR)/co_sys.c $(CO_PURE) src/common/omng_env.c $(CO_HDRS) $(BM)/libng.a
+$(BM)/cb_envsync_co: $(CO_DIR)/boot/test/cb_envsync_co.c $(CO_DIR)/co_sys.c $(CO_PURE) src/common/omng_env.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(CO_DIR) -DCONFIG_ONU_MTD_WRITE=0 -DCONFIG_ONU_SANDBOX $(LDSTATIC) -o $@ \
 	      $(CO_DIR)/boot/test/cb_envsync_co.c $(CO_PURE) src/common/omng_env.c $(BM)/libng.a
 test-config_onu-boot-envsync: $(BM)/cb_envsync_co | $(SCRATCH)
@@ -402,6 +424,16 @@ test-config_onu-boot-box: $(BM)/config_onu.vie | $(SCRATCH)
 	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/config_onu_boot_box -- python3 $(CO_DIR)/boot/test/cb_box_test.py \
 	        --co $(abspath $(BM)/config_onu.vie) --busybox $(CB_BUSYBOX) --tree $(BIG)/openwrt-build/openwrt \
 	        --work $(abspath $(SCRATCH))/config_onu_boot_box $(if $(CB_CONTROL_CO),--control-co $(CB_CONTROL_CO))
+# W1434 ZA: step R's calibration-record path (boot/cb_steps.c recover_record) — each defect of boot/test/cb_record_mutate.py in a
+# copy of cb_steps.c, built into a config_onu.vie, must make cb_box_test.py's record / record_bad / env_path cases FAIL (qemu:
+# host_guard.sh)
+TOOL_TESTS += test-config_onu-boot-record-mutants
+.PHONY: test-config_onu-boot-record-mutants
+test-config_onu-boot-record-mutants: $(BM)/libng.a | $(SCRATCH)
+	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/config_onu_boot_record_mut -- python3 $(CO_DIR)/boot/test/cb_record_mutate.py \
+	        --cc "$(CC)" --flags "$(STATICFL) -I$(CO_DIR) -DCONFIG_ONU_MTD_WRITE=0 -DCONFIG_ONU_SANDBOX -DCONFIG_ONU_VIE" \
+	        --ldflags "$(LDSTATIC)" --srcs "$(CO_PURE) $(CO_SYS) $(CO_IMGSRC) $(BM)/libng.a" --src $(abspath .) \
+	        --busybox $(CB_BUSYBOX) --tree $(BIG)/openwrt-build/openwrt --work $(abspath $(SCRATCH))/config_onu_boot_record_mut
 # the boot.json of a complete chain (case normal) and of an incomplete one (case nooptic), each with the planted PLOAM password
 # words as canaries, for common/tool.mk's test-status-json (status_check --all validates boot.json and boot.incomplete.json)
 .PHONY: test-config_onu-boot-json

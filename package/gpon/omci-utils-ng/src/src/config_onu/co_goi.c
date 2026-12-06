@@ -169,19 +169,28 @@ const struct co_goi_member *co_goi_find(const struct co_goi *g, const char *name
 	return NULL;
 }
 
-static int parse_tar(struct co_goi *g, const char *const *allow, u32 nallow, strbuf *why)
+/* the member of that name in m[0..n) (NULL: none) */
+static const struct co_goi_member *find_in(const struct co_goi_member *m, u32 n, const char *name)
+{
+	for (u32 i = 0; i < n; i++)
+		if (str_eq(m[i].name, name)) return &m[i];
+	return NULL;
+}
+
+int co_tar_walk(const u8 *tar, u32 tarlen, struct co_goi_member *mm, u32 max, u32 *nout, u32 member_max, u32 flags,
+		const char *const *allow, u32 nallow, strbuf *why)
 {
 	u32 off = 0;
-	g->n = 0;
+	*nout = 0;
 	for (;;) {
-		if (off + 512 > g->tarlen) { sb_puts(why, "tar: no end-of-archive marker"); return -1; }
-		const u8 *h = g->tar + off;
+		if (off + 512 > tarlen) { sb_puts(why, "tar: no end-of-archive marker"); return -1; }
+		const u8 *h = tar + off;
 		if (zero_block(h, 512)) {
-			if (g->tarlen - off < 1024 || !zero_block(h + 512, 512)) {
+			if (tarlen - off < 1024 || !zero_block(h + 512, 512)) {
 				sb_puts(why, "tar: incomplete end-of-archive marker");
 				return -1;
 			}
-			if (!zero_block(h, g->tarlen - off)) { sb_puts(why, "tar: data after the end-of-archive marker"); return -1; }
+			if (!zero_block(h, tarlen - off)) { sb_puts(why, "tar: data after the end-of-archive marker"); return -1; }
 			return 0;
 		}
 		bool ok;
@@ -192,8 +201,9 @@ static int parse_tar(struct co_goi *g, const char *const *allow, u32 nallow, str
 		bool posix = !memcmp(h + 257, "ustar\0", 6);
 		bool gnu = !memcmp(h + 257, "ustar  \0", 8);
 		if (!posix && !gnu) { sb_printf(why, "tar: unknown header format at block %u", off / 512); return -1; }
-		if (g->n == CO_GOI_MAX_MEMBERS) { sb_puts(why, "tar: too many members"); return -1; }
-		struct co_goi_member *m = &g->m[g->n];
+		bool dir = (flags & CO_TAR_SKIP_DIRS) && h[156] == '5';      /* a directory: never counted, never taken */
+		if (!dir && *nout == max) { sb_puts(why, "tar: too many members"); return -1; }
+		struct co_goi_member mb, *m = &mb;                 /* the name is formed here; a taken member is copied to mm[] */
 		/* W489 F-03: the member name EXACTLY as stock2's busybox 1.36.1 tar forms it for extraction (DATA:
 		 * `busybox tar tvf` under qemu on crafted headers, W495): name = bytes 0..99 up to the first NUL; if the
 		 * prefix field (bytes 345..499, up to the first NUL) is non-empty — for EITHER magic, GNU "ustar  " as well
@@ -216,25 +226,40 @@ static int parse_tar(struct co_goi *g, const char *const *allow, u32 nallow, str
 		const char *nm = m->name;
 		while (nm[0] == '.' && nm[1] == '/') nm += 2;        /* "./etc/…" == "etc/…" */
 		if (nm != m->name) memmove(m->name, nm, strlen(nm) + 1);
+		if (dir) {                                     /* "egis/": a directory names itself with a trailing '/' */
+			u32 l = (u32)strlen(m->name);
+			while (l > 1 && m->name[l - 1] == '/') m->name[--l] = 0;
+		}
 		if (!sb_ok(&nb) || !safe_name(m->name)) { sb_printf(why, "tar: unsafe member name '%s'", m->name); return -1; }
+		if (dir) {                                     /* no data, nothing taken, nothing created (co_goirec) */
+			u32 dsz = octal(h + 124, 12, &ok);
+			if (!ok || dsz) { sb_printf(why, "tar: directory '%s' has a size", m->name); return -1; }
+			off += 512;
+			continue;
+		}
 		if (h[156] != '0' && h[156] != 0) {
 			sb_printf(why, "tar: member '%s' is not a regular file (type '%c')", m->name, h[156] >= 32 && h[156] < 127 ? h[156] : '?');
 			return -1;
 		}
 		if (h[124] & 0x80) { sb_printf(why, "tar: member '%s' has a base-256 size", m->name); return -1; }
 		u32 size = octal(h + 124, 12, &ok);
-		if (!ok || size > CO_GOI_MEMBER_MAX) { sb_printf(why, "tar: member '%s' has a bad or too large size", m->name); return -1; }
+		if (!ok || size > member_max) { sb_printf(why, "tar: member '%s' has a bad or too large size", m->name); return -1; }
 		u32 span = (size + 511) & ~511u;
-		if (g->tarlen - off - 512 < span) { sb_printf(why, "tar: member '%s' is truncated", m->name); return -1; }
+		if (tarlen - off - 512 < span) { sb_printf(why, "tar: member '%s' is truncated", m->name); return -1; }
 		bool allowed = !allow;                          /* NULL: any safe name (parsing the CURRENT value) */
 		for (u32 i = 0; allow && i < nallow && !allowed; i++) allowed = str_eq(allow[i], m->name);
 		if (!allowed) { sb_printf(why, "tar: member '%s' is not listed in /etc/goiupgrade.conf", m->name); return -1; }
-		if (co_goi_find(g, m->name)) { sb_printf(why, "tar: member '%s' appears twice", m->name); return -1; }
+		if (find_in(mm, *nout, m->name)) { sb_printf(why, "tar: member '%s' appears twice", m->name); return -1; }
 		m->data = h + 512;
 		m->size = size;
-		g->n++;
+		mm[(*nout)++] = mb;
 		off += 512 + span;
 	}
+}
+
+static int parse_tar(struct co_goi *g, const char *const *allow, u32 nallow, strbuf *why)
+{
+	return co_tar_walk(g->tar, g->tarlen, g->m, CO_GOI_MAX_MEMBERS, &g->n, CO_GOI_MEMBER_MAX, 0, allow, nallow, why);
 }
 
 /* CSV table: '#' comments, one "Type=" line, data rows of ';'-separated numbers (empty cells allowed). */

@@ -1,6 +1,6 @@
 'use strict';
 'require view';
-'require dom';
+'require tools.pp_theme as ppt';
 'require ui';
 'require fs';
 'require rpc';
@@ -19,6 +19,8 @@
  * test / repair and the slot sizes (one movable image0 / image1 boundary, the single-slot layout). No "restore a partition": writing the boot settings or the
  * calibration back is a one-way door, and another unit's backup would clone its identity. "Start this one" sets committed_image —
  * permanent; there is no boot-once trial (TASKS #670). The boot settings themselves are edited on GPON › Boot loader.
+ * A module with ONE firmware partition (layout.kind 'one_slot': a Zyxel PMG3000-D20B, W1435 Z6) is drawn as the kernel's table
+ * has it; its firmware partition has no slot actions and the slot sizes are not offered.
  * The jobs (copy, a layout change) run detached: flash_job_status every 1.5 s until they end; a layout change ends in a restart.
  */
 
@@ -67,6 +69,11 @@ function refusal(map, action) {
 /* a plan / start answer's first refusal in words, or null */
 function jobRefusal(job) {
 	return (job && Array.isArray(job.refused) && job.refused.length) ? refusalText(job.refused[0]) : null;
+}
+
+/* the module has ONE firmware partition (omng flash_map: layout.kind one_slot) */
+function isOneSlot(map) {
+	return ((map && map.layout) || {}).kind === 'one_slot';
 }
 
 function part(map, name) {
@@ -138,14 +145,16 @@ return view.extend({
 	mapSpec: function() {
 		const self = this, m = this.map || {};
 		const label = { uboot: 'U-Boot', uboot_env: 'env', image0: 'image0', image1: 'image1' };
-		const tip = { uboot: _('The boot loader'), uboot_env: _('The boot settings, the calibration and the identity of this module') };
+		const tip = { uboot: _('The boot loader'), uboot_env: _('The boot settings, the calibration and the identity of this module'),
+			linux: _('The firmware: this module has one slot') };
 		const parts = ((m.partitions || []).filter(function(p) { return !p.alias_of; })).map(function(p) {
-			const slot = /^image[01]$/.test(p.name);
+			const slot = /^image[01]$/.test(p.name), one = isOneSlot(m) && p.name === 'linux';
 			return {
 				id: p.name, label: label[p.name] || p.name, offs: p.offset, size: p.size, toggle: false,
 				sub: mib(p.size),
-				sub2: slot ? (p.retired ? _('retired: its flash failed a test') : p.running ? _('running') : (p.valid === 1 ? _('valid') : _('not valid'))) : null,
-				status: slot ? (p.retired ? 'err' : (p.valid === 1 ? 'ok' : 'off')) : null,
+				sub2: slot ? (p.retired ? _('retired: its flash failed a test') : p.running ? _('running') : (p.valid === 1 ? _('valid') : _('not valid')))
+					: (one && p.running) ? _('running') : null,
+				status: slot ? (p.retired ? 'err' : (p.valid === 1 ? 'ok' : 'off')) : (one && p.running) ? 'ok' : null,
 				tip: slot ? _('Firmware %s').format(p.name) : tip[p.name]
 			};
 		});
@@ -155,7 +164,7 @@ return view.extend({
 				windows.push({ part: p.name, offs: p.offset, size: p.size, kernel: p.image_span,
 					label: _('%s: the firmware uses %s of %s').format(p.name, mib(p.image_span), mib(p.size)), tip: '' });
 		});
-		return { kind: 'flash', title: _('The flash'), desc: _('The 16 MiB flash: boot loader, boot settings and firmware images.'),
+		return { kind: 'flash', title: _('The flash'), desc: _('The %s flash: boot loader, boot settings and firmware.').format(mib(m.flash_size || 0x1000000)),
 			total: m.flash_size || 0x1000000, parts: parts, windows: windows, selected: this.sel,
 			onpart: function(id) { self.select(id); } };
 	},
@@ -166,7 +175,7 @@ return view.extend({
 		if (this.svg)
 			this.svg.update(this.mapSpec());
 		if (this.panelBox)
-			this.panelBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+			ppt.reveal(this.panelBox, { block: 'nearest', behavior: 'smooth' });
 	},
 
 	/* ---------------------------------------------------------------- one part's actions */
@@ -175,7 +184,7 @@ return view.extend({
 			return;
 		const m = this.map || {}, id = this.sel, p = part(m, id);
 		if (!p) {
-			dom.content(this.panelBox, P(_('Select a part of the flash to see what you can do with it.'), 'gfm-sub'));
+			ppt.content(this.panelBox, P(_('Select a part of the flash to see what you can do with it.'), 'gfm-sub'));
 			return;
 		}
 		const kids = [];
@@ -193,9 +202,22 @@ return view.extend({
 					[ gpon.icon('sliders', 18), _('Edit boot settings…') ]));
 			kids.push(E('div', { 'class': 'gfm-row' }, row));
 		}
+		else if (isOneSlot(m))
+			kids.push.apply(kids, this.onePanel(p));
 		else
 			kids.push.apply(kids, this.slotPanel(p, dl));
-		dom.content(this.panelBox, E('section', { 'class': 'gpa-card gpa-s-info gfm-panel' }, kids));
+		ppt.content(this.panelBox, E('section', { 'class': 'gpa-card gpa-s-info gfm-panel' }, kids));
+	},
+
+	/* a part of a one-slot module other than U-Boot and its settings: what it is, nothing to do but the full backup (which holds
+	   it). No slot actions: there is no other slot to copy to, start or test */
+	onePanel: function(p) {
+		const fw = (p.name === 'linux');
+		const tags = (fw && p.running) ? [ E('span', { 'class': 'gfm-tag gpa-s-ok' }, [ _('runs now') ]) ] : [];
+		return [ E('h3', {}, [ fw ? _('The firmware') : p.name, E('span', { 'class': 'gfm-tags' }, tags) ]),
+			P(_('%s at %s').format(mib(p.size), '0x' + Number(p.offset).toString(16).toUpperCase()), 'gfm-sub'),
+			fw ? P(_('This module has one firmware slot, so there is nothing to copy, switch or test here. An upgrade rewrites it in place, with no other firmware to fall back to.')) : '',
+			P(_('The full backup holds this part.'), 'gfm-sub') ];
 	},
 
 	slotPanel: function(p, dl) {
@@ -320,7 +342,7 @@ return view.extend({
 		const lo = +fit.boundary_min || 0, hi = +fit.boundary_max || 0, cur = +lay.boundary || 0x800000, base = 0xC0000;
 		const out = E('span', {});
 		const show = function(b) {
-			dom.content(out, _('image0 %s · image1 %s').format(mib(b - base), mib((m.flash_size || 0x1000000) - b)));
+			ppt.content(out, _('image0 %s · image1 %s').format(mib(b - base), mib((m.flash_size || 0x1000000) - b)));
 		};
 		const why = refusal(m, 'boundary');
 		if (!(hi > lo))
@@ -405,7 +427,7 @@ return view.extend({
 		if (!this.jobBox)
 			return;
 		if (state === 'none' || !job || !job.verb || job.mode === 'plan') {
-			dom.content(this.jobBox, '');
+			ppt.content(this.jobBox, '');
 			return;
 		}
 		const pr = job.progress || {}, pct = (pr.total > 0) ? Math.round(100 * pr.done / pr.total) : null;
@@ -417,7 +439,7 @@ return view.extend({
 			title += ' — ' + phase;
 		else if (job.state === 'done' || job.state === 'restart_needed') { kind = 'ok'; title += ' — ' + _('done'); }
 		else { kind = 'err'; title += ' — ' + (job.error || _('it did not finish')); }
-		dom.content(this.jobBox, gpon.notice(kind, [
+		ppt.content(this.jobBox, gpon.notice(kind, [
 			E('strong', {}, [ title ]),
 			(state === 'running' && pct != null) ? E('div', { 'class': 'gfm-bar' }, [ E('span', { 'style': 'width:' + pct + '%' }) ]) : ''
 		]));
@@ -430,7 +452,7 @@ return view.extend({
 				this.svg.update(this.mapSpec());
 			this.paintPanel();
 			if (this.layoutNode)
-				dom.content(this.layoutNode, this.layoutBox());
+				ppt.content(this.layoutNode, this.layoutBox());
 		}, this));
 	},
 
@@ -476,7 +498,7 @@ return view.extend({
 			this.jobBox,
 			mapBox,
 			this.panelBox,
-			this.expert ? gpon.details(_('Slot sizes'), this.layoutNode) : '',
+			(this.expert && !isOneSlot(m)) ? gpon.details(_('Slot sizes'), this.layoutNode) : '',
 			gpon.details(_('Flash chip health'), this.ft.health())
 		]);
 		this.svg = gsvg.mount(mapBox, this.mapSpec());

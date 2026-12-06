@@ -1487,6 +1487,10 @@ int main(int argc, char **argv, char **envp)
 	/* TASKS #739 item 7: the monitoring key's snapshot answers whatever the agent switch says, and touches no heartbeat (a
 	 * monitoring tool polling every minute must never keep the agent API from switching itself off); its switch is the owner's */
 	if (str_eq(v, "telemetry")) return ag_telemetry(argc, argv);
+	/* W1446 RU (TASKS #871): the model report is the body of the owner's own report from LuCI and the PON Logger's model
+	 * section — a read of what the daemons wrote, nothing personal in it: it answers whatever the agent switch says, and touches
+	 * no heartbeat (as telemetry) */
+	if (str_eq(v, "model_report")) return ag_model_report(argc, argv);
 	if (str_eq(v, "monitor_key")) return ag_monitor_key(argc, argv);
 	/* switched off: refused (the system's own closes — the timer, the switch going off, the boot — are system verbs, above) */
 	if (!ag_enabled())

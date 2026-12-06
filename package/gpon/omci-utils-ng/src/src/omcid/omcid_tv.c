@@ -736,6 +736,52 @@ static void igmp_json(const struct omcid_rb_ops *rb)
 		rb->table_close(rb->u);
 	}
 	rb->u32(rb->u, "outside_table", st->outside_table);
+	/* TASKS #841: the VLANs the queries come on (vid "untagged" = untagged or priority-tagged), and the last failed frame */
+	rb->array_open(rb->u, "query_vids");
+	for (u8 k = 0; k < st->nqvid; k++) {
+		rb->table_open(rb->u, NULL);
+		if (st->qvid[k].vid)
+			rb->u32(rb->u, "vid", st->qvid[k].vid);
+		else
+			rb->str(rb->u, "vid", "untagged");
+		rb->u32(rb->u, "queries", st->qvid[k].n);
+		rb->table_close(rb->u);
+	}
+	rb->array_close(rb->u);
+	rb->u32(rb->u, "query_vids_other", st->qvid_other);
+	if (!st->has_failed_last) {
+		rb->null(rb->u, "failed_last");
+	} else {
+		static const char *const STEP[OMCI_MCC_STEP_N] = { "subscriber", "list", "bridge", "table", "memory", "forward",
+								   "query" };
+		static const struct { u32 cmd; const char *name; } REQ[] = {
+			{ OMCID_IOC_GPE_IPV4_MC_PORT_ADD, "gpe_ipv4_mc_port_add" },
+			{ OMCID_IOC_GPE_IPV4_MC_PORT_DELETE, "gpe_ipv4_mc_port_delete" },
+			{ OMCID_IOC_GPE_IPV4_MC_FILTER_ADD, "gpe_ipv4_mc_filter_add" },
+			{ OMCID_IOC_GPE_IPV6_MC_PORT_ADD, "gpe_ipv6_mc_port_add" },
+			{ OMCID_IOC_GPE_IPV6_MC_PORT_DELETE, "gpe_ipv6_mc_port_delete" },
+			{ OMCID_IOC_GPE_IPV6_MC_FILTER_ADD, "gpe_ipv6_mc_filter_add" },
+			{ OMCID_IOC_GPE_VLAN_FID_ADD, "gpe_vlan_fid_add" },
+		};
+		const char *req = NULL;
+		char hex[12];
+		for (u32 k = 0; st->failed_last_has_req && k < ARRAY_LEN(REQ) && !req; k++)
+			if (REQ[k].cmd == st->failed_last_req)
+				req = REQ[k].name;
+		if (st->failed_last_has_req && !req) {
+			snprintf(hex, sizeof hex, "0x%08x", (unsigned)st->failed_last_req);
+			req = hex;
+		}
+		rb->table_open(rb->u, "failed_last");
+		rb->str(rb->u, "step", STEP[st->failed_last_step < OMCI_MCC_STEP_N ? st->failed_last_step : 0]);
+		if (req)
+			rb->str(rb->u, "request", req);
+		else
+			rb->null(rb->u, "request");
+		omcid_rb_num(rb, "rc", st->failed_last_rc);
+		rb->u32(rb->u, "at_s", st->failed_last_at_s);
+		rb->table_close(rb->u);
+	}
 	rb->table_close(rb->u);
 }
 
@@ -750,11 +796,13 @@ static void choice_json(const struct omcid_rb_ops *rb, const struct omcid_pl_map
 	}
 	rb->table_open(rb->u, "choice");
 	rb->str(rb->u, "source", "owner");
-	if (m->intent.mc_untag)
+	if (m->intent.mc_off)
+		rb->str(rb->u, "router_vid", "none");   /* W1437: not delivered — no tag control changed: up / down null */
+	else if (m->intent.mc_untag)
 		rb->str(rb->u, "router_vid", "untagged");
 	else
 		rb->u32(rb->u, "router_vid", m->intent.mc_vid);
-	rb->boolean(rb->u, "in_force", m->tv_placed);
+	rb->boolean(rb->u, "in_force", m->tv_placed || m->tv_off);
 	if (m->tv_st.why[0] && m->tv_st.reason)
 		rb->str(rb->u, "reason", m->tv_st.reason);
 	else
@@ -789,6 +837,7 @@ static void choosable_json(const struct omcid_rb_ops *rb, const struct omcid_pl_
 	}
 	rb->table_open(rb->u, "choosable");
 	rb->boolean(rb->u, "ok", m->tv_can_ok);
+	rb->boolean(rb->u, "off", m->tv_can_off);   /* W1437: "do not deliver" could be put in force (the tag checks do not apply) */
 	if (!m->tv_can_ok && m->tv_can.reason)
 		rb->str(rb->u, "reason", m->tv_can.reason);
 	else

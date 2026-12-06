@@ -1,22 +1,38 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """mutate_assist.py — every signature and every safety rule of the Connection Assistant is load-bearing: each mutant below
-changes ONE of them in a copy of src/assist/*.uc, and assist_test.py (run on that copy with --lib) must FAIL. The
-unmutated copy runs first and must pass (else BROKEN PROBE: a test that fails anyway catches nothing).
+changes ONE of them in a copy of the installed files (src/assist/*.uc, src/kb/kb.uc + kb.json), and assist_test.py (run on that
+copy with --lib, the mutant's groups only) must FAIL. The unmutated copy runs first, group by group side by side, and every
+group must pass (else BROKEN PROBE: a test that fails anyway catches nothing).
 
-usage: mutate_assist.py [--only NAME,…] [--work DIR] [-v]     rc 0 every mutant caught · 1 a mutant survived · 2 broken
+On tools/mutlib.py (TASKS #834 part BL7): each mutant is a CHILD `assist_test.py --lib <its copy> --only <its groups>
+--stop-at-first` in a session of its own (mutlib.sh_mutant: killed whole past RUN_TIMEOUT_S, read TIMEOUT), the mutants side by
+side through the machine's test pool, the dearest first (build/scratch/assist_mut.cost.json); its run ENDS at its first failing
+check (assist_test: first failing check: …) — a mutant not caught runs every check of its groups. The check that caught a mutant
+is kept (build/scratch/assist_mut.first.json, mutlib.Memo) and its scenario / tick / journal case runs first the next time
+(--first-check): an order, never a verdict. The persona library every child imports is computed once here (lib_dist, the same
+tree) and handed over as <work>.library.json (ASSIST_TEST_LIBRARY): 1.3 s of each child's start.
+  CAUGHT     assist_test rc 1 and its first failing check named
+  SURVIVED   rc 0 (every check of the mutant's groups passed)
+  BROKEN     any other end (rc 2 BROKEN PROBE, a traceback, a signal) — never counted caught
+  TIMEOUT    past RUN_TIMEOUT_S, its whole process tree killed
+
+usage: mutate_assist.py [--only NAME,…] [--work DIR]     rc 0 every mutant caught · 1 a mutant survived · 2 broken / timeout
+       controls (tools/mutlib.py): MUTLIB_PLANT_SURVIVOR=1|each · MUTLIB_PLANT_BROKEN=1 (a needle no file holds) ·
+       MUTLIB_PLANT_HUNG=1 (a real run under a sleeping wrapper: TIMEOUT)
 """
 import argparse
+import json
 import os
+import re
 import shutil
-import subprocess
 import sys
-import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSIST = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(ASSIST)), "tools"))
-import test_slots                # noqa: E402  (#512: the machine-wide case pool)
+NG = os.path.dirname(os.path.dirname(ASSIST))
+sys.path.insert(0, os.path.join(NG, "tools"))
+import mutlib                    # noqa: E402  (TASKS #834 part BL7: the one mutation runner)
 FILES = ("diagnose.uc", "fixes.uc", "omci_assist.uc", "mem_admit.uc")
 # E4 (W676): the knowledge base beside them, as installed (/usr/share/omci-ng/assist/kb.uc + kb.json); a mutant may name it
 KB_DIR = os.path.join(os.path.dirname(ASSIST), "kb")
@@ -434,7 +450,7 @@ MUTANTS = [
     ("w1180-dup-info-silent", "diagnose.uc", "\t\tif (n)\n\t\t\tpush(out, finding('svc.absent_uni_duplicate'",
      "\t\tif (false)\n\t\t\tpush(out, finding('svc.absent_uni_duplicate'", "scenarios"),
     # ---- W1334 part K2: a second bridge's same_vlan services are information while no frame travels on them (scenarios k2_*)
-    ("k2-same-in-stage", "diagnose.uc", "x.absent_uni !== true && !same[x.id]);", "x.absent_uni !== true);", "scenarios"),
+    ("k2-same-in-stage", "diagnose.uc", "x.absent_uni !== true && !same[x.id] &&", "x.absent_uni !== true &&", "scenarios"),
     ("k2-same-info-silent", "diagnose.uc", "\t\tif (n)\n\t\t\tpush(out, finding('svc.same_vlan'",
      "\t\tif (false)\n\t\t\tpush(out, finding('svc.same_vlan'", "scenarios"),
     ("w1101-cost-any-point", "diagnose.uc", "\t\t\t    !want(pt['class'], pt.inst)) continue;", "\t\t\t    false) continue;", "scenarios"),
@@ -614,83 +630,89 @@ MUTANTS = [
 ]
 
 
-# The budget is WALL time, and under `make test-mutants` (parallel targets, #512) assist_test's cases wait for slots of the
-# machine-wide pool (tools/test_slots.py) that mutate_rules/mutate_replay/... hold: measured 2026-10-09, the unmutated control
-# takes 81 s alone and passed 900 s in the r636 overlay zip's suite (a false BROKEN PROBE). 1800 s = mutate_rules/mutate_replay's.
+# The budget is WALL time per mutant (sh_mutant; a run past it is TIMEOUT, never caught): measured 2026-10-09, the unmutated
+# control took 81 s alone and passed 900 s in the r636 overlay zip's suite under a loaded pool (a false BROKEN PROBE then).
 RUN_TIMEOUT_S = 1800
+ASSIST_TEST = os.path.join(HERE, "assist_test.py")
+SCRATCH = os.path.join(NG, "build", "scratch")
+COST_FILE = os.path.join(SCRATCH, "assist_mut.cost.json")      # each mutant's last run time: the dearest start first
+FIRST_FILE = os.path.join(SCRATCH, "assist_mut.first.json")    # the check that caught each mutant last: run first next time
+MUT_RSS_MB = 300                 # a child's peak (assist_test + its qemu ucode; group fixes' sandbox ubusd)
+FIRST_RE = re.compile(r"^assist_test: first failing check: (.*)$", re.M)
 
 
-def run_test(lib, groups, work, verbose):
-    cmd = [sys.executable, os.path.join(HERE, "assist_test.py"), "--lib", lib, "--only", groups, "--work", work]
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=RUN_TIMEOUT_S)
-    last = (p.stdout.strip().splitlines() or ["(no output)"])[-1]
-    if verbose:
-        print(p.stdout[-3000:], p.stderr[-2000:])
-    return p.returncode, last, [l for l in p.stdout.splitlines() if l.startswith("FAIL")]
+def rel_of(f):
+    """a table file -> its tree-relative path (src/assist/<f> or src/kb/<f>)"""
+    return os.path.relpath(src_of(f), NG)
+
+
+def mut_list():
+    return [mutlib.Mutant(name, [(rel_of(f), old, new)], row=groups) for name, f, old, new, groups in MUTANTS]
+
+
+def lib_of(d, texts):
+    """d/lib: the installed files, each the tree's own but the mutated ones (texts: {tree-relative path: text})"""
+    lib = os.path.join(d, "lib")
+    os.makedirs(lib)
+    for f in FILES + KB_FILES:
+        if rel_of(f) in texts:
+            with open(os.path.join(lib, f), "w") as fh:
+                fh.write(texts[rel_of(f)])
+        else:
+            shutil.copy(src_of(f), os.path.join(lib, f))
+    return lib
+
+
+def tail_of(out, n=12):
+    return "\n".join(out.rstrip("\n").split("\n")[-n:])
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="")
-    ap.add_argument("--work", default=None)
-    ap.add_argument("-v", "--verbose", action="store_true")
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--only", default="", help="comma list of mutant names (a targeted run; MUTLIB_ONLY works too)")
+    ap.add_argument("--work", default=os.path.join(SCRATCH, "assist_mut"))
     a = ap.parse_args()
-    only = set(x for x in a.only.split(",") if x)
-    work = a.work or tempfile.mkdtemp(prefix="assist_mut.")
-    lib = os.path.join(work, "lib")
-    os.makedirs(lib, exist_ok=True)
+    muts = mutlib.select(mut_list(), a.only)
+    memo = mutlib.Memo(FIRST_FILE)
 
-    def fresh():
-        for f in FILES + KB_FILES:
-            shutil.copy(src_of(f), os.path.join(lib, f))
+    def control_of(group):
+        def control(d):
+            r = mutlib.sh_bounded([sys.executable, ASSIST_TEST, "--lib", lib_of(d, {}), "--only", group,
+                                   "--work", os.path.join(d, "t")], RUN_TIMEOUT_S, env=env)
+            return None if r.rc == 0 else "rc %d%s:\n%s" % (r.rc, r.signal_note(), tail_of(r.out))
+        return control
 
-    fresh()
-    rc, last, _ = run_test(lib, "refusals,scenarios,cli,robust,fixes,trace,replay,journal", os.path.join(work, "t"),
-                           a.verbose)
-    if rc != 0:
-        print("BROKEN PROBE: the unmutated copy does not pass (%s)" % last)
-        return 2
-    print("unmutated copy: %s" % last)
-    # #512: every mutant gets its own copy of the sources and its own work dir and runs as one test_slots case; the lines
-    # are printed afterwards in MUTANTS order, so the output is the serial run's whatever order they finish in
-    todo = []
-    for name, f, old, new, groups in MUTANTS:
-        if only and name not in only:
-            continue
-        src = open(src_of(f)).read()
-        if src.count(old) != 1:
-            print("BROKEN PROBE: mutant %s: the text occurs %d times in %s" % (name, src.count(old), f))
-            return 2
-        todo.append((name, f, old, new, groups))
+    def one(m, d):
+        texts = mutlib.mutate_texts(m, lambda f: open(os.path.join(NG, f)).read())
+        hint = memo.get(m.name)
+        cmd = [sys.executable, ASSIST_TEST, "--lib", lib_of(d, texts), "--only", m.row, "--work", os.path.join(d, "t"),
+               "--stop-at-first"] + (["--first-check", hint] if hint else [])
+        r = mutlib.sh_mutant(m, cmd, RUN_TIMEOUT_S, env=env)
+        first = FIRST_RE.search(r.out)
+        if r.rc == 1 and first:
+            memo.put(m.name, first.group(1))
+            return mutlib.caught(first.group(1)[:160])
+        if r.rc == 0:
+            return mutlib.survived(tail_of(r.out, 1))
+        raise mutlib.Broken("assist_test rc %d%s with no failing check named:\n%s" % (r.rc, r.signal_note(), tail_of(r.out)))
 
-    def one(m):
-        name, f, old, new, groups = m
-        mlib = os.path.join(work, "m", name, "lib")
-        os.makedirs(mlib, exist_ok=True)
-        for x in FILES + KB_FILES:
-            shutil.copy(src_of(x), os.path.join(mlib, x))
-        p = os.path.join(mlib, f)
-        text = open(p).read()
-        open(p, "w").write(text.replace(old, new))
-        r = run_test(mlib, groups, os.path.join(work, "m", name, "t"), a.verbose)
-        shutil.rmtree(os.path.join(work, "m", name), ignore_errors=True)
-        return r
-
-    survived = []
-    n = len(todo)
-    for (name, f, old, new, groups), (rc, last, fails) in zip(todo, test_slots.pmap(one, todo, label="mutate_assist")):
-        if rc == 1:
-            print("caught    %-26s %s" % (name, fails[0][5:] if fails else last))
-        else:
-            print("SURVIVED  %-26s rc %d %s" % (name, rc, last))
-            survived.append(name)
-    fresh()
-    if not a.work:
-        shutil.rmtree(work, ignore_errors=True)
-    print("MUTANTS %d, caught %d, survived %d%s" % (n, n - len(survived), len(survived),
-                                                    (": " + ", ".join(survived)) if survived else ""))
-    return 1 if survived else 0
+    # the persona library every child imports (assist_test.LIBRARY), computed once here from the same tree
+    sys.path.insert(0, os.path.join(NG, "src", "presets"))
+    import lib_dist
+    lib_json = a.work.rstrip("/") + ".library.json"
+    with open(lib_json + ".tmp", "w") as fh:
+        json.dump(lib_dist.dist(lib_dist.merge()), fh)
+    os.replace(lib_json + ".tmp", lib_json)
+    env = dict(os.environ, ASSIST_TEST_LIBRARY=lib_json)
+    groups = sorted({g for m in muts for g in m.row.split(",")})
+    rc = mutlib.run("mutate_assist", muts, one, control=[(g, control_of(g)) for g in groups], work=a.work,
+                    rss_mb=MUT_RSS_MB, cost_file=COST_FILE, plant_key=lambda m: m.row, bounded=True,
+                    plant_broken=lambda ms: mutlib.Mutant("_planted_broken", [(ms[0].edits[0][0],
+                                                          "\x00 planted: a needle no file holds \x00", "")], ms[0].row))
+    if not memo.save():
+        print("mutate_assist: the first catching checks were not kept (%s): the next run judges in table order" % FIRST_FILE)
+    return rc
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(mutlib.main("mutate_assist", main))

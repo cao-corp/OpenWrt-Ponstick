@@ -17,13 +17,13 @@ orig() { "$W/run.sh" 30 /bin/sh -c '/realbin/uci -q show gpon > /tmp/config.orig
 # TASKS #621 Step 4: ours keeps no baseline; what has no target follows a USER change recorded in the intent record
 # (/var/run/omci-ng/config_onu.intent, written by init and every reload) — `orig` writes the lines the last init / reload would
 # have left for the current configuration: the credentials set/unset, and act_val (crc32 + length of the raw value) for Reboot
-# Once, the version anchors and the LCT address / host MAC (#418). /var -> /tmp in the rootfs (an ABSOLUTE symlink: the host
+# Once, the version anchors, the console switch (W1410 UART) and the LCT address / host MAC (#418). /var -> /tmp in the rootfs (an ABSOLUTE symlink: the host
 # path is $R/tmp/run, never $R/var). Stock ignores the file.
 intent_anchors() { local k v d="${R:?}/tmp/run/omci-ng"; mkdir -p "$d"; : > "$d/config_onu.intent"
 	for k in gpon.onu.nSerial gpon.onu.omci_loid gpon.onu.omci_lpwd gpon.onu.ploam_password; do
 		v=$("$W/run.sh" 30 /realbin/uci -q get "$k" 2>/dev/null | grep -v "^RC=[0-9]*$")  # run.sh appends RC=<rc>
 		[ -n "$v" ] && echo "$k=set" >> "$d/config_onu.intent" || echo "$k=unset" >> "$d/config_onu.intent"; done
-	for k in gpon.onu.rebootdirect gpon.onu.rebootwait gpon.onu.ont_version gpon.onu.omcid_version network.lct.ipaddr \
+	for k in gpon.onu.rebootdirect gpon.onu.rebootwait gpon.onu.ont_version gpon.onu.omcid_version gpon.onu.asc network.lct.ipaddr \
 			network.lct.netmask network.lct.gateway network.host_dev.macaddr; do
 		v=$("$W/run.sh" 30 /realbin/uci -q get "$k" 2>/dev/null | grep -v "^RC=[0-9]*$")  # run.sh appends RC=<rc>
 		# N3: the host MAC's record holds the key THE resolver reads — the home network.host_dev, else (no device section names

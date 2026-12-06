@@ -1,0 +1,28 @@
+{
+ "complete": true,
+ "counts": {
+  "applied": 0,
+  "descriptors": 0,
+  "from_omci": 0,
+  "objects": 0,
+  "uses": 0
+ },
+ "descriptors": [],
+ "errors": [
+  "iop:unknown"
+ ],
+ "iop_known": false,
+ "iop_mask": null,
+ "objects": [],
+ "source": {
+  "hardware": false,
+  "mib": "log",
+  "mib_built_s": 1516,
+  "mib_sync": 143,
+  "recording": true,
+  "recording_complete": true
+ },
+ "td_target": "meter",
+ "tm_option": 2,
+ "version": 1
+}

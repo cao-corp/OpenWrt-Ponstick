@@ -114,6 +114,13 @@ const SCROLL_IDLE = 400;
 let _deferred = false;
 function deferMeasurement() { _deferred = true; }
 let _movingUntil = 0;
+/* Every movement of the page this file did not write — the reader's, or the engine's own compensation:
+ * they look alike from here — counted. A reference keeps the count it was taken at, and a correction is
+ * measured only against a reference with no movement since: the reader who stops within SCROLL_IDLE of
+ * a refill was written back to where he had started (266px, `lateDrift`, settling 400ms later with
+ * nothing still moving). Ours: DEVIATIONS.md, "footstrap: no correction against a reference the page
+ * has moved away from". */
+let _moves = 0;
 let _lastOffset = null;
 let _sampling = false;
 /* This file's own write is a scroll event too, and counting it as motion blocked the floor, the
@@ -169,7 +176,7 @@ function sampleMotion() {
 	if (_lastOffset === null || y !== _lastOffset) {
 		const own = !sawOwnWrite(y);
 		_lastOffset = y;
-		if (!own) _movingUntil = Date.now() + SCROLL_IDLE;
+		if (!own) { _movingUntil = Date.now() + SCROLL_IDLE; _moves++; }
 	}
 	if (scrolling()) { requestAnimationFrame(sampleMotion); return; }
 	_sampling = false;
@@ -193,6 +200,7 @@ function sampleMotion() {
 
 function noteMotion() {
 	if (!sawOwnWrite(scrollTop())) return;
+	_moves++;
 	_movingUntil = Date.now() + SCROLL_IDLE;
 	if (_sampling) return;
 	_sampling = true;
@@ -277,7 +285,7 @@ const TRUST_RECOVERY_LIMIT = 2;
 let _lateHits = 0;
 
 let _rest = null;
-let _restAt = null, _restPage = null;
+let _restAt = null, _restPage = null, _restMoves = -1;
 /* The floored box `holdFloor()` refused for: wired to nothing, a growth-then-shrink refill inside
  * one motion window left `_restAt` 59px high.
  * docs/anchoring-log.md, "A floor that shrinks with nobody watching". */
@@ -296,6 +304,7 @@ function forgetRest() {
  * re-taken forced". */
 function rememberRest(force) {
 	if (scrolling() && !force) return;
+	_restMoves = _moves;
 	if (ENGINE_ANCHORS && scrollTop() <= 0) {
 		_rest = null;
 		_restAt = 0;
@@ -307,10 +316,13 @@ function rememberRest(force) {
 	_restPage = pageStamp();
 	_rest = ref ? { el: ref.el, top: ref.top, at: _restAt, sec: ref.sec, secTop: ref.secTop } : null;
 }
+/* -> whether nothing has moved the page since `_restAt` was taken (`_moves`) */
+function restHeld() { return _restMoves === _moves; }
 
 function anchorFor() {
 	const at = scrollTop();
-	const clamped = (_restAt != null && at < _restAt && !scrolling() && _restPage === pageStamp());
+	/* a clamp moves the offset in the refill's own task, before any event of it: a movement already counted is the reader */
+	const clamped = (_restAt != null && at < _restAt && !scrolling() && restHeld() && _restPage === pageStamp());
 	if (!_rest || !_rest.el.isConnected) {
 		if (clamped) return { by: _restAt - at };
 		if (_rest && _rest.sec && _rest.sec.isConnected && at === _restAt)
@@ -393,6 +405,7 @@ function lateDrift(ref, grow, floorShrink) {
 	if (_lateFrame) return why('busy');
 	if (!ref) return why('no-reference');
 	why('armed');
+	const intent = _userUntil;
 	_lateFrame = requestAnimationFrame(() => {
 		why('frame');
 		const seen = scrollTop();
@@ -400,7 +413,9 @@ function lateDrift(ref, grow, floorShrink) {
 			_lateFrame = 0;
 			why('settle');
 			if (!anchorEnabled()) return why('anchoring-off');
-			if (Date.now() < _userUntil) return why('reader-intent');
+			/* and none since the refill: a notch that lands before this frame moves the page in it, the
+			 * same frame as the engine's own compensation, and 400ms later the intent window is over */
+			if (Date.now() < _userUntil || _userUntil !== intent) return why('reader-intent');
 			if (_restPage !== pageStamp()) return why('page-changed');
 			/* The offset, not the event stream: the engine's own compensation starts the motion sampler, and
 			 * in WebKit the event arrives up to 1.2s late. `ref.at`, since run() has re-taken `_restAt` and the
@@ -525,7 +540,9 @@ function observeContent() {
 		.filter(Boolean);
 	const viewHost = hosts[0];
 	_mo = new MutationObserver((records) => {
-		const settled = _rest;
+		/* the reference the refill is measured against, only if the page has not moved since it was taken: one the
+		 * reader has moved away from measures his own scrolling and writes it back (`_moves`) */
+		const settled = restHeld() ? _rest : null;
 		const trustEngine = _engineTrusted;
 		const ref = trustEngine ? null : anchorFor();
 		/* The record's own target, read before run() rewrites its floor: the growth in pixels, rather than

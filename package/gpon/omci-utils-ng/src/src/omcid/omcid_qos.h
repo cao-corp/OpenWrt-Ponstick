@@ -222,7 +222,8 @@ enum omcid_usq {
 	OMCID_USQ_DOWN,          /* the direction carries no upstream traffic (no upstream row is written) */
 	OMCID_USQ_STORED,        /* attr 4 as the OLT wrote it */
 	OMCID_USQ_ALLOC,         /* option 1, both directions: the allocator's queue */
-	OMCID_USQ_TCONT_FIRST    /* option 2, both directions, attr 4 == attr 2: the T-CONT's first upstream queue */
+	OMCID_USQ_TCONT_FIRST,   /* option 2, both directions, attr 4 == attr 2: the T-CONT's first upstream queue */
+	OMCID_USQ_CARRIED        /* W1439 FHB: attr 4 names no queue the module holds — the T-CONT's first upstream queue, attr 4 kept */
 };
 enum omcid_usq omcid_gemctp_us_queue(struct omci_ctx *ctx, struct mib *mib, const struct me *me, bool take, u16 *pq);
 

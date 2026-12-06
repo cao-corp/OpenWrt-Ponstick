@@ -64,9 +64,11 @@ LIMITS
     host_starve.py --selftest     known answers: a blocked thread waits 0 ns; a process pinned to one CPU beside three
                                   pinned spinners waits >= 100 ms of a 400 ms run; a traced child's tracer pinned beside three
                                   spinners is counted as "tracer" (>= 100 ms; where the host starved the CHILD, so the tracer
-                                  had less to serve, that clause is BROKEN by its own numbers — tracer_clause); the verdict
-                                  table; the conservative history. rc 0 · 1 a clause failed · 75 (RC_STARVED) the host starved
-                                  a clause and none failed (the numbers printed, $SUITE_STARVED_LOG appended)
+                                  had less to serve, that clause is BROKEN by its own numbers — tracer_clause; a BROKEN reading
+                                  of it is measured again, STARVED_TRIES = 5 attempts in all, a FAIL never: retry_broken, BL4);
+                                  the verdict table; retry_broken's rule; the conservative history. rc 0 · 1 a clause failed ·
+                                  75 (RC_STARVED) the host starved a clause (every attempt) and none failed (the numbers
+                                  printed, $SUITE_STARVED_LOG appended)
 """
 import os, sys, threading, time
 
@@ -423,6 +425,23 @@ def end_rc(n_fail, n_broken):
 TRACER_MIN_MS = 100.0
 
 
+STARVED_TRIES = 5     # BL4: a clause the host spoiled (BROKEN) is measured again, at most this many times in all
+
+
+def retry_broken(measure, tries=STARVED_TRIES):
+    """run measure() -> (text, verdict "PASS" | "BROKEN" | "FAIL") until its verdict is not BROKEN, at most `tries` times. A BROKEN
+    reading is no measurement — the host held the CPU the clause needs (TASKS #834 BL4: with nothing of the gates running, 6 of 10
+    selftests read the traced-child clause BROKEN on a host loaded ~13 by other sessions) — so it is taken AGAIN, each attempt a
+    whole measurement of its own; a PASS or a FAIL is final at once (a FAIL is never retried, and no bound moves). -> (the last
+    attempt's text, with "attempt k of n" when it took more than one, its verdict)"""
+    n = max(1, tries)
+    for k in range(1, n + 1):
+        text, v = measure()
+        if v != "BROKEN":
+            break
+    return (text + (" — attempt %d of %d (the earlier ones host-starved)" % (k, n) if k > 1 else "")), v
+
+
 def tracer_clause(w):
     """the traced-child clause's verdict from the meter's own numbers (w = {label: wait ms} over the window): the tracer, pinned
     beside three spinners, waits >= TRACER_MIN_MS only while the CHILD keeps stopping at its syscalls — the child is the
@@ -480,13 +499,15 @@ def selftest():
             h.kill()
             h.wait()
     # 2b. W1056: a TRACED child stopped at its syscalls waits for its tracer — the tracer pinned beside three spinners, the child
-    # on another CPU: the child's own wait stays small, the TRACER label's must be >= 100 ms of 0.4 s; tracers=False: no label
+    # on another CPU: the child's own wait stays small, the TRACER label's must be >= 100 ms of 0.4 s; tracers=False: no label.
+    # It needs the child's CPU free for 0.4 s: a host-starved reading (BROKEN) is measured again (retry_broken, BL4); its verdict
+    # maps to the report's True / False / "BROKEN" (until BL4 a FAIL went in as the string "FAIL", which report() counted as no
+    # failure: a tracer meter that stopped counting passed this selftest)
     import shutil
     aff = sorted(os.sched_getaffinity(0))
     tcpu, kcpu = aff[-1], aff[-2] if len(aff) > 1 else aff[-1]
-    if not shutil.which("strace"):
-        checks.append(("a traced child: the tracer's wait is counted (strace not found: NOT MEASURED)", False))
-    else:
+
+    def traced_child():
         hogs = [subprocess.Popen([sys.executable, "-c", spin % (tcpu, "4.0")]) for _ in range(3)]
         try:
             time.sleep(0.2)
@@ -514,14 +535,31 @@ def selftest():
             st.wait(20)
             w, w0 = Meter.wait_ms(a, b), Meter.wait_ms(a0, b0)
             v = tracer_clause(w) if kid is not None and TRACER not in w0 else "FAIL"
-            checks.append(("a traced child (its tracer beside 3 spinners on cpu %d, the child on cpu %d): tracer wait >= %d ms, "
-                           "or with the child's own wait when the host starved the child (%s); tracers=False: no tracer label (%s)"
-                           % (tcpu, kcpu, TRACER_MIN_MS, {k: round(v) for k, v in w.items()}, sorted(w0)),
-                           True if v == "PASS" else v))
+            return ("a traced child (its tracer beside 3 spinners on cpu %d, the child on cpu %d): tracer wait >= %d ms, "
+                    "or with the child's own wait when the host starved the child (%s); tracers=False: no tracer label (%s)"
+                    % (tcpu, kcpu, TRACER_MIN_MS, {k: round(x) for k, x in w.items()}, sorted(w0))), v
         finally:
             for h in hogs:
                 h.kill()
                 h.wait()
+    if not shutil.which("strace"):
+        checks.append(("a traced child: the tracer's wait is counted (strace not found: NOT MEASURED)", False))
+    else:
+        text, v = retry_broken(traced_child)
+        checks.append((text, {"PASS": True, "FAIL": False}.get(v, v)))
+    # 2d. BL4: retry_broken's rule on known readings (no host involved): BROKEN then PASS -> PASS in 2 attempts; a FAIL is final at
+    # once (one attempt); BROKEN every time -> BROKEN after all the attempts
+    calls = []
+
+    def seq(vs):
+        it = iter(vs)
+        return lambda: (calls.append(1), ("x", next(it)))[1]
+    got = []
+    for vs, tries in ((["BROKEN", "PASS"], 5), (["FAIL", "PASS"], 5), (["BROKEN"] * 3, 3)):
+        del calls[:]
+        got.append((retry_broken(seq(vs), tries)[1], len(calls)))
+    checks.append(("retry_broken: BROKEN, PASS -> PASS (2 attempts); FAIL -> FAIL (1, never retried); BROKEN x3 of 3 -> BROKEN (3) "
+                   "(got %s)" % got, got == [("PASS", 2), ("FAIL", 1), ("BROKEN", 3)]))
     # 2c. the traced-child clause's own rule on known numbers (no host involved)
     tab = [({"kid": 13, TRACER: 151}, "PASS"), ({"kid": 87, TRACER: 98}, "BROKEN"), ({"kid": 10, TRACER: 0}, "FAIL"),
            ({"kid": 150}, "BROKEN"), ({"kid": 5, TRACER: 40}, "FAIL")]

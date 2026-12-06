@@ -1,0 +1,9 @@
+{
+ "format": 1,
+ "about": "W1441 part TX2: the upload differences between OUR omcid under the Altice Labs ONT7-SFU models (ptin_gs0100gh, ptin_gs0110gh: persona/ptin_gs0100gh.ini, ptin_gs0110gh.ini) and their reference, the OEM's own MIB text (port_scoping/a4_specs/W1411_data/ptin_GS0100G.annotated.ini, ptin_GS0110G.annotated.ini) built by our engine in the model's place (oem_upload_diff.py, kind text) — that we ACCEPT, each with its reason and source. A row covers a value the OEM's text holds as a PLACEHOLDER its daemon fills at run time, never a value the model could state.",
+ "rows": [
+  {"id": "text-placeholder-version", "kind": "upload_value", "classes": [256], "attrs": [2],
+   "why": "ONU-G version: the OEM's text holds a placeholder (thirteen ASCII zeros) its daemon replaces at run time from the unit's environment (hwVersion); what the OLT reads is the model's cell 256.2 — the reference's placeholder is no value of the OEM ONT",
+   "source": "DATA: port_scoping/scripts/lantiq_omcid_mib.py PER_UNIT_NOTES[256] (W1411 §2: 'attr 2 version: placeholder, run time = cell 256.2 (env hwVersion)'), the annotated text's ONU-G line"}
+ ]
+}

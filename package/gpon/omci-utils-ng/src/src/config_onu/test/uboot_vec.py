@@ -5,7 +5,8 @@ test/uboot_test.c reads (no JSON parser in C), plus synthetic slot images for th
 
 usage: uboot_vec.py <uboot_vectors.json> <out.txt>     (images go to <out.txt>.d/)
 Line format (one record per line, values escaped: \\\\ = backslash, \\n = newline):
-  case NAME · env N=V · fact slot S present ok size kernel kind(o|s|e|b|-) · fact identical 1|0|- · dflash [TOK…] · dmisc [TOK…] · daddip S 0|1 · dset N=V · ddel N · xparse flash|misc 1|0 [TOK…] ·
+  case NAME · env N=V · fact slot S present ok size kernel kind(o|s|e|b|-) · fact identical 1|0|- · [fact board ID] ·
+  fact console 1|0|- · dflash [TOK…] · dmisc [TOK…] · daddip S 0|1 · dset N=V · ddel N · xparse flash|misc 1|0 [TOK…] ·
   xparse addip A0 A1 · xdiff N=V · xdiffdel N · xfind LEVEL CODE[:ARG] · xexpand S TEXT · end
   batch NAME · btext ESCAPED · bok 1|0 · bitem N=V | N · end
   allow NAME 0|1|2|3 · base ENVNAME HASH (followed by that env's env lines and "endbase")
@@ -141,6 +142,13 @@ def main():
         for s, sl in enumerate(f["slots"]):
             L.append("fact slot %d %d %d %d %d %s" % (s, sl["present"], sl["ok"], sl["size"], sl["kernel"], KIND[sl.get("kind")]))
         L.append("fact identical %s" % {True: "1", False: "0", None: "-"}[f.get("identical")])
+        # W1435 UH: the board (omng_board_by_id; absent = the default row) and the console fact the page's validator reads —
+        # the C test checks the fact IS the board's rule on the case's asc0
+        if "console" not in f:
+            raise SystemExit("uboot_vec: BROKEN VECTOR: case %s: its facts have no console" % c["name"])
+        if c.get("board"):
+            L.append("fact board " + tok(c["board"]))
+        L.append("fact console %s" % {True: "1", False: "0", None: "-"}[f["console"]])
         if "flashargs" in d:
             L.append(" ".join(["dflash"] + [tok(t) for t in d["flashargs"]]))
         if "addmisc" in d:

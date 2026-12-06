@@ -44,19 +44,20 @@ $(BM)/omngobj/sh/si_xz.o: $(wildcard src/slot_inspect/xz-embedded/*.h src/slot_i
 $(BH)/si_host: $(SI_DIR)/test/si_host.c $(SI_CORE) src/common/omng_status.c $(PURE_SRC) | $(BH)
 	$(HOSTCC) $(HOST_TEST_FL) $(SI_INC) -o $@ $< $(SI_CORE) src/common/omng_status.c $(PURE_SRC)
 
-TOOL_TESTS += test-slot_inspect test-slot_inspect-mutants
+TOOL_TESTS += test-slot_inspect test-slot_inspect-mutants test-slot_inspect-rpc-mutants
 
-.PHONY: test-slot_inspect test-slot_inspect-rpc test-slot_inspect-mutants
+.PHONY: test-slot_inspect test-slot_inspect-rpc test-slot_inspect-rpc-mutants test-slot_inspect-mutants
 # (a PER-RUN work dir, $(SI_WORK).<pid>: several agents run `make test` in this tree at once; removed when the run passed)
 test-slot_inspect: $(BH)/si_host $(BM)/omng $(BM)/slot_inspect | $(SCRATCH)
 	d=$(SI_WORK).$$$$; python3 $(SI_DIR)/test/slot_inspect_test.py --host $(abspath $(BH))/si_host \
 	        --mips $(abspath $(BM))/slot_inspect --omng $(abspath $(BM))/omng --qemu $(QEMU) --stock2 $(SI_STOCK2) \
 	        --ours $(SI_OURS) --hostbin $(SI_HOSTBIN) --work $$d --vendor src/slot_inspect/xz-embedded && \
 	python3 $(SI_DIR)/test/slot_inspect_rpc.py --plugin $(SI_LUCI_PLUGIN) --acl $(SI_LUCI_ACL) --root $(SI_UCODE_ROOT) \
-	        --qemu $(QEMU) --work $$d/rpc --mutants; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
-test-slot_inspect-rpc:
-	d=$(SI_WORK).rpc.$$$$; python3 $(SI_DIR)/test/slot_inspect_rpc.py --plugin $(SI_LUCI_PLUGIN) --acl $(SI_LUCI_ACL) \
-	        --root $(SI_UCODE_ROOT) --qemu $(QEMU) --work $$d --mutants; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
+	        --qemu $(QEMU) --work $$d/rpc; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
+# the rpc block alone (test-slot_inspect-rpc), and its mutants (test-slot_inspect-rpc-mutants, MUTANT_TESTS)
+test-slot_inspect-rpc test-slot_inspect-rpc-mutants:
+	d=$(SI_WORK).rpc$(if $(filter %-mutants,$@),.mut).$$$$; python3 $(SI_DIR)/test/slot_inspect_rpc.py --plugin $(SI_LUCI_PLUGIN) --acl $(SI_LUCI_ACL) \
+	        --root $(SI_UCODE_ROOT) --qemu $(QEMU) --work $$d $(if $(filter %-mutants,$@),--mutants); rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc
 
 # the document of a synthetic slot (credential canaries planted in files it must NOT read) for common/tool.mk's
 # `test-status-json` (status_check.py --all validates every tool's document of THIS run against the golden schema)

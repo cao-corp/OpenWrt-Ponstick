@@ -105,6 +105,20 @@ void omcid_test_persona_render(const struct omcid_rb_ops *rb);
  * (`"value":"on"`, `"from":"model"`) — the shape, the answer rule and the Dying Gasp rule have no other carrier */
 bool omcid_test_cell_in_force(const char *doc, const char *id, const char *needle);
 long omcid_test_lib_read(void *user, const char *path, char *buf, u32 cap);
+/* W1440 S1: the synthetic library's text (src/presets/test/compiled/personas.json, or a planted copy of it) in buf with the
+ * evidence of synth_rows and synth_slot provisional instead of model, in place — both BY NAME ONLY, so a pick by name applies
+ * their provisional rows (only a model the identity never chooses consents). The compiled library keeps them AUTOMATIC (the debt
+ * shape, an automatic model holding provisional rows: the identity tests run on it as it is, and lib_dist.py's selftest plants
+ * on it). false when an entry is not there (or buf has no room): the entries found are flipped, buf stays one text */
+bool omcid_test_syn_by_name(char *buf, size_t cap);
+/* W1440 S4c: synth_rows BY NAME, its compiled rows document with `from` replaced by `to` (from NULL: as shipped), its MIB built on
+ * the module's VEIP template (tmpl_text NULL) or on the template text tmpl_text (tlen bytes) -> the MIB, NULL = it did not build;
+ * _end: the module's own MIB again, the synthetic library as shipped */
+struct mib *omcid_test_rows_planted(const char *from, const char *to, const char *tmpl_text, u32 tlen);
+/* (W1446 ED1: and from2 replaced by to2 — a text line beside a row) */
+struct mib *omcid_test_rows_planted2(const char *from, const char *to, const char *from2, const char *to2, const char *tmpl_text,
+				     u32 tlen);
+void omcid_test_rows_planted_end(void);
 /* W1372: the tests' device shorthand (entry and model members in one object) laid out as library format 4, in place (a text in
  * format 4 already, or no JSON object, unchanged): the new length, or -EFBIG */
 long omcid_test_fmt4(char *buf, u32 cap);
@@ -190,4 +204,21 @@ struct omcid_utest { const char *name; void (*fn)(void); };
 	static const struct omcid_utest *const omcid_utest_ref_##f \
 	__attribute__((used, section("omcid_utests"), aligned(sizeof(void *)))) = &omcid_utest_rec_##f
 
+/* W1446 IDR: the card-identity derivation an identity lays — kind (cls, attr)'s bytes, NULL = not laid; _set lays one (a test's
+ * hand-made identity) */
+#include "../omcid_config.h"
+static inline const u8 *t_card(const struct omcid_ident *id, unsigned cls, unsigned attr)
+{
+	int k = gk_ucell_kind_of(cls, attr);
+	return k >= 0 && (id->card_laid & (1u << k)) ? id->card_val[k] : NULL;
+}
+static inline void t_card_set(struct omcid_ident *id, unsigned cls, unsigned attr, const char *b, u32 n)
+{
+	int k = gk_ucell_kind_of(cls, attr);
+	if (k < 0)
+		return;
+	memset(id->card_val[k], 0, sizeof id->card_val[k]);
+	memcpy(id->card_val[k], b, n);
+	id->card_laid |= (u16)(1u << k);
+}
 #endif

@@ -113,12 +113,17 @@ const struct omcid_olt_id *omcid_olt_kept(void)
 	u32 e;
 	if (g_loaded)
 		return &g_kept;
+	/* W1444 S4: no reader yet (the configuration is resolved before the daemon installs its hooks — omcid_main.c, mibdump.c —,
+	 * and the shape step's slot of a UNI row that names modes asks the kept record there: omcid_persona_row_slot): what the
+	 * memory holds, and NOTHING LATCHED — the first read with the hooks in place loads the record. Latched here, the build
+	 * that followed ran the model's last mode whatever OLT the unit kept (W1443 HE2: an 11 row split by modes, PPTP, a
+	 * third-party OLT kept) */
+	if (!g_hooks || !g_hooks->load)
+		return &g_kept;
 	g_loaded = true;
 	memset(&g_kept, 0, sizeof g_kept);
 	g_kept_act = 0;
 	g_kept_cls = 0;
-	if (!g_hooks || !g_hooks->load)
-		return &g_kept;
 	g_stats.loads++;
 	n = g_hooks->load(g_hooks->user, t, sizeof t);
 	if (n < 38 || n > (long)OMCID_OLT_KEPT_MAX || t[36] != ' ')

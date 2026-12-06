@@ -58,7 +58,7 @@ MUT = [
     ('W1178 TX_FAULT 255 on every board', 'co_knobs.c',
      '\tconst char *fault = P->fault_found && co_digits(P->fault) && strlen(P->fault) <= 9 ? P->fault : "255";',
      '\tconst char *fault = "255";', 'sandbox', ['pins_g010sa_off', 'pins_g010sa_console']),
-    ('W1178 console-off value 1 everywhere', 'config_onu.c', '\t\tset_env1("asc0", co_board()->asc0_off);',
+    ('W1178 console-off value 1 everywhere', 'config_onu.c', '\t\tset_env1("asc0", b->asc0_off);',
      '\t\tset_env1("asc0", "1");', 'sandbox', ['switchasc_off_g010sa']),
     ('W1178 board pins on every board', 'co_knobs.c', '\t\tread_pins(&P, co_board());',
      '\t\tread_pins(&P, omng_board_by_id("cig"));', 'sandbox', ['pins_ma5671a']),

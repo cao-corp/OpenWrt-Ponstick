@@ -52,6 +52,7 @@
 #include "omcid_profile.h"
 #include "omcid_config.h"
 #include "omcid_persona.h"
+#include "omcid_present.h"           /* W1440 S3: persona.presented[] */
 #include "omcid_library.h"
 #include "omcid_asked.h"            /* omcid_asked_action_name: the ONE action vocabulary */
 #include "omcid_reload.h"           /* W1230: the draft's plan is the reload's own (omcid_rl_plan) */
@@ -183,7 +184,7 @@ static const struct omcid_cell *row_cell(const struct omcid_persona *q, int row)
 
 /* (A) FOR A CELL (W1334 §5.5, §5.5.2 F5): layer l's statement of value row `row` — its cell, in any state — in force: not set
  * aside by the owner's switch naming the row (-LAYER.ROW), and not held (its evidence provisional, the layer not the model the
- * owner chose by name, and no +LAYER.ROW). THE CELL LOOP's one test (omcid_config.c) */
+ * layer an automatic model or a family, and no +LAYER.ROW). THE CELL LOOP's one test (omcid_config.c) */
 const struct omcid_cell *omcid_prof_cell_in(const struct omcid_profile *p, u32 l, int row)
 {
 	const struct profile_field *f = row >= 0 ? omcid_prof_row_field((u32)row) : NULL;
@@ -314,7 +315,7 @@ static const struct { u8 unit, own, beside, fam; } UNIT[OMCID_PF__N] = {
 	[OMCID_PF_READINGS] = { U_PLAIN, C_NONE, NO_BESIDE, 0 },
 	[OMCID_PF_ME_TYPES] = { U_PLAIN, C_NONE, NO_BESIDE, 0 },
 	/* W1334 §5.3 EVIDENCE, §5.5 (B) (part M1b): a model's own instances — its unit the CLASS, its rows each under their own
-	 * evidence (a ROW kind: held while provisional on a model the identity chose); a model's alone (the loader refuses it in a
+	 * evidence (a ROW kind: held while provisional on an automatic model); a model's alone (the loader refuses it in a
 	 * family); untouched by an own rule */
 	[OMCID_PF_INSTANCES] = { U_ROW, C_NONE, NO_BESIDE, 0 },
 };
@@ -400,7 +401,7 @@ static bool w_on(const struct omcid_profile *p, u8 kind, u32 l)
 static bool holdable(const struct omcid_profile *p, u32 l)
 {
 	const struct omcid_persona *q = omcid_prof_layer(p, l);
-	return q && (q->kind == OMCID_PK_FAMILY || omcid_persona_automatic(q));
+	return q && (q->kind == OMCID_PK_FAMILY || !omcid_persona_consents(q));   /* (W1443 PF: the one consent) */
 }
 
 
@@ -584,6 +585,17 @@ static bool fact_states(const struct omcid_persona *q, const struct omng_prow *r
 	return r->word < OMCID_PF__N && stated_ev(q, r->word, cls);
 }
 
+/* W1443 RT: the model's rows state a provisional row — where none does, the export's rows_in_force names `provisional` where the
+ * base CONSENTS (omcid_persona_consent_of): what its importer then holds without a row to carry it (D7, omcid_present.c)
+ * is held as it was where it was made */
+static bool rows_prov(const struct omcid_persona *d)
+{
+	for (u32 i = 0; d && d->inst && i < d->inst->nrows; i++)
+		if (d->inst->rows[i].evidence == OMCID_PEV_PROVISIONAL)
+			return true;
+	return false;
+}
+
 /* R6 (A)'s third reason (omcid_profile.h): the rows of evidence class cls an installed model's rows_in_force leaves out are NOT
  * IN THE PROFILE — no switch applies them or sets them aside */
 static bool not_in_profile(const struct omcid_persona *q, const struct omng_prow *r, u32 cls)
@@ -607,7 +619,7 @@ static void fact_row(struct omcid_profile *p, void *u, u32 i, const struct omng_
 	bool out0 = st0 && not_in_profile(q, r, 0u), out1 = st1 && not_in_profile(q, r, 1u);
 	bool hold = li >= 0 && holdable(p, (u32)li), prov = st1 && !out1;
 	bool m = (st0 && !out0) || (prov && !hold), h = prov && hold;
-	bool held_applies = li >= 0 && p->layer[li].consent;   /* R6 (A): the model the owner chose by name */
+	bool held_applies = li >= 0 && p->layer[li].consent;   /* R6 (A): a model only a name chooses */
 	if (!sw || *seen) {
 		row_set(l, i, OMCID_CS_REFUSED, OMCID_RW_TWICE);
 		return;
@@ -928,8 +940,12 @@ static void prof_core(struct omcid_profile *p, const struct omcid_prof_opts *c)
 		p->dying_gasp_by = OMCID_BY_PROFILE;
 	}
 	/* the settings of the cell loop (omcid_config.c): the profile's item over the model's member — `same` where they agree */
-	item_same(p, &ps, PP_CARD_IDENTITY, (ps.set >> PP_CARD_IDENTITY & 1u) &&
-		  ps.pick[PP_CARD_IDENTITY] == (d && d->cp_sync ? (u32)(d->cp_sync - 1u) : 0u));
+	{   /* (W1446 IDR: the owner's preset is `same` only where the model's derivation IS that preset) */
+		u8 pre[6], none[6] = { 0 };
+		omcid_card_preset(ps.pick[PP_CARD_IDENTITY], pre);
+		item_same(p, &ps, PP_CARD_IDENTITY, (ps.set >> PP_CARD_IDENTITY & 1u) &&
+			  !memcmp(pre, d && d->card_stated ? d->card : none, sizeof pre));
+	}
 	item_same(p, &ps, PP_IOP_MASK, (ps.set >> PP_IOP_MASK & 1u) && ps.num == (d && d->iop_set ? d->iop_mask : 0u));
 	p->pol_set = ps.set;   /* (every row an item states: its effect is laid below — a setting's by the cell loop) */
 	memcpy(p->pol_pick, ps.pick, sizeof p->pol_pick);
@@ -938,8 +954,8 @@ static void prof_core(struct omcid_profile *p, const struct omcid_prof_opts *c)
 	own = omcid_prof_own_rule(p);
 	rule_why = p->unsupported_from == OMCID_BY_PROFILE ? OMCID_PW_OWNER_RULE : OMCID_PW_OWN_RULE;
 	/* (A) the custom profile's switches, then which statement of which layer is in force: set aside (-), an installed model's
-	 * rows of a class its rows_in_force does not name (W1334 part O6b), held (provisional, the layer not the model the owner
-	 * chose by name, no +), else in force */
+	 * rows of a class its rows_in_force does not name (W1334 part O6b), held (provisional, the layer an automatic model or a
+	 * family, no +), else in force */
 	if (c && c->rows[OMNG_PROW_SWITCH])
 		rows_walk(p, c->rows[OMNG_PROW_SWITCH], OMNG_PROW_SWITCH, fact_row, &fs);
 	for (u32 l = 0; l < p->nlayer; l++) {
@@ -1026,11 +1042,12 @@ static void prof_shape(struct omcid_profile *p)
 static void layers_set(struct omcid_profile *p)
 {
 	p->nlayer = 0;
-	/* (A) the consent: the model the owner chose by name — and a model only a name can choose (no match list, or provisional
-	 * evidence: R1 never takes it by the identity) is always the owner's pick */
+	/* (A) the consent (omcid_persona_consents, the one function): a model only a name can choose (no match list, or provisional
+	 * evidence: R1 never takes it by the identity) — its provisional statements are in force for whoever picks it — or one whose
+	 * entry states `provisional_in_force` (the owner's decision in data, W1443 PF). Any other AUTOMATIC model's are in force for
+	 * nobody (only the owner's +model.KIND applies one): who chose it never changes what it presents (W1440 S1) */
 	if (p->base)
-		p->layer[p->nlayer++] = (struct omcid_layer){ p->base, p->base_by == OMCID_BASE_OWNER ||
-								  !omcid_persona_automatic(p->base) };
+		p->layer[p->nlayer++] = (struct omcid_layer){ p->base, omcid_persona_consents(p->base) };   /* profile-mutant:consent */
 	if (p->family)
 		p->layer[p->nlayer++] = (struct omcid_layer){ p->family, false };
 }
@@ -1318,8 +1335,8 @@ static void rows_fill(struct pview *v)
 		RIX("tm_option")->runs = "template";   /* the module runs the template's option whatever attribute 4 presents */
 	val_word(&RIX("ident_pad")->val, on && id->pad_space ? "space" : "nul", on && id->pad_space ? ' ' : 0);
 	val_word(&RIX("ident_pad")->base, d && d->ident_pad == 2u ? "space" : "nul", d && d->ident_pad == 2u ? ' ' : 0);
-	val_word(&RIX("card_identity")->val, CARD[on ? id->me6 % 3u : 0u], -1);
-	val_word(&RIX("card_identity")->base, CARD[d && d->cp_sync ? (d->cp_sync - 1u) % 3u : 0u], -1);
+	val_word(&RIX("card_identity")->val, CARD[on ? id->card_word % 3u : 0u], -1);
+	val_word(&RIX("card_identity")->base, CARD[d && d->card_stated ? omcid_card_word(d->card) % 3u : 0u], -1);
 	if (v->o)
 		val_num(&RIX("iop_mask")->val, v->o->iop_mask, 0);
 	else if (c->iop_src != OMCID_SRC_ARGV) {
@@ -1777,6 +1794,8 @@ static void k_class(struct sha256 *h, const struct omcid_persona *owner, const s
 		k_u32(h, 'H', lc->unsupported);   /* persona-mutant:key_unsupported */
 	/* W1297: the attributes only left out of the upload, a PM class and its sources, the OLT release it applies to */
 	k_u32(h, 'u', lc->not_uploaded);
+	if (lc->svc_tp)   /* W1447 part FH: the service the class names (only where stated: an entry without one keeps its key) */
+		k_u32(h, 'V', (u32)lc->svc_tp << 16 | (u32)lc->svc_vid << 8 | lc->svc_pcp);
 	k_u32(h, 'K', lc->unknown);
 	k_u32(h, 'P', lc->pm);
 	k_item(h, 'S', lc->src, sizeof lc->src);
@@ -2207,7 +2226,14 @@ static void keys_build(struct omcid_profile *p, const struct omcid_cfg *c)
 			k_u32(&h, 'L', d->leaves);
 		k_u32(&h, 'O', cell_num_or(d, 257, 2, ~0u));
 		k_u32(&h, 'M', cell_num_or(d, 256, 4, ~0u));
-		k_u32(&h, 'P', (u32)d->ident_pad << 8 | d->cp_sync);
+		{   /* (W1446 IDR: a preset keeps the key it had as cp_sync = 1 + its word; any other derivation, kind by kind) */
+			u8 pre[6];
+			u32 w = omcid_card_word(d->card);
+			omcid_card_preset(w, pre);
+			k_u32(&h, 'P', (u32)d->ident_pad << 8 | (d->card_stated ? 1u + w : 0u));
+			for (u32 i = 0; d->card_stated && memcmp(pre, d->card, sizeof pre) && i < sizeof d->card; i++)
+				k_u32(&h, 'C', d->card[i]);
+		}
 		k_u32(&h, 'I', d->iop_set ? d->iop_mask : 0u);
 		k_u32(&h, 'J', d->iop_set);
 		k_u32(&h, 'A', d->unsupported);
@@ -2486,7 +2512,7 @@ static const char *inst_known(const struct omcid_persona *d)
 
 /* W1334 §5.6 persona.base.instances (part M1b): WHOSE instances the OLT is shown — the stock ONT's (`oem`: the model's own text
  * is the shape in force, or rows it states are in force) or the module's —, what the model document holds of them (`known`),
- * whether rows it states are HELD (provisional on a model the identity chose, no owner's switch: §5.5 (A) — rows the owner SET
+ * whether rows it states are HELD (provisional on an automatic model, no owner's switch: §5.5 (A) — rows the owner SET
  * ASIDE with -device.instances are not held, they are the owner's choice; rows an installed model's rows_in_force leaves out
  * are not in the profile, omcid_profile.h R6 (A)) and the model's words (its values_not_decoded). null =
  * no model in force. (Since part M2 the MIB is built from the rows in force — omcid_mibfile.c —, so `oem` is what the OLT reads) */
@@ -2513,6 +2539,7 @@ static void instances_render(const struct omcid_rb_ops *rb, const struct omcid_p
 	rb->str(rb->u, "known", inst_known(d));
 	rb->boolean(rb->u, "held", held);
 	omcid_rb_kstr(rb, "words", d->inst ? d->inst->words : NULL);
+	rb->u32(rb->u, "value_unknown", d->inst ? d->inst->value_unknown : 0);   /* W1440 S3J: counted at the compile */
 	rb->table_close(rb->u);
 }
 
@@ -2849,7 +2876,7 @@ static void cell_policy(const struct omcid_rb_ops *rb, const struct pview *v, u3
 	} else {   /* the two settings: THE CELL LOOP's rows (their model member, the layer under_from names) */
 		const struct omcid_prof_cell *c = &p->cell[omcid_prof_row(pp->name)];
 		ufrom = c->under_from;
-		um = ufrom != OMCID_BY_MODEL || !d ? 0u : r == PP_CARD_IDENTITY ? (d->cp_sync ? d->cp_sync - 1u : 0u) : d->iop_mask;
+		um = ufrom != OMCID_BY_MODEL || !d ? 0u : r == PP_CARD_IDENTITY ? (d->card_stated ? omcid_card_word(d->card) : 0u) : d->iop_mask;
 		im = own ? (pp->words ? p->pol_pick[r] : p->pol_num) : um;
 	}
 	ifrom = own ? (u8)OMCID_BY_PROFILE : ufrom;
@@ -2924,6 +2951,8 @@ static bool class_held(const struct mib *mib, u16 cls)
 	return g_all_held || (mib && mib_me_next((struct mib *)mib, cls, NULL)) || omcid_accept_class_held(cls);
 }
 
+static const struct omcid_persona *fid_device(const struct omcid_persona *d, const struct omcid_library *lib);   /* (W1446 FL) */
+static void fid_render(const struct omcid_rb_ops *rb, const struct omcid_persona *fd);
 void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_cfg *c, const struct omcid_opts *o,
 			     const struct mib *mib)
 {
@@ -3018,7 +3047,17 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 	omcid_rb_kstr(rb, "match", d ? ev_word(d->evidence) : NULL);
 	rb->u32(rb->u, "lines", d ? d->nlines : 0u);
 	evfrom_render(rb, "from", d);
+	/* W1443 PF: the owner's consent in data, as the entry states it (null = not stated) — always present */
+	if (d && d->pif) {
+		rb->table_open(rb->u, "provisional_in_force");
+		rb->str(rb->u, "by", "owner");
+		omcid_rb_kstr(rb, "date", d->pif_date);
+		rb->table_close(rb->u);
+	} else {
+		rb->null(rb->u, "provisional_in_force");
+	}
 	rb->table_close(rb->u);
+	fid_render(rb, fid_device(d, lib));   /* W1446 FL: the model's fidelity (null with no model, or none) */
 	/* W1334 §5.6 (part O5a (4)): THE RESOLVED HALF of every row, from the kept halves — the carrier of the shape, the answer rule
 	 * (the row `unsupported`) and the Dying Gasp rule (the row `dying_gasp`, which the reboot path reads: omng_line_doc_dying_gasp);
 	 * part O9 removed r683's shape, accept and dying_gasp beside it */
@@ -3088,6 +3127,8 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 	}
 	rb->array_close(rb->u);
 	omcid_persona_record_render(rb);
+	omcid_present_render(rb);   /* W1440 S3: the instances the OLT is shown that the engine does not run (presented[]) */
+	omcid_present_not_run_render(rb);   /* W1440 S4c: the QoS page's data — "configured, not run as asked" (bound models only) */
 	rb->table_close(rb->u);
 }
 
@@ -3395,6 +3436,91 @@ static void lib_cells(const struct omcid_rb_ops *rb, const struct omcid_persona 
 	rb->array_close(rb->u);
 }
 
+/* W1446 FL: THE DEVICE A PROFILE'S FIDELITY IS READ FROM — a shipped device its own entry; a profile document the shipped
+ * device its export was made from (based_on); none (NULL) else, and where that device carries no entry */
+static const struct omcid_persona *fid_device(const struct omcid_persona *d, const struct omcid_library *lib)
+{
+	if (!d)
+		return NULL;
+	if (!d->local)
+		return d->fid ? d : NULL;
+	for (u32 i = 0; d->based_on && lib && i < lib->ndev; i++)
+		if (!lib->p[i].local && str_eq(lib->p[i].name, d->based_on))
+			return lib->p[i].fid ? &lib->p[i] : NULL;
+	return NULL;
+}
+
+/* THE STATEMENT's small members, one writer for both documents: g (the grade), l (the line), s (the source), k / i / u / p (the
+ * decision values known, inferred, unknown, the unit's own or live — p null until fidelity.json states it, part FT3), z (the zero
+ * bytes); f NULL = each null (library.json: a device with no entry) */
+static void fid_statement(const struct omcid_rb_ops *rb, const struct omcid_fid *f)
+{
+	static const char *const NUM[] = { "k", "i", "u" };
+	if (f) {
+		rb->u32(rb->u, "g", f->g);
+		rb->str(rb->u, "l", omcid_fid_word(0, f->l));
+		rb->str(rb->u, "s", omcid_fid_word(1, f->s));
+		rb->u32(rb->u, "k", f->k);
+		rb->u32(rb->u, "i", f->i);
+		rb->u32(rb->u, "u", f->u);
+		if (f->has_p)
+			rb->u32(rb->u, "p", f->p);
+		else
+			rb->null(rb->u, "p");
+		rb->u32(rb->u, "z", f->z);
+		return;
+	}
+	rb->null(rb->u, "g");
+	rb->null(rb->u, "l");
+	rb->null(rb->u, "s");
+	for (u32 i = 0; i < ARRAY_LEN(NUM); i++)
+		rb->null(rb->u, NUM[i]);
+	rb->null(rb->u, "p");
+	rb->null(rb->u, "z");
+}
+
+/* persona.json `fidelity` (always present): null, or the entry {g, l, s, k, i, u, z, ua, asks} + asked_unknown (part RU's
+ * omcid_asked_unknown_render: the ones of ua this line's OLT read) */
+static void fid_render(const struct omcid_rb_ops *rb, const struct omcid_persona *fd)
+{
+	const struct omcid_fid *f = fd ? fd->fid : NULL;
+	if (!f) {
+		rb->null(rb->u, "fidelity");
+		return;
+	}
+	rb->table_open(rb->u, "fidelity");
+	fid_statement(rb, f);
+	rb->array_open(rb->u, "ua");
+	for (u32 i = 0; i < f->nua; i++)
+		rb->str(rb->u, NULL, f->ua[i]);
+	rb->array_close(rb->u);
+	rb->array_open(rb->u, "asks");
+	for (u32 i = 0; i < f->nasks; i++)
+		rb->str(rb->u, NULL, f->asks[i]);
+	rb->array_close(rb->u);
+	/* W1446 RU (I3): of those unknown attributes, the ones this line's OLT read, with the count (omcid_asked.c: a CLASS.WORD value
+	 * — 262.in_use — names no attribute a Get reads, and is left out there) */
+	omcid_asked_unknown_render(rb, f->ua, f->nua);
+	rb->table_close(rb->u);
+}
+
+u64 omcid_profile_fid_reads(const struct omcid_cfg *c, u32 *sum)
+{
+	const struct omcid_library *lib = c && c->from_uci ? c->lib : omcid_library_current();
+	const struct omcid_persona *fd = c ? fid_device(c->prof.base, lib) : NULL;
+	u64 set = 0;
+	*sum = 0;
+	for (u32 i = 0; fd && i < fd->fid->nua; i++) {
+		unsigned cl = 0, at = 0;
+		char tail;
+		u32 r = sscanf(fd->fid->ua[i], "%u.%u%c", &cl, &at, &tail) == 2 ? omcid_asked_reads((u16)cl, (u8)at) : 0u;
+		if (r)
+			set |= 1ull << i;
+		*sum = *sum + r < *sum ? 0xffffffffu : *sum + r;
+	}
+	return set;
+}
+
 void omcid_profile_library_render(const struct omcid_rb_ops *rb, const struct omcid_library *lib)
 {
 	const char *const *w;
@@ -3433,6 +3559,11 @@ void omcid_profile_library_render(const struct omcid_rb_ops *rb, const struct om
 		rb->table_open(rb->u, "instances");
 		rb->str(rb->u, "known", inst_known(d));
 		rb->table_close(rb->u);
+		{   /* W1446 FL: the picker's statement — the fidelity entry's small members of the device the entry stands on (null: none;
+		     * its ua / asks are persona.json's, for the model in force) */
+			const struct omcid_persona *fd = fid_device(d, lib);
+			fid_statement(rb, fd ? fd->fid : NULL);
+		}
 		rb->table_close(rb->u);
 	}
 	rb->array_close(rb->u);
@@ -3454,6 +3585,22 @@ void omcid_profile_library_render(const struct omcid_rb_ops *rb, const struct om
 	for (w = omng_prow_action_words(); *w; w++)
 		rb->str(rb->u, NULL, *w);
 	rb->array_close(rb->u);
+	/* W1446 FL: the asks table, once ({ID: {where, family, cmds, doc}}; the pages hold the texts) */
+	rb->table_open(rb->u, "fidelity_asks");
+	for (u32 i = 0; lib && i < lib->nfasks; i++) {
+		const struct omcid_fid_ask *a = &lib->fasks[i];
+		rb->table_open(rb->u, a->id);
+		rb->str(rb->u, "where", a->where);
+		rb->str(rb->u, "family", a->family);
+		rb->array_open(rb->u, "cmds");
+		for (u32 k = 0; k < a->ncmds; k++)
+			rb->str(rb->u, NULL, a->cmds[k]);
+		rb->array_close(rb->u);
+		rb->str(rb->u, "doc", a->doc);
+		rb->boolean(rb->u, "private", a->priv);
+		rb->table_close(rb->u);
+	}
+	rb->table_close(rb->u);
 }
 
 /* =================================================================================================== THE EXPORT */
@@ -3497,6 +3644,8 @@ static void x_attr_list(const struct omcid_rb_ops *rb, const char *key, u16 mask
 struct xcells {
 	const struct omcid_rb_ops *rb;
 	const struct omcid_profile *p;
+	const struct omcid_persona *tm_modes;   /* W1444 TM: the model whose 256.4 per-mode values travel with the cell (NULL: the
+						 * owner's own value is in force — it wins in every mode) */
 	char done[OMCID_PROF_ROWS][12];
 	u32 n;
 };
@@ -3553,6 +3702,21 @@ static void x_cell_bytes(struct xcells *xc, const char *coord, const u8 *b, u32 
 	x_done(xc, coord);
 }
 
+/* W1444 TM: cell 256.4's per-mode values (the model's `modes`), inside the open cell */
+static void x_tm_modes(struct xcells *xc, const char *coord)
+{
+	const struct omcid_persona *d = xc->tm_modes;
+	if (!d || !d->ntm_mode || !str_eq(coord, "256.4"))
+		return;
+	xc->rb->table_open(xc->rb->u, "modes");
+	for (u8 i = 0; i < d->ntm_mode; i++) {
+		xc->rb->table_open(xc->rb->u, d->tm_mode[i]);
+		xc->rb->u32(xc->rb->u, "v", d->tm_mode_v[i]);
+		xc->rb->table_close(xc->rb->u);
+	}
+	xc->rb->table_close(xc->rb->u);
+}
+
 static void x_cell_num(struct xcells *xc, const char *coord, u32 v, const char *inferred)
 {
 	const struct omcid_rb_ops *rb = xc->rb;
@@ -3560,6 +3724,7 @@ static void x_cell_num(struct xcells *xc, const char *coord, u32 v, const char *
 	rb->u32(rb->u, "v", v);
 	if (inferred && inferred[0])   /* (absent, never null: the loader takes a text or nothing) */
 		rb->str(rb->u, "inferred", inferred);
+	x_tm_modes(xc, coord);
 	rb->table_close(rb->u);
 	x_done(xc, coord);
 }
@@ -3599,6 +3764,7 @@ static void x_cells_rest(struct xcells *xc)
 		if (u->state != OMCID_CELL_VALUE) {   /* profile-mutant:export_cell_state */
 			xc->rb->table_open(xc->rb->u, f->cell);
 			xc->rb->str(xc->rb->u, u->state == OMCID_CELL_PER_UNIT ? "per_unit" : "not_known", u->words);
+			x_tm_modes(xc, f->cell);
 			xc->rb->table_close(xc->rb->u);
 			x_done(xc, f->cell);
 		} else if (r->from == OMCID_BY_MODEL) {
@@ -3855,6 +4021,14 @@ static void x_class(const struct omcid_rb_ops *rb, const struct omcid_persona *o
 	 * items above, a bare entry's of omcid's class): the loader reads the list back after the set it names them in */
 	x_attr_list(rb, "unsupported", lc->unsupported);   /* persona-mutant:export_unsupported */
 	x_attr_list(rb, "not_uploaded", lc->not_uploaded);
+	if (lc->svc_tp) {   /* W1447 part FH: the service the class names, as the loader reads it */
+		rb->table_open(rb->u, "service");
+		rb->u32(rb->u, "tp_attr", lc->svc_tp);
+		rb->u32(rb->u, "vid_attr", lc->svc_vid);
+		if (lc->svc_pcp)
+			rb->u32(rb->u, "pcp_attr", lc->svc_pcp);
+		rb->table_close(rb->u);
+	}
 	if (lc->nrefuse) {
 		rb->array_open(rb->u, "refuse");
 		for (u8 i = 0; i < lc->nrefuse; i++) {
@@ -4150,10 +4324,32 @@ static u32 x_classes(const struct omcid_rb_ops *rb, const struct omcid_profile *
 		rb->array_close(rb->u);
 	return ne;
 }
+/* W1446 IDR: THE CARD-IDENTITY DERIVATION in an export's `cp_hw_ver_sync` — a preset's word (0 | 1 | all: as every export wrote it),
+ * else the object {"KIND": SOURCE} the loader reads (omcid_library.c) */
+static void card_put(const struct omcid_rb_ops *rb, const u8 *card)
+{
+	static const char *const W[] = { "0", "1", "all" };
+	u8 pre[6];
+	u32 w = omcid_card_word(card);
+	unsigned kc, ka, kw;
+	char k[16];
+	omcid_card_preset(w, pre);
+	if (!memcmp(pre, card, sizeof pre)) {
+		rb->str(rb->u, "cp_hw_ver_sync", W[w % 3u]);
+		return;
+	}
+	rb->table_open(rb->u, "cp_hw_ver_sync");
+	for (u32 i = 0; i < 6u && gk_ucell_kind(i, &kc, &ka, &kw); i++)
+		if (card[i]) {
+			snprintf(k, sizeof k, "%u.%u", kc, ka);
+			rb->str(rb->u, k, gk_card_src_word(card[i]));
+		}
+	rb->table_close(rb->u);
+}
+
 
 int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cfg *c, char *why, size_t cap)
 {
-	static const char *const CARD[] = { "0", "1", "all" };
 	u16 ids[EFF_IDS];
 	const struct omcid_profile *p = &c->prof;
 	const struct omcid_persona *d = p->base, *s = p->family;
@@ -4161,7 +4357,7 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 	const struct omcid_persona *mq = ml < 0 ? NULL : omcid_prof_layer(p, (u32)ml);
 	struct eff_fixed fx[3u * OMNG_PROW_MAX];
 	struct chg_x cx = { rb };
-	struct xcells xc = { .rb = rb, .p = p };
+	struct xcells xc = { .rb = rb, .p = p, .tm_modes = c->id.tm_owner ? NULL : p->base };
 	struct pview v;
 	char name[28], *rows_txt = NULL;
 	const char *w;
@@ -4336,7 +4532,7 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 	if (omcid_prof_from(p, "ident_pad") != OMCID_BY_MODULE)
 		rb->str(rb->u, "ident_pad", c->id.pad_space ? "space" : "nul");
 	if (omcid_prof_from(p, "card_identity") != OMCID_BY_MODULE)
-		rb->str(rb->u, "cp_hw_ver_sync", CARD[c->id.me6 % 3u]);
+		card_put(rb, c->id.card_src);
 	if (omcid_prof_from(p, "iop_mask") != OMCID_BY_MODULE && v.row[omcid_prof_row("iop_mask")].val.known) {
 		u32 m = 0;
 		(void)parse_u32_full(v.row[omcid_prof_row("iop_mask")].val.text, 10, &m);
@@ -4375,7 +4571,8 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 		rb->str(rb->u, "mib_rows_text", rows_txt);
 		rb->array_open(rb->u, "rows_in_force");
 		for (u8 e = 0; e < 2u; e++)   /* (the rows' two evidence classes, in the key's order) */
-			if (ml >= 0 && omcid_prof_in(p, OMCID_PF_INSTANCES, (u32)ml, e ? OMCID_PEV_PROVISIONAL : OMCID_PEV_MODEL))
+			if (ml >= 0 && (omcid_prof_in(p, OMCID_PF_INSTANCES, (u32)ml, e ? OMCID_PEV_PROVISIONAL : OMCID_PEV_MODEL) ||
+					(e && !rows_prov(d) && omcid_persona_consent_of(d))))   /* (W1443 RT) */
 				rb->str(rb->u, NULL, e ? "provisional" : "model");   /* profile-mutant:export_rows_in_force */
 		rb->array_close(rb->u);
 	}

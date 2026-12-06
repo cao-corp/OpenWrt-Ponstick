@@ -477,7 +477,7 @@ msgstr "Система"
 msgid "System running in recovery (initramfs) mode."
 msgstr "Система работает в режиме восстановления (initramfs)."
 
-#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-select.js:722
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-select.js:736
 msgid "Table"
 msgstr "Таблица"
 

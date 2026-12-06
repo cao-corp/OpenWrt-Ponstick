@@ -110,9 +110,12 @@ def golden(a):
         ["fsqm.peak_used", "fsqm.min_free", "fsqm.pool", "fsqm.peak_state", "fsqm.t4u_irqs", "alarm.any"] + \
         ["alarm." + GA_ID.get(f, f) for f in GA_FIELDS] + ["alarm.%s.sets" % GA_ID.get(f, f) for f in GA_FIELDS[:14]] + \
         ["alarm.sets", "alarm.latch_resets"] + ["cpu.util0_pm", "cpu.util1_pm"] + \
-        ["pon.tree_us_pm", "pon.tree_us_max_pm", "pon.tree_us_class"]
+        ["pon.tree_us_pm", "pon.tree_us_max_pm", "pon.tree_us_class"] + \
+        ["pon.tree_us_mean_pm", "pon.own_ds_kbps", "pon.mc_ds_kbps", "pon.tree_ds_pm", "pon.tree_ds_max_pm", "pon.sweep_state"] + \
+        ["pon.ds_ports", "pon.ds_ports_enc", "pon.us_refused_ps", "lane.rx_err_ps", "lane.loss_absorbed", "lane.loss_down"]
     # ^ DESIGN §17.2 (phase 5), then W638 (port_scoping/a4_specs/W638_measurable_gaps.md §12), then W659 (TASKS #546: W653's views,
-    #   port_scoping/a4_specs/W659_546_sampler_rows.md), then #535's per-CPU rows (2026-10-07), then W1269's PON tree rows (TASKS #771)
+    #   port_scoping/a4_specs/W659_546_sampler_rows.md), then #535's per-CPU rows (2026-10-07), then W1269's PON tree rows (TASKS #771),
+    #   then W1436's shared-fibre rows (/proc/driver/onu/pon_load), then W1437 YL's owner rows
     check("golden.contract_ids", sorted(ids) == sorted(want), (sorted(set(want) - set(ids)), sorted(set(ids) - set(want))))
     r = subprocess.run([a.unit, "--emit", work], capture_output=True, text=True)
     if r.returncode != 0:

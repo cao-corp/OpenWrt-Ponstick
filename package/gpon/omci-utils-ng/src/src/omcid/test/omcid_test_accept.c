@@ -343,14 +343,129 @@ static void t_accept_exceptions(void)
 		       "accept: a MIB reset empties the store and gives its mapping back");
 	}
 	mib_reset(&M);
-	/* a persona selected: its own rule (the FGW6's promiscuous answer stores nothing) */
+	/* a persona selected: its own rule answers (the FGW6's promiscuous 0); nothing answers from the write — it is the engine's
+	 * record only (part C7: t_accept_model_record) */
 	omcid_test_persona_set(omcid_persona_find("fgw6"));
 	(void)omcid_mib_origin(&M, OMCID_ORIGIN_OLT);
 	expect(olt(OMCI_ACT_CREATE, 292, 1, c, 2) == OMCI_MR_OK && omcid_accept_kind(292, 1, NULL) == 0,
-	       "accept: under a persona its own rule answers (promiscuous: nothing stored)");
+	       "accept: under a persona its own rule answers (promiscuous: nothing kept that answers)");
 	omcid_test_persona_set(NULL);
 }
 OMCID_UTEST(t_accept_exceptions);
+
+/* W1430 (f), W1440 part C7: WHAT THE OLT CONFIGURED ON WHAT THE MODULE LACKS IS THE ENGINE'S RECORD under a model's own `success`
+ * rule (the FGW6's) as under the default policy — the ANSWER stays the model's, byte for byte: every write is answered and counted
+ * as the rule answers it, and a Get of a recorded instance answers exactly as a Get of an id nobody wrote (no Get reads the record);
+ * the placement's readers see the record (ME 171's rows included); a Delete ends it; a growth the memory floor refuses records
+ * nothing and changes nothing else (no refusal noted). Under a `refuse` model nothing is recorded */
+static void t_accept_model_record(void)
+{
+	const struct omcid_persona *fgw6 = omcid_persona_find("fgw6"), *own = omcid_persona_find("ma5671a_own");
+	u8 c[32], ref[OMCI_FRAME_MAX], m0;
+	u32 before, rlen, nrf0, nrf1, full0 = 0, full1 = 1;
+	bool rec = false;
+	expect(fgw6 && own && fgw6->unsupported == OMCID_UNSUP_SUCCESS && own->unsupported == OMCID_UNSUP_REFUSE,
+	       "model record: the library has fgw6 (success) and ma5671a_own (refuse)");
+	if (!fgw6 || !own)
+		return;
+	fix();
+	omcid_test_persona_set(fgw6);
+	(void)omcid_mib_origin(&M, OMCID_ORIGIN_OLT);
+	m0 = mds();
+	before = g_issued;
+	/* a Create the module refuses (ME 84 with no ME 47): the rule's 0, one data-sync step, recorded, nothing that answers */
+	expect(filter84(0x0e01, 100, 0x10) == OMCI_MR_OK && zero_from(1) && mds() == (u8)(m0 + 1) && !mib_me_find(&M, 84, 0x0e01) &&
+	       omcid_accept_kind(84, 0x0e01, NULL) == 0 && omcid_accept_recorded(84, 0x0e01, &rec) == 1 && rec &&
+	       g_issued == before,
+	       "model record: fgw6 — ME 84 with no ME 47 -> 0 (the rule's), counted once, RECORDED (created, record only), no driver call");
+	/* its Get answers as a Get of an id nobody wrote does — never from the record */
+	expect(olt_get(84, 0x0e02, 0x6000) == OMCI_MR_OK, "model record: fgw6 — the reference Get (an id nobody wrote)");
+	rlen = g_r.content_len;
+	memcpy(ref, g_r.content, rlen);
+	expect(olt_get(84, 0x0e01, 0x6000) == OMCI_MR_OK && g_r.content_len == rlen && !memcmp(g_r.content, ref, rlen) &&
+	       g_r.content[3] != 0x10,
+	       "model record: fgw6 — the Get of the recorded ME 84 answers byte for byte as the Get of an id nobody wrote");
+	/* a Set of it: the rule's answer, the record follows it (still created) */
+	memset(c, 0, sizeof c);
+	c[0] = 0x40; c[2] = 0x12;
+	expect(olt(OMCI_ACT_SET, 84, 0x0e01, c, 3) == OMCI_MR_OK && zero_from(1) && mds() == (u8)(m0 + 2) &&
+	       omcid_accept_recorded(84, 0x0e01, NULL) == 1 && omcid_accept_kind(84, 0x0e01, NULL) == 0,
+	       "model record: fgw6 — a Set of it -> 0, counted, the record keeps it (created)");
+	/* a Set of an instance the module lacks (PPTP 0x0102): recorded configured; its Get as an unwritten id's */
+	memset(c, 0, sizeof c);
+	c[0] = 0x81; c[2] = 0; c[3] = 0x06; c[4] = 0x60;
+	expect(olt(OMCI_ACT_SET, 11, 0x0102, c, 5) == OMCI_MR_OK && zero_from(1) && mds() == (u8)(m0 + 3) &&
+	       omcid_accept_recorded(11, 0x0102, &rec) == 2 && rec && omcid_accept_kind(11, 0x0102, NULL) == 0,
+	       "model record: fgw6 — a Set of PPTP 0x0102 the module lacks -> 0, RECORDED (configured)");
+	expect(olt_get(11, 0x0103, 0x0100) == OMCI_MR_OK, "model record: fgw6 — the reference Get of PPTP 0x0103");
+	rlen = g_r.content_len;
+	memcpy(ref, g_r.content, rlen);
+	expect(olt_get(11, 0x0102, 0x0100) == OMCI_MR_OK && g_r.content_len == rlen && !memcmp(g_r.content, ref, rlen),
+	       "model record: fgw6 — the Get of the recorded PPTP answers byte for byte as the Get of an id nobody wrote");
+	{
+		s32 admin = 0;
+		expect(omcid_accept_configured_next(11, -1, &admin) == 0x0102 && omcid_accept_class_held(11),
+		       "model record: fgw6 — the record's readers see the configured PPTP");
+	}
+	/* ME 171 on an absent PPTP + a rule row: the placement's reader (R5) gets the entity and its row */
+	memset(c, 0, sizeof c);
+	c[0] = 2; c[1] = 0x01; c[2] = 0x02;
+	before = g_issued;
+	expect(olt(OMCI_ACT_CREATE, 171, 0x0102, c, 3) == OMCI_MR_OK && omcid_accept_recorded(171, 0x0102, NULL) == 1 &&
+	       omcid_accept_kind(171, 0x0102, NULL) == 0 && !mib_me_find(&M, 171, 0x0102),
+	       "model record: fgw6 — ME 171 on an absent PPTP -> 0, recorded (created)");
+	{
+		u8 row[18];
+		const struct me *e;
+		u32 len = 0;
+		const u8 *r0;
+		memset(row, 0, sizeof row);
+		set_be16(row, 0x0400);
+		row[2] = 0xf8; row[6] = 0xf8; row[10] = 0x40; row[13] = 0x0c; row[14] = 0x80; row[15] = 0x00;
+		expect(olt(OMCI_ACT_SET, 171, 0x0102, row, 18) == OMCI_MR_OK && zero_from(1),
+		       "model record: fgw6 — a rule row Set on it -> 0");
+		e = omcid_accept_created_next(171, NULL);
+		r0 = e ? omcid_accept_row_at(e, 6, 0, &len) : NULL;
+		expect(e && e->instance == 0x0102 && r0 && len == 16 && r0[11] == 0x0c && !omcid_accept_row_at(e, 6, 1, NULL),
+		       "model record: fgw6 — the placement's reader gets the recorded ME 171 and its one row");
+		memset(c, 0, sizeof c);
+		c[0] = 0x04;
+		expect(olt(OMCI_ACT_GET, 171, 0x0102, c, 2) == OMCI_MR_OK && get_be32(g_r.content + 3) == 0,
+		       "model record: fgw6 — a Get of its rule table is not read from the record (size 0)");
+		expect(g_issued == before, "model record: fgw6 — nothing of ME 171 driven");
+	}
+	/* a Delete ends the record; a Create of an id the record holds starts it again */
+	expect(olt(OMCI_ACT_DELETE, 84, 0x0e01, NULL, 0) == OMCI_MR_OK && omcid_accept_recorded(84, 0x0e01, NULL) == 0,
+	       "model record: fgw6 — its Delete -> 0, the record of it ends");
+	expect(filter84(0x0e01, 101, 0x10) == OMCI_MR_OK && filter84(0x0e01, 102, 0x10) == OMCI_MR_OK &&
+	       omcid_accept_recorded(84, 0x0e01, NULL) == 1 && omcid_accept_stored(NULL) == 3,
+	       "model record: fgw6 — a Create again (twice: the rule's 0 each time, not 7) -> one record of it");
+	/* the memory floor: a store with no room records nothing — the answer and the owner's refusals as without the record */
+	mib_reset(&M);
+	(void)omcid_mib_origin(&M, OMCID_ORIGIN_OLT);
+	(void)omcid_persona_refusals(NULL, &nrf0);
+	(void)omcid_accept_stored(&full0);
+	omcid_rows_mem_set(low_mem, NULL);
+	expect(filter84(0x0e05, 100, 0x10) == OMCI_MR_OK && zero_from(1) && omcid_accept_recorded(84, 0x0e05, NULL) == 0 &&
+	       omcid_resource_cause() == OMCID_RES_NONE,
+	       "model record: fgw6 — the store refused by the memory floor -> the answer 0 all the same, nothing recorded, no cause");
+	omcid_rows_mem_set(NULL, NULL);
+	(void)omcid_persona_refusals(NULL, &nrf1);
+	expect(nrf1 == nrf0 && omcid_accept_stored(&full1) == 0 && full1 == full0,
+	       "model record: fgw6 — the floor's refusal of the record is no refusal of the OLT's request (none noted or counted)");
+	/* a `refuse` model: the OLT is told — nothing recorded */
+	omcid_test_persona_set(own);
+	mib_reset(&M);
+	(void)omcid_mib_origin(&M, OMCID_ORIGIN_OLT);
+	memset(c, 0, sizeof c);
+	c[0] = 0x81; c[2] = 0; c[3] = 0x06; c[4] = 0x60;
+	expect(filter84(0x0e01, 100, 0x10) == OMCI_MR_PARAM_ERR && olt(OMCI_ACT_SET, 11, 0x0102, c, 5) == OMCI_MR_UNKNOWN_ME_INST &&
+	       omcid_accept_recorded(84, 0x0e01, NULL) == 0 && omcid_accept_recorded(11, 0x0102, NULL) == 0 &&
+	       omcid_accept_stored(NULL) == 0,
+	       "model record: ma5671a_own (refuse) — the refusals stand (3, 5), nothing recorded");
+	omcid_test_persona_set(NULL);
+}
+OMCID_UTEST(t_accept_model_record);
 
 static u64 g_fake_ms;
 static u64 fake_now(void) { return g_fake_ms; }

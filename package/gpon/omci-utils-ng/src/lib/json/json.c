@@ -302,17 +302,34 @@ long jv_bytes(struct jv v, u8 *out, u32 cap)
 
 bool jv_s64(struct jv v, s64 *x)
 {
-	s64 r = 0;
+	/* W1433 AU4 (APP-07): the exact s64 range (until AU4 a bound 16 times too small refused values from about 5.8e17) and the
+	 * WHOLE token: after the integer only a JSON fraction / exponent (cut, as before), never other text ("12abc") */
+	u64 r = 0;
 	u32 i = 0;
 	bool neg = false;
 	if (!v.n) return false;
 	if (v.p[0] == '-') { neg = true; i = 1; }
+	u64 lim = neg ? (u64)INT64_MAX + 1u : (u64)INT64_MAX;
 	if (i >= v.n || v.p[i] < '0' || v.p[i] > '9') return false;
 	for (; i < v.n && v.p[i] >= '0' && v.p[i] <= '9'; i++) {
-		if (r > (s64)0x0ccccccccccccccLL) return false;
-		r = r * 10 + (v.p[i] - '0');
+		u32 d = (u32)(v.p[i] - '0');
+		if (r > (lim - d) / 10u) return false;
+		r = r * 10u + d;
 	}
-	*x = neg ? -r : r;
+	if (i < v.n && v.p[i] == '.') {
+		u32 s = ++i;
+		while (i < v.n && v.p[i] >= '0' && v.p[i] <= '9') i++;
+		if (i == s) return false;
+	}
+	if (i < v.n && (v.p[i] == 'e' || v.p[i] == 'E')) {
+		i++;
+		if (i < v.n && (v.p[i] == '+' || v.p[i] == '-')) i++;
+		u32 s = i;
+		while (i < v.n && v.p[i] >= '0' && v.p[i] <= '9') i++;
+		if (i == s) return false;
+	}
+	if (i != v.n) return false;
+	*x = neg ? (r ? -(s64)(r - 1u) - 1 : 0) : (s64)r;
 	return true;
 }
 

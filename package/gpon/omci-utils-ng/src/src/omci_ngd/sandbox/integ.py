@@ -522,10 +522,12 @@ def scen_json(top, binary):
     s.proc.send_signal(signal.SIGUSR1)
     ok = wait_for(lambda: s.doc() is not None, 2.0, 0.02)
     check("json.recreated_on_dump", bool(ok))
-    check("json.no_temp_left", not [n for n in os.listdir(s.p("var/run/omci-ng")) if n.endswith(".tmp")],
-          str(os.listdir(s.p("var/run/omci-ng"))))
     rc = s.stop()
     check("json.sigterm_rc0", rc == 0, str(rc))
+    # read once the daemon has ended: while it runs, live_now.json's writer (a temporary file, then a rename, every tick) may
+    # have its .tmp in the folder at any instant — a listing then is a race, not a file left behind (a loaded mutation run, 2026-11-29)
+    check("json.no_temp_left", not [n for n in os.listdir(s.p("var/run/omci-ng")) if n.endswith(".tmp")],
+          str(os.listdir(s.p("var/run/omci-ng"))))
 
 
 def scen_reconnect(top, binary):

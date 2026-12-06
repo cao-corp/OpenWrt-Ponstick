@@ -43,13 +43,35 @@
  *                       series: [8 colours], state: { 0..7: colour }, alpha(c, a), ink(c, under) -> text colour on c }
  *                     every value an 'rgb(…)'/'rgba(…)' string a canvas takes, resolved at DRAW time inside el (default #view);
  *                     reliable false = the theme-independent set (no background known, or the text does not read on it)
- *   watch(fn, {global}?) -> stop()   calls fn when the theme's tokens may have changed; the charts redraw from tokens() on it.
- *                     Bound to the page it was made on (footstrap's SPA router keeps this module): it stops itself once another page
- *                     is shown, unless global
+ *   coords(svg)    -> svg   a drawing laid out in coordinates keeps left-to-right in a right-to-left page (set on its root)
+ *   watch(fn, { global?, node? }) -> stop()   calls fn when the theme's tokens may have changed (a dark mode, palette or wallpaper
+ *                     switched live); the charts redraw from tokens() on it. Page-owned like own() (footstrap's SPA router keeps
+ *                     this module): let go once another page is shown or opts.node has left the document, unless global
  *   on(target, type, fn, { global?, node?, passive?, capture? }) -> stop()   a window / document listener bound to its page the
  *                     same way (footstrap's router clears a view's setInterval timers, never its listeners): it removes itself at
  *                     its first call after another page is shown, or once opts.node has been in the document and left it (a second
- *                     visit of the same page); every add and every call also drops the other stale ones
+ *                     visit of the same page); every add and every call also drops the other stale ones, and so does every change
+ *                     of the document while one is held
+ *   own(stop, { node? }) -> stop()   any other page-owned resource (an IntersectionObserver, …) let go the same way: stop() runs
+ *                     once, when another page is shown or opts.node has been in the document and left it
+ *   content(node, children) -> what LuCI's dom.content() returns: the box's content replaced, and THE READER STAYS WHERE HE IS
+ *                     (W1410). The ONE way our pages replace what a box holds (no bare dom.content in luci-app-gpon: luci_replay
+ *                     --hold says so). The first replacement of a task notes the elements of #view at the reading line (the
+ *                     viewport's top, below what is pinned there) and at 1/4, 1/2, 3/4 of the window below it, and where they
+ *                     stand; once the task's DOM work and every observer's reaction to it are done (a MutationObserver of this
+ *                     module: created after the theme's own, so it runs after the theme re-fitted what it replaced — footstrap
+ *                     stacks a fresh table on a phone while the reader scrolls, 365 px on Under the hood's interrupt table), the
+ *                     page's scroll position is moved by however far the first of them still found moved: by node while it is in
+ *                     the document, inside a re-drawn box by its place in the new content (the same child path, the same tags);
+ *                     none found, the reading line's nearest ancestor left holds its place (its own content went). At the
+ *                     page's top nothing is held, as a browser's own scroll anchoring holds nothing there. Moved: the window, or
+ *                     the scrolling column that holds #view (footstrap's side menu). A move DOWN with the element unmoved in the
+ *                     page is a scroll and is kept (a clamp only goes up: one of a page made short mid-swap is put back).
+ *   scroller()     -> the element that scrolls the page — the nearest scrolling ancestor of #view (footstrap's side-menu layout
+ *                     scrolls its content column, #maincontent, and the window stays at 0) — or null for the window: THE ONE
+ *                     answer our pages ask (content()'s keeper, the section bar's scroll-spy)
+ *   reveal(el, opts) -> el.scrollIntoView(opts): THE ONE WAY our pages scroll on purpose — the replacements of the same task then
+ *                     hold nothing (their correction would undo the scroll, and an instant write stops a smooth one)
  *   reducedMotion() -> bool    prefers-reduced-motion: reduce
  *   fieldLook()    -> { reliable, vars: { '--pp-field-*': value } }   the theme's OWN <select class="cbi-input-select"> as it
  *                     renders in a form row (a fresh probe in a .cbi-value-field scaffold under #view, read once per theme: the
@@ -553,8 +575,12 @@ function adapt() {
 	Object.keys(d.set).forEach(function(k) { decl.push('--' + k + ':' + d.set[k]); });
 	Object.keys(d.pp).forEach(function(k) { decl.push('--' + k + ':' + d.pp[k]); });
 	Object.keys(LANES).forEach(function(k) { decl.push('--pp-lane-' + k + ':' + LANES[k]); });
-	/* every drawing here is laid out in coordinates: right-to-left (footstrap dir=rtl, TASKS #775) must not flip its labels' anchors */
-	styleEl.textContent = '#view, #modal_overlay { ' + decl.join('; ') + ' } html[dir=rtl] #view svg, html[dir=rtl] #modal_overlay svg { direction:ltr }';
+	/* ⛔ CUSTOM PROPERTIES ONLY in this sheet, on this selector. A custom property the theme does not read is inert wherever it
+	 * lands; ONE ordinary property on a selector made of the theme's own names (#view svg { direction }, r684) and footstrap
+	 * judges the whole sheet able to repaint other pages: it binds the sheet to the page that injected it and switches it off
+	 * on every other page reached by an in-page navigation (its fs-sheets.js) — every --pp-* colour gone after the first click
+	 * (ticks and captions in the plain text colour, the service lanes transparent). A drawing's direction is coords() below. */
+	styleEl.textContent = '#view, #modal_overlay { ' + decl.join('; ') + ' }';
 	styleEl.setAttribute('data-reliable', d.reliable ? '1' : '0');
 	document.head.appendChild(styleEl);
 	adapted = d;
@@ -727,30 +753,33 @@ function pageKey() {
 	return (typeof L !== 'undefined' && L.env && L.env.dispatchpath || []).join('/');
 }
 
-/* opts.global: the watcher lives as long as the document (the adapter's own; the Overview card, built once). Otherwise it belongs
- * to the page it was made on and disconnects itself at its first call after another page is shown (see pp_live.js: a dead
- * page's watchers used to pile up on <html> with every SPA visit). */
+/* opts.global: the watcher lives as long as the document (the adapter's own; the Overview card, built once). Otherwise it is
+ * page-owned (own() below: let go once another page is shown, or opts.node has been in the document and left it — a second visit
+ * of the same page; see pp_live.js: a dead page's watchers used to pile up on <html> with every SPA visit). The attributes are
+ * the ones footstrap writes on <html> when an Appearance choice changes live — its own watcher's list (fs-prefs.js
+ * watchThemeColor: style, class, data-darkmode, data-palette, data-wallpaper) — and data-theme (bootstrap's dark mode). */
 function watch(fn, opts) {
-	const key = (opts && opts.global) ? null : pageKey();
-	let stop = null;
+	opts = opts || {};
+	let live = true;
 	const run = function() {
-		if (key !== null && key !== pageKey()) {
-			stop();
-			return;
-		}
-		fn();
+		if (!opts.global)
+			ownedSweep();
+		if (live)
+			fn();
 	};
 	const mo = new MutationObserver(run);
-	mo.observe(document.documentElement, { attributes: true, attributeFilter: [ 'data-darkmode', 'data-theme', 'class', 'style' ] });
+	mo.observe(document.documentElement, { attributes: true,
+		attributeFilter: [ 'data-darkmode', 'data-theme', 'data-palette', 'data-wallpaper', 'class', 'style' ] });
 	const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 	if (mq && mq.addEventListener)
 		mq.addEventListener('change', run);
-	stop = function() {
+	const stop = function() {
+		live = false;
 		mo.disconnect();
 		if (mq && mq.removeEventListener)
 			mq.removeEventListener('change', run);
 	};
-	return stop;
+	return opts.global ? stop : own(stop, { node: opts.node });
 }
 
 /* page-owned listeners (on() above): a view re-instantiated by footstrap's SPA router in the same document left every window /
@@ -774,6 +803,48 @@ function ownedSweep() {
 	for (let i = owned.length - 1; i >= 0; i--)
 		if (ownedStale(owned[i]))
 			owned[i].stop();
+	ownedWatch();
+}
+/* W1410: while anything page-owned is held, every change of the document sweeps too — what nothing else would call again (an
+ * observer: Under the hood's IntersectionObserver kept its whole left view alive across in-page navigation) is let go when the
+ * next page replaces the content */
+const ownMo = (typeof MutationObserver !== 'undefined') ? new MutationObserver(function() { ownedSweep(); }) : null;
+let ownWatching = false, ownView = null;
+/* What it watches is a page SWAP: LuCI and footstrap's router replace #view's children (or #view itself, seen at its parent).
+ * It was the whole document's subtree, which made the browser build a record for every node any poll tick touched, once a
+ * second, to run a sweep that had nothing to do (found by the outside review). Without a #view the document is watched as before. */
+function ownedWatch() {
+	const want = owned.length > 0, view = want ? document.getElementById('view') : null;
+	if (!ownMo || (want === ownWatching && view === ownView))
+		return;
+	ownMo.disconnect();
+	ownWatching = want;
+	ownView = view;
+	if (!want)
+		return;
+	if (view && view.parentNode) {
+		ownMo.observe(view, { childList: true });
+		ownMo.observe(view.parentNode, { childList: true });
+	}
+	else
+		ownMo.observe(document.documentElement, { childList: true, subtree: true });
+}
+/* a page-owned resource other than a listener (an observer): stop() runs once, when another page is shown or opts.node has been in
+ * the document and left it */
+function own(stop, opts) {
+	opts = opts || {};
+	const e = { key: pageKey(), node: opts.node || null, seen: false, t0: Date.now(), stop: null };
+	e.stop = function() {
+		const i = owned.indexOf(e);
+		if (i < 0)
+			return;
+		owned.splice(i, 1);
+		stop();
+	};
+	ownedSweep();
+	owned.push(e);
+	ownedWatch();
+	return e.stop;
 }
 function on(target, type, fn, opts) {
 	opts = opts || {};
@@ -795,11 +866,163 @@ function on(target, type, fn, opts) {
 	target.addEventListener(type, run, lo);
 	if (e.key !== null)
 		owned.push(e);
+	ownedWatch();
 	return e.stop;
+}
+
+/* ---------------------------------------------------------------- the reader stays where he is (content(), W1410)
+ * A box replaced at or above the reader moves everything below it by its change of height, and a browser keeps the reader still
+ * only while its scroll-anchor node survives — the old content took it away — and Safari has no scroll anchoring at all. The two
+ * r684 reports: "on a phone, Under the hood … the page jumps back to the top", "the page moves up when something is updated". */
+const keep = { at: null };
+const keepMo = (typeof MutationObserver !== 'undefined') ? new MutationObserver(settle) : null;
+
+function liveView() {
+	return Array.prototype.find.call(document.querySelectorAll('#view'), function(v) { return !v.closest('.fs-staging'); }) || null;
+}
+/* the element whose scroll position the reader moves: a scrolling column holding #view, else the window (null) */
+function pageScroller(view) {
+	for (let n = view.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+		const oy = window.getComputedStyle(n).overflowY;
+		if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1)
+			return n;
+	}
+	return null;
+}
+function pinned(el) {
+	for (let n = el; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+		const p = window.getComputedStyle(n).position;
+		if (p === 'sticky' || p === 'fixed')
+			return n;
+	}
+	return null;
+}
+/* -> the reference: the elements of #view at the reading line and at a quarter, half and three quarters of the window below it
+ * (the reader's line itself first: one of them that a replacement takes away is stood in for by the next), each with its top and
+ * its path back to #view (each step's tag and index) */
+const KEEP_AT = [ 0, 0.25, 0.5, 0.75 ];
+function reference(view, sc) {
+	const box = sc ? sc.getBoundingClientRect() : null;
+	const top = box ? Math.max(0, box.top) : 0, bottom = box ? Math.min(window.innerHeight, box.bottom) : window.innerHeight;
+	const vr = view.getBoundingClientRect();
+	const x = Math.round(Math.max(vr.left, 0) + Math.min(vr.width, window.innerWidth) / 2);
+	let y = top + 1;
+	for (let i = 0; i < 4 && y < bottom; i++) {
+		const p = pinned(document.elementFromPoint(x, y));
+		if (!p)
+			break;
+		y = Math.max(y + 1, Math.round(p.getBoundingClientRect().bottom) + 1);
+	}
+	const refs = [];
+	KEEP_AT.forEach(function(f) {
+		const yy = Math.round(y + (bottom - y) * f);
+		const el = (document.elementsFromPoint ? Array.prototype.slice.call(document.elementsFromPoint(x, yy)) : [ document.elementFromPoint(x, yy) ])
+			.find(function(c) { return c && c !== view && view.contains(c); });
+		if (!el || refs.some(function(r) { return r[0].el === el; }))
+			return;
+		const chain = [];
+		for (let n = el; n && n !== view; n = n.parentElement)
+			chain.push({ el: n, top: n.getBoundingClientRect().top, tag: n.tagName,
+				at: n.parentElement ? Array.prototype.indexOf.call(n.parentElement.children, n) : -1 });
+		refs.push(chain);
+	});
+	return refs.length ? { sc: sc, y: sc ? sc.scrollTop : window.scrollY, refs: refs } : null;
+}
+/* -> how far one reference moved in the window (px, + = down): by its node while it is in the document, else down its old path in
+ * the new content from its deepest ancestor still there (the same tags); null when neither is there */
+function movedBy(c) {
+	if (c[0].el.isConnected)
+		return c[0].el.getBoundingClientRect().top - c[0].top;
+	let i = 1;
+	while (i < c.length && !c[i].el.isConnected)
+		i++;
+	let n = i < c.length ? c[i].el : liveView(), j = i - 1;
+	if (!n)
+		return null;
+	for (; j >= 0; j--) {
+		const ch = n.children[c[j].at];
+		if (!ch || ch.tagName !== c[j].tag)
+			break;
+		n = ch;
+	}
+	return j < 0 ? n.getBoundingClientRect().top - c[0].top : null;
+}
+/* -> how far what the reader sees moved: the first reference still found; failing all, the nearest ancestor of the reader's line
+ * still in the document (its own content went: its box holds its place) */
+function moved(k) {
+	for (const c of k.refs) {
+		const d = movedBy(c);
+		if (d !== null)
+			return d;
+	}
+	const a = k.refs[0].find(function(x) { return x.el.isConnected; });
+	return a ? a.el.getBoundingClientRect().top - a.top : null;
+}
+function settle() {
+	keepMo.disconnect();
+	const k = keep.at;
+	keep.at = null;
+	if (!k)
+		return;
+	const d = moved(k);
+	if (d === null || Math.abs(d) < 1)
+		return;
+	const y = k.sc ? k.sc.scrollTop : window.scrollY;
+	/* the element moved in the window but not in the page, the page scrolled DOWN: the page's own scroll (a clamp at a shorter
+	 * page only ever goes up — and one mid-swap, the old content gone before the new was drawn, is what is put back here) */
+	if (Math.abs(d + (y - k.y)) < 1 && y > k.y)
+		return;
+	if (k.sc)
+		k.sc.scrollTop = y + d;
+	else
+		window.scrollTo({ left: window.scrollX, top: y + d, behavior: 'instant' });
+}
+function content(node, children) {
+	const view = (keepMo && node && node.nodeType === 1 && node.isConnected) ? liveView() : null;
+	let fresh = false;
+	if (view && view.contains(node) && keep.at === null) {
+		keep.at = false;
+		fresh = true;
+		keepMo.observe(document.documentElement, { childList: true, subtree: true });
+		const sc = pageScroller(view);
+		if ((sc ? sc.scrollTop : window.scrollY) > 0)
+			keep.at = reference(view, sc) || false;
+	}
+	const had = !!(node && node.firstChild);
+	const r = L.dom.content(node, children);
+	if (fresh && !had && !(node && node.firstChild))
+		settle();                                   /* nothing changed in the document: no observer call will come */
+	return r;
+}
+/* -> the element that scrolls our page (footstrap's side-menu layout: its content column #maincontent), null = the window */
+function scroller() {
+	const v = liveView();
+	return v ? pageScroller(v) : null;
+}
+/* the page's own scroll: this task's replacements hold nothing (an instant write would also stop a smooth scrollIntoView) */
+function reveal(el, opts) {
+	if (keep.at !== null)
+		keep.at = false;
+	else {
+		keep.at = false;
+		Promise.resolve().then(function() { if (keep.at === false) keep.at = null; });
+	}
+	if (el && el.scrollIntoView)
+		el.scrollIntoView(opts);
 }
 
 /* adapt as soon as the library loads (every view requires it through tools.gpon), so no first paint uses the #fff fallbacks */
 adapt();
+
+/* a drawing laid out in coordinates (an <svg> whose texts sit at x positions with text-anchor) keeps left-to-right whatever the
+ * page's direction: in a right-to-left page (footstrap dir=rtl, TASKS #775) an inherited direction:rtl turns text-anchor start
+ * into the right-hand edge and every label leaves its place. Said ON the drawing's root — an inline property no stylesheet
+ * handling of a theme can take away — by whoever creates it (gpon_svg's el(), pp_widgets' gauge, the About wordmark); -> svg */
+function coords(svg) {
+	if (svg && svg.style)
+		svg.style.direction = 'ltr';
+	return svg;
+}
 
 /* a number's minus sign (U+2212) — in right-to-left pages (footstrap dir=rtl, TASKS #775) led by a left-to-right mark, or the
  * bidirectional algorithm moves it behind the number ("dBm 18.2−"); left-to-right pages get the bare sign, so no text changes there */
@@ -816,10 +1039,15 @@ return baseclass.extend({
 	css: css,
 	minus: minus,
 	signed: signed,
+	coords: coords,
 	adapt: adapt,
 	tokens: tokens,
 	watch: watch,
 	on: on,
+	own: own,
+	content: content,
+	reveal: reveal,
+	scroller: scroller,
 	reducedMotion: reducedMotion,
 	fieldLook: fieldLook
 });

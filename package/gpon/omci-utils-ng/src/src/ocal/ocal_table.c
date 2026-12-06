@@ -729,7 +729,12 @@ int h_ftr(int fd, const char *a, strbuf *o)
  * laserref "%f %f %u %d" (ith, se, age, set), vapd / factor "%f %d" (value, set), temptrans "%hu %d" (corrected
  * temperature, set); a field that hits the end of the text (EOF) prints the usage. A range of 257 or more
  * temperatures, a first below tmin or a last above tmax answers "errorcode=-1"; else ocal_table_write's code —
- * "errorcode=%d\n" (no space before the newline, the vendor's format). */
+ * "errorcode=%d\n" (no space before the newline, the vendor's format).
+ * OURS REFUSES A FIELD THAT DOES NOT CONVERT (W1448 part USR, OPT-08; DEVIATIONS §G, the ocal entry): with the vendor's
+ * test (EOF only) a token that is no number converts nothing, "%n" is never reached, and the cursor advances by the PREVIOUS
+ * field's length — past the end of the argument when it was the last — so later rows were read from bytes that are not the
+ * command and could be written, marked valid, into the calibration table's file. Every field converts or the usage is
+ * printed and nothing is written. */
 static int ot_write_verb(strbuf *o, const char *a, int type, const char *usage)
 {
 	struct ot_wr *w = calloc(1, sizeof *w);
@@ -737,16 +742,19 @@ static int ot_write_verb(strbuf *o, const char *a, int type, const char *usage)
 	const char *s = a;
 	int n = 0;
 	if (type == OT_RSSI) {                                   /* ftw */
-		if (sscanf(s, "%d %n", &w->type, &n) == EOF || w->type != OT_RSSI) goto usage;
+		n = 0;
+		if (sscanf(s, "%d %n", &w->type, &n) != 1 || !n || w->type != OT_RSSI) goto usage;
 		s += n;
 	} else {
 		w->type = type;
 	}
-	if (sscanf(s, "%32s %n", w->name, &n) == EOF) goto usage;
+	n = 0;
+	if (sscanf(s, "%32s %n", w->name, &n) != 1 || !n) goto usage;
 	s += n;
 	u16 *rng[4] = { &w->A, &w->B, &w->C, &w->D };
 	for (int i = 0; i < 4; i++) {
-		if (sscanf(s, "%hu %n", rng[i], &n) == EOF) goto usage;
+		n = 0;
+		if (sscanf(s, "%hu %n", rng[i], &n) != 1 || !n) goto usage;
 		s += n;
 	}
 	if ((int)w->B - (int)w->A >= 257 || w->C < w->A || w->B < w->D) {
@@ -756,11 +764,12 @@ static int ot_write_verb(strbuf *o, const char *a, int type, const char *usage)
 	}
 	for (u32 T = w->C; T <= w->D; T++) {
 		struct ot_row *r = &w->t.r[(u16)(T - w->A)];
-		int set = 0, got;
+		int set = 0, got, want = type == OT_LASER ? 4 : 2;
+		n = 0;
 		if (type == OT_LASER) got = sscanf(s, "%f %f %u %d %n", &r->a, &r->b, &r->age, &set, &n);
 		else if (type == OT_TCORR) got = sscanf(s, "%hu %d %n", &r->v, &set, &n);
 		else got = sscanf(s, "%f %d %n", &r->a, &set, &n);
-		if (got == EOF) goto usage;
+		if (got != want || !n) goto usage;   /* (a row is whole or the command is refused: see the note above the function) */
 		s += n;
 		r->valid = set != 0;
 	}

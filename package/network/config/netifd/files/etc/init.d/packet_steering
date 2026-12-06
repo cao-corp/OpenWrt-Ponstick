@@ -1,6 +1,9 @@
 #!/bin/sh /etc/rc.common
 
-START=25
+# MA5671A (W1439 BO, 2026-12-01): START 25 -> 45, after omcid (S33, which enables the LAN port): ~0.5 s of the boot's queue leaves
+# the LAN's path. On this board it finds nothing to steer (the GPON netdevs have no parent device link, which packet-steering.uc
+# requires); its interface and reload triggers act from S45 on, as they did from S25.
+START=45
 USE_PROCD=1
 
 start_service() {

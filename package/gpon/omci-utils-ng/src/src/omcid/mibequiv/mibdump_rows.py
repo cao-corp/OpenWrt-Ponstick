@@ -12,9 +12,11 @@ mib_rows/ — every document the compiler installs, laid by profile_roundtrip.ma
 (lib_rows/persona) under usr/share/omci-ng, the unit test's module templates (src/omcid/test/
 fixtures/mibs) as etc/mibs, etc/config/gpon with the case's onu options — and one root naming no model (the module's MIB). THE
 EXPECTED MIB of a case:
-  the evidence classes in force   by name: every row; chosen by the identity: the model's rows (its provisional ones held);
-                                  a custom profile's `-model.instances`: none (R6 (A); the r683 option persona_fact went
-                                  with W1334 part O3)
+  the evidence classes in force   rows_in_force(), the daemon's rule (R6 (A), W1440 S1: ONE PRESENTATION): the model's rows;
+                                  its provisional ones where the base is not automatic (a model only a name chooses) or by a
+                                  custom profile's `+model.instances` — an automatic model picked by name holds them as its
+                                  identity does; a custom profile's `-model.instances`: none (the r683 option persona_fact
+                                  went with W1334 part O3). A case laid `by_name_only` makes its synthetic model by name only
   the mode                        no OLT is kept: the model's last mode (its own list or its table document's), none without
                                   one — synth_rows_nk's last mode is one its MIB is stated NOT KNOWN in (W1416): the rows that
                                   name no mode are its MIB there, a row of the other mode is not
@@ -55,6 +57,11 @@ EXPECTED MIB of a case:
                                   without the hidden bit (its `me` line's flags: a `?` line, a class init that hides it), a
                                   model instance or companion where it is expected uploaded; never the parent CLASS's upload
                                   property
+  the upload plan                 (W1440 part S2) a plan of the model's `mib.upload` holding in the mode, its evidence in force
+                                  (plan_in_force): the upload is its records first, in its order — a raw one always, with its
+                                  bytes; any other where the instance is uploaded, with exactly its mask and its upload-only
+                                  values — then every other uploaded instance, classes ascending (plan_problems). synth_hand
+                                  states one (the `hand` case); no case reading a plan in force is a BROKEN PROBE
   the bytes                       a model instance holds the row's values (values_by_id over values) at the offsets of THE
                                   LAYOUT THE DAEMON REGISTERS for its class in the mode — registered_layout(), the ONE
                                   reading (W1334 part M13, W1421 B1; the landings' gate reads it too): the entry in force of
@@ -109,45 +116,80 @@ SRC = os.path.join(PRESETS, "test", "lib_rows")
 COMPILED = os.path.join(PRESETS, "test", "compiled")
 FIXTURE_MIBS = os.path.join(OMNG, "src", "omcid", "test", "fixtures", "mibs")
 ID = {"vendor_id": "SYNT", "equipment_id": "SYNTH-ROWS"}
-# the cases: (name, onu options, the model, the evidence classes in force)
-CASES = [("by_name", {"persona": "synth_rows"}, "synth_rows", {"model", "provisional"}),
-         ("automatic", dict(ID), "synth_rows", {"model"}),
+# the cases: (name, onu options, the model, {lct: the management port set, by_name_only: the model laid BY NAME ONLY}). The evidence
+# classes in force are not stated per case: rows_in_force() derives them from the root as laid (the daemon's rule, W1440 S1).
+# by_name_only lays the case's model with evidence provisional (no longer automatic): a case ABOUT the rows a pick by name brings
+# (its provisional rows in force) — the synthetic models synth_rows and synth_slot are AUTOMATIC in the compiled library (the debt
+# shape: an automatic model holding provisional rows), and since S1 a pick by name of an automatic model holds them as its
+# identity does (by_name_automatic says so)
+L, BNO = {"lct": True}, {"by_name_only": True}
+CASES = [("by_name", {"persona": "synth_rows"}, "synth_rows", BNO),
+         ("automatic", dict(ID), "synth_rows", {}),
+         # W1440 S1: ONE PRESENTATION — the automatic synth_rows picked by name holds its provisional rows, as the identity does
+         ("by_name_automatic", {"persona": "synth_rows"}, "synth_rows", {}),
          ("aside", {"persona": "u_aside", "@profile": {"u_aside": ("profile", {"base": "synth_rows", "fact": ["-model.instances"]})}},
-          "synth_rows", set()),
-         ("cfg2", {"persona": "synth_rows_cfg2"}, "synth_rows_cfg2", {"model", "provisional"}),
-         ("vnd", {"persona": "synth_vnd"}, "synth_vnd", {"model", "provisional"}),
-         ("nk", {"persona": "synth_rows_nk"}, "synth_rows_nk", {"model", "provisional"}),
+          "synth_rows", {}),
+         # ... and the owner's +model.instances in a custom profile applies them (his word, W1440 S1 item 1)
+         ("plus", {"persona": "u_plus", "@profile": {"u_plus": ("profile", {"base": "synth_rows", "fact": ["+model.instances"]})}},
+          "synth_rows", {}),
+         ("cfg2", {"persona": "synth_rows_cfg2"}, "synth_rows_cfg2", {}),
+         ("vnd", {"persona": "synth_vnd"}, "synth_vnd", {}),
+         ("nk", {"persona": "synth_rows_nk"}, "synth_rows_nk", {}),
          # W1334 part M8: the management port set — synth_rows states 83 (#0x0101, the module's own id, and #0x0501); cfg2 states
          # no 83 and decodes every class: either way the module's own 83 stays, byte for byte
-         ("by_name_lct", {"persona": "synth_rows"}, "synth_rows", {"model", "provisional"}, True),
-         ("cfg2_lct", {"persona": "synth_rows_cfg2"}, "synth_rows_cfg2", {"model", "provisional"}, True),
+         ("by_name_lct", {"persona": "synth_rows"}, "synth_rows", dict(L, **BNO)),
+         ("cfg2_lct", {"persona": "synth_rows_cfg2"}, "synth_rows_cfg2", L),
          # W1334 part M11 (W1420 L2): a class the model ITSELF defines (65410: its own class entry, no table document, omcid lacks
          # it) — its list row's instances and its parent row's companion laid out by that entry
-         ("hand", {"persona": "synth_hand"}, "synth_hand", {"model", "provisional"}),
+         ("hand", {"persona": "synth_hand"}, "synth_hand", {}),
          # W1334 part M14: synth_slot states its VEIP in slot 2 (329 #0x0201) and its circuit pack 0x0102 in its ids alone — by
-         # name the module's UNI stands at slot 2 and its circuit pack 0x0101 at 0x0102, the row's id; the owner's slot 3 wins
-         # over the row's; the owner's PPTP (the model states no row of 11) keeps the module's slot. (Chosen by the identity — its
-         # provisional rows held, the module's slot — is the unit test's, omcid_test_rows.c t_persona_inst_slot: the identity's
-         # own edits write the module's circuit pack and ONU-G, so its ids-alone bytes are not the identity-less module's here)
-         ("slot_by_name", {"persona": "synth_slot"}, "synth_slot", {"model", "provisional"}),
-         ("slot_owner", {"persona": "synth_slot", "pon_slot": "3"}, "synth_slot", {"model", "provisional"}),
-         ("slot_pptp", {"persona": "synth_slot", "uni_type": "pptp"}, "synth_slot", {"model", "provisional"}),
+         # name (laid by name only: the row is provisional) the module's UNI stands at slot 2 and its circuit pack 0x0101 at
+         # 0x0102, the row's id; the owner's slot 3 wins over the row's; the owner's PPTP (the model states no row of 11) keeps the
+         # module's slot. (The automatic synth_slot — its provisional rows held, the module's slot — is the unit test's,
+         # omcid_test_rows.c t_persona_inst_slot: the identity's own edits write the module's circuit pack and ONU-G, so its
+         # ids-alone bytes are not the identity-less module's here)
+         ("slot_by_name", {"persona": "synth_slot"}, "synth_slot", BNO),
+         ("slot_owner", {"persona": "synth_slot", "pon_slot": "3"}, "synth_slot", BNO),
+         ("slot_pptp", {"persona": "synth_slot", "uni_type": "pptp"}, "synth_slot", BNO),
          # W1334 part M25 (W1430 §3 (a)): synth_slot1 states its PPTP UNI in slot 1 (11 #0x0101) and its cardholder and circuit
          # pack 0x0101 in their ids alone — the slot is in force at 1 too: the module's pair stands at 0x0101 (from the template's
          # 0xff01) and is kept there with its bytes; the owner's slot 1 under the rows set aside moves the module's pair the same
          # way (the daemon's transform moves it for any slot in force) and every module instance is kept
-         ("slot1_by_name", {"persona": "synth_slot1"}, "synth_slot1", {"model", "provisional"}),
+         ("slot1_by_name", {"persona": "synth_slot1"}, "synth_slot1", {}),
          # W1431 §1.1-1.2 (part M27): synth_file_rows' rows stand BESIDE its MIB text (PPTP); the owner's VEIP port type makes the
          # module's template the shape, so its text states nothing of the instances: every class its rows do not state keeps
          # the module's template's instances, the rows' 264 its companions beside each VEIP
-         ("beside_veip", {"persona": "synth_file_rows", "uni_type": "veip"}, "synth_file_rows", {"model", "provisional"}),
+         ("beside_veip", {"persona": "synth_file_rows", "uni_type": "veip"}, "synth_file_rows", {}),
          # W1433 §2 (part M29): synth_rows under the owner's PPTP port type — its 65406 row's parents are 11, 329 and 84; the PPTP
          # template holds no 329 and a start no 84, and the dump's fake driver has no LAN, so its 11 #0x0101 is hidden by its
-         # init (the module's dump's flags): the companion takes that bit — made, never uploaded
-         ("pptp_hidden_parent", {"persona": "synth_rows", "uni_type": "pptp"}, "synth_rows", {"model", "provisional"}),
+         # init (the module's dump's flags): the companion takes that bit — made, never uploaded (65406's row is provisional:
+         # laid by name only)
+         ("pptp_hidden_parent", {"persona": "synth_rows", "uni_type": "pptp"}, "synth_rows", BNO),
          ("slot1_owner_aside", {"persona": "u_s1", "pon_slot": "1",
                                 "@profile": {"u_s1": ("profile", {"base": "synth_slot1", "fact": ["-model.instances"]})}},
-          "synth_slot1", set())]
+          "synth_slot1", {})]
+
+
+def automatic(dev):
+    """the device the identity can choose (omcid_persona.c omcid_persona_automatic: a match list, evidence not provisional)"""
+    return bool(dev.get("match")) and dev.get("evidence", "model") != "provisional"
+
+
+def rows_in_force(dev, onu):
+    """THE EVIDENCE CLASSES IN FORCE of the base's rows (omcid_profile.h R6 (A), omcid_profile.c layers_set — W1440 S1: ONE
+    PRESENTATION): the model's own rows unless the custom profile's -model.instances sets them aside; its provisional rows where
+    the base is NOT automatic (a model only a name chooses consents to them, whoever picks it), or by the custom profile's
+    +model.instances — never because the owner picked an automatic model by name. dev: the base's entry as laid; onu: the case's
+    options (a custom profile's section under @profile, gpon.onu.persona naming it)"""
+    facts = []
+    for _sec, (kind, opts) in (onu.get("@profile") or {}).items():
+        if kind == "profile":
+            facts += list(opts.get("fact") or [])
+    if "-model.instances" in facts:
+        return set()
+    return {"model"} | ({"provisional"} if not automatic(dev) or "+model.instances" in facts else set())   # (mibdump_rows-mutant: consent)
+
+
 LCT = ["--", "-g", "1"]   # the daemon's option: the LCT port 1 (omcid_startup.c; the dump's fake port map maps LAN port 0)
 
 
@@ -191,16 +233,31 @@ def hidden(lines):
     return out
 
 
-def uploaded(lines):
-    """{(class, instance)} of the dump's upload-next answers (baseline: class, instance, mask, values)"""
-    out = set()
+def upload_records(lines):
+    """(announced count | None, [(class, instance, mask, values)]) of the dump's MIB upload: the `upload -1 N` answer and every
+    upload-next answer in order (baseline: class, instance, mask, then the 26 value bytes); an answer the tool printed as
+    `none` is left out (W1440 S0: tools/corpus/oem_upload_diff.py reads the records, `uploaded` the instance set)"""
+    cnt, out = None, []
     for ln in lines:
         t = ln.split(" ")
-        if t[0] == "upload" and len(t) == 3 and t[1] != "-1":
+        if t[0] != "upload" or len(t) != 3:
+            continue
+        if t[1] == "-1":
+            cnt = int(t[2]) if t[2].isdigit() else None
+            continue
+        try:
             b = bytes.fromhex(t[2])
-            if len(b) >= 4:
-                out.add((int.from_bytes(b[0:2], "big"), int.from_bytes(b[2:4], "big")))
-    return out
+        except ValueError:
+            continue
+        if len(b) >= 6:
+            out.append((int.from_bytes(b[0:2], "big"), int.from_bytes(b[2:4], "big"), int.from_bytes(b[4:6], "big"),
+                        bytes(b[6:32])))
+    return cnt, out
+
+
+def uploaded(lines):
+    """{(class, instance)} of the dump's upload-next answers (baseline: class, instance, mask, values)"""
+    return {(c, i) for c, i, _m, _v in upload_records(lines)[1]}
 
 
 def one(lines, kind):
@@ -319,14 +376,22 @@ def ids_alone(model, table, eo):
         else:
             up, dflt = omcid_uploaded(c), set()
         for i in (r["ids"] if isinstance(r["ids"], list) else [-1]):
-            said = ({int(a) for a in r.get("values") or {}} | {int(a) for a in ((r.get("values_by_id") or {}).get(str(i)) or {})} |
-                    {int(a) for a in r.get("per_unit") or {}} | dflt)
+            # (W1443 SV (E): the decode decides, never the values — lib_dist.ids_alone judges a row without them)
+            said = {int(a) for a in r.get("per_unit") or {}} | dflt
             if any(not cells.coord_of(c, i, n) for n in up - said):
                 out.add(c)
     return out
 
 
 _LIB = []
+_SOO = []
+
+
+def shown_over_owned():
+    """mib_rows.SHOWN_OVER_OWNED (W1443 SV, W1444 S4): the classes whose row's values are shown over the module's instance"""
+    if not _SOO:
+        _SOO.append(set(load("mib_rows_soo", os.path.join(PRESETS, "mib_rows.py")).SHOWN_OVER_OWNED))
+    return _SOO[0]
 
 
 def registered_layout(entries, c, mode):
@@ -462,6 +527,8 @@ def expected(model, table, mode, on, eo, mm, module, entries, uni=None, owner_sl
             inst[(r["class"], i)] = hide
             v = {int(a): bytes.fromhex(h) for a, h in (r.get("values") or {}).items()}
             v.update({int(a): bytes.fromhex(h) for a, h in ((r.get("values_by_id") or {}).get(str(i)) or {}).items()})
+            if r["class"] in shown_over_owned():
+                v = {}   # (W1443 SV / W1444 S4: its values are SHOWN, never laid — the instance keeps the module's bytes)
             lay = registered_layout(entries, r["class"], mode)
             if lay is not None:
                 vals[(r["class"], i)] = (lay, v)
@@ -496,6 +563,324 @@ def expected(model, table, mode, on, eo, mm, module, entries, uni=None, owner_sl
     return keep | set(inst), inst, vals
 
 
+def plan_in_force(model, mode, on):
+    """W1440 part S2: the model's upload plan in force — its `mib.upload` plan holding in mode (its `modes`, none = every mode)
+    whose evidence (its own, else mib.evidence) is in force (`on`: the evidence classes in force) — None: none"""
+    mib = model.get("mib") or {}
+    for p in mib.get("upload") or []:
+        if (not p.get("modes") or mode in p["modes"]) and p.get("evidence", mib.get("evidence", "model")) in on:
+            return p
+    return None
+
+
+def plan_problems(plan, lines, entries, mode):
+    """W1440 §2.9 (part S2): THE UPLOAD UNDER A PLAN, read from the plan and the dump alone -> [problem…]. What the dump's upload
+    holds of an instance is its upload SET's question (the caller's); here its ORDER, SPLIT and VALUES: the plan's records first,
+    in the plan's order — a RAW record always, with its bytes (zero-padded to the record); any other where the dump uploads its
+    (class, instance), with exactly its mask, an upload-only value at its attribute's offset in the layout the daemon registers
+    (registered_layout) — then every other uploaded instance, classes ascending (instances ascending), none the plan names"""
+    recs, bad = upload_records(lines)[1], []
+    held = {(c, i) for c, i, _, _ in recs}
+    named = {(r["class"], r["id"]) for r in plan["records"]}
+    want = [r for r in plan["records"] if "raw" in r or (r["class"], r["id"]) in held]
+    for n, r in enumerate(want):
+        if n >= len(recs):
+            bad.append("the upload ends before the plan's record %d (%d #%d)" % (n, r["class"], r["id"]))
+            break
+        c, i, mask, v = recs[n]
+        if (c, i, mask) != (r["class"], r["id"], int(r["mask"], 16)):
+            bad.append("upload record %d is %d #%d mask %04x — the plan's is %d #%d mask %s" % (n, c, i, mask, r["class"], r["id"],
+                                                                                            r["mask"]))
+            continue
+        if "raw" in r:
+            raw = bytes.fromhex(r["raw"]["bytes"])
+            if v[:len(raw)] != raw or any(v[len(raw):]):
+                bad.append("upload record %d (%d #%d, raw): %s, the plan's %s" % (n, c, i, v.hex(), raw.hex()))
+            continue
+        lay = registered_layout(entries, c, mode) or []
+        off = 0
+        for a, size in lay:
+            if size is None or not mask & (0x8000 >> (a - 1)):
+                continue
+            uv = (r.get("upload_values") or {}).get(str(a))
+            if uv is not None and v[off:off + size] != bytes.fromhex(uv):
+                bad.append("upload record %d (%d #%d) attribute %d: %s, the plan's upload-only value %s" % (
+                    n, c, i, a, v[off:off + size].hex(), uv))
+            off += size
+    rest = recs[len(want):]
+    for k, (c, i, _, _) in enumerate(rest):
+        if (c, i) in named:
+            bad.append("upload record %d (%d #%d) after the plan's records is an instance the plan names" % (len(want) + k, c, i))
+        if k and (c, i) < rest[k - 1][:2]:
+            bad.append("upload record %d (%d #%d) after the plan's records is out of class order (after %d #%d)" % (
+                len(want) + k, c, i, rest[k - 1][0], rest[k - 1][1]))
+    return bad
+
+
+# ---- W1440 S4c: THE BINDING RULE, its second implementation (the first: src/omcid/omcid_present.c bind_plan — compared on
+# every case here and on every build of port_scoping/scripts/decode_compile_check.py through binding_problems) ----
+QOS = (262, 277, 278)
+# omcid's own layout of the plan's attributes the rule reads (src/omcid/omcid_me_qos.c pq_attrs / ts_attrs: offset, size)
+PLAN_AT = {(277, 6): (9, 4), (278, 1): (0, 2), (278, 2): (2, 2)}
+
+
+def qos_rows(compiled, mode, on):
+    """the rows in force of 262 / 277 / 278 holding in mode, AS THE DAEMON READS THEM: the model's COMPILED rows document
+    (mib_rows/<model>.json, what a unit holds — `instances.rows`, each row's `id_common` + `id_values`; omcid_library.c
+    reads the values there and nowhere else) -> {class: [(id, {attr: bytes})]}, each id once (the first row giving it). on = the
+    evidence words in force (rows_in_force: the daemon's consent rule — an automatic model's provisional rows are held). A model
+    whose values do not reach the daemon in that form (they ride elsewhere) binds nothing here, as it binds nothing there"""
+    out = {c: [] for c in QOS}
+    out["uni"] = set()   # (the UNI ids 11 / 329 the rows in force state: a downstream queue naming one is not the module's)
+    out["hid"] = set()   # (W1441 BR: (class, id) its row withholds from the upload in mode — omcid_persona_shown_row's rule)
+    out["dalloc"] = set()   # (W1443 EA2: the T-CONT ids whose Alloc-ID is the default allocation's — in use, shown alone)
+    for r in ((compiled or {}).get("instances") or {}).get("rows") or []:
+        c = r.get("class")
+        if r.get("evidence", "model") not in on or (r.get("modes") and mode not in r["modes"]):
+            continue
+        if c in (11, 329):
+            out["uni"] |= set(i for i in r.get("ids") or [] if isinstance(i, int))
+        if c not in QOS:
+            continue
+        for i in r.get("ids") or []:
+            if any(x[0] == i for x in out[c]):
+                continue
+            # (W1441 CR: an id's values = the row's id_common with its own id_values entry beside them, as omcid_library.c
+            # inst_idvals expands them; the writer mib_rows.id_values_compiled)
+            v = dict(r.get("id_common") or {}, **((r.get("id_values") or {}).get(str(i)) or {}))
+            out[c].append((i, {int(a): bytes.fromhex(h) for a, h in v.items()}))
+            if r.get("not_uploaded") is True and (not r.get("not_uploaded_in") or mode in r["not_uploaded_in"]):
+                out["hid"].add((c, i))
+            if c == 262 and i in (r.get("default_alloc_ids") or []):
+                out["dalloc"].add(i)
+    return out
+
+
+def plan_of(mes_):
+    """the plan read from a dump's `me` lines (the MIB the template built): {262: [id], 277: [(id, related port)], 278: [(id,
+    T-CONT, parent)], 'uni': {UNI ids}}, instance order"""
+    def at(c, i, n):
+        o, z = PLAN_AT[(c, n)]
+        d = mes_[(c, i)]
+        return int.from_bytes(d[o:o + z], "big") if len(d) >= o + z else 0
+    ks = sorted(mes_)
+    return {262: [i for c, i in ks if c == 262], 277: [(i, at(277, i, 6)) for c, i in ks if c == 277],
+            278: [(i, at(278, i, 1), at(278, i, 2)) for c, i in ks if c == 278], "uni": {i for c, i in ks if c in (11, 329)}}
+
+
+def binding(qrows, plan):
+    """THE BINDING RULE (omcid_present.c bind_plan, its comment the rule's text) over the rows in force (qos_rows) and the plan
+    (plan_of) -> ({(class, shown): engine}, {(class, shown): carried engine queue or None} — the QoS ids shown alone), or None
+    where the rows do not engage it (no 277 / 278 row in force, or one id of theirs without 277.6 (4 bytes) / 277.7 (2) or
+    278.1 / 278.2 (2 each))"""
+    q, s = qrows[277], qrows[278]
+    if not q and not s:
+        return None
+    for _i, v in q:
+        if len(v.get(6, b"")) != 4 or len(v.get(7, b"")) != 2:
+            return None
+    for _i, v in s:
+        if len(v.get(1, b"")) != 2 or len(v.get(2, b"")) != 2:
+            return None
+    bound, alone = {}, {}
+    hid = qrows.get("hid") or set()
+    # (W1441 BR, THE UPLOADED FIRST: every ranking is made over what the upload shows; a withheld entity binds on what is left)
+    tc = sorted((i for i, _v in qrows[262]), key=lambda i: ((262, i) in hid, i))
+    # (W1442 EA: a T-CONT whose row states attribute 1 — in use on the OEM — is shown alone; the others from the plan's first)
+    use = {i for i, v in qrows[262] if len(v.get(1, b"")) == 2} | set(qrows.get("dalloc") or ())   # (EA2: the default allocation's)
+    for k, i in enumerate([i for i in tc if i not in use][:len(plan[262])]):
+        bound[(262, i)] = plan[262][k]
+
+    def null(x):
+        return x in (0, 0xffff)
+
+    def qmap(shown, pl, carry):
+        """shown [(prio, id)] sorted, pl [engine id] sorted by (prio, id): both ends anchored, one on the highest, the rest in
+        order from the highest; beyond the plan between the ends, or no plan queue: carried on `carry` (None: nowhere)"""
+        n, np_ = len(shown), len(pl)
+        for k, (_p, i) in enumerate(shown):
+            if not np_ or (n > 1 and k < n - 1 and k >= np_ - 1):
+                if carry is not None:
+                    alone[(277, i)] = carry
+                continue
+            bound[(277, i)] = pl[0 if n == 1 else (np_ - 1 if k == n - 1 else k)]
+
+    def qsplit(shown, pl):
+        """the uploaded queues over the whole plan list, then the withheld ones over the plan queues they left (omcid_present.c
+        owner_map)"""
+        low = pl[-1] if pl else None
+        qmap([x for x in shown if (277, x[1]) not in hid], pl, low)
+        taken = {bound[(277, i)] for _p, i in shown if (277, i) not in hid and (277, i) in bound}
+        qmap([x for x in shown if (277, x[1]) in hid], [x for x in pl if x not in taken], low)
+    tids = {i for i, _v in qrows[262]}
+
+    def up(i, v):
+        """(W1443 BF) a shown queue's direction: its related port a T-CONT of the model -> upstream, a UNI of the model (a row's or
+        the MIB's) -> downstream, else its id's bit 15 (omcid_present.c queue_dirs)"""
+        o = int.from_bytes(v[6][:2], "big")
+        return True if o in tids else False if o in qrows.get("uni", set()) or o in plan["uni"] else bool(i & 0x8000)
+    for t in tc:
+        if (262, t) not in bound:
+            continue
+        e = bound[(262, t)]
+        cand = [i for i, v in sorted(s) if int.from_bytes(v[1], "big") == t and null(int.from_bytes(v[2], "big"))]
+        cand = [i for i in cand if (278, i) not in hid] + [i for i in cand if (278, i) in hid]
+        if cand:
+            free = [x for x, pt, pp in plan[278] if pt == e and null(pp) and x not in bound.values()]
+            if free:
+                bound[(278, cand[0])] = free[0]
+        shown = sorted((int.from_bytes(v[6][2:], "big"), i) for i, v in q if up(i, v) and int.from_bytes(v[6][:2], "big") == t)
+        qsplit(shown, [x for _k, x in sorted(((rp & 0xffff, x) for x, rp in plan[277] if x & 0x8000 and rp >> 16 == e))])
+    dsu = list(dict.fromkeys(int.from_bytes(v[6][:2], "big") for i, v in q if not up(i, v)))   # (in the rows' order, as C)
+
+    def ds_shown(u):
+        return sorted((int.from_bytes(v[6][2:], "big"), i) for i, v in q if not up(i, v) and int.from_bytes(v[6][:2], "big") == u)
+
+    def ds_plan(u):
+        return [x for _k, x in sorted(((rp & 0xffff, x) for x, rp in plan[277] if not x & 0x8000 and rp >> 16 == u))]
+    for u in dsu:
+        if u in plan["uni"]:
+            qsplit(ds_shown(u), ds_plan(u))
+    # (the queues of ONE UNI id no instance holds — neither the module's nor a row's — go onto the module UNI's, where no shown
+    # queue names it: the household's 0x0000, the coordinator's ruling; omcid_present.c bind_plan, its second pass)
+    mus = {rp >> 16 for x, rp in plan[277] if not x & 0x8000 and rp >> 16 in plan["uni"]}
+    mu = next(iter(mus)) if len(mus) == 1 else None
+    if mu is not None and mu not in dsu:
+        for u in dsu:
+            if u not in plan["uni"] and u not in qrows.get("uni", set()):
+                qsplit(ds_shown(u), ds_plan(mu))
+                break
+    for c in QOS:
+        for i, _v in qrows[c]:
+            if (c, i) not in bound and (c, i) not in alone:
+                alone[(c, i)] = None
+    return bound, alone
+
+
+def bind_lines(lines):
+    """the dump's `bind` lines (omcid_mibdump: the binding as built) -> ({(class, shown): engine}, {(class, shown)})"""
+    b, a = {}, set()
+    for ln in lines:
+        t = ln.split(" ")
+        if t[0] == "bind" and len(t) == 4:
+            if t[3] == "-":
+                a.add((int(t[1]), int(t[2])))
+            else:
+                b[(int(t[1]), int(t[2]))] = int(t[3])
+    return b, a
+
+
+def binding_problems(compiled, mode, on, lines):
+    """THE C RULE AGAINST THE PYTHON RULE on one build: the binding the dump says it built (bind_lines) against binding() over the
+    rows in force of the model's compiled rows document (qos_rows: what the daemon reads; on = rows_in_force) and the plan the
+    dump's own MIB holds -> [problem…]. A shown-alone QoS entity of an AUTOMATIC device with value-unknown bytes is not built
+    (D7): such an id may be absent from the dump's list"""
+    want = binding(qos_rows(compiled, mode, on), plan_of(mes(lines)))
+    gb, ga = bind_lines(lines)
+    if want is None:
+        return [] if not gb and not ga else ["binding: the rows do not engage the rule, the build bound %d and showed %d alone"
+                                             % (len(gb), len(ga))]
+    wb, wa = want
+    f = ["binding: %d #0x%04x %s, the rule says %s" % (c, i, "0x%04x" % gb[(c, i)] if (c, i) in gb else
+                                                         ("shown alone" if (c, i) in ga else "absent"),
+                                                         "0x%04x" % wb[(c, i)] if (c, i) in wb else "shown alone")
+         for c, i in sorted(set(wb) | set(gb)) if wb.get((c, i)) != gb.get((c, i))]
+    f += ["binding: %d #0x%04x shown alone in the build, not by the rule" % k for k in sorted(ga - set(wa))]
+    return f
+
+
+def binding_selftest():
+    """the rule on the C unit test's fixture (src/omcid/test/omcid_test_present_bind.c: its rows, the module's VEIP template, its
+    WANT table — written from the rule there, here again) and on a 4-queue plan -> failures"""
+    bad = 0
+    tmpl = os.path.join(FIXTURE_MIBS, "data_1v_8q.ini")
+    pl = {262: [], 277: [], 278: [], "uni": {0x0101}}
+    for ln in open(tmpl, encoding="utf-8", errors="replace"):
+        t = ln.split()
+        if len(t) >= 3 and t[0] == "262":
+            pl[262].append(int(t[1], 0))
+        elif len(t) >= 4 and t[0] == "278":
+            pl[278].append((int(t[1], 0), int(t[2], 0), int(t[3], 0)))
+        elif len(t) >= 8 and t[0] == "277":
+            pl[277].append((int(t[1], 0), int(t[7], 0)))
+    Q = [(0x8001, 0x8100, 0, 0x8001), (0x8002, 0x8100, 1, 0x8001), (0x8003, 0x8100, 2, 0x8001), (0x8004, 0x8100, 3, 0x8001),
+         (0x8005, 0x8101, 5, 0x8002)] + [(0x8006 + k, 0x8102, k, 0x8003) for k in range(8)] + \
+        [(0x800e, 0x8108, 0, 0)] + [(k, 0x0101, k, 0) for k in range(4)]
+    S = [(0x8001, 0x8100), (0x8002, 0x8101), (0x8003, 0x8102), (0x8009, 0x8100)]
+    rows = {262: [(0x8100 + k, {}) for k in range(9)],
+            277: [(i, {6: (t << 16 | p).to_bytes(4, "big"), 7: sc.to_bytes(2, "big")}) for i, t, p, sc in Q],
+            278: [(i, {1: t.to_bytes(2, "big"), 2: b"\0\0"}) for i, t in S]}
+    want = {(262, 0x8100): 0x8000, (262, 0x8101): 0x8001, (262, 0x8102): 0x8002, (262, 0x8107): 0x8007,
+            (277, 0x8001): 0x8000, (277, 0x8002): 0x8001, (277, 0x8003): 0x8002, (277, 0x8004): 0x8007,
+            (277, 0x8005): 0x8008, (277, 0x8006): 0x8010, (277, 0x8009): 0x8013, (277, 0x800d): 0x8017,
+            (277, 0x0000): 0x0080, (277, 0x0001): 0x0081, (277, 0x0002): 0x0082, (277, 0x0003): 0x0087,
+            (278, 0x8001): 0xff00, (278, 0x8002): 0xff01, (278, 0x8003): 0xff02}
+    b, a = binding(rows, pl)
+    ok = all(b.get(k) == v for k, v in want.items()) and set(a) == {(262, 0x8108), (277, 0x800e), (278, 0x8009)}
+    print("  %-6s selftest: the binding rule on the C test's fixture (its WANT table)" % ("PASS" if ok else "FAIL"))
+    bad += not ok
+    pl4 = dict(pl)
+    pl4[277] = [(x, rp) for x, rp in pl[277] if not (x & 0x8000) or (rp & 0xffff) < 4]
+    b, a = binding(rows, pl4)
+    ok = b.get((277, 0x8004)) == 0x8003 and b.get((277, 0x800d)) == 0x8013 and b.get((277, 0x8008)) == 0x8012 and \
+        a.get((277, 0x8009)) == 0x8013
+    print("  %-6s selftest: the 4-queue plan — both ends anchored, the queues between beyond the plan carried on its lowest" % (
+        "PASS" if ok else "FAIL"))
+    bad += not ok
+    rows7 = dict(rows)
+    rows7[277] = [(i, {6: v[6]}) if i == 0x8004 else (i, v) for i, v in rows[277]]
+    ok = binding(rows7, pl) is None and binding({262: rows[262], 277: [], 278: []}, pl) is None
+    print("  %-6s selftest: a partial statement, and T-CONTs alone, engage nothing" % ("PASS" if ok else "FAIL"))
+    bad += not ok
+    # W1441 BR, THE UPLOADED FIRST: withheld queues of T-CONT 0x8100 (priorities 8, 9) take the plan queues its 4 uploaded ones left
+    # (0x8003-0x8006: the ends 0x8003 / 0x8006); withheld queues of 0x8102 (whose 8 uploaded fill the plan) are carried on its
+    # lowest; a withheld scheduler of 0x8101 listed first yields to the uploaded one; a withheld T-CONT of a lower id goes last
+    rw = {c: list(v) for c, v in rows.items()}
+    rw[277] += [(0x9000 + k, {6: (0x8100 << 16 | (8 + k)).to_bytes(4, "big"), 7: b"\x80\x01"}) for k in range(2)] + \
+        [(0x9010, {6: (0x8102 << 16 | 9).to_bytes(4, "big"), 7: b"\x80\x03"})]
+    rw[278] = [(0x8000, {1: b"\x81\x01", 2: b"\0\0"})] + rw[278]
+    rw[262] = [(0x80ff, {})] + rw[262]
+    rw["hid"] = {(277, 0x9000), (277, 0x9001), (277, 0x9010), (278, 0x8000), (262, 0x80ff)}
+    b, a = binding(rw, pl)
+    ok = b.get((277, 0x9000)) == 0x8003 and b.get((277, 0x9001)) == 0x8006 and b.get((277, 0x8004)) == 0x8007 and \
+        a.get((277, 0x9010), 0) == 0x8017 and b.get((277, 0x800d)) == 0x8017 and b.get((278, 0x8002)) == 0xff01 and \
+        (278, 0x8000) in a and (262, 0x80ff) in a and b.get((262, 0x8100)) == 0x8000 and \
+        all(b.get(k) == v for k, v in want.items())
+    print("  %-6s selftest: the uploaded first — withheld queues on the plan queues left, else carried on the lowest; a withheld "
+          "scheduler and T-CONT after the uploaded ones" % ("PASS" if ok else "FAIL"))
+    bad += not ok
+    # W1442 EA: T-CONT 0x8100 states attribute 1 (in use on the OEM): shown alone with its queues and schedulers; 0x8101-0x8108 on
+    # the plan's T-CONTs from the first (the C test t_present_bind_in_use's expectation)
+    ru = dict(rows)
+    ru[262] = [(i, {1: b"\x00\x01"} if i == 0x8100 else v) for i, v in rows[262]]
+    b, a = binding(ru, pl)
+    ok = (262, 0x8100) in a and all(b.get((262, 0x8101 + k)) == pl[262][k] for k in range(8)) and \
+        b.get((277, 0x8005)) == 0x8000 and all((277, i) in a for i in (0x8001, 0x8002, 0x8003, 0x8004)) and \
+        (278, 0x8001) in a and (278, 0x8009) in a
+    print("  %-6s selftest: a T-CONT in use (attribute 1 stated) shown alone, the others from the plan's first" % (
+        "PASS" if ok else "FAIL"))
+    bad += not ok
+    # W1443 BF: a queue's direction by its related port — 0x7001 (bit 15 clear) naming T-CONT 0x8101 is upstream, 0x8070 (bit 15
+    # set) naming the UNI 0x0101 is downstream
+    rd = dict(rows)
+    rd[277] = [(i, v) for i, v in rows[277] if i != 0x8005] + [(0x7001, {6: (0x8101 << 16 | 5).to_bytes(4, "big"), 7: b"\x80\x02"})] + \
+        [(0x8070, {6: (0x0101 << 16 | 4).to_bytes(4, "big"), 7: b"\0\0"})]
+    b, a = binding(rd, pl)
+    ok = b.get((277, 0x7001)) == 0x8008 and b.get((277, 0x8070)) == 0x0087 and b.get((277, 0x0003)) == 0x0083
+    print("  %-6s selftest: a queue's direction by its related port (a T-CONT: upstream, a UNI: downstream), not its id's bit 15" % (
+        "PASS" if ok else "FAIL"))
+    bad += not ok
+    # W1443 EA2: T-CONT 0x8100 named among default_alloc_ids is in use: shown alone, the others from the plan's first
+    ra = dict(rows)
+    ra["dalloc"] = {0x8100}
+    b, a = binding(ra, pl)
+    ok = (262, 0x8100) in a and all(b.get((262, 0x8101 + k)) == pl[262][k] for k in range(8))
+    print("  %-6s selftest: a T-CONT of the default allocation (default_alloc_ids) shown alone, the others from the plan's first" % (
+        "PASS" if ok else "FAIL"))
+    bad += not ok
+    return bad
+
+
 def run(tool, work, verbose):
     prt = load("prt_mibdump_rows", os.path.join(OMNG, "tools", "corpus", "profile_roundtrip.py"))
     mr = load("mib_rows_mibdump_rows", os.path.join(PRESETS, "mib_rows.py"))
@@ -505,10 +890,21 @@ def run(tool, work, verbose):
     os.makedirs(os.path.join(s2, "etc"))
     os.symlink(FIXTURE_MIBS, os.path.join(s2, "etc", "mibs"))
 
-    def root_of(name, onu):
+    def laid(by_name_only=None):
+        """the library a root holds: the compiled one, with the model by_name_only (a name) laid BY NAME ONLY (evidence
+        provisional: the identity never chooses it)"""
+        if not by_name_only:
+            return lib
+        out = json.loads(json.dumps(lib))
+        for d in out["devices"]:
+            if d["name"] == by_name_only:
+                d["evidence"] = "provisional"
+        return out
+
+    def root_of(name, onu, by_name_only=None):
         root = os.path.join(work, "r_" + name)
         extra = onu.get("@profile")   # (a custom profile section: profile_roundtrip.make_root's extra_sections)
-        prt.make_root(root, lib, {k: v for k, v in onu.items() if k != "@profile"}, {}, s2,
+        prt.make_root(root, laid(by_name_only), {k: v for k, v in onu.items() if k != "@profile"}, {}, s2,
                       tables=os.path.join(COMPILED, "oem_tables"), extra_sections=extra)
         share = os.path.join(root, "usr", "share", "omci-ng")
         for f in os.listdir(os.path.join(SRC, "persona")):
@@ -528,9 +924,12 @@ def run(tool, work, verbose):
             hids[(uni, lct)] = hidden(lines)
         return modules[(uni, lct)]
     index = {m["id"]: m for m in lib["models"]}
-    fails = []
-    for name, onu, mid, on, *opt in CASES:
-        lct = bool(opt and opt[0])
+    fails, plans_read = [], []
+    for name, onu, mid, opt in CASES:
+        lct = bool(opt.get("lct"))
+        bno = mid if opt.get("by_name_only") else None
+        dev = [d for d in laid(bno)["devices"] if d["name"] == mid][0]
+        on = rows_in_force(dev, onu)
         uni = onu.get("uni_type") or index[mid].get("uni_type", "pptp")   # (the owner's port type, else the model's)
         owner = int(onu["pon_slot"]) if "pon_slot" in onu else None
         mod = module_of(uni, lct)
@@ -544,7 +943,7 @@ def run(tool, work, verbose):
         table = json.load(open(os.path.join(SRC, "oem_tables", tname + ".json"), encoding="utf-8")) if tname else None
         ml = model.get("modes") or (table or {}).get("modes") or []   # (one carrier: the model's own or its table document's)
         mode = ml[-1]["name"] if len(ml) > 1 else None
-        rc, lines, err = dump(tool, root_of(name, onu), LCT if lct else ())
+        rc, lines, err = dump(tool, root_of(name, onu, bno), LCT if lct else ())
         if not lines:
             raise Broken("%s: the dump printed nothing (rc %d): %s" % (name, rc, (err or "")[-300:]))
         alone = ids_alone(model, table, eo)
@@ -593,8 +992,16 @@ def run(tool, work, verbose):
             stated = {r["class"] for r in model["mib"].get("classes", []) if r.get("values") or r.get("values_by_id")}
             for k in sorted(k for k in inst if k not in vals and k[0] in stated):
                 f.append("%d #%d: no registered layout read — the row's bytes are not compared" % k)
-        print("  %-6s %s (%s, mode %s, in force %s%s): %d instance(s), %d of the model's%s%s" % (
-            "PASS" if not f else "FAIL", name, mid, mode, sorted(on) or "none", ", the slot %d" % sl if sl is not None else "",
+            # W1440 S4c: the binding the build made against THE BINDING RULE's second implementation (binding_problems)
+            rp = os.path.join(COMPILED, "mib_rows", mid + ".json")
+            f += binding_problems(json.load(open(rp, encoding="utf-8")) if os.path.isfile(rp) else None, mode, on, lines)
+            # W1440 part S2: a plan in force — the upload's order, split and values are the plan's (plan_problems)
+            pl = plan_in_force(model, mode, on)
+            if pl is not None:
+                f += plan_problems(pl, lines, entries, mode)
+                plans_read.append(name)
+        print("  %-6s %s (%s%s, mode %s, in force %s%s): %d instance(s), %d of the model's%s%s" % (
+            "PASS" if not f else "FAIL", name, mid, ", laid by name only" if bno else "", mode, sorted(on) or "none", ", the slot %d" % sl if sl is not None else "",
             len(got), len(inst),
             "; in their ids alone %s, the module's %s" % (sorted(alone), ", ".join("%d #0x%04x" % k for k in mine)) if alone else "",
             "; the module's own 83: %s" % ", ".join("#0x%04x" % k[1] for k in sorted(lct_mod)) if lct else ""))
@@ -602,11 +1009,11 @@ def run(tool, work, verbose):
             print("         " + x)
         fails += f
     # THE CONTROL: the first case's root without the rows documents — the model must not be in force there
-    name, onu, mid, _on = CASES[0][:4]
+    name, onu, mid, opt = CASES[0]
     keep = prt.lib_dist.DOC_DIRS
     prt.lib_dist.DOC_DIRS = tuple(x for x in keep if x != prt.lib_dist.ROWS_DIR)
     try:
-        rc, lines, err = dump(tool, root_of(name + "_no_rows", onu))
+        rc, lines, err = dump(tool, root_of(name + "_no_rows", onu, mid if opt.get("by_name_only") else None))
     finally:
         prt.lib_dist.DOC_DIRS = keep
     if not lines:
@@ -616,6 +1023,12 @@ def run(tool, work, verbose):
         "PASS" if lost else "FAIL", mid, one(lines, "persona"), "lost, as it must be" if lost else "STILL IN FORCE"))
     if not lost:
         fails.append("the control: a root without the rows documents still names %s — the cases did not read the rows" % mid)
+    # (W1440 part S2: a case whose model states an upload plan in force must have read it — else the plan's clause measured
+    # nothing: BROKEN PROBE)
+    if not plans_read:
+        raise Broken("no case put an upload plan in force (synth_hand's `upload`) — the plan's order, split and values were not "
+                     "read")
+    print("  %-6s the upload plan: read in force in %s" % ("PASS", ", ".join(plans_read)))
     return fails
 
 
@@ -637,7 +1050,8 @@ def selftest():
         if vnd:
             mib["values_not_decoded"] = "planted: the decode read what each row states"
         return {"mib": mib}
-    olt_g = {"class": 131, "ids": [0], "values": {"1": "00", "2": "00"}, "per_unit": {"3": "the OLT writes it"}}
+    # (W1443 SV (E): 1 and 2 READ per unit — a value never decides the class, so the cases stay the not-read 4's question)
+    olt_g = {"class": 131, "ids": [0], "per_unit": {"1": "read per unit", "2": "read per unit", "3": "the OLT writes it"}}
     cfm = {"class": 305, "ids": "parent", "parents": [{"class": 45}]}
     cases = [
         ("not whole: 131's record lists 1-3, its row states 1, 2 and 3 per unit — 4, not read, is uploaded by the module's "
@@ -660,6 +1074,30 @@ def selftest():
         exec(compile(src.replace(needle, "                    pass\n"), "mibdump_rows_mutant", "exec"), ns)
         ok = ns["ids_alone"](cases[0][1], cases[0][2], eo) != cases[0][3]
     print("  %-6s selftest: mutant 'the not-read rule out' moves the first answer" % ("PASS" if ok else "FAIL"))
+    bad += not ok
+    # W1440 S1: ONE PRESENTATION — rows_in_force() on planted entries; the old rule put back (a pick by name consents) must move
+    # the first answer
+    auto_d = {"name": "d", "evidence": "model", "match": [{"vendor_id": "TEST", "equipment_id_prefix": "D"}]}
+    name_d = {"name": "d", "evidence": "provisional", "match": [{"vendor_id": "TEST", "equipment_id_prefix": "D"}]}
+    prof = lambda f: {"persona": "u_t", "@profile": {"u_t": ("profile", {"base": "d", "fact": [f]})}}   # noqa: E731
+    rif_cases = [("an automatic model picked by name: its provisional rows held", (auto_d, {"persona": "d"}), {"model"}),
+                 ("the same chosen by its identity: the same", (auto_d, {"vendor_id": "TEST", "equipment_id": "D"}), {"model"}),
+                 ("a model only a name chooses, picked by name: every row", (name_d, {"persona": "d"}), {"model", "provisional"}),
+                 ("an automatic model under the owner's +model.instances: every row", (auto_d, prof("+model.instances")),
+                  {"model", "provisional"}),
+                 ("any model under -model.instances: none", (name_d, prof("-model.instances")), set())]
+    for why, args, want in rif_cases:
+        got = rows_in_force(*args)
+        print("  %-6s selftest: rows in force: %s" % ("PASS" if got == want else "FAIL", why) + ("" if got == want else ": %r" % got))
+        bad += got != want
+    needle = '"provisional"} if not automatic(dev) or "+model.instances" in facts else set())   # (mibdump_rows-mutant' + ': consent)'
+    ok = src.count(needle) == 1
+    if ok:
+        ns = {"__name__": "mibdump_rows_mutant", "__file__": os.path.abspath(__file__)}
+        exec(compile(src.replace(needle, needle.replace('if not automatic(dev) or', 'if onu.get("persona") == dev.get("name") or '
+                                                         'not automatic(dev) or')), "mibdump_rows_mutant", "exec"), ns)
+        ok = ns["rows_in_force"](*rif_cases[0][1]) != rif_cases[0][2]
+    print("  %-6s selftest: mutant 'a pick by name consents (the rule before W1440 S1)' moves the first answer" % ("PASS" if ok else "FAIL"))
     bad += not ok
     # W1334 part M25: THE SLOT IN FORCE AT 1 — a row of the PPTP UNI at 0x0101 gives slot 1 and moves the UNI's cardholder and
     # circuit pack 0xff01 -> 0x0101 (the UNI stays); the owner's slot 1 the same; each early out put back fails its answer
@@ -723,6 +1161,7 @@ def selftest():
     print("  %-6s selftest: mutant 'the parent's hidden bit not read' moves the first companion's answer" % (
         "PASS" if ok else "FAIL"))
     bad += not ok
+    bad += binding_selftest()   # W1440 S4c
     return bad
 
 

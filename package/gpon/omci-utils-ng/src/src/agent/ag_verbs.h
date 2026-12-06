@@ -69,6 +69,10 @@ static const struct ag_opt AGO_wait[] = {
 	{ "--until", AGO_STR, 0, 0 },
 	{ "--timeout", AGO_U32, 0, 3600 },
 };
+static const struct ag_opt AGO_model_report[] = {
+	{ "--original", AGO_STR, 0, 0 },
+	{ "--personal", AGO_FLAG, 0, 0 },
+};
 
 /* the inspect verb's programs (agent_ref.in @read): only these words run (help inspect) */
 enum { AGR_FLAG, AGR_U32, AGR_WORD, AGR_ENUM, AGR_PATH };
@@ -252,6 +256,7 @@ static const struct ag_doc AG_DOCS[] = {
 	{ "owner", "owner", NULL },
 	{ "omci_stats", "omci_stats", NULL },
 	{ "olt_requests", "olt_requests", NULL },
+	{ "model_report", NULL, "omng agent model_report --json" },
 	{ "olt_asked", "olt_asked", NULL },
 	{ "library", "library", NULL },
 	{ "unit_env", NULL, "omng unit_env plan --json" },
@@ -280,8 +285,9 @@ static const struct ag_verb VERBS[] = {
 	{ "inspect", "-- PROGRAM ARGS... [--timeout S] [--json]", false, false, false, AGO_inspect, ARRAY_LEN(AGO_inspect) },
 	{ "wait", "--until TEXT [--timeout S] [--json]", false, false, false, AGO_wait, ARRAY_LEN(AGO_wait) },
 	{ "telemetry", "[--json]", false, false, false, NULL, 0 },
+	{ "model_report", "[--original yes|no|unknown] [--personal] [--json]", false, false, false, AGO_model_report, ARRAY_LEN(AGO_model_report) },
 	{ "monitor_key", "[status|on|off|rotate|token] [--json]", false, false, false, NULL, 0 },
-	{ "try", "CHANGE... [--dry-run] [--revert-after S] [--permanent] [--keep-if-held] [--across-reboot] [--heartbeat S] [--join EID] [--note TEXT] [--i-understand] [--accept-one-way=DOOR] [--json]", true, false, true, NULL, 0 },
+	{ "try", "CHANGE... [--dry-run] [--revert-after S] [--bounded] [--wait] [--permanent] [--keep-if-held] [--across-reboot] [--heartbeat S] [--join EID] [--note TEXT] [--i-understand] [--accept-one-way=DOOR] [--json]", true, false, true, NULL, 0 },
 	{ "confirm", "[EID] [--json]", true, false, true, NULL, 0 },
 	{ "revert", "[EID] [--force] [--why TEXT] [--i-understand] [--json]", true, false, true, NULL, 0 },
 	{ "extend", "[EID] --by S [--json]", true, false, true, NULL, 0 },
@@ -291,6 +297,7 @@ static const struct ag_verb VERBS[] = {
 	{ "boot", "[--json]", false, true, false, NULL, 0 },
 	{ "off", "[--json]", false, true, false, NULL, 0 },
 	{ "close", "revert timer|switch, or keep timer [--why TEXT] [--trigger deadline|refused|disabled] [--json]", false, true, true, NULL, 0 },
+	{ "collect", "EID [--json]", false, true, true, NULL, 0 },
 	{ "fingerprint", "[--json]", false, true, false, NULL, 0 },
 	{ "auth", "[--json]", false, true, false, NULL, 0 },
 	{ "idle", "[--json]", false, true, false, NULL, 0 },

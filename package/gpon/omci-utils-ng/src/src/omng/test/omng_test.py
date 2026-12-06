@@ -5,8 +5,8 @@ suite's business (they run through the same symlinks); this checks what only the
 
     omng_test.py --bin <build/mips> --readelf <cross readelf> --nm <cross nm> --applets '<a b c …>' --qemu <qemu-mips-static>
 
-  shape     omng is a static ET_EXEC (tools/check_static.py rules); omng.full defines omng_<applet>_main for EXACTLY the listed
-            applets; each <applet> in --bin is a symlink to omng
+  shape     omng is a static ET_EXEC (tools/check_static.py rules); omng.full defines omng_<applet>_main (global, or local in
+            the whole-program LTO link) for EXACTLY the listed applets; each <applet> in --bin is a symlink to omng
   dispatch  `omng` alone and an unknown name: rc 2 and a usage line listing exactly the applets, in order (W855; --help
             / -h / --list: rc 0 on stdout); omci_hook called by its
             name and as `omng omci_hook …` prints the same line and exits 0 (the applet sees its own name either way); a name
@@ -35,7 +35,9 @@ def main():
                        capture_output=True, text=True)
     check(r.returncode == 0, 'static shape: ' + r.stdout.strip())
     syms = subprocess.run([a.nm, omng + '.full'], capture_output=True, text=True).stdout
-    mains = re.findall(r'\bT omng_(\w+)_main$', syms, re.M)
+    # (W1441 part FL: the release link optimises omng as ONE unit, which makes every applet's main LOCAL — `t`; an LTO=0 build's
+    #  are global — `T`. Either names the applet's entry point)
+    mains = re.findall(r'\b[Tt] omng_(\w+)_main$', syms, re.M)
     check(sorted(mains) == sorted(apps), 'omng_<applet>_main for exactly the applets (%s)' % ' '.join(sorted(mains)))
     for x in apps:
         p = os.path.join(a.bin, x)

@@ -63,6 +63,12 @@ int omci_mcc_policy_lgl_get(struct omci_ctx *ctx, u16 class_id, u16 me_id, u8 *b
  * LAN port `port` whose client VID (the exception header's, 4096 = untagged) is `from` is matched as `to` — the router's tag
  * in the OLT's design. Set by the placement's compile (omcid_place.h R7's TV arm); off = every client VID as received */
 void omci_mcc_tv_cvid_set(bool on, u8 port, u16 from, u16 to);
+/* W1437 (OMCID-FIX(owner turns the tv off), ours): while on, no IGMP / MLD report or leave from LAN port `port` is processed or
+ * passed on to the OLT (dropped as a refused one: the refused counter), so the core makes no group and no forwarding entry for
+ * that port; switched on (or to another port), the groups the router joined there are left as a leave leaves them (deleted, the
+ * forwarding refreshed: stock2's mcc_fwd_refresh); a static group of the OLT's (ME 310's static ACL) stays. Set by the
+ * placement's compile (omcid_place.h R7's TV arm, gpon.onu.mc_vlan "x") */
+void omci_mcc_tv_block_set(struct omci_ctx *ctx, bool on, u8 port);
 
 /* ======================================================================================= the daemon side ======== */
 struct omci_mcc_io {
@@ -149,6 +155,7 @@ enum omci_mcc_step {
 	OMCI_MCC_STEP_QUERY,          /* a query from the OLT's side */
 	OMCI_MCC_STEP_N
 };
+#define OMCI_MCC_QVIDS 8u
 struct omci_mcc_stats {
 	u32 reports;        /* membership reports taken (IGMPv2/v3, MLDv1/v2 reports and leaves) */
 	u32 leaves;         /* report RECORDS that leave a group: INCLUDE {} (IGMPv2 Leave, MLDv1 Done, a v3 TO_IN {}) */
@@ -165,6 +172,17 @@ struct omci_mcc_stats {
 	u32 failed_why[OMCI_MCC_STEP_N];   /* ... each by the step it stopped at (TASKS #759) */
 	u32 outside_table;  /* report records for a group outside ME 281's address table: passed on to the OLT, the group never
 			     * opened towards the router (stock2's "no MC table match", which ends the record without an error) */
+	/* TASKS #841 (ours, OUTPUT ONLY): the VLANs the queries come on (the evidence for the TV's VLAN where the OLT names none): the
+	 * first OMCI_MCC_QVIDS in first-seen order (vid 0 = untagged or priority-tagged), the queries on any further one apart */
+	u8 nqvid;
+	struct omci_mcc_qvid { u16 vid; u32 n; } qvid[OMCI_MCC_QVIDS];
+	u32 qvid_other;
+	/* ... and the LAST frame whose processing failed: the step it stopped at, the driver request that failed in it (when one
+	 * did), its result, the core's time in seconds — "a join was taken and made its entry" told apart from "TV is set up" */
+	bool has_failed_last, failed_last_has_req;
+	u8 failed_last_step;
+	u32 failed_last_req, failed_last_at_s;
+	int failed_last_rc;
 };
 const struct omci_mcc_stats *omci_mcc_stats(void);
 void omci_mcc_stats_reset(void);   /* tests */

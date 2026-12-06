@@ -6,6 +6,7 @@
  * stream and the exact struct bytes stock2's omcid would issue (stock2 VAs in omcid_api_qos.c / omcid_me_qos.c). */
 #include "omcid_test.h"
 #include "omcid_qos.h"
+#include "omcid_mcast.h" /* GE2: the multicast IWTP map the type-6 bridge port reads */
 #include "omcid_equip.h"   /* OMCID_IOC_GTC_SERIAL_NUMBER_GET: the 268 validates read ONU-G through its getters */
 #include "base/base.h"
 #include <string.h>
@@ -30,6 +31,10 @@ static struct qs {
 	u32 sce[OMCID_SCE_CONSTANTS_WORDS];
 	u32 sce_sets;
 	u32 absent_gem, add_gpix;
+	u32 gem_enc;                           /* the decryption bit GEM_PORT_GET answers (gpe_gem_port_get +0x18) */
+	struct gpe_gem_port gem_set;           /* the last GEM_PORT_SET */
+	struct gpe_gem_port gem_state[8];      /* per Port-ID, what the SETs left (n_gem_state used): GET answers it */
+	u32 n_gem_state;
 	struct gpe_meter_cfg meter[16];        /* last METER_CFG_SET per meter index (< 16) */
 	struct gpe_token_bucket_shaper_cfg tbs[16];
 	struct gpe_sched_create sched_last;
@@ -144,10 +149,34 @@ static int qs_issue(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
 	case OMCID_IOC_GPE_ANI_EXC_CFG_SET: Q.ani[((struct gpe_ani_exception_cfg *)data)->gem_port_index & 0xffu] = *(struct gpe_ani_exception_cfg *)data; break;
 	case OMCID_IOC_GPE_SCE_CONSTANTS_GET: memcpy(data, Q.sce, sizeof Q.sce); break;
 	case OMCID_IOC_GPE_SCE_CONSTANTS_SET: memcpy(Q.sce, data, sizeof Q.sce); Q.sce_sets++; break;
-	case OMCID_IOC_GPE_GEM_PORT_GET:
-		if (((struct gpe_gem_port *)data)->gem_port_id == Q.absent_gem)
+	case OMCID_IOC_GPE_GEM_PORT_GET: {
+		struct gpe_gem_port *g = data;
+		if (g->gem_port_id == Q.absent_gem)
 			return -1;
+		for (u32 i = 0; i < Q.n_gem_state; i++)
+			if (Q.gem_state[i].gem_port_id == g->gem_port_id) {
+				/* as gpe_gem_port_get: gpix + direction from the shadow, is_omci / is_mc from the GPIX's ingress
+				 * config, which ictrlg_gem_port_set writes only for a port with downstream */
+				*g = Q.gem_state[i];
+				g->gem_port_enable = 1;
+				if (!(g->data_direction & 2u))
+					g->gem_port_is_omci = g->gem_port_is_mc = 0;
+			}
+		g->encryption_enable = Q.gem_enc;
 		break;
+	}
+	case OMCID_IOC_GPE_GEM_PORT_SET: {
+		u32 i = 0;
+		Q.gem_set = *(struct gpe_gem_port *)data;
+		while (i < Q.n_gem_state && Q.gem_state[i].gem_port_id != Q.gem_set.gem_port_id)
+			i++;
+		if (i < ARRAY_LEN(Q.gem_state)) {
+			Q.gem_state[i] = Q.gem_set;
+			if (i == Q.n_gem_state)
+				Q.n_gem_state++;
+		}
+		break;
+	}
 	case OMCID_IOC_GPE_GEM_PORT_ADD:
 		((struct gpe_gem_port *)data)->gem_port_index = Q.add_gpix;
 		break;
@@ -954,6 +983,54 @@ static void t_qos_gemctp_opt2(void)
 	       "268 mapped Set: GEM_PORT_SET");
 	expect(Q.cmd[Q.n - 1] == OMCID_IOC_GPE_EQUEUE_PATH_GET, "268: a path outside ports 64..67 -> no prio selection write");
 
+	/* OMCID-FIX(gem set keeps port state) (TASKS #858): a Set of the mapped CTP 0x11 (port 0x401, gpix 0) SETs the port's
+	 * current state — the Port-ID's decryption as GEM_PORT_GET reads it (stock2 sent 0, which the 7.5.1 driver turns into a
+	 * clear). A GET that fails (the driver holds no index for the Port-ID) -> 0, as stock2, and the Set still answers 0. */
+	{
+		static const struct { u32 enc, absent, want; u8 tci; const char *what; } k[] = {
+			{ 1, 0xffffffffu, 1, 0x20, "268 mapped Set, the Port-ID decrypted: the SET carries encryption_enable 1" },
+			{ 0, 0xffffffffu, 0, 0x21, "268 mapped Set, the Port-ID not decrypted: the SET carries encryption_enable 0" },
+			{ 1, 0x401, 0, 0x22, "268 mapped Set, GEM_PORT_GET fails: the SET carries 0 (stock2's value), result 0" },
+		};
+		u32 absent0 = Q.absent_gem;
+		for (u32 i = 0; i < ARRAY_LEN(k); i++) {
+			struct me *ctp11 = mib_me_find(&mib, 268, 0x11);
+			ctp11->data[10] = 0xff; ctp11->data[11] = 0xff;   /* a change, as above */
+			Q.gem_enc = k[i].enc;
+			Q.absent_gem = k[i].absent;
+			memset(&Q.gem_set, 0xa5, sizeof Q.gem_set);
+			qs_mark(&cap);
+			(void)xfer(&ctx, &mib, k[i].tci, OMCI_ACT_SET, 268, 0x11, c, 4, rsp, &r);
+			expect(r.content[0] == OMCI_MR_OK && qs_count(OMCID_IOC_GPE_GEM_PORT_SET) == 1 &&
+			       qs_pos(OMCID_IOC_GPE_GEM_PORT_GET, 0) >= 0 &&
+			       qs_pos(OMCID_IOC_GPE_GEM_PORT_GET, 0) < qs_pos(OMCID_IOC_GPE_GEM_PORT_SET, 0) &&
+			       Q.gem_set.gem_port_id == 0x401 && Q.gem_set.gem_port_index == 0 && Q.gem_set.data_direction == 3 &&
+			       Q.gem_set.encryption_enable == k[i].want, k[i].what);
+		}
+		Q.gem_enc = 0;
+		Q.absent_gem = absent0;
+	}
+	/* ... and the multicast case: the type-6 bridge port's arm (GET, is_mc 1, SET — stock2 0x43ca78-0x43cbec) marks CTP
+	 * 0x11's port multicast; a later Set of the CTP keeps it multicast (stock2's zeroed SET made it unicast) */
+	(void)omci_map_explicit(&ctx, OMCI_MAP_MACBRIDGE, 0x0001, 2);
+	ctx.api.bridge[2].valid = 1;
+	(void)omci_api_multicast_gem_interworking_tp_update(&ctx, 0x0511, 0x0011);
+	memset(&Q.gem_set, 0, sizeof Q.gem_set);
+	expect(omci_api_mac_bridge_port_config_data_update(&ctx, 0x0302, 0x0001, 1, 6, 0x0511, 0xffff, 0xffff, 0, 1, 0) == 0 &&
+	       Q.gem_set.gem_port_id == 0x401 && Q.gem_set.gem_port_is_mc == 1,
+	       "268 multicast: the type-6 bridge port marks the CTP's GEM port multicast");
+	{
+		struct me *ctp11 = mib_me_find(&mib, 268, 0x11);
+		ctp11->data[10] = 0xff; ctp11->data[11] = 0xff;   /* a change, as above */
+	}
+	memset(&Q.gem_set, 0xa5, sizeof Q.gem_set);
+	qs_mark(&cap);
+	(void)xfer(&ctx, &mib, 0x23, OMCI_ACT_SET, 268, 0x11, c, 4, rsp, &r);
+	expect(r.content[0] == OMCI_MR_OK && qs_count(OMCID_IOC_GPE_GEM_PORT_SET) == 1 && Q.gem_set.gem_port_id == 0x401 &&
+	       Q.gem_set.gem_port_index == 0 && Q.gem_set.data_direction == 3 && Q.gem_set.gem_port_is_mc == 1 &&
+	       Q.gem_set.gem_port_is_omci == 0 && Q.gem_set.encryption_enable == 0,
+	       "268 mapped Set of the multicast CTP: the SET keeps is_mc 1");
+
 	/* the DS TD pointer set to null: gemport_meter_add's TD miss -> gemport_meter_delete DS (@0x445cb4): row cleared */
 	set_be16(c, 0x0080); set_be16(c + 2, 0xffff);
 	qs_mark(&cap);
@@ -978,6 +1055,38 @@ static void t_qos_gemctp_opt2(void)
 	(void)td1;
 }
 OMCID_UTEST(t_qos_gemctp_opt2);
+
+/* OMCID-FIX(tcont first queue): option 2's upstream queue on a 4-queue layout (data_1g_4q.ini: T-CONT 0x8000 owns
+ * 0x8000-0x8003, 0x8001 owns 0x8004-0x8007) is the T-CONT's own first queue, never stock2's 8-per-T-CONT 0x8008; a T-CONT
+ * no queue names falls back to the formula */
+static void t_qos_tcont_first_queue_4q(void)
+{
+	struct mib mib;
+	struct omci_ctx ctx;
+	static struct cap cap;
+	static struct me ctp;
+	u16 pq = 0;
+	qs_ctx(&ctx, &mib, &cap);
+	set_tm(&mib, 2);
+	for (u16 t = 0; t < 2; t++)
+		for (u16 q = 0; q < 4; q++) {
+			struct me *m = mib_me_create(&mib, 277, (u16)(0x8000u + 4u * t + q), NULL);
+			if (m)
+				set_be32(m->data + 9, ((0x8000u + t) << 16) | q);
+		}
+	memset(&ctp, 0, sizeof ctp);
+	set_be16(ctp.data, 0x400);
+	set_be16(ctp.data + 2, 0x8001);
+	ctp.data[4] = 3;
+	set_be16(ctp.data + 5, 0x8001);
+	expect(omcid_gemctp_us_queue(&ctx, &mib, &ctp, false, &pq) == OMCID_USQ_TCONT_FIRST && pq == 0x8004,
+	       "4-queue layout: T-CONT 0x8001's first upstream queue is 0x8004 (stock2's formula: 0x8008)");
+	set_be16(ctp.data + 2, 0x8005);
+	set_be16(ctp.data + 5, 0x8005);
+	expect(omcid_gemctp_us_queue(&ctx, &mib, &ctp, false, &pq) == OMCID_USQ_TCONT_FIRST && pq == 0x8028,
+	       "no queue names T-CONT 0x8005: the formula's 0x8028");
+}
+OMCID_UTEST(t_qos_tcont_first_queue_4q);
 
 /* ======================================= GEM-CTP attribute 10 Encryption key ring (TASKS #629, OMCID-FIX(gem ctp key ring)) */
 static void t_qos_gemctp_keyring(void)

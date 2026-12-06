@@ -119,6 +119,23 @@ static u32 omcc_shown(int presented, u8 run)
 	return presented >= 0 ? (u32)presented : run;
 }
 
+/* W1446 ED1 (4): two sets of the unit's own card values differ (a coordinate one has and the other lacks, or other bytes at it) */
+static bool unit_moved(const struct omcid_ident *x, const struct omcid_ident *y)
+{
+	if (x->unit_n != y->unit_n)
+		return true;
+	for (u32 i = 0; i < x->unit_n; i++) {
+		const struct gk_ucell *u = &x->unit[i];
+		bool same = false;
+		for (u32 j = 0; j < y->unit_n && !same; j++)
+			same = y->unit[j].cls == u->cls && y->unit[j].inst == u->inst && y->unit[j].attr == u->attr &&
+			       !memcmp(y->unit[j].b, u->b, sizeof u->b);
+		if (!same)
+			return true;
+	}
+	return false;
+}
+
 static void ident_plan(struct omcid_rl_plan *p, const struct omcid_cfg *a, const struct omcid_cfg *b)
 {
 	static const struct ikey K_VEN[] = { IK("vendor_id", vendor_id) };
@@ -156,17 +173,19 @@ static void ident_plan(struct omcid_rl_plan *p, const struct omcid_cfg *a, const
 		const char *m = a->omcc_src != b->omcc_src ? NULL : prof_moved(a, b);
 		omcid_rl_add(p, m ? m : "omcc_version");
 	}
-	if (x->me6 != y->me6 || x->me6_version_set != y->me6_version_set || x->me6_all != y->me6_all ||
-	    (y->me6_version_set && memcmp(x->me6_version, y->me6_version, sizeof x->me6_version)) ||
-	    (y->me6_all && (memcmp(x->me6_a_version, y->me6_a_version, sizeof x->me6_a_version) ||
-			    memcmp(x->me6_a_vendor, y->me6_a_vendor, sizeof x->me6_a_vendor) ||
-			    memcmp(x->me6_a_equip, y->me6_a_equip, sizeof x->me6_a_equip))))
+	/* W1446 IDR: the card-identity derivation, by effect — its sources and the bytes it lays */
+	if (memcmp(x->card_src, y->card_src, sizeof x->card_src) || x->card_laid != y->card_laid ||
+	    memcmp(x->card_val, y->card_val, sizeof x->card_val))
 		why(p, a, b, K_ME6, ARRAY_LEN(K_ME6));
 	for (u32 i = 0; i < 2; i++)
 		if (x->sw_set[i] != y->sw_set[i] || (y->sw_set[i] && memcmp(x->sw[i], y->sw[i], sizeof x->sw[i]))) {
 			why(p, a, b, K_SW, ARRAY_LEN(K_SW));
 			break;
 		}
+	/* W1446 ED1 (4): the unit's own card values (gpon.onu.unit_cell), BY EFFECT — the set of coordinates and their bytes (the items'
+	 * order and spelling are no change); the values are shown from the MIB build on (omcid_present.c), so a move re-registers */
+	if (unit_moved(x, y))
+		omcid_rl_add(p, "unit_cell");
 }
 
 /* the template a configuration runs, by EFFECT. OMCID-FIX(own template by its text) — W1230: a base's OWN template (its persona

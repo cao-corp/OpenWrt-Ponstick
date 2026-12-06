@@ -260,11 +260,11 @@ static void t_cfg_identity(void)
 	expect(c.id.on && c.id.vendor_src == OMCID_ID_REFUSED, "ident: a vendor id decoding past 4 bytes is not written (the "
 	       "EEPROM's, as config_onu refused it)");
 	expect(c.id.equip_src == OMCID_ID_REFUSED, "ident: a byte after a 0x00 is not written (sfp_i2c -s takes a C string)");
-	expect(c.id.version_set && !memcmp(c.id.version, "CC4.A\0", 6) && !c.id.me6_version_set,
+	expect(c.id.version_set && !memcmp(c.id.version, "CC4.A\0", 6) && !t_card(&c.id, 6, 4),
 	       "ident: cp_hw_ver_sync with the stock text CC4.A: no ME 6 version (7b.3)");
-	expect(c.id.me6 == OMCID_ME6_VERSION && c.id.tm == -1 && !c.id.sw_set[0] && !c.id.sw_set[1], "ident: the other attributes keep their sources");
+	expect(c.id.card_word == OMCID_ME6_VERSION && c.id.tm == -1 && !c.id.sw_set[0] && !c.id.sw_set[1], "ident: the other attributes keep their sources");
 	resolve(&c, 0, u2, noenv, NULL);
-	expect(c.id.me6_version_set && !memcmp(c.id.me6_version, "CC4.A\0", 6), "ident: CC4.A\\0 is not the text CC4.A (7b.3)");
+	expect(t_card(&c.id, 6, 4) && !memcmp(t_card(&c.id, 6, 4), "CC4.A\0", 6), "ident: CC4.A\\0 is not the text CC4.A (7b.3)");
 	resolve(&c, 0, ok, noenv, NULL);
 	expect(c.id.vendor_src == OMCID_ID_CONFIG && !memcmp(c.id.vendor, "HWTC", 4), "ident: the vendor id TRIMMED (co_uci_get)");
 	expect(c.id.equip_src == OMCID_ID_CONFIG && !memcmp(c.id.equip, "HG8240H5\0\0\0\0", 12),
@@ -313,11 +313,11 @@ static void t_cfg_identity(void)
 	expect(c.id.tm == -1 && omcid_prof_from(&c.prof, "tm_option") == OMCID_BY_MODULE,
 	       "ident: gpon.onu.tm_option is read no more (W1334 §5.6): the template's TM option");
 	resolve(&c, 0, all, noenv, NULL);
-	expect(c.id.me6 == OMCID_ME6_ALL && c.id.me6_all && c.id.me6_version_set && !memcmp(c.id.me6_a_vendor, "ALCL", 4) &&
-	       !memcmp(c.id.me6_a_equip, "G-010S-P\0", 9) && !memcmp(c.id.me6_a_version, "3FE5\0", 5),
+	expect(c.id.card_word == OMCID_ME6_ALL && t_card(&c.id, 6, 9) && t_card(&c.id, 6, 4) && !memcmp(t_card(&c.id, 6, 5), "ALCL", 4) &&
+	       !memcmp(t_card(&c.id, 6, 9), "G-010S-P\0", 9) && !memcmp(t_card(&c.id, 6, 4), "3FE5\0", 5),
 	       "ident: cp_hw_ver_sync all: ME 6 attrs 4 / 5 / 9");
 	resolve(&c, 0, allpart, noenv, NULL);
-	expect(c.id.me6_version_set && !c.id.me6_all, "ident: all without the three texts: the version only (me6-identity's when)");
+	expect(t_card(&c.id, 6, 4) && !t_card(&c.id, 6, 9) && !t_card(&c.id, 6, 5), "ident: all with the version alone in force: the version only (W1446 IDR: each kind whose text is in force)");
 	resolve(&c, 0, sw, noenv, NULL);
 	expect(c.id.sw_set[0] && c.id.sw_set[1] && !memcmp(c.id.sw[1], "V5R019\0", 7), "ident: omcid_version -> both images");
 	resolve(&c, 0, sw2, noenv, NULL);
@@ -441,8 +441,7 @@ static void t_cfg_xform(void)
 	id.tm = -1;
 	id.version_set = true;
 	memcpy(id.version, "168D.A\0\0\0\0\0\0\0\0", 14);
-	id.me6_version_set = true;
-	memcpy(id.me6_version, "V9\0\0\0\0\0\0\0\0\0\0\0\0", 14);
+	t_card_set(&id, 6, 4, "V9", 2);
 	xfp->active = true;
 	xfp->slot = 14;
 	xfp->prx126 = true;

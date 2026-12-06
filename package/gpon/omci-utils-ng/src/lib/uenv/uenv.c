@@ -63,6 +63,10 @@ int uenv_parse_config(const char *text, u32 len, struct uenv_cfg *cfg)
 			if (*e2) break;
 		}
 		if (got < 3) continue;
+		/* an env size of 0 is a malformed line, and the whole config is refused (a skipped line would turn a pair into one
+		 * copy): check_dev divides by the erase size, which falls back to the env size (an MTD with no erase size in the line
+		 * and none from the driver, or a sector count given) — 0 there was a division by zero (outside audit, 2026-11-29) */
+		if (v[0] == 0) return -EINVAL;
 		if (strlcpy(d->path, f[0], sizeof d->path) >= sizeof d->path) return -ENAMETOOLONG;
 		d->offset = off;
 		d->envsize = v[0];

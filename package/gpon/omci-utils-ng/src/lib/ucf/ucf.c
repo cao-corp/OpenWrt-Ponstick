@@ -638,6 +638,8 @@ int ucf_apply_delta(ucf_pkg *p, const char *text, u32 len, u32 *applied, u32 *sk
 {
 	struct pc c = { .t = text, .n = len, .i = 0, .line = 1, .p = p };
 	u32 ok = 0, bad = 0;
+	int ret = 0;
+	bool failed0 = p->a->failed;             /* the latch as handed in: only a failure HERE is this delta's */
 	while (c.i < c.n) {
 		u32 mark = arena_mark(p->a);
 		skip_inline_ws(&c);
@@ -646,6 +648,9 @@ int ucf_apply_delta(ucf_pkg *p, const char *text, u32 len, u32 *applied, u32 *sk
 		bool semi;
 		c.eol_comment = false;
 		char *arg = parse_str(&c, &semi);
+		/* out of arena is not a malformed line: the delta was not applied whole (W1433 AU4, APP-01: a commit that took it
+		 * for one dropped the pending changes); the caller grows its arena and starts again */
+		if (!arg && p->a->failed && !failed0) { ret = -ENOMEM; break; }
 		bool line_ok = arg != NULL && !semi;
 		if (arg && c.eol_comment) {                        /* '#' ends the argument; the rest is ignored */
 			skip_to_eol(&c);
@@ -663,12 +668,14 @@ int ucf_apply_delta(ucf_pkg *p, const char *text, u32 len, u32 *applied, u32 *sk
 			arena_rewind(p->a, mark);
 			continue;
 		}
-		if (apply_delta_line(p, arg) < 0) bad++;
+		int r = apply_delta_line(p, arg);
+		if (r == -ENOMEM || (p->a->failed && !failed0)) { ret = -ENOMEM; break; }
+		if (r < 0) bad++;
 		else ok++;
 	}
 	if (applied) *applied = ok;
 	if (skipped) *skipped = bad;
-	return 0;
+	return ret;
 }
 
 /* ================================================================================== file layer (SYS) */
@@ -815,8 +822,8 @@ int ucf_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, const struct u
 		long dn = slurp(dfd, a, &dt);
 		if (dn < 0) { r = (int)dn; goto out; }
 		if (dn > 0) {
-			u32 ok = 0;
-			ucf_apply_delta(&p, dt, (u32)dn, &ok, NULL);
+			r = ucf_apply_delta(&p, dt, (u32)dn, NULL, NULL);
+			if (r < 0) goto out;   /* out of arena: nothing written, the delta kept (the caller grows and retries) */
 			dirty = true;        /* even a fully-skipped delta is consumed, as uci commit does */
 		}
 	} else if (dfd != -ENOENT) {
@@ -972,21 +979,24 @@ int ucf_load_grow(ucf_pkg *p, struct arena *a, const char *pkg, const struct ucf
 	return -ENOMEM;
 }
 
+/* (W1436: each call's own buffers, mapped for the read and returned — re-entrant; until then two function-static 64 KiB
+ * buffers, one caller at a time per process, and a package of 64 KiB or more unreadable) */
 int ucf_get_str(const char *path, char *out, u32 cap)
 {
-	static char filebuf[64 * 1024];
-	static u8 arena_mem[64 * 1024] __attribute__((aligned(8)));
 	char pb[256];
 	char *pk, *se, *op, *va;
+	struct ucf_big b = { 0 };
 	struct arena a;
 	ucf_pkg p;
 	strbuf o;
 	if (strlcpy(pb, path, sizeof pb) >= sizeof pb) return -ENAMETOOLONG;
 	if (ucf_split_ptr(pb, &pk, &se, &op, &va) || va || !se) return -EINVAL;
-	arena_init(&a, arena_mem, sizeof arena_mem);
-	int r = ucf_load(&p, &a, pk, NULL, filebuf, sizeof filebuf);
-	if (r) return r;
-	sb_init(&o, out, cap);
-	return ucf_get_joined(&p, se, op, &o);
+	int r = ucf_load_grow(&p, &a, pk, NULL, &b);
+	if (!r) {
+		sb_init(&o, out, cap);
+		r = ucf_get_joined(&p, se, op, &o);
+	}
+	ucf_big_free(&b);
+	return r;
 }
 #endif

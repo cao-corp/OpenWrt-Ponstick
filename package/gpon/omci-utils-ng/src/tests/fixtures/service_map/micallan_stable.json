@@ -33,6 +33,7 @@
   "why": "the OLT's rule for untagged frames reaches no service, and no service VLAN is free to give them"
  },
  "service_check": {
+  "armed_by": null,
   "answers": 0,
   "proto": null,
   "reason": null,
@@ -62,14 +63,16 @@
      "direction": "both",
      "tcont": {
       "inst": 32768,
-      "alloc_id": 269
+      "alloc_id": 269,
+      "olt_inst": null
      },
      "pbits": [],
      "queue": {
       "inst": 32775,
       "priority": 7,
       "weight": 0,
-      "policy": "strict"
+      "policy": "strict",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -143,14 +146,16 @@
      "direction": "both",
      "tcont": {
       "inst": 32769,
-      "alloc_id": 781
+      "alloc_id": 781,
+      "olt_inst": null
      },
      "pbits": [],
      "queue": {
       "inst": 32783,
       "priority": 7,
       "weight": 0,
-      "policy": "strict"
+      "policy": "strict",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -224,14 +229,16 @@
      "direction": "both",
      "tcont": {
       "inst": 32770,
-      "alloc_id": 1037
+      "alloc_id": 1037,
+      "olt_inst": null
      },
      "pbits": [],
      "queue": {
       "inst": 32791,
       "priority": 7,
       "weight": 0,
-      "policy": "strict"
+      "policy": "strict",
+      "olt_inst": null
      },
      "rate_up": null,
      "rate_down": null
@@ -415,5 +422,7 @@
   "what": "TASKS #672 (W998): the Service Map omcid's placement compile WROTE for Micallan's stable Huawei line (r660, 2026-10-28): no ME 171 by the OLT, ME 78 0x0101 at the router point — W998 G11 (a)+(b) decodes it (three VLANs 307 / 3987 / 3988 passed as sent, each delivered) and the multicast GEM port on no bridge (G1, unknown) — /var/run/omci-ng/service_map.json of the corpus gate's run of session 2026-10-28_r660_micallan_stable on f42d7fa6 (corpus_gate.py run, corpus_run.py, the session's recording cut at its last MIB reset). Regenerate it the same way when the compile's output changes. W1089 (TASKS #696): router_point's source / held / why / plan[] from the corpus gate's run of this session on 756ed71d (the rest as before). W1123 (TASKS #717): every service's delivery {choice, by, olt_vid} and ip_host from the corpus gate's run of this session on the W1123 build (the rest as before). TASKS #727 (W1136): services[].traffic added by hand with the value omcid's compile writes before the tick's first bridge-port read (a multicast service on a bridge port: unknown / not_read, its counts null, channels 0 — the corpus run's multicast core holds no group; an mc: service: unknown / no_bridge_port; null otherwise); the rest as before. W1180 (TASKS #754): each multicast service's `traffic.sent` (null: a bridge-port count has no upstream side) added as W1180's omcid writes it — `traffic` is run-time (corpus_run.py SERVICE_VOLATILE), so no re-run moves anything else.",
   "personal_data": "none: ME / port / VID / GEM ids only (D12 'keep structure')"
  },
- "updated_s": 157548
+ "updated_s": 157548,
+ "not_run": [],
+ "not_run_more": 0
 }

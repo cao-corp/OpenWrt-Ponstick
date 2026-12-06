@@ -23,6 +23,11 @@ A CELL is one object in ONE of three states (W1327 S4), plus the texts `src` / `
   PER UNIT    {"per_unit": "what a unit holds, and where to read it"}      the OEM value differs per unit: nothing is presented
                                  from the model (the owner's own value, else the module's)
   NOT KNOWN   {"not_known": "what would settle it"}                        no evidence yet: nothing is presented from the model
+  PER MODE (W1444 TM; 256.4 alone): `modes` {MODE: {"v": N}} beside the cell's state — what the OLT reads in that mode of the
+                                 model (its modes: the table document's or its own); a mode it does not name reads as the cell
+                                 (e.g. the Huawei firmwares force 256.4 to 0 under a third-party OLT, and leave it run-time under
+                                 their own: {"not_known": …, "modes": {"third_party": {"v": 0}}}). The module RUNS its own option
+                                 whatever is presented (OMCID-FIX(tm mode own))
   A VALUE held on INFERENCE says so (W1334 §5.1 C5, W1343 S5): `inferred` — plain words, what the value is inferred from and
   what would settle it (the owner will read them: no reference, the reference goes in `src`). Refused on a per-unit / not-known
   cell and when empty; compile_cells() keeps it: the cell carries it to the unit (W1334 §5.5)
@@ -114,7 +119,7 @@ def state(cell):
     """value | per_unit | not_known — Bad on a cell in no or in several states"""
     if not isinstance(cell, dict):
         raise Bad('a cell is an object')
-    extra = sorted(set(cell) - set(STATES) - set(TEXTS) - {'inferred'})
+    extra = sorted(set(cell) - set(STATES) - set(TEXTS) - {'inferred', 'modes'})
     if extra:
         raise Bad('unknown member %s' % ', '.join(extra))
     got = [k for k in STATES if k in cell]
@@ -140,6 +145,14 @@ def value(coord, cell):
         st = state(cell)
     except Bad as e:
         raise Bad('%s: %s' % (coord, e))
+    if isinstance(cell, dict) and 'modes' in cell:   # (W1444 TM: what the OLT reads per mode — 256.4 alone)
+        pm = cell['modes']
+        if coord != '256.4':
+            raise Bad('%s: modes — a per-mode value is 256.4\'s alone (the traffic management option)' % coord)
+        if not isinstance(pm, dict) or not pm or len(pm) > 8 or not all(
+                isinstance(k, str) and isinstance(v, dict) and set(v) == {'v'} and isinstance(v['v'], int) and
+                not isinstance(v['v'], bool) and NUM[coord][1] <= v['v'] <= NUM[coord][2] for k, v in pm.items()):
+            raise Bad('%s: modes is {MODE: {"v": 0-2}} for 1-8 of the model\'s modes' % coord)
     if st != 'value':
         return None
     if kind in ('num', 'flag'):

@@ -110,8 +110,9 @@ struct ev_inst {
 	bool sink;                    /* TASKS #687: associated with a persona's SINK (omcid_persona.h): stored, nothing driven */
 	/* TASKS #717 (W1187): the owner's delivery rows ev_program last put first (OMCID-FIX(owner delivery first)) — a change of
 	 * them re-programs the table (omcid_ev_owner_sync) */
-	u32 nown;
+	u32 nown, ndrop;
 	u8 own[OMCID_EV_OWN_MAX][16];
+	u16 drop[OMCID_INTENT_TR_MAX];   /* W1437: the operator VLANs the owner turned off (tvlan x:V) ev_program last cut */
 };
 static struct ev_inst ev_insts[OMCID_EV_INST_MAX];
 _Static_assert(OMCID_EV_INST_MAX >= 961u / 64u + 1u, "one ME 171 per ext-VLAN entry the driver can have (ev_create's bound)");
@@ -242,7 +243,8 @@ static bool ev_owned_row(const u8 (*own)[16], u32 nown, const u8 *row)
 }
 
 /* the owner's rows the placement names for this ME that the table holds (as the placement wrote them) -> own[], and the
- * operator VIDs they own -> vids[] (a row whose OLT side is a VID: an inner tag added with a VID, no outer tag) */
+ * operator VIDs they own -> vids[] (a row whose OLT side is a VID: an inner tag added with a VID, no outer tag; then the VLANs
+ * the owner turned off, W1437) */
 static u32 ev_owner_rows(struct omci_ctx *ctx, const struct ev_inst *in, u8 (*own)[16], u16 *vids, u32 *nv)
 {
 	u8 want[OMCID_EV_OWN_MAX][16];
@@ -261,6 +263,48 @@ static u32 ev_owner_rows(struct omci_ctx *ctx, const struct ev_inst *in, u8 (*ow
 			vids[(*nv)++] = f.t_i_vid;
 	}
 	return k;
+}
+
+/* OMCID-FIX(owner turns a service off) — W1437, ours (no stock2 counterpart; found by the outside review): the owner's tvlan
+ * "x:V" (omng_intent.h OMCID_VID_DROP) cuts operator VLAN V at the router's port, BOTH ways, in the hardware only. The rules are
+ * stock2's own drop shapes (omcid_api_vlan.c ev_map: rule 14 "drop with VID filter" one tag, rule 59's outer-VID filter on two
+ * tags, rule 2's untagged drop — treatment 15 / 15, discard) made NON-default and put FIRST in each set, so the GPE's first match
+ * (W966 H-EXT-ORDER) takes them before any row of the OLT's: one tag V, or an outer tag V, is discarded downstream (towards the
+ * router) and upstream; ev_us_cut turns every other upstream action that would SEND V into a discard (an untagged or another
+ * VLAN's frame the OLT's rows map to V). Each rule has exactly one tag-count bit, as every rule stock2 emits (a rule with two is
+ * a shape the silicon was never shown). Nothing of it is a row of the ME: the OLT's Get / MIB upload read its own table. */
+static void ev_drop_rule(u8 a[EVA_SIZE], u8 tags, s32 vid)
+{
+	memset(a, 0, EVA_SIZE);
+	a[EVA_VALID] = 1;
+	a[tags == 0 ? EVA_ZERO : tags == 1 ? EVA_ONE : EVA_TWO] = 1;
+	if (vid >= 0) {
+		set_be16(a + EVA_O_VID, (u16)(vid & 0x0fff));
+		a[EVA_O_VID_EN] = 1;
+	}
+	a[EVA_TA] = 15;
+	a[EVA_TB] = 15;
+	if (tags == 0)
+		a[EVA_INNER_NOT_GEN] = a[EVA_OUTER_NOT_GEN] = 1;   /* (rule 2's bytes) */
+	a[EVA_DISCARD] = 1;
+}
+
+/* an upstream action that sends a frame on a VLAN the owner turned off: its outer added tag's VID (tag A, else tag B) is one */
+static bool ev_us_cut(const u8 *us, const u16 *drop, u32 ndrop)
+{
+	u16 vid;
+	if (!ndrop || !us[EVA_VALID] || us[EVA_DISCARD])
+		return false;
+	if ((us[EVA_TA] & 15u) <= 10u)
+		vid = get_be16(us + EVA_TA_VID) & 0x1fffu;
+	else if ((us[EVA_TB] & 15u) <= 10u)
+		vid = get_be16(us + EVA_TB_VID) & 0x1fffu;
+	else
+		return false;   /* (no tag added: a received tag V is the head rules' to drop) */
+	for (u32 i = 0; i < ndrop; i++)
+		if (vid == drop[i])
+			return true;
+	return false;
 }
 
 /* a DOWNSTREAM rule keyed on an owned operator VID: single- or double-tag, its outer VID filter enabled on one of vids */
@@ -299,15 +343,18 @@ static int ev_emit(struct omci_ctx *ctx, struct omcid_ev_prog *rec, u32 key, u8 
 static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, enum ev_vendor vendor, struct omcid_ev_prog *rec,
 			 bool owners)
 {
-	u32 key = omci_ext_vlan_key(171, in->me_id), us_i = 0, ds_i = 0, nown, nv = 0;
+	u32 key = omci_ext_vlan_key(171, in->me_id), us_i = 0, ds_i = 0, nown, nv = 0, ndrop;
 	u8 own[OMCID_EV_OWN_MAX][16];
-	u16 vids[OMCID_EV_OWN_MAX];
+	u16 vids[OMCID_EV_OWN_MAX + OMCID_INTENT_TR_MAX], drop[OMCID_INTENT_TR_MAX];
 	bool iop4_discard = false;
 	int rc;
 	/* the rows in idx order: order(k) = the LAST row (in list order) whose idx is k, NULL none — the array the program
 	 * walked until W874, without its 128-row stack bound */
 #define order(k) ev_at_idx(in, (k))
 	nown = owners ? ev_owner_rows(ctx, in, own, vids, &nv) : 0;
+	ndrop = owners && ctx && ctx->mib ? omcid_place_owner_drops(ctx->mib, in->me_id, drop, OMCID_INTENT_TR_MAX) : 0;
+	for (u32 d = 0; d < ndrop; d++)
+		vids[nv++] = drop[d];   /* (W1437: the OLT's downstream rules keyed on a VLAN turned off are left out too) */
 	if (rec) {
 		rec->nus = rec->nds = 0;
 	} else {
@@ -315,7 +362,21 @@ static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, e
 		(void)rc;   /* stock ignores it (the call's v0 is never tested @0x415cf6 / @0x41600a / @0x41638c) */
 		in->nown = nown;
 		memcpy(in->own, own, sizeof in->own);
+		in->ndrop = ndrop;
+		memcpy(in->drop, drop, ndrop * sizeof drop[0]);
 	}
+
+	/* W1437: the VLANs the owner turned off, first in both sets (OMCID-FIX(owner turns a service off), above); downstream only
+	 * where the ME programs a downstream set (mode 1 forwards unmodified: none — the placement's walk then says not in force) */
+	for (u32 d = 0; d < ndrop; d++)
+		for (u8 t = 1; t <= 2; t++) {
+			u8 a[EVA_SIZE];
+			ev_drop_rule(a, t, drop[d]);
+			if (ev_emit(ctx, rec, key, 0, us_i++, a) != 0)
+				return -13;
+			if (ds_mode != 1 && ev_emit(ctx, rec, key, 1, ds_i++, a) != 0)
+				return -13;
+		}
 
 	/* comm only, IOP option 0x04 (DATA @0x41639a-0x4164ba): when some row's US action is a NON-default one, every DS default
 	 * rule gets discard_enable (@0x4165fe) */
@@ -348,6 +409,8 @@ static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, e
 			ev_filter(order(k)->data, f);
 			if (omci_api_ext_vlan_filter2action(ctx, ds_mode, f, ds, us) != 0)
 				return -13;   /* "DRV ERR(%d) Can't map ExtVLAN filter to action" */
+			if (ev_us_cut(us, drop, ndrop))
+				us[EVA_DISCARD] = 1;   /* W1437: it would send a VLAN the owner turned off */
 			if (us[EVA_VALID]) {
 				if (ev_emit(ctx, rec, key, 0, us_i, us) != 0)
 					return -13;   /* "Can't set US ExtVLAN action" */
@@ -662,7 +725,8 @@ static enum omci_result evcd_create(struct omci_ctx *ctx, struct mib *mib, struc
 	int rc;
 	dp_sbc_parse(me->cls, req, me->data);
 	/* TASKS #687: the persona's OEM holds input / output TPID 0x8100 in a new ME 171 (the FGW6, W1062 #767); attributes 3 / 4
-	 * are not set by create, so a Create never names them */
+	 * are not set by create, so a Create never names them. This decides what the OLT READS back; the hardware gets 0x8100 for
+	 * an unset TPID either way (omcid_api_vlan.c ev_tpid) */
 	if (omcid_persona_quirk(OMCID_PQ_EVTOCD_TPID_8100)) {
 		set_be16(me->data + EV_D_IN, 0x8100u);
 		set_be16(me->data + EV_D_OUT, 0x8100u);
@@ -881,13 +945,27 @@ static void m78_unmerge(struct omci_ctx *ctx, u16 inst)
 	m78[i].used = false;
 }
 
-static int m78_merge(struct omci_ctx *ctx, u16 inst, u8 us_mode, u8 ds_mode, const u8 (*rows)[16], u32 n, u32 lan)
+/* W1437 (OMCID-FIX(owner turns a service off), the ME 171 program's comment): the VLANs the owner turned off head both sets as
+ * on a ME 171; where the ME 78's upstream mode TAGS every router frame with a VLAN turned off (attribute 1 = 1 tag / 2 prepend,
+ * G.988 9.3.12, its TCI's VID one of them), every upstream frame is dropped (rule 2's / rule 18's / rule 46's shapes, no filter) */
+static int m78_merge(struct omci_ctx *ctx, u16 inst, u8 us_mode, u16 us_tci, u8 ds_mode, const u8 (*rows)[16], u32 n,
+		     const u16 *drop, u32 ndrop, u32 lan)
 {
-	u8 us[M78_ROWS][EVA_SIZE], ds[M78_ROWS][EVA_SIZE];
+	u8 us[M78_ROWS + 2u * OMCID_INTENT_TR_MAX + 3u][EVA_SIZE], ds[M78_ROWS + 2u * OMCID_INTENT_TR_MAX][EVA_SIZE];
 	u32 nus = 0, nds = 0, iu = 0, id = 0, key = omci_ext_vlan_key(78, inst);
 	int s = m78_slot(inst, true), rc = 0;
+	bool all = false;
 	if (s < 0)
 		return OMCI_API_ERROR;
+	for (u32 d = 0; d < ndrop && d < OMCID_INTENT_TR_MAX; d++) {
+		for (u8 t = 1; t <= 2; t++) {
+			ev_drop_rule(us[nus++], t, drop[d]);
+			ev_drop_rule(ds[nds++], t, drop[d]);
+		}
+		all = all || ((us_mode == 1 || us_mode == 2) && (us_tci & 0x0fffu) == drop[d]);
+	}
+	for (u8 t = 0; all && t <= 2; t++)
+		ev_drop_rule(us[nus++], t, -1);
 	for (u32 r = 0; r < n && r < M78_ROWS; r++) {
 		u32 f[EVF_NUM];
 		u8 a_ds[EVA_SIZE], a_us[EVA_SIZE];
@@ -920,7 +998,7 @@ static int m78_merge(struct omci_ctx *ctx, u16 inst, u8 us_mode, u8 ds_mode, con
 							    (u8)iu, 1);
 	}
 out:
-	m78[s].rows = n;
+	m78[s].rows = n + ndrop;
 	m78[s].rc = rc;
 	return rc;
 }
@@ -928,15 +1006,16 @@ out:
 static int vtocd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
 	u8 rows[M78_ROWS][16];
-	u32 n = 0, lan = 0;
+	u16 drop[OMCID_INTENT_TR_MAX];
+	u32 n = 0, lan = 0, ndrop = 0;
 	int rc;
-	bool want = omcid_place_me78_rows(mib, me->instance, rows, M78_ROWS, &n, &lan) && n;
+	bool want = omcid_place_me78_rows(mib, me->instance, rows, M78_ROWS, &n, &lan, drop, &ndrop) && (n || ndrop);
 	(void)mask;
 	m78_unmerge(ctx, me->instance);
 	rc = omci_api_vlan_tagging_operation_conf_data_update(ctx, me->instance, nd[0], get_be16(nd + 1), nd[3], nd[4],
 							      get_be16(nd + 5));
 	if (rc == 0 && want)
-		(void)m78_merge(ctx, me->instance, nd[0], nd[3], (const u8 (*)[16])rows, n, lan);
+		(void)m78_merge(ctx, me->instance, nd[0], get_be16(nd + 1), nd[3], (const u8 (*)[16])rows, n, drop, ndrop, lan);
 	return rc != 0 ? -13 : 0;
 }
 
@@ -1058,12 +1137,13 @@ void omcid_ev_owner_sync(struct omci_ctx *ctx, u16 inst)
 {
 	struct ev_inst *in = ev_inst(inst);
 	u8 own[OMCID_EV_OWN_MAX][16];
-	u16 vids[OMCID_EV_OWN_MAX];
-	u32 nv = 0, n;
+	u16 vids[OMCID_EV_OWN_MAX], drop[OMCID_INTENT_TR_MAX];
+	u32 nv = 0, n, ndrop;
 	if (!in || in->sink || !in->n)
 		return;
 	n = ev_owner_rows(ctx, in, own, vids, &nv);
-	if (n == in->nown && !memcmp(own, in->own, n * 16u))
+	ndrop = ctx && ctx->mib ? omcid_place_owner_drops(ctx->mib, inst, drop, OMCID_INTENT_TR_MAX) : 0;
+	if (n == in->nown && !memcmp(own, in->own, n * 16u) && ndrop == in->ndrop && !memcmp(drop, in->drop, ndrop * sizeof drop[0]))
 		return;
 	(void)ev_program(ctx, in, in->ds_mode, ev_vendor_now(ctx));
 }

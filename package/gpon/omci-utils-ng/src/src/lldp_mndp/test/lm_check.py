@@ -425,7 +425,7 @@ ICASES = [
     ("on", "\toption lldp_mndp '1'\n", "lct0", "lct0"),
     ("blanks", "\toption lldp_mndp ' 1 '\n", "lct0", "lct0"),
     ("lct1", "\toption lldp_mndp '1'\n", "lct1", "lct1"),
-    ("nodev", "\toption lldp_mndp '1'\n", None, ""),
+    ("nodev", "\toption lldp_mndp '1'\n", None, "lct0"),     # no lct device stored: the default lct0 (W1433 AU10)
 ]
 
 

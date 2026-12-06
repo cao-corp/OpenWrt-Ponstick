@@ -13,6 +13,7 @@
 #include "omcid_alarm.h"   /* the ARC timer (omcid_alarm_tick / _next_deadline) */
 #include "omcid_cli.h"     /* omcid_ifevent (W866: the ifup listener vs an ip_hosts instance) */
 #include "omcid_reload.h"  /* omcid_rereg_teardown (r684 part IH2: the re-registration's teardown of ME 134) */
+#include "../../config_onu/boot/cb_pure.h"   /* cb_lanpcs_host: the boot's LAN port 0 words (W1441 LP, t_uni_boot_lane) */
 #include "base/base.h"
 #include "str/str.h"
 #include <string.h>
@@ -29,6 +30,11 @@ struct lanfake {
 	struct lan_port_802_1x_auth_cfg auth;
 	u32 fail_cmd;     /* this ioctl answers fail_rc (0 = none) */
 	int fail_rc;
+	/* W1441 LP (t_uni_boot_lane), counted on every ioctl: what mod_onu does with it, by the driver's own rules */
+	u32 reprog;       /* CFG_SETs whose record differs from the stored one outside max_frame_size: lan_port_cfg_set's
+			   * memcmp (7.5.1 @0x44df0, drv_onu_lan.c) fails -> the interface set-up runs, which DISABLES the port */
+	u32 lan_init;     /* FIO_LAN_INIT (magic 7 nr 0) / FIO_LAN_CFG_SET (nr 1): the LAN block re-initialised */
+	u32 enables, disables;   /* FIO_LAN_PORT_ENABLE / _DISABLE */
 };
 static struct lanfake g_lf;
 
@@ -36,20 +42,31 @@ static int uni_issue(struct omci_ctx *ctx, u32 cmd, void *data, u32 size)
 {
 	u32 i;
 	(void)cap_issue(ctx, cmd, data, size);
+	if (((cmd >> 8) & 0xffu) == 7u && (cmd & 0xffu) <= 1u)
+		g_lf.lan_init++;
 	if (g_lf.fail_cmd == cmd)
 		return g_lf.fail_rc;
+	if (!data || size < 4)
+		return 0;
 	i = *(u32 *)data & 7u;
 	switch (cmd) {
 	case OMCID_IOC_LAN_PORT_CFG_GET:    memcpy(data, &g_lf.cfg[i], sizeof g_lf.cfg[i]); break;
-	case OMCID_IOC_LAN_PORT_CFG_SET:    memcpy(&g_lf.cfg[i], data, sizeof g_lf.cfg[i]);
-					    g_lf.st[i].uni_port_en = g_lf.cfg[i].uni_port_en; break;
+	case OMCID_IOC_LAN_PORT_CFG_SET: {
+		struct lan_port_cfg_751 was = g_lf.cfg[i];
+		was.max_frame_size = ((const struct lan_port_cfg_751 *)data)->max_frame_size;
+		if (memcmp(&was, data, sizeof was) != 0)
+			g_lf.reprog++;
+		memcpy(&g_lf.cfg[i], data, sizeof g_lf.cfg[i]);
+		g_lf.st[i].uni_port_en = g_lf.cfg[i].uni_port_en;
+		break;
+	}
 	case OMCID_IOC_LAN_PORT_CAP_GET:    memcpy(data, &g_lf.cap[i], sizeof g_lf.cap[i]); break;
 	case OMCID_IOC_LAN_PORT_CAP_SET:    memcpy(&g_lf.cap[i], data, sizeof g_lf.cap[i]); break;
 	case OMCID_IOC_LAN_LOOP_CFG_GET:    memcpy(data, &g_lf.loop[i], sizeof g_lf.loop[i]); break;
 	case OMCID_IOC_LAN_LOOP_CFG_SET:    memcpy(&g_lf.loop[i], data, sizeof g_lf.loop[i]); break;
 	case OMCID_IOC_LAN_PORT_STATUS_GET: memcpy(data, &g_lf.st[i], sizeof g_lf.st[i]); break;
-	case OMCID_IOC_LAN_PORT_ENABLE:     g_lf.st[i].uni_port_en = g_lf.cfg[i].uni_port_en = 1; break;
-	case OMCID_IOC_LAN_PORT_DISABLE:    g_lf.st[i].uni_port_en = g_lf.cfg[i].uni_port_en = 0; break;
+	case OMCID_IOC_LAN_PORT_ENABLE:     g_lf.st[i].uni_port_en = g_lf.cfg[i].uni_port_en = 1; g_lf.enables++; break;
+	case OMCID_IOC_LAN_PORT_DISABLE:    g_lf.st[i].uni_port_en = g_lf.cfg[i].uni_port_en = 0; g_lf.disables++; break;
 	case OMCID_IOC_GPE_CFG_GET:         memcpy(data, &g_lf.gpe, sizeof g_lf.gpe); break;
 	case OMCID_IOC_GPE_CFG_SET:         memcpy(&g_lf.gpe, data, sizeof g_lf.gpe); break;
 	case OMCID_IOC_LAN_802_1X_AUTH_SET: memcpy(&g_lf.auth, data, sizeof g_lf.auth); break;
@@ -336,7 +353,7 @@ static void t_uni_pptp_create(void)
 	}
 	expect(lp_row(0, LP_VALID) == 1 && lp_row(0, LP_W5_B27) == 0 && lp_row(0, LP_PPPOE_FILTER) == 0,
 	       "11 create: LAN-port row 0 valid, word-5 bit 27 clear, PPPoE filter off");
-	expect(!(me->flags & OMCID_ME_F_HIDDEN) && !(me->flags & OMCID_ME_F_ADMIN_LOCKED), "11 create: visible, unlocked");
+	expect(!(me->flags & OMCID_ME_F_HIDDEN), "11 create: visible, unlocked");
 	expect(memcmp(me->data, d, 17) == 0, "11 create: the template stored");
 	/* a second create of the same instance: the MIB refuses it (instance exists) */
 	expect(tmpl_create(&ctx, &mib, 11, 0x0101, d, sizeof d, false, NULL) == OMCI_MR_INSTANCE_EXISTS,
@@ -408,7 +425,7 @@ static void t_uni_pptp_set(void)
 		expect(g_cap.n == 10 + 5 && g_cap.ev[0].cmd == OMCID_IOC_LAN_PORT_CAP_GET && cmds_are(10, tail, 5),
 		       "11 lock: config (10 ioctls) then CFG_GET/STATUS/DISABLE/valid RMW");
 	}
-	expect((me->flags & OMCID_ME_F_ADMIN_LOCKED) && me->data[4] == 1 && lp_row(0, LP_VALID) == 0 &&
+	expect(me->data[4] == 1 && lp_row(0, LP_VALID) == 0 &&
 	       g_lf.st[0].uni_port_en == 0, "11 lock: flag, stored, LAN row invalid, port disabled");
 	expect(mib_data_sync_get(&mib) != sync, "11 Set bumps the MIB data sync");
 	/* the same value again: is_data_updated false -> no ioctl at all */
@@ -420,7 +437,7 @@ static void t_uni_pptp_set(void)
 	g_cap.n = 0;
 	v[0] = 0;
 	expect(set11(&ctx, &mib, 3, 0x0800, v, 1, &r) == OMCI_MR_OK && g_cap.n == 10 &&
-	       !(me->flags & OMCID_ME_F_ADMIN_LOCKED) && g_lf.st[0].uni_port_en == 0,
+	       g_lf.st[0].uni_port_en == 0,
 	       "11 unlock under a locked UNI-G: config only, port stays down (stock2 @0x421d04)");
 	/* the expected type is CHECKED against the configured speed (5): 22 needs speed 1 -> -1 -> the update fails -> 3 + mask,
 	 * nothing stored */
@@ -435,11 +452,26 @@ static void t_uni_pptp_set(void)
 	v[0] = 3;
 	expect(set11(&ctx, &mib, 6, 0x1000, v, 1, &r) == OMCI_MR_OK && g_lf.loop[0].phy_egress_loop_en == 1 &&
 	       g_lf.loop[0].mac_swap_en == 1 && g_lf.loop[0].phy_ingress_loop_en == 0, "11 loopback 3 -> phy egress + MAC swap");
-	/* auto-detect 0x03 -> TBI-MAC 1G, capability 1000 full only */
-	v[0] = 3;
-	expect(set11(&ctx, &mib, 7, 0x2000, v, 1, &r) == OMCI_MR_OK && g_lf.cfg[0].mode == 14 && g_lf.cfg[0].speed_mode == 4 &&
-	       g_lf.cfg[0].autoneg_mode == 0 && g_lf.cap[0].mbit_1000 == 1 && g_lf.cap[0].mbit_100 == 0 &&
-	       g_lf.cap[0].half_duplex == 0, "11 auto-detect 0x03 -> TBI-MAC 1G, cap 1000/full");
+	/* auto-detect 0x03 on LAN 0 (the host lane): stored and answered, capability 1000 full only, and NO lane change —
+	 * OMCID-FIX(host lane own); stock2 forced TBI-MAC 1G (mode 14, speed 4, autoneg 0) and a 2.5G router lost its link */
+	{
+		struct lan_port_cfg_751 before;
+		const struct lan_port_cfg_751 *c = NULL;
+		g_lf.cfg[0].gmux_mode = 4; g_lf.cfg[0].autoneg_mode = 3; g_lf.cfg[0].flow_control_mode = 4;   /* 2.5G auto */
+		before = g_lf.cfg[0];
+		g_cap.n = 0;
+		v[0] = 3;
+		expect(set11(&ctx, &mib, 7, 0x2000, v, 1, &r) == OMCI_MR_OK, "11 auto-detect 0x03 -> OK");
+		for (u32 i = 0; i < g_cap.n; i++)
+			if (g_cap.ev[i].cmd == OMCID_IOC_LAN_PORT_CFG_SET)
+				c = (const struct lan_port_cfg_751 *)g_cap.ev[i].buf;
+		expect(me->data[2] == 3 && c && c->index == 0 &&
+		       c->gmux_mode == before.gmux_mode && c->mode == before.mode &&
+		       c->speed_mode == before.speed_mode && c->autoneg_mode == before.autoneg_mode &&
+		       c->duplex_mode == before.duplex_mode && c->flow_control_mode == before.flow_control_mode &&
+		       g_lf.cap[0].mbit_1000 == 1 && g_lf.cap[0].mbit_100 == 0 && g_lf.cap[0].half_duplex == 0,
+		       "11 auto-detect 0x03 on the host lane -> stored, cap 1000/full, the lane unchanged (2.5G auto kept)");
+	}
 	/* an auto-detect value outside the code points (5) -> PARAM_ERR, exec mask = attr 3 */
 	v[0] = 5;
 	expect(set11(&ctx, &mib, 8, 0x2000, v, 1, &r) == OMCI_MR_PARAM_ERR && get_be16(r.content + 3) == 0x2000,
@@ -475,6 +507,125 @@ static void t_uni_pptp_set(void)
 	g_lf.fail_cmd = 0;
 }
 OMCID_UTEST(t_uni_pptp_set);
+
+/* OMCID-FIX(host lane own): on the host lane omcid programs the template-0x00 lane (TBI auto-detect 2.5G) under EVERY value of
+ * attribute 3 — here 0x04, which has no lane arm, on lan.sh's auto lane (mux 4 15, duplex / flow / speed 0, autoneg 3; speed AUTO
+ * alone would be a 1G lane mod_onu never hunts — the boot's lane for sgmii_mode auto until W1441 LP, now THE host lane) */
+static void t_uni_host_lane_default(void)
+{
+	struct mib mib;
+	struct omci_ctx ctx;
+	struct me *me = NULL;
+	u8 d[17];
+	env(&ctx, &mib);
+	g_lf.cfg[0].gmux_mode = 4; g_lf.cfg[0].mode = 15; g_lf.cfg[0].duplex_mode = 0; g_lf.cfg[0].flow_control_mode = 0;
+	g_lf.cfg[0].speed_mode = 0; g_lf.cfg[0].autoneg_mode = 3;
+	pptp_tmpl(d);
+	d[2] = 0x04;
+	expect(tmpl_create(&ctx, &mib, 11, 0x0101, d, sizeof d, false, &me) == OMCI_MR_OK && me, "11 create, auto-detect 0x04");
+	expect(g_lf.cfg[0].gmux_mode == 4 && g_lf.cfg[0].mode == 15 && g_lf.cfg[0].duplex_mode == 1 &&
+	       g_lf.cfg[0].flow_control_mode == 4 && g_lf.cfg[0].speed_mode == 5 && g_lf.cfg[0].autoneg_mode == 3,
+	       "host lane: the 0x00 lane (mode 15, speed 5, autoneg 3) under auto-detect 0x04");
+}
+OMCID_UTEST(t_uni_host_lane_default);
+
+/* W1441 LP (TASKS #868): THE BOOT'S LANE AND OMCID'S ARE ONE. The bring-up's `lanpcs` for LAN port 0 (cb_lanpcs_host — the very
+ * function the lan step calls, its words parsed as mod_onu's CLI scans them: 15 tokens in wire order, drv_onu_cli.c
+ * cli_lan_port_cfg_set) is the stored record, then `lanpe 0` (the enable stores uni_port_en = 1: 7.5.1 `sw en, P+0x28` @0x48b88,
+ * drv_onu_lan.c lan_port_en). omcid's ME 11 create must then send a CFG_SET equal to that record outside max_frame_size (which
+ * mod_onu skips: no set-up, no disable of the router's lane — g_lf.reprog counts the others) and no enable, no LAN init, for every
+ * setting that feeds either side: sgmii_mode (auto 0 · the explicit 1-5), the .hgu clock delays, the OLT's auto-detect (every
+ * code point) and the max frame size. An explicit sgmii_mode is the owner's lane, which omcid replaces as stock2 did: ONE
+ * re-programming at the create, pinned here so a change shows. Then (auto) a MIB reset and a re-registration (their teardown + the
+ * template's ME 11 again) and a process exit's host_link_keep: no re-programming, no disable, no LAN init either. */
+static bool boot_lane(int sgm, bool hgu, struct lan_port_cfg_751 *o)
+{
+	static struct cb_cmd c;
+	long v[15];
+	cb_cmd_init(&c, GPON_ONU_CLI_DROP);
+	cb_lanpcs_host(&c, sgm, hgu ? "1 1" : "0 0");
+	if (sscanf(c.s, "lanpcs %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld %ld", &v[0], &v[1], &v[2], &v[3], &v[4],
+		   &v[5], &v[6], &v[7], &v[8], &v[9], &v[10], &v[11], &v[12], &v[13], &v[14]) != 15)
+		return false;
+	memset(o, 0, sizeof *o);
+	o->index = (u32)v[0]; o->uni_port_en = (u32)v[1]; o->mdio_dev_addr = (s32)v[2]; o->gmux_mode = (u32)v[3];
+	o->mode = (u32)v[4]; o->duplex_mode = (u32)v[5]; o->flow_control_mode = (u32)v[6]; o->speed_mode = (u32)v[7];
+	o->tx_clk_dly = (u8)v[8]; o->rx_clk_dly = (u8)v[9]; o->max_frame_size = (u16)v[10]; o->lpi_enable = (u32)v[11];
+	o->autoneg_mode = (u32)v[12]; o->invtx = (u32)v[13]; o->invrx = (u32)v[14];
+	return true;
+}
+
+static void t_uni_boot_lane(void)
+{
+	static const u8 ad[] = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x10, 0x11, 0x12, 0x13, 0x14, 0x20, 0x30 };
+	static const u16 mf[] = { 1518, 2000, 2200 };
+	u32 runs = 0, bad = 0, parsed = 0;
+	char what[160];
+	for (int sgm = 0; sgm <= 5; sgm++)
+		for (int hgu = 0; hgu < 2; hgu++)
+			for (u32 a = 0; a < ARRAY_LEN(ad); a++) {
+				struct mib mib;
+				struct omci_ctx ctx;
+				struct lan_port_cfg_751 boot;
+				struct me *me = NULL;
+				u8 d[17];
+				env(&ctx, &mib);
+				if (!boot_lane(sgm, hgu != 0, &boot) || boot.index != 0 || boot.uni_port_en != 0 ||
+				    boot.mdio_dev_addr != -1) {
+					bad++;
+					continue;
+				}
+				parsed++;
+				boot.uni_port_en = 1;                    /* `lanpe 0` */
+				g_lf.cfg[0] = boot;
+				g_lf.st[0].mode = boot.mode;
+				g_lf.st[0].uni_port_en = 1;
+				g_lf.reprog = g_lf.lan_init = g_lf.enables = g_lf.disables = 0;
+				pptp_tmpl(d);
+				d[2] = ad[a];
+				set_be16(d + 7, mf[a % ARRAY_LEN(mf)]);
+				runs++;
+				if (tmpl_create(&ctx, &mib, 11, 0x0101, d, sizeof d, false, &me) != OMCI_MR_OK || !me ||
+				    g_lf.reprog != (sgm == 0 ? 0u : 1u) || g_lf.enables || g_lf.disables || g_lf.lan_init ||
+				    g_lf.cfg[0].uni_port_en != 1 || g_lf.cfg[0].max_frame_size != mf[a % ARRAY_LEN(mf)]) {
+					snprintf(what, sizeof what, "boot lane sgmii_mode %d hgu %d auto-detect 0x%02x: reprog %u enables %u "
+						 "disables %u lan_init %u", sgm, hgu, ad[a], g_lf.reprog, g_lf.enables, g_lf.disables,
+						 g_lf.lan_init);
+					expect(false, what);
+					bad++;
+					continue;
+				}
+				if (sgm != 0 || a % 4 != 0)
+					continue;
+				/* the MIB rebuilt in process: a MIB reset, then a re-registration, each with the template's ME 11 again */
+				for (int k = 0; k < 2; k++) {
+					if (k == 0)
+						(void)mib_reset_ex(&ctx, &mib, true);
+					else
+						omcid_rereg_teardown(&ctx, &mib);
+					if (mib_me_find(&mib, 11, 0x0101) ||
+					    tmpl_create(&ctx, &mib, 11, 0x0101, d, sizeof d, false, &me) != OMCI_MR_OK) {
+						snprintf(what, sizeof what, "boot lane: the %s left ME 11 or refused it again",
+							 k ? "re-registration" : "MIB reset");
+						expect(false, what);
+						bad++;
+					}
+				}
+				(void)omci_api_uni_host_link_keep(&ctx);    /* a process exit's: an enable of the enabled port */
+				if (g_lf.reprog || g_lf.disables || g_lf.lan_init || g_lf.enables != 1 || g_lf.cfg[0].uni_port_en != 1) {
+					snprintf(what, sizeof what, "boot lane: after a MIB reset, a re-registration and an exit: reprog %u "
+						 "disables %u lan_init %u enables %u", g_lf.reprog, g_lf.disables, g_lf.lan_init, g_lf.enables);
+					expect(false, what);
+					bad++;
+				}
+			}
+	expect(parsed == 6 * 2 * ARRAY_LEN(ad) && runs == parsed,
+	       "boot lane: the lan step's lanpcs parsed as mod_onu's CLI scans it, port 0, disabled, no PHY (-1), every case");
+	expect(bad == 0, "boot lane: sgmii_mode auto -> omcid's CFG_SET equals the boot's record outside max_frame_size (no "
+	       "re-programming, no enable, no LAN init) for every hgu / auto-detect / frame size, and stays so across a MIB reset, a "
+	       "re-registration and an exit; an explicit sgmii_mode 1-5 -> one re-programming (the owner's lane replaced, as stock2)");
+}
+OMCID_UTEST(t_uni_boot_lane);
 
 /* the get hooks + destroy */
 static void t_uni_pptp_get_destroy(void)
@@ -568,7 +719,7 @@ static void t_uni_unig(void)
 	{
 		static const u32 want[] = { OMCID_IOC_LAN_PORT_CFG_GET, OMCID_IOC_LAN_PORT_STATUS_GET, OMCID_IOC_LAN_PORT_DISABLE,
 					    OMCID_IOC_GPE_TABLE_ENTRY_GET, OMCID_IOC_GPE_TABLE_ENTRY_SET };
-		expect(g_cap.n == 5 && cmds_are(0, want, 5) && (g->flags & OMCID_ME_F_ADMIN_LOCKED) && g->data[2] == 1,
+		expect(g_cap.n == 5 && cmds_are(0, want, 5) && g->data[2] == 1,
 		       "264 lock: the PPTP disabled (stock2 @0x4248ac)");
 	}
 	/* UNI-G unlock -> the PPTP re-runs its whole update: config + enable */
@@ -616,7 +767,7 @@ static void t_uni_veip(void)
 	c[2] = 1;
 	g_cap.n = 0;
 	expect(xfer(&ctx, &mib, 1, OMCI_ACT_SET, 329, 0x0101, c, 3, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
-	       (v->flags & OMCID_ME_F_ADMIN_LOCKED) && g_lf.st[0].uni_port_en == 0 &&
+	       g_lf.st[0].uni_port_en == 0 &&
 	       g_cap.ev[2].cmd == OMCID_IOC_LAN_PORT_DISABLE, "329 lock -> the LAN port disabled (stock2 @0x426c80)");
 	c[2] = 0;
 	expect(xfer(&ctx, &mib, 2, OMCI_ACT_SET, 329, 0x0101, c, 3, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&

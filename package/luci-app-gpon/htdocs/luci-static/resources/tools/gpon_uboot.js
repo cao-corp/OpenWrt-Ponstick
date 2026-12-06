@@ -23,7 +23,8 @@
  *   bootSlot(env)              -> 0 | 1 | null   what select_image picks (ignoring the one-shot RAM magic)
  *   parseSf(v, slot)           (W729/W735) a kernelN_from_sf's template: { t: -1 | 0 bare (stock) | 1 with an arg, arg }
  *   setOption(draft, key, on, arg) / optionOn(draft, key)   the page's switches (the MANAGED tokens, co_uboot.h)
- *   facts = { slots: [ { present, ok, size, kernel, kind: ours|stock|empty|bad } ×2 ], identical: bool|null }
+ *   facts = { slots: [ { present, ok, size, kernel, kind: ours|stock|empty|bad } ×2 ], identical: bool|null,
+ *             console: bool|null (the serial console by the board's rule — W1435 UH) }
  *             — config_onu uboot_state computes them from the partitions, never the page (W1189 §2 G5: the UCI facts `luci`
  *             went with the override findings; a set mib_file / omci_iop_mask is the info finding unused_variable:NAME)
  * ⚠ LIMITATIONS: expand() interprets only the subset U-Boot's boot chain uses (`run`, `;`, `&&`, `setenv`, ${var}); any other
@@ -392,9 +393,10 @@ function validate(O, N, F) {
 	});
 
 	/* cross-checks */
-	const asc0 = present(N.asc0) ? N.asc0 : null;
-	if (both && asc0 === '0' && cons == null) add('caution', 'console_off');
-	if (asc0 != null && asc0 !== '0' && cons != null) add('caution', 'console_unused');
+	/* W1435 UH: the serial console by the board's rule, computed by config_onu (omng_board_console) and sent as facts.console:
+	 * true on · false off · null the board's rule does not read the value (nothing said). The page does not edit asc0. */
+	if (both && F.console === true && cons == null) add('caution', 'console_off');
+	if (F.console === false && cons != null) add('caution', 'console_unused');
 	if (both && present(bd) && bdv === 0 && cons == null) add('danger', 'no_recovery');
 	/* W1189 (§2 G5): this firmware does not read the U-Boot mib_file / omci_iop_mask (gpon.onu.mib_file / omci_iop_mask are their
 	 * one home) — one still set is named, never refused; the page offers to remove it (co_uboot.c UNUSED, DEL_NAMES) */

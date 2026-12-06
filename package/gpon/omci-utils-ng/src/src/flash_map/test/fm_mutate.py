@@ -3,12 +3,12 @@
 """fm_mutate.py — every safety rule of `omng flash_map` is load-bearing (W950): each MUTANT below (one needle of src/flash_map
 replaced) must make its NAMED check FAIL; the unmutated control must pass every check the mutants use first.
 
-    fm_mutate.py --top <omci-utils-ng> --work <dir> --host-cc "<cc + flags + includes>" --pure "<lib/ PURE sources>"
-                 --mips-cc "<cc + sandbox flags + includes + link flags>" --mips-lib <libng.a> --qemu Q
-                 [--ft-sbx <flash_test.sbx>] [--spare-env <mtd1 dump>]
+    fm_mutate.py --top <omci-utils-ng> --work <dir> --qemu Q [--ft-sbx <flash_test.sbx>] [--spare-env <mtd1 dump>]
 
 Each mutant: a copy of src/flash_map with ONE needle replaced (occurring exactly once, else BROKEN PROBE); the host unit test and
-the MIPS sandbox are rebuilt from it; the named check (fnmatch pattern) must then fail:
+the MIPS sandbox are rebuilt from it by THE MAKEFILE'S OWN commands for build/host/fm_test and build/mips/flash_map.sbx
+(mutlib.rule_builder: every src/flash_map file they name taken from the copy, the rest from the tree — never a list of this
+file's: its copy missed omng_board.c once and the control did not link); the named check (fnmatch pattern) must then fail:
   unit:<fm:name>   build/host fm_test (its "FAIL fm:<name>" lines)
   <group>.<name>   fm_sbx.py --only <group> against the mutant's sandbox (cuts every 7th operation here; the full sweep is
                    test-flash_map's)
@@ -17,6 +17,7 @@ rc 0 every mutant caught · 1 a mutant survived / the control failed · 2 BROKEN
 import argparse, fnmatch, os, re, shutil, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
+import mutlib  # noqa: E402
 import test_slots  # noqa: E402
 
 # (name, file, needle, replacement, the check that must FAIL)
@@ -124,23 +125,6 @@ MUTANTS = [
 ]
 
 
-def build(a, src, out):
-    os.makedirs(out, exist_ok=True)
-    host, sbx = os.path.join(out, "fm_test"), os.path.join(out, "flash_map.sbx")
-    hcc = a.host_cc.replace("-Isrc/flash_map", "-I" + src)
-    mcc = a.mips_cc.replace("-Isrc/flash_map", "-I" + src)
-    cmds = [
-        "%s -I%s -o %s %s/test/fm_test.c %s/fm_core.c src/config_onu/co_uboot.c %s" % (hcc, src, host, src, src, a.pure),
-        "%s -I%s -o %s %s/flash_map.c %s/fm_core.c src/config_onu/co_uboot.c src/common/omng_status.c src/common/omng_env.c src/common/omng_unitsnap.c src/common/omng_release.c %s"
-        % (mcc, src, sbx, src, src, a.mips_lib),
-    ]
-    for c in cmds:
-        p = subprocess.run(c, shell=True, cwd=a.top, capture_output=True, text=True)
-        if p.returncode:
-            raise RuntimeError(p.stderr[-600:])
-    return host, sbx
-
-
 def run_check(a, want, host, sbx, work):
     if want.startswith("unit:"):
         p = subprocess.run([host] + (["--spare-env", a.spare_env] if a.spare_env else []), capture_output=True, text=True,
@@ -168,8 +152,8 @@ def one(a, m):
         text = text.replace(nd, rp)
     open(path, "w").write(text)
     try:
-        host, sbx = build(a, src, os.path.join(d, "bin"))
-    except RuntimeError as e:
+        host, sbx = a.build(src, os.path.join(d, "bin"))
+    except mutlib.Broken as e:
         return (name, "nobuild", str(e))
     rc, fails = run_check(a, want, host, sbx, os.path.join(d, "t"))
     shutil.rmtree(os.path.join(d, "t"), ignore_errors=True)
@@ -179,7 +163,7 @@ def one(a, m):
 
 def main():
     ap = argparse.ArgumentParser()
-    for k in ("--top", "--work", "--host-cc", "--pure", "--mips-cc", "--mips-lib", "--qemu"):
+    for k in ("--top", "--work", "--qemu"):
         ap.add_argument(k, required=True)
     ap.add_argument("--ft-sbx")
     ap.add_argument("--spare-env")
@@ -193,11 +177,18 @@ def main():
         print("fm_mutate: BROKEN PROBE: qemu %s not found" % a.qemu)
         return 2
     muts = [m for m in MUTANTS if not a.only or m[0] in a.only.split(",")]
+    try:
+        a.build = mutlib.rule_builder(a.top, "src/flash_map", [
+            ("build/host/fm_test", "src/flash_map/fm_core.c", "fm_test", None),
+            ("build/mips/flash_map.sbx", "src/flash_map/flash_map.c", "flash_map.sbx", None)])
+    except mutlib.Broken as e:
+        print("fm_mutate: BROKEN PROBE: %s" % e)
+        return 2
     ctl = os.path.join(a.work, "_control")
     shutil.copytree(os.path.join(a.top, "src/flash_map"), os.path.join(ctl, "src"), ignore=shutil.ignore_patterns("__pycache__"))
     try:
-        bins = build(a, os.path.join(ctl, "src"), os.path.join(ctl, "bin"))
-    except RuntimeError as e:
+        bins = a.build(os.path.join(ctl, "src"), os.path.join(ctl, "bin"))
+    except mutlib.Broken as e:
         print("fm_mutate: BROKEN PROBE: the control does not build: %s" % e)
         return 2
     for side in sorted({("unit:" if m[4].startswith("unit:") else m[4].split(".")[0]) for m in muts}):

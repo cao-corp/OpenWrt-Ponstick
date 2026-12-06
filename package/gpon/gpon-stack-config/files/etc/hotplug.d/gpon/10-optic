@@ -28,8 +28,11 @@ optic_config_save() {
 	omng_say optic "Saving the laser table to /etc/optic failed (exit code $rc): ${out:-no message}" err
 }
 
+# #CLONE-DELTA(goi_age by rename, W1433): stock2 truncated /etc/optic/goi_age and wrote it in place, so a power cut in between
+#   left it empty (and an empty one makes the next calibration archive refuse); the new age is written beside it and renamed
+#   over it, so the file holds the old age or the new one, never neither.
 optic_timestamp() {
-	echo -n $1 > /etc/optic/goi_age
+	echo -n $1 > /etc/optic/goi_age.new && mv -f /etc/optic/goi_age.new /etc/optic/goi_age
 }
 
 if [ "$TIMESTAMP" ]; then

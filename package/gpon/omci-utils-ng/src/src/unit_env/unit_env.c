@@ -2751,26 +2751,36 @@ static int do_envtest(bool test, bool go, bool full, bool detach)
 		return 0;
 	}
 	if (detach) {
+		/* the report file says "started" BEFORE the run exists (the run rewrites it as it goes); the answer only once the run
+		 * was started — W1433 AU4 (APP-08): until AU4 the answer came first, and a failed second fork said "started" with
+		 * nothing running */
 		t.result = "started";
-		et_emit(&t, false);
 		et_emit(&t, true);
-		et_human(&t);
 		int pid = fork();
-		if (pid < 0) return 1;
-		if (pid) {
-			int st = proc_wait(pid, 10000);
-			close(runfd);                                    /* the run lock stays with the detached process */
-			close(t.d.fd);
-			return st >= 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0 ? 0 : 1;
+		if (pid == 0) {
+			int gp = fork();
+			if (gp) _exit(gp < 0 ? 1 : 0);                    /* the run belongs to init; no run: the parent says so */
+			setsid();
+			int nul = open("/dev/null", O_RDWR | O_CLOEXEC);
+			if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); if (nul > 2) close(nul); }
+			g_json = false;
+			g_quiet = true;
+			rc = et_run(&t);
+			_exit(rc);
 		}
-		if (fork()) _exit(0);                                 /* the run belongs to init */
-		setsid();
-		int nul = open("/dev/null", O_RDWR | O_CLOEXEC);
-		if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); if (nul > 2) close(nul); }
-		g_json = false;
-		g_quiet = true;
-		rc = et_run(&t);
-		_exit(rc);
+		int st = pid > 0 ? proc_wait(pid, 10000) : -1;
+		close(runfd);                                            /* the run lock stays with the detached process */
+		close(t.d.fd);
+		bool started = st >= 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+		if (!started) {
+			t.result = "failed";
+			snprintf(t.why, sizeof t.why, "the background run could not be started");
+			if (pid < 0 || st >= 0) et_emit(&t, true);       /* no run (a wait that timed out: a run may exist and writes it) */
+		}
+		et_emit(&t, false);
+		et_human(&t);
+		if (!started && !g_json) say("not done: %s", t.why);
+		return started ? 0 : 1;
 	}
 	rc = et_run(&t);
 	et_emit(&t, false);

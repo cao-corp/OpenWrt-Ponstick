@@ -216,6 +216,43 @@
     "m[\"pon.tree_us_class\"][]": {
      "m": "what the figure can say on this OLT: 0 = not known yet (fewer than 2 values over 30 s), 1 = varies (the OLT allocates on demand: the figure follows the tree's upstream demand), 2 = pinned (this OLT hands out the whole upstream frame every second whatever the load: no load figure exists here - never report it as a full or busy tree); one value below 990 permille makes it 1 for the rest of the O5 session; null out of O5",
      "v": "0-2"
+    },
+    "m[\"pon.tree_us_mean_pm\"][]": {
+     "m": "the mean of the driver's short upstream samples since the previous sample (about 8 a second; in live_slow: the minute's mean): how far into the 125-us upstream frame the OLT's allocations to ALL ONUs on this fibre reached - the typical figure beside pon.tree_us_max_pm's busiest one; what the OLT hands out, not traffic (idle-filled grants count); null while pon.tree_us_class is 2, when no sample was taken (out of O5, power saving), or with a driver that has no shared-fibre view"
+    },
+    "m[\"pon.own_ds_kbps\"][]": {
+     "m": "this module's own downstream: every GEM frame the OLT sent it (payload + its 5-byte header) less the shared multicast (pon.mc_ds_kbps) - about, the two are counted at two places; null for the first read, after a counter reset, or with a driver that has no shared-fibre view"
+    },
+    "m[\"pon.mc_ds_kbps\"][]": {
+     "m": "the shared TV multicast this module receives: everything the OLT sends on its multicast port, i.e. every channel any home on this fibre is watching there, not only this home's; null for one sample after the set of multicast ports changed"
+    },
+    "m[\"pon.tree_ds_pm\"][]": {
+     "m": "the whole fibre's downstream, all homes together, as a share of the downstream capacity (2,329,728 kbit/s with FEC, 2,486,400 without): this module's own rate plus the other homes' traffic the measurement sweep counted (the chip counts it and discards it; it is never read); only while the sweep runs (gpon.onu.pon_load_sweep, pon.sweep_state 1); a sample with no new figure repeats the last one for up to 5 s, then null"
+    },
+    "m[\"pon.tree_ds_max_pm\"][]": {
+     "m": "the highest pon.tree_ds_pm of the last 60 s"
+    },
+    "m[\"pon.sweep_state\"][]": {
+     "m": "the whole-fibre downstream measurement (gpon.onu.pon_load_sweep): 0 = off, 1 = measuring, 2 = switched off by its safety check - it stays off until the owner switches the option off and on again",
+     "v": "0-2"
+    },
+    "m[\"pon.ds_ports\"][]": {
+     "m": "this module's own downstream data ports (GEM ports, the OMCI channel and the multicast TV port excluded), read once a minute; 0 before the OLT set up the service"
+    },
+    "m[\"pon.ds_ports_enc\"][]": {
+     "m": "of pon.ds_ports, how many the OLT encrypts (AES, PLOAM Encrypted_Port-ID), as the chip's Port-ID filter holds it now"
+    },
+    "m[\"pon.us_refused_ps\"][]": {
+     "m": "upstream allocations the module's GTC rejected (gtctcg allocations_lost); 0 out of O5"
+    },
+    "m[\"lane.rx_err_ps\"][]": {
+     "m": "8b/10b receive errors on the lane from the router (host_lane rx_code_errors); above 0 = a poor lane (contacts, cage, the router's port)"
+    },
+    "m[\"lane.loss_absorbed\"][]": {
+     "m": "router-lane sync losses over before the link was taken down (host_lane loss_gone_*), since the driver loaded"
+    },
+    "m[\"lane.loss_down\"][]": {
+     "m": "router-lane sync losses that took the link down (host_lane loss_down_*), since the driver loaded, counted when the sync returned"
     }
    }
   },
@@ -261,6 +298,15 @@
     "m[\"pon.tree_us_class\"][]": {
      "m": "what the figure can say on this OLT: 0 = not known yet (fewer than 2 values over 30 s), 1 = varies (the OLT allocates on demand: the figure follows the tree's upstream demand), 2 = pinned (this OLT hands out the whole upstream frame every second whatever the load: no load figure exists here - never report it as a full or busy tree); one value below 990 permille makes it 1 for the rest of the O5 session; null out of O5",
      "v": "0-2"
+    },
+    "m[\"pon.tree_us_mean_pm\"][]": {
+     "m": "the mean of the driver's short upstream samples since the previous sample (about 8 a second; in live_slow: the minute's mean): how far into the 125-us upstream frame the OLT's allocations to ALL ONUs on this fibre reached - the typical figure beside pon.tree_us_max_pm's busiest one; what the OLT hands out, not traffic (idle-filled grants count); null while pon.tree_us_class is 2, when no sample was taken (out of O5, power saving), or with a driver that has no shared-fibre view"
+    },
+    "m[\"pon.own_ds_kbps\"][]": {
+     "m": "this module's own downstream: every GEM frame the OLT sent it (payload + its 5-byte header) less the shared multicast (pon.mc_ds_kbps) - about, the two are counted at two places; null for the first read, after a counter reset, or with a driver that has no shared-fibre view"
+    },
+    "m[\"pon.tree_ds_pm\"][]": {
+     "m": "the whole fibre's downstream, all homes together, as a share of the downstream capacity (2,329,728 kbit/s with FEC, 2,486,400 without): this module's own rate plus the other homes' traffic the measurement sweep counted (the chip counts it and discards it; it is never read); only while the sweep runs (gpon.onu.pon_load_sweep, pon.sweep_state 1); a sample with no new figure repeats the last one for up to 5 s, then null"
     }
    }
   },
@@ -366,8 +412,11 @@
    "m": "upstream bandwidth the OLT really grants",
    "fields": {
     "load": {
-     "v": "capped|loaded|idle|none",
-     "m": "capped = the grant sat at a ceiling (cap_kbps = its rate: the OLT's grant, not a limit of the module); loaded = no stable run, measure longer; null = not O5 / no valid interval"
+     "v": "capped|loaded|refused|idle|none",
+     "m": "capped = the grant sat at a ceiling (cap_kbps = its rate: the OLT's grant, not a limit of the module); refused = the module refused some of the OLT's grants while loaded (lost_allocs > 0): the rate is what it accepted, not the OLT's cap (see gpon.onu.start_offset); loaded = no stable run, measure longer; null = not O5 / no valid interval"
+    },
+    "lost_allocs": {
+     "m": "allocations the module refused during the window (the driver's allocations_lost, /proc/driver/onu/gtc_alarm); null = not readable (errors no_lost)"
     }
    }
   },
@@ -394,11 +443,11 @@
    "m": "the flash part, bit-rot, program/erase failures",
    "fields": {
     "supported": {
-     "m": "internal ECC + error latch (S25FL128S): the bit-rot scan works; false on W25Q128 / Macronix (exit 1, no fault)"
+     "m": "internal ECC + error latch (S25FL128S): the bit-rot scan works; false on W25Q128 / GD25Q64 / Macronix / a part the kernel's door does not know (exit 1, no fault)"
     },
     "part": {
-     "v": "s25fl128s0|s25fl128s1|w25q128|mx25l128xx|unknown",
-     "m": "mx25l128xx = Macronix c22018 (nine parts share the id)"
+     "v": "s25fl128s0|s25fl128s1|w25q128|gd25q64|mx25l128xx|unknown",
+     "m": "mx25l128xx = Macronix c22018 (nine parts share the id); unknown = the kernel's door does not know the part (e.g. a gd25q64 on an older kernel: sysfs_part names it) and reads none of its registers"
     },
     "part_match": {
      "m": "part == the kernel's name for the chip (false: exit 2)"
@@ -413,19 +462,39 @@
      "m": "an erase failure latched (S25FL128S SR1 bit 5; Macronix SCUR bit 6, as p_err)"
     },
     "unique_id": {
-     "m": "identifies the unit; null on Macronix"
+     "m": "identifies the unit; null on Macronix and on a part the door does not know"
     },
     "sfdp": {
-     "m": "the SFDP tables decoded, Macronix only (null elsewhere)"
+     "m": "the SFDP tables decoded: the door's on Macronix and GD25Q64, spi-nor's copy from start-up on a part the door does not know; null on the S25FL128S / W25Q128"
+    },
+    "sfdp.source": {
+     "v": "door|spi-nor"
+    },
+    "sfdp.density": {
+     "u": "B",
+     "m": "the part's size, from the SFDP basic table"
+    },
+    "sfdp.quad_enable": {
+     "m": "where spi-nor sets the quad-enable bit for this qer; null: qer null or none"
+    },
+    "sfdp.quad_enable.register": {
+     "v": "sr1|sr2"
+    },
+    "sfdp.quad_enable.from": {
+     "v": "sfdp|spi-nor default",
+     "m": "spi-nor default = a qer value spi-nor reserves (6, 7): it uses SR2 bit 1"
+    },
+    "sfdp.quad_enable.set": {
+     "m": "the bit read from the door's sr1, or from its sr2 where that is the chip's 35h (W25Q128, GD25Q64); null for an SR2 bit on another part or a part the door does not know"
     },
     "sfdp.present": {
      "m": "false = an MX25L12805D (no SFDP, no error flags)"
     },
     "sfdp.qer": {
-     "m": "quad-enable requirement (2 = SR1 bit 6); null on E parts"
+     "m": "quad-enable requirement, JESD216 DWORD15 (2 = SR1 bit 6, 6 = reserved by spi-nor); null when the table is shorter (E parts)"
     },
     "sfdp.published_match": {
-     "m": "the part whose datasheet publishes these tables (MX25L12835E/-36E/-45E/-73F/-45G); null: none (-35F/-33F/-72F publish none)"
+     "m": "Macronix c22018 only: the part whose datasheet publishes these tables (MX25L12835E/-36E/-45E/-73F/-45G); null: none (-35F/-33F/-72F publish none) or another maker"
     }
    }
   },
@@ -436,7 +505,7 @@
    "m": "a flash test of a free slot",
    "fields": {
     "refused[]": {
-     "v": "no_mtd|ram_boot|no_uboot_mtdparts|running_unknown|no_slot|booted|env|single_slot|running_invalid|start_unset|starts_target|retired|mtd0|mtd1|window|busy|device|write_protected",
+     "v": "no_mtd|ram_boot|no_uboot_mtdparts|running_unknown|no_slot|booted|env|single_slot|running_invalid|start_unset|starts_target|retired|mtd0|mtd1|window|busy|device|write_protected|one_slot|part_limits",
      "m": "why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_map; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; the text output prints its sentence"
     }
    }
@@ -447,8 +516,12 @@
    "cad": "while a job runs; omng flash_map show --json for the map",
    "m": "the flash layout and a running copy/backup job",
    "fields": {
+    "map.layout.kind": {
+     "v": "two|single|one_slot|unsupported|unknown",
+     "m": "the slot layout: two slots or the single-slot layout as the boot settings declare them; one_slot = a module whose flash has one firmware partition and no layout of ours (e.g. a Zyxel PMG3000-D20B): the partitions are the kernel's own, every job refused one_slot; unsupported / unknown = settings in another form / not readable"
+    },
     "map.partitions[].from_kernel": {
-     "m": "true when the boot settings' slot layout is not one this tool knows (layout.kind unsupported / unknown): the slot is the kernel's own partition at that offset, the part the backup reads; copy and layout changes are refused then"
+     "m": "true when the boot settings' slot layout is not one this tool knows (layout.kind unsupported / unknown / one_slot): the slot is the kernel's own partition at that offset, the part the backup reads; copy and layout changes are refused then"
     }
    }
   },
@@ -463,6 +536,21 @@
     },
     "updated_s": {
      "m": "monotonic s of the compile that made the map (the age: /proc/uptime minus it; get doc: answers age_s)"
+    },
+    "services[].gem_ports[].tcont.olt_inst": {
+     "m": "the OLT's id of the T-CONT where the model's QoS presentation binds it to the module's (`inst`); null = the same id"
+    },
+    "services[].gem_ports[].queue.olt_inst": {
+     "m": "the OLT's id of the queue where the model's QoS presentation binds it to the module's (`inst`); null = the same id"
+    },
+    "not_run[]": {
+     "m": "what the OLT configured on a QoS entity the module presents (a bound T-CONT, queue or scheduler, or one shown alone) that it answered and keeps but does not run as asked: attrs the attributes, why refused (the module refused it, the OLT was answered done) | stored (kept, the hardware keeps its set-up: a policy, a queue's scheduler or port) | shown_only (no hardware behind it) | carried (a pointer carried on another queue) | nowhere (a pointer at what the module cannot run); empty while the model binds nothing"
+    },
+    "not_run[].why": {
+     "v": "refused|stored|shown_only|carried|nowhere"
+    },
+    "not_run_more": {
+     "m": "entries past the record's bound (96), not listed"
     },
     "services[].delivered": {
      "v": "yes|no|unknown",
@@ -522,7 +610,7 @@
      "m": "a service of the OLT passes the VLAN the PVID sends (null while not in force)"
     },
     "local.tvlan[].placed": {
-     "m": "this translation pair's rule is in force (false: why says what stops it)"
+     "m": "this translation pair's rule is in force (false: why says what stops it); a pair x:V (router_vid none) is in force when the router port's VLAN handling drops VLAN V both ways"
     },
     "local.untag.reason": {
      "v": "olt_me78|lan_slot_held|no_local_id|no_bridge|no_router_point|write_failed|not_received|in_force|not_carried|filter_refuses|per_gem_rule|map_full",
@@ -547,17 +635,17 @@
      "m": "mgmt_why as a code"
     },
     "local.tv": {
-     "m": "the owner's TV delivery (gpon.onu.mc_vlan) — present ONLY while the option is set; router_vid untagged or the VLAN the router gets the TV on"
+     "m": "the owner's TV delivery (gpon.onu.mc_vlan) — present ONLY while the option is set; router_vid untagged, the VLAN the router gets the TV on, or none (x: not delivered — the router's channel requests are not passed on, join_vid null)"
     },
     "local.tv.join_vid": {
-     "m": "in force: the tag the router's channel requests leave the module with (the OLT's design)"
+     "m": "in force: the tag the router's channel requests leave the module with (the OLT's design; with no multicast subscriber, as the router port's VLAN rules send them)"
     },
     "local.tv.reason": {
-     "v": "no_tv|no_mc_profile|zte_tags|join_vlan_unknown|two_tags|olt_control|no_bridge|no_router_point|write_failed|in_force",
+     "v": "no_tv|profile_no_subscriber|no_port_vlan_set|joins_dropped|zte_tags|join_vlan_unknown|two_tags|olt_control|no_bridge|no_router_point|write_failed|in_force",
      "m": "why as a code (a page translates it)"
     },
     "local.refused": {
-     "m": "parts of the PVID / translation / management VLAN / TV texts not used (a bad value, a 17th pair)"
+     "m": "parts of the PVID / translation / management VLAN / TV texts not used (a bad value, a 17th pair, two meanings for one operator VLAN: an x:V pair beside a pair or PVID that delivers V, or x:V twice - the delivery stands)"
     },
     "untagged": {
      "m": "how the router's untagged frames are handled at the router point: the OLT's rule or the owner's PVID (the module never chooses a VLAN for them)"
@@ -574,7 +662,7 @@
      "m": "what the OLT receives for them: a VLAN id, untagged, null (dropped or not known)"
     },
     "service_check": {
-     "m": "the router's own DHCP / PPPoE requests watched after a router-side setting changed (the agent's trials read it)"
+     "m": "the router's own DHCP / PPPoE requests watched for 3 minutes after omcid's start, a re-registration (an identity change lands through one) or a router-side setting change (the agent's trials read it); it only observes"
     },
     "service_check.state": {
      "v": "off|watching|answered|unanswered|no_request|unavailable",
@@ -586,6 +674,10 @@
     },
     "service_check.since_s": {
      "m": "monotonic s the check was armed (the change it judges)"
+    },
+    "service_check.armed_by": {
+     "v": "start|reregistration|router_setting",
+     "m": "what armed it (null while off): start = omcid started; reregistration = the line was re-registered (a change of what the OLT sees, or after an OLT firmware activation); router_setting = uvlan / tvlan / mgmt_vlan changed"
     },
     "service_check.watch_on": {
      "m": "the module is receiving copies of the router's DHCP / PPPoE discovery frames now (the packet engine forwards the frames themselves)"
@@ -604,8 +696,8 @@
      "m": "what the module did: passed = VLANs cross unchanged; translated = a rule changes the VLAN; routed = the OLT put it on a point the module lacks; admitted = the OLT gave it no port at the router's point, so the module added its VLAN to the router port's VLAN filter (it reaches the router as the OLT sends it); stored_only = the OLT's request was kept, not carried out; owner_override = a setting of the owner's decides"
     },
     "services[].reason": {
-     "v": "needs_uni|needs_phone|needs_rf|module_ip_host|mgmt_vlan|router_filter|same_vlan|other_bridge|no_bridge|no_router_point|no_gem_port|olt_incomplete|owner_setting|no_vlan_match|duplicate_upstream|not_realised|unknown",
-     "m": "why a service is not delivered (null when it is): needs_uni = a UNI the module lacks, and the router has no port at all; same_vlan = it is in a bridge the router is not in, and the router gets every VLAN of it from the service named in why; other_bridge = it is in a bridge the router is not in, with a VLAN the router's bridge does not carry; needs_phone = the operator's VoIP kept at the module's IP host (no phone port); needs_rf = RF video (no RF output); module_ip_host = it ends at the module's own IP host and stays there (ip_host.kept says why); mgmt_vlan = its VLAN is the owner's management VLAN, which the module ends (a uvlan / tvlan naming it lifts that); router_filter = the router port's VLAN filter cannot take its VLAN (not by the VLAN alone, or full); duplicate_upstream = two services take its VLAN"
+     "v": "needs_uni|needs_phone|needs_rf|module_ip_host|mgmt_vlan|router_filter|same_vlan|other_bridge|no_bridge|no_router_point|no_gem_port|olt_incomplete|owner_setting|owner_off|no_vlan_match|duplicate_upstream|not_realised|unknown",
+     "m": "why a service is not delivered (null when it is): needs_uni = a UNI the module lacks, and the router has no port at all; same_vlan = it is in a bridge the router is not in, and the router gets every VLAN of it from the service named in why; other_bridge = it is in a bridge the router is not in, with a VLAN the router's bridge does not carry; needs_phone = the operator's VoIP kept at the module's IP host (no phone port); needs_rf = RF video (no RF output); module_ip_host = it ends at the module's own IP host and stays there (ip_host.kept says why); mgmt_vlan = its VLAN is the owner's management VLAN, which the module ends (a uvlan / tvlan naming it lifts that); owner_off = the owner turned it off (tvlan x:V, mc_vlan x; decision owner_override, delivery.choice none); router_filter = the router port's VLAN filter cannot take its VLAN (not by the VLAN alone, or full); duplicate_upstream = two services take its VLAN"
     },
     "services[].purpose": {
      "v": "internet|tv|voice|management|unknown",
@@ -639,8 +731,8 @@
      "m": "the OLT ends one of the service's VLANs at the module's own IP host (null: it does not): port = that IP-host bridge port (ME 47), class.inst = the IP host (ME 134 / 347), vid = the VLAN; such a VLAN goes to the router too unless kept"
     },
     "services[].ip_host.kept": {
-     "v": "mgmt_vlan|olt_address|two_services|router_filter|other_bridge",
-     "m": "why it stays on the module only (null: passed to the router): mgmt_vlan = the owner's management VLAN; olt_address = the OLT set the IP host's address itself (it reaches the module there); two_services = two services take the VLAN; router_filter = the router port's VLAN filter cannot take it; other_bridge = no port of the router's is in its bridge"
+     "v": "mgmt_vlan|olt_address|two_services|router_filter|other_bridge|owner_off",
+     "m": "why it stays on the module only (null: passed to the router): mgmt_vlan = the owner's management VLAN; olt_address = the OLT set the IP host's address itself (it reaches the module there); two_services = two services take the VLAN; router_filter = the router port's VLAN filter cannot take it; other_bridge = no port of the router's is in its bridge; owner_off = the owner turned the VLAN off (tvlan x:V)"
     },
     "services[].ip_host.address": {
      "v": "dhcp|static",
@@ -666,8 +758,11 @@
     "choosable": {
      "m": "always (null before the first compile): could the owner's TV choice be put in force at the router's port — the same checks a choice meets, evaluated with no choice set; ok false: reason / why say what refuses it"
     },
+    "choosable.off": {
+     "m": "the choice not to deliver the TV (mc_vlan x) could be put in force: a TV service reaches the router's port and its LAN port is known — the tag checks behind ok do not apply to it"
+    },
     "choosable.reason": {
-     "v": "no_tv|no_mc_profile|zte_tags|join_vlan_unknown|two_tags|olt_control|no_bridge|no_router_point",
+     "v": "no_tv|profile_no_subscriber|no_port_vlan_set|zte_tags|join_vlan_unknown|two_tags|olt_control|no_bridge|no_router_point",
      "m": "null when ok"
     },
     "choosable.now": {
@@ -678,7 +773,7 @@
     },
     "choice.up.action": {
      "v": "as_sent|add_tag|replace_tag|replace_vid|strip_tag",
-     "m": "the joins (strip_tag: ours, not G.988); up / down null while not in force"
+     "m": "the joins (strip_tag: ours, not G.988); up / down null while not in force, and with router_vid none (no tag control is changed)"
     },
     "choice.down.action": {
      "v": "as_sent|strip_tag|replace_vid"
@@ -766,6 +861,15 @@
     },
     "igmp.outside_table": {
      "m": "joins outside ME 281's address table: sent to the OLT, never opened to the router"
+    },
+    "igmp.query_vids": {
+     "m": "the VLANs the OLT's queries came on (vid untagged = untagged or priority-tagged), the first 8 in first-seen order, each with its count: the evidence for the TV's VLAN where the OLT names none; for reports and agents, never a page"
+    },
+    "igmp.query_vids_other": {
+     "m": "queries on a VLAN past the first 8"
+    },
+    "igmp.failed_last": {
+     "m": "the last frame whose processing failed (null: none since the start): step (as failed_why), request (the driver request that failed in it, null: none failed), rc, at_s (the core's clock) — a join that made no forwarding entry"
     }
    }
   },
@@ -786,6 +890,9 @@
     },
     "olt.vendor_id": {
      "m": "the OLT's maker code as hex (4 ASCII letters, e.g. HWTC Huawei, ALCL Nokia, ZTEG ZTE)"
+    },
+    "start_offset.source": {
+     "m": "which of four sources chose the upstream timing this boot started with: owner (gpon.onu.start_offset set), hint (what worked last with this OLT), maker_default (the usual timing of its maker) or auto (the driver from 0); start = the flag applied (1 the header offset, 0 none, null none); record = the remembered timing and the OLT maker it is for (maker_default refused: it kept grants refused on this line); dropped = the starting timing was dropped this boot"
     },
     "omcc_version.value": {
      "m": "the OMCI version omcid runs (gpon.onu.omcc_version, else 160); the OLT reads persona.json persona.cells[] row omcc, in_force"
@@ -880,7 +987,7 @@
   "persona": {
    "src": "/var/run/omci-ng/persona.json",
    "w": "omcid",
-   "cad": "with omcid.json, at the same writes: each start, every MIB template load, every change of omcid's facts",
+   "cad": "with omcid.json, at the same writes: each start, every MIB template load, every change of omcid's facts; and when the OLT first reads one of the model's unknown values (fidelity.asked_unknown), a count alone at most every 300 s",
    "m": "the identity omcid shows the OLT: the model in force and its layers, every value the OLT reads and who gives it (the owner's settings as read are owner.json's), the answer rule, the Dying Gasp decision, what was answered without being carried out",
    "fields": {
     "name": {
@@ -977,6 +1084,27 @@
     },
     "refused[].cause": {
      "v": "driver|memory|mib_full"
+    },
+    "presented[]": {
+     "m": "instances the OLT is shown that the module does not run: its model's rows state them at ids the module does not hold; answered and stored from their image, nothing driven; value_unknown = bytes no source gave (zero)"
+    },
+    "presented[].kind": {
+     "v": "shown|bound"
+    },
+    "presented[].engine": {
+     "m": "a bound entity's instance in the module (the OLT knows it as `instance`); null for one shown alone"
+    },
+    "presented[].hw": {
+     "m": "a bound entity's hardware index (a queue's egress queue, a scheduler's index, a T-CONT's egress port: the low byte of `engine`); null for one shown alone"
+    },
+    "not_run[]": {
+     "m": "what the OLT configured on a QoS entity the module presents (a bound T-CONT, queue or scheduler, or one shown alone) that it answered and keeps but does not run as asked: attrs the attributes, why refused (the module refused it, the OLT was answered done) | stored (kept, the hardware keeps its set-up: a policy, a queue's scheduler or port) | shown_only (no hardware behind it) | carried (a pointer carried on another queue) | nowhere (a pointer at what the module cannot run); empty while the model binds nothing"
+    },
+    "not_run[].why": {
+     "v": "refused|stored|shown_only|carried|nowhere"
+    },
+    "not_run_more": {
+     "m": "entries past the record's bound (96), not listed"
     },
     "router_advice[].kind": {
      "v": "wan_vlan|wan_proto|dhcp_vendor_class|dhcp_client_id|wan_mac_gateway|igmp_version|mtu",
@@ -1237,6 +1365,23 @@
     }
    }
   },
+  "model_report": {
+   "src": "omng agent model_report --json",
+   "w": "omng",
+   "cad": "computed on demand",
+   "m": "the 'this model works on my line' document: what the module gathered by itself about the model in force (help model)",
+   "fields": {
+    "ready.ok": {"m": "true = the line in O5 for need_o5_s seconds without a break and an internet service delivered: LuCI offers the report"},
+    "fidelity": {"m": "persona.json persona.fidelity as it is: the library's statement of the model (help model); null with no model"},
+    "asked_unknown[]": {"m": "of the model's unknown attributes, those this line's OLT read: attr CLASS.ATTRIBUTE, reads = Gets naming it"},
+    "olt.vendor": {"m": "the OLT's 4-letter maker code as the OLT wrote OLT-G"},
+    "olt.version": {"m": "the OLT's version as the OLT wrote OLT-G: personal, only with --personal (never in the public report)"},
+    "olt.equipment_id": {"m": "the OLT's equipment id as the OLT wrote OLT-G: personal, only with --personal"},
+    "line.o5_s": {"u": "s", "m": "seconds in O5 without a break (omci_ngd's ploam_state)"},
+    "requests[]": {"m": "the OLT's requests since omcid started, summed by class and action (olt_asked.json)"},
+    "original_is_model": {"v": "yes|no|unknown"}
+   }
+  },
   "assist": {
    "src": "omci_assist --json",
    "w": "omci_assist",
@@ -1427,7 +1572,7 @@
   },
   "fm_refusal": {
    "code": {
-    "v": "no_mtd|ram_boot|running_unknown|env|layout_unsupported|restart_needed|single_slot|running_invalid|start_unset|starts_target|retired|no_fit|span_unknown|busy|pending|not_image0|start_not_image0|same|boundary|settings|device|validator|kernel_size",
+    "v": "no_mtd|ram_boot|running_unknown|env|layout_unsupported|restart_needed|single_slot|running_invalid|start_unset|starts_target|retired|no_fit|span_unknown|busy|pending|not_image0|start_not_image0|same|boundary|settings|device|validator|kernel_size|one_slot",
     "m": "why the action is refused: a code of the flash tools' one refusal table (src/common/omng_flash_refuse.h), shared with omng flash_test; start_unset = committed_image names neither slot, starts_target = it names the slot the action would write, start_not_image0 = a layout change and it names image1; text = the table's English sentence"
    }
   }

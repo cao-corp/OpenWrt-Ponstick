@@ -13,6 +13,7 @@
  * usage: uboot_test <cases.txt from uboot_vec.py>          rc 0 all pass · 1 a failure · 2 unreadable input
  */
 #include "co_uboot.h"
+#include "../../common/omng_board.h"
 #include "str/str.h"
 #include "io/io.h"
 #include <string.h>
@@ -126,6 +127,7 @@ struct kase {
 	u32 nxd; const char *xd_name[CU_MAXCH], *xd_val[CU_MAXCH];
 	u32 nxf; const char *xf[CU_MAXF];
 	u32 nxe; int xe_slot[2]; const char *xe[2];
+	bool has_xconsole; int xconsole;        /* W1435 UH: the case's console fact (the page's input) */
 };
 static struct kase K;
 
@@ -179,6 +181,11 @@ static void run_case(void)
 		static char line[CU_LINE_MAX];
 		int l = cu_expand(&nw, K.xe_slot[i], line, sizeof line);
 		CHECK(l >= 0 && str_eq(line, K.xe[i]), "expand %d:\n   got  '%s'\n   want '%s'", K.xe_slot[i], l >= 0 ? line : "(overflow)", K.xe[i]);
+	}
+	/* W1435 UH: the console fact the page's validator reads is the board's rule on this env's asc0 (omng_board_console) */
+	if (K.has_xconsole) {
+		int con = omng_board_console(K.f.board, cu_get(&env, "asc0"));
+		CHECK(con == K.xconsole, "the case's console fact %d is not the board's rule (%d)", K.xconsole, con);
 	}
 	/* validate */
 	static struct cu_findings fs;
@@ -387,6 +394,12 @@ int main(int argc, char **argv
 			sf->kind = *p == '-' ? 0 : *p;
 		} else if (st == CASE && str_startswith(line, "fact identical ")) {
 			K.f.identical = line[15] == '-' ? -1 : line[15] - '0';
+		} else if (st == CASE && str_startswith(line, "fact board ")) {
+			K.f.board = omng_board_by_id(line + 11);
+			CHECK(K.f.board != NULL, "no board row %s", line + 11);
+		} else if (st == CASE && str_startswith(line, "fact console ")) {
+			K.has_xconsole = true;
+			K.xconsole = line[13] == '-' ? -1 : line[13] - '0';
 		} else if (st == CASE && (str_eq(line, "dflash") || str_startswith(line, "dflash "))) {
 			K.d.has_flash = true;
 			toks(line + 6, &K.d.flash);

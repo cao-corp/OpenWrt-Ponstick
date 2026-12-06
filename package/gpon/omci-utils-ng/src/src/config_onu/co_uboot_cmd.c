@@ -4,7 +4,8 @@
  * co_env_set — no other writer exists here).
  *
  *   config_onu uboot_state          one JSON line on stdout: the env copies (CRC, flag, which one U-Boot boots, identical?,
- *                                   bytes used), the base hash, the two slots as config_onu's checker sees them, the undo
+ *                                   bytes used), the base hash, the two slots as config_onu's checker sees them, the serial
+ *                                   console by the board's rule (true / false / null — W1435 UH), the undo
  *                                   file's names (W1189 §2 G5: UCI's mib_file / omci_iop_mask left with the findings that
  *                                   compared them with the env). rc 0 · 1 the env is unreadable
  *   config_onu uboot_set FILE BASE  FILE = lines NAME=VALUE / NAME (delete). Refused WHOLE (rc 2, "refused: <why>" and one
@@ -36,6 +37,7 @@
 #include "co_uboot.h"
 #include "../common/omng_flashbad.h"
 #include "../common/omng_status.h"
+#include "../common/omng_board.h"
 #include "str/str.h"
 #include "io/io.h"
 #include <string.h>
@@ -92,6 +94,7 @@ static void facts_load(struct cu_facts *f, int idx[2])
 	}
 	struct co_env_health h;
 	if (!co_env_health(&h) && h.redundant) f->identical = h.identical;
+	f->board = co_board();                  /* W1435 UH: the board's console rule for the console note */
 }
 
 /* ---------------------------------------------------------------------------------------------------- JSON */
@@ -149,7 +152,11 @@ int co_uboot_state(void)
 		}
 		sb_putc(&sb, '}');
 	}
-	sb_puts(&sb, "],\"undo\":{\"present\":");
+	/* W1435 UH: the serial console by the board's rule (omng_board_console) — the page's validator reads it (gpon_uboot.js has
+	 * no copy of the rule); null = this board's rule does not read the value. The page does not edit asc0 */
+	int con = omng_board_console(f.board, cu_get(&g_cur, "asc0"));
+	sb_printf(&sb, "],\"console\":%s", con == 1 ? "true" : con == 0 ? "false" : "null");
+	sb_puts(&sb, ",\"undo\":{\"present\":");
 	long un = read_small(UNDO_FILE, undo, sizeof undo);
 	struct cu_diff ud;
 	const char *why;

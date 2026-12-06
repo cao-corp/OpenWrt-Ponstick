@@ -56,7 +56,7 @@
 /* ------------------------------------------------------------------------------------------------------------- the scan */
 #define PF_NEEDLE_MIN 6u               /* a value shorter than this is reported as not scannable, never searched */
 #define PF_NEEDLE_BYTES 64u
-#define PF_NEEDLE_N 64u
+#define PF_NEEDLE_N 128u              /* (W1446 ED1: 64 until the unit's own card values joined — up to 48 of them) */
 enum pf_vkind {
 	PF_V_TEXT,                     /* the value as typed (a LOID, a LOID password, the A0h serial) */
 	PF_V_SERIAL,                   /* a GPON serial: its text, its 8-hex tail and its 8 bytes */
@@ -78,6 +78,9 @@ void pf_needles_init(struct pf_needles *s);
 /* one value of this unit (name: plain words, e.g. "the GPON serial") -> its needles; a value too short, or one byte repeated (the
  * vendor default PLOAM password), becomes a pf_skip — said, never silently dropped. The name is kept by pointer (a literal). */
 void pf_needle_add(struct pf_needles *s, const char *name, enum pf_vkind kind, const char *value);
+/* W1446 ED1 (4): one value of this unit given as BYTES (b[0..n): a card value of gpon.onu.unit_cell, zero bytes inside it kept) — its
+ * trailing zero padding dropped, then as pf_needle_add's text kind (its forms: the bytes, as hex, as base64) */
+void pf_needle_add_bytes(struct pf_needles *s, const char *name, const u8 *b, u32 n);
 
 /* a hit: where (a document path, e.g. "model.cells.257.1.text"; a template: "device.mib_text line 23"; a document inside a
  * string: "model.mib_rows_text.texts.provisional line 4"), why (plain words naming WHAT was found, never the value) and what the

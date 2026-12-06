@@ -7,7 +7,8 @@
  * │ and of the status) and this header. Until #617 sfp_i2c carried its own IEEE soft-float (sfp_sf.c, + sfp_shift.c) and     │
  * │ copies of uClibc 0.9.33's log10, "%f" and strtod (sfp_fp.c); dropping them took 11,504 B off omng's text.                │
  * │ · The EEPROM DDM words are BIT-IDENTICAL: the same IEEE operations in stock's order (libgcc __mulsf3 / __divsf3 / …, RNE),  │
- * │   EXACT against stock2's own libgcc_s in test/fp_diff.py, and the words end to end in test/sbx_diff.py.                   │
+ * │   EXACT against stock2's own libgcc_s in test/fp_diff.py, and the words end to end in test/sbx_diff.py — but for ONE     │
+ * │   deliberate difference: below 0 °C the temperature is SFF-8472's signed word, stock's is 0 (SFP-SIGNED-TEMP below).     │
  * │ · `-t`'s temperature / Vcc / bias / mW print through the integer formatters (sfp_fmt_tval, sfp_img.c): stock's text on   │
  * │   every input — uClibc rounds a temperature tie (x.125 °C) up where musl's "%.2f" rounds it to even.                     │
  * │ · The dBm is musl log10 + "%.2f" where stock has fdlibm log10 + uClibc's 17-digit half-up "%.2f": the same text on all  │
@@ -20,7 +21,8 @@
  * __fixunsdfsi, which SATURATE (MEASURED against stock2's /lib/libgcc_s.so.1: negative -> 0, >= 2^32 or +inf -> 0xffffffff, a
  * NaN by its sign, + -> 0xffffffff, - -> 0), while C leaves an out-of-range float->unsigned conversion undefined. In range the
  * C conversion (truncation toward zero) is exact, so it is the same call stock makes; out of range the result is written out.
- * ddm_measure reaches the out-of-range side (a temperature below 0 C -> 0; a NaN temp_slope from the env). */
+ * ddm_measure reaches the out-of-range side through the temperature (below 0 C, where stock's -> 0 is NOT kept: sfp_temp_word;
+ * a NaN temp_slope from the env, kept). */
 #ifndef SFP_FLT_H
 #define SFP_FLT_H
 
@@ -58,6 +60,25 @@ static inline u32 sfp_d2u(double x)
 	return 0;
 }
 
+/* SFP-SIGNED-TEMP (W1439 part SM; DEVIATIONS §G): the DDM temperature word, d = the temperature x 256. SFF-8472 states A2[96..97]
+ * as a SIGNED 16-bit value in 1/256 °C (two's complement, -128 to +127.996 °C), and the alarm / warning flags compare it signed
+ * (sfp_img.c sfp_ddm_flags, the factory low limits -50 / -45 °C = 0xCE00 / 0xD300). Stock converts with __fixunsdfsi, which
+ * saturates a negative to 0: a module below 0 °C read 0 °C on the host and never raised its low-temperature alarm or warning —
+ * stock's defect, not copied.
+ *   d >= 0 (-0.0 included) and a NaN: stock's conversion, unchanged (sfp_d2u, the low 16 bits) — every word at and above 0 °C is
+ *     stock's bit for bit (test/fp_diff.py ddmt, EXACT against stock2's libgcc_s);
+ *   d < 0: floor(d) as two's complement — the same quantisation as the positive side, where truncation is the floor (the word w
+ *     holds [w, w+1) / 256 °C, so a low flag rises as soon as the temperature is under its limit) — saturated at -128 °C (0x8000),
+ *     -inf included. */
+static inline u16 sfp_temp_word(double d)
+{
+	if (d >= 0.0 || d != d) return (u16)sfp_d2u(d);
+	if (d <= -32768.0) return 0x8000u;
+	s32 t = (s32)d;                                           /* toward zero: defined, -32768 < d < 0 */
+	if ((double)t != d) t--;                                  /* the floor */
+	return (u16)t;
+}
+
 /* ---- the five SFF-8472 DDM words (A2[96..105]) as stock's ddm pass computes them (stock fn_4026b8, IMPL_SFP_I2C.md §2):
  * each IEEE operation stock calls, with stock's operands, in stock's order. Here, not in sfp_daemon.c, so that test/fp_cli.c
  * runs THESE functions (ddmt / ddmv / ddmb / ddmp / ddmr) and test/fp_diff.py compares every word EXACT with the same chain
@@ -74,7 +95,7 @@ static inline u16 sfp_ddm_temp(u16 raw, float slope, float offset)
 	 * temp_offset of the other sign is stock's 0x0000 / 0xFFFF, not the reverse (fp_diff.py ddmt) */
 	d = d != d ? d : d + (double)offset;
 	d = d * 256.0;
-	return (u16)sfp_d2u(d);                                   /* __fixunsdfsi: below 0 C -> 0 */
+	return sfp_temp_word(d);                                  /* stock: __fixunsdfsi (below 0 C -> 0); ours: SFP-SIGNED-TEMP */
 }
 /* Vcc: raw * 2^-14 * 10000 in SINGLE */
 static inline u16 sfp_ddm_vcc(u16 raw)

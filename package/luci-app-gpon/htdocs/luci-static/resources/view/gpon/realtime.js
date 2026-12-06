@@ -1,6 +1,5 @@
 'use strict';
 'require view';
-'require dom';
 'require tools.gpon as gpon';
 'require tools.pp_live as live';
 'require tools.pp_metrics as ppm';
@@ -19,7 +18,8 @@
  * refuses storage still gets a working board for the session). Links: #board=<id> opens a board, #m=<id>,<id>… opens Custom with
  * those metrics (Under the hood's "Open in Realtime" and its tiles) and remembers them.
  * Lives at admin/status/realtime: it IS Status → Realtime Graphs (#531, user 2026-10-03: OpenWrt's own graphs draw only the
- * management port's traffic here, the data path never crosses Linux) — menu.d/luci-peterpon-realtime.json, shipped, hides stock's tabs.
+ * management port's traffic here, the data path never crosses Linux) — menu.d/luci-peterpon-realtime.json, shipped; stock's tabs are not
+ * shipped (package/luci-overrides/modules/luci-mod-status).
  * DATA: one tools.pp_live poller for every chart (one `luci.gpon live_get` per tick), SLOW asked once a minute. The Traffic board's
  * "Per service" chart: one series per service and direction from gem.<i>.rx_kbps (↓) / .tx_kbps (↑), named through `luci.gpon
  * qos_hw_get` (GEM index ↔ port ID) and `services` (omcid's Service Map: the service names) — both asked ONCE, and only when the inventory's gem_in_use
@@ -33,7 +33,8 @@
 const BOARDS = [
 	{ id: 'traffic', icon: 'traffic', title: _('Traffic'), strip: true, charts: [
 		{ title: _('Throughput'), series: [ [ 'uni.tx_kbps', 'left' ], [ 'uni.rx_kbps', 'left' ] ] },
-		{ title: _('Packets'), series: [ [ 'uni.tx_pps', 'left' ], [ 'uni.rx_pps', 'left' ] ] } ] },
+		{ title: _('Packets'), series: [ [ 'uni.tx_pps', 'left' ], [ 'uni.rx_pps', 'left' ] ] },
+		{ title: _('Shared fibre in use'), series: [ [ 'pon.tree_us_mean_pm', 'left' ], [ 'pon.tree_ds_pm', 'left' ] ] } ] },
 	{ id: 'optics', icon: 'light', title: _('Optics'), charts: [
 		{ title: _('Optical power'), series: [ [ 'optic.rx_nw', 'left' ], [ 'optic.tx_nw', 'left' ] ] },
 		{ title: _('Laser currents and supply'), series: [ [ 'optic.bias_ua', 'left' ], [ 'optic.mod_ua', 'left' ], [ 'optic.vcc_mv', 'right' ] ] } ] },
@@ -285,7 +286,7 @@ return view.extend({
 			kids.push(E('div', { 'class': 'pprt-empty' }, [ _('Pick one or more metrics above.') ]));
 		if (b.id === 'traffic')
 			kids.push(this.serviceChart());
-		dom.content(this.boardBox, kids);
+		ppt.content(this.boardBox, kids);
 	},
 
 	/* the Traffic board's third chart: one series per service and direction (the GEM counters), or a sentence why there is none */

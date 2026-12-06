@@ -4,14 +4,16 @@
 // `events` from a STATE FILE the harness rewrites, read again at every call:
 //
 //   ucode fake_omci_ngd_ubus.uc DIR       DIR/state.json { pid, version, tier, period_ms, inv_seq, ids: [..], vals: {id: v},
-//                                                          fast: [[seq, t_ms], …] (oldest first), slow: [[seq, t_ms], …],
+//                                                          fast: [[seq, t_ms], …] (oldest first), slow: [[seq, t_ms], …]
+//                                                          (an entry [seq, t_ms, [value per id of ids]] carries its own
+//                                                          values: luci_replay --vary, W1410),
 //                                                          inv_file, events_file (paths whose TEXT `inventory` / `events` hand
 //                                                          out) }
 //                                         DIR/want  the wall-clock second of the last `live` call that was a heartbeat (no
 //                                                   `watch: false`) — the harness's tier switch reads it
 //                                         DIR/ready once the object is published; DIR/calls.jsonl one line per call {m, args}
 //
-// Every sample of a ring holds the same values (vals: the report's one sample). The `live` window and paging are omci_ngd's
+// Every sample of a ring holds the same values (vals: the report's one sample) unless its entry carries its own. The `live` window and paging are omci_ngd's
 // (ngd_live.c ngd_live_window: no cursor or since ≥ seq − 1 = the newest only, else from since + 1, 64 FAST / 192 SLOW per call,
 // oldest first, `more` / `slow_more`); documents are compact JSON in the daemon's key order. LIMITS: a MODEL of the daemon's
 // reply (its own proof: omci-utils-ng live_sbx.py lv_api / lv_rpcd); no document cut to fit 64 KiB; `status` / `publish` absent.
@@ -75,8 +77,11 @@ function window(ring, have, since, page) {
 
 function doc(S, tool, ring, i0, cnt, tier, period) {
 	const part = slice(ring, i0, i0 + cnt), m = {};
-	for (let id in (S.ids ?? []))
-		m[id] = map(part, () => (S.vals ?? {})[id] ?? null);
+	const ids = S.ids ?? [];
+	for (let i = 0; i < length(ids); i++) {
+		const id = ids[i];
+		m[id] = map(part, (x) => (length(x) > 2 && type(x[2]) == 'array') ? x[2][i] : ((S.vals ?? {})[id] ?? null));
+	}
 	const sec = { seq: cnt ? part[cnt - 1][0] : (length(ring) ? ring[length(ring) - 1][0] : 0),
 		ring: (tool == 'live_slow') ? 'slow' : 'fast', tier, period_ms: period, inv_seq: S.inv_seq ?? 1,
 		cost: { max_us: 0, mean_us: 0, ticks: 0 }, t: map(part, (x) => x[1]), m };

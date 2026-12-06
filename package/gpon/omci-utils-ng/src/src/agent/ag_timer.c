@@ -50,6 +50,13 @@
  *                   AG_TV_QUIET_S across two counter reads after the apply while the router still holds a channel
  *                   (watching.channels > 0). The PLOAM state never moves for such a change: without TV evidence its verdict is
  *                   `pending` (closed `undecided`, never kept by --keep-if-held); held / better need TV frames at the router since
+ * A BOUNDED TRIAL (W1440 part TU; agent.uc "THE BOUNDED TRIAL": the journal's `bounded`) has ONE reason to revert, its deadline,
+ * and it reverts there ALWAYS: the triggers above are observed and logged (once) and write the verdict, but revert nothing before
+ * it — its evidence is collected first — and the cool-down below never holds it (agent.uc undo_gate). bounded.collect_s before the
+ * deadline this timer starts the evidence collector, `agent.uc collect E<n>`, DETACHED (a session of its own, its pid in
+ * agent.collect.pid — written first as "0 E<n>", so a successor of a killed timer never starts a second one) and reaps it; it
+ * never waits for it: the revert at the deadline is the same close as ever, and agent.uc's close kills a collector still running
+ * (its session). A busy lock is retried every second, not every 5. Nothing here needs the network, ubus or omcid.
  * THE COOL-DOWN AT THE DEADLINE (TASKS #679 b): the deadline's close is `--trigger deadline`; while the apply's outcome is not
  * known (fixes.uc attempt_gate: neither accepted nor refused, younger than 10 min) agent.uc answers AG_NEED_ACK and the timer calls
  * again every AG_COOLDOWN_RETRY_S — a revert is an automated re-registration too. Every other trigger reverts at once.
@@ -81,6 +88,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 
 #define AG_OMCID_DOWN_S     30u
 #define AG_OMCID_RESTARTS   3u
@@ -128,6 +136,8 @@ struct tstate {
 	u64 reset_t[16];            /* the resets AFTER the line settled (the newest 16) ... */
 	u32 nreset;
 	u32 after_n;                /* ... and their count */
+	bool bounded;               /* W1440 part TU: a bounded trial — the deadline alone reverts it, the collector starts before */
+	u32 collect_s;
 	struct timespec beat_seen;  /* the heartbeat file's mtime last seen (a CHANGE marks an agent call: compared for equality) */
 	bool beat_have;
 	u64 beat_ms;                /* when that change was seen, on the monotonic clock (W1032 F14) */
@@ -262,6 +272,9 @@ static bool load(struct tstate *t)
 		}
 	b = false;
 	t->tv_before = (jv_get(d, "before.tv.reached_router", &v) && jv_bool(v, &b)) ? (b ? 1 : 0) : -1;
+	s64 cs = jv_get_s64(d, "bounded.collect_s", -1);
+	t->bounded = cs >= 0;
+	t->collect_s = cs >= 0 ? (u32)cs : 0;
 	return true;
 }
 
@@ -372,6 +385,28 @@ static void write_verdict(const char *v)
 	(void)io_replace_file(ag_p(AG_RUN_DIR "/agent.verdict"), v, strlen(v), 0644);
 }
 
+/* the environment of agent.uc's children: PATH, and the sandbox's variables when a test set them */
+static const char *const *close_env(void)
+{
+	static char envs[8][400];
+	static const char *envp[9];
+	u32 k = 0;
+	static const char *const pass[] = { "OMNG_AGENT_ROOT", "OMNG_AGENT_LIB", "OMNG_AGENT_UCODE", "OMNG_AGENT_SELF",
+					    "OMCI_ASSIST_LIB", "OMNG_AGENT_TEST_EVENTS" };
+	snprintf(envs[k], sizeof envs[k], "PATH=%s", PROC_PATH);
+	envp[k] = envs[k];
+	k++;
+	for (u32 i = 0; i < ARRAY_LEN(pass) && k < 8; i++) {
+		const char *v = getenv(pass[i]);
+		if (!v) continue;
+		snprintf(envs[k], sizeof envs[k], "%s=%s", pass[i], v);
+		envp[k] = envs[k];
+		k++;
+	}
+	envp[k] = NULL;
+	return envp;
+}
+
 /* run agent.uc's `close <action> timer [--why …] [--trigger deadline|refused]` (action revert | keep): its exit code, or -1. The
  * timer executes agent.uc itself: the closer `timer` is this process's, never a word an API caller can pass */
 static int run_close(const char *action, const char *why, const char *trigger)
@@ -382,23 +417,7 @@ static int run_close(const char *action, const char *why, const char *trigger)
 	u32 a = 5;
 	if (why) { av[a++] = "--why"; av[a++] = why; }
 	if (trigger) { av[a++] = "--trigger"; av[a++] = trigger; }
-	/* the environment: PATH, and the sandbox's variables when a test set them */
-	static char envs[6][400];
-	const char *envp[7];
-	u32 k = 0;
-	static const char *const pass[] = { "OMNG_AGENT_ROOT", "OMNG_AGENT_LIB", "OMNG_AGENT_UCODE", "OMNG_AGENT_SELF",
-					    "OMCI_ASSIST_LIB" };
-	snprintf(envs[k], sizeof envs[k], "PATH=%s", PROC_PATH);
-	envp[k] = envs[k];
-	k++;
-	for (u32 i = 0; i < ARRAY_LEN(pass) && k < 6; i++) {
-		const char *v = getenv(pass[i]);
-		if (!v) continue;
-		snprintf(envs[k], sizeof envs[k], "%s=%s", pass[i], v);
-		envp[k] = envs[k];
-		k++;
-	}
-	envp[k] = NULL;
+	const char *const *envp = close_env();
 	struct proc_io io = { PROC_NULL, PROC_NULL, PROC_INHERIT };
 	int pid = proc_spawn(av, envp, &io, NULL);
 	if (pid < 0) return -1;
@@ -581,6 +600,35 @@ static const char *observe(struct tstate *t, u64 now, const char **trigger)
 	return NULL;
 }
 
+/* W1440 part TU: a bounded trial's evidence collector, `agent.uc collect E<n>`, DETACHED (its own session: agent.uc's close kills
+ * that session, never waits for it). agent.collect.pid holds "PID E<n>" — "0 E<n>" before the start, so a successor of a killed
+ * timer that finds the file for this experiment starts none. -> its pid (this process reaps it), 0 started already, -1 failed */
+static int start_collector(const char *id)
+{
+	char prog[320], bin[320], line[48], pf[320];
+	strlcpy(pf, ag_p(AG_RUN_DIR "/agent.collect.pid"), sizeof pf);      /* (a copy: ag_p's buffers are a ring of 8) */
+	char cur[48] = "";
+	if (io_read_file(pf, cur, sizeof cur) > 0) {
+		char *sp = strchr(cur, ' ');
+		if (sp) {
+			char *nl = strchr(sp + 1, '\n');
+			if (nl) *nl = 0;
+			if (str_eq(sp + 1, id)) return 0;
+		}
+	}
+	snprintf(line, sizeof line, "0 %s\n", id);
+	(void)io_replace_file(pf, line, strlen(line), 0644);
+	ag_ucode_paths(prog, sizeof prog, bin, sizeof bin);
+	const char *av[] = { bin, prog, "collect", id, NULL };
+	struct proc_io io = { PROC_NULL, PROC_NULL, PROC_NULL };
+	struct proc_opt opt = { .setsid = true, .keep = NULL, .nkeep = 0 };
+	int pid = proc_spawn(av, close_env(), &io, &opt);
+	if (pid < 0) return -1;
+	snprintf(line, sizeof line, "%d %s\n", pid, id);
+	(void)io_replace_file(pf, line, strlen(line), 0644);
+	return pid;
+}
+
 int ag_timer(int argc, char **argv)
 {
 	(void)argc;
@@ -616,7 +664,8 @@ int ag_timer(int argc, char **argv)
 	u32 tick = 0, failures = 0;
 	u64 retry_at = 0;
 	const char *why = NULL, *trig = NULL;
-	bool held_noted = false;
+	bool held_noted = false, bounded_noted = false, coll_started = false;
+	int coll_pid = -1;                                              /* (W1440: the collector this timer started, to reap; -1 none) */
 	u32 asks = 0;
 	char last_v[24] = "";
 	for (;;) {
@@ -628,6 +677,7 @@ int ag_timer(int argc, char **argv)
 			t.verdict = "pending";
 			t.applied = fresh.applied;
 			measure_before(&t);                             /* (the rate before the apply: once per experiment) */
+			coll_started = bounded_noted = false;
 		}
 		/* the journal's own fields may move (extend, join): keep the observations, take its settings */
 		strlcpy(t.id, fresh.id, sizeof t.id);
@@ -640,16 +690,46 @@ int ag_timer(int argc, char **argv)
 		t.before_omcid_pid = fresh.before_omcid_pid;
 		t.judge = fresh.judge;
 		t.tv_before = fresh.tv_before;
+		t.bounded = fresh.bounded;
+		t.collect_s = fresh.collect_s;
 		u64 now = ag_uptime_ms();
 		const char *wt = NULL;
 		const char *w = observe(&t, now, &wt);
+		if (coll_pid > 0) {                                     /* (the collector's end: reaped, whoever ended it) */
+			int cst;
+			if (waitpid(coll_pid, &cst, WNOHANG) == coll_pid) coll_pid = -1;
+		}
+		if (t.bounded) {
+			/* W1440 part TU: the deadline alone reverts a bounded trial — a trigger is said once and judged in the verdict */
+			if (w && !bounded_noted) {
+				slog(LOG_NOTICE, "agent: bounded trial %s: %s — it reverts at its deadline, after its evidence", t.id, w);
+				bounded_noted = true;
+			}
+			if (w) {
+				write_verdict("worse");
+				strlcpy(last_v, "worse", sizeof last_v);
+			}
+			w = NULL;
+			wt = NULL;
+			if (!coll_started && t.deadline >= 0 && now + (u64)t.collect_s * 1000u >= (u64)t.deadline && now < (u64)t.deadline) {
+				int cp = start_collector(t.id);
+				coll_started = true;                    /* (once: 0 = a predecessor's already started) */
+				if (cp > 0) {
+					coll_pid = cp;
+					slog(LOG_NOTICE, "agent: bounded trial %s: its evidence collector started (%u s before the revert)", t.id,
+					     (unsigned)(((u64)t.deadline - now) / 1000u));
+				} else if (cp < 0)
+					slog(LOG_ERR, "agent: bounded trial %s: its evidence collector could not be started; it reverts at its deadline "
+					     "all the same", t.id);
+			}
+		}
 		if (w) {
 			if (trig && str_eq(trig, "deadline")) { retry_at = 0; held_noted = false; }   /* (held by the cool-down: this one goes now) */
 			why = w;
 			trig = wt;
 		}
 		if (tick++ % 10 == 0 || w) {
-			const char *v = w ? "worse" : t.verdict;
+			const char *v = (w || bounded_noted) ? "worse" : t.verdict;
 			if (!str_eq(v, last_v)) { write_verdict(v); strlcpy(last_v, v, sizeof last_v); }
 		}
 		if (!why && t.deadline >= 0 && now >= (u64)t.deadline) {
@@ -664,7 +744,7 @@ int ag_timer(int argc, char **argv)
 					continue;
 				}
 			}
-			why = "the trial's time ran out without a confirm";
+			why = t.bounded ? "the bounded trial's time ran out: it always reverts" : "the trial's time ran out without a confirm";
 			trig = "deadline";
 		}
 		if (why && now >= retry_at) {
@@ -699,7 +779,7 @@ int ag_timer(int argc, char **argv)
 			if (rc == AG_BUSY) {
 				/* another write holds the lock (a `run` holds it for its whole command): it releases it when it ends — waiting
 				 * is no failed revert (W1032 F9) */
-				retry_at = now + 5000u;
+				retry_at = now + (t.bounded ? 1000u : 5000u);
 				mono_sleep_ms(AG_TICK_MS);
 				continue;
 			}

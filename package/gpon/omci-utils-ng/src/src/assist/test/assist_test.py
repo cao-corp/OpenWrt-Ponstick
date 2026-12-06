@@ -36,6 +36,11 @@ runs luci.gpon).
 
 usage: assist_test.py [--rootfs DIR] [--lib DIR] [--omng MIPS_OMNG] [--only GROUP,…] [--update-golden] [-v]   (journal: the
        agent test's box — unshare, the image root)
+       [--stop-at-first [--first-check TEXT]]   a mutant's run (mutate_assist.py, TASKS #834 part BL7): the first failing check
+       ends it (`assist_test: first failing check: …`, rc 1); groups scenarios and replay judge each document as diag_driver.uc
+       prints it and group journal each check as its box makes it, the scenario / tick / case TEXT names (the check that caught
+       the same mutant last) first — an order only. ASSIST_TEST_LIBRARY=FILE: the persona library as lib_dist computes it, once
+       for every child of a mutation run (its JSON)
 rc 0 PASS · 1 a check failed · 2 BROKEN PROBE (no target ucode / qemu, a group that ran no check)
 """
 import argparse
@@ -98,6 +103,7 @@ GOLDEN = os.path.join(HERE, "golden")
 QEMU = shutil.which("qemu-mips-static")
 sys.path.insert(0, os.path.join(NG, "tools"))
 import test_slots                # noqa: E402  (#512: the machine-wide case pool)
+import mutlib                    # noqa: E402  (--stop-at-first: mutlib.Decided, the early stop of a mutant's run)
 sys.path.insert(0, os.path.join(NG, "src/presets"))
 import lib_dist                  # noqa: E402  (W1189: the persona library as installed — build/personas.json = dist(merge()))
 import ucode_bc                  # noqa: E402  (W657: OMNG_UCODE_BYTECODE=1 runs the programs as bytecode)
@@ -109,7 +115,10 @@ PID_MON, PID_NGD, PID_SFP, PID_OMCID = 101, 202, 303, 404
 # W1189 (TASKS #734): the persona library as the package installs it (src/presets: its models, devices, engines and labels
 # compiled by lib_dist.py, the provenance dropped — build/personas.json), its labels (what persona.json persona.label carries) and the device list omcid writes
 # at each library load (/var/run/omci-ng/library.json, W1189 §1.5) — modelled here from the library, field for field
-LIBRARY = lib_dist.dist(lib_dist.merge())
+# TASKS #834 part BL7: a mutation driver (mutate_assist.py) computes it ONCE per run and hands every child the result —
+# ASSIST_TEST_LIBRARY = that JSON (lib_dist's own output from this tree, round-trip equal: 1.28 s of each child's start)
+LIBRARY = json.load(open(os.environ["ASSIST_TEST_LIBRARY"])) if os.environ.get("ASSIST_TEST_LIBRARY") else \
+    lib_dist.dist(lib_dist.merge())
 DEVICES = lib_dist.views(LIBRARY)   # (library format 4: a device = its entry + its model)
 PERSONA_LABELS = {d["name"]: d["label"] for d in DEVICES}
 LIBRARY_REL = "var/run/omci-ng/library.json"
@@ -2395,6 +2404,13 @@ def producer_shaped(m):
     does not set them (the shape check below); router_point's are router_point()'s (TASKS #696)"""
     m.setdefault("untagged", None)
     m.setdefault("service_check", None)
+    m.setdefault("not_run", [])        # W1440 S4c: "configured, not run as asked" — always present, empty with no binding
+    m.setdefault("not_run_more", 0)
+    for s in m.get("services") or []:
+        for g in s.get("gem_ports") or []:
+            for k in ("tcont", "queue"):
+                if isinstance(g.get(k), dict):
+                    g[k].setdefault("olt_inst", None)   # (the OLT's id of a bound T-CONT / queue; null with no binding)
     for s in m.get("services") or []:
         yes = s.get("delivered") == "yes"
         s.setdefault("stored", False)
@@ -4189,18 +4205,12 @@ def test_replay(R, C, a, work):
                 write_root(r, r582_doc(pl, tl, tick, view))
                 roots[r] = (run, view, tick["t_ms"])
                 meta[roots[r]] = (pl, tl, tick, view)
-    parts = [list(roots)[i::4] for i in range(4)]
-    runs = test_slots.pmap(lambda part: R.run(os.path.join(HERE, "diag_driver.uc"), part, timeout=900), parts)
     got = {}
-    for rc, out, err in runs:
-        if rc != 0:
-            C.check(False, "replay: diag_driver rc %d: %s" % (rc, err.strip()[-2000:]))
-            return
-        for k, d in json.loads(out).items():
-            reg = next(s for s in d["stages"] if s["id"] == "registered")
-            got[roots[k]] = (reg["state"], reg["code"])
     seen = Counter()
-    for key in sorted(got):
+
+    def tick(key, d):
+        reg = next(s for s in d["stages"] if s["id"] == "registered")
+        got[key] = (reg["state"], reg["code"])
         run, view, t_ms = key
         want = r582_expected(*meta[key])
         seen[(run, view, got[key][1])] += 1
@@ -4208,6 +4218,31 @@ def test_replay(R, C, a, work):
             print("r582 %s %-6s %7.1f s  %s (want %s)" % (run, view, t_ms / 1000.0, got[key], want))
         C.check(want is not None and got[key][1] == want,
                 "replay r582 %s %s at %.1f s: %s (want %s)" % (run, view, t_ms / 1000.0, got[key][1], want))
+    if C.stop:
+        # TASKS #834 part BL7: a mutant's run — one driver over every root (the pool runs a mutant's drivers one by one anyway),
+        # each tick judged as it is printed, the tick that caught this mutant last (--first-check) diagnosed first
+        hint = getattr(a, "first_check", "") or ""
+        order = sorted(roots, key=lambda r: not hint.startswith("replay r582 %s %s at %.1f s:" % (roots[r][0], roots[r][1],
+                                                                                                 roots[r][2] / 1000.0)))
+        with R.stream(os.path.join(HERE, "diag_driver.uc"), order, timeout=900) as st:
+            for line in st:
+                if line.strip():
+                    for k, d in json.loads(line).items():
+                        tick(roots[k], d)
+        if st.rc != 0:
+            C.check(False, "replay: diag_driver rc %d: %s" % (st.rc, st.err.strip()[-2000:]))
+            return
+    else:
+        parts = [list(roots)[i::4] for i in range(4)]
+        runs = test_slots.pmap(lambda part: R.run(os.path.join(HERE, "diag_driver.uc"), part, timeout=900), parts)
+        docs = {}
+        for rc, out, err in runs:
+            if rc != 0:
+                C.check(False, "replay: diag_driver rc %d: %s" % (rc, err.strip()[-2000:]))
+                return
+            docs.update(diag_docs(out))
+        for k in sorted(docs, key=lambda k: roots[k]):        # (the ticks in key order, as before)
+            tick(roots[k], docs[k])
     # the pinned shape of the replay (W722 §2): A is the refusal in BOTH views — reg.password wherever it is in view, and
     # never "in progress" once the cycle has run a minute; B and C are accepted at every tick
     C.check(seen[("A", "merged", "reg.password")] == len([k for k in got if k[:2] == ("A", "merged")]),
@@ -4233,33 +4268,92 @@ class Runner:
     def ok(self):
         return QEMU and os.access(self.ucode, os.X_OK)
 
-    def run(self, script, args, extra_env=None, timeout=120, stdin=None):
+    def _argv(self, script, args, extra_env):
         # (OMNG_AGENT_LIB: no journal in these sandboxes — the image's own agent.uc would be found through qemu's -L root; an
         # identity fix then answers no-trials, and group journal runs THIS tree's journal in the agent test's box)
         e = dict(os.environ, QEMU_CPU="34Kf", OMCI_ASSIST_LIB=self.a.lib, OMCI_ASSIST_WALL_S=str(WALL),
                  OMNG_AGENT_LIB="/nonexistent/journal")
         e.pop("OMCI_ASSIST_ROOT", None)
         e.update(extra_env or {})
-        p = subprocess.run([QEMU, "-cpu", "34Kf", "-L", self.a.rootfs] + qemu_target.args(self.a.rootfs) + [self.ucode, "-L",
-                            os.path.join(self.a.rootfs, "usr/lib/ucode"), script] + list(args),
-                           capture_output=True, text=True, timeout=timeout, env=e, input=stdin)
+        return [QEMU, "-cpu", "34Kf", "-L", self.a.rootfs] + qemu_target.args(self.a.rootfs) + [self.ucode, "-L",
+                os.path.join(self.a.rootfs, "usr/lib/ucode"), script] + list(args), e
+
+    def run(self, script, args, extra_env=None, timeout=120, stdin=None):
+        cmd, e = self._argv(script, args, extra_env)
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=e, input=stdin)
         return p.returncode, p.stdout, p.stderr
+
+    def stream(self, script, args, timeout=120):
+        """TASKS #834 part BL7: the program's stdout line by line AS IT PRINTS (diag_driver.uc: one root a line) — a Stream, used
+        as `with R.stream(...) as st: for line in st: ...`; past `timeout` s the program is killed and TimeoutExpired raised, as
+        run() would; leaving the block early (a check deciding the run, Decided) kills it. After the block: st.rc, st.err."""
+        cmd, e = self._argv(script, args, None)
+        return Stream(cmd, e, timeout)
 
     def cli(self, *args, root=None, env=None):
         return self.run(os.path.join(self.a.lib, "omci_assist.uc"), list(args) + (["--root", root] if root else []), extra_env=env)
 
 
+class Stream:
+    def __init__(self, cmd, env, timeout):
+        import threading
+        self.cmd, self.timeout, self.rc, self.err, self.cut = cmd, timeout, None, "", False
+        self.p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self._errs = []
+        self._et = threading.Thread(target=lambda: self._errs.append(self.p.stderr.read()))
+        self._et.start()
+
+        def cut():
+            self.cut = True
+            self.p.kill()
+        self._timer = threading.Timer(timeout, cut)
+        self._timer.start()
+
+    def __enter__(self):
+        return self
+
+    def __iter__(self):
+        for line in self.p.stdout:
+            yield line
+        if self.cut:
+            raise subprocess.TimeoutExpired(self.cmd, self.timeout)
+
+    def __exit__(self, *exc):
+        self._timer.cancel()
+        if self.p.poll() is None and exc[0] is not None:
+            self.p.kill()                        # the run was decided (or failed) before the program ended
+        self.rc = self.p.wait()
+        self._et.join()
+        self.p.stdout.close()
+        self.err = "".join(self._errs)
+        if self.cut and exc[0] is None:
+            raise subprocess.TimeoutExpired(self.cmd, self.timeout)
+        return False
+
+
+def diag_docs(out):
+    """diag_driver.uc's output -> {root: assist.json}: one JSON object a line"""
+    docs = {}
+    for line in out.splitlines():
+        if line.strip():
+            docs.update(json.loads(line))
+    return docs
+
+
 class Checks:
-    def __init__(self, verbose):
+    def __init__(self, verbose, stop=False):
         self.n = 0
         self.failed = []
         self.v = verbose
+        self.stop = stop             # --stop-at-first (TASKS #834 part BL7): the first failing check decides the run
 
     def check(self, cond, what):
         self.n += 1
         if not cond:
             self.failed.append(what)
             print("FAIL " + what)
+            if self.stop:
+                raise mutlib.Decided(what)
         elif self.v:
             print("ok   " + what)
         return cond
@@ -4421,7 +4515,7 @@ def corpus_tv_check(R, C, a, work):
     if rc != 0:
         C.check(False, "corpus TV lines: diag_driver rc %d: %s" % (rc, err.strip()[-2000:]))
         return
-    for k, d in json.loads(out).items():
+    for k, d in diag_docs(out).items():
         name = roots[k]
         w = want[name]
         C.check(not d.get("error") and d["stages"][2]["state"] in ("ok", "warn"),
@@ -4480,6 +4574,78 @@ TV_LINE_SCENARIOS = {
 }
 
 
+def judge_scenario(C, a, work, name, d, codes):
+    """one scenario's checks on its document d (codes = CODES.md's text)"""
+    _edit, stages, fids, extra = SCENARIOS[name]
+    if name in TV_LINE_SCENARIOS:
+        fids = fids | {"router.advice"}
+    # (W681: the safety net's message, so a diagnose.uc exception is named here, not only as five *.internal stages)
+    C.check(not d.get("error"), "%s: diagnose.uc raised: %s" % (name, d.get("error")))
+    got = {s["id"]: (s["state"], s["code"]) for s in d["stages"]}
+    for sid, want in stages.items():
+        C.check(got.get(sid) == tuple(want), "%s: stage %s = %r (want %r)" % (name, sid, got.get(sid), tuple(want)))
+    ids = {f["id"] for f in d["findings"]}
+    C.check(ids == fids, "%s: findings %s (want %s)" % (name, sorted(ids), sorted(fids)))
+    if extra:
+        try:
+            e = extra(d)
+        except (KeyError, TypeError, IndexError) as ex:      # a check reading a field the document lacks: a failure, said
+            e = "the check raised %r" % ex
+        C.check(e is None, "%s: %s" % (name, e))
+    for p in text_problems(d):
+        C.check(False, "%s: wording: %s" % (name, p))
+    for p in operator_problems(d):                  # TASKS #660 (W934)
+        C.check(False, "%s: %s" % (name, p))
+    C.check(json.dumps(d).find("base-secret-pw") < 0, "%s: no credential in assist.json" % name)
+    argv = os.path.join(work, "sc", name, "trace.argv")
+    o5 = d["stages"][1]["facts"].get("state") in (5, None)
+    ring = os.path.exists(os.path.join(work, "sc", name, "var/run/omci-ng/omci.log"))
+    targv = open(argv).read().split() if os.path.exists(argv) else None
+    # (W714 P1: --assist at O5 — the fake prints its --json fixture whatever it is asked, which read_trace then normalises
+    # itself: the reference path; the C --assist path is group `trace`'s)
+    # (W943: --last 1500 at O5 while omcid's counters show a MIB-reset loop — W943_DEEP)
+    last = "1500" if name in W943_DEEP else "300"
+    C.check((targv == ["--assist", "--last", last]) if o5 else (targv == ["--json", "--last", "1"]) if ring else targv is None,
+            "%s: omci_trace is run with --assist --last %s at O5; before it only for the ring's header (--json --last 1), "
+            "and only when a ring exists" % (name, last))
+    # W695: me.unknown_class names WHAT was asked — facts.g988_name, kb.json's name of a STANDARD class, null for a vendor
+    # range (the key always present: the page reads it)
+    for f in d["findings"]:
+        if f["code"] != "me.unknown_class":
+            continue
+        c, g = f["facts"].get("class"), f["facts"].get("g988_name", "absent")
+        want = None if any(lo <= c <= hi for lo, hi in KBJ["vendor_specific"]) else KBJ["g988_names"].get(str(c))
+        C.check(g == want, "%s: finding %s facts.g988_name %r (want %r: kb.json g988_names, standard classes only)" %
+                (name, f["id"], g, want))
+    # every finding: a stable code, facts, a fix with a tier label
+    for f in d["findings"]:
+        C.check(isinstance(f.get("code"), str) and isinstance(f.get("facts"), dict) and
+                (f["fix"]["kind"] == "none") == (f["fix"].get("tier_label") is None),
+                "%s: finding %s complete" % (name, f["id"]))
+    # every code the page may receive is documented in CODES.md (worker C translates from that file)
+    seen = [x["code"] for x in d["stages"]] + [f["code"] for f in d["findings"]] + \
+        [e["code"] for f in d["findings"] for e in f["evidence"]] + [f["fix"]["label_code"] for f in d["findings"]] + \
+        [f["fix"]["risk"] for f in d["findings"] if f["fix"]["risk"]]
+    for c in seen:
+        C.check("`%s`" % c in codes, "%s: code %s is documented in CODES.md" % (name, c))
+    # W692: a MEASURED traffic verdict (ok / err / warn) says the seconds it covers — facts.window_s, int or null (frame
+    # counters without a span): the guard counts a broken verdict only over >= 120 s (CODES.md §1 traffic)
+    tst = [x for x in d["stages"] if x["id"] == "traffic"][0]
+    if tst["state"] in ("ok", "err", "warn"):
+        ws = tst["facts"].get("window_s", "absent")
+        C.check(ws is None or (isinstance(ws, int) and not isinstance(ws, bool) and ws >= 0),
+                "%s: the traffic verdict %s carries window_s (%r)" % (name, tst["code"], ws))
+    # TASKS #672 (D11): the engine's automatic tier is retired — no finding carries a plan, the document no engine object
+    C.check(all("auto" not in f for f in d["findings"]) and "engine" not in d and "profile" not in d and "memory" not in d,
+            "%s: no engine plan, engine, profile or memory object (TASKS #672)" % name)
+    g = os.path.join(GOLDEN, name + ".json")
+    if a.update_golden:
+        os.makedirs(GOLDEN, exist_ok=True)
+        open(g, "w").write(json.dumps(normalise(d), indent=1, sort_keys=True) + "\n")
+    elif C.check(os.path.exists(g), "%s: golden file exists" % name):
+        C.check(normalise(d) == json.load(open(g)), "%s: equals golden %s" % (name, os.path.relpath(g, NG)))
+
+
 def test_scenarios(R, C, a, work):
     # positive control of the wording check: a 25-word sentence and three kinds of jargon must each be reported
     probe = {"stages": [{"code": "x", "text": " ".join(["word"] * 25) + "."}],
@@ -4517,92 +4683,48 @@ def test_scenarios(R, C, a, work):
         roles = set(x.get("role") for x in m.get("services", []))
         C.check(roles <= {"unicast", "multicast", "broadcast", "rf"}, "service map shape: %s roles %r are §39's" % (name, sorted(roles)))
     fd4_check(C, a.lib)                             # W771 (#597 FD4)
-    roots = {}
-    for name in SCENARIOS:
-        r = os.path.join(work, "sc", name)
-        shutil.rmtree(r, ignore_errors=True)
-        write_root(r, build(name))
-        roots[r] = name
-    rc, out, err = R.run(os.path.join(HERE, "diag_driver.uc"), list(roots))
-    if rc != 0:
-        C.check(False, "diag_driver rc %d: %s" % (rc, err.strip()[-2000:]))
-        return {}
-    docs = {roots[k]: v for k, v in json.loads(out).items()}
-    corpus_tv_check(R, C, a, work)                     # W1272: the TV rows on every recorded TV line, on none without
     stale = sorted(TV_LINE_SCENARIOS - set(SCENARIOS))
     C.check(not stale, "TV_LINE_SCENARIOS names no scenario: %s" % stale)
     both = sorted(n for n in TV_LINE_SCENARIOS & set(SCENARIOS) if "router.advice" in SCENARIOS[n][2])
     C.check(not both, "TV_LINE_SCENARIOS repeats a row that lists router.advice itself: %s" % both)
-    for name, (edit, stages, fids, extra) in SCENARIOS.items():
-        d = docs[name]
-        if name in TV_LINE_SCENARIOS:
-            fids = fids | {"router.advice"}
-        # (W681: the safety net's message, so a diagnose.uc exception is named here, not only as five *.internal stages)
-        C.check(not d.get("error"), "%s: diagnose.uc raised: %s" % (name, d.get("error")))
-        got = {s["id"]: (s["state"], s["code"]) for s in d["stages"]}
-        for sid, want in stages.items():
-            C.check(got.get(sid) == tuple(want), "%s: stage %s = %r (want %r)" % (name, sid, got.get(sid), tuple(want)))
-        ids = {f["id"] for f in d["findings"]}
-        C.check(ids == fids, "%s: findings %s (want %s)" % (name, sorted(ids), sorted(fids)))
-        if extra:
-            try:
-                e = extra(d)
-            except (KeyError, TypeError, IndexError) as ex:      # a check reading a field the document lacks: a failure, said
-                e = "the check raised %r" % ex
-            C.check(e is None, "%s: %s" % (name, e))
-        for p in text_problems(d):
-            C.check(False, "%s: wording: %s" % (name, p))
-        for p in operator_problems(d):                  # TASKS #660 (W934)
-            C.check(False, "%s: %s" % (name, p))
-        C.check(json.dumps(d).find("base-secret-pw") < 0, "%s: no credential in assist.json" % name)
-        argv = os.path.join(work, "sc", name, "trace.argv")
-        o5 = d["stages"][1]["facts"].get("state") in (5, None)
-        ring = os.path.exists(os.path.join(work, "sc", name, "var/run/omci-ng/omci.log"))
-        targv = open(argv).read().split() if os.path.exists(argv) else None
-        # (W714 P1: --assist at O5 — the fake prints its --json fixture whatever it is asked, which read_trace then normalises
-        # itself: the reference path; the C --assist path is group `trace`'s)
-        # (W943: --last 1500 at O5 while omcid's counters show a MIB-reset loop — W943_DEEP)
-        last = "1500" if name in W943_DEEP else "300"
-        C.check((targv == ["--assist", "--last", last]) if o5 else (targv == ["--json", "--last", "1"]) if ring else targv is None,
-                "%s: omci_trace is run with --assist --last %s at O5; before it only for the ring's header (--json --last 1), "
-                "and only when a ring exists" % (name, last))
-        # W695: me.unknown_class names WHAT was asked — facts.g988_name, kb.json's name of a STANDARD class, null for a vendor
-        # range (the key always present: the page reads it)
-        for f in d["findings"]:
-            if f["code"] != "me.unknown_class":
+    # TASKS #834 part BL7: every scenario is judged AS diag_driver prints its document (one line a root), so a run stopped at
+    # its first failing check (--stop-at-first) waits for one document, not for all of them; --first-check names the check that
+    # decided the last run of the same mutant, and its scenario is diagnosed (and judged) first — an order, never a verdict
+    order = list(SCENARIOS)
+    first = (getattr(a, "first_check", "") or "").split(":")[0]
+    if first in SCENARIOS:
+        order.remove(first)
+        order.insert(0, first)
+    roots = {}
+    for name in order:
+        r = os.path.join(work, "sc", name)
+        shutil.rmtree(r, ignore_errors=True)
+        write_root(r, build(name))
+        roots[r] = name
+    codes = open(os.path.join(ASSIST, "CODES.md")).read()
+    docs = {}
+    with R.stream(os.path.join(HERE, "diag_driver.uc"), list(roots)) as st:
+        for line in st:
+            if not line.strip():
                 continue
-            c, g = f["facts"].get("class"), f["facts"].get("g988_name", "absent")
-            want = None if any(lo <= c <= hi for lo, hi in KBJ["vendor_specific"]) else KBJ["g988_names"].get(str(c))
-            C.check(g == want, "%s: finding %s facts.g988_name %r (want %r: kb.json g988_names, standard classes only)" %
-                    (name, f["id"], g, want))
-        # every finding: a stable code, facts, a fix with a tier label
-        for f in d["findings"]:
-            C.check(isinstance(f.get("code"), str) and isinstance(f.get("facts"), dict) and
-                    (f["fix"]["kind"] == "none") == (f["fix"].get("tier_label") is None),
-                    "%s: finding %s complete" % (name, f["id"]))
-        # every code the page may receive is documented in CODES.md (worker C translates from that file)
-        codes = open(os.path.join(ASSIST, "CODES.md")).read()
-        seen = [x["code"] for x in d["stages"]] + [f["code"] for f in d["findings"]] + \
-            [e["code"] for f in d["findings"] for e in f["evidence"]] + [f["fix"]["label_code"] for f in d["findings"]] + \
-            [f["fix"]["risk"] for f in d["findings"] if f["fix"]["risk"]]
-        for c in seen:
-            C.check("`%s`" % c in codes, "%s: code %s is documented in CODES.md" % (name, c))
-        # W692: a MEASURED traffic verdict (ok / err / warn) says the seconds it covers — facts.window_s, int or null (frame
-        # counters without a span): the guard counts a broken verdict only over >= 120 s (CODES.md §1 traffic)
-        tst = [x for x in d["stages"] if x["id"] == "traffic"][0]
-        if tst["state"] in ("ok", "err", "warn"):
-            ws = tst["facts"].get("window_s", "absent")
-            C.check(ws is None or (isinstance(ws, int) and not isinstance(ws, bool) and ws >= 0),
-                    "%s: the traffic verdict %s carries window_s (%r)" % (name, tst["code"], ws))
-        # TASKS #672 (D11): the engine's automatic tier is retired — no finding carries a plan, the document no engine object
-        C.check(all("auto" not in f for f in d["findings"]) and "engine" not in d and "profile" not in d and "memory" not in d,
-                "%s: no engine plan, engine, profile or memory object (TASKS #672)" % name)
-        g = os.path.join(GOLDEN, name + ".json")
-        if a.update_golden:
-            os.makedirs(GOLDEN, exist_ok=True)
-            open(g, "w").write(json.dumps(normalise(d), indent=1, sort_keys=True) + "\n")
-        elif C.check(os.path.exists(g), "%s: golden file exists" % name):
-            C.check(normalise(d) == json.load(open(g)), "%s: equals golden %s" % (name, os.path.relpath(g, NG)))
+            try:
+                (k, d), = json.loads(line).items()
+            except ValueError as ex:
+                C.check(False, "diag_driver printed a line that is not one root's document (%r): %.200s" % (ex, line))
+                continue
+            name = roots.get(k)
+            if not C.check(name is not None and name not in docs, "diag_driver printed a root it was not given, or twice: %r" % k):
+                continue
+            docs[name] = d
+            try:
+                judge_scenario(C, a, work, name, d, codes)
+            except (KeyError, TypeError, IndexError, AttributeError, ValueError) as ex:   # a document the checks cannot read
+                C.check(False, "%s: the document could not be judged (%r)" % (name, ex))
+    if st.rc != 0:
+        C.check(False, "diag_driver rc %d: %s" % (st.rc, st.err.strip()[-2000:]))
+        return docs
+    C.check(len(docs) == len(roots), "diag_driver diagnosed every scenario (%d of %d)" % (len(docs), len(roots)))
+    corpus_tv_check(R, C, a, work)                     # W1272: the TV rows on every recorded TV line, on none without
     # TASKS #592 (W768): the `pm` meaning (a G.988 performance-monitoring class, by its G.988 name in kb.json) against
     # omcid's OWN table: on every class src/mib/me751.json defines, `pm` <=> attribute 1 is "Interval end time" (G.988's
     # first attribute of every PM history data ME) — the name rule is not a hand-picked list, and it may not drift
@@ -4749,7 +4871,7 @@ def test_robust(R, C, a, work):
         return
     docs = {}
     for x in runs:
-        docs.update(json.loads(x[1]))
+        docs.update(diag_docs(x[1]))
     bad = [roots[r] + ": " + str(d.get("error")) for r, d in docs.items() if "error" in d or len(d.get("stages", [])) != 5]
     C.check(len(docs) == len(roots), "robust: a document per junk input (%d/%d)" % (len(docs), len(roots)))
     C.check(not bad, "robust: no exception on %d junk inputs%s" % (len(roots), (": " + "; ".join(bad[:5])) if bad else ""))
@@ -5869,12 +5991,17 @@ def jcase(s, case):
         return {"_raw": (r.stdout + r.stderr)[-400:]}
 
 
-def journal_one(a, work, golden, start, opt, values, path, enabled=True):
+def journal_case_name(start, path, enabled):
+    return "journal %s %s (agent access %s)" % (start, path, "on" if enabled else "off")
+
+
+def journal_one(a, work, golden, start, opt, values, path, enabled=True, check=None):
     """one box: the fix of `golden` applied, then `path` — kept (the line holds) · undone (it does not) · undo (the owner's);
-    enabled = agent access on or off (W1334 part R4: the module's own trial is the same either way)"""
+    enabled = agent access on or off (W1334 part R4: the module's own trial is the same either way). check = C.check: each check
+    made AS IT IS MADE (--stop-at-first: the first failure ends the case, TASKS #834 part BL7); else they are returned"""
     out = []
-    ck = lambda cond, what: out.append((bool(cond), "journal %s %s (agent access %s): %s" % (start, path, "on" if enabled else "off",
-                                                                                            what)))
+    ck = lambda cond, what: (check or (lambda c, w: out.append((bool(c), w))))(
+        cond, "%s: %s" % (journal_case_name(start, path, enabled), what))
     doc = json.load(open(os.path.join(GOLDEN, golden + ".json")))
     f = [x for x in doc["findings"] if x["id"].startswith(start)][0]
     want = values["persona"] if values else f["fix"]["uci"][0][3]
@@ -5974,6 +6101,14 @@ def test_journal(R, C, a, work):
     # never the module's own trial)
     cases = [(g, path, en) for en in (True, False) for g in JOURNAL_FIXES for path in ("kept", "undone")] + \
             [(JOURNAL_FIXES[0], "undo", en) for en in (True, False)]
+    if C.stop:
+        # TASKS #834 part BL7: a mutant's run (inside its slot, where the pool runs the cases one by one anyway) — each check as
+        # it is made, the case that caught this mutant last (--first-check) first
+        hint = getattr(a, "first_check", "") or ""
+        cases.sort(key=lambda c: not hint.startswith(journal_case_name(c[0][1], c[1], c[2]) + ":"))
+        for c in cases:
+            journal_one(a, tempfile.mkdtemp(prefix="j.", dir=work), c[0][0], c[0][1], c[0][2], c[0][3], c[1], c[2], check=C.check)
+        return
     res = test_slots.pmap(lambda c: journal_one(a, tempfile.mkdtemp(prefix="j.", dir=work), c[0][0], c[0][1], c[0][2], c[0][3], c[1],
                                                 c[2]), cases, rss_mb=200, label="assist journal")
     for r in res:
@@ -5993,6 +6128,12 @@ def main():
     ap.add_argument("--omng", default=os.path.join(NG, "build/mips/omng"),
                     help="group fixes: the MIPS omng — the sandbox's config_onu hands key_check (the option validator) to it")
     ap.add_argument("--update-golden", action="store_true")
+    ap.add_argument("--stop-at-first", action="store_true",
+                    help="a mutant's run (mutate_assist.py): stop at the first failing check, named on the line "
+                         "'assist_test: first failing check: …' (rc 1); a run with no failing check runs every check")
+    ap.add_argument("--first-check", default="",
+                    help="with --stop-at-first: the check that decided the last run of the same mutant — its scenario is "
+                         "diagnosed and judged first (an order only)")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args()
     a.lib = os.path.abspath(a.lib)
@@ -6017,17 +6158,24 @@ def main():
         print("BROKEN PROBE: group fixes needs the MIPS omng (the option validator) at %s" % a.omng)
         return 2
     work = a.work or tempfile.mkdtemp(prefix="assist_test.")
-    C = Checks(a.verbose)
+    C = Checks(a.verbose, stop=a.stop_at_first)
     per = {}
-    for g, fn in (("refusals", test_refusals), ("scenarios", test_scenarios), ("cli", test_cli), ("robust", test_robust), ("fixes", test_fixes),
-                  ("trace", test_trace), ("replay", test_replay), ("journal", test_journal)):
-        if g not in only:
-            continue
-        if g == "cli" and "scenarios" not in only:
-            test_scenarios(R, Checks(False), a, work)     # the CLI group reads a scenario root
-        n0 = C.n
-        fn(R, C, a, work)
-        per[g] = C.n - n0
+    try:
+        for g, fn in (("refusals", test_refusals), ("scenarios", test_scenarios), ("cli", test_cli), ("robust", test_robust),
+                      ("fixes", test_fixes), ("trace", test_trace), ("replay", test_replay), ("journal", test_journal)):
+            if g not in only:
+                continue
+            if g == "cli" and "scenarios" not in only:
+                test_scenarios(R, Checks(False), a, work)     # the CLI group reads a scenario root
+            n0 = C.n
+            fn(R, C, a, work)
+            per[g] = C.n - n0
+    except mutlib.Decided as e:          # --stop-at-first: the groups' finally blocks have run (sandboxes closed)
+        if not a.work:
+            shutil.rmtree(work, ignore_errors=True)
+        print("assist_test: first failing check: %s" % e.check)
+        print("RESULT stopped at the first failing check, after %d checks" % C.n)
+        return 1
     if not a.work:
         shutil.rmtree(work, ignore_errors=True)
     empty = [g for g, n in per.items() if n == 0]

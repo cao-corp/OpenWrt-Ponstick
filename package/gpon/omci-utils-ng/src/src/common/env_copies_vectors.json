@@ -1,0 +1,23 @@
+{
+  "what": "The env layout a Falcon stick's /etc/fw_env.config names, decided by the SIZE of the ONE /proc/mtd row named uboot_env (W1434 part ZB). Two implementations, one rule: uboot-envtools files/lantiq (the shell, at first boot) and omci-utils-ng omng_envsafe.h omng_envsafe_copies via omng_env.c omng_uenv_preinit_cfg (a program in preinit). port_scoping/scripts/fwenv_safety_check.py runs the shell over these vectors (gate 2kq), src/common/envsafe_test.py the C. copies: each entry is [device, offset], 0x10000 bytes each; [] = no environment.",
+  "vectors": [
+    {"name": "ma5671a_image0", "copies": [["/dev/mtd1", "0x0"], ["/dev/mtd1", "0x40000"]],
+     "proc_mtd": "dev:    size   erasesize  name\nmtd0: 00040000 00010000 \"uboot\"\nmtd1: 00080000 00010000 \"uboot_env\"\nmtd2: 00740000 00010000 \"linux\"\nmtd3: 00800000 00010000 \"image1\"\nmtd4: 00226000 00010000 \"rootfs\"\nmtd5: 00290000 00010000 \"rootfs_data\"\n"},
+    {"name": "ma5671a_image1", "copies": [["/dev/mtd1", "0x0"], ["/dev/mtd1", "0x40000"]],
+     "proc_mtd": "dev:    size   erasesize  name\nmtd0: 00040000 00010000 \"uboot\"\nmtd1: 00080000 00010000 \"uboot_env\"\nmtd2: 00740000 00010000 \"image0\"\nmtd3: 00800000 00010000 \"linux\"\n"},
+    {"name": "pmg3000_one_slot", "copies": [["/dev/mtd1", "0x0"]],
+     "proc_mtd": "dev:    size   erasesize  name\nmtd0: 00060000 00010000 \"uboot\"\nmtd1: 00010000 00010000 \"uboot_env\"\nmtd2: 00780000 00010000 \"linux\"\nmtd3: 00010000 00010000 \"SECTION_EGIS\"\n"},
+    {"name": "pair_at_its_minimum", "copies": [["/dev/mtd1", "0x0"], ["/dev/mtd1", "0x40000"]],
+     "proc_mtd": "mtd0: 00040000 00010000 \"uboot\"\nmtd1: 00050000 00010000 \"uboot_env\"\n"},
+    {"name": "too_small_for_the_pair", "copies": [["/dev/mtd1", "0x0"]],
+     "proc_mtd": "mtd0: 00040000 00010000 \"uboot\"\nmtd1: 00040000 00010000 \"uboot_env\"\n"},
+    {"name": "another_index", "copies": [["/dev/mtd2", "0x0"]],
+     "proc_mtd": "mtd0: 00040000 00010000 \"uboot\"\nmtd1: 00020000 00010000 \"spare\"\nmtd2: 00010000 00010000 \"uboot_env\"\n"},
+    {"name": "too_small_for_a_copy", "copies": [],
+     "proc_mtd": "mtd0: 00040000 00010000 \"uboot\"\nmtd1: 00008000 00008000 \"uboot_env\"\n"},
+    {"name": "vendor_names_no_uboot_env", "copies": [],
+     "proc_mtd": "mtd0: 00060000 00010000 \"Boot\"\nmtd1: 00010000 00010000 \"Env\"\nmtd2: 00390000 00010000 \"ImageA\"\n"},
+    {"name": "two_rows_named_uboot_env", "copies": [],
+     "proc_mtd": "mtd0: 00040000 00010000 \"uboot\"\nmtd1: 00080000 00010000 \"uboot_env\"\nmtd2: 00010000 00010000 \"uboot_env\"\n"}
+  ]
+}

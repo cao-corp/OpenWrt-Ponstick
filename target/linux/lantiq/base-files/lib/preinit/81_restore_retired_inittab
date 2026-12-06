@@ -1,0 +1,24 @@
+# The login on the serial port follows the boot's console: base-files' own /etc/inittab (::askconsole) starts it where the
+# kernel's console is and nowhere on a boot whose console is off. Until 2026-11-30 lantiq shipped its own /etc/inittab with an
+# unconditional "ttyLTQ0::askfirst" (a login, and the port opened at 9600 baud, even with the console off). /etc/inittab is in
+# the essential keep list (lib/upgrade/keep.d/base-files-essential) and the RUNNING image's list decides, so an upgrade with
+# settings kept restored that old file from the settings archive (80_mount_root, just before this) for ever.
+# Put the image's own file back - only when /etc/inittab IS that retired default, byte for byte: an inittab its owner wrote
+# is his and stays. Runs at every boot after the settings restore and before procd reads /etc/inittab (procd execs itself
+# only when preinit has ended), so the first boot of an upgraded unit already has the new login rule.
+# The retired file: target/linux/lantiq/base-files/etc/inittab before commit 6a748913 (111 bytes).
+
+restore_retired_inittab() {
+	local retired="7e227ed6222044dfcc609e5cefaeea361a1a25093c9e93680a7b414fad22e82f  -"
+
+	[ -f /rom/etc/inittab ] && [ -f /etc/inittab ] || return 0
+	[ "$(sha256sum < /etc/inittab)" = "$retired" ] || return 0
+	cp /rom/etc/inittab /etc/inittab.new && mv /etc/inittab.new /etc/inittab || {
+		rm -f /etc/inittab.new
+		return 0
+	}
+	sync
+	echo "<6>preinit: /etc/inittab was the retired lantiq default; the image's own restored" > /dev/kmsg
+}
+
+[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main restore_retired_inittab

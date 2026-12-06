@@ -24,6 +24,8 @@
 
 #define T_FMT4_MAX (256u * 1024u)
 static const char *const T_ENTRY_KEYS[] = { "name", "label", "oem", "evidence", "evidence_from", "match", "lines", "operators",
+					    "provisional_in_force",   /* (W1443 PF) */
+					    "fidelity",               /* (W1446 FL) */
 					    "router_advice", NULL };
 static inline bool t_entry_key(struct jv k)
 {

@@ -5,10 +5,13 @@
  *   gd_host --norm CFG DEF|- OUT         the P0/P1 normaliser's plan (gd_norm, TASKS #544): prints one JSON line
  *                                        {verdict, why, why_key, added:[[key,val]…], len}; the overlay (if any) -> OUT
  *   [--normaliser]                       (document mode) model optic.sh's normaliser copy
+ *   [--record REC SIZE STORE FILE DIR]   (document mode, W1434 ZA) the calibration record REC in that format, as goi_decode
+ *                                        hands a record board's to gd_render (source "record": its five files, or the reason)
  * prints the document gd_render produces from exactly those inputs. */
 #include <stdio.h>
 #include <stdlib.h>
 #include "gd.h"
+#include "co_goirec.h"
 #include "str/str.h"
 #include "arena/arena.h"
 #include <string.h>
@@ -98,6 +101,29 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--proc") && i + 1 < argc) { in.proc_text = slurp(argv[++i], &l); in.proc_len = l; }
 		else if (!strcmp(argv[i], "--source") && i + 1 < argc) in.source = argv[++i];
 		else if (!strcmp(argv[i], "--normaliser")) in.normaliser = true;
+		else if (!strcmp(argv[i], "--record") && i + 5 < argc) {
+			static struct co_goirec r;
+			static struct co_goi ar;
+			static char wb[256];
+			strbuf why;
+			sb_init(&why, wb, sizeof wb);
+			const char *rec = slurp(argv[++i], &l);
+			struct co_goirec_fmt f = { (u32)strtoul(argv[i + 1], 0, 0), (u32)strtoul(argv[i + 2], 0, 0),
+						   (u32)strtoul(argv[i + 3], 0, 0), argv[i + 4] };
+			i += 4;
+			in.source = "record";
+			if (co_goirec_extract(&r, (const u8 *)rec, l, &f, &why) == CO_GOIREC_OK) {
+				for (u32 k = 0; k < CO_GOIREC_NFILES; k++) {
+					strlcpy(ar.m[k].name, r.f[k].path, sizeof ar.m[k].name);
+					ar.m[k].data = r.f[k].data;
+					ar.m[k].size = r.f[k].size;
+				}
+				ar.n = CO_GOIREC_NFILES;
+				in.archive = &ar;
+			} else {
+				in.record_why = sb_str(&why);
+			}
+		}
 		else if (!strcmp(argv[i], "--tab") && i + 2 < argc) {
 			int k = atoi(argv[++i]);
 			if (k < 0 || k > 4) return 2;

@@ -81,6 +81,12 @@
 #     The LuCI U-Boot page (gpon_uboot.js, config_onu co_uboot.c) flags a value
 #     above the same (kernel + kernel/4) bound as "mks_slow".
 #
+# ONE FIRMWARE SLOT (falcon_one_slot: /proc/mtd names a "linux" and no image0 / image1 — a Zyxel PMG3000-D20B on our
+# image, W1305): the upgrade writes that one partition like any one-partition OpenWrt device, settings kept. Nothing here
+# assumes a second slot: there is no fallback slot, committed_image and imageN_is_valid are not read, and check 6 runs only
+# when the boot command the unit's env holds (bootcmd and every `run` it reaches) reads ${max_kernel_size}; where it does
+# not, check 6 says so in one line and writes nothing. The MA5671A (two slots) takes none of these branches.
+#
 
 PART_NAME=linux
 REQUIRE_IMAGE_METADATA=1
@@ -192,6 +198,45 @@ falcon_other_kernel_span() {
 	done
 }
 
+# True when the unit has ONE firmware partition: a "linux" in /proc/mtd and no image0 / image1. Decided by the partitions the
+# unit has, never by a board name (the MA5671A keeps its other slot's name on every flash boot: falcon_other_kernel_span).
+falcon_one_slot() {
+	grep -qs ' "linux"$' /proc/mtd && ! grep -qsE ' "image[01]"$' /proc/mtd
+}
+
+# Does the boot command in the U-Boot env read ${$1}? Followed from bootcmd through every `run NAME …` it reaches (a ${…} or
+# $… inside a name, as in `run boot_image${c_img}`, matches any variable). 0 = yes · 1 = no (a built-in command such as T&W's
+# tw_boot, or a size typed as a number) · 2 = the env cannot be read (no fw_printenv / config, or no valid copy).
+falcon_uboot_chain_reads() {
+	[ -x /usr/sbin/fw_printenv ] && [ -r /etc/fw_env.config ] || return 2
+	case "$(/usr/sbin/fw_printenv 2>&1 >/dev/null)" in *"Bad CRC"*) return 2 ;; esac
+	/usr/sbin/fw_printenv 2>/dev/null | awk -v want="$1" '
+	{ i = index($0, "="); if (i > 1) { val[substr($0, 1, i - 1)] = substr($0, i + 1); any = 1 } }
+	END {
+		if (!any) exit 2
+		if (!("bootcmd" in val)) exit 1
+		q[1] = "bootcmd"; seen["bootcmd"] = 1; h = 1; t = 1
+		while (h <= t) {
+			s = val[q[h++]]
+			if (s ~ ("[$][{]?" want "([^A-Za-z0-9_]|$)")) exit 0
+			gsub(/;|&&|[|][|]/, " ; ", s)
+			k = split(s, w, /[ \t]+/); r = 0
+			for (j = 1; j <= k; j++) {
+				if (w[j] == "run") { r = 1; continue }
+				if (w[j] == ";" || w[j] == "then" || w[j] == "else" || w[j] == "fi" || w[j] == "do" || w[j] == "done") { r = 0; continue }
+				if (!r || w[j] == "") continue
+				p = w[j]
+				gsub(/[$][{][^}]*[}]|[$][A-Za-z0-9_]+/, "@", p)
+				if (p ~ /[^A-Za-z0-9_@]/) continue
+				gsub(/@/, ".*", p)
+				for (n in val)
+					if (!(n in seen) && n ~ ("^" p "$")) { seen[n] = 1; q[++t] = n }
+			}
+		}
+		exit 1
+	}'
+}
+
 # Human name of a slot by its absolute offset (this board's layout: image0 at 0xC0000, image1 at 0x800000).
 falcon_slot_label() {
 	case "$1" in 786432) echo image0 ;; 8388608) echo image1 ;; *) echo "offset $1" ;; esac
@@ -208,6 +253,14 @@ falcon_slot_label() {
 falcon_kernel_read_check() {
 	local kernel_span="$1" need other want slow max_kernel_size mks_text mks_pfx="" mks_bad=""
 	rm -f "$FALCON_KSIZE_MARK"
+	# one firmware slot: the size step only when this unit's own boot command reads the variable (never written otherwise)
+	if falcon_one_slot; then
+		falcon_uboot_chain_reads max_kernel_size
+		if [ $? = 1 ]; then
+			v "This module's boot command does not read \${max_kernel_size}: check 6 skipped, the U-Boot environment is not written (the kernel is $kernel_span bytes)."
+			return 0
+		fi
+	fi
 	need=$kernel_span
 	other="$(falcon_other_kernel_span)"
 	[ -n "$other" ] && [ "$other" -gt "$need" ] && need=$other
@@ -280,14 +333,18 @@ platform_check_image() {
 	fi
 	notify_firmware_test_result booted_from_flash 1
 	echo "$booted" > "$FALCON_SLOT_MARK"
-	slot="$(falcon_slot_label "${booted%% *}")"
-	committed="$(falcon_uboot_env_get committed_image)"
-	v "Writing the booted slot: $slot (\"$PART_NAME\", ${booted#* } bytes at ${booted%% *})."
-	case "$slot:$committed" in
-	image0:1|image1:0)
-		v "NOTE: U-Boot's committed_image=$committed points at the OTHER slot (this boot was activated without saveenv),"
-		v "so the next reset boots the other slot; boot this one again the same way to run the new firmware." ;;
-	esac
+	if falcon_one_slot; then
+		v "Writing the module's only firmware slot (\"$PART_NAME\", ${booted#* } bytes at ${booted%% *}): there is no other slot to fall back to while it is written."
+	else
+		slot="$(falcon_slot_label "${booted%% *}")"
+		committed="$(falcon_uboot_env_get committed_image)"
+		v "Writing the booted slot: $slot (\"$PART_NAME\", ${booted#* } bytes at ${booted%% *})."
+		case "$slot:$committed" in
+		image0:1|image1:0)
+			v "NOTE: U-Boot's committed_image=$committed points at the OTHER slot (this boot was activated without saveenv),"
+			v "so the next reset boots the other slot; boot this one again the same way to run the new firmware." ;;
+		esac
+	fi
 
 	# ---- 1. the partition we are told to write must actually exist ----------
 	# Property test, not a board-name test: this platform.sh is shared by every

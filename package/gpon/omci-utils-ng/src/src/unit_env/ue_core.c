@@ -213,7 +213,7 @@ bool ue_write_ok(const struct ue_row *r, const struct ue_unit *u, const struct u
 struct ctx {
 	const struct ue_in *in;
 	struct ue_plan *p;
-	const char *asc0_off;      /* W1178: the console-off asc0 value of this board (omng_board.h) */
+	const struct omng_board_row *board;  /* W1178: this unit's board row (omng_board.h: the console rule, its off value) */
 	int err;
 };
 
@@ -326,7 +326,7 @@ static void pass_console(struct ctx *c, bool has_gpon)
 	const char *why;
 	const char *uasc = has_gpon ? uci(c, "gpon.onu.asc") : NULL;
 	if (c->in->snap) {
-		want_on = str_eq(snapv(c, "asc0"), "0");
+		want_on = omng_board_console_on(c->board, snapv(c, "asc0"));   /* the board's ONE rule (W1410 UART) */
 		why = "from_snapshot";
 		if (has_gpon && gk_flag("gpon.onu.asc", uasc) != want_on) conflict(c, "asc0");
 	} else if (has_gpon) {
@@ -337,10 +337,10 @@ static void pass_console(struct ctx *c, bool has_gpon)
 		return;
 	}
 	const char *now = cur(c, "asc0");
-	bool now_on = str_eq(now, "0");
+	bool now_on = omng_board_console_on(c->board, now);
 	if (want_on == now_on) row(c, "asc0", UE_A_KEEP, NULL, why);
 	else if (want_on) row(c, "asc0", UE_A_SET, "0", why);
-	else row(c, "asc0", UE_A_SET, c->asc0_off, why);
+	else row(c, "asc0", UE_A_SET, c->board->asc0_off, why);
 	if (snapv(c, "asc")) row(c, "asc", UE_A_SKIP, NULL, "no_reader");
 }
 
@@ -692,12 +692,12 @@ static void validate_uboot(struct ctx *c)
 
 int ue_plan_restore(const struct ue_in *in, struct ue_plan *p)
 {
-	struct ctx c = { in, p, "1", 0 };
+	struct ctx c = { in, p, omng_board_default(), 0 };
 	memset(p, 0, sizeof *p);
 	const char *ver = ue_env_get(in->env, in->envlen, "ver");
 	/* W1178: the board fact's env tier (omng_board.h: `ver` holds a board row's exact U-Boot release) — config_onu's co_board() */
 	const struct omng_board_row *brd = omng_board_match(NULL, NULL, 0, ver, NULL);
-	c.asc0_off = brd ? brd->asc0_off : omng_board_default()->asc0_off;
+	if (brd) c.board = brd;
 	bool has_network = in->uci && in->uci(in->uci_ctx, "network") != NULL;
 	bool has_gpon = in->uci && in->uci(in->uci_ctx, "gpon") != NULL;
 	pass_lct(&c, has_network);
@@ -873,7 +873,7 @@ int ue_plan_reset(const struct ue_reset_in *in, struct ue_plan *p, struct ue_res
 	memset(&fake, 0, sizeof fake);
 	fake.env = in->env;
 	fake.envlen = in->envlen;
-	struct ctx c = { &fake, p, "1", 0 };
+	struct ctx c = { &fake, p, omng_board_default(), 0 };
 	memset(p, 0, sizeof *p);
 	o->serial = "none";
 	o->a2 = "absent";

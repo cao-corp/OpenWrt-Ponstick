@@ -609,6 +609,19 @@ int omci_api_ani_g_response_time_get(struct omci_ctx *ctx, u16 me_id, u16 *v)
 	return rc;
 }
 
+/* W1443 EA2 (ours): the ONU-ID the unit is ranged with — FIO_GTC_STATUS_GET (the read above) word @0x1c, onu_id (our mod_onu
+ * gtc_ll_status_get: downstr_gtc_id) — for the default allocation's T-CONT (omcid_present.c) */
+int omci_api_onu_id_get(struct omci_ctx *ctx, u32 *v)
+{
+	u8 s[OMCID_SZ_GTC_STATUS];
+	int rc;
+	memset(s, 0, sizeof s);
+	rc = issue(ctx, OMCID_IOC_GTC_STATUS_GET, s, sizeof s);
+	if (rc == 0)
+		*v = get_be32(s + 0x1c);
+	return rc;
+}
+
 static int rx_power_get(struct omci_ctx *ctx, u16 *v, s16 offset_db)   /* 0x4336e0: error -> *v untouched */
 {
 	u8 s[OMCID_SZ_BOSA_RX_STATUS];

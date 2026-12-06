@@ -1204,7 +1204,7 @@ int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct 
 	c->t = t;
 	memset(t, 0, sizeof *t);
 	c->g = NULL;
-	c->members_src = str_eq(in->source, "rootfs") ? "rootfs" : "env";
+	c->members_src = str_eq(in->source, "rootfs") ? "rootfs" : !in->value && in->archive ? in->source : "env";
 
 	/* 1. the calibration archive */
 	char why_b[256];
@@ -1231,6 +1231,15 @@ int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct 
 		} else {
 			msg(&c->err, "value_undecodable", NULL, NULL, sb_str(&why));
 		}
+	} else if (in->archive && co_goi_find(in->archive, CO_GOI_REQUIRED)) {   /* W1434 ZA: the record's files */
+		c->g = in->archive;
+		const struct co_goi_member *m = co_goi_find(c->g, CO_GOI_REQUIRED);
+		gd_load(&c->cfg, (const char *)m->data, m->size, GD_SRC_CAL);
+		cfg_text = (const char *)m->data;
+		cfg_len = m->size;
+		have_cfg = true;
+	} else if (str_eq(in->source, "record")) {
+		msg(&c->err, "no_record_calibration", NULL, NULL, in->record_why);
 	} else if (in->cfg_text) {
 		gd_load(&c->cfg, in->cfg_text, in->cfg_len, GD_SRC_CAL);
 		cfg_text = in->cfg_text;
@@ -1278,10 +1287,12 @@ int gd_render(const struct gd_in *in, struct arena *a, struct co_goi *g, struct 
 		if (!n) msg(&c->warn, "no_laser_age", "LaserAge", "0", NULL);
 		tab_set(t, "LaserAge", n ? v : "0", n ? GD_SRC_CAL : GD_SRC_BUILTIN);
 	}
-	/* the dcdc_apd migration (optic 0x40500c) and VAPD_enable (0x40507c) */
+	/* the dcdc_apd migration (optic 0x40500c) and VAPD_enable (0x40507c). W1435 Z45: on a board whose firmware runs the
+	 * calibration's old-place value (gd_in.dcdc_old_place), a goi_config value there also replaces a goi_defaults one at the new
+	 * place — the T&W board's start makes the unit's file the CLI's only goi file, so no default ever stood in its way */
 	for (u32 i = 0; i < ARRAY_LEN(migrate); i++) {
-		if (gd_find(t, migrate[i][0])) continue;
-		struct gd_kv *o = gd_find(t, migrate[i][1]);
+		struct gd_kv *nk = gd_find(t, migrate[i][0]), *o = gd_find(t, migrate[i][1]);
+		if (nk && !(in->dcdc_old_place && nk->src == GD_SRC_DEFAULT && o && o->src == GD_SRC_CAL)) continue;
 		if (!o) continue;
 		char v[GD_VALLEN];
 		u8 src = o->src;

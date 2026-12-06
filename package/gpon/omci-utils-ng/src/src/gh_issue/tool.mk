@@ -5,7 +5,8 @@
 #   build/mips/gh_issue           the program: DYNAMIC musl, a libuclient caller (libuclient dlopen()s libustream-ssl, the TLS
 #                                 library — package DEPENDS +libuclient +libubox +libustream-mbedtls; both libraries carry this
 #                                 tree's patches, W1281) and zlib (+zlib: the report's own INDEX.txt read from the bytes it
-#                                 sends, src/common/omng_report.h — r684 part RV1), unstripped
+#                                 sends, src/common/omng_report.h — r684 part RV1) and libmbedcrypto (W1446 part RP: the sealed
+#                                 block, gh_seal.c — the image's own mbedTLS, which libustream-mbedtls ships), unstripped
 #   build/mips/gh_issue.stripped  what the package installs (`make release`)
 #   build/host/gh_pure_test       the PURE half (texts, encoders, validators, the input) on x86_64 with ASan/UBSan
 #   make test-gh_issue            the host unit test + the real program under qemu against a LOCAL fake GitHub (TLS with a
@@ -20,31 +21,41 @@
 #                                 libustream-ssl (no request to another host's certificate, Content-Length bodies, a slow
 #                                 upload resumed). GH_LIBS_DIR=DIR: a libustream-ssl.so / libuclient.so pair used instead of the
 #                                 image's (an image built before the library patches fails those checks: they leak / stall)
-#   make test-gh_issue-mutants    each security clause's mutant must make a named check fail
+#                                 W1446 part RP (TASKS #871): the foreign session (chunks, bounds, the format-3 log the logger
+#                                 is handed, its export judged by its own header, the own-values search's refusal) and the model
+#                                 reports (dry run, post, fallback: labels, no gist / the gist, no planted value anywhere) in
+#                                 gh_issue_test.py; the SEALED block's round trip with a key pair of the test's own, a tampered
+#                                 byte refused, the caps (seal_test.py: gh_issue seal under qemu, tools/unseal.py on the host)
+#   make test-gh_issue-mutants    each security clause's mutant must make a named check fail (and unseal.py's tag check:
+#                                 seal_test.py --mutants)
 .DEFAULT_GOAL := all
 
 GH_DIR      := src/gh_issue
 GH_PURE     := $(GH_DIR)/gh_pure.c src/common/omng_status.c
-GH_SYS      := $(GH_DIR)/gh_issue.c $(GH_DIR)/gh_net.c src/common/omng_release.c
-GH_HDRS     := $(GH_DIR)/gh_issue.h src/common/omng_paths.h src/common/omng_status.h src/common/omng_release.h \
-               src/common/omng_report.h $(HDRS)
+GH_SYS      := $(GH_DIR)/gh_issue.c $(GH_DIR)/gh_net.c $(GH_DIR)/gh_seal.c src/common/omng_release.c
 # the staging dir's libuclient + libubox: -isystem as omcid's glue (OMCID_GLUE_FL), linked as shared objects (libustream-ssl is
 # libuclient's dlopen; recursive: TARGET_STAGING is src/omcid/tool.mk's, read after this file)
-GH_LIBS      = -L$(TARGET_STAGING)/usr/lib -Wl,-rpath-link,$(TARGET_STAGING)/usr/lib -luclient -lubox -lz
+GH_LIBS      = -L$(TARGET_STAGING)/usr/lib -Wl,-rpath-link,$(TARGET_STAGING)/usr/lib -luclient -lubox -lz -lmbedcrypto
 GH_LIBS_DIR ?=
 GH_LIBS_ARG  = $(if $(GH_LIBS_DIR),--libs $(abspath $(GH_LIBS_DIR)))
 GH_ROOTFS   ?= $(BIG)/openwrt-build/openwrt/build_dir/target-mips_24kc_musl/root-lantiq
 GH_PEM      ?= $(GH_DIR)/files/gh_issue_ca.pem
 # rpcd luci.gpon (the report form's methods, the GH block) — the inner tree's
 GH_PLUGIN   ?= $(BIG)/openwrt-build/openwrt/package/luci-app-gpon/root/usr/share/rpcd/ucode/luci.gpon
+# W1441 part FL (TASKS #867): gh_issue — and NOTHING else of ours — is compiled as MIPS16e (the 34Kc implements it): it runs
+# a few times per report, never on a hot path, and comes out 16 KB smaller (W1441_parts/FL.md (b)). omcid stays MIPS32 (MIPS16
+# cost it 17 % of its speed), and so does omng (one program in two encodings grows the image). -minterlink-mips16: calls into
+# libc and the shared libraries (MIPS32) go through JALX. The mutant build below is compiled the same way (what ships is tested)
+GH_ISA      := -mips16 -minterlink-mips16
 
 TOOL_BINS += $(BM)/gh_issue $(BH)/gh_pure_test
 TOOL_TESTS += test-gh_issue test-gh_issue-mutants
 .PHONY: test-gh_issue test-gh_issue-mutants
 
-$(BM)/gh_issue: $(GH_SYS) $(GH_PURE) $(GH_HDRS) $(BM)/libng.a
+# (a release program, W1438: compiled and linked with the top Makefile's LTO_LD, against the release objects' libng.a — REL)
+$(BM)/gh_issue: $(GH_SYS) $(GH_PURE) $(REL)/libng.a
 	$(OMCID_GLUE_CHK)
-	$(CC) $(STATICFL) -Isrc/common $(OMCID_GLUE_FL) $(LDDYN) -o $@ $(GH_SYS) $(GH_PURE) $(BM)/libng.a $(GH_LIBS)
+	$(CC) $(STATICFL) $(GH_ISA) $(LTO_LD) -Isrc/common $(OMCID_GLUE_FL) $(LDDYN) -o $@ $(GH_SYS) $(GH_PURE) $(REL)/libng.a $(GH_LIBS)
 
 $(BM)/gh_issue.stripped: $(BM)/gh_issue
 	$(STRIP) -o $@ $<
@@ -61,15 +72,19 @@ test-gh_issue: $(BH)/gh_pure_test $(BM)/gh_issue | $(SCRATCH)
 	    --rootfs $(GH_ROOTFS) --pem $(GH_PEM) --work $(abspath $(SCRATCH))/gh_issue $(GH_LIBS_ARG)
 	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/gh_issue_rpcd -- python3 $(GH_DIR)/test/rpcd_gh_check.py --plugin $(GH_PLUGIN) \
 	    --rootfs $(GH_ROOTFS) --work $(abspath $(SCRATCH))/gh_issue_rpcd
-test-gh_issue-mutants: $(BM)/libng.a | $(SCRATCH)
+	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/gh_issue_seal -- python3 $(GH_DIR)/test/seal_test.py --prog $(abspath $(BM)/gh_issue) \
+	    --rootfs $(GH_ROOTFS) --work $(abspath $(SCRATCH))/gh_issue_seal
+test-gh_issue-mutants: $(BM)/libng.a $(BM)/gh_issue | $(SCRATCH)
 	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/gh_issue_mut -- python3 $(GH_DIR)/test/gh_issue_test.py --mutants \
 	    --make-vars 'TOOLCHAIN=$(TOOLCHAIN) TARGET_STAGING=$(TARGET_STAGING)' --rootfs $(GH_ROOTFS) --work $(abspath $(SCRATCH))/gh_issue_mut \
 	    $(GH_LIBS_ARG)
+	$(SCRATCH_LOCK) --fresh $(abspath $(SCRATCH))/gh_issue_seal_mut -- python3 $(GH_DIR)/test/seal_test.py --mutants \
+	    --prog $(abspath $(BM)/gh_issue) --rootfs $(GH_ROOTFS) --work $(abspath $(SCRATCH))/gh_issue_seal_mut
 
 # a mutant build (gh_issue_test.py --mutants): the program from GH_MUT_DIR's copies of this directory's sources (one mutated)
 .PHONY: gh-issue-mut
 gh-issue-mut: $(BM)/libng.a
 	$(OMCID_GLUE_CHK)
 	@test -n "$(GH_MUT_DIR)" -a -n "$(GH_MUT_OUT)" || { echo "gh-issue-mut: GH_MUT_DIR and GH_MUT_OUT are needed" >&2; exit 2; }
-	$(CC) $(STATICFL) -I$(abspath $(GH_DIR)) -Isrc/common $(OMCID_GLUE_FL) $(LDDYN) -o $(GH_MUT_OUT) \
-	    $(addprefix $(GH_MUT_DIR)/,gh_issue.c gh_net.c gh_pure.c) src/common/omng_status.c src/common/omng_release.c $(BM)/libng.a $(GH_LIBS)
+	$(CC) $(STATICFL) $(GH_ISA) -I$(abspath $(GH_DIR)) -Isrc/common $(OMCID_GLUE_FL) $(LDDYN) -o $(GH_MUT_OUT) \
+	    $(addprefix $(GH_MUT_DIR)/,gh_issue.c gh_net.c gh_seal.c gh_pure.c) src/common/omng_status.c src/common/omng_release.c $(BM)/libng.a $(GH_LIBS)

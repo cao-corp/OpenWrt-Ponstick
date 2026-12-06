@@ -1,11 +1,12 @@
 #!/bin/sh
 # 97_gpon_native_boot — #CLONE-DELTA(native bring-up) (TASKS #657 step B, W884 §4.8, W888 §6 item 6; DEVIATIONS §G "The native
 # bring-up"): the GPON bring-up is /etc/init.d/gpon (+ gpon_early) since this image; the eleven scripts it replaced are gone from
-# /etc/init.d. A sysupgrade boots the new rootfs's own /etc/rc.d (rc.d is in no keep list), so nothing is left behind there; an
+# /etc/init.d, and so is iop (retired by TASKS #621 Step 4; listed here since W1433 AU10). A sysupgrade boots the new rootfs's own
+# /etc/rc.d (rc.d is in no keep list), so nothing is left behind there; an
 # IN-PLACE package upgrade (apk) of gpon-stack-config / omci-utils-ng-assist can leave their rc.d links pointing at nothing.
 # Remove exactly those links, only when their script is missing. Idempotent; never touches a link whose script exists.
 for name in sfp_eeprom_early unaligned_action.sh recover_goi.sh omci_memory optic.sh onu.sh sfp_eeprom.sh pin_cfg.sh lan.sh \
-	lct.sh lan_link_mode; do
+	lct.sh lan_link_mode iop; do
 	[ -e "/etc/init.d/$name" ] && continue
 	for l in /etc/rc.d/S[0-9][0-9]"$name" /etc/rc.d/K[0-9][0-9]"$name"; do
 		[ -L "$l" ] && rm -f "$l"

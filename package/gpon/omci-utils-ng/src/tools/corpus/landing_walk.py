@@ -305,6 +305,8 @@ LOOP_CALLS = {
                        "multicast and placed-nowhere traffic polls every 10 s, the router-frame observer's timers"),
     "omcid_tv_tick": ("periodic", "tv.json, after the map this pass compiled"),
     "omcid_asked_tick": ("periodic", "olt_asked.json, at most every 5 s"),
+    "omcid_soe_tick": ("periodic", "the upstream timing keeper (W1447 USO), each second: a read of the driver's gtc_alarm text and, at a "
+                       "change, the hint file — no driver request"),
     "omcid_api_cli_tick": ("periodic", "the kept rest of a long `cli` reply expires"),
     "omio_counters_clock": ("periodic", "the OMCI counters' stamps, once per pass"),
     "tests_run": ("armed", "a test the OLT asked for, run at its deadline: one run per request, whatever the elapsed time"),
@@ -425,7 +427,8 @@ TIME_DRIVEN = (
     ('FIO_GTC_COUNTER_GET', ('omcid_api_pm.c omci_api_fec_pmhd_cnt_get', 'omcid_api_pm.c omci_api_gal_ethernet_pmhd_cnt_get', 'omcid_api_pm.c omci_api_gem_port_pmhd_cnt_get'), ('doc_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
     ('FIO_GTC_COUNTER_RESET', ('omcid_api_pm.c omci_api_gem_port_pmhd_cnt_reset',), ('doc_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
     ('FIO_GTC_SERIAL_NUMBER_GET', ('omcid_api_equip.c omci_api_onu_g_serial_number_get',), ('doc_tick', 'omci_mcc_tick', 'omcid_alarm_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
-    ('FIO_GTC_STATUS_GET', ('omcid_api_equip.c omci_api_ani_g_response_time_get', 'omcid_api_pm.c omci_api_fec_pmhd_cnt_get'), ('doc_tick', 'omci_mcc_tick', 'omcid_alarm_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
+    ('FIO_GTC_STATUS_GET', ('omcid_api_equip.c omci_api_ani_g_response_time_get', 'omcid_api_equip.c omci_api_onu_id_get',
+                           'omcid_api_pm.c omci_api_fec_pmhd_cnt_get'), ('doc_tick', 'omci_mcc_tick', 'omcid_alarm_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
     ('FIO_LAN_COUNTER_GET', ('omcid_api_pm.c lan_counter_get',), ('doc_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
     ('FIO_LAN_COUNTER_RESET', ('omcid_api_pm.c lan_counter_reset',), ('doc_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
     ('FIO_LAN_LOOP_CFG_GET', ('omcid_api_uni.c pptp_config',), ('doc_tick', 'omci_mcc_tick', 'omcid_alarm_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
@@ -1390,7 +1393,10 @@ def set_aside(side_name, res, asked, work, frames, say):
     olt_asked and of its run.answered -> (res, asked)"""
     if not frames or "drain_off" in MUT:
         return res, asked
-    by_k = {r.get("k"): r for r in work["replies"]}
+    # `frames` holds RECORDED indexes (load_work: answers to recorded frames only). A frame the runner fed (corpus_run
+    # upload_tail: `synthetic`) carries the k of the recorded frame it follows, so it is kept out — or its reply, later in the
+    # list, would stand in for that recorded frame's answer (W1440 TD item 2)
+    by_k = {r.get("k"): r for r in work["replies"] if not r.get("synthetic")}
     asked = copy.deepcopy(asked)
     res = copy.deepcopy(res)
     for k, (cls, mt, inst) in sorted(frames.items()):
@@ -2876,6 +2882,16 @@ def selftest():
                         any("FIO_LAN_TOTAL_COUNTER_GET" in p for p in got), "; ".join(got[:3])))
         results.append(("the drain message the tool reads is omcid's own", any(
             "of the ended session dropped" in t and "re-registration: %u OMCI message(s)" in t for t in texts.values()), ""))
+        # W1440 TD item 2: a run whose feed numbering differs from the recorded one — the runner fed an upload-next after the
+        # last recorded one (k 3, `synthetic`, carrying k 3 too) and it went unanswered; frame 3 drained on the other side:
+        # the recorded frame 3's answer is set aside, never read through the fed frame's empty reply
+        rep_syn = _upload_replies() + [{"k": 3, "seq": None, "req": "4e0a00020000", "result": "", "reply": "",
+                                        "synthetic": True}]
+        r_sa, a_sa = set_aside("B", {"run": {"answered": 4}}, _asked((2, "mib_upload_next", "carried_out", 0, 3)),
+                               {"replies": rep_syn}, {3: (2, 14, 0)}, lambda _s: None)
+        results.append(("drain: a fed (synthetic) frame sharing the drained frame's k does not hide the recorded answer",
+                        r_sa["run"]["answered"] == 3 and a_sa["asked"][0]["n"] == 2,
+                        "answered %s, row n %s" % (r_sa["run"]["answered"], a_sa["asked"][0]["n"])))
         results += landed_checks(os.path.join(tmp, "landed"), A, base, BASE, std, dev)
         cr = mod("corpus_run")   # (the runner's half of the second pass, on a simulated harness and daemon: no qemu)
         results += [("runner: " + n, ok, "") for n, ok in cr.replay_cases()]

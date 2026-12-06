@@ -307,14 +307,15 @@ static void t_persona_onu3g(void)
 		       "onu3g: a Set table of attribute 6 -> 3 (type 29 takes the Set check)");
 		expect(olt_req(OMCI_ACT_GET_NEXT, ONU3G_CLASS, 0x0400, tb, 2, c) > 0 && c[0] == OMCI_MR_PARAM_ERR && zero_after(c, 1),
 		       "onu3g: a Get next of a table -> 3, every other byte 0 (nothing latched: both tables are always empty)");
-		/* W1342 (W1334 step 2, W1333 M2): the G-010G-D's instances are not a closed set here (no MIB text of its own is the
-		 * shape): an absent instance's Get past the parser's checks is the default policy's (answered as an existing ME) */
+		/* W1342 (W1334 step 2, W1333 M2); W1439 part RG: the G-010G-D is provisional now, so its rows are never held as on a
+		 * model the identity chose — they are the instance set (closed): an absent instance's Get past the parser's checks is
+		 * its policy's 5 (absent_instance_5) */
 		expect(olt_req_at(OMCI_ACT_GET, ONU3G_CLASS, 1, 0x0000, NULL, 0, c) > 0 && c[0] == OMCI_MR_PARAM_ERR &&
 		       olt_req_at(OMCI_ACT_GET, ONU3G_CLASS, 1, 0x0500, NULL, 0, c) > 0 && c[0] == OMCI_MR_PARAM_ERR &&
 		       olt_req_at(OMCI_ACT_GET, ONU3G_CLASS, 1, 0x4040, NULL, 0, c) > 0 && c[0] == OMCI_MR_PARAM_ERR &&
-		       olt_req_at(OMCI_ACT_GET, ONU3G_CLASS, 1, 0x4000, NULL, 0, c) > 0 && c[0] == OMCI_MR_OK,
-		       "onu3g: a Get of an absent instance — mask 0, both tables or a bit past 9 -> 3 (the parser first), else the "
-		       "default policy's 0 (no closed instance set)");
+		       olt_req_at(OMCI_ACT_GET, ONU3G_CLASS, 1, 0x4000, NULL, 0, c) > 0 && c[0] == OMCI_MR_UNKNOWN_ME_INST,
+		       "onu3g: a Get of an absent instance — mask 0, both tables or a bit past 9 -> 3 (the parser first), else 5 (the "
+		       "provisional G-010G-D's own rows are the closed instance set)");
 	}
 	{
 		/* W1310: a Set with mask 0 succeeds and counts in the MIB data sync (the parser forwards it) */

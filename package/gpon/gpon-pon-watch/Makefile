@@ -38,7 +38,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gpon-pon-watch
 PKG_VERSION:=2.0
-PKG_RELEASE:=73
+PKG_RELEASE:=74
 # W1334 part G1b (the second reader): what the logger COMPILES IN from omci-utils-ng's staging files — the stripper, proc_spawn,
 # THE option validator with the registry (libomng_keys.a: a custom profile's report classes, every `uci show` value judged), the
 # identity decoder and the tables' headers. A change of any re-prepares and rebuilds this package (include/package.mk rdep over
@@ -60,7 +60,7 @@ define Package/gpon-pon-watch
   CATEGORY:=Network
   SUBMENU:=GPON
   TITLE:=Fibre-day PON diagnostics logger (pon_watch)
-  DEPENDS:=@TARGET_lantiq_falcon +kmod-gpon-onu-drv +zlib +omci-utils-ng +libubus +libubox
+  DEPENDS:=@TARGET_lantiq_falcon +kmod-gpon-onu-drv +zlib +omci-utils-ng +libubus +libubox +libblobmsg-json +libjson-c
 endef
 
 define Package/gpon-pon-watch/description
@@ -110,7 +110,7 @@ endef
 define Build/Compile
 	$(TARGET_CC) $(TARGET_CPPFLAGS) -I$(STAGING_DIR)/usr/include/omng $(TARGET_CFLAGS) -Wall -Wextra $(TARGET_LDFLAGS) \
 		-DPW_VERSION='"$(PKG_VERSION)-$(PKG_RELEASE)"' \
-		-o $(PKG_BUILD_DIR)/pon_watch $(PKG_BUILD_DIR)/pon_watch.c -lomng_strip -lomng_proc -lomng_keys -lubus -lubox -lz
+		-o $(PKG_BUILD_DIR)/pon_watch $(PKG_BUILD_DIR)/pon_watch.c -lomng_strip -lomng_proc -lomng_keys -lubus -lblobmsg_json -ljson-c -lubox -lz
 endef
 
 define Package/gpon-pon-watch/install

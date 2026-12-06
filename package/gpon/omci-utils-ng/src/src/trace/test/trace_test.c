@@ -5,7 +5,7 @@
  * name the one they must fail. (W1352: the old hook library's version-2 ring — its writer, torn-slot and truncation groups —
  * went with its reader.)
  *   redact    the credential rule (omio.h omio_trace_secret_map), every row of DESIGN §2.2 (ME 256 attributes 3/10/11 in
- *             Get/Set/AVC/upload next, 65530/148/250/65296/65317 whole, MIB upload next of ME 256 and of ME 131, the
+ *             Get/Set/AVC/upload next, 65530/148/250/65296/65317/65323/65349 whole, MIB upload next of ME 256 and of ME 131, the
  *             fail-closed cases, the CRC; ZTE's 247/10; W813 the circuit pack's serial 6/3, R16; R17 the walk ==
  *             omio_secret_attr for every walked class and attribute; D38 the personal IP host / large string MEs 134, 157,
  *             347 untouched, R8b), readable classes untouched. The log KEEPS every message as sent (the canaries are in it);
@@ -223,8 +223,9 @@ static void t_redact(void)
 	/* R8 the whole-content classes: every value byte, whatever the mask */
 	{
 		/* (W681, #526: + ZTE's 250 PPPoE settings, 65296 PPPoE test — Nokia's ONT generic V2 on a Nokia OLT, masked whole on
-		 * every OLT — and 65317 IPoE test) */
-		static const u16 whole[] = { 65530, 148, 250, 65296, 65317 };
+		 * every OLT — and 65317 IPoE test; W1439: + FiberHome's 65323 PPPoE user names and passwords, whole on every OLT, and
+		 * its 65349, strings of unknown content) */
+		static const u16 whole[] = { 65530, 148, 250, 65296, 65317, 65323, 65349 };
 		for (u32 i = 0; i < ARRAY_LEN(whole); i++) {
 			char name[96];
 			strbuf nb;

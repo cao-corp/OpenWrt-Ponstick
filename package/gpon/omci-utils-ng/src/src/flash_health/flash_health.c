@@ -8,8 +8,16 @@
  *
  * --scan (default none): none = the registers only (a few command streams) · linux = the ECC status of every 16-byte unit of
  * the slot U-Boot booted (the mtd partition U-Boot names "linux": ~460,000 units, ~2 s on the spare) · all = every unit from
- * 0xC0000 to the end of the flash (999,424 units, 4.1 s measured on the spare's S25FL128S, 2026-10-13). The eccsr file is
+ * 0xC0000 to the end of the flash — the last mtd partition's end, never past the door's 16 MiB window (999,424 units on a
+ * 16 MiB part, 4.1 s measured on the spare's S25FL128S, 2026-10-13). The eccsr file is
  * STREAMED: preads of at most 4096 bytes into one static buffer, counted as they arrive — never held whole.
+ *
+ * A part the door does not know (`part unknown`; the GigaDevice GD25Q64 on a kernel older than its entry, W1434 ZC / W1435 ZD):
+ * the door reads nothing of it but its
+ * JEDEC ID, so its registers stay null (not read — never "absent", never "healthy"); its SFDP space comes from spi-nor's copy in
+ * sysfs (<spi dev>/spi-nor/sfdp, what spi-nor read at probe: no flash command), which gives its size and its quad-enable bit's
+ * place. The copy is found in the spi-nor directory partname was read from (a part spi-nor names). The scan window ends at the
+ * last mtd partition's end (the chip's: 8 MiB on such a part).
  *
  * READ-ONLY by construction: every file is opened O_RDONLY (the door's four files, /proc/mounts, /proc/mtd, sysfs); no
  * ioctl, no write but stdout/stderr, no mount — debugfs is mounted by the image's /etc/init.d/boot; when it is not, the
@@ -51,6 +59,7 @@
 static char status_buf[2048];
 static char uid_buf[256];
 static char sfdp_buf[FH_SFDP_LEN + 1];
+static char nor_dir[160];                      /* the spi-nor sysfs directory partname was read from ("" none) */
 static char mounts_buf[32768];
 static char mtd_buf[4096];
 static char line_buf[256];
@@ -183,7 +192,8 @@ static int usage_fd(int fd)
 			"  the flash part's own health registers through the kernel's read-only door\n"
 			"  (" FH_DIR "): status/configuration registers, program/erase error latches, the\n"
 			"  internal-ECC status of every 16-byte unit (--scan linux = the booted slot, all = 0xC0000 to the end;\n"
-			"  default none), the factory unique ID, and on a Macronix part its SFDP tables (which part it is).\n"
+			"  default none), the factory unique ID, and the part's SFDP tables (the door reads them on a Macronix\n"
+			"  part and a GigaDevice GD25Q64; for a part the door does not know, spi-nor's copy from start-up).\n"
 			"  --json = one omci-ng/1 document (tool flash_health).\n"
 			"  exit 0 ok, 1 no door / the part has no ECC or error latch, 2 error\n");
 	return 2;
@@ -208,8 +218,10 @@ static bool sysfs_partname(char *outp, u32 cap)
 {
 	static u8 dbuf[2048] __attribute__((aligned(8)));
 	if (io_read_file(FH_ROOT FH_SPI_DEVS "/spi0.0/spi-nor/partname", line_buf, sizeof line_buf) > 0 &&
-	    fh_parse_line(line_buf, outp, cap))
+	    fh_parse_line(line_buf, outp, cap)) {
+		strlcpy(nor_dir, FH_ROOT FH_SPI_DEVS "/spi0.0/spi-nor", sizeof nor_dir);
 		return true;
+	}
 	int fd = open(FH_ROOT FH_SPI_DEVS, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0);
 	bool found = false;
 	if (fd < 0) return false;
@@ -223,14 +235,20 @@ static bool sysfs_partname(char *outp, u32 cap)
 			const char *name = (const char *)dbuf + o + 19;
 			if (reclen == 0) break;
 			if (name[0] != '.') {
-				char p[160];
-				strbuf sb;
+				char d[160], p[176];
+				strbuf sd, sb;
+				sb_init(&sd, d, sizeof d);
+				sb_puts(&sd, FH_ROOT FH_SPI_DEVS "/");
+				sb_puts(&sd, name);
+				sb_puts(&sd, "/spi-nor");
 				sb_init(&sb, p, sizeof p);
-				sb_puts(&sb, FH_ROOT FH_SPI_DEVS "/");
-				sb_puts(&sb, name);
-				sb_puts(&sb, "/spi-nor/partname");
-				if (sb_ok(&sb) && io_read_file(p, line_buf, sizeof line_buf) > 0 && fh_parse_line(line_buf, outp, cap))
+				sb_puts(&sb, d);
+				sb_puts(&sb, "/partname");
+				if (sb_ok(&sd) && sb_ok(&sb) && io_read_file(p, line_buf, sizeof line_buf) > 0 &&
+				    fh_parse_line(line_buf, outp, cap)) {
 					found = true;
+					strlcpy(nor_dir, d, sizeof nor_dir);
+				}
 			}
 			o += reclen;
 		}
@@ -238,6 +256,25 @@ static bool sysfs_partname(char *outp, u32 cap)
 	}
 	close(fd);
 	return found;
+}
+
+/* spi-nor's copy of the SFDP space (a sysfs binary attribute: the bytes spi-nor read at probe), at most FH_SFDP_LEN into
+ * run.sfdp_raw: the bytes read · 0 no copy (no attribute: spi-nor read no SFDP; an empty one) · -errno */
+static long read_nor_sfdp(void)
+{
+	char p[192];
+	strbuf sb;
+	long n;
+	if (!nor_dir[0]) return 0;
+	sb_init(&sb, p, sizeof p);
+	sb_puts(&sb, nor_dir);
+	sb_puts(&sb, "/sfdp");
+	if (!sb_ok(&sb)) return 0;
+	int fd = open(p, O_RDONLY | O_CLOEXEC, 0);
+	if (fd < 0) return errno == ENOENT ? 0 : -errno;
+	n = io_read_full(fd, run.sfdp_raw, FH_SFDP_LEN);
+	close(fd);
+	return n;
 }
 
 /* /proc/mtd + each partition's absolute offset from sysfs; the count (0 when unreadable or no row) */
@@ -377,7 +414,9 @@ int main(int argc, char **argv, char **envp)
 				run.sfdp_len = (u32)r;
 				memcpy(run.sfdp_raw, sfdp_buf, run.sfdp_len);
 				fh_sfdp_decode(run.sfdp_raw, run.sfdp_len, &run.sfdp);
+				fh_sfdp_for_part(&run.sfdp, run.st.jedec);
 				run.sfdp_read = true;
+				run.sfdp_source = "door";
 				if (run.sfdp.signature != (run.st.sfdp == 1)) run.errors |= FH_E_SFDP_MISMATCH;
 			} else {
 				run.errors |= r == -EBUSY ? FH_E_SFDP_BUSY : FH_E_SFDP_READ;
@@ -386,6 +425,19 @@ int main(int argc, char **argv, char **envp)
 		run.sysfs_seen = sysfs_partname(run.sysfs_part, sizeof run.sysfs_part);
 		if (!run.sysfs_seen) run.errors |= FH_E_SYSFS_PART_MISSING;
 		else if (run.st.part_known && !str_eq(run.st.part, run.sysfs_part)) run.errors |= FH_E_PART_MISMATCH;
+		/* a part the door does not know: its SFDP space from spi-nor's copy (the door issues no RDSFDP to it) */
+		if (!run.st.part_known && run.st.sfdp < 0) {
+			long nr = read_nor_sfdp();
+			if (nr >= 8) {
+				run.sfdp_len = (u32)nr;
+				fh_sfdp_decode(run.sfdp_raw, run.sfdp_len, &run.sfdp);
+				fh_sfdp_for_part(&run.sfdp, run.st.jedec);
+				run.sfdp_read = true;
+				run.sfdp_source = "spi-nor";
+			} else if (nr != 0) {
+				run.errors |= FH_E_SFDP_READ;
+			}
+		}
 	}
 
 	if (mode != FH_SCAN_NONE) {

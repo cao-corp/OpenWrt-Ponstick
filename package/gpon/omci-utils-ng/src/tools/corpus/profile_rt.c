@@ -737,6 +737,8 @@ static int cmd_states(void)
 	sb_init(&sb, g_big, sizeof g_big);
 	sb_puts(&sb, "{\"base\":");
 	omng_json_str(&sb, p->base ? p->base->name : "");
+	sb_puts(&sb, ",\"why\":");   /* (W1443 PF: the loader's reason when the device chosen did not load) */
+	omng_json_str(&sb, p->table_dev ? p->table_why : "");
 	sb_puts(&sb, ",\"attr\":[");
 	for (u32 i = 0; i < g_nhit; i++) {
 		sb_printf(&sb, "%s{\"form\":", i ? "," : "");
@@ -802,6 +804,8 @@ static int cmd_defaults(void)
 	sb_init(&sb, g_big, sizeof g_big);
 	sb_puts(&sb, "{\"base\":");
 	omng_json_str(&sb, p->base ? p->base->name : "");
+	sb_puts(&sb, ",\"why\":");   /* (W1443 PF: the loader's reason when the device chosen did not load) */
+	omng_json_str(&sb, p->table_dev ? p->table_why : "");
 	sb_puts(&sb, ",\"attr\":[");
 	for (u32 c = 1; c < 65536u; c++) {
 		const struct omcid_lib_class *lc;
@@ -874,6 +878,8 @@ static int cmd_facts(void)
 	sb_init(&sb, g_big, sizeof g_big);
 	sb_puts(&sb, "{\"base\":");
 	omng_json_str(&sb, p->base ? p->base->name : "");
+	sb_puts(&sb, ",\"why\":");   /* (W1443 PF: the loader's reason when the device chosen did not load) */
+	omng_json_str(&sb, p->table_dev ? p->table_why : "");
 	sb_puts(&sb, ",\"classes\":[");
 	for (u32 c = 1; c < 65536u; c++) {
 		const struct omcid_lib_class *lc;

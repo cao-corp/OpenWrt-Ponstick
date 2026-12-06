@@ -4,7 +4,8 @@
 the IMAGE's root (tools/image_box.py): our omng bound over the image's /usr/sbin/omng, the image's ucode / busybox / uci, the
 write verbs' agent.uc and the assistant's fixes.uc from THIS tree.
 
-    agent_test.py --omng build/mips/omng --rootfs <image root> [--only GROUP,…] [--mutants] [-v]
+    agent_test.py --omng build/mips/omng --rootfs <image root> [--only GROUP,…] [--stop-at-first] [-v]
+    agent_test.py --omng build/mips/omng --rootfs <image root> --mutants --plan build/mips/omng.plan [--cost-file F] [--only GROUP,…]
 
 Every case runs in a sandbox root /w inside the box (OMNG_AGENT_ROOT=/w): its /etc/config, /etc/omci-ng, /var/run/omci-ng, a
 FAKE /proc (/w/proc/uptime the test's clock, /w/proc/<pid>/comm = "omcid" the test's omcid), the flash ID door, and fake
@@ -145,6 +146,13 @@ GROUPS
   monitor     TASKS #739 item 7 (sandbox): telemetry answers while the API is off with no heartbeat (the documents' values, the
               newest minute sample); monitor_key on / token / rotate / off (a read-only rpcd login: no write list), refused through
               the HTTP door; status shows the switch, never the key; the monitor topic
+  modelreport TASKS #871 (W1446 part RU): `model_report` answers while the API is off, no heartbeat; each field from its document
+              (persona's model + fidelity, the OLT's maker / version, the hour in O5 from omci_ngd's ploam_state, the services,
+              the requests summed by class and action); ready = an hour in O5 + internet delivered (and each why); a dead omcid's
+              documents not taken; --original; NO planted identity value (serial, passwords, LOID, MAC, address, persona key,
+              the OLT's version and equipment id) in the JSON or the text; validates, both strip modes keep it unchanged;
+              --personal adds exactly the OLT's version and equipment id, which the strip without consent removes; members =
+              the reference
   monitorlogin TASKS #739 item 7, the image's real rpcd: the monitoring session may call omci.monitor telemetry and NOT ONE other
               method of any object (every `ubus -v list` method through rpcd's own check), no uci, no file; off = destroyed
   safety766   W1264 (TASKS #766): pon_watch.main.collect_personal refused in try, its dry run and run (the owner's consent); try
@@ -157,21 +165,50 @@ GROUPS
               changed since kept (partly); unit_env reset --go: its cancel only (the env marker = the program's record), with
               --other-slot the slot variables left (an erased slot never called valid again), a reset already pending: nothing;
               no credential value in history / agent.json (the saved change hidden, the command line's copy masked); echo: nothing
+  runmask     W1433 part AU1: a credential typed in a command that did not land (a refused uci set, quoted in a shell line, an
+              echo of fw_setenv NAME VALUE…, NAME=VALUE) is hidden in the history BY ITS KEY; a stored value typed in its other
+              notation (the ASCII of the env's hex nPassword, the hex of a uci credential's ASCII, bare / upper / 0x,-separated)
+              BY ITS TWIN; controls: a non-credential option (ploam_password_fmt) and goi_config (no credential: the
+              'credential' filter) stay shown; the capture bounded (8 MiB printed: the run's directory never holds it, the last
+              4096 bytes and the exit status as before); the command's own --timeout stops it; a boot word with an unclosed ${
+              (a door for every name it could be, never a thrown regexp)
   inspect768  W1264 (TASKS #768 item 3): the plan forms through inspect accepted (flash_map copy / layout plan, backup --json --plan,
               flash_test plan, unit_env plan / calgate status / reset --plan / envtest --plan, slot_verify, profile import FILE --plan,
               omci_qos_prov, PROGRAM --help); the write forms, a plan without its plan word, a relative or ".." path refused rc 2
   profilestdin W1264 (TASKS #768 item 4): try profile:- = profile:FILE from standard input (installed, reverted, the scan's refusal,
-              empty / over 160 KiB / twice refused, its private file removed), through rpcd's try method's stdin; stdin declared by
+              empty / over 480 KiB / twice refused, its private file removed), through rpcd's try method's stdin; stdin declared by
               the try method only
   tvtrial     W1264 (TASKS #766 item 2): a mc_vlan trial journals tv_side + TV at the apply; TV that stops while a channel is held
               reverts it at once (why, the olt report's tv sides); TV after the change = held, kept by --keep-if-held; no TV
               evidence = pending, reverted at the deadline despite --keep-if-held
---mutants: each mutant of agent.uc / agent.c / ag_state.c / ag_events.c / ag_timer.c / ag_auth.c / ag_issue.c / ag_json.c / lib/json/json.c (THE JSON reader, W1091) /
-ag_inspect.c / ag_fwlive.c / cb_pure.c / rpcd/omci.agent / rpcd/omci-agent.json / GUIDE.md
-must make a named check fail (C mutants: a copy of the tree built with the mutation; the others: a mutated copy in the sandbox).
---mutants --only GROUP,…: only the mutants those groups must catch (a targeted run; make test-agent-mutants runs them all).
-The groups run CONCURRENTLY through tools/test_slots.py's machine-wide pool (W1168), their output in GROUPS order;
-OMNG_TEST_SLOTS=1 runs them one by one (the serial reference). The mutants run one by one (each runs its one group).
+  bounded     W1440 part TU: try --bounded — refusals before anything is written (over 120 s, under 30 s, --wait alone, with
+              --keep-if-held / --across-reboot, a next-boot change, under 256 KiB of overlay; no timer = reverted at once); FIVE
+              changes (set, unset, a list item out and one in, an absent option set) = ONE config change event; confirm / extend /
+              join / do / run refused while open; the collector at deadline - 25 s, HUNG in the logger (TERM ignored): the deadline
+              reverts all the same, its session killed, the archive CUT with the item in progress named; the settings after the
+              revert equal to the saved ones by an independent parser of the file (list order, absent options); exactly one
+              revert (a person's, a respawned timer, the boot step find nothing); a complete collection packed BEFORE the revert
+              (eight items in order, the syslog from the trial's own line), --wait's verdict; the archive's 192 KiB bound cut
+              from the bottom; a person's early revert = not-started; a boot inside the trial (before / after the collection)
+              restores and marks the archive interrupted; the logger's plan through the allow rule (a poisoned plan, the image's
+              real plan accepted by its own pon_watch); trial_collect.uc names no /proc/driver path; pon_watch.c no evidence path
+--mutants --plan build/mips/omng.plan: each mutant of agent.uc / agent.c / ag_*.c / ag.h / lib/json/json.c (THE JSON reader, W1091)
+/ omng_service.c / gpon_keys_facts.c / config_onu.c / cb_pure.c / rpcd/omci.agent / rpcd/omci-agent.json / GUIDE.md / the assistant's
+fixes.uc and diagnose.uc must make a named check of its group fail. Through tools/mutlib.py (TASKS #834 part BLA): a C mutant is
+omng's build with ONE changed file — mutlib.Plan re-runs, in a shadow of the tree, only the steps that file reaches (make's own
+commands, from the plan make writes: build/mips/omng.plan), over the tree's own objects: no tree copy, no make in the row; the
+others: a mutated copy handed to the sandboxes. Each mutant runs its group in a CHILD agent_test (--only GROUP --stop-at-first
+and the mutated input: its own process, work dir and output), the mutants side by side in tools/test_slots.py's machine-wide pool;
+a mutant's run ENDS at the first check that fails (mutlib.Decided: caught is decided there, the check is named), a mutant that is
+not caught runs its whole group. One line per mutant in table order: `agent_mut: CAUGHT|SURVIVED|BROKEN|TIMEOUT NAME FILE NEW-TEXT …`.
+A needle must occur exactly once in its file (BROKEN PROBE otherwise). --mutants --only GROUP,…: only the mutants those groups must
+catch (a targeted run; make test-agent-mutants runs them all); MUTLIB_ONLY=NAME,… the named ones. The controls (mutlib):
+MUTLIB_PLANT_SURVIVOR=1 (a no-op mutant, it must SURVIVE: rc 1) · =each (one no-op per group, every group run whole beside the
+mutants: each must SURVIVE) · MUTLIB_PLANT_BROKEN=1 (a C mutant whose build fails: BROKEN, rc 2). --cost-file F: each mutant's
+last run time (mutlib's cost_file: the dearest start first; the order alone, never a verdict; the recipe keeps it in build/scratch).
+--only GROUP --stop-at-first: a group's run ends at its first failing check (a mutant's child run). The groups run CONCURRENTLY
+through tools/test_slots.py's machine-wide pool (W1168), their output in GROUPS order; OMNG_TEST_SLOTS=1 runs them one by one
+(the serial reference).
 rc 0 PASS · 1 a check failed · 2 BROKEN PROBE (no image root, no qemu box, the omng given is not built, a group ran no check, the
 host cannot list a ruleset in a private network namespace — group reach: unshare -rn + nft)
 """
@@ -183,6 +220,7 @@ TOP = os.path.dirname(NG)
 sys.path.insert(0, os.path.join(NG, "tools"))
 from image_box import ImageBox, BoxBroken, start_ubusd      # noqa: E402  (start_ubusd: THE ubusd start, W1286)
 import test_slots                               # noqa: E402  (W1168: the groups run concurrently, in the machine-wide case pool)
+import mutlib                                   # noqa: E402  (TASKS #834 part BLA: the mutants — plan rebuild, early stop, the pool)
 
 AGENT = os.path.join(NG, "src/agent")
 GUIDE = os.path.join(AGENT, "GUIDE.md")
@@ -211,13 +249,14 @@ class Checks:
     """the checks of a run; out = a list: every line is kept there instead of printed (W1168: a group running beside others in
     the pool writes its lines in its own buffer, printed in GROUPS order when every group has ended)"""
 
-    def __init__(self, verbose, out=None):
+    def __init__(self, verbose, out=None, stop=False):
         self.n = self.bad = 0
         self.fails = []
         self.groups = {}
         self.group = None
         self.v = verbose
         self.out = out
+        self.stop = stop            # --stop-at-first (a mutant's run): the first failing check ends the group (mutlib.Decided)
 
     def say(self, line):
         if self.out is None:
@@ -232,6 +271,8 @@ class Checks:
             self.bad += 1
             self.fails.append("%s:%s" % (self.group, name))
             self.say("  FAIL %s: %s %s" % (self.group, name, detail[:600]))
+            if self.stop:
+                raise mutlib.Decided(self.fails[-1])
         elif self.v:
             self.say("  ok   %s: %s" % (self.group, name))
         return ok
@@ -299,7 +340,7 @@ factoryreset)
 	# pair deleted, the EEPROM fields (sfp_i2c -s rewrites sfp_a0_low_128)
 	E=/w/env.txt; grep -v -e '^ipaddr=' -e '^netmask=' -e '^gatewayip=' -e '^nSerial=' -e '^nPassword=' -e '^omci_loid=' \
 		-e '^omci_lpwd=' -e '^sfp_a0_low_128=' $E > $E.new
-	printf 'ipaddr=192.168.1.1\nnetmask=255.255.255.0\nnSerial=<UNIT-GPON-SERIAL>\nnPassword=30303030303030303030\nsfp_a0_low_128=reset\n' >> $E.new
+	printf 'ipaddr=192.168.1.1\nnetmask=255.255.255.0\nnSerial=HWTC5EED1A2B\nnPassword=30303030303030303030\nsfp_a0_low_128=reset\n' >> $E.new
 	mv $E.new $E
 	# (W1036: the canonical store too — the identity options of /etc/config/gpon deleted)
 	U="uci -c /w/etc/config -t /w/tmp/.uci"
@@ -404,6 +445,9 @@ class Sbx:
             os.makedirs(os.path.join(self.w, d), exist_ok=True)
         shutil.copy(getattr(a, "guide", None) or GUIDE, os.path.join(self.w, "usr/share/omci-ng/agent/GUIDE.md"))
         shutil.copy(agent_lib or a.agent_uc, os.path.join(self.w, "agentlib/agent.uc"))
+        # (W1440 part TU: the bounded trial's collector, which agent.uc loads from beside itself)
+        shutil.copy(getattr(a, "collect_uc", None) or os.path.join(AGENT, "trial_collect.uc"),
+                    os.path.join(self.w, "agentlib/trial_collect.uc"))
         for f in assist_lib or a.assist_files:
             shutil.copy(f, os.path.join(self.w, "assist", os.path.basename(f)))
         self.put("etc/config/omci_agent", "config agent 'main'\n\toption enabled '%s'\n" % ("1" if enabled else "0"))
@@ -1582,6 +1626,25 @@ def seen(s, C, what, ticks=1):
     return C(s.observed(ticks), "%s: the timer observed it" % what)
 
 
+def step(s, C, what, *writes):
+    """ONE step of a timer group's scene, made of several writes the revert timer reads (a clock and a document), each
+    observed WHOLE before the next is made (TASKS #834 part BLA2): the check `what: the timer observed it`, as seen().
+    WHY: a tick of the timer reads /proc/uptime, then the line's documents (ag_timer.c: now = ag_uptime_ms(), then observe()), and
+    nothing makes those reads one snapshot. Two writes made between one tick's two reads are seen as a pair that never existed —
+    the new document at the OLD clock — whatever order they are written in (BLA's clock-first walk() still left it: a tick that
+    read the clock before both writes read the counter after them; the omcid-restart mutant survived it on master under load,
+    2026-11-29). Observed one by one, no such pair can be seen: Sbx.observed returns after ticks + 2 reads of the clock made
+    after the write, and the timer is ONE loop, so the tick that read the clock before the write had ended before the first of
+    them — every tick that can read the next write started after this one. Write in the order the scene means: the clock first
+    when the document's change happens AT the new second (resets at an uptime), the document first when it changed at the old
+    second and the clock then moves on (a state held for a time)."""
+    ok = True
+    for w in writes:
+        w()
+        ok = s.observed() and ok
+    return C(ok, "%s: the timer observed it" % what)
+
+
 def verdict_after(s, C, what):
     """the verdict file once a tick that writes it (every 10th) has judged the state just written (TASKS #796: no wall-clock
     wait for it)"""
@@ -1617,6 +1680,7 @@ def rej_window(s, k, gap, admit=False, then=0):
     obs.append(s.observed())
     if not admit or then:
         mon_line(s, 2, 5)
+        obs.append(s.observed())            # (its own event before the clock moves: step()'s rule)
     up = end + 1
     for _ in range(4):
         up += 6
@@ -1730,10 +1794,9 @@ def g_credrevert(a, C):
         seen(s, C, "found at the start: the module's own leave")
         mon_line(s, 5, 4)
         seen(s, C, "found at the start: O5")
-        mon_line(s, 2, 5)                   # a fall after the apply with no rejection of its own
-        for t in (3010, 3016, 3022, 3028):
-            s.uptime(t)
-            seen(s, C, "found at the start: the clock at %d" % t)
+        for t in (3010, 3016, 3022, 3028):         # (the first: a fall after the apply with no rejection of its own, then the clock)
+            step(s, C, "found at the start: the clock at %d" % t, *(([lambda: mon_line(s, 2, 5)] if t == 3010 else []) +
+                                                                     [lambda: s.uptime(t)]))
         C(s.uci("gpon.onu.nSerial") == "HWTC87654321", "found at the start: the old credential's 4 rejections before the apply "
           "never count")
         for k in range(1, 5):
@@ -1969,6 +2032,73 @@ BOOT_CHANGES = ["committed_image=0", "committed_image=1", "committed_image=5", "
                 "magic_val=0", "act_img_addr=0", "addip=", "mypre=reset", "image0_addr=0", "bootcount=9", "bootlimit=1",
                 "upgrade_available=1"]
 PLAIN_ENV = ["ipaddr=192.168.1.20", "netmask=255.255.0.0", "bootdelay=5", "bootdelay=0", "agent_test_var=1", "ethaddr=02:00:00:00:00:01"]
+
+
+def g_runmask(a, C):
+    """W1433 part AU1: what a run keeps of its command line and of its output"""
+    s = Sbx(a)
+    try:
+        pw_hex = " ".join("0x%02x" % b for b in CANARY["ploam"].encode())
+        s.put("env.txt", "bootdelay=3\nnSerial=%s\nnPassword=%s\ngoi_config=%s-old\n" % (CANARY["serial"], pw_hex, CANARY["goi"]))
+        U = "uci -c /w/etc/config -t /w/tmp/.uci"
+        s.sh(U + " set gpon.onu.omci_lpwd=%s && %s commit gpon" % (CANARY["lpwd"] + "99", U))
+
+        def hist():
+            return (s.get("etc/omci-ng/agent/history.jsonl") or "") + (s.get("var/run/omci-ng/agent.json") or "")
+        # (1) BY THE KEY: typed values no setting holds, in commands that did not land
+        for what, argv, typed in (
+                ("a refused uci set", ["uci", "-c", "/w/nonexistent", "set", "gpon.onu.ploam_password=ZQTYPED7701"], ["ZQTYPED7701"]),
+                ("a shell line, quoted, with a blank", ["sh", "-c", "uci -c /w/nonexistent set gpon.onu.omci_loid='ZQTYPED 7702'; exit 1"],
+                 ["ZQTYPED", "7702"]),
+                ("fw_setenv NAME VALUE... (echoed)", ["echo", "fw_setenv", "nPassword", "0x5a", "0x51", "0x37", "0x37", "0x30", "0x33"],
+                 ["0x37 0x37 0x30 0x33"]),
+                ("NAME=VALUE of a U-Boot credential", ["echo", "omci_lpwd=ZQTYPED7704"], ["ZQTYPED7704"])):
+            rc, out, err, j = s.ag("run", "--json", "--", *argv)
+            h = hist()
+            C(rc == 0 and j and j.get("ok") and h and not [x for x in typed if x in h] and "(hidden)" in h,
+              "runmask key: %s — the typed value hidden in the history" % what, (out[:200], [x for x in typed if x in h]))
+        # (2) BY THE TWIN: a stored value typed in its other notation
+        lp = CANARY["lpwd"] + "99"
+        for what, argv, gone in (
+                ("the ASCII of the env's hex nPassword", ["echo", "pw", CANARY["ploam"]], CANARY["ploam"]),
+                ("the hex of a uci credential's ASCII", ["echo", lp.encode().hex()], lp.encode().hex()),
+                ("... in capitals", ["echo", lp.encode().hex().upper()], lp.encode().hex().upper()),
+                ("... as 0x items, comma-separated", ["echo", ",".join("0x%02X" % b for b in lp.encode())], "0x%02X" % lp.encode()[2])):
+            rc, out, err, j = s.ag("run", "--json", "--", *argv)
+            C(rc == 0 and gone not in hist(), "runmask twin: %s — hidden" % what, out[:200])
+        # controls: what is no credential stays shown
+        rc, out, err, j = s.ag("run", "--json", "--", "echo", "gpon.onu.ploam_password_fmt=hex", "uvlan=77")
+        C(rc == 0 and "ploam_password_fmt=hex uvlan=77" in hist(), "runmask control: a non-credential option's value shown")
+        rc, out, err, j = s.ag("run", "--json", "--", "echo", "cal", CANARY["goi"] + "-old")
+        C(rc == 0 and "echo cal %s-old" % CANARY["goi"] in hist(), "runmask control: goi_config's value is no credential (the "
+          "'credential' filter): shown")
+        # the capture: 8 MiB printed — the run's directory never holds it; the last 4096 bytes and the exit status as before
+        n = 8 << 20
+        rc, out, err, j = s.ag("run", "--json", "--", "sh", "-c", "yes 0123456789abcdef | head -c %d; du -sk /w/tmp/agent_run.* "
+                               "> /w/du.txt; echo E1 >&2; exit 5" % n, timeout=600)
+        du = (s.get("du.txt") or "").split()
+        want = (("0123456789abcdef\n" * (n // 17 + 1))[:n])[-4096:]
+        C(rc == 0 and j and j.get("exit") == 5 and j.get("stdout_tail") == want and j.get("stderr_tail") == "E1\n" and du and
+          int(du[0]) <= 16, "runmask capture: 8 MiB printed, the run's directory held %s KiB (<= 16), the tails and the exit "
+          "status as before" % (du[0] if du else "?"), (out[:300], du))
+        t0 = time.time()
+        rc, out, err, j = s.ag("run", "--json", "--timeout", "2", "--", "sleep", "60", timeout=120)
+        el = time.time() - t0
+        C(rc == 0 and j and j.get("exit") not in (0, None) and el < 10, "runmask capture: the command's own --timeout stops it "
+          "(%.1f s)" % el, out[:300])
+        # a boot word with an unclosed ${: every name it could be is a script — never a thrown regexp
+        s.put("env.txt", "bootdelay=3\nbootcmd=run flash_flash a${b\nflash_flash=run boot_image\nboot_image=bootm 0\naXb=1\n"
+              "ipaddr=192.168.1.10\n")
+        rc, out, err, j = s.ag("try", "env:ipaddr=192.168.1.20", "--dry-run", "--json")
+        c0 = ((j or {}).get("changes") or [{}])[0]
+        C(rc == 0 and j and j.get("code") == "dry-run" and c0.get("door") is None, "runmask boot word a${b: an ordinary variable "
+          "stays an ordinary trial", (out + err)[-300:])
+        rc, out, err, j = s.ag("try", "env:aXb=2", "--dry-run", "--json")
+        c0 = ((j or {}).get("changes") or [{}])[0]
+        C(rc == 6 and c0.get("door") == "slot", "runmask boot word a${b: a variable it could name is a script the boot command "
+          "runs (door slot)", (out + err)[-300:])
+    finally:
+        s.close()
 
 
 def g_doors(a, C):
@@ -2468,8 +2598,8 @@ def g_profilestdin(a, C):
         C(rc == 0 and not s.exists("etc/omci-ng/models/x_fgw5.json"), "profile:-: the revert removed the profile", out[:300])
         rc, out, err, j = s.ag("try", "profile:-", "--json", env=env, input="")
         C(rc == 2 and "no profile text" in (j or {}).get("error", ""), "profile:-: no text = usage", out[:300])
-        rc, out, err, j = s.ag("try", "profile:-", "--json", env=env, input=PROFILE_FILE + " " * (161 * 1024))
-        C(rc == 2 and "over" in (j or {}).get("error", ""), "profile:-: over 160 KiB refused", out[:300])
+        rc, out, err, j = s.ag("try", "profile:-", "--json", env=env, input=PROFILE_FILE + " " * (481 * 1024))
+        C(rc == 2 and "over" in (j or {}).get("error", ""), "profile:-: over 480 KiB (PF_FILE_MAX) refused", out[:300])
         rc, out, err, j = s.ag("try", "profile:-", "profile:-", "--json", env=env, input=PROFILE_FILE)
         C(rc == 2, "profile:-: twice in one call refused", out[:300])
         rc, out, err, j = s.ag("try", "profile:-", "--json", env=env, input=PROFILE_FILE.replace("r681", "SCAN_REFUSE"))
@@ -2625,13 +2755,13 @@ def g_timer_loop(a, C):
         return tp
 
     def walk(s, steps, n0, pid=555):
-        """[(uptime, resets in this step)]: the omcid counter and the clock moved together, each step observed by the timer"""
+        """[(uptime, resets in this step)]: the resets happen AT the step's second — the clock, then the omcid counter, each
+        observed whole (step(): a tick of the timer must never pair the step's resets with the previous second, which is before
+        the settle point and drops them uncounted — BLA's write order alone still let one tick straddle both writes)"""
         n = n0
         for up, k in steps:
             n += k
-            omcid_resets(s, n, pid)
-            s.uptime(up)
-            seen(s, C, "timerloop: the clock at %d" % up)
+            step(s, C, "timerloop: the clock at %d" % up, lambda: s.uptime(up), lambda: omcid_resets(s, n, pid))
         return n
 
     def is_open(s):
@@ -2758,10 +2888,8 @@ def g_timer_o1(a, C):
         seen(s, C, "o1 (O2-O4): O5 at the start")
         t = 3000
         for st, prev in ((3, 2), (4, 3), (2, 4), (3, 2), (4, 3)):
-            mon_line(s, st, prev)
             t += 60
-            s.uptime(t)
-            seen(s, C, "o1 (O2-O4): O%d at %d" % (st, t))
+            step(s, C, "o1 (O2-O4): O%d at %d" % (st, t), lambda: mon_line(s, st, prev), lambda: s.uptime(t))
         C(s.exists("etc/omci-ng/agent/open.json") and s.uci("gpon.onu.ploam_password") == "NEWPW12345",
           "o1: 5 minutes in O2-O4 -> no revert (the OLT's pace)", s.get("timer.log") or "")
         mon_line(s, 1, 4)
@@ -3345,7 +3473,7 @@ def g_ref(a, C):
         ag = os.path.join(ng, "src/agent")
         cf = {f: arc.c_functions(open(os.path.join(ag, f)).read()) for f in ("agent.c", "ag_state.c", "ag_events.c",
                                                                                 "ag_issue.c", "ag_auth.c", "ag_inspect.c",
-                                                                                "ag_wait.c", "ag_monitor.c")}
+                                                                                "ag_wait.c", "ag_monitor.c", "ag_model.c")}
         off_ok = arc.answers_off(cf["agent.c"].get("main", ""))
         ucf = arc.uc_functions(open(os.path.join(ag, "agent.uc")).read())
         rcs = arc.enum_rc(open(os.path.join(ag, "ag.h")).read())
@@ -6496,6 +6624,387 @@ def jsonl_lines(text):
     return out
 
 
+# ---------------------------------------------------------------------------------------------- W1440 part TU: the bounded trial
+# the init script of a bounded trial's sandbox: `start` starts the revert timer IN THE CALLER'S BOX (the scene runs in one
+# box.spawn, so the try, the timer, the collector the timer starts and the timer's close share one PID namespace, as on the unit)
+FAKE_INIT_TIMER = r'''#!/bin/sh
+echo "init $*" >> /w/calls.log
+[ "$1" = start ] || exit 0
+p=$(cat /w/var/run/omci-ng/agent.timer.pid 2>/dev/null)
+[ -n "$p" ] && [ -e /proc/$p/cmdline ] && exit 0
+/usr/sbin/omng agent timer </dev/null >>/w/timer.log 2>&1 &
+exit 0
+'''
+# the logger as the collector meets it: --plan-dump = a plan with every read the collector must never pass on mixed in; --once =
+# what it was handed is recorded (argv, the plan file), then a snapshot file — or, with /w/pw_hang, a process that ignores the
+# timeout's TERM and never ends (a collector stuck in an item)
+FAKE_PON_WATCH = r'''#!/bin/sh
+case " $* " in
+*" --plan-dump "*)
+	printf 'core onu ploamsg\ncore reg 0xBDC00108\nslow onu gpegcg 0 0 0\nslow reg 0xBDC002F4\nslow reg 0xBDC002F8\n'
+	printf 'slow reg 0xBDC0010C\nslow reg 0xbdc00110\nslow proc-onu gtc\nslow proc-onu gtc_clear\nslow proc-onu ictrlg_table\n'
+	printf 'slow onu gtcag\nslow proc-onu tcont_grant\nchange onu vig\nchange proc-onu ictrlg_table\nlatch onu gtcag\n'
+	printf 'slow proc-optic status\n'
+	exit 0;;
+esac
+echo "$*" > /w/pw_argv
+plan=; out=; prev=
+for x in "$@"; do [ "$prev" = -P ] && plan=$x; prev=$x; out=$x; done
+[ -n "$plan" ] && cp "$plan" /w/pw_plan_seen
+touch /w/pw_started
+if [ -f /w/pw_hang ]; then trap '' TERM; while :; do touch /w/pw_tick; sleep 1; done; fi
+echo "HEALTH PLOAM=1 (fake snapshot)" > "$out"
+exit 0
+'''
+FAKE_LOGREAD = r'''#!/bin/sh
+echo "Mon Dec  1 10:00:00 2026 daemon.info earlier: a line from before the trial"
+echo "Mon Dec  1 10:00:01 2026 user.notice omng_agent: experiment E1 started: uci:gpon.onu.omcc_version"
+echo "Mon Dec  1 10:00:02 2026 daemon.info after: a line of the trial"
+'''
+BOUNDED_GPON = GPON_CONFIG.replace("\tlist tvlan '2:41'\n", "\tlist tvlan '2:41'\n\tlist tvlan '5:45'\n")
+# ONE experiment of every kind of change: a value set, an option unset, a list item removed + one added, an absent option set
+BOUNDED_CHANGES = ["uci:gpon.onu.omcc_version=161", "uci:gpon.onu.uvlan=", "uci:gpon.onu.tvlan-=2:41", "uci:gpon.onu.tvlan+=3:42",
+                   "uci:gpon.onu.vendor_id=ALCL"]
+
+
+def uci_parse(text):
+    """an independent reader of a UCI file (never libuci): [(type, name, {option: value | [items]})] in file order — options
+    unordered (a revert re-adds a removed option at its section's end, as any UCI write does), list items in order"""
+    secs, cur = [], None
+    for ln in text.splitlines():
+        w = shlex.split(ln, comments=True)
+        if not w:
+            continue
+        if w[0] == "config":
+            cur = (w[1], w[2] if len(w) > 2 else None, {})
+            secs.append(cur)
+        elif w[0] == "option" and cur is not None:
+            cur[2][w[1]] = w[2] if len(w) > 2 else ""
+        elif w[0] == "list" and cur is not None:
+            cur[2].setdefault(w[1], [])
+            cur[2][w[1]].append(w[2] if len(w) > 2 else "")
+    return secs
+
+
+def bsbx(a, init_timer=True):
+    """a bounded trial's sandbox: the timer-starting init, the logger and logread stand-ins, the OMCI round omcid keeps, a
+    Service Map with its service-level check, the events file"""
+    s = Sbx(a)
+    if init_timer:
+        s.put("etc/init.d/omci_agent", FAKE_INIT_TIMER, 0o755)
+    s.put("usr/sbin/pon_watch", FAKE_PON_WATCH, 0o755)
+    s.put("sbin/logread", FAKE_LOGREAD, 0o755)
+    s.put("etc/config/gpon", BOUNDED_GPON)
+    for n, b in (("omci_first.log", b"OMLG-first\x00\x01"), ("omci_latest.log", b"OMLG-latest\x00\x02"), ("omci.log", b"OMLG-ring")):
+        s.put("var/run/omci-ng/" + n, b)
+    s.put("var/run/omci-ng/service_map.json", json.dumps({"schema": "omci-ng/1", "tool": "service_map", "pid": 555,
+          "service_check": {"state": "watching", "requests": 2, "answers": 1}}))
+    s.put("events.log", "")
+    return s
+
+
+def benv(extra=None):
+    e = {"OMNG_AGENT_TEST_EVENTS": "/w/events.log"}
+    e.update(extra or {})
+    return e
+
+
+def bscene(s, words, extra=None):
+    """the scene: `try --bounded …` in a box.spawn that lives on (its namespace is the unit's: the timer, the collector and the
+    close run in it). -> (spawned, reply or None)"""
+    cmd = "/usr/sbin/omng agent try %s --json >/w/try.out 2>/w/try.err; echo $? >/w/try.rc; while :; do sleep 5; done" % \
+        " ".join(shlex.quote(w) for w in words)
+    sp = s.box.spawn("sh -c %s" % shlex.quote(cmd), env=s.env(benv(extra)))
+    ok = s.box.wait_for("w/try.rc", proc=sp, timeout=90)
+    j = None
+    try:
+        j = json.loads(s.get("try.out") or "")
+    except ValueError:
+        j = None
+    return sp, (j if ok else None)
+
+
+def hist_of(s, eid):
+    return [h for h in (json.loads(x) for x in (s.get("etc/omci-ng/agent/history.jsonl") or "").splitlines() if x)
+            if h.get("id") == eid]
+
+
+def tar_list(s, rel):
+    r = s.sh("tar -tzf /w/%s 2>&1" % rel)
+    return r.stdout.split() if r.returncode == 0 else []
+
+
+def tar_cat(s, rel, member):
+    r = s.sh("tar -xzOf /w/%s %s 2>/dev/null" % (rel, shlex.quote(member)))
+    return r.stdout if r.returncode == 0 else ""
+
+
+def g_bounded(a, C):
+    """W1440 part TU: try --bounded (agent.uc THE BOUNDED TRIAL, ag_timer.c, trial_collect.uc)"""
+    arch = "etc/omci-ng/agent/evidence/E1.tgz"
+    # --- refusals before anything is written (no timer needed)
+    s = bsbx(a, init_timer=False)
+    try:
+        before = s.get("etc/config/gpon")
+        for words, rc_want, what in (
+                (["--bounded", "--revert-after", "121"], 2, "a deadline over 120 s"),
+                (["--bounded", "--revert-after", "29"], 2, "a deadline under 30 s"),
+                (["--wait"], 2, "--wait without --bounded"),
+                (["--bounded", "--keep-if-held"], 2, "--bounded with --keep-if-held"),
+                (["--bounded", "--across-reboot"], 2, "--bounded with --across-reboot")):
+            rc, out, err, j = s.ag("try", "uci:gpon.onu.omcc_version=161", *words, "--json")
+            C(rc == rc_want and s.get("etc/config/gpon") == before and not s.exists("etc/omci-ng/agent/open.json"),
+              "refused, nothing written: " + what, "rc=%s %s" % (rc, (out + err)[-300:]))
+        # too little room on the overlay for the evidence: refused (dry run too), nothing written, no event
+        for kb in ("100", "255"):
+            rc, out, err, j = s.ag("try", *BOUNDED_CHANGES, "--bounded", "--json", env=benv({"OMNG_AGENT_TEST_FREE_KB": kb}))
+            C(rc == 6 and j and j.get("code") == "refused" and ("%s KiB free" % kb) in (j.get("error") or "") and
+              s.get("etc/config/gpon") == before and not s.exists("etc/omci-ng/agent/open.json") and s.get("events.log") == "",
+              "too little room (%s KiB, 256 needed): refused, nothing changed, no event" % kb, out[-400:])
+        rc, out, err, j = s.ag("try", *BOUNDED_CHANGES, "--bounded", "--dry-run", "--json", env=benv({"OMNG_AGENT_TEST_FREE_KB": "100"}))
+        C(rc == 6 and j and "KiB free" in (j.get("error") or ""), "too little room: the dry run says so", out[-300:])
+        rc, out, err, j = s.ag("try", *BOUNDED_CHANGES, "--bounded", "--dry-run", "--json", env=benv({"OMNG_AGENT_TEST_FREE_KB": "256"}))
+        C(rc == 0 and j and j.get("code") == "dry-run", "256 KiB free: the dry run passes (the bound is 192 + 64)", out[-300:])
+        # a change read only at the next boot: no bounded trial (it reverts without a reboot)
+        rc, out, err, j = s.ag("try", "env:bootdelay=4", "--bounded", "--json", env=benv({"OMNG_AGENT_TEST_FREE_KB": "999"}))
+        C(rc == 6 and j and "next boot" in (j.get("error") or "") and "bootdelay=3" in (s.get("env.txt") or ""),
+          "a change read at the next boot: refused", out[-300:])
+        # no revert timer running within 10 s of the apply: reverted at once, refused (never applied without its timer)
+        rc, out, err, j = s.ag("try", *BOUNDED_CHANGES, "--bounded", "--json", env=benv({"OMNG_AGENT_TEST_FREE_KB": "999"}))
+        h = hist_of(s, "E1")
+        C(rc == 6 and j and "timer did not start" in (j.get("error") or "") and uci_parse(s.get("etc/config/gpon")) ==
+          uci_parse(before) and not s.exists("etc/omci-ng/agent/open.json") and len(h) == 1,
+          "no timer: reverted at once, rc 6, the settings as before", out[-300:])
+    finally:
+        s.close()
+
+    # --- THE HUNG COLLECTOR: the deadline reverts all the same, once; the archive keeps what was finished
+    s = bsbx(a)
+    try:
+        s.put("pw_hang", "")
+        before_text = s.get("etc/config/gpon")
+        sp, j = bscene(s, BOUNDED_CHANGES + ["--bounded", "--revert-after", "30"], {"OMNG_AGENT_TEST_FREE_KB": "999"})
+        t = (j or {}).get("trial") or {}
+        C(j and j.get("code") == "applied" and t.get("bounded") is True and t.get("revert_in_s") == 30 and
+          t.get("collect_in_s") == 5 and t.get("archive") == "/" + arch and t.get("keep_if_held") is False,
+          "applied: bounded, 30 s, the collection from 5 s, the archive's path", (s.get("try.out") or "")[-400:] +
+          (s.get("try.err") or "")[-300:])
+        C(s.get("events.log") == "config.change gpon\n", "the apply: ONE config change event (one re-registration) for five "
+          "changes", repr(s.get("events.log")))
+        e = journal_ok(s) or {}
+        C(e.get("bounded", {}).get("collect_s") == 25 and e.get("keep_if_held") is False and e.get("across_reboot") is False,
+          "the journal: bounded, never kept, never across a reboot", json.dumps(e.get("bounded"))[:300])
+        # what a bounded trial refuses while it is open
+        for args, what in ((["confirm"], "confirm"), (["extend", "--by", "60"], "extend"),
+                           (["try", "uci:gpon.onu.uvlan=12", "--join", "E1"], "a join"),
+                           (["do", "reregister"], "do"), (["run", "--", "true"], "run")):
+            rc, out, err, jj = s.ag(*args, "--json")
+            C(rc == 6 and jj and jj.get("code") == "refused" and "bounded trial" in (jj.get("error") or ""),
+              "while it is open: %s refused" % what, out[-300:])
+        C(s.uci("gpon.onu.omcc_version") == "161" and journal_ok(s) is not None, "still on trial after the refusals")
+        s.uptime(3004)
+        C(timer_until(s, lambda: s.exists("var/run/omci-ng/agent.timer.pid"), 20), "the timer runs")
+        time.sleep(3)
+        C(not s.exists("w/pw_started") and not s.exists("pw_started"), "no collector before deadline - 25 s")
+        s.uptime(3006)
+        C(timer_until(s, lambda: s.exists("pw_started"), 40), "the collector started at deadline - 25 s and reached the logger",
+          (s.get("var/run/omci-ng/agent.collect.pid") or "") + (s.get("timer.log") or "")[-300:])
+        pidline = (s.get("var/run/omci-ng/agent.collect.pid") or "").split()
+        C(len(pidline) == 2 and pidline[1] == "E1" and pidline[0] != "0", "its pid file: PID E1", repr(pidline))
+        C(s.uci("gpon.onu.omcc_version") == "161", "the collector hangs: the trial is still in force before the deadline")
+        s.uptime(3031)
+        ok = timer_until(s, lambda: not s.exists("etc/omci-ng/agent/open.json") and timer_ended(s), 60)
+        C(ok and uci_parse(s.get("etc/config/gpon")) == uci_parse(before_text),
+          "the deadline reverted with the collector hung: every setting equal to the saved one (the set, the unset, the list "
+          "items in order, the absent option absent)", (s.get("etc/config/gpon") or "") + (s.get("timer.log") or "")[-400:])
+        C(s.uci("gpon.onu.vendor_id") is None and s.uci("gpon.onu.uvlan") == "10" and s.uci("gpon.onu.tvlan") == "2:41 5:45",
+          "by uci too: vendor_id absent, uvlan 10, tvlan 2:41 5:45", "%s %s %s" % (s.uci("gpon.onu.vendor_id"),
+                                                                           s.uci("gpon.onu.uvlan"), s.uci("gpon.onu.tvlan")))
+        C(s.get("events.log") == "config.change gpon\nconfig.change gpon\n", "the revert: ONE more event (two re-registrations "
+          "in all: the apply and the revert)", repr(s.get("events.log")))
+        h = hist_of(s, "E1")
+        v = (h[-1].get("bounded") if h else None) or {}
+        C(len(h) == 1 and h[0]["outcome"] == "reverted" and h[0]["by_close"] == "timer" and "always reverts" in (h[0]["why"] or ""),
+          "history: ONE close, reverted by the timer at the deadline", json.dumps(h)[:500])
+        C(v.get("collection") == "cut" and v.get("settings_equal") is True and v.get("reverted_at_s") == 31 and
+          v.get("archive") == "/" + arch and (v.get("archive_bytes") or 0) > 0,
+          "verdict: collection cut, settings equal, reverted at 31 s, the archive", json.dumps(v)[:400])
+        line = (s.get("etc/omci-ng/agent/evidence/E1.verdict") or "").strip()
+        C(line == "E1: reverted at 31 s · archive %d bytes, /%s · settings equal to the saved ones: yes" %
+          (v.get("archive_bytes") or -1, arch) and line == v.get("line"), "the verdict line beside the archive", line)
+        st = os.stat(os.path.join(s.w, arch)) if s.exists(arch) else None
+        dst = os.stat(os.path.join(s.w, "etc/omci-ng/agent/evidence"))
+        C(st is not None and (st.st_mode & 0o777) == 0o600 and (dst.st_mode & 0o777) == 0o700 and
+          (os.stat(os.path.join(s.w, "etc/omci-ng/agent/evidence/E1.verdict")).st_mode & 0o777) == 0o600,
+          "the archive 0600, the verdict 0600, the directory 0700", "%o %o" % (st.st_mode if st else 0, dst.st_mode))
+        names = tar_list(s, arch)
+        man = tar_cat(s, arch, "E1/MANIFEST.txt")
+        C(names and names[0].startswith("E1/") and "E1/MANIFEST.txt" in names and "E1/omci/omci_first.log" in names and
+          "E1/omci/omci_latest.log" in names and "E1/service_map.json" in names, "the archive: E1/, the manifest, the OMCI round, "
+          "the Service Map", " ".join(names)[:400])
+        C(tar_cat(s, arch, "E1/omci/omci_first.log") == "OMLG-first\x00\x01", "the OMCI round kept binary, byte for byte")
+        C("collection: CUT at the revert (by timer); item counters was in progress" in man and "item omci: ok" in man and
+          "item service_map: ok" in man and "item us_grant:" in man and "change uci:gpon.onu.omcc_version: 160 -> 161" in man,
+          "the manifest: cut, the item in progress named, the items before it, the changes", man[-900:])
+        C(not s.exists("var/run/omci-ng/agent.collect.pid") and not s.exists("tmp/agent_evidence.E1"),
+          "the collector's pid file and its stage are gone")
+        m0 = os.stat(os.path.join(s.w, "pw_tick")).st_mtime if s.exists("pw_tick") else None
+        time.sleep(3)
+        C(m0 is not None and os.stat(os.path.join(s.w, "pw_tick")).st_mtime == m0, "the hung item is dead after the revert (its "
+          "session killed: the loop ignoring TERM stopped)")
+        # what the collector handed the logger: the allow rule
+        plan = s.get("pw_plan_seen") or ""
+        argv = s.get("pw_argv") or ""
+        never = ("0xBDC002F8", "0xBDC0010C", "0xbdc00110", "proc-onu gtc\n", "gtc_clear", "ictrlg_table", "gtcag", "change ", "latch ")
+        C(plan and all(x not in plan for x in never) and "slow proc-onu tcont_grant" in plan and "slow reg 0xBDC002F4" in plan and
+          "core onu ploamsg" in plan, "the logger's plan: the allow rule kept core / slow, dropped every forbidden read", plan)
+        C(argv and "--latch" not in argv and "--collect-personal" not in argv and "--omci-trace  --omci-mib " in argv and
+          "--once" in argv and "/var/run/" not in argv.split("-d ")[1].split()[0], "the logger's argv: no --latch, no consent, "
+          "its own directory", argv)
+        # A SECOND REVERT NEVER HAPPENS: a person's revert, the boot step, a respawned timer
+        rc, out, err, jj = s.ag("revert", "--json")
+        C(rc == 7 and jj and jj.get("code") == "nothing-open", "a second revert (a person's): nothing open", out[-200:])
+        tp = s.box.spawn("/usr/sbin/omng agent timer", env=s.env(benv()))
+        C(timer_until(s, lambda: tp.poll() is not None, 30), "a respawned timer ends at once (no open experiment)")
+        rc, out, err, _ = s.ag("boot")
+        C(len(hist_of(s, "E1")) == 1 and s.get("events.log") == "config.change gpon\nconfig.change gpon\n" and
+          uci_parse(s.get("etc/config/gpon")) == uci_parse(before_text), "no second revert: one close in history, two events, the "
+          "settings unchanged after the person's revert, a timer's restart and the boot step", repr(s.get("events.log")))
+        s.box.stop(sp)
+    finally:
+        s.close()
+
+    # --- THE COMPLETE COLLECTION: the archive is whole on the overlay BEFORE the revert; --wait answers the verdict
+    s = bsbx(a)
+    try:
+        before_text = s.get("etc/config/gpon")
+        sp, j = bscene(s, ["uci:gpon.onu.omcc_version=161", "--bounded", "--revert-after", "30", "--wait"],
+                       {"OMNG_AGENT_TEST_FREE_KB": "999"})
+        # (--wait: the reply comes after the revert; the scene's try is still waiting now)
+        C(j is None or j.get("code") != "applied", "--wait: no reply before the revert")
+        s.uptime(3006)
+        C(timer_until(s, lambda: s.exists(arch) and not s.exists("tmp/agent_evidence.E1"), 60),
+          "the collector packed the archive", (s.get("timer.log") or "")[-300:])
+        C(s.uci("gpon.onu.omcc_version") == "161" and (journal_ok(s) or {}).get("state") == "trial",
+          "the evidence is on the overlay while the trial is still in force (BEFORE the revert)")
+        man = tar_cat(s, arch, "E1/MANIFEST.txt")
+        items = re.findall(r"^item (\w+): .*?, (\d+) ms, (\d+) bytes", man, re.M)
+        C([i[0] for i in items] == ["omci", "service_map", "vlan_hw", "qos_hw", "us_grant", "counters", "service_check", "syslog"]
+          and "collection: complete" in man, "the manifest: the eight items in their order, each timed, complete", man[-1200:])
+        sl = tar_cat(s, arch, "E1/syslog.txt")
+        C(sl.startswith("Mon Dec  1 10:00:01 2026 user.notice omng_agent: experiment E1 started:") and "after:" in sl and
+          "earlier:" not in sl, "the system log from the trial's own start line", sl[:300])
+        sc = json.loads(tar_cat(s, arch, "E1/service_check.json") or "{}")
+        C((sc.get("service_check") or {}).get("requests") == 2, "the service-level check's counters", json.dumps(sc)[:200])
+        s.uptime(3031)
+        C(timer_until(s, lambda: s.exists("try.rc"), 60), "--wait returned after the revert", (s.get("try.err") or "")[-300:])
+        j = json.loads(s.get("try.out") or "{}")
+        v = j.get("verdict") or {}
+        C(j.get("code") == "applied" and v.get("collection") == "complete" and v.get("settings_equal") is True and
+          v.get("reverted_at_s") == 31 and (s.get("try.rc") or "").strip() == "0", "--wait: the apply's reply with its verdict, "
+          "collection complete", (s.get("try.out") or "")[-500:])
+        C(uci_parse(s.get("etc/config/gpon")) == uci_parse(before_text), "the settings equal to the saved ones")
+        s.box.stop(sp)
+    finally:
+        s.close()
+
+    # --- THE ARCHIVE'S BOUND (192 KiB on the overlay): items left out from the BOTTOM until it fits, the manifest says which
+    s = bsbx(a)
+    try:
+        s.put("var/run/omci-ng/omci_latest.log", os.urandom(150 * 1024))
+        s.put("var/run/omci-ng/service_map.json", os.urandom(100 * 1024))
+        sp, j = bscene(s, ["uci:gpon.onu.omcc_version=161", "--bounded", "--revert-after", "30"], {"OMNG_AGENT_TEST_FREE_KB": "999"})
+        s.uptime(3006)
+        C(timer_until(s, lambda: s.exists(arch) and not s.exists("tmp/agent_evidence.E1"), 60), "bound: the collector packed")
+        n = os.path.getsize(os.path.join(s.w, arch)) if s.exists(arch) else -1
+        names = tar_list(s, arch)
+        man = tar_cat(s, arch, "E1/MANIFEST.txt")
+        gone = re.findall(r"^left out: (\w+) ", man, re.M)
+        C(0 < n <= 192 * 1024 and "E1/omci/omci_latest.log" in names and "E1/service_map.json" not in names and
+          gone == ["syslog", "counters", "us_grant", "qos_hw", "vlan_hw", "service_map"],
+          "bound: %d bytes <= 192 KiB, the OMCI round kept, the rest left out from the bottom (%s)" % (n, ", ".join(gone)),
+          man[-700:])
+        s.uptime(3031)
+        C(timer_until(s, lambda: not s.exists("etc/omci-ng/agent/open.json") and timer_ended(s), 60), "bound: reverted")
+        s.box.stop(sp)
+    finally:
+        s.close()
+
+    # --- A PERSON'S REVERT BEFORE THE COLLECTION: at once, the archive a manifest saying so
+    s = bsbx(a)
+    try:
+        before_text = s.get("etc/config/gpon")
+        sp, j = bscene(s, BOUNDED_CHANGES + ["--bounded", "--revert-after", "30"], {"OMNG_AGENT_TEST_FREE_KB": "999"})
+        rc, out, err, jj = s.ag("revert", "--json", env=benv())
+        v = (jj or {}).get("verdict") or {}
+        man = tar_cat(s, arch, "E1/MANIFEST.txt")
+        C(rc == 0 and v.get("collection") == "not-started" and v.get("settings_equal") is True and
+          "collection: NOT STARTED: the trial was reverted (by person)" in man and uci_parse(s.get("etc/config/gpon")) ==
+          uci_parse(before_text) and s.get("events.log") == "config.change gpon\nconfig.change gpon\n",
+          "a person's revert before the collection: at once, not-started, settings equal, one event each way", out[-500:])
+        s.box.stop(sp)
+    finally:
+        s.close()
+
+    # --- A BOOT INSIDE THE TRIAL restores before omcid starts, and the archive says it was interrupted
+    for collected in (False, True):
+        s = bsbx(a)
+        try:
+            before_text = s.get("etc/config/gpon")
+            sp, j = bscene(s, BOUNDED_CHANGES + ["--bounded", "--revert-after", "30"], {"OMNG_AGENT_TEST_FREE_KB": "999"})
+            C(j and j.get("code") == "applied", "boot%s: applied" % (" after the collection" if collected else ""))
+            if collected:
+                s.uptime(3006)
+                C(timer_until(s, lambda: s.exists(arch) and not s.exists("tmp/agent_evidence.E1"), 60), "boot: the archive packed first")
+            s.box.stop(sp)                     # the power cut: the timer, any collector, the RAM are gone
+            for d in ("var/run/omci-ng", "tmp"):
+                shutil.rmtree(os.path.join(s.w, d), ignore_errors=True)
+                os.makedirs(os.path.join(s.w, d))
+            s.put("proc/sys/kernel/random/boot_id", BOOT2 + "\n")
+            s.uptime(20)
+            C(s.uci("gpon.onu.omcc_version") == "161", "boot: the trial's values are on flash after the cut")
+            rc, out, err, _ = s.ag("boot", env=benv())
+            h = hist_of(s, "E1")
+            v = (h[-1].get("bounded") if h else None) or {}
+            C(rc == 0 and uci_parse(s.get("etc/config/gpon")) == uci_parse(before_text) and not s.exists("etc/omci-ng/agent/open.json")
+              and len(h) == 1 and h[0]["by_close"] == "boot", "boot%s: the saved settings back, one close by the boot step" %
+              (" after the collection" if collected else ""), err[-300:])
+            C(s.get("events.log").count("config.change") == 1, "boot: no event at the boot (nothing runs to read it yet)",
+              repr(s.get("events.log")))
+            man = tar_cat(s, arch, "E1/MANIFEST.txt")
+            C(v.get("collection") == "interrupted" and v.get("reverted_at_s") is None and
+              "collection: INTERRUPTED" in man and (("collection: complete" in man and "item omci: ok" in man) if collected else
+                                                    "nothing had been collected" in man),
+              "boot%s: the archive says it was interrupted" % (" after the collection" if collected else ""), man[-600:])
+            C("at the boot after a restart (the trial was interrupted)" in (s.get("etc/omci-ng/agent/evidence/E1.verdict") or ""),
+              "boot: the verdict line says so", s.get("etc/omci-ng/agent/evidence/E1.verdict") or "")
+        finally:
+            s.close()
+
+    # --- the collector's own source: no driver path of its own, the reads it never makes named only in its deny rule
+    src = open(getattr(a, "collect_uc", None) or os.path.join(AGENT, "trial_collect.uc")).read()
+    code = "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("//"))
+    C("/proc/driver" not in code and "/proc/driver/onu/gtc" not in code, "trial_collect.uc names no /proc/driver path in its code")
+    C(not re.search(r"--latch|collect-personal", code), "trial_collect.uc never passes --latch or --collect-personal")
+    # the logger's REAL plan through the allow rule: what is left loads in the image's pon_watch (its own validator, rc 0)
+    s = Sbx(a)
+    try:
+        s.put("t_plan.uc", "'use strict';\nconst C = loadfile('/w/agentlib/trial_collect.uc')()({ root: '', sh: function(c, t) { "
+              "const p = require('fs').popen(c, 'r'); const o = p.read('all'); return { rc: p.close(), out: o }; }, q: function(x) { "
+              "return \"'\" + replace('' + x, \"'\", \"'\\\\''\") + \"'\"; } });\nconst r = C.plan_allow('/usr/sbin/pon_watch', 20);\n"
+              "print(r.error ?? r.text);\n")
+        r = s.sh("ucode /w/t_plan.uc > /w/real.plan; /usr/sbin/pon_watch -P /w/real.plan --plan >/dev/null 2>/w/plan.err; echo rc=$?")
+        plan = s.get("real.plan") or ""
+        C("rc=0" in r.stdout and plan.count("\n") > 50 and "0xBDC002F8" not in plan and "ictrlg_table" not in plan and
+          not re.search(r"^(change|latch) ", plan, re.M), "the image's logger plan, allowed: %d lines, accepted by pon_watch "
+          "itself, no GTC_REJ_TC, no change / latch tier" % plan.count("\n"), r.stdout[-200:] + (s.get("plan.err") or "")[-300:])
+    finally:
+        s.close()
+    # the archive's directory is in no export: the logger names no path of the agent's journal
+    pw = open(PON_WATCH_C).read() if os.path.exists(PON_WATCH_C) else ""
+    C(pw and "omci-ng/agent" not in pw and "agent/evidence" not in pw, "pon_watch.c names neither /etc/omci-ng/agent nor its evidence")
+
+
 def g_r5(a, C):
     """W1334 part R5: R-1 a trial keeps its opener's origin (a join across origins refused by name); R-3 a service change with no
     recorded prior state fails by name; the boot step's once-only cleaning of an older firmware's run lines"""
@@ -6588,6 +7097,179 @@ def g_r5(a, C):
         s.close()
 
 
+# ===================================================================================================================== W1446 RU
+# TASKS #871: `omng agent model_report` — the "this model works on my line" document (STATUS_SCHEMA §43). The test that matters:
+# it carries NO value of the unit's identity whatever the documents it reads hold (planted below, searched in the output)
+MODEL_CANARIES = dict(CANARY, key="CANPKEY0001", label="CANPLABEL", equip="CANEQUIP77", oltver="CANOLTVER21", svcid="CANSVCID",
+                      mac="CA:NA:00:C0:FF:EE", addr="10.77.66.55", matched="CANMATCHDEV", presented="CANPRESENTED")
+MODEL_FID = {"g": 2, "l": "runs", "s": "firmware", "k": 40, "i": 3, "u": 2, "z": 12, "ua": ["263.5", "11.8"],
+             "asks": ["hw_ont_dump"], "asked_unknown": [{"attr": "263.5", "reads": 3}]}
+
+
+def model_put(s, o5_s=8000, delivered="yes", fidelity=True):
+    """the documents model_report reads, each holding the unit's identity where its daemon would (the canaries): the sandbox's
+    clock at 9000 s, the line in O5 for o5_s s"""
+    K = MODEL_CANARIES
+    s.put("proc/uptime", "9000.00 100.00\n")
+    mon_put(s, 5, False)
+    pd = json.loads(json.dumps(PERSONA_DOC))
+    p = pd["persona"]
+    p["key"], p["label"] = K["key"], K["label"]
+    p["base"]["matched"] = {"device": K["matched"], "label": K["label"], "vendor_id": "SYNB", "equipment_id_prefix": K["equip"]}
+    p["presented"] = [{"class": 256, "attr": 2, "value": K["serial"]}, {"class": 2, "attr": 1, "value": K["presented"]}]
+    p["fidelity"] = json.loads(json.dumps(MODEL_FID)) if fidelity else None
+    s.put("var/run/omci-ng/persona.json", json.dumps(pd))
+    s.put("var/run/omci-ng/omcid.json", json.dumps({"schema": "omci-ng/1", "tool": "omcid", "pid": 555, "omcid": {
+        "olt": {"known": True, "vendor_id": "HWTC", "equipment_id": K["equip"], "version": K["oltver"], "set_mono_ms": 9000},
+        "reregistrations": {"count": 2, "active": False, "last": None},
+        "identity": {"serial": K["serial"], "password": K["ploam"], "loid": K["loid"], "lpwd": K["lpwd"], "mac": K["mac"]}},
+        "uptime_s": 1, "updated_s": 1}))
+    s.put("proc/201/comm", "omci_ngd\n")
+    s.put("var/run/omci-ng/events.json", json.dumps({"schema": "omci-ng/1", "tool": "ngd_events", "pid": 201, "ngd_events": {
+        "ploam_state": {"current": 5, "previous": 4, "since_ms": (9000 - o5_s) * 1000}, "timeline": [], "ploam": []},
+        "uptime_s": 1, "updated_s": 1}))
+    s.put("var/run/omci-ng/service_map.json", json.dumps({"tool": "service_map", "v": 1, "pid": 555, "services": [
+        {"id": K["svcid"], "role": "unicast", "purpose": "internet", "delivered": delivered, "mc": False, "absent_uni": False,
+         "gem_ports": [{"id": 1201, "tcont": {"inst": 32769, "alloc_id": 1201}}], "us": [{"olt_vid": 12, "router_vid": 12}],
+         "ip_host": {"address": K["addr"], "mac": K["mac"]}},
+        {"id": "tv", "role": "broadcast", "purpose": "tv", "delivered": "no", "mc": True}]}))
+    s.put("var/run/omci-ng/olt_asked.json", json.dumps({"schema": "omci-ng/1", "tool": "omcid", "pid": 555, "olt_asked": {
+        "asked": [{"class": 256, "action": "get", "answer": "carried_out", "result": 0, "n": 3, "instances": [0]},
+                  {"class": 256, "action": "get", "answer": "kept", "result": 0, "n": 2, "instances": [0]},
+                  {"class": 262, "action": "set", "answer": "carried_out", "result": 0, "n": 4, "instances": [32769]}]},
+        "uptime_s": 1, "updated_s": 1}))
+    s.put("etc/peterpon_release", 'PETERPON_NAME="Peter-Pon"\nPETERPON_REVISION="r695"\n')
+
+
+def model_leaks(text):
+    """the planted identity values found in a text (the env's serial HWTC12345678 too)"""
+    return [k for k, v in MODEL_CANARIES.items() if v in text] + (["env serial"] if "12345678" in text else [])
+
+
+def g_modelreport(a, C):
+    """TASKS #871 (W1446 part RU): model_report answers while the API is off with no heartbeat; every field from its document
+    (the persona's model and fidelity, the OLT's maker and version, the hour in O5 from omci_ngd's ploam_state, the Service
+    Map's services, the OLT's requests summed by class and action); ready = an hour in O5 + an internet service delivered; a
+    dead omcid's documents are not taken; --original; NO planted identity value in the JSON or the text, and the document
+    validates and survives both strip modes (status_check.py) unchanged"""
+    s = Sbx(a, enabled=False)
+    try:
+        model_put(s)
+        rc, out, err, j = s.ag("model_report", "--json")
+        up = bool(rc == 0 and j and j.get("code") == "model_report" and j.get("report") == "model_works" and j.get("v") == 1)
+        C(up, "model_report: answers while the agent API is off", out[:300] + err)
+        if not up:
+            return
+        C(not s.exists("var/run/omci-ng/agent.beat"), "model_report: no heartbeat")
+        C(j["ready"] == {"ok": True, "need_o5_s": 3600, "why": None} and j["line"] == {"ploam": 5, "o5_s": 8000, "hours_o5": 2,
+          "reregistrations": 2}, "model_report: ready after an hour in O5 with internet delivered; the line's hours, re-registrations",
+          json.dumps([j["ready"], j["line"]]))
+        p = PERSONA_V2
+        C(j["model"] == {"device": p["name"], "model_key": p["model_key"], "family": p["family"]["name"], "mode": p["mode"]["name"]}
+          and j["build"] == {"revision": "r695"}, "model_report: the model from persona.json, the revision", json.dumps(j["model"]))
+        C(j["fidelity"] == MODEL_FID and j["asked_unknown"] == MODEL_FID["asked_unknown"],
+          "model_report: persona.fidelity as it is, asked_unknown from it", json.dumps(j["fidelity"]))
+        C(j["olt"] == {"vendor": "HWTC"}, "model_report: the OLT's maker code only (its version and equipment id are personal)",
+          json.dumps(j["olt"]))
+        C(j["services"] == [{"role": "unicast", "purpose": "internet", "delivered": "yes", "internet": True},
+                            {"role": "broadcast", "purpose": "tv", "delivered": "no", "internet": False}],
+          "model_report: the services' role / purpose / delivered only", json.dumps(j["services"]))
+        C(j["requests"] == [{"class": 256, "action": "get", "n": 5}, {"class": 262, "action": "set", "n": 4}] and
+          j["requests_cut"] is False and j["original_is_model"] == "unknown",
+          "model_report: the requests summed by class and action (answers merged); original_is_model unknown by default",
+          json.dumps(j["requests"]))
+        rct, txt, errt, _ = s.ag("model_report")
+        C(rct == 0 and "ready yes" in txt and "HWTC" in txt, "model_report (text): the model, the OLT, ready", txt[:300])
+        ins = "".join(s.get(f) or "" for f in ("env.txt", "var/run/omci-ng/persona.json", "var/run/omci-ng/omcid.json",
+                                               "var/run/omci-ng/service_map.json"))
+        C(sorted(model_leaks(ins)) == sorted(list(MODEL_CANARIES) + ["env serial"]),
+          "model_report: every identity value is planted in the documents it reads (the search below measures)",
+          str(sorted(set(MODEL_CANARIES) - set(model_leaks(ins)))))
+        C(not model_leaks(out) and not model_leaks(txt), "model_report: no planted identity value in the JSON or the text",
+          str(model_leaks(out) + model_leaks(txt)))
+        doc = os.path.join(s.w, "tmp/model_report.json")
+        with open(doc, "w") as f:
+            f.write(out)
+        r = subprocess.run([sys.executable, STATUS_CHECK, "--tool", "model_report"] +
+                           sum((["--canary", v] for v in MODEL_CANARIES.values()), []) + [doc], capture_output=True, text=True)
+        C(r.returncode == 0, "model_report: validates against the schema with every canary (status_check.py)",
+          r.stdout[-400:] + r.stderr[-400:])
+        for keep in ([], ["--keep-personal"]):
+            r = subprocess.run([sys.executable, STATUS_CHECK, "--strip-personal"] + keep + ["--tool", "model_report", doc],
+                               capture_output=True, text=True)
+            C(r.returncode == 0 and json.loads(r.stdout or "null") == json.loads(out) and not model_leaks(r.stdout),
+              "model_report: the strip%s keeps the public body whole, no identity value" % (" --keep-personal" if keep else ""),
+              r.stdout[:300] + r.stderr[-200:])
+        # --personal (the logger, with the owner's consent): the OLT's version and equipment id, nothing else more; the strip
+        # without consent removes exactly those, with consent keeps them
+        rcp, outp, errp, jp = s.ag("model_report", "--personal", "--json")
+        pub = json.loads(out)
+        withp = json.loads(json.dumps(pub))
+        withp["olt"].update({"version": MODEL_CANARIES["oltver"], "equipment_id": MODEL_CANARIES["equip"]})
+        C(rcp == 0 and jp == withp and sorted(model_leaks(outp)) == ["equip", "oltver"],
+          "model_report --personal: the OLT's version and equipment id added, no other identity value",
+          json.dumps((jp or {}).get("olt")) + str(model_leaks(outp)))
+        docp = os.path.join(s.w, "tmp/model_report_personal.json")
+        with open(docp, "w") as f:
+            f.write(outp)
+        for keep, want in (([], pub), (["--keep-personal"], withp)):
+            r = subprocess.run([sys.executable, STATUS_CHECK, "--strip-personal"] + keep + ["--tool", "model_report", docp],
+                               capture_output=True, text=True)
+            C(r.returncode == 0 and json.loads(r.stdout or "null") == want,
+              "model_report --personal, strip%s: %s" % (" --keep-personal" if keep else "",
+                                                         "both kept" if keep else "exactly the OLT's version and equipment id removed"),
+              r.stdout[:300] + r.stderr[-200:])
+        rv = ref_verb_rcs(ref_parse(open(getattr(a, "guide", None) or GUIDE).read()))
+        mem = set(j) | set(j["ready"]) | set(j["model"]) | set(j["build"]) | set(j["olt"]) | set(j["line"])
+        mem -= {"ok", "code"}
+        C(not (mem - rv["model_report"]["out"]), "model_report: every member is in the reference's out line",
+          str(sorted(mem - rv["model_report"]["out"])))
+        rc, out, err, j = s.ag("model_report", "--original", "yes", "--json")
+        C(rc == 0 and j and j["original_is_model"] == "yes", "model_report --original yes", out[:200])
+        rc, out, err, j = s.ag("model_report", "--original", "maybe", "--json")
+        C(rc == 2 and j and j["code"] == "usage", "model_report --original maybe: rc 2 usage", out[:200])
+        # not ready: under an hour in O5; then an hour but nothing delivered (and no statement)
+        model_put(s, o5_s=1200)
+        rc, out, err, j = s.ag("model_report", "--json")
+        C(rc == 0 and j and j["ready"]["ok"] is False and "an hour" in j["ready"]["why"] and j["line"]["o5_s"] == 1200 and
+          j["line"]["hours_o5"] == 0, "model_report: 20 min in O5 -> not ready, why: the hour", json.dumps((j or {}).get("ready")))
+        model_put(s, delivered="no", fidelity=False)
+        rc, out, err, j = s.ag("model_report", "--json")
+        C(rc == 0 and j and j["ready"]["ok"] is False and "no internet service" in j["ready"]["why"] and j["fidelity"] is None and
+          j["asked_unknown"] is None, "model_report: nothing delivered -> not ready; no statement -> fidelity null",
+          json.dumps([(j or {}).get("ready"), (j or {}).get("fidelity")]))
+        # a dead omcid: its documents are not this line's
+        s.omcid(False)
+        rc, out, err, j = s.ag("model_report", "--json")
+        C(rc == 0 and j and j["model"]["device"] is None and j["fidelity"] is None and j["olt"]["vendor"] is None and
+          j["requests"] is None and j["services"] is None and j["ready"]["ok"] is False,
+          "model_report: no omcid running -> its documents not taken", out[:400])
+    finally:
+        s.close()
+
+
+def model_status_json(a):
+    """test-status-json's model_report document: the scenario above with --personal (the OLT's version and equipment id, the
+    personal fields the strip test plants), its canaries every other planted identity value"""
+    s = Sbx(a, enabled=False)
+    try:
+        model_put(s)
+        rc, out, err, j = s.ag("model_report", "--personal", "--json")
+        if rc != 0 or not j:
+            print("BROKEN PROBE: model_report made no document (%s)" % err[-300:])
+            return 2
+        d = os.path.join(a.status_json, "model_report")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "model_report.json"), "w") as f:
+            f.write(out)
+        with open(os.path.join(d, "model_report.canaries"), "w") as f:
+            f.write("".join(v + "\n" for k, v in MODEL_CANARIES.items() if k not in ("equip", "oltver")))
+        print("agent_test --status-json: %s" % os.path.join(d, "model_report.json"))
+        return 0
+    finally:
+        s.close()
+
+
 GROUPS = [("read", g_read), ("events", g_events), ("readclears", g_readclears), ("trial", g_trial), ("attempts", g_attempts),
           ("doors", g_doors), ("crash", g_crash), ("timer", g_timer), ("timerterm", g_timer_term), ("svccheck", g_timer_svc),
           ("agentev", g_agentev),
@@ -6598,7 +7280,7 @@ GROUPS = [("read", g_read), ("events", g_events), ("readclears", g_readclears), 
           # W1116 (TASKS #702 item 10): every option the keys topic lists, as try takes it
           ("keystry", g_keystry),
           ("idle", g_idle), ("issue", g_issue), ("tokenleak", g_tokenleak), ("reach", g_reach), ("closer", g_closer),
-          ("service", g_service), ("inspect", g_inspect), ("costs", g_costs), ("runsave", g_runsave),
+          ("service", g_service), ("inspect", g_inspect), ("costs", g_costs), ("runsave", g_runsave), ("runmask", g_runmask),
           # W1195 (W1189 package A): the owner's rows, profile:FILE, the identity door's value rule, get profile:, help profile
           ("profile", g_profile),
           # W1334 part R2b: a custom profile itself as a trial change; get file: at the status documents' bounds
@@ -6608,6 +7290,8 @@ GROUPS = [("read", g_read), ("events", g_events), ("readclears", g_readclears), 
           # W1037 (W1032 R3 #1-#13)
           ("effects", g_effects), ("envfail", g_envfail), ("door", g_door), ("join", g_join), ("privacy", g_privacy),
           ("runlock", g_runlock), ("bounds", g_bounds), ("clock", g_clock),
+          # W1440 part TU: the bounded trial (the deadline always, its evidence first, one revert, the boot restores)
+          ("bounded", g_bounded),
           # W1042 (the r672 spare test): F3 rpcd never blocked
           ("rpcdlive", g_rpcdlive),
           # W1044 O2: a command's real start and close
@@ -6628,7 +7312,9 @@ GROUPS = [("read", g_read), ("events", g_events), ("readclears", g_readclears), 
           ("moduleoff", g_moduleoff),
           # W1334 part R5: a credential never recorded unrecognised (the facts in batches, a try with unread facts refused); R-1, R-3,
           # the boot step's cleaning of an older firmware's run lines
-          ("credfail", g_credfail), ("r5", g_r5)]
+          ("credfail", g_credfail), ("r5", g_r5),
+          # W1446 part RU (TASKS #871): the model report — every field from its document, nothing of the unit's identity
+          ("modelreport", g_modelreport)]
 
 # ===================================================================================================================== mutants
 # (file, needle, replacement, the group that must fail)
@@ -6745,12 +7431,37 @@ MUTANTS = [
     ("agent.uc", "\t\tconst changes = length(cancels) ? cancels : length(lost) ? [] : snap;",
      "\t\tconst changes = length(cancels) ? cancels : snap;", None, "runsave"),
     ("agent.uc", "match(env.pp_reset ?? '', /^[0-9]+$/)", "match(env.pp_reset ?? '', /^x$/)", None, "runsave"),
-    ("agent.uc", "\t\t\tshown_argv = replace(shown_argv, v, '(hidden)');", "\t\t\tshown_argv = shown_argv;", None, "runsave"),
+    ("agent.uc", "\t\tline = replace(line, v, '(hidden)');", "\t\tline = line;", None, "runsave"),
     ("agent.uc", "\tfor (let k in CRED_KEYS) {", "\tfor (let k in []) {", None, "runsave"),
-    ("agent.uc", "\t\tif (ENV_CRED[t] == 'credential' && env)", "\t\tif (false)", None, "runsave"),
+    # (W1433 part AU1: the U-Boot credentials' VALUES off — runsave's fw_setenv nPassword case is hidden by its KEY now, so the
+    #  value rule is pinned by runmask's twin case: the ASCII of the env's hex nPassword, typed with no key)
+    ("agent.uc", "\t\tif (ENV_CRED[t] == 'credential' && env)", "\t\tif (false)", None, "runmask"),
+    # W1433 part AU1 (runmask): each rule of a run's command line in the history off; the 'credential' filter dropped (the audit's
+    # patch: goi_config's value hidden as if a credential); the capture whole again; the command's own timeout gone; the boot word's
+    # ${ built into the regexp as written
+    ("agent.uc", "\t\t(m, pre, name, eq) => (pre ?? '') + name + eq + '(hidden)');   // agent-mutant:cred_key_eq",
+     "\t\t(m) => m);", None, "runmask"),
+    ("agent.uc", "\t\t(m, head) => head + ' (hidden)');                      // agent-mutant:cred_key_setenv", "\t\t(m) => m);", None,
+     "runmask"),
+    ("agent.uc", "\t\t\t\tpush(forms, join('', map(hx, (x) => chr(x))));   // agent-mutant:cred_ascii_twin", "\t\t\t\t;", None,
+     "runmask"),
+    ("agent.uc", "\t\t\t\t'(hidden)');                                   // agent-mutant:cred_hex_twin", "\t\t\t\t(m) => m);",
+     None, "runmask"),
+    ("agent.uc", "\t\tif (ENV_CRED[t] == 'credential' && env)", "\t\tif (env)", None, "runmask"),
+    ("agent.uc", "\t\tconst x = sh(sprintf('set -o pipefail; { timeout %d %s 2>&1 >&3 3>&- </dev/null | tail -c %d >%s 3>&-; } 3>&1 | ' +\n"
+     "\t\t\t'tail -c %d >%s', tmo, argv_cmd(words), RUN_TAIL, q(dir + '/err'), RUN_TAIL, q(dir + '/out')), tmo + 10);",
+     "\t\tconst x = sh(sprintf('%s >%s 2>%s </dev/null', argv_cmd(words), q(dir + '/out'), q(dir + '/err')), tmo);", None, "runmask"),
+    ("agent.uc", "\t\tconst x = sh(sprintf('set -o pipefail; { timeout %d %s 2>&1 >&3 3>&- </dev/null | tail -c %d >%s 3>&-; } 3>&1 | ' +\n"
+     "\t\t\t'tail -c %d >%s', tmo, argv_cmd(words),",
+     "\t\tconst x = sh(sprintf('set -o pipefail; { %s 2>&1 >&3 3>&- </dev/null | tail -c %d >%s 3>&-; } 3>&1 | ' +\n"
+     "\t\t\t'tail -c %d >%s', argv_cmd(words),", None, "runmask"),
+    ("agent.uc", "\t\t\t\tconst re = regexp('^' + join('', map(match(w, /\\$\\{[A-Za-z0-9_]*\\}|\\$[A-Za-z0-9_]+|[A-Za-z0-9_]+|./g), (x) =>\n"
+     "\t\t\t\t\t(length(x[0]) > 1 && substr(x[0], 0, 1) == '$') ? '[A-Za-z0-9_]*' :\n"
+     "\t\t\t\t\tmatch(x[0], /^[A-Za-z0-9_]+$/) ? x[0] : '.*')) + '$');   // agent-mutant:boot_word",
+     "\t\t\t\tconst re = regexp('^' + replace(w, /\\$\\{[^}]*\\}|\\$[A-Za-z0-9_]+/g, '[A-Za-z0-9_]*') + '$');", None, "runmask"),
     ("agent.uc", "\tif (substr('' + c.target, 0, 5) == 'file:' || length(t) > 120)", "\tif (false)", None, "runsave"),
     # 12: a reply member its reference lacks (the strict reply check) 
-    ("agent.uc", "\t\trestarted: r.restarted ?? [], olt: rep, error:", "\t\trestarted: r.restarted ?? [], olt: rep, spare: 1, error:", None,
+    ("agent.uc", "\t\trestarted: r.restarted ?? [], olt: x.rep, error:", "\t\trestarted: r.restarted ?? [], olt: x.rep, spare: 1, error:", None,
      "trial"),
     # 13: the http topic without its codes
     ("GUIDE.md", "\ncodes JSON-RPC error", "\ncodez JSON-RPC error", "guide", "read"),
@@ -6826,7 +7537,7 @@ MUTANTS = [
     # F3: an option the registry does not know read as `live` again
     ("../common/gpon_keys_facts.c", 'if (k) omng_json_str(sb, k->effect); else omng_json_str(sb, gk_registry_covers(key) ? "none" : "unknown");',
      'if (k) omng_json_str(sb, k->effect); else omng_json_str(sb, "live");', "c", "read"),
-    ("agent.uc", "\t\t\t\tif (c.note)\n\t\t\t\t\tprint('    ' + c.note + '\\n');\n", "", None, "trial"),
+    ("agent.uc", "\t\t\tif (c.note)\n\t\t\t\tprint('    ' + c.note + '\\n');\n", "", None, "trial"),
     # F5: who STARTED it printed as who closed it
     ("agent.c", "const char *closer = byc[0] ? byc : by;", "const char *closer = by;", "c", "timer"),
     # F6: the agent event's time from the wall clock again (it moves between reads); the ring's kind not renamed; the started
@@ -6844,7 +7555,7 @@ MUTANTS = [
     ("GUIDE.md", "uci set omci_agent.main.enabled=0; uci commit omci_agent; /etc/init.d/omci_agent reload",
      "uci set omci_agent.main.enabled=1", "guide", "read"),
     # W1004: a topic's size in the index not the size the applet cuts (the fresh reader budgets on it)
-    ("GUIDE.md", "\nsafety ", "\nsafety 1", "guide", "read"),
+    ("GUIDE.md", "(TARGET grammar)\nsafety ", "(TARGET grammar)\nsafety 1", "guide", "read"),
     # W1004: the parser's range check gone (events --wait 99 accepted)
     ("agent.c", "if (parse_u32_full(v, 10, &x) || x < o->lo || (o->hi && x > o->hi)) {", "if (parse_u32_full(v, 10, &x)) {", "c", "ref"),
     # W1004: the reference's exit topic loses a code (the fresh reader then answers it wrong)
@@ -6864,11 +7575,12 @@ MUTANTS = [
     # switching off leaves the user's sessions alive
     ("ag_auth.c", "\tif (r->changed) r->sessions = sessions_kill(d->user);\n\treturn AG_OK;\n}", "\treturn AG_OK;\n}", "c", "auth"),
     # the ACL group grants page too (the real rpcd must refuse it)
-    ("rpcd/omci-agent.json", '"inspect", "wait", "telemetry" ]', '"inspect", "wait", "telemetry", "page" ]', "acl", "login"),
+    ("rpcd/omci-agent.json", '"inspect", "wait", "telemetry", "model_report" ]', '"inspect", "wait", "telemetry", "model_report", "page" ]', "acl", "login"),
     # an agent call does not restart the idle count
     ("ag_auth.c", "\t\t\thave = true;\n\t\t\tlast = now;", "\t\t\thave = true;", "c", "idle"),
     # the page's prompt without the login line / with it while the token is not readable
-    ("rpcd/omci.agent", "\treturn match(t, /^[0-9a-f]{32}$/) ? t : null;", "\treturn null;", "rpcd", "rpcd"),
+    ("rpcd/omci.agent", "(TOKEN) ?? '', '\\n')[0] ?? '');\n\treturn match(t, /^[0-9a-f]{32}$/) ? t : null;",
+     "(TOKEN) ?? '', '\\n')[0] ?? '');\n\treturn null;", "rpcd", "rpcd"),
     # issue: every option's values shown (an identity option's value reaches the draft)
     ("ag_issue.c", "static bool name_ok(const char *target)\n{", "static bool name_ok(const char *target)\n{\n\tif (target) return true;", "c", "issue"),
     # status: the reachability read from the sandbox's ROOT ignored (the unit's own /etc read instead: absent in the box)
@@ -6957,7 +7669,7 @@ MUTANTS = [
     ("agent.uc", "\tconst sys_why = (by == 'person') ? null : why;", "\tconst sys_why = why;", None, "privacy"),
     ("agent.uc", "'the agent API (omng agent do reboot, ' + id + ')'", "'the agent API: ' + (o.why ?? '')", None, "privacy"),
     # F9: run without the lock; the lock not kept fresh; the timer counting a busy close as a failed revert
-    ("agent.uc", "\tconst r = locked(() => {\n\t\tconst scan = door_scan(words);", "\tconst r = ((fn) => fn())(() => {\n\t\tconst scan = door_scan(words);",
+    ("agent.uc", "\tconst r = locked(() => {\n\t\t// W1440 part TU: a run holds the lock", "\tconst r = ((fn) => fn())(() => {\n\t\t// W1440 part TU: a run holds the lock",
      None, "runlock"),
     ("agent.uc", "\t\tlock_keeper();\n", "", None, "runlock"),
     ("ag_timer.c", "\t\t\tif (rc == AG_BUSY) {\n\t\t\t\t/* another write holds the lock", "\t\t\tif (0) {\n\t\t\t\t/* another write holds the lock",
@@ -7177,11 +7889,13 @@ def stop_hooks_check(C):
 
 def run_group(a, name, fn):
     """one group in its own Checks (its lines buffered): (Checks, the BoxBroken text or None)"""
-    C = Checks(a.verbose, out=[])
+    C = Checks(a.verbose, out=[], stop=a.stop_at_first)
     C.group = name
     t0 = time.time()
     try:
         fn(a, C)
+    except mutlib.Decided:
+        pass                        # (the early stop: the group's finally blocks have run; its first failure is in C.fails)
     except BoxBroken as e:
         return C, str(e)
     except (IndexError, KeyError, TypeError, ValueError, AttributeError, FileNotFoundError) as e:
@@ -7189,7 +7903,10 @@ def run_group(a, name, fn):
         if a.verbose:
             import traceback
             traceback.print_exc()
-        C(False, "the group's checks ran to the end", "%s: %s" % (type(e).__name__, e))
+        try:
+            C(False, "the group's checks ran to the end", "%s: %s" % (type(e).__name__, e))
+        except mutlib.Decided:
+            pass                    # (an early stop's run: this failure is its first — the run ends here either way)
     if a.verbose:
         C.say("# %s: %.1f s" % (name, time.time() - t0))
     return C, None
@@ -7220,72 +7937,80 @@ def run_groups(a, only):
     return C
 
 
-def build_mutant_omng(a, rel, needle, repl, work):
-    tree = os.path.join(work, "ng")
-    shutil.copytree(NG, tree, ignore=shutil.ignore_patterns("build", "__pycache__", ".git"), symlinks=True)
-    p = os.path.join(tree, "src/agent", rel)
-    s = open(p).read()
-    if needle not in s:
-        return None
-    open(p, "w").write(s.replace(needle, repl, 1))
-    v = subprocess.run(["make", "-s", "-C", NG, "print-vars", "VARS=TOOLCHAIN TARGET_STAGING BIG"], capture_output=True, text=True)
-    mv = dict(l.split("=", 1) for l in v.stdout.splitlines() if "=" in l)
-    r = subprocess.run(["make", "-s", "-j8", "-C", tree, "build/mips/omng", "build/mips/trace_mkring"] +
-                       ["%s=%s" % (k, mv[k]) for k in ("TOOLCHAIN", "TARGET_STAGING", "BIG")], capture_output=True, text=True)
-    if r.returncode:
-        print(r.stdout[-2000:], r.stderr[-2000:])
-        return None
-    return os.path.join(tree, "build/mips/omng")
+# a mutant's kind -> the option of the child run that hands it the mutated copy (None: agent.uc; "c": a rebuilt omng)
+MUT_OPT = {None: "--agent-uc", "rpcd": "--rpcd", "acl": "--acl", "guide": "--guide", "assist": "--assist-file"}
+MUT_RSS_MB = 200    # a child run's peak, its whole process tree (2026-11-28: 59-116 MB over login / rpcdlive / monitorlogin / reach)
+
+
+def mut_path(rel, kind):
+    """a MUTANTS row's file, relative to omci-utils-ng (its rel is AGENT's, or src/assist's for an assist mutant)"""
+    return os.path.normpath(os.path.join("src/assist" if kind == "assist" else "src/agent", rel))
+
+
+def mut_list():
+    """MUTANTS as mutlib.Mutant: name = group.file.<hash of needle + new text> (stable when the table moves), row =
+    (file, kind, group, new text)"""
+    out = []
+    for rel, needle, repl, kind, group in MUTANTS:
+        h = hashlib.sha1(("%s\0%s\0%s" % (rel, needle, repl)).encode()).hexdigest()[:6]
+        out.append(mutlib.Mutant("%s.%s.%s" % (group, os.path.basename(rel), h), [(mut_path(rel, kind), needle, repl)],
+                                 (rel, kind, group, repl)))
+    return out
 
 
 def mutants(a):
-    bad = 0
+    """--mutants through mutlib (TASKS #834 part BLA): each mutant a child run of its group (--only GROUP --stop-at-first) over
+    the mutated input; a C mutant's omng rebuilt from the build plan (mutlib.Plan: the tree plus that one file)"""
     only = [x for x in (a.only or "").split(",") if x]          # (--only GROUP,…: the mutants of those groups only)
-    for rel, needle, repl, kind, group in MUTANTS:
-        if only and group not in only:
-            continue
-        work = tempfile.mkdtemp(prefix="agent_mut.", dir=a.work)
-        try:
-            b = argparse.Namespace(**vars(a))
-            b.verbose = False
-            if kind == "c":
-                om = build_mutant_omng(a, rel, needle, repl, work)
-                if not om:
-                    print("BROKEN PROBE: mutant %s: the needle is gone or the build failed" % rel)
-                    return 2
-                b.omng = om
-            else:
-                # None: agent.uc · "rpcd": the rpcd object · "guide": GUIDE.md — a mutated copy handed to the sandboxes
-                src = open(os.path.join(AGENT, rel) if kind != "assist" else os.path.join(NG, "src/assist", rel)).read()
-                if needle not in src:
-                    print("BROKEN PROBE: mutant %s: the needle %r is gone" % (rel, needle[:60]))
-                    return 2
-                mp = os.path.join(work, os.path.basename(rel))
-                open(mp, "w").write(src.replace(needle, repl, 1))
-                if kind == "rpcd":
-                    b.rpcd = mp
-                elif kind == "acl":
-                    b.acl = mp
-                elif kind == "guide":
-                    b.guide = mp
-                elif kind == "assist":
-                    b.assist_files = [mp if os.path.basename(f) == os.path.basename(rel) else f for f in a.assist_files]
-                else:
-                    b.agent_uc = mp
-            sys.stdout = open(os.devnull, "w")
-            try:
-                C = run_groups(b, [group])
-            finally:
-                sys.stdout.close()
-                sys.stdout = sys.__stdout__
-            caught = C.bad > 0
-            print("  mutant %-14s %-60s %s" % (rel, " ".join(repl.split())[:60] or "(deleted)", "caught by " + ",".join(C.fails[:2])
-                                               if caught else "NOT CAUGHT"))
-            bad += 0 if caught else 1
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
-    print("agent_test --mutants: %s" % ("PASS — every mutant caught" if not bad else "FAIL — %d mutant(s) not caught" % bad))
-    return 1 if bad else 0
+    muts = [m for m in mut_list() if not only or m.row[2] in only]
+    if not muts:
+        print("BROKEN PROBE: no mutant of the groups %s" % ",".join(only))
+        return 2
+    plan = [None]
+
+    def the_plan():
+        if plan[0] is None:
+            if not a.plan:
+                raise mutlib.Broken("a C mutant needs the build plan (--plan build/mips/omng.plan)")
+            plan[0] = mutlib.Plan(NG, os.path.relpath(os.path.abspath(a.plan), NG))
+        return plan[0]
+
+    def one(m, d):
+        rel, kind, group, _ = m.row
+        texts = mutlib.mutate_texts(m, lambda f: open(os.path.join(NG, f)).read())
+        argv = [sys.executable, os.path.abspath(__file__), "--rootfs", a.rootfs, "--only", group, "--stop-at-first",
+                "--work", d]
+        if kind == "c":
+            pl = the_plan()                 # (trace_mkring: the groups run it from beside omng — the tree's own)
+            argv += ["--omng", pl.rebuild(texts, os.path.join(d, "build"),
+                                          extra=[os.path.join(os.path.dirname(pl.program), "trace_mkring")])]
+        else:
+            mp = os.path.join(d, os.path.basename(rel))
+            with open(mp, "w") as f:
+                f.write(texts[m.edits[0][0]])
+            argv += ["--omng", a.omng, MUT_OPT[kind], mp]
+        r = mutlib.sh(argv, cwd=NG, timeout=1800)
+        what = "%-14s %-60s" % (rel, " ".join(m.edits[0][2].split())[:60] or "(deleted)")     # (the text applied: a planted one's too)
+        first = re.findall(r"^agent_test: first failing check: (.*)$", r.out, re.M)
+        if r.rc == 1 and first:
+            return mutlib.caught("%s caught by %s" % (what, first[0]))
+        if r.rc == 0 and "agent_test: PASS" in r.out:
+            return mutlib.survived("%s NOT CAUGHT (%s)" % (what, " ".join(shlex.quote(x) for x in argv)))
+        raise mutlib.Broken("%s: the group's run ended rc %d%s\n%s" % (what, r.rc, r.signal_note(), r.out[-1500:]))
+
+    def plant_broken(ms):
+        """MUTLIB_PLANT_BROKEN=1: the first C mutant's file with a line that cannot compile — it must read BROKEN"""
+        c = next((m for m in ms if m.row[1] == "c"), None)
+        if c is None:
+            return None
+        f, needle, _ = c.edits[0]
+        return mutlib.Mutant("_planted_broken", [(f, needle, needle + "\n#error a planted build failure\n")], c.row)
+
+    work = tempfile.mkdtemp(prefix="agent_mut.", dir=a.work)
+    rc = mutlib.run("agent_mut", muts, one, work=work, rss_mb=MUT_RSS_MB, plant_key=lambda m: m.row[2],
+                    plant_broken=plant_broken, cost_file=a.cost_file)
+    print("agent_test --mutants: %s" % ("PASS — every mutant caught" if rc == 0 else "FAIL (rc %d)" % rc))
+    return rc
 
 
 def status_json(a):
@@ -7321,12 +8046,22 @@ def main():
     ap.add_argument("--rootfs", required=True)
     ap.add_argument("--only", default="")
     ap.add_argument("--mutants", action="store_true")
+    ap.add_argument("--cost-file", default=None, help="the mutants' last run times (the pool starts the dearest first)")
+    ap.add_argument("--plan", default=None, help="the build plan a C mutant's omng is rebuilt from (build/mips/omng.plan)")
+    ap.add_argument("--stop-at-first", action="store_true", help="a group's run ends at its first failing check (a mutant's)")
+    ap.add_argument("--agent-uc", default=None, help="this agent.uc instead of the tree's (a mutant's)")
+    ap.add_argument("--collect-uc", default=None, help="this trial_collect.uc instead of the tree's (a mutant's)")
+    ap.add_argument("--guide", default=None, help="this GUIDE.md instead of the tree's (a mutant's)")
+    ap.add_argument("--rpcd", default=None, help="this rpcd object instead of the tree's (a mutant's)")
+    ap.add_argument("--acl", default=None, help="this rpcd ACL instead of the tree's (a mutant's)")
+    ap.add_argument("--assist-file", default=None, help="this file in place of the assistant's file of its name (a mutant's)")
     ap.add_argument("--status-json", metavar="DIR", help="write DIR/agent/agent.json + agent.canaries (test-status-json)")
     ap.add_argument("--work", default=None, help="where the boxes live (default: TMPDIR)")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args()
     a.omng = os.path.abspath(a.omng)
-    a.agent_uc = os.path.join(AGENT, "agent.uc")
+    a.agent_uc = os.path.abspath(a.agent_uc) if a.agent_uc else os.path.join(AGENT, "agent.uc")
+    a.collect_uc = os.path.abspath(a.collect_uc) if a.collect_uc else os.path.join(AGENT, "trial_collect.uc")
     if not os.path.exists(a.omng) or not os.path.exists(os.path.join(a.rootfs, "usr/bin/ucode")):
         print("BROKEN PROBE: no omng at %s or no image root with ucode at %s" % (a.omng, a.rootfs))
         return 2
@@ -7334,9 +8069,15 @@ def main():
     for f in ("assist/diagnose.uc", "assist/fixes.uc", "assist/mem_admit.uc", "kb/kb.uc", "kb/kb.json"):
         shutil.copy(os.path.join(NG, "src", f), lib)
     a.assist_files = [os.path.join(lib, f) for f in os.listdir(lib)]
+    if a.assist_file:
+        if os.path.basename(a.assist_file) not in os.listdir(lib):
+            print("BROKEN PROBE: --assist-file %s names none of the assistant's files (%s)" % (a.assist_file, " ".join(os.listdir(lib))))
+            return 2
+        a.assist_files = [os.path.abspath(a.assist_file) if os.path.basename(f) == os.path.basename(a.assist_file) else f
+                          for f in a.assist_files]
     try:
         if a.status_json:
-            return status_json(a)
+            return status_json(a) or model_status_json(a)
         if a.mutants:
             return mutants(a)
         only = [x for x in a.only.split(",") if x]
@@ -7345,6 +8086,8 @@ def main():
             print("groups: %s" % ", ".join("%s %d" % kv for kv in C.groups.items()))
         print("agent_test: %s — %d checks%s" % ("PASS" if not C.bad else "FAIL", C.n, "" if not C.bad else ", %d failed: %s" %
                                                 (C.bad, ", ".join(C.fails[:12]))))
+        if a.stop_at_first and C.bad:
+            print("agent_test: first failing check: %s" % C.fails[0])     # (the line a mutant's verdict is read from)
         return 1 if C.bad else 0
     finally:
         shutil.rmtree(lib, ignore_errors=True)

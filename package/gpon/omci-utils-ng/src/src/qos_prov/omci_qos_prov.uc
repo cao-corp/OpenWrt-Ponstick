@@ -95,10 +95,16 @@ function omcid_iop() {
 let view;
 if (mib_text != null) view = QP.mib_from_text(rd(mib_text) ?? '');
 else {
-	let t = rd(root + (mib_path ?? '/var/run/omci-ng/mib.json')), doc = null;
-	if (t) try { doc = json(t); } catch (e) { doc = null; }
-	view = QP.mib_from_doc(doc);
-	if (doc == null) view.error = t ? 'mib:unreadable' : 'mib:absent';
+	// the document's TEXT one ME at a time (the same view as the whole parse, what rpcd's qos_prov_get reads); only a document
+	// that is not a MIB is parsed whole again, to tell text that is not JSON (unreadable) from a JSON of another shape
+	let t = rd(root + (mib_path ?? '/var/run/omci-ng/mib.json'));
+	view = t ? QP.mib_from_doc_text(t) : QP.mib_from_doc(null);
+	if (!t) view.error = 'mib:absent';
+	else if (view.error == 'mib:shape') {
+		let d = null;
+		try { d = json(t); } catch (e) { d = null; }
+		if (d == null) view.error = 'mib:unreadable';
+	}
 }
 let tr = trace_text != null ? QP.trace_from_text(rd(trace_text) ?? '') : null;
 if (iop == null) iop = omcid_iop();

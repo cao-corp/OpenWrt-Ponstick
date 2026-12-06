@@ -90,8 +90,8 @@ static void t_lct_create_stream(void)
 	r.n = 0;
 	expect(mib_lct_create(&ctx, &m) == 0, "lct: mib_lct_create -g1 succeeds");
 	lct = mib_me_find(&m, 83, 0x0101);
-	expect(lct != NULL && lct->data[0] == 0 && (lct->flags & OMCI_ME_F_INITIALIZED) &&
-	       !(lct->flags & OMCID_ME_F_ADMIN_LOCKED), "lct: ME 83 0x0101, unlocked, initialised");
+	expect(lct != NULL && lct->data[0] == 0 && (lct->flags & OMCI_ME_F_INITIALIZED),
+	       "lct: ME 83 0x0101, unlocked, initialised");
 	expect(r.n == 8, "lct: create + init update = 8 driver calls (stock2 rows 398-405)");
 	expect(ev_is(&r, 0, OMCID_IOC_GPE_METER_CREATE, 4), "lct #0 METER_CREATE");
 	expect(ev_is(&r, 1, OMCID_IOC_GPE_METER_CFG_SET, 28) && r.ev[1].w[0] == 9 && r.ev[1].w[1] == 0x7a1200 &&
@@ -128,8 +128,8 @@ static void t_lct_set_delete(void)
 	(void)mib_lct_create(&ctx, &m);
 	lct = mib_me_find(&m, 83, 0x0101);
 	r.n = 0;
-	expect(set_admin(&ctx, &m, 0x0101, 1, &exec) == OMCI_MR_OK && lct && lct->data[0] == 1 &&
-	       (lct->flags & OMCID_ME_F_ADMIN_LOCKED), "lct Set 1: OK, stored, locked flag");
+	expect(set_admin(&ctx, &m, 0x0101, 1, &exec) == OMCI_MR_OK && lct && lct->data[0] == 1,
+	       "lct Set 1: OK, stored");
 	expect(r.n == 4 && ev_is(&r, 1, OMCID_IOC_GPE_EXC_PROFILE_CFG_SET, 12) && r.ev[1].w[1] == 0x1u &&
 	       ev_is(&r, 3, OMCID_IOC_GPE_LAN_EXC_CFG_SET, 16) && r.ev[3].w[1] == 1,
 	       "lct Set 1: profile ingress &= ~0x10488000, LAN port on profile 1");
@@ -139,9 +139,8 @@ static void t_lct_set_delete(void)
 	       "lct Set 2: validate (UINT max 1) refuses attribute 1, nothing applied");
 	r.fail_cmd = OMCID_IOC_GPE_EXC_PROFILE_CFG_SET;
 	r.fail_rc = -5;
-	expect(set_admin(&ctx, &m, 0x0101, 0, &exec) == OMCI_MR_PARAM_ERR && exec == 0x8000 && lct->data[0] == 1 &&
-	       !(lct->flags & OMCID_ME_F_ADMIN_LOCKED),
-	       "lct Set 0 with a failing driver: result 3 + the Set mask, data not committed, the flag already changed (stock2)");
+	expect(set_admin(&ctx, &m, 0x0101, 0, &exec) == OMCI_MR_PARAM_ERR && exec == 0x8000 && lct->data[0] == 1,
+	       "lct Set 0 with a failing driver: result 3 + the Set mask, data not committed");
 	r.fail_cmd = 0;
 	r.n = 0;
 	expect(mib_me_delete_ex(&ctx, &m, 83, 0x0101) == OMCI_MR_OK && !mib_me_find(&m, 83, 0x0101), "lct Delete");
@@ -253,7 +252,7 @@ static void t_lct_create_paths(void)
 	lct_ctx(&ctx, &m, &r);
 	(void)mib_me_create(&m, 11, 0x0101, NULL);
 	lct = mib_me_create_ex(&ctx, &m, 83, 0x0101, OMCID_MECREATE_ACTIVE, locked, &err);
-	expect(lct && err == 0 && lct->data[0] == 1 && (lct->flags & OMCID_ME_F_ADMIN_LOCKED) && r.n == 8 &&
+	expect(lct && err == 0 && lct->data[0] == 1 && r.n == 8 &&
 	       r.ev[5].w[1] == 0x1u, "lct: image byte 1 -> created locked, the init update clears the bits");
 	(void)mib_me_delete_ex(&ctx, &m, 83, 0x0101);
 

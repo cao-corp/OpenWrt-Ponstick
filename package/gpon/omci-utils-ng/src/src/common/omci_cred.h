@@ -36,6 +36,12 @@
  *    test, user name and password at attributes 2 and 3 — Nokia's ONT generic V2 on a Nokia OLT: the numbers collide, so the
  *    WHOLE class on every OLT; over-masking is safe) and 65317 (ZTE's IPoE test, password at attribute 4; Calix numbers a
  *    65317 too): every value byte;
+ *  · W1439 (part SM): ME 65323 (FiberHome's PPPoE configuration: two PPPoE user names and their two passwords at attributes
+ *    2-5 — the FiberHome-OLT classes of presets/oem_tables/mitrastar_100XNT0b23_4.json) — every value byte. ZTE numbers a
+ *    65323 too (its IPTV test result: counters, the client's IP and MAC): the WHOLE class on every OLT, as 65296
+ *    (over-masking is safe; a ZTE line's consented report loses those counters, nothing more);
+ *  · W1439 (part FHB): ME 65349 (a FiberHome OLT's class beside its PPPoE one: fifteen 25-byte strings whose content no decode
+ *    of ours names — unread, so whole; no shipped table or model numbers a 65349) — every value byte;
  *  · a MIB upload next response (header class 2, AK, action 14): the same rules applied to the UPLOADED class;
  *  · fail closed: an extended (0x0B) message carrying values of one of these classes (ONU-G too, whatever its mask: the
  *    extended layouts are not walked), any extended MIB upload next response (its entries are not parsed: every byte after
@@ -46,7 +52,7 @@
  * Static inline here, so the export reader (omci_trace, src/trace/trace_dec.c) and its tests apply ONE rule. */
 static inline __attribute__((always_inline)) u32 omio_tr_whole(u32 cls)
 {
-	return cls == 65530u || cls == 148u || cls == 250u || cls == 65296u || cls == 65317u;
+	return cls == 65530u || cls == 148u || cls == 250u || cls == 65296u || cls == 65317u || cls == 65323u || cls == 65349u;
 }
 /* a walked class's layout — the classes whose secret attributes are found by walking the mask: ONU-G (256), ZTE's ONT3-G
  * (247) and (W813) the circuit pack (6), whose attribute 3 omcid fills with the GTC serial number, the SAME 8 bytes as ONU-G

@@ -4,12 +4,26 @@
 (one needle of src/omcid replaced) must make a NAMED group of checks of the host unit test FAIL; the unmutated build must pass.
 
     make -C omci-utils-ng test-omcid-mutants          (in MUTANT_TESTS)
-    cli_mutants.py --top <omci-utils-ng> --work <dir> --host-cc "<HOSTCC HOST_TEST_FL + omcid includes>" --pure "<lib/ PURE sources + OMCID_PURE_SRC outside src/omcid>"
-                   [--only id,id] [--list]
+    cli_mutants.py --top <omci-utils-ng> --work <dir> --host-cc "<HOSTCC HOST_TEST_FL + omcid includes>" --srcs "<the sources of
+                   build/host/omcid_test, in its rule's order>" [--only id,id] [--cost-file F] [--run-timeout S] [--list]
 
-How: every PURE source of the unit test (src/omcid/omcid_*.c minus the device tier, test/*.c, the lib/ PURE sources) is
+How: every source of the unit test (its make rule's list: test/*.c, the PURE tier of src/omcid, the shared PURE sources) is
 compiled ONCE to an object; per mutant only the mutated file is recompiled (from a copy under --work) and linked with the
-other objects, then build/host-style omcid_test runs with cwd = --top (its fixtures are top-relative). A mutant is CAUGHT
+other objects, then build/host-style omcid_test runs with cwd = --top (its fixtures are top-relative). The mutants run side by
+side through tools/mutlib.py (the machine's test pool, the dearest first by --cost-file, the unmutated control first; MUTLIB_ONLY,
+MUTLIB_PLANT_SURVIVOR=1|each — one identity mutant per mutated FILE —, MUTLIB_PLANT_BROKEN=1, MUTLIB_PLANT_HUNG=1,
+MUTLIB_PLANT_KILLED=1 — the run killed by SIGKILL from outside after 3 s: it must read BROKEN). Each run
+ENDS AT ITS FIRST FAILING CHECK NAMING THE MUTANT'S GROUP (OMCID_TEST_STOP, test/omcid_test.c expect(): up to it the run is the
+whole run, so the catch and its first check are the whole run's; a mutant not caught runs every test — TASKS #834 part BL5). A
+run is bounded twice: by CPU time (--cpu-limit, 60 CPU-s: a mutant that makes the test compute for ever, an endless loop, is
+killed by SIGXCPU and is CAUGHT as a test that does not end, printed and counted apart from the catches by a check ("computes
+forever: CPU limit 60 s"; mutlib.caught_forever) — deterministic, whatever the host's load; the old driver called any
+run past 60 s of WALL time caught, so a slow survivor on a loaded host read as caught) and by wall time (--run-timeout, 900 s: a
+run that WAITS for ever, using no CPU, is ended and reads TIMEOUT — neither caught nor survived, the row fails). The whole
+unmutated run takes ~13 CPU-s and runs under the same CPU limit (the control prints its CPU-s). A death by any OTHER signal
+than the test's own (SEGV ABRT BUS FPE ILL TRAP SYS: a fault, a sanitiser's abort) — SIGKILL, SIGTERM, SIGHUP, SIGINT … — came
+from outside (a memory cap's kill) and reads BROKEN, never caught (mutlib.death; the old driver called any death caught). A
+mutant is CAUGHT
 when the test exits non-zero AND a "FAIL <check>" line contains the mutant's group (`cli golden` = a reply or an upstream frame
 differs from stock2's captured one; `cli:` / `ubus:` / `ifevent:` / `134 ` / `134 static with no address` / `134 DHCP` / `134 link up` / `134 Get: DNS` / `134 instance 1` / `347 DNS` / `347 DHCPv6 without the enable bit` / `347 static + on-link` / `347 destroy` / `cli s1` / `ploam` / `power:` = the named unit checks;
 `ZTE DS` / `65282:` / `pots:` = the last DEFERRED groups' checks, ME 65282 and ME 53, 2026-10-15; `swdl memrule` = ME 7's
@@ -75,11 +89,9 @@ default at omcid's table refused): omcid_test_rows.c t_persona_defaults; `347 Se
 G.988 attribute 15, TASKS #736: omcid_test_uni.c t_uni_ip6host; `group class == model` = a handler group's R / W / set-by-create
 words held to the stock2 model's, the only reader of them where the model carries the attribute (W1334 part T26:
 omcid_test_mib.c t_fw_group_consistency) —
-or the test died (a sanitizer
-abort, reported as such). The needle must occur exactly once in its file (else BROKEN PROBE).
-rc 0 every mutant caught · 1 a mutant survived or the control failed · 2 BROKEN PROBE (build failed, needle not unique, a group name
-bound twice at module level — W1320) ·
-3 usage (an unknown --only id). All four measured 2026-10-14 (rc 1 with a known-equivalent mutant added to a copy).
+or the test died by its own hand (a sanitizer abort, a fault, a non-zero exit without the summary line, reported as such). The needle must occur exactly once in its file (else BROKEN PROBE).
+rc 0 every mutant caught · 1 a mutant survived · 2 BROKEN PROBE (the control failed, a build failed, a needle not unique, a group
+name bound twice at module level — W1320 —, a run past its wall-time limit, a run killed from outside) · 3 usage (an unknown --only id, a missing option).
 
 Limitations: the SYS tier (omcid_sys_ubus.c / sysglue/: libubus, libuci) is MIPS-only and not in the unit
 test; it is exercised by test/cli_xdiff.py against stock2 in the omcid_exec_diff chroot, not mutated here. A mutant that
@@ -101,9 +113,10 @@ interface since OMCID-FIX(ip host via netifd)). Retired 2026-10-15 with the code
 those creates answer 3 with no execution bit now, the PARAM_ERR arm — `create_code_param_noexec` mutates it), `med_bare_delete`
 and `med_moves_sync` (med runs mib_me_delete directly, as stock2's 0x40741c does — no Delete action, no data sync to put back).
 """
-import argparse, ast, os, shlex, shutil, subprocess, sys
+import argparse, ast, os, resource, shlex, shutil, signal, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
+import mutlib  # noqa: E402
 import test_slots  # noqa: E402
 
 G, C, U, I = "cli golden", "cli:", "ubus:", "ifevent"   # "ifevent" = the ifevent: and the ifevent flow: checks
@@ -202,6 +215,7 @@ CB = "persona classes bound"   # W1334 part M33 (D3): the MIB's class table hold
 TR = "persona text rows"       # W1334 part M34: a class is stated by one of the model's text and its rows, held at the load —
                                # omcid_test_rows.c t_persona_text_rows_refused
 IN = "persona instances"       # W1334 part M1b: a model's own instances (its compiled rows, the kind) — omcid_test_rows.c t_persona_inst_*
+PRS = "persona present"        # W1440 S3: the presentation table's shown-only instances — omcid_test_present.c t_persona_present
 DF = "persona defaults"        # W1334 part M4a: the class's initial image carried — omcid_test_rows.c t_persona_defaults
 IM = "persona image"           # W1334 part M4b: the class's initial image LAID — omcid_test_rows.c t_persona_image
 LY = "persona layout"          # W1334 part M4f: a restatement on the layout it names — omcid_test_rows.c t_persona_layout
@@ -232,6 +246,39 @@ _RR_ON = ("\t/* 6: the line back on, OMCID_REREG_GAP_MS after it went off at the
           "\t\t\trr_sleep(ops, OMCID_REREG_GAP_MS);\n\t\t\tr->up = line_set(ctx, 1) && line_get(ctx) == 1;\n\t\t}\n\t}\n")
 _RR_C7 = "\t/* 7: the new MIB built, the line on again: ME 11's create enables its LAN port (omcid_reload.h THE RULE; W795) */\n"
 _RR_BUILD = "\tr->build_rc = ops && ops->build ? ops->build(ops->user) : 0;\n"
+# omcid_mibfile.c parse_line, in order: the transform, W1440 S3's ANI-side card id, the alone-line test (its body), the upload
+# statement and the create — the two mutants that MOVE a step across them (persona_alone_line_before_xform,
+# persona_image_row_after_made) span this text (W1440 TD: S3's block between the transform and the test had left both stale)
+_MF_XFORM = ("\tif (xf && xf->active)\n"
+             "\t\txform_line(xf, mib_class_lookup(m, cls_id), cls_id, &inst, data, nstored, filt != 2);\n")
+_MF_S3_ANI = (
+    "\t/* W1440 S3 (design §2.7, the M25 way: the engine's instance IS at the stated id, no conversion): under a model with rows the\n"
+    "\t * module's ANI-side card pair — the template's cardholder / circuit pack line of a PON plug-in type (0x0180) — is laid at the\n"
+    "\t * id the model's rows state for a card of a PON type (omcid_present_ani_id: a class in its ids alone, a row in force; none =\n"
+    "\t * where it stands). Nothing reads the template's ANI-side id (grep of src/, tools/ and the pages: a comment alone) */\n"
+    "\tif (filt == 1 && (cls_id == 5 || cls_id == 6)) {\n"
+    "\t\tconst struct me_attr *t = class_attr(mib_class_lookup(m, cls_id), 1);\n"
+    "\t\tint ani = t && nstored >= 1 && omcid_present_pon_type(data[t->offset]) ? omcid_present_ani_id() : -1;\n"
+    "\t\tif (ani >= 0)\n"
+    "\t\t\tinst = (u16)ani;\n"
+    "\t}\n")
+_MF_ALONE_AT = "\tif (filt == 1 && !omcid_persona_inst_line_at(m, cls_id, inst)) {   /* persona-mutant:alone_line_at */\n"
+_MF_ALONE_BODY = ("\t\tif (xf) {\n"
+                  "\t\t\txf->nedit = nedit;\n"
+                  "\t\t\txf->edit_trunc = trunc;\n"
+                  "\t\t}\n"
+                  "\t\treturn 0;\n"
+                  "\t}\n")
+_MF_CREATE = ("\t/* W1435 §3.2 (part M32 (3)): the line laid at an id a row in force gives takes that row's upload statement */\n"
+              "\tif (filt == 1 && omcid_persona_row_hides(cls_id, inst))   /* persona-mutant:row_hides_laid */\n"
+              "\t\tflags |= OMCID_MECREATE_HIDDEN;\n"
+              "\tif (!mib_me_create_ex(ctx, m, cls_id, inst, flags, data, &err)) {\n"
+              "\t\tsay_create(res, m, cls_id, inst, err, \"\");\n"
+              "\t\treturn err ? err : -1;\n"
+              "\t}\n")
+_MF_IMAGE = ("\tif (filt == 2)\n"
+             "\t\tomcid_persona_row_image(mib_class_lookup(m, cls_id), cls_id, inst, data);   /* persona-mutant:image_row */\n")
+_MF_XFORM_C = "\t/* OMCID-FIX(mib transform stage): stock2 creates the file's lines as written; ours transforms them (UCI start) */\n"
 # (id, file, needle, replacement, the FAIL group that must appear)
 MUTANTS = [
     # r684 part IH1 (TASKS #825): OMCID-FIX(one ip host) — every site that reads THE IP host put back to "instance 0" (stock2's
@@ -516,7 +563,6 @@ MUTANTS = [
     ("pots_admin2_any_omcc", "omcid_me_pots.c", "(data[0] != 2u || !omcid_omcc_supports(0x300u))", "(data[0] != 2u)", PO),
     ("pots_arc_not_stored", "omcid_me_pots.c", "\t\tme->data[3] = nd[3];\n", "", PO),
     ("pots_arc_mask_arc_only", "omcid_me_pots.c", "#define POTS_ARC_MASK  0x3000u", "#define POTS_ARC_MASK  0x2000u", PO),
-    ("pots_no_lock_flag", "omcid_me_pots.c", "\t\tme->flags |= OMCID_ME_F_ADMIN_LOCKED;\n\t\treturn OMCI_MR_OK;", "\t\treturn OMCI_MR_OK;", PO),
     ("pots_sd_not_started", "omcid_me_pots.c", "\t\treturn sd_start(me->instance);", "\t\treturn OMCI_MR_OK;", PO),
     ("pots_sd_writes_0", "omcid_me_pots.c", "\timage[0] = 1;", "\timage[0] = 0;", PO),
     ("pots_sd_no_stop", "omcid_me_pots.c", "\tsd_stop(me->instance);\n\tif (nd[0] == 2)", "\tif (nd[0] == 2)", PO),
@@ -693,8 +739,8 @@ MUTANTS = [
     # (omcid's QoS reads the latch): the option never presented, or latched after the presentation (a datapath change the answer
     # rules never made)
     ("ident_tm_not_presented", "omcid_me_equip.c",
-     "	if (id && id->tm >= 0)\n		me->data[26] = (u8)id->tm;\n	if (id && id->version_set)",
-     "	if (0)\n		me->data[26] = (u8)id->tm;\n	if (id && id->version_set)", ID),
+     "	if (id && id->tm >= 0)\n		me->data[26] = (u8)id->tm;\n	/* W1444 TM:",
+     "	if (0)\n		me->data[26] = (u8)id->tm;\n	/* W1444 TM:", ID),
     ("ident_tm_drives_qos", "omcid_me_equip.c",
      "	g_traff_mgmt_opt = me->data[26];\n	if (id && id->tm >= 0)\n		me->data[26] = (u8)id->tm;\n",
      "	if (id && id->tm >= 0)\n		me->data[26] = (u8)id->tm;\n	g_traff_mgmt_opt = me->data[26];\n", ID),
@@ -997,8 +1043,9 @@ MUTANTS = [
     ("get_undef_masks_walk_all", "omcid_me_base.c", "\t\tif (masked && ((undef | exec) & bit))\n", "\t\tif (0)\n",
      "mode undefined attr"),
     # the W975 half-fix back: the Get passes, the Set front still refuses the row (what sudo's ALCL OLT met on r674)
-    ("me310_a6_get_only", "omcid_me_base.c", "\tif ((mask & (u16)~valid) || (mask & nsup) || (mask & (u16)~wr)) {",
-     "\tif ((mask & (u16)~(valid & (me->class_id == 310 ? 0xfbffu : 0xffffu))) || (mask & nsup) || (mask & (u16)~wr)) {",
+    # (W1440 HV: the not-writable test moved below the value refusal — the needle is the valid / unsupported condition alone)
+    ("me310_a6_get_only", "omcid_me_base.c", "\tif ((mask & (u16)~valid) || (mask & nsup)) {",
+     "\tif ((mask & (u16)~(valid & (me->class_id == 310 ? 0xfbffu : 0xffffu))) || (mask & nsup)) {",
      "310: attr 6 at OMCC 0xA0 -> 0, the row kept"),
     ("mop_pool_64", "omcid_me_mcast.c", "\treturn omcid_rows_fit(mem, (n + 1u) * esize, what) != 0 ? OMCID_MCAST_ERR_MEM : 0;",
      "\treturn n >= 64u || omcid_rows_fit(mem, (n + 1u) * esize, what) != 0 ? OMCID_MCAST_ERR_MEM : 0;", MO),
@@ -1177,7 +1224,7 @@ MUTANTS = [
      "\tr = OMCI_MR_OK;\n\tif (r != OMCI_MR_OK)\n\t\treturn r;\n\tif (vtocd_update(", "me78 undefined:"),
     ("reason_slot_as_me78", "omcid_place.c", "intent_why(in, OMCID_PL_R_LAN_SLOT_HELD,", "intent_why(in, OMCID_PL_R_OLT_ME78,",
      "me78 valid:"),
-    ("reason_carried_code", "omcid_place.c", "st_why(st, OMCID_PL_R_IN_FORCE,", "st_why(st, OMCID_PL_R_NOT_CARRIED,", "local:"),
+    ("reason_carried_code", "omcid_place.c", "st_why(st, OMCID_PL_R_IN_FORCE, \"in force; service bp:", "st_why(st, OMCID_PL_R_NOT_CARRIED, \"in force; service bp:", "local:"),
     ("reason_not_in_doc", "omcid_svc.c", "\tif (st->why[0] && st->reason)\n", "\tif (0)\n", "local:"),
     ("mgmt_reason_not_in_doc", "omcid_svc.c", "\t\tif (m->mgmt_st.why[0] && m->mgmt_st.reason)\n", "\t\tif (0)\n", "local"),
     # TASKS #740 (W1160) OMCID-FIX(tv choice): the owner's TV delivery — each half of the mechanism off in turn
@@ -1205,6 +1252,20 @@ MUTANTS = [
     ("tv_dry_doc_inverted", "omcid_tv.c", "rb->boolean(rb->u, \"ok\", m->tv_can_ok);", "rb->boolean(rb->u, \"ok\", !m->tv_can_ok);",
      "tv dry: tv.json"),
     ("tv_cvid_unmapped", "omcid_mcc.c", "return tv_cvid.on && v == tv_cvid.from", "return 0 && v == tv_cvid.from", "tv cvid:"),
+    # TASKS #842 OMCID-FIX(a non-router subscriber binds nothing): ONE owner of the LAN port's multicast pair — each half off in
+    # turn (omcid_test_place.c t_mc_pair_owner: the recorded PT Inovação shape, a VEIP bridge's own subscriber with controls 0 / 0)
+    ("mc_owner_unchecked", "omcid_me_mcast.c", "\tif (in->lan >= 0 && !omcid_place_lan_owner(ctx, me->instance)) {",
+     "\tif (0 && in->lan >= 0 && !omcid_place_lan_owner(ctx, me->instance)) {", "mc owner:"),
+    ("mc_teardown_any", "omcid_me_mcast.c", "\tif (!in->bound) {\n\t\tmsc_pkg_free(in);", "\tif (0) {\n\t\tmsc_pkg_free(in);",
+     "mc owner: deleting the second bridge"),
+    ("mc_owner_no_sync", "omcid_place.c", "\t\tomci_mcast_lan_owner_sync(ctx, mib);", "\t\t(void)mib;", "mc owner: after the compile"),
+    ("mc_others_kept", "omcid_me_mcast.c", "\t\tmsc_unbind_others(ctx, mib, in->lan, me->instance);", "\t\t;", "mc owner:"),
+    ("mc_judge_own_record", "omcid_place.c",
+     "omci_api_mcast_ext_vlan_check(ctx, sub, (u16)mi->lan, mi->us_ctrl, mi->ds_ctrl) == 1;",
+     "(omci_api_mcast_ext_vlan_check(ctx, sub, (u16)mi->lan, mi->us_ctrl, mi->ds_ctrl) == 1 || 1);",
+     "mc owner: a pair the hardware lost"),
+    # OMCID-FIX(exception meter create cleanup): a failed step after the meter's create deletes it (omcid_test_mcast.c t_mc_meter_fail)
+    ("mc_meter_leak", "omcid_api_mcast.c", "\t\t(void)omci_api_meter_delete(ctx, (u8)idx);", "\t\t;", "meter fail:"),
     # TASKS #730 (2) (W1160) OMCID-FIX(me78 merge): one table for a router port the OLT runs with a real ME 78
     ("me78_merge_not_asked", "omcid_me_vlan.c", "bool want = omcid_place_me78_rows(", "bool want = false && omcid_place_me78_rows(",
      "me78 merge:"),
@@ -1251,8 +1312,10 @@ MUTANTS = [
      "\t\tif (g_in[i].w.op == OMCID_OV_LOCAL && g_in[i].w.inst == inst && g_in[i].w.cls == cls &&\n", "w1035 yield"),
     ("w1035_family_no_84", "omcid_overlay.c", "\treturn cls == 48 || cls == 49 || cls == 50 || cls == 79 || cls == 84 ? 47 : cls;",
      "\treturn cls == 48 || cls == 49 || cls == 50 || cls == 79 ? 47 : cls;", "w1035 yield"),
-    ("w1035_yield_needs_me", "omcid_dispatch.c", "\t\tif (me != &transient && omcid_overlay_is_local(m.class_id, m.instance)) {",
-     "\t\tif (me && me != &transient && omcid_overlay_is_local(m.class_id, m.instance)) {", "w1035 yield"),
+    # (W1440 TD2: re-aimed — past S4b's boundary the message is `em`; keyed on the property's own text, not its neighbours)
+    ("w1035_yield_needs_me", "omcid_dispatch.c",
+     "if (me != &transient && omcid_overlay_is_local(em.class_id, em.instance)) {",
+     "if (me && me != &transient && omcid_overlay_is_local(em.class_id, em.instance)) {", "w1035 yield"),
     ("w1035_yield_uncreatable", "omcid_dispatch.c", "\t\t\tif (m.action == OMCI_ACT_CREATE && cls->actions[OMCI_ACT_CREATE]) {",
      "\t\t\tif (m.action == OMCI_ACT_CREATE) {", "w1035 yield"),
     ("w1035_local_id_claimed", "omcid_place.c", " && !id_claimed(cls, (u16)id))\n\t\t\treturn (u16)id;", ")\n\t\t\treturn (u16)id;",
@@ -1324,8 +1387,8 @@ MUTANTS = [
     ("plan_no_hysteresis", "omcid_place.c", "if (ok && (g_dec.traffic || bridge_traffic(prev->bridge))) {", "if (ok && 0) {", "held:"),
     # W1334 part KF (D1, omcid_test_place.c t_place_kf_hyst): a routed choice laid over another point's holder held by traffic
     # (K1's hold: whenever route_how does not refuse) -> the window's UNI-1 kept, VLAN 400 lost
-    ("plan_hold_over_holder", "omcid_place.c", "route_how(prev, in, &key, &bad) == RO_COPY);",
-     "route_how(prev, in, &key, &bad) != RO_REFUSED);", "kf hyst"),
+    ("plan_hold_over_holder", "omcid_place.c", "\t\t\tok = ro == RO_COPY;",
+     "\t\t\tok = ro != RO_REFUSED;", "kf hyst"),
     ("plan_route_no_rows", "omcid_place.c", "\t\t\twant_row(5, id, route_own[i], note);", "\t\t\t;", "route:"),
     # W1334 part KF2 (omcid_test_place.c t_place_kf2_model, the second reader's KF-b): over a holder the map's model of P's rows
     # is the routed point's own rows. K1's model (the holder's rows under them) restored -> phantom pairs (router 700 -> 500 and
@@ -1373,9 +1436,10 @@ MUTANTS = [
      "unavailable:"),
     ("svc_untag_why_null", "omcid_place.c", "\t\tsnprintf(g_map.ut.why, sizeof g_map.ut.why, \"%s\", M.has_p ?",
      "\t\tif (0) snprintf(g_map.ut.why, sizeof g_map.ut.why, \"%s\", M.has_p ?", "pre-bridge:"),
-    ("check_never_armed", "omcid_svc.c", "\tif (g_started && router_side_differs(&prev, &g_intent))", "\tif (0)", "check:"),
-    ("check_armed_at_start", "omcid_svc.c", "\tif (g_started && router_side_differs(&prev, &g_intent))",
-     "\tif (router_side_differs(&prev, &g_intent))", "check:"),
+    ("check_never_armed", "omcid_svc.c", "\telse if (router_side_differs(&prev, &g_intent))", "\telse if (0)", "check:"),
+    # W1440 TI: the check is armed at the start too (the old row's opposite: it asserted the start armed nothing)
+    ("check_not_armed_at_start", "omcid_svc.c", "\tif (!g_started)\n\t\tcheck_arm(now, SVC_ARM_START);",
+     "\tif (0)\n\t\tcheck_arm(now, SVC_ARM_START);", "check:"),
     ("rf_never", "omcid_place.c", "\tsvc_stored();\n\tsvc_video();\n", "\tsvc_stored();\n", "rf:"),
     ("rf_locked_counts", "omcid_place.c", "\t\tif (admin != 1)   /* (1 = locked", "\t\tif (admin != 99)   /* (1 = locked", "rf:"),
     ("rf_first_write_stands", "omcid_accept.c", "\t\t\t\t\t\t*admin = e->raw[k].v[0];",
@@ -1391,7 +1455,7 @@ MUTANTS = [
     ("exit_never_placed", "omcid_place.c", "\t\tplace_admit();                    /* ... placed", "\t\t;   /* ... placed", "host:"),
     ("exit_by_who", "omcid_place.c", "\t\t\t/* clause 4: cannot be done with one port", "\t\t\tif (!h)\n\t\t\t\te->kept = HK_BRIDGE;\n\t\t\t/* clause 4: cannot be done with one port",
      "host: bp 0x0002"),
-    ("exit_no_mgmt_hold", "omcid_place.c", "e->kept = v[j] == in->mgmt_vid ? HK_MGMT :", "e->kept = 0 ? HK_MGMT :", "host mgmt"),
+    ("exit_no_mgmt_hold", "omcid_place.c", "? HK_OFF : v[j] == in->mgmt_vid ? HK_MGMT :", "? HK_OFF : 0 ? HK_MGMT :", "host mgmt"),
     ("exit_no_addr_hold", "omcid_place.c", "hm && (hm->flags & OMCI_ME_F_OLT_ADDR) ? HK_ADDR :", "0 ? HK_ADDR :", "host addr"),
     ("host_addr_never_flagged", "omcid_me_uni.c", "\t\tif (omcid_iph_addressed(nd))\n\t\t\tme->flags |= OMCI_ME_F_OLT_ADDR;",
      "\t\tif (omcid_iph_addressed(nd))\n\t\t\t;", "host addr"),
@@ -1663,8 +1727,14 @@ MUTANTS = [
      "\t\tif (!jv_is(v, '[') || !(n = jv_count(v)) || n > 32u)\n\t\t\treturn fail(c, \"match must be a list of 1-32 identities\");",
      "\t\tif (!jv_is(v, '[') || (n = jv_count(v)) > 32u)\n\t\t\treturn fail(c, \"match must be a list of 1-32 identities\");", "persona library refuses: match must be a list"),
     ("persona_lib_gate_every_device", "omcid_profile.c",
-     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, p->base_by == OMCID_BASE_OWNER ||\n\t\t\t\t\t\t\t\t  !omcid_persona_automatic(p->base) };",
-     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, p->base_by == OMCID_BASE_OWNER };", "persona library: a device chosen only by name"),
+     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, omcid_persona_consents(p->base) };   /* profile-mutant:consent */",
+     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, false };", "persona library: a device chosen only by name"),
+    # W1440 S1: the old rule back — the owner's pick by name consents to an automatic model's provisional statements, so who
+    # chose it changes what it presents (omcid_test_profile.c t_persona_profile_one_presentation)
+    ("persona_consent_by_name", "omcid_profile.c",
+     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, omcid_persona_consents(p->base) };   /* profile-mutant:consent */",
+     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, p->base_by == OMCID_BASE_OWNER || omcid_persona_consents(p->base) };",
+     "persona one presentation"),
     ("persona_lib_provisional_applied", "omcid_library.c",
      "\tdst->fact_ev[kind] = ev;   /* W1189 */",
      "\tdst->fact_ev[kind] = OMCID_PEV_MODEL;", PL),
@@ -1688,12 +1758,12 @@ MUTANTS = [
      "\t\tif (!vint(c, v, 0, 4294967295ll, \"iop_mask\", &i64))",
      "\t\tif (!vint(c, v, 0, 99999999999ll, \"iop_mask\", &i64))", "persona library refuses: iop_mask"),
     ("persona_lib_cp_sync_one_mode", "omcid_library.c",
-     "\t\tp->cp_sync = (u8)(1u + cw);",
-     "\t\tp->cp_sync = 1u;", "persona library format 3: the model fields"),
+     "\t\t\tomcid_card_preset(cw, p->card);",   # (W1446 IDR2: the word's preset, re-aimed)
+     "\t\t\tomcid_card_preset(1u, p->card);", "persona library format 3: the model fields"),
     # (W1189 R3: the base's cp_hw_ver_sync is a VALUE the resolver turns into the identity the circuit pack's init reads —
     # the quirk it was bridged to until C2 is gone)
     ('persona_card_sync_base_ignored', 'omcid_config.c',
-     '\treturn str_eq(f->id, "ident_pad") ? q->ident_pad != 0 : str_eq(f->id, "card_identity") ? q->cp_sync != 0 :',
+     '\treturn str_eq(f->id, "ident_pad") ? q->ident_pad != 0 : str_eq(f->id, "card_identity") ? q->card_stated :',
      '\treturn str_eq(f->id, "ident_pad") ? q->ident_pad != 0 : str_eq(f->id, "card_identity") ? 0 :', 'persona g010g_r: a circuit pack'),
     # (W1189 R3: the base's label samples are presented where the owner's option is empty)
     ('persona_label_base_ignored', 'omcid_config.c',
@@ -2019,8 +2089,9 @@ MUTANTS = [
      "\tif (g_nnote < OMCID_PERSONA_NOTES + 1u)\n\t\tn = &g_note[g_nnote++ % OMCID_PERSONA_NOTES];", "status documents"),
     ("persona_docs_mib_left_out", "omcid_profile.c", "\treturn g_all_held || (mib && mib_me_next(",
      "\treturn (mib && mib_me_next(", "status documents"),
-    ("persona_docs_record_left_out", "omcid_profile.c", "\tomcid_persona_record_render(rb);\n\trb->table_close(rb->u);\n}",
-     "\trb->table_close(rb->u);\n}", "status documents"),
+    # (W1440 TD: re-aimed — S3 put omcid_present_render between the record and the table's close)
+    ("persona_docs_record_left_out", "omcid_profile.c", "\tomcid_persona_record_render(rb);\n\tomcid_present_render(rb);",
+     "\tomcid_present_render(rb);", "status documents"),
     ("persona_docs_bound_literal", "omcid_config.c",
      "\t\tsb_init(&sb, pub->buf, pub->cap[i] < pub->buf_n ? pub->cap[i] : pub->buf_n);",
      "\t\tsb_init(&sb, pub->buf, 16384u);", "status documents"),
@@ -2243,7 +2314,10 @@ MUTANTS = [
      "\tif (e->nrows >= ACC_ROWS || len > 255u || e->rused + len > ACC_ROW_BYTES)\n\t\treturn;", "\tif (1)\n\t\treturn;", AC),
     ("accept_raw_not_read", "omcid_accept.c", "if (e->raw[i].mask == mask && mask) {", "if (0) {", AC),
     ("accept_not_reset", "omcid_mib.c", "\t\t\tomcid_accept_reset();   /* TASKS #689", "\t\t\t;   /* TASKS #689", AC),
-    ("accept_not_served", "omcid_dispatch.c", "if (olt && !me && omcid_accept_serve(ctx, mib, &m, &r)) {", "if (0) {", AC),
+    # (W1440 TD2: re-aimed — past S4b's boundary the message is `em`; keyed on the property's own text, not its neighbours)
+    ("accept_not_served", "omcid_dispatch.c",
+     "if (olt && !me && omcid_accept_serve(ctx, mib, &em, &r)) {",
+     "if (0) {", AC),
     ("accept_cli_frames", "omcid_dispatch.c", "g_olt_msg = olt ? &m : NULL;   /* (TASKS #687)", "g_olt_msg = &m;   /* (TASKS #687)", AC),
     # (TASKS #746: the store grows; a growth the memory floor refused must not take an entry anyway)
     ("accept_unbounded", "omcid_accept.c", "\t\t\tg_full++;\n\t\t\treturn NULL;", "\t\t\tg_full++;\n\t\t\treturn acc_at(0);", AC),
@@ -2413,9 +2487,10 @@ MUTANTS = [
      "\tif (any && !omcid_prof_on(p, OMCID_PF_FIXED, 0)) {\n\t\t*result = any->result;", "persona resolve R5 answer"),
     ("asked_rewrite_unmarked", "omcid_dispatch.c",
      "TASKS #689) */\n\t\tg_ob.rewritten = true;", "TASKS #689) */\n\t\t;", AS),
+    # (W1440 TD2: re-aimed — past S4b's boundary the message is `em`; keyed on the property's own text, not its neighbours)
     ("asked_rewrite_end_unmarked", "omcid_dispatch.c",
-     "\t\tg_failed = false;\n\t\tg_ob.rewritten = true;\n\t\tg_ob.kept = omcid_accept_took();\n\t}\n\tg_ob.result = omcid_asked_result(m.action",
-     "\t\tg_failed = false;\n\t\tg_ob.kept = omcid_accept_took();\n\t}\n\tg_ob.result = omcid_asked_result(m.action", AS),
+     "omcid_persona_answer(mib, &em, &r)) {   /* (M22: the word answers) */\n\t\tg_failed = false;\n\t\tg_ob.rewritten = true;\n",
+     "omcid_persona_answer(mib, &em, &r)) {   /* (M22: the word answers) */\n\t\tg_failed = false;\n", AS),
     ("asked_cause_unread", "omcid_dispatch.c", "\t\tg_ob.cause = omcid_resource_cause();", "\t\t;", AS),
     ("asked_retx_unhooked", "omcid_core.c", "\t\t\tomcid_asked_retx((u16)((u32)frame[0] << 8 | frame[1]));", "\t\t\t;", AS),
     ("asked_own_entity_dropped", "omcid_asked.c", "\t\t\tw = OMCID_WHY_OWN_ENTITY;", "\t\t\tw = why_of_code(o->result);", AS),
@@ -2742,9 +2817,10 @@ MUTANTS = [
     # then in force on a Huawei OLT: only the tie's "met out of force" check sees it (the tie's expectation reads the same rule)
     ("persona_ident_family_entry_mode_ignored", "omcid_persona.c",
      "\tif (lc->mode && (int)lc->mode - 1 != omcid_mode_of(q))   /* persona-mutant:entry_mode */", "\tif (0)", PP),
+    # (W1440 TD2: re-aimed — past S4b's boundary the message is `em`; keyed on the property's own text, not its neighbours)
     ("mode_value_answer_rewritten", "omcid_dispatch.c",
-     "\tif (g_olt_msg && !g_ob.oem_value && !g_carry0 && omcid_persona_answer(mib, &m, &r)) {",
-     "\tif (g_olt_msg && !g_carry0 && omcid_persona_answer(mib, &m, &r)) {", MD),
+     "if (g_olt_msg && !g_ob.oem_value && !g_carry0 && omcid_persona_answer(mib, &em, &r))",
+     "if (g_olt_msg && !g_carry0 && omcid_persona_answer(mib, &em, &r))", MD),
     ("mode_value_unrecorded", "omcid_asked.c",
      "\t\telse if (o->oem_value || (policy && !o->served && omcid_persona_refusal(o->cls, o->action)))",
      "\t\telse if (policy && !o->served && omcid_persona_refusal(o->cls, o->action))", MD),
@@ -2793,7 +2869,7 @@ MUTANTS = [
      "\t\t\tif (pass == 0u)\n\t\t\t\tcontinue;", "deliver first"),
     ("deliver_ds_kept", "omcid_me_vlan.c", "\t\t\tif (!mine && ev_ds_keys(ds, vids, nv))", "\t\t\tif (0 && ev_ds_keys(ds, vids, nv))",
      "deliver tagged: a double-tagged"),
-    ("deliver_no_sync", "omcid_me_vlan.c", "\tif (n == in->nown && !memcmp(own, in->own, n * 16u))\n\t\treturn;",
+    ("deliver_no_sync", "omcid_me_vlan.c", "\tif (n == in->nown && !memcmp(own, in->own, n * 16u) && ndrop == in->ndrop && !memcmp(drop, in->drop, ndrop * sizeof drop[0]))\n\t\treturn;",
      "\treturn;", "deliver held"),
     ("deliver_verdict_from_rows", "omcid_place.c", "\tif (owner_delivers(r, rp, olt, op, &rx, &tx) != 0)\n\t\treturn true;",
      "\tif (1)\n\t\treturn true;", "deliver two"),
@@ -2870,12 +2946,10 @@ MUTANTS = [
      "\tif (mx && mx->state == OMCID_CELL_VALUE) {\n"
      "\t\tcmp_side(form, mx->bytes, mx->len, uv, sizeof uv, uh, &und);\n\t}", "persona halves"),
     ("persona_layers_family_over_model", "omcid_profile.c",
-     "\tif (p->base)\n\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, p->base_by == OMCID_BASE_OWNER ||\n"
-     "\t\t\t\t\t\t\t\t  !omcid_persona_automatic(p->base) };\n\tif (p->family)\n"
+     "\tif (p->base)\n\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, omcid_persona_consents(p->base) };   /* profile-mutant:consent */\n\tif (p->family)\n"
      "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->family, false };",
      "\tif (p->family)\n\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->family, false };\n\tif (p->base)\n"
-     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, p->base_by == OMCID_BASE_OWNER ||\n"
-     "\t\t\t\t\t\t\t\t  !omcid_persona_automatic(p->base) };", "persona layers"),
+     "\t\tp->layer[p->nlayer++] = (struct omcid_layer){ p->base, omcid_persona_consents(p->base) };   /* profile-mutant:consent */", "persona layers"),
     ("persona_layers_c1_dropped", "../common/gpon_keys.c",
      "\tif (common) {\n\t\tsnprintf(why, cap, \"%s is set on the unit itself", "\tif (0) {\n\t\tsnprintf(why, cap, \"%s is set on the unit itself",
      "persona layers"),
@@ -3341,6 +3415,12 @@ MUTANTS = [
     # W1334 part M9: A CLASS DECODED IN ITS IDS ALONE — the ONE predicate (omcid_persona_module_gives) taken out at each site
     # (t_persona_inst_ids): the loader's member, the predicate itself, the template's class test and its by-id test (after the
     # transform; its edit log), the model's lines, the companions made / laid, the registration, the image
+    # W1440 S3: A SHOWN-ONLY INSTANCE IS NEVER AN ENGINE MIB INSTANCE — made one, a shown card is walked by the engine's circuit-pack
+    # lookups (omcid_me_uni.c circuit_pack_admin, omcid_powershed.c shed_uni) and could take the UNI's place (t_persona_present)
+    ("persona_present_shown_in_mib", "omcid_present.c",
+     "\t\t\tif (omcid_present_add(&e) != 0)   /* persona-mutant:present_not_engine (a SHOWN entry is never an engine MIB instance) */",
+     "\t\t\tif (mib_me_create_ex(ctx, mib, e.me.class_id, e.me.instance, OMCID_MECREATE_ACTIVE, e.me.data, NULL), omcid_present_add(&e) != 0)",
+     PRS),
     ("persona_alone_not_read", "omcid_library.c", '\tif (member(v, "ids_alone", &y)) {', "\tif (0) {", IN),
     ("persona_alone_not_ascending", "omcid_library.c",
      "\t\t\tif (i && out->ids_alone[i - 1] >= out->ids_alone[i])   /* persona-mutant:alone_ascending */", "\t\t\tif (0)", IN),
@@ -3351,15 +3431,9 @@ MUTANTS = [
      "\treturn omcid_engine_owned(cls) || !inst_decodes(in, l, cls);", IN),
     ("persona_alone_line_every_id", "omcid_persona.c",
      "\treturn !omcid_persona_instances_closed(mib, cls, inst);   /* persona-mutant:alone_line_id */", "\treturn true;", IN),
-    ("persona_alone_line_before_xform", "omcid_mibfile.c",
-     "\tif (xf && xf->active)\n"
-     "\t\txform_line(xf, mib_class_lookup(m, cls_id), cls_id, &inst, data, nstored, filt != 2);\n"
-     "\tif (filt == 1 && !omcid_persona_inst_line_at(m, cls_id, inst)) {   /* persona-mutant:alone_line_at */\n",
+    ("persona_alone_line_before_xform", "omcid_mibfile.c", _MF_XFORM + _MF_S3_ANI + _MF_ALONE_AT,
      "\tif (filt == 1 && !omcid_persona_inst_line_at(m, cls_id, inst))\n"
-     "\t\treturn 0;\n"
-     "\tif (xf && xf->active)\n"
-     "\t\txform_line(xf, mib_class_lookup(m, cls_id), cls_id, &inst, data, nstored, filt != 2);\n"
-     "\tif (0) {\n", IN),
+     "\t\treturn 0;\n" + _MF_XFORM + _MF_S3_ANI + "\tif (0) {\n", IN),
     ("persona_alone_edit_kept", "omcid_mibfile.c", "\t\t\txf->nedit = nedit;\n", "", IN),
     ("persona_alone_model_line_made", "omcid_persona.c",
      "\t\treturn !omcid_persona_module_gives(cls);   /* persona-mutant:inst_engine_row_made */",
@@ -3519,7 +3593,7 @@ MUTANTS = [
     ("persona_list_nu_any", "omcid_library.c",
      "\tif (member(x, \"not_uploaded\", &v) && (!jv_bool(v, &b) || !b))   /* persona-mutant:list_nu_true */", "\tif (0)", IN),
     ("persona_list_nu_any_class", "omcid_library.c",
-     "\t\tif (!rows[r].parent && rows[r].not_uploaded && !alone)   /* persona-mutant:list_nu_alone */", "\t\tif (0)", IN),
+     "\t\tif (!rows[r].parent && rows[r].not_uploaded && !alone && !qos)   /* persona-mutant:list_nu_alone */", "\t\tif (0)", IN),
     # W1435 §2.3, W1334 part M33: AN INSTANCE A MODEL'S ROWS STATE THAT THE MODULE DOES NOT HOLD ANSWERS EVERY REQUEST AS A HELD
     # INSTANCE OF ITS CLASS DOES (t_persona_inst_held) — D1: the store's entry raw where the class entry lays it out (the W942
     # shape back), an entry not starting from the image, a stored Get not handed the held instance's mask; D2: the dispatcher's
@@ -3534,9 +3608,10 @@ MUTANTS = [
     ("persona_held_serve_mask_asked", "omcid_accept.c",
      "\t\t\t\tomcid_persona_replaces_policy() ? omcid_persona_get_mask(mib, &e->me, get_be16(m->content))",
      "\t\t\t\t0 ? omcid_persona_get_mask(mib, &e->me, get_be16(m->content))", IN),
+    # (W1440 TD2: re-aimed — past S4b's boundary the message is `em`; keyed on the property's own text, not its neighbours)
     ("persona_held_dispatch_off", "omcid_dispatch.c",
-     "\t\t omcid_persona_row_unheld(mib, m.class_id, m.instance);   /* persona-mutant:unheld_as_held */",
-     "\t\t omcid_persona_row_unheld(mib, m.class_id, m.instance) && 0;", IN),
+     "omcid_persona_row_unheld(mib, em.class_id, em.instance);   /* persona-mutant:unheld_as_held */",
+     "omcid_persona_row_unheld(mib, em.class_id, em.instance) && 0;", IN),
     ("persona_held_create_stored", "omcid_accept.c",
      "\t\treturn (u8)OMCI_MR_INSTANCE_EXISTS;   /* persona-mutant:unheld_create_exists */", "\t\treturn 0xff;", IN),
     ("persona_held_no_handler_stored", "omcid_accept.c",
@@ -3620,10 +3695,11 @@ MUTANTS = [
      "\treturn r->parent && row_in_mode(r) && !omcid_persona_module_gives(r->cls) &&", IN),
     ("persona_inst_closure_blind", "omcid_persona.c",
      "\t\tif (parent_gives(r, mib, inst))   /* persona-mutant:inst_closure_parent */", "\t\tif (0)", IN),
+    # (W1440 TD: re-aimed — S3 gave the test a block: its brace now stands before the marker)
+    # (W1440 TD2: re-aimed — past S4b's boundary the message is `em`; keyed on the property's own text, not its neighbours)
     ("persona_inst_companion_stored", "omcid_dispatch.c",
-     "\t\tif (olt && m.action == OMCI_ACT_CREATE && hr == OMCI_MR_OK &&\n"
-     "\t\t    mib_me_find(mib, m.class_id, m.instance))   /* persona-mutant:inst_companion_stored */",
-     "\t\tif (olt && m.action == OMCI_ACT_CREATE)", IN),
+     "hr == OMCI_MR_OK &&\n\t\t    mib_me_find(mib, em.class_id, em.instance)) {   /* persona-mutant:inst_companion_stored */",
+     "1) {", IN),
     ("persona_inst_companion_values", "omcid_persona.c",
      "\t\tmemcpy(img + at->offset, r->vals[v].bytes, at->size);   /* persona-mutant:inst_companion_values */",
      "\t\t(void)at;", IN),
@@ -3900,23 +3976,25 @@ MUTANTS = [
     # the gate they tested: part M4e, below)
     ("persona_image_loopdet", "omcid_me_loopdet.c", "\tmemcpy(d, me->data, sizeof d);   /* persona-mutant:image_loopdet */",
      "\tmemset(d, 0, sizeof d);", IM),
+    # (W1440 TD2: re-aimed — past S4b's boundary the message is `em`; keyed on the property's own text, not its neighbours)
     ("persona_image_create_off", "omcid_dispatch.c",
-     "\t\t\t(void)omcid_persona_image_lay(me->cls, m.class_id, m.instance, 0, me->data);   /* persona-mutant:image_create */",
-     "\t\t\t;", IM),
+     "(void)omcid_persona_image_lay(me->cls, em.class_id, em.instance, 0, me->data);   /* persona-mutant:image_create */",
+     ";", IM),
+    # (W1440 TD2: re-aimed — past S4b's boundary the message is `em`; keyed on the property's own text, not its neighbours)
     ("persona_image_after_update", "omcid_dispatch.c",
-     "\t\tif (olt && made)\n"
-     "\t\t\t(void)omcid_persona_image_lay(me->cls, m.class_id, m.instance, 0, me->data);   /* persona-mutant:image_create */\n"
+     "if (olt && made)\n"
+     "\t\t\t(void)omcid_persona_image_lay(me->cls, em.class_id, em.instance, 0, me->data);   /* persona-mutant:image_create */\n"
      "\t\thr = handler(ctx, mib, me, mp, &r);",
-     "\t\thr = handler(ctx, mib, me, mp, &r);\n"
-     "\t\tif (olt && made && mib_me_find(mib, m.class_id, m.instance) == me)\n"
-     "\t\t\t(void)omcid_persona_image_lay(me->cls, m.class_id, m.instance, dp_sbc_layout(me->cls), me->data);", IM),
+     "hr = handler(ctx, mib, me, mp, &r);\n"
+     "\t\tif (olt && made && mib_me_find(mib, em.class_id, em.instance) == me)\n"
+     "\t\t\t(void)omcid_persona_image_lay(me->cls, em.class_id, em.instance, dp_sbc_layout(me->cls), me->data);", IM),
     ("persona_image_after_validation", "omcid_me_datapath.c",
-     "\t\t(void)vf(mib, me, me->data, &exec);   /* me_data_write does not test the rc (@0x40b06e) */",
+     "\t\t(void)dp_validate(vf, OMCI_ACT_CREATE, mib, me, me->data, &exec);   /* me_data_write does not test the rc (@0x40b06e) */",
      "\t\t{ u16 omcid_persona_image_lay(const struct me_class *, u16, u16, u16, u8 *); u8 pre[OMCID_ME_DATA_MAX], scr[OMCID_ME_DATA_MAX]; "
      "u16 im = omcid_persona_image_lay(me->cls, me->class_id, me->instance, dp_sbc_layout(me->cls), scr); "
      "memcpy(pre, me->data, sizeof pre); for (u8 i = 0; i < me->cls->nattr; i++) "
      "if (im & omci_attr_bit(me->cls->attrs[i].number)) memset(pre + me->cls->attrs[i].offset, 0, me->cls->attrs[i].size); "
-     "(void)vf(mib, me, pre, &exec); }", IM),
+     "(void)dp_validate(vf, OMCI_ACT_CREATE, mib, me, pre, &exec); }", IM),
     ("persona_image_over_content", "omcid_me_vlan.c",
      "\tdp_sbc_parse(me->cls, req, me->data);\n\t/* TASKS #687: the persona's OEM holds input / output TPID",
      "\tdp_sbc_parse(me->cls, req, me->data);\n"
@@ -3930,42 +4008,8 @@ MUTANTS = [
     ("persona_image_row_off", "omcid_mibfile.c",
      "\t\tomcid_persona_row_image(mib_class_lookup(m, cls_id), cls_id, inst, data);   /* persona-mutant:image_row */", "\t\t;", IM),
     ("persona_image_row_after_made", "omcid_mibfile.c",
-     "\tif (filt == 2)\n"
-     "\t\tomcid_persona_row_image(mib_class_lookup(m, cls_id), cls_id, inst, data);   /* persona-mutant:image_row */\n"
-     "\t/* OMCID-FIX(mib transform stage): stock2 creates the file's lines as written; ours transforms them (UCI start) */\n"
-     "\tif (xf && xf->active)\n"
-     "\t\txform_line(xf, mib_class_lookup(m, cls_id), cls_id, &inst, data, nstored, filt != 2);\n"
-     "\tif (filt == 1 && !omcid_persona_inst_line_at(m, cls_id, inst)) {   /* persona-mutant:alone_line_at */\n"
-     "\t\tif (xf) {\n"
-     "\t\t\txf->nedit = nedit;\n"
-     "\t\t\txf->edit_trunc = trunc;\n"
-     "\t\t}\n"
-     "\t\treturn 0;\n"
-     "\t}\n"
-     "\t/* W1435 §3.2 (part M32 (3)): the line laid at an id a row in force gives takes that row's upload statement */\n"
-     "\tif (filt == 1 && omcid_persona_row_hides(cls_id, inst))   /* persona-mutant:row_hides_laid */\n"
-     "\t\tflags |= OMCID_MECREATE_HIDDEN;\n"
-     "\tif (!mib_me_create_ex(ctx, m, cls_id, inst, flags, data, &err)) {\n"
-     "\t\tsay_create(res, m, cls_id, inst, err, \"\");\n"
-     "\t\treturn err ? err : -1;\n"
-     "\t}\n",
-     "\t/* OMCID-FIX(mib transform stage): stock2 creates the file's lines as written; ours transforms them (UCI start) */\n"
-     "\tif (xf && xf->active)\n"
-     "\t\txform_line(xf, mib_class_lookup(m, cls_id), cls_id, &inst, data, nstored, filt != 2);\n"
-     "\tif (filt == 1 && !omcid_persona_inst_line_at(m, cls_id, inst)) {\n"
-     "\t\tif (xf) {\n"
-     "\t\t\txf->nedit = nedit;\n"
-     "\t\t\txf->edit_trunc = trunc;\n"
-     "\t\t}\n"
-     "\t\treturn 0;\n"
-     "\t}\n"
-     "\t/* W1435 §3.2 (part M32 (3)): the line laid at an id a row in force gives takes that row's upload statement */\n"
-     "\tif (filt == 1 && omcid_persona_row_hides(cls_id, inst))   /* persona-mutant:row_hides_laid */\n"
-     "\t\tflags |= OMCID_MECREATE_HIDDEN;\n"
-     "\tif (!mib_me_create_ex(ctx, m, cls_id, inst, flags, data, &err)) {\n"
-     "\t\tsay_create(res, m, cls_id, inst, err, \"\");\n"
-     "\t\treturn err ? err : -1;\n"
-     "\t}\n"
+     _MF_IMAGE + _MF_XFORM_C + _MF_XFORM + _MF_S3_ANI + _MF_ALONE_AT + _MF_ALONE_BODY + _MF_CREATE,
+     _MF_XFORM_C + _MF_XFORM + _MF_S3_ANI + _MF_ALONE_AT + _MF_ALONE_BODY + _MF_CREATE +
      "\tif (filt == 2) {\n"
      "\t\tstruct me *mm = mib_me_find(m, cls_id, inst);\n"
      "\t\tif (mm)\n"
@@ -4009,9 +4053,10 @@ MUTANTS = [
     # whole-image copy at the stand-in's offsets), the loader's (another layout kept than the one it laid the defaults on)
     ("persona_image_gate_back", "omcid_persona.c", "u16 omcid_persona_image_lay(const struct me_class *k, u16 cls, u16 inst, u16 keep, u8 *img)\n{\n\tconst struct omcid_lib_class *lc;\n\tif (!k || !img || omcid_persona_module_gives(cls))   /* persona-mutant:image_engine */",
      "static bool gate_back(u16 cls)\n{\n\tint l;\n\tconst struct omcid_inst *in = run_inst(&l);\n\tif (!omcid_persona_get())\n\t\treturn false;\n\tfor (u32 i = 0; in && i < in->nrows; i++)\n\t\tif (in->rows[i].cls == cls)\n\t\t\treturn row_on(&in->rows[i], l);\n\tif (in && in_list(in->not_created, in->nnot_created, cls))\n\t\treturn inst_whole(in, l);\n\tif (omcid_persona_shape_in_force())\n\t\treturn true;\n\tfor (u32 i = 0; in && i < in->nrows; i++)\n\t\tif (row_on(&in->rows[i], l))\n\t\t\treturn true;\n\treturn false;\n}\n\nu16 omcid_persona_image_lay(const struct me_class *k, u16 cls, u16 inst, u16 keep, u8 *img)\n{\n\tconst struct omcid_lib_class *lc;\n\tif (!k || !img || omcid_persona_module_gives(cls) || !gate_back(cls))", IM),
+    # (W1440 TD2: re-aimed — rec_created's parse is now one statement under `if (e->me.cls)`: the zeroing joins it)
     ("persona_image_store_zeros", "omcid_accept.c",
-     "\t\t\tdp_sbc_parse(e->me.cls, m, e->me.data);   /* (over the probe's image, acc_new: W1334 part M4e) */",
-     "\t\t\tmemset(e->me.data, 0, sizeof e->me.data);\n\t\t\tdp_sbc_parse(e->me.cls, m, e->me.data);", IM),
+     "dp_sbc_parse(e->me.cls, m, e->me.data);   /* (over the probe's image, acc_new: W1334 part M4e) */",
+     "memset(e->me.data, 0, sizeof e->me.data), dp_sbc_parse(e->me.cls, m, e->me.data);", IM),
     ("persona_image_reader_own_layout", "omcid_persona.c",
      "\tif (!lc || !lc->def || !k || !img || !(from = lc->def_on))   /* persona-mutant:image_from */",
      "\tif (!lc || !lc->def || !k || !img || !(from = k))", IM),
@@ -4046,6 +4091,12 @@ MUTANTS = [
 ]
 
 
+# one mutant's test run (the whole unmutated run: 13.1 CPU-s / 13.9 s alone on the laptop, 2026-11-29, ASan + UBSan host build):
+CPU_LIMIT_S = 60      # past it the run computes for ever: SIGXCPU, caught (the test does not end); 4.6x the whole run's CPU, room for
+                      # a hyperthread sibling's load (a busy sibling can near-double a run's CPU-s)
+RUN_TIMEOUT_S = 900   # past it the run waits for ever: ended, TIMEOUT (never caught); far past the CPU limit on a loaded host
+
+
 def objname(src):
     return src.replace("/", "_").replace(".c", ".o")
 
@@ -4056,19 +4107,52 @@ def compile_one(a, src, out):
     return p.returncode, p.stdout + p.stderr
 
 
+def first_error(txt):
+    """the compiler's first error line (else its last line), cut to 160 characters"""
+    lines = txt.strip().splitlines() or ["?"]
+    return next((l for l in lines if "error" in l), lines[-1])[:160]
+
+
 def link(a, objs, out):
     cmd = shlex.split(a.host_cc) + ["-o", out] + objs
     p = subprocess.run(cmd, cwd=a.top, capture_output=True, text=True)
     return p.returncode, p.stdout + p.stderr
 
 
-def run_test(a, binary):
-    try:   # (errors=replace: a failing check may print a text cut inside a UTF-8 character — `%.900s` of a label)
-        p = subprocess.run([binary], cwd=a.top, capture_output=True, text=True, errors="replace", timeout=60)
+def run_test(a, binary, stop=None, only=None, kill_after=None):
+    """(rc, output) of one omcid_test run with cwd = --top (its fixtures are top-relative); stop = OMCID_TEST_STOP (the run
+    ends at the first failing check naming it). The test runs under RLIMIT_CPU = a.cpu_limit (sh's `ulimit -t`, then exec: past
+    it the kernel sends SIGXCPU, rc -24 — the soft limit alone: at a hard one it would send SIGKILL; no core file). Past a.run_timeout of wall time the test's process group is ended and TimeoutExpired
+    raised (mutlib.run reports TIMEOUT: a run that waits for ever is neither caught nor survived). only = OMCID_TEST_ONLY for
+    this run (else the caller's: a targeted row's). kill_after = s: the run is killed by SIGKILL from outside after that long
+    (MUTLIB_PLANT_KILLED's planted mutant only)."""
+    env = dict(os.environ)
+    env.pop("OMCID_TEST_STOP", None)
+    if stop:
+        env["OMCID_TEST_STOP"] = stop
+    if only:
+        env["OMCID_TEST_ONLY"] = only
+    # (errors=replace: a failing check may print a text cut inside a UTF-8 character — `%.900s` of a label)
+    p = subprocess.Popen(["sh", "-c", 'ulimit -c 0 && ulimit -S -t %d && exec "$0"' % a.cpu_limit, binary], cwd=a.top, env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    killer = None
+    if kill_after:
+        import threading
+        killer = threading.Timer(kill_after, lambda: os.killpg(p.pid, signal.SIGKILL))
+        killer.start()
+    try:
+        out, err = p.communicate(timeout=a.run_timeout)
     except subprocess.TimeoutExpired:
-        return None, "", True
-    out = p.stdout + p.stderr
-    return p.returncode, out, False
+        try:
+            os.killpg(p.pid, 9)
+        except OSError:
+            pass
+        p.communicate()
+        raise subprocess.TimeoutExpired([binary], a.run_timeout)
+    finally:
+        if killer:
+            killer.cancel()
+    return p.returncode, out.decode(errors="replace") + err.decode(errors="replace")
 
 
 def verdict(rc, out, group):
@@ -4101,14 +4185,19 @@ def rebound_names():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--top", required=True)
-    ap.add_argument("--work", required=True)
-    ap.add_argument("--host-cc", required=True)
-    ap.add_argument("--pure", required=True)
+    ap.add_argument("--top")
+    ap.add_argument("--work")
+    ap.add_argument("--host-cc")
+    ap.add_argument("--srcs", help="every source of build/host/omcid_test, in its rule's order (src/omcid/tool.mk)")
     ap.add_argument("--only", default="")
+    ap.add_argument("--cost-file", default="", help="each mutant's last run time (the dearest start first); keep it in "
+                    "build/scratch")
+    ap.add_argument("--cpu-limit", type=int, default=CPU_LIMIT_S, help="one test run's CPU time limit, s: past it the run is "
+                    "caught as one that does not end (default %(default)s)")
+    ap.add_argument("--run-timeout", type=float, default=RUN_TIMEOUT_S, help="one test run's wall time limit, s: past it the "
+                    "run reads TIMEOUT (default %(default)s)")
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
-    a.top = os.path.abspath(a.top)
     if a.list:
         try:
             for m in MUTANTS:
@@ -4117,11 +4206,16 @@ def main():
         except BrokenPipeError:   # `--list | head`: the reader left; not an error of the list (W1135)
             os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         return 0
+    missing = [o for o, v in (("--top", a.top), ("--work", a.work), ("--host-cc", a.host_cc), ("--srcs", a.srcs)) if not v]
+    if missing:
+        print("cli_mutants: %s required (but with --list)" % ", ".join(missing))
+        return 3
+    a.top = os.path.abspath(a.top)
     only = set(x for x in a.only.split(",") if x)
-    muts = [m for m in MUTANTS if not only or m[0] in only]
     if only - set(m[0] for m in MUTANTS):
         print("cli_mutants: unknown mutant(s): %s" % ", ".join(sorted(only - set(m[0] for m in MUTANTS))))
         return 3
+    rows = [m for m in MUTANTS if not only or m[0] in only]
     ids = [m[0] for m in MUTANTS]
     if len(ids) != len(set(ids)):
         print("cli_mutants: BROKEN PROBE: duplicate mutant id")
@@ -4134,22 +4228,22 @@ def main():
         print("cli_mutants: BROKEN PROBE: module-level name(s) bound more than once: %s" % ", ".join(twice))
         return 2
     odir = os.path.join(a.top, "src", "omcid")
-    # (omcid_hook.c, the hook's pure half since TASKS #658 F19, rides with the SYS group — src/omcid/tool.mk OMCID_HOOK_SRC: it
-    #  calls the owner's SYS entries, so the unit test does not link it; W907)
-    sys_src = {"omcid_api.c", "omcid_main.c", "omcid_hook.c"}
-    pure = sorted("src/omcid/" + f for f in os.listdir(odir)
-                  if f.startswith("omcid_") and f.endswith(".c") and f not in sys_src and not f.startswith("omcid_sys_"))
-    tests = sorted("src/omcid/test/" + f for f in os.listdir(os.path.join(odir, "test")) if f.endswith(".c"))
-    srcs = tests + pure + a.pure.split()
+    # the unit test's sources are its make rule's (src/omcid/tool.mk $(BH)/omcid_test: the tests, the PURE tier, lib/'s PURE
+    # sources), in that order — the tiers are make's fact, never re-derived here (the SYS tier and omcid_hook.c are not in it)
+    srcs = a.srcs.split()
     # every needle exactly once BEFORE anything is built (a stale needle is a broken probe, not a survivor)
-    for mid, f, old, new, grp in muts:
+    for mid, f, old, new, grp in rows:
         n = open(os.path.join(odir, f)).read().count(old)
         if n != 1:
             print("MUTANT %s: BROKEN PROBE (needle found %dx in %s)" % (mid, n, f))
             return 2
-    if os.path.lexists(a.work):
-        shutil.rmtree(a.work)
-    base = os.path.join(a.work, "base")
+    muts = [mutlib.Mutant(m[0], [(m[1], m[2], m[3])], m) for m in rows]
+    try:
+        work = mutlib.fresh_dir(a.work)
+    except mutlib.Broken as e:
+        print("cli_mutants: BROKEN PROBE: %s" % e)
+        return 2
+    base = os.path.join(work, "base")
     os.makedirs(base)
     res = test_slots.pmap(lambda s: compile_one(a, s, os.path.join(base, objname(s))), srcs, rss_mb=400, label="omcid_mut_cc")
     for s, (rc, txt) in zip(srcs, res):
@@ -4157,21 +4251,40 @@ def main():
             print("cli_mutants: BROKEN PROBE: the control build of %s failed:\n%s" % (s, txt[-2000:]))
             return 2
     objs = {s: os.path.join(base, objname(s)) for s in srcs}
-    ctrl = os.path.join(base, "omcid_test")
-    rc, txt = link(a, list(objs.values()), ctrl)
-    if rc:
-        print("cli_mutants: BROKEN PROBE: the control link failed:\n%s" % txt[-2000:])
-        return 2
-    rc, out, to = run_test(a, ctrl)
-    if rc != 0 or to or "0 failures" not in out:
-        print("cli_mutants: the CONTROL (unmutated) test failed (rc %s) — no mutant can be judged:\n%s" % (rc, out[-1500:]))
-        return 1
-    print("cli_mutants: control: %s" % [l for l in out.splitlines() if "checks" in l and "omcid_test" in l][-1])
 
-    def one(m):
-        mid, f, old, new, grp = m
-        d = os.path.join(a.work, mid)
-        os.makedirs(d)
+    def control(d):
+        ctrl = os.path.join(d, "omcid_test")
+        rc, txt = link(a, list(objs.values()), ctrl)
+        if rc:
+            raise mutlib.Broken("the control link failed:\n%s" % txt[-2000:])
+        ru0 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        rc, out = run_test(a, ctrl)     # (under the mutants' own CPU limit: run_test applies a.cpu_limit to every run)
+        ru1 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        cpu = (ru1.ru_utime + ru1.ru_stime) - (ru0.ru_utime + ru0.ru_stime)
+        dead = mutlib.death(rc, a.cpu_limit, "the unmutated test")
+        if dead is not None:
+            return "%s: %s" % (dead.verdict, dead.detail)
+        if rc != 0 or "0 failures" not in out:
+            return "the test fails unmutated (rc %s) — no mutant can be judged:\n%s" % (rc, out[-1500:])
+        sys.stdout.write("cli_mutants: control: %s (%.1f CPU-s of the %d-s CPU limit every run has)\n" % (
+            [l for l in out.splitlines() if "checks" in l and "omcid_test" in l][-1], cpu, a.cpu_limit))
+        # the early stop itself (OMCID_TEST_STOP): a run that names no test fails its one check, "utest registry: …" — stopped
+        # there when the stop text names it (rc 1, that FAIL line, then the stopped summary, nothing after), whole when it does not
+        for stop, want_stop in (("utest registry", True), ("no check is named this", False)):
+            rc, out = run_test(a, ctrl, stop=stop, only="zz_no_test_named_this")
+            lines = out.strip().splitlines()
+            stopped = bool(lines) and "(stopped at the first failing check" in lines[-1] and len(lines) >= 2 and \
+                lines[-2].startswith("FAIL utest registry")
+            if rc != 1 or stopped != want_stop or not any(l.startswith("FAIL utest registry") for l in lines):
+                raise mutlib.Broken("the early stop (OMCID_TEST_STOP=%r) %s (rc %s):\n%s" % (
+                    stop, "did not stop at the check it names" if want_stop else "stopped at a check it does not name", rc,
+                    out[-800:]))
+        return None
+
+    def one(m, d):
+        mid, f, old, new, grp = m.row[:5]
+        opts = m.row[5] if len(m.row) > 5 else {}
+        text = mutlib.mutate_texts(m, lambda p: open(os.path.join(odir, p)).read())[m.edits[0][0]]
         if f.startswith("../") and f.endswith(".h"):
             # W876: a SHARED header outside src/omcid (src/common/omng_loid.h, the LOID pair's rule): the mutated copy at the
             # same relative place under this mutant's own dir, and every omcid source that includes it recompiled from
@@ -4180,10 +4293,10 @@ def main():
             hdr = os.path.normpath(os.path.join(d, "omcid", f))
             os.makedirs(os.path.dirname(hdr), exist_ok=True)
             os.makedirs(os.path.join(d, "omcid"), exist_ok=True)
-            open(hdr, "w").write(open(os.path.join(odir, f)).read().replace(old, new))
+            open(hdr, "w").write(text)
             deps = [s for s in srcs if s.startswith("src/omcid/omcid_") and f in open(os.path.join(a.top, s)).read()]
             if not deps:
-                return mid, f, grp, None, "BROKEN PROBE (no omcid source includes %s)" % f
+                raise mutlib.Broken("no omcid source includes %s" % f)
             repl = {}
             for s in deps:
                 src = os.path.join(d, "omcid", os.path.basename(s))
@@ -4191,46 +4304,54 @@ def main():
                 repl[s] = os.path.join(d, objname(s))
                 rc, txt = compile_one(a, src, repl[s])
                 if rc:
-                    return mid, f, grp, None, "BROKEN PROBE (the mutant does not compile: %s)" % txt.strip().splitlines()[-1][:120]
+                    raise mutlib.Broken("the mutant does not compile: %s" % first_error(txt))
         else:
-            # a source of src/omcid, or (W1023) a SHARED source outside it that --pure links ("../common/omng_intent.c": the
-            # local intent's grammar): the mutated copy replaces that one object
+            # a source of src/omcid, or (W1023) a SHARED source outside it that the unit test links ("../common/omng_intent.c":
+            # the local intent's grammar): the mutated copy replaces that one object
             src = os.path.join(d, os.path.basename(f))
-            open(src, "w").write(open(os.path.join(odir, f)).read().replace(old, new))
+            open(src, "w").write(text)
             key = os.path.normpath(os.path.join("src/omcid", f))
+            if key not in objs:
+                raise mutlib.Broken("%s is not a source of the unit test" % key)
             repl = {key: os.path.join(d, objname(key))}
             rc, txt = compile_one(a, src, repl[key])
             if rc:
-                return mid, f, grp, None, "BROKEN PROBE (the mutant does not compile: %s)" % txt.strip().splitlines()[-1][:120]
+                raise mutlib.Broken("the mutant does not compile: %s" % first_error(txt))
         b = os.path.join(d, "omcid_test")
         rc, txt = link(a, [repl.get(s, o) for s, o in objs.items()], b)
         if rc:
-            return mid, f, grp, None, "BROKEN PROBE (link: %s)" % txt.strip().splitlines()[-1][:120]
-        rc, out, to = run_test(a, b)
-        if to:
-            return mid, f, grp, True, "caught (the test hung past 60 s; the control runs in < 1 s)"
+            raise mutlib.Broken("link: %s" % txt.strip().splitlines()[-1][:120])
+        rc, out = run_test(a, b, stop=grp, kill_after=opts.get("kill_after"))
+        # a death by a signal first (mutlib.death): the test's own (SEGV ABRT BUS FPE ILL TRAP SYS: a fault, a sanitiser's abort)
+        # is judged below as it always was; SIGXCPU = the CPU limit, CAUGHT as computing for ever and counted apart; any other
+        # (KILL TERM HUP INT …) came from outside — a memory cap's kill — and reads BROKEN, never caught
+        dead = mutlib.death(rc, a.cpu_limit, "the test")
+        if dead is not None:
+            dead.detail = "%s  %s; its last line: %s" % (f, dead.detail, (out.strip().splitlines() or ["?"])[-1][:80])
+            return dead
         ok, why = verdict(rc, out, grp)
-        if ok:
-            shutil.rmtree(d, ignore_errors=True)
-        return mid, f, grp, ok, why
+        return mutlib.verdict(ok, "%s  %s" % (f, why))
 
-    results = test_slots.pmap(one, muts, rss_mb=400, label="omcid_mut")
-    bad = broken = 0
-    for mid, f, grp, ok, why in results:
-        print("MUTANT %-26s %-16s %s" % (mid, f, why))
-        if ok is None:
-            broken += 1
-        elif not ok:
-            bad += 1
-    caught = len(results) - bad - broken
-    print("cli_mutants: %d of %d mutants caught%s%s" % (caught, len(results), ", %d SURVIVED" % bad if bad else "",
-                                                       ", %d BROKEN" % broken if broken else ""))
-    if broken:
-        return 2
-    if bad:
-        return 1
-    shutil.rmtree(a.work, ignore_errors=True)
-    return 0
+    def plant_broken(ms):     # MUTLIB_PLANT_BROKEN=1: the first mutant's file with a preprocessor error after its needle
+        f, needle, _ = ms[0].edits[0]
+        return mutlib.Mutant("_planted_broken", [(f, needle, needle + "\n#error mutlib planted build failure\n")], ms[0].row)
+
+    def plant_hung(ms):       # MUTLIB_PLANT_HUNG=1: the test's main WAITS for ever (no CPU) before its first test: past --run-timeout
+        f, needle = "test/omcid_test.c", "\ttest_library_load();   /* W1091"
+        return mutlib.Mutant("_planted_hung", [(f, needle, "\tfor (;;)\n\t\tpause();\n" + needle)],
+                             ("_planted_hung", f, needle, None, "never"))
+
+    def plant_killed(ms):     # MUTLIB_PLANT_KILLED=1: the same wait, the run killed by SIGKILL from outside after 3 s: BROKEN
+        f, needle = "test/omcid_test.c", "\ttest_library_load();   /* W1091"
+        return mutlib.Mutant("_planted_killed", [(f, needle, "\tfor (;;)\n\t\tpause();\n" + needle)],
+                             ("_planted_killed", f, needle, None, "never", {"kill_after": 3}))
+
+    rc = mutlib.run("omcid_mut", muts, one, control=control, work=os.path.join(work, "mut"), rss_mb=400,
+                    cost_file=a.cost_file or None, plant_key=lambda m: m.row[1], plant_broken=plant_broken,
+                    plant_hung=plant_hung, plant_killed=plant_killed)
+    if rc == 0:
+        shutil.rmtree(work, ignore_errors=True)
+    return rc
 
 
 if __name__ == "__main__":

@@ -703,10 +703,10 @@ CASES = [
     # kernel command line's ethaddr + the port's offset on octet 5 (host 0, lan1 1, lct* 2, wan 3; minus on fe / ff), lower
     # case; a zero / multicast / malformed ethaddr derives from the vendor base (omng_mac_unit)
     dict(name="mac_host", verb=["mac", "host"], gpon=DEFAULT, a2=a2_image(), spawns=[], same_file=True, env_same=True,
-         files={"/proc/cmdline": b"root=/dev/mtdblock7 ethaddr=<UNIT-MAC> machtype=SFP\n"},
-         stdout="<UNIT-MAC>\n"),
+         files={"/proc/cmdline": b"root=/dev/mtdblock7 ethaddr=1A:2B:3C:4D:5F:0B machtype=SFP\n"},
+         stdout="1a:2b:3c:4d:5f:0b\n"),
     dict(name="mac_lct0", verb=["mac", "lct0"], gpon=DEFAULT, a2=a2_image(), spawns=[],
-         files={"/proc/cmdline": b"root=/dev/mtdblock7 ethaddr=<UNIT-MAC> machtype=SFP\n"}, stdout="e8:68:19:67:61:0b\n"),
+         files={"/proc/cmdline": b"root=/dev/mtdblock7 ethaddr=1a:2b:3c:4d:5f:0b machtype=SFP\n"}, stdout="1a:2b:3c:4d:61:0b\n"),
     dict(name="mac_wan_fe", verb=["mac", "wan"], gpon=DEFAULT, a2=a2_image(), spawns=[],
          files={"/proc/cmdline": b"ethaddr=02:11:22:33:fe:55\n"}, stdout="02:11:22:33:fb:55\n"),
     dict(name="mac_lan1_zero", verb=["mac", "lan1"], gpon=DEFAULT, a2=a2_image(), spawns=[],
@@ -787,24 +787,24 @@ CASES = [
     # F5: the LCT MAC filter follows the configuration — the driver's row (lanpmcg) differs from the resolved MAC: rewritten with
     # lct.sh's verb; equal: only read
     dict(name="tx_lct_mac_rewritten", verb="reload", gpon=DEFAULT, a2=a2_image(), omcid=True, sbx=True, knobs=True,
-         network="config interface 'lct'\n\toption device 'lct0'\n\toption macaddr 'e8:68:19:67:5f:99'\n",
-         onu={"lanpmcg.out": 'errorcode=0 pport=0 mac_addr="232 104 25 103 95 13" \n'},
+         network="config interface 'lct'\n\toption device 'lct0'\n\toption macaddr '1a:2b:3c:4d:5f:99'\n",
+         onu={"lanpmcg.out": 'errorcode=0 pport=0 mac_addr="26 43 60 77 95 13" \n'},
          spawns=KNOBS_DEFAULT[:5] + ["onu [lanpmcg] [0]",
-                                     "onu [lan_port_mac_cfg_set] [0] [0xe8] [0x68] [0x19] [0x67] [0x5f] [0x99]"]
-         + KNOBS_DEFAULT[5:] + [SNG, RELOAD], logs=["LCT MAC filter (LAN port 0) set to the LCT MAC e8:68:19:67:5f:99."]),
+                                     "onu [lan_port_mac_cfg_set] [0] [0x1a] [0x2b] [0x3c] [0x4d] [0x5f] [0x99]"]
+         + KNOBS_DEFAULT[5:] + [SNG, RELOAD], logs=["LCT MAC filter (LAN port 0) set to the LCT MAC 1a:2b:3c:4d:5f:99."]),
     dict(name="tx_lct_mac_same", verb="reload", gpon=DEFAULT, a2=a2_image(), omcid=True, sbx=True, knobs=True,
-         network="config interface 'lct'\n\toption device 'lct0'\n\toption macaddr 'e8:68:19:67:5f:99'\n",
-         onu={"lanpmcg.out": 'errorcode=0 pport=0 mac_addr="232 104 25 103 95 153" \n'},
+         network="config interface 'lct'\n\toption device 'lct0'\n\toption macaddr '1a:2b:3c:4d:5f:99'\n",
+         onu={"lanpmcg.out": 'errorcode=0 pport=0 mac_addr="26 43 60 77 95 153" \n'},
          spawns=KNOBS_DEFAULT[:5] + ["onu [lanpmcg] [0]"] + KNOBS_DEFAULT[5:] + [SNG, RELOAD], logs_absent=["LCT MAC filter"]),
     # W1036 (R2 #3): the LCT port is the device NETIFD uses — with no netifd answering (this harness), netifd's own rule over the
     # configuration: device, else ifname. A restored vendor archive names lct by `ifname` only: its LAN_PORT filter is read back
     # and written (W908 to r671 read network.lct.device only, and such a unit lost its filter at every boot)
     dict(name="tx_lct_mac_ifname_netifd_rule", verb="reload", gpon=DEFAULT, a2=a2_image(), omcid=True, sbx=True, knobs=True,
-         network="config interface 'lct'\n\toption ifname 'lct0'\n\toption macaddr 'e8:68:19:67:5f:99'\n",
-         onu={"lanpmcg.out": 'errorcode=0 pport=0 mac_addr="232 104 25 103 95 13" \n'},
+         network="config interface 'lct'\n\toption ifname 'lct0'\n\toption macaddr '1a:2b:3c:4d:5f:99'\n",
+         onu={"lanpmcg.out": 'errorcode=0 pport=0 mac_addr="26 43 60 77 95 13" \n'},
          spawns=KNOBS_DEFAULT[:5] + ["onu [lanpmcg] [0]",
-                                     "onu [lan_port_mac_cfg_set] [0] [0xe8] [0x68] [0x19] [0x67] [0x5f] [0x99]"]
-         + KNOBS_DEFAULT[5:] + [SNG, RELOAD], logs=["LCT MAC filter (LAN port 0) set to the LCT MAC e8:68:19:67:5f:99."]),
+                                     "onu [lan_port_mac_cfg_set] [0] [0x1a] [0x2b] [0x3c] [0x4d] [0x5f] [0x99]"]
+         + KNOBS_DEFAULT[5:] + [SNG, RELOAD], logs=["LCT MAC filter (LAN port 0) set to the LCT MAC 1a:2b:3c:4d:5f:99."]),
     # TASKS #605 (W872): mod_onu's discovery power stepping (sn_power_cycling, DEVIATIONS B51) — config_onu's knob, at boot
     # (`config_onu knobs`, onu.sh S24) and in every Save & Apply; only '1' is on, absent / anything else is off and written
     dict(name="snpc_boot_absent", verb="knobs", gpon=DEFAULT, a2=a2_image(), sbx=True,

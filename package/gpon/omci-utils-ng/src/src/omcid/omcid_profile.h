@@ -59,8 +59,8 @@
  *       refusal row is read; a class set only where the policy in force answers a class outside it by a word of its own
  *       (omcid_policy_reads_set: unknown_class 4 or 0, or a Create's own word — W1334 C5).
  *   R6  (A) IN FORCE: a statement (a fact, a row) carries its own evidence; it is in force unless SET ASIDE (the custom
- *       profile's switch -LAYER.KIND), HELD — its evidence provisional, its layer not the model the owner chose BY NAME (the
- *       pick is the consent to that model, never to its family), and no +LAYER.KIND switch — or NOT IN THE PROFILE: an
+ *       profile's switch -LAYER.KIND), HELD — its evidence provisional, its layer an AUTOMATIC model or a family (only a model
+ *       the identity never chooses consents to its own statements, W1440 S1: who chose it never changes what it presents), and no +LAYER.KIND switch — or NOT IN THE PROFILE: an
  *       installed model's rows of an evidence class its `rows_in_force` does not name (the profile it was exported from did
  *       not hold them in force); no switch applies them — removing the member, or picking the shipped device by name, does.
  *       LAYER model | family; a switch's
@@ -162,7 +162,7 @@ enum { OMCID_CS_APPLIED = 0, OMCID_CS_SAME, OMCID_CS_REFUSED, OMCID_CS_UNUSED };
 #define OMCID_SLOTS      (2u * OMCID_LAYERS_MAX)
 struct omcid_layer {
 	const struct omcid_persona *doc;
-	bool consent;                              /* the model the owner chose by name: its provisional statements apply */
+	bool consent;                              /* a model only a name chooses (not automatic): its provisional statements apply */
 };
 /* why a stated fact is not in force (persona.facts[].why: omcid_profile_why_text) — OMCID_PW_OWN_FACT: an upper layer states
  * its own; OMCID_PW_EXPORTED: an installed model's rows of an evidence class its `rows_in_force` does not name (W1334 part O6b) */
@@ -333,7 +333,7 @@ static inline bool omcid_prof_in(const struct omcid_profile *p, u8 kind, u32 l, 
 }
 /* (A) for a cell: layer l's statement of value row `row` IN FORCE — its cell of the row's coordinate in any state (a value, per
  * unit, not known: the caller reads ->state) — NULL = it states none, or the owner set it aside (-LAYER.ROW), or it is held
- * (provisional, the layer not the model the owner chose by name, and no +LAYER.ROW). THE CELL LOOP's one test */
+ * (provisional, the layer an automatic model or a family, and no +LAYER.ROW). THE CELL LOOP's one test */
 const struct omcid_cell *omcid_prof_cell_in(const struct omcid_profile *p, u32 l, int row);
 /* THE CELL IN FORCE of value row `row`, as a layer states it: the model's or the family's cell, or the custom profile's value
  * (built in *tmp, which must outlive the use); NULL = the unit's option gives it (the identity's own readers), or the module */
@@ -392,6 +392,16 @@ void omcid_profile_render(const struct omcid_rb_ops *rb, const struct omcid_cfg 
  * policy stored (mib NULL: the store alone) */
 void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_cfg *c, const struct omcid_opts *o,
 			     const struct mib *mib);
+/* W1446 FL (TASKS #871): WHEN persona.json's `fidelity.asked_unknown` asks for a write of its own. The member is rendered from the
+ * read counters (omcid_asked.c omcid_asked_unknown_render) at EVERY write of the documents; between writes it would go stale, so
+ * the daemon's one-second look (omcid_main.c doc_tick) compares this state with the one last written: *set = which of the model's
+ * unknown attributes (persona.fidelity.ua, bit i = ua[i]) the OLT has read at all, *sum = their reads (saturating). A CHANGED SET
+ * is written at once (it grows to ua's length, at most OMCID_FID_UA_MAX = 40 writes, then again only after the counters are
+ * cleared: a MIB reset, itself a write); a count alone is written only with the next write the documents make anyway, or after
+ * OMCID_FID_COUNT_WRITE_MS — so an OLT's periodic Gets cost at most one write in that time, never one a second.
+ * c = the configuration in force; no model or no entry: 0 and *sum 0 */
+#define OMCID_FID_COUNT_WRITE_MS 300000u
+u64 omcid_profile_fid_reads(const struct omcid_cfg *c, u32 *sum);
 /* W1419 P1 (W1334 §5.6 THE STATUS DOCUMENTS (2)): the member `owner` — the top member of the status document owner.json
  * (STATUS_SCHEMA.md §24.3): THE OWNER'S SETTINGS AS READ, {changes[], changes_n}: one row {uci, n, class, value, field, state,
  * why} per option of the owner's that is part of what the OLT sees and is set (but gpon.onu.persona), then per item of every

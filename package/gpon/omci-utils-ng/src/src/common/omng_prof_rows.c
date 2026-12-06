@@ -12,6 +12,7 @@
  * 1-4 hex digits, either case; omng_prow_format writes 0x and four lower-case digits.
  * A REFUSAL's reason (why) is one plain sentence of at most 160 characters: the option validator shows it after the item
  * (gpon_keys.c: `<option>: the row "<item>" is refused: <why>`), the page and the agent pass it on. */
+#define PROFILE_FIELDS_DEF   /* profile_fields.h: its tables are defined here, once for every program (declared in every other file) */
 #include "omng_prof_rows.h"
 #include "profile_fields.h"   /* W1334 §5.6: the policy rows and their words, the fact kinds, the cell rows (no list of our own) */
 #include <stdio.h>

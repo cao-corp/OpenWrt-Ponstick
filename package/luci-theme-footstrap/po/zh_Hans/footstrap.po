@@ -464,7 +464,7 @@ msgstr "系统"
 msgid "System running in recovery (initramfs) mode."
 msgstr "系统在恢复（initramfs）模式下运行。"
 
-#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-select.js:722
+#: package/luci-theme-footstrap/htdocs/luci-static/resources/fs-select.js:736
 msgid "Table"
 msgstr "路由表"
 

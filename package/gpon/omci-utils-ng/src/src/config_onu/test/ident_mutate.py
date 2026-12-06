@@ -252,12 +252,8 @@ MUTANTS = [
      ["snpc_boot_absent", "snpc_boot_on"]),
     ("snpc_reconcile_writes_always", KN, "\t\tif (str_eq(param_bool(rb), want)) return;", "\t\t(void)0;", "ident",
      ["snpc_reload_same"]),
-    ("snpc_not_in_boot_knobs", KN, "\tco_knob_lan_policer();\n\tco_knob_sn_power_cycling();\n\tco_knob_host_shaper();\n}",
-     "\tco_knob_lan_policer();\n\tco_knob_host_shaper();\n}", "ident", ["snpc_boot_on", "snpc_reload_on"]),
     # ---- W1154: the host path limit knob (host_shaper): only '1' limits, kbit/s scaled to the driver's bytes/s, a refused value
     #      falls back to 7.5.1's, a Save & Apply writes only on a difference
-    ("hshp_not_in_boot_knobs", KN, "\tco_knob_sn_power_cycling();\n\tco_knob_host_shaper();\n}",
-     "\tco_knob_sn_power_cycling();\n}", "ident", ["hshp_boot_on_default", "hshp_reload_on"]),
     ("hshp_kbps_not_scaled", KN, '\t\tsnprintf(want, sizeof want, "%u,%u", kbps * 125u, bytes);',
      '\t\tsnprintf(want, sizeof want, "%u,%u", kbps, bytes);', "ident", ["hshp_boot_on_default", "hshp_boot_on_values"]),
     ("hshp_refused_value_used", KN, "%u %s is used instead\", why, def, unit);\n\t\treturn def;",

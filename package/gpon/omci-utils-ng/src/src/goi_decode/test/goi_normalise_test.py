@@ -33,6 +33,7 @@ not exercised. Syslog is not captured (no /dev/log in the box).
 import argparse, json, os, re, shutil, stat, subprocess, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools"))
 import image_box  # noqa: E402  (W929: THE image box)
+import mutlib  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))          # omci-utils-ng
@@ -388,8 +389,18 @@ MUTANTS = [
 ]
 
 
+GD_HOST, GD_CORE_C = "build/host/gd_host", "src/goi_decode/gd_core.c"
+
+
 def group_mutants(a):
-    src = open(os.path.join(ROOT, "src/goi_decode/gd_core.c")).read()
+    """each mutant's gd_host is THE MAKEFILE'S OWN command for build/host/gd_host (mutlib.compile_cmd) with gd_core.c swapped —
+    never a file list of this test's (its copy missed co_goirec.c once, and no control linked)"""
+    src = open(os.path.join(ROOT, GD_CORE_C)).read()
+    try:
+        base = mutlib.compile_cmd(ROOT, GD_HOST, GD_CORE_C)
+    except mutlib.Broken as e:
+        check("mutant.build_command", False, str(e)[-400:])
+        return
     for name, old, new in MUTANTS:
         if not check("mutant.%s.applies" % name, src.count(old) == 1):
             continue
@@ -397,16 +408,12 @@ def group_mutants(a):
         os.makedirs(d, exist_ok=True)
         write(os.path.join(d, "gd_core.c"), src.replace(old, new))
         exe = os.path.join(d, "gd_host")
-        cmd = ["gcc", "-std=gnu11", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-Wall", "-Wextra",
-               "-Wno-unused-parameter", "-I" + os.path.join(ROOT, "lib"), "-DHOST_TEST",
-               "-I" + os.path.join(ROOT, "src/goi_decode"), "-I" + os.path.join(ROOT, "src/common"),
-               "-I" + os.path.join(ROOT, "src/config_onu"), "-o", exe, os.path.join(ROOT, "src/goi_decode/test/gd_host.c"),
-               os.path.join(d, "gd_core.c")] + [os.path.join(ROOT, f) for f in (
-                   "src/goi_decode/gd_fields.c", "src/config_onu/co_goi.c", "src/config_onu/co_inflate.c",
-                   "src/config_onu/co_pure.c", "src/common/omng_status.c", "lib/str/str.c", "lib/parse/parse.c",
-                   "lib/arena/arena.c", "lib/crc32/crc32.c", "lib/ucf/ucf.c", "lib/uenv/uenv.c")] + ["-lm"]
-        p = subprocess.run(cmd, capture_output=True, text=True)
-        if not check("mutant.%s.builds" % name, p.returncode == 0, p.stderr[-400:]):
+        try:
+            mutlib.rebuild(ROOT, base, GD_HOST, {GD_CORE_C: os.path.join(d, "gd_core.c")}, exe)
+            err = ""
+        except mutlib.Broken as e:
+            err = str(e)
+        if not check("mutant.%s.builds" % name, not err, err[-400:]):
             continue
         before = len(FAILS)
         devnull = open(os.devnull, "w")

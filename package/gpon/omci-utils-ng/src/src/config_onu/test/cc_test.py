@@ -89,7 +89,7 @@ def unit_cases(host):
         return p.stdout
     salt = bytes(range(32))
     salt2 = bytes(range(1, 33))
-    for which, form, val in ((0, WIRE, b"HWTC\x6f\x97\x62\x9b"), (1, WIRE, PW_TXT), (2, TEXT, LOID.encode()),
+    for which, form, val in ((0, WIRE, b"HWTC\x5e\xed\x1a\x2b"), (1, WIRE, PW_TXT), (2, TEXT, LOID.encode()),
                              (3, TEXT, LPWD.encode()), (2, TEXT, b"x" * 300)):
         got = h("digest", salt.hex(), str(which), str(form), val.hex()).strip()
         ok("digest_is_hmac_%s_%d" % (KEYS[which], len(val)), got == ref_digest(salt, which, form, val),
@@ -103,9 +103,9 @@ def unit_cases(host):
     d3 = h("digest", salt.hex(), "3", "0", LOID.encode().hex()).strip()
     d4 = h("digest", salt.hex(), "2", "0", LOID.encode().hex()).strip()
     ok("digest_domain_per_credential", d3 != d4, "the LOID and the LOID password digest alike for the same value")
-    for s, want in (("<UNIT-GPON-SERIAL>", "wire 485754436f97629b"), ("485754436F97629B", "wire 485754436f97629b"),
-                    ("<UNIT-GPON-SERIAL>", "wire 485754436f97629b"), ("HWTC6F97629", "text"), ("<UNIT-GPON-SERIAL>X", "text"),
-                    ("HW C6F97629B", "text"), ("HWTC6F97629G", "text"), ("SPTC00000001", "wire 5350544300000001")):
+    for s, want in (("HWTC5EED1A2B", "wire 485754435eed1a2b"), ("485754435EED1A2B", "wire 485754435eed1a2b"),
+                    ("HWTC5EED1A2b", "wire 485754435eed1a2b"), ("HWTC5EED1A2", "text"), ("HWTC5EED1A2BX", "text"),
+                    ("HW C5EED1A2B", "text"), ("HWTC5EED1A2G", "text"), ("SPTC00000001", "wire 5350544300000001")):
         got = h("serial", s).strip()
         ok("serial_%s" % s.replace(" ", "_"), got == want, "%r -> %r (want %r)" % (s, got, want))
     for v, want in ((tokens(ZERO_TXT), "default=1"), (ZERO_TXT.hex(), "default=1"), (tokens(bytes(10)), "default=0"),
@@ -132,7 +132,7 @@ def cmp_cases(host, work):
             raise RuntimeError("cc_host cmp rc %d %s" % (p.returncode, p.stderr[-300:]))
         lines = p.stdout.split("\n")
         return lines[0], json.loads(lines[1]), "\n".join(lines[2:])
-    A = ["1:" + b"HWTC\x6f\x97\x62\x9b".hex(), "1:" + PW_TXT.hex(), "0:" + LOID.encode().hex(), "-"]
+    A = ["1:" + b"HWTC\x5e\xed\x1a\x2b".hex(), "1:" + PW_TXT.hex(), "0:" + LOID.encode().hex(), "-"]
     line, sec, new = cmp("-", A)
     open(rec, "w").write(new)
     ok("first_no_previous", sec["state"] == "no_previous" and all(sec[k]["changed"] is None for k in KEYS) and
@@ -144,7 +144,7 @@ def cmp_cases(host, work):
                                     r"logical_id [0-9a-f]{64}\nlogical_id_auth -\n", new) is not None, repr(new))
     ok("record_digest_is_hmac", ("ploam " + ref_digest(salt, 1, 1, PW_TXT)) in new, "the record's ploam digest is not python's")
     # transitions: serial same, ploam changed, LOID gone, LOID password new
-    B = ["1:" + b"HWTC\x6f\x97\x62\x9b".hex(), "1:" + PW2_TXT.hex(), "-", "0:" + LPWD.encode().hex()]
+    B = ["1:" + b"HWTC\x5e\xed\x1a\x2b".hex(), "1:" + PW2_TXT.hex(), "-", "0:" + LPWD.encode().hex()]
     line, sec, _ = cmp(rec, B)
     ok("transitions_line", line == "Credentials since the previous boot: GPON serial unchanged; PLOAM password changed; "
        "LOID changed (no longer set); LOID password changed (newly set); PLOAM password is the vendor default: no.", line)
@@ -495,13 +495,13 @@ def sc_loid_config_unusable(R, co):
 def sc_serial_form(R, co):
     why = []
     build_root(R, co)
-    write_env(R, env_args(sn="<UNIT-GPON-SERIAL>"))
+    write_env(R, env_args(sn="HWTC5EED1A2B"))
     boot(R)
     reboot(R)
-    write_env(R, env_args(sn="485754436F97629B"))      # the same 8 bytes on the wire, the other notation
+    write_env(R, env_args(sn="485754435EED1A2B"))      # the same 8 bytes on the wire, the other notation
     expect(why, boot(R), line=ALLSAME, changed=[False] * 4, values=VALS)
     reboot(R)
-    write_env(R, env_args(sn="HWTC6F97629C"))
+    write_env(R, env_args(sn="HWTC5EED1A2C"))
     expect(why, boot(R), line_has=("GPON serial changed;",), changed=[True, False, False, False], values=VALS)
     return why, None
 

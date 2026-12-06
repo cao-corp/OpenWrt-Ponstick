@@ -21,7 +21,7 @@ RU_DIR  := src/reboot_unit
 # and a build here that links the applet derives from it
 OMNG_SRC_reboot_unit := $(RU_DIR)/reboot_unit.c
 RU_SRC  := $(OMNG_SRC_reboot_unit) src/common/omng_reboot.c src/common/omng_line.c
-RU_DEPS := $(RU_SRC) src/common/omng_reboot.h $(HDRS) $(BM)/libng.a
+RU_DEPS := $(RU_SRC) $(BM)/libng.a
 RU_WORK ?= $(abspath $(SCRATCH))/reboot_unit
 
 $(BM)/reboot_unit_test: $(RU_DEPS) $(RU_DIR)/tool.mk
@@ -41,12 +41,14 @@ $(eval $(call RU_MUTANT,m3,kmsg_note(who, why);))
 $(eval $(call RU_MUTANT,m4,	line_leave(who);))
 
 TOOL_BINS  += $(BM)/reboot_unit_test
-TOOL_TESTS += test-reboot
+# (the behaviour row runs reboot_test.py without its mutants; test-reboot-mutants — MUTANT_TESTS — runs it with them)
+TOOL_TESTS += test-reboot test-reboot-mutants
 
-.PHONY: test-reboot
-test-reboot: $(BM)/reboot_unit_test $(BM)/reboot_unit_test_m1 $(BM)/reboot_unit_test_m2 $(BM)/reboot_unit_test_m3 $(BM)/reboot_unit_test_m4 $(BM)/omng $(BM)/omci_ngd $(BM)/omcid $(BM)/reboot_unit | $(SCRATCH)
+.PHONY: test-reboot test-reboot-mutants
+test-reboot-mutants: $(BM)/reboot_unit_test_m1 $(BM)/reboot_unit_test_m2 $(BM)/reboot_unit_test_m3 $(BM)/reboot_unit_test_m4
+test-reboot test-reboot-mutants: $(BM)/reboot_unit_test $(BM)/omng $(BM)/omci_ngd $(BM)/omcid $(BM)/reboot_unit | $(SCRATCH)
 	d=$(RU_WORK).$$$$; python3 $(RU_DIR)/test/reboot_test.py --bin $(abspath $(BM))/reboot_unit_test \
-	        --mutant m1=$(abspath $(BM))/reboot_unit_test_m1 --mutant m2=$(abspath $(BM))/reboot_unit_test_m2 \
-	        --mutant m3=$(abspath $(BM))/reboot_unit_test_m3 --mutant m4=$(abspath $(BM))/reboot_unit_test_m4 \
+	        $(if $(filter %-mutants,$@),--mutant m1=$(abspath $(BM))/reboot_unit_test_m1 --mutant m2=$(abspath $(BM))/reboot_unit_test_m2 \
+	        --mutant m3=$(abspath $(BM))/reboot_unit_test_m3 --mutant m4=$(abspath $(BM))/reboot_unit_test_m4,--no-mutants) \
 	        --omng $(abspath $(BM))/omng --omcid $(abspath $(BM))/omcid --applet $(abspath $(BM))/reboot_unit --nm $(CROSS)nm --top $(abspath .) \
 	        --qemu $(QEMU) --work $$d; rc=$$?; [ $$rc -ne 0 ] || rm -rf "$${d:?}"; exit $$rc

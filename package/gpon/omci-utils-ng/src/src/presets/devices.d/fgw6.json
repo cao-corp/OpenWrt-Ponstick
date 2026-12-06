@@ -4,6 +4,7 @@
  "oem": "Altice Labs (PT Inovacao) FGW6 home gateway, Broadcom BCA OMCI stack v5.4.3 in promiscuous mode, firmware 3GN9030300r32",
  "src": "DATA: the operator's own FGW6 provisioned by a PTIN OLT (W1062, firmware_stash/ptin/captures/omci_dump.pcapng, git-ignored: its MIB upload #3-#518, its answers to all 12,098 requests) and the FGW6 firmware 3GN9030300r32 (W1061: the class table of libomciutil, the MDM parameter tables, the promiscuous arm of every message handler of bin/omcid). No serial, password, MAC or LOID value is copied.",
  "evidence": "model",
+ "evidence_src": "W1189 §6 Q1 (decided): automatic only once the entry reproduces the OEM's own session with nothing open, and a line runs on it; W1439 part RG holds every model to it. THE LINES: 2 filed sessions of one tester (notjones), on a PTIN OLT (MEO), both on the r679 entry and with the device chosen by the owner (by name, omcid.json persona fgw6, rule owner): 2026-11-09_r679_notjones_ptin (from tick 0180; O5 from uptime 939 s, no exit to the end at 40 min) and 2026-11-10_r679_notjones_ptin_tv (207 min, no O5 exit in its timeline). Each Service Map: 3 services delivered, 1 not (a TV service); the router's internet completed only once its WAN took the MEO gateway's MAC (lines[0].src). No line has run it chosen by its identity, none on today's entry, none on another OLT maker. THE OEM'S SESSION: a recording of the operator's own FGW6 on a PTIN OLT (W1062; tools/corpus/oem_ledgers/ptin_fgw6.json)",
  "evidence_from": [
   "firmware",
   "recording"

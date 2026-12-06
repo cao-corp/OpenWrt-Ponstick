@@ -76,6 +76,8 @@ int ucf_init(ucf_pkg *p, struct arena *a, const char *pkgname);
 /* Parse `len` bytes (need not be NUL-terminated). -EBADMSG on a parse error (p->err, p->err_line). */
 int ucf_parse(ucf_pkg *p, const char *text, u32 len);
 int ucf_export(const ucf_pkg *p, strbuf *out);
+/* Apply a pending delta (/tmp/.uci/<pkg>): a line malformed by its own text is skipped, as libuci does (*skipped counts it).
+ * 0, or -ENOMEM when the arena ran out (the model then holds only part of the delta: grow the arena and start again). */
 int ucf_apply_delta(ucf_pkg *p, const char *text, u32 len, u32 *applied, u32 *skipped);
 /* sec: "name", "cfgXXXXXX", "@type[N]", "@[N]" (N may be negative: from the end) */
 ucf_sec *ucf_find_sec(const ucf_pkg *p, const char *sec);
@@ -104,7 +106,8 @@ struct ucf_op { enum ucf_opk op; const char *sec, *opt, *val; };
 int ucf_load(ucf_pkg *p, struct arena *a, const char *pkg, const struct ucf_dirs *d,
 		       char *buf, u32 bufcap);
 /* Transaction: lock, re-read, apply pending delta (then truncate it), apply ops in order, write atomically.
- * If the ops change nothing and there was no delta, the file is NOT rewritten (returns 0, *changed = false). */
+ * If the ops change nothing and there was no delta, the file is NOT rewritten (returns 0, *changed = false).
+ * An arena too small for the delta: -ENOMEM before anything is written, the delta left as it was (the caller grows and retries). */
 int ucf_commit_ops(const char *pkg, const struct ucf_op *ops, u32 nops, const struct ucf_dirs *d,
 			     struct arena *scratch, bool *changed);
 /* The same transaction with the change made by `edit` ON THE MODEL READ UNDER THE LOCK (N3, 2026-11-25: a change that must be
@@ -133,7 +136,8 @@ struct ucf_big { void *file, *arena; u32 file_cap, arena_cap; };
 bool ucf_grow(void **mem, u32 *cap, void *stat_mem, u32 want, u32 max);
 int ucf_load_grow(ucf_pkg *p, struct arena *a, const char *pkg, const struct ucf_dirs *d, struct ucf_big *b);
 void ucf_big_free(struct ucf_big *b);
-/* One-shot `uci get` with an internal static 64 KiB scratch (NOT re-entrant; tools only, never the hook). */
+/* One-shot `uci get` (default dirs): the package read into the call's own buffers (ucf_load_grow), returned before it returns
+ * — re-entrant. 0, the load's error (-ENOENT, -EFBIG past UCF_FILE_MAX, -ENOMEM, …) or ucf_get_joined's. */
 int ucf_get_str(const char *path /* "pkg.sec.opt" */, char *out, u32 cap);
 #endif
 

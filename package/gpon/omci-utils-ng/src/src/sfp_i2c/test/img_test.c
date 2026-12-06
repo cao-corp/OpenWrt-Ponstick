@@ -5,6 +5,7 @@
 #include "sfp_img.h"
 #include "../common/omng_env.h"
 #include "sfp_rd.h"
+#include "sfp_flt.h"   /* sfp_ddm_temp (section 17) */
 #include <stdio.h>     /* snprintf "%.Nf" (musl on MIPS, glibc on the host — both exact) */
 #include <stdlib.h>    /* strtod */
 #if defined(__mips__)
@@ -1105,6 +1106,46 @@ int main(void)
 		CHECK(sfp_ddm_flags(thr, 0, v) == 0 && sfp_ddm_flags(thr, 1, v) == 0, "thr-zero: wide limits raise nothing");
 		thr[3][4] = 1000;			/* RX power under its low warning */
 		CHECK(sfp_ddm_flags(thr, 1, v) == 0x0040 && sfp_ddm_flags(thr, 0, v) == 0, "thr-zero: RX low warning 0040 (got %04x)",
+		      sfp_ddm_flags(thr, 1, v));
+	}
+	/* section 17 — SFP-SIGNED-TEMP (W1439 part SM; DEVIATIONS §G): the DDM temperature word is SFF-8472's signed 1/256 °C below
+	 * 0 °C (stock wrote 0x0000), stock's word at and above it. A zero slope makes the temperature the offset exactly; the stock
+	 * defaults (0.9211 / 2.1916, as the floats the daemon parses) give the realistic words. Then the flags against the MA5671A
+	 * factory table (low alarm -50 °C, low warning -45 °C): a cold reading raises them, as SFF-8472 means them to. */
+	{
+		static const struct { float off; u16 want; } k[] = {
+			{ -0.5f, 0xFF80 }, { -10.0f, 0xF600 }, { -40.0f, 0xD800 }, { -46.0f, 0xD200 }, { -55.0f, 0xC900 },
+			{ -127.99609375f, 0x8001 }, { -128.0f, 0x8000 }, { -200.0f, 0x8000 }, { -0.001f, 0xFFFF },
+			{ 0.0f, 0x0000 }, { 0.5f, 0x0080 }, { 25.0f, 0x1900 }, { 127.99609375f, 0x7FFF },
+		};
+		for (u32 i = 0; i < sizeof k / sizeof k[0]; i++) {
+			u16 w = sfp_ddm_temp(300, 0.0f, k[i].off), w0 = sfp_ddm_temp(0, 0.0f, k[i].off);
+			CHECK(w == k[i].want && w0 == k[i].want, "signed temp: offset %d/1000 C -> %04x / %04x (want %04x)",
+			      (int)(k[i].off * 1000.0f), w, w0, k[i].want);
+		}
+		float sl = (float)strtod("0.9211", NULL), of = (float)strtod("2.1916", NULL);
+		/* raw K: 273 -> 2.0534 C (stock's word, unchanged), 263 -> -7.1574, 230 -> -37.552: floor(x 256) */
+		CHECK(sfp_ddm_temp(273, sl, of) == 0x020D && sfp_ddm_temp(263, sl, of) == 0xF8D7 && sfp_ddm_temp(230, sl, of) == 0xDA72,
+		      "signed temp: stock defaults, raw 273 / 263 / 230 -> %04x %04x %04x (want 020d f8d7 da72)", sfp_ddm_temp(273, sl, of),
+		      sfp_ddm_temp(263, sl, of), sfp_ddm_temp(230, sl, of));
+		u16 thr[4][5], v[5] = { 0, 33000, 4000, 15000, 1000 };	/* Vcc / bias / TX / RX inside the factory limits */
+		for (int q = 0; q < 5; q++)
+			for (int j = 0; j < 4; j++)
+				thr[j][q] = (u16)(sfp_ma5671a_thresholds[q * 8 + j * 2] << 8 | sfp_ma5671a_thresholds[q * 8 + j * 2 + 1]);
+		v[0] = sfp_ddm_temp(300, 0.0f, -40.0f);
+		CHECK(sfp_ddm_flags(thr, 0, v) == 0 && sfp_ddm_flags(thr, 1, v) == 0, "signed temp: -40 C raises nothing (%04x / %04x)",
+		      sfp_ddm_flags(thr, 0, v), sfp_ddm_flags(thr, 1, v));
+		v[0] = sfp_ddm_temp(300, 0.0f, -46.0f);
+		CHECK(sfp_ddm_flags(thr, 0, v) == 0 && sfp_ddm_flags(thr, 1, v) == 0x4000,
+		      "signed temp: -46 C raises the low-temperature WARNING only (%04x / %04x)", sfp_ddm_flags(thr, 0, v),
+		      sfp_ddm_flags(thr, 1, v));
+		v[0] = sfp_ddm_temp(300, 0.0f, -55.0f);
+		CHECK(sfp_ddm_flags(thr, 0, v) == 0x4000 && sfp_ddm_flags(thr, 1, v) == 0x4000,
+		      "signed temp: -55 C raises the low-temperature ALARM and warning (%04x / %04x)", sfp_ddm_flags(thr, 0, v),
+		      sfp_ddm_flags(thr, 1, v));
+		v[0] = sfp_ddm_temp(300, 0.0f, 100.0f);
+		CHECK(sfp_ddm_flags(thr, 0, v) == 0x8000 && sfp_ddm_flags(thr, 1, v) == 0x8000,
+		      "signed temp: 100 C raises the high alarm and warning, as before (%04x / %04x)", sfp_ddm_flags(thr, 0, v),
 		      sfp_ddm_flags(thr, 1, v));
 	}
 	PRINT("img_test: %d checks, %d failures\n", checks, fails);

@@ -388,7 +388,9 @@ static bool bitmap_empty(const u8 *b)
 /* me_alarm_set's PM arm (DATA: @0x40b2bc): nothing if the bit already has that state; else set/clear it in the ME's bitmap
  * and send a TCA whose bitmap holds ONLY that bit, SET — for a clear too ("TCA #%u is off" @0x40b3ac still builds the
  * bitmap with alarm_set(.., true) @0x40b3b8; 4.5.0 l.537 the same). Kept faithful: the clear-notification content is the
- * open G.988 question this group reports, not a decided defect. */
+ * open G.988 question this group reports, not a decided defect.
+ * OMCID-FIX(tca kept on a failed send) — W1433 AU6: stock2 changes the bit BEFORE the send (@0x40b2bc), so a TCA whose frame did not leave (the TX path failing, e.g. the line down at that moment) is never sent: the next check finds
+ * the bit already in that state. Ours changes the bit only after the send succeeded; a failed one is sent at the next check. */
 static int tca_set(struct omci_ctx *ctx, struct pm_slot *s, const struct me *me, u8 num, bool active)
 {
 	u8 bm[PM_BITMAP];
@@ -397,15 +399,19 @@ static int tca_set(struct omci_ctx *ctx, struct pm_slot *s, const struct me *me,
 	if (num >= PM_BITMAP * 8u)
 		return -2;   /* DATA: alarm_set returns -2 (BOUNDS) for an alarm >= 224 */
 	cur = (s->tca[num >> 3] & bit) != 0;
+	int rc;
 	if (cur == active)
 		return 0;
+	memset(bm, 0, sizeof bm);
+	bm[num >> 3] = bit;
+	rc = tca_send(ctx, me, bm);
+	if (rc != 0)
+		return rc;   /* OMCID-FIX(tca kept on a failed send): the bit unchanged, the next check sends it again */
 	if (active)
 		s->tca[num >> 3] |= bit;
 	else
 		s->tca[num >> 3] &= (u8)~bit;
-	memset(bm, 0, sizeof bm);
-	bm[num >> 3] = bit;
-	return tca_send(ctx, me, bm);
+	return 0;
 }
 
 /* ================================================================================ counter fetch per class

@@ -75,6 +75,16 @@ int co_goi_unpack(struct co_goi *g, const char *value, strbuf *why);
 int co_goi_compare(const struct co_goi *cur, const struct co_goi *neu, struct arena *scratch, strbuf *why);
 
 const struct co_goi_member *co_goi_find(const struct co_goi *g, const char *name);
+
+/* The tar walker of every calibration archive here (the goi_config value's and the record block's, co_goirec.h): header
+ * checksums, GNU / POSIX magic, member names as busybox tar forms them (refused when unsafe), regular files only, sizes <=
+ * member_max, no member twice, the end-of-archive marker and only zeros after it; allow (NULL = any safe name) lists the
+ * names a member may have. With CO_TAR_SKIP_DIRS a directory entry (type '5', size 0) is passed over and not counted: the
+ * record's archive carries its directories (W1305 §2.3); the goi_config value's never has one and refuses it. The members
+ * (data pointing into tar) go to mm[0..*n), at most max. 0 = OK, < 0 = refused (*why). */
+#define CO_TAR_SKIP_DIRS 1u
+int co_tar_walk(const u8 *tar, u32 tarlen, struct co_goi_member *mm, u32 max, u32 *n, u32 member_max, u32 flags,
+		const char *const *allow, u32 nallow, strbuf *why);
 /* [+-]? ( 0x<hex>+ | <dec>+[.<dec>*] | .<dec>+ ) ([eE][+-]?<dec>+)? — the whole string. */
 bool co_is_number(const char *s, size_t n);
 

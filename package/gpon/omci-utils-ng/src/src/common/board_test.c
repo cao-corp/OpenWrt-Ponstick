@@ -55,7 +55,16 @@ static const char CAL_A[] =
 	"\toption RSSI_1490scal_ref '0.04'\n\toption RSSI_1490parabolic_ref '0'\n"
 	"config goi 'fcsi'\n\toption GVS '0xFEA5'\n";
 
+/* W1435 Z45: an OLD-layout calibration (the T&W board's: its APD DC/DC values under temperature_tables; names as on the three
+ * dumps, invented values) — calibrated by its MPD keys */
+static const char CAL_OLD[] =
+	"config goi 'monitor'\n\toption Dcalref0_PL0 '100'\n\toption Dcalref1_PL0 '200'\n\toption Dref0_PL0 '10'\n"
+	"\toption Dref1_PL0 '20'\n"
+	"config goi 'temperature_tables'\n\toption VAPD_offset '5.5'\n\toption VAPD_ext_supply '3.31'\n"
+	"\toption Tref '301'\n\toption VAPD_bd_ref '38.125'\n\toption VAPD_scal_ref '0.09'\n";
+
 static struct gd_tab g_t;
+static bool g_dcdc;                    /* gd_in.dcdc_old_place for merged() (W1435 Z45) */
 /* the merged table config_apply sends for (defaults text, calibration, board's rewrite switch) */
 static const char *merged(const char *def, u32 dl, const char *cfg, bool no_legacy, const char *key)
 {
@@ -71,6 +80,7 @@ static const char *merged(const char *def, u32 dl, const char *cfg, bool no_lega
 	in.def_len = dl;
 	in.def_path = "/etc/config/goi_defaults";
 	in.no_legacy_tref = no_legacy;
+	in.dcdc_old_place = g_dcdc;
 	struct arena a;
 	arena_init(&a, mem, sizeof mem);
 	strbuf sb;
@@ -92,7 +102,15 @@ int main(int argc, char **argv)
 	if (!def) { fprintf(stderr, "board_test: cannot read %s\n", argv[1]); return 2; }
 	const char *bs;
 	const struct omng_board_row *cig = omng_board_by_id("cig"), *sps = omng_board_by_id("sps"), *dflt = omng_board_default();
-	check(cig && sps && cig->asc0_pin_mode && !sps->asc0_pin_mode, "rows.present");
+	const struct omng_board_row *tw = omng_board_by_id("tw");
+	check(cig && sps && tw && cig->asc0_pin_mode && !sps->asc0_pin_mode, "rows.present");
+	if (!tw) return 1;
+	/* W1435 Z45: T&W's package lacks pads 5 and 6; every other row has every pad */
+	check(!omng_board_has_pad(tw, 5) && !omng_board_has_pad(tw, 6) && omng_board_has_pad(tw, 4) && omng_board_has_pad(tw, 45) &&
+	      omng_board_has_pad(sps, 5) && omng_board_has_pad(cig, 5) && omng_board_has_pad(dflt, 5) && omng_board_has_pad(NULL, 5),
+	      "pads.tw_no_5_6_only");
+	check(tw->goi_dcdc_old_place && !sps->goi_dcdc_old_place && !cig->goi_dcdc_old_place && !dflt->goi_dcdc_old_place,
+	      "rows.dcdc_old_place_tw_only");
 
 	/* ---- the match: U-Boot bytes, then the env ---- */
 	static u8 part[256 * 1024];
@@ -122,6 +140,21 @@ int main(int argc, char **argv)
 	check(omng_board_match(NULL, NULL, 0, A_BANNER, &bs) == cig && str_eq(bs, "env_ver"), "match.env_a");
 	check(omng_board_match(NULL, NULL, 0, "U-Boot 2015.04", &bs) == NULL, "match.env_bare_2015_none");
 	check(omng_board_match(NULL, NULL, 0, M_BANNER, &bs) == sps, "match.env_ma");
+	/* W1435 Z45: both T&W builds, by their banner and by the env's `ver` (each unit's env carries its own build's) */
+	{
+		static const char T1[] = "U-Boot 2011.12-lantiq-gpon-1.2.16-svn24575 (Oct 11 2014 - 10:00:00)";
+		static const char T2[] = "U-Boot 2011.12-lantiq-gpon-1.2.16-gDCC7715 (May 05 2016 - 10:00:00)";
+		static u8 p2[4096];
+		bool ok = true;
+		for (int k = 0; k < 2; k++) {
+			const char *b = k ? T2 : T1;
+			memset(p2, 0xff, sizeof p2);
+			memcpy(p2 + 100, b, strlen(b));
+			ok &= omng_board_match(NULL, p2, sizeof p2, NULL, &bs) == tw && str_eq(bs, "uboot_release");
+			ok &= omng_board_match(NULL, NULL, 0, b, &bs) == tw && str_eq(bs, "env_ver");
+		}
+		check(ok, "match.tw_both_builds");
+	}
 	check(omng_board_match(NULL, NULL, 0, NULL, &bs) == NULL && str_eq(bs, "none"), "match.nothing");
 	u8 h[32] = { 0 };
 	check(omng_board_match(h, NULL, 0, NULL, &bs) == NULL, "match.unknown_sha");
@@ -206,6 +239,31 @@ int main(int argc, char **argv)
 	gd_norm(cal_t, (u32)strlen(cal_t), txt, tl, &np, ovl, sizeof ovl, &ol);
 	check(np.verdict == GD_NORM_ADD && str_eq(merged(ovl, ol, cal_t, true, "transmit_power.P0_0"), "190") &&
 	      str_eq(merged(ovl, ol, cal_t, true, "bosa.LoopMode"), "2"), "apply.cig_normaliser_after_board");
+
+	/* W1435 Z45 — T&W: an old-layout calibration's own DC/DC value is the one sent (its firmware runs it), the board's
+	 * default stands where the calibration has none; on every other board goi_defaults' new-place value still wins (7.5.1's
+	 * CLI on stock2's files) */
+	{
+		static char twt[64 * 1024];
+		u32 twl = omng_board_goi_text(tw, def, dl, twt, sizeof twt);
+		g_dcdc = true;
+		bool tw_own = twl && str_eq(merged(twt, twl, CAL_OLD, false, "dcdc_apd.VAPD_offset"), "5.5") &&
+			      str_eq(merged(twt, twl, CAL_OLD, false, "dcdc_apd.VAPD_ext_supply"), "3.31") &&
+			      str_eq(merged(twt, twl, CAL_OLD, false, "temperature_tables.VAPD_offset"), "(absent)");
+		bool tw_dflt = str_eq(merged(twt, twl, CAL_OLD, false, "dcdc_apd.VAPD_current_limit"), "2.00") &&
+			       str_eq(merged(twt, twl, CAL_OLD, false, "dcdc_apd.VAPD_enable"), "1");
+		/* a calibration holding the NEW place keeps it (the rule only lifts a DEFAULT) */
+		static char cal_n[sizeof CAL_OLD + 64];
+		snprintf(cal_n, sizeof cal_n, "%sconfig goi 'dcdc_apd'\n\toption VAPD_offset '4.25'\n", CAL_OLD);
+		bool tw_new = str_eq(merged(twt, twl, cal_n, false, "dcdc_apd.VAPD_offset"), "4.25");
+		g_dcdc = false;
+		bool ma = str_eq(merged(def, dl, CAL_OLD, false, "dcdc_apd.VAPD_offset"), "3.0") &&
+			  str_eq(merged(def, dl, CAL_OLD, false, "dcdc_apd.VAPD_ext_supply"), "3.30");
+		check(tw_own, "apply.tw_dcdc_unit_old_place_wins");
+		check(tw_dflt, "apply.tw_dcdc_board_default_stands");
+		check(tw_new, "apply.tw_dcdc_unit_new_place_wins");
+		check(ma, "apply.default_dcdc_defaults_win");
+	}
 
 	printf("board_test: %d ok, %d failed\n", g_ok, g_fail);
 	return g_fail ? 1 : 0;

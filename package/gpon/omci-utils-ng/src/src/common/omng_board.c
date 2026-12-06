@@ -7,11 +7,12 @@
 #include "sha256/sha256.h"
 #include <string.h>
 #include <stdio.h>
+#include <ctype.h>
 
 #include "omng_board_gen.h"
 
-static const struct omng_board_row DEFAULT_ROW = { "default", "no board row", NULL, { NULL }, 0, NULL, 0, false, "1", NULL, 0,
-						   true, false };
+static const struct omng_board_row DEFAULT_ROW = { "default", "no board row", { NULL }, 0, { NULL }, 0, NULL, 0, false, "1", false,
+						   NULL, 0, true, false, NULL, 0, 0, 0, NULL, { 0 }, 0, false };
 
 const struct omng_board_row *omng_board_default(void) { return &DEFAULT_ROW; }
 
@@ -20,6 +21,40 @@ const struct omng_board_row *omng_board_by_id(const char *id)
 	for (u32 i = 0; i < NBOARDS; i++)
 		if (str_eq(BOARDS[i].id, id)) return &BOARDS[i];
 	return NULL;
+}
+
+/* the low two bits of U-Boot's simple_strtoul(v, NULL, 10) (DATA, the G-010S-A's U-Boot @0xbf2285b8): "0x" followed by a hex
+ * digit switches to base 16; then the digits below the base; none = 0. An unsigned long wraps modulo 2^32, which keeps the low
+ * two bits. */
+static u32 asc0_low2(const char *v)
+{
+	u32 r = 0, base = 10;
+	if (!v) return 0;
+	if (v[0] == '0' && v[1] == 'x' && isxdigit((unsigned char)v[2])) base = 16, v += 2;
+	for (;; v++) {
+		u32 d = *v >= '0' && *v <= '9' ? (u32)(*v - '0') : *v >= 'a' && *v <= 'f' ? (u32)(*v - 'a' + 10)
+			: *v >= 'A' && *v <= 'F' ? (u32)(*v - 'A' + 10) : 16;
+		if (d >= base) return r;
+		r = (r * base + d) & 3;
+	}
+}
+
+int omng_board_console(const struct omng_board_row *b, const char *v)
+{
+	if (b && b->asc0_bit0) return (asc0_low2(v) & 1) == 0;
+	if (!v || !v[0]) return -1;
+	return str_eq(v, "0");
+}
+
+bool omng_board_console_on(const struct omng_board_row *b, const char *v)
+{
+	return omng_board_console(b, v) == 1;
+}
+
+u32 omng_board_asc0_mode(const struct omng_board_row *b, const char *v)
+{
+	if (b && b->asc0_bit0) return asc0_low2(v);
+	return !v ? 0 : str_eq(v, "3") ? 3 : str_eq(v, "2") ? 2 : str_eq(v, "1") ? 1 : 0;
 }
 
 static void hex(const u8 *h, char out[65])
@@ -52,19 +87,28 @@ const struct omng_board_row *omng_board_match(const u8 *sha, const u8 *part, u32
 	}
 	if (part) {
 		for (u32 i = 0; i < NBOARDS; i++)
-			if (BOARDS[i].release && banner_in(part, plen, BOARDS[i].release)) {
-				if (basis) *basis = "uboot_release";
-				return &BOARDS[i];
-			}
+			for (u32 j = 0; j < BOARDS[i].nrelease; j++)
+				if (banner_in(part, plen, BOARDS[i].release[j])) {
+					if (basis) *basis = "uboot_release";
+					return &BOARDS[i];
+				}
 		return NULL;                                  /* the partition was read: the env never overrides its bytes */
 	}
 	if (ver)
 		for (u32 i = 0; i < NBOARDS; i++)
-			if (BOARDS[i].release && banner_in(ver, strlen(ver), BOARDS[i].release)) {
-				if (basis) *basis = "env_ver";
-				return &BOARDS[i];
-			}
+			for (u32 j = 0; j < BOARDS[i].nrelease; j++)
+				if (banner_in(ver, strlen(ver), BOARDS[i].release[j])) {
+					if (basis) *basis = "env_ver";
+					return &BOARDS[i];
+				}
 	return NULL;
+}
+
+bool omng_board_has_pad(const struct omng_board_row *b, u32 pin)
+{
+	for (u32 i = 0; b && i < b->nno_pads; i++)
+		if (b->no_pads[i] == pin) return false;
+	return true;
 }
 
 u32 omng_board_goi_text(const struct omng_board_row *b, const char *def, u32 len, char *out, u32 cap)

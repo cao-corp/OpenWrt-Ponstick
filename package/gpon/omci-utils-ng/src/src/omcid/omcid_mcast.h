@@ -168,6 +168,9 @@ struct omci_msc_inst {    /* 310 (DATA: internal 36 B: lan @0 (-1 none), list he
 	u8 us_ctrl, ds_ctrl;
 	u16 us_tci, ds_tci;
 	int rc;
+	/* TASKS #842, OMCID-FIX(a non-router subscriber binds nothing): this subscriber HOLDS its LAN port's one multicast pair — it
+	 * programmed the pair (and its static flows) as the LAN's owner, and only it may undo them. At most one subscriber per LAN */
+	bool bound;
 };
 
 /* the MCC's view of the ME tables (omcid_me_mcast.c): pointers into the group state, NULL when the ME has none.
@@ -217,6 +220,9 @@ bool omci_api_ani_exception_meter_avail(u32 *idx);   /* the record (tests, the s
 #define OMCID_MC_US_STRIP 4u
 int omci_api_mcast_ext_vlan_set(struct omci_ctx *ctx, u16 me_id, u16 lan, u8 us_ctrl, u16 us_tci, u8 ds_ctrl, u16 ds_tci);
 int omci_api_mcast_ext_vlan_clear(struct omci_ctx *ctx, u16 me_id, u16 lan);
+/* TASKS #842 (ours): the pair READ BACK from the LAN port's row — 1 = its four fields are what the set above with these
+ * controls leaves for key 309 << 16 | me_id (the pair is this subscriber's), 0 = not, < 0 = the row could not be read */
+int omci_api_mcast_ext_vlan_check(struct omci_ctx *ctx, u16 me_id, u16 lan, u8 us_ctrl, u8 ds_ctrl);
 /* 310's shutdown, right after the clear above (stock2 @0x443d48, 2026-10-14): the ZTE (ME 65282) DS MC ext-VLAN of the
  * subscriber — key 0xff02 << 16 | me_id in map 40: a mapped entry unmapped and deleted (its error returned) — then the LAN
  * port's EGRESS MC ext-VLAN pair set to (0, 0) (@0x44650c), whether or not a ZTE entry existed */
@@ -236,6 +242,8 @@ void omci_api_mcast_reset(void);   /* map 22 + the ANI exception meter state bac
  * stock2 @0x43e200 drops the US (map 39) and DS (map 40) entries of key 309<<16|me_id and deletes them: the VLAN group's maps.
  * Returns OMCI_API_NOT_FOUND when (key, dir) holds no entry; else the index, the map entry removed. */
 int omci_api_ext_vlan_idx_release(struct omci_ctx *ctx, u32 key, u8 ds, u32 *idx);
+/* ... its read-only look-up (TASKS #842): the index mapped for (key, dir), nothing created; OMCI_API_NOT_FOUND = none */
+int omci_api_ext_vlan_idx_lookup(u32 key, u8 ds, u32 *idx);
 
 /* ============================================================== the group's daemon hooks (omcid_me_mcast.c)
  * The 1-s subscriber-refresh timers of 309/65531 (stock timeout_event_add(1000, @0x41cf84 / @0x41e07c)). The MCC's timer
@@ -248,6 +256,19 @@ int omci_mcast_msc_retag(struct omci_ctx *ctx, struct mib *mib, u16 inst);
 void omci_mcast_owner_vlan_set(struct omci_ctx *ctx, struct mib *mib, u16 router_vid, s8 router_pcp, u16 olt_vid);
 void omci_mcast_owner_igmp_ver_set(u8 ver);
 u8   omci_mcast_owner_igmp_ver_get(void);
+/* TASKS #842, OMCID-FIX(a non-router subscriber binds nothing): after a placement compile (omcid_place_compile, as R1 re-runs the
+ * LAN owner's bridge port there) — every ME 310 whose binding no longer matches the LAN owner rule (omcid_place_lan_owner) runs
+ * its update again with an empty mask: the owner's subscriber programs the pair, a former owner gives it up */
+void omci_mcast_lan_owner_sync(struct omci_ctx *ctx, struct mib *mib);
+/* TASKS #841, OMCID-FIX(tv choice): the owner's TV delivery on a router port with NO subscriber (ME 310) — the LAN port's
+ * multicast EGRESS set alone (downstream control ds_ctrl / TCI ds_tci, the ingress set off), keyed as an OLT subscriber of bridge
+ * port bp would be (309 << 16 | bp); one holder of the LAN's pair with the subscribers. set: 0 or the driver's error (written
+ * again only when what it holds differs or the row no longer reads it back); clear: the entry and the LAN's four fields released
+ * (0 when nothing is held) */
+int  omci_mcast_port_tv_set(struct omci_ctx *ctx, struct mib *mib, u16 bp, u16 lan, u8 ds_ctrl, u16 ds_tci);
+int  omci_mcast_port_tv_clear(struct omci_ctx *ctx);
+/* ... the LAN port's PLAIN egress set read back from its row: 1 on, 0 off, < 0 the row could not be read (omcid_api_mcast.c) */
+int  omci_api_lan_port_plain_egress_on(struct omci_ctx *ctx, u16 lan);
 s64  omci_mcast_timers_next(void);   /* the earliest due time, -1 = none */
 
 #endif

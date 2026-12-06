@@ -6,12 +6,13 @@
 
 CLAUSES (each prints one line; rc 1 if any fails):
   shape     sticks == 1; every board: a unique id, a name, 1..4 models each {name, eeprom chip|emulated|unknown}, 0..4 lowercase
-            64-hex sha256, a release string or null, 1..2 flash maps of 1..16 positive KiB sizes, and at least one sha256 or
+            64-hex sha256, 0..2 release strings, 0..3 flash maps of 1..16 positive KiB sizes, and at least one sha256 or
             one map (a row nothing can match is dead); every mark: a unique id, a kind key_vendor (key) | key_prefix_version
             (key, marker) | any_key (1..4 keys), a text; preboot ids unique; every OUI "XX:XX:XX" upper-case with a vendor or a
             name; every `src` text (rows and the *_src notes) starts with DATA or INFERENCE; W1178: a board's `bringup`
             (src/common/omng_board.h) holds only known keys, pins named tx_fault / mod_def with a 1..3-digit SoC pin and an
             ASC_RX / ASC_TX / no restriction, asc0_off "1".."3", booleans as booleans, goi_defaults rows [section, key, value]
+            (W1435 Z45: no_pads 1..8 distinct 1..3-digit SoC pads, none a board pin's)
             (a goi_defaults section, no quote, no key twice), and each fact its own DATA/INFERENCE *_src; W1183: a board's
             `converted` layout {mtdparts_k: one map of 1..16 sizes, not one of the row's own maps; env: 1..4 [key, value]
             pairs, no key twice, no USER-class key (committed_image / imageN_is_valid change with every flash); text; a
@@ -80,13 +81,14 @@ def check_shape(d):
         sh = b.get('uboot_sha256', [])
         if len(sh) > 4 or any(not isinstance(h, str) or not HEX64.match(h) for h in sh):
             bad.append('%s: uboot_sha256 must be 0..4 lowercase 64-hex' % i)
-        if b.get('uboot_release') is not None and not isinstance(b['uboot_release'], str):
-            bad.append('%s: uboot_release not a string or null' % i)
+        rel = b.get('uboot_releases', [])
+        if not isinstance(rel, list) or len(rel) > 2 or any(not isinstance(r, str) or not r for r in rel) or len(set(rel)) != len(rel):
+            bad.append('%s: uboot_releases must be 0..2 distinct non-empty strings' % i)
         maps = b.get('mtdparts_k', [])
-        if len(maps) > 2 or any(not isinstance(m, list) or not 1 <= len(m) <= 16 or
+        if len(maps) > 3 or any(not isinstance(m, list) or not 1 <= len(m) <= 16 or
                                 any(not isinstance(k, int) or isinstance(k, bool) or not 0 < k < 65536 for k in m)
                                 for m in maps):
-            bad.append('%s: mtdparts_k must be 0..2 maps of 1..16 sizes 1..65535 KiB' % i)
+            bad.append('%s: mtdparts_k must be 0..3 maps of 1..16 sizes 1..65535 KiB' % i)
         if not sh and not maps:
             bad.append('%s: neither a sha256 nor a flash map: nothing can match it' % i)
         if not tagged(b.get('src')):
@@ -124,8 +126,12 @@ def check_shape(d):
 # W1178: a board's bring-up row (src/common/omng_board.h; compiled into src/common/omng_board_gen.h). The pin NAMES are the
 # ones config_onu's read_pins takes from a board row (co_knobs.c) — tx_disable / los stay the shipped sfp_pins' on every board;
 # the goi_defaults rows are section.key of /etc/config/goi_defaults; every fact carries its own tagged *_src
-BRINGUP_KEYS = {'pins', 'pins_src', 'asc0_pin_mode', 'asc0_off', 'asc0_src', 'goi_defaults', 'goi_defaults_src', 'goi_legacy_tref',
-                'goi_legacy_tref_src', 'env_next_active', 'env_next_active_src'}
+BRINGUP_KEYS = {'pins', 'pins_src', 'asc0_pin_mode', 'asc0_off', 'asc0_bit0', 'asc0_src', 'goi_defaults', 'goi_defaults_src', 'goi_legacy_tref',
+                'goi_legacy_tref_src', 'env_next_active', 'env_next_active_src', 'calibration', 'calibration_src',
+                'no_pads', 'no_pads_src', 'goi_dcdc_old_place', 'goi_dcdc_old_place_src'}
+# W1434 ZA: a board whose calibration is a record block (omng_board.h cal_*, config_onu boot step R, src/config_onu/co_goirec.h):
+# the partition's NAME, its size, the file store's and the file's offsets inside it, the archive's top directory
+CAL_KEYS = {'partition': str, 'size': int, 'store': int, 'file': int, 'dir': str}
 BRINGUP_PINS = ('tx_fault', 'mod_def')
 GOI_SECTIONS = ('global', 'ranges', 'temperature_tables', 'dcdc_apd', 'transmitter', 'transmit_power', 'monitor', 'measurement',
                 'omu', 'bosa', 'fcsi')
@@ -151,7 +157,13 @@ def check_bringup(i, bu):
         bad.append('%s: bringup pin named twice' % i)
     if 'asc0_off' in bu and bu['asc0_off'] not in ('1', '2', '3'):
         bad.append('%s: asc0_off must be "1".."3" (0 is the console ON)' % i)
-    for k in ('asc0_pin_mode', 'goi_legacy_tref', 'env_next_active'):
+    nop = bu.get('no_pads', [])
+    if not isinstance(nop, list) or len(nop) > 8 or len(set(map(str, nop))) != len(nop) or \
+            any(not re.match(r'^[0-9]{1,3}$', str(p)) or not isinstance(p, str) for p in nop):
+        bad.append('%s: bringup no_pads must be 0..8 distinct 1..3-digit SoC pads (strings)' % i)
+    elif any(isinstance(p, dict) and str(p.get('pin')) in nop for p in bu.get('pins', [])):
+        bad.append('%s: bringup names a pin on a pad its no_pads says the board lacks' % i)
+    for k in ('asc0_pin_mode', 'asc0_bit0', 'goi_legacy_tref', 'env_next_active', 'goi_dcdc_old_place'):
         if k in bu and not isinstance(bu[k], bool):
             bad.append('%s: %s must be true/false' % (i, k))
     seen = set()
@@ -162,7 +174,17 @@ def check_bringup(i, bu):
             bad.append('%s: goi_defaults %s.%s twice' % (i, g[0], g[1]))
         else:
             seen.add((g[0], g[1]))
-    for fact, src in (('pins', 'pins_src'), ('asc0_pin_mode', 'asc0_src'), ('asc0_off', 'asc0_src'), ('goi_defaults', 'goi_defaults_src'),
+    cal = bu.get('calibration')
+    if cal is not None:
+        if not isinstance(cal, dict) or set(cal) != set(CAL_KEYS) or any(not isinstance(cal[k], t) or isinstance(cal[k], bool)
+                                                                         for k, t in CAL_KEYS.items()):
+            bad.append('%s: bringup calibration %r: exactly %s' % (i, cal, ', '.join(sorted(CAL_KEYS))))
+        elif not (IDENT.match(cal['partition']) and IDENT.match(cal['dir']) and 4096 <= cal['size'] <= 1 << 20
+                  and 4 <= cal['store'] and cal['store'] + 8 <= cal['file'] < cal['size']):
+            bad.append('%s: bringup calibration %r: a partition and directory name, 4 KiB..1 MiB, 4 <= store, store + 8 <= file < size'
+                       % (i, cal))
+    for fact, src in (('no_pads', 'no_pads_src'), ('goi_dcdc_old_place', 'goi_dcdc_old_place_src'),
+                      ('calibration', 'calibration_src'), ('pins', 'pins_src'), ('asc0_pin_mode', 'asc0_src'), ('asc0_off', 'asc0_src'), ('asc0_bit0', 'asc0_src'), ('goi_defaults', 'goi_defaults_src'),
                       ('goi_legacy_tref', 'goi_legacy_tref_src'), ('env_next_active', 'env_next_active_src')):
         if fact in bu and not tagged(bu.get(src)):
             bad.append('%s: bringup %s without a DATA/INFERENCE %s' % (i, fact, src))
@@ -318,7 +340,7 @@ def selftest(d, kb):
     x = copy.deepcopy(d); x['boards'][1]['mtdparts_k'] = copy.deepcopy(x['boards'][0]['mtdparts_k']); cases.append(('maps', x))
     x = copy.deepcopy(d); x['ouis'][0]['oui'] = 'e8:68:19'; cases.append(('shape', x))
     # W1178: the bring-up rows (each planted on the cig row)
-    cig = [k for k, b in enumerate(d['boards']) if b.get('bringup')]
+    cig = [k for k, b in enumerate(d['boards']) if (b.get('bringup') or {}).get('pins')]
     if cig:
         c = cig[0]
         x = copy.deepcopy(d); x['boards'][c]['bringup']['pins'].append({'name': 'tx_disable', 'pin': '33'}); cases.append(('shape', x))
@@ -326,6 +348,22 @@ def selftest(d, kb):
         x = copy.deepcopy(d); x['boards'][c]['bringup']['goi_defaults'].append(['bosa', 'LoopMode', "2'"]); cases.append(('shape', x))
         x = copy.deepcopy(d); x['boards'][c]['bringup']['goi_defaults_src'] = 'from a forum'; cases.append(('shape', x))
         x = copy.deepcopy(d); x['boards'][c]['bringup']['lan_led'] = 1; cases.append(('shape', x))
+    # W1435 Z45: the absent pads (planted on the row that has them)
+    npr = [k for k, b in enumerate(d['boards']) if (b.get('bringup') or {}).get('no_pads')]
+    if npr:
+        c = npr[0]
+        x = copy.deepcopy(d); x['boards'][c]['bringup']['no_pads'].append('5x'); cases.append(('shape', x))
+        x = copy.deepcopy(d); x['boards'][c]['bringup']['no_pads'].append(x['boards'][c]['bringup']['pins'][0]['pin'])
+        cases.append(('shape', x))
+        x = copy.deepcopy(d); x['boards'][c]['bringup']['no_pads_src'] = 'from a log'; cases.append(('shape', x))
+    # W1434 ZA: the calibration record (planted on the row that has one)
+    cr = [k for k, b in enumerate(d['boards']) if (b.get('bringup') or {}).get('calibration')]
+    if cr:
+        c = cr[0]
+        x = copy.deepcopy(d); x['boards'][c]['bringup']['calibration']['file'] = 4; cases.append(('shape', x))
+        x = copy.deepcopy(d); x['boards'][c]['bringup']['calibration']['partition'] = '../mtd7'; cases.append(('shape', x))
+        x = copy.deepcopy(d); x['boards'][c]['bringup']['calibration'].pop('dir'); cases.append(('shape', x))
+        x = copy.deepcopy(d); x['boards'][c]['bringup']['calibration_src'] = 'the record'; cases.append(('shape', x))
     # W1183: the converted layout (planted on the row that has one)
     cv = [k for k, b in enumerate(d['boards']) if b.get('converted')]
     if cv:

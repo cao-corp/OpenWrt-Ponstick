@@ -41,6 +41,7 @@
 #include "omcid_olt.h"
 #include "omcid_ubusapi.h"   /* omcid_mib_origin: the OLT's requests */
 #include "omcid_oltreq.h"   /* W1334 part M3a: a companion not made is said (its hook read) */
+#include "omcid_present.h"  /* W1441 BR: the OEM's LCT 83, a SHOWN entry */
 #include "omcid_equip.h"    /* W1334 part M4f: the OMCC store (omcid_omcc_version_set), the PSM request ME 336 drives */
 #include "omcid_misc.h"    /* W1334 part M7 (b): the misc group's get-hook site (omcid_misc_read_hook) */
 #include "omng_status.h"   /* W1334 part M7 (a0): the export's JSON writer (omng_json_str), its escapes read back by the loader */
@@ -74,12 +75,27 @@ static const char *g_pl_path, *g_pl_text;
 static const char *g_pl2_path, *g_pl2_text;   /* W1334 part M4b: a second planted document (a table and a rows document) */
 static const char *g_pl3_path, *g_pl3_text;   /* W1334 part M22: a third (a table, the index and a rows document) */
 static long g_pl_ret;            /* != 0: the reader's answer at g_pl_path (-ENOENT, -EFBIG) */
+/* W1440 S1: the reader serves the library with synth_rows and synth_slot BY NAME ONLY (omcid_test_syn_by_name) unless g_auto —
+ * set by kdoc for a configuration that names the test's own key T_AUTO (an identity build: the compiled library's automatic
+ * pair, the debt shape) */
+static bool g_auto;
+#define T_AUTO { "test.automatic", "1" }
 static u32 g_reads;              /* the rows documents read */
 /* W1334 part O6c: an INSTALLED copy — one local profile file NX_DIR <g_nx_name>.json (an export laid out as the installer
  * writes it), read by the loader beside the library while g_nx_name is set */
 #define NX_DIR "NXLOCAL/"
 static char g_nx_json[OMCID_LIB_LOCAL_TEXT_MAX], g_nx_name[40];
+static long s_read_raw(void *user, const char *path, char *buf, u32 cap);
 static long s_read(void *user, const char *path, char *buf, u32 cap)
+{
+	long n = s_read_raw(user, path, buf, cap);
+	if (n > 0 && !g_auto && str_eq(path, SYN_DIR "personas.json")) {
+		(void)omcid_test_syn_by_name(buf, cap);   /* (a planted text that lost an entry is served as planted) */
+		return (long)strlen(buf);
+	}
+	return n;
+}
+static long s_read_raw(void *user, const char *path, char *buf, u32 cap)
 {
 	if (strstr(path, "/mib_rows/"))
 		g_reads++;
@@ -154,6 +170,7 @@ static void syn_end(void)
 	g_pl3_path = g_pl3_text = NULL;
 	g_pl_ret = 0;
 	g_nx_name[0] = 0;
+	g_auto = false;
 	omcid_test_persona_set(NULL);
 	omcid_test_lib_sweep();
 }
@@ -208,6 +225,49 @@ static void j_ids(strbuf *sb, const char *key, const u16 *a, u32 n)
 	for (u32 i = 0; i < n; i++)
 		sb_printf(sb, "%s%u", i ? "," : "", (unsigned)a[i]);
 	sb_putc(sb, ']');
+}
+
+/* a row's values per id in the compiler's form (W1441 CR: the common ones once, then per id the others) */
+static void j_idv(strbuf *sb, const char *mc, const char *mv, const struct omcid_inst_idval *idv, u16 nidv,
+		  const struct omcid_inst_val *icv, u16 nicv)
+{
+	u16 cm = 0;
+	bool nov = true;
+	if (!nidv)
+		return;
+	if (nicv) {
+		sb_printf(sb, ",\"%s\":{", mc);
+		for (u16 v = 0; v < nicv; v++) {
+			cm |= omci_attr_bit(icv[v].attr);
+			sb_printf(sb, "%s\"%u\":\"", v ? "," : "", (unsigned)icv[v].attr);
+			for (u8 b = 0; b < icv[v].len; b++)
+				sb_printf(sb, "%02x", icv[v].bytes[b]);
+			sb_putc(sb, '"');
+		}
+		sb_putc(sb, '}');
+	}
+	for (u16 k = 0; k < nidv; k++) {
+		bool one = false;
+		for (u16 v = 0; v < idv[k].nvals; v++) {
+			if (cm & omci_attr_bit(idv[k].vals[v].attr))
+				continue;
+			if (!one) {
+				if (nov)
+					sb_printf(sb, ",\"%s\":{", mv);
+				sb_printf(sb, "%s\"%u\":{", nov ? "" : ",", (unsigned)idv[k].id);
+			}
+			sb_printf(sb, "%s\"%u\":\"", one ? "," : "", (unsigned)idv[k].vals[v].attr);
+			for (u8 b = 0; b < idv[k].vals[v].len; b++)
+				sb_printf(sb, "%02x", idv[k].vals[v].bytes[b]);
+			sb_putc(sb, '"');
+			one = true;
+			nov = false;
+		}
+		if (one)
+			sb_putc(sb, '}');
+	}
+	if (!nov)
+		sb_putc(sb, '}');
 }
 
 static void inst_doc(strbuf *sb, const struct omcid_persona *p)
@@ -267,6 +327,11 @@ static void inst_doc(strbuf *sb, const struct omcid_persona *p)
 			sb_puts(sb, ",\"not_uploaded\":true");
 		if (r->nu_modes)
 			j_modes(sb, "not_uploaded_in", p, r->nu_modes);
+		/* (W1440 S3: an ids-alone list row's values per id; W1441 CR: the common ones once, id_common; W1443 SV: its Get values) */
+		j_idv(sb, "id_common", "id_values", r->idv, r->nidv, r->icv, r->nicv);
+		j_idv(sb, "id_get_common", "id_get_values", r->gdv, r->ngdv, r->gcv, r->ngcv);
+		if (r->gown)
+			j_attrs(sb, "get_own", r->gown);
 		sb_putc(sb, '}');
 	}
 	sb_putc(sb, ']');
@@ -276,13 +341,46 @@ static void inst_doc(strbuf *sb, const struct omcid_persona *p)
 		j_ids(sb, "not_decoded", in->not_decoded, in->nnot_decoded);
 	if (in->nids_alone)
 		j_ids(sb, "ids_alone", in->ids_alone, in->nids_alone);   /* (W1334 part M9) */
+	if (in->value_unknown)
+		sb_printf(sb, ",\"value_unknown\":%u", (unsigned)in->value_unknown);   /* (W1440 S3J) */
 	if (in->words) {
 		sb_puts(sb, ",\"values_not_decoded\":");
 		j_str(sb, in->words, (u32)strlen(in->words));
 	}
 	if (in->beside_text)
 		sb_puts(sb, ",\"beside_text\":true");   /* (W1431 §1.2, part M27) */
-	sb_puts(sb, "}}\n");
+	sb_putc(sb, '}');
+	if (in->nplans) {   /* (W1440 part S2: the upload plans, each record packed back as the compiler packs it) */
+		sb_puts(sb, ",\"upload\":[");
+		for (u32 i = 0; i < in->nplans; i++) {
+			const struct omcid_upload_plan *pl = &in->plans[i];
+			sb_puts(sb, i ? ",{" : "{");
+			if (pl->modes) {
+				bool f1 = true;
+				sb_puts(sb, "\"modes\":[");
+				for (u8 k = 0; k < p->nmodes; k++)
+					if (pl->modes & (1u << k)) {
+						sb_printf(sb, "%s\"%s\"", f1 ? "" : ",", p->modes[k].name);
+						f1 = false;
+					}
+				sb_puts(sb, "],");
+			}
+			sb_printf(sb, "\"evidence\":\"%s\"", pl->evidence == OMCID_PEV_PROVISIONAL ? "provisional" : "model");
+			if (pl->unknown)
+				sb_printf(sb, ",\"unknown\":%u", (unsigned)pl->unknown);
+			sb_puts(sb, ",\"records\":\"");
+			for (u32 k = 0; k < pl->nrecs; k++) {
+				const struct omcid_upload_rec *r = &pl->recs[k];
+				sb_printf(sb, "%04x%04x%04x%02x%02x", (unsigned)r->cls, (unsigned)r->inst, (unsigned)r->mask, (unsigned)r->kind,
+					  (unsigned)r->len);
+				for (u8 b = 0; b < r->len; b++)
+					sb_printf(sb, "%02x", r->body[b]);
+			}
+			sb_puts(sb, "\"}");
+		}
+		sb_putc(sb, ']');
+	}
+	sb_puts(sb, "}\n");
 }
 
 /* =================================================================================================== the form */
@@ -338,17 +436,17 @@ static void t_persona_inst_form(void)
 	 * against the class's default 0102) and #2 states 2 — two ids, two attributes; the row names 1 (values) and 4 (per_unit);
 	 * the parent row of 46 names 2, 5 and 7, all values (part M3b: 7 = 0002 — a byte the module's own 46 does not hold); a row
 	 * naming nothing names nothing */
-	expect(sr && sr->inst->nrows == 14 && sr->inst->rows[0].named == (omci_attr_bit(1) | omci_attr_bit(4)) &&
-	       sr->inst->rows[0].unit == omci_attr_bit(4) && !sr->inst->rows[6].unit &&
+	expect(sr && sr->inst->nrows == 15 && sr->inst->rows[0].named == (omci_attr_bit(1) | omci_attr_bit(4)) &&
+	       sr->inst->rows[0].unit == omci_attr_bit(4) && !sr->inst->rows[7].unit &&
 	       sr->inst->rows[0].nbyid == 2 && sr->inst->rows[0].byid[0].id == 1 &&
 	       sr->inst->rows[0].byid[0].named == omci_attr_bit(3) && sr->inst->rows[0].byid[1].id == 2 &&
 	       sr->inst->rows[0].byid[1].named == omci_attr_bit(2) && !sr->inst->rows[1].named && !sr->inst->rows[1].nbyid &&
-	       sr->inst->rows[6].parent && sr->inst->rows[6].named == (omci_attr_bit(2) | omci_attr_bit(5) | omci_attr_bit(7)) &&
-	       sr->inst->rows[6].nvals == 3 && sr->inst->rows[6].vals[0].len == 2 && !sr->inst->rows[6].vals[0].bytes[0] &&
-	       !sr->inst->rows[6].vals[0].bytes[1] && sr->inst->rows[6].vals[2].attr == 7 && sr->inst->rows[6].vals[2].len == 2 &&
-	       !sr->inst->rows[6].vals[2].bytes[0] && sr->inst->rows[6].vals[2].bytes[1] == 2 && sr->inst->rows[1].modes == 2u &&
-	       sr->inst->rows[7].not_uploaded &&
-	       sr->inst->rows[7].nu_modes == 2u && !sr->inst->rows[6].not_uploaded && !sr->inst->rows[6].nu_modes &&
+	       sr->inst->rows[7].parent && sr->inst->rows[7].named == (omci_attr_bit(2) | omci_attr_bit(5) | omci_attr_bit(7)) &&
+	       sr->inst->rows[7].nvals == 3 && sr->inst->rows[7].vals[0].len == 2 && !sr->inst->rows[7].vals[0].bytes[0] &&
+	       !sr->inst->rows[7].vals[0].bytes[1] && sr->inst->rows[7].vals[2].attr == 7 && sr->inst->rows[7].vals[2].len == 2 &&
+	       !sr->inst->rows[7].vals[2].bytes[0] && sr->inst->rows[7].vals[2].bytes[1] == 2 && sr->inst->rows[1].modes == 2u &&
+	       sr->inst->rows[8].not_uploaded &&
+	       sr->inst->rows[8].nu_modes == 2u && !sr->inst->rows[7].not_uploaded && !sr->inst->rows[7].nu_modes &&
 	       sr->inst->nnot_created == 1 && sr->inst->not_created[0] == 53 && sr->inst->text[0] && sr->inst->text[1],
 	       "persona instances form: what a row NAMES — a stated zero by id (65400 #1: 3), two ids naming two attributes, values "
 	       "and per_unit (1, 4), of them per unit (`unit`: 4; 46 none), a parent row's values (46: 2 = 0000, 5 = 00, 7 = 0002), mode b, not_uploaded with "
@@ -427,6 +525,12 @@ static void t_persona_inst_refusals(void)
 		{ "a list row's not_uploaded_in outside its modes", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":"
 		  "\"model\",\"ids\":[0],\"modes\":[\"b\"],\"not_uploaded\":true,\"not_uploaded_in\":[\"a\"]}],\"ids_alone\":[7]}}",
 		  0, "not_uploaded_in names a mode the row does not hold in" },
+		/* W1441 CR: id_common beside id_values — never one attribute in both */
+		{ "control: id_common beside id_values", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":\"model\","
+		  "\"ids\":[0,1],\"id_common\":{\"1\":\"01\"},\"id_values\":{\"1\":{\"2\":\"02\"}}}],\"ids_alone\":[7]}}", 0, NULL },
+		{ "an attribute in id_common and at an id", R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":\"model\","
+		  "\"ids\":[0,1],\"id_common\":{\"1\":\"01\"},\"id_values\":{\"1\":{\"1\":\"02\"}}}],\"ids_alone\":[7]}}", 0,
+		  "id_values states attribute 1 at id 1, which id_common states for every id" },
 	};
 	u32 ok = 0, said = 0;
 	/* a document past OMCID_LIB_ROWS_TEXT_MAX: the control's, blanks before its last brace */
@@ -477,6 +581,35 @@ static void t_persona_inst_refusals(void)
 	syn_end();
 }
 OMCID_UTEST(t_persona_inst_refusals);
+
+/* W1441 CR: a row's id_common reaches EVERY id of the row — an id with no id_values entry of its own holds the common values, an
+ * id with one holds both, in attribute order — and the common bytes are shared, never copied (what omcid_present.c reads) */
+static void t_persona_inst_common(void)
+{
+	const struct omcid_inst_row *r;
+	const struct omcid_persona *d;
+	char why[192] = "";
+	syn_end();
+	g_pl_path = SYN_DIR "mib_rows/synth_rows.json";
+	g_pl_text = R_HEAD "\"instances\":{\"rows\":[{\"class\":7,\"evidence\":\"model\",\"ids\":[5,3,9],\"id_common\":{\"1\":"
+		    "\"01\",\"3\":\"0303\"},\"id_values\":{\"3\":{\"2\":\"02\"}}}],\"ids_alone\":[7]}}";
+	d = omcid_library_attach(syn_dev(syn(), "synth_rows"), why, sizeof why);
+	r = d && d->inst && d->inst->nrows == 1 ? &d->inst->rows[0] : NULL;
+	if (!r)
+		SAY("  persona instances common: %s\n", why);
+	expect(r && r->nicv == 2 && r->nidv == 3 && r->idv[0].id == 5 && r->idv[1].id == 3 && r->idv[2].id == 9 &&
+	       r->idv[0].nvals == 2 && r->idv[2].nvals == 2 && r->idv[1].nvals == 3 &&
+	       r->idv[0].vals[0].attr == 1 && r->idv[0].vals[1].attr == 3 && r->idv[0].vals[1].len == 2 &&
+	       r->idv[0].vals[1].bytes[1] == 3 &&
+	       r->idv[1].vals[0].attr == 1 && r->idv[1].vals[1].attr == 2 && r->idv[1].vals[1].bytes[0] == 2 &&
+	       r->idv[1].vals[2].attr == 3 &&
+	       r->idv[0].vals[0].bytes == r->icv[0].bytes && r->idv[2].vals[1].bytes == r->icv[1].bytes &&
+	       r->idv[1].vals[2].bytes == r->icv[1].bytes,
+	       "persona instances common: id_common reaches every id of the row (5 and 9 have no entry of their own: 1 and 3; "
+	       "3 has its own 2 beside them, attribute order), the ids order, the common bytes shared");
+	syn_end();
+}
+OMCID_UTEST(t_persona_inst_common);
 
 /* =================================================================================================== in force alone */
 static void t_persona_inst_alone(void)
@@ -927,6 +1060,9 @@ static bool kdoc(const struct ukv *uci)
 	char *argv[OMCID_CFG_ARGV_MAX + 1];
 	struct omcid_rbjson j;
 	strbuf sb;
+	g_auto = false;
+	for (const struct ukv *q = uci; q && q->k; q++)
+		g_auto = g_auto || str_eq(q->k, "test.automatic");
 	(void)syn();
 	g_uci = uci;
 	omcid_cfg_resolve(&g_c, 0, &io);
@@ -990,10 +1126,10 @@ static u32 kfacts(char *out, u32 cap)
 
 static void t_persona_inst_kind(void)
 {
-	static const struct ukv auto_[] = { { "gpon.onu.vendor_id", "SYNT" }, { "gpon.onu.equipment_id", "SYNTH-ROWS" },
+	static const struct ukv auto_[] = { { "gpon.onu.vendor_id", "SYNT" }, { "gpon.onu.equipment_id", "SYNTH-ROWS" }, T_AUTO,
 					    { NULL, NULL } };
 	static const struct ukv named[] = { { "gpon.onu.persona", "synth_rows" }, { NULL, NULL } };
-	static const struct ukv auto_on[] = { { "gpon.onu.vendor_id", "SYNT" }, { "gpon.onu.equipment_id", "SYNTH-ROWS" }, { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.fact", "+model.instances" }, { NULL, NULL } };
+	static const struct ukv auto_on[] = { { "gpon.onu.vendor_id", "SYNT" }, { "gpon.onu.equipment_id", "SYNTH-ROWS" }, T_AUTO, { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.fact", "+model.instances" }, { NULL, NULL } };
 	static const struct ukv named_off[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.base", "synth_rows" }, { "gpon.u_t.fact", "-model.instances" }, { NULL, NULL } };
 	static const struct ukv vnd[] = { { "gpon.onu.persona", "synth_vnd" }, { NULL, NULL } };
 	static const struct ukv text[] = { { "gpon.onu.persona", "synth_text" }, { NULL, NULL } };
@@ -1007,42 +1143,42 @@ static void t_persona_inst_kind(void)
 	expect(ok && str_eq(kj("base.by"), "identity") && str_eq(kj("name"), "synth_rows") &&
 	       str_eq(kj("base.instances.source"), "oem") && str_eq(kj("base.instances.known"), "rows") &&
 	       str_eq(kj("base.instances.held"), "true") && str_eq(kj("base.instances.words"), "null") &&
-	       kfacts(f, sizeof f) == 2 && str_eq(f, "model:true:9 provisional:false:5") &&
+	       kfacts(f, sizeof f) == 2 && str_eq(f, "model:true:9 provisional:false:6") &&
 	       omcid_prof_in(&g_c.prof, OMCID_PF_INSTANCES, 0, OMCID_PEV_MODEL) &&
 	       !omcid_prof_in(&g_c.prof, OMCID_PF_INSTANCES, 0, OMCID_PEV_PROVISIONAL) &&
 	       omcid_test_why(&g_c.prof, T_DEV_HELD(&g_c.prof), OMCID_PF_INSTANCES) == OMCID_PW_PROVISIONAL,
 	       "persona instances kind: an automatic model — its model rows in force, its provisional rows HELD (base.instances "
 	       "held, facts[] per evidence)");
-	if (!ok || !str_eq(f, "model:true:9 provisional:false:5"))
+	if (!ok || !str_eq(f, "model:true:9 provisional:false:6"))
 		SAY("  persona instances kind: by the identity: facts %s, base.instances %s\n", f, kj("base.instances"));
 	/* chosen by name: the pick is the consent — every row in force */
 	ok = kdoc(named);
 	expect(ok && str_eq(kj("base.by"), "owner") && str_eq(kj("base.instances.source"), "oem") &&
 	       str_eq(kj("base.instances.known"), "rows") && str_eq(kj("base.instances.held"), "false") &&
-	       kfacts(f, sizeof f) == 2 && str_eq(f, "model:true:9 provisional:true:5"),
+	       kfacts(f, sizeof f) == 2 && str_eq(f, "model:true:9 provisional:true:6"),
 	       "persona instances kind: the same model chosen by name — every row in force, none held");
-	if (!ok || !str_eq(f, "model:true:9 provisional:true:5"))
+	if (!ok || !str_eq(f, "model:true:9 provisional:true:6"))
 		SAY("  persona instances kind: by name: facts %s, base.instances %s\n", f, kj("base.instances"));
 	/* by the owner's switch (r683's fact grammar, the word `instances`): + on the automatic model — every row in force, none
 	 * held; - on the model chosen by name — every row set aside (the owner's choice, not held), the module's instances */
 	ok = kdoc(auto_on);
 	expect(ok && str_eq(kj("base.by"), "identity") && str_eq(kj("base.instances.source"), "oem") &&
 	       str_eq(kj("base.instances.held"), "false") && kfacts(f, sizeof f) == 2 &&
-	       str_eq(f, "model:true:9 provisional:true:5") &&
+	       str_eq(f, "model:true:9 provisional:true:6") &&
 	       omcid_prof_in(&g_c.prof, OMCID_PF_INSTANCES, 0, OMCID_PEV_PROVISIONAL),
 	       "persona instances kind: +device.instances on the automatic model — its provisional rows in force too, none held");
-	if (!ok || !str_eq(f, "model:true:9 provisional:true:5"))
+	if (!ok || !str_eq(f, "model:true:9 provisional:true:6"))
 		SAY("  persona instances kind: +device.instances: facts %s, base.instances %s\n", f, kj("base.instances"));
 	ok = kdoc(named_off);
 	expect(ok && str_eq(kj("base.by"), "owner") && str_eq(kj("base.instances.source"), "module") &&
 	       str_eq(kj("base.instances.known"), "rows") && str_eq(kj("base.instances.held"), "false") &&
-	       kfacts(f, sizeof f) == 2 && str_eq(f, "model:false:9 provisional:false:5") &&
+	       kfacts(f, sizeof f) == 2 && str_eq(f, "model:false:9 provisional:false:6") &&
 	       !omcid_prof_in(&g_c.prof, OMCID_PF_INSTANCES, 0, OMCID_PEV_MODEL) &&
 	       omcid_test_why(&g_c.prof, T_DEV(&g_c.prof), OMCID_PF_INSTANCES) == OMCID_PW_ASIDE &&
 	       omcid_test_why(&g_c.prof, T_DEV_HELD(&g_c.prof), OMCID_PF_INSTANCES) == OMCID_PW_ASIDE,
 	       "persona instances kind: -device.instances on the model chosen by name — every row set aside (not held), the "
 	       "module's instances");
-	if (!ok || !str_eq(f, "model:false:9 provisional:false:5"))
+	if (!ok || !str_eq(f, "model:false:9 provisional:false:6"))
 		SAY("  persona instances kind: -device.instances: facts %s, base.instances %s\n", f, kj("base.instances"));
 	/* the model's words (values_not_decoded) reach the status with its rows */
 	ok = kdoc(vnd);
@@ -1090,7 +1226,7 @@ static void t_persona_life_rows(void)
 		omcid_library_keep(live, ARRAY_LEN(live), bases, ARRAY_LEN(bases));
 	}
 	n1 = omcid_library_rows_held(&b1);
-	live1 = in && !poisoned(base) && !poisoned(in) && !poisoned(in->rows) && in->nrows == 14 && in->rows[0].cls == 65400;
+	live1 = in && !poisoned(base) && !poisoned(in) && !poisoned(in->rows) && in->nrows == 15 && in->rows[0].cls == 65400;
 	/* a reload: the owner chose synth_text — adopted, the running profile set to it; the sweep with the new configuration */
 	(void)syn();
 	g_uci = text;
@@ -1115,7 +1251,7 @@ static void t_persona_life_rows(void)
 	omcid_cfg_copy(&a, &b);
 	omcid_profile_set(&a.prof);
 	n3 = omcid_library_rows_held(NULL);
-	expect(n3 == 1 && a.prof.base && a.prof.base->inst && a.prof.base->inst->nrows == 14,
+	expect(n3 == 1 && a.prof.base && a.prof.base->inst && a.prof.base->inst->nrows == 15,
 	       "persona life rows: the model chosen again — its rows read again for the persona in force");
 	omcid_profile_set(NULL);
 	memset(&a, 0, sizeof a);
@@ -1136,8 +1272,9 @@ OMCID_UTEST(t_persona_life_rows);
  * SOURCE rows' (src/presets/test/lib_rows/models/synth_rows.json), written here by hand. Every check is named "persona
  * instances build: …" (test/cli_mutants.py IN) */
 static const struct ukv B_NAMED[] = { { "gpon.onu.persona", "synth_rows" }, { NULL, NULL } };
-static const struct ukv B_AUTO[] = { { "gpon.onu.vendor_id", "SYNT" }, { "gpon.onu.equipment_id", "SYNTH-ROWS" }, { NULL, NULL } };
-static const struct ukv B_AUTO_ON[] = { { "gpon.onu.vendor_id", "SYNT" }, { "gpon.onu.equipment_id", "SYNTH-ROWS" }, { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.fact", "+model.instances" }, { NULL, NULL } };
+/* (W1440 S1: the identity builds run on the automatic synth_rows — T_AUTO; the named ones on the by-name-only one) */
+static const struct ukv B_AUTO[] = { { "gpon.onu.vendor_id", "SYNT" }, { "gpon.onu.equipment_id", "SYNTH-ROWS" }, T_AUTO, { NULL, NULL } };
+static const struct ukv B_AUTO_ON[] = { { "gpon.onu.vendor_id", "SYNT" }, { "gpon.onu.equipment_id", "SYNTH-ROWS" }, T_AUTO, { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.fact", "+model.instances" }, { NULL, NULL } };
 static const struct ukv B_OFF[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.base", "synth_rows" }, { "gpon.u_t.fact", "-model.instances" }, { NULL, NULL } };
 static const struct ukv B_FILE[] = { { "gpon.onu.persona", "synth_file_rows" }, { NULL, NULL } };
 static const struct ukv B_POL[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.base", "synth_rows" }, { "gpon.u_t.policy", "unknown_class=4 absent_instance=5" }, { NULL, NULL } };
@@ -1530,6 +1667,98 @@ static void t_persona_inst_hand(void)
 }
 OMCID_UTEST(t_persona_inst_hand);
 
+/* THE UPLOAD PLAN (W1440 §2.8-2.9, part S2) — what an OLT reads, so it gets its test. synth_hand (by name, its rows in force)
+ * states a plan (src/presets/test/lib_rows/models/synth_hand.json `upload`): 65410 #2 attribute 2 alone · 2 #0 · 257 #0 split
+ * 0xf800 / 0x0780 with an upload-only attribute 4 = 02 (the row and the Get: 01) · 65410 #9 (no such instance: skipped) · 65499 #0
+ * raw 0a00 (no class of that number: its bytes as stated) · 65410 #1 attributes 1-3. The snapshot must be those records in that
+ * order, then every other ME today's walk uploads, classes ascending, by today's packing — the SAME set of instances as today's
+ * walk (mib_copy_plan with an empty plan IS today's walk); the extended upload's first record the plan's first. The control: the
+ * rows set aside (-model.instances), the plan is not in force — today's class order, no raw record */
+static const struct mib_copy_entry *pent(struct mib *m, u32 i, u16 cls, u16 inst, u16 mask, u8 nvalues)
+{
+	const struct mib_copy_entry *e = mib_copy_at(m, i);
+	return e && e->class_id == cls && e->instance == inst && e->attr_mask == mask && e->nvalues == nvalues ? e : NULL;
+}
+
+static void t_persona_upload_plan(void)
+{
+	static u32 today[1024], ours[1024];
+	static const struct omcid_upload_plan none;
+	const struct mib_copy_entry *e[6];
+	struct mib *m;
+	u32 nt = 0, no = 0, k;
+	bool order = true, unnamed = true, same;
+	u8 ext[2048];
+	syn_end();
+	if (!bld(B_HAND, false)) {
+		expect(0, "persona upload plan: synth_hand by name builds");
+		bld_end();
+		return;
+	}
+	m = omcid_test_cli_mib();
+	expect(mib_copy_plan(NULL, m, &none) == 0, "persona upload plan: an empty plan walks");
+	for (u32 i = 0; i < m->copy_num && nt < 1024u; i++) {
+		const struct mib_copy_entry *x = mib_copy_at(m, i);
+		if (!nt || today[nt - 1] != ((u32)x->class_id << 16 | x->instance))
+			today[nt++] = (u32)x->class_id << 16 | x->instance;
+	}
+	expect(mib_copy_ex(omcid_test_cli_ctx(), m) == 0 && !m->copy_failed, "persona upload plan: the snapshot under the plan is made");
+	e[0] = pent(m, 0, 65410, 2, 0x4000, 2);
+	e[1] = pent(m, 1, 2, 0, 0x8000, 1);
+	e[2] = pent(m, 2, 257, 0, 0xf800, 25);
+	e[3] = pent(m, 3, 257, 0, 0x0780, 6);
+	e[4] = pent(m, 4, 65499, 0, 0xc000, 2);
+	e[5] = pent(m, 5, 65410, 1, 0xe000, 7);
+	expect(e[0] && !memcmp(e[0]->values, "\xab\xcd", 2) && e[1] && e[2] && e[3] && e[4] && !memcmp(e[4]->values, "\x0a\x00", 2) &&
+	       e[5] && !memcmp(e[5]->values, "\x07\x00\x00\x00\x00\x00\x05", 7),
+	       "persona upload plan: the plan's records first, in its order — 65410 #2 attribute 2 alone (abcd), 2 #0, 257 #0 split "
+	       "0xf800 (25 bytes) / 0x0780 (6), 65499 #0 raw (0a00), 65410 #1 attributes 1-3 (07 0000 00000005); 65410 #9 skipped");
+	expect(e[2] && e[2]->values[23] == 0x02 && bdata(m, 257, 0, "") && mib_me_find(m, 257, 0)->data[23] == 0x01,
+	       "persona upload plan: 257 #0's attribute 4 is uploaded as the plan's 02 while the instance (the Get's answer) holds 01");
+	for (k = 6; k < m->copy_num; k++) {
+		const struct mib_copy_entry *x = mib_copy_at(m, k), *y = k > 6 ? mib_copy_at(m, k - 1) : NULL;
+		if (y && (x->class_id < y->class_id || (x->class_id == y->class_id && x->instance < y->instance)))
+			order = false;
+		if ((x->class_id == 65410 && (x->instance == 1 || x->instance == 2 || x->instance == 9)) ||
+		    (x->class_id == 2 && x->instance == 0) || (x->class_id == 257 && x->instance == 0) || x->class_id == 65499)
+			unnamed = false;
+	}
+	for (u32 i = 0; i < m->copy_num && no < 1024u; i++) {
+		const struct mib_copy_entry *x = mib_copy_at(m, i);
+		if (x->class_id != 65499 && !bhas(ours, no, x->class_id, x->instance))
+			ours[no++] = (u32)x->class_id << 16 | x->instance;
+	}
+	same = no == nt && !bhas(today, nt, 65410, 9);
+	for (u32 i = 0; same && i < nt; i++)
+		same = bhas(ours, no, (u16)(today[i] >> 16), (u16)today[i]);
+	expect(m->copy_num > 6 && order && unnamed && same && bhas(ours, no, 256, 0) && bhas(ours, no, 65410, 0),
+	       "persona upload plan: then every other uploaded ME, classes ascending, none the plan names — the same instances as "
+	       "today's walk (256 #0 and the companion 65410 #0 among them), the raw record the one addition");
+	k = mib_upload_next_ext(m, 0, ext, sizeof ext);
+	expect(k > 8u && get_be16(ext) == 65410 && get_be16(ext + 2) == 2 && get_be16(ext + 4) == 0x4000 && ext[6] == 0xab &&
+	       get_be16(ext + 8) == 2 && m->copy_num_ext >= 1,
+	       "persona upload plan: the extended upload's first record is the plan's first (65410 #2, 0x4000, abcd), then 2 #0");
+	if (!(e[0] && e[5] && order && unnamed && same))
+		SAY("  persona upload plan: %u entries, first %u #%u, order %d, unnamed %d, same set %d (%u / %u)\n",
+		    (unsigned)m->copy_num, m->copy_num ? (unsigned)mib_copy_at(m, 0)->class_id : 0u,
+		    m->copy_num ? (unsigned)mib_copy_at(m, 0)->instance : 0u, order, unnamed, same, (unsigned)no, (unsigned)nt);
+	bld_end();
+	/* the control: the rows set aside — the plan is a statement of the instances kind, set aside with them */
+	if (!bld(B_HAND_OFF, false)) {
+		expect(0, "persona upload plan: synth_hand with its rows set aside builds");
+		bld_end();
+		return;
+	}
+	m = omcid_test_cli_mib();
+	order = mib_copy_ex(omcid_test_cli_ctx(), m) == 0 && m->copy_num > 1;
+	for (k = 1; order && k < m->copy_num; k++)
+		order = mib_copy_at(m, k)->class_id >= mib_copy_at(m, k - 1)->class_id && mib_copy_at(m, k)->class_id != 65499;
+	expect(order, "persona upload plan: the control — its rows set aside, the plan is not in force: today's walk, classes "
+	       "ascending, no raw record");
+	bld_end();
+}
+OMCID_UTEST(t_persona_upload_plan);
+
 /* THE LCT UNI IS THE ENGINE'S (§5.3 THE ENGINE-OWNED CLASSES, W1334 part M8): synth_rows states ME 83 at the module's own id
  * (#0x0101, beside the VEIP template's hidden PPTP and its VEIP) and at slot 5's (#0x0501), which the module lacks. The row is
  * SKIPPED — its line is written, never made: the class's init needs the module's PPTP of the same id and creates the LCT UNI in
@@ -1601,14 +1830,15 @@ static void t_persona_inst_lct(void)
 		u8 g1, g2, g3, s1, s2;
 		bool same, closed;
 		m = omcid_test_cli_mib();
-		same = lct_as_ref(m, ref, rflags) && !mib_me_find(m, 83, 0x0501) && !bup(m, 83, 0x0501) &&
-		       !omcid_test_cli_tmpl_res()->err;
+		same = lct_as_ref(m, ref, rflags) && !mib_me_find(m, 83, 0x0501) && bup(m, 83, 0x0501) &&
+		       omcid_present_find(83, 0x0501) && !omcid_test_cli_tmpl_res()->err;
 		closed = !omcid_persona_instances_closed(m, 83, 0x0501) && omcid_persona_instances_closed(m, 83, 0x0601) &&
 			 omcid_persona_inst_states(83) && !omcid_persona_inst_line(83, true) && omcid_persona_inst_line(83, false);
 		expect(same && closed,
-		       "persona instances lct: by name — the row of 83 skipped (its line never made: #0x0501 absent, out of the upload, "
-		       "the load not stopped) and its ids kept (#0x0501 not closed, #0x0601 closed: the class is stated); the module's "
-		       "own 83 #0x0101 the reference's — bytes, flags, upload —, the only one");
+		       "persona instances lct: by name — the row of 83 skipped (its line never made: no engine #0x0501, the load not "
+		       "stopped; #0x0501 a SHOWN entry, uploaded — its row does not withhold it, W1441 BR) and its ids kept (#0x0501 not "
+		       "closed, #0x0601 closed: the class is stated); the module's own 83 #0x0101 the reference's — bytes, flags, "
+		       "upload —, the only one");
 		g1 = breq(OMCI_ACT_GET, 83, 0x0501, 0x8000);
 		g2 = breq(OMCI_ACT_GET, 83, 0x0101, 0x8000);
 		g3 = breq(OMCI_ACT_GET, 83, 0x0601, 0x8000);
@@ -1678,12 +1908,12 @@ static bool plant_tab(const char *from, const char *to)
 static void t_persona_inst_companion(void)
 {
 	/* (46's last attribute and the list's end — its `defaults` follow the list since part M4a) */
-	static const char *const D46 = "{\"n\":8,\"name\":\"Delay\",\"size\":2,\"access\":\"R\"}]";
+	static const char *const D46 = "{\"n\":8,\"size\":2,\"access\":\"R\"}]";
 	char why[256] = "";
 	bool ok;
 	const struct me_class *k;
 	syn_end();
-	ok = plant_tab(D46, "{\"n\":8,\"name\":\"Delay\",\"size\":2,\"access\":\"R\"},{\"n\":9,\"name\":\"Extra\",\"size\":1,"
+	ok = plant_tab(D46, "{\"n\":8,\"size\":2,\"access\":\"R\"},{\"n\":9,\"name\":\"Extra\",\"size\":1,"
 			    "\"access\":\"R\"}]") && bld(B_NAMED, false);
 	k = ok ? mib_class_lookup(omcid_test_cli_mib(), 46) : NULL;
 	expect(ok && k && k == omci_me_class_find(46) && !omcid_persona_lib_of(k) && omcid_persona_inst_states(46),
@@ -1697,7 +1927,7 @@ static void t_persona_inst_companion(void)
 		       "\"SynthBridgeData\",\"actions\":256,\"replaces\":true,\"attrs\"") && strstr(g_tab, D46);
 	if (ok) {
 		char *d = strstr(g_tab, D46);
-		memcpy(d, "{\"n\":8,\"name\":\"Delay\",\"size\":8,\"access\":\"R\"}]", strlen(D46));   /* (2 -> 8: one byte each) */
+		memcpy(d, "{\"n\":8,\"size\":8,\"access\":\"R\"}]", strlen(D46));   /* (2 -> 8: one byte each) */
 	}
 	ok = ok && bld(B_NAMED, false);
 	k = ok ? mib_class_lookup(omcid_test_cli_mib(), 46) : NULL;
@@ -1832,8 +2062,8 @@ static void t_persona_inst_driven(void)
 		    why[0] ? why : "(nothing)");
 	/* (2) a layout of its own for the kept ONU-G (replaces, attribute 8 of 2 bytes): kept, and the validator refuses it */
 	why[0] = 0;
-	ok = plant_tab("{\"n\":8,\"name\":\"Survival\",\"size\":1,\"access\":\"R\"}],\"defaults\":[{\"n\":1,\"hex\":\"414c434c\"}",
-		       "{\"n\":8,\"name\":\"Survival\",\"size\":2,\"access\":\"R\"}],\"defaults\":[{\"n\":1,\"hex\":\"414c434c\"}") &&
+	ok = plant_tab("{\"n\":8,\"size\":1,\"access\":\"R\"}],\"defaults\":[{\"n\":1,\"hex\":\"414c434c\"}",
+		       "{\"n\":8,\"size\":2,\"access\":\"R\"}],\"defaults\":[{\"n\":1,\"hex\":\"414c434c\"}") &&
 	     strstr(g_tab, G256);
 	if (ok) {
 		static char t2[sizeof g_tab];
@@ -3279,20 +3509,23 @@ static void t_persona_inst_ids(void)
 		bool gives, lines, made, kept;
 		m = omcid_test_cli_mib();
 		gives = omcid_persona_module_gives(257) && omcid_persona_module_gives(6) && omcid_persona_module_gives(46) &&
-			omcid_persona_module_gives(305) && omcid_persona_module_gives(262) && !omcid_persona_module_gives(131) &&
+			omcid_persona_module_gives(305) && omcid_persona_module_gives(262) && omcid_persona_module_gives(131) &&
 			!omcid_persona_module_gives(7) && !omcid_persona_class(257) && !omcid_persona_class(130);
 		lines = ia_is_ref(m, 0) && ia_is_ref(m, 1) && ia_is_ref(m, 2) && ia_is_ref(m, 3) && !mib_me_find(m, 6, 0x0101) &&
 			!omcid_test_cli_tmpl_res()->err;
-		made = bdata(m, 131, 0, "53594e5453796e746865746963206f6c742067") && mib_me_find(m, 7, 0) && mib_me_find(m, 7, 1);
+		/* (W1443 SV (E) replaces W1420 L1b: 131 states 1 / 2 by value — values never make a class the model's, so its #0 is the
+		 * module's own, the row's bytes SHOWN over it, never laid) */
+		made = mib_me_find(m, 131, 0) && !bdata(m, 131, 0, "53594e5453796e746865746963206f6c742067") && mib_me_find(m, 7, 0) &&
+		       mib_me_find(m, 7, 1);
 		kept = !mib_me_find(m, 130, 4354) && !mib_me_find(m, 157, 1) && !mib_me_find(m, 6, 0x0102) &&
 		       !omcid_persona_instances_closed(m, 130, 4354) && !omcid_persona_instances_closed(m, 6, 0x0102) &&
 		       omcid_persona_instances_closed(m, 130, 9) && omcid_persona_instances_closed(m, 6, 0x0101);
-		expect(gives, "persona instances ids alone: the module gives 2, 6, 46, 257, 305 (ids alone) and 262 (engine-owned), not 131 "
-		       "or 7 (made from their lines); omcid's class kept for 257 and 130 (none of the model's registered)");
+		expect(gives, "persona instances ids alone: the module gives 2, 6, 46, 131, 257, 305 (ids alone — W1443 SV: 131's values "
+		       "shown) and 262 (engine-owned), not 7 (made from its lines); omcid's class kept for 257 and 130");
 		expect(lines, "persona instances ids alone: by name — the template's 2 #0, 256 #0, 257 #0 and 6 #0x0180 laid with the "
 		       "reference's bytes (the module's), 6 #0x0101 (no row gives it) absent, the load not stopped");
-		expect(made, "persona instances ids alone: by name — 131 #0 (stated whole) made from its line with the row's bytes, 7 #0 / "
-		       "#1 made");
+		expect(made, "persona instances ids alone: by name — 131 #0 the module's own (its row's values shown, never laid: W1443 "
+		       "SV), 7 #0 / #1 made");
 		expect(kept, "persona instances ids alone: by name — the ids the module lacks (130 #4354, 157 #1, 6 #0x0102) kept: not "
 		       "made, the closure open; an id no row gives (130 #9, 6 #0x0101) closed");
 		if (!gives || !lines || !made || !kept)
@@ -3408,13 +3641,16 @@ static void t_persona_inst_ids(void)
 		expect(0, "persona instances ids alone: cfg2 planted with ids_alone builds");
 	}
 	bld_end();
-	/* ... and its control, unplanted: the image IS laid on 256 (the table's default 6 = 01) */
+	/* ... and its control: a class cfg2 makes from its line (65400 #7) IS laid an image (its table's defaults). (W1443 SV (E)
+	 * replaces W1420 L1b's control "cfg2 as committed lays its table's defaults on 256": 256 states its attributes by value, and
+	 * values never make a class the model's — 256 is in its ids alone as committed now) */
 	if (bld(B_CFG2, false)) {
 		u8 img[OMCID_ME_DATA_MAX];
 		memset(img, 0, sizeof img);
-		expect(!omcid_persona_module_gives(256) && omcid_persona_image_lay(mib_class_lookup(omcid_test_cli_mib(), 256), 256, 0, 0,
-										   img),
-		       "persona instances ids alone: the control — cfg2 as committed lays its table's defaults on 256");
+		expect(omcid_persona_module_gives(256) && !omcid_persona_module_gives(65400) &&
+		       omcid_persona_image_lay(mib_class_lookup(omcid_test_cli_mib(), 65400), 65400, 7, 0, img),
+		       "persona instances ids alone: the control — cfg2 as committed lays its table's defaults on its line's 65400 #7 (256 "
+		       "in its ids alone: W1443 SV)");
 		omcid_test_cli_env_end();
 	}
 	bld_end();
@@ -3452,7 +3688,7 @@ static void t_persona_inst_ids(void)
 			omcid_test_cli_env_end();
 		}
 		bld_end();
-		if (ia_plant("synth_rows_cfg2", 79, "\"values_not_decoded\"") && bld(B_CFG2, false)) {
+		if (ia_plant_sub("synth_rows_cfg2", "\"ids_alone\":[256,257]", "\"ids_alone\":[79,256,257]") && bld(B_CFG2, false)) {
 			if (mc_create(45, 1, 0, 0) == OMCI_MR_OK && mc_create(47, 0x0102, 11, 0x0101) == OMCI_MR_OK &&
 			    (x = mib_me_find(omcid_test_cli_mib(), 79, 0x0102)) != NULL) {
 				memcpy(on79, x->data, sizeof on79);
@@ -3544,7 +3780,7 @@ static bool sl_is(const struct ukv *uci, int slot, bool row, const char *under)
 static void t_persona_inst_slot(void)
 {
 	static const struct ukv NAMED[] = { { "gpon.onu.persona", "synth_slot" }, { NULL, NULL } };
-	static const struct ukv AUTO[] = { { "gpon.onu.vendor_id", "SYNS" }, { "gpon.onu.equipment_id", "SYNTH-SLOT" }, { NULL, NULL } };
+	static const struct ukv AUTO[] = { { "gpon.onu.vendor_id", "SYNS" }, { "gpon.onu.equipment_id", "SYNTH-SLOT" }, T_AUTO, { NULL, NULL } };
 	static const struct ukv ASIDE[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.base", "synth_slot" },
 					    { "gpon.u_t.fact", "-model.instances" }, { NULL, NULL } };
 	static const struct ukv OWN7[] = { { "gpon.onu.persona", "synth_slot" }, { "gpon.onu.pon_slot", "7" }, { NULL, NULL } };
@@ -3705,7 +3941,8 @@ OMCID_UTEST(t_persona_inst_slot);
  * ANSWERS: the SHIPPED CIG table (cig_3FE49717AOCK38, read through the loader — its identity-cell defaults, the six of the
  * driver declaration) and the SYNTHETIC library's source (src/presets/test/lib_rows: synth_tables' 46 {2: 0000, 3 / 4 spaces},
  * 256 {1: ALCL at the cell 256.1, 2: spaces at the cell 256.2, 6: 01}, 65400 {1: ee, 3: 0102, 4: 00, 6: 5a — behind the table
- * attribute 5}, 171 {2: 0020, 3 / 4: 8100}, 300 {2 / 7 / 8: 01, nothing set by create}; synth_rows' rows), by hand. Every check
+ * attribute 5}, 171 {2: 0020, 3: 88a8, 4: 8100 — 3 a value the hardware's rule for an unset TPID, 0 -> 8100, cannot give, so the
+ * parser's word proves the image reached the update}, 300 {2 / 7 / 8: 01, nothing set by create}; synth_rows' rows), by hand. Every check
  * is named "persona image: …" (test/cli_mutants.py IM) */
 #include "omcid_vlan.h"   /* OMCID_IOC_GPE_PARSER_CFG_SET: the input TPID an ME 171 hands the parser */
 #define IM "persona image: "
@@ -3925,7 +4162,7 @@ static void im_sercomm(void)
 static void im_named(void)
 {
 	static const u8 C171[3] = { 0x0a, 0x01, 0x01 };   /* association type 10 (a VEIP), pointer 0x0101: the template's VEIP */
-	static const u8 S171[4] = { 0x20, 0x00, 0x88, 0xa8 };   /* Set attribute 3 = 88a8 */
+	static const u8 S171[4] = { 0x20, 0x00, 0x91, 0x00 };   /* Set attribute 3 = 9100 (the image's is 88a8) */
 	struct mib *m;
 	const struct me *x, *y, *z, *g;
 	u8 sz, c45[17], rc;
@@ -3973,20 +4210,20 @@ static void im_named(void)
 	tpid = g_im_tpid;
 	nparser = g_im_parser;
 	x = mib_me_find(m, 171, 0x0101);
-	expect(rc == OMCI_MR_OK && x && im_is(x, 1, "0a") && im_is(x, 7, "0101") && im_is(x, 2, "0020") && im_is(x, 3, "8100") &&
+	expect(rc == OMCI_MR_OK && x && im_is(x, 1, "0a") && im_is(x, 7, "0101") && im_is(x, 2, "0020") && im_is(x, 3, "88a8") &&
 	       im_is(x, 4, "8100"),
-	       IM "an OLT's Create (171): the table's 2 / 3 / 4 (0020, 8100, 8100) where the Create's layout carries nothing, the "
+	       IM "an OLT's Create (171): the table's 2 / 3 / 4 (0020, 88a8, 8100) where the Create's layout carries nothing, the "
 	       "content's 1 / 7 as sent");
-	expect(rc == OMCI_MR_OK && nparser > 0 && tpid == 0x8100,
+	expect(rc == OMCI_MR_OK && nparser > 0 && tpid == 0x88a8,
 	       IM "an OLT's Create (171): THE ORDER — the class's update sees the image with the content over it (the parser is "
-	       "handed the input TPID 8100 at the Create)");
-	if (tpid != 0x8100)
+	       "handed the image's input TPID 88a8 at the Create, a value the unset-TPID rule cannot give)");
+	if (tpid != 0x88a8)
 		SAY("  " IM "171's Create: result %u, %u parser write(s), TPID %#x\n", rc, (unsigned)nparser, (unsigned)tpid);
 	ok = breq(OMCI_ACT_GET, 171, 0x0101, 0x7000) == OMCI_MR_OK && g_br.content_len >= 9 && get_be16(g_br.content + 3) == 0x0020 &&
-	     get_be16(g_br.content + 5) == 0x8100 && get_be16(g_br.content + 7) == 0x8100;
+	     get_be16(g_br.content + 5) == 0x88a8 && get_be16(g_br.content + 7) == 0x8100;
 	rc = im_req(OMCI_ACT_SET, 171, 0x0101, S171, sizeof S171);
-	expect(ok && rc == OMCI_MR_OK && x && im_is(x, 3, "88a8") && g_im_tpid == 0x88a8 && im_is(x, 4, "8100"),
-	       IM "an OLT's Create (171): a Get answers the image (0020, 8100, 8100); gone under a later Set — the OLT's 88a8 at 3 "
+	expect(ok && rc == OMCI_MR_OK && x && im_is(x, 3, "9100") && g_im_tpid == 0x9100 && im_is(x, 4, "8100"),
+	       IM "an OLT's Create (171): a Get answers the image (0020, 88a8, 8100); gone under a later Set — the OLT's 9100 at 3 "
 	       "stored and handed to the parser, 4 the image's");
 	/* THE ORDER (300, a stand-in whose validator refuses 0 at 2, 7, 8 — nothing set by create in the table): taken */
 	rc = im_req(OMCI_ACT_CREATE, 300, 1, NULL, 0);
@@ -4001,9 +4238,9 @@ static void im_named(void)
 
 /* (3) THE IMAGE BY THE CLASS ENTRY (W1418 B5, part M4e): in force with the entry the Create's layout is read from — whether the
  * model's rows are in force, SET ASIDE (-device.instances) or its `mib` NOT DECODED (synth_nd_tab: a table document of its own
- * build, the Sercomm form; its 171 {2: 0020, 3 / 4: 8100}, its 300 {2 / 7 / 8: 01}). For each: the probe of 171 #0x0101 before its
+ * build, the Sercomm form; its 171 {2: 0020, 3: 88a8, 4: 8100}, its 300 {2 / 7 / 8: 01}). For each: the probe of 171 #0x0101 before its
  * Create (nobody created it: the default policy answers the entry's image), the OLT's Create (the image laid before the content:
- * the parser handed 8100), a Get after it — the probe and the Get EQUAL at the attributes the Create did not carry (2 / 3 / 4);
+ * the parser handed 88a8), a Get after it — the probe and the Get EQUAL at the attributes the Create did not carry (2 / 3 / 4);
  * 300's Create (its class refuses 0 at 2 / 7 / 8, nothing set by create) TAKEN on the entry's 01s. And the rows HELD (the
  * automatic device, 46's provisional row): the module's 46 companion takes no image — moments (b) and (c) keep the row's own
  * test — while the OLT's Create of 171 has it */
@@ -4012,7 +4249,7 @@ static const struct ukv B_ND[] = { { "gpon.onu.persona", "synth_nd_tab" }, { NUL
 static void im_entry_one(const struct ukv *uci, const char *what)
 {
 	static const u8 C171[3] = { 0x0a, 0x01, 0x01 };
-	static const u8 IMG[6] = { 0x00, 0x20, 0x81, 0x00, 0x81, 0x00 };   /* 171's 2 / 3 / 4 in the entry: 0020, 8100, 8100 */
+	static const u8 IMG[6] = { 0x00, 0x20, 0x88, 0xa8, 0x81, 0x00 };   /* 171's 2 / 3 / 4 in the entry: 0020, 88a8, 8100 */
 	char t[320];
 	u8 pre[6], post[6], r0, r1, r2, r3;
 	bool probe, got;
@@ -4037,10 +4274,10 @@ static void im_entry_one(const struct ukv *uci, const char *what)
 	if (got)
 		memcpy(post, g_br.content + 3, sizeof post);
 	snprintf(t, sizeof t, IM "%s: the probe of 171 #0x0101 before its Create and a Get after it EQUAL at the attributes the Create "
-		 "did not carry (2 / 3 / 4: the entry's 0020, 8100, 8100); the Create taken on the image, the content's 1 / 7 over it, "
-		 "the parser handed the input TPID 8100", what);
+		 "did not carry (2 / 3 / 4: the entry's 0020, 88a8, 8100); the Create taken on the image, the content's 1 / 7 over it, "
+		 "the parser handed the input TPID 88a8", what);
 	expect(probe && got && !memcmp(pre, post, sizeof pre) && !memcmp(post, IMG, sizeof IMG) && r1 == OMCI_MR_OK && x &&
-	       im_is(x, 1, "0a") && im_is(x, 7, "0101") && g_im_tpid == 0x8100, t);
+	       im_is(x, 1, "0a") && im_is(x, 7, "0101") && g_im_tpid == 0x88a8, t);
 	if (!(probe && got && !memcmp(pre, post, sizeof pre)))
 		SAY("  " IM "%s: probe %u (%d), Create %u made %d, Get %u (%d), TPID %#x\n", what, r0, probe, r1, !!x, r2, got,
 		    (unsigned)g_im_tpid);
@@ -4071,7 +4308,7 @@ static void im_entry(void)
 		x = mib_me_find(m, 46, 1);
 		(void)im_req(OMCI_ACT_CREATE, 171, 0x0101, C171, sizeof C171);
 		e = mib_me_find(m, 171, 0x0101);
-		expect(r1 == OMCI_MR_OK && x && im_is(x, 3, "0000000000000000") && im_is(x, 4, "00000000") && e && im_is(e, 3, "8100") &&
+		expect(r1 == OMCI_MR_OK && x && im_is(x, 3, "0000000000000000") && im_is(x, 4, "00000000") && e && im_is(e, 3, "88a8") &&
 		       im_is(e, 4, "8100"),
 		       IM "the automatic device (46's provisional row held): the module's 46 #1 holds no default (moment (c) keeps its "
 		       "row's test); the OLT's Create of 171 lays the entry's image");
@@ -4096,8 +4333,8 @@ static void im_store(void)
 	bool probe, got, kept;
 	struct mib *m;
 	syn_end();
-	if (!plant_tab2("\"n\":1,\"name\":\"MdPointer\",\"size\":2,\"access\":\"RW\"}",
-			"\"n\":1,\"name\":\"MdPointer\",\"size\":2,\"access\":\"RWS\"}",
+	if (!plant_tab2("\"n\":1,\"size\":2,\"access\":\"RW\"}",
+			"\"n\":1,\"size\":2,\"access\":\"RWS\"}",
 			"\"defaults\":[{\"n\":2,\"hex\":\"01\"},{\"n\":7,\"hex\":\"01\"},{\"n\":8,\"hex\":\"01\"}]",
 			"\"defaults\":[{\"n\":7,\"hex\":\"01\"},{\"n\":8,\"hex\":\"01\"}]") || !im_begin(B_NAMED)) {
 		expect(0, IM "synth_rows builds with 300 planted (1 set by create, no default at 2)");
@@ -5047,9 +5284,9 @@ OMCID_UTEST(t_persona_inst_derived_driven);
  * class of its own (`replaces`; a known-false record for the MIB alone; a bare known-false entry), naming an attribute the
  * list holds, naming one omcid's class lacks */
 #define NR "persona instances not read: "
-#define NR_FROM "{\"n\":5,\"name\":\"DsMode\",\"size\":1,\"access\":\"RW\"}," \
-	"{\"n\":6,\"name\":\"RxFrmOpTbl\",\"size\":16,\"access\":\"RW\",\"table\":true},"
-#define NR_TAIL "{\"n\":8,\"name\":\"DscpMap2Pbit\",\"size\":24,\"access\":\"RW\"}],"
+#define NR_FROM "{\"n\":5,\"size\":1,\"access\":\"RW\"}," \
+	"{\"n\":6,\"size\":16,\"access\":\"RW\",\"table\":true},"
+#define NR_TAIL "{\"n\":8,\"size\":24,\"access\":\"RW\"}],"
 static char g_nr_lib[sizeof g_doc];
 
 /* synth_rows with `unsupported` success (personas.json planted at its own path) */
@@ -6221,6 +6458,49 @@ static void t_persona_text_rows_refused(void)
 }
 OMCID_UTEST(t_persona_text_rows_refused);
 
+/* W1443 part ND3 (the coordinator's ruling): BESIDE A TEXT, A ROW OF THE UNI 11 / VEIP 329 IS SHOWN — synth_file_rows' rows
+ * document (its text holds 11 0x0101) planted with a UNI row at 0x0101 (its values per id, no line: what lib_dist compiles beside a
+ * text) loads, the row in force; the control: the same document with a row of class 2 (its text holds 2 #0) is refused by the
+ * text-and-rows rule, naming the class (omcid_library.c text_rows_one) */
+static void t_persona_text_rows_uni_shown(void)
+{
+	static char doc[16384], ed[16384];
+	const struct omcid_persona *d;
+	char why[192] = "";
+	const char *at;
+	long n;
+	bool uni = false, ctl = false;
+	syn_end();
+	n = omcid_test_lib_read(NULL, SYN_DIR "mib_rows/synth_file_rows.json", doc, sizeof doc);
+	at = n > 0 ? strstr(doc, "\"rows\":[") : NULL;
+	if (at) {
+		at += strlen("\"rows\":[");
+		snprintf(ed, sizeof ed, "%.*s%s%s", (int)(at - doc), doc,
+			 "{\"class\":11,\"evidence\":\"model\",\"ids\":[257],\"id_common\":{\"1\":\"2f\",\"8\":\"0600\"}},", at);
+		g_pl_path = SYN_DIR "mib_rows/synth_file_rows.json";
+		g_pl_text = ed;
+		d = omcid_library_attach(syn_dev(syn(), "synth_file_rows"), why, sizeof why);
+		for (u32 r = 0; d && d->inst && r < d->inst->nrows; r++)
+			uni = uni || d->inst->rows[r].cls == 11;
+		if (!uni)
+			SAY("  persona text rows uni: %s\n", why);
+		syn_end();
+		snprintf(ed, sizeof ed, "%.*s%s%s", (int)(at - doc), doc,
+			 "{\"class\":2,\"evidence\":\"model\",\"ids\":[0]},", at);
+		g_pl_path = SYN_DIR "mib_rows/synth_file_rows.json";
+		g_pl_text = ed;
+		why[0] = 0;
+		d = omcid_library_attach(syn_dev(syn(), "synth_file_rows"), why, sizeof why);
+		ctl = !d && strstr(why, "class 2, instance 0, is stated by the model's text and by its rows");
+		if (!ctl)
+			SAY("  persona text rows uni (control): %s\n", d ? "LOADED" : why);
+	}
+	syn_end();
+	expect(at && uni && ctl, TR "a UNI row beside a text that holds the UNI loads, its row in force (shown, the text runs); a row of "
+	       "a class the text holds that is neither QoS nor the UNI (2 #0) stays refused, the class named");
+}
+OMCID_UTEST(t_persona_text_rows_uni_shown);
+
 /* ======================================== A CLASS ENTRY GIVES A CLASS; A ROW GIVES AN INSTANCE (W1435 §1.1-1.4, part M32 (1))
  * synth_rows (its rows its whole statement) with its table document PLANTED: three classes omcid has NO layout of and no row states
  * — 65420, created by the OLT (a1 1 byte RWS, a2 2 RW, a3 4 R, a3's default 00000009), 65421, a PM class of its own (1 the interval
@@ -6566,6 +6846,12 @@ OMCID_UTEST(t_persona_inst_upload);
 	"{\"class\":65426,\"evidence\":\"model\",\"ids\":[0,1]},{\"class\":65427,\"evidence\":\"model\",\"ids\":[0]}," \
 	"{\"class\":65429,\"evidence\":\"model\",\"ids\":[0]},{\"class\":65430,\"evidence\":\"model\",\"ids\":[0]}]," \
 	"\"not_created\":[53],\"not_decoded\":[48],\"ids_alone\":[350,65426,65427,65429,65430]}"
+/* (W1440 S1: the held partner is the store's — a value-unknown row of an AUTOMATIC model is not presented (omcid_present.c D7),
+ * so these cases run on the automatic synth_rows: T_AUTO) */
+static const struct ukv B_HD_REFUSE[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.base", "synth_rows" },
+					  { "gpon.u_t.policy", "unsupported=refuse" }, T_AUTO, { NULL, NULL } };
+static const struct ukv B_HD_SUCCESS[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.base", "synth_rows" },
+					   { "gpon.u_t.policy", "unsupported=success" }, T_AUTO, { NULL, NULL } };
 static const struct ukv B_HD_POL[] = { { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" }, { "gpon.u_t.base", "synth_rows" },
 				       { "gpon.u_t.policy", "unsupported=refuse absent_action=2" }, { NULL, NULL } };
 /* one answer: its content (the TCI apart) and the MIB data sync's step it made */
@@ -6812,8 +7098,8 @@ static void hd_word(void)
 
 static void t_persona_inst_held(void)
 {
-	hd_case(B_CE_REFUSE, false);
-	hd_case(B_CE_SUCCESS, true);
+	hd_case(B_HD_REFUSE, false);
+	hd_case(B_HD_SUCCESS, true);
 	hd_table(B_NAMED, "by name");
 	hd_table(B_CE_REFUSE, "refuse");
 	hd_table(B_CE_SUCCESS, "success");
@@ -7003,3 +7289,45 @@ static void t_persona_classes_bound(void)
 	bld_end();
 }
 OMCID_UTEST(t_persona_classes_bound);
+
+/* W1440 S4c (omcid_test.h): synth_rows by name, its compiled rows document planted, its MIB built on the module's VEIP template
+ * or a template TEXT — the binding rule's synthetic fixture (omcid_test_present_bind.c) */
+struct mib *omcid_test_rows_planted(const char *from, const char *to, const char *tmpl_text, u32 tlen)
+{
+	return omcid_test_rows_planted2(from, to, NULL, NULL, tmpl_text, tlen);
+}
+
+struct mib *omcid_test_rows_planted2(const char *from, const char *to, const char *from2, const char *to2, const char *tmpl_text,
+				     u32 tlen)
+{
+	static char tab[sizeof g_tab], orig[sizeof g_tab];
+	syn_end();
+	if (from && !sl_plant("synth_rows", from, to, from2, to2))
+		return NULL;
+	if (from) {   /* (the T-CONT's Alloc-ID and policy writable, as the module's own class has them: its table states them R) */
+		/* (in 262's entry: its attributes 1 and 3 — the installed restatement carries no names, W1441 part FL) */
+		static const char A1[] = "{\"n\":1,\"size\":2,\"access\":\"R\"}", A3[] = "{\"n\":3,\"size\":1,\"access\":\"R\"}";
+		long n = omcid_test_lib_read(NULL, SYN_TAB, orig, sizeof orig);
+		const char *k = n > 0 ? strstr(orig, "{\"class\":262,") : NULL;
+		const char *a1 = k ? strstr(k, A1) : NULL;
+		const char *a3 = a1 ? strstr(a1, A3) : NULL;
+		if (!a1 || !a3 || (size_t)n + 4u >= sizeof tab)
+			return NULL;
+		snprintf(tab, sizeof tab, "%.*s{\"n\":1,\"size\":2,\"access\":\"RW\"}%.*s{\"n\":3,\"size\":1,\"access\":\"RW\"}%s",
+			 (int)(a1 - orig), orig, (int)(a3 - a1 - (sizeof A1 - 1)), a1 + sizeof A1 - 1, a3 + sizeof A3 - 1);
+		g_pl2_path = SYN_TAB;
+		g_pl2_text = tab;
+	}
+	if (!kdoc(B_NAMED))
+		return NULL;
+	omcid_profile_set(&g_c.prof);
+	if (!(tmpl_text ? omcid_test_cli_env_text(tmpl_text, tlen, 160u) : omcid_test_cli_env(B_TMPL)))
+		return NULL;
+	(void)omcid_mib_origin(omcid_test_cli_mib(), OMCID_ORIGIN_OLT);
+	return omcid_persona_get() ? omcid_test_cli_mib() : NULL;
+}
+
+void omcid_test_rows_planted_end(void)
+{
+	bld_end();
+}

@@ -561,6 +561,55 @@ static void rows(void)
 	}
 }
 
+/* W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (gpon.onu.unit_cell, GKF_UCELL) — the row, its form, every coordinate
+ * kind's width at its edge, the at-most-once rule by the coordinate's numbers, the item bound, and a refusal that never quotes
+ * the value (it is the unit's own) */
+static void unit_cell(void)
+{
+	const char *k = "gpon.onu.unit_cell";
+	const struct gpon_key *f = gk_row(k);
+	char sp[512], v[8192], why[320], id[32];
+	struct gk_ucell c;
+	gk_form_spec(f, sp, sizeof sp);
+	check(f && f->kind == GKF_UCELL && f->hi == 48u && gk_list_max(f) == 48u && (f->flags & GK_OLT) &&
+	      (f->flags & GK_LUCI) && !(f->flags & (GK_DECL | GK_SECRET)) && !f->report &&   /* (r695: the ONT Profile page writes it) */
+	      !strcmp(sp, "ucell:48:5.4=ident:20;5.5=ident:20;6.3=ident:8;6.4=ident:14;6.5=ident:4;6.9=ident:20"),
+	      "UC gpon.onu.unit_cell: a GKF_UCELL row of 48 items, written by a page, no declaration, no report class; its form names every kind and width");
+	check(gk_ucell_width(5, 4) == 20 && gk_ucell_width(5, 5) == 20 && gk_ucell_width(6, 3) == 8 && gk_ucell_width(6, 4) == 14 &&
+	      gk_ucell_width(6, 5) == 4 && gk_ucell_width(6, 9) == 20 && !gk_ucell_width(6, 6) && !gk_ucell_width(256, 3) &&
+	      !gk_ucell_width(257, 1) && !gk_ucell_width(7, 1), "UC the coordinate kinds: 5.4 5.5 6.3 6.4 6.5 6.9 alone (never 256.3, 257.1, 7.1)");
+	accept(k, "6.257.3=ZQ\\x00\\x01\\x02\\x03\\x04\\x05");
+	accept(k, "5.257.4=ZQCARDEQUIPMENT77ABC 5.257.5=ZQ\\x20B 6.257.4=ZQVERSION14CHR 6.257.5=ZQVN 6.384.9=E\\0");
+	accept(k, "6.384.5=ZQVN\\0\\0");   /* (a trailing \0 past the field: padding) */
+	check(gk_ucell_parse("6.0257.3=\\x41\\0B", &c, why, sizeof why) && c.cls == 6 && c.inst == 257 && c.attr == 3 && c.len == 8 &&
+	      c.b[0] == 0x41 && c.b[1] == 0 && c.b[2] == 'B' && c.b[3] == 0 && c.b[7] == 0,
+	      "UC an item's bytes: \\xHH, a zero byte in the middle (a serial is bytes), padded with 0x00 to the width");
+	refuse(k, "6.257.4=ZQVERSION14CHRS", "holds 14 bytes at most");
+	refuse(k, "6.257.5=ZQVNX", "holds 4 bytes at most");
+	refuse(k, "6.257.6=1", "no attribute of the card identity");
+	refuse(k, "256.0.3=ZQ", "no attribute of the card identity");
+	refuse(k, "6.65536.3=ZQ", "CLASS.INSTANCE.ATTR=VALUE");
+	refuse(k, "6.0x101.3=ZQ", "CLASS.INSTANCE.ATTR=VALUE");
+	refuse(k, "6.257.3=", "VALUE is missing");
+	refuse(k, "6.257.3=ZQ\\q", "a backslash");
+	refuse(k, "6.257.5=ZQVN 6.0257.5=ZQVM", "6.257.5 is named twice");
+	refuse(k, "6.257.5=ZQ'N", "a blank or a quote");
+	check(ck(k, "6.257.5=ZQ'N", why, sizeof why) == GK_REFUSED && !strstr(why, "ZQ") &&
+	      ck(k, "6.257.5=ZQVN 6.257.5=ZQVM", why, sizeof why) == GK_REFUSED && !strstr(why, "ZQ") &&
+	      ck(k, " 6.257.5=ZQVN", why, sizeof why) == GK_REFUSED && !strstr(why, "ZQ"),
+	      "UC a refusal names the option and the reason, never the value (the unit's own)");
+	check(gk_list_item_id(f, "6.0257.03=ZQVN", id, sizeof id) && !strcmp(id, "6.257.3") && !gk_list_item_id(f, "6.257=ZQ", id, sizeof id),
+	      "UC the at-most-once identity is the coordinate's numbers");
+	{
+		size_t n = 0;
+		for (unsigned i = 0; i < 49u; i++)
+			n += (size_t)snprintf(v + n, sizeof v - n, "%s5.%u.4=ZQ", i ? " " : "", 256u + i);
+		refuse(k, v, "at most 48");
+		v[strlen(v) - strlen(" 5.304.4=ZQ")] = 0;
+		accept(k, v);
+	}
+}
+
 /* W1334 §5.6 (step 6): THE CUSTOM PROFILE's options — the TYPE key gpon.@profile.OPTION answers for gpon.u_NAME.OPTION (by the
  * name alone), each option's form and its rules (every bound at its edge, every list's at-most-once rule), C2 on the six common
  * options, the row grammar's POLICY and SWITCH kinds both ways */
@@ -582,7 +631,8 @@ static void profile_section(void)
 		snprintf(t, sizeof t, "PS %s: a row of kind %s, at most %u, its form \"%s…\" (got \"%.60s\")", tk, gk_kind_name(O[i].kind),
 			 O[i].hi, O[i].form, sp);
 		check(f && f->kind == O[i].kind && f->hi == O[i].hi && !strncmp(sp, O[i].form, strlen(O[i].form)) &&
-		      (f->flags & GK_LUCI) && !(f->flags & (GK_DECL | GK_OLT | GK_SECRET)), t);
+		      !(f->flags & (GK_LUCI | GK_DECL | GK_OLT | GK_SECRET)), t);   /* (r695: no page writes a section's option — the
+											 * editor saves the profile's document) */
 		snprintf(t, sizeof t, "PS %s answers for %s (the section's name alone says what it is)", tk, uk);
 		check(f && gk_row(uk) == f, t);
 	}
@@ -1020,9 +1070,9 @@ static void vectors(void)
 	accept("network.lct.ipaddr", "192.168.1.10/24");
 	refuse("network.lct.netmask", "255.255.255.0/8", "IPv4");
 	refuse("network.lct.gateway", "192.168.01.1", "IPv4");
-	accept("network.lct0_dev.macaddr", "e8:68:19:67:5f:0d");
-	refuse("network.lct0_dev.macaddr", "e8:68:19:67:5f", "MAC");
-	accept("network.host_dev.macaddr", "<UNIT-MAC>");
+	accept("network.lct0_dev.macaddr", "1a:2b:3c:4d:5f:0d");
+	refuse("network.lct0_dev.macaddr", "1a:2b:3c:4d:5f", "MAC");
+	accept("network.host_dev.macaddr", "1a:2b:3c:4d:5f:0b");
 	refuse("network.host_dev.macaddr", "00-11-22-33-44-55", "MAC");
 	/* N5: a netdev's unicast MAC (omng_mac_check): the refusal says why and what is expected */
 	refuse("network.host_dev.macaddr", "00:00:00:00:00:00", "all zeros, not a unicast MAC address");
@@ -1227,6 +1277,7 @@ int main(int argc, char **argv)
 	flags();
 	vectors();
 	profile_section();
+	unit_cell();
 	compare_vectors(argc > 2 ? argv[2] : "src/common/key_vectors.json");
 	draft();
 	items();

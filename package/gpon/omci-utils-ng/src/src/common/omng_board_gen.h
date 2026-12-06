@@ -11,10 +11,18 @@ static const struct omng_board_goi BOARD_GOI_sps[] = {
 	{ NULL, NULL, NULL },
 };
 static const struct omng_board_pin BOARD_PINS_tw[] = {
-	{ NULL, NULL, NULL },
+	{ "tx_fault", "45", NULL },
 };
 static const struct omng_board_goi BOARD_GOI_tw[] = {
-	{ NULL, NULL, NULL },
+	{ "global", "TransmitLevelCheckInterval", "1000" },
+	{ "global", "RogueAlarm_Threshold_P0", "20" },
+	{ "global", "RogueAlarm_Threshold_P1", "120" },
+	{ "dcdc_apd", "VAPD_enable", "1" },
+	{ "dcdc_apd", "VAPD_offset", "3.0" },
+	{ "dcdc_apd", "VAPD_ext_inductivity", "12" },
+	{ "dcdc_apd", "VAPD_ext_supply", "3.30" },
+	{ "dcdc_apd", "VAPD_efficiency", "50" },
+	{ "dcdc_apd", "VAPD_current_limit", "2.00" },
 };
 static const struct omng_board_pin BOARD_PINS_cig[] = {
 	{ "tx_fault", "2", NULL },
@@ -38,12 +46,18 @@ static const struct omng_board_goi BOARD_GOI_cig[] = {
 };
 
 static const struct omng_board_row BOARDS[] = {
-	{ "sps", "Source Photonics SPS-34-24T-HP-TDFO", "2011.12-lantiq-gpon-1.2.24", { "01e9bd915148c8f4ad80f7dffc63b5c4421e9f26da37cc123b20b87433c2e193" }, 1,
-	  BOARD_PINS_sps, 0, false, "1", BOARD_GOI_sps, 0, true, false },
-	{ "tw", "T&W (Zyxel PMG3000-D20B)", "2011.12-lantiq-gpon-1.2.16-svn24575", { "7be053bff786651ca160285bd275fbb93a19a937d0137d715b2365172b37bb1e", "e7abc5af0c769c7a5f94fc54467b8c44c9a704b1b6c7390e113a5eee9cc89582", "60102688269c84da4e1a0d890f131ea533d5fb4aca0f29c6a7c26243508f556d" }, 3,
-	  BOARD_PINS_tw, 0, false, "1", BOARD_GOI_tw, 0, true, false },
-	{ "cig", "CIG (Nokia G-010S-A)", "2015.04-lantiq-gpon-1.3.6.1", { "c6c461ede9f5d9f3fd8117452a0e9c97e01bb29be40a9e4a2df4e9d39216a837" }, 1,
-	  BOARD_PINS_cig, 2, true, "3", BOARD_GOI_cig, 14, false, true },
+	{ "sps", "Source Photonics SPS-34-24T-HP-TDFO", { "2011.12-lantiq-gpon-1.2.24" }, 1, { "01e9bd915148c8f4ad80f7dffc63b5c4421e9f26da37cc123b20b87433c2e193" }, 1,
+	  BOARD_PINS_sps, 0, false, "1", false, BOARD_GOI_sps, 0, true, false,
+	  NULL, 0u, 0u, 0u, NULL,
+	  { 0 }, 0, false },
+	{ "tw", "T&W (Zyxel PMG3000-D20B)", { "2011.12-lantiq-gpon-1.2.16-svn24575", "2011.12-lantiq-gpon-1.2.16-gDCC7715" }, 2, { "7be053bff786651ca160285bd275fbb93a19a937d0137d715b2365172b37bb1e", "e7abc5af0c769c7a5f94fc54467b8c44c9a704b1b6c7390e113a5eee9cc89582", "60102688269c84da4e1a0d890f131ea533d5fb4aca0f29c6a7c26243508f556d" }, 3,
+	  BOARD_PINS_tw, 1, false, "1", false, BOARD_GOI_tw, 9, true, false,
+	  "SECTION_EGIS", 65536u, 8192u, 8328u, "egis",
+	  { 5u, 6u }, 2, true },
+	{ "cig", "CIG (Nokia G-010S-A)", { "2015.04-lantiq-gpon-1.3.6.1" }, 1, { "c6c461ede9f5d9f3fd8117452a0e9c97e01bb29be40a9e4a2df4e9d39216a837" }, 1,
+	  BOARD_PINS_cig, 2, true, "3", true, BOARD_GOI_cig, 14, false, true,
+	  NULL, 0u, 0u, 0u, NULL,
+	  { 0 }, 0, false },
 };
 #define NBOARDS (sizeof BOARDS / sizeof BOARDS[0])
 

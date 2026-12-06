@@ -375,11 +375,11 @@ static void t_persona_resolve_r3(void)
 	       "persona resolve R3 label: ... and the base's software versions on ME 7's two instances");
 	expect(c.id.omcc == 150 && omcid_prof_from(&c.prof, "omcc") == OMCID_BY_MODEL && has_word(&c, "-o", "160") && c.id.tm == 2 &&
 	       omcid_prof_from(&c.prof, "tm_option") == OMCID_BY_MODEL && c.id.pad_space && omcid_prof_from(&c.prof, "ident_pad") == OMCID_BY_MODEL &&
-	       c.id.me6 == OMCID_ME6_VERSION && omcid_prof_from(&c.prof, "card_identity") == OMCID_BY_MODEL && c.id.me6_version_set &&
-	       !memcmp(c.id.me6_version, "DV1\0", 4) && has_word(&c, "-i", "5") && omcid_prof_from(&c.prof, "iop_mask") == OMCID_BY_MODEL &&
+	       c.id.card_word == OMCID_ME6_VERSION && omcid_prof_from(&c.prof, "card_identity") == OMCID_BY_MODEL && t_card(&c.id, 6, 4) &&
+	       !memcmp(t_card(&c.id, 6, 4), c.id.version, 14) && has_word(&c, "-i", "5") && omcid_prof_from(&c.prof, "iop_mask") == OMCID_BY_MODEL &&
 	       c.iop_src == OMCID_SRC_PERSONA,
 	       "persona resolve R3 model: the base's OMCC version (presented; omcid runs 160), TM option, padding, card identity "
-	       "(every circuit pack: the ONT version in force) and IOP mask (the one omcid runs)");
+	       "(every circuit pack: the ONT version as ONU-G presents it — W1446 IDR) and IOP mask (the one omcid runs)");
 	expect(c.prof.unsupported == OMCID_UNSUP_DEFAULT && c.prof.unsupported_from == OMCID_BY_MODULE && !c.prof.dying_gasp &&
 	       c.prof.dying_gasp_by == OMCID_BY_MODEL,
 	       "persona resolve R3 model: the answer rule the module's (the base states none), the Dying Gasp rule the base's");
@@ -399,7 +399,7 @@ static void t_persona_resolve_r3(void)
 	       "leaves unfilled is filled with the MODEL's padding (W1334 §5.6: gpon.onu.ident_pad is read no more)");
 	expect(c.id.omcc == -1 && has_word(&c, "-o", "162") && omcid_prof_from(&c.prof, "omcc") == OMCID_BY_UNIT && c.id.tm == 0 &&
 	       omcid_prof_from(&c.prof, "tm_option") == OMCID_BY_PROFILE && c.id.pad_space && omcid_prof_from(&c.prof, "ident_pad") == OMCID_BY_MODEL &&
-	       c.id.me6 == OMCID_ME6_OFF && !c.id.me6_version_set && omcid_prof_from(&c.prof, "card_identity") == OMCID_BY_PROFILE &&
+	       c.id.card_word == OMCID_ME6_OFF && !t_card(&c.id, 6, 4) && omcid_prof_from(&c.prof, "card_identity") == OMCID_BY_PROFILE &&
 	       has_word(&c, "-i", "9") && omcid_prof_from(&c.prof, "iop_mask") == OMCID_BY_PROFILE && c.iop_src == OMCID_SRC_UCI,
 	       "persona resolve R3 model: the unit's OMCC version, the custom profile's TM option, card identity 0 (a valid 0 is the "
 	       "owner's value, over the base's 1) and IOP mask (its `list policy` items) come before the base's; the padding is the "
@@ -412,7 +412,7 @@ static void t_persona_resolve_r3(void)
 	expect(c.prof.label_bad[OMCID_PL_VENDOR] && !memcmp(c.id.vendor, "TEST", 4) && omcid_prof_from(&c.prof, "vendor_id") == OMCID_BY_MODEL &&
 	       c.prof.label_bad[OMCID_PL_SW0] && !memcmp(c.id.sw[0], "SW-A", 4) && omcid_prof_from(&c.prof, "sw_version_0") == OMCID_BY_MODEL &&
 	       c.omcc_bad && c.id.omcc == 150 && c.id.tm == 2 && c.prof.cells.n == 1 && c.prof.cells.state[0] == OMCID_CS_REFUSED &&
-	       c.id.pad_space && c.id.me6 == OMCID_ME6_VERSION &&
+	       c.id.pad_space && c.id.card_word == OMCID_ME6_VERSION &&
 	       c.prof.rows[OMNG_PROW_POLICY].n == 4 && c.prof.rows[OMNG_PROW_POLICY].state[0] == OMCID_CS_REFUSED &&
 	       c.prof.rows[OMNG_PROW_POLICY].state[1] == OMCID_CS_REFUSED && c.prof.rows[OMNG_PROW_POLICY].state[2] == OMCID_CS_REFUSED &&
 	       c.prof.rows[OMNG_PROW_POLICY].state[3] == OMCID_CS_REFUSED &&
@@ -423,7 +423,7 @@ static void t_persona_resolve_r3(void)
 	rv(&c, none, NULL);
 	expect(c.id.vendor_src == OMCID_ID_CONFIG && omcid_prof_from(&c.prof, "vendor_id") == OMCID_BY_UNIT && !c.id.version_set &&
 	       omcid_prof_from(&c.prof, "ont_version") == OMCID_BY_MODULE && !c.id.sw_set[0] && c.id.omcc == -1 && c.id.tm == -1 &&
-	       !c.id.pad_space && c.id.me6 == OMCID_ME6_OFF && has_word(&c, "-i", "0") && c.prof.dying_gasp &&
+	       !c.id.pad_space && c.id.card_word == OMCID_ME6_OFF && has_word(&c, "-i", "0") && c.prof.dying_gasp &&
 	       c.prof.dying_gasp_by == OMCID_BY_MODULE && omcid_prof_from(&c.prof, "omcc") == OMCID_BY_MODULE,
 	       "persona resolve R3: with no base and no stack every value the owner does not give is the module's own");
 	rv(&c, typed_sw, NULL);
@@ -434,7 +434,7 @@ static void t_persona_resolve_r3(void)
 	       "persona resolve R3 label: the owner's image-0 version is image 1's too unless image 1 has its own (over the "
 	       "base's second sample)");
 	rv(&c, cc4, NULL);
-	expect(c.id.me6 == OMCID_ME6_VERSION && !c.id.me6_version_set && !memcmp(c.id.version, "CC4.A", 5),
+	expect(c.id.card_word == OMCID_ME6_VERSION && !t_card(&c.id, 6, 4) && !memcmp(c.id.version, "CC4.A", 5),
 	       "persona resolve R3 card identity: mode 1 leaves the circuit packs alone when the ONT version in force is the text "
 	       "CC4.A");
 	/* the stack layer: its OMCC version where neither the owner nor the base gives one */
@@ -990,10 +990,10 @@ static void t_persona_resolve_halves(void)
 	       "persona halves: the policy the layers give (dv's: ANI-G test any, the module's answer rule, its Dying Gasp off) is "
 	       "kept beside the policy in force after the owner's items (unknown class 4, the test off, refuse, Dying Gasp on)");
 	expect(c.prof.fact_sw[OMNG_PL_MODEL][OMCID_PF_FIXED] == 1u && c.prof.fact_sw[OMNG_PL_FAMILY][OMCID_PF_KNOWN] == 1u &&
-	       c.prof.fact_sw[OMNG_PL_MODEL][OMCID_PF_POLICY] == 0u && c.prof.rows[OMNG_PROW_SWITCH].state[0] == OMCID_CS_SAME &&
+	       c.prof.fact_sw[OMNG_PL_MODEL][OMCID_PF_POLICY] == 0u && c.prof.rows[OMNG_PROW_SWITCH].state[0] == OMCID_CS_APPLIED &&
 	       c.prof.rows[OMNG_PROW_SWITCH].state[1] == OMCID_CS_APPLIED,
-	       "persona halves: the owner's fact switches kept as he wrote them — +model.fixed_answers (it changes nothing: `same`) "
-	       "and +family.known_classes (applied)");
+	       "persona halves: the owner's fact switches kept as he wrote them — +model.fixed_answers and +family.known_classes, "
+	       "both applied (dv is automatic: its provisional fixed answers are held whoever chose it, W1440 S1)");
 	small_end();
 }
 OMCID_UTEST(t_persona_resolve_halves);
@@ -1631,12 +1631,14 @@ static void t_persona_resolve_r6(void)
 	       "persona resolve R6: a base the identity chose and every stack apply the facts of evidence model | maker; a "
 	       "provisional one is listed as held back, not in force");
 	rv(&c, by_name, NULL);
-	expect(c.prof.base == d && c.prof.base_by == OMCID_BASE_OWNER && omcid_prof_on(&c.prof, OMCID_PF_REFUSALS, T_DEV_HELD(&c.prof)) &&
-	       omcid_prof_refusal(&c.prof, 301, OMCI_ACT_GET) && !omcid_prof_known(&c.prof, 320) &&
-	       omcid_prof_fixed(&c.prof, 311, OMCI_ACT_GET, 0, 0, &res, NULL) && res == 6 &&
+	expect(c.prof.base == d && c.prof.base_by == OMCID_BASE_OWNER && !omcid_prof_on(&c.prof, OMCID_PF_REFUSALS, T_DEV_HELD(&c.prof)) &&
+	       omcid_test_why(&c.prof, T_DEV_HELD(&c.prof), OMCID_PF_REFUSALS) == OMCID_PW_PROVISIONAL &&
+	       omcid_test_why(&c.prof, T_DEV_HELD(&c.prof), OMCID_PF_ABSENT) == OMCID_PW_PROVISIONAL &&
+	       omcid_prof_refusal(&c.prof, 300, OMCI_ACT_GET) && !omcid_prof_refusal(&c.prof, 301, OMCI_ACT_GET) &&
+	       omcid_prof_known(&c.prof, 320) && !omcid_prof_fixed(&c.prof, 311, OMCI_ACT_GET, 0, 0, &res, NULL) &&
 	       !omcid_prof_on(&c.prof, OMCID_PF_KNOWN, T_STK_HELD(&c.prof)),
-	       "persona resolve R6: a base the owner chose BY NAME applies every fact it carries (the pick is the consent); the "
-	       "stack's provisional facts stay held");
+	       "persona resolve R6: an automatic base the owner chose BY NAME applies what its identity applies — its provisional "
+	       "facts held as by the identity (W1440 S1: one presentation; the pick is no consent); the stack's stay held");
 	rv(&c, plus, NULL);
 	l = &c.prof.rows[OMNG_PROW_SWITCH];
 	expect(l->n == 5 && l->state[0] == OMCID_CS_APPLIED && l->state[1] == OMCID_CS_APPLIED && l->state[2] == OMCID_CS_SAME &&
@@ -2435,9 +2437,9 @@ static void t_persona_resolve_export(void)
 	}
 #undef RT
 	{
-		/* W1334 part O6b (d): the SHIPPED rows model picked by name is another profile than the same model chosen by its
-		 * identity — its provisional rows come into force (R6 (A)) and the key changes; the model's own rows are in force both
-		 * ways (the synthetic document is MIXED: one row of evidence model beside provisional ones) */
+		/* W1334 part O6b (d); W1440 S1: the AUTOMATIC rows model picked by name is the same profile as the model chosen by its
+		 * identity — its provisional rows held both ways, its own rows in force both ways, one key (the synthetic document is
+		 * MIXED: one row of evidence model beside provisional ones) */
 		static struct omcid_cfg ci, cn;
 		int li, ln;
 		bool pi, pn, mi, mn;
@@ -2449,10 +2451,14 @@ static void t_persona_resolve_export(void)
 		pn = ln >= 0 && omcid_prof_in(&cn.prof, OMCID_PF_INSTANCES, (u32)ln, OMCID_PEV_PROVISIONAL);
 		mi = li >= 0 && omcid_prof_in(&ci.prof, OMCID_PF_INSTANCES, (u32)li, OMCID_PEV_MODEL);
 		mn = ln >= 0 && omcid_prof_in(&cn.prof, OMCID_PF_INSTANCES, (u32)ln, OMCID_PEV_MODEL);
-		expect(ci.prof.base && ci.prof.base == cn.prof.base && ci.prof.base->inst && !pi && pn && mi && mn &&
-		       !str_eq(ci.prof.key, cn.prof.key),
-		       "persona resolve export: the shipped rows model picked by name brings its provisional rows into force and "
-		       "changes the key; chosen by its identity they are held and its model rows in force (a mixed document)");
+		expect(ci.prof.base && ci.prof.base == cn.prof.base && ci.prof.base->inst && !pi && !pn && mi && mn &&
+		       str_eq(ci.prof.model_key, cn.prof.model_key),
+		       "persona resolve export: the automatic rows model picked by name is the profile its identity gives — its "
+		       "provisional rows held, its model rows in force, one model_key (only the typed identity's label rows differ; a "
+		       "mixed document; W1440 S1)");
+		if (!str_eq(ci.prof.model_key, cn.prof.model_key) || pn)
+			SAY("  persona resolve export: by identity model_key %s prov %d, by name model_key %s prov %d\n", ci.prof.model_key,
+			    pi, cn.prof.model_key, pn);
 		(void)rt_base();
 	}
 	{
@@ -2879,11 +2885,38 @@ static void t_persona_resolve_library(void)
 	       strstr(buf, "\"auto\":true,\"installed\":false,\"service_point\":{\"class\":11,\"words\":null},\"cells\":[{\"id\":\"vendor_id\","
 			   "\"value\":\"PTIN\",\"state\":\"value\"},{\"id\":\"equipment_id\",\"value\":\"GR141IG\",\"state\":\"value\"},"
 			   "{\"id\":\"ont_version\",\"value\":\"3NTRGW1330r020\",\"state\":\"value\"}") &&
-	       strstr(buf, "\"router_advice\":true,\"instances\":{\"known\":\"text\"}}") &&
+	       /* (W1443 GD: the last two TEXT models with router advice, gr241 and the D-Link, carry rows beside their texts) */
+	       strstr(buf, "\"router_advice\":true,\"instances\":{\"known\":\"rows\"},\"g\":") &&
+	       /* (W1446 FL: the picker's fidelity mark after the instances' kind — each device's checked below — and the asks table) */
+	       strstr(buf, "\"fidelity_asks\":{") &&
 	       strstr(buf, "{\"name\":\"gr241\"") && strstr(buf, "{\"name\":\"lantiq\"") &&
 	       strstr(buf, "{\"name\":\"huawei\",\"label\":") && !strstr(buf, "\"prefixes\""),
 	       "persona resolve library: a device's picker fields (label, family, grade, auto, installed, service point, the cells its "
-	       "model states, whether it has router advice, its instances' kind), the label devices among them; a family's texts");
+	       "model states, whether it has router advice, its instances' kind, its fidelity mark), the label devices among them; a family's texts");
+	/* W1446 FL: EVERY device's picker mark is its own fidelity entry — the grade and the line word of what lib_dist compiled from
+	 * tools/corpus/fidelity.json — and null where the library holds none (an installed model's is its based_on device's:
+	 * t_persona_fidelity) */
+	{
+		u32 fl_ok = 0;
+		for (u32 i = 0; i < lib->ndev; i++) {
+			const struct omcid_persona *p = &lib->p[i];
+			struct jv e, g, l;
+			char path[32], w[16] = "", nm[64] = "";
+			snprintf(path, sizeof path, "devices.%u", (unsigned)i);
+			if (!jv_get(doc, path, &e) || !jv_get_str(e, "name", nm, sizeof nm) || !str_eq(nm, p->name) ||
+			    !jv_get(e, "g", &g) || !jv_get(e, "l", &l))
+				continue;
+			if (p->local || (p->fid ? jv_get_s64(e, "g", -1) == (s64)p->fid->g && jv_str(l, w, sizeof w) &&
+						  str_eq(w, omcid_fid_word(0, p->fid->l)) && jv_get_s64(e, "k", -1) == (s64)p->fid->k &&
+						  jv_get_s64(e, "z", -1) == (s64)p->fid->z :
+						  jv_is_null(g) && jv_is_null(l) && jv_get(e, "z", &g) && jv_is_null(g)))
+				fl_ok++;
+			else
+				SAY("  persona resolve library: %s's picker mark is not its fidelity entry's\n", p->name);
+		}
+		expect(fl_ok == lib->ndev, "persona resolve library: every device's g / l is its own fidelity entry's grade and line, "
+		       "null where it has none");
+	}
 	/* EVERY entry of the shipped library against the library itself (W1334 §5.6 "The picker's list"): its cells[] are the cells
 	 * its model states — one row each, in the tables' order (a cell no value row names would be left out: none may be) —, its
 	 * family the model's, its service point the model's port type (omcid_prof_model_uni; null where it states no shape), its
@@ -2997,6 +3030,101 @@ static void t_persona_resolve_library(void)
 	}
 }
 OMCID_UTEST(t_persona_resolve_library);
+
+/* ---- W1446 FL (TASKS #871): A MODEL'S FIDELITY through THE loader ----
+ * The compiled synthetic library (src/presets/test/compiled: lib_dist.py compiled test/lib_rows/fidelity.json, a hand-made
+ * sample of I1, into it): a device the file names carries its entry, every member as written; one it names not carries none;
+ * the asks table holds the asks the devices name (the unused one left out by the compiler). Then an INSTALLED profile document
+ * made from synth_rows (its export through to_local): with the `based_on` the installer writes (src/profile/pf_doc.c
+ * pf_import_read) the picker's list shows the model's grade and line on it; without one, null — a silent loss would leave every
+ * owner's copy of a model with no fidelity shown */
+#define FL_LIB  "src/presets/test/compiled/personas.json"
+#define FL_TMPL "src/presets/test/lib_rows/persona/"
+#define FL_WITH ",\"g\":2,\"l\":\"none\",\"s\":\"firmware\",\"k\":41,\"i\":3,\"u\":2,\"p\":null,\"z\":6}"   /* (p: not stated) */
+#define FL_BARE ",\"g\":null,\"l\":null,\"s\":null,\"k\":null,\"i\":null,\"u\":null,\"p\":null,\"z\":null}"
+static void t_persona_fidelity(void)
+{
+	static struct omcid_cfg c;
+	static char xb[262144], doc[1u << 17], plain[OMCID_LIB_LOCAL_TEXT_MAX];
+	static const struct rkv by_name[] = { { "gpon.onu.persona", "synth_rows" }, END };
+	const struct omcid_library *l;
+	const struct omcid_persona *rows = NULL, *vnd = NULL, *none = NULL;
+	const struct omcid_fid *f;
+	struct omcid_rbjson j;
+	strbuf sb;
+	char why[200] = "", want[96];
+	bool ok, asks_ok, with_ok = false, bare_ok = false;
+	omcid_test_lib_sweep();
+	l = omcid_library_refresh(FL_LIB, FL_TMPL, NULL, omcid_test_lib_read, NULL, NULL);
+	for (u32 i = 0; l && l->loaded && i < l->ndev; i++) {
+		const struct omcid_persona *p = &l->p[i];
+		if (str_eq(p->name, "synth_rows"))
+			rows = p;
+		else if (str_eq(p->name, "synth_vnd"))
+			vnd = p;
+		else if (!p->fid && !none)
+			none = p;
+	}
+	f = rows ? rows->fid : NULL;
+	ok = f && vnd && vnd->fid && none && f->g == 2 && f->l == OMCID_FID_L_NONE && str_eq(omcid_fid_word(1, f->s), "firmware") &&
+	     f->k == 41 && f->i == 3 && f->u == 2 && f->z == 6 && f->nua == 2 && str_eq(f->ua[0], "263.5") &&
+	     str_eq(f->ua[1], "11.8") && f->nasks == 1 && str_eq(f->asks[0], "synth_get_263") &&
+	     !f->has_p && vnd->fid->g == 1 && vnd->fid->l == OMCID_FID_L_RUNS && str_eq(omcid_fid_word(1, vnd->fid->s), "text") &&
+	     vnd->fid->nasks == 2 && vnd->fid->nua == 4 && str_eq(vnd->fid->ua[3], "262.in_use");   /* (a value no one attribute holds) */
+	asks_ok = l && l->nfasks == 2;
+	for (u32 i = 0; asks_ok && i < l->nfasks; i++)
+		asks_ok = !str_eq(l->fasks[i].id, "synth_unused") && str_eq(l->fasks[i].where, "original") &&
+			  l->fasks[i].priv == str_eq(l->fasks[i].id, "synth_get_263") &&
+			  str_eq(l->fasks[i].family, "synthetic") && l->fasks[i].ncmds >= 1u && l->fasks[i].doc;
+	if (!ok || !asks_ok)
+		SAY("  persona fidelity: the compiled library: %s\n", !l ? "(none)" : !l->loaded ? l->error : "an entry differs");
+	expect(ok && asks_ok, "persona fidelity: the compiled library's devices carry the entries lib_dist wrote (grade, line, "
+	       "source, the four counts, the unknown attributes, the ask ids), a device the file names not none, and the asks "
+	       "table the devices name — the unused ask left out");
+	/* the installed copy, with based_on and without */
+	if (ok) {
+		rv(&c, by_name, NULL);
+		sb_init(&sb, xb, sizeof xb);
+		ok = omcid_profile_export(&c, &sb, why, sizeof why) == 0 && to_local(xb) && strlen(g_xjson) < sizeof plain;
+		if (!ok)
+			SAY("  persona fidelity: synth_rows does not export: %s\n", why);
+	}
+	if (ok) {
+		memcpy(plain, g_xjson, strlen(g_xjson) + 1);
+		for (int pass = 0; pass < 2; pass++) {
+			size_t n = strlen(plain);
+			const char *e;
+			memcpy(g_xjson, plain, n + 1);
+			if (pass == 0)   /* (the installer's member, after the model: {"format": 4, "device", "model", "based_on"}) */
+				snprintf(g_xjson + n - 1, sizeof g_xjson - (n - 1), ", \"based_on\": {\"name\": \"synth_rows\"}}");
+			omcid_test_lib_sweep();
+			l = omcid_library_refresh(FL_LIB, FL_TMPL, XDIR, x_read, x_list, NULL);
+			if (!l || !l->loaded || l->nlocal != 1 || !l->local[0].loaded) {
+				SAY("  persona fidelity: the installed copy (%s) does not load: %s\n", pass ? "no based_on" : "based_on",
+				    !l ? "(none)" : l->nlocal ? l->local[0].error : l->error);
+				continue;
+			}
+			sb_init(&sb, doc, sizeof doc);
+			sb_putc(&sb, '{');
+			omcid_profile_library_render(omcid_rbjson_init(&j, &sb, false), l);
+			sb_putc(&sb, '}');
+			snprintf(want, sizeof want, "{\"name\":\"%s\"", g_xname);
+			e = sb_ok(&sb) ? strstr(doc, want) : NULL;
+			e = e ? strstr(e, "\"instances\":") : NULL;
+			if (pass == 0)
+				with_ok = e && !strncmp(strchr(e, '}') + 1, FL_WITH, sizeof FL_WITH - 1u);
+			else
+				bare_ok = e && !strncmp(strchr(e, '}') + 1, FL_BARE, sizeof FL_BARE - 1u);
+			if (pass == 0 ? !with_ok : !bare_ok)
+				SAY("  persona fidelity: the installed copy %s (%s): %.60s\n", g_xname, pass ? "no based_on" : "based_on",
+				    e ? e : "(not in the picker's list)");
+		}
+	}
+	expect(with_ok && bare_ok, "persona fidelity: an installed copy of synth_rows shows the model's grade and line in the picker's "
+	       "list when its document names the device it was made from (based_on), and null when it names none");
+	omcid_test_lib_sweep();
+}
+OMCID_UTEST(t_persona_fidelity);
 
 /* ================================================================================ W1334 part O6d: THE TABLE, cell by cell
  * (W1431 §2; the part's section W1334_parts/O6d.md THE TABLE). A synthetic model `atab` (evidence model, chosen by name) states

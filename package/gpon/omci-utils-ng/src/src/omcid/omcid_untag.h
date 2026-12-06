@@ -30,7 +30,9 @@
  * making the observer work is TASKS #692's next step (a bench proof with real frames).
  *
  * ONE USE — THE CHECK (the service-level verdict of a router-side change: the owner's / the agent's uvlan, tvlan, mgmt_vlan).
- *  Armed by omcid_svc_intent_set on a change after the start, for OMCID_UT_CHECK_MS: ANSWERED as soon as the router's
+ *  Armed (W1440 TI) at omcid's start and after every re-registration — the moments a line comes up again, an identity change
+ *  among them — and on a router-side change after the start (omcid_svc.c: the document's armed_by says which), for
+ *  OMCID_UT_CHECK_MS: ANSWERED as soon as the router's
  *  discovery is answered; at the end UNANSWERED when the router asked at least twice and got no answer, else NO_REQUEST (the
  *  router's session did not restart: nothing to judge). UNAVAILABLE at once when the precondition does not hold. The agent's
  *  revert timer reads it (ag_timer.c) — a router-side trial judged by the PLOAM state alone always read "held".
@@ -53,7 +55,7 @@ struct omci_ctx;
 #define OMCID_UT_EXC_QUEUE_LO  176u     /* the queues the "exc" netdev reads: CPU egress port 0x46's (W1110 §2, §4) */
 #define OMCID_UT_EXC_QUEUE_HI  183u
 
-#define OMCID_UT_CHECK_MS   180000u     /* the check's window after a router-side change */
+#define OMCID_UT_CHECK_MS   180000u     /* the check's window after it is armed */
 
 enum { OMCID_UT_K_NONE, OMCID_UT_K_REQUEST, OMCID_UT_K_ANSWER };
 enum { OMCID_UT_P_NONE, OMCID_UT_P_DHCP, OMCID_UT_P_PPPOE };
@@ -73,7 +75,7 @@ bool omcid_ut_index(const u8 *frame, u32 len);
 /* one frame seen (the socket layer, on every frame omcid_ut_index takes) */
 void omcid_ut_observe(const struct omcid_ut_frame *f, u32 now_ms);
 
-/* arm the check (a router-side setting changed) */
+/* arm the check (omcid_svc.c: the start, a re-registration, a router-side setting changed) */
 void omcid_ut_check_arm(u32 now_ms);
 /* every main-loop pass (omcid_svc_tick): the timers; the exception bits set / cleared on ctx as the watch needs them.
  * Bit 1 = the published state changed (write the document) */

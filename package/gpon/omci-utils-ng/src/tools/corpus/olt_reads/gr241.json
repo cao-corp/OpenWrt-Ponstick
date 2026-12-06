@@ -1,0 +1,29 @@
+{
+  "format": "olt-reads-1",
+  "model": "gr241",
+  "about": "W1443 part DVT: THE TRANSCRIPTION — the decision values the OLT reads from gr241's OEM ONT (upload and Get), each value transcribed from the record its src names; no front end writes this file. decision_values.py reads it beside a front end's own olt_reads (the model's evidence document), one key in one of them only; a value no record gives is left out.",
+  "olt_reads": {
+    "262.1": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "262.2": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "262.3": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "277.6": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "277.7": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "277.8": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "278.1": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "278.2": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "278.3": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "278.4": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "329.1": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "329.4": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "329.5": {"get": "same", "src": "W1443_parts/GD.md §1.4: stl_tContObject @0xa6aa8, stl_priorityQueueGObject @0xa7eb8, stl_trafficSchedulerGObject @0xa7ec0, stl_virtualEthernetInterfacePointObject @0xa7cdc return at once — the stored values the upload carries", "tag": "DATA"},
+    "263.1": {"get": "live", "src": "W1443_parts/GD.md §1.4: stl_aniGObject @0xa6808 writes 263.1 from rutgpon_getSRIndication at a Get", "tag": "DATA"},
+    "11.2": {"upload": "live", "get": "live", "src": "W1443_parts/GD.md §1.2: stl_pptpEthernetUniObject @0xa748c writes the sensed type at every read", "tag": "DATA"},
+    "11.7": {"upload": "live", "get": "live", "src": "W1443_parts/GD.md §1.2: stl_pptpEthernetUniObject @0xa748c writes the configuration indication at every read", "tag": "DATA"},
+    "329.2": {"upload": "live", "get": "live", "src": "W1443_parts/GD.md §2.1 (the VEIP's operational state: live)", "tag": "DATA"},
+    "257.6": {"get": "same", "src": "W1443_parts/GD.md §1.4: the GR241's stl_ont2GObject @0xa6654 writes SysUpTime alone at a Get — the counts answer the stored values the upload carries", "tag": "DATA"},
+    "257.7": {"get": "same", "src": "W1443_parts/GD.md §1.4: the GR241's stl_ont2GObject @0xa6654 writes SysUpTime alone at a Get — the counts answer the stored values the upload carries", "tag": "DATA"},
+    "257.9": {"get": "same", "src": "W1443_parts/GD.md §1.4: the GR241's stl_ont2GObject @0xa6654 writes SysUpTime alone at a Get — the counts answer the stored values the upload carries", "tag": "DATA"},
+    "263.2": {"get": "same", "src": "W1443_parts/GD.md §1.4: the GR241's stl_aniGObject @0xa6808 writes 263.1 and the optical levels alone at a Get", "tag": "DATA"},
+    "256.4": {"get": "same", "src": "INFERENCE: GD §1.4 did not name the GR241's stl_ontGObject; in the FGW6 build of the same stack it is a stub (`movw r0,#0x264a; bx lr` @0x27474, no store). What would fix it: the GR241 build's stl_ontGObject read in GD's extraction", "tag": "INFERENCE"}
+  }
+}

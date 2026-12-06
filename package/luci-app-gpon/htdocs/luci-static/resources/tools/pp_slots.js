@@ -71,7 +71,10 @@ function injectStyle() {
 		'.pps-list { max-height:18em; overflow:auto; border-radius:8px; border:1px solid var(--border-color-low, rgba(127,127,127,.2)) }',
 		'.pps-hscroll { overflow-x:auto; max-width:100% }',
 		/* #531: footstrap's sticky table heading inside a scrolling box slid over the first row — it sticks to the box's top here */
-		':is(.pps-list, .pps-hscroll) :is(.th, th) { top:0 !important }',
+		/* (each part names OUR class outside any :is(): footstrap reads a part whose only names sit inside a functional
+		   pseudo-class as reaching every page, re-hosts the whole sheet and switches it off on the page that did not inject
+		   it — this sheet serves Under the hood AND the Flash page: see pp_theme.js adapt()) */
+		'.pps-list .th, .pps-list th, .pps-hscroll .th, .pps-hscroll th { top:0 !important }',
 		'.pps-list table { display:table; width:100%; border-collapse:collapse; font-size:12.5px } .pps-list td { padding:.25em .55em; overflow-wrap:anywhere; ' +
 			'border-bottom:1px solid var(--border-color-low, rgba(127,127,127,.14)) } .pps-list td.v { font-family:monospace; font-size:12px; white-space:nowrap; text-align:right }',
 		'.pps-list tr[hidden] { display:none }',
@@ -299,13 +302,7 @@ function inspector(o) {
 				kids.push(E('ul', { 'class': 'pps-errs' }, errs.map(function(e) { return E('li', {}, ERR_WORDS[e] ? [ ERR_WORDS[e] ] : [ _('A part could not be read:'), ' ', E('code', {}, [ e ]) ]); })));
 			kids.push(pkgList(slot, doc));
 		}
-		dom_content(node, kids);
-	}
-
-	function dom_content(node, kids) {
-		while (node.firstChild)
-			node.removeChild(node.firstChild);
-		kids.forEach(function(k) { if (k) node.appendChild(k); });
+		ppt.content(node, kids.filter(Boolean));
 	}
 
 	function paintCompare() {
@@ -352,7 +349,7 @@ function inspector(o) {
 				kids.push(E('p', { 'class': 'pps-note' }, [ !pa && !pb ? _('Neither image keeps a package list, so only the facts above can be compared.')
 					: _('%s keeps no package list (the stock firmware has none), so the packages cannot be compared.').format(imageName(pa ? 1 : 0)) ]));
 		}
-		dom_content(cmpNode, kids);
+		ppt.content(cmpNode, kids.filter(Boolean));
 	}
 
 	return {

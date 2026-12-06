@@ -9,8 +9,13 @@
 #include "base/base.h"
 
 /* one VLAN mapping of the local intent: from_vid 0 = untagged; pcp -1 = any (from) / copy (to); to_pcp 15 = no tag (uvlan /
- * tvlan "u": the frame leaves untagged, to_vid 0). uvlan N = {0, N, -1, 0}: untagged in, VID N priority 0 out */
+ * tvlan "u": the frame leaves untagged, to_vid 0). uvlan N = {0, N, -1, 0}: untagged in, VID N priority 0 out.
+ * from_pcp OMCID_VID_DROP = a tvlan pair "x:V", the owner's "do not deliver" for operator VLAN V (to_vid V, from_vid 0, to_pcp
+ * -1): no router side, so no G.988 row (omcid_place_row_tvlan refuses it) — omcid_place.c / omcid_me_vlan.c cut V at the router
+ * port both ways (omcid_place.h R7) */
 struct omcid_vid_map { u16 from_vid, to_vid; s8 from_pcp, to_pcp; };
+#define OMCID_VID_DROP (-2)
+static inline bool omcid_vid_map_off(const struct omcid_vid_map *m) { return m->from_pcp == OMCID_VID_DROP; }
 #define OMCID_INTENT_TR_MAX 16u
 #define OMCID_INTENT_HOST_MAX 8u
 /* the grammar's bounds (W1025: the option registry's form column — `config_onu keys` — hands them to LuCI's validator):
@@ -23,23 +28,27 @@ struct omcid_vid_map { u16 from_vid, to_vid; s8 from_pcp, to_pcp; };
  * and why. At most OMCID_INTENT_REF_MAX are kept (the first ones) */
 #define OMCID_INTENT_REF_MAX 4u
 struct omcid_intent_ref { char opt[12], text[28], why[72]; };
-/* the local intent: gpon.onu.uvlan (one untagged <-> N row), gpon.onu.tvlan (a[@p]:b[@q],… — one row each), gpon.onu.mgmt_vlan
- * (the management VID, 0 = off), gpon.onu.mc_vlan (TASKS #740, W1160: the TV at the router's port — has_mc set: mc_untag = the
- * router gets it untagged, else tagged with VID mc_vid, 0 = priority-tagged; unset = as the OLT set it up),
+/* the local intent: gpon.onu.uvlan (one untagged <-> N row), gpon.onu.tvlan (a[@p]:b[@q],… or x:V — one row each), gpon.onu.mgmt_vlan
+ * (the management VID, 0 = off), gpon.onu.mc_vlan (TASKS #740, W1160: the TV at the router's port — has_mc set: mc_off = the TV
+ * is not delivered (W1437, "x"), mc_untag = the router gets it untagged, else tagged with VID mc_vid, 0 = priority-tagged,
+ * optional @pcp and :olt_vid; unset = as the OLT set it up),
  * gpon.onu.host_vlans (up to 8 PON VIDs bridged tagged to ME 134 for local host.<vid> virtual NICs) */
 struct omcid_intent { u8 has_untag; struct omcid_vid_map untag; u8 n_tr; struct omcid_vid_map tr[OMCID_INTENT_TR_MAX];
 		      u16 mgmt_vid; u8 n_host_vids; u16 host_vids[OMCID_INTENT_HOST_MAX];
-		      u8 has_mc, mc_untag; u16 mc_vid, mc_olt_vid; s8 mc_pcp; u8 igmp_version; u8 nto1_vlan;
+		      u8 has_mc, mc_untag, mc_off; u16 mc_vid, mc_olt_vid; s8 mc_pcp; u8 igmp_version; u8 nto1_vlan;
 		      u8 n_ref; struct omcid_intent_ref ref[OMCID_INTENT_REF_MAX]; };
 
 /* the three option texts as read (NULL or "" = unset) -> *out (always written). The grammar is vi_core.c's (the recipe's
  * user-vlan / vlan-translation / ip-host-port steps): uvlan "u" | 0..4094; tvlan "a[@p]:b[@q],…" with a 0..4094, b 0..4094 |
  * "u", p / q 0..8 (8 = any / copy), at most OMCID_INTENT_TR_MAX groups; mgmt_vlan 1..4094. 0 = parsed; < 0 = a text it
- * refuses (*out holds what parsed: a refused tvlan group is left out, the others kept). */
+ * refuses (*out holds what parsed: a refused tvlan group is left out, the others kept).
+ * W1437 (ours, no vi_core.c counterpart): a tvlan group "x:V" (V 0..4094, no priority) = do not deliver operator VLAN V. ONE
+ * meaning per VLAN: an "x:V" whose V a delivery of the owner's also names (a pair R:V, or uvlan V) is refused — the delivery
+ * stands, the default — and so is a second "x:V" of the same V; both are said in ref[] like every refused group. */
 int  omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgmt_vlan, struct omcid_intent *out);
-/* TASKS #740 (W1160): gpon.onu.mc_vlan into an intent omcid_svc_intent_parse filled — only has_mc / mc_untag / mc_vid / mc_pcp
- * and, for a refused text, one ref[] entry are written. "u" = untagged, 0..4094[@0..7] = that VLAN (optional egress PCP).
- * NULL, "" or blanks = unset (as the OLT set it up). 0 = parsed; < 0 = refused (left unset) */
+/* TASKS #740 (W1160): gpon.onu.mc_vlan into an intent omcid_svc_intent_parse filled — only has_mc / mc_untag / mc_off / mc_vid /
+ * mc_olt_vid / mc_pcp and, for a refused text, one ref[] entry are written. "u" = untagged, "x" = not delivered (W1437),
+ * 0..4094[@0..7][:1..4094] = that VLAN (optional egress PCP and OLT source VLAN). NULL, "" or blanks = unset. 0 = parsed; < 0 = refused */
 int  omcid_svc_intent_parse_mc(const char *mc_vlan, struct omcid_intent *out);
 int  omcid_intent_host_vlans_parse(const char *host_vlans, struct omcid_intent *out);
 
