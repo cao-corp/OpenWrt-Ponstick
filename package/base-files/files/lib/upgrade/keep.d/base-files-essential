@@ -5,7 +5,6 @@
 # unchanged default is not carried over the next image's default (an always-kept lantiq default once outlived its retirement).
 /etc/group
 /etc/passwd
-/etc/profile
 /etc/shadow
 /etc/shells
 /etc/shinit
