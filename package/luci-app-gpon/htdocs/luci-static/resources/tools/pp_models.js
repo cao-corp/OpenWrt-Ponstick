@@ -289,7 +289,7 @@ function injectStyle() {
 		'.ppm-why { font-style:italic }',
 		/* (on a chosen / active row's tint the muted colour drops under 4.5:1 on a dark theme: the row's own text colour there) */
 		'.gpa-sl-opt[aria-selected="true"] .ppm-l2, .gpa-sl-opt.gpa-sl-act .ppm-l2 { color:inherit }',
-		'.ppm-detail { margin-top:.8em; padding:.75em .9em; border-radius:10px; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); ' +
+		'.ppm-detail { margin-top:.8em; padding:.75em .9em; border-radius:calc(var(--fs-radius-base, 12px) * 10 / 12); border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); ' +
 			'background:transparent; background:color-mix(in srgb, var(--text-color-high, #000) 3%, transparent) }',
 		'.ppm-detail h5 { margin:0 0 .35em; font-size:1.05em; overflow-wrap:anywhere }',
 		'.ppm-detail p { margin:.35em 0; line-height:1.45 }',

@@ -95,7 +95,7 @@ function injectLoggerStyle() {
 		'.gpl .gpl-row { display:flex; flex-wrap:wrap; gap:.6em; align-items:center; margin:.55em 0 }',
 		'.gpl .gpl-row-top { justify-content:space-between }',
 		'.gpl .gpl-muted { opacity:.75; margin:.4em 0 }',
-		'.gpl .gpl-prompt { white-space:pre-wrap; word-break:break-word; font-size:.86em; line-height:1.45; padding:.7em .85em; margin:.4em 0 .8em; border-radius:8px; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); background:var(--background-color-low, rgba(127,127,127,.08)); max-height:24em; overflow:auto }',
+		'.gpl .gpl-prompt { white-space:pre-wrap; word-break:break-word; font-size:.86em; line-height:1.45; padding:.7em .85em; margin:.4em 0 .8em; border-radius:calc(var(--fs-radius-base, 12px) * 8 / 12); border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); background:var(--background-color-low, rgba(127,127,127,.08)); max-height:24em; overflow:auto }',
 		'.gpl .gpl-list { margin:.3em 0 .3em 1.2em; padding:0 } .gpl .gpl-list li { margin:.2em 0 }',
 		'.gpl .gpl-privacy { display:flex; align-items:center; gap:.35em; flex-wrap:wrap; margin:.3em 0 .9em }',
 		'.gpl .gpa-details { margin:.8em 0 }',

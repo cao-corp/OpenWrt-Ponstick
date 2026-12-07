@@ -88,7 +88,7 @@ function goiStyle() {
 	document.querySelector('head').appendChild(E('style', { 'id': 'gpon-goi-css', 'type': 'text/css' }, [
 		'.gpon-goi { margin:0 0 1.6em; min-width:0 }',
 		'.gpon-goi-chips { display:flex; flex-wrap:wrap; gap:.4em .5em; margin:.2em 0 1em }',
-		'.gpon-goi-chip { display:inline-block; font-size:12px; font-weight:600; padding:.15em .6em; border-radius:999px; ' +
+		'.gpon-goi-chip { display:inline-block; font-size:12px; font-weight:600; padding:.15em .6em; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.4)); color:var(--pp-muted-fg, inherit); white-space:nowrap }',
 		'.gpon-goi-chip.ok { color:var(--pp-ok-fg, #1b6e2e); border-color:currentColor } .gpon-goi-chip.warn { color:var(--pp-warn-fg, #b25d00); border-color:currentColor }',
 		'.gpon-goi-leg { display:flex; flex-wrap:wrap; gap:.3em 1.1em; font-size:12.5px; margin:.4em 0 0 }',

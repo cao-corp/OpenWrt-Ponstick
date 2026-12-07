@@ -133,7 +133,7 @@ function resolveLen(token, dflt) {
  *
  * The defaults are stated once so the fallbacks and the sanity net below cannot restate the
  * stylesheet's widths in two places. Reaching for them means the measurement failed. */
-const GEOM_DFLT = { contentMin: 500, sidebarW: 224, railW: 68, contentPad: 56, contentMax: 1280 };
+const GEOM_DFLT = { contentMin: 500, sidebarW: 256, railW: 68, contentPad: 56, contentMax: 1280 };
 /* the class name toggled below by fitShell's own escalation and by fitCluster's (measured: 16 B x3
  * -> 25 B, 23 B saved) */
 const CLASS_IND_COMPACT = 'fs-ind-compact';
@@ -481,6 +481,53 @@ function wireRail() {
 	});
 
 	sync();
+
+	/* Draggable sidebar width resizer (200..420px, persisted in localStorage, double-click resets) */
+	const sb = document.querySelector('.fs-sidebar');
+	if (sb && !sb.querySelector('.fs-sidebar-resizer')) {
+		const root = document.documentElement;
+		const KEY = 'fs.sidebarW';
+		const applyW = (w) => {
+			if (w == null) {
+				root.style.removeProperty('--fs-sidebar-w');
+				try { localStorage.removeItem(KEY); } catch (_) {}
+			} else {
+				const clamped = Math.max(200, Math.min(420, Math.round(w)));
+				root.style.setProperty('--fs-sidebar-w', clamped + 'px');
+				try { localStorage.setItem(KEY, String(clamped)); } catch (_) {}
+			}
+			fit.schedule();
+		};
+		try {
+			const saved = parseInt(localStorage.getItem(KEY) || '', 10);
+			if (saved >= 200 && saved <= 420)
+				root.style.setProperty('--fs-sidebar-w', saved + 'px');
+		} catch (_) {}
+		const handle = document.createElement('div');
+		handle.className = 'fs-sidebar-resizer';
+		handle.title = _('Drag to resize sidebar (double-click to reset)');
+		handle.style.cssText = 'position:absolute;top:0;right:0;width:6px;height:100%;cursor:col-resize;z-index:10;';
+		handle.addEventListener('dblclick', () => applyW(null));
+		handle.addEventListener('pointerdown', (ev) => {
+			if (ev.button !== 0 || root.getAttribute('data-rail') === 'true') return;
+			ev.preventDefault();
+			const startX = ev.clientX;
+			const startW = sb.getBoundingClientRect().width;
+			handle.setPointerCapture(ev.pointerId);
+			handle.style.background = 'var(--fs-accent, #2563eb)';
+			const onMove = (e) => applyW(startW + (e.clientX - startX));
+			const onUp = () => {
+				handle.style.background = '';
+				handle.removeEventListener('pointermove', onMove);
+				handle.removeEventListener('pointerup', onUp);
+				handle.removeEventListener('pointercancel', onUp);
+			};
+			handle.addEventListener('pointermove', onMove);
+			handle.addEventListener('pointerup', onUp);
+			handle.addEventListener('pointercancel', onUp);
+		});
+		sb.appendChild(handle);
+	}
 }
 
 /* An indicator pill carries its meaning as prose ("Unsaved Changes: 2") and the collapsed rail is

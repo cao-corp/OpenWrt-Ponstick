@@ -315,7 +315,7 @@
 		:root[data-layout="sidebar"]:not([data-narrow]) .fs-sidebar {
 			width: var(--fs-sidebar-w); height: 100svh;
 			flex: 0 0 auto;
-			position: static;
+			position: relative;
 			flex-direction: column; flex-wrap: nowrap; align-items: normal;
 			gap: normal; padding: var(--fs-space-5) var(--fs-space-3-5);
 			background: var(--fs-panel);

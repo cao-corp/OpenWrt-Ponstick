@@ -122,13 +122,13 @@ function injectStyle() {
 		'.gfm .gfm-map { width:100%; min-height:120px; margin:.6em 0 }',
 		'.gfm .gfm-panel { margin:.4em 0 1em }',
 		'.gfm .gfm-tags { display:inline-flex; gap:.4em; margin-left:.6em; vertical-align:middle; flex-wrap:wrap; align-items:center }',
-		'.gfm .gfm-tag { display:inline-block; font-size:.72rem; line-height:1.5; font-weight:600; padding:0 .6em; border-radius:999px; ' +
+		'.gfm .gfm-tag { display:inline-block; font-size:.72rem; line-height:1.5; font-weight:600; padding:0 .6em; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); ' +
 			'border:1px solid var(--gpa-c, currentColor) }',
 		/* bootstrap draws list items in a grey that fails contrast on white (W952: pp_flash's step lists); the text colour of the
 		   card they sit in instead — the rule the U-Boot page carried for the same lists */
 		'#view .gfm :is(ul, ol):not(.cbi-tabmenu):not(.cbi-dropdown *):not(.dropdown-menu) > li { color:inherit }',
 		'.gfm .gfm-row { display:flex; flex-wrap:wrap; gap:.6em; align-items:center; margin:.6em 0 }',
-		'.gfm .gfm-bar { height:10px; border-radius:5px; background:var(--background-color-low, rgba(127,127,127,.18)); overflow:hidden; margin:.5em 0 }',
+		'.gfm .gfm-bar { height:10px; border-radius:calc(var(--fs-radius-base, 12px) * 5 / 12); background:var(--background-color-low, rgba(127,127,127,.18)); overflow:hidden; margin:.5em 0 }',
 		'.gfm .gfm-bar > span { display:block; height:100%; background:var(--primary-color-high, #1976d2) }',
 		'.gfm .gfm-size { display:flex; gap:1em; flex-wrap:wrap; align-items:center; margin:.4em 0 }',
 		'.gfm .gfm-size input[type="range"] { flex:1 1 16em; min-width:12em }',

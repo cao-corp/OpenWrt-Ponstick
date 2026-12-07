@@ -72,7 +72,7 @@ function injectStyle() {
 		'.ppf-list { margin:.3em 0 .2em; padding-left:1.2em; font-size:13px } .ppf-list li { margin:.15em 0; line-height:1.45 }',
 		'.ppf-list code { font-size:12px }',
 		'.ppf-choice { display:flex; flex-wrap:wrap; gap:.4em 1.2em; margin:.4em 0 } .ppf-choice label { display:inline-flex; align-items:center; gap:.4em }',
-		'.ppf-meter { height:8px; border-radius:999px; overflow:hidden; background:var(--border-color-low, rgba(127,127,127,.2)); margin:.4em 0; max-width:28em }',
+		'.ppf-meter { height:8px; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); overflow:hidden; background:var(--border-color-low, rgba(127,127,127,.2)); margin:.4em 0; max-width:28em }',
 		'.ppf-meter > i { display:block; height:100%; background:var(--primary-color-high, #1976d2); transition:width .4s }',
 		'.ppf-steps { list-style:none; counter-reset:ppf; margin:.4em 0; padding:0 }',
 		'.ppf-steps > li { counter-increment:ppf; position:relative; padding:.6em 0 .7em 2.3em; border-bottom:1px solid var(--border-color-low, rgba(127,127,127,.18)) }',
@@ -83,7 +83,7 @@ function injectStyle() {
 		'.ppf-steps > li.locked::before { opacity:.6 }',	/* only the number: a dimmed step's TEXT failed WCAG contrast in every theme (W853) */
 		'.ppf-steps h5 { margin:0 0 .2em; font-size:1em; font-weight:650 }',
 		'.ppf-blocks { display:grid; grid-template-columns:repeat(auto-fill, minmax(4.6em, 1fr)); gap:4px; margin:.5em 0; max-width:40em }',
-		'.ppf-blocks span { font-size:12px; text-align:center; padding:.25em 0; border-radius:6px; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); ' +
+		'.ppf-blocks span { font-size:12px; text-align:center; padding:.25em 0; border-radius:calc(var(--fs-radius-base, 12px) * 6 / 12); border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); ' +
 			'font-variant-numeric:tabular-nums }',
 		'.ppf-blocks span.ok { border-color:var(--pp-ok-fg, #2e7d32); color:var(--pp-ok-fg, #2e7d32) }',
 		'.ppf-blocks span.failed { border-color:var(--pp-err-fg, #c62828); color:var(--pp-err-fg, #c62828); font-weight:700 }',

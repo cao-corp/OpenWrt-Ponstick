@@ -206,7 +206,8 @@
 	}
 	.cbi-checkbox > label[for]::after {
 		content: ""; position: absolute; top: var(--sw-pad); inset-inline-start: var(--sw-pad);
-		width: var(--sw-knob); height: var(--sw-knob); border-radius: 50%;
+		/* the knob squares with its track (--fs-radius-pill): 8 of its 16px is round at base 12 */
+		width: var(--sw-knob); height: var(--sw-knob); border-radius: calc(var(--fs-radius-base) * 8 / 12);
 		background: var(--fs-dim);
 		/* transform, not `left`: `left` is a layout property, so the knob re-laid out the row on
 		 * every frame of the slide. translateX is composited. */

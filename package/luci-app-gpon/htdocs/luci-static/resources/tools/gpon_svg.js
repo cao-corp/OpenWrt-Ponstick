@@ -805,6 +805,10 @@ function el(tag, attrs, kids) {
 	for (const k in (attrs || {}))
 		if (attrs[k] != null)
 			e.setAttribute(k, attrs[k]);
+	/* a rounded box follows the theme's rounding as the pages' CSS does (footstrap --fs-radius-base, default 12): the CSS rx
+	 * property wins over the attribute, which stays for a browser without it; under another theme the 12px fallback keeps it */
+	if (tag === 'rect' && attrs && +attrs.rx > 0)
+		e.style.setProperty('rx', 'calc(var(--fs-radius-base, 12px) * ' + (+attrs.rx) + ' / 12)');
 	if (tag === 'svg')
 		ppt.coords(e);                 /* every drawing here places its texts by x: left-to-right in any page (pp_theme.js) */
 	(kids || []).forEach(function(c) {
@@ -1432,9 +1436,9 @@ function skStyle() {
 		/* legend + card */
 		'.sk-leg { display:flex; flex-wrap:wrap; align-items:center; gap:.3em 1.1em; font-size:12.5px; margin:.35em 0 0; color:var(--sk-muted) }',
 		'.sk-leg span { display:inline-flex; align-items:center; gap:.4em; white-space:nowrap }',
-		'.sk-sw { width:18px; height:6px; border-radius:3px; flex:none }',
+		'.sk-sw { width:18px; height:6px; border-radius:calc(var(--fs-radius-base, 12px) * 3 / 12); flex:none }',
 		'.sk-tip { position:absolute; z-index:6; pointer-events:none; min-width:12em; max-width:min(22em, calc(100% - 8px)); box-sizing:border-box; ' +
-			'padding:.55em .75em .6em; border-radius:10px; font-size:12.5px; line-height:1.45; background:var(--sk-bg); color:var(--sk-fg); ' +
+			'padding:.55em .75em .6em; border-radius:calc(var(--fs-radius-base, 12px) * 10 / 12); font-size:12.5px; line-height:1.45; background:var(--sk-bg); color:var(--sk-fg); ' +
 			'border:1px solid var(--sk-border); box-shadow:0 8px 24px var(--sk-shadow) }',
 		'.sk-tip[hidden] { display:none } .sk-tip b { display:block; font-weight:650; margin:0 0 .2em }',
 		'.sk-tip table { border-collapse:collapse; width:100% } .sk-tip td { padding:.08em 0; vertical-align:top }',

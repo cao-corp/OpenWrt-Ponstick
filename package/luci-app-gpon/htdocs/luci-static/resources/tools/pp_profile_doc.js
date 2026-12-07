@@ -32,7 +32,7 @@
 
 function injectStyle() {
 	ppt.css('ppd', [
-		'.ppd-grp { margin:.35em 0; border:1px solid var(--border-color-low, rgba(127,127,127,.22)); border-radius:10px; padding:.2em .7em }',
+		'.ppd-grp { margin:.35em 0; border:1px solid var(--border-color-low, rgba(127,127,127,.22)); border-radius:calc(var(--fs-radius-base, 12px) * 10 / 12); padding:.2em .7em }',
 		'.ppd-grp > summary { cursor:pointer; padding:.35em 0; font-weight:600 }',
 		'.ppd-ways > summary { cursor:pointer; color:var(--pp-muted-fg, #5f6b7a); font-size:92% } .ppd-ways .ppd-list li { padding:.1em 0; font-size:92% }',
 		'.ppd-grp > summary .ppd-what { font-weight:normal; color:var(--pp-muted-fg, #5f6b7a); font-size:92% }',
@@ -50,7 +50,7 @@ function injectStyle() {
 		'.ppd-st.ppd-own > .ppd-txt { color:var(--pp-muted-fg, #5f6b7a) }',
 		'.ppd-src { font-size:85%; color:var(--pp-muted-fg, #5f6b7a); font-family:inherit }',
 		'.ppd-acts { display:flex; flex-wrap:wrap; gap:.35em }',
-		'.ppd-form { flex:1 1 100%; min-width:0; padding:.5em .7em; margin:.2em 0; border-radius:8px; ' +
+		'.ppd-form { flex:1 1 100%; min-width:0; padding:.5em .7em; margin:.2em 0; border-radius:calc(var(--fs-radius-base, 12px) * 8 / 12); ' +
 			'border:1px dashed var(--border-color-medium, rgba(127,127,127,.4)) }',
 		'.ppd-f { display:flex; flex-direction:column; gap:.2em; margin:.35em 0; min-width:0 }',
 		'.ppd-f > .ppd-k { font-weight:600; font-size:92% }',
@@ -71,14 +71,14 @@ function injectStyle() {
 		'.ppd-more > summary { cursor:pointer; font-size:92% }',
 		/* the studio: the three doors, the search's places, editing in place, the card */
 		'.ppd-doors { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 15em), 1fr)); gap:.8em; margin:.6em 0 }',
-		'.ppd-door { padding:.8em .9em; border-radius:12px; border:1px solid var(--border-color-medium, rgba(127,127,127,.35)) }',
+		'.ppd-door { padding:.8em .9em; border-radius:var(--fs-radius-base, 12px); border:1px solid var(--border-color-medium, rgba(127,127,127,.35)) }',
 		'.ppd-door > h5 { margin:0 0 .3em; font-size:1.05em }',
 		'.ppd-door .ppd-q { width:100% !important; max-width:none !important; box-sizing:border-box }',
-		'.ppd-drop { padding:.8em; border:2px dashed var(--border-color-medium, rgba(127,127,127,.4)); border-radius:10px; overflow-wrap:anywhere }',
+		'.ppd-drop { padding:.8em; border:2px dashed var(--border-color-medium, rgba(127,127,127,.4)); border-radius:calc(var(--fs-radius-base, 12px) * 10 / 12); overflow-wrap:anywhere }',
 		'.ppd-drop.ppd-over { border-color:var(--primary-color-high, #1976d2) }',
 		'.ppd-hitlist { list-style:none; margin:.3em 0; padding:0; display:flex; flex-direction:column; gap:.4em }',
 		'.ppd-hit { display:flex; flex-wrap:wrap; gap:.3em .8em; align-items:center; margin:0; padding:.5em .7em; color:inherit; ' +
-			'border:1px solid var(--border-color-low, rgba(127,127,127,.22)); border-radius:10px }',
+			'border:1px solid var(--border-color-low, rgba(127,127,127,.22)); border-radius:calc(var(--fs-radius-base, 12px) * 10 / 12) }',
 		'.ppd-hit > .ppd-hit-t { flex:1 1 18em; min-width:0; overflow-wrap:anywhere }',
 		'.ppd-hit.ppd-editing { border-width:2px }',
 		'.ppd-hit > .ppd-row, .ppd-hit > .ppd-check, .ppd-hit > .ppd-more, .ppd-hit > .ppd-note { flex:1 1 100% }',

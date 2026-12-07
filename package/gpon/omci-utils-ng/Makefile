@@ -189,10 +189,10 @@ endef
 # TASKS #498 §14.6 / #657 A6 — the image's identity, /etc/peterpon_release: omng, pon_watch and the LuCI pages read it, so the
 # package every reader depends on writes it (luci-app-gpon did until 2026-10-24). bless.sh exports the values and rebuilds this
 # package at every bless (BLESS_PKGS); a build outside a bless says "dev". The repository URL is set below (the public repo, 2026-11-13).
-PETERPON_LABEL ?= dev
+PETERPON_LABEL ?= dev r696
 # The vendor userland's version, the "IOP version" the LuCI pages show: stock2's falcon_version_get constant (the donor's
 # /lib/falcon.sh echoed it; rpcd luci.gpon reads it HERE since TASKS #658 D3 / W909, falcon.sh leaving the image).
-PETERPON_IOP_VERSION := Final_v2021_12_28_c2 / 2026.08.14
+PETERPON_IOP_VERSION := Final_v2021_12_28_c2 / $(shell date +%Y.%m.%d)
 # the public source repository: the About page's "Source code" link (a placeholder while empty; the user, 2026-11-13: the repo is public)
 PETERPON_REPO_URL ?= https://github.com/metal-stress/peter-pon-openwrt-falcon
 # TASKS #764 (W1274): the GitHub OAuth app's CLIENT ID for the device-flow login of the report form (gh_issue). PUBLIC by design:

@@ -68,7 +68,7 @@ function injectStyle() {
 		'.pps-filter { display:flex; flex-wrap:wrap; align-items:center; gap:.4em .8em; margin:0 0 .4em }',
 		'.pps-filter input { flex:1 1 10em; min-width:0; max-width:18em; margin:0 }',
 		'.pps-filter span { font-size:12px; color:var(--pp-muted-fg, #5f6b7a); font-variant-numeric:tabular-nums }',
-		'.pps-list { max-height:18em; overflow:auto; border-radius:8px; border:1px solid var(--border-color-low, rgba(127,127,127,.2)) }',
+		'.pps-list { max-height:18em; overflow:auto; border-radius:calc(var(--fs-radius-base, 12px) * 8 / 12); border:1px solid var(--border-color-low, rgba(127,127,127,.2)) }',
 		'.pps-hscroll { overflow-x:auto; max-width:100% }',
 		/* #531: footstrap's sticky table heading inside a scrolling box slid over the first row — it sticks to the box's top here */
 		/* (each part names OUR class outside any :is(): footstrap reads a part whose only names sit inside a functional
@@ -80,7 +80,7 @@ function injectStyle() {
 		'.pps-list tr[hidden] { display:none }',
 		'.pps-list tr.only td:first-child { box-shadow:inset 3px 0 0 var(--primary-color-high, #1976d2) }',
 		'.pps-list tr.differ td:first-child { box-shadow:inset 3px 0 0 var(--warn-color-high, #ef6c00) }',
-		'.pps-mk { display:inline-block; margin-left:.4em; font-size:11px; font-weight:600; padding:0 .45em; border-radius:999px; border:1px solid currentColor; white-space:nowrap }',
+		'.pps-mk { display:inline-block; margin-left:.4em; font-size:11px; font-weight:600; padding:0 .45em; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); border:1px solid currentColor; white-space:nowrap }',
 		'.pps-mk.only { color:var(--pp-info-fg, #1976d2) } .pps-mk.differ { color:var(--pp-warn-fg, #b45309) }',
 		'.pps-cmp { margin:.9em 0 0; min-width:0 }',
 		'.pps-cmp-h { display:flex; flex-wrap:wrap; align-items:center; gap:.5em 1em }',
@@ -89,7 +89,7 @@ function injectStyle() {
 			'padding:.4em .6em .4em 0; border-bottom:1px solid var(--border-color-low, rgba(127,127,127,.18)); vertical-align:top; overflow-wrap:anywhere }',
 		'.pps-cmp-t th { font-size:12px; font-weight:600; color:var(--pp-muted-fg, #5f6b7a) } .pps-cmp-t td:first-child { color:var(--pp-muted-fg, #5f6b7a); width:22% }',
 		'.pps-cmp-t tr.d td:not(:first-child) { font-weight:600 } .pps-cmp-t tr.d td:first-child::after { content:" ≠"; color:var(--pp-warn-fg, #b45309); font-weight:700 }',
-		'.pps-sum { display:flex; flex-wrap:wrap; gap:.4em; margin:.3em 0 .5em } .pps-sum span { font-size:12.5px; padding:.2em .65em; border-radius:999px; ' +
+		'.pps-sum { display:flex; flex-wrap:wrap; gap:.4em; margin:.3em 0 .5em } .pps-sum span { font-size:12.5px; padding:.2em .65em; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.35)); font-variant-numeric:tabular-nums }',
 		'.pps-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap:.7em 1.2em }',
 		'.pps-cols h5 { margin:.2em 0 .3em; font-size:12.5px; font-weight:650; color:var(--pp-muted-fg, #5f6b7a) }',

@@ -30,7 +30,7 @@ const SNAP_MAX = 5;
 function injectStyle() {
 	pmb.injectStyle();
 	ppt.css('mib', [
-		'.pmv-state { display:flex; gap:.9em; align-items:center; border-radius:14px; padding:1.1em 1.3em; margin:0 0 1em; ' +
+		'.pmv-state { display:flex; gap:.9em; align-items:center; border-radius:calc(var(--fs-radius-base, 12px) * 14 / 12); padding:1.1em 1.3em; margin:0 0 1em; ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.3)) }',
 		'.pmv-spin { width:28px; height:28px; border-radius:50%; flex:none; border:3px solid color-mix(in srgb, var(--primary-color-high, #1976d2) 25%, transparent); ' +
 			'border-top-color:var(--primary-color-high, #1976d2); animation:pmv-r 1s linear infinite }',
@@ -38,7 +38,7 @@ function injectStyle() {
 		'.pmv-state b { display:block; font-size:1.1em; margin:0 0 .15em }',
 		'.pmv-sec { margin:1.2em 0 .5em; font-size:1.08em; display:flex; align-items:center; gap:.5em; font-weight:650 }',
 		'.pmv-actions { display:flex; flex-wrap:wrap; gap:.4em; align-items:center }',
-		'.pmv-exp { display:grid; grid-template-columns:1fr 1fr; gap:.6em; margin:.6em 0 } .pmv-exp > div { border-radius:12px; padding:.8em .9em; ' +
+		'.pmv-exp { display:grid; grid-template-columns:1fr 1fr; gap:.6em; margin:.6em 0 } .pmv-exp > div { border-radius:var(--fs-radius-base, 12px); padding:.8em .9em; ' +
 			'border:1px solid var(--border-color-medium, rgba(127,127,127,.3)) } .pmv-exp > div.share { border-color:var(--primary-color-high, #1976d2) }',
 		'.pmv-exp b { display:block; margin:0 0 .3em } .pmv-exp p { margin:0 0 .6em; font-size:13px; line-height:1.45 }',
 		'@media (max-width: 640px) { .pmv-exp { grid-template-columns:1fr } }',
