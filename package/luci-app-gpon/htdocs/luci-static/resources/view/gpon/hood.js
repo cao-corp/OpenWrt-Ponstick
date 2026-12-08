@@ -2,6 +2,7 @@
 'require view';
 'require ui';
 'require rpc';
+'require fs';
 'require tools.gpon as gpon';
 'require tools.gpon_svg as gsvg';
 'require tools.pp_live as live';
@@ -838,8 +839,12 @@ return view.extend({
 				[ _('Warning flags'), typeof d.warning_flags === 'number' ? '0x' + d.warning_flags.toString(16) : null ]
 			]) ]),
 			byChip ? ppg.box(_('What the EEPROM says it is'), [ ppg.kv([
-				[ _('Vendor'), String(cu.chip_vendor || '').trim() || null ], [ _('Part number'), String(cu.chip_pn || '').trim() || null ]
-			]), E('p', { 'class': 'ppg-note' }, [ (chip.chip_valid === false) ? _('The module\'s own EEPROM chip answers the router, but it holds no identity a router can use.')
+				[ _('Vendor'), (this.hwA0 && this.hwA0.vendor) || String(cu.chip_vendor || '').trim() || null ],
+				[ _('Part number'), (this.hwA0 && this.hwA0.part_number) || String(cu.chip_pn || '').trim() || null ],
+				[ _('Revision', 'hardware revision'), (this.hwA0 && this.hwA0.revision) || null ],
+				[ _('Serial number'), (this.hwA0 && this.hwA0.vendor_sn) || null ],
+				[ _('Date code'), (this.hwA0 && this.hwA0.date_code) || null ]
+			]), E('p', { 'class': 'ppg-note' }, [ (chip.chip_valid === false && !(this.hwA0 && this.hwA0.vendor)) ? _('The module\'s own EEPROM chip answers the router, but it holds no identity a router can use.')
 				: _('Read from the module\'s own EEPROM chip, which answers the router.') ]) ])
 			: ppg.box(_('What the EEPROM says it is'), [ ppg.kv([
 				[ _('Vendor'), id.vendor || null ], [ _('Part number'), id.part_number || null ], [ _('Revision', 'hardware revision'), id.revision || null ],
@@ -1493,6 +1498,12 @@ return view.extend({
 			self.stick.model(gpon.stickTitle(r[1], r[0]));
 			self.stick.eeprom(gpon.stickEeprom(r[1]));
 			self.sid = (r[1] && r[1].stick_id) || null;   /* W1451 EE: what the module's own EEPROM chip holds (paintSfp) */
+			if (self.sfp && self.paintSfp) self.paintSfp();
+		});
+		L.resolveDefault(fs.read('/var/run/omci-ng/sfp_hw_a0.json').then(JSON.parse), null).then(function(h) {
+			if (!h) return;
+			self.hwA0 = h;
+			if (self.sfp && self.paintSfp) self.paintSfp();
 		});
 		gpon.flashPart().then(function(f) { if (self.stick && f && f.label) self.stick.flash(f.label); });   /* W728: the part the kernel probed */
 		gpon.clockInfo().then(function(c) {   /* r630: the clocks, read; repaint the three places that show them */
