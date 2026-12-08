@@ -839,11 +839,11 @@ return view.extend({
 				[ _('Warning flags'), typeof d.warning_flags === 'number' ? '0x' + d.warning_flags.toString(16) : null ]
 			]) ]),
 			byChip ? ppg.box(_('What the EEPROM says it is'), [ ppg.kv([
-				[ _('Vendor'), (this.hwA0 && this.hwA0.vendor) || String(cu.chip_vendor || '').trim() || null ],
-				[ _('Part number'), (this.hwA0 && this.hwA0.part_number) || String(cu.chip_pn || '').trim() || null ],
-				[ _('Revision', 'hardware revision'), (this.hwA0 && this.hwA0.revision) || null ],
-				[ _('Serial number'), (this.hwA0 && this.hwA0.vendor_sn) || null ],
-				[ _('Date code'), (this.hwA0 && this.hwA0.date_code) || null ]
+				[ _('Vendor'), String(cu.chip_vendor || '').trim() || (this.hwA0 && this.hwA0.vendor) || null ],
+				[ _('Part number'), String(cu.chip_pn || '').trim() || (this.hwA0 && this.hwA0.part_number) || null ],
+				[ _('Revision', 'hardware revision'), String(cu.chip_rev || '').trim() || (this.hwA0 && this.hwA0.revision) || null ],
+				[ _('Serial number'), String(cu.chip_sn || '').trim() || (this.hwA0 && this.hwA0.vendor_sn) || null ],
+				[ _('Date code'), String(cu.chip_date || '').trim() || (this.hwA0 && this.hwA0.date_code) || null ]
 			]), E('p', { 'class': 'ppg-note' }, [ (chip.chip_valid === false && !(this.hwA0 && this.hwA0.vendor)) ? _('The module\'s own EEPROM chip answers the router, but it holds no identity a router can use.')
 				: _('Read from the module\'s own EEPROM chip, which answers the router.') ]) ])
 			: ppg.box(_('What the EEPROM says it is'), [ ppg.kv([

@@ -161,7 +161,7 @@ struct sid_out {
 	bool eeprom_text;
 	/* TASKS #783 (W1312 T3): the chip's own vendor name and part number (A0h bytes 20-35 / 40-55 of the census's read at 0x50),
 	 * on a chip board only (eeprom verdict chip); USER-class like the env's text: shown, never weighed. Never its serial (68-83) */
-	char chip_vendor[17], chip_pn[17];
+	char chip_vendor[17], chip_pn[17], chip_rev[5], chip_sn[17], chip_date[9], chip_oui[10];
 	bool chip_text;
 	const char *errs[SID_MAX_ERRS];
 	u32 nerrs;

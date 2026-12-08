@@ -22406,3 +22406,7 @@ msgid ""
 "two or more wrong bits in the same 16-byte block: the chip repairs and "
 "reports only one per block"
 msgstr "同一个 16 字节块中有两个或更多错误位：芯片每块只能修复并报告一个"
+
+msgctxt "hardware revision"
+msgid "Revision"
+msgstr "硬件版本"

@@ -1108,9 +1108,26 @@ return view.extend({
 		const hwA0 = data[12] || null;
 		const sidDoc = (a0ByChip && data[10] && data[10].stick_id) || null;
 		const chipValid = (sidDoc && sidDoc.eeprom && typeof sidDoc.eeprom.chip_valid === 'boolean') ? sidDoc.eeprom.chip_valid : null;
-		const chipHas = { a0_vendor_name: String((sidDoc && sidDoc.user_set && sidDoc.user_set.chip_vendor) || '').trim(),
-			a0_vendor_pn: String((sidDoc && sidDoc.user_set && sidDoc.user_set.chip_pn) || '').trim() };
-		const a0Now = a0ByChip ? hwA0 : (sfpDoc.identity || null);
+		const chipU = (sidDoc && sidDoc.user_set) || {};
+		const chipE = (sidDoc && sidDoc.eeprom) || {};
+		const chipHas = {
+			a0_vendor_name: String(chipU.chip_vendor || '').trim(),
+			a0_vendor_oui: String(chipU.chip_oui || '').trim(),
+			a0_vendor_pn: String(chipU.chip_pn || '').trim(),
+			a0_vendor_rev: String(chipU.chip_rev || '').trim(),
+			a0_vendor_sn: String(chipU.chip_sn || '').trim(),
+			a0_date_code: String(chipU.chip_date || '').trim()
+		};
+		const chipObj = (chipHas.a0_vendor_name || chipHas.a0_vendor_pn || chipHas.a0_vendor_sn) ? {
+			vendor: chipHas.a0_vendor_name || (hwA0 && hwA0.vendor) || '',
+			vendor_oui: chipHas.a0_vendor_oui || (hwA0 && hwA0.vendor_oui) || '',
+			part_number: chipHas.a0_vendor_pn || (hwA0 && hwA0.part_number) || '',
+			revision: chipHas.a0_vendor_rev || (hwA0 && hwA0.revision) || '',
+			vendor_sn: chipHas.a0_vendor_sn || (hwA0 && hwA0.vendor_sn) || '',
+			date_code: chipHas.a0_date_code || (hwA0 && hwA0.date_code) || '',
+			br_nominal: (typeof chipE.chip_br === 'number' && chipE.chip_br > 0) ? chipE.chip_br : (hwA0 && hwA0.br_nominal)
+		} : hwA0;
+		const a0Now = a0ByChip ? chipObj : (sfpDoc.identity || null);
 		const a0Orig = sfpDoc.identity_original || null;
 		const a0Apply = (eff('sfp_eeprom.default.a0_vendor_name') === 'live')
 			? _('Saved into the module immediately; the router reads the new value the next time it reads the module (unplug and re-insert it, or restart the router\'s SFP port).')
@@ -1118,8 +1135,8 @@ return view.extend({
 		const a0Keep = _('Empty keeps what the module presents now. Clearing a field does not bring back the original: type the original value to go back.');
 		const a0Desc = function(key) {
 			if (a0ByChip) {
-				if (hwA0 && hwA0[key] != null && hwA0[key] !== '')
-					return _('Hardware EEPROM: %s').format('<code>%h</code>'.format(hwA0[key]));
+				if (chipObj && chipObj[key] != null && chipObj[key] !== '')
+					return _('Hardware EEPROM: %s').format('<code>%h</code>'.format(chipObj[key]));
 				return null;
 			}
 			if (!a0Now)
@@ -1182,8 +1199,8 @@ return view.extend({
 			brDesc += '<br />' + _('The router reads now: %s').format('<code>%h</code>'.format(brWords(brNow.value)));
 			if (brNow.stored != null && brNow.stored !== brNow.value)
 				brDesc += '<br />' + _('Original: %s').format('<code>%h</code>'.format(brWords(brNow.stored)));
-		} else if (a0ByChip && hwA0 && hwA0.br_nominal != null) {
-			brDesc += '<br />' + _('Hardware EEPROM: %s').format('<code>%h</code>'.format(brWords(hwA0.br_nominal)));
+		} else if (a0ByChip && chipObj && chipObj.br_nominal != null) {
+			brDesc += '<br />' + _('Hardware EEPROM: %s').format('<code>%h</code>'.format(brWords(chipObj.br_nominal)));
 		}
 		o = s.taboption('sfp', form.Value, 'a0_br_nominal', _('Speed Shown to the Router'), brDesc);
 		o.uciconfig = 'sfp_eeprom';
@@ -1195,8 +1212,8 @@ return view.extend({
 		o.value('12', brWords(12));
 		o.validate = gpon.vKey('sfp_eeprom.default.a0_br_nominal');
 		o.readonly = a0ByChip;
-		if (a0ByChip && hwA0 && hwA0.br_nominal != null)
-			o.cfgvalue = function() { return String(hwA0.br_nominal); };
+		if (a0ByChip && chipObj && chipObj.br_nominal != null)
+			o.cfgvalue = function() { return String(chipObj.br_nominal); };
 		T(o, K('sfp_eeprom.default.a0_br_nominal') + '\n' + a0Apply);
 		/* TASKS #624 (user 2026-10-15): the Lantiq SDK's write-protect set (A0h 0-127, A2h 0-127 except A2h 110's control bits;
 		 * the user area A2h 128-247 stays writable), enforced by our TC2 engine; '1' = on, absent / '0' = off (Huawei stock); live

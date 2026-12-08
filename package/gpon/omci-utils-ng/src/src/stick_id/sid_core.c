@@ -168,6 +168,10 @@ static void eval_eeprom(const struct sid_in *in, struct sid_out *o)
 		if (str_eq(o->eeprom_verdict, "chip")) {
 			sfp_a0v_render(SFP_A0V_NAME, in->chip_a0, o->chip_vendor, sizeof o->chip_vendor);
 			sfp_a0v_render(SFP_A0V_PN, in->chip_a0, o->chip_pn, sizeof o->chip_pn);
+			sfp_a0v_render(SFP_A0V_REV, in->chip_a0, o->chip_rev, sizeof o->chip_rev);
+			sfp_a0v_render(SFP_A0V_SN, in->chip_a0, o->chip_sn, sizeof o->chip_sn);
+			sfp_a0v_render(SFP_A0V_DATE, in->chip_a0, o->chip_date, sizeof o->chip_date);
+			sfp_a0v_render(SFP_A0V_OUI, in->chip_a0, o->chip_oui, sizeof o->chip_oui);
 			o->chip_text = true;
 			/* W1451 EE: what the chip states about the module, raw — whether the router reads the live readings (A2h) at all
 			 * rests on byte 92 / 94, the rate it sets the lane to on byte 12 */
@@ -545,6 +549,14 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	jstr(sb, o->chip_text && o->chip_vendor[0] ? o->chip_vendor : NULL);
 	sb_puts(sb, ",\"chip_pn\":");
 	jstr(sb, o->chip_text && o->chip_pn[0] ? o->chip_pn : NULL);
+	sb_puts(sb, ",\"chip_rev\":");
+	jstr(sb, o->chip_text && o->chip_rev[0] ? o->chip_rev : NULL);
+	sb_puts(sb, ",\"chip_sn\":");
+	jstr(sb, o->chip_text && o->chip_sn[0] ? o->chip_sn : NULL);
+	sb_puts(sb, ",\"chip_date\":");
+	jstr(sb, o->chip_text && o->chip_date[0] ? o->chip_date : NULL);
+	sb_puts(sb, ",\"chip_oui\":");
+	jstr(sb, o->chip_text && o->chip_oui[0] ? o->chip_oui : NULL);
 	sb_puts(sb, ",\"image_name\":");
 	juser(sb, in, "image_name");
 	sb_puts(sb, ",\"image0_version\":");
