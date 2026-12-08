@@ -154,7 +154,7 @@ return view.extend({
 				sub: mib(p.size),
 				sub2: slot ? (p.retired ? _('retired: its flash failed a test') : p.running ? _('running') : (p.valid === 1 ? _('valid') : _('not valid')))
 					: (one && p.running) ? _('running') : null,
-				status: slot ? (p.retired ? 'err' : (p.valid === 1 ? 'ok' : 'off')) : (one && p.running) ? 'ok' : null,
+				status: slot ? (p.retired ? 'err' : ((p.running || p.valid === 1) ? 'ok' : 'off')) : (one && p.running) ? 'ok' : null,
 				tip: slot ? _('Firmware %s').format(p.name) : tip[p.name]
 			};
 		});

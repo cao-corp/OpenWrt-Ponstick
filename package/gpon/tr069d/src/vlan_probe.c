@@ -81,7 +81,7 @@ static void json_esc(FILE *f, const char *s)
 static int add_cand(struct cand *cands, int *nc, int gem, int vid,
 		    int queue_prio, const char *omci_purpose)
 {
-	if (*nc >= MAX_CANDS || gem <= 0 || vid < 1 || vid > 4094)
+	if (*nc >= MAX_CANDS || gem <= 0 || vid < 0 || vid > 4094)
 		return 0;
 	for (int i = 0; i < *nc; i++) {
 		if (cands[i].gem == gem && cands[i].vid == vid)
@@ -172,6 +172,7 @@ static void load_omci_candidates(struct cand *cands, int *nc,
 			}
 		}
 
+		int added = 0;
 		const char *vp = strstr(seg, "\"vids\":[");
 		if (vp && gem > 0) {
 			vp += 8;
@@ -181,10 +182,31 @@ static void load_omci_candidates(struct cand *cands, int *nc,
 				if (*vp == ']' || !*vp)
 					break;
 				int vid = atoi(vp);
-				add_cand(cands, nc, gem, vid, qprio, purpose);
+				if (vid >= 1 && vid <= 4094)
+					added += add_cand(cands, nc, gem, vid, qprio, purpose);
 				while (*vp && isdigit((unsigned char)*vp))
 					vp++;
 			}
+		}
+
+		/* Transparent / "any" OLT services have empty plan.vids: also pick up
+		 * numeric olt_vid entries from us[]/ds[] (e.g. user uvlan/tvlan), and
+		 * fall back to untagged (vid=0) when plan.any is true and no VID exists.
+		 */
+		if (gem > 0) {
+			const char *op = seg;
+			while ((op = strstr(op, "\"olt_vid\":")) != NULL) {
+				op += 10;
+				while (*op == ' ')
+					op++;
+				if (isdigit((unsigned char)*op)) {
+					int vid = atoi(op);
+					if (vid >= 1 && vid <= 4094)
+						added += add_cand(cands, nc, gem, vid, qprio, purpose);
+				}
+			}
+			if (added == 0 && strstr(seg, "\"any\":true"))
+				add_cand(cands, nc, gem, 0, qprio, purpose);
 		}
 
 		free(seg);
@@ -201,9 +223,11 @@ static void send_padi(struct cand *c)
 	int p = 0;
 	memset(pkt + p, 0xff, 6); p += 6;
 	memcpy(pkt + p, c->mac, 6); p += 6;
-	pkt[p++] = 0x81; pkt[p++] = 0x00;
-	pkt[p++] = (uint8_t)((c->vid >> 8) & 0x0f);
-	pkt[p++] = (uint8_t)(c->vid & 0xff);
+	if (c->vid > 0) {
+		pkt[p++] = 0x81; pkt[p++] = 0x00;
+		pkt[p++] = (uint8_t)((c->vid >> 8) & 0x0f);
+		pkt[p++] = (uint8_t)(c->vid & 0xff);
+	}
 	pkt[p++] = 0x88; pkt[p++] = 0x63;
 	pkt[p++] = 0x11; pkt[p++] = 0x09; /* PADI */
 	pkt[p++] = 0x00; pkt[p++] = 0x00;
@@ -231,9 +255,11 @@ static void send_dhcp_discover(struct cand *c, const char *opt60)
 	int p = 0;
 	memset(pkt + p, 0xff, 6); p += 6;
 	memcpy(pkt + p, c->mac, 6); p += 6;
-	pkt[p++] = 0x81; pkt[p++] = 0x00;
-	pkt[p++] = (uint8_t)((c->vid >> 8) & 0x0f);
-	pkt[p++] = (uint8_t)(c->vid & 0xff);
+	if (c->vid > 0) {
+		pkt[p++] = 0x81; pkt[p++] = 0x00;
+		pkt[p++] = (uint8_t)((c->vid >> 8) & 0x0f);
+		pkt[p++] = (uint8_t)(c->vid & 0xff);
+	}
 	pkt[p++] = 0x08; pkt[p++] = 0x00;
 
 	int ip_off = p;
@@ -327,8 +353,12 @@ static void parse_frame(struct cand *c, const uint8_t *buf, int len)
 		eth = ((uint16_t)buf[off] << 8) | buf[off + 1];
 	}
 	off += 2;
-	if (vid >= 0 && vid != c->vid)
+	if (c->vid == 0) {
+		if (vid >= 0)
+			return;
+	} else if (vid >= 0 && vid != c->vid) {
 		return;
+	}
 
 	/* PPPoE PADO */
 	if (eth == 0x8863 && off + 6 <= len) {
