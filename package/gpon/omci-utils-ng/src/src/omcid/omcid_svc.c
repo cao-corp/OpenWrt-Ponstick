@@ -38,7 +38,7 @@
 #endif
 
 #define SVC_QUIET_MS 1000u
-#define SVC_READS_MS 10000u
+#define SVC_READS_MS 2500u
 /* TASKS #727 (W1136): the multicast EVIDENCE. #693's `delivered` for a multicast service is STRUCTURAL (its set-up can reach the
  * router); it says nothing about frames. sudo's r677 line (Nokia ISAM; tester_logs/2026-11-06_r677_sudo_nokia, tick 6408) read
  * "delivered" while 28,802,040 frames had arrived on the multicast GEM port and its bridge port had DISCARDED all but one
