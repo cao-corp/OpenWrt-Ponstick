@@ -56,6 +56,9 @@ static const struct ue_name UE_NAMES[] = {
 	/* trial_revert_min: read by the boot-once trial (trial_boot), gone since TASKS #670 — kept here so a reset still deletes it from
 	 * a unit an older image left it on */
 	{ "trial_revert_min", UE_C_RUNTIME }, { "pp_reset", UE_C_RUNTIME },
+	/* W1455 part EE2: what mod_sfp_i2c serves before the boot's load — derived (the EEPROM monitor rewrites it when what the module
+	 * serves changes): never in a backup, deleted by a reset (the next start writes it again) */
+	{ "sfp_snapshot", UE_C_RUNTIME },
 	/* vendor leftovers */
 	{ "swlog_0", UE_C_LEFTOVER }, { "recordPointer", UE_C_LEFTOVER }, { "ssh_username", UE_C_LEFTOVER },
 	{ "ssh_password", UE_C_LEFTOVER }, { "ssh_public_key", UE_C_LEFTOVER },

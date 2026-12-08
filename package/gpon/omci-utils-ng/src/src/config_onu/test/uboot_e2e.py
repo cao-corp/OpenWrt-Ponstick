@@ -50,6 +50,24 @@ Cases (a fresh root each; after each step the env file is re-parsed):
   sf_keeps_page_undo      an undo file the U-Boot page left is not touched by uboot_sf
   sf_refuse_custom / sf_refuse_verify / sf_refuse_usage   an edited kernel0_from_sf, verify=n, an unknown mode: rc 2, the env file
                           byte-identical, no undo file
+  (W1453 BD: `config_onu uboot_defaults MODE`, what 95_uboot_sf_fast runs (`fast`) once per image — W735's batch + bootdelay 3 -> 1; the RAM boot
+  that writes nothing is the script's /rom test, in uboot_hook_test.py's ram_boot case)
+  defaults_first_boot     the stock env (bootdelay 3, the 25 MHz read): rc 0; W735's six names as sf_fast AND bootdelay 1, read
+                          back; NOTHING else changed; ONE write (the other copy = the original data); no undo file; the hush model
+  defaults_bd_only        the 100 MHz read already there (an upgrade after W735): rc 0, only bootdelay 3 -> 1, one write
+  defaults_twice          defaults_first_boot, then again: rc 1 "nothing (bootdelay=1 kept…", the env file byte-identical
+  defaults_kept_0 / _1 / _2 / _5 / _03 / _absent / _garbage   the 100 MHz read there and bootdelay 0, 1, 2, 5, 03, none, "3 s": rc 1,
+                          a line naming what was found ("bootdelay=5 kept", "unset", "malformed" — never the raw bytes of a
+                          malformed value), the env file byte-identical
+  defaults_bd5_stock_sf   bootdelay 5 on the stock env: rc 0, W735's six names written, bootdelay 5 kept and said so
+  defaults_garbage_stock_sf  a malformed bootdelay on the stock env: rc 2 (cu_validate's bootdelay_format holds the WHOLE batch,
+                          as it does for uboot_sf), the env file byte-identical
+  defaults_refuse_custom / defaults_refuse_verify   an env uboot_sf refuses, bootdelay 3: rc 2, the env file byte-identical
+                          (bootdelay is not written alone)
+  defaults_fast_only      W735's veto word in the script (`uboot_defaults fast-only`): the two kernelN_from_sf lines + bootdelay 1,
+                          one write
+  defaults_refuse_usage   no mode: rc 2 "usage", the env file byte-identical
+  defaults_write_fail     an env the writer refuses (two config lines on one copy): rc 3, the env file byte-identical, no undo file
   THE HUSH MODEL (class Hush): U-Boot 2011.12's hush as far as these scripts use it, written from the vendor source
   (uboot_falcon/common/hush.c run_list_real: after a pipe whose `&&` failed or whose `||` succeeded, every following pipe is skipped
   up to and INCLUDING the next `;`-terminated one; main.c do_run → parse_string_outer → 1 when the last pipe run failed;
@@ -591,6 +609,74 @@ def sf_refused(c, args, must):
     c.want(c.undo_text() is None, "an undo file was written")
 
 
+# ------------------------------------------------------------------------------------------------ W1453 BD: uboot_defaults
+FAST_ENV = ["kernel0_from_sf=" + FAST % 0, "kernel1_from_sf=" + FAST % 1, "kernel0_from_sf_std=" + STD % 0,
+            "kernel1_from_sf_std=" + STD % 1, "boot_image0=" + RUN(0, False) + ";" + RUN(0, False, "kernel%d_from_sf_std"),
+            "boot_image1=" + RUN(1, True) + ";" + RUN(1, True, "kernel%d_from_sf_std")]
+SF_WANT = {"kernel0_from_sf": FAST % 0, "kernel1_from_sf": FAST % 1, "kernel0_from_sf_std": STD % 0, "kernel1_from_sf_std": STD % 1,
+           "boot_image0": RUN(0, False) + ";" + RUN(0, False, "kernel%d_from_sf_std"),
+           "boot_image1": RUN(1, True) + ";" + RUN(1, True, "kernel%d_from_sf_std")}
+
+
+def defaults_written(c, want, said=None, mode="fast"):
+    """uboot_defaults: rc 0, exactly `want` written and read back, one write, no undo file"""
+    k0, _ = c.env()
+    d0 = c.raw()
+    p = c.co("uboot_defaults", mode)
+    k1, other = c.env()
+    last = p.stdout.strip().splitlines()[-1] if p.stdout.strip() else ""
+    c.want(p.returncode == 0 and last.startswith("written ") and all(n in last for n in want), "rc %d %r" % (p.returncode, p.stdout))
+    if said:
+        c.want(said in p.stdout, "%r not said: %r" % (said, p.stdout))
+    for k, v in want.items():
+        c.want(k1.get(k) == v, "%s = %r (want %r)" % (k, k1.get(k), v))
+    same_except(c, k0, k1, set(want))
+    orig = [d0[b + 5:b + 0x10000] for b in (0, 0x40000)]
+    c.want(other in orig and orig[0] == orig[1], "the other copy is not the original data (more than one write?)")
+    c.want(c.undo_text() is None, "uboot_defaults wrote an undo file: %r" % c.undo_text())
+    return k0, k1
+
+
+def case_defaults_first_boot(c):
+    k0, k1 = defaults_written(c, dict(SF_WANT, bootdelay="1"))
+    hush_check(c, k1, k0)
+
+
+def case_defaults_twice(c, mode="fast"):
+    defaults_written(c, dict(SF_WANT, bootdelay="1"))
+    r1 = c.raw()
+    p = c.co("uboot_defaults", mode)
+    c.want(p.returncode == 1 and p.stdout.strip().startswith("nothing (bootdelay=1 kept"), "second run rc %d %r" % (p.returncode, p.stdout))
+    c.want(c.raw() == r1, "the second run changed the env file")
+
+
+def defaults_kept(c, said, mode="fast"):
+    r0 = c.raw()
+    p = c.co("uboot_defaults", mode)
+    c.want(p.returncode == 1 and p.stdout.strip().startswith("nothing (") and said in p.stdout, "rc %d %r (want rc 1 + %r)" % (
+        p.returncode, p.stdout, said))
+    c.want("3 s" not in p.stdout, "the malformed value's bytes reached the output: %r" % p.stdout)
+    c.want(c.raw() == r0, "the env file changed")
+    c.want(c.undo_text() is None, "an undo file was written")
+
+
+def defaults_refused(c, must, bd="3", mode="fast"):
+    r0 = c.raw()
+    p = c.co("uboot_defaults", mode)
+    c.want(p.returncode == 2 and "refused:" in p.stdout and must in p.stdout, "rc %d %r (want rc 2 + %r)" % (p.returncode, p.stdout, must))
+    c.want(c.raw() == r0, "the env file changed")
+    c.want(c.env()[0].get("bootdelay") == bd, "bootdelay %r" % c.env()[0].get("bootdelay"))
+    c.want(c.undo_text() is None, "an undo file was written")
+
+
+def case_defaults_write_fail(c, mode="fast"):
+    r0 = c.raw()
+    p = c.co("uboot_defaults", mode)
+    c.want(p.returncode == 3 and p.stdout.strip().splitlines()[-1].startswith("failed:"), "rc %d %r" % (p.returncode, p.stdout))
+    c.want(c.raw() == r0, "the env file changed after a failed write (partial state)")
+    c.want(c.undo_text() is None, "an undo file was written")
+
+
 def case_undo_bad_name(c):
     p = c.co("uboot_undo")
     c.want(p.returncode == 2 and "bootcmd" in p.stdout, "rc %d %r" % (p.returncode, p.stdout))
@@ -640,6 +726,25 @@ CASES = [
      lambda c: sf_refused(c, ["fast"], "kernel0_from_sf")),
     ("sf_refuse_verify", {"envx": ["verify=n"]}, lambda c: sf_refused(c, ["fast"], "verify is off")),
     ("sf_refuse_usage", {}, lambda c: sf_refused(c, ["100"], "usage")),
+    ("defaults_first_boot", {}, case_defaults_first_boot),
+    ("defaults_bd_only", {"envx": FAST_ENV}, lambda c: defaults_written(c, {"bootdelay": "1"})),
+    ("defaults_twice", {}, case_defaults_twice),
+    ("defaults_kept_0", {"envx": FAST_ENV + ["bootdelay=0"]}, lambda c: defaults_kept(c, "bootdelay=0 kept")),
+    ("defaults_kept_1", {"envx": FAST_ENV + ["bootdelay=1"]}, lambda c: defaults_kept(c, "bootdelay=1 kept")),
+    ("defaults_kept_2", {"envx": FAST_ENV + ["bootdelay=2"]}, lambda c: defaults_kept(c, "bootdelay=2 kept")),
+    ("defaults_kept_5", {"envx": FAST_ENV + ["bootdelay=5"]}, lambda c: defaults_kept(c, "bootdelay=5 kept")),
+    ("defaults_kept_03", {"envx": FAST_ENV + ["bootdelay=03"]}, lambda c: defaults_kept(c, "bootdelay=03 kept")),
+    ("defaults_kept_absent", {"envx": FAST_ENV + ["bootdelay="]}, lambda c: defaults_kept(c, "bootdelay unset")),
+    ("defaults_kept_garbage", {"envx": FAST_ENV + ["bootdelay=3 s"]}, lambda c: defaults_kept(c, "bootdelay malformed")),
+    ("defaults_bd5_stock_sf", {"envx": ["bootdelay=5"]}, lambda c: defaults_written(c, SF_WANT, "bootdelay=5 kept")),
+    ("defaults_garbage_stock_sf", {"envx": ["bootdelay=3x"]}, lambda c: defaults_refused(c, "bootdelay_format", "3x")),
+    ("defaults_refuse_custom", {"envx": ["kernel0_from_sf=sf probe 0;sf read ${ram_addr} ${kernel0_offs} 300000"]},
+     lambda c: defaults_refused(c, "kernel0_from_sf")),
+    ("defaults_refuse_verify", {"envx": ["verify=n"]}, lambda c: defaults_refused(c, "verify is off")),
+    ("defaults_fast_only", {}, lambda c: defaults_written(c, {"kernel0_from_sf": FAST % 0, "kernel1_from_sf": FAST % 1,
+                                                               "bootdelay": "1"}, mode="fast-only")),
+    ("defaults_refuse_usage", {}, lambda c: defaults_refused(c, "usage", mode="")),
+    ("defaults_write_fail", {"fwcfg": "/dev/envfile 0x0 0x10000 0x10000\n/dev/envfile 0x0 0x10000 0x10000\n"}, case_defaults_write_fail),
 ]
 
 

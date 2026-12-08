@@ -717,6 +717,67 @@ static void t_stuck_doc(void)
 	CHECK(!mon_stuck_doc(good, 40, &in, &pid), "doc: a document cut short: not read");
 }
 
+
+/* W1462 AO: the module's own repair's wake — a 1-s PLOAM trace ('5' O5, '2'/'3' other states, '?' unread); returns the wakes as
+ * a string of 'L' / 'H' / '.' per second */
+static void aw_run(struct mon_aw *w, const char *trace, char *out)
+{
+	u32 t;
+	for (t = 0; trace[t]; t++) {
+		int st = trace[t] == '?' ? -1 : trace[t] - '0';
+		int r = mon_aw_step(w, t, st);
+		out[t] = r == MON_AW_LOOP ? 'L' : r == MON_AW_HOLD ? 'H' : '.';
+	}
+	out[t] = 0;
+}
+static void t_aw(void)
+{
+	static char tr[2000], out[2000];
+	struct mon_aw w;
+	u32 i, n;
+	/* the ds8 line at OMCC 160 (IN11 §1): O5 for 5 s, out for 1-2 s, again and again — the third exit wakes, then the gap */
+	memset(&w, 0, sizeof w); w.prev = -1;
+	n = 0;
+	for (i = 0; i < 60; i++) { memcpy(tr + n, "555553", 6); n += 6; }
+	tr[n] = 0;
+	aw_run(&w, tr, out);
+	{
+		u32 first = 0, wakes = 0, holds = 0;
+		for (i = 0; out[i]; i++) { if (out[i] == 'L') { if (!wakes) first = i; wakes++; } if (out[i] == 'H') holds++; }
+		CHECK(first == 17, "aw: the third O5 exit wakes the assistant at that exit (%u)", first);
+		CHECK(wakes == 3 && holds == 0, "aw: flapping 6 min: one wake per %u s — 3 (%u), no hold wake (%u)", MON_AW_GAP_S, wakes, holds);
+	}
+	/* two exits in the window, the third 11 minutes later: no loop wake */
+	memset(&w, 0, sizeof w); w.prev = -1;
+	n = 0;
+	memcpy(tr, "55525552", 8); n = 8;
+	for (i = 0; i < 660; i++) tr[n++] = '2';
+	memcpy(tr + n, "5552", 4); n += 4;
+	tr[n] = 0;
+	aw_run(&w, tr, out);
+	CHECK(!strchr(out, 'L'), "aw: three exits spread over more than %u s do not wake", MON_AW_WINDOW_S);
+	/* a session that holds: one hold wake at MON_AW_HOLD_S, none after; a new session: another (past the gap) */
+	memset(&w, 0, sizeof w); w.prev = -1;
+	n = 0;
+	for (i = 0; i < 200; i++) tr[n++] = '5';
+	for (i = 0; i < 5; i++) tr[n++] = '2';
+	for (i = 0; i < 100; i++) tr[n++] = '5';
+	tr[n] = 0;
+	aw_run(&w, tr, out);
+	CHECK(out[MON_AW_HOLD_S] == 'H', "aw: an O5 that holds %u s wakes once (%c)", MON_AW_HOLD_S, out[MON_AW_HOLD_S]);
+	{
+		u32 h = 0;
+		for (i = 0; out[i]; i++) h += out[i] == 'H';
+		CHECK(h == 2 && out[205 + MON_AW_HOLD_S] == 'H', "aw: one hold wake per session (%u, the second at %u: %c)", h,
+		      205 + MON_AW_HOLD_S, out[205 + MON_AW_HOLD_S]);
+	}
+	/* an unread state changes nothing: '?' between two O5 seconds is no exit */
+	memset(&w, 0, sizeof w); w.prev = -1;
+	strcpy(tr, "55?55?55?55?");
+	aw_run(&w, tr, out);
+	CHECK(!strchr(out, 'L') && !strchr(out, 'H'), "aw: unread states are no exits (%s)", out);
+}
+
 int main(int argc, char **argv, char **envp);
 int main(int argc, char **argv, char **envp)
 {
@@ -730,6 +791,7 @@ int main(int argc, char **argv, char **envp)
 	t_stuck();
 	t_stuck_b();
 	t_stuck_doc();
+	t_aw();
 	T_PRINT("mon_test: %d pass, %d fail\n", n_pass, n_fail);
 	return n_fail ? 1 : 0;
 }

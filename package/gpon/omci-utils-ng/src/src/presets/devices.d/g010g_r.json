@@ -22,6 +22,42 @@
   }
  ],
  "model": "cig_3FE49717AOCK38",
+ "builds": {
+  "default": "3FE49717AOCK38",
+  "variants": [
+   {
+    "build": "3FE49717AOCK55",
+    "name": "g010g_r_aock55",
+    "label": "Nokia G-010G-R (CIG G-97C), build AOCK55",
+    "oem": "Nokia / Alcatel-Lucent G-010G-R single-port GPON ONT made by CIG (G-97C), CIG's MecMgr stack, firmware build 3FE49717AOCK55 (R4.2.162.003)",
+    "src": "DATA: W1462 FV (port_scoping/a4_specs/W1462_parts/FV.md) — the build's image, pushed by a Nokia ISAM OLT and kept by our module, read statically: its libmib tables (cig_mib_tables.py, pinned) — member-equal to AOCK38's but 65296.11 — and its MecMgr compared with AOCK38's (the start-up MIB's writers read equal); nothing of it executed",
+    "evidence": "model",
+    "evidence_from": [
+     "firmware"
+    ],
+    "evidence_from_src": "DATA: src — the build's own tables and a static comparison of its MecMgr with the AOCK38 build that was run; no recording of it answering an OLT and no run of its MecMgr (every row provisional)",
+    "model": "cig_3FE49717AOCK55",
+    "lines": [],
+    "lines_src": "no recorded line runs this build by name. One filed session TYPES 3FE49717AOCK55 as the module's version (2026-11-14_r682_tersine_turknet) and its OLT pushed this build (the image above): under the build rule (W1462 FV2) that line presents this variant's shape"
+   },
+   {
+    "build": "3FE49717AOCK67",
+    "name": "g010g_r_aock67",
+    "label": "Nokia G-010G-R (CIG G-97C), build AOCK67",
+    "oem": "Nokia / Alcatel-Lucent G-010G-R single-port GPON ONT made by CIG (G-97C), CIG's MecMgr stack, firmware build 3FE49717AOCK67",
+    "src": "DATA: W1392 — the build 3FE49717AOCK67's libmib read statically (cig_mib_tables.py); W1462 FV (port_scoping/a4_specs/W1462_parts/FV.md) §2.2: what of it an OLT reads differs from AOCK38's in five members (263.15 / .16, classes 425 and 456, 65296.13) and 65296.11. The one unit's saved MIB (W1392) is NOT this variant's source: by the coordinator's ruling (W1462 FV2) a store row is a build fact only where the build's own tables support it",
+    "evidence": "model",
+    "evidence_from": [
+     "firmware"
+    ],
+    "evidence_from_src": "DATA: src — the build's own tables (and, for class 456's instance, the store that shows it); no recording of it answering an OLT and no run of its MecMgr (every row provisional)",
+    "model": "cig_3FE49717AOCK67",
+    "lines": [],
+    "lines_src": "no recorded line runs this build by name. Five filed sessions of one line TYPE 3FE49717AOCK67 as the module's version (kytech's, r674-r696): under the build rule (W1462 FV2) that line presents this variant's shape"
+   }
+  ]
+ },
+ "builds_src": "W1462 FV2 (the plan of W1462 FV (port_scoping/a4_specs/W1462_parts/FV.md) §3.3, approved): the G-010G-R's firmware builds are VARIANTS of this one device — the default 3FE49717AOCK38 (its model; the build its lines ran) and AOCK55 / AOCK67, each a delta of that model holding only what the build changes. The unit presents the variant whose build the active image's version names (the owner's gpon.onu.omcid_version, else the version an OLT's pushed image revealed, else the default): omcid_profile.c THE BUILD RULE. KNOWN AND NOT MODELLED (DATA, the builds' MecMgr read statically, FV §2.3; the module answers with its own code under every build): (1) a MIB reset turns off an enabled ARC on PPTP 0x0101 — omci_OnMibReset (AOCK55 / AOCK67; AOCK38 has no such step); (2) the multicast operations profile's dynamic access control runs on a timer — mec_MulticastProfDynamicAccessControl / mec_MulticastProfDynamicAccessControlAction, mec_CfgStdIgmpSnoop1 / 2 (AOCK55 / AOCK67); (3) a remote-debug action — mec_RemoteDebugAction (AOCK55 / AOCK67; ME 158 by INFERENCE); (4) a MIB reset no longer removes the T-CONTs' flows — MEC_ResetMib calls mec_RemoveTcont in AOCK38 only; (5) AOCK67 only: the 64-bit extended Ethernet PM handlers (ME 425: mec_PmEthExtPm64BitMeAction), the ANI-G optical / Tx-power threshold configuration, a VLAN-unaware MEP delete, a Calix-OLT marker",
  "lines": [
   {
    "olt_vendor": "ALCL",

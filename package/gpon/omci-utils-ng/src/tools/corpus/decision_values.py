@@ -270,6 +270,7 @@ EVIDENCE = {
     "mstc_gpt2742gx4x5v6": "W1357_data/mitrastar_100XNT0b23_4.evidence.json",
     "sercomm_fg1000r": "W1366_data/sercomm_FG1000R_V1_03_30_038.evidence.json",
     "technicolor_afm0003tim": "W1366_data/technicolor_AFM0003TIM_V1_7_8_220201.evidence.json",
+    "tplink_xz005_g6": "W1366_data/tplink_XZ005-G6_V1.9.0-251121.evidence.json",
     "zte_f601": "W1361_data/zte_f601_V6.0.10P1T12.evidence.json",
     "zte_f6600p": "W1361_data/zte_f6600p_V9.0.10P6N65.evidence.json",
 }

@@ -204,11 +204,23 @@ int cu_parse_sf(const char *v, int slot, u32 *arg);   /* -1 not the template · 
  * when env is not one the verb may rewrite, or a buffer is too small. */
 int cu_sf_compose(const struct cu_env *e, int mode, struct cu_diff *out, char *buf, u32 cap, const char **why);
 
+/* ---- the firmware's U-Boot defaults, ONE batch (W1453 BD, owner 2026-12-05: "let's make the serial window default from 3 to 1";
+ * port_scoping/a4_specs/W1453_parts/BD.md). Applied ONCE per image by uci-defaults 95_uboot_sf_fast (`config_onu uboot_defaults
+ * fast`): the W735 batch above for `sf_mode` (CU_SF_FAST; W735's veto word fast-only stays one word in the script)  +  bootdelay =
+ * CU_BOOTDELAY_OURS when the stored value is EXACTLY CU_BOOTDELAY_STOCK.
+ * Any other bootdelay — absent (U-Boot's built-in value), 0, 1, 2, 5, "03", malformed — is the owner's or another firmware's: KEPT.
+ * Never 0 (cu_validate: danger bootdelay_zero, no window to stop autoboot). Both halves go into ONE diff, so a unit that needs
+ * both at the same first boot gets ONE env write. An env cu_sf_compose refuses is refused WHOLE (no bootdelay alone either). */
+#define CU_BOOTDELAY_STOCK "3"
+#define CU_BOOTDELAY_OURS "1"
+int cu_defaults_compose(const struct cu_env *e, int sf_mode, struct cu_diff *out, char *buf, u32 cap, const char **why);
+
 /* ---- the verbs (co_uboot_cmd.c, SYS; MIPS only): exit codes in that file's header ---- */
 int co_uboot_state(void);
 int co_uboot_set(const char *file, const char *base);
 int co_uboot_undo(void);
 int co_uboot_check(const char *file);   /* TASKS #669: uboot_set's rules, nothing written */
 int co_uboot_sf(const char *mode);           /* config_onu uboot_sf fast|fast-only|stock (W735) */
+int co_uboot_defaults(const char *sf_mode);  /* config_onu uboot_defaults fast|fast-only|stock (+ the 1 s key wait, W1453 BD) */
 
 #endif

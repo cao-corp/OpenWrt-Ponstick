@@ -5,6 +5,10 @@
  * hook library — this tool's default until then — went with omci_trace's reader of it.)
  *
  *   trace_mkring <out> golden | off | badmagic | small | wrap | changed
+ *   trace_mkring <out> grow N                (W1451 SM, `omci_trace --follow`'s writer) as omcid does it: <out> a valid log =
+ *                                          mapped shared and continued with N messages in place (seq and clock go on);
+ *                                          missing = a new log of N messages (clock from 5000) made as a temp file and
+ *                                          renamed into place
  *   trace_mkring <out> text FILE FILL          (W714 P1) the messages of a RECORDING — omci_trace text as pon_watch /
  *                                          tester_report keep it, or --raw — rebuilt by the recording parser
  *                                          (rp_parse), every byte the recording does not hold = FILL (hex, e.g. 00 / ff / 5a),
@@ -37,9 +41,12 @@
 #include <stdio.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 
 static u32 clk;                                          /* the records' CLOCK_MONOTONIC second */
 static u8 lg[OLOG_FILE_BYTES] __attribute__((aligned(8)));
+static u8 *dst = lg;                                     /* the log put() writes: lg, or (grow) a log mapped shared */
 
 /* ---- `keep` (TASKS #737, W1157): a recording replayed through omcid's KEPT-log machine (src/common/omci_keep.h) as
  * omcid_sys_log.c drives it — every record into omci.log (lg), then okeep_record — into DIR/omci.log and the kept logs it made.
@@ -68,7 +75,7 @@ static void put(u32 dir, const u8 *m, u32 len, u32 flags, const u8 *before, u32 
 	flags &= ~MK_BEFORE;
 	if (len >= 4u && m[3] == OMIO_DEV_EXT) flags |= OLOG_F_EXT;
 	{
-		u32 seq = olog_put(lg, dir, flags, 3, clk, 0, m, len, b, b ? blen : 0u);
+		u32 seq = olog_put(dst, dir, flags, 3, clk, 0, m, len, b, b ? blen : 0u);
 		if (keep_mode)
 			okeep_record(&keep, lg, seq, dir, flags, 3, clk, 0, m, len);
 	}
@@ -281,6 +288,33 @@ int main(int argc, char **argv, char **envp)
 			close(fd);
 		}
 		return 0;
+	}
+	if (argc == 4 && str_eq(argv[2], "grow")) {
+		/* W1451 SM: the writer `omci_trace --follow` is tested against — omcid's two ways with the file (omcid_sys_log.c) */
+		char tmp[512];
+		struct stat st;
+		u32 n = 0;
+		if (parse_u32_full(argv[3], 10, &n) || !n) return 2;
+		fd = open(argv[1], O_RDWR);
+		if (fd >= 0) {
+			void *m = fstat(fd, &st) ? MAP_FAILED :
+				  mmap(NULL, (size_t)st.st_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+			close(fd);
+			if (m == MAP_FAILED || olog_check(m, (u64)st.st_size)) return 2;
+			dst = m;
+			clk = 1000u + ((struct olog_hdr *)m)->head;
+			for (u32 k = 0; k < n; k++) one(k & 1u, OMIO_MT_AR | 9, 262, 0x100u + k, "8000", 0, false);
+			return munmap(m, (size_t)st.st_size) ? 2 : 0;
+		}
+		hdr(1);
+		clk = 5000;
+		for (u32 k = 0; k < n; k++) one(k & 1u, OMIO_MT_AR | 9, 262, 0x200u + k, "8000", 0, false);
+		snprintf(tmp, sizeof tmp, "%s.tmp", argv[1]);
+		fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+		if (fd < 0) return 2;
+		w = io_write_all(fd, lg, sizeof lg);
+		close(fd);
+		return w > 0 && !rename(tmp, argv[1]) ? 0 : 2;
 	}
 	if (argc == 5 && str_eq(argv[2], "text")) {
 		u32 fill = 0;

@@ -157,6 +157,13 @@ int omci_api_pptp_ethernet_uni_destroy(struct omci_ctx *ctx, u16 me_id);        
 int omci_api_pptp_ethernet_uni_update(struct omci_ctx *ctx, u16 me_id, u8 expected_type, u8 auto_detect_cfg,
 				      u8 ethernet_loopback, u16 max_frame_size, u8 dte_dce_ind, u16 pause_time,
 				      u8 bridged_ip_ind, u8 pppoe_filter, u8 power_control);   /* @0x43f4c8 */
+/* W1451 QQ3 (OMCID-FIX(owner outer tag size), ours): LAN port lan's programmed frame size limit = the value ME 11 attribute 8 last
+ * gave it (stored and answered as the OLT set it) + extra bytes — OMCID_OUTER_TAG_BYTES while the owner's outer tag is placed at
+ * the router's port (omcid_place.c size_realise), else 0. A change re-writes that port's max_frame_size alone (LAN_PORT_CFG
+ * GET / SET; mod_onu's lan_port_cfg_set then skips the port set-up: only max_frame_size differs) once ME 11 has configured the
+ * port; before, the next configuration carries it. 0 or the request's error */
+#define OMCID_OUTER_TAG_BYTES 4u
+int omci_api_lan_frame_extra_set(struct omci_ctx *ctx, u32 lan, u32 extra);
 int omci_api_pptp_ethernet_uni_enabled(struct omci_ctx *ctx, u16 me_id);                /* @0x43f25c */
 int omci_api_pptp_ethernet_uni_disabled(struct omci_ctx *ctx, u16 me_id);               /* @0x43f1a8 */
 int omci_api_uni_host_link_keep(struct omci_ctx *ctx);   /* TASKS #620: LAN_PORT_ENABLE of the host link's port at exit */

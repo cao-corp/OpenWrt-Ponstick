@@ -169,6 +169,28 @@
    "note": "the ONT version of an HG8120H is not in the source: enter it from the box"
   },
   {
+   "name": "hwtc_hg8140h5",
+   "label": "Huawei HG8140H5",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "31AD.A"
+    },
+    "257.1": {
+     "text": "HG8140H5"
+    },
+    "7.0.1": {
+     "text": "V5R022C10S458"
+    }
+   },
+   "src": "Nijika mod (M110_sfp_ODI_260129 rel260606) bin/emulate:21, emulate_hg8140h5",
+   "note": "UNVERIFIED: a third party's emulation table, never an OLT session or a dump of this box; no OMCC version stated"
+  },
+  {
    "name": "hwtc_hg8145v5_20",
    "label": "Huawei HG8145V5-20",
    "evidence": "provisional",
@@ -191,6 +213,28 @@
     }
    },
    "src": "Realtek M110 240408 web UI (bin/boa formConfigParam), model \"HG8145V5-20\" @0x436540"
+  },
+  {
+   "name": "hwtc_hg8145x6",
+   "label": "Huawei HG8145X6",
+   "evidence": "provisional",
+   "engine": "huawei",
+   "identity": {
+    "256.1": {
+     "text": "HWTC"
+    },
+    "256.2": {
+     "text": "1CDD.A"
+    },
+    "257.1": {
+     "text": "HG8145X6"
+    },
+    "7.0.1": {
+     "text": "V5R020C10S135"
+    }
+   },
+   "src": "Nijika mod (M110_sfp_ODI_260129 rel260606) bin/emulate:51, emulate_hg8145x6",
+   "note": "UNVERIFIED: a third party's emulation table, never an OLT session or a dump of this box; no OMCC version stated"
   },
   {
    "name": "hwtc_hg8145x6_10",
@@ -1055,6 +1099,27 @@
     "Oi Fibra"
    ],
    "src": "anime4000 RTL960x Docs/Stock_ONU.md:39"
+  },
+  {
+   "name": "alcl_g_240g_e",
+   "label": "Nokia G-240G-E",
+   "evidence": "provisional",
+   "identity": {
+    "256.1": {
+     "text": "ALCL"
+    },
+    "256.2": {
+     "text": "3FE48153CBAA"
+    },
+    "257.1": {
+     "text": "G-240G-E"
+    },
+    "7.0.1": {
+     "text": "3FE46606BGCB45"
+    }
+   },
+   "src": "Nijika mod (M110_sfp_ODI_260129 rel260606) bin/emulate:126, emulate_g_240g_e",
+   "note": "UNVERIFIED: a third party's emulation table, never an OLT session or a dump of this box; no OMCC version stated"
   },
   {
    "name": "alcl_gto100i_sfp",

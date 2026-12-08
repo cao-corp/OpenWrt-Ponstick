@@ -468,7 +468,7 @@ function read_guard_log(P) {
 function read_state(P) {
 	const d = readjson(P.state);
 	if (type(d) != 'object')
-		return { version: 1, fixes: {}, attempts: [] };
+		return { version: 1, fixes: {}, attempts: [], auto: {} };
 	if (type(d.fixes) != 'object') d.fixes = {};
 	if (type(d.attempts) != 'array') d.attempts = [];
 	// a hand-edited or damaged file: only well-formed records count — a setting change (`uci`). TASKS #672: a record of an
@@ -476,6 +476,11 @@ function read_state(P) {
 	for (let k in keys(d.fixes))
 		if (type(d.fixes[k]) != 'object' || type(d.fixes[k].kind) != 'string' || type(d.fixes[k].uci) != 'array')
 			delete d.fixes[k];
+	// W1462 AO: the module's own repairs (fixes.uc auto(), CODES.md §9): only well-formed records count
+	if (type(d.auto) != 'object') d.auto = {};
+	for (let k in keys(d.auto))
+		if (type(d.auto[k]) != 'object' || type(d.auto[k].outcome) != 'string' || type(d.auto[k].to) != 'string')
+			delete d.auto[k];
 	delete d.profile;
 	delete d.remedies;      // TASKS #798: the remedy trials' record went with the remedy table
 	d.attempts = filter(d.attempts, (a) => type(a) == 'object' && type(a.time_s) == 'int');
@@ -497,7 +502,10 @@ function assistant_trial(e) {
 	if (type(e) != 'object' || e.via !== 'module' || type(e.note) != 'string' || type(e.id) != 'string')
 		return null;
 	const m = match(e.note, /^Connection assistant: ([a-z0-9_.-]{1,44}) \(([a-z0-9_.]{1,44})\)$/);
-	return m ? { id: m[1], code: m[2], experiment: e.id, time_s: (type(e.started_s) == 'int') ? e.started_s : null } : null;
+	// (W1461 LR1: + the targets it changes — `uci:CFG.SEC.OPT`, the last-resort list's "chosen by the module"; no value)
+	return m ? { id: m[1], code: m[2], experiment: e.id, time_s: (type(e.started_s) == 'int') ? e.started_s : null,
+		changes: map(filter((type(e.changes) == 'array') ? e.changes : [], (c) => type(c) == 'object' && type(c.target) == 'string'),
+			(c) => ({ target: c.target })) } : null;
 }
 // the journal's OPEN trial an assistant fix started -> as assistant_trial | null (none open, another's, unreadable; a trial being
 // reverted is no longer applied)
@@ -671,6 +679,91 @@ function loop_by_counters(inp) {
 	return (n < mr) ? n : mr;
 }
 
+// W1461 LR1: THE REGISTRY's reader (the last-resort list below, fixes.uc identity_options) — before collect(), its caller
+let KEYS_CACHE = null;
+
+function tsv_text(f) {
+	if (f == null || f == '-' || f == '')
+		return null;
+	return replace(f, /\\(.)/g, (m, c) => (c == 'n') ? '\n' : (c == 'f') ? '\f' : (c == 't') ? '\t' : (c == 'r') ? '\r' : c);
+}
+
+// `config_onu keys` -> { rows: { key: row }, order: [ key ], bits: [ bit ] } | null. A row: effect, flags { word: true }, form,
+// kind, def ([ the default forms, null = absent ] | null), and for a row with a stage: label, stage, rescue, helps, tech,
+// untested, suggest ([ codes ]). A bit (every one the table prints): bit, word, known, label, stage (null = none), helps, tech,
+// untested, suggest
+function keys_parse(text) {
+	const lines = split(text ?? '', '\n');
+	if (!match(lines[0] ?? '', /^omng-keys [0-9]+$/))
+		return null;
+	const rows = {}, order = [], bits = [];
+	const codes = (f) => (f == null || f == '-' || f == '') ? [] : split(f, '|');
+	for (let i = 1; i < length(lines); i++) {
+		const c = split(lines[i], '\t');
+		if (c[0] == 'bit' && length(c) >= 16) {
+			push(bits, { bit: hex(substr(c[2], 2)), word: c[3], known: c[4] == '1', label: tsv_text(c[6]),
+				stage: (c[11] == '-') ? null : c[11], helps: tsv_text(c[12]), tech: tsv_text(c[13]), untested: c[14] == '1',
+				suggest: codes(c[15]) });
+			continue;
+		}
+		if (index(c[0], '.') <= 0 || length(c) < 25)
+			continue;
+		const fl = {};
+		for (let w in split(c[5], ','))
+			if (w != '-' && w != '')
+				fl[w] = true;
+		const r = { key: c[0], effect: c[2], flags: fl, form: (c[6] == '-') ? null : c[6], kind: c[14],
+			def: (c[15] == '-') ? null : map(split(c[15], '|'), (x) => (x == '') ? null : x) };
+		if (c[20] != '-') {
+			r.label = tsv_text(c[18]);
+			r.stage = c[20];
+			r.rescue = c[19] == '1';
+			r.helps = tsv_text(c[21]);
+			r.tech = tsv_text(c[22]);
+			r.untested = c[23] == '1';
+			r.suggest = codes(c[24]);
+		}
+		rows[c[0]] = r;
+		push(order, c[0]);
+	}
+	return length(order) ? { rows: rows, order: order, bits: bits } : null;
+}
+
+function read_keys(P) {
+	const st = fs.stat(P.config_onu);
+	if (!st)
+		return null;
+	const k = sprintf('%s/%d/%d/%d', P.config_onu, st.inode, st.mtime, st.size);
+	if (KEYS_CACHE && KEYS_CACHE.k == k)
+		return KEYS_CACHE.t;
+	const p = fs.popen(sprintf('timeout 30 %s keys 2>/dev/null', shellquote(P.config_onu)), 'r');
+	if (!p)
+		return null;
+	const out = p.read('all') ?? '';
+	const rc = p.close();
+	const t = (rc == 0 && substr(out, -1) == '\n') ? keys_parse(out) : null;
+	KEYS_CACHE = t ? { k: k, t: t } : null;          // (a table cut short is never kept)
+	return t;
+}
+
+// the stored values of the rows with a stage (a list option's items joined by a blank; null = absent) — UCI, as every reader
+// takes them; never a credential (no secret row has a stage)
+function read_rescue_values(P, K) {
+	const out = {};
+	if (!K)
+		return out;
+	const c = uci.cursor(P.uci_dir, P.tmp + '/.omci_assist_uci');
+	for (let k in K.order) {
+		const r = K.rows[k];
+		if (!r.stage || r.flags.secret)
+			continue;
+		const p = split(k, '.');
+		const v = c.get(p[0], p[1], p[2]);
+		out[k] = (type(v) == 'array') ? join(' ', v) : v;
+	}
+	return out;
+}
+
 function collect(opts) {
 	opts = opts ?? {};
 	const P = paths(opts.root ?? getenv('OMCI_ASSIST_ROOT') ?? '');
@@ -760,6 +853,8 @@ function collect(opts) {
 	inp.serial_setting = read_serial_setting(P);         // FD3 (W771): personal, compared only
 	inp.state = read_state(P);
 	inp.trial = trial_of(P);                              // the journal's open trial of an identity fix (R2a)
+	inp.keys = read_keys(P);                              // W1461 LR1: the registry (the last-resort list), null = unreadable
+	inp.rescue_values = read_rescue_values(P, inp.keys);
 	inp.library = rd ? rd(P.library) : readjson(P.library);   // W1189: the device library's list (library_devices)
 	inp.now_s = read_uptime(P);
 	const la = live_api(P, opts);                     // W900: omci_ngd's object
@@ -2078,9 +2173,68 @@ function find_tv(m, out) {
 	}
 }
 
+// TASKS #878 item 1 (W1460 part H1): the 802.1p mapper's p-bit gap — omcid's Service Map says a service is not delivered with
+// reason pbit_gap and its pbit_gap member (STATUS_SCHEMA §39): the router's upload on it leaves the module with a priority whose
+// slot in the OLT's 802.1p mapper names no GEM port, so the chip has no channel for it and the operator never receives it. ONE
+// fix, the owner's own statement (gpon.onu.tvlan, its grammar omng_intent.c): the pair R:V@P — the router's form R of operator
+// VLAN V, re-marked to priority P (the map's to_pbit: a priority the OLT's own rules give the service, else the lowest that has a
+// channel) — every other pair kept, an earlier pair of the owner's for V replaced. Never applied by the module: the owner (or an
+// agent) applies it, on the journal's trial (fix.trial: the upload reaches the OLT on another channel — kept while the line stays
+// up, else undone). No fix when the router sends the service untagged (tvlan names a router VLAN; uvlan adds no priority of the
+// owner's), when no priority has a channel, when the service has no operator VLAN of its own, or past tvlan's 16 pairs.
+const TVLAN_MAX = 16;   // omng_intent.c OMCID_INTENT_TR_MAX: the pairs gpon.onu.tvlan holds
+function tvlan_remark(cur, r, v, p) {
+	const keep = [];
+	for (let g in split('' + (cur ?? ''), ',')) {
+		g = trim(g);
+		if (g == '')
+			continue;
+		const m = match(g, /^([^:]*):[ \t]*([0-9]+)[ \t]*(@[ \t]*[0-9]+)?$/);
+		if (m && +m[2] == v && !match(m[1], /^[ \t]*x[ \t]*$/) && index(m[1], '.') < 0)
+			continue;   // the owner's earlier pair for V (any router form, any priority): this one replaces it
+		push(keep, g);
+	}
+	push(keep, sprintf('%d:%d@%d', r, v, p));
+	return (length(keep) <= TVLAN_MAX) ? join(',', keep) : null;
+}
+
+function pbit_gap_finding(inp, s) {
+	const g = (type(s.pbit_gap) == 'object') ? s.pbit_gap : {};
+	const n = (x) => (type(x) == 'int') ? x : null;
+	const v = n((type(s.delivery) == 'object') ? s.delivery.olt_vid : null);
+	const r = (type(g.router_vid) == 'int' || g.router_vid == 'untagged') ? g.router_vid : null;
+	const p = n(g.pbit), to = n(g.to_pbit);
+	const slots = filter((type(g.slots) == 'array') ? g.slots : [], (b) => type(b) == 'int');
+	const x = service_facts(s);
+	const id = 'svc.pbit_gap_' + ((v != null) ? v : replace(x.id, /[^a-z0-9_.-]/g, '_'));
+	const facts = { id: x.id, vid: v, router_vid: r, pbit: p, slots: slots, to_pbit: to, router_own: g.router_own === true };
+	// (the page's words: at most 20 words a sentence, no jargon — assist_test.py text_problems)
+	const on = (v != null) ? sprintf('on VLAN %d ', v) : '';
+	const pw = (p != null) ? sprintf('priority %d', p) : 'a priority';
+	let detail = (r === 'untagged') ? sprintf('The router sends this service untagged, and its upload leaves the module with %s.', pw)
+		: facts.router_own ? sprintf('The router marks its upload %swith %s, and the module passes it so.', on, pw)
+		: sprintf('The operator\'s own rule marks the upload %swith %s.', on, pw);
+	detail += ' The operator set up no channel for that priority, so the upload is lost and the service cannot work.';
+	const value = (v != null && type(r) == 'int' && to != null) ? tvlan_remark((inp.gpon ?? {}).tvlan, r, v, to) : null;
+	let fix = null;
+	if (value != null) {
+		detail += sprintf(' The module can send it with priority %d, which has a channel. ', to) + TRIAL_TEXT;
+		fix = { tier: 1, kind: 'uci', label_code: 'fix.remark_priority', label: sprintf('Send the upload with priority %d', to),
+			uci: [ [ 'gpon', 'onu', 'tvlan', value ] ], effect: 'live', trial: true, risk: 'olt_sees' };
+	}
+	else if (!length(slots))
+		detail += ' No priority of this service has a channel, so only the operator can add one.';
+	else if (r === 'untagged' && v != null && to != null)
+		detail += sprintf(' The module cannot change that priority. A router that sends it on VLAN %d with priority %d uses a channel.', v, to);
+	return finding(id, 'warn', 'service', 'svc.pbit_gap', facts,
+		'The OLT gave this service no channel for the priority its upload carries.', detail,
+		[ evidence('ev.service_map', { id: x.id, gems: x.gems },
+			sprintf('Its data travels on %d channel%s from the OLT.', length(x.gems), length(x.gems) == 1 ? '' : 's')) ], fix);
+}
+
 // svc.* findings from the map (TASKS #672): each unicast service that does not reach the router, each of your VLAN settings
 // the module could not place, and a management VLAN that does not reach the module. Information the map decided; no fix here
-// (the compiler already did what it can: W970 §1.1 R1-R7)
+// (the compiler already did what it can: W970 §1.1 R1-R7) — but for the mapper's p-bit gap (above: the owner's re-marking)
 function find_services(inp, out) {
 	const m = inp.svcmap;
 	if (!m)
@@ -2090,7 +2244,11 @@ function find_services(inp, out) {
 			'A service the OLT set up is turned off in the module\'s settings.',
 			'It does not reach the router, by that setting. Remove the setting to deliver it again.',
 			[ evidence('ev.service_map', { id: x.id, gems: x.gems }, x.why ?? 'Turned off in the module\'s settings.') ]));
-	for (let x in map(internet_services(inp), service_facts))
+	// TASKS #878 item 1 (W1460 part H1): the upload has no channel at the mapper — its own finding, never svc.not_delivered_one
+	for (let s in internet_services(inp))
+		if (s.reason == 'pbit_gap')
+			push(out, pbit_gap_finding(inp, s));
+	for (let x in map(filter(internet_services(inp), (s) => s.reason != 'pbit_gap'), service_facts))
 		if (x.delivered == 'no')
 			push(out, finding('svc.not_delivered_' + x.id, 'warn', 'service', 'svc.not_delivered_one',
 				{ id: x.id, role: x.role, gems: x.gems, why: x.why },
@@ -2189,12 +2347,18 @@ function find_services(inp, out) {
 // (TASKS #672: `watch_first` and `downstream` went with watch mode and the VLAN split)
 const RISK = { safe: 'Safe (only this module)', needs_info: 'Needs a value to be entered',
 	reconnects: 'Visible to the OLT — the module re-registers',
-	launch_power: 'Visible to the OLT — the module\'s launch power changes' };
-// a fix may name its own risk (reg.power_stepping: `launch_power`); else it follows tier and kind
+	launch_power: 'Visible to the OLT — the module\'s launch power changes',
+	olt_sees: 'Visible to the OLT — tried first, undone if the line goes down',   // W1460 H1: svc.pbit_gap's re-marking (tier 1)
+	// W1461 LR1: a fix whose setting no line of ours has shown to work (the registry's `untested`, gpon_keys.h COLUMNS)
+	untested: 'Untested on our lines' };
+// a fix may name its own risk (reg.power_stepping: `launch_power`); else it follows tier and kind. THE ONE RISK RESOLUTION
+// (W1461 LR1, r701): an `untested` fix keeps that risk — the page shows "Untested on our lines" BESIDE it (fix.untested) — and
+// only a fix with no risk of its own (safe) has `untested` as its risk
 function risk_of(fix) {
-	if (RISK[fix.risk]) return fix.risk;
-	if (fix.tier == 2) return (fix.kind == 'ask') ? 'needs_info' : 'reconnects';
-	return 'safe';
+	let r = 'safe';
+	if (RISK[fix.risk] && fix.risk != 'untested') r = fix.risk;
+	else if (fix.tier == 2) r = (fix.kind == 'ask') ? 'needs_info' : 'reconnects';
+	return (r == 'safe' && fix.untested) ? 'untested' : r;
 }
 
 
@@ -2947,7 +3111,7 @@ function deact_loop(inp) {
 	const now_ms = inp.now_s * 1000, win_ms = DEACT_LOOP_WINDOW_S * 1000;
 	const pf = ploam_facts(ev.s);
 	const tl = filter(type(ev.s.timeline) == 'array' ? ev.s.timeline : [], (t) => type(t) == 'object' && type(t.mono_ms) == 'int');
-	let n = 0;
+	let n = 0, first_ms = null, last_ms = null;
 	for (let s in pf.stops) {
 		if (s.name != 'Deactivate_ONU-ID' || type(s.mono_ms) != 'int' || !stop_is_ours(s, pf.onu_id) || now_ms - s.mono_ms > win_ms)
 			continue;
@@ -2956,6 +3120,8 @@ function deact_loop(inp) {
 		if (!length(filter(tl, (t) => t.state == 5 && t.mono_ms < s.mono_ms && now_ms - t.mono_ms <= win_ms)))
 			continue;
 		n++;
+		first_ms = (first_ms == null) ? s.mono_ms : min(first_ms, s.mono_ms);
+		last_ms = (last_ms == null) ? s.mono_ms : max(last_ms, s.mono_ms);
 	}
 	if (!n)
 		return null;
@@ -2969,7 +3135,7 @@ function deact_loop(inp) {
 		if (type(x) == 'object' && RESET_WRITE['' + x.action] && type(x.n) == 'int' && type(x.last_s) == 'int' &&
 		    inp.now_s - x.last_s <= DEACT_LOOP_WINDOW_S && x.n > w)
 			w = x.n;
-	return { deactivations: n, refused_writes: w };
+	return { deactivations: n, refused_writes: w, first_ms: first_ms, last_ms: last_ms };
 }
 
 // TASKS #696: does omcid's Service Map say the OLT's services on a port of kind `want` (veip / pptp) the module lacks reach the
@@ -3733,15 +3899,351 @@ function find_remote_control(inp, out) {
 // ======================================================================================================== the document
 // the fixes the state file records as applied (TASKS #672: setting changes only — read_state drops a record of an assistant
 // rules file or of the deleted per-OLT memory)
+// ======================================================================================================== the last-resort settings
+// W1461 LR1 (the owner, 2026-12-06: "any setting that is used to get to O5 or to deliver service should be seen as last resort
+// from our point of view"): every setting the registry marks `rescue` (gpon_keys.h COLUMNS: options and the IOP mask's bits), and
+// one a finding's fix proposes (a row with a stage, gpon.onu.tvlan), each with its ladder step, the owner's sentence, the
+// technical one, `untested`, its value, default and who set it. THE REGISTRY is read as the module prints it (`config_onu keys`,
+// omng-keys: the option rows' columns 20-25, the bit rows' 12-16) — never a copy here: one read per program per config_onu
+// (its inode, mtime and size), as rpcd's key_forms caches it. A registry that cannot be read = null: the diagnosis then names no
+// last-resort setting (the fixes are unchanged). ⛔ A credential is never read: no secret row has a stage (key_guide.py X).
+// (the registry's reader — read_keys — is defined before collect(): ucode resolves a name where it is written)
+// the stage words of the assistant's stages -> the ladder's (the registry's `stage`): the OMCI stage is "communicating with the OLT"
+const LADDER = { light: 'light', registered: 'registered', omci: 'olt', service: 'service', traffic: 'traffic' };
+// the first step of the ladder that is not ok (null = all ok, or no stage known)
+function rescue_stuck(stages) {
+	for (let s in (type(stages) == 'array') ? stages : [])
+		if (type(s) == 'object' && s.state != 'ok')
+			return LADDER[s.id] ?? null;
+	return null;
+}
+
+// who set a value in force, as omcid names its source (omcid.json `source` / persona.json in_force.from) -> you | model | module
+const SOURCE_BY = { uci: 'you', unit: 'you', profile: 'you', persona: 'model', model: 'model', family: 'model', auto: 'module',
+	module: 'module', line: 'auto' };   // (W1462 AO2: `line` = learned on this line by the module's own repair)
+
+// the value in force of an option omcid resolves, and whose it is: { value, from } | null (the stored option only)
+function rescue_in_force(inp, key) {
+	const opt = split(key, '.')[2];
+	if (key == 'gpon.onu.omcc_version') {
+		const o = dig(live(inp, 'omcid'), 's', 'omcc_version');
+		return (type(o) == 'object' && type(o.value) == 'int') ? { value: '' + o.value, from: o.source } : null;
+	}
+	const f = (substr(key, 0, 9) == 'gpon.onu.') ? in_force(inp, 'shape.' + opt) : null;
+	return f ? { value: (f.value == null) ? null : '' + f.value, from: f.from } : null;
+}
+
+// W1461 LR2: the journal's OPEN trial of a profile the last-resort list made for an IOP bit (fixes.uc iop_write: the import's
+// note "import x_<stem>_c<mask>", the mask in hex) -> { experiment, name, mask } | null. While it is open the bits are the
+// trial's (what the line is switched to), set by the module, and undone by the journal's revert (fixes.uc iop_undo)
+function rescue_iop_trial(P) {
+	const e = readjson(P.agent_open);
+	if (type(e) != 'object' || (e.state != 'applying' && e.state != 'trial') || type(e.id) != 'string' || type(e.note) != 'string')
+		return null;
+	const m = match(e.note, /^import (x_[a-z0-9_]*_c([0-9a-f]{1,2}))$/);
+	return m ? { experiment: e.id, name: m[1], mask: hex(m[2]) } : null;
+}
+
+// the IOP mask in force: { value (int), from } | null
+function rescue_iop(inp) {
+	const o = dig(live(inp, 'omcid'), 's', 'iop_mask');
+	return (type(o) == 'object' && type(o.value) == 'int') ? { value: o.value, from: o.source } : null;
+}
+
+// the option keys an assistant record of a fix or its open trial changed -> { key: true }
+function module_keys(inp) {
+	const out = {};
+	for (let id, r in (inp.state && inp.state.fixes) ?? {})
+		for (let c in (type(r.uci) == 'array') ? r.uci : [])
+			if (type(c) == 'array' && length(c) >= 3)
+				out[c[0] + '.' + c[1] + '.' + c[2]] = true;
+	for (let c in (inp.trial && type(inp.trial.changes) == 'array') ? inp.trial.changes : [])
+		if (type(c) == 'object' && type(c.target) == 'string' && substr(c.target, 0, 4) == 'uci:')
+			out[substr(c.target, 4)] = true;
+	return out;
+}
+
+// W1462 AO (part A) + AO2: THE MODULE'S OWN OMCC REPAIR. The version it chose lives in ITS OWN home — gpon.onu.omcc_learned (+ _for,
+// the model it was learned under, + _was, the version the OLT kept switching off): never the owner's gpon.onu.omcc_version —, and
+// omcid's ONE resolver ranks it (the owner's option or his custom profile's switch > learned > the model > the family) and says it:
+// omcid.json omcc_version.source `line`, `learned` {value, for, was, state, why}, persona.cells[] row omcc from `line`. So what
+// is IN FORCE is read from omcid alone (learned_of). The repair's DECISION MEMORY stays the assistant's record, assistant.state
+// `auto["reg.deact_omcc"]` (fixes.uc auto(): when, for which line state, the experiment, the outcome — one try per boot, never
+// again for a line state where it did not hold or the owner took it back; CODES.md §9)
+const AUTO_CODE = 'reg.deact_omcc', AUTO_ID = 'auto.deact_omcc', AUTO_KEY = 'gpon.onu.omcc_version', LEARN_KEY = 'gpon.onu.omcc_learned';
+function auto_rec(inp) {
+	const r = dig(inp.state, 'auto', AUTO_CODE);
+	return (type(r) == 'object' && type(r.outcome) == 'string' && type(r.to) == 'string') ? r : null;
+}
+// omcid's learned OMCC version as it reports it (omcid.json omcc_version.learned) | null = none stored / no live omcid
+function learned_of(inp) {
+	const l = dig(live(inp, 'omcid'), 's', 'omcc_version', 'learned');
+	return (type(l) == 'object' && type(l.state) == 'string') ? l : null;
+}
+// the learned version IN FORCE (omcid presents and runs it): { to, was (int|null), for } | null
+function auto_in_force(inp) {
+	const l = learned_of(inp);
+	if (!l || l.state != 'in_force' || dig(live(inp, 'omcid'), 's', 'omcc_version', 'source') != 'line')
+		return null;
+	return { to: '' + l.value, was: (l.was != null && match('' + l.was, /^[0-9]+$/)) ? int(l.was) : null, for: l['for'] };
+}
+// the OMCC version in force is the OWNER's own (precedence: the owner's option or his custom profile's switch > the module's
+// learned version > the model's > the family's): the identity row omcc says `unit` or `profile` (persona.json; else omcid.json's
+// source `uci`), or omcid says a stored learned version is outranked by the owner (learned.state `owner`: his switch on the row).
+// The module never writes the owner's option (AO2): a value there is his — typed, or his click of the finding's fix
+function omcc_owner(inp) {
+	const f = in_force(inp, 'omcc');
+	const from = (type(f) == 'object' && type(f.from) == 'string') ? f.from :
+		(dig(live(inp, 'omcid'), 's', 'omcc_version', 'source') == 'uci') ? 'unit' : null;
+	return from == 'unit' || from == 'profile' || dig(learned_of(inp), 'state') == 'owner';
+}
+
+// a row's control (the contract's `control`): its kind and form -> { type: flag | choice | number | text, choices?, min?, max? }
+function rescue_control(r, P) {
+	const f = r.form ?? '', a = split(f, ':');
+	if (r.kind == 'flag')
+		return { type: 'flag' };
+	if (a[0] == 'enum' || a[0] == 'enumi')
+		return { type: 'choice', choices: map(split(a[1] ?? '', '|'), (w) => ({ value: w, label: w })) };
+	if (a[0] == 'omcc')
+		return { type: 'choice', choices: map(split(a[1] ?? '', ','), (w) => ({ value: w, label: w })) };
+	if (r.key == 'gpon.onu.mib_file') {
+		const n = sort(filter(fs.lsdir(P.root + '/etc/mibs') ?? [], (x) => match(x, /\.ini$/)));
+		if (length(n))
+			return { type: 'choice', choices: map(n, (w) => ({ value: w, label: w })) };
+	}
+	if (a[0] == 'uint' || a[0] == 'num')
+		return { type: 'number', min: int(a[1] ?? 0), max: int(a[2] ?? 0) };
+	return { type: 'text' };
+}
+
+// THE LIST (luci.gpon rescue_get's `settings`, the contract of W1461 LR1): every row with a stage that is a last-resort one or
+// that a current finding proposes, in the registry's order, then the IOP bits whose effect is decoded. findings: the diagnosis' (their fixes give
+// `suggested`: ONE fix per finding, the finding's own value). inp: collect()'s (or rescue_inputs()'s) — keys, rescue_values,
+// omcid, persona, state, trial. [] when the registry could not be read
+function rescue_list(inp, findings) {
+	const K = inp.keys;
+	if (!K)
+		return [];
+	const sug = {};
+	for (let f in (type(findings) == 'array') ? findings : [])
+		if (type(f) == 'object' && type(f.fix) == 'object' && f.fix.kind == 'uci')
+			for (let p in (type(f.fix.uci) == 'array') ? f.fix.uci : [])
+				if (type(p) == 'array' && length(p) >= 4 && !sug[p[0] + '.' + p[1] + '.' + p[2]])
+					sug[p[0] + '.' + p[1] + '.' + p[2]] = { finding: f.code, id: f.id, value: p[3], applied: !!f.applied };
+	const mine = module_keys(inp), vals = inp.rescue_values ?? {};
+	const out = [];
+	for (let k in K.order) {
+		const r = K.rows[k];
+		if (!r.stage || (!r.rescue && !sug[k]))
+			continue;
+		const stored = vals[k];
+		const set = stored != null && !(r.def ? (index(r.def, stored) >= 0) : false);
+		const f = rescue_in_force(inp, k);
+		const dflt = r.def ? (filter(r.def, (x) => x != null)[0] ?? null) : null;
+		let by = null;
+		const au = (k == AUTO_KEY) ? auto_in_force(inp) : null;
+		if (au)
+			by = 'auto';                       // W1462 AO: chosen by the module itself (fixes.uc auto)
+		else if (set)
+			by = mine[k] ? 'module' : 'you';
+		else if (f && f.from && f.value != null && f.value != dflt)
+			by = SOURCE_BY[f.from] ?? null;
+		out[length(out)] = { key: k, stage: r.stage, title: r.label, helps: r.helps, detail: r.tech, untested: r.untested,
+			state: { value: (stored != null) ? stored : f ? f.value : dflt, default: dflt, set: set, by: by,
+				...(au ? { chosen: { code: AUTO_CODE, id: AUTO_ID, was: au.was } } : {}) },
+			control: rescue_control(r, inp.P), restarts_line: r.effect == 'reregister' || !!r.flags.olt,
+			suggested: sug[k] ? { finding: sug[k].finding, id: sug[k].id, value: sug[k].value } : null };
+	}
+	const iop = rescue_iop(inp), lt = inp.P ? rescue_iop_trial(inp.P) : null;
+	for (let b in K.bits) {
+		// W1461 LR2: a bit whose effect on the traffic is not decoded (the registry's known false) is NO last-resort setting —
+		// nobody can say when it may help — whatever members its row carries (key_guide.py X refuses them there too)
+		if (!b.known || !b.stage)
+			continue;
+		const on = lt ? !!(lt.mask & b.bit) : iop ? !!(iop.value & b.bit) : false;
+		out[length(out)] = { key: sprintf('iop:0x%02x', b.bit), stage: b.stage, title: b.label, helps: b.helps, detail: b.tech,
+			untested: b.untested, state: { value: on, default: false, set: on,
+				by: on ? (lt ? 'module' : (SOURCE_BY[iop.from] ?? null)) : null },
+			control: { type: 'flag' }, restarts_line: true, suggested: null };
+	}
+	return out;
+}
+
+// what a report's summary line says of THE LIST (assist.json `last_resort`, the logger's INDEX.txt last_resort=): the settings
+// not at their default and who set each — every one is a case the automation missed. The keys only: no value (a value may be
+// personal, the key never is)
+function last_resort_of(list) {
+	// (W1462 AO2: and the module's own choice in force — `auto`, in its own options: the owner's slot is not set)
+	const set = filter(list, (x) => x.state.set || x.state.by == 'auto');
+	return { line: length(set) ? join('; ', map(set, (x) => sprintf('%s (%s)', x.key, x.state.by ?? 'unknown'))) : 'none',
+		settings: map(set, (x) => ({ key: x.key, by: x.state.by })) };
+}
+
+// the last-resort list's light inputs (luci.gpon rescue_get with its cached diagnosis: no recording, no live samples) — the
+// registry, the stored values, omcid's two documents, the assistant's records and the journal's open trial
+function rescue_inputs(opts) {
+	opts = opts ?? {};
+	const P = paths(opts.root ?? getenv('OMCI_ASSIST_ROOT') ?? '');
+	const rd = (type(opts.read_json) == 'function') ? opts.read_json : null;
+	const inp = { P: P };
+	const od = doc(P.omcid_doc, 'omcid', rd);
+	if (od != null)
+		od.alive = alive(P, od.pid);
+	inp.omcid = od;
+	const pd = doc(P.persona_doc, 'omcid', rd, 'persona');
+	if (pd != null)
+		pd.alive = alive(P, pd.pid);
+	inp.persona = pd;
+	inp.state = read_state(P);
+	inp.trial = trial_of(P);
+	inp.keys = read_keys(P);
+	inp.rescue_values = read_rescue_values(P, inp.keys);
+	return inp;
+}
+
+// W1461 LR1 (the design §4): a finding whose fix sets a last-resort setting the registry marks `untested` says so — `untested`
+// (the chip "Untested on our lines") and one sentence that it is a last-resort try (fix.note). Its RISK stays its own (the
+// coordinator, r701 bless: the specific warning — the launch power changes, the module re-registers — is worth more than the
+// generic one): risk_of below shows "Untested" as the risk only where the fix has none of its own (safe)
+const UNTESTED_NOTE = 'This is a last-resort try: no line has shown yet that it helps.';
+function mark_untested(inp, findings) {
+	const K = inp.keys;
+	if (!K)
+		return;
+	for (let f in findings) {
+		if (f.fix.kind != 'uci')
+			continue;
+		for (let p in (type(f.fix.uci) == 'array') ? f.fix.uci : []) {
+			const r = K.rows[p[0] + '.' + p[1] + '.' + p[2]];
+			if (r && r.stage && r.untested) {
+				f.fix.untested = true;
+				f.fix.note = UNTESTED_NOTE;
+			}
+		}
+	}
+}
+
+// W1461 LR1 (the design §4 a; DATA: the line filed as 2026-12-06_r696_sa_huawei_b, and _c the same line at OMCC 128): a Huawei
+// OLT deactivates a module presenting itself as a Huawei ONT again and again after its MIB upload, while the module reports an
+// OMCC version other than 0x80 — the deactivation loop (deact_loop: the OLT's Deactivate_ONU-ID for us after an O5 session, the
+// password verdict excluded, FLAP_MIN in the window), on what the module itself observes: the OLT's vendor (OLT-G, else the
+// Service Map's unit rule's), the vendor id it presents (persona.json, else omcid.json), the OMCC version it runs (omcid.json)
+// and a MIB upload of this boot no later than the newest deactivation (omcid.json mib_state). Its fix: the OMCC version 128,
+// on trial (gpon.onu.omcc_version is part of what the OLT sees)
+const DEACT_OMCC_WANT = 128;
+// W1462 AO4: THE OMCC VERSION THE OLT READS — omcid.json omcc_version.presented (omcid's one statement: the identity's cell in
+// force, else the version run); an omcid before it: the option's value, as before
+function omcc_presented(om) {
+	const p = dig(om, 's', 'omcc_version', 'presented');
+	return (type(p) == 'int') ? p : dig(om, 's', 'omcc_version', 'value');
+}
+// W1462 AO: the module's own try of 128 on this line that did not hold (its record: reverted / failed) — one evidence line
+function auto_tried(inp) {
+	const r = auto_rec(inp);
+	if (!r || (r.outcome != 'reverted' && r.outcome != 'failed'))
+		return [];
+	return [ evidence('ev.auto_tried', { outcome: r.outcome },
+		'The module already tried protocol version 128 by itself on this line: the OLT kept switching it off then too.') ];
+}
+function find_deact_omcc(inp, out, dl) {
+	if (!dl || dl.deactivations < FLAP_MIN || dl.last_ms == null)
+		return;
+	const om = live(inp, 'omcid');
+	// (W1462 AO4: the version the module PRESENTS — ONU2-G attribute 2, what the OLT reads — never the option's `value`: with the
+	// option unset a Huawei model's or family's cell is presented (133) while omcid runs 160; a model presenting 128 already is
+	// no case of this finding)
+	const omcc = omcc_presented(om);
+	if (type(omcc) != 'int' || omcc == DEACT_OMCC_WANT)
+		return;
+	const o = olt_of(inp);
+	const olt_v = o.known ? o.vendor_id : dig(om, 's', 'td_unit', 'olt_vendor');
+	const own = dig(in_force(inp, 'vendor_id'), 'value') ?? dig(om, 's', 'identity', 'vendor_id');
+	const up = dig(om, 's', 'mib_state', 'upload', 'last_mono_ms');
+	// (W1462 AO; DATA, the line filed as 2026-12-06_r696_ds8_omcc160_b: the OLT re-provisions the module at every registration —
+	// Deactivate_ONU-ID at 289.94 s, MIB resets at 285 / 291 s, an upload at 292 s — so between a session's upload and its
+	// deactivation the NEWEST upload follows the newest deactivation, and the finding went away for ~4 s of every ~6. An OLT that
+	// reset the MIB at least as often as the loop's count uploaded before an earlier deactivation)
+	const resets = dig(om, 's', 'mib_state', 'resets', 'olt');
+	if (olt_v != 'HWTC' || own != 'HWTC' || type(up) != 'int' || up <= 0 ||
+	    (up > dl.last_ms && !(type(resets) == 'int' && resets >= FLAP_MIN)))
+		return;
+	const st = dig(live(inp, 'events'), 's', 'ploam_state', 'current');
+	push(out, finding('reg.deact_omcc', (st == 5) ? 'warn' : 'err', 'registered', 'reg.deact_omcc',
+		{ deactivations: dl.deactivations, omcc: omcc, want: DEACT_OMCC_WANT, olt_vendor: olt_v, presented_vendor: own },
+		'The OLT switches this module off again and again shortly after it registers.',
+		sprintf('Huawei OLTs do this when a module presents itself as a Huawei device with another protocol version than ' +
+			'%d. The module reports %d now; it can report %d and then re-registers with the OLT. ', DEACT_OMCC_WANT, omcc,
+			DEACT_OMCC_WANT) + TRIAL_TEXT,
+		[ evidence('ev.deactivations', { deactivations: dl.deactivations },
+			sprintf('The OLT switched the module off %d times in the last 10 minutes, each time after it had registered.',
+				dl.deactivations)),
+		  evidence('ev.omcc_version', { omcc: omcc },
+			sprintf('The module reports protocol version %d to a Huawei OLT while presenting itself as a Huawei device.', omcc)),
+		  ...auto_tried(inp) ],
+		{ tier: 2, kind: 'uci', label_code: 'fix.set_omcc', label: sprintf('Report protocol version %d', DEACT_OMCC_WANT),
+		  uci: [ [ 'gpon', 'onu', 'omcc_version', '' + DEACT_OMCC_WANT ] ], effect: 'reregister', observe_first: false }));
+}
+
+// W1462 AO (part B; DATA: the r696 report of the line filed as 2026-12-06_r696_ds8_omcc160_b — its assist.json had the registered
+// stage reg.flap, `loops.deactivations` 3 and NO finding: r696 had no card for a deactivation loop, and reg.flap's words say
+// "check the fibre"): the deactivation loop that reg.deact_omcc does not explain — the OLT's own Deactivate_ONU-ID after each
+// registration, said as what it is. No fix: nothing the module observes says what the OLT wants
+function find_deact_loop(inp, out, dl) {
+	if (!dl || dl.deactivations < FLAP_MIN || length(filter(out, (f) => f.code == 'reg.deact_omcc')))
+		return;
+	const st = dig(live(inp, 'events'), 's', 'ploam_state', 'current');
+	push(out, finding('reg.deact_loop', (st == 5) ? 'warn' : 'err', 'registered', 'reg.deact_loop',
+		{ deactivations: dl.deactivations, refused_writes: dl.refused_writes },
+		'The OLT switches this module off again and again shortly after it registers.',
+		'Each time the OLT sends the module its own message to stop. The fibre and the light are not the cause. ' +
+		'The OLT does not say why, and the services it sets up last only seconds.',
+		[ evidence('ev.deactivations', { deactivations: dl.deactivations },
+			sprintf('The OLT switched the module off %d times in the last 10 minutes, each time after it had registered.',
+				dl.deactivations)),
+		  ...auto_tried(inp) ]));
+}
+
+// W1461 LR1 (the design §5): an applied fix names the setting it changed (`key`, the first one) and, for a last-resort setting
+// (a row with a stage) whose value is no personal data, the value before and after (`from`, `to`: null = absent). Personal:
+// a credential (no secret row has a stage) and the firmware version reported for the operator's image, an identity value of
+// the operator's ONT (gpon.onu.olt_fw_version) — that one goes without its values. A trial's values are the journal's own
+// record's (its history keeps them as personal: agent.json), so a trial names its key alone
+const VALUE_PERSONAL = { 'gpon.onu.olt_fw_version': true };
+function fix_change(inp, r) {
+	const c = (type(r.uci) == 'array' && type(r.uci[0]) == 'array' && length(r.uci[0]) >= 5) ? r.uci[0] : null;
+	if (!c)
+		return {};
+	const key = c[0] + '.' + c[1] + '.' + c[2];
+	const row = inp.keys ? inp.keys.rows[key] : null;
+	if (!row || !row.stage || row.flags.secret || VALUE_PERSONAL[key])
+		return { key: key };
+	return { key: key, from: (c[3] == null) ? null : '' + c[3], to: (c[4] == null) ? null : '' + c[4] };
+}
 function applied_fixes(inp) {
 	const out = [];
 	for (let id in sort(keys(inp.state.fixes))) {
 		const r = inp.state.fixes[id];
-		push(out, { id: id, code: r.code, kind: r.kind, tier: r.tier, time_s: r.time_s, mode: r.mode ?? 'apply' });
+		push(out, { id: id, code: r.code, kind: r.kind, tier: r.tier, time_s: r.time_s, mode: r.mode ?? 'apply', ...fix_change(inp, r) });
 	}
 	const t = inp.trial;
-	if (t && !inp.state.fixes[t.id])
-		push(out, { id: t.id, code: t.code, kind: 'trial', tier: 2, time_s: t.time_s, mode: 'trial' });
+	if (t && !inp.state.fixes[t.id]) {
+		const k = (type(t.changes) == 'array' && length(t.changes) && substr(t.changes[0].target, 0, 4) == 'uci:') ?
+			substr(t.changes[0].target, 4) : null;
+		push(out, { id: t.id, code: t.code, kind: 'trial', tier: 2, time_s: t.time_s, mode: 'trial', ...(k ? { key: k } : {}) });
+	}
+	// W1462 AO: the module's own repair in force (its trial, or kept) — `by` module, the version it replaced (`was`) and its
+	// values (the OMCC version is no personal value); its Undo is undo('auto.deact_omcc'), which also forgets it for this line
+	const au = auto_in_force(inp);
+	if (au) {
+		// (one entry: while its trial still runs, the trial's own entry gives way to it)
+		const i = index(map(out, (x) => x.id), AUTO_ID);
+		const rec = auto_rec(inp);
+		if (i >= 0)
+			splice(out, i, 1);
+		push(out, { id: AUTO_ID, code: AUTO_CODE, kind: 'auto', tier: 2, time_s: rec ? (rec.time_s ?? null) : null, mode: 'auto',
+			by: 'module', key: LEARN_KEY, to: au.to, was: au.was });
+	}
 	return out;
 }
 
@@ -3777,6 +4279,8 @@ function diagnose(inp) {
 	}
 	find_reset_loop(inp, findings, rl, olt_vendor);    // W943
 	const dl = deact_loop(inp);                        // TASKS #697 (W1096): the deactivation loop (assist.json `loops`)
+	find_deact_omcc(inp, findings, dl);                // W1461 LR1: that loop on a Huawei OLT, at another OMCC version than 0x80
+	find_deact_loop(inp, findings, dl);                // W1462 AO (B): any other deactivation loop, said as the OLT's decision
 	find_host_serial(inp, findings);                   // #597 FD3 / IO5 (W771)
 	find_ranging_loop(inp, findings);                  // #599 FD5 (W774): a repeated O4->O2 ranging loop
 	find_header_clip(inp, findings);                   // #599 W773 §4.8: the upstream burst-preamble budget over 1024 bits
@@ -3793,10 +4297,14 @@ function diagnose(inp) {
 	const svc0 = stage_service(inp, omci, findings);
 	const traffic = stage_traffic(inp, svc0);
 	const svc = service_after_traffic(inp, svc0, traffic, findings);       // TASKS #660 (W934): observed traffic outranks
+	mark_untested(inp, findings);                      // W1461 LR1: a fix of an untested last-resort setting says so
 	// applied: the state file has a record of the fix, or the journal's open trial names it (an identity fix: mode `trial`)
 	const af = applied_fixes(inp);
 	const byid = {};
 	for (let a in af) byid[a.id] = a;
+	// W1462 AO: the module's own repair in force applies the finding it repairs (its trial runs under that finding's id)
+	if (byid[AUTO_ID] && !byid[AUTO_CODE])
+		byid[AUTO_CODE] = byid[AUTO_ID];
 	for (let f in findings) {
 		const a = byid[f.id];
 		f.applied = !!a;
@@ -3832,7 +4340,10 @@ function diagnose(inp) {
 		inputs: { missing: expected_missing(inp), not_running: inp.stale },
 		// TASKS #697: the line's loops, present when it shows one — a reset loop (omci.reset_loop) or a deactivation loop
 		...((rl || dl) ? { loops: { reset_loop: !!rl, deactivations: dl ? dl.deactivations : 0,
-			refused_writes: dl ? dl.refused_writes : 0 } } : {})
+			refused_writes: dl ? dl.refused_writes : 0 } } : {}),
+		// W1461 LR1: the last-resort settings in force and who set each (present when the registry was read): the logger's
+		// summary line last_resort=, tester_report.py's SUMMARY
+		...(inp.keys ? { last_resort: last_resort_of(rescue_list(inp, findings)) } : {})
 	};
 }
 
@@ -3861,7 +4372,15 @@ return {
 	paths: paths, collect: collect, diagnose: diagnose, run: run, use_kb: use_kb, bus_use: bus_use, bus: bus,
 	explain_refusals: explain_refusals, refusal_inputs: refusal_inputs,
 	readjson: readjson, read_state: read_state, trial_of: trial_of, trial_note: trial_note, assistant_trial: assistant_trial, shellquote: shellquote, alive: alive, dig: dig, read_uptime: read_uptime,
+	// W1461 LR1: the registry and the last-resort list (fixes.uc rescue_get / rescue_try / rescue_undo, identity_options)
+	read_keys: read_keys, keys_parse: keys_parse, rescue_list: rescue_list, rescue_stuck: rescue_stuck, rescue_inputs: rescue_inputs, rescue_iop_trial: rescue_iop_trial,
+	last_resort_of: last_resort_of,
 	olt_of: olt_of,
+	// W1462 AO: the module's own repair (fixes.uc auto / undo): its record, whose the OMCC is, the loop
+	auto_rec: auto_rec, auto_in_force: auto_in_force, learned_of: learned_of, omcc_owner: omcc_owner, deact_loop: deact_loop,
+	omcc_presented: omcc_presented,
+	in_force: in_force, live: live, AUTO_CODE: AUTO_CODE, AUTO_ID: AUTO_ID, AUTO_KEY: AUTO_KEY, LEARN_KEY: LEARN_KEY,
+	FLAP_MIN: FLAP_MIN,
 	// fixes.uc's attempt rule reads the OLT's rejections with the registration stage's own readers (one copy); its identity ask
 	// fills a device's label values from library.json (W1189)
 	ploam_facts: ploam_facts, stop_is_ours: stop_is_ours, PASSWORD_WINDOW_MS: PASSWORD_WINDOW_MS,

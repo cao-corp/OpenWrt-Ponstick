@@ -25,6 +25,8 @@
 #include "omcid_mcast.h"   /* igmp_version live override */
 #include "omcid_persona.h" /* W1447 part FH: the classes that state a service (the trigger) */
 #include "omcid_tv.h"      /* TASKS #750: ... the TV channels among its groups (omcid_tv_channels) */
+#include "omcid_qos.h"     /* W1457 UC: the unit of the OLT's traffic descriptors (td_unit, each rate's unit) */
+#include "omcid_alu.h"     /* W1462 A1: the tag operations a G-010G-R's ALU 4.0 rule decided (igmp.by) */
 #include "../common/omng_status.h"
 #include "sysglue/omcid_rb.h"
 #include <stdio.h>
@@ -214,8 +216,9 @@ static void router_json(const struct omcid_rb_ops *rb, const struct omcid_pl_svc
 
 /* TASKS #717 (W1123): how the service reaches the router and whose choice that is — {choice, by, olt_vid}: choice `tagged`
  * (the OLT's VID as it is) · `untagged` · `vlan` (another VID: `router.vid`) · `any` (every VID crosses) · `none` (not
- * delivered) · null (`delivered` unknown); by `engine` / `owner` (a row of the owner's uvlan / tvlan gives it its pair);
- * olt_vid the operator VID an owner's choice keys on (null: the service has none of its own — not choosable) */
+ * delivered) · null (`delivered` unknown) · `stacked` (W1451 QQ3: two tags at the router — the owner's outer tag `outer` over
+ * olt_vid, tvlan outer.V:V); by `engine` / `owner` (a row of the owner's uvlan / tvlan gives it its pair); olt_vid the operator
+ * VID an owner's choice keys on (null: the service has none of its own — not choosable); outer the owner's outer VID (null: none) */
 static void delivery_json(const struct omcid_rb_ops *rb, const struct omcid_pl_svc *s)
 {
 	rb->table_open(rb->u, "delivery");
@@ -228,6 +231,39 @@ static void delivery_json(const struct omcid_rb_ops *rb, const struct omcid_pl_s
 		rb->u32(rb->u, "olt_vid", (u32)s->d_olt_vid);
 	else
 		rb->null(rb->u, "olt_vid");
+	if (s->d_outer)
+		rb->u32(rb->u, "outer", s->d_outer);
+	else
+		rb->null(rb->u, "outer");
+	rb->table_close(rb->u);
+}
+
+/* TASKS #878 item 1 (W1460 part H1): the 802.1p mapper's p-bit gap of a service (reason pbit_gap; omcid_place.h struct
+ * omcid_pl_svc gap) — null on every other service: {pbit, slots, to_pbit, router_vid, router_own, unmarked}. pbit the p-bit
+ * the router's frames reach the mapper with; slots the p-bits that name a GEM port with an upstream direction (sorted, [] =
+ * none); to_pbit the slot the owner's re-marking takes (null: none has a GEM port); router_vid the router form judged (a VID,
+ * untagged); router_own the p-bit is the router's own (a frame sent with another priority keeps it); unmarked the frames reach
+ * the mapper untagged (its unmarked frame option gave the p-bit) */
+static void gap_json(const struct omcid_rb_ops *rb, const struct omcid_pl_svc *s)
+{
+	if (!s->gap.has) {
+		rb->null(rb->u, "pbit_gap");
+		return;
+	}
+	rb->table_open(rb->u, "pbit_gap");
+	rb->u32(rb->u, "pbit", s->gap.pbit);
+	rb->array_open(rb->u, "slots");
+	for (u8 b = 0; b < 8; b++)
+		if (s->gap.slots & (1u << b))
+			rb->u32(rb->u, NULL, b);
+	rb->array_close(rb->u);
+	if (s->gap.to_pbit >= 0)
+		rb->u32(rb->u, "to_pbit", (u32)s->gap.to_pbit);
+	else
+		rb->null(rb->u, "to_pbit");
+	vid_json(rb, "router_vid", s->gap.router_vid);
+	rb->boolean(rb->u, "router_own", s->gap.router_own);
+	rb->boolean(rb->u, "unmarked", s->gap.unmarked);
 	rb->table_close(rb->u);
 }
 
@@ -355,6 +391,24 @@ static void igmp_json(const struct omcid_rb_ops *rb, const struct omcid_pl_svc *
 		rb->null(rb->u, "ds_ctrl");
 	}
 	rb->u32(rb->u, "groups", g->groups);
+	/* W1462 A1 (TASKS #862): PRESENT ONLY where a G-010G-R's ALU 4.0 rule decided a tag operation (omcid_alu.h) — `us` / `ds`,
+	 * each {class, inst} of the ME that decided it; absent otherwise, so every other line's document stays as it was */
+	if (g->has_prof && g->alu) {
+		rb->table_open(rb->u, "by");
+		if (g->alu & OMCID_ALU_US) {
+			rb->table_open(rb->u, "us");
+			rb->u32(rb->u, "class", 65297);
+			rb->u32(rb->u, "inst", g->alu_us);
+			rb->table_close(rb->u);
+		}
+		if (g->alu & OMCID_ALU_DS) {
+			rb->table_open(rb->u, "ds");
+			rb->u32(rb->u, "class", 65305);
+			rb->u32(rb->u, "inst", g->alu_ds);
+			rb->table_close(rb->u);
+		}
+		rb->table_close(rb->u);
+	}
 	rb->table_close(rb->u);
 }
 
@@ -465,7 +519,8 @@ static void traffic_json(const struct omcid_rb_ops *rb, const struct omcid_pl_sv
 	rb->table_close(rb->u);
 }
 
-/* a provisioned rate pair (ME 280: bytes per second) or null */
+/* a provisioned rate pair or null: cir / pir AS THE OLT SENT THEM (ME 280 attrs 1 / 2, no unit: the map's ONE td_unit says the
+ * unit they are read in — W1457 UC) and pir_kbps, the limit as programmed in kbit/s (0 = no limit sent) */
 static void rate_json(const struct omcid_rb_ops *rb, const char *name, bool has, const struct omcid_pl_rate *r)
 {
 	if (!has) {
@@ -475,6 +530,7 @@ static void rate_json(const struct omcid_rb_ops *rb, const char *name, bool has,
 	rb->table_open(rb->u, name);
 	rb->u32(rb->u, "cir", r->cir);
 	rb->u32(rb->u, "pir", r->pir);
+	rb->u32(rb->u, "pir_kbps", omcid_td_kbit(r->pir, omcid_td_unit_now()->kbit));
 	rb->table_close(rb->u);
 }
 
@@ -593,8 +649,13 @@ static void map_json(const struct omcid_rb_ops *rb)
 		rb->null(rb->u, "lan");
 	}
 	untagged_json(rb, m);   /* W1090 (TASKS #692) */
+	if (m->compiled && m->dbl)   /* W1451 QQ2: the router's double-tagged frames no row names (omcid_place.h map.dbl) */
+		rb->str(rb->u, "double_tagged", m->dbl);
+	else
+		rb->null(rb->u, "double_tagged");
 	check_json(rb, m);
 	omcid_present_not_run_render(rb);   /* W1440 S4c: "configured, not run as asked" (W1439 FHB: and the engine's own carries) */
+	omcid_td_unit_render(rb, "td_unit");   /* W1457 UC: the unit the OLT's limits are read in, who chose it, why */
 	rb->array_open(rb->u, "services");
 	for (u32 i = 0; m->compiled && i < m->nsvc; i++) {
 		const struct omcid_pl_svc *s = &m->svc[i];
@@ -658,6 +719,19 @@ static void map_json(const struct omcid_rb_ops *rb)
 			rb->table_close(rb->u);
 		}
 		rb->array_close(rb->u);
+		rb->array_open(rb->u, "stacked");   /* W1451 QQ2: its two-tag forms (omcid_place.h struct omcid_pl_stk) */
+		for (u8 k = 0; k < s->nstk; k++) {
+			rb->table_open(rb->u, NULL);
+			vid_json(rb, "router_outer", s->stk[k].router_outer);
+			vid_json(rb, "olt_outer", s->stk[k].olt_outer);
+			vid_json(rb, "inner", s->stk[k].inner);
+			if (s->stk[k].tpid >= 0)
+				rb->u32(rb->u, "tpid", (u32)s->stk[k].tpid);
+			else
+				rb->null(rb->u, "tpid");
+			rb->table_close(rb->u);
+		}
+		rb->array_close(rb->u);
 		rb->str(rb->u, "role", s->role);
 		rb->str(rb->u, "delivered", s->delivered);
 		omcid_rb_kstr(rb, "why", s->why);
@@ -691,6 +765,7 @@ static void map_json(const struct omcid_rb_ops *rb)
 		router_json(rb, s);
 		delivery_json(rb, s);   /* TASKS #717 (W1123) */
 		host_json(rb, s);
+		gap_json(rb, s);        /* TASKS #878 item 1 (W1460 H1): the mapper's p-bit gap, null when none */
 		rb->table_close(rb->u);
 	}
 	rb->array_close(rb->u);
@@ -730,6 +805,10 @@ static void map_json(const struct omcid_rb_ops *rb)
 			rb->str(rb->u, "router_vid", "none");   /* W1437: "x:V", not delivered */
 		else
 			rb->u32(rb->u, "router_vid", t->from_vid);
+		if (omcid_vid_map_stacked(t))   /* W1451 QQ3: "S.V:V", the owner's outer tag S over router_vid */
+			rb->u32(rb->u, "router_outer", t->outer);
+		else
+			rb->null(rb->u, "router_outer");
 		if (t->from_pcp >= 0)
 			rb->u32(rb->u, "router_pcp", (u32)t->from_pcp);
 		else

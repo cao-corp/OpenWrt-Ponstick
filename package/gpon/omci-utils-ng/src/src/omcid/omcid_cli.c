@@ -1253,8 +1253,14 @@ static void c_ims(struct cli *c, char *args)
 		pr(c, "%s", omcid_cli_usage_ims);
 		return;
 	}
-	if (c->ctx)
+	if (c->ctx) {
 		c->ctx->iop_mask = (c->ctx->iop_mask | set) & ~clr;
+		/* W1457 UC: a mask typed here is the owner's; the traffic descriptors follow at once (stock2 left the ones already
+		 * programmed in the old unit until the OLT's next Set of each) — OMCID-FIX(td unit chosen) */
+		c->ctx->iop_by = OMCID_IOP_BY_OWNER;
+		if (c->mib && ((set | clr) & 0x10u))   /* (the rate_x125 bit typed: the descriptors follow) */
+			omcid_td_unit_refresh(c->ctx, c->mib);
+	}
 	pr(c, "errorcode=%d \n", c->ctx ? CE_OK : -3);
 }
 

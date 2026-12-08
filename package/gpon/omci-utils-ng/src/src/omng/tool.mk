@@ -107,6 +107,8 @@ OMNG_INC                  += -Isrc/stick_id
 # TASKS #543 (W637): `omng reboot_unit --why TEXT`, the ONE reboot mechanism (src/common/omng_reboot.h) for luci.gpon and the
 # shell (src/reboot_unit/tool.mk); monitor, config_onu and sfp_i2c reach the same shared module directly
 OMNG_APPLETS              += reboot_unit
+# W1451 FWC: `omng olt_image follow [--wait] | sink`, an OLT-pushed image out of the module while it arrives (src/olt_image/tool.mk)
+OMNG_APPLETS              += olt_image
 # TASKS #520: `omng mib …`, the MIB viewer's producer — the applet execs the ucode CLI /usr/bin/omci_mib (src/mib/tool.mk)
 OMNG_APPLETS              += mib
 # TASKS #539: `omng goi_decode`, the goi_config calibration decoded as stock optic config_apply consumes it

@@ -640,7 +640,7 @@ return view.extend({
 			[ 'asc0', null, onu ], [ 'reboottry', null, onu ], [ 'rebootcause', null, onu ],
 			[ 'nSerial', 's', onu ], [ 'nPassword', 's', onu ], [ 'gSerial', 's', onu ], [ 'ethaddr', 's', onu ], [ 'omci_loid', 's', onu ],
 			[ 'omci_lpwd', 's', onu ], [ 'goi_config', 's', goi ], [ 'goi_calibrated', 's', goi ], [ 'sfp_a0_low_128', 's', onu ],
-			[ 'sfp_a2_info', 's', onu ], [ 'ssh_username', 's', null ], [ 'ssh_password', 's', null ], [ 'ssh_public_key', 's', null ], [ 'serial#', 's', null ]
+			[ 'sfp_a2_info', 's', onu ], [ 'sfp_snapshot', 's', null ], [ 'ssh_username', 's', null ], [ 'ssh_password', 's', null ], [ 'ssh_public_key', 's', null ], [ 'serial#', 's', null ]
 		].filter(function(r) { return r[1] !== 's' || ((self.st.secrets || {})[r[0]] || {}).present || [ 'nSerial', 'nPassword', 'ethaddr', 'goi_config' ].indexOf(r[0]) >= 0; });
 		return E('div', {}, [
 			E('p', { 'class': 'gub-note' }, [ _('Other pages own these: change them there.') ]),

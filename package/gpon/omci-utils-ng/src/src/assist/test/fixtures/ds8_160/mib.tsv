@@ -1,0 +1,11 @@
+kind	t_s
+reset	25
+reset	31
+reset	37
+upload	38
+reset	79
+reset	85
+upload	86
+reset	285
+reset	291
+upload	292

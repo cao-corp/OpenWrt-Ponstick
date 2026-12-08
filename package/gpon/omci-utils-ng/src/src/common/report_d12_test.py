@@ -16,6 +16,9 @@ omcid.json's own: the fixture's omcid.json has none — "no MIB key"); the snaps
 `===== omci-ng service_map.json` and `===== omci-ng mib.json` sections parsed.
 CHECKS (both modes):
   services the Service Map section is there; its services, router point and conflicts equal the fixture's
+  olt_req  (W1451 AL) omcid's olt_requests.json after a pushed firmware is collected; sw_download's diagnostic members (format,
+           first bytes, how the version was found, kept_as, the stream's and the sink's state) are kept; its version, release
+           and sink target only with consent
 CHECKS (no consent):
   mib      the section is there; every ME of the fixture, by class + instance; every value classed diagnostic keeps raw / v /
            rows as the fixture has them — an ME 171 rule's 32 hex digits included (pon_watch's hex rule exempts them, hexok);
@@ -91,6 +94,33 @@ CRED_CHANGE = {"schema": "omci-ng/1", "tool": "cred_change", "version": "omci-ut
                                "logical_id": {"set": False, "was_set": True, "changed": True},
                                "logical_id_auth": {"set": True, "was_set": False, "changed": True}},
                "uptime_s": 0, "updated_s": 42}
+# W1451 AL: omcid's olt_requests.json after a pushed firmware (W1451 FWB / FWC: the members a report must carry). Its version,
+# the HWNP release string, the image hash, the uImage name and the sink's target are PERSONAL (the schema's class: they name the
+# operator's firmware and the owner's host); the format, first bytes, how the version was found, where the copy went, the
+# stream's and the sink's state are DIAGNOSTIC — kept in both modes. Synthetic values (ZQ…, 192.0.2.x)
+OLTREQ_SW = {"mode": "pretend", "started": True, "state": "stored", "instance": 1, "window": 31, "extended": False,
+             "source": "driver", "declared_size": 45987528, "received": 45987528, "windows": 1437, "bad_windows": 0,
+             "outcome": "stored", "crc_olt": "1a2b3c4d", "crc_ours": "1a2b3c4d", "crc_ok": True, "kept": False,
+             "not_kept": "memory_admission", "path": None, "capture": "not_kept", "capture_reason": "memory_admission",
+             "capture_mem_kb": 24128, "sha256": None, "uimage": None, "image_format": "hwnp", "version_source": "hwnp_derived",
+             "version_why": None, "cramfs": None, "version": "ZQ1451VERSN", "tail24": None, "version_derived": True,
+             "release": "ZQ1451RELEASE7", "first_bytes": "48574e50", "kept_as": "ram_and_stream",
+             "stream": {"readers": 1, "state": "complete", "bytes": 45987528, "truncated_why": None, "truncated_at": None},
+             "sink": {"target": "tcp://192.0.2.77:9147", "state": "done", "bytes": 45987528, "error": None},
+             "start_up_s": 100, "end_up_s": 260, "start_wall_s": None, "end_wall_s": None}
+OLTREQ_DOC = {"schema": "omci-ng/1", "tool": "olt_requests", "version": "omci-utils-ng omcid 1", "pid": 1712,
+              "olt_requests": {"counts": {"requests": 3, "remote_debug_sets": 0, "remote_debug_commands": 0,
+                                          "sw_download_starts": 1, "sw_download_ends": 1, "sw_activates": 0, "sw_commits": 0,
+                                          "sw_kept": 0, "sw_failed": 0},
+                               "remote_debug": {"executed": False, "last": None}, "recent": [],
+                               "sw_download": OLTREQ_SW,
+                               "pretend": {"active": False, "running": None, "committed": None, "images": [], "since_wall_s": None},
+                               "remote_control": {"watching": False, "dropped": 0, "items": []},
+                               "logical_id_check": {"status": None, "meaning": None, "n": 0, "first_s": None, "last_s": None}},
+              "uptime_s": 300, "updated_s": 260}
+OLTREQ_PERSONAL = ('version', 'release', 'sink.target')
+OLTREQ_DIAG = ('outcome', 'image_format', 'first_bytes', 'version_source', 'version_why', 'version_derived', 'kept_as',
+               'capture_reason', 'stream.state', 'stream.bytes', 'sink.state', 'sink.bytes', 'sink.error')
 # TASKS #619: omcid's omcid.json (STATUS_SCHEMA §24) — the MIB's structure diagnostic (kept in both modes), the identity texts and
 # bytes personal (only with consent); a document as omcid_cfg_render renders it (the test-omcid-json fixture's shape, shortened)
 OMCID_DOC = {"schema": "omci-ng/1", "tool": "omcid", "version": "omci-utils-ng omcid 1", "pid": 1712,
@@ -197,6 +227,7 @@ def run_case(a, exe, map_name, mib_name, consent, tag):
     open(os.path.join(ng, 'omcid.json'), 'w').write(json.dumps(OMCID_DOC, separators=(',', ':')) + '\n')
     open(os.path.join(ng, 'persona.json'), 'w').write(json.dumps(PERSONA_DOC, separators=(',', ':')) + '\n')
     open(os.path.join(ng, 'owner.json'), 'w').write(json.dumps(OWNER_DOC, separators=(',', ':')) + '\n')
+    open(os.path.join(ng, 'olt_requests.json'), 'w').write(json.dumps(OLTREQ_DOC, separators=(',', ':')) + '\n')
     open(os.path.join(ng, 'zz_d38.json'), 'w').write(json.dumps(D38_DOC, separators=(',', ':')) + '\n')
     out = os.path.join(d, 'once.out')
     argv = [exe, '--once', out, '--dir', os.path.join(d, 'pw'), '--omci-ng-dir', ng, '--omci-trace', '',
@@ -269,6 +300,22 @@ def check(r, a, exe, label=''):
                  [v for v in ids if (v in txt) != consent])
             r.ok(all(v in txt for v in makers), '%s: omcid.json\'s vendor id (a maker code) kept, text and hex, %s (D40)' % (tag, mode),
                  [v for v in makers if v not in txt])
+            sw = ((section(txt, 'olt_requests.json') or {}).get('olt_requests') or {}).get('sw_download')
+            def swget(d, path):
+                for k in path.split('.'):
+                    if not isinstance(d, dict) or k not in d:
+                        return '<absent>'
+                    d = d[k]
+                return d
+            if r.ok(isinstance(sw, dict), '%s: olt_requests.json (%s) is collected with its sw_download (W1451 AL)' % (tag, mode),
+                    txt[txt.find('olt_requests'):][:300]):
+                dlost = [k for k in OLTREQ_DIAG if swget(sw, k) != swget(OLTREQ_SW, k)]
+                r.ok(not dlost, '%s: sw_download (%s) keeps the pushed firmware\'s diagnostic members: format, first bytes, how the '
+                     'version was found, where the copy went, the stream\'s and the sink\'s state (W1451 AL)' % (tag, mode), dlost)
+                pv = [k for k in OLTREQ_PERSONAL if (swget(sw, k) == swget(OLTREQ_SW, k)) != consent]
+                leak = [v for v in ('ZQ1451VERSN', 'ZQ1451RELEASE7', '192.0.2.77') if (v in txt) != consent]
+                r.ok(not pv and not leak, '%s: sw_download\'s version, release and sink target %s (W1451 AL)' % (
+                    tag, 'kept with consent' if consent else 'in no report without consent'), (pv, leak))
             d38f = [f for c in (D38_LOID, D38_LPWD) for f in (c, c.encode().hex(), c.encode().hex().upper()) if f in txt]
             r.ok(od is not None and not d38f, '%s: omcid.json\'s LOID pair (secret) in no report, %s (D38)' % (tag, mode), d38f)
             raw = txt[txt.find('omci-ng zz_d38.json'):][:600]

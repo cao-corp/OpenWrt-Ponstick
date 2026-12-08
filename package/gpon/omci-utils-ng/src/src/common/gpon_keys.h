@@ -71,8 +71,27 @@
  *   risk     the agent's text: what a wrong value costs (beyond the effect class `help keys` gives)
  *   label    THE OPTION'S OWN LABEL, where a page names the option itself as a place (W1334 K2c: the first-boot notice's place
  *            `option:KEY`, config_onu.c cmd_notice) — the words the page titles its field with, a msgid like detail; NULL for
- *            every other row. A NAMED EXCEPTION, one row: gpon.onu.persona (ONU Configuration's model chooser). An option a
- *            page shows as a row of the identity's tables takes that row's name (profile_fields.h), never this
+ *            every other row. Rows that have one: gpon.onu.persona (ONU Configuration's model chooser) and every row of the
+ *            last-resort list below (W1461 LR1: `stage` set — the list's row title). An option a page shows as a row of the
+ *            identity's tables takes that row's name (profile_fields.h), never this
+ *   THE LAST-RESORT SETTINGS (W1461 LR1; the owner, 2026-12-06: "any setting that is used to get to O5 or to deliver service
+ *            should be seen as last resort from our point of view"): ONE list — GPON › Connection's section, the agent's
+ *            `omci_assist rescue` — made from these members alone (src/assist/fixes.uc rescue_get; a bit row has the same):
+ *   rescue   true: the option exists to reach O5, to be accepted by the OLT or to make a service or the router's link work
+ *            where the module's own automation did not (a preference, an identity value or a diagnostic is never one)
+ *   stage    the step of the Connection page's ladder the setting concerns: light · registered · olt (communicating with the
+ *            OLT) · service · traffic · router (the link to the router). Set on every rescue row, and on a row that is none but
+ *            a finding's fix proposes (gpon.onu.tvlan): such a row is listed only while a finding proposes it
+ *   helps    the OWNER's one sentence, starting with the case anyone can match to what they see ("The line never gets past
+ *            Registered."): a msgid like detail; never a source, never "ask the operator"
+ *   tech     the one sentence for a reader who knows the protocol: what the setting changes (an ME, a PLOAM state, a VLAN
+ *            operation), never where it came from — a msgid (luci.gpon rescue_get's `detail`)
+ *   untested true: a behaviour no line of ours has shown to work (the list's chip "Untested on our lines")
+ *   suggest  the finding codes (src/assist/CODES.md) whose fix proposes this setting, '|' separated (NULL = none); the value
+ *            is the finding's fix's — ONE fix per finding (TASKS #672): the finding's fix IS the suggestion.
+ *            port_scoping/scripts/key_guide.py clause X: a row with a stage has a label, both sentences and a known stage
+ *            word; helps / tech / untested / suggest only on such a row; every code named is in CODES.md or key_guide's
+ *            PENDING_CODES
  *   also     WHAT A CHANGE ALSO CHANGES: the side effect its owner applies elsewhere — what the agent API's `try --dry-run`
  *            shows beside the change (TASKS #669; `omng agent get key:` carries it as `also`), so an agent can judge a change's
  *            reach (a new host-side interface may cut it off: --heartbeat). Each text names the source that does it; only the
@@ -95,7 +114,11 @@
  *   clause B holds the two sets, and each row's `src` files, equal). A bit row: bit · word (a short name, the agent
  *   reference's) · known (false = what the bit changes in the traffic is not decoded; the LuCI switch says so) · src (the omcid
  *   sources testing it, blank-separated, under omci-utils-ng/src/omcid) · label (the OWNER's text: the LuCI switch's label, a
- *   msgid like detail) · detail (what the bit does, from omcid's source: the agent's) · when / verify / risk as above
+ *   msgid like detail) · detail (what the bit does, from omcid's source: the agent's) · when / verify / risk as above ·
+ *   stage / helps / tech / untested / suggest as THE LAST-RESORT SETTINGS above (every bit whose effect is decoded is one: it is set
+ *   only on a custom profile, by an owner whose line the model did not serve). W1461 LR2: a bit with known false has NONE of them
+ *   — a setting we cannot say a case for has no place in the list; the list's builder leaves such a bit out by that rule
+ *   (diagnose.uc rescue_list) and key_guide.py clause X refuses one that carries them
  * when / verify / risk are plain professional English for an AI agent; NULL = not written yet. A text never holds a tab or a
  * carriage return (`config_onu keys` escapes \n, \f and \\; keys_test.c R).
  * ⚠ Changing a detail or a label changes a msgid: run key_guide.py --write-stub, and the translation pass re-translates it.
@@ -190,6 +213,9 @@ struct gpon_key_bit {
 	bool known;
 	const char *src;
 	const char *label, *detail, *when, *verify, *risk;
+	const char *stage, *helps, *tech;   /* W1461 LR1: THE LAST-RESORT SETTINGS (above) */
+	bool untested;
+	const char *suggest;
 };
 
 struct gpon_key {
@@ -209,7 +235,11 @@ struct gpon_key {
 	enum gk_side side;
 	const char *meaning, *detail, *when, *verify, *risk, *also;
 	const char *report;         /* a custom profile's option (gpon.@profile.*) only: its value's class in a report (COLUMNS) */
-	const char *label;          /* the option's own label (one row: gpon.onu.persona — the COLUMNS' label) */
+	const char *label;          /* the option's own label (gpon.onu.persona and the last-resort rows — the COLUMNS' label) */
+	bool rescue;                /* W1461 LR1: THE LAST-RESORT SETTINGS (COLUMNS) */
+	const char *stage, *helps, *tech;
+	bool untested;
+	const char *suggest;
 };
 
 /* W1334 part O5c: the most bytes of gpon.onu.mib_file — the template step's field (omcid_config.h mib_uci holds one byte more, so
@@ -243,6 +273,10 @@ const struct gpon_key GPON_KEYS[] = {
 	/* the MIB template and its transforms, the OMCI options omcid reads (TASKS #619: omcid itself; #620: re-read at reload) */
 	/* TASKS #696 (W1089): the router point follows the OLT's plan — the type is what the OLT sees, not where services go */
 	{ .key = "gpon.onu.uni_type", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
+	  .rescue = true, .stage = "olt", .label = GK_T("Port type presented to the OLT"),
+	  .helps = GK_T("The line registers, but the OLT refuses the module's Ethernet port."),
+	  .tech = GK_T("Presents the Ethernet port as a PPTP Ethernet UNI (ME 11) or as a VEIP (ME 329), each with its own MIB template."),
+	  .suggest = "me.uni_type",
 	  .flags = GK_DECL | GK_LUCI | GK_OLT, .kind = GKF_ENUM, .lo = 1u, .arg = "pptp|veip", .side = GKS_OLT,
 	  .meaning = GK_T("How the Ethernet port is presented to the OLT: pptp (a PPTP Ethernet UNI) or veip (a virtual Ethernet interface); empty = the presented ONT model's, else pptp"),
 	  .detail = GK_T("Whether the operator's own ONT is a fibre box with a separate router behind it, or one box that is both."
@@ -261,6 +295,9 @@ const struct gpon_key GPON_KEYS[] = {
 	 * automatic choice (omcid_config.c Phase 1). W1189 (§2 G5): the U-Boot variable mib_file is no longer read — this option is
 	 * the template's one home (the U-Boot page names a variable still set as unused: co_uboot.c unused_variable) */
 	{ .key = "gpon.onu.mib_file", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
+	  .rescue = true, .stage = "olt", .label = GK_T("MIB template"),
+	  .helps = GK_T("The line registers, but the OLT keeps asking for parts this module does not have."),
+	  .tech = GK_T("Loads another MIB template from /etc/mibs: another port numbering, other upstream schedulers or phone ports in the MIB the OLT uploads."),
 	  .flags = GK_DECL | GK_LUCI | GK_OLT, .kind = GKF_FILE, .hi = 71u, .side = GKS_OLT,   /* (= GK_MIB_FILE_MAX: keys_test.c V) */
 	  .meaning = GK_T("The OMCI MIB template omcid loads from /etc/mibs (a file name); empty or auto.ini = the presented ONT model's template, else the module's for the UNI type"),
 	  .detail = GK_T("Each port type has one template that is used automatically. The other shipped templates are variants of"
@@ -272,6 +309,10 @@ const struct gpon_key GPON_KEYS[] = {
 	  .risk = GK_T("re-registration (an attempt); a template whose ports or schedulers differ from what the OLT expects keeps services from"
 		  " being set up") },
 	{ .key = "gpon.onu.omcc_version", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
+	  .rescue = true, .stage = "registered", .label = GK_T("OMCC version"),
+	  .helps = GK_T("The OLT switches the module off again and again shortly after registering it."),
+	  .tech = GK_T("Sets the OMCC version the module reports in ONU2-G (attribute 2) and runs, for example 128 (0x80) instead of the model's or the maker's own."),
+	  .suggest = "reg.deact_omcc",
 	  .flags = GK_DECL | GK_LUCI | GK_OLT, .kind = GKF_OMCC, .side = GKS_OLT,
 	  .meaning = GK_T("The OMCI channel version omcid reports to the OLT (ONU2-G attribute 2); empty = what the presented ONT model or the serial's maker sends (a Huawei serial: 133, 0x85), else 160 (0xA0)"),
 	  .detail = GK_T("The OMCI protocol version the module announces, as a decimal number. A version set here is announced and"
@@ -285,7 +326,30 @@ const struct gpon_key GPON_KEYS[] = {
 		  "serial: 133)"),
 	  .verify = GK_T("get profile: the cells[] row omcc (in_force); state omcid.omcc_version"),
 	  .risk = GK_T("re-registration (an attempt); a version the OLT does not handle can stop OMCI provisioning") },
+	/* W1462 AO2: THE OMCC VERSION LEARNED ON THIS LINE — the MODULE's own home, never the owner's option above: written only by
+	 * the Connection assistant's repair (fixes.uc auto, through the journal's trial; CODES.md §9), read by omcid's ONE resolver
+	 * as the layer under the owner (his option, his custom profile's switch) and over the model and the family; `for` stamps the
+	 * model it was learned under (another model in force: not applied, omcid.json omcc_version.learned.state), `was` the
+	 * version the OLT kept switching off. No page writes them (no GK_LUCI); the owner takes it back with the assistant's Undo */
+	{ .key = "gpon.onu.omcc_learned", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
+	  .flags = GK_OLT, .kind = GKF_OMCC, .side = GKS_OLT,
+	  .meaning = GK_T("The OMCC version the module learned on this line (its own repair); under the owner's own, over the model's"),
+	  .when = GK_T("the module's own (omci_assist auto)"),
+	  .verify = GK_T("doc:omcid omcc_version.learned"),
+	  .risk = GK_T("re-registration (an attempt)") },
+	{ .key = "gpon.onu.omcc_learned_for", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
+	  .flags = GK_OLT, .kind = GKF_WORD, .side = GKS_OLT,
+	  .meaning = GK_T("The model omcc_learned was learned under; another model in force: not applied"),
+	  .when = GK_T("the module's own"), .verify = GK_T("doc:omcid omcc_version.learned.for"), .risk = GK_T("none of its own") },
+	{ .key = "gpon.onu.omcc_learned_was", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
+	  .flags = 0, .kind = GKF_OMCC, .side = GKS_MODULE,
+	  .meaning = GK_T("The OMCC version the OLT kept switching off before omcc_learned (shown only)"),
+	  .when = GK_T("the module's own"), .verify = GK_T("doc:omcid omcc_version.learned.was"), .risk = GK_T("none: shown, never applied") },
 	{ .key = "gpon.onu.pon_slot", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
+	  .rescue = true, .stage = "olt", .label = GK_T("Ethernet port slot"),
+	  .helps = GK_T("The line registers, but the OLT looks for the Ethernet port in another place."),
+	  .tech = GK_T("Moves the Ethernet port and the entities of its slot (ME 11, 329, 264 and the related ones) from slot 1 (0x01PP) to the given slot in the MIB the OLT uploads."),
+	  .suggest = "me.unknown_instance",
 	  .flags = GK_DECL | GK_LUCI | GK_OLT, .kind = GKF_NUM, .hi = 255u, .side = GKS_OLT,
 	  .meaning = GK_T("The slot number of the Ethernet port in the MIB the OLT reads; empty = the template's (slot 1)"),
 	  .detail = GK_T("The OLT finds the module's Ethernet port by an address: the slot it sits in and the port on that slot — slot 1, port 1 "
@@ -298,6 +362,10 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("doc:olt_asked: no unknown-instance answers for the port's entities"),
 	  .risk = GK_T("re-registration (an attempt)") },
 	{ .key = "gpon.onu.veip_layout", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
+	  .rescue = true, .stage = "olt", .label = GK_T("VEIP layout"),
+	  .helps = GK_T("The line registers, but the OLT looks for the virtual port at slot 14."),
+	  .tech = GK_T("With a VEIP and the automatic template, numbers the VEIP (ME 329) 0x0E01 and sets its TCP/UDP config pointer to 0xFFFF."),
+	  .untested = true,
 	  .flags = GK_DECL | GK_LUCI | GK_OLT, .kind = GKF_ENUM, .lo = 1u, .arg = "stock|prx126", .side = GKS_OLT,
 	  .meaning = GK_T("With uni_type veip and no mib_file: stock (VEIP 0x0101) or prx126 (the 8311 / PRX126 shape, slot 14)"),
 	  .detail = GK_T("How the OLT finds the virtual port (VEIP).\nStock: slot 1 (0x0101), as in the original firmware.\nPRX126 /"
@@ -313,6 +381,10 @@ const struct gpon_key GPON_KEYS[] = {
 		  "services reach the router either way") },   /* TASKS #517 */
 	/* W866 (TASKS #633 MT1): the IP host config data (ME 134) instances in omcid's MIB — the added ones change the MIB upload */
 	{ .key = "gpon.onu.ip_hosts", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
+	  .rescue = true, .stage = "olt", .label = GK_T("IP hosts offered"),
+	  .helps = GK_T("The line registers, but the OLT keeps retrying settings for more internet connections than the module offers."),
+	  .tech = GK_T("Adds IP host config data instances (ME 134) to the MIB the OLT uploads, up to 10; the module runs no interface on the added ones."),
+	  .untested = true, .suggest = "me.ip_hosts",
 	  .flags = GK_DECL | GK_LUCI | GK_OLT, .kind = GKF_UINT, .lo = 1u, .hi = 10u, .side = GKS_OLT,
 	  .meaning = GK_T("How many IP host instances (ME 134) the module offers the OLT; empty = 1"),
 	  .detail = GK_T("Some OLTs (ZTE) provision several internet connections on the ONT, one per IP host. This module offers one; it answers "
@@ -334,6 +406,36 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("doc:olt_requests sw_download.mode"),
 	  .risk = GK_T("refuse: some operators then send it again and again; pretend (the default) reports it running so the OLT stops. Neither"
 		  " installs it") },
+	/* W1451 FWB: the version ME 7 reports for the image the OLT last pushed, when the module could not read it (or reads it wrong) */
+	{ .key = "gpon.onu.olt_fw_version", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
+	  .rescue = true, .stage = "olt", .label = GK_T("Firmware version to report"),
+	  .helps = GK_T("The OLT pushes the same firmware to the module again and again."),
+	  .tech = GK_T("Sets the version the software image (ME 7) reports for the image the OLT last pushed, where the version read from the image is missing or wrong."),
+	  .flags = GK_DECL | GK_OLT | GK_LUCI, .kind = GKF_IDENT, .hi = 14u, .side = GKS_OLT,
+	  .meaning = GK_T("The software version the module reports for the firmware the OLT last pushed (ME 7, 14 bytes); empty = the version read from the image"),
+	  .detail = GK_T("When the operator pushes a firmware, the module reads its version from the image where it can and reports it"
+		  " to the OLT, as the operator's ONT would after installing it. When the version could not be read (the Connection"
+		  " page says so), or reads wrong, enter the version that firmware reports on the operator's own ONT. It applies at"
+		  " once to the image the OLT last pushed, and to the next push.\n\"\\xHH\" writes a byte that cannot be typed."),
+	  .when = GK_T("the OLT pushed a firmware whose version the module could not read (doc:olt_requests sw_download.version_source null, version_why says why)"),
+	  .verify = GK_T("doc:olt_requests sw_download.version_source owner; get me:7"),
+	  .risk = GK_T("a version the OLT does not expect makes it push the firmware again") },
+	/* W1451 FWC: where each firmware the OLT pushes is handed as it arrives (the sink's service, /etc/init.d/olt_image_sink, and
+	 * `omng olt_image sink`, which read it). An ftp URL may carry a password: a report blanks the value in both consent modes
+	 * (pon_watch.c CRED_KEYS); it is no GPON credential, so not GK_SECRET (keys_test R) */
+	{ .key = "gpon.onu.olt_image_sink", .trigger = "change", .effect = "live", .owner = "olt_image",
+	  .reader = "omci-utils-ng/src/olt_image/olt_image.c",
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_SAFE, .hi = 200u, .side = GKS_MODULE,
+	  .meaning = GK_T("Where each firmware the OLT pushes is sent while it arrives: tcp://HOST:PORT, tftp://HOST[:PORT][/NAME] or ftp://[USER:PASS@]HOST[:PORT][/PATH]; empty = not sent"),
+	  .detail = GK_T("The module never installs a firmware the operator pushes. With this set, it sends each one, as it arrives,"
+		  " to a computer you choose: tcp://HOST:PORT (a listener such as nc -l PORT > image.bin), tftp://HOST/NAME (a TFTP"
+		  " server that accepts uploads) or ftp://USER:PASS@HOST/DIR/ (an FTP server). Any size works: nothing has to fit in"
+		  " the module's memory. The computer must be listening before the push starts. The Connection page shows how the"
+		  " last one went. Empty (default): nothing is sent; the firmware can still be fetched with ssh root@MODULE omng"
+		  " olt_image follow --wait > image.bin."),
+	  .when = GK_T("the owner wants a copy of every firmware the operator pushes, including ones larger than the module's memory"),
+	  .verify = GK_T("doc:olt_requests sw_download.sink (state waiting, then sending / done; error says why)"),
+	  .risk = GK_T("none on the line: the push is answered as before whatever happens to the copy; the target and any password are stored on the module") },
 	/* identity (D17): omcid reads each from the config ITSELF and sets the attribute (TASKS #621 Step 3, W797: omcid_config.c
 	 * ident_resolve; no EEPROM hand-over, no answer rule); a change re-registers only when what omcid presents moves
 	 * (omcid_reload.c ident_plan). config_onu still writes vendor / equipment id into the EEPROM: the #559 anchor + the host's view */
@@ -549,6 +651,9 @@ const struct gpon_key GPON_KEYS[] = {
 	 *  rules engine) */
 	/* TASKS #604 (W779): config_onu reconciles network.mgmt on every apply + at boot; netifd applies it */
 	{ .key = "gpon.onu.mgmt_vlan", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
+	  .rescue = true, .stage = "service", .label = GK_T("Management VLAN"),
+	  .helps = GK_T("The line is registered, but no service starts until the module itself has an address on a management VLAN."),
+	  .tech = GK_T("Terminates the given VLAN on the module with a DHCP client of its own, apart from the router's traffic."),
 	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_ROUTER, .kind = GKF_MGMT, .side = GKS_OLT,
 	  .meaning = GK_T("The management VLAN the module terminates itself (1-4094, an interface with a DHCP client); empty = none"),
 	  .detail = GK_T("Some operators run a separate management VLAN on the line and give internet service only once the module"
@@ -645,6 +750,9 @@ const struct gpon_key GPON_KEYS[] = {
 		  "board with an EEPROM chip of its own; emptying the option keeps the value: set identity_original's to undo") },
 	/* TASKS #623 (SFP-BR-LANE): A0h byte 12 — the same SIGHUP re-derives it */
 	{ .key = "sfp_eeprom.default.a0_br_nominal", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPI2C,
+	  .rescue = true, .stage = "router", .label = GK_T("Speed shown to the router"),
+	  .helps = GK_T("The router links at 1 Gbit/s on a 2.5 Gbit/s port."),
+	  .tech = GK_T("Sets the nominal bit rate of EEPROM page A0h (byte 12, in units of 100 Mbit/s), which a router may trust to choose its link speed."),
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_BR, .side = GKS_ROUTER,
 	  .meaning = GK_T("The bit rate the module tells the router (A0h byte 12, units of 100 Mbit/s): 1-255, factory (the stored value) or empty (follow the host lane)"),
 	  .detail = GK_T("The bit rate the module tells the router (EEPROM page A0h, in units of 100 Mbit/s). This module was made saying 1.2 "
@@ -669,6 +777,9 @@ const struct gpon_key GPON_KEYS[] = {
 	 * emulation; read by the boot's `sfp_i2c -d yes` and, at once, by the same SIGHUP (sfp_i2c.c sfp_a0_source_live). Guarded by
 	 * the census, never by a model name */
 	{ .key = "sfp_eeprom.default.a0_source", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPI2C,
+	  .rescue = true, .stage = "router", .label = GK_T("Identity source"),
+	  .helps = GK_T("The router does not recognise the module, or reads the wrong identity from it."),
+	  .tech = GK_T("Chooses what answers the router at EEPROM page A0h, the board's own EEPROM chip or the emulated one, instead of the choice made at start."),
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "auto|chip|emulated", .def = "|auto", .side = GKS_ROUTER,
 	  .meaning = GK_T("Who answers the router at EEPROM page A0h (the module's identity): auto (or empty) = what answers on the router's I2C bus at start decides, chip = the module's own EEPROM chip (the emulated A0h off; ignored when nothing else answers there), emulated = the emulated A0h (ignored beside a chip holding valid module data); applied at once"),
 	  .detail = GK_T("Automatic (the default): when it starts, before it answers anything, the module asks on the router's own I2C bus "
@@ -764,12 +875,18 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("doc:service_map services[].delivery; state services.list delivered"),
 	  .risk = GK_T("a wrong value can cut the router's internet and this API's host link: use --heartbeat") },
 	{ .key = "gpon.onu.tvlan", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
+	  .stage = "service", .label = GK_T("VLAN translation"),
+	  .helps = GK_T("A service is set up, but nothing it sends reaches the OLT."),
+	  .tech = GK_T("Re-marks the service's upstream 802.1p priority (router:operator@priority) to one for which the OLT's 802.1p mapper (ME 130) has a GEM port."),
+	  .untested = true, .suggest = "svc.pbit_gap",
 	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_ROUTER, .kind = GKF_TVLAN, .side = GKS_ROUTER,
-	  .meaning = GK_T("VLAN translation pairs router:operator, comma separated, e.g. 2:41,3:43,4:u,5:44@5,x:46 (VLAN 0-4094, operator side also u, @0-8 a priority; at most 16 pairs); a pair R:V is the owner's choice for the service on operator VLAN V: the router gets it on VLAN R (V:V = tagged as the operator sends it); x:V = the service on operator VLAN V is not delivered"),
+	  .meaning = GK_T("VLAN translation pairs router:operator, comma separated, e.g. 2:41,3:43,4:u,5:44@5,x:46 (VLAN 0-4094, operator side also u, @0-8 a priority; at most 16 pairs); a pair R:V is the owner's choice for the service on operator VLAN V: the router gets it on VLAN R (V:V = tagged as the operator sends it); S.V:V = the router gets it double-tagged, inside outer VLAN S (1-4094); x:V = the service on operator VLAN V is not delivered"),
 	  .detail = GK_T("Maps VLANs on the router side to VLANs on the operator side, as comma-separated pairs \"router:operator\".\n"
 		  "Example 2:41,3:43,4:u,5:44@5,x:46 — router VLAN 2 goes out as operator VLAN 41, 3 as 43, 4 untagged, 5 as 44 with"
 		  " 802.1p priority 5, and operator VLAN 46 is not delivered to the router.\nVLAN 0-4094, \"u\" = untagged, \"@0-7\" ="
 		  " priority, \"@8\" = the router's priority, \"x:V\" = do not deliver operator VLAN V. At most 16 pairs.\n"
+		  "\"S.V:V\" (for example 200.41:41) delivers operator VLAN V double-tagged: the router receives V inside an outer"
+		  " VLAN S (TPID 0x8100) and sends it the same way; the module removes VLAN S before the operator.\n"
 		  "Untagged frames from the router pass unchanged unless a PVID is set."),
 	  .when = GK_T("the router uses its own VLANs for services the OLT carries on others, or a service the router does not use should not reach it (doc:service_map services[].delivery, router.vid)"),
 	  .verify = GK_T("doc:service_map services[].delivery; state services.list delivered"),
@@ -809,6 +926,9 @@ const struct gpon_key GPON_KEYS[] = {
 	  .risk = GK_T("removing it makes RX_LOS follow the fibre: many routers then drop the port, and this API's host link, while the fibre "
 		  "is down; use --heartbeat") },
 	{ .key = "gpon.onu.ignore_rx_loss", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .rescue = true, .stage = "registered", .label = GK_T("Ignore PLOAM receive losses"),
+	  .helps = GK_T("The line drops for a moment again and again, and the system log shows lost PLOAM messages."),
+	  .tech = GK_T("Makes the driver ignore events of lost PLOAM messages instead of restarting the link."),
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_OLT,
 	  .meaning = GK_T("1 = the driver ignores short PLOAM receive losses"),
 	  .detail = GK_T("Tells the driver to ignore \"PLOAM Rx - message lost\" events instead of restarting the link. Switch it on"
@@ -818,6 +938,9 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("doc:drops: no new records; state pon.o5_losses stays"),
 	  .risk = GK_T("a real loss of the PLOAM channel no longer restarts the link") },
 	{ .key = "gpon.onu.o1_watchdog", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .rescue = true, .stage = "registered", .label = GK_T("Reboot when light is present but unsynchronised"),
+	  .helps = GK_T("Light is present, but the module does not start registering until it is restarted."),
+	  .tech = GK_T("Reboots the module after about 2 minutes in O1 (no downstream synchronisation) while light is present."),
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "0|", .side = GKS_MODULE,
 	  .meaning = GK_T("1 = reboot when light is present but the ONU stays in O1 for about 2 minutes"),
 	  .detail = GK_T("Arms the ONU driver's \"stuck in O1\" watchdog. It fires when an optical signal is present but the ONU stays in the O1 "
@@ -830,6 +953,9 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("get doc:boot / get env:rebootcause after a trip"),
 	  .risk = GK_T("if the cause persists the module reboots every few minutes") },
 	{ .key = "gpon.onu.lan_watchdog", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .rescue = true, .stage = "router", .label = GK_T("Reboot when LAN upstream is stuck"),
+	  .helps = GK_T("Traffic from the router stops after receive errors, and only a restart brings it back."),
+	  .tech = GK_T("Reboots the module once when the driver finds the LAN upstream path stuck after receive errors."),
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "0|", .side = GKS_MODULE,
 	  .meaning = GK_T("1 = reboot when the driver finds the LAN upstream path stuck; 0 = only log it"),
 	  .detail = GK_T("The module always watches the LAN port and logs \"LAN upstream traffic stuck!\" when upstream traffic stops"
@@ -871,6 +997,10 @@ const struct gpon_key GPON_KEYS[] = {
 	  .risk = GK_T("only while lan_policer is 1; the packet engine's meter unit; a value the driver refuses is logged and not applied") },
 	/* TASKS #605 (W872): mod_onu's sn_power_cycling (discovery power stepping, DEVIATIONS B51); the assistant offers it */
 	{ .key = "gpon.onu.sn_power_cycling", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .rescue = true, .stage = "registered", .label = GK_T("Discovery power stepping"),
+	  .helps = GK_T("The line never gets past Registered: the OLT asks for the serial number but never accepts the module."),
+	  .tech = GK_T("Until an ONU-ID is assigned, steps the launch power full, -3 dB and -6 dB every 10 serial number responses."),
+	  .untested = true, .suggest = "reg.power_stepping",
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_OLT,
 	  .meaning = GK_T("1 = until the OLT assigns an ONU-ID, step the launch power full, -3 dB, -6 dB (discovery power stepping)"),
 	  .detail = GK_T("For an OLT that requests serial numbers but never registers the module: the transmit power may reach it too"
@@ -885,6 +1015,9 @@ const struct gpon_key GPON_KEYS[] = {
 	/* W1437 part SO: mod_onu's start_offset_mode (the upstream start offset in service, DEVIATIONS B64). ⭐ THE DEFAULT IS THE
 	 * .def BELOW (the owner decides: "|auto" or "|off"); the driver's own default is off (7.5.1), the knob writes this one */
 	{ .key = "gpon.onu.start_offset", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .rescue = true, .stage = "traffic", .label = GK_T("Upstream grant timing"),
+	  .helps = GK_T("The upload is far below the plan, and the line does not drop."),
+	  .tech = GK_T("Forces the BW-map start offset scheme (with the header offset, without an offset, or changed only on deactivation) instead of the automatic one."),
 	  .flags = GK_LUCI, .kind = GKF_ENUM, .arg = "off|auto|header|zero", .def = "|auto", .side = GKS_OLT,
 	  .meaning = GK_T("the upstream start offset (the OLT's BW-map scheme): auto = also changed in service when the OLT's grants are "
 		  "refused for 3 s; off = only when the OLT deactivates the module (the original firmware); header / zero = forced; "
@@ -1315,6 +1448,9 @@ const struct gpon_key GPON_KEYS[] = {
 		  "from working") },
 	/* L · maintenance: the monitor re-reads them at its HUP (its own procd trigger) */
 	{ .key = "gpon.onu.tryreboot", .trigger = "change", .effect = "live", .owner = "monitor", .reader = GK_MON,
+	  .rescue = true, .stage = "registered", .label = GK_T("Reboot when not registered"),
+	  .helps = GK_T("The line stays unregistered for long periods after the fibre is connected, and a restart brings it back."),
+	  .tech = GK_T("Reboots the module when it stays out of O5 with the fibre connected, up to the number of attempts set on ONU Configuration."),
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_MODULE,
 	  .meaning = GK_T("1 = reboot when the ONU stays out of O5 after the fibre is connected"),
 	  .detail = GK_T("Reboots the module when it stays unregistered (out of O5, the operation state) after the fibre is"
@@ -1338,6 +1474,9 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("get doc:monitor reboot.trynum; get env:reboottry"),
 	  .risk = GK_T("only with tryreboot on; each try is a reboot (an outage); the count is kept in the boot loader's reboottry") },
 	{ .key = "gpon.onu.lct_restart_try", .trigger = "change", .effect = "live", .owner = "monitor", .reader = GK_MON,
+	  .rescue = true, .stage = "router", .label = GK_T("Restart LAN port when unreachable"),
+	  .helps = GK_T("The link to the router stops passing traffic, and only a link restart brings it back."),
+	  .tech = GK_T("Switches the LAN port off for 5 seconds and on again when both track addresses set on ONU Configuration stop answering."),
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_MODULE,
 	  .meaning = GK_T("1 = restart the LCT port when both track IPs stop answering"),
 	  .detail = GK_T("When both addresses below stop answering, switches the module's LAN port (its link to the router) off for 5"
@@ -1409,6 +1548,9 @@ const struct gpon_key GPON_KEYS[] = {
 	  .risk = GK_T("only with los_restore on; a long window lets ordinary losses add up to a restore (addresses and root password "
 		  "reset, then a reboot)") },
 	{ .key = "gpon.onu.cop_reboot", .trigger = "change", .effect = "live", .owner = "monitor", .reader = GK_MON,
+	  .rescue = true, .stage = "traffic", .label = GK_T("Reboot on COP error"),
+	  .helps = GK_T("Traffic stops while the packet engine keeps reporting a self-check error."),
+	  .tech = GK_T("Reboots the module when the packet engine's COP check reports an error, instead of only logging it."),
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_MODULE,
 	  .meaning = GK_T("1 = reboot when the packet engine's COP check reports an error"),
 	  .detail = GK_T("Reboots the module when the packet engine's self-check reports an error. Off by default: the error is only"
@@ -1418,6 +1560,9 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("get doc:monitor checks.cop_reboot; inspect -- logread -e copreboot"),
 	  .risk = GK_T("an error that persists reboots the module again after every boot; each reboot is an outage") },
 	{ .key = "gpon.onu.fifo_overflow_action", .trigger = "change", .effect = "live", .owner = "monitor", .reader = GK_MON,
+	  .rescue = true, .stage = "olt", .label = GK_T("On event queue overflow"),
+	  .helps = GK_T("The module keeps losing the OLT while the system log shows event queue overflows."),
+	  .tech = GK_T("Chooses what follows an overflow of the driver's event queue (FIFO overflow): restart the GPON service, reboot the module, or only log it."),
 	  .flags = GK_LUCI, .kind = GKF_ENUM, .arg = "restart|reboot|log", .def = "|restart", .side = GKS_MODULE,
 	  .meaning = GK_T("What the monitor does when omcid stops reading the ONU driver's event queue: restart omcid (the default), reboot, or only log it"),
 	  .detail = GK_T("When the GPON service stops reading the driver's events (PLOAM, alarms, link changes), its queue overflows"
@@ -1429,6 +1574,9 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("inspect -- logread -e omcid"),
 	  .risk = GK_T("restart = omcid restarts and the line re-registers (an attempt)") },
 	{ .key = "gpon.onu.enable_txstatus", .trigger = "change", .effect = "live", .owner = "monitor", .reader = GK_MON,
+	  .rescue = true, .stage = "registered", .label = GK_T("Laser auto re-enable"),
+	  .helps = GK_T("The line does not come back after the OLT stopped the module, because the laser stays off."),
+	  .tech = GK_T("The monitor switches the laser back on when it finds it off after an emergency stop (O7) or power saving."),
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_MODULE,
 	  .meaning = GK_T("1 = the monitor switches the laser back on when it finds it off"),
 	  .detail = GK_T("When the laser stays off after an emergency stop from the OLT (O7) or after power saving, the monitor"
@@ -1523,13 +1671,20 @@ const unsigned GPON_KEYS_N = sizeof GPON_KEYS / sizeof GPON_KEYS[0];
  * rows of the cell row iop_mask) */
 const struct gpon_key_bit GK_IOP_BITS[] = {
 		{ .bit = 0x01u, .word = "multicast", .known = true, .src = "omcid_mcc.c omcid_me_mcast.c",
+		  .stage = "service", .helps = GK_T("TV is set up, but the channels the router asks for do not play."),
+		  .tech = GK_T("Forwards multicast without regard to its VLAN and carries channel requests the multicast profile marks unauthorised."),
+		  /* (W1461 LR2: tested — TV played with the bit set on the line filed as 2026-11-10_r679_notjones_ptin_tv, W1260) */
 		  .label = GK_T("TV: pass channel requests the OLT has not authorised, and forward TV whatever VLAN it arrives on"),
-		  .detail = GK_T("multicast operation profiles are created VLAN-unaware (as for an OLT whose vendor id is ALCL even without the bit), and"
-		    " channel requests the profile marks unauthorised are carried instead of dropped (only with the bit, on ALCL too)"),
+		  .detail = GK_T("TV is forwarded VLAN-unaware even where the OLT has named a VLAN for the channels (without the bit that happens only for"
+		    " an OLT whose vendor id is ALCL, or while the OLT has named none), and channel requests the profile marks unauthorised are"
+		    " carried instead of dropped (only with the bit, on ALCL too)"),
 		  .when = GK_T("TV is set up (doc:tv services[]) but the channels the router asks for do not play"),
 		  .verify = GK_T("doc:tv watching.channels and their traffic"),
 		  .risk = GK_T("channels the OLT did not authorise are passed on") },
 		{ .bit = 0x02u, .word = "tcont_keep", .known = true, .src = "omcid_me_datapath.c",
+		  .stage = "traffic", .helps = GK_T("The upload stops after a while although the line stays registered."),
+		  .tech = GK_T("Keeps a T-CONT whose Alloc-ID the OLT sets to 0xFF or 0xFFFF instead of deleting it."),
+		  .untested = true,
 		  .label = GK_T("Keep an upstream channel (T-CONT) when the OLT releases it"),
 		  .detail = GK_T("a T-CONT whose Alloc-ID the OLT sets to 0xFF or 0xFFFF (de-allocation) is kept instead of deleted"),
 		  .when = GK_T("upstream stops after the OLT resets a T-CONT while the line stays in O5 (inspect -- qos_hw: the T-CONT gone; inspect --"
@@ -1537,6 +1692,9 @@ const struct gpon_key_bit GK_IOP_BITS[] = {
 		  .verify = GK_T("inspect -- qos_hw keeps the T-CONT across the OLT's reset"),
 		  .risk = GK_T("upstream bandwidth stays held for a T-CONT the OLT meant to free") },
 		{ .bit = 0x04u, .word = "ds_discard", .known = true, .src = "omcid_me_vlan.c",
+		  .stage = "service", .helps = GK_T("The router receives traffic of VLANs no service uses."),
+		  .tech = GK_T("Makes every downstream default rule of the extended VLAN tagging (ME 171) discard once an upstream rule changes tags, except on Huawei and Alcatel-Lucent OLTs."),
+		  .untested = true,
 		  .label = GK_T("Once a VLAN rule changes upstream tags, drop downstream traffic no rule matches (not on Huawei or Alcatel-Lucent "
 		    "OLTs)"),
 		  .detail = GK_T("only for an OLT that is neither Huawei (HWTC) nor Alcatel-Lucent (ALCL): when any extended-VLAN row's upstream action "
@@ -1546,6 +1704,9 @@ const struct gpon_key_bit GK_IOP_BITS[] = {
 		  .verify = GK_T("inspect -- vlan_hw: the default downstream rules discard"),
 		  .risk = GK_T("downstream traffic that only a default rule carried stops") },
 		{ .bit = 0x08u, .word = "ds_no_prio", .known = true, .src = "omcid_me_vlan.c",
+		  .stage = "traffic", .helps = GK_T("Some downstream traffic does not reach the router while the rest does."),
+		  .tech = GK_T("Clears the priority match of every downstream extended VLAN rule (ME 171), so the rules no longer match on 802.1p."),
+		  .untested = true,
 		  .label = GK_T("Downstream VLAN rules ignore the priority bits (802.1p) when matching"),
 		  .detail = GK_T("every downstream extended-VLAN rule's two priority-match enables (outer and inner tag) are cleared: the rules stop "
 		    "matching on the 802.1p priority"),
@@ -1553,11 +1714,15 @@ const struct gpon_key_bit GK_IOP_BITS[] = {
 		  .verify = GK_T("inspect -- vlan_hw: the downstream rules no longer match on priority"),
 		  .risk = GK_T("rules that separate traffic by priority no longer do") },
 		{ .bit = 0x10u, .word = "rate_x125", .known = true, .src = "omcid_me_qos.c",
+		  .stage = "traffic", .helps = GK_T("A service runs at a small fraction of the plan, about 1/125 of it."),
+		  .tech = GK_T("Reads the GEM traffic descriptor's CIR and PIR (ME 280) as kbit/s instead of bytes/s, multiplying them by 125."),
 		  .label = GK_T("The OLT's speed limits are in kbit/s: multiply them by 125"),
 		  .detail = GK_T("a GEM traffic descriptor's CIR and PIR are multiplied by 125: the OLT's numbers are read as kbit/s instead of G.988's "
-		    "bytes/s"),
-		  .when = GK_T("a service is limited to about 1/125 of the plan (doc:qos_prov rates; inspect -- qos_hw shaper rates)"),
-		  .verify = GK_T("inspect -- qos_hw: the shaper rates are 125 times the descriptor's"),
+		    "bytes/s. Off, the module decides: kbit/s from a Huawei OLT to an ONT presented as HWTC at OMCC 0x80, bytes/s otherwise "
+		    "(doc:service_map td_unit says which and why)"),
+		  .when = GK_T("a service is limited to about 1/125 of the plan while doc:service_map td_unit reads bytes (doc:qos_prov rates; "
+		    "inspect -- qos_hw shaper rates)"),
+		  .verify = GK_T("doc:service_map td_unit: unit kbit, by owner; inspect -- qos_hw: the meter rates are 125 times the descriptor's"),
 		  .risk = GK_T("on an OLT that sends bytes/s the limits become 125 times too high (no effective limit)") },
 		{ .bit = 0x20u, .word = "common_ip", .known = false, .src = "omcid_me_vlan.c",
 		  .label = GK_T("Common IP handling for VLAN rules, with Layer 2 metering only"),
@@ -1593,8 +1758,10 @@ void gk_flags_text(unsigned flags, char *out, size_t cap);
 /* THE KEY TABLE AS TEXT (gpon_keys_tsv.c, W1280): what `config_onu keys` prints — the header "omng-keys 5", then one TSV row per
  * option, in the table's order: key, trigger, effect, owner, reader, flags (gk_flags_text, "-" = none), form (gk_form_spec),
  * format (gk_format_text), meaning, side, detail, when, verify, risk, kind (gk_kind_name), def (the column as it is, "-" = NULL),
- * judge (gk_judge_name), also, label (W1334 K2c: the option's own label, "-" = none); then one `bit` row per bit of a bit option: bit, key, 0xNN, word, known (1/0), src, label, detail,
- * when, verify, risk — its key field the id of the cell row whose home the option is (iop_mask), else the option's key. Then
+ * judge (gk_judge_name), also, label (W1334 K2c: the option's own label, "-" = none), and W1461 LR1's last-resort members:
+ * rescue (1/0), stage ("-" = none), helps, tech, untested (1/0), suggest ("-" = none); then one `bit` row per bit of a bit option:
+ * bit, key, 0xNN, word, known (1/0), src, label, detail, when, verify, risk, stage, helps, tech, untested (1/0), suggest — its key
+ * field the id of the cell row whose home the option is (iop_mask), else the option's key. Then
  * W1334 §5.5 THE TABLES (common/profile_fields.h; a row whose first field holds no dot is a row KIND, and a reader refuses a kind
  * it does not know): `group` id · title · lead; `cell` id · kind (attribute | shape | policy) · cell (the coordinate | -) · name ·
  * group · form · common (1 | 0) · store (unit | profile) · home (the option's path, or cell:COORD) · help; `word` the cell row's

@@ -2413,6 +2413,8 @@ int omci_mcc_vlan_mode_set(struct omci_ctx *ctx, u8 mode)
 	return 0;
 }
 
+u8 omci_mcc_vlan_mode_get(void) { return mcc.vlan_mode; }
+
 /* stock2 mcc_init @0x42bcae minus the socket (mcc_dev_net_init @0x431288 is omcid_sys_mcc.c's): mcc_dev_onu_init @0x43123c
  * (FIO_GPE_EXCEPTION_QUEUE_CFG_SET {23, 176, 0, 0, 0}), the 4 ports, VLAN mode 0 */
 /* TASKS #620: the io the socket set up, kept OUTSIDE `mcc` — a MIB build (mcast_reset, ctx NULL) runs omci_mcc_reset, which

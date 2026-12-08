@@ -292,4 +292,22 @@ bool sfp_wp_index(u32 index, int *minor, u32 *start);
 #define SFP_WP_RUNS_MAX 16u
 u32 sfp_wp_runs_fmt(char *out, u32 cap, const u8 wp[256], bool *more);
 
+/* W1455 part EE2 (DEVIATIONS §G "sfp_i2c early serve"): env sfp_snapshot — what the module serves, read by mod_sfp_i2c at its init
+ * (built in: ~0.5 s) to answer the router until the boot's load. The format of record is the driver's
+ * (package/gpon/gpon-sfp-i2c-drv/src/sfp_early.h in the OpenWrt tree; port_scoping/a4_specs/W1455_parts/EE2.md §2): 528
+ * characters of standard base64 (no padding) of 396 bytes — "SFPS", version 1, the banks served (bit 0 A0h at 0x50, bit 1 A2h at
+ * 0x51), the payload length 384 (big-endian), A0h 0..255, A2h 0..127 (0..95 as served; 96..127 all 0 but A2h 110 = 0x01: the live
+ * values not ready, no flag), CRC-32 (zlib's) of bytes 0..391, big-endian. A bank not served is all 0. No credential: A2h 128..639
+ * are not in it. test/img_test.c and the driver's test/early_test.c check the same 528-character vector.
+ * sfp_snap_bin: bin[0..391] from banks (other bits ignored), a0 (256 bytes; unused when bit 0 is clear) and a2 (>= 96 bytes; bit 1);
+ *   bin[392..395] = 0. Returns banks & 3. sfp_snap_seal: the CRC the caller computed (crc32_ieee(0, bin, SFP_SNAP_CRC_OFF)) into
+ *   bin[392..395]. sfp_snap_b64: the variable's value, out >= SFP_SNAP_B64 + 1 (NUL-terminated). */
+#define SFP_SNAP_VAR "sfp_snapshot"
+#define SFP_SNAP_BIN 396u
+#define SFP_SNAP_CRC_OFF 392u
+#define SFP_SNAP_B64 528u
+u8 sfp_snap_bin(u8 banks, const u8 *a0, const u8 *a2, u8 *bin);
+void sfp_snap_seal(u8 *bin, u32 crc);
+void sfp_snap_b64(const u8 *bin, char *out);
+
 #endif

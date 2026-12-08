@@ -24,7 +24,7 @@
 # 3-s hand-over to config_onu), procd SIGKILLs it at term_timeout (12 s), and this wait gives up at 13 s — inside the 15 s
 # procd allows each K script and the 20 s omng_reboot leaves the whole shutdown before sysrq-b (omng_reboot.h). Every
 # orderly reboot goes through it (omng_reboot's `reboot`, LuCI's, a shell's), and so does every `/etc/init.d/omci_ngd
-# stop|restart` (reload_i2c.sh's rmmod needs the daemon gone). K05: before the logger (K10, so the flush's lines are in
+# stop|restart`. K05: before the logger (K10, so the flush's lines are in
 # its report) and before K15config_onu, whose `config_onu init` writes the configured identity into the EEPROM — a router's
 # identity write must reach /etc/config/gpon (the monitor's hand-over) before that. (sysupgrade's stage 2 does not run K
 # scripts: it deletes every service and sends TERM, then KILL 4 s later — a pending save gets those 4 s.)

@@ -26,7 +26,9 @@
 //                     IDENTITY -> a fix whose option the option table flags `olt` (part of what the OLT sees: choose_model,
 //                               set_slot, set_ip_hosts, set_uni_type) writes nothing itself and keeps no record: its ONE
 //                               write is the journal's trial (apply_trial below; W1334 §5.6 part R2a) — kept if the line
-//                               stays up, else undone — and its undo is the journal's revert.
+//                               stays up, else undone — and its undo is the journal's revert. So does a fix with
+//                               `trial: true` (W1460 H1: svc.pbit_gap's tvlan re-marking — the OLT receives the upload on
+//                               another channel; not counted as an attempt: it re-registers nothing).
 //                     (TASKS #672: a finding with several alternative fixes — `fixes[]`, `choice`, switching — went with the
 //                     VLAN split and the emulated items; every finding offers one fix.)
 //   undo(id, opts)    (an identity fix on trial: the journal's revert of it.) Else restores exactly what apply changed: every
@@ -693,16 +695,13 @@ function apply_uci(P, st, id, f, fix, pairs, opts) {
 // as the owner's "Set on this unit" would.
 // the options the table flags `olt` -> { 'cfg.sec.opt': true } | null (the table could not be read)
 function identity_options(P) {
-	const r = sh(D.shellquote(P.config_onu) + ' keys', 30);
-	const lines = split(r.out ?? '', '\n');
-	if (r.rc != 0 || !match(lines[0] ?? '', /^omng-keys [0-9]+$/))
+	const K = D.read_keys(P);              // (W1461 LR1: diagnose.uc's ONE reader of `config_onu keys`, cached per program)
+	if (!K)
 		return null;
 	const out = {};
-	for (let i = 1; i < length(lines); i++) {
-		const c = split(lines[i], '\t');
-		if (length(c) > 5 && index(split(c[5], ','), 'olt') >= 0)
-			out[c[0]] = true;
-	}
+	for (let k in K.order)
+		if (K.rows[k].flags.olt)
+			out[k] = true;
 	return out;
 }
 
@@ -716,7 +715,9 @@ function journal(P, args) {
 	const prog = (getenv('OMNG_AGENT_LIB') ?? '/usr/share/omci-ng/agent') + '/agent.uc';
 	if (!fs.stat(prog))
 		return null;
-	const env = 'OMCI_ASSIST_LIB=' + D.shellquote(DIR) + (P.root ? ' OMNG_AGENT_ROOT=' + D.shellquote(P.root) : '');
+	// (a test root: the journal's own root, and — W1461 LR2 — `omng profile`'s, which the journal runs to remove a profile it reverts)
+	const env = 'OMCI_ASSIST_LIB=' + D.shellquote(DIR) + (P.root ? ' OMNG_AGENT_ROOT=' + D.shellquote(P.root) +
+		' OMNG_PROFILE_ROOT=' + D.shellquote(P.root) : '');
 	const r = sh(sprintf('env %s %s %s %s --json', env, D.shellquote(getenv('OMNG_AGENT_UCODE') ?? '/usr/bin/ucode'),
 		D.shellquote(prog), join(' ', map(args, (a) => D.shellquote(a)))), 120);
 	let d = null;
@@ -829,7 +830,9 @@ function apply_locked(P, id, opts) {
 	const idn = identity_options(P);
 	if (idn == null)
 		return refuse(id, 'keys-unreadable', 'the option table could not be read, so this change cannot be judged: nothing was changed');
-	const ident = length(filter(pairs, (p) => idn[p[0] + '.' + p[1] + '.' + p[2]])) > 0;
+	// (W1460 H1: or a fix that says its change reaches what the OLT receives — fix.trial, svc.pbit_gap's re-marking of the upload:
+	// the same trial, though its option is not one of the identity)
+	const ident = fix.trial === true || length(filter(pairs, (p) => idn[p[0] + '.' + p[1] + '.' + p[2]])) > 0;
 	// tier 2: identity / re-ranging. Every apply is an attempt the provider sees — unless the fix says nothing reaches the
 	// provider (counts_attempts false: reg.power_stepping)
 	const rereg = fix.tier == 2 && fix.counts_attempts !== false;
@@ -896,6 +899,72 @@ function undo_locked(P, id, opts) {
 		changes: map(rec.uci, (c) => ({ option: sprintf('%s.%s.%s', c[0], c[1], c[2]), from: shown(c[2], c[4]), to: shown(c[2], c[3]) })) };
 }
 
+// W1462 AO: the module's own repair's helpers (its verb, auto(), is below undo(): it runs apply())
+function auto_line(inp) {
+	const om = D.live(inp, 'omcid');
+	const o = D.olt_of(inp);
+	const pd = (inp.persona && inp.persona.alive) ? inp.persona.s : null;
+	const v = D.in_force(inp, 'vendor_id');
+	const ev = D.live(inp, 'events');
+	const ps = ev ? ev.s.ploam_state : null;
+	return { omcc: om ? D.omcc_presented(om) : null,   // (W1462 AO4: what the OLT reads — the record's `was`, the expiry's 128)
+		olt: o.known ? o.vendor_id : (om ? D.dig(om.s, 'td_unit', 'olt_vendor') : null),
+		vendor: (type(v) == 'object' && type(v.value) == 'string') ? v.value : (om ? D.dig(om.s, 'identity', 'vendor_id') : null),
+		persona: (type(pd) == 'object' && type(pd.name) == 'string') ? pd.name : null,
+		ploam: (type(ps) == 'object') ? ps.current : null,
+		since_ms: (type(ps) == 'object' && type(ps.since_ms) == 'int') ? ps.since_ms : null };
+}
+
+// W1462 AO2: the module's own options (never the owner's gpon.onu.omcc_version): the version, the model it was learned under, the
+// version the OLT kept switching off
+const LEARN_OPTS = [ 'omcc_learned', 'omcc_learned_for', 'omcc_learned_was' ];
+function learned_stored(P) {
+	const cu = uci_cursor(P);
+	const v = uci_get(cu.c, 'gpon', 'onu', 'omcc_learned');
+	uci_done(cu);
+	return v;
+}
+
+// the learned version given back through the journal: a permanent change removing the module's own options (the owner's are
+// never touched: there is nothing of his to restore)
+function auto_give_back(P, rec, why) {
+	const j = journal(P, [ 'try', ...map(LEARN_OPTS, (o) => sprintf('uci:gpon.onu.%s=', o)), '--permanent', '--note',
+		D.trial_note(D.AUTO_ID, D.AUTO_CODE), '--i-understand' ]);
+	if (!j)
+		return refuse(D.AUTO_ID, 'no-trials', NO_TRIALS);
+	if (j.ok !== true)
+		return journal_refusal(D.AUTO_ID, j);
+	logline(P, sprintf('the module gave back its OMCC version %s (%s)', rec.to, why));
+	return { ok: true, id: D.AUTO_ID, code: 'undone', changes: map(j.changes ?? [], (c) => ({ option: substr('' + c.target, 4), from: c.from, to: c.to })) };
+}
+
+function auto_save(P, code, rec) {
+	const st = D.read_state(P);
+	st.auto[code] = rec;
+	return state_save(P, st);
+}
+
+// the owner's Undo of the module's own choice: the journal's revert while its trial runs, else the learned options removed by the
+// journal; the record says `undone` (never tried again for this line state)
+function auto_undo(P, opts) {
+	const st = D.read_state(P), rec = st.auto[D.AUTO_CODE];
+	if (!rec || (rec.outcome != 'trial' && rec.outcome != 'kept') || learned_stored(P) == null)
+		return refuse(D.AUTO_ID, 'not-applied', 'the module has not changed this setting by itself');
+	const t = D.trial_of(P);
+	const r = (t && t.experiment == rec.experiment) ? undo_trial(P, D.AUTO_ID, t, opts) : auto_give_back(P, rec, 'the owner\'s Undo');
+	if (r.ok && lock(P)) {
+		const s2 = D.read_state(P);
+		if (s2.auto[D.AUTO_CODE]) {
+			s2.auto[D.AUTO_CODE].outcome = 'undone';
+			s2.auto[D.AUTO_CODE].why = 'the owner\'s Undo';
+			s2.auto[D.AUTO_CODE].given_s = time();
+			state_save(P, s2);
+		}
+		unlock(P);
+	}
+	return r;
+}
+
 function apply(id, opts) {
 	opts = opts ?? {};
 	bus_use(opts);
@@ -926,6 +995,11 @@ function undo(id, opts) {
 	const P = D.paths(opts.root ?? getenv('OMCI_ASSIST_ROOT') ?? '');
 	if (type(id) != 'string' || !match(id, /^[a-z0-9_.-]{1,44}$/))
 		return refuse(id, 'bad-id', 'not a finding id');
+	// W1462 AO2: the module's own choice — its id, or the finding's it repairs (the page's card of the finding reads it as applied)
+	// unless the open trial is the OWNER's click of that finding's fix (his setting, its own undo below)
+	const ar = D.read_state(P).auto[D.AUTO_CODE];
+	if (id == D.AUTO_ID || (id == D.AUTO_CODE && D.trial_of(P)?.id != D.AUTO_CODE && ar && (ar.outcome == 'trial' || ar.outcome == 'kept')))
+		return auto_undo(P, opts);
 	if (!lock(P))
 		return refuse(id, 'busy', 'another assistant action is running');
 	let res = null;
@@ -942,6 +1016,365 @@ function undo(id, opts) {
 			res = refuse(id, 'internal', 'the assistant failed: ' + e.message);
 		}
 	return res;
+}
+
+
+// ---------------------------------------------------------------------------------------------- the module's own repair
+// W1462 AO (part A; DATA: port_scoping/a4_specs/W1462_parts/IN11.md §1 — on Huawei OLTs a module presenting a Huawei identity at
+// OMCC 0x85 or above is deactivated a few seconds after every registration on five recorded lines, 0x80 holds on six, and one
+// same-boot A/B/A switched with the version alone). `omci_assist auto` — started by the monitor (its wake: a deactivation loop
+// starting, and once after each O5 that holds a minute; never by the page) — does what the owner's click on reg.deact_omcc's
+// fix does, BY ITSELF, under rules the click does not need:
+//   WHEN      exactly when the diagnosis carries the finding reg.deact_omcc (THE one definition, diagnose.uc find_deact_omcc), not
+//             applied, AND none of: the OMCC in force is the owner's own (diagnose.uc omcc_owner: his setting or his custom
+//             profile — he keeps the finding's button) · the line in O5 and holding (AUTO_HOLD_S) · an attempt of this boot
+//             already (`tried_boot`) · an earlier try for the same line state that did not hold, was given back or taken back by
+//             the owner (outcome reverted / failed / undone, the same OLT maker, vendor, model and version).
+//   WHAT      apply() of the module's own fix (id auto.deact_omcc, code reg.deact_omcc) — the SAME function a click runs: the attempt
+//             rule and its cool-down for an automated re-registration (never acknowledged), the journal's trial (kept if the line
+//             holds, undone if not), its note — of the MODULE'S OWN options (W1462 AO2): gpon.onu.omcc_learned=128, _for=the model
+//             in force, _was=the version reported. Never the owner's gpon.onu.omcc_version: a click of the finding's fix by the
+//             owner still writes that one (his click is his setting). Recorded in assistant.state `auto` BEFORE the apply.
+//   REMEMBER  a kept trial leaves the learned version: omcid's ONE resolver puts it under the owner's option and his custom
+//             profile's switch and over the model (the owner's own wins AT ONCE, at the next resolution), stamped with the model,
+//             so the next start begins at 0x80 — until one of the record's EXPIRIES removes it through the journal (a permanent
+//             change): the OLT is another maker's · the identity (vendor id, model) changed · the OLT keeps switching the module
+//             off at 128 too. An expired record stays as the line state's memory: no new try for it.
+//   UNDO      undo('auto.deact_omcc') (the page's Undo, omci_assist undo): the journal's revert while the trial runs, else the
+//             learned options removed by the journal; the record says `undone` — never tried again for that line state.
+// It needs neither the page nor the agent API (the journal's module path; the API's switch reverts only the API's experiments).
+// -> { ok, code: tried | refused | expired | nothing, why, record?, apply? }
+const AUTO_HOLD_S = HELD_S;            // "in O5 and holding": O5 for the attempt rule's minute
+const AUTO_SPENT = { reverted: true, failed: true, undone: true };   // (dropped: another line state — its return may try again)
+
+function auto(opts) {
+	opts = opts ?? {};
+	bus_use(opts);
+	const P = D.paths(opts.root ?? getenv('OMCI_ASSIST_ROOT') ?? '');
+	const inp = opts.inp ?? D.collect({ root: P.root, service_map: opts.service_map, trace: opts.trace, no_trace: opts.no_trace });
+	const doc = opts.doc ?? D.diagnose(inp);
+	const code = D.AUTO_CODE, boot = boot_now(P), up = D.read_uptime(P);
+	const now_ms = (up == null) ? null : int(up * 1000);
+	const L = auto_line(inp);
+	if (!lock(P))
+		return refuse(D.AUTO_ID, 'busy', 'another assistant action is running');
+	let give = null, fire = null, res = { ok: true, id: D.AUTO_ID, code: 'nothing', why: 'no repair applies' };
+	try {
+		const st = D.read_state(P);
+		let rec = st.auto[code] ?? null;
+		const stored = learned_stored(P);
+		const was = rec ? rec.outcome : null;
+		// 1. an earlier record: the trial's end (the learned option kept or undone by the journal)
+		if (rec && rec.outcome == 'trial') {
+			const t = D.trial_of(P);
+			if (!(t && t.experiment == rec.experiment))
+				rec.outcome = (stored === rec.to) ? 'kept' : 'reverted';
+		}
+		if (rec && rec.outcome == 'kept' && stored !== rec.to) {
+			rec.outcome = 'undone';                 // (removed since by other means: the owner's Undo through the journal)
+			rec.why = 'the learned version is gone';
+		}
+		// 2. the expiries of the module's kept choice
+		if (rec && rec.outcome == 'kept') {
+			const dl = D.deact_loop(inp);
+			const since = (rec.boot == boot) ? (rec.up_ms ?? 0) : 0;
+			if (L.olt != null && rec.olt != null && L.olt != rec.olt)
+				give = [ 'dropped', 'the OLT is another maker\'s' ];
+			else if ((L.vendor != null && rec.vendor != null && L.vendor != rec.vendor) ||
+			         (L.persona != null && rec.persona != null && L.persona != rec.persona))
+				give = [ 'dropped', 'the identity changed' ];
+			else if (L.omcc == int(rec.to) && dl && dl.deactivations >= D.FLAP_MIN && type(dl.first_ms) == 'int' && dl.first_ms > since)
+				give = [ 'failed', sprintf('the OLT kept switching the module off at version %s too', rec.to) ];
+			if (give) {
+				rec.outcome = give[0];
+				rec.why = give[1];
+				rec.given_s = time();
+			}
+		}
+		if (rec && rec.outcome != was) {
+			st.auto[code] = rec;
+			state_save(P, st);
+		}
+		// 3. the repair
+		const f = filter(doc.findings ?? [], (x) => x.code == code)[0] ?? null;
+		let no = null;
+		if (give)
+			no = null;
+		else if (!f)
+			no = 'no deactivation loop of this kind on the line';
+		else if (f.applied)
+			no = 'the finding\'s fix is applied already';
+		else if (D.omcc_owner(inp))
+			no = 'the OMCC version in force is the owner\'s own: the finding keeps offering it';
+		else if (L.ploam == 5 && L.since_ms != null && now_ms != null && now_ms - L.since_ms >= AUTO_HOLD_S * 1000)
+			no = 'the line is in O5 and holding';
+		else if (rec && AUTO_SPENT[rec.outcome] && rec.olt == L.olt && rec.vendor == L.vendor && rec.persona == L.persona &&
+		         rec.was == L.omcc)
+			no = sprintf('the module tried it on this line before (%s)', rec.outcome);
+		else if (rec && rec.tried_boot == boot)
+			no = 'the module tried once in this boot already';
+		if (!give && f && no == null) {
+			rec = { key: D.LEARN_KEY, to: '' + f.fix.uci[0][3], was: L.omcc, olt: L.olt, vendor: L.vendor,
+				persona: L.persona, boot: boot, up_ms: now_ms, time_s: time(), experiment: null, outcome: 'pending',
+				why: sprintf('the OLT kept switching the module off at version %d', L.omcc), deactivations: f.facts.deactivations };
+			st.auto[code] = rec;
+			if (!state_save(P, st))
+				res = refuse(D.AUTO_ID, 'write-failed', 'cannot write ' + P.state);
+			else
+				fire = { f: f, rec: rec };
+		}
+		else if (!give)
+			res.why = no ?? res.why;
+	} catch (e) {
+		res = refuse(D.AUTO_ID, 'internal', 'the assistant failed: ' + e.message);
+	}
+	unlock(P);
+	if (give) {
+		const st2 = D.read_state(P), rec = st2.auto[code];
+		const g = auto_give_back(P, rec, rec.why);
+		logline(P, sprintf('auto: OMCC %s given back: %s', rec.to, rec.why));
+		return { ok: g.ok, id: D.AUTO_ID, code: g.ok ? 'expired' : g.code, why: rec.why, error: g.ok ? null : g.error, record: rec };
+	}
+	if (!fire)
+		return res;
+	// the click's own path (no acknowledgement: the attempt rule and its cool-down hold an automated try) — of the module's OWN fix:
+	// the finding's words, its own id, the learned options (an option the table flags `olt`: the journal's trial)
+	const rec = fire.rec;
+	const own = { ...fire.f, id: D.AUTO_ID, applied: false,
+		fix: { ...fire.f.fix, uci: [ [ 'gpon', 'onu', 'omcc_learned', rec.to ], [ 'gpon', 'onu', 'omcc_learned_for', rec.persona ?? '-' ],
+			[ 'gpon', 'onu', 'omcc_learned_was', '' + rec.was ] ] } };
+	const a = apply(D.AUTO_ID, { root: P.root, doc: { findings: [ own ] }, ubus: opts.ubus });
+	if (a.ok && a.code == 'applied') {
+		rec.outcome = 'trial';
+		rec.experiment = a.experiment ?? null;
+		rec.tried_boot = boot;
+	}
+	else {
+		rec.outcome = 'not-started';
+		rec.why = sprintf('%s: %s', a.code, a.error ?? 'nothing was changed');
+	}
+	if (lock(P)) {
+		auto_save(P, code, rec);
+		unlock(P);
+	}
+	logline(P, sprintf('auto: %s — OMCC %s learned for the OLT\'s deactivation loop at %s: %s', D.AUTO_ID, rec.to, '' + rec.was, a.code));
+	return { ok: a.ok && a.code == 'applied', id: D.AUTO_ID, code: (a.ok && a.code == 'applied') ? 'tried' : 'refused',
+		why: rec.why, error: (a.ok && a.code == 'applied') ? null : (a.error ?? a.code), record: rec, apply: a };
+}
+
+
+// ---------------------------------------------------------------------------------------------- the last-resort settings
+// W1461 LR1 (the design §3, luci.gpon rescue_get / rescue_try / rescue_undo; the agent: omci_assist rescue [try KEY=VALUE |
+// undo KEY]). NOT a new way of changing a setting: a try is a FIX — the one a current finding proposes for that key and value
+// when one does (the same id, the same record: its journal trial or its assistant.state record), else the same fix made for
+// the setting itself (id `rescue.<option>`, code `rescue.setting`), through apply() — the option validator, the attempt rule,
+// the cool-down, an option the OLT sees on the journal's trial (kept if the line holds, else undone), any other applied with
+// its previous value recorded. An undo is that fix's undo(). An IOP bit is the owner's statement on the model in force, through
+// the profile editor's own backend (`omng profile`): the document of the model in force with the bit changed — everything else
+// of it kept — installed as a custom profile and tried as the model (`omng profile import`: the journal's trial of
+// gpon.onu.persona, the file removed if it reverts); its undo (W1461 LR2) is the journal's revert of that trial while it is
+// open — the state before, exactly — and none once the journal kept it (the owner's own profile then: a try of off).
+const RESCUE_CODE = 'rescue.setting';
+// a setting's fix id: rescue.<option> (CODES.md §6's id rule: lower-case letters, digits, . _ -, at most 44)
+function rescue_id(key) {
+	return 'rescue.' + replace(split(key, '.')[2] ?? '', /[^a-z0-9_]/g, '_');
+}
+
+// opts: { root, doc (a diagnosis to reuse: rpcd's cached assist.json), read_json, … } -> { stuck, settings } | { error }
+function rescue_get(opts) {
+	opts = opts ?? {};
+	bus_use(opts);
+	let doc = opts.doc, inp = null;
+	if (type(doc) == 'object' && type(doc.findings) == 'array')
+		inp = D.rescue_inputs(opts);
+	else {
+		inp = D.collect(opts);
+		doc = D.diagnose(inp);
+	}
+	if (!inp.keys)
+		return { error: 'keys-unreadable', stuck: D.rescue_stuck(doc.stages), settings: [] };
+	return { stuck: D.rescue_stuck(doc.stages), settings: D.rescue_list(inp, doc.findings) };
+}
+
+// the list's row of key (as rescue_get lists it now) + the diagnosis it was read with -> { row, doc } | { error }. opts.doc: a
+// diagnosis to read it with (as apply() takes one: rpcd's, a test's), else one is run now
+function rescue_row(key, opts) {
+	const given = type(opts.doc) == 'object' && type(opts.doc.findings) == 'array';
+	const inp = given ? D.rescue_inputs(opts) : D.collect(opts);
+	const doc = given ? opts.doc : D.diagnose(inp);
+	if (!inp.keys)
+		return { error: refuse(null, 'keys-unreadable', 'the option table could not be read: nothing was changed') };
+	for (let r in D.rescue_list(inp, doc.findings))
+		if (r.key == key)
+			return { row: r, doc: doc, inp: inp };
+	return { error: refuse(null, 'unknown-setting', 'not a last-resort setting the module lists now') };
+}
+
+// a value as the setting's control takes it -> the stored text ('' = the default: the option removed) | null (refused)
+function rescue_text(row, value) {
+	if (value == null || value === '')
+		return '';
+	if (row.control.type == 'flag')
+		return (value === true || value === 1 || value === '1') ? '1' : (value === false || value === 0 || value === '0') ? '0' : null;
+	if (type(value) == 'int')
+		return '' + value;
+	return (type(value) == 'string') ? value : null;
+}
+
+// an IOP bit, on or off, written as the owner's statement on the model in force (the design §3: "create a custom profile, keep
+// the model" + the switch). x: rescue_row's answer. The ONE write is `omng profile import FILE` — the profile editor's backend
+// (luci.gpon profile_import_try): the file installed, gpon.onu.persona tried as it through the journal. (W1461 LR2: defined
+// BEFORE its callers, rescue_try / rescue_undo — ucode resolves a name where it is written, gate 2kn; a test root reaches
+// `omng profile` as the journal is reached, its root named: OMNG_PROFILE_ROOT)
+function iop_write(P, x, bit, on, opts) {
+	const id = sprintf('rescue.iop_0x%02x', bit);
+	if (!!x.row.state.value == on)
+		return { ok: true, id: id, code: 'unchanged', mode: 'trial', effect: null, changes: [] };
+	const pd = D.readjson(P.persona_doc);
+	const name = (type(pd) == 'object' && type(pd.persona) == 'object' && type(pd.persona.name) == 'string') ? pd.persona.name : null;
+	if (!name || !match(name, /^[a-z][a-z0-9_]{0,39}$/))
+		return refuse(id, 'no-model', 'the model in force is not known (the GPON service does not run): nothing was changed');
+	// (W1461 LR2, the design §3 "the attempt rule and the cool-down apply unchanged": the model changes, so the module re-registers
+	// — judged here as apply_locked judges an identity fix, under the shared lock; the journal records the attempt itself)
+	if (olt_sees(line_state(P))) {
+		if (!lock(P))
+			return refuse(id, 'busy', 'another assistant action is running');
+		let g = null;
+		try { g = attempt_gate(P, D.read_state(P), { what: 'apply', automated: true, undo_of: null, ack: !!opts.i_understand }); }
+		catch (e) { g = null; }
+		unlock(P);
+		if (!g)
+			return refuse(id, 'internal', 'the attempt rule could not be judged: nothing was changed');
+		if (g.limit)
+			return refuse(id, 'attempt-limit', attempt_refusal_text(g), { attempts_24h: g.n, limit: g.limit, retry_in_s: g.retry_in_s });
+	}
+	const omng =(P.root ? 'OMNG_PROFILE_ROOT=' + D.shellquote(P.root) + ' ' : '') + D.shellquote(P.root + '/usr/sbin/omng');
+	const d = sh(sprintf('%s profile doc %s --json', omng, D.shellquote(name)), 30);
+	let a = null;
+	try { a = json(trim(d.out)); } catch (e) { a = null; }
+	let doc = null;
+	try { doc = (type(a) == 'object' && a.ok === true && type(a.text) == 'string') ? json(a.text) : null; } catch (e) { doc = null; }
+	if (type(doc) != 'object' || type(doc.device) != 'object' || type(doc.model) != 'object')
+		return refuse(id, 'no-model', 'the model in force could not be read as a profile: nothing was changed');
+	const m0 = (type(doc.model.iop_mask) == 'int') ? doc.model.iop_mask : 0;
+	const m1 = on ? (m0 | bit) : (m0 & ~bit);
+	if (m1 == 0)
+		delete doc.model.iop_mask;
+	else
+		doc.model.iop_mask = m1;
+	// the custom profile's name: the model's, without an earlier switch suffix, + _c and the mask (x_ + at most 38) — the name
+	// diagnose.uc rescue_iop_trial knows this list's trial by
+	const stem = replace(replace(name, /^x_/, ''), /_c[0-9a-f]+$/, '');
+	doc.device.name = substr('x_' + substr(stem, 0, 30) + sprintf('_c%x', m1), 0, 40);
+	const dir = fs.mkdtemp(P.tmp + '/omci_rescue.XXXXXX');
+	if (!dir)
+		return refuse(id, 'internal', 'no temporary directory');
+	const file = dir + '/profile.json';
+	fs.writefile(file, sprintf('%J', doc));
+	const r = sh(sprintf('%s profile import %s --json', omng, D.shellquote(file)), 150);
+	fs.unlink(file);
+	fs.rmdir(dir);
+	let j = null;
+	try { j = json(trim(r.out)); } catch (e) { j = null; }
+	if (type(j) != 'object')
+		return refuse(id, 'trial-failed', sprintf('the profile could not be tried (exit %d)', r.rc));
+	if (j.ok !== true)
+		return refuse(id, (type(j.code) == 'string') ? j.code : 'trial-failed',
+			(type(j.error) == 'string' && j.error != '') ? j.error : 'the profile was refused');
+	logline(P, sprintf('setting %s %s: tried as the custom profile %s', sprintf('iop:0x%02x', bit), on ? 'on' : 'off', doc.device.name));
+	return { ok: true, id: id, code: 'applied', mode: 'trial', experiment: j.experiment ?? j.id ?? null,
+		revert_in_s: j.revert_in_s ?? null, effect: 'reregister', profile: doc.device.name,
+		changes: [ { option: 'gpon.onu.persona', from: name, to: doc.device.name } ] };
+}
+
+// W1461 LR2: the undo of a bit switched on from this list = the journal's revert of that open trial (diagnose.uc
+// rescue_iop_trial: the import of a profile this list made, the bit set in it) — the state before EXACTLY: gpon.onu.persona
+// back, the profile's file removed by the journal's revert, every other option untouched. Once the journal has kept it the
+// profile is the owner's own (as for every identity trial): nothing to undo here, the switch is set off with a try
+function iop_undo(P, bit, opts) {
+	const id = sprintf('rescue.iop_0x%02x', bit);
+	const t = D.rescue_iop_trial(P);
+	if (!t || !(t.mask & bit))
+		return refuse(id, 'not-applied', 'this switch is not on trial from this list: nothing to undo (a try of off switches it off)');
+	const j = journal(P, [ 'revert', t.experiment, ...(opts.force ? [ '--force' ] : []), '--i-understand' ]);
+	if (!j)
+		return refuse(id, 'no-trials', NO_TRIALS);
+	if (j.ok !== true)
+		return journal_refusal(id, j);
+	logline(P, sprintf('setting %s undone: the trial %s of the custom profile %s reverted', sprintf('iop:0x%02x', bit), t.experiment, t.name));
+	return { ok: true, id: id, code: 'undone', experiment: t.experiment, profile: t.name,
+		changes: map(j.restored ?? [], (c) => ({ option: substr('' + c.target, 4), from: c.from, to: c.to })) };
+}
+
+function rescue_try(key, value, opts) {
+	opts = opts ?? {};
+	bus_use(opts);
+	if (type(key) != 'string' || !match(key, /^([a-z_]+\.[a-z_]+\.[a-z0-9_]+|iop:0x[0-9a-f]{2})$/))
+		return refuse(null, 'bad-key', 'not a setting name');
+	const P = D.paths(opts.root ?? getenv('OMCI_ASSIST_ROOT') ?? '');
+	const x = rescue_row(key, opts);
+	if (x.error)
+		return x.error;
+	if (substr(key, 0, 4) == 'iop:')
+		return iop_write(P, x, hex(substr(key, 6)), value === true || value === 1 || value === '1', opts);   // ('' = the default: off)
+	const v = rescue_text(x.row, value);
+	if (v == null)
+		return refuse(null, 'bad-value', 'not a value this setting takes');
+	const p = split(key, '.');
+	// the finding's own fix when one proposes this key with this value: THE same fix, the same record
+	const s = x.row.suggested;
+	if (s && '' + s.value === v)
+		return apply(s.id, { ...opts, doc: x.doc });
+	const id = rescue_id(key);
+	// the value the unit already stores (the option absent for '' ): no change — nothing written, recorded or counted, as an
+	// ask's `unchanged`
+	if ((x.inp.rescue_values[key] ?? '') === v)
+		return { ok: true, id: id, code: 'unchanged', mode: 'apply', effect: null, changes: [], tier: x.row.restarts_line ? 2 : 1 };
+	const f = { id: id, severity: 'info', stage: x.row.stage, code: RESCUE_CODE, facts: { key: key }, applied: false,
+		text: x.row.helps, detail: x.row.detail, evidence: [],
+		fix: { tier: x.row.restarts_line ? 2 : 1, kind: 'uci', label_code: 'fix.rescue', label: x.row.title,
+			uci: [ [ p[0], p[1], p[2], (v === '') ? null : v ] ], effect: x.row.restarts_line ? 'reregister' : 'live' } };
+	// (every value through THE option validator before anything is judged: a fix made here carries no value the module chose)
+	if (v !== '') {
+		const r = key_check(P, [ [ p[0], p[1], p[2], v ] ]);
+		if (r.error)
+			return refuse(id, 'internal', r.error);
+		if (r.refused[key])
+			return refuse(id, 'bad-value', r.refused[key], { option: key });
+	}
+	return apply(id, { ...opts, doc: { findings: [ ...x.doc.findings, f ] } });
+}
+
+// the fix that set key: the assistant's record or its open trial naming it -> its id | null
+function rescue_fix_of(P, key) {
+	const st = D.read_state(P);
+	const ar = st.auto[D.AUTO_CODE];
+	if (key == D.AUTO_KEY && ar && (ar.outcome == 'trial' || ar.outcome == 'kept') && learned_stored(P) != null)
+		return D.AUTO_ID;
+	for (let id in sort(keys(st.fixes)))
+		for (let c in st.fixes[id].uci)
+			if (c[0] + '.' + c[1] + '.' + c[2] == key)
+				return id;
+	const t = D.trial_of(P);
+	if (t && length(filter(t.changes ?? [], (c) => c.target == 'uci:' + key)))
+		return t.id;
+	return null;
+}
+
+function rescue_undo(key, opts) {
+	opts = opts ?? {};
+	bus_use(opts);
+	if (type(key) != 'string' || !match(key, /^([a-z_]+\.[a-z_]+\.[a-z0-9_]+|iop:0x[0-9a-f]{2})$/))
+		return refuse(null, 'bad-key', 'not a setting name');
+	const P = D.paths(opts.root ?? getenv('OMCI_ASSIST_ROOT') ?? '');
+	if (substr(key, 0, 4) == 'iop:') {
+		const x = rescue_row(key, opts);
+		return x.error ?? iop_undo(P, hex(substr(key, 6)), opts);
+	}
+	const id = rescue_fix_of(P, key);
+	if (!id)
+		return refuse(null, 'not-applied', 'this setting was not changed here: nothing to undo');
+	return undo(id, opts);
 }
 
 function explain(id, doc) {
@@ -963,7 +1396,11 @@ function explain(id, doc) {
 }
 
 // the API (omci_assist, luci.gpon's assist_apply / assist_undo, the tests)
-return { apply: apply, undo: undo, explain: explain, key_check: key_check, D: D, lock: lock, unlock: unlock, state_save: state_save,
+return { apply: apply, undo: undo, explain: explain, key_check: key_check, D: D,
+	// W1461 LR1: the last-resort settings (luci.gpon rescue_get / rescue_try / rescue_undo, omci_assist rescue)
+	rescue_get: rescue_get, rescue_try: rescue_try, rescue_undo: rescue_undo, rescue_id: rescue_id,
+	// W1462 AO: the module's own repair (omci_assist auto, the monitor's wake)
+	auto: auto, AUTO_HOLD_S: AUTO_HOLD_S, lock: lock, unlock: unlock, state_save: state_save,
 	write_atomic: write_atomic, mkdir_p: mkdir_p, logline: logline, bus_use: bus_use, bus_call: bus_call, uci_write: uci_write,
 	shown: shown, CREDENTIAL: CREDENTIAL,
 	// the agent API (src/agent/agent.uc) acts through the same rails

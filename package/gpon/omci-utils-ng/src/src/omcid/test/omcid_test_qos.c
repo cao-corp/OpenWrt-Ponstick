@@ -315,8 +315,10 @@ static void t_qos_td(void)
 	expect(xfer(&ctx, &mib, 6, OMCI_ACT_CREATE, 280, 2, c, 20, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK,
 	       "280: every bound exactly at its maximum -> accepted");
 
-	/* IOP 0x10 (@0x4242a0): CIR / PIR x125 before the api */
+	/* IOP 0x10 (@0x4242a0): CIR / PIR x125 before the api — the owner's mask (W1457 UC: an owner's bit wins over the line,
+	 * here over TD 2's 312,500,000, which tells bytes per second) */
 	ctx.iop_mask = 0x10;
+	ctx.iop_by = OMCID_IOP_BY_OWNER;
 	td_content(c, 1000, 2000, 0, 0, 0, 0, 0, 0);
 	expect(xfer(&ctx, &mib, 7, OMCI_ACT_CREATE, 280, 3, c, 20, rsp, &r) == 0 && r.content[0] == OMCI_MR_OK &&
 	       omci_map_index_get(&ctx, OMCI_MAP_TRAFFDESCR, 3, &idx) == 0 &&
@@ -340,6 +342,210 @@ static void t_qos_td(void)
 	       omci_api_traffic_descriptor_get(&ctx, 0, &td) == 0 && td.valid == 0, "280 Delete: map removed, record invalid");
 }
 OMCID_UTEST(t_qos_td);
+
+/* ============================================ the unit of the OLT's descriptors (W1457 UC, TASKS #835) ===== */
+/* THE RULE on every session of port_scoping/a4_specs/W1457_parts/UC.md §1 that carries a limit (the values as the OLT sent
+ * them; the OLT maker as OLT-G named it, `known` false where the report masks it); a row per kind where many sessions share
+ * one (the household's 28 runs + its own ONT, the PTIN and FiberHome OLTs' zeros) */
+static void t_qos_td_unit_rule(void)
+{
+	static const struct {
+		const char *s;
+		bool known;
+		const char *olt;
+		u8 omcc;
+		const char *onu;
+		u32 largest;
+		bool kbit;
+		u8 why;
+	} R[] = {
+		{ "2026-11-26_r678_ds8_upload (measured 10.28 Mbit/s; x125 restored the plan)", true, "HWTC", 0x80, "HWTC", 1342177u, true,
+		  OMCID_TDU_WHY_HUAWEI_KBIT },
+		{ "2026-12-06_r696_ds8_upload", true, "HWTC", 0x80, "HWTC", 1342177u, true, OMCID_TDU_WHY_HUAWEI_KBIT },
+		{ "2026-12-06_r696_sa_huawei_c (measured 4 Mbit/s)", true, "HWTC", 0x80, "HWTC", 512000u, true, OMCID_TDU_WHY_HUAWEI_KBIT },
+		{ "2026-11-26_r682_ds8_omcc160 (0x85: x125 of r678's)", true, "HWTC", 0x85, "HWTC", 167772125u, false, OMCID_TDU_WHY_TOO_LARGE },
+		{ "2026-12-06_r696_sa_huawei_b (0xA0: x125 of _c's)", true, "HWTC", 0xA0, "HWTC", 64000000u, false, OMCID_TDU_WHY_TOO_LARGE },
+		{ "household: its own PTIN ONT and the trials ptin_trial2 / 3 (0x80)", true, "HWTC", 0x80, "PTIN", 125000000u, false,
+		  OMCID_TDU_WHY_TOO_LARGE },
+		{ "household, PTIN at 0x80 before its descriptor: bytes/s by the vendor", true, "HWTC", 0x80, "PTIN", 0, false,
+		  OMCID_TDU_WHY_HUAWEI_VENDOR },
+		{ "household trial E5, 2026-12-06 (hwtc_eg8010hv6, uci OMCC 128): 1,000,000 = the PTIN-presented 125,000,000 / 125",
+		  true, "HWTC", 0x80, "HWTC", 1000000u, true, OMCID_TDU_WHY_HUAWEI_KBIT },
+		{ "another ONT vendor at 0x80 with small limits: bytes/s, recorded for PTIN on one OLT only", true, "HWTC", 0x80, "SCOM",
+		  512000u, false, OMCID_TDU_WHY_HUAWEI_VENDOR },
+		{ "laz at 0x82 (no ME 280 recorded): OPEN, the standard's unit", true, "HWTC", 0x82, "HWTC", 1342177u, false,
+		  OMCID_TDU_WHY_HUAWEI_OMCC_OPEN },
+		{ "a Huawei OLT at 0xA2 (never recorded): OPEN", true, "HWTC", 0xA2, "HWTC", 8000u, false, OMCID_TDU_WHY_HUAWEI_OMCC_OPEN },
+		{ "household: r605 + 28 runs (SPGA, 0xA0) and own_trial1", true, "HWTC", 0xA0, "SPGA", 125000000u, false,
+		  OMCID_TDU_WHY_TOO_LARGE },
+		{ "a Huawei OLT at 0xA0 before any descriptor", true, "HWTC", 0xA0, "HWTC", 0, false, OMCID_TDU_WHY_HUAWEI_OMCC },
+		{ "2026-11-14_r682_ben_dt (OLT masked)", false, "    ", 0xA0, "????", 167772125u, false, OMCID_TDU_WHY_TOO_LARGE },
+		{ "2026-11-15_r682_gbember_vivo / _b (OLT masked)", false, "    ", 0xA0, "MSTC", 167772125u, false, OMCID_TDU_WHY_TOO_LARGE },
+		{ "MEO on ALCL: r660 x3, r674_ab", true, "ALCL", 0xA0, "????", 125000000u, false, OMCID_TDU_WHY_TOO_LARGE },
+		{ "kytech / tersine r682, kytechngaming r696 (ALCL)", true, "ALCL", 0xA0, "????", 7360000u, false, OMCID_TDU_WHY_TOO_LARGE },
+		{ "an ALCL OLT's small limit (MEO's 8,000)", true, "ALCL", 0xA0, "????", 8000u, false, OMCID_TDU_WHY_OTHER_OLT },
+		{ "PTIN OLT: jpatriarca x4, notjones x3 (zeros)", true, "PTIN", 0x86, "????", 0, false, OMCID_TDU_WHY_OTHER_OLT },
+		{ "FiberHome OLT: daniil_fh x5 (zeros)", true, "FHTT", 0x80, "FHTT", 0, false, OMCID_TDU_WHY_OTHER_OLT },
+		{ "edge: 2,500,000 can be kbit/s", true, "HWTC", 0x80, "HWTC", 2500000u, true, OMCID_TDU_WHY_HUAWEI_KBIT },
+		{ "edge: 2,500,001 cannot", true, "HWTC", 0x80, "HWTC", 2500001u, false, OMCID_TDU_WHY_TOO_LARGE },
+		{ "no OLT named, a small limit: nothing tells", false, "    ", 0x80, "HWTC", 1342177u, false, OMCID_TDU_WHY_DEFAULT },
+	};
+	for (u32 i = 0; i < ARRAY_LEN(R); i++) {
+		u8 why = 0xff;
+		bool k = omcid_td_unit_rule(R[i].known, (const u8 *)R[i].olt, R[i].omcc, (const u8 *)R[i].onu, R[i].largest, &why);
+		char t[320];
+		snprintf(t, sizeof t, "td unit rule: %s [%s] -> %s (%s)", R[i].s, R[i].onu, R[i].kbit ? "kbit/s" : "bytes/s",
+			 omcid_td_unit_why_name(R[i].why));
+		expect(k == R[i].kbit && why == R[i].why, t);
+	}
+}
+OMCID_UTEST(t_qos_td_unit_rule);
+
+/* one line's provisioning as the recordings hold it (OLT-G, the descriptor, its GEM port under option 2: the upstream meter)
+ * — the US meter's CIR / PIR as programmed (bytes per second), 0xffffffff when no meter was programmed */
+struct tdu_line { const char *olt; u8 omcc; const char *onu; u32 cir, pir; };
+/* the OLT-G row names vendor (the template's ME 131 in the daemon; the test MIB has none until created) */
+static void tdu_olt_g(struct mib *mib, const char *vendor)
+{
+	struct me *g = mib_me_find(mib, 131, 0);
+	if (!g)
+		g = mib_me_create(mib, 131, 0, NULL);
+	if (g)
+		memcpy(g->data, vendor, 4);
+}
+static u32 tdu_replay(const struct tdu_line *k, u8 iop_by, u32 iop_mask, u32 *cir, struct omcid_td_unit *u)
+{
+	struct mib mib;
+	struct omci_ctx ctx;
+	static struct cap cap;
+	u8 rsp[OMCI_FRAME_MAX], c[24], d[40];
+	struct omci_msg r;
+	u32 usm = 0;
+	qs_ctx(&ctx, &mib, &cap);
+	set_tm(&mib, 2);
+	memcpy(mib_me_find(&mib, 256, 0)->data, k->onu, 4);
+	if (k->olt)
+		tdu_olt_g(&mib, k->olt);              /* the OLT-G Set's attribute 1 (before every descriptor: every recording) */
+	omcid_omcc_set(&ctx, k->omcc);
+	ctx.iop_by = iop_by;
+	ctx.iop_mask = iop_mask;
+	(void)mib_me_create(&mib, 262, 0x8001, NULL);
+	(void)mib_me_create(&mib, 277, 0x8001, NULL);
+	pq_data(d, 0x80010000u, 0, 0, 0);
+	(void)mk_me(&ctx, &mib, 277, 0x8008, d, 38);
+	td_content(c, k->cir, k->pir, 0, 0, 0, 0, 0, 0);
+	(void)xfer(&ctx, &mib, 1, OMCI_ACT_CREATE, 280, 1, c, 20, rsp, &r);
+	Q.absent_gem = 0x181;
+	Q.add_gpix = 7;
+	ctp_content(c, 0x181, 0x8001, 3, 0x8001, 1, 0x0080, 0);
+	(void)xfer(&ctx, &mib, 2, OMCI_ACT_CREATE, 268, 2, c, 13, rsp, &r);
+	*u = *omcid_td_unit_now();
+	omcid_omcc_set(&ctx, 0xA0);
+	if (omci_qos_map_index_get(&ctx, QOS_MAP_US_METER, 2, &usm) != 0 || usm >= ARRAY_LEN(Q.meter))
+		return 0xffffffffu;
+	*cir = Q.meter[usm].cir;
+	return Q.meter[usm].pir;
+}
+
+/* THE REPLAYS: the three lines the cap was seen on, plus the household (which must not move) — the upload meter BEFORE (r696:
+ * read as bytes per second, as -i 0 did) and AFTER (the engine's choice) */
+static void t_qos_td_unit_replay(void)
+{
+	static const struct { const char *s; struct tdu_line l; u32 b_cir, b_pir, a_cir, a_pir; u8 why; } R[] = {
+		{ "ds8 r696 (HWTC 0x80): 10.7 Mbit/s -> 1342 Mbit/s", { "HWTC", 0x80, "HWTC", 1342177u, 1342177u },
+		  1342177u, 1342177u, 167772125u, 167772125u, OMCID_TDU_WHY_HUAWEI_KBIT },
+		{ "Saudi line r696 at 128 (HWTC 0x80): 4.1 Mbit/s -> 512 Mbit/s", { "HWTC", 0x80, "HWTC", 8192u, 512000u },
+		  8192u, 512000u, 1024000u, 64000000u, OMCID_TDU_WHY_HUAWEI_KBIT },
+		{ "Saudi line r696 at 160 (HWTC 0xA0): unchanged 512 Mbit/s", { "HWTC", 0xA0, "HWTC", 1024000u, 64000000u },
+		  1024000u, 64000000u, 1024000u, 64000000u, OMCID_TDU_WHY_TOO_LARGE },
+		{ "ds8 r682 at 0x85: unchanged 1342 Mbit/s", { "HWTC", 0x85, "HWTC", 167772125u, 167772125u },
+		  167772125u, 167772125u, 167772125u, 167772125u, OMCID_TDU_WHY_TOO_LARGE },
+		{ "household (PTIN 0x80): unchanged 1000 Mbit/s", { "HWTC", 0x80, "PTIN", 125000000u, 125000000u },
+		  125000000u, 125000000u, 125000000u, 125000000u, OMCID_TDU_WHY_TOO_LARGE },
+		{ "household trial E5 (HWTC 0x80): 8 Mbit/s -> 1000 Mbit/s", { "HWTC", 0x80, "HWTC", 1000000u, 1000000u },
+		  1000000u, 1000000u, 125000000u, 125000000u, OMCID_TDU_WHY_HUAWEI_KBIT },
+	};
+	for (u32 i = 0; i < ARRAY_LEN(R); i++) {
+		struct omcid_td_unit u;
+		u32 bc = 0, ac = 0, bp, ap;
+		char t[200];
+		struct tdu_line r696 = R[i].l;
+		r696.olt = NULL;   /* r696: -i 0 and no rule — what it programmed is the unit nothing decides (bytes per second) */
+		bp = tdu_replay(&r696, OMCID_IOP_BY_NONE, 0, &bc, &u);
+		ap = tdu_replay(&R[i].l, OMCID_IOP_BY_NONE, 0, &ac, &u);
+		snprintf(t, sizeof t, "td unit replay: %s (meter PIR %u -> %u B/s)", R[i].s, bp, ap);
+		expect(bc == R[i].b_cir && bp == R[i].b_pir && ac == R[i].a_cir && ap == R[i].a_pir && u.by == OMCID_TDU_BY_LINE &&
+		       u.why == R[i].why, t);
+	}
+}
+OMCID_UTEST(t_qos_td_unit_replay);
+
+/* THE PRECEDENCE: the owner's bit > what the line shows > the model's bit > G.988's bytes; and a change re-programs at once */
+static void t_qos_td_unit_precedence(void)
+{
+	static const struct tdu_line kb = { "HWTC", 0x80, "HWTC", 8192u, 512000u }, home = { "HWTC", 0x80, "PTIN", 125000000u, 125000000u },
+		alcl = { "ALCL", 0xA0, "ALCL", 8000u, 52500u }, none = { NULL, 0x80, "HWTC", 8192u, 512000u };
+	struct omcid_td_unit u;
+	u32 c = 0, p;
+	char t[160];
+	p = tdu_replay(&kb, OMCID_IOP_BY_OWNER, 0x08u, &c, &u);
+	expect(p == 64000000u && u.by == OMCID_TDU_BY_LINE && u.kbit,
+	       "td unit: an owner's mask without 0x10 (another switch) states nothing about the unit: the line's kbit/s");
+	p = tdu_replay(&home, OMCID_IOP_BY_OWNER, 0x10u, &c, &u);
+	expect(p == 0xffffffffu && u.by == OMCID_TDU_BY_OWNER && u.kbit,
+	       "td unit: the owner's 0x10 wins over bytes/s too — the household's 125,000,000 x125 is then refused (no meter)");
+	p = tdu_replay(&kb, OMCID_IOP_BY_NONE, 0, &c, &u);
+	expect(p == 64000000u && u.by == OMCID_TDU_BY_LINE && u.kbit, "td unit: nothing stated, the line shows kbit/s");
+	p = tdu_replay(&none, OMCID_IOP_BY_MODEL, 0x10u, &c, &u);
+	expect(p == 64000000u && u.by == OMCID_TDU_BY_MODEL && u.kbit, "td unit: no OLT named: the model's 0x10");
+	p = tdu_replay(&alcl, OMCID_IOP_BY_MODEL, 0x10u, &c, &u);
+	expect(p == 52500u && u.by == OMCID_TDU_BY_LINE && !u.kbit && u.why == OMCID_TDU_WHY_OTHER_OLT,
+	       "td unit: the line (an ALCL OLT) over the model's 0x10");
+	p = tdu_replay(&none, OMCID_IOP_BY_NONE, 0, &c, &u);
+	expect(p == 512000u && u.by == OMCID_TDU_BY_DEFAULT && !u.kbit, "td unit: nothing tells: G.988's bytes per second");
+	omcid_td_unit_text(&u, t, sizeof t);
+	expect(strstr(t, "not named itself") != NULL, "td unit: the default's reason in words");
+
+	/* a change of the unit re-programs the descriptors already attached (the OLT names itself after them) */
+	{
+		struct mib mib;
+		struct omci_ctx ctx;
+		static struct cap cap;
+		u8 rsp[OMCI_FRAME_MAX], cc[24], d[40];
+		struct omci_msg r;
+		u32 usm = 0;
+		qs_ctx(&ctx, &mib, &cap);
+		set_tm(&mib, 2);
+		memcpy(mib_me_find(&mib, 256, 0)->data, "HWTC", 4);
+		omcid_omcc_set(&ctx, 0x80);
+		(void)mib_me_create(&mib, 262, 0x8001, NULL);
+		(void)mib_me_create(&mib, 277, 0x8001, NULL);
+		pq_data(d, 0x80010000u, 0, 0, 0);
+		(void)mk_me(&ctx, &mib, 277, 0x8008, d, 38);
+		td_content(cc, 8192u, 512000u, 0, 0, 0, 0, 0, 0);
+		(void)xfer(&ctx, &mib, 1, OMCI_ACT_CREATE, 280, 1, cc, 20, rsp, &r);
+		Q.absent_gem = 0x181;
+		Q.add_gpix = 7;
+		ctp_content(cc, 0x181, 0x8001, 3, 0x8001, 1, 0x0080, 0);
+		(void)xfer(&ctx, &mib, 2, OMCI_ACT_CREATE, 268, 2, cc, 13, rsp, &r);
+		(void)omci_qos_map_index_get(&ctx, QOS_MAP_US_METER, 2, &usm);
+		expect(usm < ARRAY_LEN(Q.meter) && Q.meter[usm].pir == 512000u && !omcid_td_unit_now()->kbit,
+		       "td unit: before the OLT names itself: bytes/s");
+		tdu_olt_g(&mib, "HWTC");
+		omcid_td_unit_refresh(&ctx, &mib);
+		expect(usm < ARRAY_LEN(Q.meter) && Q.meter[usm].pir == 64000000u && Q.meter[usm].cir == 1024000u &&
+		       omcid_td_unit_now()->kbit, "td unit: the OLT-G names Huawei: the attached meter re-programmed x125 at once");
+		td_content(cc, 125000000u, 125000000u, 0, 0, 0, 0, 0, 0);
+		(void)xfer(&ctx, &mib, 3, OMCI_ACT_CREATE, 280, 2, cc, 20, rsp, &r);
+		expect(r.content[0] == OMCI_MR_OK && usm < ARRAY_LEN(Q.meter) && Q.meter[usm].pir == 512000u && !omcid_td_unit_now()->kbit &&
+		       omcid_td_unit_now()->why == OMCID_TDU_WHY_TOO_LARGE,
+		       "td unit: a descriptor no kbit/s rate can be: bytes/s, the first one re-programmed back");
+		omcid_omcc_set(&ctx, 0xA0);
+		mib_reset(&mib);
+		omcid_td_unit_refresh(&ctx, &mib);   /* (the next test starts from bytes/s) */
+	}
+}
+OMCID_UTEST(t_qos_td_unit_precedence);
 
 /* ================================================================================ 278 Traffic scheduler ====== */
 static void t_qos_sched(void)

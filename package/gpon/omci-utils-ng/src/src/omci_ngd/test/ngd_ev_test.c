@@ -4,6 +4,7 @@
  * them. */
 #include "ngd_ev.h"
 #include "ngd.h"
+#include "ngd_live.h"                 /* TASKS #878: the SLOW ring the Rx-dip rule reads */
 #include "str/str.h"
 #include <string.h>
 
@@ -398,7 +399,7 @@ static void t_rings(void)
 	const char *d = render(&m);
 	expect(has(d, "\"timeline\":[{\"mono_ms\":99,\"state\":99,") && has(d, "{\"mono_ms\":68,\"state\":68,") &&
 	       !has(d, "\"mono_ms\":67,\"state\":67,"), "ev: timeline keeps the newest 32");
-	expect(has(d, "\"lost\":{\"timeline\":68,\"ploam\":0,\"alarms\":68,\"link\":0,\"optic_states\":0,\"ploam_kept\":0,\"gaps\":0}"), "ev: lost counts");
+	expect(has(d, "\"lost\":{\"timeline\":68,\"ploam\":0,\"alarms\":68,\"link\":0,\"optic_states\":0,\"ploam_kept\":0,\"gaps\":0,\"rx_dips\":0}"), "ev: lost counts");
 	/* alternating DS/US PLOAM: no coalescing, the ring holds 48 */
 	ngd_ev_init(&m);
 	for (u32 i = 0; i < 60; i++) {
@@ -448,7 +449,7 @@ static void t_gaps(void)
 	expect(has(d, "\"cause\":\"unsubscribed\",\"from_ms\":5000,\"to_ms\":5000}"), "gaps: a window never ends before it began");
 	for (u32 i = 0; i < 10; i++) ngd_ev_gap_add(&m, 1, NGD_GAP_STALL, 10000 + i, 10000 + i);
 	d = render(&m);
-	expect(m.gap_n == 13 && has(d, "\"ploam_kept\":0,\"gaps\":5}") && !has(d, "\"from_ms\":1000,"),
+	expect(m.gap_n == 13 && has(d, "\"ploam_kept\":0,\"gaps\":5,\"rx_dips\":0}") && !has(d, "\"from_ms\":1000,"),
 	       "gaps: the newest 8 kept, the rest counted in lost.gaps");
 }
 
@@ -502,7 +503,8 @@ static void t_size(void)
 	for (u32 i = 0; i < NGD_EV_OS_N; i++) m.os[i] = (struct ngd_ev_os){ ~(u64)0, 10 };
 	/* W1288: every gap at its longest ("optic", "unsubscribed", both times 20 digits) */
 	for (u32 i = 0; i < NGD_EV_GAP_N; i++) m.gap[i] = (struct ngd_ev_gap){ ~(u64)0, ~(u64)0, 1, NGD_GAP_UNSUBSCRIBED, 0, 0 };
-	m.tl_n = m.pl_n = m.al_n = m.lk_n = m.os_n = m.plk_n = m.gap_n = 0xffffffffu;
+	for (u32 i = 0; i < NGD_DIP_N; i++) m.dip[i] = (struct ngd_ev_dip){ ~(u64)0, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0 };
+	m.tl_n = m.pl_n = m.al_n = m.lk_n = m.os_n = m.plk_n = m.gap_n = m.dip_n = 0xffffffffu;
 	/* every PLOAM entry at its longest, in either form: a decode (above), or a credential (TASKS #521) */
 	for (u32 form = 0; form < 2; form++) {
 		if (form)
@@ -524,6 +526,111 @@ static void t_size(void)
 		SAY("ngd_ev_test: maximal events.json (%s) %u bytes (cap %u)\n", form ? "credential entries" : "decoded entries",
 		    sb.len, NGD_EV_JSON_CAP);
 	}
+}
+
+/* TASKS #878 (W1460 H2): the Rx-dip rule on a synthetic SLOW ring — one sample a minute, columns rx_nw and pon.state */
+#define DIP_CAP NGD_LIVE_SLOW_CAP
+static u64 dip_t[DIP_CAP];
+static s32 dip_v[DIP_CAP * 2];
+static struct ngd_live_ring dip_r;
+static u64 dip_now;
+static void dip_reset(void)
+{
+	memset(&dip_r, 0, sizeof dip_r);
+	dip_r.cap = DIP_CAP;
+	dip_r.t = dip_t;
+	dip_r.v = dip_v;
+	dip_r.ncol = 2;
+	dip_r.col[0] = 0;
+	dip_r.col[1] = 1;
+	dip_now = 0;
+}
+/* one minute sample; returns whether the rule recorded a dip after it */
+static bool dip_min(struct ngd_ev *m, s32 rx, s32 st)
+{
+	s32 v[NGD_LIVE_MAX];
+	memset(v, 0, sizeof v);
+	v[0] = rx;
+	v[1] = st;
+	dip_now += 60000u;
+	ngd_live_push(&dip_r, dip_now, v);
+	return ngd_ev_rx_dip(m, &dip_r, 0, 1);
+}
+static void t_rx_dip(void)
+{
+	static struct ngd_ev m;
+	bool any;
+	/* (a) a steady line, then a dip of 3 dB (50 %): ONE entry with the reading and the mean */
+	ngd_ev_init(&m);
+	dip_reset();
+	any = false;
+	for (u32 i = 0; i < 120; i++) any |= dip_min(&m, 10000, 5);
+	expect(!any && m.dip_n == 0, "ev: dip: a steady line records nothing");
+	m.dirty = false;
+	expect(dip_min(&m, 5000, 5) && m.dip_n == 1 && m.dirty, "ev: dip: 3 dB under the mean is recorded");
+	expect(m.dip[0].rx_nw == 5000 && m.dip[0].mean_nw == 10000 && m.dip[0].samples == 120 && m.dip[0].t_ms == dip_now,
+	       "ev: dip: the entry holds the reading, the mean, the samples and the sample's time");
+	{
+		const char *d = render(&m);
+		expect(has(d, "\"rx_dips\":[{\"mono_ms\":7260000,\"rx_nw\":5000,\"mean_nw\":10000,\"samples\":120}]") &&
+		       has(d, "\"rx_dips\":0}"), "ev: dip: events.json rx_dips[] and lost.rx_dips");
+	}
+	/* (b) the same dip again within the hour: nothing; still dipped an hour after the first: the second entry */
+	any = false;
+	for (u32 i = 0; i < 58; i++) any |= dip_min(&m, 5000, 5);
+	expect(!any && m.dip_n == 1, "ev: dip: at most one entry an hour");
+	expect(!dip_min(&m, 5000, 5) && dip_min(&m, 5000, 5) && m.dip_n == 2 && m.dip[1].t_ms - m.dip[0].t_ms == NGD_DIP_GAP_MS,
+	       "ev: dip: the next entry exactly an hour after the first");
+	/* (c) 1.4 dB under (72.4 %) is no dip; the threshold itself (70.79 %) neither; just under it is */
+	ngd_ev_init(&m);
+	dip_reset();
+	for (u32 i = 0; i < 60; i++) (void)dip_min(&m, 100000, 5);
+	expect(!dip_min(&m, 72400, 5), "ev: dip: 1.4 dB under is not a dip");
+	ngd_ev_init(&m);
+	dip_reset();
+	for (u32 i = 0; i < 60; i++) (void)dip_min(&m, 100000, 5);
+	expect(!dip_min(&m, 70790, 5), "ev: dip: exactly the 1.5 dB threshold (7079/10000) is not a dip");
+	ngd_ev_init(&m);
+	dip_reset();
+	for (u32 i = 0; i < 60; i++) (void)dip_min(&m, 100000, 5);
+	expect(dip_min(&m, 70780, 5), "ev: dip: just under the threshold is a dip");
+	/* (d) a slow drift: 2 dB down over 24 h, linear in nW per minute toward 63 % — never fires (the mean follows it) */
+	ngd_ev_init(&m);
+	dip_reset();
+	any = false;
+	for (u32 i = 0; i < 1440 + 600; i++) {
+		u32 k = i < 1440 ? i : 1440;
+		any |= dip_min(&m, (s32)(100000 - (37000ull * k) / 1440u), 5);
+	}
+	expect(!any && m.dip_n == 0, "ev: dip: a slow drift of 2 dB over 24 h records nothing");
+	/* (e) too short a history: 29 in-service minutes are no mean */
+	ngd_ev_init(&m);
+	dip_reset();
+	for (u32 i = 0; i < 29; i++) (void)dip_min(&m, 10000, 5);
+	expect(!dip_min(&m, 1000, 5), "ev: dip: fewer than 30 samples in the mean judge nothing");
+	expect(dip_min(&m, 1000, 5), "ev: dip: the 30th sample makes a mean");
+	/* (f) samples outside O5: an outage's dark minutes are not in the mean, and the minutes right after the light returns
+	 * are neither judged nor averaged */
+	ngd_ev_init(&m);
+	dip_reset();
+	for (u32 i = 0; i < 40; i++) (void)dip_min(&m, 10000, 5);
+	any = false;
+	for (u32 i = 0; i < 300; i++) any |= dip_min(&m, i & 1 ? 0 : 5, i & 1 ? 1 : 2);   /* dark / ranging, never O5 */
+	any |= dip_min(&m, NGD_LIVE_NULL, 5);                                            /* a failed read in O5 */
+	expect(!any, "ev: dip: nothing is judged outside O5");
+	expect(!dip_min(&m, 5000, 5) && !dip_min(&m, 5000, 5), "ev: dip: the minutes right after the light returns are not judged");
+	expect(dip_min(&m, 5000, 5) && m.dip[0].mean_nw == 10000 && m.dip[0].samples == 40,
+	       "ev: dip: after the settle time it is judged against the in-service minutes only");
+	/* (g) a long outage's dark minutes would have dragged the mean: the mean of the lit minutes still sees a later dip */
+	ngd_ev_init(&m);
+	dip_reset();
+	for (u32 i = 0; i < 60; i++) (void)dip_min(&m, 10000, 5);
+	for (u32 i = 0; i < 600; i++) (void)dip_min(&m, 1, 1);
+	for (u32 i = 0; i < 60; i++) (void)dip_min(&m, 10000, 5);
+	expect(dip_min(&m, 6000, 5) && m.dip[0].mean_nw == 10000 && m.dip[0].samples == 60 + 58,
+	       "ev: dip: the mean holds the settled in-service minutes on both sides of an outage");
+	/* (h) no columns: nothing */
+	expect(!ngd_ev_rx_dip(&m, &dip_r, 2, 1) && !ngd_ev_rx_dip(&m, NULL, 0, 1), "ev: dip: an absent column judges nothing");
 }
 
 /* TASKS #538 c (W649): the driver's PLOAM-state clock is jiffies x 4 ms, which Linux starts at -300 s */
@@ -590,7 +697,7 @@ static void t_kept(void)
 	expect(has(d, "\"ploam_kept\":[{\"mono_ms\":27,\"last_ms\":27,\"count\":1,\"dir\":\"us\",\"id\":9,\"name\":\"Acknowledge\",") &&
 	       has(d, "{\"mono_ms\":12,\"last_ms\":12,\"count\":1,\"dir\":\"ds\",\"id\":10,\"name\":\"Assign_Alloc-ID\",\"onu_id\":3,"
 		      "\"secret\":false,\"info\":\"alloc=0 type=0\",\"ident\":null,\"credential\":null}],\"alarms\":") &&
-	       has(d, "\"lost\":{\"timeline\":0,\"ploam\":52,\"alarms\":0,\"link\":0,\"optic_states\":0,\"ploam_kept\":0,\"gaps\":0}"),
+	       has(d, "\"lost\":{\"timeline\":0,\"ploam\":52,\"alarms\":0,\"link\":0,\"optic_states\":0,\"ploam_kept\":0,\"gaps\":0,\"rx_dips\":0}"),
 	       "ev: ploam_kept json: newest first, the ploam shape, lost.ploam_kept");
 	/* r605: O5 -> O6 (LOS: no message), the OLT's Deactivate_ONU-ID, O6 -> O2, then a re-activation burst of 60 entries */
 	ngd_ev_init(&m);
@@ -617,7 +724,7 @@ static void t_kept(void)
 	}
 	d = render(&m);
 	expect(m.plk_n == 152 && kept_has(&m, 151) && kept_has(&m, 120) && !kept_has(&m, 119) &&
-	       has(d, "\"optic_states\":0,\"ploam_kept\":120,\"gaps\":0}"), "ev: the kept ring is bounded (32, the newest), losses counted");
+	       has(d, "\"optic_states\":0,\"ploam_kept\":120,\"gaps\":0,\"rx_dips\":0}"), "ev: the kept ring is bounded (32, the newest), losses counted");
 }
 
 /* W629: the optic getters seed the optics fields once per subscription; events override; servo is derived */
@@ -777,6 +884,7 @@ int main(void)
 	t_lazy();
 	t_driver_clock();
 	t_kept();
+	t_rx_dip();
 	SAY("ngd_ev_test: %d checks, %d failures\n", checks, fails);
 	return fails ? 1 : 0;
 }

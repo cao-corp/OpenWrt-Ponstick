@@ -11,8 +11,8 @@
  * /dev/kmsg, UCI and the U-Boot env natively. Processes are spawned (execve with an argv vector, never a shell
  * string) only for: `ubus call omcid me.get` (the OLT type's two reads, until it is known, at most 30 attempts per process,
  * as stock's omci_pipe meadg), ping (only with the LCT option on), an env write (only when a value CHANGES: this program's
- * own `--env-write`, W1363), and the reboot paths (`ubus call omcid cli` for stock's `omci_pipe meas 256 0 6 1` before a
- * COP reboot — W914).
+ * own `--env-write`, W1363), the reboot paths (`ubus call omcid cli` for stock's `omci_pipe meas 256 0 6 1` before a
+ * COP reboot — W914), and the Connection assistant's `omci_assist auto` at the module's own repair's wakes (W1462 AO: aw_tick).
  *
  * STOCK CADENCE KEPT: a "tick" is 1 s, or 2 s when the LOS check is active and finds the signal present (stock's
  * `sleep(1)` before its edge re-read); the O5 block runs every 5 ticks, LCT/FIFO/COP every 15, all of them at tick 0.
@@ -208,6 +208,9 @@ static struct {
 	u32 fifo_restart_at;                       /* monitor seconds of the last omcid restart */
 	/* omcid stuck (TASKS #583, W740; W757): the verdict (mon_core.c), its instance and its action */
 	struct mon_stuck stk;
+	/* W1462 AO: the module's own repair's wake (mon_core.h mon_aw) and its one running check */
+	struct mon_aw aw;
+	bool aw_busy;
 	bool stk_restart;                          /* the running config_onu job is the stuck restart */
 	bool stk_wait_logged, stk_drv_logged;
 	int stk_pid;                               /* W757: the omcid process omcid.json names, while it runs (0 = none) */
@@ -489,15 +492,20 @@ static void job_timeout_cb(void *ctx, int id)
 /* Start argv asynchronously; `done` gets the wait status (>= 0) or -errno, with the stdout in j->out.
  * Returns 0 = started (done runs later), < 0 = not started (done never runs), 1 = the loop could not take the job
  * after the spawn, so it was finished at once and done HAS run (N5: the caller must not mark itself busy). */
-static int job_start_ex(const char *const argv[], u32 timeout_s, job_done_fn done, bool wait_on_fail);
+static int job_start_full(const char *const argv[], const char *const envp[], u32 timeout_s, job_done_fn done, bool wait_on_fail);
+static int job_start_ex(const char *const argv[], u32 timeout_s, job_done_fn done, bool wait_on_fail)
+{
+	return job_start_full(argv, NULL, timeout_s, done, wait_on_fail);
+}
 static int job_start(const char *const argv[], u32 timeout_s, job_done_fn done)
 {
-	return job_start_ex(argv, timeout_s, done, false);
+	return job_start_full(argv, NULL, timeout_s, done, false);
 }
 
 /* wait_on_fail: when the loop cannot take the job, WAIT for the child (up to timeout_s, then TERM/KILL as proc_wait
- * does) instead of killing it at once — for a child that must not be interrupted (an env write) */
-static int job_start_ex(const char *const argv[], u32 timeout_s, job_done_fn done, bool wait_on_fail)
+ * does) instead of killing it at once — for a child that must not be interrupted (an env write). envp: the child's environment
+ * (NULL = proc_spawn's minimal one, PATH only) */
+static int job_start_full(const char *const argv[], const char *const envp[], u32 timeout_s, job_done_fn done, bool wait_on_fail)
 {
 	struct job *j = NULL;
 	for (int i = 0; i < MAX_JOBS; i++) if (!M.jobs[i].on) { j = &M.jobs[i]; break; }
@@ -508,7 +516,7 @@ static int job_start_ex(const char *const argv[], u32 timeout_s, job_done_fn don
 	if (r) return r;
 	struct proc_io io = { PROC_NULL, p[1], PROC_NULL };
 	dbg_cmd(argv);
-	int pid = proc_spawn(argv, NULL, &io, NULL);
+	int pid = proc_spawn(argv, envp, &io, NULL);
 	close(p[1]);
 	if (pid < 0) { close(p[0]); return pid; }
 	M.spawns++;
@@ -1814,6 +1822,32 @@ static void stuck_check(void)
 		M.stk.fired = false;                          /* not acted on: the verdict stands at the next read */
 }
 
+/* ---------------------------------------------------------------------------------------------- the module's own repair
+ * W1462 AO (part A, CODES.md §9): WAKE the Connection assistant's `omci_assist auto` — which alone decides, by its diagnosis, whether
+ * the module repairs the line itself (the OLT's deactivation loop on a Huawei OLT: the OMCC version it presents) — at the wakes
+ * mon_aw_step gives (a deactivation loop starting; once per O5 that holds a minute). A background run (OMNG_MEM_BACKGROUND=1: it
+ * does not run on a unit short of memory, mem_admit.uc (4)); one at a time; nothing when the firmware has no assistant. The PLOAM
+ * state is read each second for it (one ioctl on the long-lived handle): an O5 session of 1-7 s is seen whole */
+static void aw_done(struct job *j, int status)
+{
+	M.aw_busy = false;
+	char *nl = strchr(j->out, '\n');
+	if (nl) *nl = 0;
+	LOG(LOG_INFO, "[monitor] the module's own repair check ended (%s %d): %.200s",
+	    status >= 0 && WIFEXITED(status) ? "exit" : "status", status >= 0 && WIFEXITED(status) ? WEXITSTATUS(status) : status, j->out);
+}
+static void aw_tick(void)
+{
+	static const char *const env[] = { "PATH=" PROC_PATH, "OMNG_MEM_BACKGROUND=1", NULL };
+	static const char *const argv[] = { OMNG_BIN_OMCI_ASSIST, "auto", NULL };
+	int st = ploam_read() ? (int)M.ploam.curr_state : -1;
+	int w = mon_aw_step(&M.aw, now_s(), st);
+	if (w == MON_AW_NONE || M.aw_busy || access(OMNG_BIN_OMCI_ASSIST, X_OK) != 0)
+		return;
+	if (job_start_full(argv, env, 150, aw_done, false) == 0)
+		M.aw_busy = true;
+}
+
 static void block15(void)
 {
 	if (M.omcid_logflag < 5) M.omcid_logflag++; else M.vlandebug_live = false;
@@ -2063,6 +2097,7 @@ static void finish_tick(void)
 	if (M.tick % 5 == 0) o5_block();
 	if (M.tick % 15 == 0) block15();
 	stuck_check();
+	aw_tick();
 	M.tick = (M.tick + 1) % 60;
 	status_write(false);
 }
@@ -2149,6 +2184,7 @@ int main(int argc, char **argv, char **envp)
 	st_pub.uptime_div_ms = M.tick_ms;                     /* 1000 in the shipped build */
 	M.onu_fd = M.optic_fd = M.tfd = M.lct_timer = M.kfd = M.kfd_old = -1;
 	M.los_prev = M.los_now = -1;
+	M.aw.prev = -1;
 	mon_los_init(&M.los);
 	mon_tx_init(&M.tx);
 	slog_open("unified_monitor", SLOG_PID, LOG_DAEMON);

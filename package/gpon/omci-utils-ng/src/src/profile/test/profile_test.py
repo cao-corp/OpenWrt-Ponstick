@@ -355,10 +355,21 @@ def rows_text(a, model_id):
         raise Broken("the rows of %s: %s" % (model_id, e))
 
 
+def lay_values(text, values):
+    """W1462 FV2: a build variant's `mib_values` laid over its base's text — THE host reading of the loader's laying
+    (lib_dist.lay_values, one home): what omcid's export carries inline for a variant"""
+    sys.path.insert(0, os.path.join(ONG, "src", "presets"))
+    import lib_dist   # noqa: E402
+    return lib_dist.lay_values(text, values)
+
+
 def inline(a, dev, m):
-    """the model m of device dev as a profile document carries it (W1334 part O6b): its template and its rows inline"""
+    """the model m of device dev as a profile document carries it (W1334 part O6b): its template and its rows inline (W1462 FV2:
+    a build variant's values laid over its base's text — never `mib_values` itself, nor a device's builds: the shipped library's)"""
+    for k in ("mib_values", "builds", "build_of", "build"):
+        m.pop(k, None)
     if dev.get("mib"):
-        m["mib_text"] = template(a, dev["mib"])
+        m["mib_text"] = lay_values(template(a, dev["mib"]), dev.get("mib_values") or [])
     if m.pop("mib_rows", None):
         txt = m["mib_rows_text"] = rows_text(a, MODEL_OF[dev["name"]])
         evs = {r.get("evidence") for r in json.loads(txt)["instances"]["rows"]}
@@ -395,7 +406,8 @@ def folded(a, dev):
     d = {k: strip_text(v) for k, v in dev.items() if not is_text(k) and k not in ("oem", "match", "lines", "operators",
                                                                                      "evidence", "evidence_from", "name",
                                                                                      "mib_text", "provisional_in_force",
-                                                                                     "fidelity")}
+                                                                                     "fidelity", "builds", "build_of", "build",
+                                                                                     "mib_values")}
     d["name"] = n
     inline(a, dev, d)
     d["evidence"] = "provisional"

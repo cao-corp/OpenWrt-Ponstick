@@ -35,6 +35,13 @@
    "site": "src/omcid/omcid_me_equip.c equip_test",
    "added_for": "family huawei",
    "task_src": "TASKS #735, W1159"
+  },
+  {
+   "word": "activate_keeps_commit",
+   "what": "an OLT's Activate moves the running image and keeps the committed one until the OLT's Commit; a restart of the unit then runs the committed image",
+   "site": "src/omcid/omcid_me_swimage.c swim_activate, pretend_overlay",
+   "added_for": "device g010g_r",
+   "task_src": "W1462 SW (the owner, 2026-12-07)"
   }
  ],
  "retired": [

@@ -81,13 +81,16 @@ struct ag_read { const char *name, *run, *pos; const struct ag_rd_opt *opts; u32
 static const struct ag_rd_opt AGR_omci_assist_0[] = {
 	{ "--json", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_omci_mib_1[] = {
+static const struct ag_rd_opt AGR_omci_assist_1[] = {
+	{ "--json", AGR_FLAG, NULL, false },
+};
+static const struct ag_rd_opt AGR_omci_mib_2[] = {
 	{ "--json", AGR_FLAG, NULL, false },
 	{ "--text", AGR_FLAG, NULL, false },
 	{ "--list", AGR_FLAG, NULL, false },
 	{ "--share", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_omci_trace_2[] = {
+static const struct ag_rd_opt AGR_omci_trace_3[] = {
 	{ "--json", AGR_FLAG, NULL, false },
 	{ "--assist", AGR_FLAG, NULL, false },
 	{ "--raw", AGR_FLAG, NULL, false },
@@ -96,131 +99,132 @@ static const struct ag_rd_opt AGR_omci_trace_2[] = {
 	{ "--since", AGR_U32, NULL, false },
 	{ "--last", AGR_U32, NULL, false },
 };
-static const struct ag_rd_opt AGR_vlan_hw_3[] = {
+static const struct ag_rd_opt AGR_vlan_hw_4[] = {
 	{ "--gem-ids", AGR_WORD, NULL, false },
 	{ "--gem-max", AGR_U32, NULL, false },
 };
-static const struct ag_rd_opt AGR_qos_hw_4[] = {
+static const struct ag_rd_opt AGR_qos_hw_5[] = {
 	{ "--gem-ids", AGR_WORD, NULL, false },
 	{ "--gem-max", AGR_U32, NULL, false },
 };
-static const struct ag_rd_opt AGR_us_grant_5[] = {
+static const struct ag_rd_opt AGR_us_grant_6[] = {
 	{ "--window", AGR_U32, NULL, false },
 	{ "--no-split", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_mgmt_probe_6[] = {
+static const struct ag_rd_opt AGR_mgmt_probe_7[] = {
 	{ "--window", AGR_U32, NULL, false },
 	{ "--vlan", AGR_U32, NULL, false },
 	{ "--json", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_flash_health_8[] = {
+static const struct ag_rd_opt AGR_flash_health_9[] = {
 	{ "--json", AGR_FLAG, NULL, false },
 	{ "--scan", AGR_ENUM, "none|linux|all", false },
 };
-static const struct ag_rd_opt AGR_slot_inspect_9[] = {
+static const struct ag_rd_opt AGR_slot_inspect_10[] = {
 	{ "--slot", AGR_ENUM, "0|1", false },
 };
-static const struct ag_rd_opt AGR_stick_id_11[] = {
-	{ "--json", AGR_FLAG, NULL, false },
-};
-static const struct ag_rd_opt AGR_flash_map_12[] = {
+static const struct ag_rd_opt AGR_stick_id_12[] = {
 	{ "--json", AGR_FLAG, NULL, false },
 };
 static const struct ag_rd_opt AGR_flash_map_13[] = {
 	{ "--json", AGR_FLAG, NULL, false },
-	{ "--no-settings", AGR_FLAG, NULL, false },
 };
 static const struct ag_rd_opt AGR_flash_map_14[] = {
+	{ "--json", AGR_FLAG, NULL, false },
+	{ "--no-settings", AGR_FLAG, NULL, false },
+};
+static const struct ag_rd_opt AGR_flash_map_15[] = {
 	{ "--json", AGR_FLAG, NULL, false },
 	{ "--boundary", AGR_U32, NULL, false },
 	{ "--factory", AGR_FLAG, NULL, false },
 	{ "--single", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_flash_map_15[] = {
+static const struct ag_rd_opt AGR_flash_map_16[] = {
 	{ "--json", AGR_FLAG, NULL, true },
 	{ "--plan", AGR_FLAG, NULL, false },
 	{ "--sums", AGR_FLAG, NULL, false },
 	{ "--part", AGR_ENUM, "all|uboot_env|uboot|image0|image1", false },
 };
-static const struct ag_rd_opt AGR_flash_test_16[] = {
+static const struct ag_rd_opt AGR_flash_test_17[] = {
 	{ "--slot", AGR_ENUM, "free|0|1", false },
 	{ "--patterns", AGR_WORD, NULL, false },
 	{ "--json", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_slot_verify_17[] = {
+static const struct ag_rd_opt AGR_slot_verify_18[] = {
 	{ "--slot", AGR_ENUM, "running|free|0|1", false },
 	{ "--no-ecc", AGR_FLAG, NULL, false },
 	{ "--timeout-ms", AGR_U32, NULL, false },
 	{ "--compare", AGR_PATH, NULL, false },
 	{ "--json", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_unit_env_18[] = {
+static const struct ag_rd_opt AGR_unit_env_19[] = {
 	{ "--archive", AGR_PATH, NULL, false },
 	{ "--json", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_unit_env_19[] = {
-	{ "--json", AGR_FLAG, NULL, false },
-};
 static const struct ag_rd_opt AGR_unit_env_20[] = {
-	{ "--plan", AGR_FLAG, NULL, true },
-	{ "--full", AGR_FLAG, NULL, false },
 	{ "--json", AGR_FLAG, NULL, false },
 };
 static const struct ag_rd_opt AGR_unit_env_21[] = {
 	{ "--plan", AGR_FLAG, NULL, true },
+	{ "--full", AGR_FLAG, NULL, false },
+	{ "--json", AGR_FLAG, NULL, false },
+};
+static const struct ag_rd_opt AGR_unit_env_22[] = {
+	{ "--plan", AGR_FLAG, NULL, true },
 	{ "--other-slot", AGR_FLAG, NULL, false },
 	{ "--json", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_omci_qos_prov_22[] = {
+static const struct ag_rd_opt AGR_omci_qos_prov_23[] = {
 	{ "--json", AGR_FLAG, NULL, false },
 	{ "--text", AGR_FLAG, NULL, false },
 	{ "--no-hw", AGR_FLAG, NULL, false },
 	{ "--iop-mask", AGR_U32, NULL, false },
 };
-static const struct ag_rd_opt AGR_logread_23[] = {
+static const struct ag_rd_opt AGR_logread_24[] = {
 	{ "-e", AGR_WORD, NULL, false },
 	{ "-l", AGR_U32, NULL, false },
 };
-static const struct ag_rd_opt AGR_profile_24[] = {
+static const struct ag_rd_opt AGR_profile_25[] = {
 	{ "--json", AGR_FLAG, NULL, false },
 	{ "--operator", AGR_WORD, NULL, false },
 	{ "--country", AGR_WORD, NULL, false },
 };
-static const struct ag_rd_opt AGR_profile_25[] = {
+static const struct ag_rd_opt AGR_profile_26[] = {
 	{ "--json", AGR_FLAG, NULL, false },
 };
-static const struct ag_rd_opt AGR_profile_26[] = {
+static const struct ag_rd_opt AGR_profile_27[] = {
 	{ "--plan", AGR_FLAG, NULL, true },
 	{ "--json", AGR_FLAG, NULL, false },
 };
 static const struct ag_read AG_READS[] = {
 	{ "omci_assist", "/usr/bin/omci_assist", NULL, AGR_omci_assist_0, ARRAY_LEN(AGR_omci_assist_0) },
-	{ "omci_mib", "/usr/bin/omci_mib", NULL, AGR_omci_mib_1, ARRAY_LEN(AGR_omci_mib_1) },
-	{ "omci_trace", "omng", NULL, AGR_omci_trace_2, ARRAY_LEN(AGR_omci_trace_2) },
-	{ "vlan_hw", "omng", NULL, AGR_vlan_hw_3, ARRAY_LEN(AGR_vlan_hw_3) },
-	{ "qos_hw", "omng", NULL, AGR_qos_hw_4, ARRAY_LEN(AGR_qos_hw_4) },
-	{ "us_grant", "omng", NULL, AGR_us_grant_5, ARRAY_LEN(AGR_us_grant_5) },
-	{ "mgmt_probe", "omng", NULL, AGR_mgmt_probe_6, ARRAY_LEN(AGR_mgmt_probe_6) },
+	{ "omci_assist", "/usr/bin/omci_assist", "e:rescue", AGR_omci_assist_1, ARRAY_LEN(AGR_omci_assist_1) },
+	{ "omci_mib", "/usr/bin/omci_mib", NULL, AGR_omci_mib_2, ARRAY_LEN(AGR_omci_mib_2) },
+	{ "omci_trace", "omng", NULL, AGR_omci_trace_3, ARRAY_LEN(AGR_omci_trace_3) },
+	{ "vlan_hw", "omng", NULL, AGR_vlan_hw_4, ARRAY_LEN(AGR_vlan_hw_4) },
+	{ "qos_hw", "omng", NULL, AGR_qos_hw_5, ARRAY_LEN(AGR_qos_hw_5) },
+	{ "us_grant", "omng", NULL, AGR_us_grant_6, ARRAY_LEN(AGR_us_grant_6) },
+	{ "mgmt_probe", "omng", NULL, AGR_mgmt_probe_7, ARRAY_LEN(AGR_mgmt_probe_7) },
 	{ "goi_decode", "omng", NULL, NULL, 0 },
-	{ "flash_health", "omng", NULL, AGR_flash_health_8, ARRAY_LEN(AGR_flash_health_8) },
-	{ "slot_inspect", "omng", "mtd", AGR_slot_inspect_9, ARRAY_LEN(AGR_slot_inspect_9) },
+	{ "flash_health", "omng", NULL, AGR_flash_health_9, ARRAY_LEN(AGR_flash_health_9) },
+	{ "slot_inspect", "omng", "mtd", AGR_slot_inspect_10, ARRAY_LEN(AGR_slot_inspect_10) },
 	{ "uboot_inspect", "omng", NULL, NULL, 0 },
-	{ "stick_id", "omng", NULL, AGR_stick_id_11, ARRAY_LEN(AGR_stick_id_11) },
-	{ "flash_map", "omng", "e:show|status", AGR_flash_map_12, ARRAY_LEN(AGR_flash_map_12) },
-	{ "flash_map", "omng", "e:copy e:plan", AGR_flash_map_13, ARRAY_LEN(AGR_flash_map_13) },
-	{ "flash_map", "omng", "e:layout e:plan", AGR_flash_map_14, ARRAY_LEN(AGR_flash_map_14) },
-	{ "flash_map", "omng", "e:backup", AGR_flash_map_15, ARRAY_LEN(AGR_flash_map_15) },
-	{ "flash_test", "omng", "e:plan|status", AGR_flash_test_16, ARRAY_LEN(AGR_flash_test_16) },
-	{ "slot_verify", "omng", NULL, AGR_slot_verify_17, ARRAY_LEN(AGR_slot_verify_17) },
-	{ "unit_env", "omng", "e:plan", AGR_unit_env_18, ARRAY_LEN(AGR_unit_env_18) },
-	{ "unit_env", "omng", "e:calgate e:status", AGR_unit_env_19, ARRAY_LEN(AGR_unit_env_19) },
-	{ "unit_env", "omng", "e:envtest|rebuild", AGR_unit_env_20, ARRAY_LEN(AGR_unit_env_20) },
-	{ "unit_env", "omng", "e:reset", AGR_unit_env_21, ARRAY_LEN(AGR_unit_env_21) },
-	{ "omci_qos_prov", "/usr/bin/omci_qos_prov", NULL, AGR_omci_qos_prov_22, ARRAY_LEN(AGR_omci_qos_prov_22) },
-	{ "logread", "/sbin/logread", NULL, AGR_logread_23, ARRAY_LEN(AGR_logread_23) },
-	{ "profile", "omng", "e:export", AGR_profile_24, ARRAY_LEN(AGR_profile_24) },
-	{ "profile", "omng", "e:list", AGR_profile_25, ARRAY_LEN(AGR_profile_25) },
-	{ "profile", "omng", "e:import path", AGR_profile_26, ARRAY_LEN(AGR_profile_26) },
+	{ "stick_id", "omng", NULL, AGR_stick_id_12, ARRAY_LEN(AGR_stick_id_12) },
+	{ "flash_map", "omng", "e:show|status", AGR_flash_map_13, ARRAY_LEN(AGR_flash_map_13) },
+	{ "flash_map", "omng", "e:copy e:plan", AGR_flash_map_14, ARRAY_LEN(AGR_flash_map_14) },
+	{ "flash_map", "omng", "e:layout e:plan", AGR_flash_map_15, ARRAY_LEN(AGR_flash_map_15) },
+	{ "flash_map", "omng", "e:backup", AGR_flash_map_16, ARRAY_LEN(AGR_flash_map_16) },
+	{ "flash_test", "omng", "e:plan|status", AGR_flash_test_17, ARRAY_LEN(AGR_flash_test_17) },
+	{ "slot_verify", "omng", NULL, AGR_slot_verify_18, ARRAY_LEN(AGR_slot_verify_18) },
+	{ "unit_env", "omng", "e:plan", AGR_unit_env_19, ARRAY_LEN(AGR_unit_env_19) },
+	{ "unit_env", "omng", "e:calgate e:status", AGR_unit_env_20, ARRAY_LEN(AGR_unit_env_20) },
+	{ "unit_env", "omng", "e:envtest|rebuild", AGR_unit_env_21, ARRAY_LEN(AGR_unit_env_21) },
+	{ "unit_env", "omng", "e:reset", AGR_unit_env_22, ARRAY_LEN(AGR_unit_env_22) },
+	{ "omci_qos_prov", "/usr/bin/omci_qos_prov", NULL, AGR_omci_qos_prov_23, ARRAY_LEN(AGR_omci_qos_prov_23) },
+	{ "logread", "/sbin/logread", NULL, AGR_logread_24, ARRAY_LEN(AGR_logread_24) },
+	{ "profile", "omng", "e:export", AGR_profile_25, ARRAY_LEN(AGR_profile_25) },
+	{ "profile", "omng", "e:list", AGR_profile_26, ARRAY_LEN(AGR_profile_26) },
+	{ "profile", "omng", "e:import path", AGR_profile_27, ARRAY_LEN(AGR_profile_27) },
 	{ "apk", "/usr/bin/apk", "e:info", NULL, 0 },
 };
 

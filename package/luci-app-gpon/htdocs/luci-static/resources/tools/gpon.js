@@ -622,7 +622,7 @@ function kIntent(kind, a, s) {
 	}
 	const vmax = +a[1], pmax = +a[2], most = +a[3];
 	const groups = s.split(',').filter(function(g) { return g !== ''; });   /* strtok_r: no empty group */
-	const off = [], dlv = {};
+	const off = [], dlv = {}, plain = {}, stk = [];
 	let n = 0;
 	for (let i = 0; i < groups.length; i++) {
 		const g = groups[i], c = g.indexOf(':');
@@ -636,17 +636,30 @@ function kIntent(kind, a, s) {
 			if (v === null)
 				return { code: 'tvlan_pair', text: g };
 			off.push({ v: v, text: g });
+		} else if (g.slice(0, c).indexOf('.') >= 0) {   /* W1451 QQ3 "S.V:V": the owner's outer tag S over operator VLAN V */
+			const d = g.slice(0, c).split('.');
+			const so = d.length === 2 ? kNum(kTrim(d[0]), vmax) : null, vi = d.length === 2 ? kNum(kTrim(d[1]), vmax) : null,
+			      vo = kNum(kTrim(g.slice(c + 1)), vmax);
+			if (so === null || so < 1 || vi === null || vo === null || vi !== vo)
+				return { code: 'tvlan_pair', text: g };
+			stk.push({ v: vo, text: g });
+			dlv[vo] = true;
 		} else if (!kVidPcp(g.slice(0, c), false, vmax, pmax) || !kVidPcp(g.slice(c + 1), true, vmax, pmax)) {
 			return { code: 'tvlan_pair', text: g };
 		} else {
 			const b = kTrim(g.slice(c + 1).split('@')[0]);
 			if (b !== 'u')
-				dlv[+b] = true;
+				dlv[+b] = plain[+b] = true;
 		}
 		if (n >= most)
 			return { code: 'tvlan_many', n: groups.length };
 		n++;
 	}
+	/* one form per operator VLAN (omng_intent.c stack_conflicts): an S.V:V whose V a pair of another form delivers, or an earlier
+	 * S.V:V names, is refused */
+	for (let i = 0; i < stk.length; i++)
+		if (plain[stk[i].v] || stk.slice(0, i).some(function(o) { return o.v === stk[i].v; }))
+			return { code: 'tvlan_pair', text: stk[i].text };
 	/* one meaning per operator VLAN (omng_intent.c off_conflicts): an x:V whose V a pair delivers, or a repeated x:V, is refused */
 	for (let i = 0; i < off.length; i++)
 		if (dlv[off[i].v] || off.slice(0, i).some(function(o) { return o.v === off[i].v; }))
@@ -1096,7 +1109,7 @@ function profileTables() {
 			const at = place(c);
 			return Object.assign({}, c, { name: tr(c.name), help: tr(c.help), place: at, overridable: !!at,
 				words: (Array.isArray(c.words) ? c.words : []).map(function(w) { return { word: String(w.word), label: tr(w.label) || String(w.word) }; }),
-				bits: (Array.isArray(c.bits) ? c.bits : []).map(function(b) { return { bit: +b.bit, known: !!b.known, label: tr(b.label) }; }) });
+				bits: (Array.isArray(c.bits) ? c.bits : []).map(function(b) { return { bit: +b.bit, known: !!b.known, label: tr(b.label), helps: tr(b.helps) }; }) });
 		}),
 		facts: (Array.isArray(p.facts) ? p.facts : []).map(function(f) { return Object.assign({}, f, { name: tr(f.name), help: tr(f.help) }); })
 	};
@@ -2830,7 +2843,9 @@ function injectCellStyle() {
 		'.gpon-cell-src code, .gpon-cell-in code { overflow-wrap:anywhere; word-break:break-word; white-space:normal }',
 		'.gpon-cell-hex { font-size:85%; color:var(--pp-muted-fg, #666); overflow-wrap:anywhere }',
 		'.gpon-cell-bits { display:flex; flex-direction:column; gap:.2em }',
-		'.gpon-cell-bits label { display:inline-flex; align-items:center; gap:.4em; cursor:pointer; font-weight:normal }',
+		'.gpon-cell-bits label { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.4em; cursor:pointer; font-weight:normal }',
+		/* W1461 LR2: a switch's last-resort sentence on its own line under the switch */
+		'.gpon-cell-bits .gpon-cell-helps { flex-basis:100%; padding-inline-start:1.6em }',
 		/* the notice's table: three columns, stacked on a phone (logical properties: right-to-left safe) */
 		'.gpon-idn-t { width:100%; border-collapse:collapse; margin:.5em 0 }',
 		'.gpon-idn-t th, .gpon-idn-t td { text-align:start; vertical-align:top; padding:.3em .5em; overflow-wrap:anywhere; ' +
@@ -2889,6 +2904,9 @@ function layerWords(from, pe) {
 	case 'family': return { tag: _('family'), note: (fam && (fam.label || fam.name)) ? _('(from the %s family)').format(String(fam.label || fam.name))
 		: _('(from the model\'s family)') };
 	case 'module': return { tag: _('module'), note: '' };
+	/* W1462 AO2: the OMCC version the module learned on this line (its own repair: omcid's learned layer, omcid.json omcc_version
+	 * source `line`) — under the owner's own setting, over the model's */
+	case 'line': return { tag: _('chosen by the module'), note: _('(chosen by the module for this line)') };
 	}
 	return null;
 }
@@ -3064,8 +3082,10 @@ const CellWidget = ui.AbstractElement.extend({
 			this.inp = E('input', { 'type': 'hidden', 'id': o.id ? 'widget.' + o.id : null, 'value': this.typed });
 			return E('div', { 'class': 'gpon-cell-bits', 'role': 'group', 'aria-label': label }, this.bitBoxes.map(function(cb, i) {
 				const b = o.bits[i];
+				/* W1461 LR2: under a switch the last-resort list holds, its one sentence of when it may help (the registry's `helps`) */
 				return E('label', {}, [ cb, b.label, ' ', E('code', {}, [ '0x' + ('0' + b.bit.toString(16)).slice(-2) ]),
-					b.known ? '' : E('span', { 'class': 'gpon-cell-src' }, [ _('What this switch does is only partly known.') ]) ]);
+					b.known ? '' : E('span', { 'class': 'gpon-cell-src' }, [ _('What this switch does is only partly known.') ]),
+					b.helps ? E('span', { 'class': 'gpon-cell-src gpon-cell-helps' }, [ b.helps ]) : '' ]);
 			}).concat([ this.inp ]));
 		}
 		if (this.choices) {

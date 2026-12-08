@@ -153,7 +153,7 @@ bool omcid_test_label_device(const struct omcid_persona *d);
 #define TQ_CP_TYPE_ANY 0x4000u
 #define TQ_DYN_PWR_LATER 0x8000u
 #define TQ_ANIG_TEST_ANY 0x10000u
-#define TQ_ITEMS 17u   /* the items: 12 slot words but each slot's first, 5 behaviours */
+#define TQ_ITEMS 18u   /* the items: 12 slot words but each slot's first, 6 behaviours */
 const char *omcid_test_lib_file(void);
 const char *omcid_test_lib_tmpl(void);
 const struct omcid_library *omcid_test_library(void);   /* the shipped one (loaded at the start) */

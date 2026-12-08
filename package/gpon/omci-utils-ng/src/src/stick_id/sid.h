@@ -136,6 +136,10 @@ struct sid_out {
 	const char *eeprom_basis;          /* census | none */
 	const char *census[2];             /* free | occupied | unknown, NULL = no census (0x50, 0x51) */
 	s32 chip_valid;                    /* the census's A0h bytes: 1 = an SFF-8472 A0h with a right CC_BASE, 0 = not, -1 none read */
+	/* W1451 EE: what that chip STATES to the router, raw (-1 none read): A0h byte 12 the nominal bit rate (100 MBd units), byte 92
+	 * the diagnostic monitoring type (bit 6 = digital diagnostics implemented: an SFF-8472 router reads A2h only then), byte 94
+	 * the SFF-8472 compliance (0 = no A2h) — model bytes, no personal one */
+	s32 chip_br, chip_diag, chip_compl;
 	u32 contention[2];                 /* the engine's collision guard (A0h, A2h) */
 	/* safety */
 	const char *safety;                /* collision | ok | unknown */

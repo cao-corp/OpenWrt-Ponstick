@@ -2394,9 +2394,62 @@ def mutant_cases(kind, cs):
     return plain
 
 
+# ---- W1457 UC: THE REPORT MODE (`gpon_config_migrate --report-retired`; `config_onu init` starts it, detached, at EVERY start):
+# each retired option still SET is said in one line — row 1's RETIRED rows and row 9's option rows, never the live
+# gpon.onu.persona — and NOTHING changes: every file under /etc byte-identical, no uci delta, exit 0; with none, no line at all
+REPORT_GPON = gpon_text(None, {"vendor_id": "HWTC", "omci_iop_mask": "16", "iopmask": "1", "persona": "u_x",
+                               "omcc_version": "128"}, ploam_section=False)
+REPORT_SFP = "config sfp_eeprom 'default'\n\toption serial_no 'x'\n\toption a0_vendor_sn 'y'\n"
+REPORT_WANT = ["-t config_onu -p user.notice The setting gpon.onu.iopmask is set, but this firmware does not read it: the switch of the "
+               "VLAN rules, a removed feature.",
+               "-t config_onu -p user.notice The setting sfp_eeprom.default.serial_no is set, but this firmware does not read it: an "
+               "EEPROM field no program used; sfp_eeprom.default.a0_vendor_sn sets the serial number.",
+               "-t config_onu -p user.notice The setting gpon.onu.omci_iop_mask (Compatibility switches) is set, but this firmware "
+               "does not read it. Now: ONT Profile \u203a the custom profile \u2014 Compatibility switches."]
+
+
+def report_cases():
+    return [dict(kind="report", name="t_report_retired", configs={"gpon": REPORT_GPON, "sfp_eeprom": REPORT_SFP}, want=REPORT_WANT),
+            dict(kind="report", name="t_report_none", configs={"gpon": gpon_text(None, {"vendor_id": "HWTC",
+                                                                                         "persona": "u_x"})}, want=[])]
+
+
+def one_report(a, case, script_text, tag="", say_text=None):
+    d = tempfile.mkdtemp(prefix="gcm.", dir=a.work)
+    out, n = [], case["name"] + tag
+    try:
+        build_box(a.rootfs, d, a.say_text if say_text is None else say_text)
+        sp = os.path.join(d, TABLE.lstrip("/"))
+        open(sp, "w").write(script_text)
+        os.chmod(sp, 0o755)
+        for c, text in case["configs"].items():
+            open(os.path.join(d, "etc/config", c), "w").write(text)
+
+        def etc():
+            o = {}
+            for dp, _dns, fns in os.walk(os.path.join(d, "etc")):
+                for f in fns:
+                    o[os.path.relpath(os.path.join(dp, f), d)] = open(os.path.join(dp, f), "rb").read()
+            return o
+        before = etc()
+        r = box_sh(d, "sh %s --report-retired\n" % TABLE)
+        lp = os.path.join(d, "tmp/logger.out")
+        log = open(lp, encoding="utf-8").read().splitlines() if os.path.exists(lp) else []
+        check(out, "%s X exit" % n, r.returncode == 0, "rc %d %s" % (r.returncode, r.stderr[-300:]))
+        check(out, "%s R nothing changed under /etc" % n, etc() == before)
+        check(out, "%s C no uci delta" % n, not os.path.isdir(os.path.join(d, "tmp/.uci")) or not os.listdir(os.path.join(d, "tmp/.uci")))
+        check(out, "%s L one line per retired option set, nothing else" % n, log == case["want"], log)
+    finally:
+        if not a.keep:
+            shutil.rmtree(d, ignore_errors=True)
+    return out
+
+
 def one_any(a, c, script_text, tag="", say_text=None, reader=None):
     """one case of any kind -> its lines (FAIL … for a failed check)"""
     k = c.get("kind")
+    if k == "report":
+        return one_report(a, c, script_text, tag, say_text)
     if k == "reset":
         return one_reset(a, c, script_text, tag, say_text, reader)
     if k == "notice":
@@ -2520,7 +2573,7 @@ def main():
         if not a.omng:
             raise Broken("migrate_test: BROKEN PROBE: --omng is required (row 9's reader and `config_onu keys`)")
         check_escape_model()
-        cs = [c for c in cases() + table_cases() + reset_cases() + cut_cases() + notice_cases()
+        cs = [c for c in cases() + table_cases() + reset_cases() + cut_cases() + notice_cases() + report_cases()
               if not a.only or re.search(a.only, c["name"])]
         if not cs:
             raise Broken("migrate_test: BROKEN PROBE: zero cases")

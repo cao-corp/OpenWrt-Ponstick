@@ -12,8 +12,13 @@
  * tvlan "u": the frame leaves untagged, to_vid 0). uvlan N = {0, N, -1, 0}: untagged in, VID N priority 0 out.
  * from_pcp OMCID_VID_DROP = a tvlan pair "x:V", the owner's "do not deliver" for operator VLAN V (to_vid V, from_vid 0, to_pcp
  * -1): no router side, so no G.988 row (omcid_place_row_tvlan refuses it) — omcid_place.c / omcid_me_vlan.c cut V at the router
- * port both ways (omcid_place.h R7) */
-struct omcid_vid_map { u16 from_vid, to_vid; s8 from_pcp, to_pcp; };
+ * port both ways (omcid_place.h R7).
+ * outer (W1451 QQ3, TASKS #822; 0 = none): a tvlan pair "S.V:V" — the owner's OUTER TAG: operator VLAN V reaches the router
+ * double-tagged, outer S (TPID 0x8100) over V kept inside, and the router's [S, V] frames reach V with S taken off (from_vid =
+ * to_vid = V, from_pcp = to_pcp = -1); omcid_place_row_tvlan gives its row, omcid_me_vlan.c its downstream push (R7) */
+struct omcid_vid_map { u16 from_vid, to_vid; s8 from_pcp, to_pcp; u16 outer; };
+#define OMCID_INTENT_OUTER_MIN 1u
+static inline bool omcid_vid_map_stacked(const struct omcid_vid_map *m) { return m->outer != 0; }
 #define OMCID_VID_DROP (-2)
 static inline bool omcid_vid_map_off(const struct omcid_vid_map *m) { return m->from_pcp == OMCID_VID_DROP; }
 #define OMCID_INTENT_TR_MAX 16u
@@ -44,7 +49,10 @@ struct omcid_intent { u8 has_untag; struct omcid_vid_map untag; u8 n_tr; struct 
  * refuses (*out holds what parsed: a refused tvlan group is left out, the others kept).
  * W1437 (ours, no vi_core.c counterpart): a tvlan group "x:V" (V 0..4094, no priority) = do not deliver operator VLAN V. ONE
  * meaning per VLAN: an "x:V" whose V a delivery of the owner's also names (a pair R:V, or uvlan V) is refused — the delivery
- * stands, the default — and so is a second "x:V" of the same V; both are said in ref[] like every refused group. */
+ * stands, the default — and so is a second "x:V" of the same V; both are said in ref[] like every refused group.
+ * W1451 QQ3 (TASKS #822, ours): a tvlan group "S.V:V" (S 1..4094, V 0..4094, the same V on both sides, no priority, no "u") =
+ * the owner's outer tag S over operator VLAN V (struct omcid_vid_map outer). ONE form per VLAN: an "S.V:V" whose V uvlan or
+ * another pair also delivers, or an earlier "S.V:V" names, is refused, the other delivery standing; said in ref[] alike. */
 int  omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgmt_vlan, struct omcid_intent *out);
 /* TASKS #740 (W1160): gpon.onu.mc_vlan into an intent omcid_svc_intent_parse filled — only has_mc / mc_untag / mc_off / mc_vid /
  * mc_olt_vid / mc_pcp and, for a refused text, one ref[] entry are written. "u" = untagged, "x" = not delivered (W1437),

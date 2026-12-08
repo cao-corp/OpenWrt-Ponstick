@@ -171,6 +171,9 @@ static void ident_plan(struct omcid_rl_plan *p, const struct omcid_cfg *a, const
 		/* TASKS #687: the OMCC version a layer of the profile presents (ONU2-G attr 2; R3): the owner's option coming or
 		 * going, else the layer that moved */
 		const char *m = a->omcc_src != b->omcc_src ? NULL : prof_moved(a, b);
+		/* (W1462 AO2: the version learned on this line coming, going or changing its model's stamp — the module's own options) */
+		if (a->omcc_src == OMCID_SRC_LINE || b->omcc_src == OMCID_SRC_LINE)
+			m = (a->learn != b->learn || !str_eq(a->learn_v, b->learn_v)) ? "omcc_learned" : "omcc_learned_for";
 		omcid_rl_add(p, m ? m : "omcc_version");
 	}
 	/* W1446 IDR: the card-identity derivation, by effect — its sources and the bytes it lays */
@@ -338,7 +341,7 @@ void omcid_rl_plan(struct omcid_rl_plan *p, const struct omcid_cfg *a, const str
 	 * presenting the owner's same version leaves what the OLT reads and moves only this (omcid_test_reload.c t_rl_plan_profile,
 	 * rl_omcc). Under a configuration only the owner's option moves it */
 	if (a->prof.omcc_run != b->prof.omcc_run)   /* reload-mutant:omcc_run */
-		omcid_rl_add(p, "omcc_version");
+		omcid_rl_add(p, (a->omcc_src == OMCID_SRC_LINE || b->omcc_src == OMCID_SRC_LINE) ? "omcc_learned" : "omcc_version");
 	if (ao->iop_mask != bo->iop_mask) {   /* (R3: the base's mask, where the custom profile's item gives none) */
 		const char *m = sdiff(a->prof_rows[OMNG_PROW_POLICY], b->prof_rows[OMNG_PROW_POLICY]) ? NULL : prof_moved(a, b);
 		omcid_rl_add(p, m ? m : "policy");
@@ -367,6 +370,10 @@ void omcid_rl_plan(struct omcid_rl_plan *p, const struct omcid_cfg *a, const str
 		live_add(p, "igmp_version");
 	if (sdiff(a->nto1_vlan, b->nto1_vlan))
 		live_add(p, "nto1_vlan");
+	if (sdiff(a->learn_was, b->learn_was))
+		live_add(p, "omcc_learned_was");   /* W1462 AO2: the evidence line omcid.json shows, nothing the OLT reads */
+	if (sdiff(a->olt_fw_version, b->olt_fw_version))
+		live_add(p, "olt_fw_version");   /* W1451 FWB: the owner's version of the last pushed image, into ME 7 at once */
 
 	/* LIVE: the log level (omcid_dbg_level_set = the pipe's `dls`, one scale 0..OMCID_LOG_LEVEL_MAX — omcid_cli.c) and the log
 	 * target. W855: the reader (omcid_log_level_parse) already turned a stored text that is not a level into the default; a

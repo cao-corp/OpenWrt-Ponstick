@@ -3,6 +3,36 @@
  "findings": [
   {
    "applied": false,
+   "code": "reg.deact_loop",
+   "detail": "Each time the OLT sends the module its own message to stop. The fibre and the light are not the cause. The OLT does not say why, and the services it sets up last only seconds.",
+   "evidence": [
+    {
+     "code": "ev.deactivations",
+     "facts": {
+      "deactivations": 3
+     },
+     "text": "The OLT switched the module off 3 times in the last 10 minutes, each time after it had registered."
+    }
+   ],
+   "facts": {
+    "deactivations": 3,
+    "refused_writes": 0
+   },
+   "fix": {
+    "kind": "none",
+    "label": null,
+    "label_code": "fix.none",
+    "risk": null,
+    "tier": 0,
+    "tier_label": null
+   },
+   "id": "reg.deact_loop",
+   "severity": "warn",
+   "stage": "registered",
+   "text": "The OLT switches this module off again and again shortly after it registers."
+  },
+  {
+   "applied": false,
    "code": "router.advice",
    "detail": "The router must run a TV proxy (IGMP proxy) toward the LAN with the TV boxes. Its upstream side is VLAN 200 of the router's connection to the module. The router's firewall must let TV in from the module's side (IGMP, and UDP to 224.0.0.0/4). For TV, the router must use version 2 of the TV protocol (IGMP version 2). The router's LAN switch and Wi-Fi should filter TV (IGMP snooping), so it does not flood every port. It may not be needed. The module cannot check the router.",
    "evidence": [],

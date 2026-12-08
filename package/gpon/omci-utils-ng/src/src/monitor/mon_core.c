@@ -477,3 +477,38 @@ bool mon_stuck_drv(struct mon_stuck *s, u32 now, u32 drv)
 	}
 	return false;
 }
+
+/* ------------------------------------------------------------------- the module's own repair's wake (W1462 AO; mon_core.h) */
+int mon_aw_step(struct mon_aw *w, u32 now, int state)
+{
+	int r = MON_AW_NONE;
+	bool gap_ok;
+	if (state < 0)
+		return MON_AW_NONE;
+	gap_ok = !w->woke || now - w->last_wake >= MON_AW_GAP_S;
+	if (w->prev == 5 && state != 5) {                     /* an exit from O5 */
+		w->exit_at[w->head] = now;
+		w->head = (w->head + 1u) % MON_AW_EXITS;
+		if (w->nexit < MON_AW_EXITS)
+			w->nexit++;
+		/* the oldest of the newest MON_AW_EXITS exits inside the window */
+		if (w->nexit == MON_AW_EXITS && now - w->exit_at[w->head] <= MON_AW_WINDOW_S && gap_ok)
+			r = MON_AW_LOOP;
+	}
+	if (state == 5 && w->prev != 5) {
+		w->o5_since = now;
+		w->held_woken = false;
+	}
+	if (r == MON_AW_NONE && state == 5 && !w->held_woken && now - w->o5_since >= MON_AW_HOLD_S) {
+		if (gap_ok) {
+			w->held_woken = true;
+			r = MON_AW_HOLD;
+		}
+	}
+	w->prev = state;
+	if (r != MON_AW_NONE) {
+		w->woke = true;
+		w->last_wake = now;
+	}
+	return r;
+}

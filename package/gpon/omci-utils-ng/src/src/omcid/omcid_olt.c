@@ -372,6 +372,11 @@ int omcid_mode_of(const struct omcid_persona *p)
 	return omcid_mode_for(p, rec_of(p));   /* olt-mutant:mode_from_build */
 }
 
+const struct omcid_olt_id *omcid_olt_built(void)
+{
+	return &g_build;
+}
+
 const struct omcid_persona *omcid_olt_walk(const struct omcid_profile *p)
 {
 	if (p && p->base && p->base->nmodes)

@@ -155,6 +155,9 @@ static struct {
 	bool wp_valid[2];
 	bool wp_cnt_have;              /* SFP-WP: the engine's wp_refused as last published (a change rebuilds the tail) */
 	u32 wp_cnt;
+	u64 snap_at;                   /* W1455 part EE2b: when env sfp_snapshot is next compared with what the module serves (sfp_i2c.c
+	                                * sfp_snapshot_sync; 0 = nothing waits): SFP_SNAP_SETTLE_MS after the LAST event that can change
+	                                * it — the start, a reload, a published identity field that moved — so a run of them is one look */
 	u64 now;                       /* monotonic ms, read ONCE per loop iteration */
 	u64 t0;
 } D;
@@ -956,7 +959,14 @@ static void status_tick(void)
 		D.wp_cnt_have = h;
 		D.wp_cnt = c;
 	}
-	if (identity_follow()) D.tail_dirty = true;  /* #681: a CLI write (no driver event) is published in this document */
+	if (identity_follow()) {                    /* #681: a CLI write (no driver event) is published in this document */
+		D.tail_dirty = true;
+		D.snap_at = D.now + SFP_SNAP_SETTLE_MS;   /* W1455 EE2b: what the module answers before the next boot's load may move */
+	}
+	if (D.snap_at && D.now >= D.snap_at && D.processing_ok) {   /* W1455 EE2b: settled: one look, a write only on a change */
+		int r = sfp_snapshot_sync(D.addr);        /* the banks as the engine answers now (vpe1_sample, above) */
+		D.snap_at = r < 0 ? D.now + SFP_SNAP_SETTLE_MS : 0;   /* a failed attempt: again after the same wait */
+	}
 	bool force = D.tail_dirty;
 	D.tail_dirty = false;
 	status_publish(force);
@@ -1130,6 +1140,7 @@ static void on_signal(int sig)
 		a0v_live();                                               /* IO4 */
 		br_live();                                                /* SFP-BR-LANE (#623) */
 		wp_sync("SIGHUP");                                        /* SFP-WP (#624) */
+		D.snap_at = mono_ms() + SFP_SNAP_SETTLE_MS;               /* W1455 EE2b: the reload may change what is served */
 		/* TASKS #716: no identity re-read here — tail_dirty makes the next pass publish, and every publish re-reads the
 		 * identity (identity_follow, #681), so a re-read here changed nothing a document shows */
 		D.a0orig_valid = sfp_a0v_original(D.a0orig);
@@ -1220,6 +1231,7 @@ int sfp_daemon(int ctl)
 	}
 	{
 		char s[ENV_V], o[ENV_V];                   /* the snapshot env_dg just took (one env load at start) */
+		sfp_snapshot_note_stored();               /* W1455 part EE2: the stored sfp_snapshot, from the same read */
 		if (env_get("temp_slope", s, sizeof s) == 0 && env_get("temp_offset", o, sizeof o) == 0) {
 			D.slope = (float)sfp_strtod(s, 0);                /* SFP-MUSL-FLOAT: musl strtod (correctly rounded) */
 			D.offset = (float)sfp_strtod(o, 0);
@@ -1238,6 +1250,7 @@ int sfp_daemon(int ctl)
 	int sfp[2] = { dev_sfp_fd(0), dev_sfp_fd(1) };
 	sfp_read_thresholds(D.thr);
 	D.processing_ok = load_ok && dev_processing(1) == 0;
+	D.snap_at = D.processing_ok ? mono_ms() + SFP_SNAP_SETTLE_MS : 0;   /* W1455 EE2b: the start's own changes settle first */
 	identity_refresh();
 	D.a0orig_valid = sfp_a0v_original(D.a0orig);                     /* IO4 */
 	D.thr_rest = sfp_thr_restored(&D.thr_rest_at, &D.thr_rest_stored);    /* D31: this boot's -d yes left a marker */
@@ -1322,6 +1335,10 @@ int sfp_daemon(int ctl)
 	 * lock is waited for SFP_STOP_LOCK_MS here, not the loop's 10 s; a save the env could not take now is said, never silent */
 	env_lock_wait_ms(SFP_STOP_LOCK_MS);
 	flush_saves("stop");
+	/* W1455 part EE2b: a snapshot still waiting to settle is stored now (a reboot right after a Save & Apply must not leave the
+	 * early answer the old identity) — unless the env just refused the D7 save (busy: the stop stays within its bound) */
+	if (D.snap_at && D.processing_ok && !D.dirty[0] && !D.dirty[1] && !D.dirty[2])
+		sfp_snapshot_sync(D.addr);
 	if (D.dirty[0] || D.dirty[1] || D.dirty[2])
 		slog(LOG_ERR, "stopping with an EEPROM save not stored (the U-Boot environment was busy or unreadable, or the EEPROM could not be read): %s%s%s",
 		     D.dirty[0] ? "A0h " : "", D.dirty[1] ? "A2h " : "", D.dirty[2] ? "nDyingGaspEnable" : "");

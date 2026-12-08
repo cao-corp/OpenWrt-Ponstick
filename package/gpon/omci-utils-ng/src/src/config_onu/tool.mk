@@ -311,7 +311,8 @@ test-config_onu-ident-mutate: $(BM)/co_argrec $(BM)/co_omcidstub $(BM)/libng.a $
 #                                       parse · compose · expand · validate · the slot checker · the batch/allow-list rules
 #   test-config_onu-uboot               test/uboot_e2e.py: the SHIPPED binary (build/mips/config_onu -> omng) in a qemu
 #                                       chroot on a FILE-backed env (mkenv_ng.py) and fake slot partitions: one batch +
-#                                       read-back, every refusal, the undo round trip, uboot_state's JSON
+#                                       read-back, every refusal, the undo round trip, uboot_state's JSON, uboot_sf and
+#                                       uboot_defaults (W1453 BD: one write for both defaults, every kept bootdelay)
 #   test-config_onu-uboot-mutate        test/uboot_mutate.py: each write-path rule removed in a copy of the sources must
 #                                       make its named e2e case FAIL (a mutant that still passes = the rule is not
 #                                       load-bearing); ~2 min
@@ -338,8 +339,8 @@ test-config_onu-uboot: $(BM)/config_onu | $(SCRATCH)
 test-config_onu-uboot-mutate: $(BM)/libng.a | $(SCRATCH)
 	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/config_onu_uboot_mut -- python3 $(CO_DIR)/test/uboot_mutate.py --top $(abspath .) --work $(abspath $(SCRATCH))/config_onu_uboot_mut \
 	        --cc "$(CC)" --cflags "$(STATICFL) -DCONFIG_ONU_MTD_WRITE=1" --ldflags "$(LDSTATIC)"
-# W735: files/95_uboot_sf_fast, the uci-defaults script that applies `config_onu uboot_sf fast` once per image (sourced as
-# /etc/init.d/boot does; a stub config_onu)
+# W735 + W1453 BD: files/95_uboot_sf_fast, the uci-defaults script that applies `config_onu uboot_defaults` (the 100 MHz kernel
+# read and the 1 s key wait, one env batch) once per image (sourced as /etc/init.d/boot does; a stub config_onu)
 test-config_onu-uboot-hook: | $(SCRATCH)
 	$(SCRATCH_LOCK) --ex $(abspath $(SCRATCH))/config_onu_uboot_hook -- python3 $(CO_DIR)/test/uboot_hook_test.py \
 	        --hook $(CO_DIR)/files/95_uboot_sf_fast --say $(abspath src/common/files/omng_say.sh) \

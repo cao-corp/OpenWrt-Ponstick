@@ -1,0 +1,1723 @@
+{
+ "bp_bits": {
+  "0": {
+   "bridge_index": 0,
+   "egress_filter_mask": 0,
+   "forwarding_method": 0,
+   "learning_enable": 0,
+   "local_switching_enable": 0,
+   "port_lock_enable": 0,
+   "port_state": 0,
+   "tp_pointer": 0,
+   "tp_type": 0,
+   "umc_flood_disable": 0,
+   "umc_flood_disable_ipv6": 0,
+   "uuc_flood_disable": 0
+  },
+  "1": {
+   "bridge_index": 0,
+   "egress_filter_mask": 0,
+   "forwarding_method": 0,
+   "learning_enable": 0,
+   "local_switching_enable": 0,
+   "port_lock_enable": 0,
+   "port_state": 0,
+   "tp_pointer": 0,
+   "tp_type": 2,
+   "umc_flood_disable": 0,
+   "umc_flood_disable_ipv6": 0,
+   "uuc_flood_disable": 0
+  },
+  "2": {
+   "bridge_index": 0,
+   "egress_filter_mask": 0,
+   "forwarding_method": 0,
+   "learning_enable": 0,
+   "local_switching_enable": 0,
+   "port_lock_enable": 0,
+   "port_state": 0,
+   "tp_pointer": 1,
+   "tp_type": 2,
+   "umc_flood_disable": 0,
+   "umc_flood_disable_ipv6": 0,
+   "uuc_flood_disable": 0
+  },
+  "3": {
+   "bridge_index": 0,
+   "egress_filter_mask": 0,
+   "forwarding_method": 0,
+   "learning_enable": 0,
+   "local_switching_enable": 0,
+   "port_lock_enable": 0,
+   "port_state": 0,
+   "tp_pointer": 3,
+   "tp_type": 3,
+   "umc_flood_disable": 0,
+   "umc_flood_disable_ipv6": 0,
+   "uuc_flood_disable": 0
+  }
+ },
+ "bridges": {
+  "0": {
+   "flood_mask": 113,
+   "slots": {
+    "0": 0,
+    "4": 1,
+    "5": 2,
+    "6": 3
+   }
+  }
+ },
+ "fids": null,
+ "format": "frame_walk-state/1",
+ "source": "corpus_gate (corpus_run end state): 2026-11-14_r682_kytech replayed with tvlan 200.1057:1057 (W1451 QQ3, commit 07f816347)",
+ "vlan_hw": {
+  "bridge_ports": [
+   {
+    "bridge": 0,
+    "egress_filter": null,
+    "egress_untagged_drop": 0,
+    "idx": 0,
+    "ingress_filter": null,
+    "ingress_untagged_drop": 0,
+    "state": 0,
+    "tp": 0,
+    "tp_type": 0
+   },
+   {
+    "bridge": 0,
+    "egress_filter": 0,
+    "egress_untagged_drop": 1,
+    "idx": 1,
+    "ingress_filter": 0,
+    "ingress_untagged_drop": 1,
+    "state": 0,
+    "tp": 0,
+    "tp_type": 2
+   },
+   {
+    "bridge": 0,
+    "egress_filter": 1,
+    "egress_untagged_drop": 1,
+    "idx": 2,
+    "ingress_filter": 1,
+    "ingress_untagged_drop": 1,
+    "state": 0,
+    "tp": 1,
+    "tp_type": 2
+   },
+   {
+    "bridge": 0,
+    "egress_filter": 2,
+    "egress_untagged_drop": 1,
+    "idx": 3,
+    "ingress_filter": 2,
+    "ingress_untagged_drop": 1,
+    "state": 0,
+    "tp": 3,
+    "tp_type": 3
+   }
+  ],
+  "calls": 4252,
+  "errors": [],
+  "ext_vlans": [
+   {
+    "dscp_ptr": 1,
+    "end_seen": true,
+    "idx": 0,
+    "input_tpid": 33024,
+    "output_tpid": 33024,
+    "rows_read": 12,
+    "rule_count": 12,
+    "rule_ptr": 0,
+    "rules": [
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": 1057
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": 200
+       },
+       "tags": [
+        2
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": 1057,
+       "prio": null,
+       "tags": 2,
+       "vid": 200
+      },
+      "raw": "00191004 80008430 0000000f 8200000f",
+      "row": 0,
+      "to": {
+       "added": 0,
+       "discard": false,
+       "prio": null,
+       "prio_copy": null,
+       "removed": 1,
+       "stack": [
+        {
+         "prio_code": null,
+         "src": "rx_inner",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 1,
+       "vid": 1057,
+       "vid_copy": "inner"
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": true,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": 0
+       },
+       "tags": [
+        2
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 2,
+       "vid": 0
+      },
+      "raw": "02001004 80000000 000604b9 8200000f",
+      "row": 1,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": null,
+       "prio_copy": "outer",
+       "removed": 1,
+       "stack": [
+        {
+         "prio_code": 9,
+         "src": "tagb",
+         "tpid_code": 3,
+         "vid_code": 75
+        },
+        {
+         "prio_code": null,
+         "src": "rx_inner",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 2,
+       "vid": 75,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": true,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 3,
+        "treatment": 9,
+        "vid": 75
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": 35
+       },
+       "tags": [
+        2
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 2,
+       "vid": 35
+      },
+      "raw": "02047004 80000000 00064219 8200000f",
+      "row": 2,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": null,
+       "prio_copy": "outer",
+       "removed": 1,
+       "stack": [
+        {
+         "prio_code": 9,
+         "src": "tagb",
+         "tpid_code": 3,
+         "vid_code": 1057
+        },
+        {
+         "prio_code": null,
+         "src": "rx_inner",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 2,
+       "vid": 1057,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": true,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 3,
+        "treatment": 9,
+        "vid": 1057
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": 75
+       },
+       "tags": [
+        2
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 2,
+       "vid": 75
+      },
+      "raw": "02097004 80000000 000604b9 8200000f",
+      "row": 3,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": null,
+       "prio_copy": "outer",
+       "removed": 1,
+       "stack": [
+        {
+         "prio_code": 9,
+         "src": "tagb",
+         "tpid_code": 3,
+         "vid_code": 75
+        },
+        {
+         "prio_code": null,
+         "src": "rx_inner",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 2,
+       "vid": 75,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": true,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 3,
+        "treatment": 9,
+        "vid": 75
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": true,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": null
+       },
+       "tags": [
+        2
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 2,
+       "vid": null
+      },
+      "raw": "02000004 a0000000 0000000f 8700000f",
+      "row": 4,
+      "to": {
+       "added": null,
+       "discard": true,
+       "prio": null,
+       "prio_copy": null,
+       "removed": null,
+       "stack": [],
+       "tags": null,
+       "vid": null,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": true,
+       "keep_inner": false,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": 0
+       },
+       "tags": [
+        1
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 1,
+       "vid": 0
+      },
+      "raw": "02001002 80000000 000404b9 8600000f",
+      "row": 5,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": null,
+       "prio_copy": "inner",
+       "removed": 1,
+       "stack": [
+        {
+         "prio_code": 9,
+         "src": "tagb",
+         "tpid_code": 2,
+         "vid_code": 75
+        }
+       ],
+       "tags": 1,
+       "vid": 75,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": false,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 2,
+        "treatment": 9,
+        "vid": 75
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": 35
+       },
+       "tags": [
+        1
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 1,
+       "vid": 35
+      },
+      "raw": "02047002 80000000 00044219 8600000f",
+      "row": 6,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": null,
+       "prio_copy": "inner",
+       "removed": 1,
+       "stack": [
+        {
+         "prio_code": 9,
+         "src": "tagb",
+         "tpid_code": 2,
+         "vid_code": 1057
+        }
+       ],
+       "tags": 1,
+       "vid": 1057,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": false,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 2,
+        "treatment": 9,
+        "vid": 1057
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": 75
+       },
+       "tags": [
+        1
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 1,
+       "vid": 75
+      },
+      "raw": "02097002 80000000 000404b9 8600000f",
+      "row": 7,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": null,
+       "prio_copy": "inner",
+       "removed": 1,
+       "stack": [
+        {
+         "prio_code": 9,
+         "src": "tagb",
+         "tpid_code": 2,
+         "vid_code": 75
+        }
+       ],
+       "tags": 1,
+       "vid": 75,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": false,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 2,
+        "treatment": 9,
+        "vid": 75
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": true,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": null
+       },
+       "tags": [
+        1
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 1,
+       "vid": null
+      },
+      "raw": "02000002 a0000000 0000000f 8100000f",
+      "row": 8,
+      "to": {
+       "added": null,
+       "discard": true,
+       "prio": null,
+       "prio_copy": null,
+       "removed": null,
+       "stack": [],
+       "tags": null,
+       "vid": null,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": true,
+       "keep_inner": true,
+       "keep_outer": true,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": true,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "tags": [
+        0
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 0,
+       "vid": null
+      },
+      "raw": "00000001 a0000000 000c04b0 8608000f",
+      "row": 9,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": 0,
+       "prio_copy": null,
+       "removed": 0,
+       "stack": [
+        {
+         "prio_code": 0,
+         "src": "tagb",
+         "tpid_code": 6,
+         "vid_code": 75
+        }
+       ],
+       "tags": 1,
+       "vid": 75,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": false,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 4,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 6,
+        "treatment": 0,
+        "vid": 75
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": true,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "tags": [
+        1
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 1,
+       "vid": null
+      },
+      "raw": "00000002 a0000000 0000000f 8400000f",
+      "row": 10,
+      "to": {
+       "added": 0,
+       "discard": false,
+       "prio": null,
+       "prio_copy": null,
+       "removed": 0,
+       "stack": [
+        {
+         "prio_code": null,
+         "src": "rx_outer",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 1,
+       "vid": null,
+       "vid_copy": "inner"
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": false,
+       "keep_outer": true,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": true,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "tags": [
+        2
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 2,
+       "vid": null
+      },
+      "raw": "00000004 e0000000 0000000f 8000000f",
+      "row": 11,
+      "to": {
+       "added": 0,
+       "discard": false,
+       "prio": null,
+       "prio_copy": null,
+       "removed": 0,
+       "stack": [
+        {
+         "prio_code": null,
+         "src": "rx_outer",
+         "tpid_code": null,
+         "vid_code": null
+        },
+        {
+         "prio_code": null,
+         "src": "rx_inner",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 2,
+       "vid": null,
+       "vid_copy": "outer"
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": true,
+       "keep_outer": true,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     }
+    ],
+    "used_by": [
+     {
+      "by": "lan_ingress",
+      "gem": null,
+      "lan_port": 0,
+      "mode": 0
+     }
+    ],
+    "valid": 1
+   },
+   {
+    "dscp_ptr": 1,
+    "end_seen": true,
+    "idx": 1,
+    "input_tpid": 33024,
+    "output_tpid": 33024,
+    "rows_read": 9,
+    "rule_count": 9,
+    "rule_ptr": 64,
+    "rules": [
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": 1057
+       },
+       "tags": [
+        1
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 1,
+       "vid": 1057
+      },
+      "raw": "00843002 80000000 00080c89 8400000f",
+      "row": 64,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": null,
+       "prio_copy": "inner",
+       "removed": 0,
+       "stack": [
+        {
+         "prio_code": 9,
+         "src": "tagb",
+         "tpid_code": 4,
+         "vid_code": 200
+        },
+        {
+         "prio_code": null,
+         "src": "rx_outer",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 2,
+       "vid": 200,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": false,
+       "keep_outer": true,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 4,
+        "treatment": 9,
+        "vid": 200
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": 75
+       },
+       "tags": [
+        2
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 2,
+       "vid": 75
+      },
+      "raw": "02097004 80000000 000c0009 8200000f",
+      "row": 65,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": null,
+       "prio_copy": "outer",
+       "removed": 1,
+       "stack": [
+        {
+         "prio_code": 9,
+         "src": "tagb",
+         "tpid_code": 6,
+         "vid_code": 0
+        },
+        {
+         "prio_code": null,
+         "src": "rx_inner",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 2,
+       "vid": 0,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": true,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 6,
+        "treatment": 9,
+        "vid": 0
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": 75
+       },
+       "tags": [
+        2
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 2,
+       "vid": 75
+      },
+      "raw": "02097004 80000000 000c04b9 8200000f",
+      "row": 66,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": null,
+       "prio_copy": "outer",
+       "removed": 1,
+       "stack": [
+        {
+         "prio_code": 9,
+         "src": "tagb",
+         "tpid_code": 6,
+         "vid_code": 75
+        },
+        {
+         "prio_code": null,
+         "src": "rx_inner",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 2,
+       "vid": 75,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": true,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 6,
+        "treatment": 9,
+        "vid": 75
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": 75
+       },
+       "tags": [
+        1
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 1,
+       "vid": 75
+      },
+      "raw": "02097002 80000000 000c0009 8600000f",
+      "row": 67,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": null,
+       "prio_copy": "inner",
+       "removed": 1,
+       "stack": [
+        {
+         "prio_code": 9,
+         "src": "tagb",
+         "tpid_code": 6,
+         "vid_code": 0
+        }
+       ],
+       "tags": 1,
+       "vid": 0,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": false,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 6,
+        "treatment": 9,
+        "vid": 0
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": 75
+       },
+       "tags": [
+        1
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 1,
+       "vid": 75
+      },
+      "raw": "02097002 80000000 000c04b9 8600000f",
+      "row": 68,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": null,
+       "prio_copy": "inner",
+       "removed": 1,
+       "stack": [
+        {
+         "prio_code": 9,
+         "src": "tagb",
+         "tpid_code": 6,
+         "vid_code": 75
+        }
+       ],
+       "tags": 1,
+       "vid": 75,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": false,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 6,
+        "treatment": 9,
+        "vid": 75
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": true,
+        "prio": null,
+        "vid": 75
+       },
+       "tags": [
+        1
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 1,
+       "vid": 75
+      },
+      "raw": "02097002 80000000 0000000f 8600000f",
+      "row": 69,
+      "to": {
+       "added": 0,
+       "discard": false,
+       "prio": null,
+       "prio_copy": null,
+       "removed": 1,
+       "stack": [],
+       "tags": 0,
+       "vid": null,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": false,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": 0
+       },
+       "tags": [
+        1
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 1,
+       "vid": 0
+      },
+      "raw": "00001002 80000000 0000000f 8600000f",
+      "row": 70,
+      "to": {
+       "added": 0,
+       "discard": false,
+       "prio": null,
+       "prio_copy": null,
+       "removed": 1,
+       "stack": [],
+       "tags": 0,
+       "vid": null,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": false,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": true,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "tags": [
+        1
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 1,
+       "vid": null
+      },
+      "raw": "00000002 a0000000 0000000f 8400000f",
+      "row": 71,
+      "to": {
+       "added": 0,
+       "discard": false,
+       "prio": null,
+       "prio_copy": null,
+       "removed": 0,
+       "stack": [
+        {
+         "prio_code": null,
+         "src": "rx_outer",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 1,
+       "vid": null,
+       "vid_copy": "inner"
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": false,
+       "keep_outer": true,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     },
+     {
+      "filter": {
+       "default": true,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "tags": [
+        2
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 2,
+       "vid": null
+      },
+      "raw": "00000004 e0000000 0000000f 8000000f",
+      "row": 72,
+      "to": {
+       "added": 0,
+       "discard": false,
+       "prio": null,
+       "prio_copy": null,
+       "removed": 0,
+       "stack": [
+        {
+         "prio_code": null,
+         "src": "rx_outer",
+         "tpid_code": null,
+         "vid_code": null
+        },
+        {
+         "prio_code": null,
+         "src": "rx_inner",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 2,
+       "vid": null,
+       "vid_copy": "outer"
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": true,
+       "keep_outer": true,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     }
+    ],
+    "used_by": [
+     {
+      "by": "lan_egress",
+      "gem": null,
+      "lan_port": 0,
+      "mode": 0
+     }
+    ],
+    "valid": 1
+   }
+  ],
+  "gem_ports": [
+   {
+    "direction": 3,
+    "ds": null,
+    "id": 18,
+    "idx": 255,
+    "is_mc": 0,
+    "is_omci": 1,
+    "us": null
+   },
+   {
+    "direction": 3,
+    "ds": {
+     "bridge_ports": [
+      1
+     ],
+     "ext_vlan": null,
+     "lan_port": 0
+    },
+    "id": 291,
+    "idx": 1,
+    "is_mc": 0,
+    "is_omci": 0,
+    "us": {
+     "ext_vlan": null,
+     "incremental": 0
+    }
+   },
+   {
+    "direction": 3,
+    "ds": {
+     "bridge_ports": [
+      2
+     ],
+     "ext_vlan": null,
+     "lan_port": 0
+    },
+    "id": 292,
+    "idx": 2,
+    "is_mc": 0,
+    "is_omci": 0,
+    "us": {
+     "ext_vlan": null,
+     "incremental": 0
+    }
+   },
+   {
+    "direction": 2,
+    "ds": {
+     "bridge_ports": [
+      3
+     ],
+     "ext_vlan": null,
+     "lan_port": 0
+    },
+    "id": 2046,
+    "idx": 3,
+    "is_mc": 0,
+    "is_omci": 0,
+    "us": null
+   },
+   {
+    "direction": 2,
+    "ds": null,
+    "id": 2047,
+    "idx": 0,
+    "is_mc": 0,
+    "is_omci": 0,
+    "us": null
+   }
+  ],
+  "lan_ports": [
+   {
+    "egress": {
+     "index": 1,
+     "mode": 0
+    },
+    "egress2": null,
+    "idx": 0,
+    "incremental": 1,
+    "ingress": {
+     "index": 0,
+     "mode": 0
+    },
+    "interworking": {
+     "base_queue": 128,
+     "bridge_port": 0,
+     "option": 0
+    },
+    "mc_egress": null,
+    "mc_ingress": null
+   }
+  ],
+  "tagging_filters": [
+   {
+    "idx": 0,
+    "investigate": "vid",
+    "pass_on_match": 1,
+    "tagged": "positive",
+    "tagged_drop": 0,
+    "tagged_pass": 0,
+    "tci_mask": 4095,
+    "tcis": [
+     1057,
+     0
+    ],
+    "untagged_drop_bit": 0,
+    "vids": [
+     1057,
+     0
+    ]
+   },
+   {
+    "idx": 1,
+    "investigate": "vid",
+    "pass_on_match": 1,
+    "tagged": "positive",
+    "tagged_drop": 0,
+    "tagged_pass": 0,
+    "tci_mask": 4095,
+    "tcis": [
+     75,
+     0
+    ],
+    "untagged_drop_bit": 0,
+    "vids": [
+     75,
+     0
+    ]
+   },
+   {
+    "idx": 2,
+    "investigate": "vid",
+    "pass_on_match": 1,
+    "tagged": "positive",
+    "tagged_drop": 0,
+    "tagged_pass": 0,
+    "tci_mask": 4095,
+    "tcis": [
+     75,
+     0
+    ],
+    "untagged_drop_bit": 0,
+    "vids": [
+     75,
+     0
+    ]
+   }
+  ]
+ }
+}

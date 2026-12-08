@@ -57,8 +57,13 @@
  *    ONT version are exactly what the OLT receives (D17, TASKS #462); omcid reads them from UCI itself (D37); config_onu still
  *    keeps the vendor / equipment ID in the emulated EEPROM, the flash-surviving anchor (#559). The custom profiles and their
  *    values, the shape and Share are on GPON › ONT Profile (view/gpon/profile.js).
- *  · the VLAN tab is "Delivery": what the ROUTER receives (uvlan, tvlan, mgmt_vlan, their status rows, the TV line); uni_type is
- *    What the OLT sees' (veip_layout, pon_slot, ip_hosts and mib_file are GPON › ONT Profile's).
+ *  · the VLAN tab is "Delivery": what the ROUTER receives (uvlan, tvlan, their status rows, the management VLAN's status, the TV
+ *    line); uni_type is What the OLT sees' (veip_layout, pon_slot, ip_hosts and mib_file are GPON › ONT Profile's).
+ *  · W1461 LR2 (the owner, 2026-12-06: no toggles nobody understands): every setting that exists only to reach O5 or deliver a
+ *    service — the registry's `rescue` rows — has ONE home, the "Last-resort settings" of GPON › Connection; the Advanced tab's
+ *    one line points there. Gone from here: mgmt_vlan, olt_fw_version, start_offset, ignore_rx_loss, sn_power_cycling, a0_br_nominal,
+ *    a0_source, o1_watchdog, lan_watchdog, tryreboot, lct_restart_try, cop_reboot, fifo_overflow_action, enable_txstatus (their
+ *    counts and track addresses stay on Automatic Maintenance). The identity rows uni_type and omcc_version stay (What the OLT sees).
  *  · what Save & Apply does, per option (TASKS #465, W519, user decisions Q1-Q7 2026-09-25): the backend DECLARES it
  *    (`config_onu apply_rules` through luci.gpon apply_caps; the interface is REBOOT_ON_CONFIG_REPORT.md §6), each text
  *    says it (at once / the ONU re-registers — omcid's in-process re-registration since TASKS #620, the process keeps
@@ -136,7 +141,6 @@ const ONU_MODE = {
 	"_uvlan_status": {},
 	"tvlan": {},
 	"_tvlan_status": {},
-	"mgmt_vlan": {},
 	"_mgmt_status": {},
 	"mgmt_mac": {},
 	"host_vlans": {},
@@ -152,13 +156,11 @@ const ONU_MODE = {
 	"_vlan_probe": {},
 	"vlandebug": {},
 	"olt_fw_download": {},
+	"olt_image_sink": {},
 	"olt_fw_guard": {},
 	"pon_load_sweep": {},
-	"start_offset": {},
 	"start_offset_learn": {},
 	"disable_rx_los_status": {},
-	"ignore_rx_loss": {},
-	"sn_power_cycling": {},
 	"lan_policer": {},
 	"lan_policer_cir": {},
 	"lan_policer_cbs": {},
@@ -174,16 +176,10 @@ const ONU_MODE = {
 	"a0_vendor_rev": { "uci": "sfp_eeprom.default" },
 	"a0_vendor_sn": { "uci": "sfp_eeprom.default" },
 	"a0_date_code": { "uci": "sfp_eeprom.default" },
-	"a0_br_nominal": { "uci": "sfp_eeprom.default" },
 	"write_protect": { "uci": "sfp_eeprom.default" },
-	"a0_source": { "uci": "sfp_eeprom.default" },
 	"failsafe_delay": {},
-	"o1_watchdog": {},
-	"lan_watchdog": {},
-	"tryreboot": {},
 	"totalrebootwait": {},
 	"totalreboottry": {},
-	"lct_restart_try": {},
 	"total_lct_try": {},
 	"total_lct_wait": {},
 	"trackip1": {},
@@ -191,9 +187,6 @@ const ONU_MODE = {
 	"disable_sigstatus": {},
 	"los_restore": {},
 	"los_restore_window": {},
-	"cop_reboot": {},
-	"fifo_overflow_action": {},
-	"enable_txstatus": {},
 	"rebootlog": {},
 	"rebootdirect": {},
 	"rebootwait": {}
@@ -267,8 +260,12 @@ return view.extend({
 			gpon.profileGet(null),                                      /* W1189: what the OLT sees — persona.json's persona */
 			L.resolveDefault(gpon.callOmcidState(), null),              /* W1227: the PLOAM state (the route strip's Authentication) */
 			Promise.resolve(null),                                      /* W1206: omci.agent page (~1.5s) deferred after render so page opens immediately */
-			/* W1244: stick_id's EEPROM verdict, asked only when sfp_i2c.json does not say where A0h is (the daemon not started yet) */
-			sfpJson.then(function(j) { return (j && j.sfp_i2c && Array.isArray(j.sfp_i2c.eeprom_addr)) ? null : gpon.stickId(); }),
+			/* W1244: stick_id's EEPROM verdict, asked when sfp_i2c.json does not say where A0h is (the daemon not started yet) — and
+			 * (W1451 EE) when the module's own chip answers A0h: what the chip holds is stick_id's reading, not the emulated bank's */
+			sfpJson.then(function(j) {
+				const ea = (j && j.sfp_i2c && Array.isArray(j.sfp_i2c.eeprom_addr)) ? j.sfp_i2c.eeprom_addr : null;
+				return (ea && ea[0] !== 0xFF) ? null : gpon.stickId();
+			}),
 			L.resolveDefault(gpon.callIpHost(), null),                 /* r684 part IM1: the IP host's MAC address the OLT reads now */
 			L.resolveDefault(fs.read('/var/run/omci-ng/sfp_hw_a0.json').then(JSON.parse), null)
 		]);
@@ -411,7 +408,10 @@ return view.extend({
 				E('span', { 'class': 'gpon-tv-line', 'style': 'display:block; margin-top:.3em' }, mcLine
 					? [ mcLine + ' ', E('a', { 'href': L.url('admin/gpon/connection') }, _('Change it on the Connection page')) ]
 					: [ E('a', { 'href': L.url('admin/gpon/connection') }, _('How TV reaches the router is chosen on the Connection page.')) ]) ]));
-			s.tab('advanced', _('Advanced'));
+			/* W1461 LR2: every setting that exists only to reach O5 or deliver a service has ONE home, the last-resort list on GPON ›
+			 * Connection; this tab's one line points there */
+			s.tab('advanced', _('Advanced'), E('a', { 'href': L.url('admin/gpon/connection') + '#gpc-lr' },
+				[ _('The last-resort settings are on the Connection page.') ]));
 			s.tab('sfp', _('Module EEPROM'));
 			s.tab('maint', _('Automatic Maintenance'));
 		}
@@ -760,7 +760,8 @@ return view.extend({
 		 * force without this option (the model's, else the module's pptp) */
 		const uniRow = rowOfUci('gpon.onu.uni_type');
 		const uniModel = (uniRow && uniRow.model && uniRow.model.state === 'value') ? String(uniRow.model.value) : null;
-		const UNI_WORDS = { pptp: _('a fibre box with a separate router'), veip: _('a router with the fibre box built in') };
+		/* (the owner, 2026-12-05: the two words an owner meets everywhere else — PPTP, VEIP — are named in the choice itself) */
+		const UNI_WORDS = { pptp: _('a fibre box with a separate router (PPTP)'), veip: _('a router with the fibre box built in (VEIP)') };
 		o = s.taboption('ident', form.ListValue, 'uni_type', _('The operator\'s ONT is:'));
 		o.widget = 'radio';
 		o.orientation = 'vertical';
@@ -821,19 +822,14 @@ return view.extend({
 		};
 
 
-		/* #604 (W779/W780): terminate the operator management VLAN on the module and DHCP an address on it (the mgmt-vlan
-		 * recipe + the ip-host-port step build the CPU/IP-host bridge port; config_onu runs DHCP on a managed network.mgmt
-		 * interface on the host netdev). A DIFFERENT VID from the internet PVID. Declared live (RK_DECL). */
-		o = s.taboption('vlan', form.Value, 'mgmt_vlan', _('Management VLAN (terminate on module)'),
-			_('Terminate the operator\'s management VLAN on the module and get it a DHCP address (1-4094). Some operators withhold internet until this VLAN has an IP.'));
-		o.validate = gpon.vKey('gpon.onu.mgmt_vlan');
-		T(o, K('gpon.onu.mgmt_vlan') +
-			((eff('gpon.onu.mgmt_vlan') === 'live') ? '\n' + _('Applied at once on Save & Apply.') : ''));
-
 		/* #604: the live state of the managed mgmt interface (data[4]) — so "enabled but no IP" (the operator may then
-		 * withhold internet) is visible where the VLAN is set, not a silent dead link. Shown only when a VID is set. */
+		 * withhold internet) is visible on the Delivery tab, not a silent dead link. W1461 LR2: the VLAN itself is a last-resort
+		 * setting (GPON › Connection), so this line is drawn only while a VID is stored */
 		o = s.taboption('vlan', form.DummyValue, '_mgmt_status', _('Management VLAN status'));
-		o.depends({ mgmt_vlan: /[0-9]/ });
+		o.render = function() {           /* (no field to depend on any more: drawn only while a VID is stored) */
+			return /[0-9]/.test(String(uci.get('gpon', 'onu', 'mgmt_vlan') || '')) ? form.DummyValue.prototype.render.apply(this, arguments)
+				: E('div', { 'style': 'display:none' });
+		};
 		o.renderWidget = function(section_id) {
 			const net = data[4];
 			const addr = net ? net.getIPAddr() : null;
@@ -989,6 +985,13 @@ return view.extend({
 		T(o, K('gpon.onu.olt_fw_download') + '\n' +
 			gpon.applyText(caps, 'gpon.onu.olt_fw_download'));
 
+		/* W1451 FWC: where each pushed firmware is sent while it arrives (the olt_image_sink service; the Connection page shows how it
+		 * went). (W1461 LR2: the version ME 7 reports is a last-resort setting: GPON › Connection) */
+		o = s.taboption('advanced', form.Value, 'olt_image_sink', _('Send Firmware Copy To'), _('Where a firmware from the OLT is sent while it arrives, e.g. tcp://192.168.1.10:9000. Empty: not sent.'));
+		o.rmempty = true;
+		o.validate = gpon.vKey('gpon.onu.olt_image_sink');
+		T(o, K('gpon.onu.olt_image_sink'));
+
 		/* D36 / #485: the firmware guard — omcid's PATH wrappers refuse its flash and boot-loader writes while gpon.onu.olt_fw_guard
 		 * is not '0' (omci-utils-ng src/fwguard/files/common.sh, read at every call: effect live). D39 (W816): a setting, so it is
 		 * saved here by Save & Apply; the Connection page shows its state and links here (it was a switch there that wrote at
@@ -1009,23 +1012,9 @@ return view.extend({
 		o.rmempty = true;
 		T(o, K('gpon.onu.pon_load_sweep'));
 
-		/* the upstream start offset (the OLT's allocation scheme): mod_onu's start_offset_mode, applied live by config_onu's knob.
-		 * Empty = automatic — the module takes the original firmware's own decision and applies it in service when grants are
-		 * being refused; "off" is the original firmware exactly (only at the OLT's Deactivate) */
-		o = s.taboption('advanced', form.ListValue, 'start_offset', _('Upstream grant timing'), _('How the module follows the OLT\'s upstream allocation scheme. On Automatic it remembers the timing that worked with this OLT and starts with it next time.'));
-		o.value('auto', _('Automatic'));
-		o.value('off', _('As the original firmware'));
-		o.value('header', _('Always with the header offset'));
-		o.value('zero', _('Always without an offset'));
-		o.default = 'auto';
-		o.rmempty = true;
-		T(o, K('gpon.onu.start_offset'));
-
 		/* W1447 part USO: the one switch that backs out the remembered timing and the maker's usual one (config_onu's boot step,
 		 * omcid's keeper: common/omng_soe.h) — on by default; taken at the next start */
 		o = s.taboption('advanced', form.Flag, 'start_offset_learn', _('Remember the upstream timing'), _('Start with the timing that worked with this OLT. Taken at the next start.'));
-		o.depends('start_offset', '');
-		o.depends('start_offset', 'auto');
 		o.enabled = '1';
 		o.disabled = '0';
 		o.default = '1';
@@ -1080,16 +1069,6 @@ return view.extend({
 		o = s.taboption('advanced', form.Flag, 'lldp_mndp', _('Announce the Module to the Router (LLDP, MNDP)'));
 		T(o, K('gpon.onu.lldp_mndp'));
 
-		o = s.taboption('advanced', form.Flag, 'ignore_rx_loss', _('Ignore PLOAM RX Loss'), _('Only if the log shows "PLOAM Rx - message lost" with short drops.'));
-		T(o, K('gpon.onu.ignore_rx_loss'));
-
-		/* OURS (TASKS #605, W872): read by config_onu's driver-knob phase (co_knobs.c co_knob_sn_power_cycling), at boot and on
-		   Save & Apply (#621 Step 4's one transaction), which writes mod_onu's sn_power_cycling parameter
-		   (#FAITHFUL-DEVIATION(sn power cycling), DEVIATIONS B51). Only '1' switches it on; absent or '0' = off. The Connection
-		   page offers it (reg.power_stepping) when the stick sends its serial number and gets no ONU-ID. */
-		o = s.taboption('advanced', form.Flag, 'sn_power_cycling', _('Discovery Power Stepping'), _('Until the OLT assigns an ONU-ID, try full, -3 dB and -6 dB launch power in turn. Off by default; applied immediately.'));
-		T(o, K('gpon.onu.sn_power_cycling'));
-
 		/* Q5: text made truthful only. config_onu writes env asc0, which U-Boot reads at boot; stock's runtime pad remux
 		 * (load_ocal.sh) is omitted on this image on purpose (the bench's recovery console), so Linux ignores it. */
 		o = s.taboption('advanced', form.Flag, 'asc', _('Serial Console (ASC0)'), _('Warning: the console uses SFP signal pins — on the MA5671A a host may read them as TX_FAULT, on the G-010S-A they are module-present and TX_DISABLE, so a router may not see the module. Boot-time setting: U-Boot reads it when the module starts.'));
@@ -1127,6 +1106,10 @@ return view.extend({
 		/* W1298 §8 D1: listening (0x80 | 0x50) = not decided yet — the router has not read the module since it started */
 		const a0Listen = (typeof a0Addr === 'number') && a0Addr !== 0xFF && (a0Addr & 0x80) !== 0;
 		const hwA0 = data[12] || null;
+		const sidDoc = (a0ByChip && data[10] && data[10].stick_id) || null;
+		const chipValid = (sidDoc && sidDoc.eeprom && typeof sidDoc.eeprom.chip_valid === 'boolean') ? sidDoc.eeprom.chip_valid : null;
+		const chipHas = { a0_vendor_name: String((sidDoc && sidDoc.user_set && sidDoc.user_set.chip_vendor) || '').trim(),
+			a0_vendor_pn: String((sidDoc && sidDoc.user_set && sidDoc.user_set.chip_pn) || '').trim() };
 		const a0Now = a0ByChip ? hwA0 : (sfpDoc.identity || null);
 		const a0Orig = sfpDoc.identity_original || null;
 		const a0Apply = (eff('sfp_eeprom.default.a0_vendor_name') === 'live')
@@ -1156,7 +1139,7 @@ return view.extend({
 			f.ucisection = 'default';
 			f.rmempty = true;
 			/* empty keeps the module's value: show that value greyed (what an empty field means), else say so */
-			f.placeholder = (cur != null && cur !== '') ? cur : (a0ByChip ? '' : _('empty: keep what the module presents'));
+			f.placeholder = (cur != null && cur !== '') ? cur : (a0ByChip ? (chipHas[f.option] || '') : _('empty: keep what the module presents'));
 			f.validate = gpon.vKey('sfp_eeprom.default.' + f.option);
 			f.readonly = a0ByChip;
 			if (a0ByChip && cur != null && cur !== '')
@@ -1167,8 +1150,11 @@ return view.extend({
 
 		o = s.taboption('sfp', form.DummyValue, '_sfp_note');
 		o.rawhtml = true;
-		o.default = '<div class="alert-message notice">' + (a0ByChip
-			? _('A physical EEPROM chip on this module answers the router for these values.')
+		o.default = '<div class="alert-message ' + ((a0ByChip && chipValid === false) ? 'warning' : 'notice') + '">' + (a0ByChip
+			? ((chipValid === false) ? _('The module\'s own EEPROM chip answers the router, but it holds no identity a router can use. Set "Identity Source" below to Automatic or Emulated.')
+				: (chipValid === true && chipHas.a0_vendor_name && chipHas.a0_vendor_pn) ? _('The module\'s own EEPROM chip gives the router its identity: vendor %s, part number %s. The module cannot change what the chip holds.').format('<code>%h</code>'.format(chipHas.a0_vendor_name), '<code>%h</code>'.format(chipHas.a0_vendor_pn))
+				: (chipValid === true) ? _('A physical EEPROM chip on this module answers the router for these values.')
+				: _('The module\'s own EEPROM chip answers the router; the module could not read what it holds.'))
 			: _('What the router reads from the module (SFF-8472 page A0h). Some routers and switches accept only certain SFP vendors or part numbers; these fields let the module present other values. Wrong values can make a router refuse the module. The OLT never reads these fields: they do not change the GPON serial or the ONU identity.')) +
 			(a0Listen ? '<br />' + _('Not decided yet (the router has not read): the module answers at A0h once the router reads it and no other device answers.') : '') +
 			'</div>';
@@ -1212,7 +1198,6 @@ return view.extend({
 		if (a0ByChip && hwA0 && hwA0.br_nominal != null)
 			o.cfgvalue = function() { return String(hwA0.br_nominal); };
 		T(o, K('sfp_eeprom.default.a0_br_nominal') + '\n' + a0Apply);
-
 		/* TASKS #624 (user 2026-10-15): the Lantiq SDK's write-protect set (A0h 0-127, A2h 0-127 except A2h 110's control bits;
 		 * the user area A2h 128-247 stays writable), enforced by our TC2 engine; '1' = on, absent / '0' = off (Huawei stock); live
 		 * (the daemon on an sfp_eeprom commit), never flash. sfp_i2c.json write_protect = what the driver holds now. */
@@ -1226,25 +1211,6 @@ return view.extend({
 		o.default = '0';
 		o.rmempty = true;
 		T(o, K('sfp_eeprom.default.write_protect') + '\n' + a0Apply);
-
-		/* W1244 (SFP-A0-SRC; DEVIATIONS §G): sfp_eeprom.default.a0_source — who answers the router at A0h: auto (absent, the
-		 * default: the module's EEPROM check at start), chip (the emulated A0h off: a G-010S-P / G-010S-A whose chip the check
-		 * misses; sfp_i2c ignores it on a module stick_id knows has no chip) or emulated (ignored on a board known to carry one).
-		 * Applied at once: the EEPROM monitor's reload moves the A0h address on Save & Apply (config_onu declares it live; an
-		 * older backend without the declaration gets applyText's words). Expert only (ONU_MODE: no simple tab) */
-		const srcApply = (eff('sfp_eeprom.default.a0_source') === 'live')
-			? _('Applied at once on Save & Apply; the router reads the identity from the new source the next time it reads the module (unplug and re-insert it, or restart the router\'s SFP port).')
-			: gpon.applyText(caps, 'sfp_eeprom.default.a0_source');
-		o = s.taboption('sfp', form.ListValue, 'a0_source', _('Identity Source'), _('Who gives the router the module\'s identity (EEPROM page A0h).'));
-		o.uciconfig = 'sfp_eeprom';
-		o.ucisection = 'default';
-		o.value('auto', _('Automatic'));
-		o.value('chip', _('The module\'s own EEPROM chip'));
-		o.value('emulated', _('Emulated'));
-		o.default = 'auto';
-		o.retain = true;
-		o.validate = gpon.vKey('sfp_eeprom.default.a0_source');
-		T(o, K('sfp_eeprom.default.a0_source') + '\n' + srcApply);
 
 		/* TASKS #620: "Re-register Now" (was "Restart omcid Now"): omcid re-registers in-process with the SAVED settings */
 		o = s.taboption('advanced', form.Button, '_omcid_restart', _('Re-register Now'),
@@ -1269,50 +1235,30 @@ return view.extend({
 		o = s.taboption('maint', form.Flag, 'vlandebug', _('Command Log'), _('Log the commands the settings service and the GPON monitor run, and their failures, to the system log.'));
 		T(o, K('gpon.onu.vlandebug'));
 
-		/* OURS (W446): read by config_onu's driver-knob phase (co_knobs.c co_knob_o1_watchdog), at boot and on
-		   Save & Apply (#621 Step 4's one transaction). Only '1' arms it: an absent key and '0' both mean off. */
-		o = s.taboption('maint', form.Flag, 'o1_watchdog', _('Reboot When Light Is Present but Unsynchronised'), _('Reboot if the fibre carries light but the module cannot lock onto the OLT\'s signal for about 2 minutes. Off by default; applied immediately.'));
-		T(o, K('gpon.onu.o1_watchdog'));
-
-		/* OURS (W448): read by config_onu's driver-knob phase (co_knobs.c), at boot and on Save & Apply (#621
-		   Step 4's one transaction). Only '1' switches the reboot on: an absent key and '0' both mean log only. */
-		o = s.taboption('maint', form.Flag, 'lan_watchdog', _('Reboot When LAN Upstream Is Stuck'), _('Reboot cleanly if the path from the LAN port towards the fibre stops passing packets after receive errors. Off by default (the event is only logged); applied immediately.'));
-		T(o, K('gpon.onu.lan_watchdog'));
-
-		o = s.taboption('maint', form.Flag, 'tryreboot', _('Reboot When Not Registered'), _('Reboot if the ONU stays out of O5 after the fibre is connected.'));
-		T(o, K('gpon.onu.tryreboot'));
-
+		/* W1461 LR2: "Reboot when not registered" and "Restart LAN port when unreachable" are last-resort settings (GPON ›
+		 * Connection); the counts and addresses they use stay here, shown whether or not they are switched on */
 		o = s.taboption('maint', form.Value, 'totalrebootwait', _('Checks Before Reboot'), _('5-10 recommended.'));
-		o.depends('tryreboot', '1');
 		o.validate = gpon.vKey('gpon.onu.totalrebootwait');
 		T(o, K('gpon.onu.totalrebootwait'));
 
 		o = s.taboption('maint', form.Value, 'totalreboottry', _('Reboot Attempts'), _('5-10 recommended.'));
-		o.depends('tryreboot', '1');
 		o.validate = gpon.vKey('gpon.onu.totalreboottry');
 		T(o, K('gpon.onu.totalreboottry'));
 
-		o = s.taboption('maint', form.Flag, 'lct_restart_try', _('Restart LAN Port When Unreachable'), _('Switch the module\'s LAN port off and on when both addresses below stop answering.'));
-		T(o, K('gpon.onu.lct_restart_try'));
-
 		o = s.taboption('maint', form.Value, 'total_lct_try', _('LAN Port Restart Attempts'), _('5-10 recommended.'));
-		o.depends('lct_restart_try', '1');
 		o.validate = gpon.vKey('gpon.onu.total_lct_try');
 		T(o, K('gpon.onu.total_lct_try'));
 
 		o = s.taboption('maint', form.Value, 'total_lct_wait', _('Checks Before LAN Port Restart'), _('5-10 recommended.'));
-		o.depends('lct_restart_try', '1');
 		o.validate = gpon.vKey('gpon.onu.total_lct_wait');
 		T(o, K('gpon.onu.total_lct_wait'));
 
 		o = s.taboption('maint', form.Value, 'trackip1', _('Track IP 1'), _('An always-reachable LAN address, e.g. the router.'));
 		o.validate = gpon.vKey('gpon.onu.trackip1');
-		o.depends('lct_restart_try', '1');
 		T(o, K('gpon.onu.trackip1'));
 
 		o = s.taboption('maint', form.Value, 'trackip2', _('Track IP 2'), _('A second always-reachable address.'));
 		o.validate = gpon.vKey('gpon.onu.trackip2');
-		o.depends('lct_restart_try', '1');
 		T(o, K('gpon.onu.trackip2'));
 
 		o = s.taboption('maint', form.Flag, 'disable_sigstatus', _('Fibre Loss Check Off'), _('Switches off the fibre-loss check, and with it "Restore Defaults After 5 Signal Losses".'));
@@ -1328,21 +1274,6 @@ return view.extend({
 		o.placeholder = '600';
 		o.validate = gpon.vKey('gpon.onu.los_restore_window');
 		T(o, K('gpon.onu.los_restore_window'));
-
-		o = s.taboption('maint', form.Flag, 'cop_reboot', _('Reboot on COP Error'), _('Reboot when the packet engine\'s COP check reports an error. Off by default.'));
-		T(o, K('gpon.onu.cop_reboot'));
-
-		/* OURS (TASKS #465, user decision Q7): gpon.onu.fifo_overflow_action, read by the monitor; absent = restart
-		   (IMPL_MONITOR.md §12). The stock firmware always rebooted. */
-		o = s.taboption('maint', form.ListValue, 'fifo_overflow_action', _('On Event Queue Overflow'), _('What the monitor does when the GPON service stops reading the driver\'s events.'));
-		o.value('restart', _('Restart the GPON service (default)'));
-		o.value('reboot', _('Reboot the module'));
-		o.value('log', _('Only log it'));
-		o.default = 'restart';
-		T(o, K('gpon.onu.fifo_overflow_action'));
-
-		o = s.taboption('maint', form.Flag, 'enable_txstatus', _('Laser Auto Re-enable'), _('The monitor service switches the laser back on when it finds it off.'));
-		T(o, K('gpon.onu.enable_txstatus'));
 
 		o = s.taboption('maint', form.Flag, 'rebootlog', _('Save Debug Log Before Reboot'), _('Keep a debug log in /root/ across automatic reboots.'));
 		T(o, K('gpon.onu.rebootlog'));

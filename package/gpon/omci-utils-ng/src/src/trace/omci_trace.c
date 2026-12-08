@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* omci_trace.c — the OMCI recording's reader (TASKS #486 P1, DESIGN_COMPAT_ASSISTANT.md §2.3; TASKS #632 N2.6).
  *
- *   omci_trace [--json | --assist | --pcap FILE | --raw] [--mask | --no-mask] [--since SEQ] [--last N] [--file PATH]
+ *   omci_trace [--json | --assist | --pcap FILE | --raw] [--mask | --no-mask] [--since SEQ] [--last N] [--follow] [--file PATH]
  *
  * Reads /var/run/omci-ng/omci.log (OUR omcid's own log, src/common/omci_log.h: format 3) READ-ONLY and prints the records it
  * holds, oldest first: text (default), one JSON document (--json), a libpcap file (--pcap FILE, "-" = stdout) or one hex line
@@ -18,6 +18,11 @@
  * (the export: the logger's report, a download "for sharing").
  * Until W815 --pcap masked by default (--no-mask kept them): a mask inside the unit, gone with D38 — --no-mask is still
  * accepted and changes nothing.
+ * --follow (W1451 SM; text, --raw, --pcap): after what is held, keep reading the same recording every FOLLOW_MS and print each
+ * new record as it comes, written out at once (`omci_trace --pcap - --follow | wireshark -k -i -` over ssh). It goes on from
+ * the last record number it read; when the recording is made anew (omcid's log removed or replaced: another file at the path,
+ * numbered from 1 again) it reads the new one from its first record — never a record twice, never out of order. It ends, rc 0,
+ * on SIGINT / SIGTERM, or when the reader of its output has gone (a closed pipe: seen while waiting, or EPIPE on a write).
  * Exit: 0 printed (also when the recording holds nothing, or recording is off: the header says so) · 2 a usage error (W855: it
  * was 1; --help is rc 0 on stdout) or no recording / not one this reader knows (never an empty success; callers read 2 as "no
  * recording": they never pass a bad argument) · 3 the output could not be written (said on stderr, W855).
@@ -35,13 +40,17 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
+#include <poll.h>
+#include <signal.h>
+
+#define FOLLOW_MS 250           /* --follow: how often the recording is looked at (a stat of the path, its header's head) */
 
 static struct trc_rec rec;
 static char obuf[65536];      /* (a format-3 record of a 2 KB message renders to ~20 KB of JSON) */
 
 #define USAGE_TEXT \
 	"usage: omci_trace [--json | --assist | --pcap FILE | --raw] [--mask | --no-mask] [--since SEQ] [--last N]\n" \
-	"                  [--hex] [--file PATH]\n" \
+	"                  [--hex] [--follow] [--file PATH]\n" \
 	"  the OMCI messages omcid exchanged with the OLT (both directions, as sent), oldest first. Credentials are KEPT and\n" \
 	"  MARKED: a text/raw line holding one ends with \"[secret]\", a JSON record or attribute holding one has\n" \
 	"  \"secret\": true (the record's \"secret_mask\" marks its hex)\n" \
@@ -54,6 +63,9 @@ static char obuf[65536];      /* (a format-3 record of a 2 KB message renders to
 	"  --raw         seq clock_s dir len flags hex, one line per record\n" \
 	"  --since SEQ   only records with seq > SEQ;  --last N  only the newest N\n" \
 	"  --hex         (text) each message's bytes on a line under it: \"      [hex: …]\" (with --mask, masked bytes read 00)\n" \
+	"  --follow      (text, --raw, --pcap) then keep printing new messages as they come, also after omcid made its\n" \
+	"                recording anew; ends on Ctrl-C or when the output is closed (exit 0). Live in Wireshark:\n" \
+	"                ssh root@<module> omci_trace --pcap - --follow | wireshark -k -i -\n" \
 	"  --file PATH   read PATH instead of " OLOG_PATH ", or one of the\n" \
 	"                logs omcid keeps for the whole boot: " OKEEP_FIRST_PATH " (the first provisioning),\n" \
 	"                " OKEEP_LATEST_PATH " (the latest one), " OKEEP_REFUSED_PATH "\n" \
@@ -75,11 +87,13 @@ static int usage_bad(const char *what, const char *arg)
 
 /* W855: every failed write says so (r659: `--pcap /proc/version` exited 3 with no message) — once */
 static const char *g_out_name = "the output";
+static bool g_follow, g_gone;   /* --follow; its output's reader has gone (EPIPE): the end, rc 0, said nowhere */
 static int out_failed(void)
 {
 	static bool said;
 	int e = errno;
-	if (!said)
+	if (g_follow && e == EPIPE) g_gone = true;
+	else if (!said)
 		dprintf(2, "omci_trace: cannot write %s: %s\n", g_out_name, e ? strerror(e) : "the record does not fit");
 	said = true;
 	return 3;
@@ -96,22 +110,155 @@ static int flush(int fd, strbuf *sb, bool force)
 	return 0;
 }
 
+static int out_rc(void)
+{
+	return g_gone ? 0 : 3;
+}
+
 static void get(const struct trc_src *src, u32 i, bool mask)
 {
 	trc_get(src, i, &rec);
 	if (mask) trc_mask(&rec);
 }
 
+/* the recording, mapped read-only, and the work memory of its snapshot (one copy: trc_load) */
+struct ring {
+	void *map, *work;
+	u64 size;
+	u32 wb;
+	dev_t dev;
+	ino_t ino;
+};
+
+static void ring_drop(struct ring *g)
+{
+	if (g->map) munmap(g->map, (size_t)g->size);
+	if (g->work) munmap(g->work, g->wb);
+	memset(g, 0, sizeof *g);
+}
+
+/* map path and load its snapshot into src / inf: 0, else 2 (said on stderr unless quiet; nothing of g changed) */
+static int ring_open(const char *path, struct ring *g, struct trc_src *src, struct trc_info *inf, bool quiet)
+{
+	struct ring n = { 0 };
+	struct stat st;
+	int fd, r, me;
+
+	fd = open(path, O_RDONLY | O_CLOEXEC, 0);
+	if (fd < 0) fd = -errno;
+	if (fd < 0) {
+		if (!quiet) dprintf(2, "omci_trace: cannot open %s: %s; no OMCI recording (is omcid running?)\n", path, strerror(-fd));
+		return 2;
+	}
+	if (fstat(fd, &st) || st.st_size < 64 || st.st_size > (s64)(64u << 20)) {
+		close(fd);
+		if (!quiet) dprintf(2, "omci_trace: %s is not an OMCI recording (its size)\n", path);
+		return 2;
+	}
+	n.size = (u64)st.st_size;
+	n.dev = st.st_dev;
+	n.ino = st.st_ino;
+	n.map = mmap(NULL, (size_t)n.size, PROT_READ, MAP_SHARED, fd, 0);
+	me = n.map == MAP_FAILED ? errno : 0;
+	close(fd);
+	if (n.map == MAP_FAILED) {
+		if (!quiet) dprintf(2, "omci_trace: cannot read %s: %s\n", path, strerror(me));
+		return 2;
+	}
+	n.wb = trc_work_bytes(n.map, n.size);
+	n.work = n.wb ? mmap(NULL, n.wb, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) : NULL;
+	if (n.wb && n.work == MAP_FAILED) {
+		n.work = NULL;
+		if (!quiet) dprintf(2, "omci_trace: cannot get %u bytes of memory for the copy\n", n.wb);
+		ring_drop(&n);
+		return 2;
+	}
+	r = trc_load(n.map, n.size, n.work, n.wb, src, inf);
+	if (r) {
+		static const char *const why[] = { "", "too small", "bad magic", "another version", "another layout", "memory" };
+		if (!quiet) dprintf(2, "omci_trace: %s is not an OMCI recording this reader knows (%s)\n", path, why[-r]);
+		ring_drop(&n);
+		return 2;
+	}
+	ring_drop(g);
+	*g = n;
+	return 0;
+}
+
+/* the selection's records into out: a pcap frame, a --raw line or the text (+ --hex); each = written out per record (--follow) */
+static int emit(int out, strbuf *sb, const struct trc_src *src, const char *pcap, bool raw, bool hex, bool mask, bool each)
+{
+	static u8 b[TRC_PCAP_REC_MAX];
+	for (u32 i = src->lo; i < src->hi; i++) {
+		get(src, i, mask);
+		if (pcap) {
+			u32 n = trc_pcap_rec(b, &rec);
+			if (sb->len + n > sizeof obuf && flush(out, sb, true)) return -1;
+			sb_putn(sb, b, n);
+		} else {
+			if (raw) trc_raw(sb, &rec);
+			else trc_text(sb, &rec);
+			if (hex) trc_hex(sb, &rec);
+		}
+		if (flush(out, sb, each)) return -1;
+	}
+	return 0;
+}
+
+static volatile sig_atomic_t g_stop;
+static void on_stop(int sig)
+{
+	(void)sig;
+	g_stop = 1;
+}
+
+/* --follow: every FOLLOW_MS, the records after the last one read (seen = the recording's count at the last snapshot); the
+ * recording made anew (another file at the path) is read from its first record. Ends on SIGINT / SIGTERM or the output's
+ * reader gone: 0; a write that failed otherwise: 3. *frames / *skipped count what it wrote / what was gone before it read. */
+static int follow(const char *path, struct ring *g, struct trc_src *src, int out, strbuf *sb, const char *pcap, bool raw,
+		  bool hex, bool mask, u32 *frames, u32 *skipped)
+{
+	u32 seen = src->w1;
+	for (;;) {
+		struct pollfd p = { .fd = out, .events = 0, .revents = 0 };
+		struct trc_info inf;
+		struct stat st;
+		bool anew;
+		if (g_stop) return 0;
+		/* a pipe whose reader closed reports POLLERR at once; a file, a tty or a live pipe only the timeout */
+		if (poll(&p, 1, FOLLOW_MS) > 0 && (p.revents & (POLLERR | POLLHUP | POLLNVAL))) return 0;
+		if (g_stop) return 0;
+		if (stat(path, &st)) continue;                       /* removed: omcid makes the next one */
+		/* (the old file stays mapped here, so a new one never has its inode) */
+		anew = st.st_dev != g->dev || st.st_ino != g->ino;
+		if (anew) {
+			if (ring_open(path, g, src, &inf, true)) continue;
+			seen = 0;
+			if (!pcap && !raw)
+				sb_puts(sb, "# omci_trace: the recording was made anew (omcid's log replaced): its records follow, "
+					     "numbered from 1\n");
+		} else {
+			const struct olog_hdr *h = g->map;
+			if (__atomic_load_n(&h->head, __ATOMIC_ACQUIRE) == seen) continue;
+			if (trc_load(g->map, g->size, g->work, g->wb, src, &inf)) continue;
+		}
+		trc_select(src, true, seen, 0);
+		*frames += src->hi - src->lo;
+		*skipped += src->skipped;
+		if (emit(out, sb, src, pcap, raw, hex, mask, true) || flush(out, sb, true)) return out_rc();
+		seen = src->w1;
+	}
+}
+
 int main(int argc, char **argv, char **envp)
 {
 	const char *path = OLOG_PATH, *pcap = NULL;
 	bool json = false, raw = false, assist = false, since_set = false, mask = false, no_mask = false, hex = false;
-	u32 since = 0, last = 0, i, wb;
-	int fd, out = 1, r;
-	struct stat st;
+	u32 since = 0, last = 0, i, frames, skipped;
+	int out = 1, r;
 	struct trc_info inf;
 	struct trc_src src;
-	void *map, *work;
+	struct ring g = { 0 };
 	strbuf sb;
 	(void)envp;
 
@@ -123,6 +270,7 @@ int main(int argc, char **argv, char **envp)
 		else if (str_eq(a, "--hex")) hex = true;
 		else if (str_eq(a, "--mask")) mask = true;
 		else if (str_eq(a, "--no-mask")) no_mask = true;
+		else if (str_eq(a, "--follow")) g_follow = true;
 		else if (str_eq(a, "--pcap") && v) { pcap = v; k++; }
 		else if (str_eq(a, "--file") && v) { path = v; k++; }
 		else if (str_eq(a, "--since") && v) {
@@ -145,42 +293,25 @@ int main(int argc, char **argv, char **envp)
 		return usage_bad("give only one of --json, --assist, --pcap, --raw", NULL);
 	if (mask && no_mask) return usage_bad("give --mask or --no-mask, not both", NULL);
 	if (hex && (json || raw || assist || pcap)) return usage_bad("--hex is for the text output (--json and --raw carry the bytes)", NULL);
+	if (g_follow && (json || assist)) return usage_bad("--follow is for the text, --raw and --pcap outputs (a JSON document ends)", NULL);
 	(void)no_mask;                                       /* D38 (W815): a pcap is no longer masked by default */
 
-	fd = open(path, O_RDONLY | O_CLOEXEC, 0);
-	if (fd < 0) fd = -errno;
-	if (fd < 0) {
-		dprintf(2, "omci_trace: cannot open %s: %s; no OMCI recording (is omcid running?)\n", path, strerror(-fd));
-		return 2;
-	}
-	if (fstat(fd, &st) || st.st_size < 64 || st.st_size > (s64)(64u << 20)) {
-		close(fd);
-		dprintf(2, "omci_trace: %s is not an OMCI recording (its size)\n", path);
-		return 2;
-	}
-	map = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_SHARED, fd, 0);
-	int me = map == MAP_FAILED ? errno : 0;
-	close(fd);
-	if (map == MAP_FAILED) {
-		dprintf(2, "omci_trace: cannot read %s: %s\n", path, strerror(me));
-		return 2;
-	}
-	wb = trc_work_bytes(map, (u64)st.st_size);
-	work = wb ? mmap(NULL, wb, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) : NULL;
-	if (wb && work == MAP_FAILED) {
-		dprintf(2, "omci_trace: cannot get %u bytes of memory for the copy\n", wb);
-		return 2;
-	}
-	r = trc_load(map, (u64)st.st_size, work, wb, &src, &inf);
-	if (r) {
-		static const char *const why[] = { "", "too small", "bad magic", "another version", "another layout", "memory" };
-		dprintf(2, "omci_trace: %s is not an OMCI recording this reader knows (%s)\n", path, why[-r]);
-		return 2;
-	}
+	if ((r = ring_open(path, &g, &src, &inf, false))) return r;
 	trc_select(&src, since_set, since, last);
+	if (g_follow) {
+		/* ends with rc 0: Ctrl-C / a kill, or the reader of the output gone (EPIPE instead of a SIGPIPE death) */
+		struct sigaction sa;
+		memset(&sa, 0, sizeof sa);
+		sa.sa_handler = on_stop;                     /* (no SA_RESTART: the wait returns at once) */
+		sigaction(SIGINT, &sa, NULL);
+		sigaction(SIGTERM, &sa, NULL);
+		signal(SIGPIPE, SIG_IGN);
+	}
+	frames = src.hi - src.lo;
+	skipped = src.skipped;
 
 	if (pcap) {
-		static u8 b[TRC_PCAP_REC_MAX > TRC_PCAP_HDR ? TRC_PCAP_REC_MAX : TRC_PCAP_HDR];
+		static u8 b[TRC_PCAP_HDR];
 		if (!str_eq(pcap, "-")) {
 			out = open(pcap, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
 			if (out < 0) out = -errno;
@@ -193,18 +324,11 @@ int main(int argc, char **argv, char **envp)
 		sb_init(&sb, obuf, sizeof obuf);
 		trc_pcap_header(b);
 		sb_putn(&sb, b, TRC_PCAP_HDR);
-		for (i = src.lo; i < src.hi; i++) {
-			u32 n;
-			get(&src, i, mask);
-			n = trc_pcap_rec(b, &rec);
-			if (sb.len + n > sizeof obuf && flush(out, &sb, true)) return 3;
-			sb_putn(&sb, b, n);
-			if (flush(out, &sb, false)) return 3;
-		}
-		if (flush(out, &sb, true)) return 3;
+		if (emit(out, &sb, &src, pcap, false, false, mask, false) || flush(out, &sb, true)) return out_rc();
+		if (g_follow && (r = follow(path, &g, &src, out, &sb, pcap, false, false, mask, &frames, &skipped))) return r;
+		if (g_gone) return 0;
 		if (out != 1 && close(out)) return out_failed();
-		dprintf(2, "omci_trace: %u frames written (%u skipped: being written or overwritten)\n", src.hi - src.lo,
-			   src.skipped);
+		dprintf(2, "omci_trace: %u frames written (%u skipped: being written or overwritten)\n", frames, skipped);
 		return 0;
 	}
 
@@ -276,12 +400,10 @@ int main(int argc, char **argv, char **envp)
 				     "last %u), %u skipped (being written or overwritten); recording %s; credentials %s\n", src.hi - src.lo,
 				     inf.head, inf.slots, src.skipped, inf.enabled ? "ON" : "OFF (gpon.onu.omci_record = 0)",
 				     mask ? "MASKED" : "SHOWN (a line holding one is tagged [secret] at its end)");
-		for (i = src.lo; i < src.hi; i++) {
-			get(&src, i, mask);
-			if (raw) trc_raw(&sb, &rec);
-			else trc_text(&sb, &rec);
-			if (hex) trc_hex(&sb, &rec);
-			if (flush(1, &sb, false)) return 3;
+		if (emit(1, &sb, &src, NULL, raw, hex, mask, false)) return out_rc();
+		if (g_follow) {
+			if (flush(1, &sb, true)) return out_rc();
+			return follow(path, &g, &src, 1, &sb, NULL, raw, hex, mask, &frames, &skipped);
 		}
 	}
 	return flush(1, &sb, true) ? 3 : 0;

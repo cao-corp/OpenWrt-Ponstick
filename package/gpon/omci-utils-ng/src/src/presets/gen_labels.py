@@ -52,6 +52,12 @@ THE SOURCES (paths relative to --top; all local copies, git-ignored — see port
      hand-typed read-out of his operator's Huawei HG8245H — selected entities, values as hex with his reading beside them;
      not an upload, not a recording. The cells are read from the HEX (ONU-G 1 / 2, ONU2-G 1 / 2, both software images' 1),
      never from his comments; the serial he masked himself is not read.
+  E  (W1460 part H2, TASKS #878 item 3) the community Nijika mod's later release for the Realtek RTL9601D ("M110_sfp_ODI_260129
+     (rel260606)", a contributor's delivery of 2026-12-06): its rootfs's bin/emulate, the shell script whose emulate_<model>()
+     functions are its "emulation table" — one `flash set KEY VALUE` block per ONT (sha256-pinned; read as text, never run).
+     Only the three models our library lacked are read (EMULATE_MODELS): Huawei HG8140H5 and HG8145X6, Nokia G-240G-E — the
+     values the table states and nothing inferred (no OMCC: the block sets none; its OUI and vendor product code are not read).
+     UNVERIFIED: a third party's preset table, never an OLT session or a dump of these boxes, and every entry says so.
 
 ⛔ NEVER copied: a serial number, a password, a MAC, an OUI, a key, a LOID. Several sources carry contributors' REAL serials
 (Stock_ONU.md's GPON_SN column) and a mod's own serial (N, mode 0) — they are not read. test_library.py fails on any
@@ -784,6 +790,53 @@ def from_w1439():
                   'both software images carry this version (his read-out of instances 0 and 1)']}]
 
 
+# ------------------------------------------------------------------------------------------------ E: Nijika rel260606 bin/emulate
+# W1460 part H2 (TASKS #878 item 3; IN10's evaluation §6 rank 6). The script's blocks are `flash set KEY VALUE` lines inside
+# `emulate_<name>() { … }`; the keys are the Realtek stack's own, read as source R reads boa's (GPON_ONU_MODEL = the equipment id,
+# HW_HWVER = the ONT version, OMCI_SW_VER1 / 2 = the software versions, PON_VENDOR_ID = the vendor id). Its other models are
+# boxes the library already holds (the HG8240H5 under source N, whose software version this script contradicts — V5R019C00S105
+# here, V5R019C00S125 there: left as N has it; the
+# "EG8010Gv6" is source S's EG8010Hv6 with the same ONT and software versions — INFERENCE: a typo in the script) or no OEM ONT
+# of a provider (the mod's own default, Skyworth / D-Link boxes from the earlier table); they are not read.
+SRC_EMULATE = 'firmware_stash/incoming_2026-12-06_daniil_m110_odi/fw1_root/bin/emulate'
+SRC_EMULATE_SHA256 = '6a0b4d17c7b2c0ce488c242223ab19e010ef6967a8c1cbf8f4725705a4156bed'
+EMULATE_MODELS = ('hg8140h5', 'hg8145x6', 'g_240g_e')    # the functions read: emulate_<name>
+
+
+def from_w1460():
+    import hashlib
+    data = open(path(SRC_EMULATE), 'rb').read()
+    if hashlib.sha256(data).hexdigest() != SRC_EMULATE_SHA256:
+        raise SystemExit('%s is not the script W1460 read (sha256 differs)' % SRC_EMULATE)
+    lines = data.decode('utf-8', 'replace').split('\n')
+    blocks, cur = {}, None
+    for i, ln in enumerate(lines, 1):
+        m = re.match(r'^emulate_([a-z0-9_]+)\(\)\s*\{', ln)
+        if m:
+            cur = blocks.setdefault(m.group(1), {'_line': i})
+            continue
+        if re.match(r'^\}', ln):
+            cur = None
+            continue
+        m = re.match(r"^\s*flash set (\w+) '?([^']*?)'?\s*$", ln)
+        if m and cur is not None:
+            cur[m.group(1)] = m.group(2)
+    out = []
+    for name in EMULATE_MODELS:
+        b = blocks.get(name)
+        if not b or any(k not in b for k in ('PON_VENDOR_ID', 'GPON_ONU_MODEL', 'HW_HWVER', 'OMCI_SW_VER1', 'OMCI_SW_VER2')):
+            raise SystemExit('%s: no complete emulate_%s block — the script moved; re-read it (W1460 H2)' % (SRC_EMULATE, name))
+        e = {'model': b['GPON_ONU_MODEL'], 'vendor_id': b['PON_VENDOR_ID'], 'ont_version': b['HW_HWVER'],
+             'sw_version': b['OMCI_SW_VER1']}
+        if b['OMCI_SW_VER2'] != b['OMCI_SW_VER1']:
+            e['sw_version2'] = b['OMCI_SW_VER2']
+        e['source'] = 'Nijika mod (M110_sfp_ODI_260129 rel260606) bin/emulate:%d, emulate_%s' % (b['_line'], name)
+        e['notes'] = ['UNVERIFIED: a third party\'s emulation table, never an OLT session or a dump of this box; no OMCC version '
+                      'stated']
+        out.append(e)
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ assembly
 FIELD_ORDER = ['label', 'model', 'vendor_id', 'ont_version', 'sw_version', 'sw_version2', 'omcc', 'uni_type', 'isps',
                'source', 'notes']
@@ -822,7 +875,7 @@ def ident_key(e):
 def source_entries():
     """every source's entries, one per identity, labelled and ordered (the OLT makers' boxes first)"""
     entries = from_boa() + from_stock_onu() + from_flash_table() + from_nijika() + from_unifi() + from_w681() + from_w766() + \
-        from_w770() + from_w851() + from_w1062() + from_w1439()
+        from_w770() + from_w851() + from_w1062() + from_w1439() + from_w1460()
     # the same identity from two sources is ONE entry naming both; a different version is its own entry
     merged = {}
     for e in entries:

@@ -1,0 +1,528 @@
+{
+ "bp_bits": {
+  "0": {
+   "bridge_index": 0,
+   "egress_filter_mask": 0,
+   "forwarding_method": 0,
+   "learning_enable": 1,
+   "local_switching_enable": 0,
+   "port_lock_enable": 0,
+   "port_state": 0,
+   "tp_pointer": 1,
+   "tp_type": 3,
+   "umc_flood_disable": 0,
+   "umc_flood_disable_ipv6": 0,
+   "uuc_flood_disable": 0
+  },
+  "1": {
+   "bridge_index": 0,
+   "egress_filter_mask": 0,
+   "forwarding_method": 0,
+   "learning_enable": 1,
+   "local_switching_enable": 0,
+   "port_lock_enable": 0,
+   "port_state": 0,
+   "tp_pointer": 2,
+   "tp_type": 3,
+   "umc_flood_disable": 0,
+   "umc_flood_disable_ipv6": 0,
+   "uuc_flood_disable": 0
+  },
+  "2": {
+   "bridge_index": 0,
+   "egress_filter_mask": 0,
+   "forwarding_method": 0,
+   "learning_enable": 1,
+   "local_switching_enable": 0,
+   "port_lock_enable": 0,
+   "port_state": 0,
+   "tp_pointer": 3,
+   "tp_type": 3,
+   "umc_flood_disable": 0,
+   "umc_flood_disable_ipv6": 0,
+   "uuc_flood_disable": 0
+  },
+  "3": {
+   "bridge_index": 0,
+   "egress_filter_mask": 0,
+   "forwarding_method": 0,
+   "learning_enable": 1,
+   "local_switching_enable": 0,
+   "port_lock_enable": 0,
+   "port_state": 0,
+   "tp_pointer": 0,
+   "tp_type": 0,
+   "umc_flood_disable": 0,
+   "umc_flood_disable_ipv6": 0,
+   "uuc_flood_disable": 0
+  },
+  "4": {
+   "bridge_index": 0,
+   "egress_filter_mask": 959,
+   "forwarding_method": 0,
+   "learning_enable": 1,
+   "local_switching_enable": 0,
+   "port_lock_enable": 0,
+   "port_state": 0,
+   "tp_pointer": 4,
+   "tp_type": 0,
+   "umc_flood_disable": 0,
+   "umc_flood_disable_ipv6": 0,
+   "uuc_flood_disable": 0
+  }
+ },
+ "bridges": {
+  "0": {
+   "flood_mask": 241,
+   "slots": {
+    "0": 3,
+    "4": 0,
+    "5": 1,
+    "6": 2,
+    "7": 4
+   }
+  }
+ },
+ "fids": null,
+ "format": "frame_walk-state/1",
+ "source": "corpus_gate (corpus_run end state): 2026-11-05_r674_fs_thaad replayed with tvlan 200.10:10 (W1451 QQ3, commit 07f816347)",
+ "vlan_hw": {
+  "bridge_ports": [
+   {
+    "bridge": 0,
+    "egress_filter": null,
+    "egress_untagged_drop": 1,
+    "idx": 0,
+    "ingress_filter": 0,
+    "ingress_untagged_drop": 1,
+    "state": 0,
+    "tp": 1,
+    "tp_type": 3
+   },
+   {
+    "bridge": 0,
+    "egress_filter": null,
+    "egress_untagged_drop": 1,
+    "idx": 1,
+    "ingress_filter": 1,
+    "ingress_untagged_drop": 1,
+    "state": 0,
+    "tp": 2,
+    "tp_type": 3
+   },
+   {
+    "bridge": 0,
+    "egress_filter": null,
+    "egress_untagged_drop": 1,
+    "idx": 2,
+    "ingress_filter": 2,
+    "ingress_untagged_drop": 1,
+    "state": 0,
+    "tp": 3,
+    "tp_type": 3
+   },
+   {
+    "bridge": 0,
+    "egress_filter": 3,
+    "egress_untagged_drop": 1,
+    "idx": 3,
+    "ingress_filter": null,
+    "ingress_untagged_drop": 1,
+    "state": 0,
+    "tp": 0,
+    "tp_type": 0
+   },
+   {
+    "bridge": 0,
+    "egress_filter": 4,
+    "egress_untagged_drop": 1,
+    "idx": 4,
+    "ingress_filter": null,
+    "ingress_untagged_drop": 1,
+    "state": 0,
+    "tp": 4,
+    "tp_type": 0
+   }
+  ],
+  "calls": 4218,
+  "errors": [],
+  "ext_vlans": [
+   {
+    "dscp_ptr": 0,
+    "end_seen": true,
+    "idx": 0,
+    "input_tpid": 33024,
+    "output_tpid": 33024,
+    "rows_read": 1,
+    "rule_count": 1,
+    "rule_ptr": 0,
+    "rules": [
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": 10
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": 200
+       },
+       "tags": [
+        2
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": 10,
+       "prio": null,
+       "tags": 2,
+       "vid": 200
+      },
+      "raw": "00191004 c0000150 0000000f 8200000f",
+      "row": 0,
+      "to": {
+       "added": 0,
+       "discard": false,
+       "prio": null,
+       "prio_copy": null,
+       "removed": 1,
+       "stack": [
+        {
+         "prio_code": null,
+         "src": "rx_inner",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 1,
+       "vid": 10,
+       "vid_copy": "inner"
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": true,
+       "keep_outer": false,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     }
+    ],
+    "used_by": [
+     {
+      "by": "lan_ingress",
+      "gem": null,
+      "lan_port": 0,
+      "mode": 0
+     }
+    ],
+    "valid": 1
+   },
+   {
+    "dscp_ptr": 0,
+    "end_seen": true,
+    "idx": 1,
+    "input_tpid": 33024,
+    "output_tpid": 33024,
+    "rows_read": 1,
+    "rule_count": 1,
+    "rule_ptr": 64,
+    "rules": [
+     {
+      "filter": {
+       "default": false,
+       "ethertype": [],
+       "inner": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": null
+       },
+       "outer": {
+        "de": null,
+        "input_tpid": false,
+        "prio": null,
+        "vid": 10
+       },
+       "tags": [
+        1
+       ]
+      },
+      "from": {
+       "ethertype": null,
+       "inner_prio": null,
+       "inner_vid": null,
+       "prio": null,
+       "tags": 1,
+       "vid": 10
+      },
+      "raw": "00015002 c0000000 00080c89 8400000f",
+      "row": 64,
+      "to": {
+       "added": 1,
+       "discard": false,
+       "prio": null,
+       "prio_copy": "inner",
+       "removed": 0,
+       "stack": [
+        {
+         "prio_code": 9,
+         "src": "tagb",
+         "tpid_code": 4,
+         "vid_code": 200
+        },
+        {
+         "prio_code": null,
+         "src": "rx_outer",
+         "tpid_code": null,
+         "vid_code": null
+        }
+       ],
+       "tags": 2,
+       "vid": 200,
+       "vid_copy": null
+      },
+      "treatment": {
+       "discard": false,
+       "keep_inner": false,
+       "keep_outer": true,
+       "taga": {
+        "tpid": 0,
+        "treatment": 15,
+        "vid": 0
+       },
+       "tagb": {
+        "tpid": 4,
+        "treatment": 9,
+        "vid": 200
+       }
+      },
+      "treatment_valid": 1,
+      "unnamed_bits": false
+     }
+    ],
+    "used_by": [
+     {
+      "by": "lan_egress",
+      "gem": null,
+      "lan_port": 0,
+      "mode": 0
+     }
+    ],
+    "valid": 1
+   }
+  ],
+  "gem_ports": [
+   {
+    "direction": 3,
+    "ds": null,
+    "id": 10,
+    "idx": 255,
+    "is_mc": 0,
+    "is_omci": 1,
+    "us": null
+   },
+   {
+    "direction": 3,
+    "ds": {
+     "bridge_ports": [
+      0
+     ],
+     "ext_vlan": null,
+     "lan_port": 0
+    },
+    "id": 1418,
+    "idx": 1,
+    "is_mc": 0,
+    "is_omci": 0,
+    "us": {
+     "ext_vlan": null,
+     "incremental": 0
+    }
+   },
+   {
+    "direction": 3,
+    "ds": {
+     "bridge_ports": [
+      1
+     ],
+     "ext_vlan": null,
+     "lan_port": 0
+    },
+    "id": 2698,
+    "idx": 2,
+    "is_mc": 0,
+    "is_omci": 0,
+    "us": {
+     "ext_vlan": null,
+     "incremental": 0
+    }
+   },
+   {
+    "direction": 3,
+    "ds": {
+     "bridge_ports": [
+      2
+     ],
+     "ext_vlan": null,
+     "lan_port": 0
+    },
+    "id": 3997,
+    "idx": 3,
+    "is_mc": 0,
+    "is_omci": 0,
+    "us": {
+     "ext_vlan": null,
+     "incremental": 0
+    }
+   },
+   {
+    "direction": 2,
+    "ds": null,
+    "id": 4095,
+    "idx": 0,
+    "is_mc": 0,
+    "is_omci": 0,
+    "us": null
+   }
+  ],
+  "lan_ports": [
+   {
+    "egress": {
+     "index": 1,
+     "mode": 0
+    },
+    "egress2": null,
+    "idx": 0,
+    "incremental": 1,
+    "ingress": {
+     "index": 0,
+     "mode": 0
+    },
+    "interworking": {
+     "base_queue": 128,
+     "bridge_port": 3,
+     "option": 0
+    },
+    "mc_egress": null,
+    "mc_ingress": null
+   },
+   {
+    "egress": null,
+    "egress2": null,
+    "idx": 4,
+    "incremental": 0,
+    "ingress": null,
+    "interworking": {
+     "base_queue": 160,
+     "bridge_port": 4,
+     "option": 0
+    },
+    "mc_egress": null,
+    "mc_ingress": null
+   }
+  ],
+  "tagging_filters": [
+   {
+    "idx": 0,
+    "investigate": "vid",
+    "pass_on_match": 1,
+    "tagged": "positive",
+    "tagged_drop": 0,
+    "tagged_pass": 0,
+    "tci_mask": 4095,
+    "tcis": [
+     10
+    ],
+    "untagged_drop_bit": 0,
+    "vids": [
+     10
+    ]
+   },
+   {
+    "idx": 1,
+    "investigate": "vid",
+    "pass_on_match": 1,
+    "tagged": "positive",
+    "tagged_drop": 0,
+    "tagged_pass": 0,
+    "tci_mask": 4095,
+    "tcis": [
+     20
+    ],
+    "untagged_drop_bit": 0,
+    "vids": [
+     20
+    ]
+   },
+   {
+    "idx": 2,
+    "investigate": "vid",
+    "pass_on_match": 1,
+    "tagged": "positive",
+    "tagged_drop": 0,
+    "tagged_pass": 0,
+    "tci_mask": 4095,
+    "tcis": [
+     30
+    ],
+    "untagged_drop_bit": 0,
+    "vids": [
+     30
+    ]
+   },
+   {
+    "idx": 3,
+    "investigate": "vid",
+    "pass_on_match": 1,
+    "tagged": "positive",
+    "tagged_drop": 0,
+    "tagged_pass": 0,
+    "tci_mask": 4095,
+    "tcis": [
+     10,
+     20,
+     30
+    ],
+    "untagged_drop_bit": 0,
+    "vids": [
+     10,
+     20,
+     30
+    ]
+   },
+   {
+    "idx": 4,
+    "investigate": "vid",
+    "pass_on_match": 1,
+    "tagged": "positive",
+    "tagged_drop": 0,
+    "tagged_pass": 0,
+    "tci_mask": 4095,
+    "tcis": [
+     30
+    ],
+    "untagged_drop_bit": 0,
+    "vids": [
+     30
+    ]
+   }
+  ]
+ }
+}

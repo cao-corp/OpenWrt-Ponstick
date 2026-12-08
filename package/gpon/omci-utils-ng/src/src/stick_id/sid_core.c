@@ -134,6 +134,7 @@ static void eval_eeprom(const struct sid_in *in, struct sid_out *o)
 	struct sfp_census c;
 	o->census[0] = o->census[1] = NULL;
 	o->chip_valid = -1;
+	o->chip_br = o->chip_diag = o->chip_compl = -1;
 	o->contention[0] = o->contention[1] = 0;
 	o->eeprom_basis = "none";
 	o->eeprom_verdict = "not_measured";
@@ -168,6 +169,11 @@ static void eval_eeprom(const struct sid_in *in, struct sid_out *o)
 			sfp_a0v_render(SFP_A0V_NAME, in->chip_a0, o->chip_vendor, sizeof o->chip_vendor);
 			sfp_a0v_render(SFP_A0V_PN, in->chip_a0, o->chip_pn, sizeof o->chip_pn);
 			o->chip_text = true;
+			/* W1451 EE: what the chip states about the module, raw — whether the router reads the live readings (A2h) at all
+			 * rests on byte 92 / 94, the rate it sets the lane to on byte 12 */
+			o->chip_br = in->chip_a0[12];
+			o->chip_diag = in->chip_a0[92];
+			o->chip_compl = in->chip_a0[94];
 		}
 	}
 	/* W1298: one contention may be a timing accident (the engine then listens again, and a NAK frees it); a contention FOLLOWED
@@ -477,6 +483,15 @@ void sid_render_json(const struct sid_in *in, const struct sid_out *o, const str
 	}
 	sb_puts(sb, ",\"chip_valid\":");
 	sb_puts(sb, o->chip_valid < 0 ? "null" : o->chip_valid ? "true" : "false");
+	{                                                /* W1451 EE: the chip's stated bit rate, diagnostic type, compliance */
+		static const char *const K[] = { ",\"chip_br\":", ",\"chip_diag\":", ",\"chip_sff8472\":" };
+		const s32 v[] = { o->chip_br, o->chip_diag, o->chip_compl };
+		for (u32 i = 0; i < 3; i++) {
+			sb_puts(sb, K[i]);
+			if (v[i] < 0) sb_puts(sb, "null");
+			else sb_putu(sb, (u32)v[i]);
+		}
+	}
 	sb_printf(sb, ",\"contention\":[%u,%u]", o->contention[0], o->contention[1]);
 	sb_puts(sb, "},\"safety\":");
 	jstr(sb, o->safety);
@@ -577,10 +592,18 @@ void sid_render_text(const struct sid_in *in, const struct sid_out *o, strbuf *s
 		sb_printf(sb, "Model:   %s - %s\n", o->model, str_eq(o->model_basis, "maker") ?
 			  "the board's model whose maker the factory marks name" : "the only model of this board its EEPROM fits");
 	sb_puts(sb, "EEPROM:  ");
-	if (str_eq(o->eeprom_verdict, "chip"))
-		sb_printf(sb, "a physical EEPROM chip on the module (it answers the router at 0x50%s); the emulated A0h is off",
+	if (str_eq(o->eeprom_verdict, "chip")) {
+		sb_printf(sb, "a physical EEPROM chip on the module (it answers the router at 0x50%s",
 			  o->chip_valid == 1 ? " with valid module data" : o->chip_valid == 0 ? ", without valid module data" : "");
-	else if (str_eq(o->eeprom_verdict, "emulated")) sb_puts(sb, "emulated by the SoC: nothing else answers the router at 0x50");
+		/* W1451 EE: what a valid chip states — a router reads the live readings (A2h, which the module serves) only when the
+		 * chip declares digital diagnostics; the raw bytes beside the words */
+		if (o->chip_valid == 1)
+			sb_printf(sb, "; it declares %s (A0h byte 92 0x%02x, byte 94 0x%02x) and a nominal bit rate of %u MBd (byte 12)",
+				  (o->chip_diag & 0x40) && o->chip_compl ? "digital diagnostics: a router may read the live readings at A2h"
+					: "no digital diagnostics: a router that follows SFF-8472 does not read the live readings at A2h",
+				  (unsigned)o->chip_diag, (unsigned)o->chip_compl, (unsigned)o->chip_br * 100u);
+		sb_puts(sb, "); the emulated A0h is off");
+	} else if (str_eq(o->eeprom_verdict, "emulated")) sb_puts(sb, "emulated by the SoC: nothing else answers the router at 0x50");
 	else if (str_eq(o->eeprom_verdict, "undecided"))
 		sb_puts(sb, "not decided yet: the router's I2C bus gave no clear answer at boot; the emulation listens and decides on "
 			    "the router's first read");

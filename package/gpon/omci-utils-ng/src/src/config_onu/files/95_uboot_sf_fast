@@ -1,21 +1,27 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# The firmware's U-Boot defaults, ONE env batch through `config_onu uboot_defaults fast` (the file keeps W735's name):
 # W735 (user decision 2026-10-08: "We ship 100mhz nor access by default (u-boot and linux)"): U-Boot reads the kernel at SCK
-# 100 MHz instead of the stock 25 MHz. ONE env batch through config_onu (port_scoping/a4_specs/W735_uboot_100mhz_default.md):
+# 100 MHz instead of the stock 25 MHz (port_scoping/a4_specs/W735_uboot_100mhz_default.md):
 #   kernelN_from_sf      sf probe 0 104000000;sf read ${ram_addr} ${kernelN_offs} ${max_kernel_size}   (the same two commands)
 #   kernelN_from_sf_std  the stock text
 #   boot_imageN          its own stock text + ";" + the same with kernelN_from_sf_std — reached only when bootm RETURNED (a bad
 #                        CRC/magic: U-Boot 2011.12 bootm returns 1 before the point of no return), so a good boot runs nothing more
+# W1453 BD (owner 2026-12-05: "let's make the serial window default from 3 to 1"; port_scoping/a4_specs/W1453_parts/BD.md):
+#   bootdelay            1, only when it holds exactly the stock 3; any other value, or none, is the owner's and is kept
+# Both go in the SAME batch: a unit that needs both at its first boot gets ONE env write.
 # Run ONCE per image: /etc/init.d/boot sources every /etc/uci-defaults/* at S10 and deletes the ones that end with status 0 —
 # this one always does, whatever config_onu answered (a refused or failed write is not retried at every boot). config_onu
 # writes nothing when the env already has it (rc 1), refuses an env it does not recognise (rc 2: an edited kernelN_from_sf,
-# kernelN_from_sf_std or boot_imageN, or verify=n), and writes ONE batch, read back, through the W523 credential guard.
+# kernelN_from_sf_std or boot_imageN, or verify=n — then nothing is written, bootdelay included), and writes ONE batch, read
+# back, through the W523 credential guard.
 # A RAM boot (no /rom: the initramfs) writes nothing — the U-Boot env is flash, and a RAM-booted test image leaves flash alone.
-# The stock texts back: `config_onu uboot_sf stock` (internal; no user option exists, by the same decision).
+# W735's veto stays one word: `fast` -> `fast-only` (the 100 MHz read without the retry). The stock kernel read back:
+# `config_onu uboot_sf stock` (internal; no user option exists, by the same decision); the key wait is the Boot Loader page's.
 # The result: one log line through omng_say (/lib/functions/omng_say.sh) — at S10, before logd (S12), the kernel log.
 grep -qs ' /rom ' "$IPKG_INSTROOT/proc/mounts" || exit 0
 . "$IPKG_INSTROOT/lib/functions/omng_say.sh"
-out=$("$IPKG_INSTROOT/usr/sbin/config_onu" uboot_sf fast 2>&1)
+out=$("$IPKG_INSTROOT/usr/sbin/config_onu" uboot_defaults fast 2>&1)
 rc=$?
 sev=notice
 [ $rc -le 1 ] || sev=warn

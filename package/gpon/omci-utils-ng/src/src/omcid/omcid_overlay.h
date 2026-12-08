@@ -174,6 +174,9 @@ struct omcid_ev_prog;
  * cannot be built (a filter the builder refuses, a 65th rule in a direction, more rows than the judge holds). Writes nothing */
 int  omcid_ev_prog_over(struct omci_ctx *ctx, const u16 *holder, u8 ds_mode, const u8 (*rows)[16], u32 n,
 			struct omcid_ev_prog *p);
+/* W1451 QQ2: the program ME 171 inst's table runs (what omcid_ev_walk walks: built once, walked many times with
+ * omcid_ev_prog_walk) -> *p; -3 no such table or it cannot be built. Writes nothing */
+int  omcid_ev_prog_of(struct omci_ctx *ctx, u16 inst, struct omcid_ev_prog *p);
 /* `rows` as actions in row order, each direction (the ME 78 merge's head: m78_merge's filter2action, downstream mode 0) */
 int  omcid_ev_prog_rows(struct omci_ctx *ctx, const u8 (*rows)[16], u32 n, struct omcid_ev_prog *p);
 /* frame f through a program, as omcid_ev_walk (first match: the non-default rules in order, then the default ones); *hit (may

@@ -210,6 +210,8 @@ static void registry(void)
 		}
 		snprintf(t, sizeof t, "R %s: its detail's parts are texts (no empty part, no tab, no blank at an end)", f->key);
 		check(parts_ok(f->detail), t);
+		snprintf(t, sizeof t, "R %s: helps / tech (W1461 LR1) are texts or NULL, one part each", f->key);
+		check(text_ok(f->helps) && text_ok(f->tech) && !(f->helps && strchr(f->helps, '\f')) && !(f->tech && strchr(f->tech, '\f')), t);
 		snprintf(t, sizeof t, "R %s: when / verify / risk / also are texts or NULL (no tab, no blank at an end, no part mark)", f->key);
 		check(text_ok(f->when) && text_ok(f->verify) && text_ok(f->risk) && text_ok(f->also) && !(f->when && strchr(f->when, '\f')) &&
 		      !(f->verify && strchr(f->verify, '\f')) && !(f->risk && strchr(f->risk, '\f')) && !(f->also && strchr(f->also, '\f')), t);
@@ -226,6 +228,8 @@ static void registry(void)
 		      *b->src && text_ok(b->label) && b->label && !strchr(b->label, '\f') && text_ok(b->detail) && b->detail, t);
 		snprintf(t, sizeof t, "R bit iop_mask 0x%02x: when / verify / risk are texts or NULL", b->bit);
 		check(text_ok(b->when) && text_ok(b->verify) && text_ok(b->risk), t);
+		snprintf(t, sizeof t, "R bit iop_mask 0x%02x: helps / tech are texts (one part each)", b->bit);
+		check(text_ok(b->helps) && text_ok(b->tech) && !(b->helps && strchr(b->helps, '\f')) && !(b->tech && strchr(b->tech, '\f')), t);
 	}
 	check(gk_check("gpon.onu.no_such_option", "1", NULL, NULL, why, sizeof why) == GK_UNKNOWN && strstr(why, "not an option this module knows"),
 	      "R an unknown option is UNKNOWN, said");
@@ -240,8 +244,8 @@ static void registry(void)
 		check(gk_tsv_text("abcd", o, 4) == 0 && o[0] == 0 && gk_tsv_text("abc", o, 4) == 3 && gk_tsv_text("ab\n", o, 4) == 0,
 		      "T gk_tsv_text: a text that does not fit is not written");
 	}
-	/* the key table as text (gk_keys_tsv: what `config_onu keys` prints): the header, one 18-column row per option in the table's
-	 * order, one 11-column row per bit (its key field the cell row whose home the option is: iop_mask), then W1334 §5.5 THE
+	/* the key table as text (gk_keys_tsv: what `config_onu keys` prints): the header, one 25-column row per option in the table's
+	 * order (W1461 LR1: the last-resort members after the label), one 16-column row per bit (its key field the cell row whose home the option is: iop_mask), then W1334 §5.5 THE
 	 * TABLES — one `group` row per PROFILE_GROUPS row, one `cell` row per attribute cell, shape row and PROFILE_POLICY row, one
 	 * `word` row per word of a policy row, one `fact` row per PROFILE_FACTS row a switch may name (`sw`: W1334 §5.5 "The fact
 	 * kinds", part O3); a buffer too small is no table */
@@ -255,12 +259,12 @@ static void registry(void)
 			if (!e) { bad++; break; }
 			u32 cols = 1;
 			for (char *c = l; c < e; c++) cols += *c == '\t';
-			if (!strncmp(l, "bit\t", 4)) bits++, bad += cols != 11, bitkey += !strncmp(l, "bit\tiop_mask\t", 13);
+			if (!strncmp(l, "bit\t", 4)) bits++, bad += cols != 16, bitkey += !strncmp(l, "bit\tiop_mask\t", 13);
 			else if (!strncmp(l, "group\t", 6)) groups++, bad += cols != 4;
 			else if (!strncmp(l, "cell\t", 5)) cells++, bad += cols != 11;
 			else if (!strncmp(l, "word\t", 5)) words++, bad += cols != 4;
 			else if (!strncmp(l, "fact\t", 5)) facts++, bad += cols != 4;
-			else bad += cols != 19 || rows >= GPON_KEYS_N || strncmp(l, GPON_KEYS[rows].key, strlen(GPON_KEYS[rows].key)) ||
+			else bad += cols != 25 || rows >= GPON_KEYS_N || strncmp(l, GPON_KEYS[rows].key, strlen(GPON_KEYS[rows].key)) ||
 				    l[strlen(GPON_KEYS[rows].key)] != '\t', rows++;
 		}
 		u32 nb = 0, nc = PP__N, nw = 0, nf = 0;
@@ -1025,6 +1029,20 @@ static void vectors(void)
 	accept("gpon.onu.uvlan", "0");
 	accept("gpon.onu.tvlan", "2:41,3:43,4:u,5:44@5");
 	refuse("gpon.onu.tvlan", "2-41", "pair");
+	/* W1451 QQ3: the owner's outer tag "S.V:V" — one spelling, the same VLAN both sides, outer 1-4094, no priority, one form per VLAN */
+	accept("gpon.onu.tvlan", "200.41:41");
+	accept("gpon.onu.tvlan", "2:41,200.43:43,x:46");
+	accept("gpon.onu.tvlan", " 4094 . 0 : 0 ");
+	refuse("gpon.onu.tvlan", "200.41:42", "not outer.VLAN:VLAN");
+	refuse("gpon.onu.tvlan", "0.41:41", "outer 1-4094");
+	refuse("gpon.onu.tvlan", "4095.41:41", "outer 1-4094");
+	refuse("gpon.onu.tvlan", "200.41@3:41", "no priority");
+	refuse("gpon.onu.tvlan", "200.41:41@3", "no priority");
+	refuse("gpon.onu.tvlan", "200.41:u", "not outer.VLAN:VLAN");
+	refuse("gpon.onu.tvlan", "200.300.41:41", "not outer.VLAN:VLAN");
+	refuse("gpon.onu.tvlan", "41:41,200.41:41", "VLAN also delivered by another pair");
+	refuse("gpon.onu.tvlan", "200.41:41,300.41:41", "VLAN already named by an earlier pair");
+	refuse("gpon.onu.tvlan", "200.41:41,x:41", "VLAN also delivered by another pair");
 	refuse("gpon.onu.tvlan", "1:2,1:3,1:4,1:5,1:6,1:7,1:8,1:9,1:10,1:11,1:12,1:13,1:14,1:15,1:16,1:17,1:18", "16 pairs");
 	refuse("gpon.onu.mgmt_vlan", "0", "1-4094");
 	accept("gpon.onu.mgmt_vlan", "4094");

@@ -693,8 +693,8 @@ def _sm_top():
 
 
 SM_TOP = _sm_top()
-SM_SERVICE = ("id", "bridge", "ani", "gems", "gem_ports", "mc", "us", "ds", "role", "delivered", "why", "rules",
-              "absent_uni", "igmp")      # W995: absent_uni (bool) and igmp (null unless multicast) on every service
+SM_SERVICE = ("id", "bridge", "ani", "gems", "gem_ports", "mc", "us", "ds", "stacked", "role", "delivered", "why", "rules",
+              "absent_uni", "igmp")      # W995: absent_uni (bool) and igmp (null unless multicast) on every service; W1451 QQ2: stacked
 SM_LOCAL = ("untag", "tvlan", "mgmt_vid", "mgmt_delivered", "mgmt_placed", "mgmt_why", "mgmt_reason", "refused")   # W1010: + the
 # last four (mgmt_reason: TASKS #732)
 # W1010: untag / tvlan[] carry where each stands (why) and whether a service carries it (carried: yes / no / unknown / null);
@@ -705,6 +705,7 @@ SM_REASONS = frozenset(re.findall(r'^#define OMCID_PL_R_\w+\s+"(\w+)"', open(os.
 SM_CARRIED = (None, "yes", "no", "unknown")
 SM_SHAPES = {"router_point": ("class", "inst"), "lan": ("bridge", "port", "rule"), "ani": ("me47", "port_num", "class", "inst"),
              "us": ("router_vid", "olt_vid", "pcp"), "ds": ("olt_vid", "router_vid"),
+             "stacked": ("router_outer", "olt_outer", "inner", "tpid"),   # W1451 QQ2: a service's two-tag forms
              "overlay": ("op", "class", "inst", "attr", "rule", "note"), "conflicts": ("rule", "text"),
              "unknown": ("class", "inst", "field", "raw"),
              # W979: what the OLT provisioned per GEM port of a service; the Alloc-ID'd T-CONTs outside every service
@@ -808,6 +809,12 @@ def service_map_problems(doc):
         for r in rows(sv["ds"], "ds", w + ".ds"):
             if not vid(r["olt_vid"]) or not vid(r["router_vid"]):
                 out.append("%s.ds: olt_vid %r / router_vid %r" % (w, r["olt_vid"], r["router_vid"]))
+        for r in rows(sv["stacked"], "stacked", w + ".stacked"):
+            # W1451 QQ3: olt_outer null = the owner's outer tag (tvlan S.V:V) — then the router's outer and the inner are VIDs
+            if not intn(r["router_outer"]) or not intn(r["olt_outer"]) or not (r["inner"] == "any" or isint(r["inner"])) or \
+                    not intn(r["tpid"]) or \
+                    (r["olt_outer"] is None and not (isint(r["router_outer"]) and isint(r["inner"]))):
+                out.append("%s.stacked: %r" % (w, r))
         if not isinstance(sv["absent_uni"], bool):
             out.append("%s: absent_uni %r is not a boolean" % (w, sv["absent_uni"]))
         if sv["igmp"] is not None:
@@ -2623,7 +2630,7 @@ def selftest():
     # TASKS #672 (W970 §2.2): the Service Map checker — the empty document (W972's no-op answer) and every hand-written fixture
     # pass; each mutant of a fixture must fail
     empty = {"tool": "service_map", "v": 1, "pid": None, "mib_gen": None, "compiled_ms": None, "router_point": None, "lan": None,
-             "untagged": None, "service_check": None, "services": [], "tconts": [], "local": {"untag": None, "tvlan": [], "mgmt_vid": None, "mgmt_delivered": None,
+             "untagged": None, "double_tagged": None, "service_check": None, "not_run": [], "not_run_more": 0, "services": [], "tconts": [], "local": {"untag": None, "tvlan": [], "mgmt_vid": None, "mgmt_delivered": None,
                                                          "mgmt_placed": None, "mgmt_why": None, "mgmt_reason": None, "refused": []},
              "overlay": [], "conflicts": [], "unknown": [], "updated_s": None}
     if service_map_problems(empty):
@@ -2661,6 +2668,15 @@ def selftest():
                  ("no absent_uni", lambda d: d["services"][0].pop("absent_uni")),
                  ("absent_uni not a boolean", lambda d: d["services"][0].update(absent_uni="no")),
                  ("ds vid a word", lambda d: d["services"][0].update(ds=[{"olt_vid": "every", "router_vid": 10}])),
+                 ("no stacked", lambda d: d["services"][0].pop("stacked")),   # W1451 QQ2
+                 ("stacked without tpid", lambda d: d["services"][0].update(
+                     stacked=[{"router_outer": None, "olt_outer": 1001, "inner": "any"}])),
+                 ("stacked olt_outer a word", lambda d: d["services"][0].update(
+                     stacked=[{"router_outer": 35, "olt_outer": "x", "inner": "any", "tpid": 33024}])),
+                 ("stacked owner's form without its outer", lambda d: d["services"][0].update(   # W1451 QQ3
+                     stacked=[{"router_outer": None, "olt_outer": None, "inner": 2132, "tpid": 33024}])),
+                 ("stacked owner's form, inner any", lambda d: d["services"][0].update(
+                     stacked=[{"router_outer": 200, "olt_outer": None, "inner": "any", "tpid": 33024}])),
                  ("us ethertype unknown", lambda d: d["services"][0].update(
                      us=[{"router_vid": "untagged", "olt_vid": 100, "pcp": None, "ethertype": "ip"}])),
                  ("us ethertype null", lambda d: d["services"][0].update(

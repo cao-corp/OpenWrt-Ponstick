@@ -2111,7 +2111,7 @@
   }
  ],
  "sf": {
-  "note": "W735: config_onu uboot_sf's composer (co_uboot.c cu_sf_compose), C-only (the browser composes none of it): env + mode -> refused (why substring) or the exact diff (null = delete), which must add no validation error or danger and which, composed again on its own result, must change nothing. Expected texts are written out here by hand from the templates in W735 section 1 (not produced by the C).",
+  "note": "W735: config_onu uboot_sf's composer (co_uboot.c cu_sf_compose), C-only (the browser composes none of it): env + mode -> refused (why substring) or the exact diff (null = delete), which must add no validation error or danger and which, composed again on its own result, must change nothing. Expected texts are written out here by hand from the templates in W735 section 1 (not produced by the C). W1453 BD (2026-12-05): mode 'defaults' = cu_defaults_compose (config_onu uboot_defaults): the 'fast' diff plus bootdelay '1' only where the env holds exactly '3' \u2014 every other value, none included, kept; an env 'fast' refuses is refused whole.",
   "cases": [
    {
     "name": "s_spare_fast",
@@ -2384,6 +2384,231 @@
      "boot_image0": "run kernel0_from_sf flashargs addmtdparts0 addmisc && bootm ${ram_addr};run kernel0_from_sf_std flashargs addmtdparts0 addmisc && bootm ${ram_addr}",
      "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}"
     }
+   },
+   {
+    "name": "d_spare_first_boot",
+    "env": "spare",
+    "facts": "spare",
+    "mode": "defaults",
+    "ok": true,
+    "diff": {
+     "kernel0_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "kernel0_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "boot_image0": "run kernel0_from_sf flashargs addmtdparts0 addmisc && bootm ${ram_addr};run kernel0_from_sf_std flashargs addmtdparts0 addmisc && bootm ${ram_addr}",
+     "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}",
+     "bootdelay": "1"
+    },
+    "note": "W1453 BD: the stock env (bootdelay 3, the 25 MHz read) needs both: W735's six names AND bootdelay 1, in ONE diff"
+   },
+   {
+    "name": "d_live_first_boot",
+    "env": "live",
+    "facts": "live",
+    "mode": "defaults",
+    "ok": true,
+    "diff": {
+     "kernel0_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "kernel0_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "boot_image0": "run kernel0_from_sf flashargs addip addmtdparts0 addmisc && bootm ${ram_addr};run kernel0_from_sf_std flashargs addip addmtdparts0 addmisc && bootm ${ram_addr}",
+     "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}",
+     "bootdelay": "1"
+    },
+    "note": "W1453 BD: the same on the live-like env (its own addip per slot)"
+   },
+   {
+    "name": "d_fast_done_bd3",
+    "env": "spare",
+    "facts": "spare",
+    "mode": "defaults",
+    "ok": true,
+    "env_set": {
+     "kernel0_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "kernel0_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "boot_image0": "run kernel0_from_sf flashargs addmtdparts0 addmisc && bootm ${ram_addr};run kernel0_from_sf_std flashargs addmtdparts0 addmisc && bootm ${ram_addr}",
+     "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}",
+     "bootdelay": "3"
+    },
+    "diff": {
+     "bootdelay": "1"
+    },
+    "note": "W1453 BD: the 100 MHz read already there (an image upgrade after W735): bootdelay 3 -> 1 alone"
+   },
+   {
+    "name": "d_bd1_kept",
+    "env": "spare",
+    "facts": "spare",
+    "mode": "defaults",
+    "ok": true,
+    "env_set": {
+     "kernel0_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "kernel0_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "boot_image0": "run kernel0_from_sf flashargs addmtdparts0 addmisc && bootm ${ram_addr};run kernel0_from_sf_std flashargs addmtdparts0 addmisc && bootm ${ram_addr}",
+     "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}",
+     "bootdelay": "1"
+    },
+    "diff": {},
+    "note": "W1453 BD: bootdelay 1 (already ours): nothing"
+   },
+   {
+    "name": "d_bd0_kept",
+    "env": "spare",
+    "facts": "spare",
+    "mode": "defaults",
+    "ok": true,
+    "env_set": {
+     "kernel0_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "kernel0_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "boot_image0": "run kernel0_from_sf flashargs addmtdparts0 addmisc && bootm ${ram_addr};run kernel0_from_sf_std flashargs addmtdparts0 addmisc && bootm ${ram_addr}",
+     "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}",
+     "bootdelay": "0"
+    },
+    "diff": {},
+    "note": "W1453 BD: bootdelay 0 is the owner's (danger bootdelay_zero, never written by us): kept"
+   },
+   {
+    "name": "d_bd2_kept",
+    "env": "spare",
+    "facts": "spare",
+    "mode": "defaults",
+    "ok": true,
+    "env_set": {
+     "kernel0_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "kernel0_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "boot_image0": "run kernel0_from_sf flashargs addmtdparts0 addmisc && bootm ${ram_addr};run kernel0_from_sf_std flashargs addmtdparts0 addmisc && bootm ${ram_addr}",
+     "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}",
+     "bootdelay": "2"
+    },
+    "diff": {},
+    "note": "W1453 BD: bootdelay 2: kept"
+   },
+   {
+    "name": "d_bd5_kept",
+    "env": "spare",
+    "facts": "spare",
+    "mode": "defaults",
+    "ok": true,
+    "env_set": {
+     "kernel0_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "kernel0_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "boot_image0": "run kernel0_from_sf flashargs addmtdparts0 addmisc && bootm ${ram_addr};run kernel0_from_sf_std flashargs addmtdparts0 addmisc && bootm ${ram_addr}",
+     "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}",
+     "bootdelay": "5"
+    },
+    "diff": {},
+    "note": "W1453 BD: bootdelay 5: kept"
+   },
+   {
+    "name": "d_bd03_kept",
+    "env": "spare",
+    "facts": "spare",
+    "mode": "defaults",
+    "ok": true,
+    "env_set": {
+     "kernel0_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "kernel0_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "boot_image0": "run kernel0_from_sf flashargs addmtdparts0 addmisc && bootm ${ram_addr};run kernel0_from_sf_std flashargs addmtdparts0 addmisc && bootm ${ram_addr}",
+     "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}",
+     "bootdelay": "03"
+    },
+    "diff": {},
+    "note": "W1453 BD: bootdelay 03 reads as 3 in U-Boot but is not the stock text: kept (only exactly 3 is changed)"
+   },
+   {
+    "name": "d_bd_absent_kept",
+    "env": "spare",
+    "facts": "spare",
+    "mode": "defaults",
+    "ok": true,
+    "env_set": {
+     "kernel0_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "kernel0_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "boot_image0": "run kernel0_from_sf flashargs addmtdparts0 addmisc && bootm ${ram_addr};run kernel0_from_sf_std flashargs addmtdparts0 addmisc && bootm ${ram_addr}",
+     "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}"
+    },
+    "env_del": [
+     "bootdelay"
+    ],
+    "diff": {},
+    "note": "W1453 BD: no bootdelay (U-Boot's built-in value): kept, nothing added"
+   },
+   {
+    "name": "d_bd_garbage_kept",
+    "env": "spare",
+    "facts": "spare",
+    "mode": "defaults",
+    "ok": true,
+    "env_set": {
+     "kernel0_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "kernel0_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "boot_image0": "run kernel0_from_sf flashargs addmtdparts0 addmisc && bootm ${ram_addr};run kernel0_from_sf_std flashargs addmtdparts0 addmisc && bootm ${ram_addr}",
+     "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}",
+     "bootdelay": "3 s"
+    },
+    "diff": {},
+    "note": "W1453 BD: a malformed bootdelay ('3 s'): kept"
+   },
+   {
+    "name": "d_bd5_stock_sf",
+    "env": "spare",
+    "facts": "spare",
+    "mode": "defaults",
+    "ok": true,
+    "env_set": {
+     "bootdelay": "5"
+    },
+    "diff": {
+     "kernel0_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf": "sf probe 0 104000000;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "kernel0_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel0_offs} ${max_kernel_size}",
+     "kernel1_from_sf_std": "sf probe 0;sf read ${ram_addr} ${kernel1_offs} ${max_kernel_size}",
+     "boot_image0": "run kernel0_from_sf flashargs addmtdparts0 addmisc && bootm ${ram_addr};run kernel0_from_sf_std flashargs addmtdparts0 addmisc && bootm ${ram_addr}",
+     "boot_image1": "run kernel1_from_sf flashargs addip addmtdparts1 addmisc && bootm ${ram_addr};run kernel1_from_sf_std flashargs addip addmtdparts1 addmisc && bootm ${ram_addr}"
+    },
+    "note": "W1453 BD: bootdelay 5 on the stock env: W735's six names only, bootdelay kept"
+   },
+   {
+    "name": "d_refuse_custom_kernel",
+    "env": "spare",
+    "facts": "spare",
+    "mode": "defaults",
+    "ok": false,
+    "env_set": {
+     "kernel0_from_sf": "sf probe 0;sf read ${ram_addr} ${kernel0_offs} 300000"
+    },
+    "why": "kernel0_from_sf is not the stock script",
+    "note": "W1453 BD: an env W735 refuses is refused WHOLE: bootdelay 3 is not written alone either"
+   },
+   {
+    "name": "d_refuse_verify_off",
+    "env": "spare",
+    "facts": "spare",
+    "mode": "defaults",
+    "ok": false,
+    "env_set": {
+     "verify": "n"
+    },
+    "why": "verify is off",
+    "note": "W1453 BD: verify=n: refused whole, bootdelay 3 kept"
    }
   ]
  },

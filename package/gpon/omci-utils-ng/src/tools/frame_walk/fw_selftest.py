@@ -5,7 +5,8 @@ must show the opposite — the positive control), every broken input must exit 2
 fixtures must reproduce the walks' recorded verdicts. Exit 0 all held · 1 a check failed.
 
 Fixtures (`fixtures/*.state.json`) are five real read-backs (tester_logs, scrubbed) frozen as frame_walk-state/1 documents, and
-(W1334 part K) three corpus_identity end states of anime4000's two-point plan (corpus_gate.walk_state of the replays).
+(W1334 part K) three corpus_identity end states of anime4000's two-point plan (corpus_gate.walk_state of the replays), and
+(W1451 QQ3) two corpus_run end states with the owner's outer tag in force (kytech r682, thaad r674).
 """
 import copy
 import json
@@ -118,6 +119,44 @@ def main():
     rm = frame_walk.run(m)
     ok(lan_down(rm, 263, "vid 500") == {"0:500"} and not lan_down(rk, 263, "vid 500"),
        "mutant K2 (bridge 0's LAN slot naming bp 0 again): GEM 263 reaches LAN 0 downstream (K: no LAN)")
+
+    # ---------------------------------------------------------------- W1451 QQ3: the owner's outer tag, two tags at the router
+    # (corpus_run end states of a translating line — kytech r682, tvlan 200.1057:1057 — and a transparent one — thaad r674, the
+    # module's own ME 171 at the router point, tvlan 200.10:10): what reaches the GEM upstream, what reaches the LAN downstream
+    def up_tags(res, lan, frame):
+        out = set()
+        for c in cls(res, "up", "lan %d" % lan, frame):
+            out |= {"%d:%s" % (d["gem"], frame_walk.tags_desc(d["tags"])) for d in c["dests"] if d["to"] == "gem"}
+        return out
+    ko = fx("kytech_r682_outer")
+    rko = frame_walk.run(ko)
+    ok(up_tags(rko, 0, "vid 200/1057") == {"291:1057"} and lan_down(rko, 291, "vid 1057") == {"0:200/1057"},
+       "outer kytech: the router's 200/1057 reaches GEM 291 as 1057 (the outer taken off); the OLT's 1057 reaches LAN 0 as "
+       "200/1057")
+    ok(up_tags(rko, 0, "vid 1057") == set() and up_tags(rko, 0, "vid 200") == set(),
+       "outer kytech: the router's single-tagged 1057 meets the OLT's own rows (dropped on this line), a lone 200 goes nowhere")
+    tho = fx("thaad_r674_outer")
+    rto = frame_walk.run(tho)
+    ok(up_tags(rto, 0, "vid 200/10") == {"1418:10", "2698:10", "3997:10"} and lan_down(rto, 1418, "vid 10") == {"0:200/10"},
+       "outer thaad (transparent, the module's ME 171): 200/10 up as 10 to the three GEMs of VLAN 10 (the line's own "
+       "duplication); 10 down as 200/10")
+    m = copy.deepcopy(ko)                        # mutant: the push of 200 taken out of LAN 0's egress set
+    for e in m["vlan_hw"]["ext_vlans"]:
+        if any(u["by"] == "lan_egress" for u in e["used_by"]):
+            e["rules"] = [x for x in e["rules"] if not (x["filter"]["outer"].get("vid") == 1057 and x["filter"]["tags"] == [1]
+                                                       and x["to"].get("added") == 1)]
+    rm = frame_walk.run(m)
+    ok(lan_down(rm, 291, "vid 1057") != {"0:200/1057"}, "mutant outer-push (kytech, the push rule removed): 1057 no longer "
+       "reaches LAN 0 inside 200")
+    m = copy.deepcopy(ko)                        # mutant: the pop's inner VID filter moved off 1057
+    for e in m["vlan_hw"]["ext_vlans"]:
+        if any(u["by"] == "lan_ingress" for u in e["used_by"]):
+            for x in e["rules"]:
+                if x["filter"]["outer"].get("vid") == 200 and x["filter"]["inner"].get("vid") == 1057:
+                    x["filter"]["inner"]["vid"] = 1058
+    rm = frame_walk.run(m)
+    ok(up_tags(rm, 0, "vid 200/1057") != {"291:1057"}, "mutant outer-pop (kytech, the pop keyed on 1058): 200/1057 no longer "
+       "reaches GEM 291 as 1057")
 
     # ---------------------------------------------------------------- probe_vids (W1127): a named VID is its own class
     other = rd["other_vid"]

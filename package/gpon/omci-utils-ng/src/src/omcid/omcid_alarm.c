@@ -216,6 +216,8 @@ static bool bitmap_empty(const u8 *b)
 
 /* ======================================================================== the outbound seam + the format latch */
 void omcid_notify_hook_set(omcid_notify_fn fn) { g_hook = fn; }
+static omcid_rxlow_fn g_rxlow;
+void omcid_rxlow_hook_set(omcid_rxlow_fn fn) { g_rxlow = fn; }
 
 int omcid_notify_issue(struct omci_ctx *ctx, const u8 *frame, u32 len)
 {
@@ -995,8 +997,19 @@ int omcid_alarm_optic_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 le
 		return 1;
 	}
 	mib_lock(ctx->mib);
-	(void)omcid_alarm_set_by_id(ctx, cls, inst, alarm, active);
-	mib_unlock(ctx->mib);
+	{
+		/* the low-Rx bit's change, for its observer (omcid_rxlow_hook_set): the bit read before and after the set */
+		struct me *me = cls == 263 && alarm == 0 && g_rxlow ? mib_me_find(ctx->mib, cls, inst) : NULL;
+		bool was = false, now = false;
+		if (me)
+			(void)omcid_alarm_get(ctx, me, alarm, &was);
+		(void)omcid_alarm_set_by_id(ctx, cls, inst, alarm, active);
+		if (me)
+			(void)omcid_alarm_get(ctx, me, alarm, &now);
+		mib_unlock(ctx->mib);
+		if (me && was != now)
+			g_rxlow(ctx, now);
+	}
 	return 1;
 }
 

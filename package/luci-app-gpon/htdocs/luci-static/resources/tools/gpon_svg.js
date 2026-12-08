@@ -26,7 +26,8 @@
  * ("VLAN 10"), with the plain sentence under it. A lane is named by what the map establishes — the router's VLAN, multicast,
  * broadcast — never a guessed "Internet": the OLT does not say. The tooltip adds the GEM ports and what the delivery state means.
  *   gsvg.serviceLanes(map, o)   -> spec { kind:'lanes', … }  PURE: service_map.json (W970 §2.2) -> lanes; o = { olt/onu/router:
- *                                                            { title, subtitle, status, tip }, fibre/cable: { label, status }, title }
+ *                                                            { title, subtitle, status, tip }, fibre/cable: { label, status }, title,
+ *                                                            flaps (W1462 AO: the OLT keeps switching the module off — no lane reads delivered) }
  *   laneLayout(spec, width)     -> geometry                  PURE; render()/mount() draw a spec whose kind is 'lanes'
  *   mount() tells its page of every (re)draw: a bubbling 'gsvg:drawn' event on the container — a page that paints live values into a
  *   drawing (laneFlow) listens and paints them again, since a redraw (the box changed width) starts from the spec alone.
@@ -512,6 +513,8 @@ function reasonText(code, svc) {
 	case 'owner_off': return { text: _('turned off in the settings'), normal: true };
 	case 'no_vlan_match': return { text: _('no VLAN from the router reaches it'), normal: false };
 	case 'duplicate_upstream': return { text: _('two services take the same VLAN'), normal: false };
+	/* W1460 H1 (TASKS #878): the router's upload leaves with a priority the OLT gave no channel (its 802.1p mapper's slot is empty) */
+	case 'pbit_gap': return { text: _('the OLT gave no channel to the priority of its upload'), normal: false };
 	/* r684 (the delivery line): one router port — a VLAN the router already gets from a service of the router's bridge, a service
 	 * the OLT set up for another port of its ONT model; the exit rule's two refusals */
 	case 'same_vlan': return { text: sameVlanText(svc), normal: true };
@@ -548,6 +551,37 @@ function laneLocal(map, ov) {
 	return rows.some(function(r) { const k = r && r.placed ? vidKey(r.olt_vid) : null; return k != null && ov.indexOf(k) >= 0; });
 }
 
+/* a service's two-tag forms (service_map services[].stacked[], STATUS_SCHEMA §39): one sentence each, for the lane's tip.
+ * router_outer: a VLAN, 0 = a priority-only outer tag, null = the operator's VLAN goes over the router's own tag; olt_outer null =
+ * the owner's own outer tag (delivery.choice stacked) */
+function stackedLines(svc) {
+	const st = Array.isArray(svc.stacked) ? svc.stacked : [];
+	return st.map(function(x) {
+		const ro = (x && typeof x.router_outer === 'number') ? x.router_outer : null;
+		const oo = (x && typeof x.olt_outer === 'number') ? x.olt_outer : null;
+		/* the owner's form (TASKS #822): olt_outer null — the module removes the outer tag before the operator */
+		if (oo == null)
+			return (ro != null && typeof x.inner === 'number')
+				? _('The router gets this service double-tagged: outer VLAN %d, VLAN %d inside. The module removes the outer tag before the operator.').format(ro, x.inner)
+				: null;
+		return (ro == null) ? _('The router\'s other VLANs are carried inside the operator\'s VLAN %d: the module adds it over the router\'s own tag.').format(oo)
+			: (ro === 0) ? _('Double-tagged frames with a priority-only outer tag: the outer tag becomes the operator\'s VLAN %d, the inner tag is kept.').format(oo)
+			: _('Double-tagged frames: the router\'s outer VLAN %d is carried as the operator\'s VLAN %d, the inner tag is kept.').format(ro, oo);
+	}).filter(function(t) { return t; });
+}
+
+/* W1457 UC (TASKS #835): a lane's upload limit — the first of its GEM ports' rate_up with a PIR — as programmed (pir_kbps, in
+ * Mbit/s), with the OLT's own number and the unit it is read in (the map's td_unit); null without one */
+function upLimitText(map, svc) {
+	const r = (Array.isArray(svc.gem_ports) ? svc.gem_ports : []).map(function(g) { return g && g.rate_up; })
+		.filter(function(x) { return x && +x.pir > 0 && x.pir_kbps != null; })[0];
+	if (!r)
+		return null;
+	const k = Math.round(+r.pir_kbps / 100) / 10, td = map && map.td_unit;
+	return _('Upload limit from the OLT: %s Mbit/s').format(String(k >= 100 ? Math.round(k) : k)) + ' ' +
+		((td && td.unit === 'kbit') ? _('(its number %d, read in kbit/s)') : _('(its number %d, read in bytes per second)')).format(+r.pir);
+}
+
 function serviceLanes(map, o) {
 	o = o || {};
 	const svcs = (map && Array.isArray(map.services)) ? map.services : [];
@@ -581,7 +615,11 @@ function serviceLanes(map, o) {
 		/* TASKS #727: a TV lane is 'ok' only on counted frames; set up without them it is information ('info'), and a warning when
 		 * TV arrives and channels are held for the router, yet none passes */
 		const tv = (kind === 'tv' && st0 === 'ok') ? tvTraffic(svc) : null;
-		const st = !tv ? st0 : (tv === 'seen') ? 'ok' : (tv === 'blocked') ? 'warn' : 'info';
+		const st1 = !tv ? st0 : (tv === 'seen') ? 'ok' : (tv === 'blocked') ? 'warn' : 'info';
+		/* W1462 AO (part B): while the OLT keeps switching the module off (o.flaps), a lane that would read delivered is drawn as set
+		 * up only — the style of a TV lane set up with no traffic yet: what the OLT sets up lasts seconds at a time */
+		const held = !(o.flaps && st1 === 'ok');
+		const st = held ? st1 : 'info';
 		const ig = (svc.igmp && typeof svc.igmp === 'object') ? svc.igmp : null;
 		const ety = ethertypes(svc);
 		const tip = [
@@ -591,7 +629,9 @@ function serviceLanes(map, o) {
 			(kind === 'tv' && svc.bridge == null && !svc.absent_uni) ? _('The OLT created this multicast channel but connected it to no port.') : null,
 			ety.length ? _('Only these frame types reach the operator: %s.').format(ety.join(', ')) : null,
 			gems ? _('GEM ports %s: the operator\'s channels for this service.').format(gems) : null,
+			(kind === 'tv') ? null : upLimitText(map, svc),
 			svc.absent_uni ? _('The OLT set this service up for another Ethernet port. This module has one port, so it does not reach the router.')
+				: !held ? _('Set up only for seconds at a time: the operator keeps disconnecting the module.')
 				: (tv === 'seen') ? _('Delivered: TV traffic reaches the router.')
 				: (tv === 'blocked') ? _('Set up for the router, but no TV traffic reaches it: TV arrives from the operator and channels are held for the router, yet none passes.')
 				: (tv === 'arrives') ? _('Set up for the router. No TV traffic has reached it yet: TV arrives from the operator, possibly other subscribers\' channels, and the module holds no channel request from the router.')
@@ -603,7 +643,7 @@ function serviceLanes(map, o) {
 				: (st === 'err') ? _('Not delivered: the findings below say what is missing.')
 				: (cut && why0) ? _('It does not reach the router: %s.').format(why0.text)
 				: _('Not known yet whether this service reaches the router.')
-		].filter(function(x) { return x; }).join('\n');
+		].concat(cut ? [] : stackedLines(svc)).filter(function(x) { return x; }).join('\n');
 		titles[String(svc.id)] = title;
 		/* TASKS #700 — the engine's three columns under the lane: what the OLT set up (its GEM ports and the point it bound them
 		 * to) · what the module decided (rerouted / a local setting) · what the router gets (the live rate, or why nothing) */
@@ -641,7 +681,8 @@ function serviceLanes(map, o) {
 			Object.assign({ id: 'onu', icon: 'stick', title: _('This module'), subtitle: _('GPON module'),
 				tip: _('Between the two sides the module keeps, adds, changes or removes the VLAN tag, as each lane shows.') }, o.onu || {}),
 			Object.assign({ id: 'lan', icon: 'router', title: _('The router'), subtitle: _('Ethernet'),
-				tip: _('The router behind this module. Its VLAN numbers are on the right of each lane.') }, o.router || {})
+				tip: _('The router behind this module. Its VLAN numbers are on the right of each lane.') +
+					((map && map.double_tagged === 'dropped') ? '\n' + _('Double-tagged frames from the router that no service names are dropped, as the OLT set it up.') : '') }, o.router || {})
 		],
 		links: [ Object.assign({ label: _('fibre'), style: 'fibre' }, o.fibre || {}), Object.assign({ label: _('cable'), style: 'solid' }, o.cable || {}) ],
 		lanes: lanes,

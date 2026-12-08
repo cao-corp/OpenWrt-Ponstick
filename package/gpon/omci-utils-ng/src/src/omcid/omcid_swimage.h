@@ -13,9 +13,13 @@
  *     (omcid_fwver.h) — read ON THE STREAM, OMCID-FIX(swdl stream version), so the answers never depend on whether a copy is
  *     kept; an image with neither is refused as stock2 refuses it (End 6, then 1; kept all the same). The bytes are
  *     kept in RAM for the user (a tmpfs file, when free memory allows: omcid_me_swimage.c "the memory rule") and their
- *     uImage header / version / SHA-256 are logged; after the OLT's Activate, ME 7 reports that image as running (and,
- *     as the vendor's activate commits, as committed), with the OLT's version — a PRETENCE, persisted so a power cycle keeps
- *     it, and the "reboot" the OLT then expects is a re-registration (ONE seam: the reregister hook, TASKS #620 repoints it).
+ *     uImage header / version / SHA-256 are logged; after the OLT's Activate, ME 7 reports that image as running, with the
+ *     OLT's version — a PRETENCE, persisted, and the "reboot" the OLT then expects is a re-registration (ONE seam: the
+ *     reregister hook, TASKS #620 repoints it). The committed slot follows the MODEL (W1462 SW, the owner 2026-12-07: "yep I
+ *     agree we try to be indistinguishable"): under a model stating the behaviour activate_keeps_commit (the G-010G-R's CIG
+ *     MecMgr, W868 §6) the Activate leaves the commit where it was and the OLT's Commit moves it; under every other identity
+ *     the Activate also commits, as the vendor's (stock2 0x4417a6). A restart of the UNIT (another kernel boot id, the boot_id
+ *     hook) presents the committed image, as the unit boots it (omcid_oltreq.h "WHICH IMAGE A RESTART PRESENTS").
  *   REFUSE: exactly the answers of TASKS #375's read-only ME 7 — stock2's on our kernel, where its store fails (no
  *     /proc/flashinfo): End 6 then 1, Activate / Commit 3; nothing kept, nothing pretended.
  * ⛔ IN BOTH MODES an OLT-pushed image is NEVER written to a flash slot, the U-Boot env or /overlay, nothing is activated
@@ -55,21 +59,29 @@ void omcid_swimage_mode_set(u32 mode);   /* the daemon, before omci_api_init_seq
 u32  omcid_swimage_mode(void);
 
 /* ================================================================================ the bounds (every length is the OLT's)
- * declared size: a Start announcing more than OMCID_SWDL_SIZE_MAX (the unit's whole 16 MiB flash: no image for this unit
- * can be larger) answers 1 in PRETEND mode (stock2's answer when its malloc of the image fails, 0x440eb4); REFUSE keeps
- * #375's no-limit count. The driver's download window holds at most 0x2010 bytes (mod_onu OMCI_DL_BUF_SIZE, oracle
- * onu_gpe_omci_handle @0x2a244); a read of more is refused. */
-#define OMCID_SWDL_SIZE_MAX     (16u * 1024u * 1024u)
+ * declared size: NO bound (W1451 FWB, OMCID-FIX(swdl any size)): the original ONT takes whatever its operator pushes; the RAM
+ * copy is the memory rule's decision, the version is read on the stream (omcid_fwver.h, omcid_fwfmt.h). The driver's download
+ * window holds at most 0x2010 bytes (mod_onu OMCI_DL_BUF_SIZE, oracle onu_gpe_omci_handle @0x2a244); a read of more is refused. */
 #define OMCID_SWDL_WINDOW_MAX   0x2010u
 #define OMCID_SWDL_SECTION      31u      /* the image bytes of one baseline Download Section (content[1..31]) */
+/* ⛔ OMCID-FIX(swdl stored whatever the format) — its bound (W1451 FWC, 2026-12-05): an image shorter than this is NOT stored — the
+ * End's failure arm as before W1451 (instance invalid, End 6 then 1) whatever the CRC, the format or gpon.onu.olt_fw_version. The
+ * bound is the shortest HEADER any of our version readers needs: reader 1's (stock2's store, store_check) uImage header, 64 bytes
+ * (magic at 0, arch at 29, name 32..63) — also the head end_pretend_ok keeps (swim_dl.head). Why a bound: MEO's OLT pushes 2 bytes to
+ * instance 1 (FWP.md §5: sessions 2026-11-13 / 2026-11-20 jpatriarca); r682 answered End 6 then 1 and the OLT did not retry in 21 h.
+ * Answering 0 would invite an Activate of a 2-byte "image" on every MEO line, with nothing showing the original does that. */
+#define OMCID_SWDL_IMAGE_MIN    64u
 /* THE MEMORY RULE (the capture lives in tmpfs = RAM; this unit has 58 MB and no swap). TASKS #622 (D36: the image is SAVED for
  * analysis, never installed), re-based on the unit's measured memory cliff by TASKS #636 / W832 (2026-10-21) — the capture is the
  * second elastic /tmp writer beside the logger, and it obeys the same two levels (src/common/omng_mem.h: the numbers, measured by
  * W831 on the bench spare, and why):
  *  · ADMISSION, at the Start: the image is captured only when /proc/meminfo MemAvailable >= the DECLARED size +
- *    OMCID_SWDL_MEM_ADMIT_KB (= OMNG_MEM_RESERVE_KB, 21,344 kB), compared in bytes — after the capture the unit still RESTS at
- *    the reserve, the level from which the worst burst measured (a 12,240 kB draw) ends at the floor, not under it. Until W832:
- *    size + 8 MiB, which left a ~7 MB capture resting where failing burst rounds started (14.7-17.8 MB, W831 §3).
+ *    OMCID_SWDL_MEM_ADMIT_KB (= the floor OMNG_MEM_FLOOR_KB + OMCID_SWDL_MEM_MARGIN_KB, 11,152 kB), compared in bytes. ⛔ W1451 FWB
+ *    (2026-12-05): until then the level was the RESERVE (21,344 kB on top of the image), so that a capture left the unit resting
+ *    where the worst burst measured ends at the floor; on r696, resting at ~24 MB, that refused every image over ~2.7 MB — simone's
+ *    6,042,032-byte push of an unknown format (MemAvailable 24,128 kB < 27,245 kB) was not kept, the one image whose copy was the
+ *    only evidence of its format. The unit's safety does not need the reserve: the PRESSURE RELEASE below deletes the capture
+ *    under the floor within a second, so a burst costs the COPY, never the unit; the margin only makes that less likely.
  *    ⭐ THE LOGGER GIVES BACK FIRST (TASKS #643, W857): since W857 the logger keeps its history at rest (it gives it back only
  *    when a reading falls under OMNG_MEM_YIELD_KB), so MemAvailable alone undercounts what a capture can have. When the reading
  *    is short, omcid ASKS the logger for the shortfall (mem_yield: omng_yield.h — a file in /var/run/pon_watch.yield, answered
@@ -91,7 +103,8 @@ u32  omcid_swimage_mode(void);
  * Not kept / dropped = still counted, CRC-checked, hashed, its version READ (on the stream: omcid_fwver.h, W850) and logged, with
  * the reason and the MemAvailable reading (olt_requests.json sw_download.capture / capture_reason / capture_mem_kb, STATUS_SCHEMA
  * §25) — the memory rule decides whether a COPY is kept, never what the OLT is answered. */
-#define OMCID_SWDL_MEM_ADMIT_KB OMNG_MEM_RESERVE_KB
+#define OMCID_SWDL_MEM_MARGIN_KB 2048u
+#define OMCID_SWDL_MEM_ADMIT_KB (OMNG_MEM_FLOOR_KB + OMCID_SWDL_MEM_MARGIN_KB)
 #define OMCID_SWDL_MEM_DROP_KB  OMNG_MEM_FLOOR_KB
 #define OMCID_SWDL_MEM_POLL_MS  1000u
 #define OMCID_SWDL_REREG_DELAY_MS 10000u /* stock2's activate passes 10000 (0x423334) — INFERENCE: the vendor's reboot delay */
@@ -131,6 +144,10 @@ struct omcid_swimage_hooks {
 	int  (*pretend_load)(void *user, struct omcid_swdl_pretend *p);         /* 0 = one was read */
 	int  (*pretend_save)(void *user, const struct omcid_swdl_pretend *p);   /* NULL p = remove it */
 	int  (*reregister)(void *user, u32 delay_ms, const char *why);
+	int  (*boot_id)(void *user, u8 out[16]);               /* W1462 SW: the kernel's boot id (/proc/sys/kernel/random/boot_id,
+	                                                          its 32 hex digits): 0 = read. NULL / unreadable = a restart of
+	                                                          the unit cannot be told from a daemon restart: the record's
+	                                                          activation is kept as written */
 };
 void omcid_swimage_hooks_set(const struct omcid_swimage_hooks *h);   /* copied; NULL clears */
 
@@ -169,6 +186,10 @@ u32  omcid_swimage_crc_update(u32 crc, const u8 *p, u32 n);
 /* the memory rule's PRESSURE RELEASE (above): omcid's loop calls it on every pass with CLOCK_MONOTONIC ms; it reads
  * MemAvailable at most every OMCID_SWDL_MEM_POLL_MS, and only while a capture file exists */
 void omcid_swimage_tick(u64 now_ms);
+/* W1451 FWB: gpon.onu.olt_fw_version (the owner's 14-byte text; "" / NULL = none), handed over at start and at every reload: the
+ * owner's value wins over a read one — at the next End, and AT ONCE for the instance the last download stored (its ME 7 cell, and
+ * the pretence when an Activate / Commit made one) */
+void omcid_swimage_owner_version(struct mib *mib, const u8 *v, u32 n);
 /* tests: drop the snapshot, the hooks, the download state and the pretence; the mode back to PRETEND */
 void omcid_swimage_config_reset(void);
 

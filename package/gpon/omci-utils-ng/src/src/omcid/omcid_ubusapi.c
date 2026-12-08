@@ -22,6 +22,7 @@
 #include "omcid_present.h" /* W1446 ED3: the `unit_cells` method (omcid_present_unit_render) */
 #include "omcid_olt.h"     /* W1344: omcid.json olt, the OLT's identity's one owner */
 #include "omcid_soe.h"   /* W1447 part USO */
+#include "omcid_qos.h"   /* W1457 UC: omcid.json td_unit */
 #include "omci_cred.h"    /* the recorder's credential rule (omio_tr_whole) — ONE rule for the ring, the dump, the events */
 #include "../common/omci_cli.h"   /* W914: the `cli` method's contract */
 #include "../common/omng_draft.h"   /* W1230: the draft's bound (the glue's copy is OMCID_API_SET_MAX) */
@@ -241,6 +242,9 @@ void omcid_api_facts_render(const struct omcid_rb_ops *rb, const struct mib *mib
 	rb->table_close(rb->u);
 	omcid_olt_facts_render(rb);   /* W1344: the OLT's identity's one owner (omcid_olt.h) */
 	omcid_soe_render(rb);         /* W1447 part USO: the upstream grant scheme's starting point (omcid_soe.h) */
+	/* W1457 UC (TASKS #835): the unit the OLT's speed limits are read in, who chose it and why (omcid_qos.h THE UNIT) — a fact:
+	 * an OLT-G Set or a descriptor changes it, and omcid.json is rewritten then (doc_tick) */
+	omcid_td_unit_render(rb, "td_unit");
 	/* TASKS #632 step 3: the OMCI flow (g_omci above) — the monitor's liveness signal; it rewrites omcid.json at most once a
 	 * second while OMCI flows (doc_tick), so a hung omcid leaves it standing while the driver's count moves */
 	rb->table_open(rb->u, "omci");

@@ -44,6 +44,7 @@ struct omci_mcc_flow_range {   /* stock mcc_mc_flow_range {cvid, svid, {da_s, da
  * me_id = the ME 310 / 311 instance (= its ME 47 bridge port). Return 0 or < 0 (stock: -2 a port out of range, -14 a bad
  * monitor type, an ioctl's error, -4 no free entry). */
 int omci_mcc_vlan_mode_set(struct omci_ctx *ctx, u8 mode);                    /* stock mcc_vlan_mode_set @0x42bc64 */
+u8 omci_mcc_vlan_mode_get(void);   /* the mode last set (omcid_me_mcast.c's mode rule sets it again only on a change) */
 int omci_mcc_port_reset(struct omci_ctx *ctx, u16 me_id);                     /* @0x42bb9c */
 int omci_mcc_port_static_flow_create(struct omci_ctx *ctx, u16 me_id, const struct omci_mcc_flow *f);   /* @0x42b7b4 */
 int omci_mcc_port_static_flow_delete(struct omci_ctx *ctx, u16 me_id, const struct omci_mcc_flow *f);

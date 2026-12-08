@@ -61,8 +61,9 @@ omcid; the loader's own rule, omcid_library.c is_text_key):
                        known_classes, success_classes, absent_classes, refusals, fixed_answers, ext_lengths, module_mib,
                        veip_layout, pon_slot, ip_hosts
   devices.d/NAME.json  one DEVICE ENTRY each: who the model is to the owner and the OLT — name (the file's), label, oem,
-                       evidence, evidence_from, match, model (a document of models/), lines, operators, router_advice. Nothing
-                       the OLT reads is stated here
+                       evidence, evidence_from, match, model (a document of models/), lines, operators, router_advice, and (W1462
+                       FV2) builds: its firmware builds, each variant a device of its own whose model is a DELTA DOCUMENT of
+                       this one's (THE BUILDS OF ONE DEVICE, above source()). Nothing the OLT reads is stated here
   engines.json         {"about", "engines": [ENGINE…]} — the OMCI software FAMILIES, in the order the library lists them: name,
                        maker, software, maker_codes (the 4-letter serial maker codes that name the family where the model
                        names none), its identity cells (257.2: the OMCC version the maker's ONTs present) and its facts {v,
@@ -226,6 +227,7 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import types
 import unicodedata
 
@@ -240,7 +242,7 @@ MODEL_FORMAT = "oem-model-1"
 
 # an entry's own keys (a `<key>_src` / src / note / about text beside any of them)
 DEVICE_KEYS = ("name", "label", "oem", "evidence", "evidence_from", "match", "model", "lines", "operators", "router_advice",
-               "provisional_in_force")
+               "provisional_in_force", "builds")
 # W1443 part PF (TASKS #865; the owner, 2026-12-02: "we change de decision just for now. We update the profiles and write that
 # explicitly on the changelog"): THE OWNER'S CONSENT IN DATA — a device entry's `provisional_in_force` = {"by": "owner", "date":
 # "YYYY-MM-DD", "src": WORDS (his words, verbatim)} puts its model's PROVISIONAL statements in force although the device is
@@ -308,9 +310,10 @@ ROW_KEYS = {"refusals": lambda r: (r.get("class"), tuple(sorted(r.get("actions")
             "classes": lambda r: (r.get("class"),)}
 # the order a compiled entry / model / family lists its members in (the loader's ENTRY_KEYS / MODEL_KEYS / FAM_KEYS; the texts
 # follow their member)
-ENTRY_ORDER = ("name", "label", "oem", "evidence", "evidence_from", "match", "model", "lines", "operators", "router_advice",
-               "provisional_in_force", "fidelity")
-MODEL_ORDER = ("id", "family", "leaves", "cells", "modes", "identify", "mib", "mib_not_known", "mib_rows", "module_mib", "uni_type",
+ENTRY_ORDER = ("name", "label", "oem", "evidence", "evidence_from", "match", "model", "builds", "build_of", "build", "lines",
+               "operators", "router_advice", "provisional_in_force", "fidelity")
+MODEL_ORDER = ("id", "family", "leaves", "cells", "modes", "identify", "mib", "mib_values", "mib_not_known", "mib_rows", "module_mib",
+               "uni_type",
                "veip_layout", "pon_slot", "ip_hosts", "ident_pad", "cp_hw_ver_sync", "iop_mask",
                "router_point", "unsupported", "dying_gasp", "sink_classes", "me_types", "test_readings", "policy", "oem_tables",
                "classes", "known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers", "ext_lengths")
@@ -370,9 +373,325 @@ def _dir_json(pr, sub, what):
     return out
 
 
+# W1462 FV2 (TASKS: the owner's "we try to be indistinguishable"; the plan of W1462_parts/FV.md §3.3, approved): THE BUILDS OF ONE
+# DEVICE. A device is ONE entry; the firmware builds of it are its VARIANTS — `builds` {"default": BUILD (the build its `model`
+# is: the one its lines ran), "variants": [{"build": BUILD, "name": NAME, "model": a DELTA model, "label", "oem", "evidence",
+# "evidence_from", "lines", texts}]} — each compiled as a device of its own under its own name (an owner's
+# gpon.onu.persona=NAME keeps choosing exactly it), never chosen by the identity: the base carries `builds` [{build, name}…]
+# (default first), a variant `build_of` (the base's name) and `build`; the unit picks the variant whose build the presented
+# active image names (omcid_profile.c THE BUILD RULE). A variant's model is a DELTA DOCUMENT: {"format", "id", "label", "base": the
+# device's model, "delta": {DELTA_KEYS}} — only what the build changes, flattened here into a whole model (the base's statements
+# with the delta laid over): `tables` (the build's own table document), `identity` (the cells it changes: 7.0.1 at least),
+# `builds` (its mib.builds), `evidence` (its rows' and upload plans' word), `rows` (instances of classes the base states none of)
+# and `text_values` [{class, id, attr, hex | per_unit, src}] — a value of the base's MIB TEXT line (class, id) the build changes
+# (compiled to the model's `mib_values` [{class, id, attr, written}] — the value as the template writes it —, laid over that line by the loader: omcid_library.c
+# mib_values_lay), or `per_unit` words for an attribute the build's class adds and the unit fills. THE REFUSALS: (i) a delta value
+# equal to the base's — the build does not differ there; (ii) a delta that changes nothing but the 7.x.1 cells (its tables
+# member-equal, no value, no row) — a version-only build is listed in the base's mib.builds, never a model of its own; (iii) two
+# models of one device whose COMPILED statements differ only in the 7.x.1 cells (merge(): the same test after the compile); (iv) a
+# base that is itself a delta, a delta naming a base that is not its device's model, a delta model a device names directly; (v) a
+# build twice in one device, a default not in its model's mib.builds
+BUILDS_KEYS = ("default", "variants")
+VARIANT_KEYS = ("build", "name", "label", "oem", "evidence", "evidence_from", "model", "lines")
+DELTA_DOC_KEYS = ("format", "id", "label", "base", "delta")
+DELTA_KEYS = ("tables", "identity", "builds", "evidence", "rows", "text_values")
+VERSION_CELLS = ("7.0.1", "7.1.1")
+BUILD_MAX = 14                        # an ME 7 version: 14 bytes (omcid_library.c, a build's text)
+_TLS = threading.local()              # (the host tools compile in threads: each thread its own registry, never a shared one)
+
+
+def _deltas():
+    """THIS THREAD's registry of the last source(): a flattened model's id -> {"base", "values": [compiled text values]} — read by
+    the joins and lower_model in the same thread (a module-level dict raced: decision_values --all's threads, 2026-12-07)"""
+    if not hasattr(_TLS, "d"):
+        _TLS.d = {}
+    return _TLS.d
+
+
+def _text_tokens(line):
+    """the template loader's TOKENS of one text line (common/omng_mibtok.h: blank-separated, a token opening with ' or " runs to
+    the same quote, '#' ends the line) -> [token…] without the quotes"""
+    out, k, s = [], 0, line.split("#", 1)[0].rstrip("\r\n")
+    while k < len(s):
+        if s[k] == " ":
+            k += 1
+            continue
+        if s[k] in "'\"":
+            e = s.find(s[k], k + 1)
+            e = len(s) if e < 0 else e
+            out.append(s[k + 1:e])
+            k = e + 1
+        else:
+            e = s.find(" ", k)
+            e = len(s) if e < 0 else e
+            out.append(s[k:e])
+            k = e
+    return out
+
+
+def _text_line_tokens(text, cls, inst):
+    """the attribute tokens [token for attribute 1…] of the line (cls, inst) of a MIB text, or None (no such line; '?' / '*' a
+    flag token of its own, as the loader consumes it)"""
+    for ln in text.splitlines():
+        if ln.lstrip().startswith(("[", "#")):
+            continue
+        t = _text_tokens(ln)
+        if t and t[0][:1] in ("?", "*"):
+            t = t[1:]
+        try:
+            if len(t) >= 2 and int(t[0], 0) == cls and int(t[1], 0) == inst:
+                return t[2:]
+        except ValueError:
+            continue
+    return None
+
+
+def lay_values(text, values):
+    """THE LOADER'S LAYING of a build variant's compiled `mib_values` over its base's text, in Python (omcid_library.c
+    mib_value_lay: the token of attribute `attr` of the line class / id replaced by `written`, every other byte kept) — the host
+    tools' one reading of a variant's text IN FORCE (profile_roundtrip.py's template digest, the profile round trip's export)"""
+    lines = text.split("\n")
+    for v in values or []:
+        for k, ln in enumerate(lines):
+            body, spans, i = ln.split("#", 1)[0], [], 0
+            while i < len(body):
+                if body[i] == " ":
+                    i += 1
+                    continue
+                if body[i] in "'\"":
+                    e = body.find(body[i], i + 1)
+                    j = len(body) if e < 0 else e + 1
+                else:
+                    e = body.find(" ", i)
+                    j = len(body) if e < 0 else e
+                spans.append((i, j))
+                i = j
+            if spans and body[spans[0][0]] in "?*":
+                spans = spans[1:]
+            toks = [body[x:y] for x, y in spans]
+            try:
+                hit = len(toks) > 1 + v["attr"] and int(toks[0], 0) == v["class"] and int(toks[1], 0) == v["id"]
+            except ValueError:
+                hit = False
+            if hit:
+                x, y = spans[1 + v["attr"]]
+                lines[k] = ln[:x] + v["written"] + ln[y:]
+                break
+    return "\n".join(lines)
+
+
+def _expand_builds(devs, models):
+    """the source's devices with every build variant expanded into a device of its own (its `build_of`, `build`) and the base
+    given its `builds` [(build, name)…] — refusals (iv) and (v)"""
+    out = []
+    for d in devs:
+        b = d.get("builds")
+        if b is None:
+            out.append(d)
+            continue
+        where = "device %s: builds" % d["name"]
+        if not isinstance(b, dict) or not isinstance(b.get("variants"), list) or not b["variants"]:
+            raise Refused("%s is {\"default\": BUILD, \"variants\": [VARIANT…]}" % where)
+        _keys_ok(where, b, BUILDS_KEYS)
+        base_m = models.get(d.get("model")) or {}
+        seen = [b.get("default")]
+        if not isinstance(b.get("default"), str) or b["default"] not in ((base_m.get("mib") or {}).get("builds") or []):
+            raise Refused("%s: default %r is not a build its model %s states (mib.builds) — (v)" % (
+                where, b.get("default"), d.get("model")))
+        base = dict(d)
+        base["builds"] = [(b["default"], d["name"])]
+        variants = []
+        for v in b["variants"]:
+            if not isinstance(v, dict):
+                raise Refused("%s: a variant is an object" % where)
+            _keys_ok("%s: variant %s" % (where, v.get("name")), v, VARIANT_KEYS)
+            bv = v.get("build")
+            if not isinstance(bv, str) or not 0 < len(bv) <= BUILD_MAX:
+                raise Refused("%s: a variant's build is an ME 7 version of 1-%d characters (got %r)" % (where, BUILD_MAX, bv))
+            if bv in seen:
+                raise Refused("%s: build %s twice — one variant per build, the default included (v)" % (where, bv))
+            seen.append(bv)
+            vm = models.get(v.get("model")) or {}
+            if vm.get("base") != d.get("model"):
+                raise Refused("%s: variant %s names model %r, which is no delta of the device's model %s (iv)" % (
+                    where, v.get("name"), v.get("model"), d.get("model")))
+            if bv not in ((vm.get("delta") or {}).get("builds") or []):
+                raise Refused("%s: variant %s is build %s, which its model %s does not state (delta.builds)" % (
+                    where, v.get("name"), bv, v.get("model")))
+            e = {k: v[k] for k in v if k != "build"}
+            e["build_of"], e["build"] = d["name"], bv
+            variants.append(e)
+            base["builds"].append((bv, v.get("name")))
+        out.append(base)
+        out.extend(variants)
+    for d in out:
+        if "build_of" not in d and "base" in (models.get(d.get("model")) or {}):
+            raise Refused("device %s names the delta model %s: a delta is a build variant of its base's device, listed in "
+                          "that device's builds (iv)" % (d["name"], d["model"]))
+    return out
+
+
+def _tables_core(doc):
+    """a table document's members an OLT reads (its tables, defined options, modes) — the header's image / sha256 / addresses
+    are the build's, not a difference of shape"""
+    return {k: doc.get(k) for k in ("tables", "defined_options", "modes", "attrs_whole", "classes_whole", "std_types")}
+
+
+def _flatten(models, pr):
+    """the source's models with every DELTA DOCUMENT flattened into a whole model (its base's statements, the delta laid over) —
+    refusals (i), (ii), (iv); _deltas() records each one's base and compiled text values"""
+    import gen_oem_classes
+    _deltas().clear()
+    out = dict(models)
+    for mid, m in sorted(models.items()):
+        if "base" not in m and "delta" not in m:
+            continue
+        where = "model %s" % mid
+        _keys_ok(where, m, DELTA_DOC_KEYS)
+        bid, d = m.get("base"), m.get("delta")
+        if bid not in models:
+            raise Refused("%s: base %r is not a document of models/" % (where, bid))
+        if "base" in models[bid] or "delta" in models[bid]:
+            raise Refused("%s: its base %s is itself a delta — one level: a build is a delta of the device's model (iv)" % (
+                where, bid))
+        if not isinstance(d, dict) or not d:
+            raise Refused("%s: delta is an object of %s" % (where, ", ".join(DELTA_KEYS)))
+        _keys_ok(where + ": delta", d, DELTA_KEYS)
+        if not isinstance(m.get("label"), str) or not m["label"]:
+            raise Refused("%s: a delta document states its label" % where)
+        base = models[bid]
+        f = copy.deepcopy(base)
+        f["id"], f["label"] = mid, m["label"]
+        for k in m:
+            if is_text(k):
+                f[k] = m[k]
+        changed = set()
+        mib = f.setdefault("mib", {})
+        if "builds" in d:
+            bl = d["builds"]
+            if not isinstance(bl, list) or not bl or set(bl) & set(mib.get("builds") or []):
+                raise Refused("%s: delta.builds is a non-empty list of builds the base does not state" % where)
+            mib["builds"] = list(bl)
+        else:
+            raise Refused("%s: delta.builds names the build(s) the delta is" % where)
+        if "tables" in d:
+            t = d["tables"]
+            if not isinstance(t, dict) or not t.get("document"):
+                raise Refused("%s: delta.tables is {document, src}" % where)
+            try:
+                a = gen_oem_classes.load_tables((base.get("tables") or {}).get("document"), pr) if base.get("tables") else {}
+                b = gen_oem_classes.load_tables(t["document"], pr)
+            except gen_oem_classes.Bad as e:
+                raise Refused("%s: %s" % (where, e))
+            if base.get("tables", {}).get("document") == t["document"]:
+                raise Refused("%s: delta.tables names the base's own table document (i)" % where)
+            if _tables_core(a) != _tables_core(b):
+                changed.add("tables")
+            f["tables"] = dict(t)
+        for c, cell in sorted((d.get("identity") or {}).items()):
+            old = (base.get("identity") or {}).get(c)
+            strip = lambda x: {k: v for k, v in (x or {}).items() if not is_text(k)}   # noqa: E731
+            if old is not None and strip(old) == strip(cell):
+                raise Refused("%s: delta.identity %s states the base's own value — the build does not differ there (i)" % (
+                    where, c))
+            f.setdefault("identity", {})[c] = cell
+            changed.add("cell " + c)
+        if "evidence" in d:
+            ev = d["evidence"]
+            if ev not in ("model", "provisional") or ev == mib.get("evidence"):
+                raise Refused("%s: delta.evidence %r — model or provisional, other than the base's (i)" % (where, ev))
+            mib["evidence"] = ev
+            for r in mib.get("classes") or []:
+                if r.get("evidence") and r["evidence"] != ev:
+                    r["evidence"] = ev
+            for u in mib.get("upload") or []:
+                if u.get("evidence") and u["evidence"] != ev:
+                    u["evidence"] = ev
+        text = None
+        if mib.get("file"):
+            try:
+                text = open(os.path.join(pr, "persona", mib["file"]), encoding="utf-8").read()
+            except OSError as e:
+                raise Refused("%s: its base's text %s: %s" % (where, mib["file"], e))
+        if d.get("rows"):
+            if not isinstance(d["rows"], list):
+                raise Refused("%s: delta.rows is a list of rows" % where)
+            stated = {r.get("class") for r in mib.get("classes") or []} | (_text_classes(text) if text else set())
+            for r in d["rows"]:
+                if not isinstance(r, dict) or r.get("class") in stated:
+                    raise Refused("%s: delta.rows: class %r is stated by the base (its text or its rows) — a value of it is a "
+                                  "text value, a row of a class the base states none of (i)" % (
+                                      where, (r or {}).get("class") if isinstance(r, dict) else r))
+                mib.setdefault("classes", []).append(copy.deepcopy(r))
+                changed.add("row %s" % r["class"])
+        values = []
+        if d.get("text_values"):
+            if not text:
+                raise Refused("%s: delta.text_values over a base without a MIB text" % where)
+            ctx = _rows_ctx(f, pr)
+            seen = set()
+            for tv in d["text_values"]:
+                w = "%s: delta.text_values %s.%s@%s" % (where, (tv or {}).get("class"), (tv or {}).get("attr"),
+                                                        (tv or {}).get("id"))
+                if not isinstance(tv, dict) or not all(isinstance(tv.get(k), int) for k in ("class", "id", "attr")) or \
+                        ("hex" in tv) == ("per_unit" in tv) or not 1 <= tv["attr"] <= 16:
+                    raise Refused("%s: {class, id, attr 1-16, hex | per_unit, src}" % w)
+                key = (tv["class"], tv["id"], tv["attr"])
+                if key in seen:
+                    raise Refused("%s: stated twice" % w)
+                seen.add(key)
+                toks = _text_line_tokens(text, tv["class"], tv["id"])
+                if toks is None:
+                    raise Refused("%s: the base's text has no line of that instance" % w)
+                size, kind = _attr_of(_class_info(tv["class"], ctx, w), tv["attr"], w)
+                if "per_unit" in tv:
+                    if not isinstance(tv["per_unit"], str) or not tv["per_unit"].strip():
+                        raise Refused("%s: per_unit is words" % w)
+                    if len(toks) >= tv["attr"]:
+                        raise Refused("%s: per_unit where the base's line states a value — the unit's own replaces no value "
+                                      "of the text (i)" % w)
+                    changed.add("per_unit %s.%s" % (tv["class"], tv["attr"]))
+                    continue
+                try:
+                    b = bytes.fromhex(tv["hex"])
+                except (TypeError, ValueError):
+                    raise Refused("%s: hex is the attribute's bytes as hex" % w)
+                if len(b) != size or kind not in ("num", "str"):
+                    raise Refused("%s: the attribute holds %d bytes (%s), the value %d" % (w, size, kind, len(b)))
+                if len(toks) >= tv["attr"]:
+                    old = toks[tv["attr"] - 1]
+                    try:
+                        ob = int(old, 0).to_bytes(size, "big") if kind == "num" else \
+                            _token_bytes(old)[:size].ljust(size, b"\0")
+                    except (ValueError, OverflowError):
+                        ob = None
+                    if ob == b:
+                        raise Refused("%s: the base's text states this very value — the build does not differ there (i)" % w)
+                tok = "0x" + b.hex() if kind == "num" else _str_token(b)[0]
+                values.append({"class": tv["class"], "id": tv["id"], "attr": tv["attr"], "written": tok})
+                changed.add("value %s.%s" % (tv["class"], tv["attr"]))
+        if not changed - {"cell " + c for c in VERSION_CELLS}:
+            raise Refused("%s: the delta changes nothing but the version cells (%s) — a version-only build is listed in its base "
+                          "%s's mib.builds, never a model of its own (ii)" % (where, ", ".join(VERSION_CELLS), bid))
+        _deltas()[mid] = {"base": bid, "values": values}
+        out[mid] = f
+    return out
+
+
+def source_device(name, pr=HERE):
+    """W1462 FV2: ONE device of the source as the compiler holds it — a build variant expanded, provenance kept (the host tools'
+    reading: never devices.d/<name>.json, which a variant has none of) -> (entry, its model, flattened)"""
+    devs, models, _l, _e = source(pr, labels=False)
+    for d in devs:
+        if d.get("name") == name:
+            return d, models[d["model"]]
+    raise Refused("no device %s in the source" % name)
+
+
 def source(pr=HERE, labels=True):
     """(device entries, {id: model}, label devices, engines) as the source holds them — Refused on a part that does not join.
-    labels False: without labels.json (gen_labels.py writes that file FROM the devices: its view must not need it)"""
+    labels False: without labels.json (gen_labels.py writes that file FROM the devices: its view must not need it).
+    W1462 FV2: a device's build variants are expanded and every delta model flattened (_expand_builds, _flatten)"""
     eg = _load(os.path.join(pr, "engines.json"), pr)
     if not isinstance(eg, dict) or set(eg) - {"about", "engines"} or not isinstance(eg.get("engines"), list):
         raise Refused("engines.json: expected {\"about\", \"engines\": [...]}")
@@ -390,8 +709,11 @@ def source(pr=HERE, labels=True):
         if m.get("format") != MODEL_FORMAT or m.get("id") != mid:
             raise Refused("models/%s.json: an %s document whose id is the file's name" % (mid, MODEL_FORMAT))
         id_ok("models/%s.json" % mid, "the model's id", mid)   # (lib_dist-mutant: id_model)
-        _keys_ok("model %s" % mid, m, MODEL_KEYS)
+        if "base" not in m and "delta" not in m:
+            _keys_ok("model %s" % mid, m, MODEL_KEYS)
         models[mid] = m
+    devs = _expand_builds(devs, models)   # (W1462 FV2: before the names are joined — a variant's name is a name)
+    models = _flatten(models, pr)
     names = {}
     for kind, lst in (("device", devs), ("label device", lb["devices"]), ("engine", eg["engines"])):
         for e in lst:
@@ -457,9 +779,11 @@ def source(pr=HERE, labels=True):
             if f is None:
                 continue
             f = f if ext == ".ini" else f + ext
-            if f in named and ext == ".ini":
+            variant_text = ext == ".ini" and f in named and (_deltas().get(mid) or {}).get("base") == named[f]
+            if f in named and ext == ".ini" and not variant_text:
+                # (W1462 FV2: a build variant is its base's text with its values laid over — the one text, never a copy)
                 raise Refused("%s/%s is named by two models (%s, %s): one text per model" % (sub, f, named[f], mid))
-            if f in named and not same_build(models[named[f]], m):
+            if f in named and not variant_text and not same_build(models[named[f]], m):
                 # W1334 §5.3 THE SHAPE: a table document is one per BUILD and may be named by every model of that build (a
                 # build under another configuration is another model) — never by a model of another build
                 raise Refused("%s/%s is named by a model of another build (%s, %s): one table document per build — a model "
@@ -2400,6 +2724,10 @@ def lower_entry(d, mid):
             out[k] = d[k]
     _texts(out, d, ("evidence", "evidence_from", "match"))
     out["model"] = mid
+    if d.get("builds"):   # W1462 FV2: the device's builds, the default first — what the unit's build rule picks among
+        out["builds"] = [{"build": b, "name": n} for b, n in d["builds"]]
+    if d.get("build_of"):
+        out["build_of"], out["build"] = d["build_of"], d["build"]
     _texts(out, d, ("lines", "operators", "router_advice"))
     if d.get("provisional_in_force"):   # (W1443 PF: what the loader reads — the owner's words stay in the source)
         out["provisional_in_force"] = {"by": d["provisional_in_force"]["by"], "date": d["provisional_in_force"]["date"]}
@@ -2427,6 +2755,8 @@ def lower_model(m, engines, what, pr=HERE, tpls=None):
         _put(out, "identify", m["identify"], m.get("identify_src"))
     if "file" in (m.get("mib") or {}):          # (W1334 §5.3 3a: a not-decoded instance set lowers to nothing)
         _put(out, "mib", m["mib"]["file"], m["mib"].get("src"))
+        if (_deltas().get(m["id"]) or {}).get("values"):   # W1462 FV2: the build's values over its base's text
+            out["mib_values"] = [dict(v) for v in _deltas()[m["id"]]["values"]]
         _put(out, "router_point", sp["class"], sp.get("src"))
     elif "class" in sp:
         _put(out, "uni_type", UNI_OF_CLASS[sp["class"]], sp.get("src"))
@@ -2822,6 +3152,51 @@ def device_views(pr=HERE):
     return out
 
 
+def _shape_of(mod, pr):
+    """a compiled model's statements an OLT can tell apart: everything but its id, its provenance texts, the version cells and
+    the table document's file (its members instead: _tables_core) — W1462 FV2 refusal (iii)"""
+    import gen_oem_classes
+
+    def strip(x):
+        if isinstance(x, dict):
+            return {k: strip(v) for k, v in x.items() if not is_text(k)}
+        if isinstance(x, list):
+            return [strip(v) for v in x]
+        return x
+    s = strip({k: v for k, v in mod.items() if k not in ("id", "oem_tables", "_rows_doc")})
+    if isinstance(s.get("cells"), dict):
+        s["cells"] = {k: v for k, v in s["cells"].items() if k not in VERSION_CELLS}
+    elif isinstance(s.get("cells"), list):
+        s["cells"] = [c for c in s["cells"] if not (isinstance(c, dict) and c.get("id") in VERSION_CELLS)]
+    t = (mod.get("oem_tables") or {}).get("file")
+    try:
+        s["_tables"] = _tables_core(gen_oem_classes.load_tables(t, pr)) if t else None
+    except gen_oem_classes.Bad:
+        s["_tables"] = t
+    rd = mod.get("_rows_doc")
+    s["_rows"] = strip({k: v for k, v in rd.items() if k not in ("id",)}) if isinstance(rd, dict) else None
+    return json.dumps(s, sort_keys=True, ensure_ascii=False)
+
+
+def builds_dup_ok(entries, mods, pr=HERE):
+    """W1462 FV2 refusal (iii): two models of ONE device (its base and its build variants) whose compiled statements differ only
+    in the version cells — a version-only build is listed in the base's mib.builds"""
+    by = {m["id"]: m for m in mods}
+    dev = {d["name"]: d for d in entries}
+    for e in entries:
+        seen = {}
+        for x in e.get("builds") or []:
+            mid = (dev.get(x["name"]) or {}).get("model")
+            if mid not in by:
+                continue
+            k = _shape_of(by[mid], pr)
+            if k in seen:
+                raise Refused("device %s: builds %s and %s compile to the same statements but for the version cells — a "
+                              "version-only build is listed in the base's mib.builds, never a model of its own (iii)" % (
+                                  e["name"], seen[k], x["build"]))
+            seen[k] = x["build"]
+
+
 def merge(pr=HERE):
     """the library with its provenance: {"format": 4, "devices": [entries], "models", "families"} — every model ITS OWN
     statements, every family its own (W1334 §5.5 THE COMPILE RULE)"""
@@ -2843,6 +3218,7 @@ def merge(pr=HERE):
     if len(set(ids)) != len(ids):
         raise Refused("two models with the id %s" % next(i for i in ids if ids.count(i) > 1))
     out = {"format": FORMAT, "devices": entries, "models": mods, "families": [lower_engine(e) for e in eg]}
+    builds_dup_ok(entries, mods, pr)   # (W1462 FV2 refusal (iii))
     fid = fidelity_of(pr)   # (W1446 FL: each device's fidelity entry, the asks table once)
     if fid is not None:
         names = {e["name"] for e in entries}
@@ -3036,8 +3412,12 @@ def selftest():
             json.dump(d, open(path, "w", encoding="utf-8"))
 
         def pick(p, sub, want):
-            for f in sorted(os.listdir(os.path.join(p, sub))):
-                if want(json.load(open(os.path.join(p, sub, f)))):
+            docs = [(f, json.load(open(os.path.join(p, sub, f)))) for f in sorted(os.listdir(os.path.join(p, sub)))]
+            for f, d in docs:
+                # (W1462 FV2: a delta document and a device with builds plant no other fault)
+                if "base" in d or d.get("builds"):
+                    continue
+                if want(d):
                     return "%s/%s" % (sub, f)
             raise Refused("no %s entry to plant the fault in" % sub)
 
@@ -3324,7 +3704,10 @@ def selftest():
         # one). A device whose model has ROWS is counted APART (W1334 §5.8 part M13): it is never lifted — below
         engines = {e["name"]: e for e in eg}
         pl = fresh()
-        pf = model(pl, lambda m: leavable(pl, m, True) and (m.get("mib") or {}).get("file"))
+        bases = {json.load(open(os.path.join(pl, "models", f))).get("base") for f in os.listdir(os.path.join(pl, "models"))}
+        # (W1462 FV2: never the model a build variant is a delta of — the plant drops its mib.builds, which its device's default
+        #  names)
+        pf = model(pl, lambda m: leavable(pl, m, True) and (m.get("mib") or {}).get("file") and m.get("id") not in bases)
         # (W1443 GD: no shipped model with a family fact to leave is row-less any more — the planted copy's text model is
         #  taken WITHOUT its rows, which beside a text are presentation only: a row-less model, as the lift needs)
         edit(pl, pf, lambda m: [m["mib"].pop(k, None) for k in ("classes", "upload", "configuration", "builds", "evidence")])
@@ -3478,6 +3861,7 @@ def selftest():
                                                "" if ok else ": out %s laid %s gone %s back %s" % (rc_out, laid, rc_gone,
                                                                                                      rc_back)))
     bad += rows_selftest()
+    bad += builds_selftest()
     bad += selftest_m12()
     bad += selftest_m14()
     bad += selftest_m15()
@@ -3552,6 +3936,101 @@ def _same_build(m, build):
     states them as a model with rows does; one table document per build)"""
     m["tables"] = {"document": "synth_tables", "src": "planted"}
     m["mib"].update(configuration={"board": {"v": "planted", "kind": "product", "src": "planted"}}, builds=[build])
+
+
+def builds_selftest():
+    """W1462 FV2: THE BUILDS OF ONE DEVICE — the shipped G-010G-R (one device, two delta variants) compiles; each of the five
+    refusals (i)-(v) refuses its planted copy, naming its clause; and the flatten lays exactly the delta (control)"""
+    bad = 0
+    base, v55, v67 = "cig_3FE49717AOCK38", "cig_3FE49717AOCK55", "cig_3FE49717AOCK67"
+    with tempfile.TemporaryDirectory(prefix="lib_dist_builds.") as t:
+        def fresh():
+            p = os.path.join(t, "pr")
+            if os.path.isdir(p):
+                shutil.rmtree(p)
+            os.mkdir(p)
+            for f in ("engines.json", "labels.json"):
+                shutil.copy(os.path.join(HERE, f), p)
+            for sub in ("devices.d", "models", "persona", "oem_tables"):
+                shutil.copytree(os.path.join(HERE, sub), os.path.join(p, sub))
+            return p
+
+        def edit(p, rel, fn):
+            path = os.path.join(p, rel)
+            d = json.load(open(path, encoding="utf-8"))
+            fn(d)
+            json.dump(d, open(path, "w", encoding="utf-8"))
+
+        def say(ok, what):
+            print("  %-6s builds: %s" % ("PASS" if ok else "FAIL", what))
+            return 0 if ok else 1
+
+        def refused(plant, clause, what):
+            p = fresh()
+            plant(p)
+            try:
+                merge(p)
+            except Refused as e:
+                return say(clause in str(e), "%s: %s" % (what, str(e)[:150]))
+            return say(False, "%s: compiled — the refusal %s did not hold" % (what, clause))
+        # the control: the shipped library — the base, its two variants, the flatten's laying
+        try:
+            lib = merge(HERE)
+            dev = {d["name"]: d for d in lib["devices"]}
+            mods = {m["id"]: m for m in lib["models"]}
+            ok = [x["name"] for x in dev["g010g_r"].get("builds", [])] == ["g010g_r", "g010g_r_aock55", "g010g_r_aock67"] and \
+                dev["g010g_r_aock55"].get("build_of") == "g010g_r" and "match" not in dev["g010g_r_aock55"] and \
+                mods[v55]["mib"] == mods[base]["mib"] and \
+                mods[v55].get("mib_values") == [{"class": 65296, "id": 0, "attr": 11, "written": "0x00000011"}] and \
+                mods[v55]["cells"]["7.0.1"]["text"] == "3FE49717AOCK55" and \
+                {k: v for k, v in mods[v55]["cells"].items() if k != "7.0.1"} == \
+                {k: v for k, v in mods[base]["cells"].items() if k != "7.0.1"}
+            bad += say(ok, "control: the G-010G-R is one device with two build variants, each its base's text and cells with "
+                           "only its delta (AOCK55: 7.0.1 and 65296.11)")
+        except Refused as e:
+            bad += say(False, "control: the shipped library: %s" % e)
+        d55 = "models/%s.json" % v55
+        bad += refused(lambda p: edit(p, d55, lambda m: m["delta"]["identity"].update(
+            {"7.0.5": json.load(open(os.path.join(p, "models", base + ".json")))["identity"]["7.0.5"]})), "(i)",
+            "(i) a delta cell equal to the base's")
+        bad += refused(lambda p: edit(p, d55, lambda m: m["delta"]["text_values"][0].update(hex="00000021")), "(i)",
+                       "(i) a delta text value equal to the base text's")
+        bad += refused(lambda p: edit(p, d55, lambda m: [m["delta"].pop(k) for k in ("tables", "text_values")]), "(ii)",
+                       "(ii) a delta changing nothing but its version")
+        # (iii) after the compile: the variant's model made its base's but for its id and version cell
+        try:
+            lib = merge(HERE)
+            mods = [dict(m) for m in lib["models"]]
+            b0 = next(m for m in mods if m["id"] == base)
+            dup = copy.deepcopy(b0)
+            dup["id"] = v55
+            dup["cells"] = dict(dup["cells"], **{"7.0.1": {"text": "3FE49717AOCK55"}})
+            mods = [dup if m["id"] == v55 else m for m in mods]
+            try:
+                builds_dup_ok(lib["devices"], mods, HERE)
+                bad += say(False, "(iii) two compiled models differing only in 7.0.1: not refused")
+            except Refused as e:
+                bad += say("(iii)" in str(e), "(iii) two compiled models differing only in 7.0.1: %s" % str(e)[:120])
+            builds_dup_ok(lib["devices"], lib["models"], HERE)
+            bad += say(True, "(iii) control: the shipped variants are told apart")
+        except Refused as e:
+            bad += say(False, "(iii) control: %s" % e)
+        bad += refused(lambda p: (edit(p, "models/%s.json" % v67, lambda m: m.__setitem__("base", v55)),
+                                  edit(p, "devices.d/g010g_r.json", lambda d: d["builds"].__setitem__(
+                                      "variants", [v for v in d["builds"]["variants"] if v["build"] != "3FE49717AOCK67"]))),
+                       "itself a delta", "(iv) a base that is itself a delta")
+        bad += refused(lambda p: edit(p, "models/%s.json" % v67, lambda m: m.__setitem__("base", v55)), "no delta of the device",
+                       "(iv) a variant whose model is a delta of another model")
+        bad += refused(lambda p: (edit(p, "devices.d/g010g_r.json", lambda d: d["builds"].__setitem__(
+            "variants", [v for v in d["builds"]["variants"] if v["build"] != "3FE49717AOCK55"])),
+            json.dump({"name": "lone55", "label": "planted", "oem": "planted", "evidence": "provisional", "model": v55,
+                       "lines": []}, open(os.path.join(p, "devices.d", "lone55.json"), "w"))), "(iv)",
+            "(iv) a device naming a delta model directly")
+        bad += refused(lambda p: edit(p, "devices.d/g010g_r.json", lambda d: d["builds"]["variants"][1].__setitem__(
+            "build", "3FE49717AOCK55")), "(v)", "(v) one build twice")
+        bad += refused(lambda p: edit(p, "devices.d/g010g_r.json", lambda d: d["builds"].__setitem__(
+            "default", "3FE49717AOCK12")), "(v)", "(v) a default its model does not state")
+    return bad
 
 
 def rows_selftest():
@@ -3837,7 +4316,7 @@ def rows_selftest():
             ("values_not_decoded's check skipped", '        if vnd and ev == "model" and c not in eo:\n', "        if False:\n",
              V, lambda m: of(m, 131)["per_unit"].pop("4")),
             ("one table document per build ignored",
-             "            if f in named and not same_build(models[named[f]], m):\n", "            if False:\n",
+             "            if f in named and not variant_text and not same_build(models[named[f]], m):\n", "            if False:\n",
              C2, lambda m: m["mib"].update(builds=["SYNTH9"])),
             ("the presented-attribute check taken out",
              '            if raw and not any(a["n"] == n and a["option"] in ctx["defined"] for t in raw for a in t["attrs"]):\n',

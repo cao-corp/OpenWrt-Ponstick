@@ -18,13 +18,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sbx_mut as sm  # noqa: E402
 
 ROWS = "dm_auth_cli_clear|dm_auth_cli_set"
-FOLLOW = "\tif (identity_follow()) D.tail_dirty = true;"
+# status_tick's re-read (W1455 EE2 made its body a block: a moved field also restarts the snapshot's settle wait — the needles follow the code)
+FOLLOW = "\tif (identity_follow()) {"
+REBUILD = "\t\tD.tail_dirty = true;\n\t\tD.snap_at = D.now + SFP_SNAP_SETTLE_MS;"
 # (name, file under src/sfp_i2c, old text (must occur exactly once), new text, rows that must go UNEXPECTED)
 MUTANTS = [
     # the old refresh rule (r674): the identity copy re-read only at start, on SIGHUP and after a host write
-    ("old_refresh_rule", "sfp_daemon.c", FOLLOW, "\tif (0 && identity_follow()) D.tail_dirty = true;", ROWS.split("|")),
+    ("old_refresh_rule", "sfp_daemon.c", FOLLOW, "\tif (0 && identity_follow()) {", ROWS.split("|")),
     # re-read, but the tail not rebuilt: the document keeps the old value until the next event or the stop
-    ("follow_no_rebuild", "sfp_daemon.c", FOLLOW, "\tidentity_follow();", ROWS.split("|")),
+    ("follow_no_rebuild", "sfp_daemon.c", REBUILD, "\t\tD.snap_at = D.now + SFP_SNAP_SETTLE_MS;", ROWS.split("|")),
 ]
 
 

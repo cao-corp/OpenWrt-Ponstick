@@ -75,6 +75,13 @@ int sfp_a0_source_live(void);
 bool sfp_load_needed(void);
 int sfp_eeprom_load(void);
 int sfp_wp_apply_sdk(int minor);
+/* W1455 part EE2: env sfp_snapshot := what the module serves now (addr: what each bank answers; the monitor's D.addr), written only
+ * when it differs from the stored value (1 written, 0 nothing to do, -1 not done). The EEPROM monitor (sfp_daemon.c snap_at) calls
+ * it SFP_SNAP_SETTLE_MS after the last event that can change what is served, or at its stop (EE2b: one write per settled change) */
+#define SFP_SNAP_SETTLE_MS 30000u
+int sfp_snapshot_sync(const u8 addr[2]);
+/* the stored value as known from the caller's current env read (the monitor's start-up one), for sfp_snapshot_sync's compare */
+void sfp_snapshot_note_stored(void);
 
 /* -t / the daemon's Realtime Values (sfp_dev.c) */
 void sfp_print_values(const char *name, bool raw, const u16 v[5]);

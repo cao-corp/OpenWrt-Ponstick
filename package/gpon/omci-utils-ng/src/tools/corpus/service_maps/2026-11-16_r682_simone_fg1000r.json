@@ -1,12 +1,13 @@
 {
  "about": "omcid's Service Map (var/run/omci-ng/service_map.json) at the session's end, without compiled_ms / mib_gen: the corpus gate's axis service_map",
  "pinned_from": {
-  "commit": "4ce8b41db",
-  "run": "/home/pedro/ma5671a_scratch_keep/agents/REL/r694/corpus_gate_4ce8/run",
-  "why": "W1444 join (2026-12-03): the Service Map goldens of the seven sessions no declaration names predate the members not_run / not_run_more and service_check.armed_by / reason / since_s / state (W1439 SM, W1440: the check arms at start and answers unavailable while its observer is blind, TASKS #692); every other axis of these sessions is SAME on master 4ce8b41db"
+  "commit": "aabe8a9a4",
+  "run": "/home/pedro/ma5671a_scratch_keep/agents/REL/master_runs/tmp/cg/run",
+  "why": "W1451 QQ3 (TASKS #822): every map gains delivery.outer and local.tvlan[].router_outer (null on these sessions) \u2014 the owner's outer tag described; nothing programmed moves"
  },
  "service_map": {
   "conflicts": [],
+  "double_tagged": "dropped",
   "lan": {
    "bridge": 1,
    "port": 1,
@@ -48,7 +49,6 @@
    "proto": null,
    "reason": "observer_unavailable",
    "requests": 0,
-   "since_s": 398274,
    "state": "unavailable",
    "vid": null,
    "watch_on": false
@@ -68,7 +68,8 @@
     "delivery": {
      "by": "engine",
      "choice": "vlan",
-     "olt_vid": 7
+     "olt_vid": 7,
+     "outer": null
     },
     "ds": [
      {
@@ -206,6 +207,7 @@
      "vid": 101
     },
     "rules": [],
+    "stacked": [],
     "stored": false,
     "us": [
      {
@@ -230,7 +232,8 @@
     "delivery": {
      "by": "engine",
      "choice": "untagged",
-     "olt_vid": null
+     "olt_vid": null,
+     "outer": null
     },
     "ds": [
      {
@@ -295,6 +298,7 @@
      "vid": "untagged"
     },
     "rules": [],
+    "stacked": [],
     "stored": false,
     "us": [
      {

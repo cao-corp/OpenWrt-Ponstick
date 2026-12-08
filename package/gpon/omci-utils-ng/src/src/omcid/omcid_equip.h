@@ -130,6 +130,11 @@ void omcid_omcc_version_set(u8 v);   /* stock2 0x408318: 0x80..0x86, 0x96, 0xA0.
 				       * take 0x86's bit 0x040 (OMCID-FIX(omcc 80 and 81)) — the stored version stays the given one */
 bool omcid_omcc_known(u32 v);        /* v is one of the versions above (else omcid reports 0x82) */
 u8   omcid_omcc_version(void);
+/* W1462 AO4: THE OMCC VERSION ONU2-G attribute 2 PRESENTS — ONE statement, read by the attribute itself (its init and its Get),
+ * the speed-limit unit (td_unit.omcc) and omcid.json (omcc_version.presented): the identity's cell in force (cell >= 0: a layer's —
+ * the model's, the family's, the custom profile's, the one learned on the line), else the version the module runs */
+u8   omcid_omcc_presented_of(int cell, u8 run);
+u8   omcid_omcc_presented(void);   /* the live one: the applied identity's cell, else the version run now */
 u32  omcid_omcc_bit(void);           /* the one-hot bit */
 bool omcid_omcc_supports(u32 mask);  /* stock2 0x4086a0: (bit & mask) != 0 */
 /* ONU-G traffic management option as the last ONU-G update left it (stock2 ctx+2028). GEM-CTP reads the option through

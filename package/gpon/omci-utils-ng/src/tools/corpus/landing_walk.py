@@ -295,6 +295,8 @@ NOT_LIVE = {
 LOOP_CALLS = {
     "omcid_alarm_tick": ("periodic", "the alarm / ARC / loop-detection timers (loop detection sends a frame every interval)"),
     "omcid_pm_tick": ("periodic", "the PM collection, once a second (pm_last + 1000 ms)"),
+    "rxlow_tick": ("periodic", "the 1490 nm reading logged once a second while the low-Rx alarm stays raised, at most 30 lines: three "
+                   "optic CLI gets that only copy driver state"),
     "omcid_swimage_tick": ("periodic", "the OLT-image capture's memory check, a read every 5 s at most"),
     "mib_copy_expire": ("periodic", "the MIB upload copy's timeout"),
     "omci_mcc_tick": ("periodic", "the multicast core's due timers (aging, the 1-s refresh)"),
@@ -321,6 +323,9 @@ LOOP_CALLS = {
     "omci_mcc_sys_rx": ("event", "one IGMP / MLD frame"),
     "omcid_det_rx": ("event", "the detectors see one OLT frame"),
     "omcid_ubus_sys_service": ("request", "ubusd: a client's call (the runner's `cli` commands in a replay)"),
+    "omcid_sys_swstream_service": ("request", "the image stream's socket: a reader attaching, its report, bytes due to it (no driver "
+                                   "request: omcid_swstream.c is pure, the SYS side sends and receives on unix sockets)"),
+    "omcid_sys_swstream_pollfds": ("plumbing", "the image stream's descriptors"),
     "omcid_ubus_api_step": ("request", "one deferred API request"),
     "omcid_glue_ubus_take": ("request", "a reload / re-register a ubus call asked for"),
     "rq_push": ("plumbing", "queues a request"), "rq_pop": ("plumbing", "takes a queued request"),
@@ -437,7 +442,7 @@ TIME_DRIVEN = (
     ('FIO_LAN_PORT_CAPABILITY_CFG_GET', ('omcid_api_uni.c pptp_config',), ('doc_tick', 'omci_mcc_tick', 'omcid_alarm_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
     ('FIO_LAN_PORT_CAPABILITY_CFG_SET', ('omcid_api_uni.c pptp_config',), ('doc_tick', 'omci_mcc_tick', 'omcid_alarm_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
     ('FIO_LAN_PORT_CFG_GET', ('omcid_api_uni.c lan_cfg_get',), ('doc_tick', 'omci_mcc_tick', 'omcid_alarm_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
-    ('FIO_LAN_PORT_CFG_SET', ('omcid_api_uni.c omci_api_pptp_ethernet_uni_destroy', 'omcid_api_uni.c pptp_config'), ('doc_tick', 'omci_mcc_tick', 'omcid_alarm_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
+    ('FIO_LAN_PORT_CFG_SET', ('omcid_api_uni.c omci_api_lan_frame_extra_set', 'omcid_api_uni.c omci_api_pptp_ethernet_uni_destroy', 'omcid_api_uni.c pptp_config'), ('doc_tick', 'omci_mcc_tick', 'omcid_alarm_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
     ('FIO_LAN_PORT_DISABLE', ('omcid_api_uni.c omci_api_pptp_ethernet_uni_disabled',), ('doc_tick', 'omci_mcc_tick', 'omcid_alarm_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
     ('FIO_LAN_PORT_ENABLE', ('omcid_api_uni.c omci_api_pptp_ethernet_uni_enabled',), ('doc_tick', 'omci_mcc_tick', 'omcid_alarm_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),
     ('FIO_LAN_PORT_LOOP_DETECTION_CFG_SET', ('omcid_me_loopdet.c ld_api_update',), ('doc_tick', 'omci_mcc_tick', 'omcid_alarm_tick', 'omcid_pm_tick', 'omcid_svc_tick', 'omcid_tv_tick')),

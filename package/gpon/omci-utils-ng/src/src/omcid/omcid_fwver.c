@@ -615,23 +615,33 @@ bool omcid_fwver_stream_result(struct omcid_fwver_stream *s, struct omcid_fwver 
 	return s->done == OMCID_FWVER_STREAM_READ;
 }
 
+const u8 *omcid_fwver_stream_head(const struct omcid_fwver_stream *s, u32 *n)
+{
+	*n = s->pos < OMCID_FWVER_HEAD ? s->pos : OMCID_FWVER_HEAD;
+	return s->head;
+}
+
 /* ================================================================================ words */
 const char *omcid_fwver_format_name(u8 f)
 {
-	static const char *const n[] = { NULL, "uimage", "cramfs", "unknown" };
+	static const char *const n[] = { NULL, "uimage", "cramfs", "unknown", "hwnp", "zte_header", "copyright_header",
+					 "skyworth_hdr2", "skyworth_g7220", "vsol_header", "mitrastar_header", "sercomm_tail",
+					 "dlink_tar" };
 	return f < ARRAY_LEN(n) ? n[f] : NULL;
 }
 
 const char *omcid_fwver_source_name(u8 s)
 {
-	static const char *const n[] = { NULL, "uimage_trailer", "cramfs_sys_cfg" };
+	static const char *const n[] = { NULL, "uimage_trailer", "cramfs_sys_cfg", "hwnp_derived", "header_field", "tail", "shape",
+					 "owner" };
 	return s < ARRAY_LEN(n) ? n[s] : NULL;
 }
 
 const char *omcid_fwver_why_name(u8 w)
 {
 	static const char *const n[] = { NULL, "not_kept", "no_known_format", "cramfs_malformed", "truncated", "no_sys_cfg",
-					 "sys_cfg_unreadable", "no_swver", "swver_too_long", "read_error", "limit", "stream_passed" };
+					 "sys_cfg_unreadable", "no_swver", "swver_too_long", "read_error", "limit", "stream_passed",
+					 "no_field", "release_not_derived", "shape_ambiguous", "too_short" };
 	return w < ARRAY_LEN(n) ? n[w] : NULL;
 }
 
@@ -644,6 +654,10 @@ const char *omcid_fwver_why_text(u8 w)
 					 "a cramfs whose /etc/sys.cfg has no SWVER= line",
 					 "a cramfs whose SWVER is longer than ME 7's 14 bytes", "the kept copy could not be read",
 					 "a cramfs past the reader's bounds",
-					 "a cramfs whose /etc/sys.cfg had already gone by when the reader learned where it was" };
+					 "a cramfs whose /etc/sys.cfg had already gone by when the reader learned where it was",
+					 "a known container whose version field holds no text",
+					 "an HWNP release string not of the shape V<d>00R<ddd>C<dd>SPC<ddd>",
+					 "several different strings of the presented versions' shape",
+					 "too short to be a firmware image" };
 	return w < ARRAY_LEN(n) ? n[w] : "";
 }

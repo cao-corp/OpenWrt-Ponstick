@@ -40,7 +40,13 @@ struct omcid_library;            /* W1091: omcid_library.h */
 
 /* where a value came from (the status document's "source") */
 enum omcid_src { OMCID_SRC_DEFAULT = 0, OMCID_SRC_AUTO, OMCID_SRC_UCI, OMCID_SRC_ARGV,
-                 OMCID_SRC_PERSONA };   /* TASKS #687: the base's (the device in force: its template, its IOP mask) */
+                 OMCID_SRC_PERSONA,     /* TASKS #687: the base's (the device in force: its template, its IOP mask) */
+                 OMCID_SRC_LINE };      /* W1462 AO2: the OMCC version learned on this line (gpon.onu.omcc_learned) */
+/* W1462 AO2: what became of the learned OMCC version (struct omcid_cfg.learn): none stored · in force · stored for another model
+ * (its `for` is not the model in force) · outranked by the owner (his option, his custom profile's switch on the row) · refused
+ * (not a version THE validator takes) */
+enum { OMCID_LEARN_NONE = 0, OMCID_LEARN_IN_FORCE, OMCID_LEARN_OTHER_MODEL, OMCID_LEARN_OWNER, OMCID_LEARN_REFUSED };
+const char *omcid_learn_state_name(u8 st);
 
 /* W855: the log level's ONE range. omcid_dbg_level_set (the pipe's `dls`, main's -d) takes 0..4 (OMCI_DBG_MSG 0 .. OMCI_DBG_OFF
  * 4) and refuses 5 and up; until W855 the configuration reader accepted one digit 0-7 and the reload 0..4, so a stored 5
@@ -332,6 +338,10 @@ struct omcid_cfg {
 	 * with the profile's other items — W1334 §5.6, part O3) */
 	bool omcc_bad;               /* gpon.onu.omcc_version set but not a version omcid knows */
 	char omcc_raw[72];           /* its text as read */
+	/* W1462 AO2: THE OMCC VERSION LEARNED ON THIS LINE — the module's own options (gpon.onu.omcc_learned, _for, _was; never the
+	 * owner's omcc_version), as read; learn = OMCID_LEARN_* (the cell loop decides it: owner > learned > model > family) */
+	char learn_v[8], learn_for[48], learn_was[8];
+	u8   learn;
 	char iop_word[16];           /* the -i word handed over: the mask in decimal */
 	char soe_owner[16];          /* W1447 part USO: gpon.onu.start_offset as stored ("" = not set) */
 	bool soe_learn;              /* ... gpon.onu.start_offset_learn's truth (gk_flag: default on) */
@@ -342,6 +352,7 @@ struct omcid_cfg {
 	 * download mode (olt_fw_download). Never published (the versions are identity, D12 personal). (W1334 §5.6 part O2:
 	 * gpon.onu.tm_option and gpon.onu.ident_pad are read no more — the custom profile's cell 256.4; a value's own padding) */
 	char olt_fw_download[24];
+	char olt_fw_version[96];     /* W1451 FWB: gpon.onu.olt_fw_version as read (an identity text: "\xHH" escapes), "" = none */
 	char omcid_version[96], omcid_version2[96];
 	/* TASKS #672 (W970 §2.1, W972): the local intent — gpon.onu.uvlan / tvlan / mgmt_vlan as read (vi_core.c's sizes) and
 	 * parsed by omcid_svc_intent_parse at every resolve; the daemon hands `intent` to omcid_svc_intent_set when this

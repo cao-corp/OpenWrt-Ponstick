@@ -38,7 +38,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gpon-pon-watch
 PKG_VERSION:=2.0
-PKG_RELEASE:=74
+PKG_RELEASE:=79
 # W1334 part G1b (the second reader): what the logger COMPILES IN from omci-utils-ng's staging files — the stripper, proc_spawn,
 # THE option validator with the registry (libomng_keys.a: a custom profile's report classes, every `uci show` value judged), the
 # identity decoder and the tables' headers. A change of any re-prepares and rebuilds this package (include/package.mk rdep over

@@ -15,7 +15,9 @@ since no option carries bits), each {key: "iop_mask", bit word known src label d
 flags (a set of GK_ names) · judge ("line" when omitted, else credential router tv reboot) · kind (uint num enum flag … : the GKF_
 name in lower case) · lo hi (int, 0 when omitted) · arg def (str or None) · side (olt router module) · meaning detail when verify
 risk also (str or None; GK_PART = "\\f"; GK_T() transparent) · bits ([] or [{bit word known src label detail when verify risk}]) ·
-report (str or None: a custom profile's option's class in a report, W1334 part G1b) · line (the row's line in the header).
+report (str or None: a custom profile's option's class in a report, W1334 part G1b) · line (the row's line in the header) ·
+W1461 LR1, the last-resort list: rescue untested (bool) · stage helps tech suggest (str or None); a bit row carries them too
+(rescue True: every bit is one).
 report_findings(rows) -> the `report` column's rule (W1334 part G1b: every gpon.@profile.* row classed, no other row).
 LIMITATIONS: it reads the C grammar the table uses — string literals, GK_T(), GK_PART, NULL, numbers, true / false, identifiers
 joined by |, a cast before a brace list — and raises Broken on anything else, never guesses; it reads the SOURCE, so what a build
@@ -27,7 +29,7 @@ HEADER = os.path.join(HERE, "..", "src", "common", "gpon_keys.h")
 START = "const struct gpon_key GPON_KEYS[] = {"
 TOKEN = re.compile(r'\s+|/\*.*?\*/|//[^\n]*|"(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z0-9_]*|0x[0-9a-fA-F]+u?|\d+u?|[{}()\[\],=.|]', re.S)
 TEXT_FIELDS = ("meaning", "detail", "when", "verify", "risk", "also", "label", "src", "word", "key", "trigger", "effect",
-               "owner", "reader", "arg", "def")
+               "owner", "reader", "arg", "def", "stage", "helps", "tech", "suggest")
 
 
 class Broken(Exception):
@@ -177,7 +179,8 @@ def iop_bits(text, min_rows=3):
 
 def norm(r, line):
     unknown = set(r) - {"key", "trigger", "effect", "owner", "reader", "flags", "judge", "kind", "lo", "hi", "arg", "def", "side",
-                        "meaning", "detail", "when", "verify", "risk", "also", "label", "bits", "report"}
+                        "meaning", "detail", "when", "verify", "risk", "also", "label", "bits", "report",
+                        "rescue", "stage", "helps", "tech", "untested", "suggest"}
     if unknown or "key" not in r:
         raise Broken("gpon_keys.h line %d: a row with member(s) %s, or without a key" % (line, sorted(unknown)))
     fl = r.get("flags", set())
@@ -190,7 +193,8 @@ def norm(r, line):
             continue                         # the end row
         bits.append({"key": r["key"], "bit": b["bit"], "word": b.get("word"), "known": bool(b.get("known")), "src": b.get("src"),
                      "label": b.get("label"), "detail": b.get("detail"), "when": b.get("when"), "verify": b.get("verify"),
-                     "risk": b.get("risk")})
+                     "risk": b.get("risk"), "rescue": bool(b.get("known")), "stage": b.get("stage"), "helps": b.get("helps"),
+                     "tech": b.get("tech"), "untested": bool(b.get("untested")), "suggest": b.get("suggest")})
     lower = lambda v, pre, d: d if v is None else (v[len(pre):].lower() if isinstance(v, str) and v.startswith(pre) else  # noqa: E731
                                                      (_ for _ in ()).throw(Broken("gpon_keys.h line %d: %r is no %s*" % (line, v, pre))))
     return {"key": r["key"], "trigger": r.get("trigger"), "effect": r.get("effect"), "owner": r.get("owner"),
@@ -198,7 +202,10 @@ def norm(r, line):
             "kind": lower(r.get("kind"), "GKF_", None), "lo": r.get("lo", 0), "hi": r.get("hi", 0), "arg": r.get("arg"),
             "def": r.get("def"), "side": lower(r.get("side"), "GKS_", None), "meaning": r.get("meaning"),
             "detail": r.get("detail"), "when": r.get("when"), "verify": r.get("verify"), "risk": r.get("risk"),
-            "also": r.get("also"), "label": r.get("label"), "bits": bits, "report": r.get("report"), "line": line}
+            "also": r.get("also"), "label": r.get("label"), "bits": bits, "report": r.get("report"), "line": line,
+            # W1461 LR1: the last-resort list's members (gpon_keys.h COLUMNS)
+            "rescue": bool(r.get("rescue")), "stage": r.get("stage"), "helps": r.get("helps"), "tech": r.get("tech"),
+            "untested": bool(r.get("untested")), "suggest": r.get("suggest")}
 
 
 # W1334 part G1b: the `report` column (gpon_keys.h COLUMNS) — every custom profile option's row carries one, no other row does

@@ -1,6 +1,6 @@
 {
  "_source": {
-  "what": "W1170 (TASKS #750): the Service Map OUR omcid's compile WROTE (/var/run/omci-ng/service_map.json) at the end of corpus_run.py's replay of 2026-11-08_r678_laz (Laz, Huawei OLT; prepare --labels head at 6a5ee544, run --image head), pid nulled — five unicast services and the unbridged multicast service mc:0x0001 (traffic unknown, no_bridge_port: no bridge port to count on). W1180 (TASKS #754): each multicast service's `traffic.sent` (null: a bridge-port count has no upstream side) added as W1180's omcid writes it — `traffic` is run-time (corpus_run.py SERVICE_VOLATILE), so no re-run moves anything else."
+  "what": "W1170 (TASKS #750): the Service Map OUR omcid's compile WROTE (/var/run/omci-ng/service_map.json) at the end of corpus_run.py's replay of 2026-11-08_r678_laz (Laz, Huawei OLT; prepare --labels head at 6a5ee544, run --image head), pid nulled — five unicast services and the unbridged multicast service mc:0x0001 (traffic unknown, no_bridge_port: no bridge port to count on). W1180 (TASKS #754): each multicast service's `traffic.sent` (null: a bridge-port count has no upstream side) added as W1180's omcid writes it — `traffic` is run-time (corpus_run.py SERVICE_VOLATILE), so no re-run moves anything else. W1451 QQ2: `double_tagged` and every service's `stacked` added from a replay of 2026-11-08_r678_laz on r10-CR (686d31540 + the QQ2 working tree; corpus_run.py run --image head --config recorded): double_tagged \"passed\", no service has a two-tag form; nothing else of the document re-run. W1451 QQ3: delivery.outer and local.tvlan[].router_outer null (no outer tag in this session's settings). W1460 H1: every service's pbit_gap null (the 802.1p mapper's p-bit gap: none on this line — the corpus gate's run of r10-BR 56579513e changed no Service Map's delivered / reason; added by hand, nothing else re-run)."
  },
  "tool": "service_map",
  "v": 1,
@@ -26,6 +26,7 @@
   "pcp": 0,
   "why": "the PVID setting decides"
  },
+ "double_tagged": "passed",
  "service_check": {
   "armed_by": null,
   "state": "off",
@@ -86,6 +87,7 @@
      "router_vid": 3362
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "the router point's default rule passes tagged frames unchanged",
@@ -113,9 +115,11 @@
    "delivery": {
     "choice": "tagged",
     "by": "engine",
-    "olt_vid": 3362
+    "olt_vid": 3362,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x0002",
@@ -165,6 +169,7 @@
      "router_vid": 1350
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "the router point's default rule passes tagged frames unchanged",
@@ -192,9 +197,11 @@
    "delivery": {
     "choice": "tagged",
     "by": "engine",
-    "olt_vid": 1350
+    "olt_vid": 1350,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x0003",
@@ -244,6 +251,7 @@
      "router_vid": 405
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "the router point's default rule passes tagged frames unchanged",
@@ -271,9 +279,11 @@
    "delivery": {
     "choice": "tagged",
     "by": "engine",
-    "olt_vid": 405
+    "olt_vid": 405,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x0004",
@@ -337,6 +347,7 @@
      "router_vid": 3348
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "reachable from the router point both ways",
@@ -367,9 +378,11 @@
    "delivery": {
     "choice": "untagged",
     "by": "owner",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x0005",
@@ -428,6 +441,7 @@
      "router_vid": 353
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "the router point's default rule passes tagged frames unchanged",
@@ -456,9 +470,11 @@
    "delivery": {
     "choice": "tagged",
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "mc:0x0001",
@@ -492,6 +508,7 @@
      "router_vid": null
     }
    ],
+   "stacked": [],
    "role": "multicast",
    "delivered": "unknown",
    "why": "the multicast GEM port is on no bridge (no bridge port of TP type 6)",
@@ -530,9 +547,11 @@
    "delivery": {
     "choice": null,
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   }
  ],
  "tconts": [],

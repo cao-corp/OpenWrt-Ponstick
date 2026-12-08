@@ -94,11 +94,16 @@ struct omcid_cfg_io;
 /* who gives a value: THE FIVE LAYERS, top down (W1334 §5.6 "In force"). UNIT = the unit's own options (gpon.onu.*: the six
  * common cells, the shape's options); PROFILE = the custom profile in force (its `list cell`; its `list policy`: the answer and
  * Dying Gasp rules, the card identity, the IOP mask — part O3). persona.cells[] says which (`unit` | `profile`) */
-enum { OMCID_BY_UNIT = 0, OMCID_BY_PROFILE, OMCID_BY_MODEL, OMCID_BY_FAMILY, OMCID_BY_MODULE };
+enum { OMCID_BY_UNIT = 0, OMCID_BY_PROFILE, OMCID_BY_MODEL, OMCID_BY_FAMILY, OMCID_BY_MODULE,
+       OMCID_BY_LINE };   /* W1462 AO2: the row omcc only — THE VERSION LEARNED ON THIS LINE (gpon.onu.omcc_learned, the module's
+			   * own home): under the owner's two layers, over the model and the family (omcid_config.c cell loop);
+			   * persona.cells[] says `line`. Last in the enum: every other value keeps its number */
 #define OMCID_BY_OWNERS(from) ((from) <= OMCID_BY_PROFILE)   /* one of the owner's two layers */
 /* who chose the base (persona.base.by) and what gives the family layer (persona.family.by: the model's own, the serial's) */
 enum { OMCID_BASE_NONE = 0, OMCID_BASE_IDENTITY, OMCID_BASE_OWNER };
 enum { OMCID_FAM_NONE = 0, OMCID_FAM_MODEL, OMCID_FAM_SERIAL };
+/* W1462 FV2: what named the presented version the build rule read (persona.base.build.why) */
+enum { OMCID_BUILD_WHY_NONE = 0, OMCID_BUILD_WHY_OWNER, OMCID_BUILD_WHY_OLT, OMCID_BUILD_WHY_DEFAULT };
 /* THE CELL LOOP's rows (W1334 §5.5; omcid_config.c cell_loop): the VALUE rows of PROFILE_FIELDS, in its order (persona.json's
  * cells[] rows of those with a coordinate, the settings' policy rows, the padding persona.base.ident_pad). A row's index: omcid_prof_row(id). THE ONE WALK KEEPS BOTH HALVES OF EVERY ROW (W1334 §5.8
  * W1419 P2): what is IN FORCE (`from`, `cell` — what the module presents, decided as the walk decides it), the OWNER's
@@ -213,6 +218,13 @@ struct omcid_profile {
 	char table_why[OMCID_LIB_WHY_MAX];         /* (one reason of the loader, whole: W1334 part M17) */
 	s8   idmatch;                              /* the base's match list names the configured identity: 1, 0; -1 = no base, or
 						    * one that names no identity */
+	/* W1462 FV2: THE BUILD RULE (omcid_profile.c build_pick) — under a base chosen by the identity whose device has builds: the
+	 * version the active image presents (the owner's gpon.onu.omcid_version > the version an OLT's pushed image revealed >
+	 * the device's default build), the build whose shape is in force, and why (OMCID_BUILD_WHY_*; 0 = the rule did not run) */
+	char build_presented[OMCID_BUILD_MAX + 1u];
+	char build_shape[OMCID_BUILD_MAX + 1u];
+	u8   build_why;
+	bool build_held;                           /* the presented version names a build of the device (else: the default's shape) */
 	/* R4 */
 	bool shape_device;                         /* the base's own template is the shape: its sinks and router point apply */
 	struct omcid_prof_shape shape[OMCID_SH__N];   /* the shape step's rows: both halves and `same` (struct omcid_prof_shape) */
@@ -316,6 +328,8 @@ const struct omcid_profile *omcid_profile_get(void);
 int omcid_prof_row(const char *id);
 const struct profile_field *omcid_prof_row_field(u32 i);
 u8 omcid_prof_from(const struct omcid_profile *p, const char *id);
+/* the word persona.cells[] says for a layer (OMCID_BY_*): unit · profile · model · family · module · line */
+const char *omcid_prof_from_word(u8 from);
 /* THE SHAPE's rows: the index of PROFILE_FIELDS' shape row `id` (OMCID_SH_*; -1 = none) and row i's field (NULL past the last) */
 int omcid_prof_shape_row(const char *id);
 const struct profile_field *omcid_prof_shape_field(u32 i);

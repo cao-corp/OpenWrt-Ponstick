@@ -29,6 +29,7 @@
 #include "omci_wire.h"     /* TASKS #632 N2.4: omio_injection_tci, the injection ids' one definition */
 #include "omcid_asked.h"   /* W1158: an OLT retransmission counted in the ledger */
 #include "omcid_olt.h"     /* W1334 §5.4.1: the OLT's request read by the identification */
+#include "omcid_qos.h"     /* W1457 UC: the traffic descriptors' unit after an OLT-G Set */
 #include "base/base.h"
 #include <string.h>
 
@@ -237,6 +238,10 @@ int omcid_core_handle(struct omci_ctx *ctx, struct mib *mib, const u8 *frame, u3
 	 * no new request */
 	if (parsed)
 		omcid_olt_request(mib, &m);
+	/* W1457 UC: an OLT-G Set may name the OLT — the traffic descriptors' unit is decided again (omcid_qos.h; a Huawei OLT sends
+	 * its OLT-G before every descriptor in every recording we hold, so this only matters for an OLT that names itself late) */
+	if (parsed && !m.ak && m.action == OMCI_ACT_SET && m.class_id == 131 && mib && mib->origin == OMCID_ORIGIN_OLT)
+		omcid_td_unit_refresh(ctx, mib);
 	omcid_api_frame_done(ctx, mib, frame, len, rsp, rc);   /* TASKS #632 N1.0: B1 + the frame's events */
 	return 0;
 }

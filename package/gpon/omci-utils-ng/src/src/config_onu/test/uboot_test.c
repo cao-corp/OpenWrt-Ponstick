@@ -8,7 +8,8 @@
  * Plus: the batch-file parser and the allow-list, the base hash (pinned by an independent Python zlib.crc32), and the slot
  * checker on synthetic partition images (one per rejection reason, in luci.gpon check_image's order). W735: the sf section —
  * cu_sf_compose per case (refused with its reason, or the exact diff, which must then add no validation error, and which
- * composed AGAIN on its own result must change nothing: a second application is a no-op). W1186: the "uboot_hex" section —
+ * composed AGAIN on its own result must change nothing: a second application is a no-op); mode "defaults" (W1453 BD) runs
+ * cu_defaults_compose(fast) — W735's batch + bootdelay 3 -> 1 — under the same three checks. W1186: the "uboot_hex" section —
  * cu_uboot_hex, U-Boot's own reading of max_kernel_size / ram_addr, on every row (the browser's parseHex runs the same rows).
  * usage: uboot_test <cases.txt from uboot_vec.py>          rc 0 all pass · 1 a failure · 2 unreadable input
  */
@@ -284,6 +285,12 @@ static void test_proc_mtd(void)
 }
 
 /* ---------------------------------------------------------------------------------------------- sf (W735) */
+#define SF_DEFAULTS 100                         /* smode defaults: cu_defaults_compose (W1453 BD) */
+static int compose_sf(const struct cu_env *e, int mode, struct cu_diff *d, char *buf, u32 cap, const char **w)
+{
+	return mode == SF_DEFAULTS ? cu_defaults_compose(e, CU_SF_FAST, d, buf, cap, w) : cu_sf_compose(e, mode, d, buf, cap, w);
+}
+
 static void run_sf(struct flat *env, struct cu_facts *f, int mode, int ok, const char *why, u32 nxd, const char **xn,
 		   const char **xv)
 {
@@ -291,7 +298,7 @@ static void run_sf(struct flat *env, struct cu_facts *f, int mode, int ok, const
 	static char buf[4096], buf2[4096];
 	struct cu_diff d, d2;
 	const char *w = NULL;
-	int r = cu_sf_compose(&e, mode, &d, buf, sizeof buf, &w);
+	int r = compose_sf(&e, mode, &d, buf, sizeof buf, &w);
 	CHECK((r == 0) == (ok == 1), "compose rc %d (%s), expected %s", r, w ? w : "", ok ? "ok" : "refused");
 	if (r) {
 		CHECK(w && why && strstr(w, why), "why '%s' lacks '%s'", w ? w : "", why ? why : "");
@@ -325,7 +332,7 @@ static void run_sf(struct flat *env, struct cu_facts *f, int mode, int ok, const
 	}
 	/* applied twice = applied once */
 	w = NULL;
-	r = cu_sf_compose(&nw, mode, &d2, buf2, sizeof buf2, &w);
+	r = compose_sf(&nw, mode, &d2, buf2, sizeof buf2, &w);
 	CHECK(r == 0 && d2.n == 0, "a second application: rc %d (%s), %u more names", r, w ? w : "", d2.n);
 }
 
@@ -534,7 +541,8 @@ int main(int argc, char **argv
 			cf.identical = line[15] == '-' ? -1 : line[15] - '0';
 		} else if (st == SF && str_startswith(line, "smode ")) {
 			const char *m = line + 6;
-			cmode = str_eq(m, "fast") ? CU_SF_FAST : str_eq(m, "fast-only") ? CU_SF_FAST_ONLY : str_eq(m, "stock") ? CU_SF_STOCK : 99;
+			cmode = str_eq(m, "fast") ? CU_SF_FAST : str_eq(m, "fast-only") ? CU_SF_FAST_ONLY : str_eq(m, "stock") ? CU_SF_STOCK :
+				str_eq(m, "defaults") ? SF_DEFAULTS : 99;
 		} else if (st == SF && str_startswith(line, "cok ")) {
 			cok = line[4] == '1';
 		} else if (st == SF && str_startswith(line, "cwhy ")) {

@@ -578,11 +578,13 @@ static void t_mc_309_acl(void)
 	expect(mk_mop(&ctx, &mib, 0x0001, 4, 0, 0, 0, 0) == OMCI_MR_PARAM_ERR, "309: IGMP version 4 refused");
 	M.sce[4] = 7;
 	expect(mk_mop(&ctx, &mib, 0x0001, 2, 0, 0, 0, 0) == OMCI_MR_OK, "309: create");
-	expect(M.sce[4] == 0, "309: create -> VLAN-aware MCC (SCE vlan_unaware_l3_mc 0)");
+	expect(M.sce[4] == 1, "309: create, no DACL row (a non-ALCL OLT) -> VLAN-unaware MCC (SCE vlan_unaware_l3_mc 1; "
+	       "OMCID-FIX(mcc unaware without dacl) — stock2 0)");
 	expect(omci_mcast_mop(1)->timer, "309: create (attrs 4/5/16) arms the refresh timer");
 	acl_row(row, 0x40, 1, 0, 0, IP4(239, 1, 1, 0), IP4(239, 1, 1, 255), 5000);
 	expect(set_row(&ctx, &mib, 309, 1, 7, row, 24) == OMCI_MR_OK && omci_mcast_mop(1)->nd == 1 && omci_mcast_mop(1)->rows_d == 1,
 	       "309: DACL row 1 added");
+	expect(M.sce[4] == 0, "309: the first DACL row -> VLAN-aware MCC (SCE 0)");
 	acl_row(row, 0x40, 2, 10, 0, IP4(239, 2, 0, 0), IP4(239, 2, 0, 9), 0);
 	expect(set_row(&ctx, &mib, 309, 1, 7, row, 24) == OMCI_MR_OK && omci_mcast_mop(1)->nd == 2, "309: DACL row 2 added");
 	acl_row(row, 0x40, 2, 11, 0, IP4(239, 2, 0, 0), IP4(239, 2, 0, 9), 0);
@@ -606,6 +608,7 @@ static void t_mc_309_acl(void)
 	acl_row(row, 0xc0, 0, 0, 0, 0, 0, 0);
 	expect(set_row(&ctx, &mib, 309, 1, 7, row, 24) == OMCI_MR_OK && omci_mcast_mop(1)->nd == 0 && omci_mcast_mop(1)->rows_d == 0 &&
 	       omci_mcast_mop(1)->ns == 1, "309: clear empties the DACL only");
+	expect(M.sce[4] == 1, "309: the DACL emptied (a SACL row left) -> VLAN-unaware again");
 	/* OMCC 0x300: the row part (byte 0 bits 5..3) — three parts of key 6 make one node */
 	omcid_omcc_version_set(0xA1);
 	acl_row(row, 0x40, 6, 0, 0, IP4(0, 0, 0, 1), IP4(0, 0, 0, 2), 0);
@@ -2118,12 +2121,85 @@ static void t_mcc_nokia_r677(void)
 	mfix(&ctx, &mib);
 	nokia_r677(&ctx, &mib);
 	omcid_test_olt_row(&mib, "\0\0\0\0", NULL);
-	(void)omci_mcc_vlan_mode_set(&ctx, OMCI_MCC_VLAN_AWARE);   /* what mop_create_common picks for a non-ALCL OLT */
+	(void)omci_mcc_vlan_mode_set(&ctx, OMCI_MCC_VLAN_AWARE);   /* what mop_create_common picks for a non-ALCL OLT with DACL rows */
 	n = igmp3(f, 0, 0, 4, IP4(224, 0, 39, 4));
 	expect(omci_mcc_rx(&ctx, f, n) == 1 && (l = nth(OMCID_IOC_GPE_IPV4_MC_FILTER_ADD, 0)) != NULL && lw(l, 4) == 99u + 16u,
 	       "nokia r677 (non-ALCL OLT): VLAN-aware, the filter row in the FID of the DACL's ANI VID 99");
 }
 OMCID_UTEST(t_mcc_nokia_r677);
+
+/* ============================================ W1451 TV (OMCID-FIX(mcc unaware without dacl)): MEO's PTIN profile, a router join
+ * The OLT's own provisioning from tester_logs/2026-12-04_r696_notjones/run-omci_trace.scrubbed.txt (#663-#1014; the same
+ * multicast set-up as his r679 session, 2026-11-10_r679_notjones_ptin_tv #511-#859): the UNI bridge port 0x0003 (bridge 0x0002,
+ * TP type 1 -> PPTP 0x0101, LAN 0); ME 309 0x0003 IGMPv2 created bare, then Set mask 0xf801: immediate leave, upstream TCI 0x0328
+ * (VID 808) control 3 (replace the VID), downstream 04 000c (replace the VID with 12); NO dynamic ACL row (attribute 7 never
+ * written); ME 310 0x0003 -> 309 0x0003, no limits; the multicast GEM 4095 (CTP / ME 281 0x003a) on bridge port 0xffff of the same
+ * bridge, its ME 84 admitting VID 12 only. The OLT is PTIN (not ALCL), IOP mask 0 — his r696 omcid.json. The router's IGMPv2
+ * report reaches the core with the outer VID 808 (his r696 tv.json watching[].vid 808: the upstream re-tag 12 -> 808).
+ * DATA (his r696 report): the row went under FID(808) (gpe_fidass: 808 alone), the TV on VLAN 12 found none — 18,563,499 frames
+ * in, as many discarded at the multicast bridge port. His r679 session ran UNAWARE (IOP 0x01): the row under FID 0, 816,984
+ * frames to the router. (a) the rule: no DACL row -> UNAWARE, the row under FID 0 — the r679 calls; (b) a DACL row naming the
+ * stream's VLAN 12 -> AWARE, the row in that VLAN's FID; (c) the row cleared -> UNAWARE again. */
+static void ptin_808(struct omci_ctx *ctx, struct mib *mib)
+{
+	struct me *ctp;
+	u8 c[32];
+	(void)omci_map_explicit(ctx, OMCI_MAP_MACBRIDGE, 0x0002, 1);
+	mk_bp47(mib, 0x0003, 0x0002, 1, 0x0101);
+	ctp = mib_me_create(mib, 268, 0x003a, NULL);
+	if (ctp)
+		set_be16(ctp->data, 4095);
+	memset(c, 0, sizeof c);
+	set_be16(c, 0x003a);
+	c[2] = 1;
+	expect(act(ctx, mib, OMCI_ACT_CREATE, 281, 0x003a, c, 11) == OMCI_MR_OK, "ptin 808/12: ME 281 0x003a on CTP 0x003a (#991)");
+	mk_bp47(mib, 0xffff, 0x0002, 6, 0x003a);
+	(void)omci_api_ani_exception_meter_create(ctx);
+	omcid_test_olt_row(mib, "PTIN", NULL);
+	mop_content(c, 2, 0, 0, 0, 0, 0);
+	c[2] = 1;
+	expect(act(ctx, mib, OMCI_ACT_CREATE, 309, 0x0003, c, 26) == OMCI_MR_OK, "ptin 808/12: ME 309 0x0003 IGMPv2 (#669)");
+	expect(mk_msc(ctx, mib, 0x0003, 0x0003, 0, 0, 0) == OMCI_MR_OK, "ptin 808/12: ME 310 0x0003 (#671)");
+	/* #1013: Set 309 mask 0xf801 — attrs 1-5 and 16 */
+	c[0] = 0xf8; c[1] = 0x01;
+	c[2] = 2; c[3] = 0; c[4] = 1; set_be16(c + 5, 0x0328); c[7] = 3;
+	c[8] = 4; set_be16(c + 9, 0x000c);
+	expect(act(ctx, mib, OMCI_ACT_SET, 309, 0x0003, c, 11) == OMCI_MR_OK, "ptin 808/12: Set 309 mask 0xf801 (#1013)");
+}
+static void t_mcc_ptin_808(void)
+{
+	struct mib mib;
+	struct omci_ctx ctx;
+	static u8 f[2048];
+	const struct mlog *l;
+	u8 row[24], ig[8] = { 0x16, 100, 0, 0, 0, 0, 0, 0 };
+	u32 n;
+	/* (a) */
+	mfix(&ctx, &mib);
+	ptin_808(&ctx, &mib);
+	expect(M.sce[4] == 1, "ptin 808/12: no dynamic ACL row on a PTIN OLT -> VLAN-unaware MCC (SCE vlan_unaware_l3_mc 1)");
+	set_be32(ig + 4, IP4(239, 2, 3, 4));
+	n = mk_igmp(f, 0, true, 0, 808, IP4(192, 168, 1, 2), IP4(239, 2, 3, 4), ig, 8);
+	expect(omci_mcc_rx(&ctx, f, n) == 1 && mcc_port_groups(0) == 1, "ptin 808/12: the router's join (outer VID 808) holds the group");
+	l = nth(OMCID_IOC_GPE_IPV4_MC_FILTER_ADD, 0);
+	expect(l && lw(l, 4) == 0,
+	       "ptin 808/12: the filter row under FID 0 (r679's call; r696 wrote it under FID(808), which the TV on VLAN 12 never meets)");
+	/* (b) */
+	mfix(&ctx, &mib);
+	ptin_808(&ctx, &mib);
+	acl_row(row, 0x40, 1, 12, 0, IP4(239, 0, 0, 0), IP4(239, 255, 255, 255), 0);
+	set_be16(row + 2, 4095);
+	expect(set_row(&ctx, &mib, 309, 0x0003, 7, row, 24) == OMCI_MR_OK && M.sce[4] == 0,
+	       "ptin 808/12: a dynamic ACL row (ANI VID 12) -> VLAN-aware MCC (SCE 0)");
+	n = mk_igmp(f, 0, true, 0, 808, IP4(192, 168, 1, 2), IP4(239, 2, 3, 4), ig, 8);
+	expect(omci_mcc_rx(&ctx, f, n) == 1 && (l = nth(OMCID_IOC_GPE_IPV4_MC_FILTER_ADD, 0)) != NULL && lw(l, 4) == 12u + 16u,
+	       "ptin 808/12 with a DACL row: the filter row in the FID of the row's ANI VID 12 (the fake: VID + 16), not 808's");
+	/* (c) */
+	acl_row(row, 0xc0, 0, 0, 0, 0, 0, 0);
+	expect(set_row(&ctx, &mib, 309, 0x0003, 7, row, 24) == OMCI_MR_OK && omci_mcast_mop(3)->nd == 0 && M.sce[4] == 1,
+	       "ptin 808/12: the DACL cleared -> VLAN-unaware again");
+}
+OMCID_UTEST(t_mcc_ptin_808);
 
 #if !defined(__mips__)
 /* =================================================================== W871: sudo's RECORDED DACL session through OUR ME 309

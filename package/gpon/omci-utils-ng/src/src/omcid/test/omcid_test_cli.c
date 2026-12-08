@@ -552,6 +552,13 @@ static void replay_golden(const char *file, u32 want_steps, u32 want_tx, u32 wan
 		steps++;
 		if (meag_stack_byte(req, qlen, rep, rlen))
 			rlen = (long)strlen(rep);                     /* OMCID-FIX(meag active uninit): compare with active=0 */
+		/* OMCID-FIX(swdl stored whatever the format) (W1451 FWB): stock2's store refused swiu's non-uImage file (End 6, then 1:
+		 * errorcode=-9); ours stores it as the original ONT does (the CRC and the size decide): errorcode=0. Image 1 only: image 0 is
+		 * the running one, its Start is refused as before */
+		if (qlen > 7 && !memcmp(req, "swiu 1 ", 7) && rlen == 13 && !memcmp(rep, "errorcode=-9\n", 13)) {
+			rep = (char *)"errorcode=0\n";
+			rlen = 12;
+		}
 		{
 			long r2 = 0;
 			if (later_attr_lines(req, qlen, rep, rlen, g_later, &r2)) {   /* TASKS #629: 268/310/341's added line */
@@ -1182,7 +1189,8 @@ static void t_cli_api_swiu(void)
 	(void)cli_s("meadg 7 1 4\n");
 	expect(reply_is("errorcode=0 attr_data=01 \n"), "swiu: image 1 valid before the upgrade (the env)");
 	(void)cli_s("swiu 1 0 0 /tmp/swiu.img\n");
-	expect(reply_is("errorcode=-9\n") && count_ioctl_frames(0) == 1, "swiu: one window, then End busy -> 1 -> -9");
+	expect(reply_is("errorcode=0\n") && count_ioctl_frames(0) == 1,
+	       "swiu: one window, then End busy -> 0 (W1451: stored whatever the format) -> 0");
 	{
 		u32 st = 9, bytes = 0, size = 0;
 		expect(omcid_swimage_dl_state(1, &st, &bytes, &size) && st == 0 && bytes == SWIU_IMG_LEN && size == SWIU_IMG_LEN,
@@ -1190,7 +1198,7 @@ static void t_cli_api_swiu(void)
 	}
 	g_win_sets = 0;
 	(void)cli_s("swiu 1 0 0 /tmp/swiu3.img\n");
-	expect(reply_is("errorcode=-9\n") && count_ioctl_frames(0) == 3, "swiu: 5000 bytes = three window sets, then -9");
+	expect(reply_is("errorcode=0\n") && count_ioctl_frames(0) == 3, "swiu: 5000 bytes = three window sets, then 0 (stored)");
 	expect(strstr(g_stdout, "fct_ret=4\n") != NULL, "swiu: fct_ret on the daemon's stdout");
 	g_swiu_present = false;
 	(void)cli_s("swiu 1 0 0 /tmp/swiu.img\n");

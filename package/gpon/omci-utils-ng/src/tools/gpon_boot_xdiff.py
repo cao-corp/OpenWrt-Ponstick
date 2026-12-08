@@ -77,6 +77,11 @@ And D-34 (W1441 LP, TASKS #868; DEVIATIONS §G "The native bring-up"; vie_native
 lan step's `lanpcs` CLI text for LAN port 0 under sgmii_mode auto carries THE host lane's duplex / flow / speed / autoneg words
 (omci-utils-ng src/common/omng_host_lane.h, read by the model) where lan.sh's auto decode sent `0 0 0` and `3` — that one line pair,
 every other byte the reference's, declared only where the new stream holds the rewritten text exactly as often.
+And D-35 (W1457 UC, TASKS #835): `config_onu init` starts the migration table's read-only mode (gpon_config_migrate
+--report-retired, detached: it changes no file, no env and no driver byte) and it says each RETIRED option the configuration still
+sets in one syslog line — new-only (the box's cases set stock2's retired options: omci_iop_mask, …). Declared only where the
+reference has none, each line once (x1) and naming an option the new side's configuration file holds; a line that may not have
+landed before the box's snapshot (the report runs beside the bring-up) is no difference.
 D-2 (no /dev/optic0) is L1's new-only case, not run here.
 Anything else that differs is a FAIL.
 FIRST RESULT: port_scoping/a4_specs/W889_native_bringup_proof.md §7.
@@ -361,6 +366,28 @@ D28_ADDR = re.compile(r"^sfp_i2c-dev SFP([01]) cmd=80015302 nr=2\(addr_set\) ctr
 # the bytes the driver got, and nothing else of the stream. Declared only where d29_files declares (the reference HAS the copy,
 # the new lct section none, the rest equal).
 D29_MODE = None        # the selftest's d29 control only: "off" = no D-29 (case lct.sh:nomac_flash must FAIL)
+# D-35 (W1457 UC): the retired-option report's syslog line (gpon_config_migrate report_retired: "The setting CFG.SEC.OPT [(LABEL)] is
+# set, but this firmware does not read it: WHY." / "... . Now: PLACE.") — group 1 the option
+D35_KMSG = r"config_onu The setting ([a-z_]+\.[A-Za-z0-9_@\[\]-]+\.[A-Za-z0-9_]+) (?:\([^)]*\) )?is set, but this firmware does not " \
+           r"read it[.:] .* x\d+"
+
+
+def d35_holds(files, key):
+    """the new side's configuration holds option key (CFG.SEC.OPT): /etc/config/CFG has `option OPT` / `list OPT` in section
+    SEC"""
+    cfg, sec, opt = key.split(".", 2)
+    text = files.get("etc/config/" + cfg)
+    if not isinstance(text, str):
+        return False
+    cur = None
+    for ln in text.splitlines():
+        m = re.match(r"\s*config\s+\S+(?:\s+'?([^'\s]+)'?)?", ln)
+        if m:
+            cur = m.group(1)
+            continue
+        if cur == sec and re.match(r"\s*(?:option|list)\s+%s\s" % re.escape(opt), ln):   # (a list option: one line too)
+            return True
+    return False
 D29_IOCTL = re.compile(r"onu cli \[lan_port_mac_cfg_set (\d+)((?: 0x[0-9a-fA-F]{2}){6}) \]")
 
 
@@ -764,6 +791,17 @@ def check(ctx, case, bins_ref, bins_new, raw, verbose):
                     d.append("D-25: the host path limit line, %s in the new stream" % n25)
                 fn["dev/kmsg"] = (fn["dev/kmsg"][0], [m for m in fn["dev/kmsg"][1] if m not in n25])
                 note += " (D-25: the host path limit line)"
+        # D-35 (W1457 UC; the docstring): the retired settings still set, said at config_onu's start — new-only, declared only
+        # where the reference has none of the lines, each once and naming an option the new configuration holds
+        if not raw and "dev/kmsg" in fn:
+            r35 = [m for m in fo.get("dev/kmsg", ((), ()))[1] if re.fullmatch(D35_KMSG, m)]
+            n35 = [m for m in fn["dev/kmsg"][1] if re.fullmatch(D35_KMSG, m)]
+            if n35 and not r35:
+                bad = [m for m in n35 if not m.endswith(" x1") or not d35_holds(fn, re.fullmatch(D35_KMSG, m).group(1))]
+                if bad:
+                    d.append("D-35: the retired-option report's line(s) %s: not once, or an option the configuration lacks" % bad)
+                fn["dev/kmsg"] = (fn["dev/kmsg"][0], [m for m in fn["dev/kmsg"][1] if m not in n35])
+                note += " (D-35: the retired settings still set, said at config_onu's start)"
         # D-33 (W1437 SO2, vie_native's — the ONE model: d33_word / d33_text / d33_files): the start-offset knob writes the option's
         # word or the option table's default over the box's driver default and logs ONE line — declared only where the reference
         # has none: that syslog line once (read from each side's WHOLE /dev/kmsg view, also where a case does not compare it —

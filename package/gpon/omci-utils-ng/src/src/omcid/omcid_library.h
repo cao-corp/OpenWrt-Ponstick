@@ -48,7 +48,7 @@
  *       · dying_gasp (TASKS #688: true / false, absent = true; that `false` has its evidence is the build's rule —
  *       src/presets/test_library.py — since the installed file carries no provenance) · policy (W1334 §5.5: {unknown_class
  *       default | 4, absent_instance default | 5, get_undefined default | 1 | 3 | 9_bare | 9_masks, table_with_others stock |
- *       all, behaviours [ext_vlan_tpid_8100 | cp_vendor_from_mib | cp_type_any | dyn_pwr_later | ani_g_test_any_select]} —
+ *       all, behaviours [ext_vlan_tpid_8100 | cp_vendor_from_mib | cp_type_any | dyn_pwr_later | ani_g_test_any_select | activate_keeps_commit]} —
  *       a slot unstated is its first word, the module's own answer; omcid_persona.h)
  *     SHAPE  mib (a template file name beside the library: a TEMPLATE device) | module_mib (a template of /etc/mibs, by
  *       name) — one of them at most; without mib: uni_type (pptp | veip) · veip_layout (stock | prx126) · pon_slot (0-255)
@@ -65,6 +65,12 @@
  *       each request once, never OLT-G's Set: the requests besides OLT-G that identify the OLT (omcid_olt.h, the walk).
  *       mib_not_known [names]: the modes whose MIB the model does not know — its template loads in them as it is
  *       (persona.mode.mib_known)
+ *       mib_values (W1462 FV2) [{class, id, attr 1-16, written}] — 1-16, only beside `mib`: a BUILD VARIANT's values laid over
+ *       its base's text (the token of attribute `attr` of the line class / id replaced by `written`; a value naming no line, or an attribute
+ *       the line holds no token of, refuses the model: omcid_library.c mib_value_lay)
+ *     W1462 FV2, an entry's BUILDS: `builds` [{build (an ME 7 version, 1-14), name}] — 2-8, the default first (the entry's own
+ *       name): the firmware builds of one device, each variant a device of its own; a variant's entry states `build_of` (its
+ *       base's name) and `build`. omcid_profile.c THE BUILD RULE picks among them (persona.base.build)
  *     A field that is an OPTION's value (ident_pad, cp_hw_ver_sync, module_mib, uni_type, veip_layout: a text · pon_slot,
  *       ip_hosts: a whole number) is checked by THE option validator (gpon_keys.c gk_check on gpon.onu.<option>): one
  *       grammar for the owner's option and the library's field.
@@ -442,6 +448,9 @@ struct omcid_library {
 const struct omcid_library *omcid_library_refresh(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
 						  omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user);
 const struct omcid_library *omcid_library_current(void);
+/* W1462 FV2: the version an OLT's pushed image revealed as planned — its pretence record's active image, read at the last refresh
+ * through the reader ("" = none): omcid_profile.c THE BUILD RULE */
+const char *omcid_library_planned(void);
 /* THE CACHE's sweep (the daemon, after each refresh and after a draft's resolve): live[0..n) = the libraries its live
  * configurations hold (struct omcid_cfg.lib of each), bases[0..nb) = their bases (struct omcid_profile.base; NULL entries
  * skipped in both). THE LIFETIME RULE (W1303, W1310 — omcid_library.c att_sweep): a library view lives while it is current,

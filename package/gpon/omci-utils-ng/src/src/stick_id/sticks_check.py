@@ -40,7 +40,8 @@ KB = os.path.join(HERE, '..', 'kb', 'kb.json')
 USER_KEYS = {'nSerial', 'ethaddr', 'image_name', 'image0_version', 'image1_version', 'preboot', 'sfp_a0_low_128', 'sfp_a2_info',
              'nPassword', 'ipaddr', 'gatewayip', 'netmask', 'serverip', 'olt_type', 'bootdelay', 'asc', 'asc0', 'baudrate',
              'reboottry', 'rebootcause', 'committed_image', 'image0_is_valid', 'image1_is_valid', 'sgmii_mode',
-             'nDyingGaspEnable', 'goi_config', 'goi_calibrated', 'bertEnable', 'tx_fault_pin', 'max_kernel_size'}
+             'nDyingGaspEnable', 'goi_config', 'goi_calibrated', 'bertEnable', 'tx_fault_pin', 'max_kernel_size',
+             'sfp_snapshot'}
 # env keys OUR stack (or stock's) writes on a user's action, so a mark on them needs a `without` key whose presence proves the
 # user path cannot be the source: omci_loid / omci_lpwd — `sfp_i2c -g` writes them on any unit whose user set a LOID
 GUARDED_KEYS = {'omci_loid', 'omci_lpwd'}

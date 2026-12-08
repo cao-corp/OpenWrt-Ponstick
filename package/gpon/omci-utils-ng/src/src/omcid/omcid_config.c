@@ -73,6 +73,7 @@
 const char *omcid_src_name(u8 src)
 {
 	switch (src) {
+	case OMCID_SRC_LINE: return "line";
 	case OMCID_SRC_AUTO: return "auto";
 	case OMCID_SRC_UCI:  return "uci";
 	case OMCID_SRC_ARGV: return "argv";
@@ -326,8 +327,13 @@ u8 omcid_cfg_omcc_run(const struct omcid_cfg *c, const struct omcid_cfg_io *io)
 	u32 v = OMCID_OMCC_DEFAULT;
 	if (c->omcc_src == OMCID_SRC_ARGV || !c->from_uci)
 		v = io ? io->omcc_argv : 0u;   /* persona-mutant:omcc_run_argv */
-	else if (unit_takes(c, 0, "gpon.onu.omcc_version") && parse_u32_full(c->omcc_raw, 10, &v) != 0)
-		v = OMCID_OMCC_DEFAULT;
+	else if (unit_takes(c, 0, "gpon.onu.omcc_version")) {
+		if (parse_u32_full(c->omcc_raw, 10, &v) != 0)
+			v = OMCID_OMCC_DEFAULT;
+	} else if (c->learn == OMCID_LEARN_IN_FORCE && parse_u32_full(c->learn_v, 10, &v) != 0) {
+		v = OMCID_OMCC_DEFAULT;   /* (W1462 AO2: the learned version is RUN as the owner's is — learn: the loop's verdict, the
+					   * tentative one before the loop: see cfg_resolve) */
+	}
 	return omcid_omcc_version_of(v);
 }
 
@@ -448,6 +454,35 @@ static int setting_pp(const char *id)
 	return -1;
 }
 
+/* W1462 AO2: the learned OMCC version's verdict for row i (the cell loop's, the row omcc): in force -> from LINE (no cell: the
+ * presented version is the configuration's text, omcid_cfg_ident) */
+static void c_learn_judge(struct omcid_cfg *c, const struct omcid_profile *pr, struct omcid_prof_cell *r, u32 i)
+{
+	bool sw = false;
+	const char *name = pr->base && pr->base->name ? pr->base->name : "-";
+	for (u32 l = 0; l < OMCID_LAYERS_MAX; l++)
+		sw = sw || pr->cell_sw[l][i] != 0;
+	if (r->from != OMCID_BY_MODULE || sw)
+		c->learn = OMCID_LEARN_OWNER;
+	else if (!str_eq(c->learn_for, name))
+		c->learn = OMCID_LEARN_OTHER_MODEL;
+	else {
+		c->learn = OMCID_LEARN_IN_FORCE;
+		r->from = OMCID_BY_LINE;
+	}
+}
+
+const char *omcid_learn_state_name(u8 st)
+{
+	switch (st) {
+	case OMCID_LEARN_IN_FORCE: return "in_force";
+	case OMCID_LEARN_OTHER_MODEL: return "another_model";
+	case OMCID_LEARN_OWNER: return "owner";
+	case OMCID_LEARN_REFUSED: return "refused";
+	default: return "none";
+	}
+}
+
 /* THE LOOP (omcid_config.h): every row's halves, what is in force and `same` (struct omcid_prof_cell), and pr->text[], from the
  * unit's options (c's; none with c NULL), the custom profile's cells (judged by the resolver: the rows' `own` of store profile)
  * and its `list policy` settings, and the layers */
@@ -485,6 +520,12 @@ void omcid_cfg_cell_loop(struct omcid_profile *pr, const struct omcid_cfg *c, u3
 				r->from = OMCID_BY_PROFILE;
 				r->own = (struct omcid_prof_own){ .store = OMCID_BY_PROFILE, .taken = true, .src = pr->pol_item[pp] };
 			}
+			/* W1462 AO2: THE VERSION LEARNED ON THIS LINE (the row omcc alone) — under the owner's two layers (his option above;
+			 * his custom profile's switch on the row, +/- of a layer's value, is his statement too), over the layers. Stamped
+			 * with the model it was learned under: another model in force, it is not applied. ONE resolver: the presented
+			 * version (omcid_cfg_ident), the run (omcid_cfg_omcc_run, Phase 3's -o) and persona.cells[] `line` read this row */
+			if (c && str_eq(f->id, "omcc") && c->learn != OMCID_LEARN_NONE && c->learn != OMCID_LEARN_REFUSED)
+				c_learn_judge((struct omcid_cfg *)c, pr, r, i);
 			/* THE LAYERS UNDER THE OWNER — walked for every row, whoever gives it: the first statement in force is `under` */
 			for (u32 l = 0; omcid_prof_layer(pr, l); l++) {   /* profile-mutant:cell_loop_under */
 				const struct omcid_cell *x;
@@ -703,6 +744,11 @@ static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 	 * layer's aside. An owner's valid omcc_version (or -o on the command line) always wins: omcid presents what it runs */
 	if ((x = pr->cell[omcid_prof_row("omcc")].cell))
 		id->omcc = (int)omcid_cell_num(x);
+	else if (pr->cell[omcid_prof_row("omcc")].from == OMCID_BY_LINE) {   /* W1462 AO2: the version learned on this line */
+		u32 lv = 0;
+		if (parse_u32_full(c->learn_v, 10, &lv) == 0)
+			id->omcc = (int)omcid_omcc_version_of(lv);
+	}
 	/* ONU2-G attribute 3, the vendor product code (W1334 §5.5: a MIB text holds the filler, the cell in force is laid over it —
 	 * the custom profile's, else the model's) */
 	if ((x = omcid_prof_cell_val(pr, omcid_prof_row("product_code"), &tmp)))   /* profile-mutant:product_code */
@@ -866,6 +912,14 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	(void)uget(io, "gpon.onu.equipment_id", c->equipment_id, sizeof c->equipment_id);
 	(void)uget(io, "gpon.onu.ont_version", c->ont_version, sizeof c->ont_version);
 	(void)uget(io, "gpon.onu.omcc_version", omcc, sizeof omcc);
+	/* W1462 AO2: the version learned on this line — the module's own options, judged by THE validator (a refused one is said,
+	 * never applied); the cell loop decides it against the owner and the model in force */
+	if (uget(io, "gpon.onu.omcc_learned", c->learn_v, sizeof c->learn_v) && c->learn_v[0]) {
+		(void)uget(io, "gpon.onu.omcc_learned_for", c->learn_for, sizeof c->learn_for);
+		(void)uget(io, "gpon.onu.omcc_learned_was", c->learn_was, sizeof c->learn_was);
+		c->learn = gk_check("gpon.onu.omcc_learned", c->learn_v, NULL, NULL, NULL, 0) == GK_OK ? OMCID_LEARN_IN_FORCE
+			   : OMCID_LEARN_REFUSED;
+	}
 	{
 		/* W1447 part USO: the upstream grant scheme's owner setting and learning switch — omcid shows which source chose the
 		 * starting scheme (omcid_soe.c: the one precedence config_onu applied at boot, on the same inputs) */
@@ -895,6 +949,7 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	(void)uget(io, "gpon.onu.omcid_version", c->omcid_version, sizeof c->omcid_version);
 	(void)uget(io, "gpon.onu.omcid_version2", c->omcid_version2, sizeof c->omcid_version2);
 	(void)uget(io, "gpon.onu.olt_fw_download", c->olt_fw_download, sizeof c->olt_fw_download);
+	(void)uget(io, "gpon.onu.olt_fw_version", c->olt_fw_version, sizeof c->olt_fw_version);   /* W1451 FWB: LIVE */
 	(void)uget(io, "gpon.onu.ip_hosts", c->ip_hosts, sizeof c->ip_hosts);   /* W866: OURS, no omcid.sh phase */
 	/* TASKS #672 (W970 §2.1): the local intent, parsed at every load (the start's and each reload's resolve) */
 	(void)uget(io, "gpon.onu.uvlan", c->uvlan, sizeof c->uvlan);
@@ -973,6 +1028,12 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	/* W1189 (omcid_profile.h): R1 the base, R2 the stack, the owner's rows, R5 / R6 the facts in force — the owner's rows judged on
 	 * the layouts THE RUN registers (part O6i: omcid_cfg_omcc_run reads the option's text, kept first) */
 	strlcpy(c->omcc_raw, omcc, sizeof c->omcc_raw);
+	/* (W1462 AO2: the run the resolver judges the owner's rows on takes the learned version TENTATIVELY where his option gives
+	 * none — in force here; the cell loop below gives the verdict: his profile's switch on the row, or another model, takes it
+	 * away. A profile that switches the row while a learned version is stored has its rows judged on the learned version's
+	 * layouts: said, not chased) */
+	if (c->learn == OMCID_LEARN_IN_FORCE && unit_takes(c, given, "gpon.onu.omcc_version"))
+		c->learn = OMCID_LEARN_OWNER;
 	omcid_profile_resolve(c, io);
 	d = pr->base;
 	omcid_cfg_cell_loop(&c->prof, c, given);
@@ -1055,6 +1116,10 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 		if (omcid_prof_from(pr, "omcc") == OMCID_BY_UNIT) {
 			c->omcc_src = OMCID_SRC_UCI;
 			opt(c, &at, "-o", omcc);
+		} else if (omcid_prof_from(pr, "omcc") == OMCID_BY_LINE) {   /* W1462 AO2: learned on this line, run as presented */
+			c->omcc_src = OMCID_SRC_LINE;
+			c->omcc_bad = omcc[0] != 0;
+			opt(c, &at, "-o", c->learn_v);
 		} else {
 			c->omcc_bad = omcc[0] != 0;
 			opt(c, &at, "-o", OMCID_OMCC_DEFAULT_TEXT);
@@ -1624,6 +1689,7 @@ void omcid_cfg_render(const struct omcid_rb_ops *rb, const struct omcid_cfg *c, 
 	rb->table_close(rb->u);
 	/* the other keys: the effective value (after the parse) + where it came from */
 	rb->table_open(rb->u, "omcc_version");
+	/* value / source: THE OPTION's (gpon.onu.omcc_version as parsed, and where it came from) — never what the OLT reads */
 	rb->u32(rb->u, "value", o->omcc);
 	rb->str(rb->u, "source", omcid_src_name(c->omcc_src));
 	/* W1036: a stored text the registry refuses — W1334 part O5c: named by THE validator's words, never quoted (it may be
@@ -1634,6 +1700,25 @@ void omcid_cfg_render(const struct omcid_rb_ops *rb, const struct omcid_cfg *c, 
 		rb->str(rb->u, "rejected", w);
 	} else {
 		rb->null(rb->u, "rejected");
+	}
+	/* W1462 AO4: what ONU2-G attribute 2 PRESENTS (the one statement: omcid_omcc_presented_of — the attribute, td_unit.omcc) and
+	 * whose it is, in persona.cells[]'s own words (the row omcc's layer; module = no layer's cell: the version run) */
+	rb->u32(rb->u, "presented", omcid_omcc_presented_of(c->id.omcc, c->prof.omcc_run));
+	rb->str(rb->u, "presented_from", omcid_prof_from_word(omcid_prof_from(&c->prof, "omcc")));
+	/* W1462 AO2: the version learned on this line and what became of it (CODES.md §9): null = none stored */
+	if (c->learn != OMCID_LEARN_NONE) {
+		char why[160];
+		rb->table_open(rb->u, "learned");
+		omcid_rb_kstr(rb, "value", c->learn_v[0] ? c->learn_v : NULL);
+		omcid_rb_kstr(rb, "for", c->learn_for[0] ? c->learn_for : NULL);
+		omcid_rb_kstr(rb, "was", c->learn_was[0] ? c->learn_was : NULL);
+		rb->str(rb->u, "state", omcid_learn_state_name(c->learn));
+		snprintf(why, sizeof why, c->learn_was[0] ? "learned on this line: the OLT kept switching the module off at version %s"
+			 : "learned on this line: the OLT kept switching the module off%s", c->learn_was[0] ? c->learn_was : "");
+		rb->str(rb->u, "why", why);
+		rb->table_close(rb->u);
+	} else {
+		rb->null(rb->u, "learned");
 	}
 	/* (W1189: what ONU2-G attribute 2 tells the OLT is persona.json's cells[] row omcc) */
 	rb->table_close(rb->u);

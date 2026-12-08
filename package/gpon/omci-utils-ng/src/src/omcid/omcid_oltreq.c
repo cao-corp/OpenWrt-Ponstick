@@ -6,6 +6,8 @@
 #include "omcid_oltreq.h"
 #include "omcid_swimage.h"
 #include "omcid_equip.h"
+#include "omng_oltimg.h"
+#include "omcid_swstream.h"   /* W1451 FWC: sw_download.stream / sink / kept_as */
 #include <stdarg.h>
 #include "str/str.h"
 #include "io/io.h"
@@ -295,6 +297,37 @@ static void render_uimage(strbuf *sb, const u8 *h)
 	sb_putc(sb, '}');
 }
 
+/* W1451 FWC: the way the image left the module (omcid_swstream.h) — kept_as, the stream, the sink */
+static void render_stream(strbuf *sb, const struct omcid_swdl_status *d, bool *f)
+{
+	struct omcid_swstream_status ss;
+	bool g = true, streamed;
+	static const char *const sname[] = { "off", "streaming", "complete", "truncated" };
+	omcid_swstream_status(&ss);
+	streamed = d->any && ss.state == OMCID_SWSTREAM_COMPLETE;
+	jtxt(sb, "kept_as", !d->any ? NULL : d->kept && streamed ? "ram_and_stream" : d->kept ? "ram" : streamed ? "stream" : "none", f);
+	jkey(sb, "stream", f);
+	sb_putc(sb, '{');
+	jint(sb, "readers", ss.readers, &g);
+	jtxt(sb, "state", d->any && ss.state < ARRAY_LEN(sname) ? sname[ss.state] : "off", &g);
+	jint(sb, "bytes", d->any ? ss.bytes : 0u, &g);
+	jtxt(sb, "truncated_why", d->any && ss.state == OMCID_SWSTREAM_TRUNCATED && ss.why[0] ? ss.why : NULL, &g);
+	jintn(sb, "truncated_at", d->any && ss.state == OMCID_SWSTREAM_TRUNCATED && ss.why[0], ss.why_at, &g);
+	sb_putc(sb, '}');
+	jkey(sb, "sink", f);
+	if (!ss.sink) {
+		sb_puts(sb, "null");
+		return;
+	}
+	g = true;
+	sb_putc(sb, '{');
+	jtxt(sb, "target", ss.sink_target[0] && strcmp(ss.sink_target, "-") ? ss.sink_target : NULL, &g);
+	jtxt(sb, "state", ss.sink_state[0] ? ss.sink_state : NULL, &g);
+	jint(sb, "bytes", ss.sink_bytes, &g);
+	jtxt(sb, "error", ss.sink_error[0] ? ss.sink_error : NULL, &g);
+	sb_putc(sb, '}');
+}
+
 static void render_dl(strbuf *sb)
 {
 	const struct omcid_swdl_status *d = &g_dl;
@@ -366,6 +399,19 @@ static void render_dl(strbuf *sb)
 		jbytes(sb, "tail24", d->tail24, 24, &f);
 	else
 		jnull(sb, "tail24", &f);
+	/* W1451 FWC: a version DERIVED from what the image says (the HWNP rule), and the release string it was derived from */
+	jkey(sb, "version_derived", &f);
+	sb_puts(sb, d->have_version ? (d->fw.derived ? "true" : "false") : "null");
+	jtxt(sb, "release", d->fw.release[0] ? d->fw.release : NULL, &f);
+	/* the image's first bytes (hex; up to 4), whatever the format — what names an unknown one; null before the End */
+	if ((d->outcome == OMCID_SWDL_OUT_OK || d->outcome == OMCID_SWDL_OUT_REJECTED) && d->received) {
+		char h4[9];
+		hexs(d->hdr, d->received < 4u ? d->received : 4u, h4);
+		jtxt(sb, "first_bytes", h4, &f);
+	} else {
+		jnull(sb, "first_bytes", &f);
+	}
+	render_stream(sb, d, &f);
 	jintn(sb, "start_up_s", d->any, d->t_start, &f);
 	jintn(sb, "end_up_s", d->t_end != 0, d->t_end, &f);
 	jintn(sb, "start_wall_s", d->w_start != 0, d->w_start, &f);
@@ -699,6 +745,8 @@ void omcid_swdl_pretend_render(const struct omcid_swdl_pretend *p, strbuf *sb)
 		     p->basis_committed, p->basis_valid[0], p->basis_valid[1]);
 	put_hex(sb, "basis_ver0", p->basis_ver[0], 14);
 	put_hex(sb, "basis_ver1", p->basis_ver[1], 14);
+	if (p->boot_set && p->active != p->committed)
+		put_hex(sb, "boot", p->boot, 16);
 }
 
 /* exactly 2n hex digits */
@@ -779,6 +827,7 @@ int omcid_swdl_pretend_parse(const char *text, u32 len, struct omcid_swdl_preten
 		else if (KEY("basis_valid1"))    { ok = get_dec(eq + 1, vl, 1, &x); p->basis_valid[1] = (u8)x; }
 		else if (KEY("basis_ver0"))      ok = get_hex(eq + 1, vl, p->basis_ver[0], 14);
 		else if (KEY("basis_ver1"))      ok = get_hex(eq + 1, vl, p->basis_ver[1], 14);
+		else if (KEY("boot"))            ok = p->boot_set = get_hex(eq + 1, vl, p->boot, 16);   /* W1462 SW */
 		else ok = true;          /* a key a later version adds: ignored */
 #undef KEY
 		if (!ok)
@@ -800,6 +849,7 @@ bool omcid_swdl_path_ok(const char *path)
 		OMCID_SWDL_CAPTURE_PART, OMCID_SWDL_CAPTURE_FILE, OMCID_SWDL_STATE_PATH, OMCID_SWDL_STATE_PATH ".tmp",
 		OMCID_OLTREQ_PATH, OMCID_OLTREQ_PATH ".tmp",
 		OMCID_YIELD_REQ, OMCID_YIELD_TMP, OMCID_YIELD_ACK,
+		OMNG_OLTIMG_SOCK,                         /* W1451 FWC: the stream's socket (bound, removed when stale) */
 	};
 	if (!path)
 		return false;

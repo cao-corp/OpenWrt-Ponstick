@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# No failsafe wait on the FALC ON SFP sticks (the owner, 2026-12-05).
+# OpenWrt's failsafe is entered by a key on the serial console or a button; these sticks have no button, so only someone at the
+# serial console can enter it — and that person has U-Boot (the other slot, a RAM boot). The wait is a second of every boot for
+# nobody: OpenWrt's failsafe_wait pauses at least 1 s even with CONFIG_TARGET_PREINIT_DISABLE_FAILSAFE (30_failsafe_wait calls
+# fs_wait_for_key, whose floor is 1). preinit_main calls failsafe_wait by NAME after every file of /lib/preinit is sourced, so
+# this later definition replaces OpenWrt's without touching its file.
+# The one door kept, exactly as OpenWrt's own: a kernel command line carrying failsafe= (from U-Boot: add it to flashargs).
+failsafe_wait() {
+	FAILSAFE=
+	grep -q 'failsafe=' /proc/cmdline && FAILSAFE=true && export FAILSAFE
+}

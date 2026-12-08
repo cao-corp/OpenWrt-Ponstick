@@ -2,7 +2,8 @@
 # omci-utils-ng — ONE program, /usr/sbin/omng (every tool an applet), OUR omcid, and their tests (TASKS #492, D29).
 #
 #   make release         MIPS: what the OpenWrt image package installs (package/gpon/omci-utils-ng), in build/mips/:
-#                        omng (static musl, multi-call; omci_ngd one of its applets) and omcid.stripped (OUR omcid); the
+#                        omng (static musl, multi-call; omci_ngd one of its applets), omcid.stripped (OUR omcid),
+#                        gh_issue.stripped and boot_readahead.stripped (their own dynamic programs); the
 #                        package links every tool's path to omng. Each is LINKED WITH LTO (LTO_FL / LTO below, W1438);
 #                        `make LTO=0 release` links them without it
 #   make                 everything above + build/mips/<applet> (symlinks to omng: what the tests and callers run),
@@ -252,8 +253,10 @@ test-fidelity:
 #  libubox linked statically into omng: src/omng/tool.mk)
 # TASKS #764 (W1274): gh_issue, the GitHub issue backend — its own DYNAMIC program (libustream-ssl is a shared object: a static
 # omng cannot load TLS), installed at /usr/libexec/omci-ng/gh_issue (src/gh_issue/tool.mk)
+# TASKS #876 (W1454 part BO): boot_readahead, the boot's read-ahead on CPU 1 — its own small DYNAMIC program (preinit starts it:
+# omng would put 1.5 MB in the clusters the boot reads first), installed at /usr/sbin/boot_readahead (src/boot_readahead/tool.mk)
 # W1438 (TASKS #856): each of them is LINKED WITH LTO (LTO_FL / LTO above, the one switch: their links add $(LTO_LD))
-RELEASE_BINS := $(BM)/omng $(BM)/omcid.stripped $(BM)/gh_issue.stripped
+RELEASE_BINS := $(BM)/omng $(BM)/omcid.stripped $(BM)/gh_issue.stripped $(BM)/boot_readahead.stripped
 .PHONY: release
 release: $(RELEASE_BINS)
 

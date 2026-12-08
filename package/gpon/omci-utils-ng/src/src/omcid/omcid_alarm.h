@@ -157,6 +157,10 @@ enum omci_result omcid_alarm_action_get_all_alarms_next(struct omci_ctx *ctx, st
 int omcid_alarm_onu_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 len);
 /* An optic event-FIFO element (FIO_OPTIC_EVENT_FIFO): only id 4 (alarm {code, val}) is acted on. Same returns. */
 int omcid_alarm_optic_event(struct omci_ctx *ctx, u32 id, const u8 *data, u32 len);
+/* The observer of the ANI-G "low received optical power" alarm (263 / 0x8001, alarm 0): called after an optic event changed that
+ * bit, outside the MIB lock, with the bit's new state (the daemon logs the 1490 nm reading there; NULL = none) */
+typedef void (*omcid_rxlow_fn)(struct omci_ctx *ctx, bool active);
+void omcid_rxlow_hook_set(omcid_rxlow_fn fn);
 /* (the UNI-index -> LAN-port table the link events match against is the driver's port map, ctx->portmap — stock2 ctx+15173
  * count, ctx+15174 table, read by @0x4333a8 / @0x4333b0 — read through omci_api_lport2port) */
 /* Advance the module clock and fire every due timer (ARC expiry, snapshot cleanup). Call at the top of every loop

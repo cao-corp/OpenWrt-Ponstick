@@ -130,6 +130,38 @@ struct ngd_opt_seed {
  * one is part of it). The time before the FIRST subscription of a daemon is no gap (nothing was subscribed yet: since_ms). */
 #define NGD_EV_GAP_N 8u
 enum { NGD_GAP_OVERFLOW = 0, NGD_GAP_STALL = 1, NGD_GAP_UNSUBSCRIBED = 2 };
+/* THE RX DIP (TASKS #878 item 2, W1460 part H2; borrowed from a third-party SFP firmware's logger: "received power 1.5 dB under
+ * its running mean, at most once an hour"). An OBSERVATION: it changes nothing on the line, proposes no setting, and reads
+ * nothing new — its input is the live sampler's SLOW ring (one sample a minute, 24 h: optic.rx_nw, the BOSA receive status the
+ * sampler already reads, and pon.state), evaluated once per SLOW sample (ngd_ev_rx_dip). The rule:
+ *   ELIGIBLE  a minute sample whose pon.state is 5 (O5) with a non-null rx_nw above 0, and that lies at least NGD_DIP_SETTLE_MS
+ *             after the newest sample of the ring that was NOT so (out of O5, the light gone, a failed read).
+ *             Why not outside O5: the light out of service is the dark of an outage or the ranging before it — not the level
+ *             the line delivers; an outage's zeros would pull the mean down and hide the next real dip.
+ *             Why the settle time: a SLOW sample is the MEAN of the minute's reads while a page watches (gauges), but its
+ *             pon.state is the minute's LAST read (states) — the minute in which the line came back reads O5 with a light mean
+ *             that is part dark: a false dip. NGD_DIP_SETTLE_MS = that minute plus two of margin.
+ *   MEAN      the plain (linear, nW) mean of the eligible samples of the last NGD_DIP_WINDOW_MS before the newest one (the newest
+ *             is the reading judged, not part of its own baseline); at least NGD_DIP_MIN_SAMPLES of them. The borrowed rule
+ *             averages dBm over its whole ring including the newest; ours is linear because the daemon has no floating point —
+ *             on a steady line the two agree to well under 0.1 dB.
+ *   DIP       the newest sample is eligible and rx_nw x 10000 < mean x NGD_DIP_RATIO_X10000 (more than 1.5 dB under the mean),
+ *             and no dip was recorded in the NGD_DIP_GAP_MS before it. A slow drift does not fire: the mean follows it (a
+ *             linear drift is judged against its own midpoint, half the drift of the window).
+ * The entry: the sample's time, the reading, the mean, how many samples the mean holds. The limit's clock is the ring itself
+ * (the newest entry): a daemon restart starts both afresh. */
+#define NGD_DIP_N 8u                   /* entries kept (the oldest out first, counted in lost.rx_dips) */
+#define NGD_DIP_RATIO_X10000 7079u     /* 10^(-1.5/10) = 0.70795 truncated: below it is MORE than 1.5 dB under (the borrowed
+                                          threshold, unchanged) */
+#define NGD_DIP_MIN_SAMPLES 30u        /* half an hour of in-service minutes: fewer is a line just come up — a level, not a mean
+                                          (the borrowed rule's own minimum) */
+#define NGD_DIP_SETTLE_MS 180000u      /* see ELIGIBLE above */
+#define NGD_DIP_WINDOW_MS 86400000u    /* 24 h: the whole SLOW ring (NGD_LIVE_SLOW_CAP x 60 s) — and no older sample a ring
+                                          restored after a long pause may still hold */
+#define NGD_DIP_GAP_MS 3600000u        /* at most one entry an hour: a lasting step down repeats hourly until the mean has
+                                          followed it to within 1.5 dB (the borrowed rule's limit) */
+struct ngd_ev_dip { u64 t_ms; u32 rx_nw, mean_nw, samples, pad_; };
+struct ngd_live_ring;
 struct ngd_ev_gap { u64 from_ms, to_ms; u8 dev, cause, open, pad_; };
 /* THE NEIGHBOUR PSEUDONYMS (TASKS #786): one per serial that was not this ONU's own, in the order this boot first saw it —
  * "A".."Z", then "AA".."DX" (NGD_NB_N); a serial past the table is named NGD_NB_MORE. Only a KEYED digest of each serial is
@@ -263,6 +295,8 @@ struct ngd_ev {
 	u32 tl_n, pl_n, al_n, lk_n, os_n, plk_n;  /* pushed so far (the newest is [(n-1) % N]) */
 	struct ngd_ev_gap gap[NGD_EV_GAP_N];      /* W1288: the windows a device's events were not read (above) */
 	u32 gap_n;
+	struct ngd_ev_dip dip[NGD_DIP_N];         /* TASKS #878: the Rx dips (above) */
+	u32 dip_n;
 	/* r626 (W713 F2/P3): what changed since the last render. dirty = MATERIAL — a new ring entry (timeline, a new PLOAM entry or
 	 * a changed decode, ploam_kept, alarms, link, optic_states), a subscription / guardian / overflow / seed / servo / GTC change:
 	 * published within NGD_PUB_MIN_MS as before. lazy = COUNTERS only — events, by_id, malformed, unknown, a PLOAM run's or
@@ -307,6 +341,11 @@ void ngd_ev_seed_state(struct ngd_ev *m, u64 now_ms, u32 curr, u32 prev, u32 ela
  * leaves its field as it was. tx_fault / tx_disable_pin have NO getter (W629 §A.2) and stay event-only. Re-evaluates
  * servo_active; sets dirty. */
 void ngd_ev_seed_optic(struct ngd_ev *m, u64 now_ms, const struct ngd_opt_seed *s);
+
+/* TASKS #878: the Rx-dip rule (above) over the SLOW ring R right after its newest sample was pushed — c_rx / c_state: the
+ * ring's columns of optic.rx_nw and pon.state (>= R->ncol: absent, nothing is judged). Returns true (dirty set) when it
+ * recorded a dip; the newest entry (m->dip[(m->dip_n - 1) % NGD_DIP_N]) is that dip. */
+bool ngd_ev_rx_dip(struct ngd_ev *m, const struct ngd_live_ring *R, u32 c_rx, u32 c_state);
 
 /* Re-evaluate servo_active at time now; returns true (and sets dirty) when it flipped. */
 bool ngd_ev_tick(struct ngd_ev *m, u64 now_ms);

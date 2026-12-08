@@ -1086,6 +1086,55 @@ static void names_set(const struct omcid_library *lib)
 	(void)gk_persona_devices_set(sb_ok(&db) && db.len ? dn : NULL);
 }
 
+/* W1462 FV2 (W1462_parts/FV.md §3.3, the coordinator's ruling 3): THE BUILD RULE. The OLT decides on BOTH ME 7 instances (its
+ * download / activate: W1462 IN12); the SHAPE follows the ACTIVE image's version, read in this order — the owner's stated
+ * version (gpon.onu.omcid_version: image 0's, which the module's own rule makes active), else the version an OLT's pushed image
+ * revealed (its pretence record's active image: omcid_library_planned, read at the library's refresh through its reader — never
+ * the ME 7 snapshot, whose first read takes it), else the device's default build. The device of that build is
+ * put in force (the base when it is the default); a version that names no build of the device gets the DEFAULT build's shape,
+ * and persona.base.build says so — never a guess by number. Read at each resolve (a start, a reload, the re-registration that
+ * follows an Activate): the shape never changes inside a session */
+static void build_text(char out[OMCID_BUILD_MAX + 1u], const u8 *v, u32 n)
+{
+	u32 k = 0;
+	for (; k < n && k < OMCID_BUILD_MAX && v[k]; k++)
+		out[k] = (char)v[k];
+	while (k && out[k - 1] == ' ')
+		k--;
+	out[k] = 0;
+}
+
+static const struct omcid_persona *build_pick(struct omcid_profile *p, const struct omcid_cfg *c, const struct omcid_persona *d)
+{
+	const struct omcid_persona *v = d;
+	p->build_held = false;
+	p->build_presented[0] = 0;
+	if (c->omcid_version[0]) {
+		build_text(p->build_presented, (const u8 *)c->omcid_version, (u32)strlen(c->omcid_version));
+		p->build_why = OMCID_BUILD_WHY_OWNER;
+	}
+	if (!p->build_presented[0] && omcid_library_planned()[0]) {
+		snprintf(p->build_presented, sizeof p->build_presented, "%s", omcid_library_planned());
+		p->build_why = OMCID_BUILD_WHY_OLT;
+	}
+	if (!p->build_presented[0]) {
+		snprintf(p->build_presented, sizeof p->build_presented, "%s", d->builds[0].build);
+		p->build_why = OMCID_BUILD_WHY_DEFAULT;
+	}
+	snprintf(p->build_shape, sizeof p->build_shape, "%s", d->builds[0].build);
+	for (u32 k = 0; k < d->nbuilds; k++)
+		if (str_eq(d->builds[k].build, p->build_presented)) {
+			const struct omcid_persona *x = k ? omcid_persona_device(d->builds[k].name) : d;
+			p->build_held = true;
+			if (x) {
+				v = x;
+				snprintf(p->build_shape, sizeof p->build_shape, "%s", d->builds[k].build);
+			}
+			break;
+		}
+	return v;
+}
+
 void omcid_profile_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 {
 	struct omcid_profile *p = &c->prof;
@@ -1128,6 +1177,10 @@ void omcid_profile_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 			p->base_by = d ? OMCID_BASE_OWNER : OMCID_BASE_NONE;   /* profile-mutant:base_owner */
 		}
 	}
+	/* W1462 FV2: THE BUILD RULE — a base the identity chose whose device has build variants presents the variant of the build
+	 * the active image's version names; a device the owner named is exactly that device (a variant by its name included) */
+	if (d && p->base_by == OMCID_BASE_IDENTITY && d->nbuilds)
+		d = build_pick(p, c, d);
 	/* W1303: the base with its OEM table merged — the table document is read for the persona in force alone; one that does
 	 * not load leaves no device (said: omcid_cfg_log), never a device without its layouts */
 	if (d && !(p->base = omcid_library_attach(d, p->table_why, sizeof p->table_why))) {
@@ -2555,8 +2608,10 @@ static void instances_render(const struct omcid_rb_ops *rb, const struct omcid_p
  * their judgment (rows[OMNG_PROW_POLICY]) — the two settings of the loop (card_identity, iop_mask) from their loop rows. The
  * static half (name, form, group, help, words) is key_forms' (config_onu keys), joined by id. NOTHING THE OWNER TYPED is shown
  * but a value THE validator took (W1419 P1): a refused statement has no owner half */
-static const char *const CELL_FROM[] = { "unit", "profile", "model", "family", "module" };   /* OMCID_BY_*: THE FIVE LAYERS */
+static const char *const CELL_FROM[] = { "unit", "profile", "model", "family", "module", "line" };   /* OMCID_BY_*: THE FIVE LAYERS
+													  * + W1462 AO2's learned OMCC */
 #define CELL_FROM_W(b) CELL_FROM[(u32)(b) % ARRAY_LEN(CELL_FROM)]
+const char *omcid_prof_from_word(u8 from) { return CELL_FROM_W(from); }
 static const char *const CELL_STATE[] = { "value", "per unit", "not known" };              /* OMCID_CELL_* */
 /* a cell row's form (gk_cell_form) — ONE buffer for the two renderers that read it, persona.cells[] and library.json's cells[]
  * (each fills it and reads it before it returns; neither calls the other) */
@@ -2974,6 +3029,19 @@ void omcid_profile_render_ex(const struct omcid_rb_ops *rb, const struct omcid_c
 	rb->str(rb->u, "by", BASE_BY[p->base_by % 3u]);
 	rb->boolean(rb->u, "local", d && d->local);
 	omcid_rb_kstr(rb, "key", p->base_key);
+	/* W1462 FV2: the build rule's reading — the version the active image presents, the build whose shape is in force, and what
+	 * named the version (`default` also when the version names no build of the device: held false) */
+	if (p->build_why) {
+		static const char *const WHY[] = { "none", "owner", "olt", "default" };
+		rb->table_open(rb->u, "build");
+		rb->str(rb->u, "presented", p->build_presented);   /* (personal: an image version, as sw_version) */
+		rb->str(rb->u, "shape_of", p->build_shape);
+		rb->str(rb->u, "why", WHY[p->build_why % 4u]);
+		rb->boolean(rb->u, "held", p->build_held);
+		rb->table_close(rb->u);
+	} else {
+		rb->null(rb->u, "build");
+	}
 	/* W1334 part O9c: THE PADDING the label texts are laid with — a model member (how its label texts are laid, neither a value the
 	 * OLT reads nor a policy word), so here beside the model's own: the one predicate THE LAYING reads (omcid_config.c
 	 * omcid_cfg_pad_space: the model's ident_pad in force; nul with no model or none stated); always rendered, diagnostic */
@@ -4516,7 +4584,8 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 		const struct omcid_cell *pc = d ? omcid_persona_cell(d, 257, 0, 3) : NULL;
 		/* (the owner's -family.omcc folds as the model's own cell with the value in force — a model's cell is above its
 		 * family's: the family states this cell alone, omcid_library.c cells_of) */
-		if (r->val.known && (r->from != OMCID_BY_MODULE ||
+		/* (W1462 AO2: a version learned on this line is the module's, never folded into an owner's profile) */
+		if (r->val.known && r->from != OMCID_BY_LINE && (r->from != OMCID_BY_MODULE ||
 				     (fl >= 0 && p->cell_sw[fl][omcid_prof_row("omcc")] == 2)))   /* profile-mutant:fold_cell */
 			x_cell_num(&xc, "257.2", r->val.bytes[0], x_words(&xc, "257.2"));
 		if (c->id.tm >= 0)

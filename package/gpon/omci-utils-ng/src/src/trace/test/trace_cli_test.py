@@ -37,6 +37,9 @@ probe):
             output, including one past byte 48 of an extended message, and none from a record's before-image slot (never
             read); v3.select.* — a wrapped log holds more than 1023 records, consecutive up to the newest, --last / --since,
             the header's count; v3.pcap.* — one frame per record, a long message whole
+  follow.*  (W1451 SM) --follow: a --raw and a --pcap - follower while trace_mkring `grow` continues the log in place, then
+            after an rm makes it anew (temp + rename) and continues that: each printed exactly the plain reads of the first
+            file then the second, in order; SIGINT = rc 0; its output closed = rc 0
 The only delete: <work>, after a check that it is an absolute path under a build/scratch directory.
 """
 import argparse, json, os, shutil, struct, subprocess, sys
@@ -229,7 +232,8 @@ def main():
           and r.stdout == b"", (r.returncode, r.stderr))
     for args, label in ((["--json", "--raw"], "two_modes"), (["--assist", "--json"], "assist_and_json"),
                         (["--assist", "--pcap", "-"], "assist_and_pcap"), (["--last", "0"], "last_0"), (["--since", "x"], "since_nan"),
-                        (["--bogus"], "unknown_option"), (["--pcap"], "pcap_no_file"), (["--mask", "--no-mask"], "mask_and_no_mask")):
+                        (["--bogus"], "unknown_option"), (["--pcap"], "pcap_no_file"), (["--mask", "--no-mask"], "mask_and_no_mask"),
+                        (["--follow", "--json"], "follow_json")):
         r = trace("--file", g, *args)
         named = {"last_0": b"--last", "since_nan": b"x", "unknown_option": b"--bogus",
                  "pcap_no_file": b"--pcap"}.get(label)
@@ -247,12 +251,88 @@ def main():
         check("exit.pcap_write_fails_is_3_said", r.returncode == 3 and b"cannot write /dev/full" in r.stderr,
               (r.returncode, r.stderr))
     v3_suite(a, W, run, trace, holds)
+    follow_suite(a, W, run, trace)
     shutil.rmtree(W)
     print("trace_cli_test: %d passed, %d failed%s" % (len(PASSES), len(FAILS), (": " + ", ".join(FAILS)) if FAILS else ""))
     if not PASSES:
         print("trace_cli_test: BROKEN PROBE: nothing asserted")
         return 2
     return 1 if FAILS else 0
+
+
+def follow_suite(a, W, run, trace):
+    """W1451 SM: --follow against omcid's two ways with the file (trace_mkring grow: continued in place, mapped shared; made
+    anew as temp + rename after an `rm`). A --raw and a --pcap - follower run while the writer adds records; what each printed
+    must equal the plain reads of the first file then of the second, in order, nothing twice or missing; SIGINT ends one with
+    rc 0, a closed output the other with rc 0."""
+    import select, signal, time
+    p = os.path.join(W, "follow.log")
+
+    def grow(n):
+        r = run([a.mkring, p, "grow", str(n)])
+        if r.returncode:
+            broken("trace_mkring grow rc %d: %s" % (r.returncode, r.stderr[-200:]))
+
+    def frames(b):
+        n, at = 0, 24
+        while at + 16 <= len(b):
+            at += 16 + struct.unpack(">I", bytes(b[at + 8:at + 12]))[0]
+            n += 1
+        return n if at == len(b) else -1
+
+    def wait(pr, buf, done, secs=30):
+        end = time.time() + secs
+        while not done(buf) and time.time() < end:
+            if select.select([pr.stdout], [], [], 0.2)[0]:
+                b = os.read(pr.stdout.fileno(), 65536)
+                if not b:
+                    break
+                buf += b
+        return done(buf)
+
+    grow(4)                                        # (missing: made)
+    rr = subprocess.Popen([a.qemu, a.trace, "--file", p, "--raw", "--follow"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    pp = subprocess.Popen([a.qemu, a.trace, "--file", p, "--pcap", "-", "--follow"], stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE)
+    rb, pb = bytearray(), bytearray()
+    try:
+        ok = wait(rr, rb, lambda b: b.count(b"\n") >= 4) and wait(pp, pb, lambda b: frames(b) == 4)
+        grow(3)                                    # continued in place
+        ok = ok and wait(rr, rb, lambda b: b.count(b"\n") >= 7) and wait(pp, pb, lambda b: frames(b) == 7)
+        first_raw, first_pcap = trace("--file", p, "--raw").stdout, trace("--file", p, "--pcap", "-").stdout
+        os.remove(p)                               # omcid's log removed: the follower waits
+        time.sleep(1)
+        grow(2)                                    # made anew, numbered from 1
+        ok = ok and wait(rr, rb, lambda b: b.count(b"\n") >= 9) and wait(pp, pb, lambda b: frames(b) == 9)
+        grow(2)
+        ok = ok and wait(rr, rb, lambda b: b.count(b"\n") >= 11) and wait(pp, pb, lambda b: frames(b) == 11)
+        second_raw, second_pcap = trace("--file", p, "--raw").stdout, trace("--file", p, "--pcap", "-").stdout
+        time.sleep(1)                              # nothing more may come
+        wait(rr, rb, lambda b: False, 0.5)
+        wait(pp, pb, lambda b: False, 0.5)
+        seqs = [tuple(int(x) for x in l.split()[:2]) for l in bytes(rb).decode().splitlines()]
+        check("follow.raw_in_order_once", ok and bytes(rb) == first_raw + second_raw and len(seqs) == 11 and
+              seqs[6] == (7, 1006) and seqs[7] == (1, 5000) and seqs[-1] == (4, 1003), seqs)
+        check("follow.pcap_in_order_once", bytes(pb) == first_pcap + second_pcap[24:] and frames(pb) == 11,
+              (frames(pb), len(pb), len(first_pcap), len(second_pcap)))
+        rr.send_signal(signal.SIGINT)
+        try:
+            rc = rr.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            rc = "timeout"
+        check("follow.sigint_rc_0", rc == 0 and rr.stderr.read() == b"", rc)
+        pp.stdout.close()                          # the reader gone (wireshark closed)
+        grow(1)
+        try:
+            rc = pp.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            rc = "timeout"
+        check("follow.closed_output_rc_0", rc == 0, (rc, pp.stderr.read()[-200:]))
+    finally:
+        for pr in (rr, pp):
+            if pr.poll() is None:
+                pr.kill()
+                pr.wait()
 
 
 def v3_suite(a, W, run, trace, holds):

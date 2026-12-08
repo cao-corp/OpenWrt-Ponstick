@@ -67,8 +67,8 @@ void omcid_oltreq_hooks_set(const struct omcid_oltreq_hooks *h);   /* copied; NU
 #define OMCID_SWDL_OUT_SIZE      3u      /* End: the size differs from the Start's */
 #define OMCID_SWDL_OUT_TIMEOUT   4u      /* 15 minutes without an End */
 #define OMCID_SWDL_OUT_ABORTED   5u      /* a new Start, or a MIB reset, ended it */
-#define OMCID_SWDL_OUT_REJECTED  6u      /* CRC and size right, but no version could be read (neither a MIPS uImage, stock2's
-                                            store rule 0x440cc0, nor a cramfs with an /etc/sys.cfg SWVER): refused as stock2's */
+#define OMCID_SWDL_OUT_REJECTED  6u      /* CRC and size right, but shorter than OMCID_SWDL_IMAGE_MIN (version_why too_short):
+                                            not stored, refused as stock2's store refuses (W1451 FWC; every longer image is stored) */
 #define OMCID_SWDL_OUT_REFUSED   7u      /* refuse mode: stock2-on-our-kernel's answers, nothing kept */
 /* the RAM capture of the newest download (the memory rule: omcid_swimage.h) */
 #define OMCID_SWDL_CAP_NONE      0u      /* none asked (no download, REFUSE) */
@@ -123,10 +123,18 @@ void omcid_oltreq_swdl(const struct omcid_swdl_status *st);
 
 /* ================================================================================ the pretence (D36), as persisted
  * After the OLT ACTIVATES an image — one it downloaded, or a REAL slot that already presents the version it wants (W868: no
- * download, `over` 0) — ME 7 reports that image as the one running (and, as the vendor's activate also commits — stock2
- * 0x4417a6: committed_image <id> — as committed), with the OLT's version or the slot's own, across omcid restarts and
- * power cycles: the real slots, the U-Boot env and the flash are never touched. The state is this record, kept in a small
- * file (/etc/omci-ng/olt_fw.state, written only at Activate / Commit / forget) and rendered by omcid_swdl_pretend_render.
+ * download, `over` 0) — ME 7 reports that image as the one running, with the OLT's version or the slot's own; the COMMITTED
+ * slot is the model's rule (W1462 SW): as the vendor's activate also commits (stock2 0x4417a6: committed_image <id>) the
+ * activated one, or — under a model stating the behaviour activate_keeps_commit (CIG's MecMgr, W868 §6) — the one committed
+ * before, until the OLT's Commit. The real slots, the U-Boot env and the flash are never touched. The state is this record,
+ * kept in a small file (/etc/omci-ng/olt_fw.state, written only at Activate / Commit / forget, and once when a restart of the
+ * unit consumes an uncommitted activation) and rendered by omcid_swdl_pretend_render.
+ * WHICH IMAGE A RESTART PRESENTS: the unit boots its committed image. While `active` differs from `committed` the record carries
+ * the kernel's boot id of the activation (`boot`): an omcid start in the SAME boot (the in-process re-registration that stands
+ * for the reboot the OLT's Activate asks for, a daemon restart) presents the activated image; a start in ANOTHER boot — or a
+ * record without `boot` (written before W1462 SW) — presents the committed one, as the unit would after that restart, and the
+ * record is rewritten so. A record whose two slots agree (every one the stock rule writes at an Activate) reads as it was
+ * written: the slot the OLT has been shown, running and committed.
  * `basis_*` is the picture ME 7 presented WITHOUT a pretence when it was made (omcid_me_swimage.c presented_basis: an identity's
  * or a device's picture with the identity's versions, else the real slots): a different one at a later boot drops the pretence —
  * under an identity only a change of its versions or of the identity itself; with no identity version a real upgrade or slot
@@ -142,6 +150,8 @@ struct omcid_swdl_pretend {
 	u8   sha256[2][32];       /* the pushed image's digest per overridden instance (information) */
 	u32  size[2];
 	u64  since_wall_s;        /* when the OLT activated (0: the clock was not set) */
+	bool boot_set;            /* `active` differs from `committed`: the activation holds while the kernel's boot id is `boot` */
+	u8   boot[16];            /* /proc/sys/kernel/random/boot_id of the boot the activation was made in (its 32 hex digits) */
 	/* the picture presented without a pretence when it was made (see above) */
 	u8   basis_active, basis_committed, basis_valid[2];
 	u8   basis_ver[2][14];

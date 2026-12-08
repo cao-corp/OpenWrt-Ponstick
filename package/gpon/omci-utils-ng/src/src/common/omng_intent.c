@@ -74,6 +74,39 @@ static void refused(struct omcid_intent *out, const char *opt, const char *text,
 	snprintf(r->why, sizeof r->why, "%s", why);
 }
 
+/* W1451 QQ3: ONE form per operator VLAN — an "S.V:V" whose V uvlan or a pair of another form also delivers, or an earlier "S.V:V"
+ * names, is left out, the other delivery standing; each said in ref[] (the Service Map's local.refused[]). Run before
+ * off_conflicts (an "x:V" is then judged against the deliveries kept) */
+static void stack_conflicts(struct omcid_intent *out, int *rc)
+{
+	struct omcid_vid_map t[OMCID_INTENT_TR_MAX];
+	u32 k = 0, n = out->n_tr;
+	memcpy(t, out->tr, n * sizeof t[0]);
+	for (u32 i = 0; i < n; i++) {
+		const struct omcid_vid_map *m = &t[i];
+		const char *why = NULL;
+		char w[24];
+		if (omcid_vid_map_stacked(m)) {
+			if (out->has_untag && out->untag.to_pcp != 15 && out->untag.to_vid == m->to_vid)
+				why = "VLAN also delivered by uvlan: this pair is not used";
+			for (u32 j = 0; j < n && !why; j++)
+				if (!omcid_vid_map_off(&t[j]) && !omcid_vid_map_stacked(&t[j]) && t[j].to_pcp != 15 && t[j].to_vid == m->to_vid)
+					why = "VLAN also delivered by another pair: this pair is not used";
+			for (u32 j = 0; j < i && !why; j++)
+				if (omcid_vid_map_stacked(&t[j]) && t[j].to_vid == m->to_vid)
+					why = "VLAN already named by an earlier pair: this pair is not used";
+		}
+		if (why) {
+			*rc = -1;
+			snprintf(w, sizeof w, "%u.%u:%u", (unsigned)m->outer, (unsigned)m->from_vid, (unsigned)m->to_vid);
+			refused(out, "tvlan", w, why);
+			continue;
+		}
+		out->tr[k++] = *m;
+	}
+	out->n_tr = (u8)k;
+}
+
 /* W1437: ONE meaning per operator VLAN — an "x:V" whose V the owner also delivers (a pair R:V with a tag on the operator side, or
  * uvlan V) is left out, the delivery standing (the default: every service reaches the router), and so is a repeated "x:V"; each
  * said in ref[] (the Service Map's local.refused[]) */
@@ -131,7 +164,8 @@ int omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgm
 			refused(out, "uvlan", buf, "not a VLAN 0-4094 or \"u\": no PVID is set");
 		}
 	}
-	/* tvlan: "a[@p]:b[@q],…" — a 0..4094, b 0..4094 or "u" (untag), p / q 0..8 (8 = any / copy) (vt_group, vt_row) */
+	/* tvlan: "a[@p]:b[@q],…" — a 0..4094, b 0..4094 or "u" (untag), p / q 0..8 (8 = any / copy) (vt_group, vt_row);
+	 * "x:V" (W1437) and "S.V:V" (W1451 QQ3, the owner's outer tag) are ours */
 	if (tvlan && *tvlan) {
 		char *save = NULL, *g;
 		snprintf(buf, sizeof buf, "%s", tvlan);
@@ -163,6 +197,22 @@ int omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgm
 				m.to_vid = (u16)dv;
 				m.from_pcp = OMCID_VID_DROP;
 				m.to_pcp = -1;
+			} else if (strchr(g, '.')) {   /* W1451 QQ3: "S.V:V" — the owner's outer tag S over operator VLAN V */
+				char *dot = strchr(g, '.');
+				u32 so, vi, vo;
+				*dot = 0;
+				trim(g);
+				trim(dot + 1);
+				trim(colon + 1);
+				if (!num(g, OMCID_INTENT_VID_MAX, &so) || so < OMCID_INTENT_OUTER_MIN || !num(dot + 1, OMCID_INTENT_VID_MAX, &vi) ||
+				    !num(colon + 1, OMCID_INTENT_VID_MAX, &vo) || vi != vo) {
+					rc = -1;
+					refused(out, "tvlan", grp, "not outer.VLAN:VLAN, outer 1-4094, no priority: this pair is not used");
+					continue;
+				}
+				m.from_vid = m.to_vid = (u16)vo;
+				m.from_pcp = m.to_pcp = -1;
+				m.outer = (u16)so;
 			} else if (!vid_pcp(g, false, &m.from_vid, &m.from_pcp, &ua) ||
 			    !vid_pcp(colon + 1, true, &m.to_vid, &m.to_pcp, &ub)) {
 				rc = -1;
@@ -179,6 +229,7 @@ int omcid_svc_intent_parse(const char *uvlan, const char *tvlan, const char *mgm
 			}
 			out->tr[out->n_tr++] = m;
 		}
+		stack_conflicts(out, &rc);
 		off_conflicts(out, &rc);
 	}
 	/* mgmt_vlan: the management VID 1..4094 (ip_host_port) */

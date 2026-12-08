@@ -116,7 +116,8 @@ static s64 meminfo_kb(const char *key)
  * olt_vid} (TASKS #729, W1210: what a service is for, why one is not delivered as a code, how it reaches the router and the
  * VLAN an owner's choice keys on — an agent had to fetch the whole map for them; null where the map has none);
  * vlans = each router VID <-> OLT VID pair of its us[] / ds[] (the values as the map has them: a number, "any", "untagged", null =
- * not towards the router), dir both | up | down; gems = each GEM port with its T-CONT's Alloc-ID (null: none) and direction. A
+ * not towards the router), dir both | up | down; gems = each GEM port with its T-CONT's Alloc-ID (null: none), direction and its
+ * upload limit (W1457 UC: up_limit as the OLT sent it, up_limit_kbps as programmed; null: no descriptor). A
  * pcp / ethertype filter is not repeated here: doc:service_map has it. Bounded (SVC_MAX rows, PAIR_MAX pairs and GEM_MAX ports per
  * row): cut = something was left out. */
 #define SVC_MAX  16u
@@ -216,6 +217,11 @@ static bool put_services(strbuf *sb, struct jv sm, bool *cut)
 				put_val_or_null(sb, gp, "tcont.alloc_id");
 				sb_puts(sb, ",\"dir\":");
 				put_val_or_null(sb, gp, "direction");
+				/* W1457 UC: the upload limit the OLT sent (as sent; the unit: services.td_unit) and as programmed */
+				sb_puts(sb, ",\"up_limit\":");
+				put_val_or_null(sb, gp, "rate_up.pir");
+				sb_puts(sb, ",\"up_limit_kbps\":");
+				put_val_or_null(sb, gp, "rate_up.pir_kbps");
 				sb_putc(sb, '}');
 			}
 		sb_puts(sb, "]}");
@@ -332,6 +338,9 @@ int ag_state(int argc, char **argv)
 	put_val_or_null(&sb, sm, "router_point");
 	sb_puts(&sb, ",\"conflicts\":");
 	put_val_or_null(&sb, sm, "conflicts");
+	/* W1457 UC (TASKS #835): the unit the OLT's speed limits are read in, who chose it and why (the map's td_unit) */
+	sb_puts(&sb, ",\"td_unit\":");
+	put_val_or_null(&sb, sm, "td_unit");
 	bool svc_cut = false;
 	sb_puts(&sb, ",\"list\":");
 	if (!put_services(&sb, sm, &svc_cut)) sb_puts(&sb, "null");

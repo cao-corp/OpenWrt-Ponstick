@@ -486,6 +486,10 @@ int main(int argc, char **argv)
 	omcid_omcc_set(&ctx, g_cfg.prof.omcc_run);   /* (the daemon's: THE RUN, W1334 part O6j) */
 #endif
 	ctx.iop_mask = g_opts.iop_mask;
+#ifdef OMCID_CTX_IOP_BY   /* (this tree: who stated the mask, as the daemon sets it — W1457 UC; the r657 base has no such member) */
+	ctx.iop_by = (g_cfg.iop_src == OMCID_SRC_UCI || g_cfg.iop_src == OMCID_SRC_ARGV) ? OMCID_IOP_BY_OWNER
+		   : (g_cfg.iop_src == OMCID_SRC_PERSONA) ? OMCID_IOP_BY_MODEL : OMCID_IOP_BY_NONE;
+#endif
 	ctx.run.lct_port = g_opts.lct_port;
 	ctx.run.tmpl_load = tmpl_load;
 	memset(&eh, 0, sizeof eh);

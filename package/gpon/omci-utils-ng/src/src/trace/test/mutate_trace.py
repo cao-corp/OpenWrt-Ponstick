@@ -119,7 +119,7 @@ MUTANTS = [
                                "(is omcid running?)\\n\", path, strerror(-fd));\n\t\treturn 0;")],
      "cli", "FAIL exit.missing_is_2"),
     # W855: a failed write says so; --help is the usage on stdout
-    ("cli_write_fail_silent", [(C, "\tif (!said)\n\t\tdprintf(2, \"omci_trace: cannot write", "\tif (!said && 0)\n\t\tdprintf(2, \"omci_trace: cannot write")],
+    ("cli_write_fail_silent", [(C, "\telse if (!said)\n\t\tdprintf(2, \"omci_trace: cannot write", "\telse if (!said && 0)\n\t\tdprintf(2, \"omci_trace: cannot write")],
      "cli", "FAIL exit.pcap_write_fails_is_3_said"),
     ("cli_help_is_usage_error", [(C, "\t\t\tio_write_str(1, USAGE_TEXT);\n\t\t\treturn 0;", "\t\t\treturn usage();")],
      "cli", "FAIL exit.help_--help_is_0"),
@@ -234,7 +234,7 @@ MUTANTS = [
      "unit", "FAIL K16 keep"),
     ("keep_kind_unread", [(D, "\t\tinf->kind = __atomic_load_n(&h->kind, __ATOMIC_ACQUIRE);", "\t\tinf->kind = 0;")],
      "unit", "FAIL K17 reader: a kept log"),
-    ("keep_hex_line_lost", [(C, "\t\t\tif (hex) trc_hex(&sb, &rec);\n", "")],
+    ("keep_hex_line_lost", [(C, "\t\t\tif (hex) trc_hex(sb, &rec);\n", "")],
      "cli", "FAIL keep.refused_hex_has_test_select"),
     ("keep_noanswer_unsaid", [(D, "\tif (r->flags & OLOG_F_NOANSWER) sb_puts(sb, \" [no answer: omcid did not answer it]\");", "")],
      "cli", "FAIL keep.refused_noanswer"),

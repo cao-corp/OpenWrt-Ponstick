@@ -106,6 +106,33 @@ bool mon_stuck_doc(const char *doc, u32 len, struct mon_stuck_in *in, s32 *pid);
  * signed %d: read back as u32). false: no such line */
 bool mon_onu_status_omci_down(const char *text, u32 *v);
 
+/* ------------------------------------------------------------------- the module's own repair's wake (W1462 AO, part A)
+ * The Connection assistant's `omci_assist auto` (fixes.uc auto, CODES.md §9) decides — by ITS diagnosis, the one definition of
+ * the deactivation loop — whether the module repairs a line itself; the monitor only WAKES it, never decides: it is the resident
+ * process that sees the PLOAM state each second and may start a program (the page must not be needed). Two wakes:
+ *   loop  the line LEFT O5 (O5 -> any other state) for at least MON_AW_EXITS times within MON_AW_WINDOW_S, at that exit — at most
+ *         once per MON_AW_GAP_S (a line flapping every 5 s: one ucode run per 2 minutes, while the evidence matures);
+ *   hold  once per O5 session that has held MON_AW_HOLD_S (the expiries of a remembered choice: the OLT's maker or the identity
+ *         changed, the module's own value was undone by the owner) — also under the gap.
+ * A state that cannot be read (-1) changes nothing. Times in monitor seconds. */
+#define MON_AW_EXITS 3u
+#define MON_AW_WINDOW_S 600u
+#define MON_AW_GAP_S 120u
+#define MON_AW_HOLD_S 60u
+struct mon_aw {
+	int prev;                     /* the last state read (-1 = none yet) */
+	u32 exit_at[MON_AW_EXITS];    /* the newest O5 exits, a ring */
+	u32 nexit;                    /* exits recorded (saturating at MON_AW_EXITS) */
+	u32 head;
+	u32 o5_since;                 /* the current O5 session's start */
+	bool held_woken;              /* this O5 session's hold wake is spent */
+	bool woke;                    /* a wake was given (last_wake valid) */
+	u32 last_wake;
+};
+enum { MON_AW_NONE = 0, MON_AW_LOOP = 1, MON_AW_HOLD = 2 };
+/* one step per second with the PLOAM state (0-9, -1 unread) -> MON_AW_NONE / _LOOP / _HOLD (wake the assistant now) */
+int mon_aw_step(struct mon_aw *w, u32 now, int state);
+
 struct mon_cfg {
 	/* stock options (gpon.onu.*), with stock's exact truth rules */
 	bool vlandebug;               /* == "1" (shell_is_enabled) */

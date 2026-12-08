@@ -19,7 +19,12 @@ CHECKS
                or, since TASKS #632 (a), the logger's mib.json line — + its run-omci_trace.scrubbed.txt): the join ==
                golden/<dir>.json; on the TEXT recordings the facts W764 §4 states (r605: TD 1 ->
                GEM 391's upstream meter, created by record #1599 before the GEM port #1601; every other one: no TD);
-               the recordings WITHOUT a MIB dump (r599): their trace holds no ME 280 request (positive control: r605's has 2)
+               the recordings WITHOUT a MIB dump (a run that ended before the MIB settled): the parser's ME 280 count == the
+               count read from the text (r599's: 0; positive control: r605's has 2) — their limits are counted, never joined;
+               every recording's trace is READ (events > 0) unless it is one of three kinds, each recognised from its own
+               text: an OLT that provisioned nothing (NO_PROVISIONING, each with its reason), a ring that overwrote the
+               provisioning (trace_overwritten), or NO SESSION — the ring whole and recording, and no OLT message in it
+               (trace_no_session: a unit that never reached O5, e.g. no light at the module)
   live         the live unit's MIB + hardware (fixtures/live_2026-10-09, read 2026-10-09 with ./stick-ro): meter 68 exact,
                0 of 67 shapers and 1 of 35 meters from an OLT limit; == golden/live_2026-10-09.json
   scenarios    synthetic variants of the live fixture for every branch of the rule: IOP x125, refused TD, TD created after
@@ -445,6 +450,35 @@ def trace_overwritten(d):
     return bool(m) and int(m.group(1)) > int(m.group(2)) and ' MIB reset request ' not in txt and ' Create request ' not in txt
 
 
+TRACE_HDR = re.compile(r'# omci_trace: \d+ record\(s\) shown, (\d+) written since the ring was created \(it holds the last (\d+)\)'
+                       r', \d+ skipped [^;\n]*; recording (ON|OFF)')
+TRACE_DOWN = re.compile(r'^#(\d+) t=\d+s down ', re.M)
+TRACE_TD = re.compile(r'^#(\d+) t=\d+s down [A-Z]+>[A-Z]+ tci=0x[0-9a-f]+ (?:Create|Set|Delete) request class 280 ', re.M)
+
+
+def trace_text(d):
+    try:
+        return open(os.path.join(LOGS, d, 'run-omci_trace.scrubbed.txt'), errors='replace').read()
+    except OSError:
+        return ''
+
+
+def trace_no_session(d):
+    """True when the recording holds NO OMCI session — counted from the text, not by the parser under test: every dump's header
+    says the ring was whole (no more records written than it holds) and recording, and not one record is an OLT message
+    (2026-12-06_r696_sa_huawei_a: O1 for the whole run, no light at the module; its ring holds one ONU alarm)"""
+    txt = trace_text(d)
+    hdrs = TRACE_HDR.findall(txt)
+    return (bool(hdrs) and all(int(w) <= int(h) and on == 'ON' for w, h, on in hdrs)
+            and TRACE_DOWN.search(txt) is None)
+
+
+def trace_td_count(d):
+    """the OLT's ME 280 requests (Create / Set / Delete) in the text, each record once (the logger's overlapping sections repeat
+    records) — the count the parser's c280 must equal"""
+    return len({m.group(1) for m in TRACE_TD.finditer(trace_text(d))})
+
+
 def recordings():
     """[(dir, has_mib)] over port_scoping/tester_logs. has_mib: run-mib.scrubbed.txt holds a MIB dump QP.mib_from_text reads —
     the RETIRED TEXT dump (`me <class> ...`) or, since TASKS #632 (a) (W806), the mib.json line the logger writes since #523
@@ -591,10 +625,17 @@ def check_library(r, a, box):
             # the ring overwrote the provisioning (trace_overwritten: from the text, not the parser); the parser's health is the
             # r605 positive control below and every other recording's trace_read
             r.ok(t['reset_seq'] is None and t['c280'] == 0, 'rec.%s.trace_overwritten' % d, t)
+        elif t['events'] == 0 and trace_no_session(d):
+            # NO SESSION (trace_no_session: from the text): the OLT sent the unit nothing the ring holds — a report filed as one
+            # with no session; the parser's health is the r605 positive control below and every other recording's trace_read
+            r.ok(t['reset_seq'] is None and t['c280'] == 0 and t['c268'] == 0, 'rec.%s.trace_no_session' % d, t)
         else:
             r.ok(t['events'] > 0, 'rec.%s.trace_read' % d, t)
         if not has_mib:
-            r.ok(t['c280'] == 0, 'rec.%s.trace_no_td' % d, t)
+            # a recording without a MIB dump (a run that ended before the MIB settled) may hold the OLT's limits: counted, never
+            # joined (no MIB to join them to) — the parser's count == the text's (r599's four: 0, W764 §4)
+            n = trace_td_count(d)
+            r.ok(t['c280'] == n, 'rec.%s.trace_td_count' % d, (t, n))
     r.ok(c280.get('2026-10-03_r605_pedro-live') == 2, 'rec.trace_positive_control', c280.get('2026-10-03_r605_pedro-live'))
     # the live unit
     S = res[k]; k += 1

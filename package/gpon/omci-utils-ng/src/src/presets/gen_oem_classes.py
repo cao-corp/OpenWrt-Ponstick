@@ -2027,8 +2027,8 @@ def main(argv):
         return 2
     try:
         # W1334: a device names its OEM model document (models/ID.json); the model names its table document and MIB text
-        dev = json.load(open(os.path.join(HERE, "devices.d", argv[2] + ".json"), encoding="utf-8"))
-        mod = json.load(open(os.path.join(HERE, "models", "%s.json" % dev.get("model")), encoding="utf-8"))
+        import lib_dist   # (W1462 FV2: a build variant's device and its flattened model, as the compiler holds them)
+        dev, mod = lib_dist.source_device(argv[2], HERE)
         ref = {"file": mod["tables"]["document"]} if "tables" in mod else None
         import lib_dist   # (the classes the model gives: its text's every class, its rows' — lib_dist.template_of)
         tpl, alone = lib_dist.template_of(mod, HERE)

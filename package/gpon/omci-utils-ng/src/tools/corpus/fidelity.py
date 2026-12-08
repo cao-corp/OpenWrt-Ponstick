@@ -88,15 +88,16 @@ ASKS = {
         "where": "original", "private": True, "family": "Realtek omci_app",
         "cmds": ["omcicli set logfile 3", "(move the fibre to the ONT; 3 minutes after it registers, copy the log file under /tmp)"],
         "doc": "realtek", "covers": None,
-        "devices": ["leox_lxt_010s_h", "sercomm_fg1000r", "technicolor_afm0003tim"],
-        "src": "bin/omcicli usage on the Leox, FG1000R and AFM0003TIM images (W1446 FT §2: 'logfile : log omci msg to file')"},
+        "devices": ["leox_lxt_010s_h", "sercomm_fg1000r", "technicolor_afm0003tim", "tplink_xz005_g6"],
+        "src": "bin/omcicli usage on the Leox, FG1000R, AFM0003TIM and XZ005-G6 images (W1446 FT §2, W1459 IN9: 'logfile : log omci "
+               "msg to file')"},
     "realtek-omcicli-mib-get": {
         "where": "original", "private": True, "family": "Realtek omci_app",
         "cmds": ["omcicli mib get 256", "omcicli mib get 257", "omcicli mib get 262", "omcicli mib get 263",
                  "omcicli mib get 277", "omcicli mib get 278", "omcicli mib get 11", "omcicli mib get 6"],
         "doc": "realtek", "covers": [256, 257, 262, 263, 277, 278, 11, 6],
-        "devices": ["leox_lxt_010s_h", "sercomm_fg1000r", "technicolor_afm0003tim"],
-        "src": "bin/omcicli usage on the three images ('mib get : get all MIB or any single ME class')"},
+        "devices": ["leox_lxt_010s_h", "sercomm_fg1000r", "technicolor_afm0003tim", "tplink_xz005_g6"],
+        "src": "bin/omcicli usage on the four images ('mib get : get all MIB or any single ME class')"},
     "econet-omci-pkt-save": {
         "where": "original", "private": True, "family": "EcoNet omci V2.2.4 (Skyworth)",
         "cmds": ["omci set pkt_save2file_mode 1", "omci set pkt_save2file_en 1",
@@ -321,8 +322,6 @@ class Ctx:
         rows = [(k, v) for k, v in self.dist.items() if k.split(" ")[0] == device]
         own = [v for k, v in rows if len(k.split(" ")) == 2 and k.split(" ")[1].split(":")[0] == md["uni"]]   # (DEVICE BUILD only)
         instances_only = md["ref"]["kind"] == "none"
-        dev = json.load(open(os.path.join(self.tree, "omci-utils-ng", "src", "presets", "devices.d", device + ".json"),
-                             encoding="utf-8"))
         tdoc = json.load(open(os.path.join(self.tree, dv.OLT_READS_DIR, device + ".json"), encoding="utf-8"))
         lm = (tdoc.get("line") or {}).get("matched")
         runs = self.runs()[0].get(device, [])

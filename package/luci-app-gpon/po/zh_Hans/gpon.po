@@ -2476,12 +2476,6 @@ msgstr "自动启动延时（秒）"
 msgid "Automatic"
 msgstr "自动"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1777
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1882
-msgctxt "delivery choice"
-msgid "Automatic"
-msgstr "自动"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js:401
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js:439
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js:484
@@ -3481,12 +3475,6 @@ msgstr "维护口（LCT）"
 msgid "Create"
 msgstr "创建"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:965
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:146
-msgctxt "an OLT request"
-msgid "Create"
-msgstr "创建"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:603
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:935
 msgid "Create a custom profile"
@@ -3594,12 +3582,6 @@ msgid "Delay Before Registering"
 msgstr "注册前延迟"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:955
-msgid "Delete"
-msgstr "删除"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:966
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:147
-msgctxt "an OLT request"
 msgid "Delete"
 msgstr "删除"
 
@@ -6285,16 +6267,6 @@ msgstr "LAN 口重启次数"
 msgid "LOID"
 msgstr "LOID"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:3428
-msgctxt "sent to the OLT"
-msgid "LOID"
-msgstr "LOID"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:1149
-msgctxt "what an export holds"
-msgid "LOID"
-msgstr "LOID"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js:100
 msgid "LOID (CTC)"
 msgstr "LOID（CTC）"
@@ -6309,11 +6281,6 @@ msgid "LOID Password"
 msgstr "LOID 密码"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1124
-msgid "LOID password"
-msgstr "LOID 密码"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:1147
-msgctxt "what an export holds"
 msgid "LOID password"
 msgstr "LOID 密码"
 
@@ -9896,11 +9863,6 @@ msgctxt "SFP part revision"
 msgid "Revision"
 msgstr "版本"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:827
-msgctxt "hardware revision"
-msgid "Revision"
-msgstr "版本"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1434
 msgid "Right now:"
 msgstr "当前："
@@ -10311,13 +10273,6 @@ msgstr "串口速率（波特）"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_qos.js:555
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_qos.js:614
 msgctxt "ISP service"
-msgid "Service"
-msgstr "业务"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1605
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1639
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1650
-msgctxt "operator service"
 msgid "Service"
 msgstr "业务"
 
@@ -11305,12 +11260,6 @@ msgstr ""
 "在该 VLAN 拿到 IP 之前不放通上网。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js:481
-msgid "Test"
-msgstr "测试"
-
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:972
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:153
-msgctxt "an OLT request"
 msgid "Test"
 msgstr "测试"
 
@@ -19540,11 +19489,6 @@ msgctxt "sent to the OLT"
 msgid "serial number"
 msgstr "序列号"
 
-#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:1151
-msgctxt "what an export holds"
-msgid "serial number"
-msgstr "序列号"
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js:1271
 msgid "set by create"
 msgstr "创建时设置"
@@ -20584,8 +20528,6 @@ msgstr ""
 "●●● 在原版 ONT 上实测 · ●●○ 从其固件或录制中读取 · ●○○ 部分已知 · ✓ 已在用户"
 "线路上运行"
 
-# --- Custom TR-069 / VoIP / H.248 / msd_lite / LCT VLAN / VLAN-Probe translations ---
-
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:589
 msgid "A local VLAN setting cannot be applied"
 msgstr "无法应用本地 VLAN 设置"
@@ -21545,9 +21487,6 @@ msgstr "已发送（不含日志报告：%s）。"
 msgid "Sent. Thank you. "
 msgstr "已发送，感谢反馈。"
 
-msgid "Service"
-msgstr "业务类型"
-
 msgid "Service Settings"
 msgstr "服务设置"
 
@@ -21568,3 +21507,902 @@ msgstr "刚才已经发送过了。"
 
 msgid "Worker Threads"
 msgstr "工作线程数"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:2897
+msgid "(chosen by the module for this line)"
+msgstr "（由模块为此线路选择）"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:582
+#, python-format
+msgid "(its number %d, read in bytes per second)"
+msgstr "（原始数值 %d，按字节/秒读取）"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:582
+#, python-format
+msgid "(its number %d, read in kbit/s)"
+msgstr "（原始数值 %d，按 kbit/s 读取）"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2750
+#, python-format
+msgid "A copy was sent to %s (%s)."
+msgstr "已将副本发送至 %s（%s）。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:103
+msgid "A service is set up, but nothing it sends reaches the OLT."
+msgstr "业务已配置，但它发送的任何内容都到达不了 OLT。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:227
+msgid "A service runs at a small fraction of the plan, about 1/125 of it."
+msgstr "某项业务只能达到套餐速率的很小一部分，约 1/125。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:320
+msgid "Activation keeps the commit"
+msgstr "激活时保留提交"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:37
+msgid ""
+"Adds IP host config data instances (ME 134) to the MIB the OLT uploads, up "
+"to 10; the module runs no interface on the added ones."
+msgstr ""
+"向 OLT 上传的 MIB 中添加 IP host config data 实例（ME 134），最多 10 个；模块"
+"不会在新增的实例上运行接口。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1916
+#, python-format
+msgid ""
+"As the OLT sent it: %s — %s Mbit/s if it counts bytes per second, %s Mbit/s "
+"if it counts kbit/s."
+msgstr ""
+"OLT 下发的原始值：%s — 若按字节/秒计算为 %s Mbit/s，若按 kbit/s 计算为 %s "
+"Mbit/s。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:1100
+#, python-format
+msgid ""
+"As the kernel identified the chip: several Macronix models share this ID, "
+"and U-Boot names every one of them %s."
+msgstr ""
+"内核识别到的芯片型号：多款 Macronix 型号共用此 ID，U-Boot 将它们统一称为 %s。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1915
+msgid "Change it: Last-resort settings ›"
+msgstr "更改：应急设置 ›"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:90
+msgid ""
+"Chooses what answers the router at EEPROM page A0h, the board's own EEPROM "
+"chip or the emulated one, instead of the choice made at start."
+msgstr ""
+"选择由谁在 EEPROM A0h 页应答路由器：板载的 EEPROM 芯片或模拟的 EEPROM，而不是"
+"启动时所做的选择。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:197
+msgid ""
+"Chooses what follows an overflow of the driver's event queue (FIFO "
+"overflow): restart the GPON service, reboot the module, or only log it."
+msgstr ""
+"选择驱动事件队列溢出（FIFO overflow）后的处理：重启 GPON 服务、重启模块，或只"
+"记录日志。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:224
+msgid ""
+"Clears the priority match of every downstream extended VLAN rule (ME 171), "
+"so the rules no longer match on 802.1p."
+msgstr ""
+"清除所有下行扩展 VLAN 规则（ME 171）的优先级匹配条件，使规则不再按 802.1p 匹"
+"配。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:132
+msgid "Discovery power stepping"
+msgstr "发现阶段功率步进"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1984
+msgid "Double-tagged (QinQ)"
+msgstr "双层标签（QinQ）"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:685
+msgid ""
+"Double-tagged frames from the router that no service names are dropped, as "
+"the OLT set it up."
+msgstr "来自路由器、未被任何业务指定的双层标签帧将被丢弃，这是 OLT 的配置。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:568
+#, python-format
+msgid ""
+"Double-tagged frames with a priority-only outer tag: the outer tag becomes "
+"the operator's VLAN %d, the inner tag is kept."
+msgstr ""
+"外层标签仅含优先级的双层标签帧：外层标签变为运营商的 VLAN %d，内层标签保留。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:569
+#, python-format
+msgid ""
+"Double-tagged frames: the router's outer VLAN %d is carried as the "
+"operator's VLAN %d, the inner tag is kept."
+msgstr ""
+"双层标签帧：路由器的外层 VLAN %d 作为运营商的 VLAN %d 承载，内层标签保留。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2016
+msgid "Enter an outer VLAN from 1 to 4094."
+msgstr "请输入 1 到 4094 之间的外层 VLAN。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:25
+msgid "Ethernet port slot"
+msgstr "以太网端口槽位"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:42
+msgid "Firmware version to report"
+msgstr "上报的固件版本"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:139
+msgid ""
+"Forces the BW-map start offset scheme (with the header offset, without an "
+"offset, or changed only on deactivation) instead of the automatic one."
+msgstr ""
+"强制使用指定的 BW-map 起始偏移方案（带头部偏移、无偏移，或仅在去激活时更"
+"改），而不是自动方案。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:212
+msgid ""
+"Forwards multicast without regard to its VLAN and carries channel requests "
+"the multicast profile marks unauthorised."
+msgstr "不论 VLAN 转发组播，并放行组播配置文件标记为未授权的频道请求。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:35
+msgid "IP hosts offered"
+msgstr "提供的 IP 主机数"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:88
+msgid "Identity source"
+msgstr "识别信息来源"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2291
+msgid ""
+"If one of these was needed on this line, send a PON Logger report: the "
+"module should have found it by itself."
+msgstr ""
+"如果此线路需要其中某项设置，请发送一份 PON 日志报告：模块本应自行发现。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1911
+msgid ""
+"If this is wrong, the upload is held to 1/125 of the real limit, or is not "
+"limited at all."
+msgstr "如果此单位有误，上行速率会被限制为实际限值的 1/125，或者完全不受限制。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:111
+msgid "Ignore PLOAM receive losses"
+msgstr "忽略 PLOAM 接收丢失"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2725
+#, python-format
+msgid ""
+"It arrived complete and checked (%s). The module could not read its version, "
+"so it reports the previous one. If the OLT sends the firmware again, enter "
+"its version in ONU Configuration (Firmware Version to Report)."
+msgstr ""
+"已完整接收并校验（%s）。模块无法读取其版本，因此上报之前的版本。如果 OLT 再次"
+"发送该固件，请在“ONU 配置”（上报的固件版本）中输入其版本。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2723
+#, python-format
+msgid ""
+"It arrived complete and checked (%s). The module reports version %s, as set "
+"in ONU Configuration."
+msgstr "已完整接收并校验（%s）。模块按“ONU 配置”中的设置上报版本 %s。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2734
+msgid ""
+"It is too short to be a firmware image, so the module reported the download "
+"as failed."
+msgstr "它太短，不可能是固件镜像，因此模块上报下载失败。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:216
+msgid ""
+"Keeps a T-CONT whose Alloc-ID the OLT sets to 0xFF or 0xFFFF instead of "
+"deleting it."
+msgstr ""
+"OLT 将 T-CONT 的 Alloc-ID 设为 0xFF 或 0xFFFF 时保留该 T-CONT，而不是删除它。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:200
+msgid "Laser auto re-enable"
+msgstr "自动恢复发光"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2293
+msgid "Last-resort settings"
+msgstr "应急设置"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:584
+#, python-format
+msgid "Light in %s, %s dB under its 24-hour mean of %s"
+msgstr "接收光功率 %s，比 24 小时平均值低 %s dB（平均值为 %s）"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:585
+msgid "Light in dropped under its 24-hour mean"
+msgstr "接收光功率低于其 24 小时平均值"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:117
+msgid ""
+"Light is present, but the module does not start registering until it is "
+"restarted."
+msgstr "有光，但模块要重启后才开始注册。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:17
+msgid ""
+"Loads another MIB template from /etc/mibs: another port numbering, other "
+"upstream schedulers or phone ports in the MIB the OLT uploads."
+msgstr ""
+"从 /etc/mibs 加载另一个 MIB 模板：OLT 上传的 MIB 中使用另一种端口编号、其他上"
+"行调度器或电话端口。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:220
+msgid ""
+"Makes every downstream default rule of the extended VLAN tagging (ME 171) "
+"discard once an upstream rule changes tags, except on Huawei and Alcatel-"
+"Lucent OLTs."
+msgstr ""
+"一旦有上行规则更改标签，就让扩展 VLAN 标记（ME 171）的所有下行默认规则丢弃流"
+"量；华为和 Alcatel-Lucent 的 OLT 除外。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:113
+msgid ""
+"Makes the driver ignore events of lost PLOAM messages instead of restarting "
+"the link."
+msgstr "让驱动忽略 PLOAM 消息丢失事件，而不是重启链路。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:74
+msgid "Management VLAN"
+msgstr "管理 VLAN"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:101
+msgid ""
+"Maps VLANs on the router side to VLANs on the operator side, as comma-"
+"separated pairs \"router:operator\". Example 2:41,3:43,4:u,5:44@5,x:46 — "
+"router VLAN 2 goes out as operator VLAN 41, 3 as 43, 4 untagged, 5 as 44 "
+"with 802.1p priority 5, and operator VLAN 46 is not delivered to the router. "
+"VLAN 0-4094, \"u\" = untagged, \"@0-7\" = priority, \"@8\" = the router's "
+"priority, \"x:V\" = do not deliver operator VLAN V. At most 16 pairs. "
+"\"S.V:V\" (for example 200.41:41) delivers operator VLAN V double-tagged: "
+"the router receives V inside an outer VLAN S (TPID 0x8100) and sends it the "
+"same way; the module removes VLAN S before the operator. Untagged frames "
+"from the router pass unchanged unless a PVID is set."
+msgstr ""
+"把路由器侧 VLAN 映射为运营商侧 VLAN，多组用逗号分隔，格式“路由器:运营商”。示"
+"例 2:41,3:43,4:u,5:44@5,x:46：路由器 VLAN 2 以运营商 VLAN 41 发出，3 对应 "
+"43，4 为 untag，5 对应 44 且 802.1p 优先级为 5，运营商 VLAN 46 不送达路由器。"
+"VLAN 范围 0-4094，“u” = untag，“@0-7” = 优先级，“@8” = 路由器的优先级，“x:V” "
+"= 不送达运营商 VLAN V。最多 16 对。“S.V:V”（例如 200.41:41）以双层标签送达运"
+"营商 VLAN V：路由器在外层 VLAN S（TPID 0x8100）内接收 V，并以同样方式发送；模"
+"块在发往运营商之前去掉 VLAN S。路由器发来的 untag 帧原样通过，除非设置了 "
+"PVID。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:27
+msgid ""
+"Moves the Ethernet port and the entities of its slot (ME 11, 329, 264 and "
+"the related ones) from slot 1 (0x01PP) to the given slot in the MIB the OLT "
+"uploads."
+msgstr ""
+"在 OLT 上传的 MIB 中，将以太网端口及其槽位的实体（ME 11、329、264 及相关实"
+"体）从槽位 1（0x01PP）移到指定槽位。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2758
+#, python-format
+msgid "No copy was kept in the module's memory: %s."
+msgstr "模块内存中未保留副本：%s。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2759
+#, python-format
+msgid ""
+"No copy was kept: %s. To receive the next one on a computer, set \"Send "
+"Firmware Copy To\" in ONU Configuration."
+msgstr ""
+"未保留副本：%s。若要在电脑上接收下一次推送，请在“ONU 配置”中设置“固件副本发送"
+"至”。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1298
+#, python-format
+msgid ""
+"OMCC version %s — chosen by the module: the OLT kept switching the module "
+"off at version %d."
+msgstr "OMCC 版本 %s — 由模块选择：在版本 %d 下 OLT 不断关闭模块。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1299
+#, python-format
+msgid ""
+"OMCC version %s — chosen by the module: the OLT kept switching the module "
+"off."
+msgstr "OMCC 版本 %s — 由模块选择：OLT 不断关闭模块。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:195
+msgid "On event queue overflow"
+msgstr "事件队列溢出时"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:580
+msgid "Only the operator can add a channel for it."
+msgstr "只有运营商才能为它添加通道。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1970
+msgid "Outer VLAN"
+msgstr "外层 VLAN"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:10
+msgid "Port type presented to the OLT"
+msgstr "向 OLT 呈现的端口类型"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:12
+msgid ""
+"Presents the Ethernet port as a PPTP Ethernet UNI (ME 11) or as a VEIP (ME "
+"329), each with its own MIB template."
+msgstr ""
+"将以太网端口呈现为 PPTP Ethernet UNI（ME 11）或 VEIP（ME 329），各自使用自己"
+"的 MIB 模板。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:104
+msgid ""
+"Re-marks the service's upstream 802.1p priority (router:operator@priority) "
+"to one for which the OLT's 802.1p mapper (ME 130) has a GEM port."
+msgstr ""
+"将业务上行的 802.1p 优先级（router:operator@priority）改为 OLT 的 802.1p 映射"
+"器（ME 130）有 GEM 端口的优先级。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:843
+msgid "Read from the module's own EEPROM chip, which answers the router."
+msgstr "读取自模块自身的 EEPROM 芯片，由它响应路由器。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:228
+msgid ""
+"Reads the GEM traffic descriptor's CIR and PIR (ME 280) as kbit/s instead of "
+"bytes/s, multiplying them by 125."
+msgstr ""
+"将 GEM 流量描述符（ME 280）的 CIR 和 PIR 按 kbit/s 而不是 bytes/s 读取，即乘"
+"以 125。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:190
+msgid "Reboot on COP error"
+msgstr "COP 错误时重启"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:121
+msgid "Reboot when LAN upstream is stuck"
+msgstr "LAN 上行流量卡住时重启"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:116
+msgid "Reboot when light is present but unsynchronised"
+msgstr "有光但无法同步时重启"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:162
+msgid "Reboot when not registered"
+msgstr "未注册时重启"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:118
+msgid ""
+"Reboots the module after about 2 minutes in O1 (no downstream "
+"synchronisation) while light is present."
+msgstr "有光时，模块在 O1（下行未同步）停留约 2 分钟后重启模块。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:123
+msgid ""
+"Reboots the module once when the driver finds the LAN upstream path stuck "
+"after receive errors."
+msgstr "当驱动发现 LAN 上行路径在接收错误后卡住时，重启模块一次。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:164
+msgid ""
+"Reboots the module when it stays out of O5 with the fibre connected, up to "
+"the number of attempts set on ONU Configuration."
+msgstr ""
+"接入光纤时，如果模块一直不在 O5，则重启模块，最多重启在“ONU 配置”中设定的次"
+"数。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:192
+msgid ""
+"Reboots the module when the packet engine's COP check reports an error, "
+"instead of only logging it."
+msgstr "包处理引擎的 COP 检查报告错误时重启模块，而不只是记录该错误。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:171
+msgid "Restart LAN port when unreachable"
+msgstr "不可达时重启 LAN 口"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:839
+msgid "Send Firmware Copy To"
+msgstr "固件副本发送至"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:582
+#, python-format
+msgid "Send the upload with priority %d"
+msgstr "以优先级 %d 发送上行流量"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2754
+#, python-format
+msgid "Sending a copy to %s failed: %s"
+msgstr "将副本发送至 %s 失败：%s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2752
+#, python-format
+msgid "Sending a copy to %s: %s so far."
+msgstr "正在将副本发送至 %s：目前已发送 %s。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:634
+msgid ""
+"Set up only for seconds at a time: the operator keeps disconnecting the "
+"module."
+msgstr "每次只配置几秒钟：运营商不断断开模块。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:22
+msgid ""
+"Sets the OMCC version the module reports in ONU2-G (attribute 2) and runs, "
+"for example 128 (0x80) instead of the model's or the maker's own."
+msgstr ""
+"设置模块在 ONU2-G（属性 2）中上报并实际运行的 OMCC 版本，例如用 128（0x80）代"
+"替型号或厂商自己的版本。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:83
+msgid ""
+"Sets the nominal bit rate of EEPROM page A0h (byte 12, in units of 100 Mbit/"
+"s), which a router may trust to choose its link speed."
+msgstr ""
+"设置 EEPROM A0h 页的标称比特率（字节 12，单位为 100 Mbit/s），路由器可能据此"
+"选择链路速率。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:44
+msgid ""
+"Sets the version the software image (ME 7) reports for the image the OLT "
+"last pushed, where the version read from the image is missing or wrong."
+msgstr ""
+"设置软件镜像（ME 7）为 OLT 最近推送的镜像上报的版本，用于从镜像读出的版本缺失"
+"或错误的情况。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:223
+msgid "Some downstream traffic does not reach the router while the rest does."
+msgstr "部分下行流量到不了路由器，其余的可以。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:81
+msgid "Speed shown to the router"
+msgstr "向路由器显示的速率"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:173
+msgid ""
+"Switches the LAN port off for 5 seconds and on again when both track "
+"addresses set on ONU Configuration stop answering."
+msgstr ""
+"当在“ONU 配置”中设定的两个目标地址都不再应答时，将 LAN 口关闭 5 秒后重新打"
+"开。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:211
+msgid "TV is set up, but the channels the router asks for do not play."
+msgstr "电视已配置，但路由器请求的频道无法播放。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:76
+msgid ""
+"Terminates the given VLAN on the module with a DHCP client of its own, apart "
+"from the router's traffic."
+msgstr "在模块上用其自己的 DHCP 客户端终结指定的 VLAN，与路由器的流量分开。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:567
+msgid ""
+"The OLT gave this service no channel for the priority its upload carries"
+msgstr "OLT 没有为此业务上行流量所带的优先级分配通道"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:43
+msgid "The OLT pushes the same firmware to the module again and again."
+msgstr "OLT 反复向模块推送同一个固件。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2762
+msgid ""
+"The OLT requested activation of the firmware in the other slot. The module "
+"reports it as active, as the operator's ONT would after restarting."
+msgstr ""
+"OLT 请求激活另一分区中的固件。模块将其报告为已激活，与运营商的 ONT 重启后的表"
+"现一样。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:21
+msgid ""
+"The OLT switches the module off again and again shortly after registering it."
+msgstr "OLT 在注册模块后不久反复将其关闭。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1903
+msgid "The OLT's speed limits are read in bytes per second"
+msgstr "OLT 的速率限制按字节/秒读取"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1903
+msgid "The OLT's speed limits are read in kbit/s"
+msgstr "OLT 的速率限制按 kbit/s 读取"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2756
+msgid ""
+"The copy fetched while it arrived is incomplete: the receiver fell behind."
+msgstr "接收过程中取出的副本不完整：接收方跟不上。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:400
+msgid "The last-resort settings are on the Connection page."
+msgstr "应急设置位于“连接状态”页面。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:201
+msgid ""
+"The line does not come back after the OLT stopped the module, because the "
+"laser stays off."
+msgstr "OLT 停止模块后线路无法恢复，因为激光器一直处于关闭状态。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:112
+msgid ""
+"The line drops for a moment again and again, and the system log shows lost "
+"PLOAM messages."
+msgstr "线路反复短暂中断，系统日志中显示 PLOAM 消息丢失。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:75
+msgid ""
+"The line is registered, but no service starts until the module itself has an "
+"address on a management VLAN."
+msgstr ""
+"线路已注册，但在模块自己在管理 VLAN 上获得地址之前，任何业务都不会启动。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:133
+msgid ""
+"The line never gets past Registered: the OLT asks for the serial number but "
+"never accepts the module."
+msgstr "线路始终停留在“已注册”阶段，无法继续：OLT 请求序列号，但从不接纳模块。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:16
+msgid ""
+"The line registers, but the OLT keeps asking for parts this module does not "
+"have."
+msgstr "线路能注册，但 OLT 不断请求此模块没有的部件。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:36
+msgid ""
+"The line registers, but the OLT keeps retrying settings for more internet "
+"connections than the module offers."
+msgstr "线路能注册，但 OLT 不断重试为超过模块所提供数量的互联网连接进行配置。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:26
+msgid ""
+"The line registers, but the OLT looks for the Ethernet port in another place."
+msgstr "线路能注册，但 OLT 在另一个位置寻找以太网端口。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:31
+msgid "The line registers, but the OLT looks for the virtual port at slot 14."
+msgstr "线路能注册，但 OLT 在槽位 14 寻找虚拟端口。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:11
+msgid "The line registers, but the OLT refuses the module's Ethernet port."
+msgstr "线路能注册，但 OLT 拒绝模块的以太网端口。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2332
+msgid ""
+"The line restarts. If it is not back within 2 minutes the setting is undone."
+msgstr "线路将重启。如果 2 分钟内未恢复，该设置将被撤销。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:163
+msgid ""
+"The line stays unregistered for long periods after the fibre is connected, "
+"and a restart brings it back."
+msgstr "接入光纤后线路长时间处于未注册状态，重启后可恢复。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1265
+msgid "The link to the router"
+msgstr "到路由器的链路"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:172
+msgid ""
+"The link to the router stops passing traffic, and only a link restart brings "
+"it back."
+msgstr "到路由器的链路不再传输流量，只有重启链路才能恢复。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:577
+#, python-format
+msgid ""
+"The module can send it with priority %d, which has a channel. The change is "
+"tried first and undone if the line goes down."
+msgstr "模块可以用有通道的优先级 %d 发送。更改会先试用，如果线路断开则撤销。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:579
+#, python-format
+msgid ""
+"The module cannot change that priority. A router that sends it on VLAN %d "
+"with priority %d uses a channel."
+msgstr ""
+"模块无法更改该优先级。路由器在 VLAN %d 上以优先级 %d 发送时会使用一个通道。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2294
+msgid ""
+"The module is meant to bring the line up and deliver every service by "
+"itself. These settings are for when it does not. Each one says when it may "
+"help."
+msgstr ""
+"模块本应自行建立线路并送达所有业务。这些设置用于它做不到的情况。每项都说明了"
+"在什么情况下可能有帮助。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:196
+msgid ""
+"The module keeps losing the OLT while the system log shows event queue "
+"overflows."
+msgstr "模块不断与 OLT 失去联系，系统日志中显示事件队列溢出。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:46
+msgid ""
+"The module never installs a firmware the operator pushes. With this set, it "
+"sends each one, as it arrives, to a computer you choose: tcp://HOST:PORT (a "
+"listener such as nc -l PORT > image.bin), tftp://HOST/NAME (a TFTP server "
+"that accepts uploads) or ftp://USER:PASS@HOST/DIR/ (an FTP server). Any size "
+"works: nothing has to fit in the module's memory. The computer must be "
+"listening before the push starts. The Connection page shows how the last one "
+"went. Empty (default): nothing is sent; the firmware can still be fetched "
+"with ssh root@MODULE omng olt_image follow --wait > image.bin."
+msgstr ""
+"模块从不安装运营商推送的固件。设置此项后，模块会在每个固件到达的同时将其发送"
+"到您指定的电脑：tcp://HOST:PORT（监听程序，例如 nc -l PORT > image.bin）、"
+"tftp://HOST/NAME（接受上传的 TFTP 服务器）或 ftp://USER:PASS@HOST/DIR/（FTP "
+"服务器）。任何大小都可以：无需放入模块的内存。推送开始前，电脑必须已在监听。"
+"“连接状态”页面显示上一次发送的结果。留空（默认）：不发送任何内容；仍可用 ssh "
+"root@MODULE omng olt_image follow --wait > image.bin 取出固件。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:833
+msgid ""
+"The module's EEPROM chip tells the router it has no live readings, so the "
+"router does not read these."
+msgstr "模块的 EEPROM 芯片告诉路由器它没有实时读数，因此路由器不会读取这些值。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:842
+msgid ""
+"The module's own EEPROM chip answers the router, but it holds no identity a "
+"router can use."
+msgstr "由模块自身的 EEPROM 芯片响应路由器，但其中没有路由器可用的识别信息。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:999
+msgid ""
+"The module's own EEPROM chip answers the router, but it holds no identity a "
+"router can use. Set \"Identity Source\" below to Automatic or Emulated."
+msgstr ""
+"由模块自身的 EEPROM 芯片响应路由器，但其中没有路由器可用的识别信息。请将下方"
+"的“识别信息来源”设为“自动”或“模拟”。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1002
+msgid ""
+"The module's own EEPROM chip answers the router; the module could not read "
+"what it holds."
+msgstr "由模块自身的 EEPROM 芯片响应路由器；模块无法读取芯片中的内容。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1000
+#, python-format
+msgid ""
+"The module's own EEPROM chip gives the router its identity: vendor %s, part "
+"number %s. The module cannot change what the chip holds."
+msgstr ""
+"模块自身的 EEPROM 芯片向路由器提供识别信息：厂商 %s，部件号 %s。模块无法更改"
+"芯片中的内容。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:202
+msgid ""
+"The monitor switches the laser back on when it finds it off after an "
+"emergency stop (O7) or power saving."
+msgstr "monitor 服务在紧急停止（O7）或节能之后发现激光器关闭时，会重新打开它。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1709
+msgid ""
+"The operator keeps disconnecting the module: the services below are set up "
+"only for seconds at a time."
+msgstr "运营商不断断开模块：下面的业务每次只配置几秒钟。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:575
+msgid ""
+"The operator set up no channel for that priority, so the upload is lost and "
+"the service cannot work."
+msgstr "运营商没有为该优先级配置通道，因此上行流量会丢失，业务无法工作。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:573
+#, python-format
+msgid "The operator's own rule marks the upload on VLAN %d with priority %d."
+msgstr "运营商自己的规则将 VLAN %d 上的上行流量标记为优先级 %d。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:89
+msgid ""
+"The router does not recognise the module, or reads the wrong identity from "
+"it."
+msgstr "路由器无法识别模块，或从中读到错误的识别信息。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1984
+#, python-format
+msgid ""
+"The router gets VLAN %d inside this outer VLAN; the module removes the outer "
+"tag before the operator."
+msgstr "路由器在此外层 VLAN 内接收 VLAN %d；模块在发往运营商之前去掉外层标签。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:565
+#, python-format
+msgid ""
+"The router gets this service double-tagged: outer VLAN %d, VLAN %d inside. "
+"The module removes the outer tag before the operator."
+msgstr ""
+"路由器以双层标签接收此业务：外层 VLAN %d，内层 VLAN %d。模块在发往运营商之前"
+"去掉外层标签。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:82
+msgid "The router links at 1 Gbit/s on a 2.5 Gbit/s port."
+msgstr "路由器在 2.5 Gbit/s 端口上以 1 Gbit/s 建立链路。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:572
+#, python-format
+msgid "The router marks its upload on VLAN %d with priority %d."
+msgstr "路由器将其在 VLAN %d 上的上行流量标记为优先级 %d。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:219
+msgid "The router receives traffic of VLANs no service uses."
+msgstr "路由器收到没有任何业务使用的 VLAN 的流量。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:570
+#, python-format
+msgid ""
+"The router sends VLAN %d untagged, and its upload leaves the module with "
+"priority %d."
+msgstr "路由器以不带标签的方式发送 VLAN %d，其上行流量以优先级 %d 离开模块。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:567
+#, python-format
+msgid ""
+"The router's other VLANs are carried inside the operator's VLAN %d: the "
+"module adds it over the router's own tag."
+msgstr ""
+"路由器的其他 VLAN 在运营商的 VLAN %d 内承载：模块在路由器自身的标签外再加上该"
+"标签。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:138
+msgid "The upload is far below the plan, and the line does not drop."
+msgstr "上行速率远低于套餐，而线路并不中断。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:215
+msgid "The upload stops after a while although the line stays registered."
+msgstr "线路保持注册，但上行流量过一段时间后停止。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2236
+msgid "This is a last-resort try: no line has shown yet that it helps."
+msgstr "这是应急尝试：尚无线路证明它有效。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:122
+msgid ""
+"Traffic from the router stops after receive errors, and only a restart "
+"brings it back."
+msgstr "来自路由器的流量在接收错误后停止，只有重启才能恢复。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:191
+msgid ""
+"Traffic stops while the packet engine keeps reporting a self-check error."
+msgstr "流量停止，而包处理引擎不断报告自检错误。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2314
+msgid "Try"
+msgstr "尝试"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2248
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2326
+msgid "Untested on our lines"
+msgstr "未经线路验证"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:134
+msgid ""
+"Until an ONU-ID is assigned, steps the launch power full, -3 dB and -6 dB "
+"every 10 serial number responses."
+msgstr ""
+"在分配 ONU-ID 之前，每 10 次序列号应答将发射功率在全功率、-3 dB 和 -6 dB 之间"
+"切换。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1902
+#, python-format
+msgid "Upload limit from the OLT: %s"
+msgstr "OLT 下发的上行限速：%s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:581
+#, python-format
+msgid "Upload limit from the OLT: %s Mbit/s"
+msgstr "OLT 下发的上行限速：%s Mbit/s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1422
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1750
+#, python-format
+msgid "VLAN %d inside outer VLAN %d"
+msgstr "VLAN %d，位于外层 VLAN %d 内"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:102
+msgid "VLAN translation"
+msgstr "VLAN 转换"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js:234
+msgid "What it cannot see (limits of the check, not problems found):"
+msgstr "检查看不到的内容（这是检查的局限，并非发现的问题）："
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1538
+msgid "What we found:"
+msgstr "发现的情况："
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:321
+msgid ""
+"When the OLT activates the other software image, the module reports it "
+"running and keeps the committed one, as this model does. Until the OLT "
+"commits it, a restart of the module comes back on the committed image."
+msgstr ""
+"OLT 激活另一个软件镜像时，模块报告其正在运行，同时保留已提交的镜像，与该型号"
+"的做法一致。在 OLT 提交它之前，模块重启后会回到已提交的镜像。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:41
+msgid ""
+"When the operator pushes a firmware, the module reads its version from the "
+"image where it can and reports it to the OLT, as the operator's ONT would "
+"after installing it. When the version could not be read (the Connection page "
+"says so), or reads wrong, enter the version that firmware reports on the "
+"operator's own ONT. It applies at once to the image the OLT last pushed, and "
+"to the next push. \"\\xHH\" writes a byte that cannot be typed."
+msgstr ""
+"运营商推送固件时，模块会尽可能从镜像中读取其版本并上报给 OLT，就像运营商自己"
+"的 ONT 安装后那样。如果无法读取版本（“连接状态”页面会说明），或读取的版本有"
+"误，请输入该固件在运营商自己的 ONT 上显示的版本。设置会立即应用于 OLT 最近推"
+"送的镜像，以及下一次推送。“\\xHH”可写入无法键入的字节。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:839
+msgid ""
+"Where a firmware from the OLT is sent while it arrives, e.g. tcp://"
+"192.168.1.10:9000. Empty: not sent."
+msgstr ""
+"OLT 发来的固件在接收过程中同时发送到的地址，例如 tcp://192.168.1.10:9000。留"
+"空：不发送。"
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js:32
+msgid ""
+"With a VEIP and the automatic template, numbers the VEIP (ME 329) 0x0E01 and "
+"sets its TCP/UDP config pointer to 0xFFFF."
+msgstr ""
+"使用 VEIP 和自动模板时，将 VEIP（ME 329）编号为 0x0E01，并将其 TCP/UDP 配置指"
+"针设为 0xFFFF。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2324
+msgid "Worth trying now"
+msgstr "建议现在尝试"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:743
+msgid "a fibre box with a separate router (PPTP)"
+msgstr "带独立路由器的光猫 (PPTP)"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:743
+msgid "a router with the fibre box built in (VEIP)"
+msgstr "内置光猫的路由器 (VEIP)"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js:183
+msgid ""
+"bits that are starting to weaken: this flash chip has no error correction, "
+"so it cannot report them"
+msgstr "开始变弱的位：此闪存芯片没有纠错功能，因此无法报告这些位"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:2897
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2307
+msgid "chosen by the module"
+msgstr "由模块选择"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1908
+#, python-format
+msgid "chosen by the module: %s"
+msgstr "由模块选择：%s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1905
+msgid "chosen by the module: the OLT has not named itself yet"
+msgstr "由模块选择：OLT 尚未表明其身份"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:583
+msgid "light dip"
+msgstr "光功率下降"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1906
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2307
+msgid "set by you"
+msgstr "由您设置"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1907
+#, python-format
+msgid "stated by the model %s"
+msgstr "由型号 %s 指定"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js:517
+msgid "the OLT gave no channel to the priority of its upload"
+msgstr "OLT 没有为其上行流量的优先级分配通道"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js:184
+msgid ""
+"two or more wrong bits in the same 16-byte block: the chip repairs and "
+"reports only one per block"
+msgstr "同一个 16 字节块中有两个或更多错误位：芯片每块只能修复并报告一个"

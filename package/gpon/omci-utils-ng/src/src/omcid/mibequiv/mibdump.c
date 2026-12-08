@@ -529,6 +529,8 @@ int main(int argc, char **argv)
 	omcid_run_defaults(&ctx);
 	omcid_omcc_set(&ctx, g_cfg.prof.omcc_run);   /* (the daemon's: THE RUN, W1334 part O6j) */
 	ctx.iop_mask = g_opts.iop_mask;
+	ctx.iop_by = (g_cfg.iop_src == OMCID_SRC_UCI || g_cfg.iop_src == OMCID_SRC_ARGV) ? OMCID_IOP_BY_OWNER
+		   : (g_cfg.iop_src == OMCID_SRC_PERSONA) ? OMCID_IOP_BY_MODEL : OMCID_IOP_BY_NONE;   /* (the daemon's: W1457 UC) */
 	ctx.run.lct_port = g_opts.lct_port;
 	ctx.run.tmpl_load = tmpl_load;
 	omcid_equip_hooks_set(NULL);

@@ -109,6 +109,12 @@ bool omcid_omcc_known(u32 v)
 	return co_omcc_known(v);   /* the ONE list (src/config_onu/co_pure.c): config_onu's coherence check reads it too (#666) */
 }
 u8   omcid_omcc_version(void) { return g_omcc_version; }
+u8   omcid_omcc_presented_of(int cell, u8 run) { return cell >= 0 ? (u8)cell : run; }
+u8   omcid_omcc_presented(void)
+{
+	const struct omcid_ident *id = omcid_ident_get();
+	return omcid_omcc_presented_of(id ? id->omcc : -1, g_omcc_version);
+}
 /* TASKS #629: 8.19.3's omci_supports(ctx, 0x800) (@0x1df68, `(ctx+0x284 & mask) != 0`; the ME 336 selector 0x76240 and
  * the capability bound 0x7628c pass 0x800) — bit 11 is (v & 15) + 7 for exactly 0xA4 and 0xB4 in both its mapping and
  * stock2's (0x40834c). Ours keeps the ctx bit at 0x200 for them (OMCID-FIX(omcc a3 and later)), so the version is asked. */
@@ -266,15 +272,11 @@ enum omci_result omcid_equip_volatile_read(struct omci_ctx *ctx, const struct me
 			set_be16(data + 69, 3);
 		break;
 	case 257:   /* ONU2-G */
+		/* 0x421748: ctx+4412 — TASKS #687 (W1064): a persona PRESENTS its OEM's OMCC version; omcid runs the -o one (its
+		 * attribute sets, its ME 84 operation table: stock2's table for 0x86 programs a positive VID filter ONE way where 0xA0's
+		 * programs both). W1462 AO4: the one statement of what is presented */
 		if (mask & 0x4000u)
-			data[20] = g_omcc_version;             /* 0x421748: ctx+4412 */
-		/* TASKS #687 (W1064): a persona PRESENTS its OEM's OMCC version; omcid runs the -o one (its attribute sets, its ME 84
-		 * operation table: stock2's table for 0x86 programs a positive VID filter ONE way where 0xA0's programs both) */
-		if (mask & 0x4000u) {
-			const struct omcid_ident *id = omcid_ident_get();
-			if (id && id->omcc >= 0)
-				data[20] = (u8)id->omcc;
-		}
+			data[20] = omcid_omcc_presented();
 		if (mask & 0x0040u) {
 			/* 0x421920: gettimeofday() minus ctx's start, in 10 ms: (sec - s0) * 100 + (usec - u0) / 10000, with sec-1
 			 * on a usec borrow — while the negative usec difference is still added (signed div) — so stock2 reads
@@ -616,7 +618,7 @@ void omcid_onu2_g_init(struct mib *mib, struct me *me)
 	/* W1334 §5.5: the cells in force over the text's filler — attribute 2 the OMCC version presented (a Get rewrites it the same
 	 * way: below), attribute 3 the vendor product code; none in force = what the MIB holds */
 	if (id && id->omcc >= 0)
-		me->data[20] = (u8)id->omcc;
+		me->data[20] = omcid_omcc_presented();
 	if (id && id->product >= 0)
 		set_be16(me->data + 21, (u16)id->product);
 }

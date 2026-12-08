@@ -28,7 +28,7 @@
  * DATA — every live number comes from ONE tools.pp_live poller (`luci.gpon live_get`, one request per sampler tick for the whole
  * page, paused with a hidden tab; the pill pauses it by hand); an id the sampler does not publish yet reads "—".
  * At open: `luci.gpon info` (Identity; it runs fw_printenv and the vendor scripts, as Module Info did), `luci.gpon status`
- * (the vendor userland version, the reboot counter), `luci.gpon software_get` (versions, modules, packages), /etc/peterpon_release.
+ * (the vendor userland version, the reboot counter), `luci.gpon software_get` (versions, packages), /etc/peterpon_release.
  * After the first render, once: `luci.gpon uboot_state` (the flash map and the slots — the U-Boot page's source),
  * `luci.gpon services` (omcid's Service Map: the services, their GEM ports, T-CONTs and limits) and `luci.gpon qos_hw_get` (what the chip was
  * programmed with: tools/pp_qos.js). Every 15 s while the tab is visible: `luci.gpon events_get` (omci_ngd's events record —
@@ -577,6 +577,13 @@ return view.extend({
 			(sec.alarms || []).forEach(function(a) {
 				rows.push({ ms: a.mono_ms, what: tag(a.set ? _('raised') : _('cleared'), a.set ? 'err' : 'ok'), text: ALARM_WORD[a.name] || a.name || String(a.code) });
 			});
+			/* TASKS #878 (W1460 H2): omci_ngd's Rx-dip observation — the light more than 1.5 dB under its 24-hour mean (ngd_ev.h) */
+			(sec.rx_dips || []).forEach(function(d) {
+				const db = (d.rx_nw > 0 && d.mean_nw > 0) ? (10 * Math.log10(d.mean_nw / d.rx_nw)).toFixed(1) : null;
+				rows.push({ ms: d.mono_ms, what: tag(_('light dip'), 'warn'),
+					text: db ? _('Light in %s, %s dB under its 24-hour mean of %s').format(ppm.format('optic.rx_nw', d.rx_nw), db,
+						ppm.format('optic.rx_nw', d.mean_nw)) : _('Light in dropped under its 24-hour mean') });
+			});
 			rows.sort(function(a, b) { return (b.ms || 0) - (a.ms || 0); });
 			ppt.content(this.tlBox, rows.length ? E('ol', { 'class': 'pph-tl' }, rows.slice(0, 24).map(function(r) {
 				return E('li', {}, [ E('time', {}, [ at(r.ms) ]), r.what, E('span', {}, [ r.text ]) ]);
@@ -815,15 +822,26 @@ return view.extend({
 			row(_('Light in'), dbmOf(dd.rx_mw), ppm.format('optic.rx_nw', self.v('optic.rx_nw')))
 		]) ]);
 		const a = d.a2_110 || {}, id = d.identity || {}, hw = d.host_writes || {};
+		/* W1451 EE: the module's own chip answers A0h (eeprom_addr[0] 0xFF: the emulated bank is off and was never loaded) — its
+		 * identity is what stick_id read from the chip (vendor and part number only, TASKS #783), never the emulated `identity` */
+		const byChip = Array.isArray(d.eeprom_addr) && d.eeprom_addr[0] === 0xFF;
+		const sid = this.sid || {}, chip = sid.eeprom || {}, cu = sid.user_set || {};
+		const noDdm = byChip && typeof chip.chip_diag === 'number' && ((chip.chip_diag & 0x40) === 0 || chip.chip_sff8472 === 0);
 		const cmds = (d.host_commands || []).slice(0, 8);
 		ppt.content(this.sfpBox, [ E('div', { 'class': 'ppg-grid' }, [
-			ppg.box(_('What the router reads (DDM)'), [ ddm, E('p', { 'class': 'ppg-note' }, [ _('The router\'s numbers are refreshed every 5 s; the module\'s every second.') ]) ]),
+			ppg.box(_('What the router reads (DDM)'), [ ddm, E('p', { 'class': 'ppg-note' }, [ noDdm
+				? _('The module\'s EEPROM chip tells the router it has no live readings, so the router does not read these.')
+				: _('The router\'s numbers are refreshed every 5 s; the module\'s every second.') ]) ]),
 			ppg.box(_('Status bits the router sees'), [ ppg.kv([
 				[ 'RX_LOS', yesNo(a.rx_los) ], [ 'TX_FAULT', yesNo(a.tx_fault) ], [ 'TX_DISABLE', yesNo(a.tx_disable_state) ], [ _('Data not ready'), yesNo(a.data_not_ready) ],
 				[ _('Alarm flags'), typeof d.alarm_flags === 'number' ? '0x' + d.alarm_flags.toString(16) : null ],
 				[ _('Warning flags'), typeof d.warning_flags === 'number' ? '0x' + d.warning_flags.toString(16) : null ]
 			]) ]),
-			ppg.box(_('What the EEPROM says it is'), [ ppg.kv([
+			byChip ? ppg.box(_('What the EEPROM says it is'), [ ppg.kv([
+				[ _('Vendor'), String(cu.chip_vendor || '').trim() || null ], [ _('Part number'), String(cu.chip_pn || '').trim() || null ]
+			]), E('p', { 'class': 'ppg-note' }, [ (chip.chip_valid === false) ? _('The module\'s own EEPROM chip answers the router, but it holds no identity a router can use.')
+				: _('Read from the module\'s own EEPROM chip, which answers the router.') ]) ])
+			: ppg.box(_('What the EEPROM says it is'), [ ppg.kv([
 				[ _('Vendor'), id.vendor || null ], [ _('Part number'), id.part_number || null ], [ _('Revision', 'hardware revision'), id.revision || null ],
 				[ _('Serial number'), id.vendor_sn || null ], [ _('Date code'), id.date_code || null ]
 			]) ]),
@@ -1073,10 +1091,13 @@ return view.extend({
 		/* A Spansion FL-S part (S25FL128S: ID 01 20 18 4D 0x 80) is what U-Boot's boot log calls S25FL129P_64K / _256K: its
 		   spi_flash table (DATA, mtd0 strings) predates the FL-S family and stops at the fifth ID byte (4D 01 = 64 KiB sectors,
 		   4D 00 = 256 KiB); only the sixth, 80, tells the two apart. A tester read U-Boot's name as ours being wrong (2026-10-17). */
-		const fls = /^0120184d0([01])80$/i.exec(f.jedec_id || '');
+		/* Macronix c22018 is shared by nine parts (MX25L12805D … MX25L12845G) and the kernel names none of them; U-Boot's table
+		   knows only the oldest and prints MX25L12805 for every one (a tester's 2022 Nokia G-010S-A, 2026-12-05: W1451 FL) */
+		const fls = /^0120184d0([01])80$/i.exec(f.jedec_id || ''), mx = /^c22018$/i.test(f.jedec_id || '');
 		ppt.content(this.norKv, ppg.kv([
 			[ _('Flash chip'), f.label ? (f.jedec_id ? _('%s (JEDEC %s)').format(f.label, f.jedec_id) : f.label) : null,
 				fls ? _('As the kernel identified the chip; U-Boot names it %s.').format(fls[1] === '1' ? 'S25FL129P_64K' : 'S25FL129P_256K')
+					: mx ? _('As the kernel identified the chip: several Macronix models share this ID, and U-Boot names every one of them %s.').format('MX25L12805')
 					: _('As the kernel identified it when it started.') ],
 			[ _('Read/write clock'), typeof n.sck_mhz === 'number' ? _('%s MHz').format(n.sck_mhz) : null,
 				_('Read from the flash controller\'s registers. Reads and writes both run at this clock (only a few rarely used commands run at 50 MHz). U-Boot reads the kernel at 100 MHz as well, and falls back to its stock speed if that read fails its checksum.') ],
@@ -1318,11 +1339,9 @@ return view.extend({
 			[ 'luci-app-gpon', pk['luci-app-gpon'] || null ],
 			[ _('Uptime'), upText ]
 		]));
-		const mods = Array.isArray(sw.modules) ? sw.modules : [];
 		const names = Object.keys(pk).sort();
 		ppt.content(this.swRest, [
 			inv.cmdline ? ppg.box(_('Kernel command line'), [ E('div', { 'class': 'pph-code' }, [ inv.cmdline ]) ]) : '',
-			mods.length ? ppg.box(_('Kernel modules'), [ E('div', { 'class': 'pph-chips' }, mods.map(function(m) { return E('span', {}, [ typeof m === 'string' ? m : m.name ]); })) ]) : '',
 			names.length ? gpon.details(_('Installed packages (%d)').format(names.length), [ E('div', { 'class': 'pph-scroll' }, [ E('table', { 'class': 'pph-tbl' },
 				names.map(function(n) { return E('tr', {}, [ E('td', {}, [ n ]), E('td', { 'class': 'n' }, [ String(pk[n]) ]) ]); })) ]) ]) : ''
 		]);
@@ -1473,6 +1492,7 @@ return view.extend({
 				return;
 			self.stick.model(gpon.stickTitle(r[1], r[0]));
 			self.stick.eeprom(gpon.stickEeprom(r[1]));
+			self.sid = (r[1] && r[1].stick_id) || null;   /* W1451 EE: what the module's own EEPROM chip holds (paintSfp) */
 		});
 		gpon.flashPart().then(function(f) { if (self.stick && f && f.label) self.stick.flash(f.label); });   /* W728: the part the kernel probed */
 		gpon.clockInfo().then(function(c) {   /* r630: the clocks, read; repaint the three places that show them */

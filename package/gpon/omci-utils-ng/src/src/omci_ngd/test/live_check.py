@@ -173,7 +173,7 @@ PPROOT = {"etc/openwrt_release": "DISTRIB_ID='OpenWrt'\nDISTRIB_RELEASE='SNAPSHO
           # W909 (TASKS #658 D3): the IOP version is the release file's; a falcon.sh beside it (an older image's) is never read
           "etc/peterpon_release": 'PETERPON_NAME="Peter-Pon"\nPETERPON_REVISION="r1"\nPETERPON_IOP_VERSION="Final_v2021_12_28_c2 / 2026.08.14"\n',
           "lib/falcon.sh": "#!/bin/sh\nfalcon_version_get() {\n\techo \"not-this-one\"\n}\n",
-          "proc/uptime": "12345.67 100.00\n", "proc/modules": "mod_onu 1234 0 - Live 0x0\nmod_optic 99 1 mod_onu, Live 0x0\n",
+          "proc/uptime": "12345.67 100.00\n",
           "lib/apk/db/installed": "C:x\nP:omci-utils-ng\nV:1.2-r3\nA:mips\n\nP:luci-app-gpon\nV:2026.09.30\n\n"}
 
 INV = {"schema": "omci-ng/1", "tool": "live_inv", "version": "t", "pid": 7,
@@ -387,8 +387,8 @@ def judge(res, wants, block):
     c("rpc.software_get", sw.get("openwrt") == {"DISTRIB_ID": "OpenWrt", "DISTRIB_RELEASE": "SNAPSHOT", "DISTRIB_REVISION": "r1-abc"}
       and sw.get("kernel") == "6.12.94" and
       sw.get("iop_version") == "Final_v2021_12_28_c2 / 2026.08.14" and sw.get("uptime_s") == 12345 and
-      sw.get("modules") == ["mod_onu", "mod_optic"] and sw.get("packages") == {"omci-utils-ng": "1.2-r3", "luci-app-gpon": "2026.09.30"}
-      and set(sw) == {"openwrt", "kernel", "iop_version", "uptime_s", "modules", "packages"}, sw)   # TASKS #657 D1: no image_version
+      sw.get("packages") == {"omci-utils-ng": "1.2-r3", "luci-app-gpon": "2026.09.30"}
+      and set(sw) == {"openwrt", "kernel", "iop_version", "uptime_s", "packages"}, sw)   # TASKS #657 D1: no image_version; W1455 KT: no modules (the kernel has no loadable-module support)
     c("rpc.no_process", not re.search(r"\b(popen|system|run|exec|static_info)\s*\(", block), "the LIVE block starts a process")
     # W909: omci_ngd's files are not read (the daemon writes none of them; a dead daemon's are not current)
     code = re.sub(r"//[^\n]*", "", block)

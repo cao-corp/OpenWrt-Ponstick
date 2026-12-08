@@ -30,6 +30,13 @@
  *                                   page's undo generation is not this verb's). An env it does not recognise is refused
  *                                   whole (co_uboot.h cu_sf_compose). rc 0 written · 1 nothing to do (already so) · 2 refused
  *                                   · 3 write failed
+ *   config_onu uboot_defaults MODE  (W1453 BD, owner 2026-12-05; NOT a page verb: uci-defaults 95_uboot_sf_fast runs `fast` once
+ *                                   per image) uboot_sf MODE's batch AND bootdelay 3 -> 1 (the serial key wait), composed into ONE
+ *                                   batch (co_uboot.h cu_defaults_compose) through the same path as uboot_sf: allow-list,
+ *                                   cu_validate, ONE co_env_set read back, no undo file. bootdelay is changed only from exactly
+ *                                   the stock "3"; any other value or none is KEPT, and a "bootdelay … kept" line says what was
+ *                                   found. rc 0 written · 1 nothing to do ("nothing (bootdelay … kept)") · 2 refused (an env
+ *                                   uboot_sf refuses: nothing written, bootdelay included) · 3 write failed
  * The facts the validator needs (each slot's uImage size, the checker's verdict) are computed HERE from /proc/mtd and
  * the slot partitions — never taken from the request.
  */
@@ -195,9 +202,9 @@ static int refuse(const char *why)
 	return 2;
 }
 
-/* the whole batch, or rc 2/3. AB_UNDO = restoring UNDO_FILE (a delete-only name may be set back); AB_INTERNAL = config_onu's
- * own change (uboot_sf): no undo file is written */
-enum { AB_SET, AB_UNDO, AB_INTERNAL, AB_CHECK };
+/* the whole batch, or rc 2/3. AB_UNDO = restoring UNDO_FILE (a delete-only name may be set back); AB_INTERNAL / AB_DEFAULTS =
+ * config_onu's own change (uboot_sf / uboot_defaults): no undo file is written */
+enum { AB_SET, AB_UNDO, AB_INTERNAL, AB_CHECK, AB_DEFAULTS };
 static int apply_batch(struct cu_diff *d, const char *base, int mode)
 {
 	bool undo = mode == AB_UNDO, check = mode == AB_CHECK;
@@ -312,7 +319,8 @@ static int apply_batch(struct cu_diff *d, const char *base, int mode)
 		return 3;
 	}
 	say("written %s", list);
-	co_log("U-Boot %s written by %s: %s.", undo ? "undo" : "change", mode == AB_INTERNAL ? "config_onu uboot_sf" : "the U-Boot page", list);
+	co_log("U-Boot %s written by %s: %s.", undo ? "undo" : "change", mode == AB_INTERNAL ? "config_onu uboot_sf" :
+	       mode == AB_DEFAULTS ? "config_onu uboot_defaults" : "the U-Boot page", list);
 	return 0;
 }
 
@@ -347,6 +355,39 @@ int co_uboot_sf(const char *mode)
 		return 1;
 	}
 	return apply_batch(&d, NULL, AB_INTERNAL);
+}
+
+/* ---------------------------------------------------------------------------------------------------- defaults (W1453 BD) */
+/* what a bootdelay other than the stock "3" is, for the line that says it was kept: its value only when it has the shape
+ * cu_validate accepts (an optional '-' and 1-6 digits) — any other bytes never reach the log */
+static void bootdelay_kept(char *b, size_t cap)
+{
+	const char *v = co_env_peek("bootdelay");
+	const char *q = v && v[0] == '-' ? v + 1 : v;
+	size_t n = 0;
+	while (q && q[n] >= '0' && q[n] <= '9') n++;
+	if (!v) snprintf(b, cap, "bootdelay unset, U-Boot's built-in value kept");
+	else if (n >= 1 && n <= 6 && !q[n]) snprintf(b, cap, "bootdelay=%s kept", v);
+	else snprintf(b, cap, "bootdelay malformed, kept");
+}
+
+int co_uboot_defaults(const char *mode)
+{
+	int m = str_eq(mode, "fast") ? CU_SF_FAST : str_eq(mode, "fast-only") ? CU_SF_FAST_ONLY : str_eq(mode, "stock") ? CU_SF_STOCK : -1;
+	if (m < 0) return refuse("usage: config_onu uboot_defaults fast|fast-only|stock");
+	if (!co_env_readable()) return refuse("the U-Boot environment cannot be read");
+	static char buf[2048];
+	struct cu_diff d;
+	const char *why = NULL;
+	if (cu_defaults_compose(&g_cur, m, &d, buf, sizeof buf, &why)) return refuse(why);
+	char kept[96] = "";
+	if (!str_eq(co_env_peek("bootdelay"), CU_BOOTDELAY_STOCK)) bootdelay_kept(kept, sizeof kept);
+	if (!d.n) {
+		say("nothing (%s: only the stock " CU_BOOTDELAY_STOCK " becomes " CU_BOOTDELAY_OURS ")", kept);
+		return 1;
+	}
+	if (kept[0]) say("%s: only the stock " CU_BOOTDELAY_STOCK " becomes " CU_BOOTDELAY_OURS, kept);
+	return apply_batch(&d, NULL, AB_DEFAULTS);
 }
 
 /* `config_onu uboot_check FILE` (TASKS #669): what uboot_set would say about FILE, nothing written (no base, no undo file) */

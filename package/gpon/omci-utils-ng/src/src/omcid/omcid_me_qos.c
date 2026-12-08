@@ -14,7 +14,14 @@
  * class's update once (the tests do exactly that).
  */
 #include "omcid_qos.h"
+#include "omcid_olt.h"      /* W1457 UC: the OLT's identity this session (omcid_olt_named) */
+#include "omcid_config.h"   /* W1457 UC: ONU2-G attr 2 as presented (omcid_ident_get) */
+#include "omcid_equip.h"    /* W1457 UC: the OMCC version run (omcid_omcc_version) */
+#include "omcid_oltreq.h"   /* W1457 UC: the unit's change in one syslog line */
+#include "sysglue/omcid_rb.h"
 #include "base/base.h"
+#include <stdio.h>
+#include <string.h>
 
 static u32 q32(const u8 *d, u16 off)
 {
@@ -47,17 +54,236 @@ static u32 td_kbit_to_bytes(u32 kbit)
 	return b > 0xffffffffu ? 0xffffffffu : (u32)b;
 }
 
-static enum omci_result td_update(struct omci_ctx *ctx, struct mib *mib, struct me *me)
+/* one descriptor into the api under the unit kbit (stock2's body; whether to x125 is decided by the caller — THE UNIT below —,
+ * where stock2 read its -i mask here) */
+static int td_program(struct omci_ctx *ctx, const struct me *me, bool kbit)
 {
 	const u8 *d = me->data;
 	u32 cir = q32(d, 0), pir = q32(d, 4);
-	(void)mib;
-	if (omcid_iop_isset(ctx, 0x10u)) {
+	if (kbit) {
 		cir = td_kbit_to_bytes(cir);
 		pir = td_kbit_to_bytes(pir);
 	}
-	return omci_api_traffic_descriptor_update(ctx, me->instance, cir, pir, q32(d, 8), q32(d, 12),
-						  d[16], d[17], d[18], d[19]) ? OMCI_MR_PROC_ERR : OMCI_MR_OK;
+	return omci_api_traffic_descriptor_update(ctx, me->instance, cir, pir, q32(d, 8), q32(d, 12), d[16], d[17], d[18],
+						  d[19]);
+}
+
+/* ---- THE UNIT OF THE OLT'S TRAFFIC DESCRIPTORS (omcid_qos.h; W1457 UC, TASKS #835) — OMCID-FIX(td unit chosen) ---- */
+static const u8 HWTC[4] = { 'H', 'W', 'T', 'C' };
+static struct omcid_td_unit g_tdu;   /* the decision the MIB's descriptors were last programmed under */
+static bool g_tdu_set;               /* a decision was made since the MIB was built or reset (the documents: null until then) */
+
+bool omcid_td_unit_rule(bool olt_known, const u8 *olt, u8 omcc, const u8 *onu, u32 largest, u8 *why)
+{
+	if (largest > OMCID_TD_KBIT_MAX) {   /* no kbit/s rate is that large: this OLT counts bytes (the household's 125,000,000) */
+		*why = OMCID_TDU_WHY_TOO_LARGE;
+		return false;
+	}
+	if (!olt_known) {
+		*why = OMCID_TDU_WHY_DEFAULT;
+		return false;
+	}
+	if (memcmp(olt, HWTC, 4)) {
+		*why = OMCID_TDU_WHY_OTHER_OLT;
+		return false;
+	}
+	if (omcc == 0x85u || omcc == 0xA0u) {   /* recorded: ds8's r682 at 0x85, the household and the Saudi line at 0xA0 */
+		*why = OMCID_TDU_WHY_HUAWEI_OMCC;
+		return false;
+	}
+	if (omcc != 0x80u) {                    /* no line recorded at this version: the standard's unit (OPEN) */
+		*why = OMCID_TDU_WHY_HUAWEI_OMCC_OPEN;
+		return false;
+	}
+	if (memcmp(onu, HWTC, 4)) {   /* the household's OLT sends bytes/s to its PTIN ONT at 0x80 (one vendor, one OLT, recorded) */
+		*why = OMCID_TDU_WHY_HUAWEI_VENDOR;
+		return false;
+	}
+	/* HWTC at 0x80: kbit/s on three OLTs (ds8's, the Saudi line's, the household's trial E5: 1,000,000 where the same line sends
+	 * 125,000,000 to its PTIN ONT) */
+	*why = OMCID_TDU_WHY_HUAWEI_KBIT;
+	return true;
+}
+
+static u32 td_largest(const struct me *me)
+{
+	u32 c = q32(me->data, 0), p = q32(me->data, 4);
+	return c > p ? c : p;
+}
+
+void omcid_td_unit_decide(struct omci_ctx *ctx, struct mib *mib, const struct me *extra, struct omcid_td_unit *u)
+{
+	struct omcid_olt_id olt;
+	struct me *g, *x = NULL;
+	u8 why = OMCID_TDU_WHY_DEFAULT;
+	bool k;
+	memset(u, 0, sizeof *u);
+	memset(u->onu, ' ', sizeof u->onu);
+	u->omcc = omcid_omcc_presented();   /* ONU2-G attr 2 as presented (W1462 AO4: the one statement, me_equip) */
+	if (mib && (g = mib_me_find(mib, 256, 0)) != NULL)
+		memcpy(u->onu, g->data, 4);           /* ONU-G attr 1: what the OLT reads */
+	omcid_olt_named(mib, &olt, NULL);         /* (this MIB session's: blank until the OLT's OLT-G Set names a vendor) */
+	u->olt_known = olt.known;
+	if (olt.known)
+		memcpy(u->olt, olt.vendor, 4);
+	while (mib && (x = mib_me_next(mib, 280, x)) != NULL)
+		if (td_largest(x) > u->largest)
+			u->largest = td_largest(x);
+	if (extra && td_largest(extra) > u->largest)
+		u->largest = td_largest(extra);
+	if (ctx && ctx->iop_by == OMCID_IOP_BY_OWNER && omcid_iop_isset(ctx, 0x10u)) {   /* the owner's switch wins */
+		u->by = OMCID_TDU_BY_OWNER;
+		u->why = OMCID_TDU_WHY_STATED;
+		u->kbit = true;
+		return;
+	}
+	k = omcid_td_unit_rule(u->olt_known, u->olt, u->omcc, u->onu, u->largest, &why);
+	if (why != OMCID_TDU_WHY_DEFAULT) {               /* what the line shows */
+		u->by = OMCID_TDU_BY_LINE;
+		u->why = why;
+		u->kbit = k;
+		return;
+	}
+	if (ctx && ctx->iop_by == OMCID_IOP_BY_MODEL && omcid_iop_isset(ctx, 0x10u)) {   /* the model's statement */
+		u->by = OMCID_TDU_BY_MODEL;
+		u->why = OMCID_TDU_WHY_STATED;
+		u->kbit = true;
+		return;
+	}
+	u->by = OMCID_TDU_BY_DEFAULT;                     /* G.988: bytes per second */
+	u->why = OMCID_TDU_WHY_DEFAULT;
+}
+
+/* decide (extra: the descriptor being created or set — perhaps not listed yet); a changed unit re-programs every other
+ * descriptor of mib at once and says so in one log line */
+static void tdu_refresh(struct omci_ctx *ctx, struct mib *mib, const struct me *extra)
+{
+	struct omcid_td_unit u;
+	struct me *x = NULL;
+	bool flip;
+	char t[160];
+	omcid_td_unit_decide(ctx, mib, extra, &u);
+	flip = u.kbit != g_tdu.kbit;
+	g_tdu = u;
+	g_tdu_set = true;
+	if (!flip)
+		return;
+	omcid_td_unit_text(&u, t, sizeof t);
+	omcid_oltreq_log(OMCID_LOG_NOTICE, "The OLT's speed limits are read in %s from now on: %s",
+			 u.kbit ? "kbit/s" : "bytes per second", t);
+	while (mib && (x = mib_me_next(mib, 280, x)) != NULL)
+		if (x != extra && td_program(ctx, x, u.kbit) != 0)
+			omcid_oltreq_log(OMCID_LOG_NOTICE, "Traffic descriptor 0x%04x could not be re-programmed in the new unit",
+					 x->instance);
+}
+
+void omcid_td_unit_refresh(struct omci_ctx *ctx, struct mib *mib)
+{
+	tdu_refresh(ctx, mib, NULL);
+}
+
+const struct omcid_td_unit *omcid_td_unit_now(void)
+{
+	return &g_tdu;
+}
+
+u32 omcid_td_kbit(u32 rate, bool kbit)
+{
+	return kbit ? rate : (u32)((u64)rate * 8u / 1000u);
+}
+
+const char *omcid_td_unit_by_name(u8 by)
+{
+	static const char *const N[] = { "default", "model", "line", "owner" };
+	return by < ARRAY_LEN(N) ? N[by] : "default";
+}
+
+const char *omcid_td_unit_why_name(u8 why)
+{
+	static const char *const N[] = { "default", "stated", "huawei_kbit", "huawei_omcc", "huawei_omcc_open", "huawei_vendor",
+					 "other_olt", "too_large" };
+	return why < ARRAY_LEN(N) ? N[why] : "default";
+}
+
+static void vid4(const u8 *v, char *out)   /* a vendor id as text: its printable bytes, '?' for any other */
+{
+	for (u32 i = 0; i < 4u; i++)
+		out[i] = (v[i] > 0x20u && v[i] < 0x7fu) ? (char)v[i] : '?';
+	out[4] = 0;
+}
+
+void omcid_td_unit_text(const struct omcid_td_unit *u, char *out, u32 cap)
+{
+	char o[5], n[5];
+	vid4(u->olt, o);
+	vid4(u->onu, n);
+	switch (u->why) {
+	case OMCID_TDU_WHY_HUAWEI_KBIT:
+		snprintf(out, cap, "the OLT names itself Huawei and the module presents a Huawei ONT (HWTC) at OMCC 0x80: a Huawei OLT "
+			 "sends kbit/s to it");
+		break;
+	case OMCID_TDU_WHY_HUAWEI_VENDOR:
+		if (!memcmp(u->onu, "PTIN", 4))
+			snprintf(out, cap, "the OLT names itself Huawei and the module presents a PTIN ONT at OMCC 0x80: a Huawei OLT sends "
+				 "bytes per second to it");
+		else
+			snprintf(out, cap, "the OLT names itself Huawei and the module presents an ONT of another maker (%s) at OMCC 0x80: "
+				 "bytes per second, recorded only for PTIN on one OLT", n);
+		break;
+	case OMCID_TDU_WHY_HUAWEI_OMCC:
+		snprintf(out, cap, "the OLT names itself Huawei, OMCC 0x%02x: a Huawei OLT sends bytes per second there", u->omcc);
+		break;
+	case OMCID_TDU_WHY_HUAWEI_OMCC_OPEN:
+		snprintf(out, cap, "the OLT names itself Huawei, OMCC 0x%02x: no line is recorded at this version, so the standard's unit "
+			 "(not yet proven)", u->omcc);
+		break;
+	case OMCID_TDU_WHY_OTHER_OLT:
+		snprintf(out, cap, "the OLT (%s) is not Huawei's (the standard's unit)", o);
+		break;
+	case OMCID_TDU_WHY_TOO_LARGE:
+		snprintf(out, cap, "the OLT sent a limit of %u, too large to be kbit/s", u->largest);
+		break;
+	case OMCID_TDU_WHY_STATED:
+		snprintf(out, cap, "%s", u->by == OMCID_TDU_BY_OWNER ? "set by the owner (the compatibility switch of the custom profile)"
+			 : "stated by the model in force");
+		break;
+	default:
+		snprintf(out, cap, "the OLT has not named itself yet (the standard's unit)");
+		break;
+	}
+}
+
+void omcid_td_unit_render(const struct omcid_rb_ops *rb, const char *name)
+{
+	const struct omcid_td_unit *u = &g_tdu;
+	char t[160], v[5];
+	if (!g_tdu_set) {   /* nothing decided since the MIB was built or reset: no OLT has named itself, no descriptor came */
+		rb->null(rb->u, name);
+		return;
+	}
+	rb->table_open(rb->u, name);
+	rb->str(rb->u, "unit", u->kbit ? "kbit" : "bytes");
+	rb->str(rb->u, "by", omcid_td_unit_by_name(u->by));
+	rb->str(rb->u, "why", omcid_td_unit_why_name(u->why));
+	omcid_td_unit_text(u, t, sizeof t);
+	rb->str(rb->u, "text", t);
+	if (u->olt_known) {
+		vid4(u->olt, v);
+		rb->str(rb->u, "olt_vendor", v);
+	} else {
+		rb->null(rb->u, "olt_vendor");
+	}
+	vid4(u->onu, v);
+	rb->str(rb->u, "onu_vendor", v);
+	rb->u32(rb->u, "omcc", u->omcc);
+	rb->u32(rb->u, "largest", u->largest);
+	rb->table_close(rb->u);
+}
+
+static enum omci_result td_update(struct omci_ctx *ctx, struct mib *mib, struct me *me)
+{
+	tdu_refresh(ctx, mib, me);   /* (this descriptor's unit; the others re-programmed when it changed) */
+	return td_program(ctx, me, g_tdu.kbit) ? OMCI_MR_PROC_ERR : OMCI_MR_OK;
 }
 
 
@@ -339,6 +565,16 @@ static const struct me_class me_td = {
 
 static const struct me_class *const qos_classes[] = { &me_pq, &me_ts, &me_td };
 
-/* registered, not auto-instantiated; its state lives in ctx->api.qos (emptied by the base group's MIB-Reset hook) */
-static const struct omcid_group qos_group = { "qos", qos_classes, (u32)ARRAY_LEN(qos_classes), NULL, 0, NULL };
+/* W1457 UC: a MIB build or an OLT's MIB reset forgets the unit's decision (the descriptors went with it; the next OLT-G Set or
+ * descriptor decides again, from bytes per second) */
+static void qos_reset(struct omci_ctx *ctx)
+{
+	(void)ctx;
+	memset(&g_tdu, 0, sizeof g_tdu);
+	g_tdu_set = false;
+}
+
+/* registered, not auto-instantiated; its state lives in ctx->api.qos (emptied by the base group's MIB-Reset hook) and the unit's
+ * decision (qos_reset) */
+static const struct omcid_group qos_group = { "qos", qos_classes, (u32)ARRAY_LEN(qos_classes), NULL, 0, qos_reset };
 OMCID_GROUP(qos_group);

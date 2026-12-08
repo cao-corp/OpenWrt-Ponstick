@@ -32,6 +32,7 @@
   "source": "olt",
   "why": "the OLT's own rule for untagged frames reaches a service: kept"
  },
+ "double_tagged": "dropped",
  "service_check": {
   "armed_by": null,
   "answers": 0,
@@ -215,6 +216,7 @@
      "router_vid": "untagged"
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "reachable from the router point both ways",
@@ -259,9 +261,11 @@
    "delivery": {
     "choice": "untagged",
     "by": "engine",
-    "olt_vid": 100
+    "olt_vid": 100,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x110a",
@@ -301,6 +305,7 @@
      "router_vid": "untagged"
     }
    ],
+   "stacked": [],
    "role": "multicast",
    "delivered": "yes",
    "why": "IGMPv3 (ME 309 0x0101); downstream: outer tag stripped",
@@ -362,9 +367,11 @@
    "delivery": {
     "choice": "untagged",
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x110b",
@@ -406,6 +413,7 @@
      "router_vid": "untagged"
     }
    ],
+   "stacked": [],
    "role": "broadcast",
    "delivered": "yes",
    "why": "downstream only (a broadcast GEM port): its filter admits the router point's VLANs listed",
@@ -450,9 +458,11 @@
    "delivery": {
     "choice": "vlan",
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   }
  ],
  "tconts": [],
@@ -470,7 +480,7 @@
  "conflicts": [],
  "unknown": [],
  "_source": {
-  "what": "TASKS #672 (W998): the Service Map omcid's placement compile WROTE for sudo's CIG line (r660, 2026-10-24): priority-tagged (VID 0), VLAN 100 and untagged rows into VLAN 100, four of them filtered on the frame type (W998 G10: us[].ethertype ipv4 / pppoe / arp / ipv6), a multicast service (IGMPv3) and a broadcast port judged downstream — /var/run/omci-ng/service_map.json of the corpus gate's run of session 2026-10-24_r660_sudo_cig on f42d7fa6 (corpus_gate.py run, corpus_run.py, the session's recording cut at its last MIB reset). Regenerate it the same way when the compile's output changes. W1089 (TASKS #696): router_point's source / held / why / plan[] from the corpus gate's run of this session on 756ed71d (the rest as before). W1123 (TASKS #717): every service's delivery {choice, by, olt_vid} and ip_host from the corpus gate's run of this session on the W1123 build (the rest as before). TASKS #727 (W1136): services[].traffic added by hand with the value omcid's compile writes before the tick's first bridge-port read (a multicast service on a bridge port: unknown / not_read, its counts null, channels 0 — the corpus run's multicast core holds no group; an mc: service: unknown / no_bridge_port; null otherwise); the rest as before. W1180 (TASKS #754): each multicast service's `traffic.sent` (null: a bridge-port count has no upstream side) added as W1180's omcid writes it — `traffic` is run-time (corpus_run.py SERVICE_VOLATILE), so no re-run moves anything else.",
+  "what": "TASKS #672 (W998): the Service Map omcid's placement compile WROTE for sudo's CIG line (r660, 2026-10-24): priority-tagged (VID 0), VLAN 100 and untagged rows into VLAN 100, four of them filtered on the frame type (W998 G10: us[].ethertype ipv4 / pppoe / arp / ipv6), a multicast service (IGMPv3) and a broadcast port judged downstream — /var/run/omci-ng/service_map.json of the corpus gate's run of session 2026-10-24_r660_sudo_cig on f42d7fa6 (corpus_gate.py run, corpus_run.py, the session's recording cut at its last MIB reset). Regenerate it the same way when the compile's output changes. W1089 (TASKS #696): router_point's source / held / why / plan[] from the corpus gate's run of this session on 756ed71d (the rest as before). W1123 (TASKS #717): every service's delivery {choice, by, olt_vid} and ip_host from the corpus gate's run of this session on the W1123 build (the rest as before). TASKS #727 (W1136): services[].traffic added by hand with the value omcid's compile writes before the tick's first bridge-port read (a multicast service on a bridge port: unknown / not_read, its counts null, channels 0 — the corpus run's multicast core holds no group; an mc: service: unknown / no_bridge_port; null otherwise); the rest as before. W1180 (TASKS #754): each multicast service's `traffic.sent` (null: a bridge-port count has no upstream side) added as W1180's omcid writes it — `traffic` is run-time (corpus_run.py SERVICE_VOLATILE), so no re-run moves anything else. W1451 QQ2: `double_tagged` and every service's `stacked` added from a replay of 2026-10-24_r660_sudo_cig on r10-CR (686d31540 + the QQ2 working tree; corpus_run.py run --image head --config recorded): double_tagged \"dropped\", no service has a two-tag form; nothing else of the document re-run. W1451 QQ3: delivery.outer and local.tvlan[].router_outer null (no outer tag in this session's settings). W1460 H1: every service's pbit_gap null (the 802.1p mapper's p-bit gap: none on this line — the corpus gate's run of r10-BR 56579513e changed no Service Map's delivered / reason; added by hand, nothing else re-run).",
   "personal_data": "none: ME / port / VID / GEM ids only (D12 'keep structure')"
  },
  "updated_s": 158006,

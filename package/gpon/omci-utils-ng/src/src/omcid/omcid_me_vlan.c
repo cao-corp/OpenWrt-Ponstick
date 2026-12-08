@@ -261,8 +261,45 @@ static u32 ev_owner_rows(struct omci_ctx *ctx, const struct ev_inst *in, u8 (*ow
 		omcid_ev_row_decode(want[i], &f);
 		if (f.t_remove != 3 && f.t_o_prio == 15 && f.t_i_prio != 15 && f.t_i_vid < 4096)
 			vids[(*nv)++] = f.t_i_vid;
+		else if (omcid_place_outer_row(want[i], NULL, NULL))
+			vids[(*nv)++] = f.f_i_vid;   /* W1451 QQ3: "S.V:V" owns V (its inner tag, kept towards the OLT) */
 	}
 	return k;
+}
+
+/* OMCID-FIX(owner outer tag) — W1451 QQ3 (TASKS #822, the owner 2026-12-05), ours (stock2 has no owner settings): the owner's
+ * tvlan "S.V:V" delivers operator VLAN V to the router inside an outer tag S. Its row is G.988's "two tags S and V -> remove the
+ * outer" (omcid_place.c omcid_place_row_tvlan), stock2's rule 64: the UPSTREAM action filter2action gives it is the owner's form
+ * towards the OLT ([S, V] -> [V], the inner tag as the router sent it: what tvlan V:V sends, VID and priority). Rule 64's
+ * DOWNSTREAM inverse is "one tag V -> unchanged" (omcid_api_vlan.c ev_map[64]), so the program puts THIS action in its place: one
+ * tag V (its VID filter, any priority) -> tag B = S added outside it, priority copied from V (treatment 9), TPID 0x8100 (code 4),
+ * the received tag kept — stock2's own shape for "insert one tag over a single-tagged frame" (rule 17's upstream action, ev_map[17],
+ * outer kept / inner not generated), keyed on V and made non-default like every VID-keyed rule. Downstream mode 8 discards it, as
+ * ev_ds_map discards every inverse; mode 1 programs no downstream set (filter2action gives none: the walk says not in force). */
+static void ev_outer_push(u8 a[EVA_SIZE], u16 s, u16 v, u8 ds_mode)
+{
+	memset(a, 0, EVA_SIZE);
+	a[EVA_VALID] = 1;
+	a[EVA_ONE] = 1;
+	set_be16(a + EVA_O_VID, (u16)(v & 0x0fffu));
+	a[EVA_O_VID_EN] = 1;
+	a[EVA_TA] = 15;
+	a[EVA_TB] = 9;
+	set_be16(a + EVA_TB_VID, (u16)(s & 0x0fffu));
+	a[EVA_TB_TPID] = 4;
+	a[EVA_INNER_NOT_GEN] = 1;
+	a[EVA_DISCARD] = ds_mode == 8;
+}
+
+/* an owner's row's two actions: filter2action's, with the downstream push of an "S.V:V" row (ev_outer_push) */
+static int ev_owner_actions(struct omci_ctx *ctx, u8 ds_mode, const u8 *row, const u32 f[EVF_NUM], u8 ds[EVA_SIZE],
+			    u8 us[EVA_SIZE])
+{
+	u16 so, si;
+	int rc = omci_api_ext_vlan_filter2action(ctx, ds_mode, f, ds, us);
+	if (rc == 0 && ds[EVA_VALID] && omcid_place_outer_row(row, &so, &si))
+		ev_outer_push(ds, so, si, ds_mode);
+	return rc;
 }
 
 /* OMCID-FIX(owner turns a service off) — W1437, ours (no stock2 counterpart; found by the outside review): the owner's tvlan
@@ -407,7 +444,8 @@ static int ev_program_to(struct omci_ctx *ctx, struct ev_inst *in, u8 ds_mode, e
 			if (mine != (pass == 0u))
 				continue;
 			ev_filter(order(k)->data, f);
-			if (omci_api_ext_vlan_filter2action(ctx, ds_mode, f, ds, us) != 0)
+			if ((mine ? ev_owner_actions(ctx, ds_mode, order(k)->data, f, ds, us) :
+			     omci_api_ext_vlan_filter2action(ctx, ds_mode, f, ds, us)) != 0)
 				return -13;   /* "DRV ERR(%d) Can't map ExtVLAN filter to action" */
 			if (ev_us_cut(us, drop, ndrop))
 				us[EVA_DISCARD] = 1;   /* W1437: it would send a VLAN the owner turned off */
@@ -970,7 +1008,7 @@ static int m78_merge(struct omci_ctx *ctx, u16 inst, u8 us_mode, u16 us_tci, u8 
 		u32 f[EVF_NUM];
 		u8 a_ds[EVA_SIZE], a_us[EVA_SIZE];
 		ev_filter(rows[r], f);
-		if (omci_api_ext_vlan_filter2action(ctx, 0, f, a_ds, a_us) != 0) {
+		if (ev_owner_actions(ctx, 0, rows[r], f, a_ds, a_us) != 0) {   /* (W1451 QQ3: an "S.V:V" row pushes S) */
 			rc = OMCI_API_ERROR;
 			goto out;
 		}
@@ -1244,11 +1282,18 @@ int omcid_ev_prog_walk(const struct omcid_ev_prog *p, u8 ds, const struct omcid_
 		    ev_walk_acts((const u8 (*)[EVA_SIZE])p->us, p->nus, f, o, hit);
 }
 
+int omcid_ev_prog_of(struct omci_ctx *ctx, u16 inst, struct omcid_ev_prog *p)
+{
+	struct ev_inst *in = ev_inst(inst);
+	if (!in || in->sink || ev_program_to(ctx, in, in->ds_mode, ev_vendor_now(ctx), p, true) != 0)
+		return -3;
+	return 0;
+}
+
 int omcid_ev_walk(struct omci_ctx *ctx, u16 inst, u8 ds, const struct omcid_ev_frame *f, struct omcid_ev_frame *o)
 {
 	static struct omcid_ev_prog rec;
-	struct ev_inst *in = ev_inst(inst);
-	if (!in || in->sink || ev_program_to(ctx, in, in->ds_mode, ev_vendor_now(ctx), &rec, true) != 0)
+	if (omcid_ev_prog_of(ctx, inst, &rec) != 0)
 		return -3;
 	return omcid_ev_prog_walk(&rec, ds, f, o, NULL);
 }
@@ -1262,7 +1307,7 @@ int omcid_ev_prog_rows(struct omci_ctx *ctx, const u8 (*rows)[16], u32 n, struct
 		u32 fv[EVF_NUM];
 		u8 a_ds[EVA_SIZE], a_us[EVA_SIZE];
 		ev_filter(rows[r], fv);
-		if (omci_api_ext_vlan_filter2action(ctx, 0, fv, a_ds, a_us) != 0)
+		if (ev_owner_actions(ctx, 0, rows[r], fv, a_ds, a_us) != 0)   /* (the merge's head: W1451 QQ3 as m78_merge) */
 			return -3;
 		if (a_us[EVA_VALID])
 			memcpy(p->us[p->nus++], a_us, EVA_SIZE);

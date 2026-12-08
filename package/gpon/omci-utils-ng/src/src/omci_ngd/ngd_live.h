@@ -743,6 +743,9 @@ u64 ngd_live_next(void);
 /* TASKS #701 (W1097): where the drop recorder's samples go — kind 5: the 5-s read of ngd_drop_cols (its own context, every
  * NGD_DROP_S5_MS, always), kind 60: the SLOW sample's values of the same columns; v in ngd_drop_cols order */
 void ngd_live_set_drop(void (*fn)(u32 kind, u64 t_ms, const s32 *v));
+/* TASKS #878 (W1460 H2): called after every SLOW sample is pushed, with the SLOW ring and its columns of optic.rx_nw and
+ * pon.state (NGD_LIVE_MAX: not in the ring) — omci_ngd's Rx-dip rule (ngd_ev_rx_dip) reads its history there */
+void ngd_live_set_slow(void (*fn)(const struct ngd_live_ring *R, u32 c_rx, u32 c_state));
 /* r626: a page watches (the FAST tier runs): events.json's counters are then published within NGD_PUB_MIN_MS too */
 bool ngd_live_watched(void);
 /* ⛔ Called AFTER the driver drains of the wake-up (W490 X1): the heartbeat look, the FAST / SLOW samples that are due,

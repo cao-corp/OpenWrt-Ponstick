@@ -35,6 +35,8 @@
 #include "omcid_equip.h"
 #include "omcid_oltreq.h"
 #include "omcid_fwver.h"
+#include "omcid_fwfmt.h"
+#include "omcid_swstream.h"   /* W1451 FWC */
 #include "omcid_test_fwver.h"
 #include "omcid_config.h"   /* the configured software version (TASKS #621) */
 #include "omcid_profile.h"  /* W1334 §5.6 (part O2): a resolved configuration set in force, as the daemon sets it */
@@ -237,6 +239,11 @@ static int t_save(void *u, const struct omcid_swdl_pretend *p)
 	return T.have_file ? 0 : -1;
 }
 static int t_rereg(void *u, u32 ms, const char *why) { (void)u; (void)why; T.nrereg++; T.rereg_ms = ms; return 0; }
+/* W1462 SW: the kernel's boot id — wired by setup() only when a case asks for it (g_boot_on); a "restart of the unit" is a new
+ * g_bootid, a daemon restart or the in-process re-registration keeps it */
+static bool g_boot_on;
+static u8 g_bootid[16];
+static int t_boot(void *u, u8 out[16]) { (void)u; memcpy(out, g_bootid, 16); return 0; }
 static void t_log(void *u, int prio, const char *line) { (void)u; (void)prio; T.nlog++; strlcpy(T.last, line, sizeof T.last); }
 static void t_pub(void *u, const char *doc, u32 len) { (void)u; (void)doc; (void)len; T.npub++; }
 
@@ -301,6 +308,7 @@ static void setup(u32 mode, long mem)
 	sh.cap_begin = t_cap_begin; sh.cap_write = t_cap_write; sh.cap_end = t_cap_end; sh.cap_drop = t_cap_drop;
 	sh.cap_read = t_cap_read;
 	sh.pretend_load = t_load; sh.pretend_save = t_save; sh.reregister = t_rereg;
+	sh.boot_id = g_boot_on ? t_boot : NULL;
 	omcid_swimage_hooks_set(&sh);
 	omcid_swimage_mode_set(mode);
 	memset(&oh, 0, sizeof oh);
@@ -669,14 +677,15 @@ static void t_swdl_errors(void)
 	u8 before[OMCID_SWIMAGE_DATA_SIZE], sync;
 	T.have_file = false;
 	setup(OMCID_SWDL_PRETEND, 40000);
-	/* oversize: Start [1], no RAM change, no data-sync bump, no capture */
-	memcpy(before, d7(1), sizeof before);
-	sync = mib_data_sync_get(&g_mib);
-	start_c(c, 31, OMCID_SWDL_SIZE_MAX + 1u);
-	expect(sw_x(OMCI_ACT_SW_DL_START, 1, c, 5, rsp, &r) > 0 && r.content[0] == 1 && r.content[1] == 31,
-	       "swdl oversize: a declared size past the 16 MiB flash -> [1, window] (stock2's malloc-failure answer)");
-	expect(memcmp(before, d7(1), sizeof before) == 0 && mib_data_sync_get(&g_mib) == sync && T.nbegin == 0,
-	       "swdl oversize: no RAM change, no data-sync bump, no capture");
+	/* W1451 FWB, OMCID-FIX(swdl any size): a declared size past 16 MiB (a 46 MB HWNP push) is accepted — [0, window] — and the
+	 * memory rule only refuses the COPY (40,000 kB available) */
+	(void)before; (void)sync;
+	start_c(c, 31, 46u * 1024u * 1024u);
+	expect(sw_x(OMCI_ACT_SW_DL_START, 1, c, 5, rsp, &r) > 0 && r.content[0] == 0 && r.content[1] == 31 && T.nbegin == 0,
+	       "swdl any size: a 46 MiB Start -> [0, window], the copy refused by the memory rule, not the download");
+	omcid_swimage_dl_status(&st);
+	expect(st.declared == 46u * 1024u * 1024u && st.capture == OMCID_SWDL_CAP_NOT_KEPT && st.capture_reason == OMCID_SWDL_WHY_ADMISSION,
+	       "swdl any size: recorded as a download, its copy not kept (admission)");
 	/* bad CRC: [1], the capture removed */
 	start_c(c, (u8)(WIN - 1u), IMG_SIZE);
 	(void)sw_x(OMCI_ACT_SW_DL_START, 1, c, 5, rsp, &r);
@@ -699,20 +708,19 @@ static void t_swdl_errors(void)
 	expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 1, "swdl wrong size: [1]");
 	omcid_swimage_dl_status(&st);
 	expect(st.outcome == OMCID_SWDL_OUT_SIZE, "swdl wrong size: recorded");
-	/* not a uImage: End [6], then [1]; RAM invalid; the bytes KEPT for the user */
+	/* not a uImage (W1451 FWB, OMCID-FIX(swdl stored whatever the format)): the CRC and the size decide — End [6], then [0]; 7/1
+	 * valid with the version it had; the bytes KEPT for the user (stock2's store refused it, 0x440d88: End [6] then [1]) */
 	g_img[0] = 0x12;
 	start_c(c, (u8)(WIN - 1u), IMG_SIZE);
 	(void)sw_x(OMCI_ACT_SW_DL_START, 1, c, 5, rsp, &r);
 	for (u32 w = 0; w < nwindows(); w++)
 		(void)driver_window(1, w);
 	end_c(c, crc32_aal5(g_img, IMG_SIZE), IMG_SIZE);
-	expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 6 && d7(1)[16] == 0 && T.nkept == 1,
-	       "swdl not a uImage: End [6], 7/1 invalid (stock2's store refuses it, 0x440d88), the bytes kept");
-	expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 1, "swdl not a uImage: re-sent End [1]");
-	expect(sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 3 && T.nsave == 0 && T.nrereg == 0,
-	       "swdl not a uImage: Activate [3], nothing pretended");
+	expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 6 && d7(1)[16] == 1 && T.nkept == 1,
+	       "swdl not a uImage: End [6], 7/1 valid (stored, version unknown), the bytes kept");
+	expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 0, "swdl not a uImage: re-sent End [0]");
 	omcid_swimage_dl_status(&st);
-	expect(st.outcome == OMCID_SWDL_OUT_REJECTED && st.kept, "swdl not a uImage: recorded rejected, kept");
+	expect(st.outcome == OMCID_SWDL_OUT_OK && st.kept && !st.have_version, "swdl not a uImage: recorded stored, kept, no version");
 	/* wrong arch */
 	make_image();
 	g_img[29] = 2;
@@ -721,8 +729,8 @@ static void t_swdl_errors(void)
 	for (u32 w = 0; w < nwindows(); w++)
 		(void)driver_window(1, w);
 	end_c(c, crc32_aal5(g_img, IMG_SIZE), IMG_SIZE);
-	expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 6 && d7(1)[16] == 0 &&
-	       strstr(T.last, "not a MIPS image"), "swdl wrong arch: [6], invalid, logged (stock2 0x440dc2)");
+	expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 6 && d7(1)[16] == 1 &&
+	       strstr(T.last, "version unknown"), "swdl wrong arch: [6], stored, version unknown, logged (stock2 0x440dc2 refused it)");
 	/* Activate / Commit while downloading: [6] */
 	make_image();
 	start_c(c, (u8)(WIN - 1u), IMG_SIZE);
@@ -845,23 +853,27 @@ static void t_swdl_reader(void)
 		for (u32 w = 1; w < nwindows(); w++)
 			(void)driver_window(1, w);
 		end_c(c, crc32_aal5(g_img, IMG_SIZE), IMG_SIZE);
-		expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 6 && d7(1)[16] == 0 && T.nread == 0,
-		       "swdl reader: the stream taken over by another instance's Start -> End [6], invalid");
+		expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 6 && d7(1)[16] == 1 && T.nread == 0,
+		       "swdl reader: the stream taken over by another instance's Start -> End [6], STORED (W1451: the CRC decides)");
 		omcid_swimage_dl_status(&st);
 		expect(st.fw.format == OMCID_FWVER_FMT_CRAMFS && st.fw.why == OMCID_FWVER_WHY_NOT_KEPT && !st.have_version &&
-		       end_again(1) == 1, "swdl reader: ... neither the stream nor a copy: why not_kept, a cramfs by its first bytes; "
-		       "re-sent End [1]");
+		       end_again(1) == 0, "swdl reader: ... neither the stream nor a copy: why not_kept, a cramfs by its first bytes; "
+		       "re-sent End [0], version unknown");
 	}
 	done();
 	/* unknown format, kept: stock2's refusal; the document says why */
 	T.have_file = false;
 	setup(OMCID_SWDL_PRETEND, 40000);
 	g_img[0] = 0x12;
-	expect(push(1) == 6 && d7(1)[16] == 0 && end_again(1) == 1 && T.nkept == 1, "swdl reader: an unknown format -> [6], invalid, "
-	       "re-sent [1], kept");
+	{
+		u8 prev[14];
+		memcpy(prev, d7(1), 14);
+		expect(push(1) == 6 && d7(1)[16] == 1 && memcmp(d7(1), prev, 14) == 0 && end_again(1) == 0 && T.nkept == 1,
+		       "swdl reader: an unknown format -> [6], STORED with the version it had (W1451), re-sent [0], kept");
+	}
 	omcid_swimage_dl_status(&st);
-	expect(st.outcome == OMCID_SWDL_OUT_REJECTED && st.fw.format == OMCID_FWVER_FMT_UNKNOWN && st.fw.why == OMCID_FWVER_WHY_NO_FORMAT &&
-	       !st.have_version && T.nread == 0 && strstr(T.last, "nor a cramfs"),
+	expect(st.outcome == OMCID_SWDL_OUT_OK && st.fw.format == OMCID_FWVER_FMT_UNKNOWN && st.fw.why == OMCID_FWVER_WHY_NO_FORMAT &&
+	       !st.have_version && T.nread == 0 && strstr(T.last, "version unknown") && strstr(T.last, "format unknown (first bytes 12"),
 	       "swdl reader: recorded unknown / no_known_format (decided on the stream: the copy not read back)");
 	sb_init(&sb, doc, sizeof doc);
 	omcid_oltreq_render(&sb, 1, 2);
@@ -880,10 +892,10 @@ static void t_swdl_reader(void)
 		(void)fwt_build(g_img, sizeof g_img, &o, &ino, &tab);
 		g_img[tab + 4] = 0x79;
 	}
-	expect(push(1) == 6 && d7(1)[16] == 0, "swdl reader: a malformed cramfs -> [6], invalid");
+	expect(push(1) == 6 && d7(1)[16] == 1, "swdl reader: a malformed cramfs -> [6], stored (W1451: the CRC decides)");
 	omcid_swimage_dl_status(&st);
-	expect(st.fw.format == OMCID_FWVER_FMT_CRAMFS && st.fw.why == OMCID_FWVER_WHY_SYSCFG_BAD && st.outcome == OMCID_SWDL_OUT_REJECTED,
-	       "swdl reader: recorded cramfs / sys_cfg_unreadable, rejected");
+	expect(st.fw.format == OMCID_FWVER_FMT_CRAMFS && st.fw.why == OMCID_FWVER_WHY_SYSCFG_BAD && st.outcome == OMCID_SWDL_OUT_OK &&
+	       !st.have_version, "swdl reader: recorded cramfs / sys_cfg_unreadable, stored, version unknown");
 	done();
 	T.have_file = false;
 	setup(OMCID_SWDL_PRETEND, 40000);
@@ -920,9 +932,11 @@ static void t_swdl_memory(void)
 	char n[160], memtxt[48];
 	/* W832: the levels are the unit's (omng_mem.h), not omcid's own: the floor the logger gives memory back under, the reserve
 	 * it keeps the unit's rest level at (pon_watch.c's copies: tools/mem_budget_check.py) */
-	expect(OMCID_SWDL_MEM_DROP_KB == OMNG_MEM_FLOOR_KB && OMCID_SWDL_MEM_ADMIT_KB == OMNG_MEM_RESERVE_KB &&
-	       OMCID_SWDL_MEM_DROP_KB >= 9104u && OMCID_SWDL_MEM_ADMIT_KB >= OMCID_SWDL_MEM_DROP_KB,
-	       "swdl memrule levels: drop at the unit's floor, admit at an image + the unit's reserve");
+	expect(OMCID_SWDL_MEM_DROP_KB == OMNG_MEM_FLOOR_KB && OMCID_SWDL_MEM_ADMIT_KB == OMNG_MEM_FLOOR_KB + OMCID_SWDL_MEM_MARGIN_KB &&
+	       OMCID_SWDL_MEM_DROP_KB >= 9104u && OMCID_SWDL_MEM_ADMIT_KB > OMCID_SWDL_MEM_DROP_KB &&
+	       (u64)24128u * 1024u >= 6042032u + (u64)OMCID_SWDL_MEM_ADMIT_KB * 1024u,
+	       "swdl memrule levels: drop at the unit's floor, admit at an image + the floor + a margin (W1451: simone's 6 MB push at "
+	       "24,128 kB is kept)");
 	snprintf(memtxt, sizeof memtxt, "MemAvailable %ld kB", MEM);
 	T.have_file = false;
 	make_image();
@@ -1242,20 +1256,29 @@ static void t_swdl_record(void)
 
 /* the document: keys, never the image body (the canary), and — on the host with OMCID_STATUS_JSON — the fixture for
  * status_check.py (`make test-omcid-status`, a test-status-json producer) */
+/* W1451 FWC: a reader that takes everything (the document's stream members) */
+static long doc_send(void *u, int fd, const void *p, u32 n) { (void)u; (void)fd; (void)p; return (long)n; }
 static void t_swdl_document(void)
 {
 	static char doc[OMCID_OLTREQ_DOC];
-	u8 rsp[OMCI_FRAME_MAX], c[32];
+	static const char rep[] = "target=tcp://192.0.2.1:9000 state=done bytes=3000 error=-";
+	u8 rsp[OMCI_FRAME_MAX], c[32], rf[4 + sizeof rep];
 	struct omci_msg r;
 	strbuf sb;
+	int slot;
 	T.have_file = false;
 	setup(OMCID_SWDL_PRETEND, 40000);
+	slot = omcid_swstream_attach(-5);           /* W1451 FWC: a reader attached before the Start (its sends: doc_send) */
 	start_c(c, (u8)(WIN - 1u), IMG_SIZE);
 	(void)sw_x(OMCI_ACT_SW_DL_START, 1, c, 5, rsp, &r);
 	for (u32 w = 0; w < nwindows(); w++)
 		(void)driver_window(1, w);
 	end_c(c, crc32_aal5(g_img, IMG_SIZE), IMG_SIZE);
 	(void)sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r);
+	expect(omcid_swstream_flush(slot, doc_send, NULL) == 1, "oltreq document: (the reader got every byte and the End)");
+	omng_oltimg_hdr(rf, OMNG_OLTIMG_REPORT, sizeof rep - 1u);
+	memcpy(rf + 4, rep, sizeof rep - 1u);
+	omcid_swstream_input(slot, rf, 4u + sizeof rep - 1u);   /* the sink's report */
 	(void)sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r);
 	(void)sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r);
 	(void)sw_x(OMCI_ACT_SW_COMMIT, 1, NULL, 0, rsp, &r);
@@ -1289,6 +1312,11 @@ static void t_swdl_document(void)
 	expect(strstr(doc, "\"remote_control\":{\"watching\":true,\"dropped\":0,\"items\":[{\"class\":65437,\"instance\":1,") != NULL,
 	       "oltreq document: the remote-control write");
 	expect(!strstr(doc, CANARY), "oltreq document: never an image byte outside the header / version trailer (canary)");
+	expect(strstr(doc, "\"tail24\":\"FIELD24-ABCDEFGHIJKLMNOP\",\"version_derived\":false,\"release\":null,\"first_bytes\":\"27051956\","
+			 "\"kept_as\":\"ram_and_stream\",\"stream\":{\"readers\":1,\"state\":\"complete\",\"bytes\":3000,"
+			 "\"truncated_why\":null,\"truncated_at\":null},\"sink\":{\"target\":\"tcp://192.0.2.1:9000\",\"state\":\"done\","
+			 "\"bytes\":3000,\"error\":null}") != NULL,
+	       "oltreq document (W1451 FWC): version_derived / release / first_bytes, kept_as, the stream, the sink's report");
 #if !defined(__mips__)
 	{
 		const char *dir = getenv("OMCID_STATUS_JSON");
@@ -1931,6 +1959,190 @@ static void t_swdl_ident_active(void)
 }
 OMCID_UTEST(t_swdl_ident_active);
 
+/* ================================================================================ W1462 SW: the Activate keeps the commit
+ * OMCID-FIX(swdl activate keeps commit) (the owner, 2026-12-07: "yep I agree we try to be indistinguishable"). Under a model
+ * stating the behaviour activate_keeps_commit — the G-010G-R's three builds (CIG MecMgr: W868 §6, MEC_SetNextActiveImg @0x43cd44)
+ * — an OLT's Activate moves the running image and keeps the commit; the OLT's Commit moves it; a restart of the UNIT (a new boot
+ * id) runs the committed image again. Every other identity: the Activate also commits (stock2 0x4417a6), unchanged. The state
+ * of every case is the tester's line of 2026-12-06 (port_scoping/tester_logs/2026-12-06_r696_sudo_swdl/, the excerpt's lines 5-8):
+ * the identity's versions 3FE49717AOCK12 (image 0) and 3FE49717AOCK38 (image 1), image 0 presented running + committed. Checks
+ * named "swdl keeps commit". */
+static const u8 V12[14] = { '3','F','E','4','9','7','1','7','A','O','C','K','1','2' };
+static const u8 V38[14] = { '3','F','E','4','9','7','1','7','A','O','C','K','3','8' };
+static void kc_ident(struct omcid_ident *id)
+{
+	memset(id, 0, sizeof *id);
+	id->on = true;
+	id->tm = -1;
+	id->sw_set[0] = id->sw_set[1] = true;
+	memcpy(id->sw[0], V12, 14);
+	memcpy(id->sw[1], V38, 14);
+	omcid_ident_set(id);
+}
+/* an omcid start (a daemon start or a restart of the unit: the boot id says which): the pretence file kept, the model in force
+ * set before the snapshot, as the daemon sets it */
+static void kc_start(const struct omcid_persona *model, struct omcid_ident *id)
+{
+	omcid_test_persona_set(model);
+	setup(OMCID_SWDL_PRETEND, 40000);
+	kc_ident(id);
+	rereg_me7();
+}
+/* the two instances as the MIB upload carries them: version, committed, active, valid */
+static bool kc_is(const u8 *v0, u8 c0, u8 a0, const u8 *v1, u8 c1, u8 a1)
+{
+	u8 u0[17], u1[17];
+	return up7(0, u0) && up7(1, u1) && !memcmp(u0, v0, 14) && u0[14] == c0 && u0[15] == a0 && u0[16] == 1 &&
+	       !memcmp(u1, v1, 14) && u1[14] == c1 && u1[15] == a1 && u1[16] == 1;
+}
+static void kc_say(const char *when)
+{
+	u8 u0[17], u1[17];
+	if (up7(0, u0) && up7(1, u1))
+		SAY("swdl keeps commit | %s | ME 7 #0 %.14s committed %u active %u valid %u | #1 %.14s committed %u active %u valid %u\n",
+		    when, (const char *)u0, u0[14], u0[15], u0[16], (const char *)u1, u1[14], u1[15], u1[16]);
+}
+static void t_swdl_keeps_commit(void)
+{
+	static struct omcid_ident id;
+	const struct omcid_persona *g = omcid_persona_find("g010g_r");
+	u8 rsp[OMCI_FRAME_MAX];
+	struct omci_msg r;
+	struct omcid_swdl_pretend p;
+	if (!g || !(g->policy.behaviours & OMCID_PQ_ACTIVATE_KEEPS_COMMIT)) {
+		expect(0, "swdl keeps commit: the shipped G-010G-R model states the behaviour activate_keeps_commit");
+		return;
+	}
+	g_boot_on = true;
+	memset(g_bootid, 0x11, sizeof g_bootid);
+	T.have_file = false;
+
+	/* --- the tester's third row, replayed: the upload, the ISAM's Activate of image 1 (no download), its re-registration --- */
+	kc_start(g, &id);
+	expect(kc_is(V12, 1, 1, V38, 0, 0), "swdl keeps commit: the start = the excerpt's lines 5-8 (image 0 AOCK12 running + "
+	       "committed, image 1 AOCK38 valid)");
+	kc_say("row 3, before the Activate");
+	expect(sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 0 && d7(1)[15] == 1 && d7(1)[14] == 0 &&
+	       d7(0)[15] == 0 && d7(0)[14] == 1, "swdl keeps commit: Activate image 1 [0]; RAM: image 1 active, image 0 still committed");
+	expect(T.nrereg == 1 && T.have_file && omcid_swdl_pretend_parse(T.saved, T.savedlen, &p) == 0 && p.active == 1 &&
+	       p.committed == 0 && p.over == 0 && p.boot_set && !memcmp(p.boot, g_bootid, 16),
+	       "swdl keeps commit: the record — image 1 running, image 0 committed, this boot's id; one re-registration asked for");
+	expect(strstr(T.last, "1 running, 0 stays committed") != NULL,
+	       "swdl keeps commit: the Activate's line says the commit stays");
+	rereg_me7();
+	expect(kc_is(V12, 1, 0, V38, 0, 1), "swdl keeps commit: after the re-registration (the excerpt's lines 15-18 recorded image 1 "
+	       "committed): image 1 AOCK38 running NOT committed, image 0 AOCK12 committed — what the G-010G-R reports after its reboot");
+	kc_say("row 3, after the Activate and the re-registration (the MIB reset's upload)");
+	/* the Activate of the image already running: answered, the commit unchanged */
+	expect(sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 0 &&
+	       omcid_swdl_pretend_parse(T.saved, T.savedlen, &p) == 0 && p.active == 1 && p.committed == 0,
+	       "swdl keeps commit: an Activate of the image already running [0], the commit unchanged");
+	rereg_me7();
+	expect(kc_is(V12, 1, 0, V38, 0, 1), "swdl keeps commit: ... and the re-registration presents the same");
+	expect_guard_rebuilt("swdl keeps commit");
+	done();
+
+	/* --- a daemon restart in the same boot keeps the activation; a restart of the UNIT runs the committed image --- */
+	kc_start(g, &id);
+	expect(kc_is(V12, 1, 0, V38, 0, 1) && T.have_file, "swdl keeps commit: an omcid restart in the same boot: image 1 still runs");
+	done();
+	memset(g_bootid, 0x22, sizeof g_bootid);
+	kc_start(g, &id);
+	expect(kc_is(V12, 1, 1, V38, 0, 0), "swdl keeps commit: a restart of the unit without the OLT's Commit: image 0, the committed "
+	       "one, runs again (as the G-010G-R boots it) — an OLT that wants image 1 activates it again");
+	expect(!T.have_file && T.ndel == 1, "swdl keeps commit: ... and the record, now the picture's own, is removed");
+	kc_say("a restart of the unit without a Commit");
+
+	/* --- Activate, then the OLT's Commit: committed; it survives a restart of the unit --- */
+	expect(sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 0, "swdl keeps commit: Activate image 1 again [0]");
+	rereg_me7();
+	expect(sw_x(OMCI_ACT_SW_COMMIT, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 0 && d7(1)[14] == 1 && d7(0)[14] == 0 &&
+	       omcid_swdl_pretend_parse(T.saved, T.savedlen, &p) == 0 && p.active == 1 && p.committed == 1 && !p.boot_set,
+	       "swdl keeps commit: the OLT's Commit of image 1 [0]: committed; the record holds no boot id (the slots agree)");
+	expect(kc_is(V12, 0, 0, V38, 1, 1), "swdl keeps commit: after the Commit image 1 running + committed");
+	done();
+	memset(g_bootid, 0x33, sizeof g_bootid);
+	kc_start(g, &id);
+	expect(kc_is(V12, 0, 0, V38, 1, 1), "swdl keeps commit: a restart of the unit after the Commit: image 1 still runs, committed");
+	done();
+
+	/* --- the record an earlier image wrote (no boot id): an Activate's (both slots one) reads as written; a Commit of the
+	 * other image's (the slots differ) is a restart's: the committed image runs --- */
+	memset(&p, 0, sizeof p);
+	p.valid = true; p.active = 1; p.committed = 1;
+	p.basis_valid[0] = p.basis_valid[1] = 1;
+	memcpy(p.basis_ver[0], V12, 14);
+	memcpy(p.basis_ver[1], V38, 14);
+	{
+		strbuf sb;
+		sb_init(&sb, T.saved, sizeof T.saved);
+		omcid_swdl_pretend_render(&p, &sb);
+		T.savedlen = sb.len;
+		T.have_file = true;
+	}
+	expect(strstr(T.saved, "boot=") == NULL, "swdl keeps commit: (the old record carries no boot id)");
+	kc_start(g, &id);
+	expect(kc_is(V12, 0, 0, V38, 1, 1) && T.have_file, "swdl keeps commit: an r696 / r698 record of an Activate (image 1 running + "
+	       "committed) reads as written: the OLT is shown what it was shown before the upgrade");
+	done();
+	{
+		char *q = strstr(T.saved, "active=1\n");
+		if (q)
+			q[7] = '0';                       /* the old Commit of the other image: running 0, committed 1 */
+		T.saved[T.savedlen] = 0;
+	}
+	kc_start(g, &id);
+	expect(kc_is(V12, 0, 0, V38, 1, 1), "swdl keeps commit: an old record running image 0 with image 1 committed: the restart that "
+	       "upgraded the unit boots image 1, the committed one");
+	done();
+
+	/* --- every other identity: the stock rule, unchanged — the Activate commits --- */
+	T.have_file = false;
+	memset(g_bootid, 0x44, sizeof g_bootid);
+	kc_start(NULL, &id);
+	expect(sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 0 &&
+	       omcid_swdl_pretend_parse(T.saved, T.savedlen, &p) == 0 && p.active == 1 && p.committed == 1 && !p.boot_set,
+	       "swdl keeps commit: no such model (the module's own answers): the Activate also commits (stock2 0x4417a6)");
+	rereg_me7();
+	expect(kc_is(V12, 0, 0, V38, 1, 1), "swdl keeps commit: no such model: after the re-registration image 1 running + committed");
+	done();
+	memset(g_bootid, 0x55, sizeof g_bootid);
+	kc_start(NULL, &id);
+	expect(kc_is(V12, 0, 0, V38, 1, 1), "swdl keeps commit: no such model: a restart of the unit keeps it (it was committed)");
+	done();
+	/* ... a Commit of the image not running (stock2 writes committed_image; the unit boots it at its next start) */
+	T.have_file = false;
+	kc_start(NULL, &id);
+	expect(sw_x(OMCI_ACT_SW_COMMIT, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 0 &&
+	       omcid_swdl_pretend_parse(T.saved, T.savedlen, &p) == 0 && p.active == 0 && p.committed == 1 && p.boot_set,
+	       "swdl keeps commit: no such model: a Commit of image 1 while image 0 runs [0], recorded for this boot");
+	done();
+	kc_start(NULL, &id);
+	expect(kc_is(V12, 0, 1, V38, 1, 0),
+	       "swdl keeps commit: no such model: an omcid restart in the same boot: image 0 still runs, image 1 committed");
+	done();
+	memset(g_bootid, 0x66, sizeof g_bootid);
+	kc_start(NULL, &id);
+	expect(kc_is(V12, 0, 0, V38, 1, 1), "swdl keeps commit: no such model: the restart of the unit boots the committed image 1");
+	done();
+
+	/* --- REFUSE mode: Activate / Commit 3, nothing recorded, under the model too --- */
+	T.have_file = false;
+	omcid_test_persona_set(g);
+	setup(OMCID_SWDL_REFUSE, 40000);
+	kc_ident(&id);
+	rereg_me7();
+	expect(sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 3 && !T.have_file && T.nrereg == 0,
+	       "swdl keeps commit: refuse mode under the model: Activate [3], nothing recorded, no re-registration");
+	done();
+
+	omcid_test_persona_set(NULL);
+	omcid_ident_set(NULL);
+	g_boot_on = false;
+	T.have_file = false;
+}
+OMCID_UTEST(t_swdl_keeps_commit);
+
 #if !defined(__mips__)
 /* ================================================================================ W868: the loop on the RECORDED sessions
  * OMCID_SWDL_LOOP_RECORDINGS=<trace>[:<trace>…] (make test-omcid-swdl-loop: sudo's scrubbed B and C traces,
@@ -2133,7 +2345,9 @@ static void real_run(const u8 *buf, u32 n, u8 *capbuf, int mode, struct realres 
 	u32 nw = ((n + 30u) / 31u + WIN - 1u) / WIN, crc = crc32_aal5(buf, n);
 	memset(o, 0, sizeof *o);
 	T.have_file = false;
-	setup(OMCID_SWDL_PRETEND, mode == RM_REFUSE ? 17184L : (long)(n / 1024u + OMCID_SWDL_MEM_ADMIT_KB + 4096u));
+	/* refused: under the admission level whatever the image (W1451 FWB lowered it to the floor + a margin: 17,184 kB, the live unit's
+	 * rest at r658, admits a small image now) */
+	setup(OMCID_SWDL_PRETEND, mode == RM_REFUSE ? (long)OMCID_SWDL_MEM_ADMIT_KB - 1L : (long)(n / 1024u + OMCID_SWDL_MEM_ADMIT_KB + 4096u));
 	T.cap = capbuf;
 	T.capmax = n;
 	start_c(c, (u8)(WIN - 1u), n);
@@ -2233,14 +2447,15 @@ static void t_swdl_stream(void)
 		expect(n > 2u * OMCID_FWVER_HEAD && same, nm);
 		snprintf(nm, sizeof nm, "swdl stream: %s — %s", IMG[k].name, ver ? "Start [0], End [6], re-sent End [0], Activate [0]; ME 7 "
 			 "valid with its version after the End, running + committed with it after a power cycle; the pretence saved; one "
-			 "re-registration" : "Start [0], End [6], re-sent End [1], Activate [3]; ME 7 invalid, the real image after a power cycle");
+			 "re-registration" : "Start [0], End [6], re-sent End [0], Activate [0]; ME 7 valid with the version it had (W1451: the "
+			 "CRC decides), running + committed with it after a power cycle");
 		expect(ver ? res[RM_ADMIT].start == 0 && res[RM_ADMIT].end1 == 6 && res[RM_ADMIT].end2 == 0 && res[RM_ADMIT].act == 0 &&
 			     res[RM_ADMIT].valid_end == 1 && !memcmp(res[RM_ADMIT].ver_end, wv, 14) && res[RM_ADMIT].boot_act == 1 &&
 			     res[RM_ADMIT].boot_com == 1 && res[RM_ADMIT].boot_valid == 1 && !memcmp(res[RM_ADMIT].boot_ver, wv, 14) &&
 			     res[RM_ADMIT].saved && res[RM_ADMIT].rereg
-			   : res[RM_ADMIT].start == 0 && res[RM_ADMIT].end1 == 6 && res[RM_ADMIT].end2 == 1 && res[RM_ADMIT].act == 3 &&
-			     res[RM_ADMIT].valid_end == 0 && res[RM_ADMIT].boot_act == 0 && !res[RM_ADMIT].saved && !res[RM_ADMIT].rereg &&
-			     !memcmp(res[RM_ADMIT].boot_ver, "REAL-IMAGE1-V0", 14), nm);
+			   : res[RM_ADMIT].start == 0 && res[RM_ADMIT].end1 == 6 && res[RM_ADMIT].end2 == 0 && res[RM_ADMIT].act == 0 &&
+			     res[RM_ADMIT].valid_end == 1 && res[RM_ADMIT].boot_act == 1 && res[RM_ADMIT].boot_com == 1 &&
+			     res[RM_ADMIT].saved && res[RM_ADMIT].rereg && !memcmp(res[RM_ADMIT].boot_ver, "REAL-IMAGE1-V0", 14), nm);
 		snprintf(nm, sizeof nm, "swdl stream: %s — admitted: kept, byte-identical; refused / dropped: not kept "
 			 "(memory_admission / memory_pressure); the copy never read back", IMG[k].name);
 		expect(res[RM_ADMIT].kept && res[RM_ADMIT].caplen == n && res[RM_ADMIT].identical && !res[RM_REFUSE].kept &&
@@ -2265,14 +2480,292 @@ static void t_swdl_stream(void)
 		expect(res[RM_ADMIT].end1 == 6 && res[RM_ADMIT].end2 == 0 && res[RM_ADMIT].act == 0 && res[RM_ADMIT].reads > 0 &&
 		       !memcmp(res[RM_ADMIT].boot_ver, want, 14),
 		       "swdl stream: a backward layout past the head, admitted -> read from the KEPT copy (the window's bound): stored, pretended");
-		expect(res[RM_REFUSE].end1 == 6 && res[RM_REFUSE].end2 == 1 && res[RM_REFUSE].act == 3 && res[RM_REFUSE].reads == 0 &&
-		       res[RM_REFUSE].st.fw.why == OMCID_FWVER_WHY_PASSED && res[RM_DROP].end2 == 1 &&
+		expect(res[RM_REFUSE].end1 == 6 && res[RM_REFUSE].end2 == 0 && res[RM_REFUSE].act == 0 && res[RM_REFUSE].reads == 0 &&
+		       res[RM_REFUSE].st.fw.why == OMCID_FWVER_WHY_PASSED && !res[RM_REFUSE].st.have_version && res[RM_DROP].end2 == 0 &&
 		       res[RM_DROP].st.fw.why == OMCID_FWVER_WHY_PASSED && res[RM_DROP].reads == 0,
-		       "swdl stream: a backward layout past the head, refused / dropped -> stock2's refusal, why stream_passed, no read of "
-		       "a copy that is not there");
+		       "swdl stream: a backward layout past the head, refused / dropped -> stored (W1451: the CRC decides), version unknown, "
+		       "why stream_passed, no read of a copy that is not there");
 	}
 }
 OMCID_UTEST(t_swdl_stream);
+
+/* ================================================================================ W1451 FWB: what the OLT is answered for ANY
+ * format and size (every check "swdl fwb"). GENERATED images only (never a private file): each container of the table
+ * (omcid_fwfmt.h) with its version where the measured vendor images carry it, the shape scan (one candidate / several), an
+ * unknown format (stored, version unknown, kept when it fits), the owner's key (gpon.onu.olt_fw_version) at once and at the next
+ * End. The harness presents REAL-IMAGE0-V1 / REAL-IMAGE1-V0: the shape scan's prefix "REAL-IMAGE" holds (>= 4). */
+static u32 fwb_fill(u8 *b, u32 n, u32 seed)
+{
+	for (u32 i = 0; i < n; i++) {                /* xorshift bytes: no text run of the presented shape by chance (checked below) */
+		seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+		b[i] = (u8)(seed >> 8);
+	}
+	return seed;
+}
+static void fwb_put(u8 *b, u32 off, const char *s, u32 n) { memcpy(b + off, s, n); }
+struct fwbcase { const char *name; u8 fmt, src; const char *want; };
+static u32 fwb_image(int k, u8 *b, u32 n)
+{
+	(void)fwb_fill(b, n, 0x9e3779b9u + (u32)k);
+	switch (k) {
+	case 0:                                      /* HWNP: 2 items, product list 256 B, item size 360; item 0's version at 36+256+288 */
+		memset(b, 0, 1012);
+		fwb_put(b, 0, "HWNP", 4);
+		b[20] = 2; b[26] = 0; b[27] = 1; b[28] = 0x68; b[29] = 1;      /* items 2, list 256 (LE16), item size 360 (LE32) */
+		fwb_put(b, 36 + 256 + 16, "flash:rootfs", 12);
+		fwb_put(b, 36 + 256 + 272, "ROOTFS", 6);
+		fwb_put(b, 36 + 256 + 288, "V500R024C10SPC106B006", 21);
+		break;
+	case 1:                                      /* ZTE: 99999999 44444444; garbage at 36, the version at 76 (F670L / F6600P) */
+		memset(b, 0x99, 4); memset(b + 4, 0x44, 4);
+		b[75] = 0x01; fwb_put(b, 76, "V1.1.20P3N6B\0", 13);
+		break;
+	case 2:                                      /* "Copyright" header: the version at 124 */
+		fwb_put(b, 0, "Copyright", 9);
+		fwb_put(b, 124, "3FE45464AOCK21\0", 15);
+		break;
+	case 3:                                      /* Skyworth HDR2: at 48, ended by a newline */
+		fwb_put(b, 0, "HDR2", 4);
+		fwb_put(b, 48, "V1.1.0.7\n", 9);
+		break;
+	case 4:                                      /* MitraStar: the field at 174, the part after its last '_' */
+		fwb_put(b, 0, "6\0\0\0MSTC", 8);
+		fwb_put(b, 174, "BR_g3.5_100VNZ0b33\0", 19);
+		break;
+	case 5:                                      /* Sercomm: the text run that ends the image */
+		b[0] = 0x21; b[1] = 0x00; b[2] = 0xff; b[3] = 0x03;
+		b[n - 14] = 0x01; fwb_put(b, n - 13, "SCOMFGS202306", 13);
+		break;
+	case 6:                                      /* D-Link tar: "<model>_<version> -- <date>" in the last member */
+		memset(b, 0, 16);
+		fwb_put(b, 0, "fwu.sh", 6);
+		b[n - 9000] = 0; fwb_put(b, n - 8999, "DPN-FX3060V_V2.0.6 -- Thu Nov 21", 32); b[n - 8967] = 0;
+		break;
+	case 7:                                      /* unknown format, ONE string of the presented shape: the shape scan */
+		b[0] = 0x15; b[1] = 0x9f;
+		b[30000] = 0; fwb_put(b, 30001, "REAL-IMAGE7-V2", 14); b[30015] = 0;
+		break;
+	case 8:                                      /* unknown, TWO different such strings: no version (never a guess) */
+		b[0] = 0x15; b[1] = 0x9f;
+		b[30000] = 0; fwb_put(b, 30001, "REAL-IMAGE7-V2", 14); b[30015] = 0;
+		b[50000] = 0; fwb_put(b, 50001, "REAL-IMAGE8-V3", 14); b[50015] = 0;
+		break;
+	default:                                     /* unknown, nothing: stored, version unknown */
+		b[0] = 0x15; b[1] = 0x9f;
+		break;
+	}
+	return n;
+}
+#if !defined(__mips__)
+static void out_doc(const char *tag);
+#endif
+static void t_swdl_fwb(void)
+{
+	static const struct fwbcase C[] = {
+		{ "hwnp (derived)", OMCID_FWVER_FMT_HWNP, OMCID_FWVER_SRC_HWNP_DERIVED, "V5R024C10S106" },
+		{ "zte header (offset 76)", OMCID_FWVER_FMT_ZTE, OMCID_FWVER_SRC_HEADER_FIELD, "V1.1.20P3N6B" },
+		{ "copyright header", OMCID_FWVER_FMT_COPYRIGHT, OMCID_FWVER_SRC_HEADER_FIELD, "3FE45464AOCK21" },
+		{ "skyworth hdr2", OMCID_FWVER_FMT_HDR2, OMCID_FWVER_SRC_HEADER_FIELD, "V1.1.0.7" },
+		{ "mitrastar", OMCID_FWVER_FMT_MSTC, OMCID_FWVER_SRC_HEADER_FIELD, "100VNZ0b33" },
+		{ "sercomm tail", OMCID_FWVER_FMT_SERCOMM, OMCID_FWVER_SRC_TAIL, "SCOMFGS202306" },
+		{ "dlink tar", OMCID_FWVER_FMT_DLINK, OMCID_FWVER_SRC_TAIL, "V2.0.6" },
+		{ "unknown + one string of the shape", OMCID_FWVER_FMT_UNKNOWN, OMCID_FWVER_SRC_SHAPE, "REAL-IMAGE7-V2" },
+		{ "unknown + two different strings", OMCID_FWVER_FMT_UNKNOWN, OMCID_FWVER_SRC_NONE, NULL },
+		{ "unknown, nothing", OMCID_FWVER_FMT_UNKNOWN, OMCID_FWVER_SRC_NONE, NULL },
+	};
+	char nm[300];
+	struct realres o;
+	for (u32 k = 0; k < ARRAY_LEN(C); k++) {
+		u32 n = fwb_image((int)k, g_mx, 60000u);
+		u8 w[14];
+		real_run(g_mx, n, g_mxcap, RM_ADMIT, &o);
+		memset(w, 0, sizeof w);
+		if (C[k].want)
+			memcpy(w, C[k].want, strlen(C[k].want));
+		snprintf(nm, sizeof nm, "swdl fwb: %s — Start [0], End [6], re-sent [0], Activate [0] (stored: the CRC decides); ME 7 %s; "
+			 "the copy kept; format %s, how %s", C[k].name, C[k].want ? C[k].want : "keeps the version it had",
+			 omcid_fwver_format_name(C[k].fmt), C[k].src ? omcid_fwver_source_name(C[k].src) : "unknown");
+		expect(o.start == 0 && o.end1 == 6 && o.end2 == 0 && o.act == 0 && o.valid_end == 1 && o.saved && o.rereg && o.kept &&
+		       o.identical && o.st.fw.format == C[k].fmt && o.st.fw.source == C[k].src &&
+		       o.st.have_version == (C[k].want != NULL) &&
+		       !memcmp(o.ver_end, C[k].want ? w : (const u8 *)"REAL-IMAGE1-V0", 14) &&
+		       o.st.fw.derived == (k == 0) && (k != 8 || o.st.fw.why == OMCID_FWVER_WHY_AMBIGUOUS), nm);
+	}
+	/* the owner's key: at once on the instance the last download stored (version unknown), then at the next End over a read one */
+	{
+		u8 rsp[OMCI_FRAME_MAX], c[32];
+		struct omci_msg r;
+		struct omcid_swdl_status st;
+		u32 n = fwb_image(9, g_mx, 60000u), nw = ((n + 30u) / 31u + WIN - 1u) / WIN;
+		T.have_file = false;
+		setup(OMCID_SWDL_PRETEND, 40000);
+		start_c(c, (u8)(WIN - 1u), n);
+		(void)sw_x(OMCI_ACT_SW_DL_START, 1, c, 5, rsp, &r);
+		for (u32 w = 0; w < nw; w++)
+			(void)real_window(1, g_mx, n, w);
+		end_c(c, crc32_aal5(g_mx, n), n);
+		(void)sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r);
+		(void)sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r);
+		omcid_swimage_owner_version(&g_mib, (const u8 *)"OWNER-VER-0001", 14);
+		omcid_swimage_dl_status(&st);
+		expect(!memcmp(d7(1), "OWNER-VER-0001", 14) && d7(1)[16] == 1 && st.have_version && st.fw.source == OMCID_FWVER_SRC_OWNER &&
+		       strstr(T.last, "owner's version"),
+		       "swdl fwb: the owner's key on a stored image of unknown version -> ME 7 reports it at once (how owner)");
+		expect(sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 0 && T.have_file, "swdl fwb: then Activate [0]");
+		done();
+		setup(OMCID_SWDL_PRETEND, 40000);
+		expect(!memcmp(d7(1), "OWNER-VER-0001", 14) && d7(1)[15] == 1,
+		       "swdl fwb: after the power cycle ME 7 reports the owner's version running (the pretence carries it)");
+		omcid_swimage_owner_version(&g_mib, (const u8 *)"OWNER-VER-0002", 14);
+		n = fwb_image(1, g_mx, 60000u);                  /* a ZTE image: read V1.1.20P3N6B, the owner's value wins */
+		nw = ((n + 30u) / 31u + WIN - 1u) / WIN;
+		{
+			struct me *me0 = mib_me_find(&g_mib, 7, 0);
+			me0->data[14] = me0->data[15] = 0;
+		}
+		start_c(c, (u8)(WIN - 1u), n);
+		(void)sw_x(OMCI_ACT_SW_DL_START, 0, c, 5, rsp, &r);
+		for (u32 w = 0; w < nw; w++)
+			(void)real_window(0, g_mx, n, w);
+		end_c(c, crc32_aal5(g_mx, n), n);
+		expect(sw_x(OMCI_ACT_SW_DL_END, 0, c, 8, rsp, &r) > 0 && r.content[0] == 6 && !memcmp(d7(0), "OWNER-VER-0002", 14),
+		       "swdl fwb: the owner's key set before a push wins over the version read from it");
+		omcid_swimage_owner_version(&g_mib, NULL, 0);
+		T.have_file = false;
+		done();
+	}
+	/* W1451 FWC, the bound of OMCID-FIX(swdl stored whatever the format): MEO's 2-byte push (FWP.md §5) is NOT stored — End [6],
+	 * re-sent [1], 7/1 invalid, Activate [3] — even with the owner's key set; 64 bytes (OMCID_SWDL_IMAGE_MIN) of an unknown format
+	 * are stored */
+	for (u32 k = 0; k < 2; k++) {
+		u8 rsp[OMCI_FRAME_MAX], c[32];
+		struct omci_msg r;
+		struct omcid_swdl_status st;
+		u32 n = k ? OMCID_SWDL_IMAGE_MIN : 2u;
+		u8 e1, e2, act, v1;
+		(void)fwb_image(9, g_mx, 60000u);            /* unknown, nothing: 0x15 0x9f then noise */
+		if (!k)                                      /* MEO's own bytes: ff fe (its END line's CRC 04c1e248 and sha256 b3d510ef…) */
+			g_mx[0] = 0xff, g_mx[1] = 0xfe;
+		T.have_file = false;
+		setup(OMCID_SWDL_PRETEND, 40000);
+		omcid_swimage_owner_version(&g_mib, (const u8 *)"OWNER-VER-0003", 14);
+		start_c(c, k ? (u8)(WIN - 1u) : 63u, n);     /* MEO: a 64-section window, one AR = 1 section */
+		(void)sw_x(OMCI_ACT_SW_DL_START, 1, c, 5, rsp, &r);
+		(void)real_window(1, g_mx, n, 0);
+		end_c(c, crc32_aal5(g_mx, n), n);
+		e1 = sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 ? r.content[0] : 0xff;
+		v1 = d7(1)[16];
+		omcid_swimage_dl_status(&st);
+		e2 = sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 ? r.content[0] : 0xff;
+		act = sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 ? r.content[0] : 0xff;
+		if (!k)
+			expect(e1 == 6 && e2 == 1 && act == 3 && v1 == 0 && st.outcome == OMCID_SWDL_OUT_REJECTED && !st.have_version &&
+			       st.fw.why == OMCID_FWVER_WHY_TOO_SHORT && st.kept && T.nsave == 0 && T.nrereg == 0 && st.crc_ours == 0x04c1e248u &&
+			       strstr(T.last, "2 bytes: too short to be a firmware image"),
+			       "swdl fwc: a 2-byte push (MEO) -> End [6], re-sent [1], 7/1 invalid, Activate [3] — not stored even with the "
+			       "owner's key set (too_short), the bytes kept, logged");
+		else
+			expect(e1 == 6 && e2 == 0 && act == 0 && v1 == 1 && st.outcome == OMCID_SWDL_OUT_OK && st.fw.why != OMCID_FWVER_WHY_TOO_SHORT,
+			       "swdl fwc: 64 bytes (OMCID_SWDL_IMAGE_MIN) of an unknown format -> End [6], re-sent [0], stored, Activate [0]");
+#if !defined(__mips__)
+		if (!k)
+			out_doc("fwc_meo_2_bytes");
+#endif
+		omcid_swimage_owner_version(&g_mib, NULL, 0);
+		T.have_file = false;
+		done();
+	}
+	/* a CRC mismatch still answers 1 (as before) */
+	{
+		u8 rsp[OMCI_FRAME_MAX], c[32];
+		struct omci_msg r;
+		u32 n = fwb_image(0, g_mx, 60000u), nw = ((n + 30u) / 31u + WIN - 1u) / WIN;
+		T.have_file = false;
+		setup(OMCID_SWDL_PRETEND, 40000);
+		start_c(c, (u8)(WIN - 1u), n);
+		(void)sw_x(OMCI_ACT_SW_DL_START, 1, c, 5, rsp, &r);
+		for (u32 w = 0; w < nw; w++)
+			(void)real_window(1, g_mx, n, w);
+		end_c(c, crc32_aal5(g_mx, n) ^ 1u, n);
+		expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 1 && d7(1)[16] == 0,
+		       "swdl fwb: an HWNP push whose CRC does not match -> [1], invalid (as before)");
+		done();
+	}
+}
+OMCID_UTEST(t_swdl_fwb);
+
+#if !defined(__mips__)
+/* W1451 FWB proof: a 46 MB HWNP-shaped stream (GENERATED, never held whole: the bytes are made per window), pushed with the
+ * memory rule refusing the copy — accepted at the Start, every byte CRC'd, the version DERIVED on the stream, stored. Run only by
+ * `make test-omcid-swdl-real` (OMCID_SWDL_BIG=1): 48,618 windows */
+static u8 fwb_big_byte(u32 off)
+{
+	static const char V[] = "V500R024C10SPC106B006";
+	u32 x;
+	if (off < 1012u) {
+		if (off < 4u) return (u8)"HWNP"[off];
+		if (off == 20u) return 2u;
+		if (off == 27u) return 1u;
+		if (off == 28u) return 0x68u;
+		if (off == 29u) return 1u;
+		if (off >= 36u + 256u + 288u && off < 36u + 256u + 288u + 21u) return (u8)V[off - (36u + 256u + 288u)];
+		return 0;
+	}
+	x = off * 2654435761u;
+	x ^= x >> 15;
+	return (u8)(x >> 7);
+}
+static void t_swdl_fwb_big(void)
+{
+	const char *on = getenv("OMCID_SWDL_BIG");
+	const u32 n = 45987528u;                     /* the size of laz's HG8145X6-10 file */
+	u8 rsp[OMCI_FRAME_MAX], c[32], b[31];
+	struct omci_msg r;
+	struct omci_rsp rr;
+	struct omcid_swdl_status st;
+	u32 nsec = (n + 30u) / 31u, crc = 0xFFFFFFFFu, bad = 0;
+	if (!on || !*on)
+		return;
+	T.have_file = false;
+	setup(OMCID_SWDL_PRETEND, 40000);            /* 40 MB available: the copy is refused, the download is not */
+	start_c(c, (u8)(WIN - 1u), n);
+	expect(sw_x(OMCI_ACT_SW_DL_START, 1, c, 5, rsp, &r) > 0 && r.content[0] == 0, "swdl fwb big: a 46 MB Start -> [0]");
+	for (u32 first = 0; first < nsec; first += WIN) {
+		u32 last = first + WIN < nsec ? first + WIN : nsec;
+		T.wlen = 0;
+		for (u32 s = first; s < last; s++) {
+			u32 k = s * 31u + 31u <= n ? 31u : n - s * 31u;
+			memset(b, 0, 31);
+			for (u32 i = 0; i < k; i++)
+				b[i] = fwb_big_byte(s * 31u + i);
+			for (u32 i = 0; i < k; i++) {        /* the test's own I.363.5 CRC (bitwise, MSB-first), over the image bytes only */
+				crc ^= (u32)b[i] << 24;
+				for (int j = 0; j < 8; j++)
+					crc = crc & 0x80000000u ? crc << 1 ^ 0x04C11DB7u : crc << 1;
+			}
+			memcpy(T.win + T.wlen, b, 31);
+			T.wlen += 31;
+		}
+		if (section(1, true, (u8)(last - 1u - first), b, 31, &rr) != OMCI_MR_OK || !rr.clen || rr.content[0] != 0)
+			bad++;
+	}
+	end_c(c, ~crc, n);
+	expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 6 && bad == 0 && d7(1)[16] == 1 &&
+	       !memcmp(d7(1), "V5R024C10S106", 13), "swdl fwb big: 46 MB HWNP -> every window [0], End [6], ME 7 valid with V5R024C10S106");
+	omcid_swimage_dl_status(&st);
+	expect(st.received == n && st.crc_olt == st.crc_ours && !st.kept && st.capture == OMCID_SWDL_CAP_NOT_KEPT &&
+	       st.fw.format == OMCID_FWVER_FMT_HWNP && st.fw.source == OMCID_FWVER_SRC_HWNP_DERIVED && st.fw.derived &&
+	       !strncmp(st.fw.release, "V500R024C10SPC106B006", 21),
+	       "swdl fwb big: every byte counted and CRC'd, no RAM copy, the release read and the version derived on the stream");
+	expect(sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 && r.content[0] == 0 &&
+	       sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 && r.content[0] == 0, "swdl fwb big: re-sent End [0], Activate [0]");
+	SAY("swdl fwb big | 46 MB HWNP | Start 0 | End 6 / 0 | Activate 0 | %.14s (%s, derived) | capture %s\n", (const char *)d7(1),
+	    omcid_fwver_source_name(st.fw.source), st.kept ? "kept" : "not kept");
+	T.have_file = false;
+	done();
+}
+OMCID_UTEST(t_swdl_fwb_big);
+#endif
 
 #if !defined(__mips__)
 static const char *const RM_NAME[RM_N] = { "admitted", "refused", "dropped" };
@@ -2361,10 +2854,11 @@ static void t_swdl_real(void)
 			expect(same && res[RM_ADMIT].identical && !res[RM_REFUSE].kept && !res[RM_DROP].kept &&
 			       res[RM_ADMIT].reads + res[RM_REFUSE].reads + res[RM_DROP].reads == 0, nm);
 			if (unk || (expv && str_eq(expv, "none"))) {
-				snprintf(nm, sizeof nm, "swdl real: %s %s — no version: End [6], re-sent [1], Activate [3], the real image after a "
-					 "power cycle", base, unk ? "(unknown format)" : "(as pushed)");
-				expect(res[0].end1 == 6 && res[0].end2 == 1 && res[0].act == 3 && !res[0].saved && res[0].boot_act == 0 &&
-				       !memcmp(res[0].boot_ver, "REAL-IMAGE1-V0", 14), nm);
+				snprintf(nm, sizeof nm, "swdl real: %s %s — no version: stored all the same (W1451: the CRC decides) — End [6], "
+					 "re-sent [0], Activate [0], running + committed with the version it had after a power cycle", base,
+					 unk ? "(unknown format)" : "(as pushed)");
+				expect(res[0].end1 == 6 && res[0].end2 == 0 && res[0].act == 0 && res[0].saved && res[0].boot_act == 1 &&
+				       !res[0].st.have_version && !memcmp(res[0].boot_ver, "REAL-IMAGE1-V0", 14), nm);
 			} else if (expv) {
 				u8 w[14];
 				memset(w, 0, sizeof w);
@@ -2382,4 +2876,311 @@ static void t_swdl_real(void)
 	expect(nimg > 0, "swdl real: at least one image pushed");
 }
 OMCID_UTEST(t_swdl_real);
+#endif
+
+#if !defined(__mips__)
+/* ================================================================================ W1451 FWC: the stream out (every check "swdl out")
+ * omcid_swstream.c driven as omcid's loop drives it (the SYS side's sends: non-blocking, on a socketpair) and read by the FOLLOWER's
+ * own code (src/common/omng_oltimg.c, what `omng olt_image follow` runs). GENERATED images only. The windows are 256 sections
+ * (7,936 B), simone's. Cases: a small image followed whole; a CRC mismatch (not the image); a reader that stalls (the copy lost
+ * with a marked truncation, the OLT's answers unchanged, the section path's worst time measured with and without the stalled
+ * reader); with OMCID_SWDL_BIG=1 the 46 MB HWNP-shaped stream read whole by a follower. */
+#include <sys/socket.h>
+#include <fcntl.h>
+#include <time.h>
+
+#define OUT_WIN 256u
+typedef u8 (*out_gen)(u32 off);
+static const u8 *g_out_buf;
+static u8 out_buf_byte(u32 off) { return g_out_buf[off]; }
+static long out_send(void *u, int fd, const void *p, u32 n)
+{
+	ssize_t k = send(fd, p, n, MSG_DONTWAIT | MSG_NOSIGNAL);
+	(void)u;
+	if (k < 0)
+		return errno == EAGAIN || errno == EWOULDBLOCK ? -EAGAIN : -errno;
+	return (long)k;
+}
+struct out_sink { struct sha256 sha; u32 n; };
+static int out_take(void *u, const u8 *p, u32 n)
+{
+	struct out_sink *s = u;
+	sha256_update(&s->sha, p, n);
+	s->n += n;
+	return 0;
+}
+static u64 out_ns(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (u64)ts.tv_sec * 1000000000u + (u64)ts.tv_nsec;
+}
+struct out_res {
+	u32 bad_windows, sections;
+	u8  end1, end2, act;
+	int verdict;                  /* the follower's (0 = no follower) */
+	u32 got;                      /* image bytes the follower handed on */
+	u8  sha_follow[32], sha_img[32];
+	u64 worst_ns, total_ns;       /* the section path (the handler call), worst and summed over every window */
+	struct omcid_swstream_status ss;
+	struct omcid_swdl_status st;
+	char summary[700];
+};
+/* pump: flush the reader and (follow) read what it sent into the follower */
+static void out_pump(int slot, int peer, bool follow, struct omng_oltimg_follow *f)
+{
+	static u8 b[65536];
+	for (int guard = 0; guard < 100000; guard++) {
+		int r = 0;
+		ssize_t k;
+		if (omcid_swstream_fd(slot) >= 0 && omcid_swstream_want_write(slot))
+			r = omcid_swstream_flush(slot, out_send, NULL);
+		if (r != 0 && omcid_swstream_fd(slot) >= 0) {
+			omcid_swstream_detach(slot);       /* (the SYS side closes it: the test keeps the pair to read the rest) */
+		}
+		if (!follow)
+			return;
+		k = recv(peer, b, sizeof b, MSG_DONTWAIT);
+		if (k > 0)
+			(void)omng_oltimg_follow_feed(f, b, (u32)k);
+		if (k <= 0 && (r != 0 || !omcid_swstream_want_write(slot) || omcid_swstream_fd(slot) < 0))
+			return;
+	}
+}
+/* one download of n bytes (byte at off = gen(off)) with a reader attached at the Start: `stall` = it never reads (its socket buffer
+ * made small); `crc_flip` = the End carries a wrong CRC */
+/* OMCID_FWC_DOCS=<dir>: each run's olt_requests document written there (the record's example documents) */
+static void out_doc(const char *tag)
+{
+	static char doc[OMCID_OLTREQ_DOC];
+	const char *dir = getenv("OMCID_FWC_DOCS");
+	char path[512];
+	strbuf sb;
+	FILE *f;
+	if (!dir || !*dir)
+		return;
+	sb_init(&sb, doc, sizeof doc);
+	omcid_oltreq_render(&sb, 42, 1042);
+	snprintf(path, sizeof path, "%s/%s.json", dir, tag);
+	if ((f = fopen(path, "wb"))) {
+		fwrite(doc, 1, sb.len, f);
+		fclose(f);
+	}
+}
+static const char *g_out_tag;
+static void out_run(out_gen gen, u32 n, bool stall, bool crc_flip, bool reader, struct out_res *o)
+{
+	u8 rsp[OMCI_FRAME_MAX], c[32], b[31];
+	struct omci_msg r;
+	struct omci_rsp rr;
+	struct omng_oltimg_follow f;
+	struct out_sink sk;
+	struct sha256 si;
+	int sv[2] = { -1, -1 }, slot = -1;
+	u32 nsec = (n + 30u) / 31u, crc = 0xFFFFFFFFu;
+	memset(o, 0, sizeof *o);
+	memset(&sk, 0, sizeof sk);
+	sha256_init(&sk.sha);
+	sha256_init(&si);
+	omng_oltimg_follow_init(&f, true, out_take, &sk);
+	T.have_file = false;
+	setup(OMCID_SWDL_PRETEND, 40000);            /* the RAM copy refused above ~29 MB: the stream is the only way out */
+	if (reader) {
+		expect(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0, "swdl out: (a socketpair)");
+		if (stall) {
+			int sz = 4096;
+			(void)setsockopt(sv[0], SOL_SOCKET, SO_SNDBUF, &sz, sizeof sz);
+			(void)setsockopt(sv[1], SOL_SOCKET, SO_RCVBUF, &sz, sizeof sz);
+		}
+		slot = omcid_swstream_attach(sv[0]);
+	}
+	start_c(c, (u8)(OUT_WIN - 1u), n);
+	(void)sw_x(OMCI_ACT_SW_DL_START, 1, c, 5, rsp, &r);
+	for (u32 first = 0; first < nsec; first += OUT_WIN) {
+		u32 last = first + OUT_WIN < nsec ? first + OUT_WIN : nsec;
+		u64 t0, dt;
+		T.wlen = 0;
+		for (u32 s = first; s < last; s++) {
+			u32 k = s * 31u + 31u <= n ? 31u : n - s * 31u;
+			memset(b, 0, 31);
+			for (u32 i = 0; i < k; i++)
+				b[i] = gen(s * 31u + i);
+			sha256_update(&si, b, k);
+			for (u32 i = 0; i < k; i++) {
+				crc ^= (u32)b[i] << 24;
+				for (int j = 0; j < 8; j++)
+					crc = crc & 0x80000000u ? crc << 1 ^ 0x04C11DB7u : crc << 1;
+			}
+			memcpy(T.win + T.wlen, b, 31);
+			T.wlen += 31;
+		}
+		t0 = out_ns();
+		if (section(1, true, (u8)(last - 1u - first), b, 31, &rr) != OMCI_MR_OK || !rr.clen || rr.content[0] != 0)
+			o->bad_windows++;
+		dt = out_ns() - t0;
+		o->total_ns += dt;
+		if (dt > o->worst_ns)
+			o->worst_ns = dt;
+		o->sections++;
+		if (reader)
+			out_pump(slot, sv[1], !stall, &f);   /* omcid's loop: the reader's POLLOUT (a stalled reader reads nothing) */
+	}
+	end_c(c, crc_flip ? ~crc ^ 1u : ~crc, n);
+	o->end1 = sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 ? r.content[0] : 0xff;
+	o->end2 = sw_x(OMCI_ACT_SW_DL_END, 1, c, 8, rsp, &r) > 0 ? r.content[0] : 0xff;
+	o->act = sw_x(OMCI_ACT_SW_ACTIVATE, 1, NULL, 0, rsp, &r) > 0 ? r.content[0] : 0xff;
+	omcid_swstream_status(&o->ss);
+	if (reader) {
+		/* the stalled reader wakes up now: it reads what is left — the bytes it had, then its 'T' */
+		for (int i = 0; i < 20000 && !f.verdict; i++)
+			out_pump(slot, sv[1], true, &f);
+		omcid_swstream_status(&o->ss);
+		o->verdict = f.verdict;
+		o->got = sk.n;
+		sha256_final(&sk.sha, o->sha_follow);
+		omng_oltimg_follow_summary(&f, o->summary, sizeof o->summary);
+		if (omcid_swstream_fd(slot) >= 0)
+			omcid_swstream_detach(slot);
+		close(sv[0]);
+		close(sv[1]);
+	}
+	sha256_final(&si, o->sha_img);
+	omcid_swimage_dl_status(&o->st);
+	if (g_out_tag)
+		out_doc(g_out_tag);
+	g_out_tag = NULL;
+	expect_guard("swdl out");
+	T.have_file = false;
+	done();
+}
+static u8 out_small_byte(u32 off) { u32 x = off * 2246822519u; x ^= x >> 13; return (u8)(x >> 5); }
+static void t_swdl_out(void)
+{
+	static u8 img[200000];
+	struct out_res o, o0;
+	for (u32 i = 0; i < sizeof img; i++)
+		img[i] = out_small_byte(i);
+	img[0] = 0x15; img[1] = 0x9f;                /* an unknown format */
+	g_out_buf = img;
+	/* a reader attached at the Start gets the image whole, CRC-checked by itself */
+	out_run(out_buf_byte, sizeof img, false, false, true, &o);
+	expect(o.bad_windows == 0 && o.end1 == 6 && o.end2 == 0 && o.act == 0 && o.verdict == OMNG_OLTIMG_F_COMPLETE &&
+	       o.got == sizeof img && !memcmp(o.sha_follow, o.sha_img, 32) && o.ss.state == OMCID_SWSTREAM_COMPLETE &&
+	       o.ss.bytes == sizeof img && strstr(o.summary, "complete"),
+	       "swdl out: a 200 kB push of an unknown format, a reader attached -> the follower gets it whole, its own CRC = the OLT's, "
+	       "rc 0; the OLT's answers as without a reader (6 / 0 / 0); the document says complete");
+	SAY("swdl out | small | %s\n", o.summary);
+	/* a CRC mismatch: every byte came, but it is not the image */
+	out_run(out_buf_byte, sizeof img, false, true, true, &o);
+	expect(o.end1 == 1 && o.verdict == OMNG_OLTIMG_F_INCOMPLETE && strstr(o.summary, "NOT the image") && strstr(o.summary, "crc_mismatch"),
+	       "swdl out: a CRC mismatch -> End [1] as before; the follower says NOT the image (crc_mismatch), rc 1");
+	/* a reader that stalls: the copy is lost with a marked truncation; the download and its answers are not touched */
+	{
+		static u8 big[6042032];                  /* simone's size */
+		for (u32 i = 0; i < sizeof big; i++)
+			big[i] = out_small_byte(i * 7u);
+		big[0] = 0x15; big[1] = 0x9f;
+		g_out_buf = big;
+		out_run(out_buf_byte, sizeof big, false, false, false, &o0);    /* no reader: the reference timing */
+		g_out_tag = "fwc_6mb_stalled_reader";
+		out_run(out_buf_byte, sizeof big, true, false, true, &o);
+		expect(o.bad_windows == 0 && o.end1 == 6 && o.end2 == 0 && o.act == 0 && o0.end1 == 6 && o0.end2 == 0 && o0.act == 0 &&
+		       o.verdict == OMNG_OLTIMG_F_TRUNCATED && o.got < sizeof big && o.ss.state == OMCID_SWSTREAM_TRUNCATED &&
+		       strstr(o.ss.why, "fell behind") && strstr(o.summary, "TRUNCATED") && o.st.received == sizeof big,
+		       "swdl out: a reader that stalls on a 6 MB push -> its copy is TRUNCATED and says so (the follower: rc 1), the "
+		       "OLT's answers unchanged (every window 0, End 6 / 0, Activate 0), every byte still counted");
+		SAY("swdl out | stalled reader | %s | the document: %s at %u\n", o.summary, o.ss.why, o.ss.why_at);
+		SAY("swdl out | section path, 6 MB in %u windows of %u B | no reader: worst %.1f us, mean %.2f us | a stalled reader: "
+		    "worst %.1f us, mean %.2f us\n", o.sections, OUT_WIN * 31u, o0.worst_ns / 1000.0, o0.total_ns / 1000.0 / o0.sections,
+		    o.worst_ns / 1000.0, o.total_ns / 1000.0 / o.sections);
+		/* the same with a reader that keeps up */
+		out_run(out_buf_byte, sizeof big, false, false, true, &o);
+		expect(o.verdict == OMNG_OLTIMG_F_COMPLETE && o.got == sizeof big && !memcmp(o.sha_follow, o.sha_img, 32),
+		       "swdl out: a 6 MB push followed by a reader that keeps up -> whole");
+		SAY("swdl out | section path, a reader that keeps up: worst %.1f us, mean %.2f us\n", o.worst_ns / 1000.0,
+		    o.total_ns / 1000.0 / o.sections);
+	}
+	/* the 46 MB HWNP-shaped stream (OMCID_SWDL_BIG=1: make test-omcid-swdl-real) read whole by a follower */
+	{
+		const char *on = getenv("OMCID_SWDL_BIG");
+		if (on && *on) {
+			g_out_tag = "fwc_46mb_followed";
+			out_run(fwb_big_byte, 45987528u, false, false, true, &o);
+			expect(o.bad_windows == 0 && o.end1 == 6 && o.end2 == 0 && o.act == 0 && o.verdict == OMNG_OLTIMG_F_COMPLETE &&
+			       o.got == 45987528u && !memcmp(o.sha_follow, o.sha_img, 32) && !o.st.kept && o.st.fw.source == OMCID_FWVER_SRC_HWNP_DERIVED,
+			       "swdl out big: the 46 MB HWNP stream, no RAM copy (40 MB available) -> a follower reads it whole (its SHA-256 "
+			       "= the pushed bytes', its CRC = the OLT's), ME 7 V5R024C10S106");
+			SAY("swdl out big | %s | section path worst %.1f us, mean %.2f us over %u windows\n", o.summary, o.worst_ns / 1000.0,
+			    o.total_ns / 1000.0 / o.sections, o.sections);
+		}
+	}
+}
+OMCID_UTEST(t_swdl_out);
+#endif
+
+#if !defined(__mips__)
+/* a reader cut INSIDE a frame: the frame's rest comes as zeros and the 'T' after it, so the follower still decodes the truncation */
+static u8 g_cut_out[2u << 20];
+static u32 g_cut_n, g_cut_room;
+static long cut_send(void *u, int fd, const void *p, u32 n)
+{
+	(void)u; (void)fd;
+	if (!g_cut_room)
+		return -EAGAIN;
+	if (n > g_cut_room)
+		n = g_cut_room;
+	memcpy(g_cut_out + g_cut_n, p, n);
+	g_cut_n += n;
+	g_cut_room -= n;
+	return (long)n;
+}
+static void t_swdl_out_cut(void)
+{
+	static u8 w[7936];
+	struct omng_oltimg_follow f;
+	struct omcid_swstream_status ss;
+	int slot, r = 0;
+	omcid_swstream_reset();
+	slot = omcid_swstream_attach(99);
+	omcid_swstream_dl_start(1, false, 4000000u);
+	for (u32 i = 0; i < sizeof w; i++)
+		w[i] = (u8)i;
+	omcid_swstream_dl_data(w, sizeof w);
+	g_cut_n = 0;
+	g_cut_room = 2000u;                          /* the hello, the start, and part of the first data frame */
+	(void)omcid_swstream_flush(slot, cut_send, NULL);
+	{
+		u64 worst = 0, sum = 0, at_cut = 0;
+		for (u32 k = 0; k < 200; k++) {              /* ~1.6 MB more: past the ring (the cut happens on the way) */
+			struct omcid_swstream_status b;
+			u64 t0 = out_ns(), dt;
+			omcid_swstream_status(&b);
+			t0 = out_ns();
+			omcid_swstream_dl_data(w, sizeof w);
+			dt = out_ns() - t0;
+			sum += dt;
+			if (dt > worst)
+				worst = dt;
+			if (b.state == OMCID_SWSTREAM_STREAMING) {
+				omcid_swstream_status(&b);
+				if (b.state == OMCID_SWSTREAM_TRUNCATED)
+					at_cut = dt;
+			}
+		}
+		SAY("swdl out | the section path's added work (omcid_swstream_dl_data, one 7,936-byte window into the 1 MiB ring, host "
+		    "ASan build): mean %.2f us, worst %.2f us, the call that cut the reader %.2f us\n", sum / 1000.0 / 200, worst / 1000.0,
+		    at_cut / 1000.0);
+	}
+	omcid_swstream_status(&ss);
+	g_cut_room = sizeof g_cut_out - g_cut_n;
+	for (int i = 0; i < 100 && r == 0; i++)
+		r = omcid_swstream_flush(slot, cut_send, NULL);
+	omng_oltimg_follow_init(&f, true, NULL, NULL);
+	expect(r == 1 && ss.state == OMCID_SWSTREAM_TRUNCATED && omng_oltimg_follow_feed(&f, g_cut_out, g_cut_n) == OMNG_OLTIMG_F_TRUNCATED &&
+	       f.bytes == sizeof w,
+	       "swdl out: a reader cut inside a frame -> that frame completed with zeros, then its 'T': the follower decodes TRUNCATED");
+	omcid_swstream_detach(slot);
+	omcid_swstream_reset();
+}
+OMCID_UTEST(t_swdl_out_cut);
 #endif

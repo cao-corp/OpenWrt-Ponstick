@@ -1,0 +1,8 @@
+{
+  "format": "olt-reads-1",
+  "model": "g010g_r_aock55",
+  "about": "W1462 FV: THE TRANSCRIPTION of the decision values the OLT reads from g010g_r_aock55's OEM ONT — EMPTY: no record of the build 3FE49717AOCK55 answering an OLT, and no run of its MecMgr, is held (its image was read statically only), so every value is unknown here but 287.1 (no table of the class in the build's own tables). The model presents the AOCK38 build's executed values by INFERENCE (W1462_parts/FV.md §2); a recording of this build's session, or a run of its MecMgr on a recorded feed, settles them.",
+  "olt_reads": {
+    "287.1": {"get": "result4", "src": "DATA: no libmib of the three G-010G-R builds has a table of class 287 (W1392 §5; FV §2.2: AOCK55's tables are AOCK38's but 65296.11), so MecMgr's receive path answers \"unknown me\", result 4 (AOCK38 executed: W1171; the AOCK67 unit's own log: four 'Receive operation on unknown me ... me = 287' lines, W1392 §5; AOCK55's receive function equals AOCK38's but for a log line, FV §2.3)", "tag": "INFERENCE"}
+  }
+}

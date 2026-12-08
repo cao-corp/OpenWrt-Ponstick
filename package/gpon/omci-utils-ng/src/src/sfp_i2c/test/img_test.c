@@ -6,6 +6,7 @@
 #include "../common/omng_env.h"
 #include "sfp_rd.h"
 #include "sfp_flt.h"   /* sfp_ddm_temp (section 17) */
+#include "crc32/crc32.h"  /* section 18: the snapshot's CRC */
 #include <stdio.h>     /* snprintf "%.Nf" (musl on MIPS, glibc on the host — both exact) */
 #include <stdlib.h>    /* strtod */
 #if defined(__mips__)
@@ -1147,6 +1148,46 @@ int main(void)
 		CHECK(sfp_ddm_flags(thr, 0, v) == 0x8000 && sfp_ddm_flags(thr, 1, v) == 0x8000,
 		      "signed temp: 100 C raises the high alarm and warning, as before (%04x / %04x)", sfp_ddm_flags(thr, 0, v),
 		      sfp_ddm_flags(thr, 1, v));
+	}
+	/* section 18 — W1455 part EE2: env sfp_snapshot (sfp_img.h). THE FORMAT VECTOR is the driver's (the OpenWrt tree's
+	 * package/gpon/gpon-sfp-i2c-drv/src/test/early_test.c VECTOR, checked there with Python's base64 + zlib.crc32): the same pages
+	 * give the same 528 characters here. The A2h image handed over is a LIVE one (DDM values, flags, A2h 110 ready, the page byte,
+	 * the credentials' bytes): none of it may reach the variable. */
+	{
+		static const char VECTOR[] =
+			"U0ZQUwEDAYADBBEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrUeQEVKT1RZXmNo"
+			"bXJ3fIGGi5CVmp+kqa6zuL3Cx8zR1tU6Ozg5Pj88PTIzMDE2NzQ1KisoKS4vLC0iIyAhJickJdrb2Nne39zd0tPQ0dbX1NXKy8jJzs/MzcLD"
+			"wMHGx8TF+vv4+f7//P3y8/Dx9vf09err6Onu7+zt4uPg4ebn5OWam5iZnp+cnZKTkJGWl5SViouIiY6PjI2Cg4CBhoeEhbq7uLm+v7y9srOw"
+			"sba3tLWqq6iprq+sraKjoKGmp6SlAQQHCg0QExYZHB8iJSgrLjE0Nzo9QENGSUxPUlVYW15hZGdqbXBzdnl8f4KFiIuOkZSXmp2go6aprK+y"
+			"tbi7vsHEx8rN0NPW2dzf4uXo6+7x9Pf6/QADBgkMDxIVGBuyAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAACyynpe";
+		static u8 a0[256], a2[SFP_IMG], bin[SFP_SNAP_BIN];
+		static char val[SFP_SNAP_B64 + 1];
+		u8 s;
+		for (int i = 0; i < 256; i++) a0[i] = (u8)(i ^ 0x5A);
+		a0[0] = 0x03; a0[1] = 0x04;
+		for (int i = 2; i < 63; i++) a0[i] = (u8)(i * 7 + 3);
+		s = 0; for (int i = 0; i < 63; i++) s = (u8)(s + a0[i]);
+		a0[63] = s;
+		for (int i = 64; i < 95; i++) a0[i] = (u8)(i * 5);
+		s = 0; for (int i = 64; i < 95; i++) s = (u8)(s + a0[i]);
+		a0[95] = s;
+		for (int i = 0; i < SFP_IMG; i++) a2[i] = (u8)(0xC3 ^ i);               /* live bytes beyond 95 */
+		for (int i = 0; i < 95; i++) a2[i] = (u8)(i * 3 + 1);
+		s = 0; for (int i = 0; i < 95; i++) s = (u8)(s + a2[i]);
+		a2[95] = s;
+		a2[110] = 0x02;                                                     /* ready, RX_LOS set: never stored */
+		a2[112] = 0xFF; a2[116] = 0xFF; a2[127] = 0x01;
+		CHECK(sfp_snap_bin(0xFF, a0, a2, bin) == 3, "snapshot: unknown bank bits dropped");
+		sfp_snap_seal(bin, crc32_ieee(0, bin, SFP_SNAP_CRC_OFF));
+		sfp_snap_b64(bin, val);
+		CHECK(STRLEN(val) == SFP_SNAP_B64 && !STRCMP(val, VECTOR), "snapshot: the format vector (got %s)", val);
+		CHECK(bin[264 + 110] == 0x01 && bin[264 + 112] == 0 && bin[264 + 116] == 0 && bin[264 + 127] == 0 && bin[264 + 96] == 0,
+		      "snapshot: A2h 96..127 the not-ready block, whatever the live bytes");
+		CHECK(sfp_snap_bin(2, a0, a2, bin) == 2 && bin[8] == 0 && bin[8 + 20] == 0 && bin[264] == a2[0],
+		      "snapshot: A0h not served -> all 0");
+		CHECK(sfp_snap_bin(1, a0, a2, bin) == 1 && bin[8] == 0x03 && bin[264] == 0 && bin[264 + 110] == 0,
+		      "snapshot: A2h not served -> all 0, no not-ready byte either");
+		CHECK(sfp_snap_bin(0, a0, a2, bin) == 0, "snapshot: nothing served -> 0 (the caller deletes the variable)");
 	}
 	PRINT("img_test: %d checks, %d failures\n", checks, fails);
 	return fails != 0;

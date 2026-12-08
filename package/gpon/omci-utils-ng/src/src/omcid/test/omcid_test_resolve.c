@@ -881,6 +881,141 @@ static void t_persona_resolve_layers(void)
 }
 OMCID_UTEST(t_persona_resolve_layers);
 
+/* ================================================================================================ THE LEARNED OMCC VERSION (W1462 AO2)
+ * The module's own home (gpon.onu.omcc_learned, _for, _was — never the owner's omcc_version) and ONE resolver: the owner's option
+ * or his custom profile's switch on the row > the version learned on this line (stamped with the model it was learned under) >
+ * the model's cell > the family's. The learned version is presented AND run (-o), persona.cells[] says `line`, omcid.json's
+ * omcc_version says source `line` and `learned` {value, for, was, state, why}. Checks named "learned omcc" */
+static const char *omcc_doc(struct omcid_cfg *c, char *buf, u32 cap)
+{
+	strbuf sb;
+	struct omcid_rbjson j;
+	struct omcid_opts o;
+	struct omcid_doc_state st;
+	char *argv[OMCID_CFG_ARGV_MAX + 2];
+	memset(&o, 0, sizeof o);
+	memset(&st, 0, sizeof st);
+	st.loaded = -1;
+	argv[0] = (char *)"omcid";
+	for (int i = 0; i < c->argc; i++)
+		argv[i + 1] = (char *)c->argv[i];
+	if (omcid_opts_parse(&o, c->argc + 1, argv, NULL))
+		return "";
+	sb_init(&sb, buf, cap);
+	sb_putc(&sb, '{');
+	omcid_cfg_render(omcid_rbjson_init(&j, &sb, false), c, &o, &st);
+	sb_putc(&sb, '}');
+	return sb.overflow ? "" : buf;
+}
+static const char *doc_str(const char *doc, const char *path)
+{
+	static char out[4][96];
+	static u32 at;
+	char *o = out[at++ % 4u];
+	struct jv v;
+	o[0] = 0;
+	if (!jv_get(jv_at(doc, doc + strlen(doc)), path, &v))
+		return "";
+	if (jv_is_null(v))
+		return "null";
+	if (!jv_get_str(jv_at(doc, doc + strlen(doc)), path, o, 96)) {
+		u32 n = v.n < 95u ? v.n : 95u;
+		memcpy(o, v.p, n);
+		o[n] = 0;
+	}
+	return o;
+}
+static void t_persona_resolve_learned_omcc(void)
+{
+	static struct omcid_cfg c;
+	static char doc[64 * 1024];
+	const char *d;
+#define LRN(v, f) { "gpon.onu.omcc_learned", v }, { "gpon.onu.omcc_learned_for", f }, { "gpon.onu.omcc_learned_was", "160" }
+	static const struct rkv model[] = { ID("TEST", "DEVMODEL-X"), END };
+	static const struct rkv learn[] = { ID("TEST", "DEVMODEL-X"), LRN("128", "dv"), END };
+	static const struct rkv owner[] = { ID("TEST", "DEVMODEL-X"), LRN("128", "dv"), { "gpon.onu.omcc_version", "162" }, END };
+	static const struct rkv other[] = { ID("TEST", "DEVMODEL-X"), LRN("128", "dm"), END };
+	static const struct rkv bad[] = { ID("TEST", "DEVMODEL-X"), LRN("999", "dv"), END };
+	static const struct rkv prof[] = { ID("TEST", "DEVMODEL-X"), LRN("128", "dv"), { "gpon.onu.persona", "u_t" }, { "gpon.u_t", "profile" },
+					   { "gpon.u_t.fact", "+family.omcc" }, END };
+	static const struct rkv fam[] = { ID("TEST", "OTHER"), LRN("128", "-"), END };
+	if (!small_use())
+		return;
+	/* no learned version: the model's 150 presented, 160 run */
+	rv(&c, model, NULL);
+	d = omcc_doc(&c, doc, sizeof doc);
+	expect(c.learn == OMCID_LEARN_NONE && c.id.omcc == 150 && has_word(&c, "-o", "160") &&
+	       omcid_prof_from(&c.prof, "omcc") == OMCID_BY_MODEL && str_eq(doc_str(d, "omcc_version.learned"), "null") &&
+	       str_eq(doc_str(d, "omcc_version.value"), "160") && str_eq(doc_str(d, "omcc_version.presented"), "150") &&
+	       str_eq(doc_str(d, "omcc_version.presented_from"), "model"),
+	       "learned omcc: none stored -> the model's 150 presented (omcid.json presented 150 from model), 160 run (value 160), "
+	       "learned null");
+	/* learned under the model in force: over the model's cell — presented AND run, source line, the evidence line */
+	rv(&c, learn, NULL);
+	d = omcc_doc(&c, doc, sizeof doc);
+	expect(c.learn == OMCID_LEARN_IN_FORCE && c.id.omcc == 128 && has_word(&c, "-o", "128") && c.omcc_src == OMCID_SRC_LINE &&
+	       omcid_prof_from(&c.prof, "omcc") == OMCID_BY_LINE && c.prof.omcc_run == 0x80 &&
+	       str_eq(doc_str(d, "omcc_version.source"), "line") && str_eq(doc_str(d, "omcc_version.value"), "128") &&
+	       str_eq(doc_str(d, "omcc_version.learned.state"), "in_force") && str_eq(doc_str(d, "omcc_version.learned.was"), "160") &&
+	       str_eq(doc_str(d, "omcc_version.learned.for"), "dv") && str_eq(doc_str(d, "omcc_version.presented"), "128") &&
+	       str_eq(doc_str(d, "omcc_version.presented_from"), "line") &&
+	       str_eq(doc_str(d, "omcc_version.learned.why"), "learned on this line: the OLT kept switching the module off at version 160"),
+	       "learned omcc: learned under dv -> over the model's 150: 128 presented and run, source line, learned in force + why");
+	{   /* persona.cells[]'s row omcc says `line` (the renderer reads the loop's row) */
+		strbuf sb;
+		struct omcid_rbjson j;
+		struct omcid_opts o;
+		char *argv[OMCID_CFG_ARGV_MAX + 2];
+		bool line = false;
+		memset(&o, 0, sizeof o);
+		argv[0] = (char *)"omcid";
+		for (int i = 0; i < c.argc; i++)
+			argv[i + 1] = (char *)c.argv[i];
+		(void)omcid_opts_parse(&o, c.argc + 1, argv, NULL);
+		sb_init(&sb, doc, sizeof doc);
+		sb_putc(&sb, '{');
+		omcid_profile_render(omcid_rbjson_init(&j, &sb, false), &c, &o);
+		sb_putc(&sb, '}');
+		if (!sb.overflow) {
+			const char *p = strstr(doc, "\"id\":\"omcc\"");
+			const char *q = p ? strstr(p, "\"in_force\"") : NULL;
+			line = q && strstr(q, "\"from\":\"line\"") && strstr(q, "\"from\":\"line\"") < strstr(q, "}");
+		}
+		expect(line, "learned omcc: persona.cells[]'s row omcc in force from `line`");
+	}
+	/* the owner's option over it, at once */
+	rv(&c, owner, NULL);
+	d = omcc_doc(&c, doc, sizeof doc);
+	expect(c.learn == OMCID_LEARN_OWNER && has_word(&c, "-o", "162") && c.omcc_src == OMCID_SRC_UCI &&
+	       omcid_prof_from(&c.prof, "omcc") == OMCID_BY_UNIT && str_eq(doc_str(d, "omcc_version.learned.state"), "owner") &&
+	       str_eq(doc_str(d, "omcc_version.presented"), "162") && str_eq(doc_str(d, "omcc_version.presented_from"), "unit"),
+	       "learned omcc: the owner's option (162) outranks the learned 128 at once; learned state owner");
+	/* the owner's custom profile switching the row (his +family.omcc) over it, at once — no wait for the repair's next run */
+	rv(&c, prof, SN_SX);
+	expect(c.learn == OMCID_LEARN_OWNER && c.id.omcc == 150 && has_word(&c, "-o", "160") &&
+	       omcid_prof_from(&c.prof, "omcc") == OMCID_BY_MODEL,
+	       "learned omcc: the owner's custom profile switch on the row (+family.omcc) outranks the learned 128 at once");
+	/* stamped for another model: not applied */
+	rv(&c, other, NULL);
+	d = omcc_doc(&c, doc, sizeof doc);
+	expect(c.learn == OMCID_LEARN_OTHER_MODEL && c.id.omcc == 150 && has_word(&c, "-o", "160") &&
+	       omcid_prof_from(&c.prof, "omcc") == OMCID_BY_MODEL && str_eq(doc_str(d, "omcc_version.learned.state"), "another_model"),
+	       "learned omcc: learned under another model (dm) -> not applied, the model's 150; state another_model");
+	/* a value THE validator refuses: never applied, said */
+	rv(&c, bad, NULL);
+	d = omcc_doc(&c, doc, sizeof doc);
+	expect(c.learn == OMCID_LEARN_REFUSED && c.id.omcc == 150 && has_word(&c, "-o", "160") &&
+	       str_eq(doc_str(d, "omcc_version.learned.state"), "refused"),
+	       "learned omcc: a learned 999 is refused, never applied");
+	/* no model in force (the family's version): stamped '-' it is over the family's */
+	rv(&c, fam, SN_SY);
+	expect(c.learn == OMCID_LEARN_IN_FORCE && c.id.omcc == 128 && omcid_prof_from(&c.prof, "omcc") == OMCID_BY_LINE,
+	       "learned omcc: no model (stamp '-') -> over the family's 129");
+#undef LRN
+	small_end();
+}
+OMCID_UTEST(t_persona_resolve_learned_omcc);
+
 /* ================================================================================================ THE TWO HALVES (W1334 §5.8, W1419 P2, P3 (a))
  * THE ONE WALK KEEPS BOTH HALVES OF EVERY ROW: whoever gives a row, the cell loop keeps the owner's statement (`own`: its store,
  * taken or refused, its bytes), what the layers under him give IN FORCE (`under`: his switches counted — what would apply were

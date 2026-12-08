@@ -484,6 +484,287 @@
    },
    "vendor": "HWTC",
    "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-04_r696_essarouri$",
+   "maker": "unknown",
+   "filed": "2026-12-04_r696_essarouri",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [],
+    "gserial_vendor": null,
+    "marks": [],
+    "swlog_entries": 0
+   }
+  },
+  {
+   "match": "^2026\\-12\\-04_r696_jpatriarca$",
+   "maker": "probably",
+   "filed": "2026-12-04_r696_jpatriarca",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "omci_version"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-04_r696_notjones$",
+   "maker": "probably",
+   "filed": "2026-12-04_r696_notjones",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-04_r696_simone$",
+   "maker": "factory",
+   "filed": "2026-12-04_r696_simone",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "omci_version"
+    ],
+    "gserial_vendor": null,
+    "marks": [
+     "the LOID keys omci_loid / omci_lpwd in an environment with no stored A0h image",
+     "Nokia's G-010S-P firmware version 3FE56853... in omci_version, in an environment with no stored A0h image"
+    ],
+    "swlog_entries": 0
+   },
+   "vendor": "ALCL",
+   "model": "Nokia G-010S-P"
+  },
+  {
+   "match": "^2026\\-12\\-04_r696_thaad$",
+   "maker": "factory",
+   "filed": "2026-12-04_r696_thaad",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "omci_version",
+     "swlog_0"
+    ],
+    "gserial_vendor": null,
+    "marks": [
+     "the factory serial key gSerial",
+     "the factory firmware's upgrade log swlog"
+    ],
+    "swlog_entries": 1
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-04_r696_cn_friend5$",
+   "maker": "probably",
+   "filed": "2026-12-04_r696_cn_friend5",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial"
+    ],
+    "gserial_vendor": null,
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-04_r696_cn_b$",
+   "maker": "probably",
+   "filed": "2026-12-04_r696_cn_b",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-04_r696_cn_c$",
+   "maker": "probably",
+   "filed": "2026-12-04_r696_cn_c",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-04_r696_cn_a$",
+   "maker": "probably",
+   "filed": "2026-12-04_r696_cn_a",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-06_r696_sa_huawei_a$",
+   "maker": "factory",
+   "filed": "2026-12-06_r696_sa_huawei_a",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "swlog_0",
+     "swlog_1"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial",
+     "the factory firmware's upgrade log swlog"
+    ],
+    "swlog_entries": 2
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-06_r696_sa_huawei_b$",
+   "maker": "factory",
+   "filed": "2026-12-06_r696_sa_huawei_b",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "swlog_0",
+     "swlog_1"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial",
+     "the factory firmware's upgrade log swlog"
+    ],
+    "swlog_entries": 2
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-06_r696_ds8_upload$",
+   "maker": "probably",
+   "filed": "2026-12-06_r696_ds8_upload",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "omci_version"
+    ],
+    "gserial_vendor": null,
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-06_r696_sa_huawei_c$",
+   "maker": "factory",
+   "filed": "2026-12-06_r696_sa_huawei_c",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "swlog_0",
+     "swlog_1"
+    ],
+    "gserial_vendor": "HWTC",
+    "marks": [
+     "the factory serial key gSerial",
+     "the factory firmware's upgrade log swlog"
+    ],
+    "swlog_entries": 2
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-06_r696_ds8_upload_b$",
+   "maker": "probably",
+   "filed": "2026-12-06_r696_ds8_upload_b",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "omci_version"
+    ],
+    "gserial_vendor": null,
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
+  },
+  {
+   "match": "^2026\\-12\\-06_r696_ds8_omcc160_b$",
+   "maker": "probably",
+   "filed": "2026-12-06_r696_ds8_omcc160_b",
+   "evidence": {
+    "board": "likely sps",
+    "env_keys": [
+     "gSerial",
+     "omci_version"
+    ],
+    "gserial_vendor": null,
+    "marks": [
+     "the factory serial key gSerial"
+    ],
+    "swlog_entries": 0
+   },
+   "vendor": "HWTC",
+   "model": "Huawei MA5671A"
   }
  ]
 }

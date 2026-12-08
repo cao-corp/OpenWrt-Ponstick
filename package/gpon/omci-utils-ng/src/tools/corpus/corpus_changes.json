@@ -379,8 +379,7 @@
     "2026-10-11_anime4000_veip_2",
     "2026-10-13_anime4000_veip_multivlan",
     "2026-10-16_anime4000_veip_voip",
-    "2026-10-26_r660_anime4000_veip",
-    "2026-10-28_r660_micallan_stable"
+    "2026-10-26_r660_anime4000_veip"
    ],
    "axes": [
     "service_map"
@@ -17828,6 +17827,425 @@
     ]
    },
    "why": "W1444 part Z4 (port_scoping/a4_specs/W1444_parts/Z4.md §4: 'the module's own 160, 297 and 336 instances are no longer created'; the F601's table document has none of them). Stock2's ME 336 update (ours: omci_api_onu_dyn_pwr_mngmt_ctrl_update) is what issues FIO_PSM_CFG_SET, so its one all-zero request goes. DATA (W1444 CG): issued at r693 (e95fcd0b9), absent at the W1444 join. The driver's state is the same without it — 7.5.1 mod_onu psm_cfg_set @0x411ec compares the 40-byte request with the stored configuration (memcmp, 0x28 bytes, @0x41290) and returns 0 without writing or restarting the PSM FSM when they are equal; the stored configuration at onu_control + 0x13538 is all zero before any request (onu_control is .bss; psm_init @0x41644 zeroes its first word) — CG §2 (a)"
+  },
+  {
+   "rule": "W1451 TV OMCID-FIX(mcc unaware without dacl): the multicast core is VLAN-unaware while no multicast profile holds a dynamic ACL row",
+   "sessions": [
+    "2026-11-16_r682_simone_fg1000r"
+   ],
+   "axes": [
+    "api"
+   ],
+   "label": {
+    "_label": "simone fg1000r r682: the multicast VLAN mode moves no unicast path — the frame walk's findings on this golden's end state are the ones it had",
+    "findings": [
+     "UNREACHABLE_RULE"
+    ],
+    "no_findings": [
+     "BRIDGE_NOT_ENTERED",
+     "DUP_UPSTREAM",
+     "NO_RETURN_PATH",
+     "STRANDED_DS_GEM",
+     "VOID_LAN_ENTRY"
+    ]
+   },
+   "why": "W1451 part TV (port_scoping/a4_specs/W1451_parts/TV.md): the OLT creates a multicast operations profile and names no dynamic ACL row, so the module no longer keys a join to the join's own VLAN (stock2's VLAN-aware arm) — FIO_GPE_SCE_CONSTANTS_SET carries the VLAN-unaware multicast flag, as it does for an ALCL OLT and as omci_iop_mask bit 0 set by hand did. One driver request's one field; no table, answer or upload byte moves"
+  },
+  {
+   "rule": "W1457 UC (TASKS #835): the Service Map states the unit of the OLT's speed limits (td_unit) and each limit as programmed (pir_kbps)",
+   "sessions": [
+    "2026-10-02_r604_tester2_pptp_2h",
+    "2026-10-02_r604_tester2_veip",
+    "2026-10-02_r604_wacke_pptp",
+    "2026-10-02_r604_wacke_veip",
+    "2026-10-03_r605_pedro-live",
+    "2026-10-05_r614_wacke_pptp",
+    "2026-10-05_r614_wacke_veip",
+    "2026-10-07_r621_wacke_pptp",
+    "2026-10-07_r621_wacke_veip",
+    "2026-10-11_anime4000_veip_2",
+    "2026-10-11_wacke_tr069",
+    "2026-10-11_wacke_tr069_run2",
+    "2026-10-12_fs_r647",
+    "2026-10-13_anime4000_veip_multivlan",
+    "2026-10-15_daniil_run1",
+    "2026-10-15_daniil_run2",
+    "2026-10-16_anime4000_veip_voip",
+    "2026-10-16_wacke_tr069_omcid",
+    "2026-10-22_r657_wacke_veip",
+    "2026-10-23_r657_wacke_pptp",
+    "2026-10-23_r660_daniil_pptp",
+    "2026-10-23_r660_daniil_veip",
+    "2026-10-23_r660_wacke_pptp",
+    "2026-10-23_r660_wacke_veip",
+    "2026-10-24_daniil_friend_cn",
+    "2026-10-24_r660_sudo_cig",
+    "2026-10-25_r660_sudo_a",
+    "2026-10-26_r660_anime4000_veip",
+    "2026-10-26_r660_sudo_b",
+    "2026-10-26_r660_sudo_c",
+    "2026-10-26_r660_wacke_hostdown",
+    "2026-10-27_r660_anime4000_oltstick",
+    "2026-10-27_r660_micallan",
+    "2026-10-28_r660_meo_jpatriarca",
+    "2026-10-28_r660_micallan_stable",
+    "2026-11-05_r674_fs_thaad",
+    "2026-11-05_r674_jpatriarca_night",
+    "2026-11-14_r682_kytech",
+    "2026-11-14_r682_sudo_nokia",
+    "2026-11-14_r682_tersine_turknet",
+    "2026-11-15_r682_gbember_vivo",
+    "2026-11-16_r682_simone_fg1000r",
+    "2026-11-21_r682_thaad_huawei"
+   ],
+   "axes": [
+    "service_map"
+   ],
+   "why": "W1457 part UC (port_scoping/a4_specs/W1457_parts/UC.md): every map gains td_unit (the unit ME 280's CIR / PIR are read in, who chose it, why; null until an OLT-G Set or a descriptor decides it) and every rate_up / rate_down gains pir_kbps (the limit as programmed, in kbit/s). Description only on these sessions: none presents a Huawei ONT at OMCC 0x80 to a Huawei OLT with a traffic descriptor, so every descriptor is programmed as before (bytes per second); the household's five maps move the same way and are re-pinned with pin-service-maps (no row may name them)",
+   "map": [
+    {
+     "path": "td_unit",
+     "present": true
+    }
+   ]
+  },
+  {
+   "rule": "W1462 TV281: the multicast GEM IW TP its service profile pointer attaches joins that bridge as a TP-6 port",
+   "sessions": [
+    "2026-10-28_r660_micallan_stable"
+   ],
+   "axes": [
+    "canon.gem_ports",
+    "canon.bridge_ports",
+    "bridges",
+    "tables_other",
+    "api",
+    "service_map"
+   ],
+   "label": {
+    "_label": "micallan r660 stable (ME 78 at the router point): the unicast services as before; the TV's GEM 4095 now on the router's bridge, an unknown-multicast frame on it still reaching no LAN port (only joined groups pass)",
+    "up": [
+     {
+      "lan": 0,
+      "frame": "vid 307",
+      "reaches": [
+       397
+      ],
+      "gem_frame": "307"
+     },
+     {
+      "lan": 0,
+      "frame": "vid 3987",
+      "reaches": [
+       909
+      ],
+      "gem_frame": "3987"
+     },
+     {
+      "lan": 0,
+      "frame": "vid 3988",
+      "reaches": [
+       1165
+      ],
+      "gem_frame": "3988"
+     }
+    ],
+    "down": [
+     {
+      "gem": 397,
+      "frame": "vid 307",
+      "lan": 0,
+      "lan_frame": "307"
+     },
+     {
+      "gem": 909,
+      "frame": "vid 3987",
+      "lan": 0,
+      "lan_frame": "3987"
+     },
+     {
+      "gem": 1165,
+      "frame": "vid 3988",
+      "lan": 0,
+      "lan_frame": "3988"
+     },
+     {
+      "gem": 4095,
+      "frame": "untagged",
+      "da": "mc",
+      "dropped": true
+     }
+    ]
+   },
+   "why": "W1462 part TV281 (port_scoping/a4_specs/W1462_parts/TV281.md; TASKS #863), OMCID-FIX(mc iwtp by service profile): the Huawei OLT attaches the multicast GEM IW TP (ME 281 0x0001, GEM 4095) by interworking option 1 + its service profile pointer to ME 45 0x0000 and makes no TP-6 bridge port; the module now joins the GEM to that bridge with a LOCAL ME 47 of TP type 6 (0xf030) whose update is the TP-6 port's — GEM 4095 made multicast, its downstream row bridged to the port, unknown multicast not flooded from it, learning off — so the TV service is on the router's bridge (bp:0xf030, delivered yes, no ME 310: the router's joins unrestricted) instead of mc:0x0001 on no bridge. Only the groups the router joins pass (the multicast core's forwarding rows; the frame walk has no forwarding-table model, so an unknown-multicast frame on GEM 4095 must stay dropped). No answer, no upload instance: the LOCAL port is never seen by the OLT",
+   "map": [
+    {
+     "path": "services[id=bp:0xf030].delivered",
+     "is": "yes"
+    },
+    {
+     "path": "services[id=bp:0xf030].mc",
+     "is": true
+    },
+    {
+     "path": "services[id=bp:0xf030].bridge",
+     "is": 0
+    },
+    {
+     "path": "services[id=bp:0xf030].ani.class",
+     "is": 281
+    },
+    {
+     "path": "services[id=bp:0xf030].reason",
+     "is": null
+    }
+   ]
+  },
+  {
+   "rule": "W1462 TV281: the multicast GEM IW TP its service profile pointer attaches joins that bridge as a TP-6 port",
+   "sessions": [
+    "2026-11-05_r674_fs_thaad"
+   ],
+   "axes": [
+    "canon.gem_ports",
+    "canon.bridge_ports",
+    "bridges",
+    "tables_other",
+    "api",
+    "service_map"
+   ],
+   "label": {
+    "_label": "thaad r674 (no owner entry): the unicast services as before; the TV's GEM 4095 now on the router's bridge, an unknown-multicast frame on it still reaching no LAN port (only joined groups pass)",
+    "up": [
+     {
+      "lan": 0,
+      "frame": "vid 10",
+      "reaches": [
+       1418
+      ],
+      "gem_frame": "10"
+     },
+     {
+      "lan": 0,
+      "frame": "vid 20",
+      "reaches": [
+       2698
+      ],
+      "gem_frame": "20"
+     },
+     {
+      "lan": 0,
+      "frame": "vid 30",
+      "reaches": [
+       3997
+      ],
+      "gem_frame": "30"
+     }
+    ],
+    "down": [
+     {
+      "gem": 1418,
+      "frame": "vid 10",
+      "lan": 0,
+      "lan_frame": "10",
+      "only": true
+     },
+     {
+      "gem": 2698,
+      "frame": "vid 20",
+      "lan": 0,
+      "lan_frame": "20",
+      "only": true
+     },
+     {
+      "gem": 3997,
+      "frame": "vid 30",
+      "lan": 0,
+      "lan_frame": "30"
+     },
+     {
+      "gem": 4095,
+      "frame": "untagged",
+      "da": "mc",
+      "dropped": true
+     }
+    ]
+   },
+   "why": "W1462 part TV281 (port_scoping/a4_specs/W1462_parts/TV281.md; TASKS #863), OMCID-FIX(mc iwtp by service profile): the Huawei OLT attaches the multicast GEM IW TP (ME 281 0x0001, GEM 4095) by interworking option 1 + its service profile pointer to ME 45 0x0000 and makes no TP-6 bridge port; the module now joins the GEM to that bridge with a LOCAL ME 47 of TP type 6 (0xf030) whose update is the TP-6 port's — GEM 4095 made multicast, its downstream row bridged to the port, unknown multicast not flooded from it, learning off — so the TV service is on the router's bridge (bp:0xf030, delivered yes, no ME 310: the router's joins unrestricted) instead of mc:0x0001 on no bridge. Only the groups the router joins pass (the multicast core's forwarding rows; the frame walk has no forwarding-table model, so an unknown-multicast frame on GEM 4095 must stay dropped). No answer, no upload instance: the LOCAL port is never seen by the OLT",
+   "map": [
+    {
+     "path": "services[id=bp:0xf030].delivered",
+     "is": "yes"
+    },
+    {
+     "path": "services[id=bp:0xf030].mc",
+     "is": true
+    },
+    {
+     "path": "services[id=bp:0xf030].bridge",
+     "is": 0
+    },
+    {
+     "path": "services[id=bp:0xf030].ani.class",
+     "is": 281
+    },
+    {
+     "path": "services[id=bp:0xf030].reason",
+     "is": null
+    }
+   ]
+  },
+  {
+   "rule": "W1462 TV281: the multicast GEM IW TP its service profile pointer attaches joins that bridge as a TP-6 port",
+   "sessions": [
+    "2026-11-21_r682_thaad_huawei"
+   ],
+   "axes": [
+    "canon.gem_ports",
+    "canon.bridge_ports",
+    "bridges",
+    "tables_other",
+    "api",
+    "service_map"
+   ],
+   "label": {
+    "_label": "thaad r682 (his own settings, tvlan 10:10,20:20,30:30): the unicast services as before; the TV's GEM 4095 now on the router's bridge, an unknown-multicast frame on it still reaching no LAN port (only joined groups pass)",
+    "up": [
+     {
+      "lan": 0,
+      "frame": "vid 10",
+      "reaches": [
+       1418
+      ],
+      "gem_frame": "10"
+     },
+     {
+      "lan": 0,
+      "frame": "vid 20",
+      "reaches": [
+       2698
+      ],
+      "gem_frame": "20"
+     },
+     {
+      "lan": 0,
+      "frame": "vid 30",
+      "reaches": [
+       3997
+      ],
+      "gem_frame": "30"
+     }
+    ],
+    "down": [
+     {
+      "gem": 1418,
+      "frame": "vid 10",
+      "lan": 0,
+      "lan_frame": "10",
+      "only": true
+     },
+     {
+      "gem": 2698,
+      "frame": "vid 20",
+      "lan": 0,
+      "lan_frame": "20",
+      "only": true
+     },
+     {
+      "gem": 3997,
+      "frame": "vid 30",
+      "lan": 0,
+      "lan_frame": "30"
+     },
+     {
+      "gem": 4095,
+      "frame": "untagged",
+      "da": "mc",
+      "dropped": true
+     }
+    ]
+   },
+   "why": "W1462 part TV281 (port_scoping/a4_specs/W1462_parts/TV281.md; TASKS #863), OMCID-FIX(mc iwtp by service profile): the Huawei OLT attaches the multicast GEM IW TP (ME 281 0x0001, GEM 4095) by interworking option 1 + its service profile pointer to ME 45 0x0000 and makes no TP-6 bridge port; the module now joins the GEM to that bridge with a LOCAL ME 47 of TP type 6 (0xf030) whose update is the TP-6 port's — GEM 4095 made multicast, its downstream row bridged to the port, unknown multicast not flooded from it, learning off — so the TV service is on the router's bridge (bp:0xf030, delivered yes, no ME 310: the router's joins unrestricted) instead of mc:0x0001 on no bridge. Only the groups the router joins pass (the multicast core's forwarding rows; the frame walk has no forwarding-table model, so an unknown-multicast frame on GEM 4095 must stay dropped). No answer, no upload instance: the LOCAL port is never seen by the OLT",
+   "map": [
+    {
+     "path": "services[id=bp:0xf030].delivered",
+     "is": "yes"
+    },
+    {
+     "path": "services[id=bp:0xf030].mc",
+     "is": true
+    },
+    {
+     "path": "services[id=bp:0xf030].bridge",
+     "is": 0
+    },
+    {
+     "path": "services[id=bp:0xf030].ani.class",
+     "is": 281
+    },
+    {
+     "path": "services[id=bp:0xf030].reason",
+     "is": null
+    }
+   ]
+  },
+  {
+   "rule": "W1462 FV2: THE BUILD RULE — the owner's software version 3FE49717AOCK55 names the G-010G-R's build variant g010g_r_aock55, put in force by the identity",
+   "sessions": [
+    "2026-11-14_r682_tersine_turknet"
+   ],
+   "axes": [
+    "answers"
+   ],
+   "label": {
+    "_label": "tersine_turknet r682 (g010g_r by its identity): what M19's label asserts of this golden's own end state — the in-place model moves the driver's scheduler constants only through the recorded queue ids (the presentation), no table or path",
+    "findings": [
+     "NO_RETURN_PATH",
+     "UNREACHABLE_RULE"
+    ],
+    "no_findings": [
+     "BRIDGE_NOT_ENTERED",
+     "DUP_UPSTREAM",
+     "STRANDED_DS_GEM",
+     "VOID_LAN_ENTRY"
+    ]
+   },
+   "why": "W1462 FV2 (port_scoping/a4_specs/W1462_parts/FV.md, FV2): the tester typed 3FE49717AOCK55 (BUILD.scrubbed.txt gpon.onu.omcid_version) and his OLT pushed that build (FV §2.6), so the build rule presents the AOCK55 variant: the AOCK38 shape with ONE value the build changes — 65296 #0 attribute 11 AluSpecField 0x00000011 (the build's libmib default; AOCK38 0x00000021). With FV2's item 2 (image 1's product code, below) the session's upload carries two changed records — 65296 #0 and ME 7 #1 — which the gate reads as one change of the upload's shape; nothing else of the session moves (its api / service map rows are M19's, FLIP's and UC's)",
+   "answers": [
+    {
+     "type": "mib_upload_next",
+     "shape": true
+    }
+   ]
+  },
+  {
+   "rule": "W1462 FV2 item 2 (the coordinator, 2026-12-07; W1462 SW item 2): the G-010G-R states image 1's product code (cell 7.1.5) beside the unit's own version",
+   "sessions": [
+    "2026-11-14_r682_sudo_nokia"
+   ],
+   "axes": [
+    "answers"
+   ],
+   "label": {
+    "_label": "M19 (W1427 V4, the owner's decision 1): only the driver's queue unit moves (FIO_GPE_CFG_SET's word 0 and the priority queues' thresholds, the api axis) — no table, no GEM port, no answer: the label asserts what these three goldens' own end states hold (their frame walks, as rows 100 / 101 read them): the unreachable rules and the services with no return path they already had, and none of the other four findings",
+    "findings": [
+     "NO_RETURN_PATH",
+     "UNREACHABLE_RULE"
+    ],
+    "no_findings": [
+     "BRIDGE_NOT_ENTERED",
+     "DUP_UPSTREAM",
+     "STRANDED_DS_GEM",
+     "VOID_LAN_ENTRY"
+    ]
+   },
+   "why": "W1462 FV2 item 2 (port_scoping/a4_specs/W1462_parts/FV.md §7): a product code may stand beside a per-unit version, and the base model states 7.1.5 = CXC 173 3067/1 R1A (ES_PRO_CODE equal in every build, MecMgr reads it in both arms, a real unit holds it in both banks). The session's upload carries ME 7 #1 with that product code at attribute 5 (zeros before); the gate reads it as a change of the upload's shape. The r660 sessions of this line read it under their FLIP rows' points already; nothing else moves",
+   "answers": [
+    {
+     "type": "mib_upload_next",
+     "shape": true
+    }
+   ]
   }
  ]
 }

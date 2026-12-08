@@ -206,7 +206,7 @@ cache. persona.json `persona` (version 2) says what each does: `cells[]`, `facts
   stack), and neither a serial nor the ONU-G strings choose it. A device with
   `accept` default refines the default policy with its facts: `g010g_r` (Nokia G-010G-R, its firmware 3FE49717AOCK38, a
   template device since TASKS #748: the MIB upload CIG's MecMgr gives a Nokia ISAM in ALU mode — `persona/g010g_r.ini`, the
-  module's own queues / schedulers / T-CONTs / PPTP UNI kept, the nine ALU MEs stored and never driven, ME 65528 a sink; its 169
+  module's own queues / schedulers / T-CONTs / PPTP UNI kept, the nine ALU MEs stored — on an ISAM 4.0 its 65297 / 65305 decide the multicast tags over ME 309 as its daemon does (W1462 A1, omcid_alu.h) —, ME 65528 a sink; its 169
   classes — a class outside them answered 4 before any handler, ME 287 and 336 among them (quirk `unknown_class_4`); an
   instance it does not hold answered 5, never faked or stored (quirk `absent_instance_5`); CIG's layouts and default values
   for the classes omcid lacks; ONU-G 10-12 uploaded at 0xA0 (`present`) — W1171, measured with oem_answer_diff over sudo's

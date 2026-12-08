@@ -111,8 +111,9 @@ $(BM)/sfp_i2c.sbx.plan: $(BM)/sfp_i2c.sbx
 # (TASKS #617: test/sf_host_test.c — sfp_sf.c's soft-float against the x86 SSE unit — left with sfp_sf.c; the operations it
 #  covered are now libgcc's, compared with stock2's libgcc_s by test-sfp_i2c-fp. The host fp_cli left too: a glibc/x86 build
 #  of the float code tests the host's libraries, not the musl/libgcc ones omng ships — fp_cli is MIPS only.)
-$(BH)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c | $(BH)
-	$(HOSTCC) $(HOST_TEST_FL) -I$(SFP_DIR) -o $@ $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c -lm
+$(BH)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c lib/crc32/crc32.c | $(BH)
+	$(HOSTCC) $(HOST_TEST_FL) -I$(SFP_DIR) -o $@ $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c \
+	      lib/crc32/crc32.c -lm
 $(BM)/sfp_img_test: $(SFP_DIR)/test/img_test.c $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(BM)/libng.a
 	$(CC) $(STATICFL) -I$(SFP_DIR) $(LDSTATIC) -o $@ $(SFP_DIR)/test/img_test.c \
 	      $(SFP_DIR)/sfp_img.c $(SFP_DIR)/sfp_thr.c $(SFP_DIR)/sfp_rd.c $(BM)/libng.a -lm

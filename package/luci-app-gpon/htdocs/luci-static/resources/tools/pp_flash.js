@@ -180,8 +180,8 @@ function limitWord(p) {
 	switch (p) {
 	case 'rootfs_content': return _('that each file holds the right bytes (the root filesystem keeps no checksum of its files): compare with the firmware file for that');
 	case 'overlay_content': return _('the settings stored after the firmware');
-	case 'weak_cells': return _('weakening bits: this flash chip cannot report them');
-	case 'multi_bit_errors': return _('more than one wrong bit in a 16-byte unit (the flash corrects one)');
+	case 'weak_cells': return _('bits that are starting to weaken: this flash chip has no error correction, so it cannot report them');
+	case 'multi_bit_errors': return _('two or more wrong bits in the same 16-byte block: the chip repairs and reports only one per block');
 	case 'units_programmed_twice': return _('parts of the flash written twice, which the flash cannot check');
 	}
 	return p;
@@ -231,7 +231,7 @@ function svReport(d) {
 	if (pr.length || cp.length)
 		kids.push(gpon.details(_('What this check proves'), [
 			pr.length ? E('ul', { 'class': 'ppf-list' }, pr.map(function(p) { return E('li', {}, [ '✓ ', proofWord(p) ]); })) : '',
-			cp.length ? E('p', {}, [ _('It cannot prove:') ]) : '',
+			cp.length ? E('p', {}, [ _('What it cannot see (limits of the check, not problems found):') ]) : '',
 			cp.length ? E('ul', { 'class': 'ppf-list' }, cp.map(function(p) { return E('li', {}, [ limitWord(p) ]); })) : '',
 			(typeof d.cost_ms === 'number') ? E('p', { 'class': 'ppf-st' }, [ _('Read %s MB in %s s.').format(((d.read_bytes || 0) / 1048576).toFixed(1), (d.cost_ms / 1000).toFixed(1)) ]) : ''
 		]));

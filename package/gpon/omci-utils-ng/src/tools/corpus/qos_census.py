@@ -419,8 +419,8 @@ def oems(repo, scratch):
     big = cr.big_of(repo)
     rows = []
     for dev, r in refs.items():
-        src_dev = json.load(open(os.path.join(presets, "devices.d", dev + ".json")))
-        model = json.load(open(os.path.join(presets, "models", src_dev["model"] + ".json")))
+        # (W1462 FV2: the device and model as the compiler holds them — a build variant expanded, a delta model flattened)
+        src_dev, model = _mod("qc_lib_dist", os.path.join(presets, "lib_dist.py")).source_device(dev, presets)
         mib = model.get("mib") or {}
         row = {"device": dev, "kind": r["kind"]}
         path, private = None, False

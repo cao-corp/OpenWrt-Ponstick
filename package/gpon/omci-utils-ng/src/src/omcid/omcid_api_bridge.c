@@ -18,6 +18,7 @@
  */
 #include "omcid.h"
 #include "omcid_place.h"   /* TASKS #672 R1: the LAN owner (W973) */
+#include "omcid_overlay.h" /* TV281: a LOCAL TP-6 port's destroy (OMCID-FIX(mc implicit port unlisted)) */
 #include "omcid_qos.h"   /* the QoS group's TD records + meter calls the bridge-port meter legs use */
 #include "omcid_uni.h"   /* the UNI group's LAN-port table helpers + the tp 4/7/11 legs (TASKS #375) */
 #include "omcid_mcast.h" /* map 22 (multicast GEM IWTP -> CTP) for the TP type 6 leg */
@@ -1256,12 +1257,45 @@ int omci_api_mac_bridge_port_config_data_update(struct omci_ctx *ctx, u16 me_id,
 /* CORRECTED vs 4.5.0 (stock2 omci_api_mac_bridge_port_config_data_destroy @0x43ccf4, string 0x48d668): 7.5.1 reads only
  * (me_id, tp_type, tp_ptr) — no td pointers (4.5.0 l.451-484 took them). Port map miss -1; ingress then egress meter
  * delete; bridge_port_delete; index_remove (-1 on failure). */
+/* TV281 — OMCID-FIX(mc implicit port unlisted): a LOCAL bridge port of TP type 6 (omcid_place.c place_mc_attach: the multicast
+ * GEM IW TP a service profile pointer attaches) that goes takes its index out of the downstream GEM row its update appended it to
+ * (gem_port_interworking_modify, option 6). stock2's destroy leaves the row as it is — an index a later port re-uses would then
+ * receive the multicast GEM's frames; ours withdraws the implicit attachment whole when the OLT's own TP-6 port arrives
+ * (omcid_place_olt_bp) or its cause goes. The GEM is the bridge-port row's own TP pointer (bp_tp_modify(bp, 3, gpix)), read before
+ * the row is cleared (the ME 281 and its CTP map may be gone already); the last index out leaves the row invalid, its state before
+ * any port named the GEM (DATA: the filed 0x80 lines' vlan_hw, GEM 4095 `ds` null). An OLT port's destroy is stock2's */
+static void gem_port_bp_unlist(struct omci_ctx *ctx, u32 bp)
+{
+	struct gpe_table_entry b, e;
+	u32 gpix, n, w = 0, keep[8];
+	if (bp_read(ctx, bp, &b) != OMCI_API_SUCCESS || !gte_get(&b, BP_VALID) || gte_get(&b, BP_TP_TYPE) != 3)
+		return;
+	gpix = gte_get(&b, BP_TP_POINTER);
+	if (omci_api_table_read(ctx, OMCID_GPE_TBL_DS_GEM_PORT, gpix, OMCID_GPE_SZ_DS_GEM_PORT, &e) != 0 || !gte_get(&e, DSG_VALID) ||
+	    gte_get(&e, DSG_INTERWORKING_OPT) != 6)
+		return;
+	n = gte_get(&e, DSG_MAX_BRIDGE_INDEX) + 1u;
+	for (u32 i = 0; i < n; i++)
+		if (gte_dsg_bp_get(&e, i) != bp)
+			keep[w++] = gte_dsg_bp_get(&e, i);
+	if (w == n)
+		return;   /* (not listed: nothing to take out) */
+	for (u32 i = 0; i < 8u; i++)
+		gte_dsg_bp_set(&e, i, i < w ? keep[i] : 0);
+	gte_set(&e, DSG_MAX_BRIDGE_INDEX, w ? w - 1u : 0);
+	if (!w)
+		gte_set(&e, DSG_VALID, 0);
+	(void)omci_api_table_write(ctx, OMCID_GPE_SZ_DS_GEM_PORT, &e);
+}
+
 int omci_api_mac_bridge_port_config_data_destroy(struct omci_ctx *ctx, u16 me_id, u8 tp_type, u16 tp_ptr)
 {
 	u32 bp = 0;
-	(void)tp_type; (void)tp_ptr;   /* forwarded to meter_delete by stock, which never reads them */
+	(void)tp_ptr;   /* forwarded to meter_delete by stock, which never reads it */
 	if (omci_map_index_get(ctx, OMCI_MAP_MACBRIDGEPORT, me_id, &bp) != OMCI_API_SUCCESS)
 		return OMCI_API_ERROR;
+	if (tp_type == 6 && omcid_overlay_is_local(47, me_id))
+		gem_port_bp_unlist(ctx, bp);   /* OMCID-FIX(mc implicit port unlisted) */
 	(void)bp_meter_delete(ctx, bp, me_id, true);
 	(void)bp_meter_delete(ctx, bp, me_id, false);
 	(void)bridge_port_delete(ctx, bp);

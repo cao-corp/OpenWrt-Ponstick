@@ -483,6 +483,24 @@ static void t_uni_pptp_set(void)
 	set_be16(v, 1536);
 	expect(set11(&ctx, &mib, 10, 0x0100, v, 2, &r) == OMCI_MR_OK && g_lf.cfg[0].max_frame_size == 1536 &&
 	       g_lf.gpe.pdu_size_max_eth == 1536, "11 max frame 1536 -> CFG + GPE");
+	{
+		/* W1451 QQ3 (OMCID-FIX(owner outer tag size)): the owner's outer tag placed -> the port's limit is the OLT's + 4 (a
+		 * CFG_SET whose record differs in max_frame_size alone: mod_onu skips the port set-up), the GPE's and the stored /
+		 * answered value unchanged; a Set while it is placed keeps the + 4; removed -> the OLT's value again */
+		u32 rp = g_lf.reprog;
+		expect(omci_api_lan_frame_extra_set(&ctx, 0, OMCID_OUTER_TAG_BYTES) == 0 && g_lf.cfg[0].max_frame_size == 1540 &&
+		       g_lf.gpe.pdu_size_max_eth == 1536 && g_lf.reprog == rp && get_be16(me->data + 7) == 1536,
+		       "11 outer tag placed -> LAN limit 1540, GPE 1536, attribute 8 holds 1536, no port set-up");
+		set_be16(v, 1522);
+		expect(set11(&ctx, &mib, 10, 0x0100, v, 2, &r) == OMCI_MR_OK && g_lf.cfg[0].max_frame_size == 1526 &&
+		       g_lf.gpe.pdu_size_max_eth == 1522 && get_be16(me->data + 7) == 1522,
+		       "11 max frame 1522 while the outer tag is placed -> LAN 1526, GPE 1522, attribute 8 1522");
+		expect(omci_api_lan_frame_extra_set(&ctx, 0, 0) == 0 && g_lf.cfg[0].max_frame_size == 1522 && g_lf.reprog == rp,
+		       "11 outer tag removed -> LAN limit 1522 again, no port set-up");
+		set_be16(v, 1536);
+		expect(set11(&ctx, &mib, 10, 0x0100, v, 2, &r) == OMCI_MR_OK && g_lf.cfg[0].max_frame_size == 1536,
+		       "11 max frame 1536 again");
+	}
 	/* a read-only attribute in a Set -> ATTR_FAILED */
 	v[0] = 1;
 	expect(set11(&ctx, &mib, 11, 0x4000, v, 1, &r) == OMCI_MR_ATTR_FAILED, "11 Set sensed type (RO) -> ATTR_FAILED");

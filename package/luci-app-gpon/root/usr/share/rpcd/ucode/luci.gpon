@@ -110,6 +110,11 @@
 //                                       `code`, or code pending past 15 s
 //   ubus call luci.gpon assist_undo '{"id","force"?}'   fixes.uc undo(id, {force}) the same way
 //   ubus call luci.gpon guard_set '{"enabled":true|false}'   gpon.onu.olt_fw_guard '1'/'0' (#485's firmware guard)
+//   ubus call luci.gpon rescue_get '{"refresh":false}'   W1461 LR1, the last-resort settings: fixes.uc rescue_get over assist_get's
+//                                       cached diagnosis — { stuck, settings[] } (omci-utils-ng src/assist/CODES.md §8)
+//   ubus call luci.gpon rescue_try '{"key","value"?,"confirm"?}'   fixes.uc rescue_try(key, value, {i_understand}) in a fork of
+//                                       rpcd, as assist_apply: a FIX (the finding's own when one proposes it); CODES.md §6's results
+//   ubus call luci.gpon rescue_undo '{"key","force"?}'   fixes.uc rescue_undo(key, {force}) the same way
 // What the OLT asked for (TASKS #622, DECISIONS D35 / D36) — the OLT-REQUESTS-BEGIN block:
 //   ubus call luci.gpon olt_requests    omcid's /var/run/omci-ng/olt_requests.json section (STATUS_SCHEMA §25: the ME 158
 //                                       commands it answered and never ran, the newest software download, the pretence),
@@ -144,7 +149,7 @@
 //   ubus call luci.gpon events_get '{"slow":false}'   Under the hood's record: events.json's TEXT (PLOAM timeline, alarms,
 //                                       the optic FSM; STATUS_SCHEMA §9) and, with slow:true, the newest SLOW sample's document
 //                                       (live_slow: its shaper_state and tcont_grant) — { events: text|null, slow: text|null }
-//   ubus call luci.gpon software_get    /etc/openwrt_release, kernel, image and IOP versions, uptime, modules, packages (cached)
+//   ubus call luci.gpon software_get    /etc/openwrt_release, kernel, image and IOP versions, uptime, packages (cached)
 //   ubus call luci.gpon slot_inspect '{"slot":0|1,"force":false}'   what is on a flash slot (`omng slot_inspect`, on demand,
 //                                       cached per slot + uImage/rootfs key; the SLOT-INSPECT-BEGIN block, TASKS #498 phase 4)
 //   ubus call luci.gpon uboot_inspect   U-Boot's partition, read-only (`omng uboot_inspect`: version, size, md5/sha256, the
@@ -1135,7 +1140,11 @@ function info() {
 	const sl = slot_names();
 	const pid = omcid_pid();
 	const olt = olt_vendor_now(pid);                // omcid.json's olt (TASKS #632 N1.1 / N2.3)
-	const pw = npw_show(env.nPassword);
+	let pw = npw_show(env.nPassword);
+	// ten 0x00 bytes are a password of their own (an operator's ONT may hold exactly that, and the owner may have typed it):
+	// shown as its bytes, never as "not set" — that is for a unit whose env holds no nPassword (owner, 2026-12-04)
+	if (pw && pw.fmt == 'text' && pw.value == '')
+		pw = { fmt: 'hex', value: '00000000000000000000' };
 	// D37 (#621 Step 3, W804): the LOID pair omcid presents — the saved option when omcid took it (omcid.json identity.sources.logical
 	// = 'uci'), the env when omcid says so ('env' / 'refused'); with no document (omcid not running): omcid's own rule, the saved
 	// option if it holds text, else the env
@@ -1563,7 +1572,8 @@ function parse_key_profile(out) {
 	}
 	for (let c in bitrows)
 		if (by[c[1]] && match(c[2], /^0x[0-9a-f]+$/))
-			push(by[c[1]].bits, { bit: hex(substr(c[2], 2)), known: c[4] == '1', label: key_text_field(c[6]) });
+			push(by[c[1]].bits, { bit: hex(substr(c[2], 2)), known: c[4] == '1', label: key_text_field(c[6]),
+				helps: key_text_field(c[12]) });   /* (W1461 LR2: the last-resort sentence, under the switch in the profile editor) */
 	return { groups: groups, cells: cells, facts: facts };
 }
 
@@ -1933,6 +1943,59 @@ function assist_undo(id, force, done) {
 	if (!m)
 		return { ok: false, error: LIB.assist.error ? 'the assistant failed: ' + LIB.assist.error : 'not_installed', what: ASSIST_LIB };
 	return assist_write(m.F.undo, id, { force: force === true || force === 1 || force === '1' }, done);
+}
+
+// W1461 LR1: THE LAST-RESORT SETTINGS (omci-utils-ng src/assist/CODES.md §8) — the list over this process's cached diagnosis
+// (assist_get: the findings that propose a setting, the stage the line is stuck at), and a try / an undo through the fix path in
+// a fork (assist_write): nothing here decides or writes a setting
+const RESCUE_KEY_RE = /^([a-z_]+\.[a-z_]+\.[a-z0-9_]+|iop:0x[0-9a-f]{2})$/;
+function rescue_get(refresh, hw) {
+	const m = assist_modules();
+	if (!m)
+		return { error: LIB.assist.error ? 'failed' : 'not_installed', what: ASSIST_LIB, detail: LIB.assist.error };
+	const d = assist_get(refresh, hw);
+	let r = null, err = null;
+	try {
+		r = m.F.rescue_get(assist_opts({ doc: (type(d) == 'object' && type(d.findings) == 'array') ? d : null, read_json: doc_read }));
+	} catch (e) { err = sprintf('%s', e.message ?? e); }
+	return (type(r) == 'object') ? r : { error: 'failed', what: ASSIST_LIB + '/fixes.uc', detail: err };
+}
+
+// a try's value: a string (a flag '1' / '0', a number as its digits, '' = the default) of printable ASCII, at most 256 bytes (16
+// VLAN translation pairs fit) -> null (fine) or the error text — the fix's own option validator judges it after
+function rescue_value_error(v) {
+	if (v == null)
+		return null;
+	if (type(v) != 'string')
+		return 'value must be a string';
+	if (length(v) > 256)
+		return 'value is longer than 256 characters';
+	for (let i = 0; i < length(v); i++)
+		if (ord(v, i) < 32 || ord(v, i) > 126)
+			return 'value must be printable ASCII';
+	return null;
+}
+
+function rescue_try(key, value, confirm, done) {
+	if (type(key) != 'string' || !match(key, RESCUE_KEY_RE))
+		return { ok: false, error: 'not a setting name' };
+	const bad = rescue_value_error(value);
+	if (bad)
+		return { ok: false, error: bad };
+	const m = assist_modules();
+	if (!m)
+		return { ok: false, error: LIB.assist.error ? 'the assistant failed: ' + LIB.assist.error : 'not_installed', what: ASSIST_LIB };
+	return assist_write((k, o) => m.F.rescue_try(k, value ?? '', o), key,
+		{ i_understand: confirm === true || confirm === 1 || confirm === '1' }, done);
+}
+
+function rescue_undo(key, force, done) {
+	if (type(key) != 'string' || !match(key, RESCUE_KEY_RE))
+		return { ok: false, error: 'not a setting name' };
+	const m = assist_modules();
+	if (!m)
+		return { ok: false, error: LIB.assist.error ? 'the assistant failed: ' + LIB.assist.error : 'not_installed', what: ASSIST_LIB };
+	return assist_write(m.F.rescue_undo, key, { force: force === true || force === 1 || force === '1' }, done);
 }
 
 // #485's guard reads gpon.onu.olt_fw_guard at every call ('0' = off, anything else = on): nothing to restart
@@ -2400,17 +2463,10 @@ function software_get() {
 	const st = stat(PP_ROOT + '/lib/apk/db/installed') ?? stat(PP_ROOT + '/usr/lib/opkg/status');
 	const key = st ? sprintf('%d.%d', st.mtime, st.size) : '-';
 	if (!sw_cache || key != sw_key) {
-		const mods = [];
-		for (let line in split(readfile(PP_ROOT + '/proc/modules') ?? '', '\n')) {
-			const m = match(line, /^([^ ]+) /);
-			if (m)
-				push(mods, m[1]);
-		}
 		sw_cache = {
 			openwrt: kv_file(readfile(PP_ROOT + '/etc/openwrt_release')),
 			kernel: trim(readfile(PP_ROOT + '/proc/sys/kernel/osrelease') ?? '') || null,
 			iop_version: iop_version(PP_ROOT),
-			modules: mods,
 			packages: sw_packages()
 		};
 		sw_key = key;
@@ -2463,6 +2519,12 @@ function svcmap_gem_args(path) {
 
 function qos_hw_gem_args() {
 	return svcmap_gem_args(QOS_HW_SVCMAP);
+}
+
+// the assistant's view of the chip's GEM map (#503): the cached walk's gem_ports while one is held, never a new walk — ONE home for
+// assist_get and rescue_get (W1461 LR2: the two methods had a copy each)
+function qos_hw_assist() {
+	return qos_hw_src != null ? { gem_ports: qos_hw_gems, read_up: qos_hw_ts } : null;
 }
 
 function qos_hw_get() {
@@ -3491,12 +3553,12 @@ const methods = {
 
 	// the Connection page (ASSIST-BEGIN block): read ACL = assist_get, services, tv; trace_get / trace_pcap = the
 	// OMCI recording's downloads, on the PON Logger page since TASKS #710;
-	// write ACL = assist_apply, assist_undo, guard_set
+	// write ACL = assist_apply, assist_undo, guard_set (W1461 LR1: + rescue_try, rescue_undo; read: + rescue_get)
 	assist_get: {
 		args: { refresh: false },
 		// #503: the QoS panel's cached chip answer (QOS-HW block), never a new walk
 		call: function(req) { const a = req.args ?? {};
-			return assist_get(a.refresh === true || a.refresh === 1, qos_hw_src != null ? { gem_ports: qos_hw_gems, read_up: qos_hw_ts } : null); }
+			return assist_get(a.refresh === true || a.refresh === 1, qos_hw_assist()); }
 	},
 
 	services: { call: function() { return services_get(); } },       // TASKS #672: omcid's Service Map
@@ -3523,6 +3585,23 @@ const methods = {
 	guard_set: {
 		args: { enabled: true },
 		call: function(req) { const a = req.args ?? {}; return guard_set(a.enabled); }
+	},
+
+	// W1461 LR1: the last-resort settings — read ACL rescue_get; write ACL rescue_try, rescue_undo (fixes.uc's fix path)
+	rescue_get: {
+		args: { refresh: false },
+		call: function(req) { const a = req.args ?? {};
+			return rescue_get(a.refresh === true || a.refresh === 1, qos_hw_assist()); }
+	},
+
+	rescue_try: {
+		args: { key: 'key', value: 'value', confirm: false },
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => rescue_try(a.key, a.value, a.confirm, done)); }
+	},
+
+	rescue_undo: {
+		args: { key: 'key', force: false },
+		call: function(req) { const a = req.args ?? {}; return deferred(req, (done) => rescue_undo(a.key, a.force, done)); }
 	},
 
 	// TASKS #622 (OLT-REQUESTS block): read ACL = olt_requests; write ACL = olt_fw_forget, olt_fw_image_delete

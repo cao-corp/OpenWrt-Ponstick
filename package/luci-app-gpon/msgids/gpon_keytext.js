@@ -7,18 +7,43 @@
 // gpon.onu.uni_type
 _('Whether the operator\'s own ONT is a fibre box with a separate router behind it, or one box that is both. Some OLTs expect one of the two and refuse the other: choose what the operator\'s ONT is.\nTechnical names: PPTP (an Ethernet port, for a separate router) and VEIP (a virtual port inside a router box). Each has its own MIB template; MIB Template (Expert mode) offers other operators\' variants, and the MIB page shows the one in use.');
 _('It changes only what the OLT sees; the services reach the router either way.');
+_('Port type presented to the OLT');
+_('The line registers, but the OLT refuses the module\'s Ethernet port.');
+_('Presents the Ethernet port as a PPTP Ethernet UNI (ME 11) or as a VEIP (ME 329), each with its own MIB template.');
 // gpon.onu.mib_file
 _('Each port type has one template that is used automatically. The other shipped templates are variants of other operators\' ONTs: another Ethernet port slot, other upstream schedulers, phone ports. Choose one only when a setup guide for this line names it; the MIB page shows the template in use.');
+_('MIB template');
+_('The line registers, but the OLT keeps asking for parts this module does not have.');
+_('Loads another MIB template from /etc/mibs: another port numbering, other upstream schedulers or phone ports in the MIB the OLT uploads.');
 // gpon.onu.omcc_version
 _('The OMCI protocol version the module announces, as a decimal number. A version set here is announced and also run by the module. Switched off, the model\'s or the maker\'s own is announced (Huawei: 133), else 160, and the module runs 160, the G.988 baseline. 161-164 are later G.988 versions; 176-180 also announce the extended message set. Run by the module, 161-164 and 177-180 add, among other things, IPv6 (MLD) multicast and, unless the model states its own, ONU-G\'s logical ONU ID attributes in the upload; 128-134 and 150 (G.984.4) use the older VLAN filter table, which for some operations filters one direction only.\nChange it only if the operator\'s own ONT reports another value.');
+_('OMCC version');
+_('The OLT switches the module off again and again shortly after registering it.');
+_('Sets the OMCC version the module reports in ONU2-G (attribute 2) and runs, for example 128 (0x80) instead of the model\'s or the maker\'s own.');
 // gpon.onu.pon_slot
 _('The OLT finds the module\'s Ethernet port by an address: the slot it sits in and the port on that slot — slot 1, port 1 here. Operators whose own ONTs number the port differently (slot 10 is common) look for it there. The services reach the router either way: only what the OLT sees changes.\nLeave it empty unless the Connection page says the OLT requested another slot; it then names the number to enter.\nThe number is written into the MIB file omcid loads (the Ethernet port, its card and its downstream queues).');
+_('Ethernet port slot');
+_('The line registers, but the OLT looks for the Ethernet port in another place.');
+_('Moves the Ethernet port and the entities of its slot (ME 11, 329, 264 and the related ones) from slot 1 (0x01PP) to the given slot in the MIB the OLT uploads.');
 // gpon.onu.veip_layout
 _('How the OLT finds the virtual port (VEIP).\nStock: slot 1 (0x0101), as in the original firmware.\nPRX126 / 8311: slot 14 (0x0e01), as on the WAS-110 module with the 8311 firmware. Choose it only when the operator\'s line expects that module.\nThe services reach the router either way; only what the OLT sees changes. Ignored when a MIB template is chosen explicitly; "Ethernet Port Slot" below, when set, gives the slot instead of 14.');
+_('VEIP layout');
+_('The line registers, but the OLT looks for the virtual port at slot 14.');
+_('With a VEIP and the automatic template, numbers the VEIP (ME 329) 0x0E01 and sets its TCP/UDP config pointer to 0xFFFF.');
 // gpon.onu.ip_hosts
 _('Some OLTs (ZTE) provision several internet connections on the ONT, one per IP host. This module offers one; it answers for the extra ones as the device it presents would, and the Connection page offers the number when it matters.\nThe extra IP hosts only answer the operator: the module runs no connection on them, the router does.');
+_('IP hosts offered');
+_('The line registers, but the OLT keeps retrying settings for more internet connections than the module offers.');
+_('Adds IP host config data instances (ME 134) to the MIB the OLT uploads, up to 10; the module runs no interface on the added ones.');
 // gpon.onu.olt_fw_download
 _('Some operators push their own firmware to the module. This firmware never installs it: the current firmware and settings are kept.\nDownload and keep it (default): the module checks the download and keeps a copy in memory when there is room; it can be downloaded from the Connection page. When the OLT then requests that it start, the module reports the new version, so the OLT does not send it again. Nothing is written to flash.\nRefuse: the module reports the download as failed; some OLTs then resend it repeatedly.');
+// gpon.onu.olt_fw_version
+_('When the operator pushes a firmware, the module reads its version from the image where it can and reports it to the OLT, as the operator\'s ONT would after installing it. When the version could not be read (the Connection page says so), or reads wrong, enter the version that firmware reports on the operator\'s own ONT. It applies at once to the image the OLT last pushed, and to the next push.\n"\\xHH" writes a byte that cannot be typed.');
+_('Firmware version to report');
+_('The OLT pushes the same firmware to the module again and again.');
+_('Sets the version the software image (ME 7) reports for the image the OLT last pushed, where the version read from the image is missing or wrong.');
+// gpon.onu.olt_image_sink
+_('The module never installs a firmware the operator pushes. With this set, it sends each one, as it arrives, to a computer you choose: tcp://HOST:PORT (a listener such as nc -l PORT > image.bin), tftp://HOST/NAME (a TFTP server that accepts uploads) or ftp://USER:PASS@HOST/DIR/ (an FTP server). Any size works: nothing has to fit in the module\'s memory. The computer must be listening before the push starts. The Connection page shows how the last one went. Empty (default): nothing is sent; the firmware can still be fetched with ssh root@MODULE omng olt_image follow --wait > image.bin.');
 // gpon.onu.vendor_id
 _('The maker code the OLT reads, for example HWTC (Huawei), ALCL (Nokia/Alcatel-Lucent) or ZTEG (ZTE). Where to find it: the first 4 letters of the serial number on the operator\'s ONT. Switched off, the model\'s value is sent.\n"\\xHH" writes a byte that cannot be typed; "\\0" pads at the end.');
 // gpon.onu.equipment_id
@@ -46,14 +71,23 @@ _('A recovery window: during these seconds after boot the module stays off the o
 _('Every message exchanged with the OLT is kept in full, with its time, in a 128 KiB log in RAM, lost at reboot. The Connection and MIB pages read it.\nReports and recordings "for sharing" always leave out the serial number, the LOID and the passwords; without consent to personal data, reports also mask identity and address values and keep the service structure.');
 // gpon.onu.mgmt_vlan
 _('Some operators run a separate management VLAN on the line and give internet service only once the module has an address on it. Enter that VLAN here (not the internet VLAN): the module requests an address on it itself, and the router\'s traffic is not affected.\nSet it here, not under Network › Interfaces (changes made there are reverted). Leave empty to turn it off.');
+_('Management VLAN');
+_('The line is registered, but no service starts until the module itself has an address on a management VLAN.');
+_('Terminates the given VLAN on the module with a DHCP client of its own, apart from the router\'s traffic.');
 // sfp_eeprom.default.allow_host_boot_env
 _('A host router can send commands through the module\'s EEPROM (time of day, serial console). Some of them would also change how the module boots.\nOff (default): the module applies the rest, refuses the boot changes and logs that it did. On: it applies those too.');
 // sfp_eeprom.default.a0_br_nominal
 _('The bit rate the module tells the router (EEPROM page A0h, in units of 100 Mbit/s). This module was made saying 1.2 Gbit/s although it runs at 2.5 Gbit/s, so a router that trusts that value links at 1 Gbit/s.\nAutomatic (empty, the default): 2.5 Gbit/s, unless the U-Boot setting sgmii_mode makes the link 1 Gbit/s.\nFactory: what the module was made with.\nIf the router does not link after a change, choose Factory.');
+_('Speed shown to the router');
+_('The router links at 1 Gbit/s on a 2.5 Gbit/s port.');
+_('Sets the nominal bit rate of EEPROM page A0h (byte 12, in units of 100 Mbit/s), which a router may trust to choose its link speed.');
 // sfp_eeprom.default.write_protect
 _('A router can write into the module\'s EEPROM and so change the identity and settings it reads back. With protection on, the module refuses those writes; the router can still use the user area and switch the laser off. The original firmware leaves this off.');
 // sfp_eeprom.default.a0_source
 _('Automatic (the default): when it starts, before it answers anything, the module asks on the router\'s own I2C bus whether another device answers at A0h. If one does, the router reads the identity from it, unless it is a blank chip (every byte 0xFF): the emulated EEPROM then answers through it. If none does, from the emulated EEPROM; if the bus gives no clear answer, the emulation waits for the router\'s first read and answers only if nobody else does.\nThe module\'s own EEPROM chip: the emulated identity is switched off and the fields above no longer reach the router. Ignored when nothing else answers at A0h, since the router would then get no identity at all.\nEmulated: the router reads the emulated identity. Ignored beside a chip that holds valid module data, since both would answer at once.');
+_('Identity source');
+_('The router does not recognise the module, or reads the wrong identity from it.');
+_('Chooses what answers the router at EEPROM page A0h, the board\'s own EEPROM chip or the emulated one, instead of the choice made at start.');
 // gpon.onu.nSerial
 _('The serial number the OLT checks to recognise the module. Copy it from the label of the operator\'s ONT: 4 letters and 8 hex digits (HWTC1234ABCD), or the 16-digit form (485754431234ABCD), converted automatically.\nLeave it empty to keep the serial number stored in the module now. A serial number the router writes into the module replaces this setting.\nTwo devices with the same serial number on one fibre conflict: disconnect the operator\'s ONT first.');
 // gpon.onu.ploam_password
@@ -64,17 +98,29 @@ _('Text: the password as typed, up to 10 characters; a shorter one is padded wit
 // gpon.onu.uvlan
 _('Frames arriving untagged from the router are tagged with this VLAN towards the operator, and the tag is removed on the way back.\nLeave empty and the module decides: it keeps the operator\'s own rule when that reaches a service, and otherwise finds the VLAN itself (the Connection page shows which). Set a value only to override it.\nEnter "u" to forward them without a tag.');
 // gpon.onu.tvlan
-_('Maps VLANs on the router side to VLANs on the operator side, as comma-separated pairs "router:operator".\nExample 2:41,3:43,4:u,5:44@5,x:46 — router VLAN 2 goes out as operator VLAN 41, 3 as 43, 4 untagged, 5 as 44 with 802.1p priority 5, and operator VLAN 46 is not delivered to the router.\nVLAN 0-4094, "u" = untagged, "@0-7" = priority, "@8" = the router\'s priority, "x:V" = do not deliver operator VLAN V. At most 16 pairs.\nUntagged frames from the router pass unchanged unless a PVID is set.');
+_('Maps VLANs on the router side to VLANs on the operator side, as comma-separated pairs "router:operator".\nExample 2:41,3:43,4:u,5:44@5,x:46 — router VLAN 2 goes out as operator VLAN 41, 3 as 43, 4 untagged, 5 as 44 with 802.1p priority 5, and operator VLAN 46 is not delivered to the router.\nVLAN 0-4094, "u" = untagged, "@0-7" = priority, "@8" = the router\'s priority, "x:V" = do not deliver operator VLAN V. At most 16 pairs.\n"S.V:V" (for example 200.41:41) delivers operator VLAN V double-tagged: the router receives V inside an outer VLAN S (TPID 0x8100) and sends it the same way; the module removes VLAN S before the operator.\nUntagged frames from the router pass unchanged unless a PVID is set.');
+_('VLAN translation');
+_('A service is set up, but nothing it sends reaches the OLT.');
+_('Re-marks the service\'s upstream 802.1p priority (router:operator@priority) to one for which the OLT\'s 802.1p mapper (ME 130) has a GEM port.');
 // gpon.onu.vlandebug
 _('For troubleshooting: the commands the settings service runs, and their failures, go to Status › System Log each time it runs, and so do the GPON monitor\'s commands during its first five rounds after start-up. Leave off otherwise.');
 // gpon.onu.disable_rx_los_status
 _('On (default): the module always reports the signal present to the router, so the LAN link and this page stay reachable without fibre.\nOff: it reports loss of signal while the fibre is down, as the original firmware did; many routers then take the port down.\nApplied immediately on Save & Apply.');
 // gpon.onu.ignore_rx_loss
 _('Tells the driver to ignore "PLOAM Rx - message lost" events instead of restarting the link. Switch it on only if the system log shows that message together with short disconnections, and off again if the disconnections do not stop.');
+_('Ignore PLOAM receive losses');
+_('The line drops for a moment again and again, and the system log shows lost PLOAM messages.');
+_('Makes the driver ignore events of lost PLOAM messages instead of restarting the link.');
 // gpon.onu.o1_watchdog
 _('Arms the ONU driver\'s "stuck in O1" watchdog. It fires when an optical signal is present but the ONU stays in the O1 (initial) state — it cannot lock onto the OLT\'s downstream signal — for about 2 minutes. The module then logs "Reboot forced due GTC stuck in O1" and reboots cleanly.\nIt does not fire on a plain fibre loss (no light), nor while the ONU is registering or registered (O2-O5).\nOff by default: if the cause persists after the restart (for example a degraded or incompatible fibre signal), the module keeps rebooting every few minutes. Only calibrated modules can arm it. Applied immediately on Save & Apply.');
+_('Reboot when light is present but unsynchronised');
+_('Light is present, but the module does not start registering until it is restarted.');
+_('Reboots the module after about 2 minutes in O1 (no downstream synchronisation) while light is present.');
 // gpon.onu.lan_watchdog
 _('The module always watches the LAN port and logs "LAN upstream traffic stuck!" when upstream traffic stops right after receive errors.\nOn: it then reboots once.\nOff (default): it only logs it, at most once a minute (the original firmware froze until the hardware watchdog reset it). A burst of bad frames followed by one quiet second can trip the check, and a reboot would drop a working link. Applied immediately on Save & Apply.');
+_('Reboot when LAN upstream is stuck');
+_('Traffic from the router stops after receive errors, and only a restart brings it back.');
+_('Reboots the module once when the driver finds the LAN upstream path stuck after receive errors.');
 // gpon.onu.lan_policer
 _('Limits the traffic from the LAN to the module itself (this web page, SSH). The original firmware limited it to about 1,000 frames per second, which can make pages stall.\nOff (default): no limit.\nOn: the two values below apply.\nThe router\'s internet traffic never takes this path. Applied immediately on Save & Apply.');
 // gpon.onu.lan_policer_cir
@@ -83,8 +129,14 @@ _('The sustained rate of the limit, in the packet engine\'s own unit (not bit/s)
 _('How much may arrive at once above the rate before frames are dropped, in the packet engine\'s own unit. Empty = 240000, the original firmware\'s value. From 1 to 1048575.');
 // gpon.onu.sn_power_cycling
 _('For an OLT that requests serial numbers but never registers the module: the transmit power may reach it too weak or too strong.\nOn: until the module is registered, it steps its power (full, −3 dB, −6 dB, full again) every 10 serial number responses, starting from the level the OLT requested. The OLT\'s later power commands are obeyed as usual.\nOff (default): the power stays at the level the OLT requested, as in the original firmware. On an OLT that already receives the module, stepping only slows registration. Applied immediately on Save & Apply.');
+_('Discovery power stepping');
+_('The line never gets past Registered: the OLT asks for the serial number but never accepts the module.');
+_('Until an ONU-ID is assigned, steps the launch power full, -3 dB and -6 dB every 10 serial number responses.');
 // gpon.onu.start_offset
 _('Operators\' equipment places this module\'s upstream data in one of two ways.\nAutomatic (default): when the OLT\'s grants are being refused, the module adapts its upstream timing by itself.\nAs the original firmware: only when the OLT restarts the module\'s registration.\nAlways with the header offset / Always without an offset: force one timing; use one only if Automatic does not find the right timing by itself.\nApplied immediately on Save & Apply.');
+_('Upstream grant timing');
+_('The upload is far below the plan, and the line does not drop.');
+_('Forces the BW-map start offset scheme (with the header offset, without an offset, or changed only on deactivation) instead of the automatic one.');
 // gpon.onu.start_offset_learn
 _('The module remembers the upstream timing that worked with this OLT and starts with it at the next start; it then keeps checking and changes it by itself if the OLT needs another.\nOff: every start begins as the original firmware does.\nTaken at the next start.');
 // gpon.onu.pon_load_sweep
@@ -107,12 +159,18 @@ _('A one-shot action: when a delay is set below, Save & Apply reboots the module
 _('Seconds to wait before the one-shot reboot. 60-300 is recommended.');
 // gpon.onu.tryreboot
 _('Reboots the module when it stays unregistered (out of O5, the operation state) after the fibre is connected, up to the attempt limit below. Off by default.');
+_('Reboot when not registered');
+_('The line stays unregistered for long periods after the fibre is connected, and a restart brings it back.');
+_('Reboots the module when it stays out of O5 with the fibre connected, up to the number of attempts set on ONU Configuration.');
 // gpon.onu.totalrebootwait
 _('How many consecutive checks must find the ONU out of O5 before it reboots. 5-10 is recommended.');
 // gpon.onu.totalreboottry
 _('Maximum number of automatic reboots while the ONU cannot reach O5, after which it stops trying. 5-10 is recommended.');
 // gpon.onu.lct_restart_try
 _('When both addresses below stop answering, switches the module\'s LAN port (its link to the router) off for 5 seconds and on again. Needs both addresses, and "Checks Before LAN Port Restart" and "LAN Port Restart Attempts" of at least 1. Off by default.');
+_('Restart LAN port when unreachable');
+_('The link to the router stops passing traffic, and only a link restart brings it back.');
+_('Switches the LAN port off for 5 seconds and on again when both track addresses set on ONU Configuration stop answering.');
 // gpon.onu.total_lct_try
 _('Maximum number of LAN port restarts until the monitor itself restarts; after that the failures are only logged. 0 or empty: never restarted. 5-10 is recommended.');
 // gpon.onu.total_lct_wait
@@ -129,10 +187,19 @@ _('After 5 losses of the fibre signal within the window below, once the signal h
 _('The 5 losses must fall within this many seconds, and the signal must be back before this time, counted from the first of them, has passed. 10-86400; default 600 (10 minutes). Read by the monitor service.');
 // gpon.onu.cop_reboot
 _('Reboots the module when the packet engine\'s self-check reports an error. Off by default: the error is only logged.');
+_('Reboot on COP error');
+_('Traffic stops while the packet engine keeps reporting a self-check error.');
+_('Reboots the module when the packet engine\'s COP check reports an error, instead of only logging it.');
 // gpon.onu.fifo_overflow_action
 _('When the GPON service stops reading the driver\'s events (PLOAM, alarms, link changes), its queue overflows and the kernel log shows "FIFO[device] overflow". This decides what happens after more than 25 new such lines.\nRestart the GPON service (default): the module registers with the OLT again, at most once every 5 minutes.\nReboot the module: the whole module restarts (about 75 seconds), as the original firmware did.\nOnly log it: one log line per episode, nothing else.\nApplied within a second on Save & Apply.');
+_('On event queue overflow');
+_('The module keeps losing the OLT while the system log shows event queue overflows.');
+_('Chooses what follows an overflow of the driver\'s event queue (FIFO overflow): restart the GPON service, reboot the module, or only log it.');
 // gpon.onu.enable_txstatus
 _('When the laser stays off after an emergency stop from the OLT (O7) or after power saving, the monitor switches it back on; a laser switched off on purpose, or already off when the monitor started, stays off. Leave this off unless the laser is known to stay off by itself: it emits invisible infrared light.');
+_('Laser auto re-enable');
+_('The line does not come back after the OLT stopped the module, because the laser stays off.');
+_('The monitor switches the laser back on when it finds it off after an emergency stop (O7) or power saving.');
 // gpon.onu.rebootlog
 _('Saves a debug log to /root/ before an automatic reboot, so the cause can be read afterwards. It is written to flash, so enable it only while investigating.');
 // gpon.onu.olt_fw_guard
@@ -141,14 +208,24 @@ _('On: the GPON service cannot write firmware to flash or choose which firmware 
 _('Off: only the safety net is off. The module still never installs the operator\'s firmware.');
 // iop_mask 0x01 multicast
 _('TV: pass channel requests the OLT has not authorised, and forward TV whatever VLAN it arrives on');
+_('TV is set up, but the channels the router asks for do not play.');
+_('Forwards multicast without regard to its VLAN and carries channel requests the multicast profile marks unauthorised.');
 // iop_mask 0x02 tcont_keep
 _('Keep an upstream channel (T-CONT) when the OLT releases it');
+_('The upload stops after a while although the line stays registered.');
+_('Keeps a T-CONT whose Alloc-ID the OLT sets to 0xFF or 0xFFFF instead of deleting it.');
 // iop_mask 0x04 ds_discard
 _('Once a VLAN rule changes upstream tags, drop downstream traffic no rule matches (not on Huawei or Alcatel-Lucent OLTs)');
+_('The router receives traffic of VLANs no service uses.');
+_('Makes every downstream default rule of the extended VLAN tagging (ME 171) discard once an upstream rule changes tags, except on Huawei and Alcatel-Lucent OLTs.');
 // iop_mask 0x08 ds_no_prio
 _('Downstream VLAN rules ignore the priority bits (802.1p) when matching');
+_('Some downstream traffic does not reach the router while the rest does.');
+_('Clears the priority match of every downstream extended VLAN rule (ME 171), so the rules no longer match on 802.1p.');
 // iop_mask 0x10 rate_x125
 _('The OLT\'s speed limits are in kbit/s: multiply them by 125');
+_('A service runs at a small fraction of the plan, about 1/125 of it.');
+_('Reads the GEM traffic descriptor\'s CIR and PIR (ME 280) as kbit/s instead of bytes/s, multiplying them by 125.');
 // iop_mask 0x20 common_ip
 _('Common IP handling for VLAN rules, with Layer 2 metering only');
 // the identity's tables (common/profile_fields.h: `config_onu keys` group / cell / word / fact rows)
@@ -240,6 +317,8 @@ _('Power saving, newer layout');
 _('Power saving is reported in the newer layout; the module itself never sleeps.');
 _('Optical test of any kind');
 _('Any optical test the OLT asks for runs the self test.');
+_('Activation keeps the commit');
+_('When the OLT activates the other software image, the module reports it running and keeps the committed one, as this model does. Until the OLT commits it, a restart of the module comes back on the committed image.');
 _('Card identity');
 _('The ONT version on every card');
 _('The ONT version, vendor ID and equipment ID on every card');

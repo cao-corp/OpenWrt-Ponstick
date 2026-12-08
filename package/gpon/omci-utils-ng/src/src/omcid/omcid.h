@@ -687,6 +687,10 @@ struct omci_ctx {
 	u32 iop_mask;
 	u32 omcc_mask;
 	struct omcid_portmap { u8 cnt_lport; u8 map[11]; } portmap;
+	/* W1457 UC (TASKS #835): WHO stated iop_mask — OMCID_IOP_BY_* (omcid_qos.h): the owner (his custom profile's item, a
+	 * command line's -i, the CLI's iop_mask_set), the model in force, or nobody (the default 0). Read by the traffic
+	 * descriptors' unit (omcid_td_unit_decide: an OWNER's bit 0x10 outranks what the line shows). 0 = nobody */
+	u8  iop_by;   /* enum { OMCID_IOP_BY_NONE, OMCID_IOP_BY_MODEL, OMCID_IOP_BY_OWNER } below */
 	/* ---- (framework, 2026-10-13; appended) ----
 	 * the per-FILE seam (omci_api_issue_fd): stock2's omci_api holds four fds (api+8 onu, +12 optic, +16 onu event fd,
 	 * +20 optic event fd) and issues the event enable / OMCI-MT enable / test mode on +16 and the optic event enable on
@@ -695,6 +699,10 @@ struct omci_ctx {
 	int  (*dev_issue_fd)(struct omci_ctx *ctx, int fd, u32 cmd, void *data, u32 size);
 	struct omcid_run run;
 };
+/* ctx->iop_by (W1457 UC). OMCID_CTX_IOP_BY: the member exists — a harness also built against an older tree that lacks it (the
+ * identity matrix's base, identequiv/identdump.c) sets it only under this macro */
+#define OMCID_CTX_IOP_BY 1
+enum { OMCID_IOP_BY_NONE = 0, OMCID_IOP_BY_MODEL = 1, OMCID_IOP_BY_OWNER = 2 };
 
 /* ================================================================================ omcid_omci.c — the OMCI codec */
 /* Decode a wire frame (buf,len) into *m, validating the device id, the MT range and the length. Returns 0, or -errno on

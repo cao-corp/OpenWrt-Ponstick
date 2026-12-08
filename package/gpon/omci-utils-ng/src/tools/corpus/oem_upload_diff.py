@@ -187,9 +187,9 @@ def resolve(ctx, spec):
 
 # ------------------------------------------------------------------------------------------------------------ the builds
 def shipped(ctx):
-    """[device name] of the library's model devices (src/presets/devices.d — a label device of labels.json carries no OEM
-    model of its own), in the compiled library's order"""
-    own = {f[:-5] for f in os.listdir(os.path.join(ctx.presets, "devices.d")) if f.endswith(".json")}
+    """[device name] of the library's model devices (src/presets/devices.d and the build variants they list — a label device of
+    labels.json carries no OEM model of its own), in the compiled library's order"""
+    own = {d["name"] for d in ctx.lib_dist.source(ctx.presets, labels=False)[0]}   # (W1462 FV2: a variant has no file)
     return [d["name"] for d in ctx.lib["devices"] if d["name"] in own]
 
 
@@ -198,8 +198,8 @@ def model_of(ctx, device):
     if len(dev) != 1 or not dev[0].get("model"):
         raise Broken("%s is no device with a model in the compiled library" % device)
     m = [x for x in ctx.lib["models"] if x["id"] == dev[0]["model"]][0]
-    src_dev = json.load(open(os.path.join(ctx.presets, "devices.d", device + ".json"), encoding="utf-8"))
-    src_model = json.load(open(os.path.join(ctx.presets, "models", src_dev["model"] + ".json"), encoding="utf-8"))
+    # (W1462 FV2: the source's device and model AS THE COMPILER HOLDS THEM — a build variant expanded, a delta model flattened)
+    src_dev, src_model = ctx.lib_dist.source_device(device, ctx.presets)
     return dev[0], m, src_dev, src_model
 
 

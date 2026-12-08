@@ -48,6 +48,13 @@ census = LISTEN (0xd0 / 0xd1) — and touches no I2C bus of its own:
                  processing before it gives up (the router reads the module)
   mon_unreadable the stats view exists but cannot be read, no early step -> the monitor sets up (d0 / d1: no census), enables
                  (W1298 §9 F14: "cannot read" is "never loaded" — the fail-safe direction)
+  snap_store     W1455 part EE2: the monitor after a free/free set-up -> env sfp_snapshot = both banks, the driver's A0h 0..255 and
+                 A2h 0..95, A2h 96..127 the not-ready block, CRC right; ONE env write, no other variable touched
+  snap_same      the monitor started twice -> the second writes nothing (count 0, the env byte-identical)
+  snap_a0_off    A0h OFF (a valid chip at 0x50) -> the snapshot serves A2h alone, A0h all 0
+  snap_listen    both banks LISTEN (census unknown) -> no snapshot, no write (only an address served is ever served early)
+  snap_once      EE2b: the start, then a reload that sets an A0h vendor field -> ONE snapshot write, holding the field
+  snap_unloaded  the set-up loads nothing (env unreadable) -> no snapshot, the env untouched
 Exit 0 all hold · 1 a property failed · 2 BROKEN PROBE (a run produced no rc).
   proc_enable_test.py --bin build/mips/sfp_i2c.sbx --work <.../build/scratch/sfp_i2c_sandbox>
                       --sandbox <sandbox_w472> [--keep] [--only SCENARIO,…]   (--only: run and judge those alone)
@@ -284,7 +291,60 @@ def scenarios():
             ("mon_unreadable", [("test", ["-a"], sd.CANNED + "; " + P + "; mkdir -p $R/cfg/w472/state/vpe1_stats",
                                  live_events(None))]),       # a directory: open() works, read() fails (EISDIR)
             ("mon_loaded", [("oprep", I, P + "; " + stats("free", "free", loaded="1 1")),
-                            ("test", ["-a"], sd.CANNED, live_events(None))])]
+                            ("test", ["-a"], sd.CANNED, live_events(None))]),
+            # W1455 part EE2: env sfp_snapshot, the monitor's (sfp_i2c.c sfp_snapshot_sync) — written once, then never again
+            ("snap_store", [("oprep", I, P + "; " + stats("free", "free", loaded="1 1")),
+                            ("test", ["-a"], sd.CANNED, live_events(None))]),
+            ("snap_same", [("oprep", I, P + "; " + stats("free", "free", loaded="1 1")),
+                           ("test", ["-a"], sd.CANNED, live_events(None)),
+                           ("test", ["-a"], sd.CANNED, live_events(None))]),
+            ("snap_a0_off", [("oprep", I, P + "; " + stats("occupied", "free", loaded="1 1") + "; " + chip()),
+                             ("test", ["-a"], sd.CANNED, live_events(None))]),
+            ("snap_listen", [("oprep", I, P + "; " + stats("unknown", "unknown", loaded="1 1")),
+                             ("test", ["-a"], sd.CANNED, live_events(None))]),
+            # EE2b: the served image changes twice in one run (the start, then a reload with an A0h vendor field) -> ONE write, of
+            # the last value (the settle rule; at the stop when it has not settled sooner)
+            ("snap_once", [("oprep", I, P + "; " + stats("free", "free", loaded="1 1")),
+                           ("test", ["-a"], sd.CANNED, [(3, ("file", "etc/config/sfp_eeprom",
+                                                             SFPE + b"\toption 'a0_vendor_name' 'EE2ONCE'\n")),
+                                                         (4, ("sig", signal.SIGHUP)), (10, ("sig", signal.SIGTERM))])]),
+            ("snap_unloaded", [("test", ["-a"], sd.CANNED + "; " + P + "; " + sd.BADCRC + "; " + stats("free", "free"),
+                                live_events(None))])]
+
+
+def snapshot(r):
+    """env sfp_snapshot of a run, decoded and checked against the driver's format (the OpenWrt tree's sfp_early.h): None when
+    absent; else (banks, a0 bytes, a2 bytes, problems[])"""
+    import base64, zlib
+    kv = (r or {}).get("env_after", (None,))[0] or {}
+    v = kv.get("sfp_snapshot")
+    if v is None:
+        return None
+    bad = []
+    try:
+        b = base64.b64decode(v, validate=True)
+    except Exception:
+        return 0, b"", b"", ["not base64"]
+    if len(v) != 528 or len(b) != 396:
+        return 0, b"", b"", ["length %d / %d" % (len(v), len(b))]
+    if b[:5] != b"SFPS\x01" or b[6:8] != b"\x01\x80":
+        bad.append("header %s" % b[:8].hex())
+    if zlib.crc32(b[:392]) & 0xffffffff != int.from_bytes(b[392:], "big"):
+        bad.append("crc")
+    a0, a2 = b[8:264], b[264:392]
+    if b[5] & 2 and a2[96:] != bytes(14) + b"\x01" + bytes(17):
+        bad.append("A2h 96..127 not the not-ready block: %s" % a2[96:].hex())
+    return b[5], a0, a2, bad
+
+
+def snap_matches(r, banks):
+    """the snapshot holds the banks named and, for each, exactly the driver's bytes (A0h 0..255, A2h 0..95), the others all 0"""
+    s = snapshot(r)
+    if not s or s[0] != banks or s[3]:
+        return False
+    a0, a2 = s[1], s[2]
+    d0, d1 = bytes(r["inst0"][1:257]), bytes(r["inst1"][1:97])
+    return (a0 == d0 if banks & 1 else a0 == bytes(256)) and (a2[:96] == d1 if banks & 2 else a2 == bytes(128))
 
 
 def run_all(a, binary, keep, verbose, only=None):
@@ -458,6 +518,29 @@ def run_all(a, binary, keep, verbose, only=None):
     r = res.get("mon_loaded")
     report("mon_loaded", r and enabled(r) and addr_sets(r) == [] and addr_sets(r, 1) == [] and not a1_loads(r) and
            SETUP not in r["syslog"], "the early step loaded: the monitor sets nothing up, enables", r)
+    # W1455 part EE2: the snapshot — ONE env write when it is new, none when it is unchanged, never a bank not served
+    r = res.get("snap_store")
+    report("snap_store", r and snap_matches(r, 3) and sd.writes_raw(r) == 1 and "snapshot stored" in r["syslog"] and
+           set((r["env_after"][0] or {})) - set((r["env_before"][0] or {})) == {"sfp_snapshot"},
+           "the monitor stores what the module serves: both banks, the driver's bytes, A2h not ready; ONE env write", r)
+    r = res.get("snap_same")
+    report("snap_same", r and snap_matches(r, 3) and sd.writes_raw(r) == 0 and r["envraw_after"] == r["envraw_before"],
+           "a second start over an unchanged EEPROM: the env not written (count 0, byte-identical)", r)
+    r = res.get("snap_a0_off")
+    report("snap_a0_off", r and snap_matches(r, 2) and sd.writes_raw(r) == 1,
+           "A0h off (another device at 0x50): the snapshot serves A2h alone, A0h all 0", r)
+    s = snapshot(res.get("snap_listen"))
+    r = res.get("snap_listen")
+    report("snap_listen", r and s is None and sd.writes_raw(r) == 0,
+           "both banks LISTEN (census unknown): no snapshot, no write — the early answer never serves a bank not served", r)
+    r = res.get("snap_once")
+    s = snapshot(r)
+    said = (r or {}).get("syslog", "").count("EEPROM: snapshot stored")
+    report("snap_once", r and snap_matches(r, 3) and said == 1 and s and s[1][20:27] == b"EE2ONCE",
+           "two changes of what is served in one run (start + a reload): ONE snapshot write, of the last value (%s)" % said, r)
+    r = res.get("snap_unloaded")
+    report("snap_unloaded", r and snapshot(r) is None and r["envraw_after"] == r["envraw_before"],
+           "nothing loaded (the env unreadable at the monitor's set-up): no snapshot, no write", r)
 
     if verbose:
         print("proc_enable_test: %d scenarios, %d FAIL, %d BROKEN" % (len(SCEN), bad, broken))

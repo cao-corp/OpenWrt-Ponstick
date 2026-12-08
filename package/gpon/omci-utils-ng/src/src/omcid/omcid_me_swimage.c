@@ -37,6 +37,8 @@
 #include "omcid_equip.h"
 #include "omcid_oltreq.h"
 #include "omcid_fwver.h"
+#include "omcid_swstream.h"     /* W1451 FWC: the stream out while it arrives */
+#include "omcid_fwfmt.h"   /* W1451 FWB: the container table + the shape scan */
 #include "omcid_config.h"   /* the configured software version (TASKS #621) */
 #include "omcid_persona.h"  /* TASKS #736: a template device's presented images */
 #include "str/str.h"
@@ -195,6 +197,19 @@ static void presented_basis(struct omcid_swdl_pretend *b)
 }
 static struct omcid_swdl_pretend g_basis;   /* presented_basis() of the snapshot in force (taken at each boot / reboot read) */
 
+/* ⛔ OMCID-FIX(swdl activate keeps commit) (W1462 SW; the owner, 2026-12-07: "yep I agree we try to be indistinguishable"): the
+ * model in force states whether its ONT's Activate leaves the commit where it was — the behaviour activate_keeps_commit, CIG's
+ * MecMgr in all three G-010G-R builds (W868 §6: MEC_SetNextActiveImg @0x43cd44 hands mec_CfgActiveCommitImg the activated row as
+ * the next active and the row already committed as the commit; AOCK55 / AOCK67 instruction-identical, W1462 SW §1). Off — every
+ * other identity — the Activate also commits, as stock2's (0x4417a6 fw_setenv committed_image). Never a family name compared. */
+static bool keeps_commit(void) { return omcid_persona_quirk(OMCID_PQ_ACTIVATE_KEEPS_COMMIT); }
+
+/* the kernel's boot id now (the boot_id hook): false = not known */
+static bool boot_now(u8 out[16])
+{
+	return g_hooks.boot_id && g_hooks.boot_id(g_hooks.user, out) == 0;
+}
+
 /* PRETEND: lay a persisted pretence over the presented snapshot — unless the picture it was made on moved under it */
 static void pretend_overlay(void)
 {
@@ -219,6 +234,29 @@ static void pretend_overlay(void)
 		if (g_hooks.pretend_save)
 			(void)g_hooks.pretend_save(g_hooks.user, NULL);
 		return;
+	}
+	/* OMCID-FIX(swdl activate keeps commit): an activation the OLT never committed lasts until the UNIT restarts — then it boots
+	 * its committed image (stock2: U-Boot boots committed_image, /proc/mtd names it; CIG: mec_InitMib's committed = (active ==
+	 * commit), W868 §6). Another boot id than the activation's, or a record without one (written before W1462 SW), = that
+	 * restart: the committed image runs, and the record says so from now on. No boot id readable = kept as written. */
+	if (p.active != p.committed) {
+		u8 now[16];
+		if (boot_now(now) && (!p.boot_set || memcmp(now, p.boot, sizeof now) != 0)) {
+			omcid_oltreq_log(OMCID_LOG_NOTICE, "[omcid] software image: the module restarted since the OLT activated image %u "
+					 "without committing it — image %u, the committed one, runs again (as the ONT boots it)", p.active,
+					 p.committed);
+			p.active = p.committed;
+			p.boot_set = false;
+			memset(p.boot, 0, sizeof p.boot);
+			/* nothing of the OLT's left to present (no image of its own, the slots the picture's own): the record goes */
+			if (!p.over && (p.active == 1u) == (g_basis.basis_active != 0) && (p.committed == 1u) == (g_basis.basis_committed != 0)) {
+				if (g_hooks.pretend_save)
+					(void)g_hooks.pretend_save(g_hooks.user, NULL);
+				return;
+			}
+			if (g_hooks.pretend_save)
+				(void)g_hooks.pretend_save(g_hooks.user, &p);
+		}
 	}
 	g_pr = p;
 	for (u32 img = 0; img < 2; img++) {
@@ -378,6 +416,9 @@ static struct swim_dl {
 	struct sha256 sha;
 	u8  head[64];
 	u8  tail[SWIM_TAIL];
+	/* W1451 FWB: what the instance held before the Start invalidated it — an image stored without a version keeps it */
+	u8  prev_ver[OMCID_SWIMAGE_VERSION_LEN];
+	bool prev_olt;
 } g_dl[2];
 static struct omcid_swdl_status g_st;     /* the newest download's record (the document) */
 static s32 g_cap_owner = -1;              /* the instance whose download writes the capture file, -1 none */
@@ -393,6 +434,12 @@ static u32 g_cap_gen;                     /* the g_st.gen of the download the fi
  * copy. ONE stream, like the ONE capture: a Start takes it over */
 static struct omcid_fwver_stream g_fs;
 static s32 g_fs_owner = -1;               /* the instance whose download feeds g_fs, -1 none */
+/* W1451 FWB: the container formats' tail and the shape scan, fed beside g_fs by the same owner (omcid_fwfmt.h) */
+static struct omcid_fwfmt_scan g_fx;
+/* W1451 FWB: gpon.onu.olt_fw_version — the owner's version for the instance the last download filled (NUL-padded; [0] 0 = none).
+ * It wins over a read one, at the End and when it is set later (omcid_swimage_owner_version) */
+static u8 g_owner_ver[OMCID_SWIMAGE_VERSION_LEN];
+static void swimage_present(const struct me *me, u8 *data);
 static u64 g_mem_next_ms;                 /* the tick's next MemAvailable read, CLOCK_MONOTONIC ms (0: not scheduled) */
 
 bool omcid_swimage_dl_state(u32 img, u32 *state, u32 *bytes, u32 *size)
@@ -435,6 +482,17 @@ static u32 now_s(void)
 static void st_publish(void)
 {
 	omcid_oltreq_swdl(&g_st);
+}
+
+/* W1451 FWC: the newest download's outcome to the stream's readers (omcid_swstream.h): every byte they got is the image when the
+ * outcome is stored / rejected and the CRC is the OLT's (the follower checks its own CRC against crc_olt) */
+static void stream_end(u32 img, const char *outcome)
+{
+	if (!pretend() || (s32)img != (s32)g_st.instance)
+		return;
+	omcid_swstream_dl_end(outcome, g_st.received, g_st.declared, g_st.crc_known ? (s64)g_st.crc_olt : -1,
+			      omcid_fwver_format_name(g_st.fw.format), g_st.have_version ? g_st.version : NULL,
+			      g_st.have_version ? omcid_fwver_source_name(g_st.fw.source) : "unknown");
 }
 
 /* the capture: one file at a time (omcid_sys_swdl.c: OMCID_SWDL_CAPTURE_PART while it downloads, renamed to
@@ -544,6 +602,16 @@ static void cap_drop_pressure(long kb)
 void omcid_swimage_tick(u64 now_ms)
 {
 	long kb;
+	{                                         /* W1451 FWC: the stream's readers / sink moved: the document says so */
+		static u32 seen;
+		struct omcid_swstream_status ss;
+		omcid_swstream_status(&ss);
+		if (ss.changes != seen) {
+			seen = ss.changes;
+			st_publish();
+			omcid_oltreq_publish();
+		}
+	}
 	if (g_cap_file == CAPF_NONE || !g_hooks.mem_kb) {
 		g_mem_next_ms = 0;
 		return;
@@ -585,8 +653,12 @@ static void take(u32 img, const u8 *p, u32 n)
 		}
 		if (dl->capturing && (!g_hooks.cap_write || g_hooks.cap_write(g_hooks.user, p, n) != 0))
 			cap_stop(img, false, "the capture file could not be written (tmpfs full?)", OMCID_SWDL_WHY_ERROR);
-		if ((s32)img == g_fs_owner)               /* OMCID-FIX(swdl stream version): kept or not, the window sees every byte */
+		if ((s32)img == g_fs_owner) {             /* OMCID-FIX(swdl stream version): kept or not, the window sees every byte */
 			omcid_fwver_stream_feed(&g_fs, p, n);
+			omcid_fwfmt_feed(&g_fx, p, n);        /* W1451 FWB: the container tail + the shape scan */
+		}
+		if ((s32)img == (s32)g_st.instance && g_st.state == SWIM_DOWNLOADING)
+			omcid_swstream_dl_data(p, n);         /* W1451 FWC: to the stream's readers — a copy into the ring, never a wait */
 	}
 	dl->bytes += n;
 	if ((s32)img == (s32)g_st.instance)
@@ -620,6 +692,7 @@ static void dl_expire(u32 img)
 			g_st.outcome = OMCID_SWDL_OUT_TIMEOUT;
 			g_st.t_end = now_s();
 			g_st.w_end = omcid_oltreq_wall();
+			stream_end(img, "timeout");
 			st_publish();
 			snprintf(line, sizeof line, "[omcid] OLT software download TIMEOUT: ME 7 instance %u, %u of %u bytes after "
 				    "15 minutes without an End; dropped", img, dl->bytes, dl->size);
@@ -639,6 +712,7 @@ static void dl_reset(void)
 			g_st.outcome = OMCID_SWDL_OUT_ABORTED;
 			g_st.t_end = now_s();
 			g_st.w_end = omcid_oltreq_wall();
+			stream_end(img, "aborted");
 			st_publish();
 			snprintf(line, sizeof line, "[omcid] OLT software download ABORTED: ME 7 instance %u, %u of %u bytes — a MIB "
 				    "reset ended it", img, g_dl[img].bytes, g_dl[img].size);
@@ -665,7 +739,9 @@ void omcid_swimage_config_reset(void)
 	g_cap_file = CAPF_NONE;
 	g_cap_gen = 0;
 	g_mem_next_ms = 0;
+	omcid_swstream_reset();
 	g_fs_owner = -1;
+	memset(g_owner_ver, 0, sizeof g_owner_ver);
 	g_mode = OMCID_SWDL_PRETEND;
 	g_tm = -1;
 }
@@ -774,7 +850,7 @@ static enum omci_result swimage_init_ex(struct omci_ctx *ctx, struct mib *mib, s
 
 /* ================================================================================ Start Software Download (19)
  * stock2 start_dl_action_handle 0x4237a0. Request: content[0] window size - 1, content[1..4] image size (BE). */
-static void start_pretend(struct me *me, struct swim_dl *dl, u8 window, bool extended)
+static void start_pretend(struct me *me, struct swim_dl *dl, u8 window, bool extended, const u8 pv[2][OMCID_SWIMAGE_VERSION_LEN])
 {
 	u32 img = img_of(me);
 	char why[96], line[320], lg[64];
@@ -797,6 +873,7 @@ static void start_pretend(struct me *me, struct swim_dl *dl, u8 window, bool ext
 	memset(dl->head, 0, sizeof dl->head);
 	memset(dl->tail, 0, sizeof dl->tail);
 	omcid_fwver_stream_init(&g_fs, dl->size);   /* OMCID-FIX(swdl stream version): whatever the memory rule decides below */
+	omcid_fwfmt_init(&g_fx, dl->size, pv[0], pv[1], true);   /* W1451 FWB: the shape of what both instances present now */
 	g_fs_owner = (s32)img;
 	/* ONE kept image at a time: this download replaces the capture (whoever held it) */
 	if (g_cap_owner >= 0)
@@ -843,6 +920,7 @@ static void start_pretend(struct me *me, struct swim_dl *dl, u8 window, bool ext
 	strlcpy(g_st.path, keep ? OMCID_SWDL_CAPTURE_PART : "", sizeof g_st.path);
 	g_st.t_start = now_s();
 	g_st.w_start = omcid_oltreq_wall();
+	omcid_swstream_dl_start((u8)img, extended, dl->size);   /* W1451 FWC: the readers attached now follow it */
 	st_publish();
 	lg[0] = 0;
 	if (keep && gave > 0)                     /* W857: the memory came from the logger's history */
@@ -876,6 +954,7 @@ static enum omci_result swim_start(struct omci_ctx *ctx, struct mib *mib, struct
 		g_st.outcome = OMCID_SWDL_OUT_ABORTED;
 		g_st.state = SWIM_IDLE;
 		g_st.t_end = now_s();
+		stream_end(img, "aborted");
 		st_publish();
 	}
 	if (ram_committed_or_active(me)) {                    /* 0x423816 / 0x42381c -> 3 */
@@ -888,16 +967,10 @@ static enum omci_result swim_start(struct omci_ctx *ctx, struct mib *mib, struct
 	/* 0x423834-0x42387e: baseline echoes the OLT's window (content[0]); an extended Start answers 4 whatever was asked */
 	window = req->extended ? 4u : (req->content_len ? req->content[0] : 0u);
 	size = be32_in(req, 1);
-	if (pretend() && size > OMCID_SWDL_SIZE_MAX) {
-		/* ⛔ OMCID-FIX(swdl capture) — the bound on the OLT's declared size: stock2 mallocs any size (0x440eb4) and answers
-		 * 1 when that fails, before any RAM change; ours answers that 1 for a size no image of this unit can have */
-		char line[160];
-		snprintf(line, sizeof line, "[omcid] OLT software download START refused: ME 7 instance %u, %u bytes declared "
-			    "(more than the unit's %u-byte flash)", img, size, OMCID_SWDL_SIZE_MAX);
-		put_rsp(rsp, OMCI_MR_PROC_ERR, window, 3);
-		omcid_oltreq_swdl_step(OMCI_ACT_SW_DL_START, me->instance, "start", OMCI_MR_PROC_ERR, OMCID_LOG_NOTICE, line);
-		return OMCI_MR_PROC_ERR;
-	}
+	/* ⛔ OMCID-FIX(swdl any size) (W1451 FWB, 2026-12-05): no size refusal — the original ONT takes whatever its operator pushes
+	 * (stock2 answers 1 only when its malloc of the whole image fails, 0x440eb4: a limit of ITS unit, not of the model). The RAM
+	 * copy is a separate decision (the memory rule, start_pretend); the answers never depend on it. Until W1451 a Start over
+	 * 16 MiB was answered 1 here (a 46 MB HWNP push could never be taken). */
 	dl->window = window;
 	dl->size = size;
 	dl->bytes = 0;                                        /* 0x423886 internal+20 = 0 */
@@ -911,12 +984,27 @@ static enum omci_result swim_start(struct omci_ctx *ctx, struct mib *mib, struct
 	 * and starts a thread (0x440af8 -> 0x440ab0) that runs `fw_setenv imageN_is_valid 0` — invalidating the U-Boot
 	 * fallback slot before a byte has arrived. Ours: no env write, ever; REFUSE holds no image at all, PRETEND streams the
 	 * bytes to a RAM file (start_pretend), never a malloc of the OLT's size. */
+	/* W1451 FWB: the versions both instances PRESENT now (the shape scan's input) and what this one held (an image stored without
+	 * a version keeps it), taken before the invalidation below */
+	u8 pv[2][OMCID_SWIMAGE_VERSION_LEN];
+	for (u32 i = 0; i < 2; i++) {
+		const struct me *m = mib_me_find(mib, OMCID_SWIMAGE_CLASS, (u16)i);
+		u8 d[OMCID_SWIMAGE_DATA_SIZE];
+		memset(pv[i], 0, sizeof pv[i]);
+		if (!m)
+			continue;
+		memcpy(d, m->data, sizeof d);
+		swimage_present(m, d);
+		memcpy(pv[i], d + OMCID_SWIMAGE_OFF_VERSION, OMCID_SWIMAGE_VERSION_LEN);
+	}
+	memcpy(dl->prev_ver, me->data + OMCID_SWIMAGE_OFF_VERSION, OMCID_SWIMAGE_VERSION_LEN);
+	dl->prev_olt = (g_olt & (1u << img)) != 0;
 	ram_invalidate(me);                                   /* 0x4238e0-0x4238ec: RAM is_valid 0, version zeroed */
 	mib_data_sync_bump(mib);                              /* 0x4238ee -> 0x40c3c8 (ONU-Data(2) attr 1 ++) */
 	dl_arm(dl);                                           /* 0x423924: 900000 ms */
 	dl->state = SWIM_DOWNLOADING;                         /* 0x423958 internal+16 = 1 */
 	if (pretend())
-		start_pretend(me, dl, window, req->extended);
+		start_pretend(me, dl, window, req->extended, (const u8 (*)[OMCID_SWIMAGE_VERSION_LEN])pv);
 	put_rsp(rsp, OMCI_MR_OK, window, 3);                  /* 0x42395a content[0] = 0 */
 	return OMCI_MR_OK;
 }
@@ -1051,11 +1139,24 @@ static bool head_cramfs(const struct swim_dl *dl)
 	return dl->size >= 4u && (m == 0x28cd3d45u || m == 0x453dcd28u);
 }
 
+/* the version's text for a log line: "…" escaped, or "unknown" */
+static void ver_words(const struct omcid_fwver *fw, bool known, char *out, u32 cap)
+{
+	char v[OMCID_OLTREQ_TEXT];
+	if (!known) {
+		snprintf(out, cap, "version unknown (%s)", fw->why ? omcid_fwver_why_text(fw->why) : "no reader found one");
+		return;
+	}
+	(void)omcid_oltreq_escape(fw->version, OMCID_SWIMAGE_VERSION_LEN, v, sizeof v);
+	snprintf(out, cap, "version \"%s\" (%s%s)", v, omcid_fwver_source_name(fw->source), fw->derived ? ", derived" : "");
+}
+
 static enum omci_result end_pretend_ok(struct mib *mib, struct me *me, struct swim_dl *dl, struct omci_rsp *rsp)
 {
 	u32 img = img_of(me);
-	char why[96], fwhy[160], line[300], ver[OMCID_OLTREQ_TEXT], sha[17];
+	char why[96], line[360], vw[160], sha[17], fmtw[40];
 	bool pass = store_check(dl, why, sizeof why), mine = dl->capturing, from_copy = false;
+	bool streamed = (s32)img == g_fs_owner;
 	struct omcid_fwver *fw = &g_st.fw;
 	(void)mib;
 	g_st.have_hdr = dl->size >= sizeof dl->head;
@@ -1070,26 +1171,40 @@ static enum omci_result end_pretend_ok(struct mib *mib, struct me *me, struct sw
 	 * below reads the complete file (stock2 unlinks its /tmp file on a failed store, 0x440e44 — ours keeps it for the user) */
 	cap_stop(img, true, NULL, OMCID_SWDL_WHY_NONE);
 	memset(fw, 0, sizeof *fw);
-	fwhy[0] = 0;
+	/* ⛔ OMCID-FIX(swdl stored whatever the format) — its bound (omcid_swimage.h OMCID_SWDL_IMAGE_MIN, W1451 FWC): an image shorter
+	 * than the shortest header a reader needs is NOT stored — the failure arm exactly as before W1451 (stock2's callback 0x423670
+	 * failure arm @0x4236ea: is_valid 0, version zeroed, state 0; End 6 now, the re-sent End 1), whatever the owner's key says; the
+	 * bytes stay kept for the user as that arm kept them. MEO's 2-byte push to instance 1 answered so on r682 and was not retried. */
+	if (dl->size < OMCID_SWDL_IMAGE_MIN) {
+		fw->format = OMCID_FWVER_FMT_UNKNOWN;
+		fw->why = OMCID_FWVER_WHY_TOO_SHORT;
+		g_st.have_version = false;
+		memset(g_st.version, 0, sizeof g_st.version);
+		for (u32 i = 0; i < 8; i++)
+			snprintf(sha + 2 * i, 3, "%02x", g_st.sha256[i]);
+		ram_invalidate(me);
+		dl->state = SWIM_IDLE;
+		g_st.state = SWIM_IDLE;
+		g_st.outcome = OMCID_SWDL_OUT_REJECTED;
+		stream_end(img, "rejected");
+		snprintf(line, sizeof line, "[omcid] OLT software download END: ME 7 instance %u, %u bytes, CRC %08x ok, but %u bytes: %s: not "
+			    "stored, ME 7 reports it invalid as the vendor's store would; sha256 %s…; %s", img, dl->size, g_st.crc_ours, dl->size,
+			    omcid_fwver_why_text(OMCID_FWVER_WHY_TOO_SHORT), sha,
+			    g_st.kept ? "kept in RAM: " OMCID_SWDL_CAPTURE_FILE : "not kept");
+		st_publish();
+		omcid_oltreq_swdl_step(OMCI_ACT_SW_DL_END, me->instance, "rejected", OMCI_MR_DEVICE_BUSY, OMCID_LOG_NOTICE, line);
+		/* stock2 answers 6 while its store thread runs; the re-sent End finds state 0 and answers 1 (0x4234c4) */
+		put_rsp(rsp, OMCI_MR_DEVICE_BUSY, 0, 2);
+		return OMCI_MR_DEVICE_BUSY;
+	}
 	if (pass) {
 		/* reader 1, stock2's: the version is the uImage trailer's 14 bytes (0x440e04) */
 		fw->format = OMCID_FWVER_FMT_UIMAGE;
 		fw->source = OMCID_FWVER_SRC_UIMAGE_TRAILER;
 		memcpy(fw->version, dl->tail + 24, OMCID_SWIMAGE_VERSION_LEN);
 	} else {
-		/* ⛔ OMCID-FIX(swdl cramfs version) — stock2's store refuses every image that is not a MIPS uImage (0x440d88 /
-		 * 0x440dc2), so an OLT pushing a CIG / Nokia-ALU ONT image (a bare big-endian cramfs: the tester report of
-		 * 2026-10-17) would never see its version reported and would push again. D36 ("allow the download to run … fake the
-		 * firmware version on the next boot"): reader 2 takes that version from the cramfs's /etc/sys.cfg SWVER= line
-		 * (omcid_fwver.c, bounded: the input is the OLT's) and the store "succeeds" as for a uImage. The bytes are only READ —
-		 * never installed, never executed. No version readable = stock2's refusal, unchanged.
-		 * ⛔ OMCID-FIX(swdl stream version) (W850): reader 2 reads ON THE STREAM (g_fs, fed by take() whether or not the memory
-		 * rule kept the copy), so the End, the Activate and ME 7's version are the same for a kept, a refused and a dropped
-		 * capture; until W850 it read the kept copy only, and a unit resting under the reserve (the live one at r658) refused
-		 * every cramfs push — End 6 then 1, Activate 3, the OLT never seeing its version. The kept copy is read only when the
-		 * stream could not decide for a reason the whole file can overcome (no stream for this instance, a byte gone by, a
-		 * bound of the window). */
-		bool streamed = (s32)img == g_fs_owner;
+		/* ⛔ OMCID-FIX(swdl cramfs version) + OMCID-FIX(swdl stream version) (W850): reader 2, a cramfs's /etc/sys.cfg SWVER,
+		 * read ON THE STREAM; the kept copy only when the stream could not decide for a reason the whole file overcomes */
 		bool readable = mine && g_cap_file == CAPF_FILE && g_hooks.cap_read;
 		pass = streamed && omcid_fwver_stream_result(&g_fs, fw);
 		if (!pass && readable && (!streamed || fw->why == OMCID_FWVER_WHY_PASSED || fw->why == OMCID_FWVER_WHY_LIMIT)) {
@@ -1100,65 +1215,134 @@ static enum omci_result end_pretend_ok(struct mib *mib, struct me *me, struct sw
 		}
 		if (!streamed && !readable && head_cramfs(dl))
 			fw->format = OMCID_FWVER_FMT_CRAMFS;
-		if (!pass) {
-			if (fw->format == OMCID_FWVER_FMT_CRAMFS)
-				snprintf(fwhy, sizeof fwhy, "%s", omcid_fwver_why_text(fw->why));
-			else if (fw->why == OMCID_FWVER_WHY_NO_FORMAT)
-				snprintf(fwhy, sizeof fwhy, "%s, nor a cramfs", why);
-			else
-				snprintf(fwhy, sizeof fwhy, "%s; %s", why, omcid_fwver_why_text(fw->why));
+		/* ⛔ OMCID-FIX(swdl container version) (W1451 FWB): the container table (omcid_fwfmt.h), then the shape scan — both on the
+		 * stream, in bounded memory, whatever the image's size */
+		if (!pass && streamed && fw->format != OMCID_FWVER_FMT_CRAMFS) {
+			u32 hn;
+			const u8 *h = omcid_fwver_stream_head(&g_fs, &hn);
+			struct omcid_fwver t;
+			bool ran;
+			memset(&t, 0, sizeof t);
+			if (omcid_fwfmt_table(h, hn, &g_fx, &t)) {
+				*fw = t;
+				pass = true;
+			} else if (t.format) {
+				*fw = t;                                  /* a known container without a readable version */
+			}
+			if (!pass) {
+				t = *fw;
+				if (omcid_fwfmt_shape(&g_fx, &t, &ran)) {
+					*fw = t;
+					pass = true;
+				} else if (ran && t.why == OMCID_FWVER_WHY_AMBIGUOUS) {
+					fw->why = t.why;
+				}
+			}
 		}
 	}
+	/* the owner's value wins over a read one (gpon.onu.olt_fw_version) */
+	if (g_owner_ver[0]) {
+		memcpy(fw->version, g_owner_ver, OMCID_SWIMAGE_VERSION_LEN);
+		fw->source = OMCID_FWVER_SRC_OWNER;
+		fw->derived = false;
+		fw->why = OMCID_FWVER_WHY_NONE;
+		pass = true;
+	}
+	if (!fw->format)
+		fw->format = OMCID_FWVER_FMT_UNKNOWN;
 	g_st.have_version = pass;
 	memcpy(g_st.version, fw->version, OMCID_SWIMAGE_VERSION_LEN);
-	(void)omcid_oltreq_escape(g_st.version, 14, ver, sizeof ver);
 	for (u32 i = 0; i < 8; i++)
 		snprintf(sha + 2 * i, 3, "%02x", g_st.sha256[i]);
+	/* ⛔ OMCID-FIX(swdl stored whatever the format) (W1451 FWB, 2026-12-05): the CRC and the size decide, as on the original ONT —
+	 * an image whose CRC and size match is STORED and valid (End 6, the re-sent End 0: stock2's state-3 arm) whether or not a
+	 * version could be read. stock2's store refused every image that is not a MIPS uImage (0x440d88 / 0x440dc2 -> the callback's
+	 * failure arm, End 6 then 1): a limit of ITS store, which an operator pushing its own ONT's firmware never meets on the
+	 * original. With a version: it goes into ME 7 (stock2 0x4236e0). Without one: the instance keeps the version text it had
+	 * before the Start (the owner can state the right one: gpon.onu.olt_fw_version). Ours writes NO flash slot and NO env —
+	 * stock2's mtd write / fw_setenv 0x4412a4 / 0x440ab0 are deliberately not implemented (OMCID-FIX(swdl no env write)). */
+	me->data[OMCID_SWIMAGE_OFF_VALID] = 1;
 	if (pass) {
-		/* ⛔ OMCID-FIX(swdl capture): the store "succeeds" as on the vendor's unit — stock2's callback 0x423670 success
-		 * arm: RAM is_valid 1, the image's version into the ME (memcpy 14 @0x4236e0), state 3 (stored). Ours writes NO
-		 * flash slot and NO env — stock2's mtd write / fw_setenv 0x4412a4 / 0x440ab0 are deliberately not implemented
-		 * (OMCID-FIX(swdl no env write)): the bytes stay in RAM. */
-		me->data[OMCID_SWIMAGE_OFF_VALID] = 1;
 		memcpy(me->data + OMCID_SWIMAGE_OFF_VERSION, g_st.version, OMCID_SWIMAGE_VERSION_LEN);
 		g_olt |= 1u << img;
-			memcpy(g_img[img].sha, g_st.sha256, 32);
-		g_img[img].size = dl->size;
-		dl->state = SWIM_STORED;
-		g_st.state = SWIM_STORED;
-		g_st.outcome = OMCID_SWDL_OUT_OK;
-		if (fw->format == OMCID_FWVER_FMT_UIMAGE) {
-			char nm[OMCID_OLTREQ_TEXT];
-			(void)omcid_oltreq_escape(dl->head + 32, 32, nm, sizeof nm);   /* the uImage name: 32 bytes at 32 */
-			snprintf(line, sizeof line, "[omcid] OLT software download END: ME 7 instance %u, %u bytes, CRC %08x ok, "
-				    "uImage \"%s\" arch %u, version \"%s\", sha256 %s…; %s — never installed", img, dl->size,
-				    g_st.crc_ours, nm, dl->head[29], ver, sha,
-				    g_st.kept ? "kept in RAM: " OMCID_SWDL_CAPTURE_FILE : "not kept");
-		} else {
-			snprintf(line, sizeof line, "[omcid] OLT software download END: ME 7 instance %u, %u bytes, CRC %08x ok, "
-				    "cramfs (%s-endian at %u), /etc/sys.cfg SWVER \"%s\" (%s), sha256 %s…; %s — never installed", img,
-				    dl->size, g_st.crc_ours, fw->big_endian ? "big" : "little", fw->offset, ver,
-				    from_copy ? "read from the kept copy" : "read as it arrived", sha,
-				    g_st.kept ? "kept in RAM: " OMCID_SWDL_CAPTURE_FILE : "not kept");
-		}
 	} else {
-		/* the store fails as stock2's would (0x440cc0 -> -1; the callback's failure arm @0x4236ea: is_valid 0, version
-		 * zeroed, state 0) — the bytes, CRC-good, stay kept for the user (stock2 unlinks its /tmp file, 0x440e44) */
-		ram_invalidate(me);
-			dl->state = SWIM_IDLE;
-		g_st.state = SWIM_IDLE;
-		g_st.outcome = OMCID_SWDL_OUT_REJECTED;
-		snprintf(line, sizeof line, "[omcid] OLT software download END: ME 7 instance %u, %u bytes, CRC %08x ok, but %s: "
-			    "no version to report, ME 7 reports it invalid as the vendor's store would; sha256 %s…; %s", img, dl->size,
-			    g_st.crc_ours, fwhy, sha, g_st.kept ? "kept in RAM: " OMCID_SWDL_CAPTURE_FILE : "not kept");
+		memcpy(me->data + OMCID_SWIMAGE_OFF_VERSION, dl->prev_ver, OMCID_SWIMAGE_VERSION_LEN);
+		if (dl->prev_olt)
+			g_olt |= 1u << img;
+	}
+	memcpy(g_img[img].sha, g_st.sha256, 32);
+	g_img[img].size = dl->size;
+	dl->state = SWIM_STORED;
+	g_st.state = SWIM_STORED;
+	g_st.outcome = OMCID_SWDL_OUT_OK;
+	stream_end(img, "stored");
+	ver_words(fw, pass, vw, sizeof vw);
+	if (fw->format == OMCID_FWVER_FMT_UIMAGE) {
+		char nm[OMCID_OLTREQ_TEXT];
+		(void)omcid_oltreq_escape(dl->head + 32, 32, nm, sizeof nm);   /* the uImage name: 32 bytes at 32 */
+		snprintf(line, sizeof line, "[omcid] OLT software download END: ME 7 instance %u, %u bytes, CRC %08x ok, uImage \"%s\" "
+			    "arch %u, %s, sha256 %s…; stored; %s — never installed", img, dl->size, g_st.crc_ours, nm, dl->head[29], vw, sha,
+			    g_st.kept ? "kept in RAM: " OMCID_SWDL_CAPTURE_FILE : "not kept");
+	} else {
+		if (fw->format == OMCID_FWVER_FMT_CRAMFS)
+			snprintf(fmtw, sizeof fmtw, "cramfs (%s-endian at %u)", fw->big_endian ? "big" : "little", fw->offset);
+		else if (fw->format == OMCID_FWVER_FMT_UNKNOWN)
+			snprintf(fmtw, sizeof fmtw, "format unknown (first bytes %02x%02x%02x%02x)", dl->head[0], dl->head[1], dl->head[2],
+				 dl->head[3]);
+		else
+			snprintf(fmtw, sizeof fmtw, "%s", omcid_fwver_format_name(fw->format));
+		snprintf(line, sizeof line, "[omcid] OLT software download END: ME 7 instance %u, %u bytes, CRC %08x ok, %s, %s%s, sha256 "
+			    "%s…; stored; %s — never installed", img, dl->size, g_st.crc_ours, fmtw, vw,
+			    from_copy ? ", read from the kept copy" : streamed ? ", read as it arrived" : "", sha, g_st.kept ? "kept in RAM: " OMCID_SWDL_CAPTURE_FILE : "not kept");
 	}
 	st_publish();
-	omcid_oltreq_swdl_step(OMCI_ACT_SW_DL_END, me->instance, pass ? "end" : "rejected", OMCI_MR_DEVICE_BUSY,
-			       OMCID_LOG_NOTICE, line);
-	/* stock2 answers 6 while its store thread runs (0x4235c4); the OLT re-sends End: 0 once stored (state 3, 0x4234c8),
-	 * 1 once failed (state 0) */
+	omcid_oltreq_swdl_step(OMCI_ACT_SW_DL_END, me->instance, "end", OMCI_MR_DEVICE_BUSY, OMCID_LOG_NOTICE, line);
+	/* stock2 answers 6 while its store thread runs (0x4235c4); the OLT re-sends End: 0 once stored (state 3, 0x4234c8) */
 	put_rsp(rsp, OMCI_MR_DEVICE_BUSY, 0, 2);
 	return OMCI_MR_DEVICE_BUSY;
+}
+
+/* W1451 FWB: gpon.onu.olt_fw_version, the owner's version (omcid_swimage.h) */
+void omcid_swimage_owner_version(struct mib *mib, const u8 *v, u32 n)
+{
+	u8 nv[OMCID_SWIMAGE_VERSION_LEN];
+	u32 img;
+	struct me *m;
+	char line[200], t[OMCID_OLTREQ_TEXT];
+	memset(nv, 0, sizeof nv);
+	if (v)
+		memcpy(nv, v, n < sizeof nv ? n : sizeof nv);
+	if (!memcmp(nv, g_owner_ver, sizeof nv))
+		return;
+	memcpy(g_owner_ver, nv, sizeof nv);
+	if (!nv[0] || !pretend() || !g_st.any || g_st.outcome != OMCID_SWDL_OUT_OK || !mib)
+		return;
+	img = g_st.instance & 1u;
+	m = mib_me_find(mib, OMCID_SWIMAGE_CLASS, (u16)img);
+	if (!m || !m->data[OMCID_SWIMAGE_OFF_VALID])
+		return;
+	memcpy(m->data + OMCID_SWIMAGE_OFF_VERSION, nv, sizeof nv);
+	g_olt |= 1u << img;
+	memcpy(g_st.version, nv, sizeof nv);
+	memcpy(g_st.fw.version, nv, sizeof nv);
+	g_st.fw.source = OMCID_FWVER_SRC_OWNER;
+	g_st.fw.derived = false;
+	g_st.fw.why = OMCID_FWVER_WHY_NONE;
+	g_st.have_version = true;
+	if (g_pr.valid) {                     /* an Activate / Commit since: the pretence carries the owner's version from now on */
+		g_pr.over |= (u8)(1u << img);
+		memcpy(g_pr.ver[img], nv, sizeof nv);
+		memcpy(g_pr.sha256[img], g_img[img].sha, 32);
+		g_pr.size[img] = g_img[img].size;
+		omcid_oltreq_pretend(&g_pr);
+		if (g_hooks.pretend_save)
+			(void)g_hooks.pretend_save(g_hooks.user, &g_pr);
+	}
+	st_publish();
+	(void)omcid_oltreq_escape(nv, OMCID_SWIMAGE_VERSION_LEN, t, sizeof t);
+	snprintf(line, sizeof line, "[omcid] OLT software image %u: ME 7 now reports the owner's version \"%s\" (gpon.onu.olt_fw_version)",
+		 img, t);
+	omcid_oltreq_log(OMCID_LOG_NOTICE, "%s", line);
 }
 
 static enum omci_result swim_end(struct omci_ctx *ctx, struct mib *mib, struct me *me,
@@ -1207,6 +1391,7 @@ static enum omci_result swim_end(struct omci_ctx *ctx, struct mib *mib, struct m
 			g_st.outcome = bad_crc ? OMCID_SWDL_OUT_CRC : OMCID_SWDL_OUT_SIZE;
 			g_st.t_end = now_s();
 			g_st.w_end = omcid_oltreq_wall();
+			stream_end(img, bad_crc ? "crc_mismatch" : "size_mismatch");
 			st_publish();
 			if (bad_crc)
 				snprintf(line, sizeof line, "[omcid] OLT software download END: ME 7 instance %u, CRC mismatch (OLT "
@@ -1307,11 +1492,12 @@ static void pretend_make(struct mib *mib, u32 active, u32 committed)
 	/* over 0: the OLT activated / committed a REAL slot (no image of its own — sudo's OLT, W868: image 0 already presented its
 	 * planned version). The record then holds the slots alone; at the re-registration pretend_overlay moves only the flags and
 	 * every instance keeps the version it presented, as a real ONU rebooted into that slot reports it. */
+	/* OMCID-FIX(swdl activate keeps commit): running another image than the committed one holds for THIS boot of the unit */
+	if (p.active != p.committed)
+		p.boot_set = boot_now(p.boot);
 	g_pr = p;
 	omcid_oltreq_pretend(&g_pr);
 }
-
-static void swimage_present(const struct me *me, u8 *data);
 
 static enum omci_result swim_activate(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 				      const struct omci_msg *req, struct omci_rsp *rsp)
@@ -1319,9 +1505,10 @@ static enum omci_result swim_activate(struct omci_ctx *ctx, struct mib *mib, str
 	u32 img = img_of(me);
 	enum omci_result r;
 	struct me *other;
-	char ver[OMCID_OLTREQ_TEXT], line[300];
+	char ver[OMCID_OLTREQ_TEXT], line[360], cw[96];
 	u8 shown[OMCID_SWIMAGE_DATA_SIZE];
 	int sv = -1, rr = -1;
+	u32 committed = img_of(me);
 	(void)ctx; (void)req;
 	if (!pretend()) {
 		/* ⛔ OMCID-FIX(swdl no activate)
@@ -1340,15 +1527,21 @@ static enum omci_result swim_activate(struct omci_ctx *ctx, struct mib *mib, str
 	}
 	/* ⛔ OMCID-FIX(swdl pretend) — Activate: stock2's success arm (0x423360-0x4233b4): this instance's RAM is_active 1, the
 	 * other's 0, the MIB data sync bumped, answer 0. Its api call 0x44175c is NOT made: no SRAM register, no
-	 * `fw_setenv committed_image`, no reboot. Instead the PRETENCE: this slot running and (as the vendor's activate also
-	 * commits, 0x4417a6) committed, saved so the next omcid start — the re-registration below — reports it; the real
-	 * flash slots, the env and the running image are untouched. */
+	 * `fw_setenv committed_image`, no reboot. Instead the PRETENCE: this slot running and committed — as the vendor's
+	 * activate also commits, 0x4417a6 — or, OMCID-FIX(swdl activate keeps commit), under a model whose ONT keeps the commit,
+	 * the slot committed before (the one the OLT reads committed now); saved so the next omcid start — the re-registration
+	 * below — reports it; the real flash slots, the env and the running image are untouched. */
 	me->data[OMCID_SWIMAGE_OFF_ACTIVE] = 1;
 	other = mib_me_find(mib, OMCID_SWIMAGE_CLASS, (u16)(me->instance ^ 1u));
 	if (other)
 		other->data[OMCID_SWIMAGE_OFF_ACTIVE] = 0;
 	mib_data_sync_bump(mib);
-	pretend_make(mib, img, img);
+	if (keeps_commit()) {
+		committed = me->data[OMCID_SWIMAGE_OFF_COMMITTED] == 1 ? img
+			    : other && other->data[OMCID_SWIMAGE_OFF_COMMITTED] == 1 ? img ^ 1u
+			    : g_pr.valid ? g_pr.committed : (g_boot.committed[1] ? 1u : 0u);
+	}
+	pretend_make(mib, img, committed);
 	if (g_hooks.pretend_save)
 		sv = g_hooks.pretend_save(g_hooks.user, &g_pr);
 	if (g_hooks.reregister)
@@ -1358,9 +1551,13 @@ static enum omci_result swim_activate(struct omci_ctx *ctx, struct mib *mib, str
 	memcpy(shown, me->data, sizeof shown);
 	swimage_present(me, shown);
 	(void)omcid_oltreq_escape(shown + OMCID_SWIMAGE_OFF_VERSION, OMCID_SWIMAGE_VERSION_LEN, ver, sizeof ver);
+	if (committed == img)
+		snprintf(cw, sizeof cw, "%u running + committed", img);
+	else
+		snprintf(cw, sizeof cw, "%u running, %u stays committed (as the model's ONT) until the OLT commits", img, committed);
 	snprintf(line, sizeof line, "[omcid] OLT ACTIVATE image %u (\"%s\"%s): PRETENDED, nothing installed, real image %u "
-		    "runs; ME 7: %u running + committed%s; %s", img, ver, (g_olt & (1u << img)) ? ", OLT's" : ", a real slot",
-		    g_boot.ractive[1] ? 1u : 0u, img, sv == 0 ? " (saved)" : " (NOT saved)",
+		    "runs; ME 7: %s%s; %s", img, ver, (g_olt & (1u << img)) ? ", OLT's" : ", a real slot",
+		    g_boot.ractive[1] ? 1u : 0u, cw, sv == 0 ? " (saved)" : " (NOT saved)",
 		    rr == 0 ? "re-registering in 10 s" : "NO re-registration started");
 	omcid_oltreq_swdl_step(OMCI_ACT_SW_ACTIVATE, me->instance, "activate", OMCI_MR_OK, OMCID_LOG_NOTICE, line);
 	put_rsp(rsp, OMCI_MR_OK, 0, 1);

@@ -10,8 +10,9 @@ Line format (one record per line, values escaped: \\\\ = backslash, \\n = newlin
   xparse addip A0 A1 · xdiff N=V · xdiffdel N · xfind LEVEL CODE[:ARG] · xexpand S TEXT · end
   batch NAME · btext ESCAPED · bok 1|0 · bitem N=V | N · end
   allow NAME 0|1|2|3 · base ENVNAME HASH (followed by that env's env lines and "endbase")
-  sf NAME · (env and fact lines as in a case) · smode fast|fast-only|stock · cok 1|0 · cwhy TEXT · cdiff N=V · cdiffdel N ·
-  end      (W735: the C-only "sf" section, config_onu uboot_sf's composer)
+  sf NAME · (env and fact lines as in a case) · smode fast|fast-only|stock|defaults · cok 1|0 · cwhy TEXT · cdiff N=V ·
+  cdiffdel N · end      (W735: the C-only "sf" section, config_onu uboot_sf's composer; mode defaults = W1453 BD's
+  cu_defaults_compose, config_onu uboot_defaults: W735's fast batch + bootdelay 3 -> 1)
   hex V|- TEXT     (W1186: the "uboot_hex" section — cu_uboot_hex(TEXT) = V, decimal, or refused "-"; TEXT escaped, to the end)
   slotimg PATH SIZE ok kind kernel reason NAME
 A token or value holding whitespace where the format cannot carry it is refused here (BROKEN VECTOR, rc 2).

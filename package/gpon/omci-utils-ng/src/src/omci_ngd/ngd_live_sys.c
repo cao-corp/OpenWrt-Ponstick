@@ -86,6 +86,7 @@ static struct ngd_live DL;
 static bool drop_on;
 static u64 drop_due;
 static void (*drop_fn)(u32 kind, u64 t_ms, const s32 *v);
+static void (*slow_fn)(const struct ngd_live_ring *R, u32 c_rx, u32 c_state);   /* TASKS #878: the Rx-dip rule */
 /* pebuf: pe_live's worst case is 786 B with W653's lines (§3.1); gtcabuf: gtc_alarm's ~1.8 KB (§2.1) */
 static char statbuf[16384], membuf[4096], smallbuf[256], cpubuf[4096], irqbuf[8192], pebuf[2048], onustbuf[8192], pidbuf[512],
 	gtcabuf[4096];
@@ -1012,6 +1013,14 @@ static void sample_fast(u64 now)
 	if (L.fast_due <= now) L.fast_due = now + NGD_LIVE_FAST_MS;   /* late: no burst of catch-up samples */
 }
 
+/* the SLOW ring's column of a row id (NGD_LIVE_MAX: the row is not kept there) */
+static u32 slow_col(const char *id)
+{
+	for (u32 c = 0; c < L.slow.ncol; c++)
+		if (!strcmp(L.row[L.slow.col[c]].id, id)) return c;
+	return NGD_LIVE_MAX;
+}
+
 /* a SLOW sample: while FAST runs, the SLOW rows are read now and the FAST / MID rows come from the FAST reads of the interval
  * (the aggregate); without FAST every row is read now */
 static void sample_slow(u64 now)
@@ -1030,6 +1039,7 @@ static void sample_slow(u64 now)
 		for (u32 c = 0; c < NGD_DROP_COLS; c++) dv[c] = drop_lrow[c] < L.nrow ? v[drop_lrow[c]] : NGD_LIVE_NULL;
 		drop_fn(60u, now, dv);
 	}
+	if (slow_fn && L.slow.t) slow_fn(&L.slow, slow_col("optic.rx_nw"), slow_col("pon.state"));
 	shaper_tick(now);                                 /* W650: before the SLOW files, which carry it */
 	if (inv_refresh() && !L.fast_on) pub_now();       /* live_now.json carries inv_seq (the `live` reply too, at the call) */
 	pub_slow();
@@ -1106,6 +1116,11 @@ static void drop_begin(u64 now_ms)
 void ngd_live_set_drop(void (*fn)(u32 kind, u64 t_ms, const s32 *v))
 {
 	drop_fn = fn;
+}
+
+void ngd_live_set_slow(void (*fn)(const struct ngd_live_ring *R, u32 c_rx, u32 c_state))
+{
+	slow_fn = fn;
 }
 
 /* the tier from the last `live` call (W895 R3; W900: the only heartbeat — the live.want file is retired) */

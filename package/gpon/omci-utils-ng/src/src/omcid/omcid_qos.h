@@ -134,6 +134,67 @@ bool omcid_omcc_isset(const struct omci_ctx *ctx, u32 attr_omcc_mask);   /* stoc
 bool omcid_iop_isset(const struct omci_ctx *ctx, u32 mask);              /* stock2 @0x408cec (direct mask) */
 u8   omcid_traffic_management_opt(struct omci_ctx *ctx);   /* ONU-G (256,0) attr 4, read through the MIB */
 
+/* ================================================= THE UNIT OF THE OLT'S TRAFFIC DESCRIPTORS (W1457 UC, TASKS #835) =====
+ * G.988 9.2.12 states ME 280's CIR / PIR in bytes per second; stock2 reads them so unless its IOP mask has 0x10, which reads
+ * them as kbit/s (x125: ME 280 me_update @0x4242a0; ours tests the bit as every IOP bit is tested: omcid_iop_isset(ctx,
+ * 0x10u)). THE LINES WE HOLD (DATA, port_scoping/a4_specs/W1457_parts/UC.md §1):
+ * a Huawei OLT at OMCC version 0x80 sends kbit/s to an ONT that presents the vendor id HWTC — three OLTs (ds8's, the Saudi
+ * line's, the household's trial E5), the same subscriber's limits x125 smaller than at 0x85 / 0xA0 or than to the household's
+ * PTIN ONT at 0x80 on the same line — and bytes per second at 0x85 and 0xA0 and to the PTIN ONT at 0x80; a rate above 2,500,000
+ * is bytes per second on every line; every other OLT maker sends bytes per second or no limit. Another vendor at 0x80 reads bytes
+ * per second on the strength of one vendor (PTIN) on one OLT (said in its reason). OMCC 0x81-0x84 and the other versions no line
+ * shows: bytes per second, OPEN. OMCID-FIX(td unit chosen): stock2 takes the
+ * unit from -i alone; ours decides it at each descriptor with THE PRECEDENCE every setting has:
+ *   owner    ctx->iop_by OWNER (his custom profile's iop_mask, -i, the CLI's ims) with bit 0x10 SET: kbit/s, whatever the
+ *            line shows. A mask of his WITHOUT the bit states nothing about the unit (he changed another switch, or none): the
+ *            layers below decide — a mask given for another switch must not fix the unit at bytes (the cap seen on three lines)
+ *   line     the OLT named itself this MIB session (OLT-G attribute 1), or a descriptor holds a rate above
+ *            OMCID_TD_KBIT_MAX: omcid_td_unit_rule
+ *   model    ctx->iop_by MODEL with bit 0x10 set: kbit/s
+ *   default  bytes per second (G.988)
+ * An OLT that sends bytes per second to a line the rule reads as kbit/s gets limits 125 times too high (the upload not limited
+ * by the module; the OLT's own grant still is): the harmless side of a wrong unit, and the one the page names.
+ * A change of the unit re-programs every descriptor of the MIB at once (each TD's meters / shapers: omci_api_..._update).
+ * Read-only for the documents: omcid_td_unit_now (omcid.json `td_unit`, the Service Map's `td_unit` and each rate's pir_kbps). */
+#define OMCID_TD_KBIT_MAX    2500000u     /* the largest rate a kbit/s reading allows: x125 = 312,500,000 B/s (OMCID_TD_RATE_MAX,
+					   * 2.5 Gbit/s), above every GPON line rate */
+enum { OMCID_TDU_BY_DEFAULT = 0, OMCID_TDU_BY_MODEL, OMCID_TDU_BY_LINE, OMCID_TDU_BY_OWNER };
+enum {
+	OMCID_TDU_WHY_DEFAULT = 0,     /* nothing tells: G.988's bytes per second */
+	OMCID_TDU_WHY_STATED,          /* the owner's or the model's mask (bit 0x10) */
+	OMCID_TDU_WHY_HUAWEI_KBIT,     /* a Huawei OLT, OMCC 0x80, ONU-G HWTC, no rate above OMCID_TD_KBIT_MAX: kbit/s */
+	OMCID_TDU_WHY_HUAWEI_OMCC,     /* a Huawei OLT, OMCC 0x85 or 0xA0 (recorded): bytes per second */
+	OMCID_TDU_WHY_HUAWEI_OMCC_OPEN,/* a Huawei OLT, an OMCC version no line shows (0x81-0x84, …): bytes per second, OPEN */
+	OMCID_TDU_WHY_HUAWEI_VENDOR,   /* a Huawei OLT, OMCC 0x80, another ONU-G vendor id: bytes per second (PTIN recorded) */
+	OMCID_TDU_WHY_OTHER_OLT,       /* an OLT of another maker: bytes per second */
+	OMCID_TDU_WHY_TOO_LARGE,       /* a rate above OMCID_TD_KBIT_MAX: bytes per second */
+};
+struct omcid_td_unit {
+	bool kbit;                     /* CIR / PIR read as kbit/s (x125) */
+	u8   by, why;                  /* OMCID_TDU_BY_* / OMCID_TDU_WHY_* */
+	bool olt_known;                /* the OLT named a vendor id this MIB session (omcid_olt_named) */
+	u8   olt[4];                   /* that vendor id */
+	u8   onu[4];                   /* ONU-G attribute 1 as the OLT reads it */
+	u8   omcc;                     /* ONU2-G attribute 2 as the OLT reads it */
+	u32  largest;                  /* the largest CIR / PIR of the MIB's descriptors, as sent */
+};
+/* THE RULE (pure): what the line shows — *why one of HUAWEI_KBIT / HUAWEI_OMCC / HUAWEI_OMCC_OPEN / HUAWEI_VENDOR / OTHER_OLT /
+ * TOO_LARGE, or DEFAULT when nothing tells (no OLT named, no rate too large for kbit/s). true = kbit/s */
+bool omcid_td_unit_rule(bool olt_known, const u8 *olt, u8 omcc, const u8 *onu, u32 largest, u8 *why);
+/* the decision for ctx / mib (the precedence above); extra = a descriptor not yet in mib's list (NULL: none) */
+void omcid_td_unit_decide(struct omci_ctx *ctx, struct mib *mib, const struct me *extra, struct omcid_td_unit *u);
+/* decide again; a changed unit re-programs every ME 280 of mib (an OLT-G Set, the CLI's ims) */
+void omcid_td_unit_refresh(struct omci_ctx *ctx, struct mib *mib);
+const struct omcid_td_unit *omcid_td_unit_now(void);   /* the decision the descriptors were last programmed under (all zero =
+							* bytes per second, by default, after a MIB build or reset) */
+u32  omcid_td_kbit(u32 rate, bool kbit);               /* a rate as programmed, in kbit/s (bytes/s x 8 / 1000, rounded down) */
+const char *omcid_td_unit_by_name(u8 by);              /* owner | line | model | default */
+const char *omcid_td_unit_why_name(u8 why);            /* the word of a why */
+/* one line, English: why the unit is what it is (omcid.json / the Service Map `text`; the page shows it) — into out */
+void omcid_td_unit_text(const struct omcid_td_unit *u, char *out, u32 cap);
+struct omcid_rb_ops;
+void omcid_td_unit_render(const struct omcid_rb_ops *rb, const char *name);   /* the `td_unit` table; null before a decision */
+
 /* ================================================================================== omci_api: TD (280) ====== */
 int omci_api_traffic_descriptor_update(struct omci_ctx *ctx, u16 me_id, u32 cir, u32 pir, u32 cbs, u32 pbs,
 				       u8 color_mode, u8 ingress_color_marking, u8 egress_color_marking, u8 meter_type);

@@ -28,6 +28,7 @@
 #include "omcid_kb_ids.h"   /* the OLT vendor ids, generated from src/kb/kb.json */
 #include "omcid_pool.h"     /* W874: the instances past the static part */
 #include "omcid_place.h"    /* TASKS #740: the owner's TV tags (omcid_place_mc_tags) */
+#include "omcid_alu.h"      /* W1462 A1: the G-010G-R's ALU 4.0 multicast tag (omcid_alu_mc_tags) */
 #include "base/base.h"
 #include <stddef.h>
 #include <stdio.h>
@@ -741,6 +742,41 @@ static void timer_arm(bool *on, u64 *due)
 	*due = omci_mcc_now_ms() + MOP_REFRESH_MS;
 }
 
+/* OMCID-FIX(mcc unaware without dacl) — the MCC's VLAN mode. stock2 (309 @0x41ce6c / 65531 @0x41df58) makes it UNAWARE with IOP
+ * option 1 or an ALCL OLT, else AWARE. AWARE keys a join's forwarding row to a VLAN: a dynamic ACL row's ANI VID (the VLAN the
+ * group arrives on), and with NO row the join's own outer VID (omcid_mcc.c omci_policy_wlist's `any:` arm) — the VID of the
+ * report AFTER the upstream re-tag, which on MEO's PTIN profile is 808 while the TV arrives on VLAN 12 (ME 84 of the multicast
+ * GEM's bridge port): no FID for VLAN 12, the row under FID(808), every TV frame discarded (W1451 TV: notjones r696; the same line
+ * forwarded in UNAWARE, r679 with omci_iop_mask 1). Ours: AWARE only while some multicast operations profile (309 / 65531) holds
+ * a dynamic ACL row — the OLT has named the stream's VLAN; otherwise UNAWARE (FID 0, the SCE's vlan_unaware_l3_mc), as for an
+ * ALCL OLT. Evaluated at each profile's Create (stock2's call, always issued) and again, on a CHANGE only, after a dynamic ACL
+ * Set and after a profile that is not its class's last goes. */
+static bool mcc_dacl_rows(void)
+{
+	for (u32 i = 0; i < omcid_pool_cap(&mop_tab); i++) {
+		const struct omci_mop_inst *e = omcid_pool_at(&mop_tab, i);
+		if (omcid_pool_used(&mop_tab, e) && e->nd)
+			return true;
+	}
+	for (u32 i = 0; i < omcid_pool_cap(&emop_tab); i++) {
+		const struct omci_emop_inst *e = omcid_pool_at(&emop_tab, i);
+		if (omcid_pool_used(&emop_tab, e) && e->nd)
+			return true;
+	}
+	return false;
+}
+static u8 mcc_mode_wanted(struct omci_ctx *ctx)
+{
+	if (omcid_iop_isset(ctx, 0x01u) || omci_olt_vendor_is(ctx, KB_VENDOR_ALCL))
+		return OMCI_MCC_VLAN_UNAWARE;
+	return mcc_dacl_rows() ? OMCI_MCC_VLAN_AWARE : OMCI_MCC_VLAN_UNAWARE;
+}
+static int mcc_mode_follow(struct omci_ctx *ctx)
+{
+	u8 m = mcc_mode_wanted(ctx);
+	return m == omci_mcc_vlan_mode_get() ? 0 : omci_mcc_vlan_mode_set(ctx, m);
+}
+
 /* 309 me_update (DATA: stock2 @0x41d724): attribute 6 -> the ANI exception meter rate (an error -> -13); attribute 7 -> the DACL
  * row, attribute 8 -> the SACL row (each error returned); attributes 4/5/8/16 -> the refresh timer */
 static int mop_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
@@ -753,6 +789,8 @@ static int mop_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 		return OMCID_MCAST_ERR_DRV;
 	if (mask & MOP_TBL_DACL) {
 		rc = mop_acl_set(ctx, mib, in, false, nd + MOP_D_DACL);
+		if (rc == 0)
+			rc = mcc_mode_follow(ctx);   /* OMCID-FIX(mcc unaware without dacl) */
 		if (rc != 0)
 			return rc;
 	}
@@ -780,9 +818,11 @@ static int emop_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 		return OMCID_MCAST_ERR_MEM;
 	if ((mask & MOP_RATE_BIT) && omci_api_ani_exception_meter_rate_update(ctx, get_be32(nd + MOP_D_US_RATE)) != 0)
 		return OMCID_MCAST_ERR_DRV;
-	if (mask & MOP_TBL_DACL)
+	if (mask & MOP_TBL_DACL) {
 		rc = emop_acl_set(ctx, mib, in, false, nd + EMOP_D_DACL);
-	else if (mask & MOP_TBL_SACL)
+		if (rc == 0)
+			rc = mcc_mode_follow(ctx);   /* OMCID-FIX(mcc unaware without dacl) */
+	} else if (mask & MOP_TBL_SACL)
 		rc = emop_acl_set(ctx, mib, in, true, nd + EMOP_D_SACL);
 	if (rc != 0)
 		return rc;
@@ -881,7 +921,8 @@ static enum omci_result emop_copy(struct omci_ctx *ctx, struct mib *mib, struct 
 static void mop_teardown(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 id);
 
 /* me_init (DATA: stock2 309 @0x41ce6c / 65531 @0x41df58): the internal data; the MCC VLAN mode = UNAWARE with IOP option 1 or an
- * ALCL OLT, else AWARE (mcc_vlan_mode_set, its error returned); me_data_write of the set-by-create attributes */
+ * ALCL OLT, else AWARE (mcc_vlan_mode_set, its error returned) — ours: else AWARE only while a profile holds a dynamic ACL row
+ * (OMCID-FIX(mcc unaware without dacl), mcc_mode_wanted); me_data_write of the set-by-create attributes */
 static enum omci_result mop_create_common(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 					  const struct omci_msg *req, struct omci_rsp *rsp, bool ext)
 {
@@ -893,11 +934,7 @@ static enum omci_result mop_create_common(struct omci_ctx *ctx, struct mib *mib,
 		return r;
 	if (ext ? !emop_alloc(me->instance) : !mop_alloc(me->instance))   /* stock2 -4 @0x41cea8 / @0x41df96 -> 6 (W874) */
 		return create_fail(mib, me, rsp, OMCI_MR_DEVICE_BUSY, 0);
-	{
-		u8 mode = (omcid_iop_isset(ctx, 0x01u) || omci_olt_vendor_is(ctx, KB_VENDOR_ALCL)) ? OMCI_MCC_VLAN_UNAWARE :
-			  OMCI_MCC_VLAN_AWARE;
-		rc = omci_mcc_vlan_mode_set(ctx, mode);
-	}
+	rc = omci_mcc_vlan_mode_set(ctx, mcc_mode_wanted(ctx));   /* OMCID-FIX(mcc unaware without dacl) */
 	if (rc == 0)   /* (me_data_write of the attributes the Create's content carried: dp_sbc_layout) */
 		rc = ext ? emop_update(ctx, mib, me, me->data, dp_sbc_layout(me->cls))
 			 : mop_update(ctx, mib, me, me->data, dp_sbc_layout(me->cls));
@@ -921,11 +958,20 @@ static u32 class_count(struct mib *mib, u16 cls)
 }
 
 /* me_shutdown (DATA: stock2 309 @0x41cff8 / 65531 @0x41e0f4): the timer removed; the last instance of the class puts the MCC
- * back to VLAN mode 0; the DACL then the SACL emptied (each node's forwarding entries removed); the data freed */
+ * back to VLAN mode 0; the DACL then the SACL emptied (each node's forwarding entries removed); the data freed. Ours: when it is
+ * not the last, the mode follows the dynamic ACL rows left (OMCID-FIX(mcc unaware without dacl)) */
+static void mop_teardown_lists(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 id);
 static void mop_teardown(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 id)
 {
-	if (class_count(mib, cls) <= 1)
+	bool last = class_count(mib, cls) <= 1;
+	if (last)
 		(void)omci_mcc_vlan_mode_set(ctx, OMCI_MCC_VLAN_UNAWARE);
+	mop_teardown_lists(ctx, mib, cls, id);
+	if (!last)
+		(void)mcc_mode_follow(ctx);   /* OMCID-FIX(mcc unaware without dacl) — (void) as stock2's own mode set above */
+}
+static void mop_teardown_lists(struct omci_ctx *ctx, struct mib *mib, u16 cls, u16 id)
+{
 	if (cls == 309) {
 		struct omci_mop_inst *in = mop_inst(id);
 		if (!in)
@@ -1307,6 +1353,9 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 		const u8 *t = pd + (ext ? EMOP_D_DS_TCI : MOP_D_DS_TCI);
 		ds_ctrl = t[0];
 		ds_tci = get_be16(t + 1);
+		/* W1462 A1 (TASKS #862): a G-010G-R on an ISAM 4.0 — its UNI's 65297 / 65305 over the profile's controls, as its
+		 * daemon's Alu40 filler (omcid_alu.h); the owner's TV choice below stays over both */
+		(void)omcid_alu_mc_tags(mib, me->instance, &us_ctrl, &ds_ctrl, &ds_tci, NULL, NULL);
 	}
 	/* OMCID-FIX(tv choice) — TASKS #740 (W1160), ours: the owner's TV delivery (gpon.onu.mc_vlan) is realised HERE, on the
 	 * LAN port's multicast ext-VLAN the profile's controls would program — the placement's last compile names the controls for

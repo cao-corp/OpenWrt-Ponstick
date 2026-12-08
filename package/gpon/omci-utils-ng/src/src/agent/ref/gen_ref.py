@@ -235,22 +235,27 @@ def load_keys():
     for line in lines:
         c = line.split("\t")
         if c[0] == "bit":   # (W1334 §5.5, part O3: its key the cell row whose bits they are — iop_mask, home policy:iop_mask)
-            if len(c) != 11 or c[1] not in home:
+            if len(c) != 16 or c[1] not in home:
                 raise SystemExit("gen_ref: a bit row of the key table it cannot read: %r" % line[:120])
             bits.append({"key": home[c[1]], "bit": int(c[2], 16), "word": c[3], "known": c[4] == "1", "label": tsv_text(c[6]),
-                         "does": tsv_text(c[7]), "when": tsv_text(c[8]), "verify": tsv_text(c[9]), "risk": tsv_text(c[10])})
+                         "does": tsv_text(c[7]), "when": tsv_text(c[8]), "verify": tsv_text(c[9]), "risk": tsv_text(c[10]),
+                         # W1461 LR1: the last-resort members (LR2: every DECODED bit is one)
+                         "rescue": c[4] == "1", "stage": None if c[11] == "-" else c[11], "helps": tsv_text(c[12]),
+                         "tech": tsv_text(c[13]), "untested": c[14] == "1", "suggest": None if c[15] == "-" else c[15]})
             continue
         if c[0] in ("group", "cell", "word", "fact"):   # W1334 §5.5 THE TABLES: profile_tables()
             continue
         if "." not in c[0]:
             raise SystemExit("gen_ref: a row of a kind the key table reader does not know: %r" % line[:120])
-        if len(c) != 19:      # (W1334 K2c: column 19 the option's own label — the pages', not the reference's)
-            raise SystemExit("gen_ref: an option row of the key table with %d columns, not 19: %r" % (len(c), line[:120]))
+        if len(c) != 25:      # (W1334 K2c: column 19 the option's own label; W1461 LR1: 20-25 the last-resort members)
+            raise SystemExit("gen_ref: an option row of the key table with %d columns, not 25: %r" % (len(c), line[:120]))
         fl = set(c[5].split(",")) if c[5] != "-" else set()
         k = {"key": c[0], "trigger": c[1], "effect": c[2], "owner": c[3], "reader": c[4],
              "flags": "".join(l for w, l in FLAG_LETTER if w in fl), "form": compact_form(c[14], c[6]), "meaning": c[8],
              "side": c[9], "detail": tsv_text(c[10]), "when": tsv_text(c[11]), "verify": tsv_text(c[12]), "risk": tsv_text(c[13]),
-             "def": None if c[15] == "-" else c[15], "judge": c[16]}
+             "def": None if c[15] == "-" else c[15], "judge": c[16],
+             "rescue": c[19] == "1", "stage": None if c[20] == "-" else c[20], "helps": tsv_text(c[21]), "tech": tsv_text(c[22]),
+             "untested": c[23] == "1", "suggest": None if c[24] == "-" else c[24]}
         if tsv_text(c[17]):
             also.setdefault(c[0], []).append(tsv_text(c[17]))
         keys.append(k)
@@ -386,6 +391,30 @@ def topic_guide(keys):
         out.append(" | ".join(["%s bit=0x%02x %s" % (b["key"], b["bit"], b["word"]),
                                ("" if b["known"] else "effect=unknown ") + b["does"]] +
                               [b.get(f) or "-" for f in ("when", "verify", "risk")]))
+    return out
+
+
+def topic_rescue(keys):
+    """W1461 LR1: THE LAST-RESORT SETTINGS (gpon_keys.h COLUMNS) — the class, the ladder step, the owner's sentence, the
+    technical one and the findings whose fix proposes each: one line per row (an option, then every IOP bit)"""
+    out = ["L: target stage [untested] [suggest=CODE|…] | helps | tech. Last resort = exists to reach O5 or a working service where "
+           "the automation did not (every one set is a missed case: assist.json last_resort). stage: light registered olt service "
+           "traffic router; untested: no line of ours has shown it works; suggest: the finding codes whose one fix proposes it (its "
+           "value); helps: the owner's symptom; tech: what it changes. (suggested only): listed while a finding proposes it. An IOP "
+           "bit whose effect is not decoded (effect=unknown) is none. Read: "
+           "inspect -- omci_assist rescue --json; try: run -- omci_assist rescue try KEY=VALUE; back: run -- omci_assist rescue undo KEY"]
+    for k in keys:
+        if not k.get("stage"):
+            continue
+        head = "%s%s %s%s%s%s" % (KEY_TARGET, k["key"], k["stage"], " untested" if k.get("untested") else "",
+                                   " suggest=" + k["suggest"] if k.get("suggest") else "", "" if k.get("rescue") else " (suggested only)")
+        out.append(" | ".join([head, k.get("helps") or "-", k.get("tech") or "-"]))
+    for b in _BITS:
+        if not b.get("rescue") or not b.get("stage"):     # (W1461 LR2: an undecoded bit is no last-resort setting)
+            continue
+        head = "%s bit=0x%02x %s %s%s%s" % (b["key"], b["bit"], b["word"], b.get("stage") or "-", " untested" if b.get("untested") else "",
+                                           " suggest=" + b["suggest"] if b.get("suggest") else "")
+        out.append(" | ".join([head, b.get("helps") or "-", b.get("tech") or "-"]))
     return out
 
 
@@ -680,10 +709,12 @@ def doc_topics(S, DOC):
 
 # ------------------------------------------------------------------------------------------------------------ the events
 EVENT_RING = {"ploam": ("ngd_events", "timeline[]"), "ploam_msg": ("ngd_events", "ploam[]"), "alarm": ("ngd_events", "alarms[]"),
-              "link": ("ngd_events", "link[]"), "optic": ("ngd_events", "optic_states[]")}
+              "link": ("ngd_events", "link[]"), "optic": ("ngd_events", "optic_states[]"), "rx_dip": ("ngd_events", "rx_dips[]")}
 EVENT_RING_WHAT = {"ploam": "the PLOAM O-state timeline (help terms: ostate)",
                    "ploam_msg": "a PLOAM message (help terms: ploam.down / ploam.up), from the 48-entry ring and the ones it pushed "
-                                "out near a state change; count / last_ms = a run of the same message"}
+                                "out near a state change; count / last_ms = a run of the same message",
+                   "rx_dip": "an observation (nothing changed): the received light more than 1.5 dB under its mean of the 24 h "
+                             "before (in-service minutes only), at most one an hour"}
 # a document's records as events (ag_events.c read_drops): their SCALAR members but mono_ms (the event's t_ms) and wall (the event's
 # own); the lists inside a record are the document's (get doc:TOOL)
 EVENT_DOC = {"drop": ("drops", "records", "a frozen drop record (one per exit from O5 or host-link drop, kept apart from every "
@@ -718,7 +749,7 @@ def topic_events(S, units, DOC):
            "state / exits / end_ms until closed, omcid_start running / mib_loaded / mib_error), kind and wall (t_ms on the wall "
            "clock, UTC, through the clock of the reply: help exit clock); a source's own `kind` member is renamed type. cursor = "
            "\"BOOT8.T_MS.K\" (K = rank among same-time events; BOOT8.T_MS.0 = from moment T_MS, BOOT8 = the reply's boot). The "
-           "rings keep their newest 32 entries (PLOAM messages 48 + 32 kept near state changes, optic 8), drops its newest 4 "
+           "rings keep their newest 32 entries (PLOAM messages 48 + 32 kept near state changes, optic 8, rx_dip 8), drops its newest 4 "
            "records, the OMCI recording its newest records (a refused burst that may have begun in what it overwrote is left "
            "out): lost[] says, per kind, what its source no longer holds (dropped; null = not counted: an omci_ngd restart of "
            "this boot takes every ring's earlier entries) and from when it is complete (from_t_ms). A row with gap{from_ms, "
@@ -1497,6 +1528,8 @@ def build():
                            "lines": topic_meanings(keys)})
             blocks.append({"name": "keys.guide", "scope": "when to change an option, what to read after, what a wrong value costs; "
                            "every bit of a bit option", "lines": topic_guide(keys)})
+            blocks.append({"name": "keys.rescue", "scope": "the last-resort settings: the ladder step, the two sentences, the "
+                           "findings that propose each", "lines": topic_rescue(keys)})
             blocks.append({"name": "docs", "scope": "every status document: what it holds, source, writer, cadence (fields: doc.NAME)",
                            "lines": doc_index})
             blocks.append({"name": "events", "scope": "omng agent events: every kind and its fields",

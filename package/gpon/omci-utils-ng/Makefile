@@ -62,7 +62,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=omci-utils-ng
 PKG_VERSION:=1.0
-PKG_RELEASE:=33
+PKG_RELEASE:=34
 PKG_MAINTAINER:=Pedro Teixeira <pedroteixeira@metric4.io>
 PKG_LICENSE:=GPL-2.0-only
 PKG_LICENSE_FILES:=LICENSE
@@ -180,6 +180,9 @@ define Build/Compile
 	# block, the image's own mbedTLS — +libmbedtls, which +libustream-mbedtls already pulls in) (+ libc.so); libustream-ssl is
 	# libuclient's dlopen
 	$(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-readelf -dW $(OMNG_OUT)/gh_issue.stripped | grep -q 'NEEDED.*libuclient\.so' || { echo "omci-utils-ng: $(OMNG_OUT)/gh_issue.stripped does not link libuclient" >&2; exit 1; }
+	# boot_readahead (TASKS #876): dynamic, NEEDED = libc.so only — preinit starts it, before anything but the root is mounted
+	test "$$$$($(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-readelf -dW $(OMNG_OUT)/boot_readahead.stripped | grep -o 'NEEDED.*' | tr -s ' ')" = 'NEEDED) Shared library: [libc.so]' || \
+	  { echo "omci-utils-ng: $(OMNG_OUT)/boot_readahead.stripped is not a dynamic program of libc alone" >&2; exit 1; }
 	# (W1441 part FL: omng is linked as ONE LTO unit, so its symbols are local — `t` — and libubus is named by ubus_handle_data,
 	#  the socket reader ubus_connect_ctx installs: address-taken, it survives the link that inlines ubus_connect_ctx)
 	test "$$$$($(TOOLCHAIN_DIR)/bin/mips-openwrt-linux-nm $(OMNG_OUT)/omng.full | grep -cwE '[Tt] (omng_omci_ngd_main|ubus_handle_data)')" = 2 || \
@@ -189,7 +192,7 @@ endef
 # TASKS #498 §14.6 / #657 A6 — the image's identity, /etc/peterpon_release: omng, pon_watch and the LuCI pages read it, so the
 # package every reader depends on writes it (luci-app-gpon did until 2026-10-24). bless.sh exports the values and rebuilds this
 # package at every bless (BLESS_PKGS); a build outside a bless says "dev". The repository URL is set below (the public repo, 2026-11-13).
-PETERPON_LABEL ?= dev r696
+PETERPON_LABEL ?= dev r702
 # The vendor userland's version, the "IOP version" the LuCI pages show: stock2's falcon_version_get constant (the donor's
 # /lib/falcon.sh echoed it; rpcd luci.gpon reads it HERE since TASKS #658 D3 / W909, falcon.sh leaving the image).
 PETERPON_IOP_VERSION := Final_v2021_12_28_c2 / $(shell date +%Y.%m.%d)
@@ -226,6 +229,11 @@ define Package/omci-utils-ng/install
 	# (gh_issue_ca.pem: the roots that chain github.com / api.github.com + one documented fallback). The owner's GitHub login it
 	# stores (/etc/omci_github.token, 0600) is in NO keep.d list: neither a sysupgrade nor a configuration backup carries it
 	$(INSTALL_BIN) $(OMNG_OUT)/gh_issue.stripped $(1)/usr/libexec/omci-ng/gh_issue
+	# TASKS #876 (W1454 part BO): the boot's read-ahead on CPU 1 — its own small DYNAMIC program, started by the falcon base-files'
+	# /lib/preinit/01_boot_readahead with the list the image build writes (/usr/share/boot_readahead.list: falcon.mk's
+	# Image/mkfs/erofs). The root's boot order list (target/linux/lantiq/image/erofs-boot-order.txt) names this path: renaming it
+	# fails the image build until the list follows
+	$(INSTALL_BIN) $(OMNG_OUT)/boot_readahead.stripped $(1)/usr/sbin/boot_readahead
 	$(INSTALL_DIR) $(1)/usr/share/omci-ng
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/gh_issue/files/gh_issue_ca.pem $(1)/usr/share/omci-ng/gh_issue_ca.pem
 	# TASKS #694 / #695 / #734 (W1091, W1189 §1.2): the persona library OUR omcid reads at every configuration load
@@ -258,12 +266,16 @@ define Package/omci-utils-ng/install
 	# TASKS #789 (W1337): the LLDP / MNDP announcements' service — an instance (`/usr/sbin/omng lldp_mndp run`, no link) only while
 	# gpon.onu.lldp_mndp is 1 (off by default: no process); enabled like every service here, so a Save & Apply reaches its trigger
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/src/lldp_mndp/files/lldp_mndp.init $(1)/etc/init.d/lldp_mndp
+	# W1451 FWC: the OLT image sink's service — an instance (`/usr/sbin/omng olt_image sink`) only while gpon.onu.olt_image_sink is
+	# set (empty by default: no process); its ftp:// transport is busybox ftpput (CONFIG_BUSYBOX_CONFIG_FTPPUT: +680 B xz, measured)
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/src/olt_image/files/olt_image_sink.init $(1)/etc/init.d/olt_image_sink
 	# W1025: THE way our shell scripts log (omng_say: the kernel log before logd starts, logger after) — sourced by the
 	# uci-defaults below, gpon_config_migrate and luci-app-gpon's
 	$(INSTALL_DIR) $(1)/lib/functions
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/src/common/files/omng_say.sh $(1)/lib/functions/omng_say.sh
 	# W735 (user decision 2026-10-08): U-Boot reads the kernel at SCK 100 MHz, with a stock-speed retry only after a failed bootm —
-	# `config_onu uboot_sf fast`, ONCE per image (uci-defaults; a RAM boot writes nothing; an env it does not know is refused)
+	# W1453 BD (owner 2026-12-05): U-Boot's key wait 1 s where the env holds the stock 3 — both in ONE env batch by
+	# `config_onu uboot_defaults`, ONCE per image (uci-defaults; a RAM boot writes nothing; an env it does not know is refused)
 	$(INSTALL_DIR) $(1)/etc/uci-defaults
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/src/config_onu/files/95_uboot_sf_fast $(1)/etc/uci-defaults/95_uboot_sf_fast
 	# W922 (TASKS #657 D2 step 4): /etc/config/gpon's retired gpon.ploam.nPassword (its vendor default is config_onu's constant; a

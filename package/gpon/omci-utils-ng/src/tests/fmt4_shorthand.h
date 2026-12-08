@@ -26,6 +26,7 @@
 static const char *const T_ENTRY_KEYS[] = { "name", "label", "oem", "evidence", "evidence_from", "match", "lines", "operators",
 					    "provisional_in_force",   /* (W1443 PF) */
 					    "fidelity",               /* (W1446 FL) */
+					    "builds", "build_of", "build",   /* (W1462 FV2: a device's builds, a variant's base and build) */
 					    "router_advice", NULL };
 static inline bool t_entry_key(struct jv k)
 {

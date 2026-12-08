@@ -10,6 +10,7 @@
 #include "omcid_asked.h"            /* THE action words: the ledger's (omcid_asked_action_name) */
 #include "omcid_config.h"           /* OMCID_ME6_*: the modes a device's cp_hw_ver_sync names */
 #include "omcid_pm.h"               /* W1297: a PM class's handlers and its attributes' source words */
+#include "omcid_oltreq.h"           /* W1462 FV2: the pretence record's path and parser (omcid_library_planned) */
 #include "../common/omng_prof_rows.h"
 #include "../common/gpon_keys.h"
 #include "../common/omng_ident.h"
@@ -2252,17 +2253,26 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 		 * / hash rides on a version that is a value */
 		const struct omcid_cell *ver[2] = { NULL, NULL };
 		u32 flags[2] = { 0, 0 };
-		bool rides[2] = { false, false };
+		bool rides[2] = { false, false }, pc[2] = { false, false }, own[2] = { false, false };
 		for (u32 i = 0; i < n; i++) {
+			if (a[i].cls == 7 && a[i].inst <= 1u && a[i].attr == 1 && a[i].state == OMCID_CELL_PER_UNIT)
+				own[a[i].inst] = true;
 			if (a[i].cls != 7 || a[i].inst > 1u || a[i].state != OMCID_CELL_VALUE)
 				continue;
 			if (a[i].attr == 1)
 				ver[a[i].inst] = &a[i];
 			else if (a[i].attr >= 2 && a[i].attr <= 4)
 				flags[a[i].inst]++;
+			else if (a[i].attr == 5)
+				pc[a[i].inst] = true;
 			else
 				rides[a[i].inst] = true;
 		}
+		/* W1462 FV2 (W1462 SW item 2): a product code stands beside a version that is a value or the unit's own (the image in
+		 * the other bank is the unit's; its product code the model's — src/presets/ident_cells.py, the same rule); an image hash
+		 * names one image's bytes and rides on a version that is a value */
+		for (u32 i = 0; i < 2; i++)
+			rides[i] = rides[i] || (pc[i] && !own[i]);
 		if ((flags[0] != 0 && flags[0] != 3u) || flags[0] != flags[1])   /* profile-mutant:sw_flags_some */
 			return fail(c, "cells: the software images' flags (7.I.2-4) are values for both images, all three each, or for "
 				       "neither (an ME 7 picture)");
@@ -2270,7 +2280,8 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 			return fail(c, "cells: an ME 7 picture is both images: its versions (7.0.1, 7.1.1) are values");
 		for (u32 i = 0; i < 2; i++)
 			if (rides[i] && !ver[i])
-				return fail(c, "cells: image %u's product code / hash rides on its version (7.%u.1), which is no value", i, i);
+				return fail(c, "cells: image %u's product code / hash rides on its version (7.%u.1), which is no value (a "
+					       "product code: nor the unit's own)", i, i);
 		/* a text an owner's option of the row takes: the identity texts, and a version that is no picture's */
 		for (u32 i = 0; i < n; i++) {
 			const struct profile_field *f = row[i];
@@ -2331,7 +2342,8 @@ static bool leaves_of(struct pctx *c, struct jv o, struct omcid_persona *p)
 /* W1334 §5.5, library format 4: a DEVICE is its ENTRY (who the model is to the owner and the OLT) + the MODEL the entry names
  * (what the stock ONT is: its own statements, at the entry's evidence) — one struct omcid_persona of kind MODEL */
 static const char *const ENTRY_KEYS[] = { "name", "label", "oem", "evidence", "evidence_from", "match", "model", "lines",
-					  "operators", "router_advice", "provisional_in_force", "fidelity", NULL };
+					  "operators", "router_advice", "provisional_in_force", "fidelity", "builds", "build_of",
+					  "build", NULL };
 
 /* ------------------------------------------------------------------------- W1446 FL: A MODEL'S FIDELITY (omcid_persona.h) */
 static const char *const FID_LINES[] = { "none", "runs", "matched", NULL };
@@ -2506,7 +2518,7 @@ static bool fid_of(struct pctx *c, struct jv v, struct omcid_persona *p)
 	p->fid = f;
 	return true;
 }
-static const char *const MODEL_KEYS[] = { "id", "family", "leaves", "cells", "modes", "identify", "mib", "mib_not_known", "mib_rows",
+static const char *const MODEL_KEYS[] = { "id", "family", "leaves", "cells", "modes", "identify", "mib", "mib_values", "mib_not_known", "mib_rows",
 					  "module_mib", "uni_type", "veip_layout", "pon_slot", "ip_hosts", "ident_pad", "cp_hw_ver_sync", "iop_mask", "router_point", "unsupported", "dying_gasp",
 					  "sink_classes", "me_types", "test_readings", "policy", "oem_tables", "classes",
 					  "known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers",
@@ -2802,6 +2814,150 @@ static bool read_template(struct pctx *c, const char *file, struct omcid_persona
 	ok = template_keep(c, file, raw, (u32)n, p);
 	free(raw);
 	return ok;
+}
+
+/* W1462 FV2: THE BUILD'S VALUES over its base's text — a build variant's `mib_values` [{class, id, attr, written}] (src/presets/
+ * lib_dist.py _flatten: the build's own value of an attribute of its base's MIB text, as the template loader's token). Each is
+ * laid over the text's line (class, id): the token of attribute `attr` replaced, every other byte of the text kept — the text the
+ * loader then reads is the variant's whole, one copy of the base's file on disk. A value naming no line of the text, or an
+ * attribute the line holds no token of, is refused: the text and the values were compiled together */
+static bool tok_span(const char *s, const char *end, const char **b, const char **e)
+{
+	while (s < end && *s == ' ')
+		s++;
+	if (s >= end)
+		return false;
+	*b = s;
+	if (*s == '\'' || *s == '"') {
+		const char *q = memchr(s + 1, *s, (size_t)(end - s - 1));
+		*e = q ? q + 1 : end;
+	} else {
+		const char *q = memchr(s, ' ', (size_t)(end - s));
+		*e = q ? q : end;
+	}
+	return true;
+}
+
+static bool mib_value_lay(struct pctx *c, struct omcid_persona *p, u32 cls, u32 inst, u32 attr, const char *tok)
+{
+	const char *t = p->mib, *tend = p->mib + p->mib_len;
+	while (t < tend) {
+		const char *nl = memchr(t, '\n', (size_t)(tend - t)), *le = nl ? nl : tend, *h = memchr(t, '#', (size_t)(le - t));
+		const char *end = h ? h : le, *b, *e, *at = t;
+		char num[16];
+		u32 k = 0, v[2] = { 0, 0 };
+		bool ok = true;
+		if (end > t && end[-1] == '\r')
+			end--;
+		/* the class and the instance: '?' / '*' open a flag token of their own, as the loader consumes it */
+		if (tok_span(at, end, &b, &e) && (*b == '?' || *b == '*'))
+			at = e;
+		for (; k < 2 && ok; k++) {
+			char *x;
+			if (!(ok = tok_span(at, end, &b, &e)) || e - b >= (long)sizeof num)
+				break;
+			memcpy(num, b, (size_t)(e - b));
+			num[e - b] = 0;
+			v[k] = (u32)strtoul(num, &x, 0);
+			ok = *x == 0;
+			at = e;
+		}
+		if (ok && k == 2 && v[0] == cls && v[1] == inst) {
+			char *out;
+			u32 n;
+			for (k = 1; k <= attr; k++) {
+				if (!tok_span(at, end, &b, &e))
+					return fail(c, "mib_values: the line %u %u of %s holds no attribute %u", (unsigned)cls, (unsigned)inst,
+						    p->mib_file ? p->mib_file : "the template", (unsigned)attr);
+				if (k < attr)
+					at = e;
+			}
+			n = (u32)(b - p->mib) + (u32)strlen(tok) + (u32)(tend - e);
+			if (n >= OMCID_LIB_TMPL_MAX || !(out = aalloc(c->A, n + 1u)))
+				return fail(c, "mib_values: the text grows past %u bytes", (unsigned)OMCID_LIB_TMPL_MAX);
+			memcpy(out, p->mib, (size_t)(b - p->mib));
+			memcpy(out + (b - p->mib), tok, strlen(tok));
+			memcpy(out + (b - p->mib) + strlen(tok), e, (size_t)(tend - e));
+			out[n] = 0;
+			p->mib = out;
+			p->mib_len = n;
+			return true;
+		}
+		t = nl ? nl + 1 : tend;
+	}
+	return fail(c, "mib_values: %s has no line of class %u instance %u", p->mib_file ? p->mib_file : "the template", (unsigned)cls,
+		    (unsigned)inst);
+}
+
+static bool mib_values_of(struct pctx *c, struct jv o, struct omcid_persona *p)
+{
+	static const char *const ok[] = { "class", "id", "attr", "written", NULL };
+	struct jv v, x, y;
+	struct jit it;
+	if (!member(o, "mib_values", &v))
+		return true;
+	if (c->ship)
+		return fail(c, "mib_values: a profile document carries its template inline, laid already");
+	if (!p->mib)
+		return fail(c, "mib_values over no template: a build's values lie over its base's text (mib)");
+	if (!jv_is(v, '[') || !jv_count(v) || jv_count(v) > OMCID_MIB_VALUES_MAX)
+		return fail(c, "mib_values must be a list of 1-%u values", (unsigned)OMCID_MIB_VALUES_MAX);
+	(void)jit_start(v, &it);
+	while (jit_next(&it, NULL, &x)) {
+		s64 cls, inst, attr;
+		const char *tok;
+		if (!jv_is(x, '{') || !keys_ok(c, x, ok, "a mib value", NULL) || !member(x, "class", &y) ||
+		    !vint(c, y, 1, 65535, "mib_values class", &cls) || !member(x, "id", &y) || !vint(c, y, 0, 65535, "mib_values id", &inst) ||
+		    !member(x, "attr", &y) || !vint(c, y, 1, 16, "mib_values attr", &attr) || !fstr(c, x, "written", 254, true, &tok))
+			return false;
+		if (!tok[0] || strpbrk(tok, " '\"#"))
+			return fail(c, "mib_values written \"%s\": one template token (no blank, quote or '#')", tok);
+		if (!mib_value_lay(c, p, (u32)cls, (u32)inst, (u32)attr, tok))
+			return false;
+	}
+	return true;
+}
+
+/* W1462 FV2: THE BUILDS OF ONE DEVICE (src/presets/lib_dist.py: a device's `builds`, each variant a device of its own) — a base
+ * entry's `builds` [{build, name}…] (the default first, its own name), a variant's `build_of` (its base's name) and `build`;
+ * omcid_profile.c THE BUILD RULE picks among them. The names are joined at the profile's resolve (a name no device of the library
+ * has picks nothing) */
+static bool builds_of(struct pctx *c, struct jv e, struct omcid_persona *p)
+{
+	static const char *const ok[] = { "build", "name", NULL };
+	struct jv v, x, y;
+	struct jit it;
+	if (c->ship && (member(e, "builds", &v) || member(e, "build_of", &v) || member(e, "build", &v)))
+		return fail(c, "builds / build_of / build: a device's builds are the shipped library's — a profile document carries none");
+	if ((member(e, "build_of", &v) != member(e, "build", &x)) ||
+	    !fstr(c, e, "build_of", 40, false, &p->build_of) || !fstr(c, e, "build", OMCID_BUILD_MAX, false, &p->build))
+		return fail(c, "build_of and build: a build variant states both");
+	if (!member(e, "builds", &v))
+		return true;
+	if (p->build_of)
+		return fail(c, "builds beside build_of: a variant is no base");
+	if (!jv_is(v, '[') || jv_count(v) < 2u || jv_count(v) > OMCID_BUILDS_MAX)
+		return fail(c, "builds must be a list of 2-%u builds (the default first)", (unsigned)OMCID_BUILDS_MAX);
+	{
+		struct omcid_build *b = aalloc(c->A, jv_count(v) * (u32)sizeof *b);
+		if (!b)
+			return fail(c, "out of memory");
+		(void)jit_start(v, &it);
+		while (jit_next(&it, NULL, &x)) {
+			if (!jv_is(x, '{') || !keys_ok(c, x, ok, "a build", NULL) || !member(x, "build", &y) ||
+			    !vstr(c, y, OMCID_BUILD_MAX, "builds: build", &b[p->nbuilds].build) || !b[p->nbuilds].build[0] ||
+			    !member(x, "name", &y) || !vstr(c, y, 40, "builds: name", &b[p->nbuilds].name))
+				return fail(c, "builds: a build is {build (1-%u characters), name}", (unsigned)OMCID_BUILD_MAX);
+			for (u32 k = 0; k < p->nbuilds; k++)
+				if (!strcmp(b[k].build, b[p->nbuilds].build))
+					return fail(c, "builds: %s twice", b[k].build);
+			p->nbuilds++;
+		}
+		if (strcmp(b[0].name, p->name ? p->name : ""))
+			return fail(c, "builds: the first build is the device's own (its default)");
+		p->builds = b;
+	}
+	return true;
 }
 
 /* W1189: `lines` (the lines the device is proven on: the count is kept) and `operators` (who issues the model) */
@@ -3142,6 +3298,8 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 	} else if (mib && !read_template(c, mib, p)) {
 		return false;
 	}
+	if (!mib_values_of(c, o, p) || !builds_of(c, e, p))   /* W1462 FV2 */
+		return false;
 	if (p->mib && p->module_mib)
 		return fail(c, "mib and module_mib: a device has one template");
 	/* W1344: its MODES — stated by the entry, or (oem_tables) its OEM table's, merged at the attach; then the modes whose MIB is
@@ -4108,6 +4266,34 @@ static void att_sweep(const struct omcid_persona *const *bases, u32 nb);
 
 #define WHY_LIB_READ "%s: %s"
 #define WHY_LIB_LONG "a path of the library is longer than %u bytes"
+/* W1462 FV2: THE VERSION AN OLT REVEALED AS PLANNED (omcid_profile.c THE BUILD RULE's second source): the pretence record an OLT's
+ * pushed image left (omcid_oltreq.h OMCID_SWDL_STATE_PATH, written at its Activate / Commit) — the version of the image it made
+ * the active one, when that image is the OLT's own (`over`); "" when there is none. Read at each refresh THROUGH THE LIBRARY'S
+ * READER (a test's reader answers it from its fixture, or not at all), parsed by the record's own parser; read only — reading the
+ * ME 7 snapshot instead (omcid_swimage_boot_values) TAKES the snapshot, before the identity it is built on is in place (measured:
+ * the G-010G-R by its identity then presented ME 7 #0 active but neither committed nor valid) */
+static char g_planned[OMCID_BUILD_MAX + 1u];
+static void planned_read(omcid_lib_read_fn rd, void *user)
+{
+	char buf[1024];
+	struct omcid_swdl_pretend pr;
+	long n = rd ? rd(user, OMCID_SWDL_STATE_PATH, buf, sizeof buf - 1u) : -ENOENT;
+	u32 k = 0;
+	g_planned[0] = 0;
+	if (n <= 0 || omcid_swdl_pretend_parse(buf, (u32)n, &pr) != 0 || !pr.valid || pr.active > 1u || !(pr.over & (1u << pr.active)))
+		return;
+	for (; k < OMCID_BUILD_MAX && k < sizeof pr.ver[0] && pr.ver[pr.active][k]; k++)
+		g_planned[k] = (char)pr.ver[pr.active][k];
+	while (k && g_planned[k - 1] == ' ')
+		k--;
+	g_planned[k] = 0;
+}
+
+const char *omcid_library_planned(void)
+{
+	return g_planned;
+}
+
 const struct omcid_library *omcid_library_refresh(const char *shipped_path, const char *tmpl_dir, const char *local_dir,
 						  omcid_lib_read_fn rd, omcid_lib_list_fn ls, void *user)
 {
@@ -4145,6 +4331,7 @@ const struct omcid_library *omcid_library_refresh(const char *shipped_path, cons
 		memcpy(ship->key, key, sizeof key);
 	}
 	free(sbuf);
+	planned_read(rd, user);   /* W1462 FV2 */
 	/* the local profiles (each read into a buffer of its own: locals_load) */
 	locals_load(&L, ship, local_dir, rd, ls, user);
 	view_key(ship, &L, key);

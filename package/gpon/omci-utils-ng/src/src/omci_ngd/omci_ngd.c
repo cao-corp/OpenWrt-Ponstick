@@ -847,6 +847,17 @@ static void drop_sample(u32 kind, u64 t_ms, const s32 *v)
 	ngd_drop_sample(&drop, kind, t_ms, v);
 }
 
+/* TASKS #878 (W1460 H2): after every SLOW sample, the Rx-dip rule over the 24-h ring (ngd_ev.h "THE RX DIP") — an observation:
+ * events.json rx_dips[] and one log line, nothing else */
+static void slow_sample(const struct ngd_live_ring *R, u32 c_rx, u32 c_state)
+{
+	const struct ngd_ev_dip *e;
+	if (!ngd_ev_rx_dip(&evm, R, c_rx, c_state)) return;
+	e = &evm.dip[(evm.dip_n - 1u) % NGD_DIP_N];
+	ngd_log(LOG_NOTICE, "optic: received light %u nW is more than 1.5 dB under its mean of %u nW (%u in-service minutes)",
+		e->rx_nw, e->mean_nw, e->samples);
+}
+
 /* Drain one device: at most NGD_EV_DRAIN_MAX elements (a longer backlog wakes poll again at once). Every element is
  * wiped after its decode: no FIFO byte outlives the call — a PLOAM Password / Encryption_Key is kept only in its ring
  * entry, marked secret (ngd_ev.h, TASKS #521). */
@@ -1344,6 +1355,7 @@ static int run(void)
 	drop_open(mono_ms());                             /* TASKS #701: after the subscription (its cursors start at the rings' counts) */
 	drops_publish(true);
 	ngd_live_set_drop(drop_sample);                   /* before begin: the 5-s read's first sample goes to the recorder */
+	ngd_live_set_slow(slow_sample);                   /* TASKS #878: the Rx-dip rule at every SLOW sample */
 	ngd_live_begin(mono_ms(), my_pid, ngd_log);
 	ngd_live_set_yield(live_yield);                   /* after begin: its first writes run before the loop's first drain */
 	/* W895 (TASKS #657 C1 + C3): the object omci_ngd — now that every document it hands out exists; the events start from

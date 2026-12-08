@@ -1,6 +1,6 @@
 {
  "_source": {
-  "what": "r684 (part PG1): the same session replayed with the settings the report records (corpus_run.py prepare --labels head at 479742d3c, then run --image head --config recorded 2026-11-21_r682_thaad_huawei): the owner's gpon.onu.tvlan '10:10,20:20,30:30' in force, so every unicast service's decision is owner_override and local.tvlan lists the three pairs in force. pid and the IP host's MAC nulled."
+  "what": "r684 (part PG1): the same session replayed with the settings the report records (corpus_run.py prepare --labels head at 479742d3c, then run --image head --config recorded 2026-11-21_r682_thaad_huawei): the owner's gpon.onu.tvlan '10:10,20:20,30:30' in force, so every unicast service's decision is owner_override and local.tvlan lists the three pairs in force. pid and the IP host's MAC nulled. W1451 QQ2: `double_tagged` and every service's `stacked` added from a replay of 2026-11-21_r682_thaad_huawei on r10-CR (686d31540 + the QQ2 working tree; corpus_run.py run --image head --config recorded): double_tagged \"passed\", no service has a two-tag form; nothing else of the document re-run. W1451 QQ3: delivery.outer and local.tvlan[].router_outer null (no outer tag in this session's settings). W1460 H1: every service's pbit_gap null (the 802.1p mapper's p-bit gap: none on this line — the corpus gate's run of r10-BR 56579513e changed no Service Map's delivered / reason; added by hand, nothing else re-run)."
  },
  "tool": "service_map",
  "v": 1,
@@ -35,6 +35,7 @@
   "pcp": null,
   "why": "no VLAN operation at the router's port: untagged frames cross unchanged, and no service of the OLT's takes them; the OLT's VLANs reach the router as it sent th"
  },
+ "double_tagged": "passed",
  "service_check": {
   "armed_by": null,
   "state": "off",
@@ -95,6 +96,7 @@
      "router_vid": 10
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "reachable from the router point both ways",
@@ -128,9 +130,11 @@
    "delivery": {
     "choice": "tagged",
     "by": "owner",
-    "olt_vid": 10
+    "olt_vid": 10,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x0002",
@@ -180,6 +184,7 @@
      "router_vid": 20
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "reachable from the router point both ways",
@@ -214,9 +219,11 @@
    "delivery": {
     "choice": "tagged",
     "by": "owner",
-    "olt_vid": 20
+    "olt_vid": 20,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x0003",
@@ -266,6 +273,7 @@
      "router_vid": 30
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "reachable from the router point both ways",
@@ -300,7 +308,8 @@
    "delivery": {
     "choice": "tagged",
     "by": "owner",
-    "olt_vid": 30
+    "olt_vid": 30,
+    "outer": null
    },
    "ip_host": {
     "port": 5,
@@ -312,7 +321,8 @@
     "address": null,
     "sip": false,
     "mac": null
-   }
+   },
+   "pbit_gap": null
   },
   {
    "id": "mc:0x0001",
@@ -346,6 +356,7 @@
      "router_vid": null
     }
    ],
+   "stacked": [],
    "role": "multicast",
    "delivered": "unknown",
    "why": "the multicast GEM port is on no bridge (no bridge port of TP type 6)",
@@ -384,9 +395,11 @@
    "delivery": {
     "choice": null,
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   }
  ],
  "tconts": [],
@@ -395,6 +408,7 @@
   "tvlan": [
    {
     "router_vid": 10,
+    "router_outer": null,
     "router_pcp": null,
     "olt_vid": 10,
     "olt_pcp": null,
@@ -405,6 +419,7 @@
    },
    {
     "router_vid": 20,
+    "router_outer": null,
     "router_pcp": null,
     "olt_vid": 20,
     "olt_pcp": null,
@@ -415,6 +430,7 @@
    },
    {
     "router_vid": 30,
+    "router_outer": null,
     "router_pcp": null,
     "olt_vid": 30,
     "olt_pcp": null,

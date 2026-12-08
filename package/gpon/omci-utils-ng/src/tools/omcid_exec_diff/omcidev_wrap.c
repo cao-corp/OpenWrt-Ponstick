@@ -183,7 +183,7 @@ int __wrap_io_poll_one(int fd, short events, u64 deadline_ms)
 
 static int fake_poll(struct pollfd *fds, u32 n, int timeout_ms)
 {
-	struct pollfd other[8];
+	struct pollfd other[16];   /* the daemon loop's set: 5 + the image stream's listener and readers (omcid_main.c, W1451 FWC) */
 	u32 no = 0, ndev = 0;
 	u64 deadline = timeout_ms < 0 ? ~(u64)0 : mono_ms() + (u64)timeout_ms;
 	char desc[96]; int dn = 0;

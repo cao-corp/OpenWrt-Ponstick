@@ -1,7 +1,7 @@
 {
   "format": "olt-reads-1",
   "model": "technicolor_afm0003tim",
-  "about": "W1443 part DVT: THE TRANSCRIPTION — the decision values the OLT reads from technicolor_afm0003tim's OEM ONT (upload and Get), each value transcribed from the record its src names; no front end writes this file. decision_values.py reads it beside a front end's own olt_reads (the model's evidence document), one key in one of them only; a value no record gives is left out.",
+  "about": "W1443 part DVT: THE TRANSCRIPTION — the decision values the OLT reads from technicolor_afm0003tim's OEM ONT (upload and Get), each value transcribed from the record its src names; no front end writes this file. decision_values.py reads it beside a front end's own olt_reads (the model's evidence document), one key in one of them only; a value no record gives is left out. W1459 part MQ: the keys whose src names W1459_parts/MQ.md are the dumped unit's own MIB as its owner read it off line (stock settings, stock structure): the stored rows the upload's snapshot carries; their Get side `same` is INFERENCE (MIB_Get -> the table's DrvCfg, op 1, as W1443_parts/RL.md reads it; the unit's own live values at 11.6 / 11.7 / 263.1 show its tool read through that path).",
   "olt_reads": {
     "256.4": {"upload": "02", "get": "same", "src": "W1443_parts/RL.md RL2 / §2 — Get: OMCI_OnGetMsg (FG 0x410df4) → MIB_Get → the table's DrvCfg, op 1 INFERENCE (not traced)", "tag": "INFERENCE"},
     "256.6": {"upload": "00", "get": "same", "src": "W1443_parts/RL.md RL2 / §2 — Get: OMCI_OnGetMsg (FG 0x410df4) → MIB_Get → the table's DrvCfg, op 1 INFERENCE (not traced)", "tag": "INFERENCE"},
@@ -33,6 +33,27 @@
     "11.11": {"upload": "02", "get": "same", "src": "W1443_parts/RL.md RL2 / §2 — Get: OMCI_OnGetMsg (FG 0x410df4) → MIB_Get → the table's DrvCfg, op 1 INFERENCE (not traced)", "tag": "INFERENCE"},
     "11.7": {"upload": "live", "get": "live", "src": "W1443_parts/RL.md RL2: 11.6 / .7 live (EthUniDrvCfg Get 0x3f44 / 0x2eb0)", "tag": "DATA"},
     "262.in_use": {"upload": "none", "src": "W1443_parts/RL.md §2: all 16 T-CONTs upload 0x00ff", "tag": "DATA"},
-    "11.8": {"upload": "05ee", "get": "same", "src": "W1443_parts/RL.md RL2 / §2 — Get: OMCI_OnGetMsg (FG 0x410df4) → MIB_Get → the table's DrvCfg, op 1 INFERENCE (not traced)", "tag": "INFERENCE"}
+    "11.8": {"upload": "05ee", "get": "same", "src": "W1443_parts/RL.md RL2 / §2 — Get: OMCI_OnGetMsg (FG 0x410df4) → MIB_Get → the table's DrvCfg, op 1 INFERENCE (not traced)", "tag": "INFERENCE"},
+    "5.1@0x0101": {"upload": "2f", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): cardholder 0x0101 ActualType 47", "tag": "DATA"},
+    "5.2@0x0101": {"upload": "2f", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): cardholder 0x0101 ExpectedType 47", "tag": "DATA"},
+    "5.3@0x0101": {"upload": "01", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): cardholder 0x0101 ExpectedPortCount 1", "tag": "DATA"},
+    "5.1@0x0180": {"upload": "f8", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): cardholder 0x0180 ActualType 248", "tag": "DATA"},
+    "5.2@0x0180": {"upload": "f8", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): cardholder 0x0180 ExpectedType 248", "tag": "DATA"},
+    "5.3@0x0180": {"upload": "01", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): cardholder 0x0180 ExpectedPortCount 1", "tag": "DATA"},
+    "6.1@0x0101": {"upload": "2f", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): circuit pack 0x0101 Type 47", "tag": "DATA"},
+    "6.2@0x0101": {"upload": "01", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): circuit pack 0x0101 NumOfPorts 1", "tag": "DATA"},
+    "6.11@0x0101": {"upload": "00", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): circuit pack 0x0101 NumOfTContBuff 0", "tag": "DATA"},
+    "6.12@0x0101": {"upload": "08", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): circuit pack 0x0101 NumOfPriQ 8", "tag": "DATA"},
+    "6.13@0x0101": {"upload": "00", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): circuit pack 0x0101 NumOfScheduler 0", "tag": "DATA"},
+    "6.1@0x0180": {"upload": "f8", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): circuit pack 0x0180 Type 248", "tag": "DATA"},
+    "6.2@0x0180": {"upload": "01", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): circuit pack 0x0180 NumOfPorts 1", "tag": "DATA"},
+    "6.11@0x0180": {"upload": "10", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): circuit pack 0x0180 NumOfTContBuff 16", "tag": "DATA"},
+    "6.12@0x0180": {"upload": "80", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): circuit pack 0x0180 NumOfPriQ 128", "tag": "DATA"},
+    "6.13@0x0180": {"upload": "10", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): circuit pack 0x0180 NumOfScheduler 16", "tag": "DATA"},
+    "257.4": {"upload": "01", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): ONU2-G SecCapability 1", "tag": "DATA"},
+    "257.5": {"upload": "01", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): ONU2-G SecMode 1", "tag": "DATA"},
+    "257.11": {"upload": "007f", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): ONU2-G ConnCapability 0x007f", "tag": "DATA"},
+    "257.13": {"upload": "003b", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): ONU2-G QosConfigFlexibility 0x003b", "tag": "DATA"},
+    "278.1@0x800f": {"upload": "800f", "get": "same", "src": "the unit's own MIB (W1459_parts/MQ.md §1; the dump of a unit of this firmware, V1_7_8_220201, off line): scheduler 0x800f TcontPtr 0x800f", "tag": "DATA"}
   }
 }

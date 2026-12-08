@@ -650,6 +650,33 @@ mac_home() {
 	return 0
 }
 
+# ---- THE REPORT (W1457 UC; `config_onu init` starts it at EVERY start, detached): a retired option that is SET — row 1's
+#   RETIRED rows and row 9's option rows (the live gpon.onu.persona excepted) — is said in one line each, with where its job
+#   lives now; NOTHING is changed (the table removes them at an upgrade or a restore; one set by hand later — old advice, a
+#   forum post — was ignored without a word: the Huawei-line testers' omci_iop_mask, 2026-12-06). One uci read per
+#   configuration, no other spawn: it runs at every boot.
+report_retired() {
+	all=$(uci -q show gpon; uci -q show sfp_eeprom; uci -q show pon_watch)
+	while read -r cfg sec opt why; do
+		[ -n "$why" ] || continue
+		case "$all" in *"
+$cfg.$sec.$opt="*|"$cfg.$sec.$opt="*) omng_say config_onu "The setting $cfg.$sec.$opt is set, but this firmware does not read it: $why." ;; esac
+	done <<EOF
+$RETIRED
+EOF
+	printf '%s' "$IDENTITY_RESET" | while IFS='	' read -r kind opt label was now place; do
+		case "$kind" in option|carry:*) ;; *) continue ;; esac
+		[ "$opt" = persona ] && continue
+		case "$all" in *"
+gpon.onu.$opt="*|"gpon.onu.$opt="*) omng_say config_onu "The setting gpon.onu.$opt ($label) is set, but this firmware does not read it. Now: $now." ;; esac
+	done
+	return 0
+}
+if [ "${1:-}" = --report-retired ]; then
+	report_retired
+	exit 0
+fi
+
 retired
 olt_requests
 npassword

@@ -523,6 +523,15 @@ def template_digest(root, persona):
                 text = None
         else:
             text = open(f, errors="replace").read()
+            # (W1462 FV3: a build variant's text in force is its base's file with its mib_values laid — the loader's laying,
+            #  lib_dist.lay_values; the export carries it laid)
+            try:
+                lib = json.load(open(os.path.join(root, "usr/share/omci-ng/personas.json"), encoding="utf-8"))
+                dev = next((d for d in lib.get("devices") or [] if d.get("name") == persona.get("name")), None)
+                mod = next((m for m in lib.get("models") or [] if dev and m.get("id") == dev.get("model")), None)
+                text = lib_dist.lay_values(text, (mod or {}).get("mib_values"))
+            except (OSError, ValueError):
+                pass
         if text is not None:
             break
     return hashlib.sha256("\n".join(template_lines(text)).encode()).hexdigest()[:16] if text is not None else None

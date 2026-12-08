@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""uboot_hook_test.py — files/95_uboot_sf_fast (W735: the uci-defaults script that runs `config_onu uboot_sf fast` ONCE per image),
+"""uboot_hook_test.py — files/95_uboot_sf_fast (W735 + W1453 BD: the uci-defaults script that runs `config_onu uboot_defaults fast` — the 100 MHz
+kernel read and the 1 s key wait, one env batch — ONCE per image),
 SOURCED in a subshell exactly as OpenWrt's /etc/init.d/boot uci_apply_defaults does (`( . ./FILE ) && applied="$applied FILE"`,
 then `rm -f $applied`), with $IPKG_INSTROOT pointing at a fake root (the script prefixes every path with it; it is empty on the
 unit). config_onu is a stub that records its argv and answers a chosen rc and line.
 
-Cases: flash boot (/proc/mounts has /rom) and config_onu rc 0 / 1 / 2 / 3: called ONCE with `uboot_sf fast`, one kernel-log line
+Cases: flash boot (/proc/mounts has /rom) and config_onu rc 0 / 1 / 2 / 3: called ONCE with `uboot_defaults fast`, one kernel-log line
 through the shared log helper (--say, /lib/functions/omng_say.sh; no /dev/log socket: before logd) — `<13>` user.notice (rc 0-1)
 or `<12>` user.warning (rc 2-3) — carrying rc and config_onu's last line, and the script is APPLIED (status 0 = deleted, never re-run
 at the next boot) · RAM boot (no /rom): config_onu never called, no log line, applied. (W908, W911 item 5: the hook's
@@ -77,12 +78,13 @@ def main():
     if names[-1] != os.path.basename(a.hook):
         why.append("sorts before 30_uboot-envtools")
     report("file", why)
-    for rc, line, lvl in ((0, "written kernel0_from_sf, kernel1_from_sf", 13), (1, "nothing", 13),
+    for rc, line, lvl in ((0, "written kernel0_from_sf, kernel1_from_sf, bootdelay", 13),
+                          (1, "nothing (bootdelay=5 kept: only the stock 3 becomes 1)", 13),
                           (2, "refused: boot_image0 is not the stock script: not rewritten", 12),
                           (3, "failed: the U-Boot environment was not written (error -5)", 12)):
         p, argv, kmsg, applied = run(work, a.hook, a.say, True, rc, line)
         why = []
-        if argv != ["uboot_sf fast"]:
+        if argv != ["uboot_defaults fast"]:
             why.append("config_onu argv %r" % argv)
         if kmsg != ["<%d>uboot_sf: rc=%d %s" % (lvl, rc, line)]:
             why.append("kmsg %r" % kmsg)

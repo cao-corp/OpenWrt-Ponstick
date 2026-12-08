@@ -144,7 +144,7 @@ static void t_api_basics(void)
 	 * replaces this check with its own (omcid/test/t_svc*) when it fills the bodies */
 	req0(&r, OMCID_API_SERVICES);
 	expect(str_eq(api(&r), "{\"tool\":\"service_map\",\"v\":1,\"pid\":null,\"mib_gen\":null,\"compiled_ms\":null,\"router_point\":null,"
-			      "\"lan\":null,\"untagged\":null,\"service_check\":null,\"not_run\":[],\"not_run_more\":0,\"services\":[],\"tconts\":[],"
+			      "\"lan\":null,\"untagged\":null,\"double_tagged\":null,\"service_check\":null,\"not_run\":[],\"not_run_more\":0,\"td_unit\":null,\"services\":[],\"tconts\":[],"
 			      "\"local\":{\"untag\":null,\"tvlan\":[],\"mgmt_vid\":null,"
 			      "\"mgmt_delivered\":null,\"mgmt_placed\":null,\"mgmt_why\":null,\"mgmt_reason\":null,\"refused\":[]},\"overlay\":[],\"conflicts\":[],\"unknown\":[],\"updated_s\":null}"),
 	       "api: services before any compile = the empty Service Map document");

@@ -137,6 +137,9 @@ bool omcid_olt_mode_holds(const struct omcid_mode *m, const struct omcid_olt_id 
 int omcid_mode_of(const struct omcid_persona *p);
 /* the mode p's modes give an identity (the same rule; -1 = p states none) */
 int omcid_mode_for(const struct omcid_persona *p, const struct omcid_olt_id *id);
+/* the kept record AS THE LAST MIB BUILD TOOK IT — what a model's modes are decided on (not known: none held, or no persona in
+ * force states modes). W1462 part A1: the G-010G-R daemon's ALU release is decided on the same record (omcid_alu.h) */
+const struct omcid_olt_id *omcid_olt_built(void);
 
 /* THE MIB BUILD (omcid_mib.c: mib_register_classes and mib_reset_ex's rebuild, before any class or template is chosen): m is
  * the live MIB; with a persona stating modes in force the kept record is read (once) and taken as the build's — a model's modes

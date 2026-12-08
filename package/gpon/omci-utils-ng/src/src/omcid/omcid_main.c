@@ -49,7 +49,9 @@
 #include "omcid_alarm.h"
 #include "omcid_pm.h"
 #include "omcid_swimage.h"
+#include "omcid_swstream.h"   /* W1451 FWC */
 #include "omcid_oltreq.h"      /* TASKS #622: the OLT-requests record (ME 158 commands, ME 7 downloads) */
+#include "omng_ident.h"     /* W1451 FWB: gpon.onu.olt_fw_version's escapes */
 #include "sysglue/omcid_glue.h" /* gpon.onu.olt_fw_download, read once at start */
 #include "omcid_misc.h"
 #include "omcid_uni.h"
@@ -600,6 +602,68 @@ static u32 hook_soe_wall(void *user) { (void)user; return (u32)time(NULL); }
 
 static const struct omcid_soe_hooks g_soe_hooks = { NULL, hook_soe_read, hook_soe_write, hook_soe_wall };
 
+/* TASKS #872: the 1490 nm reading at each change of the ANI-G low-Rx alarm, then once a second (at most 30) while it stays
+ * raised — read through the optic driver's CLI on omcid's own optic handle, with the three gets that only copy driver state
+ * (mm_1490_optical_power_get, mm_1490_optical_voltage_get, bosa_rx_cfg_get). The CLI, not the typed ioctls: the typed
+ * voltage get hands userland 2 of its 4 bytes (stock's table, kept), the CLI prints the whole value. Diagnostic values only. */
+static struct { bool on; u32 n; } g_rxlow;
+static char g_rxlow_reply[GPON_CLI_BUF];
+
+/* one CLI command into g_rxlow_reply ("" when it failed) */
+static void rxlow_cli(const char *cmd)
+{
+	if (gpon_cli(g_ctx.optic_fd, GPON_OPTIC, cmd, g_rxlow_reply, sizeof g_rxlow_reply) <= 0)
+		g_rxlow_reply[0] = 0;
+}
+
+/* the decimal after " key=" in g_rxlow_reply, "?" when absent */
+static void rxlow_pick(const char *key, char out[12])
+{
+	const char *p = strstr(g_rxlow_reply, key);
+	u32 i = 0;
+	if (p)
+		for (p += strlen(key); i < 11u && *p >= '0' && *p <= '9'; p++)
+			out[i++] = *p;
+	if (i == 0)
+		out[i++] = '?';
+	out[i] = 0;
+}
+
+static void rxlow_say(const char *what)
+{
+	char pw[12], v[12], lo[12], hi[12];
+	u64 t = mono_ms();
+	rxlow_cli("mm1490opg");
+	rxlow_pick(" power_val=", pw);
+	rxlow_cli("mm1490ovg");
+	rxlow_pick(" voltage_fine_val=", v);
+	rxlow_cli("bosarcg");
+	rxlow_pick(" power_threshold_low=", lo);
+	rxlow_pick(" power_threshold_high=", hi);
+	say("[omcid] Low received optical power alarm %s at uptime %llu.%03llu s: power_val=%s voltage_fine_val=%s "
+	    "power_threshold_low=%s power_threshold_high=%s", what, (unsigned long long)(t / 1000u),
+	    (unsigned long long)(t % 1000u), pw, v, lo, hi);
+}
+
+static void hook_rxlow(struct omci_ctx *ctx, bool active)
+{
+	(void)ctx;
+	g_rxlow.on = active;
+	g_rxlow.n = 0;
+	rxlow_say(active ? "raised" : "cleared");
+}
+
+/* the PM second's: one line a second while the alarm stays raised, at most 30 */
+static void rxlow_tick(void)
+{
+	char what[40];
+	if (!g_rxlow.on || g_rxlow.n >= 30u)
+		return;
+	g_rxlow.n++;
+	snprintf(what, sizeof what, "still raised (%u of 30)", (unsigned)g_rxlow.n);
+	rxlow_say(what);
+}
+
 static u64 hook_clock_us(void *user) { (void)user; return mono_us(); }
 
 /* the deferred Test results: stock2 starts a thread that sleeps 1 s and sends; ours queues them for the RX loop */
@@ -774,6 +838,14 @@ static void hook(struct omci_ctx *ctx, const char *what, u16 class_id, u16 insta
 /* gpon.onu.omci_record: omcid records the OMCI exchange (its own log, omcid_sys_log.c) unless it says 0 / no / off / false /
  * disabled (absent: on) — read at the start and at every reload (TASKS #672, W975: the policy stage polled /etc/config/gpon
  * every 2 s for it until the rules engine went; a change reaches omcid as config_onu's reload after the Save & Apply) */
+/* W1451 FWB: gpon.onu.olt_fw_version of the configuration in force -> ME 7 (omcid_swimage_owner_version: the owner's value wins) */
+static void owner_fw_version(void)
+{
+	u8 b[96];
+	u32 n = omng_ident_decode(g_cfg.olt_fw_version, b, sizeof b);
+	omcid_swimage_owner_version(&g_mib, b, n > sizeof b ? (u32)sizeof b : n);
+}
+
 static void record_apply(void)
 {
 	static const char *const off[] = { "0", "no", "off", "false", "disabled" };
@@ -978,6 +1050,13 @@ static void rr_drain(void *user)
 static void rr_sleep(void *user, u32 ms) { (void)user; mono_sleep_ms(ms); }
 static u64 rr_now(void *user) { (void)user; return mono_ms(); }
 
+/* W1457 UC: who stated the IOP mask the configuration hands -i (omcid_config.c Phase 5's iop_src) — ctx->iop_by */
+static u8 iop_by_of(const struct omcid_cfg *c)
+{
+	return (c->iop_src == OMCID_SRC_UCI || c->iop_src == OMCID_SRC_ARGV) ? OMCID_IOP_BY_OWNER
+	     : (c->iop_src == OMCID_SRC_PERSONA) ? OMCID_IOP_BY_MODEL : OMCID_IOP_BY_NONE;
+}
+
 /* step 7's "the new configuration into ctx" (before the start-up's driver steps and the MIB create) */
 static void rr_apply(struct omci_ctx *ctx, void *user)
 {
@@ -990,6 +1069,7 @@ static void rr_apply(struct omci_ctx *ctx, void *user)
 	omcid_profile_set(&g_cfg.prof);   /* TASKS #687, W1189: the new configuration's profile, before the MIB build */
 	omcid_omcc_set(ctx, g_cfg.prof.omcc_run);   /* (W1334 part O6j: THE RUN, omcid_cfg_omcc_run — the one place it is decided) */
 	ctx->iop_mask = g_opts.iop_mask;
+	ctx->iop_by = iop_by_of(&g_cfg);
 	ctx->run.lct_port = g_opts.lct_port;
 	ctx->run.tmpl_path = g_opts.mib_path;
 	if (g_new_swdl_set) {
@@ -1089,6 +1169,7 @@ static void fb_start_apply(struct omci_ctx *ctx, void *user)
 	omcid_profile_set(&g_cfg.prof);   /* TASKS #687 (W1079: the defaults = the module's own identity) */
 	omcid_omcc_set(ctx, g_cfg.prof.omcc_run);   /* (W1334 part O6j: THE RUN) */
 	ctx->iop_mask = g_opts.iop_mask;
+	ctx->iop_by = iop_by_of(&g_cfg);
 	ctx->run.lct_port = g_opts.lct_port;
 	ctx->run.tmpl_path = g_opts.mib_path;
 }
@@ -1452,6 +1533,7 @@ static void rq_run(const struct rq *r)
 		/* TASKS #672 (W970 §1.3 (2)): the local intent of the configuration in force now (adopted at once, by the
 		 * re-registration, or kept — a fallback's or a refused reload's), recompiled at once */
 		(void)omcid_svc_intent_set(&g_ctx, &g_cfg.intent);
+		owner_fw_version();   /* W1451 FWB: gpon.onu.olt_fw_version, LIVE */
 		/* W1189: the profile of the configuration in force now — what a reload changes LIVE (the owner's answer rows, the
 		 * Dying Gasp rule) answers the next OLT request; a change of anything else re-registered above (the plan), and the
 		 * record is kept while the base is the same one */
@@ -2127,6 +2209,7 @@ int main(int argc, char **argv)
 	omcid_omcc_set(&g_ctx, g_cfg.prof.omcc_run);   /* the equipment store + ctx->omcc_mask: THE RUN, the version the resolve
 						       * decided from the same inputs as -o (omcid_cfg_omcc_run, W1334 part O6j) */
 	g_ctx.iop_mask = g_opts.iop_mask;         /* ctx->iop_mask (QoS's omcid_iop_isset; VLAN reads it there too) */
+	g_ctx.iop_by = iop_by_of(&g_cfg);         /* (W1457 UC: who stated it — the traffic descriptors' unit reads it) */
 	g_ctx.run.lct_port = g_opts.lct_port;
 	g_ctx.run.tmpl_load = tmpl_load;
 	g_ctx.run.tmpl_path = g_opts.mib_path;
@@ -2135,6 +2218,7 @@ int main(int argc, char **argv)
 	omcid_equip_hooks_set(&g_equip_hooks);   /* before the MIB: the ONU-G / ONU2-G inits read the EEPROM / env */
 	omcid_olt_hooks_set(&g_olt_hooks);       /* W1344: the kept OLT (read at the first build of a persona stating modes) */
 	omcid_soe_hooks_set(&g_soe_hooks);       /* W1447 part USO: the upstream timing record and the driver's view */
+	omcid_rxlow_hook_set(hook_rxlow);        /* TASKS #872: the 1490 nm reading at each low-Rx alarm change */
 	omcid_soe_start(g_cfg.soe_owner, g_cfg.soe_learn);   /* ... the source that chose this boot's start (config_onu's rule) */
 	omcid_misc_set_uboot_get(misc_env_get);   /* ME 65530's init reads omci_loid / omci_lpwd */
 	omcid_ident_cred_observe(cred_seen);      /* D37: a configured LOID pair is recorded as the env read it replaces */
@@ -2160,6 +2244,9 @@ int main(int argc, char **argv)
 		say("[omcid] OLT software downloads: %s (gpon.onu.olt_fw_download)", omcid_swimage_mode() == OMCID_SWDL_REFUSE ?
 		    "refused, as stock2's omcid on this kernel" : "downloaded and kept in RAM, never installed; an Activate is pretended");
 		omcid_swimage_hooks_set(&swh);
+		/* W1451 FWC: the image stream's socket (an image leaves the module while it arrives; omcid_swstream.h) — opened in both
+		 * modes: REFUSE keeps nothing, so its readers only ever get the hello */
+		(void)omcid_sys_swstream_open();
 		/* stock2 reads the image env + /proc/mtd once at start (sw-image init 0x441ad8) and refuses to start when
 		 * it cannot (SPEC_swdownload §4) */
 		if (omcid_swimage_boot_read() < 0) {
@@ -2230,6 +2317,7 @@ int main(int argc, char **argv)
 	omcid_svc_set_pid((u32)getpid());           /* W1007: the document's header (pid + updated_s) */
 	omcid_svc_init(&g_ctx);
 	(void)omcid_svc_intent_set(&g_ctx, &g_cfg.intent);
+	owner_fw_version();   /* W1451 FWB: gpon.onu.olt_fw_version */
 	omcid_tv_set_pid((u32)getpid());            /* W1150: the TV document (tv.json), over the Service Map just made */
 	omcid_tv_init(&g_ctx);
 	env_phase_end();   /* the start's phase: a later read opens the env again (a MIB build: its own phase) */
@@ -2243,7 +2331,8 @@ int main(int argc, char **argv)
 	 * that poll from its driver model: tools/omcid_exec_diff/omcidev_wrap.c's poll wrap.) */
 	{
 		u64 pm_last = mono_ms();
-		struct pollfd pf[5];
+		struct pollfd pf[5 + 1 + OMCID_SWSTREAM_READERS];
+		u32 npf = 5;
 		bool quit = false, api_more = false;
 		u64 doc_due = 0;                     /* N1.1: the facts changed and the document is due again at this time */
 		u64 det_due = 0, stats_due = 0;      /* TASKS #632 N2.7: the detectors' next decision, the counters' next write */
@@ -2259,6 +2348,7 @@ int main(int argc, char **argv)
 			(void)omcid_core_drain(&g_ctx, &g_mib, core_tx, core_log);   /* frames queued while `pe 0` held them */
 			if (now - pm_last >= 1000u) {
 				omcid_pm_tick(&g_ctx, &g_mib, (u32)(now - pm_last));
+				rxlow_tick();   /* TASKS #872: the 1490 nm reading each second while the low-Rx alarm stays raised */
 				pm_last = now;
 				deadline = pm_last + 1000u;
 			}
@@ -2308,8 +2398,9 @@ int main(int argc, char **argv)
 			pf[2].fd = mcc_fd;             pf[2].events = POLLIN; pf[2].revents = 0;
 			omcid_ubus_sys_pollfd(&pf[3]);               /* ubusd */
 			pf[4].fd = selfpipe_fd();    pf[4].events = POLLIN; pf[4].revents = 0;
+			npf = 5u + omcid_sys_swstream_pollfds(&pf[5], ARRAY_LEN(pf) - 5u);   /* W1451 FWC: the image stream */
 			now = mono_ms();
-			ev = poll(pf, 5, deadline > now ? (int)MIN(deadline - now, 0x7fffffffu) : 0);
+			ev = poll(pf, npf, deadline > now ? (int)MIN(deadline - now, 0x7fffffffu) : 0);
 			if (ev < 0) ev = -errno;
 			if (ev < 0 && ev != -EINTR) {
 				say("poll failed: %d", ev);
@@ -2329,6 +2420,8 @@ int main(int argc, char **argv)
 			omio_counters_clock(now);                    /* TASKS #632 W832: the OMCI counters' stamps (once per pass) */
 			omcid_api_cli_tick(now);                     /* W914: free the kept rest of a long `cli` reply once due */
 			omcid_ubus_sys_service(&g_ctx, &g_mib, ev > 0 ? pf[3].revents : 0, now);
+			if (npf > 5u)
+				omcid_sys_swstream_service(&pf[5], npf - 5u);   /* W1451 FWC: readers attached, reports, sends */
 			/* TASKS #632 N1.0: ONE deferred API request per iteration (DESIGN_N1 §2.1): an OMCI frame waits at most one */
 			api_more = omcid_ubus_api_step(&g_ctx, &g_mib);
 			if (omcid_cli_quit_requested())

@@ -17,6 +17,7 @@
 #include "omcid_persona.h" /* TASKS #687: the persona's answer rule */
 #include "omcid_present.h" /* W1440 S3: the presentation table */
 #include "omcid_asked.h"   /* W1158 (TASKS #738): the ledger of what the OLT asked and how it was answered */
+#include "omcid_alu.h"     /* W1462 A1: the G-010G-R's ALU 4.0 multicast tag, re-applied on a 65297 / 65305 Set */
 #include "base/base.h"
 #include <string.h>
 #include <errno.h>
@@ -439,6 +440,10 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 		/* TASKS #696: an ME 171 of the OLT's naming a LAN whose ext-VLAN slot a LOCAL one of ours holds takes it back first */
 		if (m.class_id == 171 && (m.action == OMCI_ACT_CREATE || m.action == OMCI_ACT_SET))
 			omcid_place_olt_ev(ctx, mib, em.action, em.instance, em.content, em.content_len);
+		/* TV281: an ME 47 of the OLT's making a TP-6 port of an ME 281 takes it back from the LOCAL one a service profile
+		 * pointer gave that TP — before its update programs the GEM port */
+		if (m.class_id == 47 && (m.action == OMCI_ACT_CREATE || m.action == OMCI_ACT_SET))
+			omcid_place_olt_bp(ctx, mib, em.action, em.instance, em.content, em.content_len);
 		if (me != &transient && omcid_overlay_is_local(em.class_id, em.instance)) {
 			if (m.action == OMCI_ACT_CREATE && cls->actions[OMCI_ACT_CREATE]) {
 				omcid_overlay_yield(ctx, mib, em.class_id, em.instance);
@@ -531,6 +536,10 @@ static int handle(struct omci_ctx *ctx, struct mib *mib, const u8 *req, u32 req_
 		 * by a Set the class accepts or by its Delete */
 		if (olt && me != &transient)
 			g_ob.held_read = omcid_accept_after(mib, me, &em, &r);
+		/* W1462 A1 (TASKS #862): a G-010G-R on an ISAM 4.0 — a 65297 Set or a 65305 row its class took re-applies the multicast
+		 * tags, as its daemon's connection timer (omcid_alu.h; any other class or identity: nothing) */
+		if (olt && me != &transient && hr == OMCI_MR_OK && m.action == OMCI_ACT_SET && em.content_len >= 2)
+			omcid_alu_olt_set(ctx, mib, me, get_be16(em.content));
 		mib->ctx = prev;
 		g_failed = hr != OMCI_MR_OK && hr != OMCI_RESULT_NO_REPLY;
 		/* TASKS #672: a row the OLT wrote may have taken ours' place; a Delete drops the ME's entries */

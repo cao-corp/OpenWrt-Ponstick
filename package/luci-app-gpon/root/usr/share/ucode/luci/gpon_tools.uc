@@ -52,7 +52,7 @@ const UBOOT_KERNEL_APPEND = 'rootfstype=erofs mem=63M mem=1008K@0x3f04000';
 // the credential variables: sent with present + length + value (D38; until then name + present + length only, D12).
 // luci_uboot_check.py: == gpon_uboot.js CATALOGUE's kind 'secret' names
 const UBOOT_SECRETS = { nSerial: true, nPassword: true, gSerial: true, ethaddr: true, goi_config: true, goi_calibrated: true,
-	sfp_a0_low_128: true, sfp_a2_info: true, omci_loid: true, omci_lpwd: true, 'serial#': true, ssh_username: true,
+	sfp_a0_low_128: true, sfp_a2_info: true, sfp_snapshot: true, omci_loid: true, omci_lpwd: true, 'serial#': true, ssh_username: true,
 	ssh_password: true, ssh_public_key: true };
 // the non-secret variables whose VALUES the page receives. luci_uboot_check.py: == gpon_uboot.js CATALOGUE's other names
 const UBOOT_KNOWN = [ 'bootdelay', 'baudrate', 'committed_image', 'image0_is_valid', 'image1_is_valid', 'max_kernel_size',
@@ -514,18 +514,28 @@ function sfc_line(p) {
 	return (l == '') ? null : l;
 }
 
-// the flash part as the kernel probed it (spi-nor's sysfs, 6.12): partname "s25fl128s1" / "w25q128", jedec_id, manufacturer
-const SFC_LABELS = { s25fl128s0: 'S25FL128S', s25fl128s1: 'S25FL128S', s25fl129p0: 'S25FL129P', s25fl129p1: 'S25FL129P',
-	w25q128: 'W25Q128' };
+// the flash part as the kernel probed it (spi-nor's sysfs): jedec_id, manufacturer, partname. THE one table the pages name a
+// chip from (W1451 FL), keyed by the JEDEC ID spi-nor read (sysfs jedec_id, lowercase hex: the entry's own ID bytes), never by
+// spi-nor's partname alone: 6.18 gives some IDs no name, and then there is no partname file at all (Macronix c22018 — nine
+// parts share it, MX25L12805D … MX25L12845G: r696's pages showed "—" for it), and one ID can be several parts (W25Q128BV / FV /
+// JV all read ef4018). Longest ID first: the Spansion FL-S and FL-P parts differ only in their fifth and sixth bytes. A part
+// not in the table is named by spi-nor's partname, else by its maker alone (the JEDEC ID is shown beside it).
+const SFC_PARTS = [
+	[ '0120184d0080', 'S25FL128S' ], [ '0120184d0180', 'S25FL128S' ],
+	[ '0120184d00', 'S25FL129P' ], [ '0120184d01', 'S25FL129P' ],
+	[ 'ef4018', 'W25Q128' ], [ 'c22018', 'MX25L128' ], [ 'c84017', 'GD25Q64' ], [ 'c84018', 'GD25Q128' ]
+];
 const SFC_MAKERS = { spansion: 'Spansion', winbond: 'Winbond', macronix: 'Macronix', micron: 'Micron', st: 'ST', eon: 'EON',
 	gigadevice: 'GigaDevice', issi: 'ISSI', sst: 'SST', atmel: 'Atmel', xmc: 'XMC', xtx: 'XTX' };
 function flash_part() {
 	const name = sfc_line(SFC_NOR + '/partname'), jedec = sfc_line(SFC_NOR + '/jedec_id'), mfr = sfc_line(SFC_NOR + '/manufacturer');
-	let label = null;
-	if (name != null) {
-		const model = SFC_LABELS[name] ?? uc(name);
-		label = (mfr != null) ? (SFC_MAKERS[mfr] ?? mfr) + ' ' + model : model;
-	}
+	let model = null;
+	for (let p in SFC_PARTS)
+		if (model == null && jedec != null && substr(lc(jedec), 0, length(p[0])) == p[0])
+			model = p[1];
+	model ??= (name != null) ? uc(name) : null;
+	const maker = (mfr != null) ? (SFC_MAKERS[mfr] ?? mfr) : null;
+	const label = (maker != null && model != null) ? maker + ' ' + model : (model ?? maker);
 	return { name: name, jedec_id: jedec, manufacturer: mfr, label: label };
 }
 

@@ -464,6 +464,57 @@ def a0src_read_check(st, ou):
     return s_n == 0 and o_n == hups, "W1244 A0h source reads: stock %d (want 0), ours %d per %d SIGHUP" % (s_n, o_n, hups)
 
 
+# W1455 part EE2 (DEVIATIONS §B B70): ours' EEPROM monitor stores what the module serves as env sfp_snapshot (sfp_i2c.c
+# sfp_snapshot_sync: the A0h 256-byte and A2h 128-byte reads from 0 below, one env write when the value changes, a NOTICE line per
+# write) — the one write every daemon row of ours may add; declared like the three above: norm_ioctl drops the reads, the env, its
+# bytes and the write count are compared without the variable, and snap_check holds ours to the format and stock to none of it
+SNAP_READ = re.compile(r"^SFP0 cmd=c2845301 .*count=256 start=0 |^SFP1 cmd=c2845301 .*count=128 start=0 ")
+SNAP_VAR = "sfp_snapshot"
+
+
+def snap_writes(res):
+    """ours' snapshot writes in the run's last step: 1 when the variable moved between its env before and after (the monitor
+    stores it once per start in these rows), else 0 — the step's own measure, where the syslog spans every step of a row"""
+    b, a = res.get("env_before", (None,))[0], res.get("env_after", (None,))[0]
+    if b is None or a is None:
+        return 0
+    return 1 if b.get(SNAP_VAR) != a.get(SNAP_VAR) else 0
+
+
+def snap_env(env):
+    """(the env dict, its data bytes) without sfp_snapshot"""
+    kv, data = env[0], env[1]
+    kv = None if kv is None else {k: v for k, v in kv.items() if k != SNAP_VAR}
+    data = None if data is None else b"\0".join(e for e in data.split(b"\0") if not e.startswith(SNAP_VAR.encode() + b"="))
+    return kv, data
+
+
+def snap_check(st, ou):
+    """W1455 EE2, every daemon row: stock never has the variable; ours' (when present) is 528 characters of base64 of the 396-byte
+    format with a right CRC, and every declared read has its shape"""
+    import base64
+    s_kv = st["env_after"][0] or {}
+    o_kv = ou["env_after"][0] or {}
+    ok, why = SNAP_VAR not in s_kv, []
+    v = o_kv.get(SNAP_VAR)
+    if v is not None:
+        try:
+            b = base64.b64decode(v, validate=True)
+            good = len(v) == 528 and len(b) == 396 and b[:5] == b"SFPS\x01" and \
+                zlib.crc32(b[:392]) & 0xffffffff == int.from_bytes(b[392:], "big")
+        except Exception:
+            good = False
+        ok = ok and good
+        why.append("ours %s" % ("well formed" if good else "MALFORMED"))
+    n = sum(1 for l in ou["ioctl"].splitlines() if SNAP_READ.match(re.sub(r"^pid=\d+ tid=\d+ ", "", l)))
+    s_n = sum(1 for l in st["ioctl"].splitlines() if SNAP_READ.match(re.sub(r"^pid=\d+ tid=\d+ ", "", l)))
+    ok = ok and s_n == 0
+    lines = (ou.get("syslog", "") or "").count("EEPROM: snapshot stored") + (ou.get("syslog", "") or "").count("EEPROM: snapshot deleted")
+    ok = ok and lines >= snap_writes(ou)                  # every write of this step said (the syslog spans the row's steps)
+    return ok, "W1455 EE2 snapshot: stock %s, ours %s, %d write(s) in the step, %d said in the row, reads stock %d ours %d" % (
+        "none" if SNAP_VAR not in s_kv else "PRESENT", "present" if v is not None else "none", snap_writes(ou), lines, s_n, n)
+
+
 def wp_of(res, minor):
     """the driver's wp[] (struct sfp_i2c_instance +0x281, 256 B) of minor 0/1 after the run"""
     return res["inst%d" % minor][0x281:0x381]
@@ -502,6 +553,8 @@ def norm_ioctl(text, daemon):
             continue                                       # W652: ours' read-presence drain — declared, rd_drain_check
         if daemon and WP_READ.match(l):
             continue                                       # #624: ours' write-protect read-back — declared, wp_read_check
+        if daemon and SNAP_READ.match(l):
+            continue                                       # W1455 EE2: ours' snapshot reads — declared, snap_check
         if daemon and A0_ADDR_GET.match(l):
             a0_reads += 1
             if a0_reads > 1:
@@ -540,6 +593,14 @@ def idle_rate(res):
         return None
     a, b = idx[len(idx) // 3], idx[-2]
     n = len(idx[len(idx) // 3:-2])
+    # W1455 EE2b: the monitor's stop stores a snapshot still waiting to settle (one env write, sfp_daemon.c) — the stop is not idle
+    # cost: the window ends at the last pass before the first env lock taken after the start-up third (an idle row takes none)
+    lk = next((i for i in range(a, b) if lines[i].startswith('1 open("/var/lock/fw_printenv.lock"')), None)
+    if lk is not None:
+        before = [i for i in idx if a <= i < lk]
+        if len(before) < 6:
+            return None
+        b, n = before[-1], len(before) - 1
     win = lines[a:b]
     # isaves: fakedev's write-back of an instance file, ONE per fake SFP ioctl (fakedev.c sfp_ioctl -> isave) — W652's
     # chk_idle uses it to price ours' rd_get drains at the model's cost
@@ -566,13 +627,21 @@ def idle_rate(res):
             "isaves": isaves / n, "view": view / n, "nview": nview / n}
 
 
-def writes(res):
-    if "writes" in res:
-        return res["writes"]
+def writes_raw(res):
+    """every env write of one step (the flag's steps)"""
     b, a = res["env_before"][2], res["env_after"][2]
     if b is None or a is None:
         return None
     return (a - b) & 0xff
+
+
+def writes(res):
+    """the env writes of a run but ours' declared snapshot writes (W1455 EE2, snap_check): stock never makes one. A scenario's
+    result carries run_side's sum over its tested steps (each step's writes() already); a step's own result is counted here"""
+    if "writes" in res:
+        return res["writes"]
+    w = writes_raw(res)
+    return None if w is None else w - snap_writes(res)
 
 
 def decode_img(v):
@@ -597,7 +666,7 @@ def w862_only(st, ou):
     """W862 (r659 nosy F14): the two envs after the run differ ONLY in sfp_a2_info's run-time bytes (VOLATILE), and ours holds
     there exactly what the stored image held BEFORE the run — stock2 stores the live bytes at every save, ours keeps the stored
     ones (sfp_img_keep_stored_volatile), so the env changes only in bytes someone owns. Anything else stays UNEXPECTED."""
-    ks, ko, kb = st["env_after"][0], ou["env_after"][0], ou["env_before"][0] or {}
+    ks, ko, kb = snap_env(st["env_after"])[0], snap_env(ou["env_after"])[0], ou["env_before"][0] or {}   # W1455 EE2
     if not ks or not ko or set(ks) != set(ko) or any(ks[k] != ko[k] for k in ks if k != "sfp_a2_info"):
         return False
     a, b, before = decode_img(ks.get("sfp_a2_info")), decode_img(ko.get("sfp_a2_info")), decode_img(kb.get("sfp_a2_info"))
@@ -1100,7 +1169,7 @@ def _vpe1_not(st, ou):
 
 # F7: volatile-only host traffic costs no env load (strace: opens of /etc/fw_env.config) and no write
 def _vol_burst(st, ou):
-    loads = strace_opens(ou, "/etc/fw_env.config")
+    loads = strace_opens(ou, "/etc/fw_env.config") - snap_writes(ou)     # W1455 EE2: a snapshot write's own load
     hw = sum(1 for l in ou["ioctl"].splitlines() if "nr=6(wr_get)" in l)
     ok = writes(ou) == 0 and 1 <= loads <= 2 and hw >= 15
     return ok, "ours env writes %s, env loads %d (start-up only: <= 2), host-write passes %d" % (writes(ou), loads, hw)
@@ -1117,7 +1186,7 @@ def _dg_toggle(st, ou):
 
 # F9: the stop flush costs ONE env load (plus the start-up one)
 def _stop_flush(st, ou):
-    loads = strace_opens(ou, "/etc/fw_env.config")
+    loads = strace_opens(ou, "/etc/fw_env.config") - snap_writes(ou)     # W1455 EE2: a snapshot write's own load
     ok = loads == 2 and writes(ou) == 1
     return ok, "ours env loads %d (start 1 + stop flush 1), writes %s" % (loads, writes(ou))
 
@@ -1127,7 +1196,7 @@ def _stop_flush(st, ou):
 def _stop_locked(st, ou):
     t = ou.get("term_end_s")
     said = "stopping with an EEPROM save not stored" in ou["stderr"] + ou["stdout"] + ou.get("syslog", "")
-    ok = t is not None and 2.5 <= t < 8.0 and said and writes(ou) == 0 and ou["env_after"][0] == ou["env_before"][0]
+    ok = t is not None and 2.5 <= t < 8.0 and said and writes(ou) == 0 and snap_env(ou["env_after"])[0] == snap_env(ou["env_before"])[0]
     return ok, "ours ended %s s after TERM (3-s lock wait), said %s, writes %s" % (
         "%.1f" % t if t is not None else "?", said, writes(ou))
 
@@ -1356,16 +1425,20 @@ def chk_idle(st, ou):
     rd_pp = len(d) / passes_log if passes_log else 0.0
     n_id = lambda r: sum(1 for l in r["ioctl"].splitlines() if ID_READ.search(l))
     id_pp = max(0, n_id(ou) - n_id(st) - 2) / passes_log if passes_log else 0.0
+    # W1455 EE2b: the snapshot's two reads per status document while a new value waits to settle (30 s after a change; the
+    # whole run here: no stored snapshot, and the run is shorter than the settle time) — declared like the identity re-reads
+    sn_pp = sum(1 for l in ou["ioctl"].splitlines() if SNAP_READ.match(re.sub(r"^pid=\d+ tid=\d+ ", "", l))) / passes_log \
+        if passes_log else 0.0
     extra = ro["isaves"] - rs["isaves"]
-    if abs(extra - rd_pp - id_pp) > 0.15:
-        return False, ("W652/#681 pricing: ours makes %.2f more fake SFP ioctls per pass than stock, its rd_get lines are %.2f "
-                       "and its identity re-reads %.2f per pass") % (extra, rd_pp, id_pp)
+    if abs(extra - rd_pp - id_pp - sn_pp) > 0.15:
+        return False, ("W652/#681/EE2b pricing: ours makes %.2f more fake SFP ioctls per pass than stock, its rd_get lines are %.2f, "
+                       "its identity re-reads %.2f and its snapshot reads %.2f per pass") % (extra, rd_pp, id_pp, sn_pp)
     adj = ro["syscalls"] - extra * FAKE_SFP_IOCTL_SYSCALLS - ro["view"]      # the stats view: a declared read (see idle_rate)
     ok = adj <= rs["syscalls"] + 2.0 and ro["renames"] <= 0.25 and abs(ro["passes"] - rs["passes"]) <= 3 and ro["nview"] <= 0.25
     return ok, ("per pass: syscalls stock %.1f ours %.1f (%.1f without its %.2f declared ioctls: %.2f rd_get drains + %.2f "
-                "identity re-reads, 1 syscall each on the unit; the stats view %.2f reads per pass (<= 0.25, one /proc read each "
+                "identity re-reads + %.2f snapshot reads, 1 syscall each on the unit; the stats view %.2f reads per pass (<= 0.25, one /proc read each "
                 "on the unit, %.2f syscalls in the model) taken out too; bound +2.0), "
-                "status writes ours %.2f (<= 0.25), passes %d/%d") % (rs["syscalls"], ro["syscalls"], adj, extra, rd_pp, id_pp,
+                "status writes ours %.2f (<= 0.25), passes %d/%d") % (rs["syscalls"], ro["syscalls"], adj, extra, rd_pp, id_pp, sn_pp,
                                                                       ro["nview"], ro["view"], ro["renames"], rs["passes"],
                                                                       ro["passes"])
 
@@ -1410,7 +1483,8 @@ def chk_w922(others=True):
         sb, sa = st["env_start"][0] or {}, st["env_after"][0] or {}
         moved = [k for k in MIRROR if oa.get(k) != ob.get(k)]
         stock = [k for k in MIRROR if sa.get(k) != sb.get(k)]
-        diff = sorted(k for k in set(sa) | set(oa) if k not in MIRROR and sa.get(k) != oa.get(k)) if others else []
+        diff = sorted(k for k in set(sa) | set(oa) if k not in MIRROR and k != SNAP_VAR and sa.get(k) != oa.get(k)) \
+            if others else []
         return not moved and bool(stock) and not diff, ("W922: ours' anchors moved %s (want none); stock mirrored %s; other keys "
                                                        "differing from stock %s" % (moved, stock, diff))
     return f
@@ -2330,8 +2404,11 @@ def main():
             "inst0": (masked(st["inst0"]) == masked(ou["inst0"])) if tcs or (hup and ou["inst0"][0x3C2] == 0xD0)
             else st["inst0"] == ou["inst0"],
             "inst1": (masked(st["inst1"]) == masked(ou["inst1"])) if tcs else st["inst1"] == ou["inst1"],
-            "env": st["env_after"][0] == ou["env_after"][0] if not bad_env else st["envraw_after"] == ou["envraw_after"],
-            "envbytes": st["env_after"][1] == ou["env_after"][1] if not bad_env else st["envraw_after"] == ou["envraw_after"],
+            # W1455 EE2: sfp_snapshot (ours' daemon only) is compared by snap_check, the rest of the env without it
+            "env": snap_env(st["env_after"])[0] == snap_env(ou["env_after"])[0] if not bad_env
+            else st["envraw_after"] == ou["envraw_after"],
+            "envbytes": snap_env(st["env_after"])[1] == snap_env(ou["env_after"])[1] if not bad_env
+            else st["envraw_after"] == ou["envraw_after"],
             "writes": writes(st) == writes(ou),
         }
         expect = sc["expect"]
@@ -2376,6 +2453,10 @@ def main():
             note = note + "; " + note_a0
             if not ok_a0:
                 unexpected.append("W1244")
+            ok_sn, note_sn = snap_check(st, ou)
+            note = note + "; " + note_sn
+            if not ok_sn:
+                unexpected.append("W1455 EE2")
         # a failed property check is UNEXPECTED even when nothing differs: the declared fix must be SEEN to happen
         verdict = "UNEXPECTED" if unexpected else ("IDENTICAL" if not diffs else "DOCUMENTED")
         why = [w for w in (starved(sc, st), starved(sc, ou)) if w]       # W1056: a side the host starved measured nothing

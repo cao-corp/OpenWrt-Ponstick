@@ -47,7 +47,8 @@ void omcid_svc_ubus(const struct omcid_rb_ops *rb);
  * buf: its length, 0 = it did not fit. OMCID_SVC_DOC_CAP: the daemon's buffer — the model with every bound filled fits it
  * (omcid_test_place.c t_svc_doc_bound); a document that does not is not written and the old one is removed, said in the log */
 u32  omcid_svc_doc(char *buf, u32 cap);
-#define OMCID_SVC_DOC_CAP 147456u   /* 144 KiB (TASKS #727: + each multicast service's traffic member; 128 KiB before) */
+#define OMCID_SVC_DOC_CAP 155648u   /* 152 KiB (W1457 UC: + td_unit and each rate's pir_kbps; 144 KiB before, 128 KiB before
+                                     * TASKS #727 added each multicast service's traffic member) */
 /* W1007: the writer's pid for the document's header (the daemon, before omcid_svc_init; unset = null) */
 void omcid_svc_set_pid(u32 pid);
 /* where the document is written (default OMCID_SVC_DOC; NULL = not written: the unit tests) */

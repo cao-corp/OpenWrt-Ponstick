@@ -114,8 +114,11 @@ bool gk_keys_tsv(char *out, size_t cap, size_t *len)
 			  fl[0] ? fl : "-", sp[0] ? sp : "-", fm[0] ? fm : "-", k->meaning ? k->meaning : "-", gk_side_name(k->side));
 		ok = ok && text(&sb, k->detail) && text(&sb, k->when) && text(&sb, k->verify) && text(&sb, k->risk);
 		sb_printf(&sb, "\t%s\t%s\t%s", gk_kind_name(k->kind), k->def ? k->def : "-", gk_judge_name(k->judge));
-		ok = ok && text(&sb, k->also) && text(&sb, k->label);         /* (W1334 K2c: label, the last column) */
-		sb_puts(&sb, "\n");
+		ok = ok && text(&sb, k->also) && text(&sb, k->label);         /* (W1334 K2c: label) */
+		/* W1461 LR1: the last-resort list's members, the last columns (rescue, stage, helps, tech, untested, suggest) */
+		sb_printf(&sb, "\t%u\t%s", k->rescue ? 1u : 0u, k->stage ? k->stage : "-");
+		ok = ok && text(&sb, k->helps) && text(&sb, k->tech);
+		sb_printf(&sb, "\t%u\t%s\n", k->untested ? 1u : 0u, k->suggest ? k->suggest : "-");
 	}
 	/* the bit rows (W1334 §5.5 `omng-keys 5`: keyed by the cell row whose bits they are — the policy row iop_mask) */
 	for (const struct gpon_key_bit *b = GK_IOP_BITS; b->bit; b++) {
@@ -123,7 +126,10 @@ bool gk_keys_tsv(char *out, size_t cap, size_t *len)
 			  b->src);
 		ok = ok && text(&sb, b->label) && text(&sb, b->detail) && text(&sb, b->when) && text(&sb, b->verify) &&
 		     text(&sb, b->risk);
-		sb_puts(&sb, "\n");
+		/* W1461 LR1: the last-resort list's members (every bit is one): stage, helps, tech, untested, suggest */
+		sb_printf(&sb, "\t%s", b->stage ? b->stage : "-");
+		ok = ok && text(&sb, b->helps) && text(&sb, b->tech);
+		sb_printf(&sb, "\t%u\t%s\n", b->untested ? 1u : 0u, b->suggest ? b->suggest : "-");
 	}
 	ok = ok && profile_rows(&sb);
 	if (!ok || !sb_ok(&sb)) {

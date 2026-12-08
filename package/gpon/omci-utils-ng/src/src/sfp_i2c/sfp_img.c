@@ -791,3 +791,42 @@ u32 sfp_wp_runs_fmt(char *out, u32 cap, const u8 wp[256], bool *more)
 	wp_puts(&w, "]");
 	return w.over ? 0 : w.n;
 }
+
+/* W1455 part EE2: env sfp_snapshot (sfp_img.h; the driver's sfp_early.h is the format of record) */
+u8 sfp_snap_bin(u8 banks, const u8 *a0, const u8 *a2, u8 *bin)
+{
+	banks &= 3;
+	memset(bin, 0, SFP_SNAP_BIN);
+	bin[0] = 'S'; bin[1] = 'F'; bin[2] = 'P'; bin[3] = 'S';
+	bin[4] = 1;
+	bin[5] = banks;
+	bin[6] = 384 >> 8;
+	bin[7] = 384 & 0xFF;
+	if (banks & 1) memcpy(bin + 8, a0, 256);
+	if (banks & 2) {
+		memcpy(bin + 264, a2, 96);      /* A2h 0..95 as served */
+		bin[264 + 110] = 0x01;          /* 96..127: the live values not ready (A2h 110 bit 0), every flag clear */
+	}
+	return banks;
+}
+
+void sfp_snap_seal(u8 *bin, u32 crc)
+{
+	bin[SFP_SNAP_CRC_OFF] = (u8)(crc >> 24);
+	bin[SFP_SNAP_CRC_OFF + 1] = (u8)(crc >> 16);
+	bin[SFP_SNAP_CRC_OFF + 2] = (u8)(crc >> 8);
+	bin[SFP_SNAP_CRC_OFF + 3] = (u8)crc;
+}
+
+void sfp_snap_b64(const u8 *bin, char *out)
+{
+	u32 o = 0;
+	for (u32 i = 0; i < SFP_SNAP_BIN; i += 3) {     /* 396 = 132 x 3: no padding */
+		u32 w = (u32)bin[i] << 16 | (u32)bin[i + 1] << 8 | bin[i + 2];
+		out[o++] = B64[w >> 18];
+		out[o++] = B64[w >> 12 & 63];
+		out[o++] = B64[w >> 6 & 63];
+		out[o++] = B64[w & 63];
+	}
+	out[o] = 0;
+}

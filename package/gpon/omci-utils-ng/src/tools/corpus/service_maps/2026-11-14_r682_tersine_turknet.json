@@ -1,9 +1,9 @@
 {
  "about": "omcid's Service Map (var/run/omci-ng/service_map.json) at the session's end, without compiled_ms / mib_gen: the corpus gate's axis service_map",
  "pinned_from": {
-  "commit": "29c481cc6",
-  "run": "/home/pedro/ma5671a_scratch_keep/agents/L_TX/cg/gate1/run",
-  "why": "W1444 CG (port_scoping/a4_specs/W1444_parts/CG.md): the Service Map at the W1444 join with the ids re-expressed judged right \u2014 members newer than this golden (service_check, not_run_more) and the presentation's (W1441 FLIP / W1443 PF: olt_inst, the bound queue / T-CONT, not_run 277.7 'stored' \u2014 the recorded ids, CG \u00a73); services delivered as at r689"
+  "commit": "aabe8a9a4",
+  "run": "/home/pedro/ma5671a_scratch_keep/agents/REL/master_runs/tmp/cg/run",
+  "why": "W1451 QQ3 (TASKS #822): every map gains delivery.outer and local.tvlan[].router_outer (null on these sessions) \u2014 the owner's outer tag described; nothing programmed moves"
  },
  "service_map": {
   "conflicts": [
@@ -23,6 +23,7 @@
     "text": "row 8025d000\u2026 names port 3 (ME 47 0x1103) but is not a single-tag VID translation on a mapper: reported, not realised"
    }
   ],
+  "double_tagged": "dropped",
   "lan": {
    "bridge": 257,
    "port": 257,
@@ -97,7 +98,6 @@
    "proto": null,
    "reason": "observer_unavailable",
    "requests": 0,
-   "since_s": 406642,
    "state": "unavailable",
    "vid": null,
    "watch_on": false
@@ -117,7 +117,8 @@
     "delivery": {
      "by": "owner",
      "choice": "untagged",
-     "olt_vid": 1219
+     "olt_vid": 1219,
+     "outer": null
     },
     "ds": [
      {
@@ -194,6 +195,7 @@
     "rules": [
      "R7"
     ],
+    "stacked": [],
     "stored": false,
     "us": [
      {
@@ -223,7 +225,8 @@
     "delivery": {
      "by": "engine",
      "choice": "untagged",
-     "olt_vid": 75
+     "olt_vid": 75,
+     "outer": null
     },
     "ds": [
      {
@@ -311,6 +314,14 @@
      "vid": "untagged"
     },
     "rules": [],
+    "stacked": [
+     {
+      "inner": "any",
+      "olt_outer": 75,
+      "router_outer": 0,
+      "tpid": 33024
+     }
+    ],
     "stored": false,
     "us": [
      {
@@ -345,7 +356,8 @@
     "delivery": {
      "by": "engine",
      "choice": "vlan",
-     "olt_vid": null
+     "olt_vid": null,
+     "outer": null
     },
     "ds": [
      {
@@ -414,6 +426,7 @@
      "vid": 0
     },
     "rules": [],
+    "stacked": [],
     "stored": false,
     "us": [],
     "why": "downstream only (a broadcast GEM port): its filter admits the router point's VLANs listed"
@@ -432,7 +445,8 @@
     "delivery": {
      "by": "engine",
      "choice": null,
-     "olt_vid": null
+     "olt_vid": null,
+     "outer": null
     },
     "ds": [
      {
@@ -481,6 +495,7 @@
     "role": "multicast",
     "router": null,
     "rules": [],
+    "stacked": [],
     "stored": false,
     "us": [
      {

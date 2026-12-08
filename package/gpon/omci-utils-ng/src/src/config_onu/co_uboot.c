@@ -324,6 +324,17 @@ int cu_sf_compose(const struct cu_env *e, int mode, struct cu_diff *out, char *b
 	return 0;
 }
 
+/* W1453 BD: the W735 batch + bootdelay 3 -> 1, one diff (co_uboot.h) */
+int cu_defaults_compose(const struct cu_env *e, int sf_mode, struct cu_diff *out, char *buf, u32 cap, const char **why)
+{
+	if (cu_sf_compose(e, sf_mode, out, buf, cap, why)) return -1;
+	if (str_eq(cu_get(e, "bootdelay"), CU_BOOTDELAY_STOCK) && add(out, "bootdelay", CU_BOOTDELAY_OURS)) {
+		*why = "out of room";
+		return -1;
+	}
+	return 0;
+}
+
 /* ============================================================================================ expand */
 #define XV 8
 static struct { char name[32]; char val[CU_LINE_MAX]; bool used; } g_xv[XV];

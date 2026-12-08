@@ -244,7 +244,7 @@ MUTANTS = [
     # ---- R2a commit 2: an IDENTITY value is written ONE way, the journal's trial (group journal: the real journal in the agent
     # test's box — kept when the line holds, undone when it does not, the owner's undo its revert)
     ("trial-route-off", "fixes.uc", "\tif (ident)\n\t\treturn { trial:", "\tif (false)\n\t\treturn { trial:", "journal"),
-    ("trial-flag-ignored", "fixes.uc", "if (length(c) > 5 && index(split(c[5], ','), 'olt') >= 0)", "if (false)", "journal"),
+    ("trial-flag-ignored", "fixes.uc", "\t\tif (K.rows[k].flags.olt)\n\t\t\tout[k] = true;", "\t\tif (false)\n\t\t\tout[k] = true;", "journal"),
     ("trial-keys-unreadable-ignored", "fixes.uc", "\tif (idn == null)\n\t\treturn refuse(id, 'keys-unreadable'",
      "\tif (false)\n\t\treturn refuse(id, 'keys-unreadable'", "journal"),
     ("trial-note-unread", "diagnose.uc", "return sprintf('Connection assistant: %s (%s)', id, code);",
@@ -264,7 +264,7 @@ MUTANTS = [
     ("int-held-is-records", "diagnose.uc", "held: ring_held(d) ?? length(recs),", "held: used,", "scenarios"),
     ("int-cli-held-dropped", "omci_assist.uc", "const held = (type(r.held) == 'int') ?", "const held = false ?", "cli"),
     # ---- a fix's own risk and its attempts (reg.power_stepping: launch_power, nothing reaches the OLT — counts_attempts false)
-    ("ds-risk-not-named", "diagnose.uc", "\tif (RISK[fix.risk]) return fix.risk;", "\tif (false) return fix.risk;", "scenarios"),
+    ("ds-risk-not-named", "diagnose.uc", "\tif (RISK[fix.risk] && fix.risk != 'untested') r = fix.risk;", "\tif (false) r = fix.risk;", "scenarios"),
     ("ds-attempts-counted", "fixes.uc", "const rereg = fix.tier == 2 && fix.counts_attempts !== false;", "const rereg = fix.tier == 2;", "fixes"),
     ("ds-undo-counted", "fixes.uc", "if (rec.tier == 2 && rec.counts_attempts !== false && olt_sees(line_state(P))) {",
      "if (rec.tier == 2 && olt_sees(line_state(P))) {", "fixes"),

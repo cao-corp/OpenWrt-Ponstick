@@ -190,6 +190,51 @@ static int lan_cfg_get(struct omci_ctx *ctx, u8 port, struct lan_port_cfg_751 *c
 	return omci_api_issue(ctx, OMCID_IOC_LAN_PORT_CFG_GET, c, (u32)sizeof *c);
 }
 
+/* OMCID-FIX(owner outer tag size) — W1451 QQ3 (TASKS #822), ours: the LAN port's frame size limit is what ME 11 attribute 8 says
+ * (stock2: max_frame_size straight into the port config, pptp_config below) PLUS the owner's outer tag while one is placed at the
+ * router's port. DATA (the spare, r697, 2026-12-05, ~/ma5671a_scratch_keep/agents/REL/r698/maxsize/RESULT.md): ICTRLL port 0
+ * MAXSIZE0 — written from this value by mod_onu's lan_port_cfg_set (ictrll_max_size_pdu_type0_set), not by gpe_cfg_set's
+ * pdu_size_max_eth (ICTRLG alone) — passes a frame whose length ON THE WIRE, FCS and EVERY tag included, is <= MAXSIZE: 0, 1 and
+ * 2 tags alike (1496 B + FCS passed at 1500, 1497 dropped). The owner's outer tag makes each of the router's upstream frames 4
+ * bytes longer than the frame the OLT sized attribute 8 for (the OLT receives it 4 bytes shorter again, S taken off), so the port
+ * takes the OLT's value + 4 while such a delivery exists. Only the programmed value moves: the MIB keeps and answers the OLT's
+ * (attribute 8 is the ME's data; this is the copy pptp_config hands the driver), gpe_cfg's pdu_size_max_eth (the GEM side's
+ * limit, ICTRLG) keeps it. Downstream the push lengthens frames after every ingress check (the MAC's own limit is raised, never
+ * lowered, by lan_port_cfg_set from this value). */
+#define LAN_FS_PORTS 4u        /* (ONU_GPE_MAX_ETH_UNI) */
+#define LAN_FS_MAX   9990u     /* (mod_onu's ONU_GPE_MAX_ETHERNET_FRAME_LENGTH: lan_port_cfg_set refuses more) */
+static struct { bool known; u16 base; u8 extra; } g_lan_fs[LAN_FS_PORTS];
+
+static u16 lan_frame_size(u32 lan, u16 base)
+{
+	u32 v = base;
+	if (lan < LAN_FS_PORTS) {
+		g_lan_fs[lan].known = true;
+		g_lan_fs[lan].base = base;
+		v += g_lan_fs[lan].extra;
+	}
+	return (u16)(v > LAN_FS_MAX && base <= LAN_FS_MAX ? LAN_FS_MAX : v);
+}
+
+int omci_api_lan_frame_extra_set(struct omci_ctx *ctx, u32 lan, u32 extra)
+{
+	struct lan_port_cfg_751 cfg;
+	u8 port;
+	int rc;
+	if (lan >= LAN_FS_PORTS || g_lan_fs[lan].extra == extra)
+		return 0;
+	g_lan_fs[lan].extra = (u8)extra;
+	if (!g_lan_fs[lan].known)
+		return 0;   /* (ME 11 has not configured the port yet: its configuration carries it) */
+	rc = omci_api_lport2port(ctx, (u8)lan, &port);
+	if (rc == 0)
+		rc = lan_cfg_get(ctx, port, &cfg);
+	if (rc != 0 || cfg.mode == 0)
+		return rc;   /* (a port not configured yet: pptp_config skips it too) */
+	cfg.max_frame_size = lan_frame_size(lan, g_lan_fs[lan].base);
+	return omci_api_issue(ctx, OMCID_IOC_LAN_PORT_CFG_SET, &cfg, (u32)sizeof cfg);
+}
+
 static int lan_status_get(struct omci_ctx *ctx, u8 port, struct lan_port_status *s)
 {
 	memset(s, 0, sizeof *s);
@@ -417,7 +462,7 @@ static int pptp_config(struct omci_ctx *ctx, u8 lan, u8 expected, u8 auto_detect
 #undef LANE_TBI_AUTO
 
 	(void)omci_api_lan_port_pppoe_modify(ctx, lan, pppoe);
-	cfg.max_frame_size = max_frame;
+	cfg.max_frame_size = lan_frame_size(lan, max_frame);   /* OMCID-FIX(owner outer tag size): the OLT's value (+ 4) */
 	rc = omci_api_issue(ctx, OMCID_IOC_LAN_PORT_CFG_SET, &cfg, (u32)sizeof cfg);
 	if (rc != 0)
 		goto restore_cfg;

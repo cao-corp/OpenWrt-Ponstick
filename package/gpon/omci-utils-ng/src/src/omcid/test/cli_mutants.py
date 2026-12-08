@@ -30,7 +30,7 @@ differs from stock2's captured one; `cli:` / `ubus:` / `ifevent:` / `134 ` / `13
 capture memory rule, TASKS #622; `fwver:` / `swdl reader` = the End's version readers (OMCID-FIX(swdl cramfs version),
 2026-10-17: omcid_test_fwver.c / omcid_test_swdl.c t_swdl_reader); `swdl stream` = the version read on the stream, the same answers
 for a kept, a refused and a dropped capture (OMCID-FIX(swdl stream version), W850: omcid_test_swdl.c t_swdl_stream); `swdl loop` = the OLT's
-Activate of a REAL slot read back and presented after the re-registration (W868: omcid_test_swdl.c t_swdl_real_slot); `rl:` / `rereg:` / `cred:` = the in-process reload's plan, re-registration sequence and
+Activate of a REAL slot read back and presented after the re-registration (W868: omcid_test_swdl.c t_swdl_real_slot); `swdl keeps commit` = the Activate under a model stating activate_keeps_commit keeps the commit, and a restart of the unit runs the committed image (W1462 SW: t_swdl_keeps_commit); `rl:` / `rereg:` / `cred:` = the in-process reload's plan, re-registration sequence and
 credentials, TASKS #620, omcid_test_reload.c; `rereg state:` / `UNI map survives` = TASKS #634's state a fresh start has (omcid_test_reload.c t_rereg_state,
 omcid_test_alarm.c t_events_link); `omcc a3 and later` = OMCID-FIX(omcc a3 and later), the tester report of
 2026-10-17; `Encryption key errors` / `268 key ring` / `310: ` / `336 ` = TASKS #629's later-G.988 attributes; `TASKS #630` = the Set
@@ -131,6 +131,8 @@ SS = "swdl stream"             # W850: OMCID-FIX(swdl stream version) — the sa
 SL = "swdl loop"               # W868: the OLT's Activate of a REAL slot survives the re-registration (t_swdl_real_slot; the recorded
                                # sessions' t_swdl_loop_recorded runs only with OMCID_SWDL_LOOP_RECORDINGS: make test-omcid-swdl-loop)
 IA = "ident active"            # W1294: OMCID-FIX(identity active image) — the identity's image 0 runs (t_swdl_ident_active)
+KC = "swdl keeps commit"       # W1462 SW: under a model stating activate_keeps_commit the Activate keeps the commit; a restart of
+                               # the unit runs the committed image (omcid_test_swdl.c t_swdl_keeps_commit)
 RL, RR, CR = "rl:", "rereg:", "cred:"   # TASKS #620: omcid_test_reload.c t_rl_plan / t_rereg_seq + t_rereg_rebuild / t_rereg_cred
 LO = "lan order:"              # TASKS #620 (bench r654, W795): t_rereg_lan_order — the REAL teardown + build vs the line-off window
 RS = "rereg state:"            # TASKS #634 (W802): t_rereg_state — the state a fresh start has (the meter record, SCE, queue, notify)
@@ -606,9 +608,16 @@ MUTANTS = [
     # the slots moved only when the OLT pushed an image of its own (a real slot's Activate read back but not presented)
     ("swdl_real_slot_flags_need_image", "omcid_me_swimage.c", "\t\tg_boot.active[img] = p.active == img;",
      "\t\tif (p.over)\n\t\t\tg_boot.active[img] = p.active == img;", SL),
-    # the Activate keeps the commit where it was (CIG's own activate, MecMgr 0x43cd44 — not stock2's 0x4417a6 our omcid follows)
-    ("swdl_activate_keeps_commit", "omcid_me_swimage.c", "\tpretend_make(mib, img, img);",
-     "\tpretend_make(mib, img, g_boot.rcommitted[1] ? 1u : 0u);", SL),
+    # W1462 SW (the owner, 2026-12-07): the committed slot after an Activate is the MODEL's — two mutants, one per side.
+    # (1) every identity keeps the commit (CIG's MecMgr 0x43cd44 under a model that does not state it): the stock rule — stock2's
+    # activate also commits, 0x4417a6 — broken for every other identity; caught by the real-slot loop's checks (image 0 running
+    # AND committed after the re-registration)
+    ("swdl_activate_keeps_commit", "omcid_me_swimage.c", "\tif (keeps_commit()) {", "\tif (1 || keeps_commit()) {", SL),
+    # (2) the G-010G-R's activate commits again (stock2's rule under a model stating activate_keeps_commit)
+    ("swdl_activate_commits_under_model", "omcid_me_swimage.c", "\tif (keeps_commit()) {", "\tif (0 && keeps_commit()) {", KC),
+    # (3) a restart of the unit keeps an activation the OLT never committed (the unit boots its committed image)
+    ("swdl_restart_keeps_activation", "omcid_me_swimage.c", "if (boot_now(now) && (!p.boot_set",
+     "if (0 && boot_now(now) && (!p.boot_set", KC),
     # the Activate's line names the RAM version again (the default "6BA1896SPE2C05" the OLT never saw). Caught by an "ident
     # active" check (W1320): since W1296 t_swdl_real_slot starts with no identity version, where the RAM version IS the one
     # presented — only an identity's version (t_swdl_ident_active's Activate of image 1) tells the two apart
@@ -845,8 +854,8 @@ MUTANTS = [
      "bool streamed = (s32)img == g_fs_owner && mine;", SS),
     ("stream_fed_only_capturing", "omcid_me_swimage.c", "\t\tif ((s32)img == g_fs_owner)", "\t\tif ((s32)img == g_fs_owner && dl->capturing)", SS),
     # the refusal changing the protocol answer: an End that answers by whether the copy was kept
-    ("end_answer_by_kept", "omcid_me_swimage.c", "\tput_rsp(rsp, OMCI_MR_DEVICE_BUSY, 0, 2);\n\treturn OMCI_MR_DEVICE_BUSY;\n}\n\nstatic enum omci_result swim_end(",
-     "\tput_rsp(rsp, g_st.kept ? OMCI_MR_DEVICE_BUSY : OMCI_MR_OK, 0, 2);\n\treturn OMCI_MR_DEVICE_BUSY;\n}\n\nstatic enum omci_result swim_end(", SS),
+    ("end_answer_by_kept", "omcid_me_swimage.c", "\tput_rsp(rsp, OMCI_MR_DEVICE_BUSY, 0, 2);\n\treturn OMCI_MR_DEVICE_BUSY;\n}\n\n/* W1451 FWB: gpon.onu.olt_fw_version",
+     "\tput_rsp(rsp, g_st.kept ? OMCI_MR_DEVICE_BUSY : OMCI_MR_OK, 0, 2);\n\treturn OMCI_MR_DEVICE_BUSY;\n}\n\n/* W1451 FWB: gpon.onu.olt_fw_version", SS),
     # the copy fallback only without a stream (a byte gone by is not retried from the copy) / always (the copy read back when
     # the stream already decided)
     ("stream_no_copy_fallback", "omcid_me_swimage.c",
@@ -1533,8 +1542,8 @@ MUTANTS = [
     # (W1187: the pairs' reading stays for a service with no single operator VLAN — the household TV's multicast flow)
     ("pairs_delivery_vlan", "omcid_place.c", "\t\t\t\ts->d_choice = a[k].olt_vid == s->r_vid ? \"tagged\" : \"vlan\";",
      "\t\t\t\ts->d_choice = \"tagged\";", "tv household"),
-    ("mc_rule_split", "omcid_place.c", "\t\ts->delivered = \"yes\";\n\t\tsnprintf(s->why, sizeof s->why, \"the OLT set up no multicast subscriber",
-     "\t\ts->delivered = \"no\";\n\t\tsnprintf(s->why, sizeof s->why, \"the OLT set up no multicast subscriber", "g1 (TASKS #693)"),
+    ("mc_rule_split", "omcid_place.c", "\t\ts->delivered = \"yes\";\n\t\tif (p->own)   /* TV281:",
+     "\t\ts->delivered = \"no\";\n\t\tif (p->own)   /* TV281:", "g1 (TASKS #693)"),
     ("plan_local_read_by_olt", "omcid_dispatch.c", "\t\t\t} else {\n\t\t\t\tme = NULL;\n\t\t\t}", "\t\t\t} else {\n\t\t\t\t;\n\t\t\t}",
      "route: the OLT's Get of our port"),
     ("plan_stored_write_silent", "omcid_dispatch.c",
@@ -1676,8 +1685,9 @@ MUTANTS = [
      "\t\tif (i < ndev && (str_eq(p[i].name, \"auto\") || str_eq(p[i].name, \"generic\")))\n",
      "\t\tif (0)\n", PE),
     ("persona_me_types_ours", "omcid_me_equip.c", "u32 n = omcid_persona_me_types(buf, cap);", "u32 n = 0;", PE),
-    ("persona_omcc_not_presented", "omcid_me_equip.c", "if (id && id->omcc >= 0)\n\t\t\t\tdata[20] = (u8)id->omcc;",
-     "if (0)\n\t\t\t\tdata[20] = (u8)id->omcc;", PE),
+    # (W1462 AO4: the one statement of the version presented — the cell in force ignored, the version run presented instead)
+    ("persona_omcc_not_presented", "omcid_me_equip.c", "u8   omcid_omcc_presented_of(int cell, u8 run) { return cell >= 0 ? (u8)cell : run; }",
+     "u8   omcid_omcc_presented_of(int cell, u8 run) { (void)cell; return run; }", PE),
     # W1091 (TASKS #694 / #695), W1189 (library format 3, package C1): THE loader (omcid_library.c) — the schema fence, each
     # refusal of the format-3 fields (the check a mutant must fail is the refusal's own: "persona library refuses: <why>"),
     # the evidence rule (a device chosen only by name applies every fact; a stack's and an automatic device's provisional

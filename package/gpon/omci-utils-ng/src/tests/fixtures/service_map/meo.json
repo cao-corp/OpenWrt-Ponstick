@@ -1,6 +1,6 @@
 {
  "_source": {
-  "what": "TASKS #672 (W970 §2.2, W973, W979, W995): the Service Map omcid's placement compile WROTE for MEO / Nokia (jpatriarca, r660, 2026-10-28) — /var/run/omci-ng/service_map.json of the corpus gate's run of this session on 50beb3ae + W995's G1-G9 (W979's gem_ports[] / tconts[]; W995's absent_uni / igmp on every service, the multicast service described, the broadcast port judged downstream; corpus_gate.py run --repo <absolute>, corpus_run.py, its CHIP STATE, the session's recording cut at its last MIB reset). Regenerate it the same way when the compile's output changes. W1089 (TASKS #696): router_point's source / held / why / plan[] from the corpus gate's run of this session on 756ed71d (the rest as before). W1123 (TASKS #717): every service's delivery {choice, by, olt_vid} and ip_host from the corpus gate's run of this session on the W1123 build (the rest as before). TASKS #727 (W1136): services[].traffic added by hand with the value omcid's compile writes before the tick's first bridge-port read (a multicast service on a bridge port: unknown / not_read, its counts null, channels 0 — the corpus run's multicast core holds no group; an mc: service: unknown / no_bridge_port; null otherwise); the rest as before. W1180 (TASKS #754): each multicast service's `traffic.sent` (null: a bridge-port count has no upstream side) added as W1180's omcid writes it — `traffic` is run-time (corpus_run.py SERVICE_VOLATILE), so no re-run moves anything else.",
+  "what": "TASKS #672 (W970 §2.2, W973, W979, W995): the Service Map omcid's placement compile WROTE for MEO / Nokia (jpatriarca, r660, 2026-10-28) — /var/run/omci-ng/service_map.json of the corpus gate's run of this session on 50beb3ae + W995's G1-G9 (W979's gem_ports[] / tconts[]; W995's absent_uni / igmp on every service, the multicast service described, the broadcast port judged downstream; corpus_gate.py run --repo <absolute>, corpus_run.py, its CHIP STATE, the session's recording cut at its last MIB reset). Regenerate it the same way when the compile's output changes. W1089 (TASKS #696): router_point's source / held / why / plan[] from the corpus gate's run of this session on 756ed71d (the rest as before). W1123 (TASKS #717): every service's delivery {choice, by, olt_vid} and ip_host from the corpus gate's run of this session on the W1123 build (the rest as before). TASKS #727 (W1136): services[].traffic added by hand with the value omcid's compile writes before the tick's first bridge-port read (a multicast service on a bridge port: unknown / not_read, its counts null, channels 0 — the corpus run's multicast core holds no group; an mc: service: unknown / no_bridge_port; null otherwise); the rest as before. W1180 (TASKS #754): each multicast service's `traffic.sent` (null: a bridge-port count has no upstream side) added as W1180's omcid writes it — `traffic` is run-time (corpus_run.py SERVICE_VOLATILE), so no re-run moves anything else. W1451 QQ2: `double_tagged` and every service's `stacked` added from a replay of 2026-10-28_r660_meo_jpatriarca on r10-CR (686d31540 + the QQ2 working tree; corpus_run.py run --image head --config recorded): double_tagged \"passed\", no service has a two-tag form; nothing else of the document re-run. W1451 QQ3: delivery.outer and local.tvlan[].router_outer null (no outer tag in this session's settings). W1457 UC (TASKS #835): `td_unit` and every rate's `pir_kbps` added from a replay of 2026-10-28_r660_meo_jpatriarca on r10-BYE (9e7b604ae; corpus_run.py prepare --labels head, run --image head --config recorded): the replay's cir / pir equal these, td_unit too_large (the ALCL OLT's 125,000,000); nothing else of the document re-run.",
   "differs_from_w972": "role is what the compile can establish (unicast / multicast / broadcast — 'internet' is the tester's word, W955, not in the MIB); the LOCAL ids are the compile's (0xF000-0xF0FF: R6's per-mapper ME 171 at 0xF010 + the row's index); the overlay lists every entry in force (the LOCAL creates, their attributes and rows, the filter overrides); mib_gen / compiled_ms are the run's (the harness: one MIB generation, the qemu monotonic clock)",
   "personal_data": "none: ME / port / VID / GEM ids only (D12 'keep structure')"
  },
@@ -37,6 +37,7 @@
   "source": "none",
   "why": "the OLT's rule for untagged frames reaches no service, and no service VLAN is free to give them"
  },
+ "double_tagged": "passed",
  "service_check": {
   "armed_by": null,
   "answers": 0,
@@ -87,11 +88,13 @@
      },
      "rate_up": {
       "cir": 8000,
-      "pir": 52500000
+      "pir": 52500000,
+      "pir_kbps": 420000
      },
      "rate_down": {
       "cir": 8000,
-      "pir": 8000
+      "pir": 8000,
+      "pir_kbps": 64
      }
     },
     {
@@ -116,11 +119,13 @@
      },
      "rate_up": {
       "cir": 8000,
-      "pir": 52500000
+      "pir": 52500000,
+      "pir_kbps": 420000
      },
      "rate_down": {
       "cir": 8000,
-      "pir": 8000
+      "pir": 8000,
+      "pir_kbps": 64
      }
     },
     {
@@ -145,11 +150,13 @@
      },
      "rate_up": {
       "cir": 8000,
-      "pir": 52500000
+      "pir": 52500000,
+      "pir_kbps": 420000
      },
      "rate_down": {
       "cir": 8000,
-      "pir": 8000
+      "pir": 8000,
+      "pir_kbps": 64
      }
     },
     {
@@ -174,11 +181,13 @@
      },
      "rate_up": {
       "cir": 8000,
-      "pir": 52500000
+      "pir": 52500000,
+      "pir_kbps": 420000
      },
      "rate_down": {
       "cir": 8000,
-      "pir": 8000
+      "pir": 8000,
+      "pir_kbps": 64
      }
     }
    ],
@@ -196,6 +205,7 @@
      "router_vid": 10
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "R6: the router point's row names this port",
@@ -239,9 +249,11 @@
    "delivery": {
     "choice": "vlan",
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x1103",
@@ -281,11 +293,13 @@
      },
      "rate_up": {
       "cir": 125000,
-      "pir": 62500000
+      "pir": 62500000,
+      "pir_kbps": 500000
      },
      "rate_down": {
       "cir": 3250000,
-      "pir": 125000000
+      "pir": 125000000,
+      "pir_kbps": 1000000
      }
     },
     {
@@ -310,11 +324,13 @@
      },
      "rate_up": {
       "cir": 125000,
-      "pir": 62500000
+      "pir": 62500000,
+      "pir_kbps": 500000
      },
      "rate_down": {
       "cir": 3250000,
-      "pir": 125000000
+      "pir": 125000000,
+      "pir_kbps": 1000000
      }
     },
     {
@@ -339,11 +355,13 @@
      },
      "rate_up": {
       "cir": 125000,
-      "pir": 62500000
+      "pir": 62500000,
+      "pir_kbps": 500000
      },
      "rate_down": {
       "cir": 3250000,
-      "pir": 125000000
+      "pir": 125000000,
+      "pir_kbps": 1000000
      }
     },
     {
@@ -368,11 +386,13 @@
      },
      "rate_up": {
       "cir": 125000,
-      "pir": 62500000
+      "pir": 62500000,
+      "pir_kbps": 500000
      },
      "rate_down": {
       "cir": 3250000,
-      "pir": 125000000
+      "pir": 125000000,
+      "pir_kbps": 1000000
      }
     }
    ],
@@ -390,6 +410,7 @@
      "router_vid": 12
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "R6: the router point's row names this port",
@@ -433,9 +454,11 @@
    "delivery": {
     "choice": "vlan",
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x110a",
@@ -479,6 +502,7 @@
      "router_vid": 12
     }
    ],
+   "stacked": [],
    "role": "multicast",
    "delivered": "yes",
    "why": "IGMPv2 (ME 309 0x0101); downstream: the tag replaced",
@@ -538,9 +562,11 @@
    "delivery": {
     "choice": "vlan",
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x110b",
@@ -569,6 +595,7 @@
    "mc": false,
    "us": [],
    "ds": [],
+   "stacked": [],
    "role": "broadcast",
    "delivered": "no",
    "why": "downstream only (a broadcast GEM port): its filter admits none of the router point's VLANs",
@@ -606,9 +633,11 @@
    "delivery": {
     "choice": "none",
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   }
  ],
  "tconts": [],
@@ -804,5 +833,15 @@
  "unknown": [],
  "updated_s": 137242,
  "not_run": [],
- "not_run_more": 0
+ "not_run_more": 0,
+ "td_unit": {
+  "unit": "bytes",
+  "by": "line",
+  "why": "too_large",
+  "text": "the OLT sent a limit of 125000000, too large to be kbit/s",
+  "olt_vendor": "ALCL",
+  "onu_vendor": "PTIN",
+  "omcc": 134,
+  "largest": 125000000
+ }
 }

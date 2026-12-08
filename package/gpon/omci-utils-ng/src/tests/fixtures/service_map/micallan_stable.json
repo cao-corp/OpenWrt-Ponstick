@@ -32,6 +32,7 @@
   "source": "none",
   "why": "the OLT's rule for untagged frames reaches no service, and no service VLAN is free to give them"
  },
+ "double_tagged": null,
  "service_check": {
   "armed_by": null,
   "answers": 0,
@@ -92,6 +93,7 @@
      "router_vid": 307
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "the router point's VLAN operation (ME 78 0x0101): frames pass as sent upstream, frames as received downstream",
@@ -123,9 +125,11 @@
    "delivery": {
     "choice": "tagged",
     "by": "engine",
-    "olt_vid": 307
+    "olt_vid": 307,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x0002",
@@ -175,6 +179,7 @@
      "router_vid": 3987
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "the router point's VLAN operation (ME 78 0x0101): frames pass as sent upstream, frames as received downstream",
@@ -206,9 +211,11 @@
    "delivery": {
     "choice": "tagged",
     "by": "engine",
-    "olt_vid": 3987
+    "olt_vid": 3987,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x0003",
@@ -258,6 +265,7 @@
      "router_vid": 3988
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "the router point's VLAN operation (ME 78 0x0101): frames pass as sent upstream, frames as received downstream",
@@ -289,9 +297,11 @@
    "delivery": {
     "choice": "tagged",
     "by": "engine",
-    "olt_vid": 3988
+    "olt_vid": 3988,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "mc:0x0001",
@@ -325,6 +335,7 @@
      "router_vid": null
     }
    ],
+   "stacked": [],
    "role": "multicast",
    "delivered": "unknown",
    "why": "the multicast GEM port is on no bridge (no bridge port of TP type 6)",
@@ -363,9 +374,11 @@
    "delivery": {
     "choice": null,
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   }
  ],
  "tconts": [],
@@ -374,6 +387,7 @@
   "tvlan": [
    {
     "router_vid": 307,
+    "router_outer": null,
     "router_pcp": null,
     "olt_vid": 307,
     "olt_pcp": null,
@@ -384,6 +398,7 @@
    },
    {
     "router_vid": 3987,
+    "router_outer": null,
     "router_pcp": null,
     "olt_vid": 3987,
     "olt_pcp": null,
@@ -394,6 +409,7 @@
    },
    {
     "router_vid": 3988,
+    "router_outer": null,
     "router_pcp": null,
     "olt_vid": 3988,
     "olt_pcp": null,
@@ -419,7 +435,7 @@
  ],
  "unknown": [],
  "_source": {
-  "what": "TASKS #672 (W998): the Service Map omcid's placement compile WROTE for Micallan's stable Huawei line (r660, 2026-10-28): no ME 171 by the OLT, ME 78 0x0101 at the router point — W998 G11 (a)+(b) decodes it (three VLANs 307 / 3987 / 3988 passed as sent, each delivered) and the multicast GEM port on no bridge (G1, unknown) — /var/run/omci-ng/service_map.json of the corpus gate's run of session 2026-10-28_r660_micallan_stable on f42d7fa6 (corpus_gate.py run, corpus_run.py, the session's recording cut at its last MIB reset). Regenerate it the same way when the compile's output changes. W1089 (TASKS #696): router_point's source / held / why / plan[] from the corpus gate's run of this session on 756ed71d (the rest as before). W1123 (TASKS #717): every service's delivery {choice, by, olt_vid} and ip_host from the corpus gate's run of this session on the W1123 build (the rest as before). TASKS #727 (W1136): services[].traffic added by hand with the value omcid's compile writes before the tick's first bridge-port read (a multicast service on a bridge port: unknown / not_read, its counts null, channels 0 — the corpus run's multicast core holds no group; an mc: service: unknown / no_bridge_port; null otherwise); the rest as before. W1180 (TASKS #754): each multicast service's `traffic.sent` (null: a bridge-port count has no upstream side) added as W1180's omcid writes it — `traffic` is run-time (corpus_run.py SERVICE_VOLATILE), so no re-run moves anything else.",
+  "what": "TASKS #672 (W998): the Service Map omcid's placement compile WROTE for Micallan's stable Huawei line (r660, 2026-10-28): no ME 171 by the OLT, ME 78 0x0101 at the router point — W998 G11 (a)+(b) decodes it (three VLANs 307 / 3987 / 3988 passed as sent, each delivered) and the multicast GEM port on no bridge (G1, unknown) — /var/run/omci-ng/service_map.json of the corpus gate's run of session 2026-10-28_r660_micallan_stable on f42d7fa6 (corpus_gate.py run, corpus_run.py, the session's recording cut at its last MIB reset). Regenerate it the same way when the compile's output changes. W1089 (TASKS #696): router_point's source / held / why / plan[] from the corpus gate's run of this session on 756ed71d (the rest as before). W1123 (TASKS #717): every service's delivery {choice, by, olt_vid} and ip_host from the corpus gate's run of this session on the W1123 build (the rest as before). TASKS #727 (W1136): services[].traffic added by hand with the value omcid's compile writes before the tick's first bridge-port read (a multicast service on a bridge port: unknown / not_read, its counts null, channels 0 — the corpus run's multicast core holds no group; an mc: service: unknown / no_bridge_port; null otherwise); the rest as before. W1180 (TASKS #754): each multicast service's `traffic.sent` (null: a bridge-port count has no upstream side) added as W1180's omcid writes it — `traffic` is run-time (corpus_run.py SERVICE_VOLATILE), so no re-run moves anything else. W1451 QQ2: `double_tagged` and every service's `stacked` added from a replay of 2026-10-28_r660_micallan_stable on r10-CR (686d31540 + the QQ2 working tree; corpus_run.py run --image head --config recorded): double_tagged null, no service has a two-tag form; nothing else of the document re-run. W1451 QQ3: delivery.outer and local.tvlan[].router_outer null (no outer tag in this session's settings). W1460 H1: every service's pbit_gap null (the 802.1p mapper's p-bit gap: none on this line — the corpus gate's run of r10-BR 56579513e changed no Service Map's delivered / reason; added by hand, nothing else re-run).",
   "personal_data": "none: ME / port / VID / GEM ids only (D12 'keep structure')"
  },
  "updated_s": 157548,

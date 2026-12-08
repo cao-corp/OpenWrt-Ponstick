@@ -64,8 +64,14 @@ function uptime_s() { let u = rd(root + '/proc/uptime'); return u ? int(split(u,
 function omcid_doc_iop(pid) {
 	let t = rd(root + '/var/run/omci-ng/omcid.json'), d = null;
 	if (t) try { d = json(t); } catch (e) { d = null; }
-	let im = (type(d) == 'object' && d.tool == 'omcid' && d.pid == pid && type(d.omcid) == 'object') ? d.omcid.iop_mask : null;
-	return (type(im) == 'object' && type(im.value) == 'int') ? im.value : null;
+	let o = (type(d) == 'object' && d.tool == 'omcid' && d.pid == pid && type(d.omcid) == 'object') ? d.omcid : null;
+	let im = o ? o.iop_mask : null;
+	if (type(im) != 'object' || type(im.value) != 'int')
+		return null;
+	// W1457 UC: the unit the descriptors are read in is omcid's td_unit (the owner's bit 0x10 only where he stated it, else what
+	// the line shows): bit 0x10 of the mask handed on follows it, so the prediction scales x125 exactly where omcid does
+	let u = (type(o.td_unit) == 'object') ? o.td_unit.unit : null;
+	return (u == 'kbit') ? (im.value | 0x10) : (u == 'bytes') ? (im.value & ~0x10) : im.value;
 }
 
 function omcid_iop() {

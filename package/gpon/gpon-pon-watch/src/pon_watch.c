@@ -329,6 +329,10 @@ static const char BUILTIN_PLAN[] =
 	   the DECODED wiring; these give the raw hardware state and let a flip-flop show across consecutive slow ticks. */
 	"slow proc-onu gpe_bridge\n" "slow proc-onu gpe_fidass\n" "slow proc-onu gpe_fidassmasked\n" "slow proc-onu gpe_vlan\n"
 	"slow proc-onu gpe_dsgem\n" "slow proc-onu gpe_usgem\n" "slow proc-onu gpe_shortfwdmac\n"
+	/* W1451 TV: the IPv4 multicast forwarding rows (gpe_shortfwdipv4mc), promoted from the change tier — a router's join makes
+	   or removes one at any time, never only when the set-up settles; its group address withheld without consent
+	   (PROC_MASK_COL), the bridge / FID / port map kept: the row a TV channel needs, and the FID it went under (TASKS #843) */
+	"slow proc-onu gpe_shortfwdipv4mc\n"
 	/* #604 (2026-10-15, ISSUE_604_WACKE_MGMT_VLAN §9), promoted from the change tier: the per-port egress gates of the
 	   management-VLAN IP-host path, sampled REPEATEDLY beside emit_bp_traffic's counters — gpe_bridgeport (per bridge port: the
 	   ME 79 egress_filter_mask, the DA filter mode, the tagging-filter enables), gpe_lanport_vlan (LAN port 4's ext VLAN
@@ -374,7 +378,7 @@ static const char BUILTIN_PLAN[] =
 	"change proc-onu gpe_extvlan\n" "change proc-onu gpe_vlanrule\n" "change proc-onu gpe_vlantreatment\n"
 	"change proc-onu gpe_shortfwdhash\n" "change proc-onu gpe_l4filter\n"
 	"change proc-onu gpe_shortfwdmacalt\n" "change proc-onu gpe_shortfwdmacmc\n" "change proc-onu gpe_shortfwdipv4\n"
-	"change proc-onu gpe_shortfwdipv4mc\n" "change proc-onu gpe_ipv6reducthash\n" "change proc-onu gpe_ipv6reduct\n"
+	"change proc-onu gpe_ipv6reducthash\n" "change proc-onu gpe_ipv6reduct\n"
 	"change proc-onu gpe_aclfltlane0\n" "change proc-onu gpe_aclfltlane1\n" "change proc-onu gpe_aclfltlane2\n"
 	"change proc-onu gpe_aclfltlane3\n" "change proc-onu gpe_dsmcipv4\n" "change proc-onu gpe_learnlim\n"
 	"change proc-onu gpe_exp\n" "change proc-onu gpe_ethertype_exp\n" "change proc-onu gpe_vlan_start_id\n"
@@ -441,7 +445,7 @@ struct plan { struct entry *e; int n, cap; };
 
 /* ------------------------------------------------------------------ options */
 /* DEFER_START_S (W531 R4, port_scoping/BOOT_AND_LUCI_COLD_W531.md §4/§9; user-approved 2026-10-04): the daemon writes BUILD.txt
-   (~24 commands, md5sum over ~3 MB of modules and vendor binaries) and its FIRST report pack this long after it
+   (~24 commands, md5sum over the GPON programs) and its FIRST report pack this long after it
    starts, not at start: that is ~2-5 s of CPU (DATA there) which otherwise lands in the boot tail and the user's first LuCI
    load (S98 runs ~5 s after the LAN comes up). Tick 0's snapshot is taken at start as before. A SIGUSR1 or a clean stop
    before the delay still packs EVERYTHING — BUILD.txt is written first (pack_report()). 0 = the old behaviour (at start). */
@@ -939,6 +943,57 @@ static void sb_ssb_blank(struct sb *b, const char *s)
 		s += len;
 	}
 }
+/* W1451 TV: a consent-only table whose ADDRESS is one column and whose other columns are configuration — collected without
+   consent with that column's value `<withheld>`. gpe_shortfwdipv4mc (the IPv4 multicast forwarding rows the router's joins make:
+   bridge, FID, port map, include / source filter; its group address withheld) answers "did the join make a row, and under which
+   FID" — TASKS #843, #759. A pure read (the COP table through the PE mailbox, 4 ms / about 1 KB measured on consented reports).
+   The IPv6 rows have no /proc view in 7.5.1 (the long-forward table; drv_onu_gpe_tables.c): tv.json igmp.failed_last is theirs. */
+static const char *const PROC_MASK_COL[][2] = { { "gpe_shortfwdipv4mc", "ip_address" } };
+static const char *proc_mask_col(const char *name)
+{
+	for (size_t i = 0; i < NELEM(PROC_MASK_COL); i++)
+		if (!strcmp(PROC_MASK_COL[i][0], name)) return PROC_MASK_COL[i][1];
+	return NULL;
+}
+/* the table `s` with column `col` of every row after the `no;…` header withheld (a row = a line opening with a digit) */
+static void sb_col_withheld(struct sb *b, const char *s, const char *col)
+{
+	int k = -1;
+	while (*s) {
+		const char *eol = strchr(s, '\n');
+		size_t len = eol ? (size_t)(eol - s + 1) : strlen(s);
+		if (!strncmp(s, "no;", 3)) {                 /* the header: which field is `col` */
+			k = -1;
+			int f = 0;
+			for (const char *p = s; p < s + len; f++) {
+				size_t w = strcspn(p, ";\n");
+				if (w == strlen(col) && !strncmp(p, col, w)) { k = f; break; }
+				p += w;
+				if (p >= s + len || *p != ';') break;
+				p++;
+			}
+			sb_add(b, s, len);
+		} else if (k >= 0 && *s >= '0' && *s <= '9') {
+			const char *p = s;
+			for (int f = 0; f < k && p < s + len; f++) {   /* to the start of field k */
+				size_t w = strcspn(p, ";\n");
+				p += w;
+				if (p < s + len && *p == ';') p++;
+			}
+			if (p >= s + len) {                              /* a row shorter than the header: nothing to withhold */
+				sb_add(b, s, len);
+			} else {
+				size_t w = strcspn(p, ";\n");
+				sb_add(b, s, (size_t)(p - s));
+				sb_puts(b, "<withheld>");
+				sb_add(b, p + w, len - (size_t)(p + w - s));
+			}
+		} else {
+			sb_add(b, s, len);
+		}
+		s += len;
+	}
+}
 /* The slow tier's own dump of two /proc/driver/onu tables in THIS snapshot (its span in the body): the per-GEM / per-bridge-port
    traffic and vlan_hw walk that capture instead of reading the table again, so the three agree and the table is read once per slow
    tick. Reset by snapshot(); a table the plan did not dump this tick (a plan without it, --no-proc) is read from /proc as before. */
@@ -967,6 +1022,15 @@ static void emit_tier(struct sb *b, const struct plan *p, enum tier t, int kind)
 			snprintf(path, sizeof path, "%s/%s/%s", proc_root, kind == K_PROC_ONU ? "onu" : "optic", e->text);
 			if (access(path, R_OK)) {                /* W1440 TI: said, as the guide promises (it was skipped in silence) */
 				sb_printf(b, "== %s not present: %s\n", path, errno == ENOENT ? "the driver on this image has no such table" : strerror(errno));
+				continue;
+			}
+			const char *mcol = !O.personal && kind == K_PROC_ONU ? proc_mask_col(e->text) : NULL;
+			if (mcol) {                              /* W1451 TV: its address column withheld, the rest collected */
+				struct sb t = { 0 };
+				sb_printf(b, "===== %s =====\n# column %s withheld (an address; no consent)\n", path, mcol);
+				sb_file(&t, path);
+				if (t.s) sb_col_withheld(b, t.s, mcol);
+				free(t.s);
 				continue;
 			}
 			if (!O.personal && kind == K_PROC_ONU && in_str(PROC_CONSENT, NELEM(PROC_CONSENT), e->text)) {
@@ -1421,6 +1485,7 @@ static const struct { const char *name; int kind; } CRED_KEYS[] = {
 	{ "nSerial", CK_SERIAL }, { "onu_serial", CK_SERIAL },
 	{ "nPassword", CK_VALUE }, { "ploam_password", CK_VALUE }, { "onu_ploam", CK_VALUE },
 	{ "omci_loid", CK_VALUE }, { "omci_lpwd", CK_VALUE }, { "onu_loid", CK_VALUE }, { "onu_loid_password", CK_VALUE },
+	{ "olt_image_sink", CK_VALUE },   /* W1451 FWC: where pushed firmware goes — an ftp:// URL may carry a password */
 };
 static int cred_key(const char *n, size_t len)
 {
@@ -3233,7 +3298,8 @@ static int json_blank(const char *s, size_t n, struct sb *o, long *blanked) { re
    next response the uploaded `uploads ME N`) and its `[extended]` flag; an attribute line whose context is unknown is left
    out, and with consent any indented line that is not an attribute line is kept only under a known, non-credential header.
    Without consent (D12 amended: "Keep structure") an attribute line is kept when ME_STRUCT says the attribute is service
-   structure, otherwise its value becomes `[masked: personal, no consent]` (an unlisted class, an extended message: masked);
+   structure, otherwise its value becomes `[masked: personal, no consent]` (an unlisted class: masked; an extended message's
+   lines by the same table as a baseline one's, W1462 AO);
    any other indented line is left out. A `[hex: <hex>]` line (TASKS #737, W1157: `omci_trace --hex`, the refused log's — a refused request's WHOLE bytes,
    omci_trace --mask having zeroed its credential bytes already) is the message itself, judged by its own bytes (ot_hex_ok): kept
    under a known, untagged header, in both modes when the message carries no value (a Get / Delete / Get next / MIB upload / reset
@@ -3314,7 +3380,11 @@ static int ot_filter_line(struct ot_ctx *c, const char *l, struct sb *out)
 			sb_add(out, l, nl); sb_puts(out, " = [blanked by pon_watch: credential]\n");
 			return 1;
 		}
-		if (!O.personal && (c->ext || struct_masked(c->cls, num))) {   /* D12: identity / addresses, no consent */
+		/* D12: identity / addresses, no consent — decided per class and attribute (ME_STRUCT), never per message format: an
+		   extended (0x0B) message's attribute lines carry G.988's numbering as a baseline one's do, so they keep what a baseline
+		   record of the same class keeps (W1462 AO: a no-consent report of a line at OMCC 0xB0 had 692 of its 699 values masked
+		   — the upload limits, the ME 171 rows). The credential rule above still fails closed on an extended ONU-G / 247 / 6 */
+		if (!O.personal && struct_masked(c->cls, num)) {
 			sb_add(out, l, nl); sb_puts(out, " = [masked: personal, no consent]\n");
 			return 3;
 		}
@@ -3344,10 +3414,12 @@ static int ot_filter_line(struct ot_ctx *c, const char *l, struct sb *out)
    >= 32-hex-digit run -> <blanked>; a line without '=' is left out (fail closed). */
 /* IO4 (W680): the emulated EEPROM's stored images, base64 — sfp_a2_info holds the PLOAM password / LOID (A2[191..226]),
    sfp_a0_low_128 the A0h vendor serial a user may now set. Until W680 they were blanked only because base64 of a zero run is
-   'AAAA…', which hex_run32 matched by accident; a value is no credential-free just because its encoding has no hex run. */
+   'AAAA…', which hex_run32 matched by accident; a value is no credential-free just because its encoding has no hex run.
+   W1455 part EE2: sfp_snapshot (what mod_sfp_i2c serves before the boot's load) carries A0h whole — its vendor serial too. */
 static int env_image_name(const char *n, size_t len)
 {
-	return (len == 14 && !strncmp(n, "sfp_a0_low_128", 14)) || (len == 11 && !strncmp(n, "sfp_a2_info", 11));
+	return (len == 14 && !strncmp(n, "sfp_a0_low_128", 14)) || (len == 11 && !strncmp(n, "sfp_a2_info", 11)) ||
+	       (len == 12 && !strncmp(n, "sfp_snapshot", 12));
 }
 /* the unquoted items of a `uci show` value (uci_items), each its own copy */
 struct kvi { char **it; int n, cap; };
@@ -3949,8 +4021,8 @@ static void emit_omcid_stall(struct sb *b)
  *     65530, 148, 250, 65296, 65317, 65323, 65349, the token, password-named attributes). Every kept line passes sb_redacted() too;
  *   · consent OFF (the default): the header lines and the attribute lines of the SERVICE STRUCTURE (D12 amended 2026-10-01,
  *     "keep structure": ME pointers and TP types, GEM / T-CONT / alloc ids, VLAN filters and rules, mapper / queue settings);
- *     an identity or address attribute, an attribute of a class the ME_STRUCT table does not know, any attribute of an
- *     extended message: `[masked: personal, no consent]`, counted; any other line left out (fail closed). pd_mask() then
+ *     an identity or address attribute, an attribute of a class the ME_STRUCT table does not know (an extended message by
+ *     the same table): `[masked: personal, no consent]`, counted; any other line left out (fail closed). pd_mask() then
  *     masks serial / MAC / IP shapes over the whole snapshot, this section included;
  *   · consent ON: the text as omci_trace --mask prints it, the credential rule applied again; any other indented line only
  *     under a known header of a class that holds no credential (ONU-G 256 and the whole-credential classes: left out, counted);
@@ -4626,7 +4698,7 @@ static const struct { const char *path; int every, consent; } SYSFILES[] = {
 	{ "/proc/stat", 1, 0 }, { "/proc/net/dev", 1, 0 }, { "/proc/net/snmp", 1, 0 }, { "/proc/net/softnet_stat", 1, 0 },
 	{ "/proc/sys/net/netfilter/nf_conntrack_count", 1, 0 }, { "/proc/sys/fs/file-nr", 1, 0 }, { "/proc/net/arp", 1, 0 },
 	{ "/proc/net/netstat", 10, 0 }, { "/proc/net/snmp6", 10, 0 }, { "/proc/buddyinfo", 10, 0 },
-	{ "/proc/zoneinfo", 10, 0 }, { "/proc/modules", 10, 0 }, { "/proc/net/route", 10, 1 }, { "/proc/net/ipv6_route", 10, 1 },
+	{ "/proc/zoneinfo", 10, 0 }, { "/proc/net/route", 10, 1 }, { "/proc/net/ipv6_route", 10, 1 },
 	{ "/proc/net/if_inet6", 10, 1 }, { "/proc/iomem", 10, 0 } };
 /* Two files of OURS, read whole every slow tick, with a `not present` line when absent (so "not collected" and "this kernel
    has none" are told apart). Both print counters and code names only — DATA, read 2026-10-07: /proc/gpon_island (kernel patch
@@ -6329,6 +6401,19 @@ static const char *as_path = OMNG_BIN_OMCI_ASSIST;       /* --assist PATH ('' = 
 static int as_ms = 20000;
 static long as_runs;
 static char as_note[240];
+/* W1461 LR1: INDEX.txt's `last_resort=` — the assistant document's `last_resort.line` (omci-utils-ng src/assist/CODES.md §0: the
+ * last-resort settings in force and who set each, keys only — every one a case the automation missed); "not collected" without
+ * the document, "unknown" when it has none (the registry was not read) */
+static char lr_note[400];
+static void last_resort_note(const char *doc)
+{
+	/* (the object always holds `line`, written first; its `settings` items hold key / by only: the first `"line":"` after it is
+	 * its own) */
+	const char *p = doc ? strstr(doc, "\"last_resort\":{") : NULL, *q = p ? strstr(p, "\"line\":\"") : NULL;
+	const char *e = q ? strchr(q + 8, '"') : NULL;
+	if (!q || !e) { snprintf(lr_note, sizeof lr_note, "unknown"); return; }
+	snprintf(lr_note, sizeof lr_note, "%.*s", (int)(e - (q + 8)), q + 8);
+}
 /* `tool` over an in-memory document: as strip_run */
 static int strip_doc(const char *tool, const char *doc, size_t dn, struct sb *out, size_t cap, char *why, size_t whyn)
 {
@@ -6354,6 +6439,7 @@ static int strip_doc(const char *tool, const char *doc, size_t dn, struct sb *ou
 static int assist_doc(struct sb *out)
 {
 	as_note[0] = 0;
+	lr_note[0] = 0;
 	if (!as_path || !*as_path) { snprintf(as_note, sizeof as_note, "not collected: off (--assist '')"); return -1; }
 	if (stop_flag) { snprintf(as_note, sizeof as_note, "not collected: the logger is stopping"); return -1; }
 	char *argv[] = { (char *)as_path, "--json", NULL }, why[200]; int to = 0;
@@ -6374,6 +6460,7 @@ static int assist_doc(struct sb *out)
 	free(o.s);
 	if (rc) { snprintf(as_note, sizeof as_note, "not collected: %s", why); return -1; }
 	sb_puts(out, "\n");
+	last_resort_note(out->s);
 	snprintf(as_note, sizeof as_note, "%s bytes=%zu (tool assist; %s; %ld credential value(s) blanked)", ASSIST_NAME, out->n,
 	         O.personal ? "personal fields KEPT (user consent), secret fields removed" : "personal fields stripped, no consent", bl);
 	return 0;
@@ -7042,6 +7129,7 @@ static void index_build(struct sb *ix, const struct flist *files, const struct f
 		          O.mem_yield_kb, R.mem_trims, R.mem_trim_kb, R.mem_first_trim_up, R.mem_last_trim_up, R.mem_low_ticks,
 		          R.mem_min_avail_kb, R.pack_deferred, R.old_files, R.old_runs_removed, R.yield_reqs, R.yield_freed_kb);
 	sb_printf(ix, "assist=%s\n", as_note[0] ? as_note : "not collected");   /* W948: the Connection assistant's document */
+	sb_printf(ix, "last_resort=%s\n", lr_note[0] ? lr_note : "not collected");   /* W1461 LR1: the last-resort settings in force */
 	sb_printf(ix, "service_map=%s\n", sm_note[0] ? sm_note : "not collected");   /* TASKS #672: omcid's Service Map */
 	sb_printf(ix, "profile=%s\n", pe_note[0] ? pe_note : "not collected");       /* TASKS #734: the identity's export */
 	sb_printf(ix, "library=%s\n", lb_note[0] ? lb_note : "not collected");       /* TASKS #734: the identity library */
@@ -7567,9 +7655,10 @@ static void plan_write(const char *dir, const struct plan *pl)
 }
 /* { title, command, filter }: filter "cred" = every NAME=VALUE line through cred_kv_filter() (credential names and >= 32-hex
    values blanked, in BOTH modes; a line of another shape left out) — the UCI configs and the whole U-Boot environment */
+/* (no "module md5s" since W1455 BI2: the GPON drivers are built into the kernel; /proc/version and both slots' slot_inspect
+   name the kernel that carries them) */
 static const char *const BUILD_CMDS[][3] = {
 		{ "uname -a", "uname -a", "" }, { "/proc/version", "cat /proc/version", "" }, { "/proc/cmdline", "cat /proc/cmdline", "" },
-		{ "module md5s", "md5sum /lib/modules/*/mod_*.ko /lib/modules/*/drv_ifxos.ko 2>/dev/null", "" },
 		/* W911: each distinct file ONCE (most GPON names are links to /usr/sbin/omng — hashed once per name until then, ~12 M
 		   instructions each), then the links and what they name. W941: the names are the GPON packages' own file lists (apk's
 		   OMNG_APK_LISTS/<package>.list — omci-utils-ng*, gpon-*), every program they install in /usr/sbin, /usr/bin or
@@ -7608,7 +7697,6 @@ static const char *const BUILD_CMDS[][3] = {
 		   sysctl -a's, in its order. */
 		{ "sysctl -a (without the two deprecated ipv6 neigh aliases)",
 		  "cd /proc/sys && sysctl $(find . -type f ! -path './net/ipv6/neigh/*/base_reachable_time' ! -path './net/ipv6/neigh/*/retrans_time' | sed 's#^\\./##') 2>/dev/null", "cred" },
-		{ "/proc/modules", "cat /proc/modules", "" },
 		/* W954: the receive-path event counters since the optic driver loaded (DEVIATIONS B52), as BUILD.txt is written: a
 		   minute after the start (DEFER_START_S), later while memory is short */
 		{ "/proc/driver/optic/rx_events (receive-path events since the optic driver loaded)",
@@ -7680,7 +7768,7 @@ static void stop_last_word(void)
    a pack due while memory is low is put off (pack_gate): on r659 the bench spare's MemAvailable stayed under W831's reserve, so the first
    pack never came, BUILD.txt was never written (a second tester's report had none), and every stop then ran BUILD.txt's ~24
    commands and was SIGKILLed by procd 20 s later — also 90 s after a start. */
-/* W881: BUILD.txt's commands (~24: md5sums of the modules and programs, both flash slots' slot_inspect, apk, sysctl, …) are a small
+/* W881: BUILD.txt's commands (~24: md5sums of the programs, both flash slots' slot_inspect, apk, sysctl, …) are a small
    burst of their own — children and page-cache reads a fixed DEFER_START_S after every logger start (a boot, a restart, a respawn).
    On a unit already short they land on top of whatever is running (DATA, W881 §3: the reset of `n1_f6000` round 1 began with
    them; W857 §5: `…f` round 1, the largest draw of its 76 rounds, BUILD.txt 60 s after the logger's start). They now WAIT while
@@ -7962,6 +8050,26 @@ static void st_personal(void)
 			                              "credential — ordinary text keeps its words; its hex and other values masked everywhere; onu_ploam learned and blanked"
 			                            : "credentials (W1285) consent OFF: the same");
 			if (!(kept && gone && kv)) printf("    got: %s    kv: %s", t.s ? t.s : "(null)\n", k.s ? k.s : "(null)\n");
+			free(t.s); free(k.s);
+		}
+	}
+	{ /* W1451 AL: gpon.onu.olt_image_sink (W1451 FWC, CRED_KEYS CK_VALUE) — where the module sends every firmware the OLT pushes;
+	     an ftp:// URL may hold a user and a password. Its UCI line reads <blanked> and its whole value is learned, so the URL is
+	     masked anywhere else (an agent trial's old / new value in agent.json, a log line) — in BOTH modes: consent lets personal
+	     data out, never a password. Synthetic values (ZQ…) */
+		static const char uci[] = "gpon.onu.olt_image_sink='ftp://zquser:ZQSINKPW9@192.0.2.7:2121/up/'\ngpon.onu.olt_fw_guard='1'\n";
+		static const char txt[] = "{\"target\":\"uci:gpon.onu.olt_image_sink\",\"old\":null,\"new\":\"ftp://zquser:ZQSINKPW9@192.0.2.7:2121/up/\"}\n";
+		for (int mode = 0; mode < 2; mode++) {
+			struct sb t = { 0 }, k = { 0 };
+			O.personal = mode; pd_reset(); cred_learn_kv(uci);
+			cred_kv_filter(&k, uci); sb_puts(&t, txt); pd_mask(&t);
+			int kv = k.s && strstr(k.s, "gpon.onu.olt_image_sink=<blanked>\n") && strstr(k.s, "gpon.onu.olt_fw_guard='1'\n");
+			int gone = t.s && !strstr(t.s, "ZQSINKPW9") && !strstr(k.s ? k.s : "", "ZQSINKPW9")
+			           && strstr(t.s, "\"target\":\"uci:gpon.onu.olt_image_sink\"");
+			st(kv && gone, mode ? "credentials (W1451 AL) consent ON: gpon.onu.olt_image_sink's line reads <blanked> and its URL (an ftp "
+			                      "password) is masked in any other text; the option's name and the next line are kept"
+			                    : "credentials (W1451 AL) consent OFF: the same");
+			if (!(kv && gone)) printf("    got: %s    kv: %s", t.s ? t.s : "(null)\n", k.s ? k.s : "(null)\n");
 			free(t.s); free(k.s);
 		}
 	}
@@ -9530,10 +9638,13 @@ static void st_cred(void)
 		/* IO4 (W680): the stored EEPROM images WITHOUT a hex run (a real image's zero runs encode as 'AAAA…' and matched by
 		   accident), and look-alike names that are not them */
 		cred_kv_filter(&o, "sfp_a2_info=begin-base64 644 sfp_a2_info @ZZCREDA2pw//////@====@\n"
-		                   "sfp_a0_low_128=begin-base64 644 sfp_a0_low_128 @ZZCREDA0sn//////@====@\nsfp_a0_low_1280=keep1\nx_sfp_a2_info=keep2\n");
-		st(o.s && !strstr(o.s, "ZZCREDA") && strstr(o.s, "sfp_a2_info=<blanked>\n") && strstr(o.s, "sfp_a0_low_128=<blanked>\n")
-		   && strstr(o.s, "sfp_a0_low_1280=keep1\n") && strstr(o.s, "x_sfp_a2_info=keep2\n"),
-		   "credentials: env — the stored EEPROM images sfp_a2_info / sfp_a0_low_128 are blanked by NAME (IO4), look-alike names kept");
+		                   "sfp_a0_low_128=begin-base64 644 sfp_a0_low_128 @ZZCREDA0sn//////@====@\nsfp_a0_low_1280=keep1\nx_sfp_a2_info=keep2\n"
+		                   "sfp_snapshot=U0ZQUwEDZZCREDSNAP\nsfp_snapshot2=keep3\n");
+		st(o.s && !strstr(o.s, "ZZCREDA") && !strstr(o.s, "ZZCREDSNAP") && strstr(o.s, "sfp_a2_info=<blanked>\n")
+		   && strstr(o.s, "sfp_a0_low_128=<blanked>\n") && strstr(o.s, "sfp_snapshot=<blanked>\n")
+		   && strstr(o.s, "sfp_a0_low_1280=keep1\n") && strstr(o.s, "x_sfp_a2_info=keep2\n") && strstr(o.s, "sfp_snapshot2=keep3\n"),
+		   "credentials: env — the stored EEPROM images sfp_a2_info / sfp_a0_low_128 / sfp_snapshot are blanked by NAME (IO4, "
+		   "W1455 EE2), look-alike names kept");
 		free(o.s);
 	}
 	/* 3. the OMCI recording with UNBLANKED credentials (the #521 source), consent ON and OFF, snapshot + omci_trace.log */
@@ -9578,7 +9689,15 @@ static void st_cred(void)
 		"echo '      attr 4 = \"ZZCRED34\"'\n"
 		/* W1439 part FHB: FiberHome's class 65349 (strings of unknown content), untagged, no attribute names: the class list alone */
 		"echo '#13 t=13s down OLT>ONU tci=0x800d Set request class 65349 inst 0x0001 mask 0x8000'\n"
-		"echo '      attr 1 = \"ZZCRED35\"'\n");
+		"echo '      attr 1 = \"ZZCRED35\"'\n"
+		/* W1462 AO: an EXTENDED record (OMCC 0xB0) of a structure class: its values kept without consent as a baseline one's —
+		   the ME 171 row by the extended Set table, the upload limit (ME 280); the extended ONU-G (#6) stays blanked */
+		"echo '#14 t=14s down OLT>ONU tci=0x800e Set table request class 171 (Extended VLAN tagging operation configuration data) inst 0x0001 mask 0x0400 [extended]'\n"
+		"echo '      attr 6 Received frame VLAN tagging operation table = f8000000f8000000000f000000000328 = filter outer prio 15 vid 4096 tpid/dei 0, inner prio 15 vid 4096 tpid/dei 0, ethertype 0; treatment remove 0, outer prio 15 vid 0 tpid/dei 0, inner prio 0 vid 101 tpid/dei 0 (default rule for untagged frames)'\n"
+		"echo '#15 t=15s down OLT>ONU tci=0x800f Create request class 280 (GEM traffic descriptor) inst 0x0001 [extended]'\n"
+		"echo '      attr 1 CIR = 167772125'\n"
+		"echo '#16 t=16s up ONU>OLT tci=0x8010 Get response class 257 (ONU2-G) inst 0x0000 result 0 (success) mask 0x8000 [extended]'\n"
+		"echo '      attr 1 Equipment id = \"ZZPERS36\"'\n");
 	st_put(fake, body); chmod(fake, 0755);
 	const char *save_ot = ot_path; int save_personal = O.personal;
 	ot_path = fake;
@@ -9598,6 +9717,11 @@ static void st_cred(void)
 	   "credentials: omci-trace consent ON — the blanked and the left-out lines are counted (a line before any header, an unknown line under ONU-G)");
 	st(off.s && !strstr(off.s, "ZZCRED") && !strstr(off.s, "ZZPERS30") && strstr(off.s, "\n#4 t=4s down OLT>ONU"),
 	   "credentials: omci-trace consent OFF — header lines only, no planted credential, no personal value (the IP host's ONT identifier)");
+	st(off.s && strstr(off.s, "\n      attr 6 Received frame VLAN tagging operation table = f8000000f8000000000f000000000328 = filter")
+	   && strstr(off.s, "\n      attr 1 CIR = 167772125\n") && !strstr(off.s, "ZZPERS36") && !strstr(off.s, "ZZCRED28")
+	   && strstr(off.s, "\n      attr 1 Equipment id = [masked: personal, no consent]\n"),
+	   "credentials: omci-trace consent OFF — an EXTENDED record keeps what a baseline one of its class keeps (W1462 AO: the ME 171 "
+	   "row of an extended Set table, ME 280's CIR); an extended ONU2-G's equipment id masked by the table, an extended ONU-G blanked");
 	free(on.s); free(off.s);
 	/* 4. omci-ng documents with an UNBLANKED credential: consent ON (raw) and OFF (a stripper that lets it through) */
 	{
@@ -9881,6 +10005,22 @@ static void st_cred(void)
 		O.personal = 1; emit_tier(&k, &pl, T_CHANGE, K_PROC_ONU);
 		st(m.s && !strstr(m.s, "ZZMACTABLE") && strstr(m.s, "/onu/gpe_shortfwdmac NOT COLLECTED: it holds learned/forwarded addresses") && strstr(m.s, "queue table ok\n# cost ")
 		   && k.s && strstr(k.s, "ZZMACTABLE"), "proc: an address table is read only with consent; a change-tier dump carries its `# cost` line (ms, bytes)");
+		{   /* W1451 TV: the multicast forwarding rows without consent: the group address withheld, every other column kept */
+			snprintf(p, sizeof p, "%s/onu/gpe_shortfwdipv4mc", pr);
+			st_put(p, "\nName:        ONU_GPE_SHORT_FWD_TABLE_IPV4_MC\nID:          9\n"
+			          "no;bridge_index;ip_address;fid;key_code;port_map;include_enable;msf_enable;igmp;source_filter_pointer;activity\n"
+			          "3;1;0xef020304;0;2;1;0;0;1;0;1\n");
+			struct plan pm = { 0 }; FILE *nl = fopen("/dev/null", "w");
+			plan_parse(&pm, "slow proc-onu gpe_shortfwdipv4mc\n", "selftest-mc", nl ? nl : stderr); if (nl) fclose(nl);
+			struct sb x = { 0 }, y = { 0 };
+			O.personal = 0; emit_tier(&x, &pm, T_SLOW, K_PROC_ONU);
+			O.personal = 1; emit_tier(&y, &pm, T_SLOW, K_PROC_ONU);
+			st(x.s && !strstr(x.s, "0xef020304") && strstr(x.s, "/onu/gpe_shortfwdipv4mc =====\n# column ip_address withheld")
+			   && strstr(x.s, "\n3;1;<withheld>;0;2;1;0;0;1;0;1\n") && strstr(x.s, "no;bridge_index;ip_address;fid;")
+			   && y.s && strstr(y.s, "3;1;0xef020304;0;2;1;") && !strstr(y.s, "withheld"),
+			   "proc: gpe_shortfwdipv4mc without consent keeps the row (bridge, FID, port map) with its group address <withheld>; raw with consent");
+			free(x.s); free(y.s); free(pm.e);
+		}
 		st(plan_errors("change proc-onu gpe_omci_dl_data\n") > 0 && plan_errors("core proc-onu tmu_eqt\n") > 0 && plan_errors("change proc-onu tmu_eqt\n") == 0
 		   && plan_errors("slow onu gpebpcg 0 1 0\n") > 0,
 		   "plan: gpe_omci_dl_data refused; proc dumps in slow/change only; gpebpcg's reset_mask must be 0");

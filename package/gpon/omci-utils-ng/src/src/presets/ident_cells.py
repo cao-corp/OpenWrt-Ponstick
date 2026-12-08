@@ -200,10 +200,15 @@ def compile_cells(identity, where='identity'):
     if stated[0] and (ver[0] is None or ver[1] is None):
         raise Bad('%s: the flags of both images are stated, so both versions (7.0.1, 7.1.1) must be values' % where)
     for i in (0, 1):
-        rides = sorted(SW_CELLS[a] for a in SW_CELLS if val.get('7.%d.%d' % (i, a)) is not None)
+        # W1462 FV2 (the coordinator, 2026-12-07; W1462 SW item 2): a PRODUCT CODE also stands beside a version that is the
+        # unit's own (per_unit) — the image in the other bank is the unit's, its product code the model's where the model's
+        # builds all carry one (the G-010G-R: ES_PRO_CODE equal in every build, both banks of a real unit). An image HASH names
+        # one image's bytes: it rides on a version that is a value, never on the unit's own
+        own = 'per_unit' in (identity.get('7.%d.1' % i) or {})
+        rides = sorted(SW_CELLS[a] for a in SW_CELLS if val.get('7.%d.%d' % (i, a)) is not None and not (a == 5 and own))
         if rides and ver[i] is None:
-            raise Bad('%s: image %d\'s %s rides on its version\'s entry, and its version (7.%d.1) is not a value' % (
-                where, i, ' / '.join(rides), i))
+            raise Bad('%s: image %d\'s %s rides on its version\'s entry, and its version (7.%d.1) is not a value%s' % (
+                where, i, ' / '.join(rides), i, '' if rides != ['product_code'] else ' nor the unit\'s own'))
     return {c: {k: v for k, v in identity[c].items() if k != 'note'} for c in COORDS if c in identity}
 
 
@@ -331,6 +336,8 @@ def selftest():
     expect('W1334 §5.1 C5: a value held on inference keeps its words (the unit shows them)',
            lambda: compile_cells(dict(ident, **{'256.1': {'text': 'ALCL', 'inferred': 'a label settles it'}}))['256.1'],
            {'text': 'ALCL', 'inferred': 'a label settles it'})
+    expect('W1462 FV2: a product code stands beside a version that is the unit\'s own (image 1\'s per_unit)',
+           lambda: compile_cells(dict(ident, **{'7.1.5': {'text': 'CXC 173'}}))['7.1.5'], {'text': 'CXC 173'})
     expect('W1342: a product code and an image hash ride on their image\'s version',
            lambda: sorted(compile_cells(dict(ident, **{'7.0.5': {'text': 'CXC 173'}, '7.0.6': {'hex': 'ab' * 16}}))),
            sorted(list(ident) + ['7.0.5', '7.0.6']))
@@ -350,7 +357,8 @@ def selftest():
             ('an empty not_known', {'256.2': {'not_known': ' '}}),
             ('a product code too wide', {'7.0.5': {'text': 'X' * 26}}),
             ('an image hash of the wrong width', {'7.0.6': {'hex': '00' * 15}}),
-            ('a product code with no version to ride on', {'7.1.5': {'text': 'CXC'}}),
+            ('a product code with no version to ride on', {'7.1.1': {'not_known': 'x'}, '7.1.5': {'text': 'CXC'}}),
+            ('an image hash beside a version that is the unit\'s own', {'7.1.6': {'hex': 'ab' * 16}}),
             ('inferred on a per-unit cell', {'257.1': {'per_unit': 'the unit\'s flash', 'inferred': 'x'}}),
             ('inferred on a not-known cell', {'256.2': {'not_known': 'a label', 'inferred': 'x'}}),
             ('an empty inferred', {'256.1': {'text': 'ALCL', 'inferred': ' '}})):

@@ -3,6 +3,7 @@
  * Contract: ngd_ev.h. Evidence (driver source lines, oracle addresses): port_scoping/omci_utils/IMPL_STATUS_HUB.md §9. */
 #include "ngd_ev.h"
 #include "ngd.h"
+#include "ngd_live.h"                 /* TASKS #878: the SLOW ring the Rx-dip rule reads */
 #include "str/str.h"
 #include "sha256/sha256.h"
 #include <string.h>
@@ -645,6 +646,54 @@ bool ngd_ev_tick(struct ngd_ev *m, u64 now)
 	return true;
 }
 
+/* ======================================================================================== the Rx dip (TASKS #878) */
+bool ngd_ev_rx_dip(struct ngd_ev *m, const struct ngd_live_ring *R, u32 c_rx, u32 c_state)
+{
+	u64 sum = 0, t_now, last_out = 0;
+	u32 cnt = 0, cur = 0;
+	bool have_out = false, cur_ok = false;
+	if (!R || !R->t || !R->v || R->n < 2u || c_rx >= R->ncol || c_state >= R->ncol) return false;
+	t_now = R->t[ngd_live_slot(R, R->n - 1u)];
+	if (t_now == NGD_LIVE_T_TORN) return false;
+	for (u32 k = 0; k < R->n; k++) {               /* oldest first: "after the newest sample that was not in service" */
+		u32 s = ngd_live_slot(R, k);
+		u64 t = R->t[s];
+		const s32 *v = R->v + (size_t)s * R->ncol;
+		s32 rx = v[c_rx], st = v[c_state];
+		bool settled;
+		if (t == NGD_LIVE_T_TORN || t > t_now) continue;   /* a torn record (a daemon killed mid-write): not a sample */
+		if (st != 5 || rx == NGD_LIVE_NULL || rx <= 0) {
+			last_out = t;
+			have_out = true;
+			continue;
+		}
+		settled = !have_out || t - last_out >= NGD_DIP_SETTLE_MS;
+		if (k == R->n - 1u) {                      /* the reading judged */
+			cur_ok = settled;
+			cur = (u32)rx;
+		} else if (settled && t_now - t <= NGD_DIP_WINDOW_MS) {
+			sum += (u32)rx;
+			cnt++;
+		}
+	}
+	if (!cur_ok || cnt < NGD_DIP_MIN_SAMPLES) return false;
+	{
+		u64 mean = sum / cnt;
+		const struct ngd_ev_dip *prev = NEWEST(m, dip, dip_n, NGD_DIP_N);
+		struct ngd_ev_dip *e;
+		if ((u64)cur * 10000u >= mean * NGD_DIP_RATIO_X10000) return false;
+		if (prev && t_now - prev->t_ms < NGD_DIP_GAP_MS) return false;
+		e = PUSH(m, dip, dip_n, NGD_DIP_N);
+		memset(e, 0, sizeof *e);
+		e->t_ms = t_now;
+		e->rx_nw = cur;
+		e->mean_nw = (u32)mean;
+		e->samples = cnt;
+		m->dirty = true;                           /* a new ring entry: material */
+		return true;
+	}
+}
+
 /* ======================================================================================== events.json */
 static void key(strbuf *sb, const char *k, bool comma)
 {
@@ -921,6 +970,17 @@ void ngd_ev_json_body(strbuf *sb, const struct ngd_ev *m, const char *version, s
 		ku64n(sb, "to_ms", !g->open, g->to_ms);
 		sb_putc(sb, '}');
 	}
+	sb_puts(sb, "],\"rx_dips\":[");          /* TASKS #878: the received light more than 1.5 dB under its mean, newest first */
+	RING_FOR(m, dip_n, NGD_DIP_N, k, i) {
+		const struct ngd_ev_dip *e = &m->dip[i];
+		if (k) sb_putc(sb, ',');
+		sb_putc(sb, '{');
+		ku64(sb, "mono_ms", e->t_ms, false);
+		ku(sb, "rx_nw", e->rx_nw);
+		ku(sb, "mean_nw", e->mean_nw);
+		ku(sb, "samples", e->samples);
+		sb_putc(sb, '}');
+	}
 	sb_puts(sb, "],\"lost\":{");
 	key(sb, "timeline", false); sb_putu(sb, lost(m->tl_n, NGD_EV_TL_N));
 	ku(sb, "ploam", lost(m->pl_n, NGD_EV_PL_N));
@@ -929,5 +989,6 @@ void ngd_ev_json_body(strbuf *sb, const struct ngd_ev *m, const char *version, s
 	ku(sb, "optic_states", lost(m->os_n, NGD_EV_OS_N));
 	ku(sb, "ploam_kept", lost(m->plk_n, NGD_EV_PLK_N));
 	ku(sb, "gaps", lost(m->gap_n, NGD_EV_GAP_N));
+	ku(sb, "rx_dips", lost(m->dip_n, NGD_DIP_N));
 	sb_puts(sb, "}}");
 }

@@ -8,6 +8,13 @@
 //                                                takes it with --set, e.g. --set nSerial=HWTC12345678)
 //   omci_assist undo <id> [--force]              restore exactly what apply changed (--force: although you changed it)
 //   omci_assist explain <id>                     the finding, why the assistant thinks so, and what its fix changes
+//   omci_assist rescue [--json]                  the last-resort settings (W1461 LR1): every setting that exists to reach O5
+//                                                or to deliver a service, with its value, who set it and the finding proposing it
+//   omci_assist rescue try KEY=VALUE [--i-understand]   try one (a fix: the finding's own when one proposes it; an option
+//                                                the OLT sees on trial). KEY: CFG.SEC.OPT, or iop:0xNN (VALUE 1 / 0)
+//   omci_assist rescue undo KEY [--force]        take it back
+//   omci_assist auto [--json]                    the module's own repair (W1462 AO, fixes.uc auto): what a click of the finding
+//                                                reg.deact_omcc's fix does, by itself and under its limits; the monitor runs it
 // options: --root DIR (a sandbox prefix for every path; also OMCI_ASSIST_ROOT) · --service-map FILE (omcid's Service Map from a
 //          file instead of /var/run/omci-ng/service_map.json: a saved report) · --trace FILE (a saved `omci_trace --json`) ·
 //          --no-trace
@@ -30,7 +37,9 @@ function usage() {
 	warn('usage: omci_assist [--json] [--root DIR] [--service-map FILE] [--trace FILE | --no-trace]\n' +
 	     '       omci_assist apply <id> [--set OPT=VALUE]... [--i-understand]\n' +
 	     '       omci_assist undo <id> [--force]\n' +
-	     '       omci_assist explain <id>\n');
+	     '       omci_assist explain <id>\n' +
+	     '       omci_assist rescue [--json] | rescue try KEY=VALUE [--i-understand] | rescue undo KEY [--force]\n' +
+	     '       omci_assist auto [--json]\n');
 	exit(2);
 }
 
@@ -43,6 +52,8 @@ for (let i = 0; i < length(args); i++) {
 		      '       omci_assist apply <id> [--set OPT=VALUE]... [--i-understand]\n' +
 		      '       omci_assist undo <id> [--force]\n' +
 		      '       omci_assist explain <id>\n' +
+		      '       omci_assist rescue [--json] | rescue try KEY=VALUE [--i-understand] | rescue undo KEY [--force]\n' +
+		      '       omci_assist auto [--json]\n' +
 		      'The Connection Assistant: what works on the line and what to try. Exit: 0 done, 1 refused or failed, 2 usage.\n');
 		exit(0);
 	}
@@ -62,11 +73,12 @@ for (let i = 0; i < length(args); i++) {
 		else o[substr(a, 2)] = v;
 	}
 	else if (substr(a, 0, 1) == '-') usage();
-	else if (o.verb == 'report' && (a == 'apply' || a == 'undo' || a == 'explain')) o.verb = a;
-	else if (o.verb != 'report' && o.id == null) o.id = a;
+	else if (o.verb == 'report' && (a == 'apply' || a == 'undo' || a == 'explain' || a == 'rescue' || a == 'auto')) o.verb = a;
+	else if (o.verb == 'rescue' && o.sub == null && (a == 'try' || a == 'undo')) o.sub = a;
+	else if (o.verb != 'report' && o.verb != 'auto' && (o.verb != 'rescue' || o.sub != null) && o.id == null) o.id = a;
 	else usage();
 }
-if (o.verb != 'report' && o.id == null)
+if (o.verb != 'report' && o.verb != 'auto' && (o.verb != 'rescue' || o.sub != null) && o.id == null)
 	usage();
 
 const ropts = { root: o.root, service_map: o.service_map, trace: o.trace, no_trace: o.no_trace };
@@ -228,7 +240,36 @@ if (o.verb == 'explain') {
 	print(s);
 	exit(0);
 }
-const r = (o.verb == 'apply')
+// W1462 AO: the module's own repair — one line (or its JSON); exit 0 whatever it decided, 1 when a repair it started was refused
+if (o.verb == 'auto') {
+	const x = F.auto(ropts);
+	print(o.json ? sprintf('%.J\n', x) : sprintf('auto: %s — %s\n', x.code, x.error ?? x.why ?? ''));
+	exit((x.ok || x.code == 'refused') ? 0 : 1);
+}
+// W1461 LR1: the last-resort settings (fixes.uc rescue_get / rescue_try / rescue_undo — the fix path, nothing of their own)
+if (o.verb == 'rescue' && o.sub == null) {
+	const x = F.rescue_get(ropts);
+	if (o.json)
+		print(sprintf('%.J\n', x));
+	else {
+		let t = sprintf('Last-resort settings (the line is stuck at: %s)\n', x.stuck ?? 'nothing — every step is ok');
+		for (let r in x.settings)
+			t += sprintf('  %-10s %-40s %s%s%s\n', r.stage, r.key, (r.state.value == null) ? '(not set)' : '' + r.state.value,
+				r.state.by ? ' (set by ' + r.state.by + ')' : '', r.suggested ? sprintf('  <- suggested by %s: %s', r.suggested.finding,
+				'' + r.suggested.value) : '') + (r.untested ? '             untested on our lines\n' : '');
+		print(t);
+	}
+	exit(x.error ? 1 : 0);
+}
+let r = null;
+if (o.verb == 'rescue') {
+	const m = (o.sub == 'try') ? match(o.id, /^([^=]+)=(.*)$/) : null;
+	if (o.sub == 'try' && !m)
+		usage();
+	r = (o.sub == 'try') ? F.rescue_try(m[1], m[2], { ...ropts, i_understand: o.i_understand })
+		: F.rescue_undo(o.id, { ...ropts, force: o.force });
+}
+else r = (o.verb == 'apply')
 	? F.apply(o.id, { root: o.root, service_map: o.service_map, trace: o.trace, no_trace: o.no_trace, values: o.values,
 		i_understand: o.i_understand })
 	: F.undo(o.id, { root: o.root, force: o.force });

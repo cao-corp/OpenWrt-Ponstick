@@ -42,11 +42,8 @@ GH_ROOTFS   ?= $(BIG)/openwrt-build/openwrt/build_dir/target-mips_24kc_musl/root
 GH_PEM      ?= $(GH_DIR)/files/gh_issue_ca.pem
 # rpcd luci.gpon (the report form's methods, the GH block) — the inner tree's
 GH_PLUGIN   ?= $(BIG)/openwrt-build/openwrt/package/luci-app-gpon/root/usr/share/rpcd/ucode/luci.gpon
-# W1441 part FL (TASKS #867): gh_issue — and NOTHING else of ours — is compiled as MIPS16e (the 34Kc implements it): it runs
-# a few times per report, never on a hot path, and comes out 16 KB smaller (W1441_parts/FL.md (b)). omcid stays MIPS32 (MIPS16
-# cost it 17 % of its speed), and so does omng (one program in two encodings grows the image). -minterlink-mips16: calls into
-# libc and the shared libraries (MIPS32) go through JALX. The mutant build below is compiled the same way (what ships is tested)
-GH_ISA      := -mips16 -minterlink-mips16
+# W1458 M16T (TASKS #876): gh_issue is MIPS32 like every other program of the image (it was the one MIPS16e program, W1441 part
+# FL, for 16 KB of file size; in the compressed root that is 0 bytes, and gate 2lc — root_isa_check.py — allows no MIPS16 file).
 
 TOOL_BINS += $(BM)/gh_issue $(BH)/gh_pure_test
 TOOL_TESTS += test-gh_issue test-gh_issue-mutants
@@ -55,7 +52,7 @@ TOOL_TESTS += test-gh_issue test-gh_issue-mutants
 # (a release program, W1438: compiled and linked with the top Makefile's LTO_LD, against the release objects' libng.a — REL)
 $(BM)/gh_issue: $(GH_SYS) $(GH_PURE) $(REL)/libng.a
 	$(OMCID_GLUE_CHK)
-	$(CC) $(STATICFL) $(GH_ISA) $(LTO_LD) -Isrc/common $(OMCID_GLUE_FL) $(LDDYN) -o $@ $(GH_SYS) $(GH_PURE) $(REL)/libng.a $(GH_LIBS)
+	$(CC) $(STATICFL) $(LTO_LD) -Isrc/common $(OMCID_GLUE_FL) $(LDDYN) -o $@ $(GH_SYS) $(GH_PURE) $(REL)/libng.a $(GH_LIBS)
 
 $(BM)/gh_issue.stripped: $(BM)/gh_issue
 	$(STRIP) -o $@ $<
@@ -86,5 +83,5 @@ test-gh_issue-mutants: $(BM)/libng.a $(BM)/gh_issue | $(SCRATCH)
 gh-issue-mut: $(BM)/libng.a
 	$(OMCID_GLUE_CHK)
 	@test -n "$(GH_MUT_DIR)" -a -n "$(GH_MUT_OUT)" || { echo "gh-issue-mut: GH_MUT_DIR and GH_MUT_OUT are needed" >&2; exit 2; }
-	$(CC) $(STATICFL) $(GH_ISA) -I$(abspath $(GH_DIR)) -Isrc/common $(OMCID_GLUE_FL) $(LDDYN) -o $(GH_MUT_OUT) \
+	$(CC) $(STATICFL) -I$(abspath $(GH_DIR)) -Isrc/common $(OMCID_GLUE_FL) $(LDDYN) -o $(GH_MUT_OUT) \
 	    $(addprefix $(GH_MUT_DIR)/,gh_issue.c gh_net.c gh_seal.c gh_pure.c) src/common/omng_status.c src/common/omng_release.c $(BM)/libng.a $(GH_LIBS)

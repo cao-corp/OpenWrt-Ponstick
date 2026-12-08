@@ -12,6 +12,9 @@
  *                                        upgrade campaign; /etc/omci-ng is already the home of the unit's small state
  *                                        (cred_change.state, rules.d) and survives a sysupgrade with kept settings
  *   /var/run/omci-ng/olt_requests.json   the status document (STATUS_SCHEMA §25)
+ *   /var/run/omci-ng/olt_image.stream    W1451 FWC: the image stream's unix socket (bound at start, a stale one removed first;
+ *                                        mode 0600) — its readers get the bytes the ring holds (omcid_swstream.h), sent
+ *                                        non-blocking from omcid's loop, never from the section path
  * WHAT IT READS: /proc/meminfo (MemAvailable), /proc/driver/onu/gpe_omci_dl_data (the driver's download window), the
  * state file, and the kept capture /tmp/olt_fw/olt_image.bin (opened O_RDONLY: the fallback of the End's version reader, which
  * reads the stream first — omcid_fwver.h). ⛔ No exec, no spawn, no ioctl, no U-Boot env, no mtd: poisoned below.
@@ -20,6 +23,7 @@
 #include "omcid_oltreq.h"
 #include "omcid_swimage.h"
 #include "omng_yield.h"         /* TASKS #643 (W857): ask the logger for memory before a capture */
+#include "omcid_swstream.h"     /* W1451 FWC */
 #include "str/str.h"
 #include "io/io.h"
 #include "mono/mono.h"
@@ -34,6 +38,9 @@
 #include <syslog.h>
 #include <sys/stat.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <poll.h>
 
 #if defined(__mips__)
 #include <sys/vfs.h>          /* statfs: the capture directory must be tmpfs */
@@ -278,6 +285,27 @@ static int hk_pretend_save(void *user, const struct omcid_swdl_pretend *p)
 	return replace(OMCID_SWDL_STATE_PATH, OMCID_SWDL_STATE_PATH ".tmp", sb.buf, sb.len, 0600);
 }
 
+/* W1462 SW: the kernel's boot id — a READ of /proc/sys/kernel/random/boot_id (a UUID: 32 hex digits and 4 dashes) */
+static int hk_boot_id(void *user, u8 out[16])
+{
+	char buf[64];
+	long n = io_read_file("/proc/sys/kernel/random/boot_id", buf, sizeof buf - 1u);
+	u32 k = 0;
+	(void)user;
+	if (n <= 0)
+		return -1;
+	for (long i = 0; i < n && k < 32u; i++) {
+		int d = hex_digit(buf[i]);
+		if (buf[i] == '-')
+			continue;
+		if (d < 0)
+			break;
+		out[k / 2u] = (u8)(k & 1u ? out[k / 2u] | (u8)d : (u8)(d << 4));
+		k++;
+	}
+	return k == 32u ? 0 : -1;
+}
+
 /* the daemon's wiring (omcid_main.c): the record's hooks and the swimage group's file seams; the caller adds the ones
  * that need the daemon (proc_mtd, test_mode, reregister) */
 void omcid_sys_swdl_hooks(struct omcid_swimage_hooks *h, s32 pid)
@@ -300,5 +328,113 @@ void omcid_sys_swdl_hooks(struct omcid_swimage_hooks *h, s32 pid)
 	h->cap_read = hk_cap_read;
 	h->pretend_load = hk_pretend_load;
 	h->pretend_save = hk_pretend_save;
+	h->boot_id = hk_boot_id;
+}
+
+/* ================================================================================ W1451 FWC: the image stream's socket
+ * (the ring and the readers: omcid_swstream.c). One listening unix socket, non-blocking; each reader a non-blocking connection.
+ * omcid's loop polls the listener (POLLIN), each reader (POLLIN: a report or its hang-up; POLLOUT while it has bytes due) */
+static int g_lfd = -1;
+
+int omcid_sys_swstream_open(void)
+{
+	struct sockaddr_un a;
+	int fd;
+	if (g_lfd >= 0)
+		return g_lfd;
+	if (gate(OMNG_OLTIMG_SOCK) != 0)
+		return -EPERM;
+	(void)mkdir("/var/run/omci-ng", 0755);
+	(void)unlink(OMNG_OLTIMG_SOCK);
+	fd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+	if (fd < 0)
+		return -errno;
+	memset(&a, 0, sizeof a);
+	a.sun_family = AF_UNIX;
+	strlcpy(a.sun_path, OMNG_OLTIMG_SOCK, sizeof a.sun_path);
+	if (bind(fd, (const struct sockaddr *)&a, sizeof a) != 0 || chmod(OMNG_OLTIMG_SOCK, 0600) != 0 || listen(fd, 4) != 0) {
+		int e = -errno;
+		close(fd);
+		slog(LOG_DAEMON | LOG_WARNING, "[omcid] OLT image stream: %s could not be opened (%d): no stream", OMNG_OLTIMG_SOCK, e);
+		return e;
+	}
+	g_lfd = fd;
+	return fd;
+}
+
+u32 omcid_sys_swstream_pollfds(struct pollfd *pf, u32 max)
+{
+	u32 n = 0;
+	if (max < 1u + OMCID_SWSTREAM_READERS)
+		return 0;
+	pf[n].fd = g_lfd;
+	pf[n].events = POLLIN;
+	pf[n++].revents = 0;
+	for (u32 i = 0; i < OMCID_SWSTREAM_READERS; i++, n++) {
+		pf[n].fd = omcid_swstream_fd((int)i);
+		pf[n].events = (short)(POLLIN | (omcid_swstream_want_write((int)i) ? POLLOUT : 0));
+		pf[n].revents = 0;
+	}
+	return n;
+}
+
+static long hk_send(void *user, int fd, const void *p, u32 n)
+{
+	ssize_t k;
+	(void)user;
+	k = send(fd, p, n, MSG_DONTWAIT | MSG_NOSIGNAL);
+	if (k < 0)
+		return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? -EAGAIN : -errno;
+	return (long)k;
+}
+
+static void reader_close(int slot)
+{
+	int fd = omcid_swstream_fd(slot);
+	omcid_swstream_detach(slot);
+	if (fd >= 0)
+		close(fd);
+}
+
+void omcid_sys_swstream_service(const struct pollfd *pf, u32 n)
+{
+	if (n < 1u + OMCID_SWSTREAM_READERS || g_lfd < 0)
+		return;
+	if (pf[0].revents & POLLIN) {
+		for (;;) {
+			int c = accept4(g_lfd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
+			if (c < 0)
+				break;
+			if (omcid_swstream_attach(c) < 0) {
+				static const u8 busy[] = { OMNG_OLTIMG_TRUNC, 0, 0, 25, 'w','h','y','=','t','o','o',' ','m','a','n','y',' ',
+							   'r','e','a','d','e','r','s',' ','a','t','=','0' };
+				(void)send(c, busy, sizeof busy, MSG_DONTWAIT | MSG_NOSIGNAL);
+				close(c);
+			}
+		}
+	}
+	for (u32 i = 0; i < OMCID_SWSTREAM_READERS; i++) {
+		short re = pf[1u + i].revents;
+		if (pf[1u + i].fd < 0 || omcid_swstream_fd((int)i) != pf[1u + i].fd)
+			continue;
+		if (re & POLLIN) {
+			u8 b[512];
+			ssize_t k = recv(pf[1u + i].fd, b, sizeof b, MSG_DONTWAIT);
+			const int e = errno;
+			if (k > 0)
+				omcid_swstream_input((int)i, b, (u32)k);
+			else if (k == 0 || (e != EAGAIN && e != EWOULDBLOCK && e != EINTR)) {
+				reader_close((int)i);
+				continue;
+			}
+		}
+		if (re & (POLLERR | POLLHUP | POLLNVAL)) {
+			reader_close((int)i);
+			continue;
+		}
+		if (omcid_swstream_want_write((int)i) && omcid_swstream_flush((int)i, hk_send, NULL) != 0)
+			reader_close((int)i);
+	}
 }
 #endif
+

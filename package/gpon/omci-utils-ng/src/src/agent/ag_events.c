@@ -5,6 +5,8 @@
  *   drop                           the frozen drop records (drops.json, omci_ngd, TASKS #701): one per exit from O5 / host-link
  *                                  drop, its summary; the record itself (its window's messages and samples) = get doc:drops
  *   ploam / alarm / link / optic   omci_ngd's rings (events.json, ≤ 32 entries each, this boot): ploam = the O-state timeline
+ *   rx_dip                         omci_ngd's Rx-dip observation (events.json rx_dips[], ≤ 8, TASKS #878): the received light
+ *                                  more than 1.5 dB under its 24-h mean, at most one an hour
  *   ploam_msg                      the PLOAM MESSAGES (events.json ploam[] + ploam_kept[]: Deactivate_ONU-ID, Assign_ONU-ID, …).
  *                                  TASKS #702 item 2: the diagnose table sent an agent to `--kinds ploam` for them, which holds the
  *                                  O-states only; ploam_kept = the messages the 48-entry ring pushed out near a state change
@@ -74,9 +76,9 @@ struct ev {
 	u32 count;              /* refused: the burst's answers (0: no count member) */
 };
 enum { K_BOOT, K_PLOAM, K_PLOAM_MSG, K_ALARM, K_LINK, K_OPTIC, K_DROP, K_MIB_RESET, K_MIB_UPLOAD, K_REFUSED, K_OMCID, K_AGENT,
-       K_N };
+       K_RX_DIP, K_N };
 static const char *const KIND[K_N] = { "boot", "ploam", "ploam_msg", "alarm", "link", "optic", "drop", "mib_reset", "mib_upload",
-				       "refused", "omcid_start", "agent" };
+				       "refused", "omcid_start", "agent", "rx_dip" };
 /* THE VERB'S MEMORY (W1436, the outside review): the events, their extra members and the two answers — taken when `events`
  * starts (events_verb), given back as it returns (ag_events). As .bss of omng they were an address range of every omng process
  * (omci_ngd and the monitor included) though only this verb ever touches them. */
@@ -184,6 +186,7 @@ static void read_ngd(u64 since_t, bool from_start, u32 kinds)
 		{ "ngd_events.alarms", "ngd_events.lost.alarms", "alarms", K_ALARM },
 		{ "ngd_events.link", "ngd_events.lost.link", "link", K_LINK },
 		{ "ngd_events.optic_states", "ngd_events.lost.optic_states", "optic_states", K_OPTIC },
+		{ "ngd_events.rx_dips", "ngd_events.lost.rx_dips", "rx_dips", K_RX_DIP },   /* TASKS #878: the daemon's own observation */
 	};
 	struct jv d = jv_file_grow(ag_p(AG_D_EVENTS), &g_evdoc), v;
 	if (!d.n) return;
@@ -234,9 +237,9 @@ static void read_ngd(u64 since_t, bool from_start, u32 kinds)
 	 * kind comes from; alarm: both devices). The restart count is the drop store's (it outlives a daemon: drops.json restarts) */
 	if (jv_get_s64(g_drops, "drops.restarts", 0) <= 0) return;
 	s64 onu = jv_get_s64(d, "ngd_events.onu.since_ms", -1), opt = jv_get_s64(d, "ngd_events.optic.since_ms", -1);
-	static const u8 RK[] = { K_PLOAM, K_PLOAM_MSG, K_ALARM, K_LINK, K_OPTIC };
-	for (u32 i = 0; i < ARRAY_LEN(RK); i++) {
-		s64 from = RK[i] == K_OPTIC ? opt : RK[i] == K_ALARM ? (onu > opt ? onu : opt) : onu;
+	static const u8 RK[] = { K_PLOAM, K_PLOAM_MSG, K_ALARM, K_LINK, K_OPTIC, K_RX_DIP };
+	for (u32 i = 0; i < ARRAY_LEN(RK); i++) {   /* (rx_dip: the running daemon's ring, from about its start — its subscription) */
+		s64 from = (RK[i] == K_OPTIC || RK[i] == K_RX_DIP) ? opt : RK[i] == K_ALARM ? (onu > opt ? onu : opt) : onu;
 		if (from > 0 && (kinds & (1u << RK[i])) && reaches(from_start, since_t, (u64)from))
 			lost_add(RK[i], "omci_ngd restart", -1, (u64)from);
 	}
@@ -639,7 +642,7 @@ static int events_verb(int argc, char **argv)
 			u32 k;
 			for (k = 0; k < K_N && !str_eq(t, KIND[k]); k++) {}
 			if (k == K_N) return ag_fail(AG_USAGE, json, "usage", "unknown event kind '%s' (boot ploam ploam_msg alarm link optic "
-						     "drop mib_reset mib_upload refused omcid_start agent)", t);
+						     "drop mib_reset mib_upload refused omcid_start agent rx_dip)", t);
 			kinds |= 1u << k;
 		}
 	}

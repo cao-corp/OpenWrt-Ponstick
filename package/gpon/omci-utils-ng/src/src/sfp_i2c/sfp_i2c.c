@@ -38,6 +38,7 @@
 #include "mono/mono.h"
 #include "slog/slog.h"
 #include "ucf/ucf.h"
+#include "crc32/crc32.h"         /* W1455 part EE2: the snapshot's CRC */
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -1247,6 +1248,80 @@ int sfp_eeprom_load(void)
 	if (!eeprom_setup()) return -1;
 	fix_checksums(1);
 	return 0;
+}
+
+/* ------------------------------------------------------------------------------------ W1455 part EE2: the early EEPROM */
+/* DEVIATIONS §B B70 "sfp_i2c early serve": env sfp_snapshot = what the module serves NOW (sfp_img.h), for mod_sfp_i2c's init to
+ * answer the router before the next boot's load. addr = what each bank answers now (the engine's, as the monitor last read it from
+ * the stats view: served = exactly 0x50 / 0x51, never LISTEN or OFF — and the driver serves early only where the snapshot says
+ * served AND its own census finds the address free); A0h counts only when its content was loaded since the module started;
+ * neither served -> the variable deleted. The two reads have a shape of their own (A0h 256 bytes, A2h 128, from 0: sbx_diff's
+ * SNAP_READ declares them). ONE env write through the shared
+ * guarded writer (sfp_env.c env_set -> omng_env.h omng_uenv_write, config_onu's), and only when the value differs from the stored
+ * one — which the monitor took from its start-up read of the env (sfp_snapshot_note_stored: no env load of its own) and keeps
+ * after each write: an unchanged snapshot costs no env access at all, and uenv itself writes only on a change too.
+ * W1455 part EE2b — ONE WRITE PER SETTLED CHANGE (the spare's first boot wrote twice: the start's store, then the served image
+ * moved again): the monitor calls this only SFP_SNAP_SETTLE_MS after the LAST event that can change what is served (its start, a
+ * reload, a published identity field that moved — each event restarts the wait), or at its stop when one is waiting: a run of
+ * changes (a boot's set-up and reload, several Save & Apply) is one look and at most one write, of the last value, and two writes
+ * are at least SFP_SNAP_SETTLE_MS apart (sfp_daemon.c snap_at).
+ * Returns 1 written, 0 nothing to do (the stored value is served), -1 not done (an EEPROM read, the env read or the write failed;
+ * logged). */
+static char g_snap_stored[SFP_SNAP_B64 + 1];           /* the stored value ("" = absent) … */
+static bool g_snap_known;                               /* … when known */
+
+/* the stored value, from the env snapshot the caller's process holds (the monitor's start-up read) */
+void sfp_snapshot_note_stored(void)
+{
+	static char cur[ENV_V];
+	int g = env_get(SFP_SNAP_VAR, cur, sizeof cur);
+	g_snap_known = g == ENV_ABSENT || (g == 0 && strlen(cur) <= SFP_SNAP_B64);
+	if (g_snap_known) strlcpy(g_snap_stored, g == 0 ? cur : "", sizeof g_snap_stored);
+}
+
+int sfp_snapshot_sync(const u8 addr[2])
+{
+	static u8 a0[256], a2[128], bin[SFP_SNAP_BIN];
+	static char val[SFP_SNAP_B64 + 1];
+	static bool loaded[2];                             /* the driver's `loaded` is set once per module lifetime and never cleared:
+							    * once seen, the stats view is not read for it again (EE2b) */
+	u8 banks = 0;
+	if (!loaded[1]) loaded[1] = sfp_region_loaded(1, NULL);
+	if (!loaded[1]) return 0;                          /* nothing loaded since the module started: nothing to snapshot */
+	if (addr[0] == 0x50 && !loaded[0]) loaded[0] = sfp_region_loaded(0, NULL);
+	if (addr[0] == 0x50 && loaded[0]) banks |= 1;
+	if (addr[1] == 0x51) banks |= 2;
+	memset(a0, 0, sizeof a0);
+	memset(a2, 0, sizeof a2);
+	if (((banks & 1) && dev_get(0, a0, sizeof a0, 0) < 0) || ((banks & 2) && dev_get(1, a2, sizeof a2, 0) < 0)) {
+		slog(LOG_ERR, "EEPROM snapshot not stored: the EEPROM could not be read");
+		return -1;
+	}
+	val[0] = 0;
+	if (sfp_snap_bin(banks, a0, a2, bin)) {
+		sfp_snap_seal(bin, crc32_ieee(0, bin, SFP_SNAP_CRC_OFF));
+		sfp_snap_b64(bin, val);
+	}
+	if (!g_snap_known) {                               /* the start-up read did not say: read it now */
+		env_invalidate();
+		sfp_snapshot_note_stored();
+		env_invalidate();
+		if (!g_snap_known) return -1;                  /* sfp_env.c said why */
+	}
+	if (str_eq(g_snap_stored, val)) return 0;
+	const char *n[1] = { SFP_SNAP_VAR }, *v[1] = { val };
+	bool written = false;
+	int r = env_set(n, v, 1, "EEPROM snapshot", &written);
+	if (r) {
+		g_snap_known = false;                          /* env_update said why; the next sync reads what is stored */
+		return -1;
+	}
+	strlcpy(g_snap_stored, val, sizeof g_snap_stored); /* written, or already there under the write's own lock */
+	if (written)
+		slog(LOG_NOTICE, "EEPROM: %s (what the module answers the router before the next boot's load: %s%s%s)",
+		     val[0] ? "snapshot stored" : "snapshot deleted", banks & 1 ? "A0h" : "", banks == 3 ? " and " : "",
+		     banks & 2 ? "A2h" : val[0] ? "" : "nothing");
+	return written ? 1 : 0;
 }
 
 /* ------------------------------------------------------------------------------------ main */

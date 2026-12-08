@@ -1,0 +1,158 @@
+mono_ms	last_ms	count	dir	id	name	onu_id	info	kept
+18348	24056	4	ds	1	Upstream_Overhead	255	guard=32 t1=0 t2=0 flags=0x20 preeq=0	-
+18503	24208	4	ds	20	Extended_Burst_Length	255	t3_preranged=41 t3_ranged=18	-
+24056	24750	4	us	1	Serial_Number_ONU	255	gem=1 power=2	-
+24956	24956	2	ds	3	Assign_ONU-ID	255	assign=13 target=self	-
+24956	24956	1	us	1	Serial_Number_ONU	13	gem=1 power=2	-
+25175	25175	1	us	1	Serial_Number_ONU	13	gem=1 power=2	-
+25175	25175	3	ds	4	Ranging_Time	13	path=0 eqd=278675	-
+25229	25229	1	ds	14	Configure_Port-ID	13	port=13 enable=1	-
+25229	25229	1	us	9	Acknowledge	13	ack=Configure_Port-ID	-
+25229	25229	1	ds	8	Encrypted_Port-ID	13	port=13 encrypt=0	-
+25229	25229	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	-
+25229	25229	3	ds	18	BER_Interval	13	interval=80000	-
+25229	25229	3	us	9	Acknowledge	13	ack=BER_Interval	-
+26154	26154	1	ds	10	Assign_Alloc-ID	13	alloc=269 type=1	-
+26154	26154	1	us	9	Acknowledge	13	ack=Assign_Alloc-ID	-
+26288	26288	1	ds	10	Assign_Alloc-ID	13	alloc=1549 type=1	-
+26288	26288	1	us	9	Acknowledge	13	ack=Assign_Alloc-ID	-
+73388	73388	1	us	9	Acknowledge	13	ack=Configure_Port-ID	kept
+73388	73388	1	ds	14	Configure_Port-ID	13	port=13 enable=1	kept
+73389	73389	1	ds	8	Encrypted_Port-ID	13	port=13 encrypt=0	kept
+73389	73389	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+77942	77942	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+77986	77986	1	ds	8	Encrypted_Port-ID	13	port=1805 encrypt=0	kept
+77986	77986	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+77988	77988	1	ds	8	Encrypted_Port-ID	13	port=1805 encrypt=0	kept
+77988	77988	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+77988	77988	5	ds	5	Deactivate_ONU-ID	13		kept
+78363	78363	3	ds	1	Upstream_Overhead	255	guard=32 t1=0 t2=0 flags=0x20 preeq=0	kept
+78363	78363	1	us	1	Serial_Number_ONU	255	gem=1 power=2	kept
+78511	78511	3	ds	20	Extended_Burst_Length	255	t3_preranged=41 t3_ranged=18	kept
+78660	79064	3	us	1	Serial_Number_ONU	255	gem=1 power=2	kept
+79269	79269	2	ds	3	Assign_ONU-ID	255	assign=13 target=self	kept
+79269	79269	1	us	1	Serial_Number_ONU	13	gem=1 power=2	kept
+79470	79470	1	us	1	Serial_Number_ONU	13	gem=1 power=2	kept
+79474	79474	3	ds	4	Ranging_Time	13	path=0 eqd=278675	kept
+79528	79528	1	ds	14	Configure_Port-ID	13	port=13 enable=1	kept
+79528	79528	1	us	9	Acknowledge	13	ack=Configure_Port-ID	kept
+79529	79529	1	ds	8	Encrypted_Port-ID	13	port=13 encrypt=0	kept
+79529	79529	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+84130	84130	1	ds	8	Encrypted_Port-ID	13	port=2957 encrypt=1	-
+84130	84130	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	-
+84131	84131	1	ds	8	Encrypted_Port-ID	13	port=2957 encrypt=1	-
+84131	84131	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	-
+84184	84184	1	ds	8	Encrypted_Port-ID	13	port=1805 encrypt=0	-
+84184	84184	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	-
+84184	84184	3	ds	5	Deactivate_ONU-ID	13		-
+84184	84184	3	ds	8	Encrypted_Port-ID	13	port=2957 encrypt=0	-
+84502	84502	3	ds	1	Upstream_Overhead	255	guard=32 t1=0 t2=0 flags=0x20 preeq=0	-
+84502	84502	1	us	1	Serial_Number_ONU	255	gem=1 power=2	-
+84648	84648	3	ds	20	Extended_Burst_Length	255	t3_preranged=41 t3_ranged=18	-
+84795	85193	3	us	1	Serial_Number_ONU	255	gem=1 power=2	-
+85397	85397	2	ds	3	Assign_ONU-ID	255	assign=13 target=self	-
+85397	85397	1	us	1	Serial_Number_ONU	13	gem=1 power=2	-
+85598	85598	1	us	1	Serial_Number_ONU	13	gem=1 power=2	-
+85603	85603	3	ds	4	Ranging_Time	13	path=0 eqd=278675	-
+85660	85660	1	ds	14	Configure_Port-ID	13	port=13 enable=1	-
+85660	85660	1	us	9	Acknowledge	13	ack=Configure_Port-ID	-
+85660	85660	1	ds	8	Encrypted_Port-ID	13	port=13 encrypt=0	-
+85660	85660	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	-
+85660	85660	3	ds	18	BER_Interval	13	interval=80000	-
+85660	85660	3	us	9	Acknowledge	13	ack=BER_Interval	-
+86872	86872	1	ds	10	Assign_Alloc-ID	13	alloc=269 type=1	-
+86872	86872	1	us	9	Acknowledge	13	ack=Assign_Alloc-ID	-
+86967	86967	1	ds	10	Assign_Alloc-ID	13	alloc=1549 type=1	-
+86967	86967	1	us	9	Acknowledge	13	ack=Assign_Alloc-ID	-
+205686	205686	1	us	9	Acknowledge	13	ack=Configure_Port-ID	kept
+205686	205686	1	ds	14	Configure_Port-ID	13	port=13 enable=1	kept
+205687	205687	1	ds	8	Encrypted_Port-ID	13	port=13 encrypt=0	kept
+205687	205687	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+210160	210160	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+210203	210203	1	ds	8	Encrypted_Port-ID	13	port=1805 encrypt=0	kept
+210203	210203	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+210206	210206	1	ds	8	Encrypted_Port-ID	13	port=1805 encrypt=0	kept
+210206	210206	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+210206	210206	3	ds	5	Deactivate_ONU-ID	13		kept
+210206	210206	3	ds	8	Encrypted_Port-ID	13	port=2957 encrypt=0	kept
+210657	210657	3	ds	1	Upstream_Overhead	255	guard=32 t1=0 t2=0 flags=0x20 preeq=0	kept
+210657	210657	1	us	1	Serial_Number_ONU	255	gem=1 power=2	kept
+210807	210807	3	ds	20	Extended_Burst_Length	255	t3_preranged=41 t3_ranged=18	kept
+210961	211353	3	us	1	Serial_Number_ONU	255	gem=1 power=2	kept
+211556	211556	2	ds	3	Assign_ONU-ID	255	assign=13 target=self	kept
+211556	211556	1	us	1	Serial_Number_ONU	13	gem=1 power=2	kept
+211758	211758	1	us	1	Serial_Number_ONU	13	gem=1 power=2	kept
+211764	211815	3	ds	4	Ranging_Time	13	path=0 eqd=278675	kept
+211815	211815	1	ds	14	Configure_Port-ID	13	port=13 enable=1	kept
+211815	211815	1	us	9	Acknowledge	13	ack=Configure_Port-ID	kept
+211815	211815	1	ds	8	Encrypted_Port-ID	13	port=13 encrypt=0	kept
+211815	211815	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+216347	216347	1	ds	8	Encrypted_Port-ID	13	port=2957 encrypt=1	-
+216347	216347	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	-
+216390	216390	1	ds	8	Encrypted_Port-ID	13	port=1805 encrypt=0	-
+216390	216390	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	-
+216396	216396	1	ds	8	Encrypted_Port-ID	13	port=1805 encrypt=0	-
+216396	216396	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	-
+216396	216396	5	ds	5	Deactivate_ONU-ID	13		-
+216792	216792	3	ds	1	Upstream_Overhead	255	guard=32 t1=0 t2=0 flags=0x20 preeq=0	-
+216792	216792	1	us	1	Serial_Number_ONU	255	gem=1 power=2	-
+216941	216941	3	ds	20	Extended_Burst_Length	255	t3_preranged=41 t3_ranged=18	-
+217091	217482	3	us	1	Serial_Number_ONU	255	gem=1 power=2	-
+217687	217687	2	ds	3	Assign_ONU-ID	255	assign=13 target=self	-
+217687	217687	1	us	1	Serial_Number_ONU	13	gem=1 power=2	-
+217892	217892	1	us	1	Serial_Number_ONU	13	gem=1 power=2	-
+217896	217896	3	ds	4	Ranging_Time	13	path=0 eqd=278675	-
+217956	217956	1	ds	14	Configure_Port-ID	13	port=13 enable=1	-
+217956	217956	1	us	9	Acknowledge	13	ack=Configure_Port-ID	-
+217957	217957	1	ds	8	Encrypted_Port-ID	13	port=13 encrypt=0	-
+217957	217957	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	-
+217959	217959	3	ds	18	BER_Interval	13	interval=80000	-
+217959	217959	3	us	9	Acknowledge	13	ack=BER_Interval	-
+219174	219174	1	ds	10	Assign_Alloc-ID	13	alloc=269 type=1	-
+219174	219174	1	us	9	Acknowledge	13	ack=Assign_Alloc-ID	-
+219283	219283	1	ds	10	Assign_Alloc-ID	13	alloc=1549 type=1	-
+219283	219283	1	us	9	Acknowledge	13	ack=Assign_Alloc-ID	-
+277728	277728	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+277773	277773	1	ds	8	Encrypted_Port-ID	13	port=1805 encrypt=0	kept
+277773	277773	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+277773	277773	3	ds	5	Deactivate_ONU-ID	13		kept
+277773	277773	3	ds	8	Encrypted_Port-ID	13	port=2957 encrypt=0	kept
+278136	278136	3	ds	1	Upstream_Overhead	255	guard=32 t1=0 t2=0 flags=0x20 preeq=0	kept
+278136	278136	1	us	1	Serial_Number_ONU	255	gem=1 power=2	kept
+278275	278275	3	ds	20	Extended_Burst_Length	255	t3_preranged=41 t3_ranged=18	kept
+278428	278832	3	us	1	Serial_Number_ONU	255	gem=1 power=2	kept
+279036	279036	2	ds	3	Assign_ONU-ID	255	assign=13 target=self	kept
+279036	279036	1	us	1	Serial_Number_ONU	13	gem=1 power=2	kept
+279243	279243	1	us	1	Serial_Number_ONU	13	gem=1 power=2	kept
+279243	279243	3	ds	4	Ranging_Time	13	path=0 eqd=278675	kept
+279296	279296	1	ds	14	Configure_Port-ID	13	port=13 enable=1	kept
+279296	279296	1	us	9	Acknowledge	13	ack=Configure_Port-ID	kept
+279296	279296	1	ds	8	Encrypted_Port-ID	13	port=13 encrypt=0	kept
+279296	279296	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+283917	283917	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	kept
+283961	283961	1	ds	8	Encrypted_Port-ID	13	port=1805 encrypt=0	-
+283961	283961	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	-
+283961	283961	3	ds	5	Deactivate_ONU-ID	13		-
+283961	283961	3	ds	8	Encrypted_Port-ID	13	port=2957 encrypt=0	-
+284264	284264	3	ds	1	Upstream_Overhead	255	guard=32 t1=0 t2=0 flags=0x20 preeq=0	-
+284264	284264	1	us	1	Serial_Number_ONU	255	gem=1 power=2	-
+284413	284413	3	ds	20	Extended_Burst_Length	255	t3_preranged=41 t3_ranged=18	-
+284558	284960	3	us	1	Serial_Number_ONU	255	gem=1 power=2	-
+285164	285164	2	ds	3	Assign_ONU-ID	255	assign=13 target=self	-
+285164	285164	1	us	1	Serial_Number_ONU	13	gem=1 power=2	-
+285365	285365	1	us	1	Serial_Number_ONU	13	gem=1 power=2	-
+285372	285372	3	ds	4	Ranging_Time	13	path=0 eqd=278675	-
+285436	285436	1	ds	14	Configure_Port-ID	13	port=13 enable=1	-
+285436	285436	1	us	9	Acknowledge	13	ack=Configure_Port-ID	-
+285436	285436	1	ds	8	Encrypted_Port-ID	13	port=13 encrypt=0	-
+285436	285436	1	us	9	Acknowledge	13	ack=Encrypted_Port-ID	-
+285436	285436	3	ds	18	BER_Interval	13	interval=80000	-
+285436	285436	3	us	9	Acknowledge	13	ack=BER_Interval	-
+286655	286655	1	ds	10	Assign_Alloc-ID	13	alloc=269 type=1	-
+286655	286655	1	us	9	Acknowledge	13	ack=Assign_Alloc-ID	-
+286704	286704	1	ds	10	Assign_Alloc-ID	13	alloc=1549 type=1	-
+286704	286704	1	us	9	Acknowledge	13	ack=Assign_Alloc-ID	-
+287094	287094	1	ds	13	Request_Key	13		-
+287094	287094	6	us	5	Encryption_Key	13	<redacted>	-
+287097	287097	1	ds	19	Key_Switching_Time	13	superframe=195674480	-
+287097	287097	1	us	9	Acknowledge	13	ack=Key_Switching_Time	-

@@ -1668,7 +1668,7 @@ static void t_persona_rows(void)
 		}
 		expect(nq == TQ_ITEMS && k == TQ_ITEMS && bits == (1u << TQ_ITEMS) - 1u,
 		       "persona rows: the policy's items — each word of the vocabulary but a slot's first is one item: a model stating it "
-		       "loads that item alone, an owner's `list policy` item over no layer gives that item alone; seventeen distinct items");
+		       "loads that item alone, an owner's `list policy` item over no layer gives that item alone; eighteen distinct items");
 	}
 	{
 		static const u8 acts[OMNG_PACT__N] = { OMCI_ACT_CREATE, OMCI_ACT_DELETE, OMCI_ACT_SET, OMCI_ACT_GET, OMCI_ACT_GET_NEXT,
@@ -2466,14 +2466,6 @@ static u8 sh_req(u8 act, u16 cls, u16 inst, u16 mask, const u8 *v, u32 nv)
 	return send1(g_sh_tci++, act, cls, inst, c, n, &g_sh_r, g_sh_rsp) == 0 && g_sh_r.content_len ? g_sh_r.content[0] : 0xff;
 }
 
-static bool sh_zero(const u8 *p, u32 n)
-{
-	for (u32 i = 0; i < n; i++)
-		if (p[i])
-			return false;
-	return true;
-}
-
 static bool sh_env(const char *dev, bool own_template)
 {
 	const struct omcid_persona *p = dev ? omcid_persona_find(dev) : NULL;
@@ -2554,7 +2546,9 @@ static void t_persona_shown(void)
 	       "persona shown: Get ME 7 #0 attribute 5 -> the model's cell 7.0.5 \"CXC 173 3067/1 R1A\", NUL-padded (MecMgr's "
 	       "upload row 4)");
 	expect(sh_req(OMCI_ACT_GET, 7, 1, 0x0800, NULL, 0) == OMCI_MR_OK && get_be16(g_sh_r.content + 1) == 0x0800 &&
-	       sh_zero(g_sh_r.content + 3, 25), "persona shown: Get ME 7 #1 attribute 5 -> zeros (7.1.5 per unit: no cell)");
+	       !memcmp(g_sh_r.content + 3, "CXC 173 3067/1 R1A\0\0\0\0\0\0\0", 25),
+	       "persona shown: Get ME 7 #1 attribute 5 -> the model's cell 7.1.5 \"CXC 173 3067/1 R1A\" beside the unit's own "
+	       "version (W1462 FV2: a product code stands beside a per-unit version; every build's ES_PRO_CODE)");
 	(void)mib_copy_ex(NULL, dm);
 	expect((upload_mask(dm, 7, 0) & 0xf800) == 0xf800 && upload_record(dm, 7, 0, 0x0800) && upload_record(dm, 7, 1, 0x0800),
 	       "persona shown: the G-010G-R uploads ME 7's product code, both instances, each a record of mask 0x0800 (as MecMgr)");

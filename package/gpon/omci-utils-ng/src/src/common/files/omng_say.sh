@@ -7,6 +7,9 @@
 # upgrade's "Settings renamed …" never reached logread). So when /dev/log is not a socket the line goes to the kernel log as
 # "<PRI>TAG: TEXT" (facility user), which logd imports at its start, and logread shows it; once it is one, `logger` as
 # before. The rule of our C programs' syslog client, omci-utils-ng lib/slog (TASKS #591, W767), in shell.
+# The kernel log is APPENDED to (>>, W1457 UC): on the unit /dev/kmsg is a character device (O_TRUNC means nothing there), but in
+# a test box it is a plain file, and `>` erased every line the boot had written before (gpon_boot_xdiff's file axis, r701's
+# bless: the retired-option report at config_onu's start wiped the earlier steps' kernel lines).
 # Callers: gpon_config_migrate (uci-defaults 96 and `omng unit_env restore`), uci-defaults 95_uboot_sf_fast. omci-utils-ng src/common/test/say_test.py holds the rule (and its mutants) and fails a
 # shell script of ours that runs before logd and logs any other way.
 # $IPKG_INSTROOT (empty on the unit) prefixes the two device paths only, as the uci-defaults' own paths: the tests' seam.
@@ -20,6 +23,6 @@ omng_say() {
 	if [ -S "$IPKG_INSTROOT/dev/log" ]; then
 		logger -t "$1" -p "user.$sev" "$2"
 	else
-		printf '<%d>%s: %s\n' "$pri" "$1" "$2" > "$IPKG_INSTROOT/dev/kmsg" 2>/dev/null
+		printf '<%d>%s: %s\n' "$pri" "$1" "$2" >> "$IPKG_INSTROOT/dev/kmsg" 2>/dev/null
 	fi
 }

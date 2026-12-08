@@ -31,8 +31,9 @@
    "src": "ONT-G 0x40a234 0x40a43c — one instance, 0"
   },
   "257.2": {
-   "per_unit": "OMCC_VER when the setting store holds it",
-   "src": "ONT-G 0x40a234 0x40a43c — one instance, 0"
+   "v": 128,
+   "src": "ONT-G 0x40a234 0x40a43c — one instance, 0",
+   "inferred": "The firmware's settings hold 128 (0x80) as shipped and it writes that number here; a unit whose settings were changed may report another."
   },
   "257.3": {
    "per_unit": "OMCI_VENDOR_PRODUCT_CODE when the setting store holds it",
@@ -148,6 +149,11 @@
     "v": null,
     "kind": "operator",
     "src": "the setting store's OMCI_TM_OPT: when it holds one, the builder writes it over ONT-G attribute 4 — not read: the row's 02 is the builder's, for a store that holds none"
+   },
+   "setting OMCC_VER": {
+    "v": null,
+    "kind": "operator",
+    "src": "the setting store's OMCC_VER: the identity step writes its number over ONT2-G attribute 2 — configd's compiled-in \"128\" as shipped (0x80, the default row's value too); a unit whose settings hold another presents that"
    }
   },
   "builds": [

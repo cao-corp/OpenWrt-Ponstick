@@ -119,7 +119,7 @@
    "src": "/var/run/omci-ng/events.json",
    "w": "omci_ngd",
    "cad": "on a new ring entry at most every 5 s; counters within 60 s; also ubus call omci_ngd events",
-   "m": "PLOAM / alarm / link / optic event rings of this boot (omng agent events reads them)",
+   "m": "PLOAM / alarm / link / optic / Rx-dip event rings of this boot (omng agent events reads them)",
    "fields": {
     "ploam_state.current": {
      "v": "0-7"
@@ -174,6 +174,15 @@
     },
     "gtc": {
      "m": "the last GTC status event (pee = physical equipment error from the OLT); null: none yet"
+    },
+    "rx_dips": {
+     "m": "an observation, nothing changed: the received light more than 1.5 dB under its mean, at most one entry an hour, newest first, the newest 8 (older ones: lost.rx_dips)"
+    },
+    "rx_dips[].mean_nw": {
+     "m": "the linear mean of the minute samples of the 24 h before mono_ms that were in O5 with a reading and at least 3 min after the newest one that was not"
+    },
+    "rx_dips[].samples": {
+     "m": "the minute samples in mean_nw (30 at least)"
     }
    }
   },
@@ -475,7 +484,7 @@
      "m": "the part's size, from the SFDP basic table"
     },
     "sfdp.quad_enable": {
-     "m": "where spi-nor sets the quad-enable bit for this qer; null: qer null or none"
+     "m": "where spi-nor looks for the quad-enable bit for this qer: it reads the bit and writes it only when clear (W25Q128: SR2 read with 35h first); on a GD25Q64 / GD25Q128 / S25FL129P it never writes it (clear = reads stay on two lines); null: qer null or none"
     },
     "sfdp.quad_enable.register": {
      "v": "sr1|sr2"
@@ -531,6 +540,42 @@
    "cad": "every compile: 1 s after an OLT write burst, on a uvlan/tvlan/mgmt_vlan/mc_vlan change; a service's traffic (multicast, or placed nowhere): its state at once, its counts at most once a minute (read every 10 s); also ubus call omcid services",
    "m": "the OLT's services decoded: GEM ports, T-CONTs, VLAN steps, whether each reaches the router",
    "fields": {
+    "td_unit": {
+     "m": "The unit the OLT's speed limits (ME 280 CIR / PIR) are read in, who chose it and why; null until an OLT-G Set or a descriptor decided it since the MIB was built or reset"
+    },
+    "td_unit.unit": {
+     "v": "kbit|bytes",
+     "m": "kbit: CIR / PIR x125 (the OLT's numbers are kbit/s); bytes: as G.988 states"
+    },
+    "td_unit.by": {
+     "v": "owner|line|model|default",
+     "m": "owner: the custom profile's iop_mask (or -i / the CLI's ims) with bit 0x10 set — an owner's mask without it states nothing about the unit; line: what the OLT showed (its OLT-G vendor id, the OMCC version and ONU-G vendor id presented, a limit too large for kbit/s); model: the model's iop_mask; default: bytes"
+    },
+    "td_unit.why": {
+     "v": "default|stated|huawei_kbit|huawei_omcc|huawei_omcc_open|huawei_vendor|other_olt|too_large",
+     "m": "huawei_kbit: a Huawei OLT, the ONT presented as HWTC at OMCC 0x80, no limit above 2,500,000 (kbit/s on three OLTs recorded); huawei_vendor: the same with another ONT vendor id (bytes: PTIN recorded on one OLT, any other vendor read so on that one case); huawei_omcc: 0x85 / 0xA0 (bytes, recorded); huawei_omcc_open: a version no line shows (bytes, the standard's unit, OPEN); the others: bytes per second"
+    },
+    "td_unit.text": {
+     "m": "the reason in one English line (the Connection page shows it)"
+    },
+    "td_unit.olt_vendor": {
+     "m": "the OLT-G vendor id the OLT wrote this MIB session (null: none yet)"
+    },
+    "td_unit.onu_vendor": {
+     "m": "ONU-G attribute 1 as the OLT reads it (a key: a Huawei OLT sends kbit/s at 0x80 to HWTC only)"
+    },
+    "td_unit.omcc": {
+     "m": "ONU2-G attribute 2 (the OMCC version) as the OLT reads it"
+    },
+    "td_unit.largest": {
+     "m": "the largest CIR / PIR of the MIB's traffic descriptors as sent (above 2,500,000 no kbit/s reading is possible)"
+    },
+    "services[].gem_ports[].rate_up": {
+     "m": "the upstream limit of the GEM port's ME 280 (ME 268 attribute 5): cir / pir as the OLT sent them (no unit: td_unit says it), pir_kbps the limit as programmed (0: no limit sent)"
+    },
+    "services[].gem_ports[].rate_down": {
+     "m": "the downstream limit (ME 268 attribute 9), as rate_up"
+    },
     "pid": {
      "m": "the omcid process that compiled the map (null before the first compile)"
     },
@@ -555,6 +600,9 @@
     "services[].delivered": {
      "v": "yes|no|unknown",
      "m": "reaches the router point both ways (no: why says what); STRUCTURAL: the set-up can reach the router, not that frames do (a multicast service: traffic.state says that)"
+    },
+    "services[].igmp.by": {
+     "m": "present only where the operator's ONT model decides a tag operation from its own classes instead of the multicast profile (a Nokia G-010G-R on an ISAM 4.0: us from the UNI's 65297, ds from its 65305 row for the multicast VLAN); us_ctrl / ds_ctrl are then the values realised"
     },
     "services[].traffic.state": {
      "v": "seen|not_seen|unknown",
@@ -609,6 +657,9 @@
      "v": "yes|no|unknown",
      "m": "a service of the OLT passes the VLAN the PVID sends (null while not in force)"
     },
+    "local.tvlan[].router_outer": {
+     "m": "the owner's outer VLAN of a pair outer.V:V (the service on V reaches the router inside it); null = none"
+    },
     "local.tvlan[].placed": {
      "m": "this translation pair's rule is in force (false: why says what stops it); a pair x:V (router_vid none) is in force when the router port's VLAN handling drops VLAN V both ways"
     },
@@ -661,6 +712,10 @@
     "untagged.olt_vid": {
      "m": "what the OLT receives for them: a VLAN id, untagged, null (dropped or not known)"
     },
+    "double_tagged": {
+     "v": "dropped|passed|other",
+     "m": "what the router port's VLAN rules do with the router's DOUBLE-tagged frames of VLANs no rule names, on the way to the operator (its rules walked, first match): dropped = the OLT's rule drops them (the stock ONT does the same); passed = they go on with both tags unchanged; other = anything else (a tag added or changed); null = not known (no router port on a bridge yet, or rules the module does not walk). Frames whose outer VLAN a rule names are in services[].stacked"
+    },
     "service_check": {
      "m": "the router's own DHCP / PPPoE requests watched for 3 minutes after omcid's start, a re-registration (an identity change lands through one) or a router-side setting change (the agent's trials read it); it only observes"
     },
@@ -691,13 +746,31 @@
     "services[].plan.olt": {
      "m": "the router-side > operator-side VLAN pairs the OLT's own rules give the service ([] = none reaches it)"
     },
+    "services[].stacked": {
+     "m": "the service's TWO-TAG forms at the router port: a router frame in that form reaches the operator with two tags whose outer is the service's VLAN, its own innermost tag kept as the inner, and the operator's frame comes back to the router in the same form (the router port's rules walked both ways, first match); [] = none. The OLT's forms are described, not chosen; the owner's outer tag (delivery.choice stacked, by owner) is listed first, olt_outer null"
+    },
+    "services[].stacked[].router_outer": {
+     "m": "the outer VLAN the router's frame carries, which becomes olt_outer; null = the router's frame has no outer tag of its own: its tag rides inside olt_outer (the operator's VLAN is added over it)"
+    },
+    "services[].stacked[].olt_outer": {
+     "m": "the outer VLAN the operator receives and sends; null = the owner's outer tag (tvlan outer.V:V, delivery.choice stacked by the owner): router_outer is taken off and the operator receives the inner tag alone"
+    },
+    "services[].stacked[].inner": {
+     "m": "the inner tag, kept unchanged both ways: a VLAN id, or any (every VLAN no other rule names)"
+    },
+    "services[].stacked[].tpid": {
+     "m": "the TPID the outer tag reaches the operator with (33024 = 0x8100, or the port's output TPID the OLT set); null = copied from the router's own frame"
+    },
     "services[].decision": {
      "v": "passed|translated|routed|admitted|stored_only|owner_override|not_delivered",
      "m": "what the module did: passed = VLANs cross unchanged; translated = a rule changes the VLAN; routed = the OLT put it on a point the module lacks; admitted = the OLT gave it no port at the router's point, so the module added its VLAN to the router port's VLAN filter (it reaches the router as the OLT sends it); stored_only = the OLT's request was kept, not carried out; owner_override = a setting of the owner's decides"
     },
     "services[].reason": {
-     "v": "needs_uni|needs_phone|needs_rf|module_ip_host|mgmt_vlan|router_filter|same_vlan|other_bridge|no_bridge|no_router_point|no_gem_port|olt_incomplete|owner_setting|owner_off|no_vlan_match|duplicate_upstream|not_realised|unknown",
-     "m": "why a service is not delivered (null when it is): needs_uni = a UNI the module lacks, and the router has no port at all; same_vlan = it is in a bridge the router is not in, and the router gets every VLAN of it from the service named in why; other_bridge = it is in a bridge the router is not in, with a VLAN the router's bridge does not carry; needs_phone = the operator's VoIP kept at the module's IP host (no phone port); needs_rf = RF video (no RF output); module_ip_host = it ends at the module's own IP host and stays there (ip_host.kept says why); mgmt_vlan = its VLAN is the owner's management VLAN, which the module ends (a uvlan / tvlan naming it lifts that); owner_off = the owner turned it off (tvlan x:V, mc_vlan x; decision owner_override, delivery.choice none); router_filter = the router port's VLAN filter cannot take its VLAN (not by the VLAN alone, or full); duplicate_upstream = two services take its VLAN"
+     "v": "needs_uni|needs_phone|needs_rf|module_ip_host|mgmt_vlan|router_filter|same_vlan|other_bridge|no_bridge|no_router_point|no_gem_port|olt_incomplete|owner_setting|owner_off|no_vlan_match|duplicate_upstream|pbit_gap|not_realised|unknown",
+     "m": "why a service is not delivered (null when it is): needs_uni = a UNI the module lacks, and the router has no port at all; same_vlan = it is in a bridge the router is not in, and the router gets every VLAN of it from the service named in why; other_bridge = it is in a bridge the router is not in, with a VLAN the router's bridge does not carry; needs_phone = the operator's VoIP kept at the module's IP host (no phone port); needs_rf = RF video (no RF output); module_ip_host = it ends at the module's own IP host and stays there (ip_host.kept says why); mgmt_vlan = its VLAN is the owner's management VLAN, which the module ends (a uvlan / tvlan naming it lifts that); owner_off = the owner turned it off (tvlan x:V, mc_vlan x; decision owner_override, delivery.choice none); router_filter = the router port's VLAN filter cannot take its VLAN (not by the VLAN alone, or full); duplicate_upstream = two services take its VLAN; pbit_gap = the router's upload reaches the service's 802.1p mapper with a priority whose slot names no upstream GEM port, so the OLT never receives it (pbit_gap says which; a tvlan R:V@P re-marking to a slot with one lifts it)"
+    },
+    "services[].pbit_gap": {
+     "m": "the 802.1p mapper's p-bit gap of a service whose reason is pbit_gap (null on every other): pbit = the priority the router's upload reaches the mapper with (the router point's VLAN rules walked from the delivered form, the router's own priority 0 where it keeps it; untagged at the mapper: its unmarked frame option); slots = the priorities that name a GEM port with an upstream direction (sorted; [] = none); to_pbit = the one a re-marking takes (a priority the OLT's own rules give the service with a GEM port, else the lowest such; null = none); router_vid = the router form judged (a VLAN, untagged); router_own = the priority is the router's own marking (a frame sent with another keeps that other); unmarked = the upload reaches the mapper untagged"
     },
     "services[].purpose": {
      "v": "internet|tv|voice|management|unknown",
@@ -717,8 +790,8 @@
      "m": "the OLT's Create of this bridge port was stored and answered done, not carried out"
     },
     "services[].delivery.choice": {
-     "v": "tagged|untagged|vlan|any|none",
-     "m": "how the service reaches the router now, as the router RECEIVES it (the router port's VLAN rules walked, first match; a priority tag counts as untagged): tagged = with the operator's VLAN; untagged; vlan = with another VLAN (router.vid); any = every VLAN crosses; none = not delivered; null = not known (delivered unknown)"
+     "v": "tagged|untagged|vlan|stacked|any|none",
+     "m": "how the service reaches the router now, as the router RECEIVES it (the router port's VLAN rules walked, first match; a priority tag counts as untagged): tagged = with the operator's VLAN; untagged; vlan = with another VLAN (router.vid); stacked = with two tags: the operator's VLAN inside the owner's outer VLAN (delivery.outer, tvlan outer.V:V), the outer removed towards the operator; any = every VLAN crosses; none = not delivered; null = not known (delivered unknown)"
     },
     "services[].delivery.by": {
      "v": "engine|owner",
@@ -726,6 +799,9 @@
     },
     "services[].delivery.olt_vid": {
      "m": "the operator VLAN an owner's choice for this service keys on (uvlan N / tvlan R:N with N = it); null = the service has no VLAN of its own (none, several, every VLAN, or one another service also takes): not choosable"
+    },
+    "services[].delivery.outer": {
+     "m": "with choice stacked: the owner's outer VLAN (tvlan outer.V:V) the router receives and sends the service inside (TPID 0x8100), taken off towards the operator; null = none"
     },
     "services[].ip_host": {
      "m": "the OLT ends one of the service's VLANs at the module's own IP host (null: it does not): port = that IP-host bridge port (ME 47), class.inst = the IP host (ME 134 / 347), vid = the VLAN; such a VLAN goes to the router too unless kept"
@@ -885,6 +961,36 @@
    "cad": "at each start and after every MIB template load (start, OLT MIB reset)",
    "m": "omcid's configuration, MIB template and edits, identity presented, OLT identity, MIB state, re-registrations (the identity in force: persona.json)",
    "fields": {
+    "td_unit": {
+     "m": "The unit the OLT's speed limits (ME 280 CIR / PIR) are read in, who chose it and why; null until an OLT-G Set or a descriptor decided it since the MIB was built or reset"
+    },
+    "td_unit.unit": {
+     "v": "kbit|bytes",
+     "m": "kbit: CIR / PIR x125 (the OLT's numbers are kbit/s); bytes: as G.988 states"
+    },
+    "td_unit.by": {
+     "v": "owner|line|model|default",
+     "m": "owner: the custom profile's iop_mask (or -i / the CLI's ims) with bit 0x10 set — an owner's mask without it states nothing about the unit; line: what the OLT showed (its OLT-G vendor id, the OMCC version and ONU-G vendor id presented, a limit too large for kbit/s); model: the model's iop_mask; default: bytes"
+    },
+    "td_unit.why": {
+     "v": "default|stated|huawei_kbit|huawei_omcc|huawei_omcc_open|huawei_vendor|other_olt|too_large",
+     "m": "huawei_kbit: a Huawei OLT, the ONT presented as HWTC at OMCC 0x80, no limit above 2,500,000 (kbit/s on three OLTs recorded); huawei_vendor: the same with another ONT vendor id (bytes: PTIN recorded on one OLT, any other vendor read so on that one case); huawei_omcc: 0x85 / 0xA0 (bytes, recorded); huawei_omcc_open: a version no line shows (bytes, the standard's unit, OPEN); the others: bytes per second"
+    },
+    "td_unit.text": {
+     "m": "the reason in one English line (the Connection page shows it)"
+    },
+    "td_unit.olt_vendor": {
+     "m": "the OLT-G vendor id the OLT wrote this MIB session (null: none yet)"
+    },
+    "td_unit.onu_vendor": {
+     "m": "ONU-G attribute 1 as the OLT reads it (a key: a Huawei OLT sends kbit/s at 0x80 to HWTC only)"
+    },
+    "td_unit.omcc": {
+     "m": "ONU2-G attribute 2 (the OMCC version) as the OLT reads it"
+    },
+    "td_unit.largest": {
+     "m": "the largest CIR / PIR of the MIB's traffic descriptors as sent (above 2,500,000 no kbit/s reading is possible)"
+    },
     "mib_state.resets.olt": {
      "m": "MIB resets by the OLT since omcid started"
     },
@@ -1013,6 +1119,11 @@
      "v": "model|serial",
      "m": "what gives the family layer (the OMCI software family the module answers as, under the model): the model's own, else the serial's maker code; the family is never the owner's choice (persona.family null: no family layer)"
     },
+    "base.build": {"m": "the build rule: under a model the identity chose whose device has firmware builds, which build's shape the OLT is shown — null where the rule does not run (no such device, or the owner named the device)"},
+    "base.build.presented": {"m": "the version the active image presents (an image version, as the software version cells)"},
+    "base.build.shape_of": {"m": "the build whose shape is in force: the presented one where the device holds it, else the device's default build"},
+    "base.build.why": {"v": "owner|olt|default", "m": "what named the presented version: the owner's software version, the version an OLT's pushed image revealed (its pretence in force), else the device's default build"},
+    "base.build.held": {"m": "false = the presented version names no build of the device: the default build's shape is in force"},
     "base.ident_pad": {
      "v": "nul|space",
      "m": "the padding the label texts are laid with for the OLT (the model's; nul where no model states one): space fills what a text leaves with blanks, every label but the vendor id — the label cells' hex show it laid"
@@ -1174,11 +1285,50 @@
     },
     "sw_download.outcome": {
      "v": "none|stored|crc_mismatch|size_mismatch|timeout|aborted|rejected|refused",
-     "m": "stored = the image checked and a version read; rejected = right bytes, no version readable; crc_mismatch with bad_windows > 0 = sections lost"
+     "m": "stored = CRC and size right: stored and valid, with a version or without (version_source null); rejected = right bytes but shorter than 64, not stored (version_why too_short); crc_mismatch with bad_windows > 0 = sections lost"
+    },
+    "sw_download.image_format": {
+     "v": "uimage|cramfs|unknown|hwnp|zte_header|copyright_header|skyworth_hdr2|skyworth_g7220|vsol_header|mitrastar_header|sercomm_tail|dlink_tar",
+     "m": "the format the image was read as, from its own bytes; unknown = none the module knows (first_bytes names it); null before the End"
+    },
+    "sw_download.version_source": {
+     "v": "uimage_trailer|cramfs_sys_cfg|hwnp_derived|header_field|tail|shape|owner",
+     "m": "where version came from: a format reader (uimage_trailer, cramfs_sys_cfg, hwnp_derived, header_field, tail), shape = the one string of the presented versions' shape the scan found, owner = gpon.onu.olt_fw_version; null = no version: version_why says why"
+    },
+    "sw_download.version_why": {
+     "v": "not_kept|no_known_format|cramfs_malformed|truncated|no_sys_cfg|sys_cfg_unreadable|no_swver|swver_too_long|read_error|limit|stream_passed|no_field|release_not_derived|shape_ambiguous|too_short",
+     "m": "why no version was read (null: one was): no_known_format = no format reader knows the image and the shape scan found none; shape_ambiguous = several different candidate strings; too_short = a push under 64 bytes (outcome rejected); set gpon.onu.olt_fw_version to give the version"
+    },
+    "sw_download.version_derived": {
+     "m": "true = version was DERIVED from a longer release string (an HWNP V<d>00R<ddd>C<dd>SPC<ddd> -> V<d>R<ddd>C<dd>S<ddd>), not read as such; null: no version"
+    },
+    "sw_download.release": {
+     "m": "the HWNP release string as the image states it (the source of a derived version); null: none"
+    },
+    "sw_download.first_bytes": {
+     "m": "the image's first bytes in hex (up to 4), whatever its format: what names an unknown one; null before a stored or rejected End"
+    },
+    "sw_download.path": {
+     "m": "the kept RAM copy (with capture kept): there until a reboot or the next push; copy it off over ssh"
+    },
+    "sw_download.sink.error": {
+     "m": "why the sink failed: the transport's exit, a URL it refuses, 30 s without finishing; the target never with credentials"
+    },
+    "sw_download.kept_as": {
+     "v": "ram|stream|ram_and_stream|none",
+     "m": "how the pushed image left the module: a RAM copy (capture) and / or a reader that got it whole from the stream (omng olt_image follow, the sink); none = capture_reason / stream.truncated_why say why"
+    },
+    "sw_download.stream.state": {
+     "v": "off|streaming|complete|truncated",
+     "m": "off = no reader when the push started; truncated = every reader fell behind and lost the copy (the push itself went on)"
+    },
+    "sw_download.sink.state": {
+     "v": "waiting|sending|done|failed",
+     "m": "the transport gpon.onu.olt_image_sink names (credentials never shown); failed = error says why"
     },
     "sw_download.capture": {
      "v": "none|writing|kept|not_kept|dropped|removed",
-     "m": "the copy kept in RAM; capture_reason: memory_admission | memory_pressure | memory_unknown | capture_error | download_ended | empty_image — whether a copy is kept changes nothing the OLT sees"
+     "m": "the copy kept in RAM; capture_reason: memory_admission (at the push's start the free memory was under the image + 11,152 kB) | memory_pressure (deleted: the free memory fell under 9,104 kB) | memory_unknown | capture_error | download_ended | empty_image — whether a copy is kept changes nothing the OLT sees"
     },
     "pretend.active": {
      "m": "the module REPORTS the OLT's image as running / committed (ME 7); it never installs it"
@@ -1336,6 +1486,15 @@
     "eeprom.chip_valid": {
      "m": "the A0h bytes read from the device at 0x50: true = SFF-8472 module data with a right checksum, false = not; null = nothing read"
     },
+    "eeprom.chip_br": {
+     "m": "what the physical EEPROM chip states to the router (only when eeprom.verdict is chip; null = not read): A0h byte 12, the nominal bit rate in units of 100 MBd"
+    },
+    "eeprom.chip_diag": {
+     "m": "the chip's A0h byte 92, the diagnostic monitoring type: bit 6 set = digital diagnostics implemented (a router that follows SFF-8472 reads the live readings at A2h only then, and only with eeprom.chip_sff8472 not 0)"
+    },
+    "eeprom.chip_sff8472": {
+     "m": "the chip's A0h byte 94, its SFF-8472 compliance: 0 = no digital diagnostics page (A2h)"
+    },
     "user_set.chip_vendor": {
      "m": "the physical EEPROM chip's own vendor name and part number (chip_pn) as it presents them to the router (A0h bytes 20-35 / 40-55): only when eeprom.verdict is chip; whatever its seller programmed, so it never names the board"
     },
@@ -1415,6 +1574,10 @@
     },
     "findings[].applied": {
      "m": "its fix is applied now (applied_mode: how)"
+    },
+    "applied_fixes[].mode": {
+     "v": "apply|trial|auto",
+     "m": "auto = the module's own repair (codes: help assist): by module, was = the OMCC version it replaced"
     },
     "refusals[].harmless": {
      "m": "refusals[] = the newest refused answers, each with its meaning; harmless = a refusal with a known harmless meaning; maker_too = the maker's own devices refuse it too"
@@ -1537,6 +1700,15 @@
  },
  "defs": {
   "assist_facts": {
+   "router_vid": {
+    "m": "svc.pbit_gap: the router's form of the operator VLAN (a VLAN id, or untagged)"
+   },
+   "slots": {
+    "m": "svc.pbit_gap: the priorities whose slot in the OLT's 802.1p mapper names a channel (GEM port)"
+   },
+   "to_pbit": {
+    "m": "svc.pbit_gap: the priority the fix re-marks the upload to; null: no priority has a channel"
+   },
    "advice[].kind": {
     "v": "wan_vlan|wan_proto|dhcp_vendor_class|dhcp_client_id|wan_mac_gateway|igmp_version|mtu|igmp_proxy|tv_firewall|mld_version|igmp_snooping",
     "m": "router.advice: one row per thing the router must do, from every source; one kind may have several rows (one TV proxy per VLAN)"

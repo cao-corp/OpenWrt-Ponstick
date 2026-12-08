@@ -83,7 +83,10 @@ OMCID_PURE_SRC += src/common/omng_line.c
 # TASKS #622 follow-up (2026-10-17): the End's cramfs version reader (omcid_fwver.c) inflates /etc/sys.cfg with config_onu's
 # bounded inflate — ONE copy, linked from where omng / optic / goi_decode already link it
 OMCID_PURE_SRC += src/config_onu/co_inflate.c
-OMCID_TEST_SRC := $(sort $(wildcard $(OMCID_DIR)/test/*.c))
+# W1451 FWC: the OLT image stream's wire format and decoder (src/common/omng_oltimg.c) — ONE copy: omcid reads a sink's report frames
+# with it (omcid_swstream.c), `omng olt_image` reads the stream with it
+OMCID_PURE_SRC += src/common/omng_oltimg.c
+OMCID_TEST_SRC :=$(sort $(wildcard $(OMCID_DIR)/test/*.c))
 # W1441 LP (TASKS #868): the boot's LAN port 0 words (config_onu boot cb_pure.c cb_lanpcs_host) — t_uni_boot_lane proves omcid's
 # CFG_SET equals the record they leave; the test programs only, never the daemon's line
 OMCID_TEST_SRC += src/config_onu/boot/cb_pure.c
@@ -281,16 +284,16 @@ SWDL_REAL_IMAGES := \
 	realtek/cig_nokia_sfu_rtl9601/3FE49717AOCK38_olt_push_PARTIAL.cramfs=3FE49717AOCK38 \
 	falcon/community_rightcomcn_new_busybox/huawei-ma5671a_new_busybox-squashfs-rel250925.image \
 	falcon/huawei_ma5671a_official/ma5671a-root-mtd5.img \
-	falcon/ziza_op151s/3FE45464AOCK21.upf=none \
-	zte/f601/F601_V6.0.10P1T12_UPGRADE_BOOTLDR.bin=none
+	falcon/ziza_op151s/3FE45464AOCK21.upf=3FE45464AOCK21 \
+	zte/f601/F601_V6.0.10P1T12_UPGRADE_BOOTLDR.bin=V6.0.10P1T12
 TOOL_TESTS += test-omcid-swdl-real
 .PHONY: test-omcid-swdl-real
 test-omcid-swdl-real: $(BH)/omcid_test | $(SCRATCH)
 	@l=; for e in $(SWDL_REAL_IMAGES); do f="$(SWDL_STASH)/$${e%%=*}"; \
 	  [ -f "$$f" ] || { echo "BROKEN PROBE: $$f missing (test-omcid-swdl-real needs the firmware stash)"; exit 2; }; \
 	  l="$$l$${l:+:}$(SWDL_STASH)/$$e"; done; \
-	OMCID_SWDL_IMAGES="$$l" $(BH)/omcid_test > $(SCRATCH)/swdl_real.log 2>&1; rc=$$?; \
-	grep -E '^(swdl real|FAIL)' $(SCRATCH)/swdl_real.log; tail -n 1 $(SCRATCH)/swdl_real.log; \
+	OMCID_SWDL_BIG=1 OMCID_SWDL_IMAGES="$$l" $(BH)/omcid_test > $(SCRATCH)/swdl_real.log 2>&1; rc=$$?; \
+	grep -E '^(swdl real|swdl fwb big|FAIL)' $(SCRATCH)/swdl_real.log; tail -n 1 $(SCRATCH)/swdl_real.log; \
 	n=$$(grep -c '^swdl real | .* | admitted |' $(SCRATCH)/swdl_real.log); \
 	[ "$$n" -eq 12 ] || { echo "BROKEN PROBE: $$n admitted pushes in the table, want 12 (6 images x 2 variants)"; exit 2; }; \
 	exit $$rc

@@ -1,6 +1,6 @@
 {
  "_source": {
-  "what": "r684 (part PG1): the Service Map OUR omcid's compile WROTE at the end of corpus_run.py's replay (corpus_run.py prepare --labels head at 479742d3c, then run --image head --config identity 2026-10-26_r660_anime4000_veip) of 2026-10-26_r660_anime4000_veip (anime4000's two-point line: the OLT set up UNI-1's bridge 0x0101 — VLANs 500 / 209 and a broadcast — beside the VEIP's 0x0e01) with the identity only: the VEIP's services routed to the router's port, UNI-1's three not delivered with reason same_vlan (the router already gets 500 / 209 from bp:0xe102 / bp:0xe104), the multicast service on no bridge. pid nulled."
+  "what": "r684 (part PG1): the Service Map OUR omcid's compile WROTE at the end of corpus_run.py's replay (corpus_run.py prepare --labels head at 479742d3c, then run --image head --config identity 2026-10-26_r660_anime4000_veip) of 2026-10-26_r660_anime4000_veip (anime4000's two-point line: the OLT set up UNI-1's bridge 0x0101 — VLANs 500 / 209 and a broadcast — beside the VEIP's 0x0e01) with the identity only: the VEIP's services routed to the router's port, UNI-1's three not delivered with reason same_vlan (the router already gets 500 / 209 from bp:0xe102 / bp:0xe104), the multicast service on no bridge. pid nulled. W1451 QQ2: `double_tagged` and every service's `stacked` added from a replay of 2026-10-26_r660_anime4000_veip on r10-CR (686d31540 + the QQ2 working tree; corpus_run.py run --image head --config identity): double_tagged null, no service has a two-tag form; nothing else of the document re-run. W1451 QQ3: delivery.outer and local.tvlan[].router_outer null (no outer tag in this session's settings). W1460 H1: every service's pbit_gap null (the 802.1p mapper's p-bit gap: none on this line — the corpus gate's run of r10-BR 56579513e changed no Service Map's delivered / reason; added by hand, nothing else re-run)."
  },
  "tool": "service_map",
  "v": 1,
@@ -67,6 +67,7 @@
   "pcp": null,
   "why": "as the OLT set up the router's port: its rule for untagged frames reaches no service; the OLT's VLANs reach the router as it sent them"
  },
+ "double_tagged": null,
  "service_check": {
   "armed_by": null,
   "state": "off",
@@ -125,6 +126,7 @@
    "mc": false,
    "us": [],
    "ds": [],
+   "stacked": [],
    "role": "unicast",
    "delivered": "no",
    "why": "the router already gets VLAN 500 from another service (bridge port 0xe102). The OLT set it up for two ports of its own device",
@@ -153,9 +155,11 @@
    "delivery": {
     "choice": "none",
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x1103",
@@ -203,6 +207,7 @@
    "mc": false,
    "us": [],
    "ds": [],
+   "stacked": [],
    "role": "unicast",
    "delivered": "no",
    "why": "the router already gets VLAN 209 from another service (bridge port 0xe104). The OLT set it up for two ports of its own device",
@@ -231,9 +236,11 @@
    "delivery": {
     "choice": "none",
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0x110b",
@@ -262,6 +269,7 @@
    "mc": false,
    "us": [],
    "ds": [],
+   "stacked": [],
    "role": "broadcast",
    "delivered": "no",
    "why": "the router already gets VLANs 209, 500 from another service (bridge port 0xe10b). The OLT set them up for two ports of its own device",
@@ -291,9 +299,11 @@
    "delivery": {
     "choice": "none",
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0xe102",
@@ -352,6 +362,7 @@
      "router_vid": 500
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "reachable from the router point both ways",
@@ -388,9 +399,11 @@
    "delivery": {
     "choice": "tagged",
     "by": "engine",
-    "olt_vid": 500
+    "olt_vid": 500,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0xe103",
@@ -449,6 +462,7 @@
      "router_vid": 400
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "reachable from the router point both ways",
@@ -485,9 +499,11 @@
    "delivery": {
     "choice": "tagged",
     "by": "engine",
-    "olt_vid": 400
+    "olt_vid": 400,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0xe104",
@@ -546,6 +562,7 @@
      "router_vid": 209
     }
    ],
+   "stacked": [],
    "role": "unicast",
    "delivered": "yes",
    "why": "reachable from the router point both ways",
@@ -582,9 +599,11 @@
    "delivery": {
     "choice": "tagged",
     "by": "engine",
-    "olt_vid": 209
+    "olt_vid": 209,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "bp:0xe10b",
@@ -626,6 +645,7 @@
      "router_vid": 209
     }
    ],
+   "stacked": [],
    "role": "broadcast",
    "delivered": "yes",
    "why": "downstream only (a broadcast GEM port): its filter admits the router point's VLANs listed",
@@ -672,9 +692,11 @@
    "delivery": {
     "choice": "vlan",
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   },
   {
    "id": "mc:0x0001",
@@ -708,6 +730,7 @@
      "router_vid": null
     }
    ],
+   "stacked": [],
    "role": "multicast",
    "delivered": "unknown",
    "why": "the multicast GEM port is on no bridge (no bridge port of TP type 6)",
@@ -746,9 +769,11 @@
    "delivery": {
     "choice": null,
     "by": "engine",
-    "olt_vid": null
+    "olt_vid": null,
+    "outer": null
    },
-   "ip_host": null
+   "ip_host": null,
+   "pbit_gap": null
   }
  ],
  "tconts": [],

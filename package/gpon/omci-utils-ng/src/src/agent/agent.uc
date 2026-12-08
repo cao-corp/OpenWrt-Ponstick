@@ -133,7 +133,7 @@ const DOORS = {
 			[ 'flash_erase.*/dev/mtd[2-9]', 'flash_erase of a firmware partition' ],
 			[ 'flash_test run', 'omng flash_test run' ],
 			[ 'flash_map ((copy|layout) run|preinit)', 'omng flash_map copy run / layout run / preinit (the other slot or the slot layout written)' ],
-			[ 'config_onu (switch|uboot_set|uboot_undo|uboot_sf)', 'config_onu switch / uboot_set / uboot_undo / uboot_sf (boot loader scripts)' ],
+			[ 'config_onu (switch|uboot_set|uboot_undo|uboot_sf|uboot_defaults)', 'config_onu switch / uboot_set / uboot_undo / uboot_sf / uboot_defaults (boot loader scripts)' ],
 			[ 'unit_env restore ', 'omng unit_env restore (rewrites the boot scripts flashargs / addmisc)' ],
 			[ 'unit_env reset .*--other-slot', 'omng unit_env reset --other-slot (erases the other firmware slot)' ],
 			[ '(^|[ /])fw_setenv -s', 'fw_setenv -s FILE (any variable)' ],

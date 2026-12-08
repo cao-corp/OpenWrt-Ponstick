@@ -2925,6 +2925,22 @@ static bool init_creds_stored(void)
 	return same;
 }
 
+/* W1457 UC: A RETIRED OPTION THAT IS SET IS SAID AT EVERY START — the migration table removes a retired option once, at the first
+ * boot of an upgrade or after a restore; one set by hand later (old advice, a forum post: the Huawei-line testers' omci_iop_mask
+ * of 2026-12-06) stayed in /etc/config/gpon and was ignored without a word. The table's own read-only mode says each one, with
+ * the place its job lives now (files/gpon_config_migrate --report-retired: ONE table, nothing changed). Started detached: the
+ * boot does not wait for it (one shell, one uci read per configuration); init reaps it. */
+static void report_retired(void)
+{
+#ifndef CONFIG_ONU_SANDBOX
+	static const char *const argv[] = { "/usr/libexec/omci-ng/gpon_config_migrate", "--report-retired", NULL };
+	struct proc_io io = { PROC_NULL, PROC_NULL, PROC_NULL };
+	struct proc_opt o = { .setsid = true, .keep = NULL, .nkeep = 0 };
+	if (access(argv[0], X_OK) == 0)
+		(void)proc_spawn(argv, NULL, &io, &o);   /* (the minimal environment: PATH) */
+#endif
+}
+
 static void cmd_init(void)
 {
 	/* 2026-10-17 (omng_envsafe.h): FIRST, before any env writer of the boot (step I; step N's nDyingGaspEnable write follows) — publish
@@ -2953,6 +2969,7 @@ static void cmd_init(void)
 	apply_mgmt_mac(false);
 	apply_host_vlans(false);
 	intent_save();          /* TASKS #621 Step 4: the starting point of this boot's Save & Applies (credential clears, Reboot Once) */
+	report_retired();       /* W1457 UC: a retired option still set is said, never ignored silently */
 }
 
 /* TASKS #657 step B (W888): `config_onu boot` runs `init` in process, where the init scripts ran it (W1036: `update`'s in-process
@@ -3007,8 +3024,8 @@ static const char co_usage[] =
 	"  notice [--json|--dismiss]  the identity settings this firmware reset at an upgrade or a restore, with the\n"
 	"                      value each had and where it is set now; --dismiss removes the notice\n"
 	"Run by the system: boot (the GPON start-up), init and update (when the service stops), cred_check\n"
-	"  (omcid's start), apply_rules (LuCI), omcid_restart_process (the monitor), uboot_sf (the first\n"
-	"  boot after an upgrade), host_identity (the EEPROM service, when the router writes the module's identity)\n"
+	"  (omcid's start), apply_rules (LuCI), omcid_restart_process (the monitor), uboot_defaults (the first\n"
+	"  boot after an upgrade), uboot_sf (U-Boot's kernel read speed), host_identity (the EEPROM service, when the router writes the module's identity)\n"
 	"  -h, --help          show this text\n";
 
 #ifdef CONFIG_ONU_SANDBOX
@@ -3082,6 +3099,7 @@ int main(int argc, char **argv, char **envp)
 	else if (str_eq(c, "uboot_undo")) return co_uboot_undo();
 	else if (str_eq(c, "uboot_check")) return co_uboot_check(argc > 2 ? argv[2] : NULL);   /* TASKS #669: the agent API */
 	else if (str_eq(c, "uboot_sf")) return co_uboot_sf(argc > 2 ? argv[2] : "");   /* W735: U-Boot's 100 MHz kernel read */
+	else if (str_eq(c, "uboot_defaults")) return co_uboot_defaults(argc > 2 ? argv[2] : "");   /* W1453 BD: W735's batch + the 1 s key wait, one write */
 	else if (str_eq(c, "boot")) return co_boot_verb(argc, argv);   /* TASKS #657 step B: the native bring-up (boot/) */
 	else {                                          /* stock: any verb exited 0 silently (W855) */
 		dprintf(2, "config_onu: unknown command '%s'\n%s", c, co_usage);

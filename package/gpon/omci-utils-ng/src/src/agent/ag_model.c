@@ -24,7 +24,10 @@
  * equipment id only with --personal.
  * READY (the minimum before LuCI offers the report): the line in O5 for at least AG_MODEL_READY_S seconds without a break (the
  * hour is omci_ngd's ploam_state.since_ms) and, now, at least one internet service of the Service Map delivered (ag_line_read's
- * count, the one `wait --until delivered` reads). The document is printed in every case, `ready` saying which holds. */
+ * count, the one `wait --until delivered` reads). The document is printed in every case, `ready` saying which holds.
+ * REPORT (W1462 AO, part B): `report` is "model_works" ONLY when ready holds, else "not_proven" — a line the OLT keeps switching
+ * off (the r696 report of the line filed as 2026-12-06_r696_ds8_omcc160_b: PLOAM 3, every service "delivered yes") said
+ * model_works while the services it listed lasted seconds at a time. */
 #include "ag.h"
 #include "../common/omng_paths.h"
 #include "../common/omng_release.h"
@@ -78,7 +81,7 @@ int ag_model_report(int argc, char **argv)
 	strbuf sb;
 	sb_init(&sb, ob, sizeof ob);
 	ag_json_head(&sb, true, "model_report");
-	sb_puts(&sb, ",\"v\":1,\"report\":\"model_works\",\"ready\":{\"ok\":");
+	sb_puts(&sb, ok ? ",\"v\":1,\"report\":\"model_works\",\"ready\":{\"ok\":" : ",\"v\":1,\"report\":\"not_proven\",\"ready\":{\"ok\":");
 	sb_puts(&sb, ok ? "true" : "false");
 	sb_printf(&sb, ",\"need_o5_s\":%u,\"why\":", AG_MODEL_READY_S);
 	if (ok) sb_puts(&sb, "null");

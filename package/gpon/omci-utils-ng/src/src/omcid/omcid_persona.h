@@ -94,7 +94,7 @@
  *              loader checks the layouts agree), its not_uploaded is the OEM's upload;
  *   me_types   ME 287 attribute 1;
  *   policy     (W1334 §5.5) THE TYPED ANSWER POLICY, struct omcid_policy below: four slots, each a word of its own
- *              vocabulary (the first the module's own answer), and the five BEHAVIOURS (OMCID_PQ_*) — a model's or a family's
+ *              vocabulary (the first the module's own answer), and the six BEHAVIOURS (OMCID_PQ_*) — a model's or a family's
  *              statement, the first layer in force giving it WHOLE (a slot it leaves unstated is the module's default); each
  *              item of the custom profile's `list policy` then replaces ONE slot or behaviour (omcid_profile.c, W1334 §5.6);
  *   ext_lengths (TASKS #745, W1163, W1164) the content length of an EXTENDED answer (device id 0x0B) as the OEM's stack builds
@@ -235,12 +235,16 @@ _Static_assert(PROFILE_FACTS_N == OMCID_PF__N, "PROFILE_FACTS: one row per OMCID
  *                       bounded to 0x7 (not 0x3), the OLT's mode stored and reported but never handed to the driver (it gets
  *                       mode 0: the module never sleeps)
  *   ANIG_TEST_ANY       omcid_me_equip.c equip_test (TASKS #735): an ANI-G Test of any select byte runs the self test (stock2:
- *                       select 7 only, else 3) */
+ *                       select 7 only, else 3)
+ *   ACTIVATE_KEEPS_COMMIT omcid_me_swimage.c swim_activate (W1462 SW): an OLT's Activate moves the running image and leaves the
+ *                       committed one where it was, as CIG's MecMgr does (W868 §6); without it the Activate also commits, as
+ *                       stock2 (0x4417a6) */
 #define OMCID_PQ_EVTOCD_TPID_8100   (1u << (PP_EXT_VLAN_TPID_8100 - PP_BEH0))
 #define OMCID_PQ_CP_VENDOR_FROM_MIB (1u << (PP_CP_VENDOR_FROM_MIB - PP_BEH0))
 #define OMCID_PQ_CP_TYPE_ANY        (1u << (PP_CP_TYPE_ANY - PP_BEH0))
 #define OMCID_PQ_DYN_PWR_LATER      (1u << (PP_DYN_PWR_LATER - PP_BEH0))
 #define OMCID_PQ_ANIG_TEST_ANY      (1u << (PP_ANI_G_TEST_ANY_SELECT - PP_BEH0))
+#define OMCID_PQ_ACTIVATE_KEEPS_COMMIT (1u << (PP_ACTIVATE_KEEPS_COMMIT - PP_BEH0))
 
 
 /* a value a persona class's Get PRESENTS in place of the stored bytes */
@@ -585,6 +589,14 @@ struct omcid_fid_ask {                     /* the library's `fidelity_asks`: one
 /* the words: kind 0 = a line (OMCID_FID_L_*), 1 = a source ("recording", "firmware", "display", "text", "identity"); NULL past */
 const char *omcid_fid_word(u32 kind, u32 i);
 
+/* W1462 FV2: ONE BUILD of a device (omcid_library.h `builds`): the ME 7 version it is, and the device that presents it */
+#define OMCID_BUILDS_MAX 8u          /* builds of one device, the default included */
+#define OMCID_BUILD_MAX 14u          /* a build: an ME 7 version (14 bytes) */
+#define OMCID_MIB_VALUES_MAX 16u     /* a build variant's values over its base's text (mib_values) */
+struct omcid_build {
+	const char *build, *name;
+};
+
 struct omcid_persona {
 	const char *name, *label, *oem;
 	u8  kind;                              /* OMCID_PK_* */
@@ -606,6 +618,11 @@ struct omcid_persona {
 	const char *mib;                       /* the template text (read from mib_file); NULL = no template (the module's MIB) */
 	u32 mib_len;
 	const char *mib_file;
+	/* W1462 FV2: THE BUILDS OF ONE DEVICE (omcid_profile.c THE BUILD RULE) — a base device's builds, the default first; a build
+	 * variant's base device and its build (a variant's own text is its base's with its mib_values laid over: omcid_library.c) */
+	const struct omcid_build *builds;
+	u32 nbuilds;
+	const char *build_of, *build;
 	/* W1334 §5.5: ITS CELLS — a model's identity (`cells`), a family's 257.2 — in PROFILE_FIELDS' order (ncells 0 = none) */
 	const struct omcid_cell *cells;
 	u32 ncells;

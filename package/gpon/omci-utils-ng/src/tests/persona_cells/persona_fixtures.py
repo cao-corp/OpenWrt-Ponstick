@@ -3,7 +3,7 @@
 """persona_fixtures.py — THE CHECK of the four FIXTURE DOCUMENTS of the identity contract (W1334 §5.6 THE STATUS DOCUMENTS rule 7):
 persona.json in its ONE form, each a state of §5.6 — what the readers (the reboot path, the assistant, the agent, the host tools,
 the report test, the pages) test against. SINCE PART O5a (4) THE FIXTURES ARE THE RENDERER'S OWN OUTPUT: omcid's unit test
-t_persona_cells_fixtures (src/omcid/test/omcid_test_profile.c) renders the four cases over a library of SYNTHETIC models and fails
+t_persona_cells_fixtures (src/omcid/test/omcid_test_profile.c) renders the five cases over a library of SYNTHETIC models and fails
 when a committed file is not its output byte for byte (OMCID_PERSONA_FIXTURES=write build/host/omcid_test re-makes them). No
 value of a real line or unit.
 
@@ -66,7 +66,8 @@ SYNTHETIC_CODES = ("SYNA", "SYNB", "SYNU", "SYNO",   # the synthetic maker codes
 SERIAL_FORM = re.compile(r"[A-Z]{4}[0-9A-Fa-f]{8}")
 CODE_FORM = re.compile(r"(?<![A-Za-z0-9])[A-Z]{4}(?![A-Za-z0-9])")
 # the four documents, each named whole (dead_check F reads a name, not a name built from a case)
-FILES = ("persona.no_model.json", "persona.model.json", "persona.custom.json", "persona.fullest.json")
+FILES = ("persona.no_model.json", "persona.model.json", "persona.custom.json", "persona.fullest.json",
+         "persona.builds.json")   # (W1462 FV2: a device with builds, persona.base.build in force; the other four carry it null)
 CASES = tuple(f[len("persona."):-len(".json")] for f in FILES)
 
 

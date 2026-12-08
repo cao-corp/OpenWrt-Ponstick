@@ -11,6 +11,10 @@
  *                                and one with neither: the same hand table
  *   t_persona_profile_notjones   the tester's configuration (PTIN / GR241AG / an ONT version, gpon.onu.persona fgw6): base fgw6,
  *                                two changes
+ *   t_persona_profile_builds     W1462 FV2 THE BUILD RULE on the G-010G-R (one device, two build variants): the identity's base
+ *                                presents the variant of the owner's software version, the default build without one or for a
+ *                                version no build names (said: persona.base.build held false), and a device the owner names is
+ *                                exactly that device (no rule)
  *   t_persona_profile_changes    a change's four states, the shape's sources and the options each does not read
  *   t_persona_profile_keys       the keys: stable, equal for equal profiles whoever chose them, moved by a model value (both),
  *                                by a label value (key alone); one pinned value (the host and the unit give the same key)
@@ -28,6 +32,7 @@
 #include "omcid_profile.h"
 #include "omcid_persona.h"
 #include "omcid_present.h"   /* W1440 S3: the fullest fixture's shown-only instance */
+#include "omcid_oltreq.h"    /* W1462 FV2: the pretence record the build rule reads */
 #include "omcid_library.h"
 #include "omcid_olt.h"      /* W1344: the kept OLT, the modes */
 #include "omcid_rbjson.h"
@@ -622,9 +627,9 @@ static void t_persona_profile_devices(void)
 	       cby("dying_gasp", "model") && cin("shape.template", "g010g_r.ini"),
 	       "persona profile g010g_r: every circuit pack carries the presented version (card identity 1, the device's); it "
 	       "states no accept rule (the module's); its Dying Gasp rule is its own (on: its firmware's send path, W1327)");
-	/* (its policy's four items: unknown_class 4, absent_instance 5, absent_action 2 — a slot r683's words could not count, W1334
-	 * §5.5 part O3 — and get_undefined 9_masks) */
-	expect(ok && str_eq(fact("model", "policy", &n), "applied") && n == 4 && str_eq(fact("model", "known_classes", &n), "applied") &&
+	/* (its policy's five items: unknown_class 4, absent_instance 5, absent_action 2 — a slot r683's words could not count, W1334
+	 * §5.5 part O3 —, get_undefined 9_masks and, W1462 SW, the behaviour activate_keeps_commit) */
+	expect(ok && str_eq(fact("model", "policy", &n), "applied") && n == 5 && str_eq(fact("model", "known_classes", &n), "applied") &&
 	       /* its OEM's tables' 162 classes (205 entries over both modes: the fact counts classes, W1372) */
 	       n == 162 && str_eq(fact("model", "classes", &n), "applied") && n == 162 &&
 	       str_eq(fact("family", "ext_lengths", &n), "provisional") && n == 4 && jeq("family.name", "cig") &&
@@ -1123,6 +1128,73 @@ static void t_persona_profile_notjones(void)
 	dump_on(!ok || !oeq("changes_n", "2"));
 }
 OMCID_UTEST(t_persona_profile_notjones);
+
+/* ------------------------------------------------------------- W1462 FV2: THE BUILD RULE (omcid_profile.c build_pick) */
+/* the library's reader with an OLT's pretence record at OMCID_SWDL_STATE_PATH: image 1 active, the OLT's 3FE49717AOCK55 */
+static long builds_pretence_rd(void *user, const char *path, char *buf, u32 cap)
+{
+	if (str_eq(path, OMCID_SWDL_STATE_PATH)) {
+		struct omcid_swdl_pretend pr = { .valid = true, .active = 1, .committed = 0, .over = 2 };
+		strbuf sb;
+		memcpy(pr.ver[1], "3FE49717AOCK55", 14);
+		pr.basis_valid[0] = pr.basis_valid[1] = 1;
+		sb_init(&sb, buf, cap);
+		omcid_swdl_pretend_render(&pr, &sb);
+		return sb.overflow ? -EFBIG : (long)sb.len;
+	}
+	return omcid_test_lib_read(user, path, buf, cap);
+}
+
+static void t_persona_profile_builds(void)
+{
+	static const struct tkv none[] = { ID("ALCL", "__________G-010G-R__"), END };
+	static const struct tkv v55[] = { ID("ALCL", "__________G-010G-R__"), { "gpon.onu.omcid_version", "3FE49717AOCK55" }, END };
+	static const struct tkv v12[] = { ID("ALCL", "__________G-010G-R__"), { "gpon.onu.omcid_version", "3FE49717AOCK12" }, END };
+	static const struct tkv named[] = { ID("ALCL", "__________G-010G-R__"), { "gpon.onu.omcid_version", "3FE49717AOCK55" },
+					    { "gpon.onu.persona", "g010g_r_aock67" }, END };
+	bool ok = prof_doc(none, NULL);
+	expect(ok && jeq("name", "g010g_r") && jeq("base.by", "identity") && jeq("base.build.why", "default") &&
+	       jeq("base.build.shape_of", "3FE49717AOCK38") && jeq("base.build.presented", "3FE49717AOCK38") &&
+	       jeq("base.build.held", "true"),
+	       "persona profile builds: the G-010G-R's identity with no software version presents its default build (AOCK38), "
+	       "said: base.build why default");
+	dump_on(!ok || !jeq("name", "g010g_r"));
+	ok = prof_doc(v55, NULL);
+	expect(ok && jeq("name", "g010g_r_aock55") && jeq("base.by", "identity") && jeq("base.build.why", "owner") &&
+	       jeq("base.build.presented", "3FE49717AOCK55") && jeq("base.build.shape_of", "3FE49717AOCK55") &&
+	       jeq("base.build.held", "true"),
+	       "persona profile builds: the owner's software version 3FE49717AOCK55 puts the build variant g010g_r_aock55 in force "
+	       "(its shape), the identity still the chooser");
+	dump_on(!ok || !jeq("name", "g010g_r_aock55"));
+	ok = prof_doc(v12, NULL);
+	expect(ok && jeq("name", "g010g_r") && jeq("base.build.why", "owner") && jeq("base.build.presented", "3FE49717AOCK12") &&
+	       jeq("base.build.shape_of", "3FE49717AOCK38") && jeq("base.build.held", "false"),
+	       "persona profile builds: a version no build of the device names (3FE49717AOCK12) gets the DEFAULT build's shape, said: "
+	       "held false — never a guess by number");
+	ok = prof_doc(named, NULL);
+	expect(ok && jeq("name", "g010g_r_aock67") && jeq("base.by", "owner") && jeq("base.build", "null"),
+	       "persona profile builds: a variant the owner names (gpon.onu.persona g010g_r_aock67) is exactly that device, whatever "
+	       "his software version — the rule does not run (base.build null)");
+	/* the OLT's revealed version: a pretence record read at the library's refresh (through its reader) */
+	(void)omcid_test_lib_load(NULL, NULL, builds_pretence_rd, NULL);
+	ok = prof_doc(none, NULL);
+	expect(ok && jeq("name", "g010g_r_aock55") && jeq("base.build.why", "olt") && jeq("base.build.presented", "3FE49717AOCK55"),
+	       "persona profile builds: with no owner's version, the version an OLT's pushed image revealed (its pretence record, "
+	       "image 1 active: 3FE49717AOCK55) puts that build's variant in force (why olt)");
+	{
+		static const struct tkv v67[] = { ID("ALCL", "__________G-010G-R__"), { "gpon.onu.omcid_version", "3FE49717AOCK67" },
+						  END };
+		ok = prof_doc(v67, NULL);
+		expect(ok && jeq("name", "g010g_r_aock67") && jeq("base.build.why", "owner"),
+		       "persona profile builds: the owner's version wins over the OLT's revealed one (3FE49717AOCK67 over the pretence's "
+		       "AOCK55)");
+	}
+	omcid_test_lib_base();   /* (the tests' library again: no pretence) */
+	ok = prof_doc(none, NULL);
+	expect(ok && jeq("name", "g010g_r") && jeq("base.build.why", "default"),
+	       "persona profile builds: the tests' library again — no pretence, the default build");
+}
+OMCID_UTEST(t_persona_profile_builds);
 
 /* ----------------------------------------------------------------------- a change's four states, the shape and its sources */
 static void t_persona_profile_changes(void)
@@ -2407,7 +2479,7 @@ static void t_persona_docs_size_persona(void)
 OMCID_UTEST(t_persona_docs_size_persona);
 
 /* ---- THE FIXTURE DOCUMENTS (W1334 §5.6 THE STATUS DOCUMENTS (7); part O5a (4)) ----
- * tests/persona_cells/persona.<case>.json ARE THIS RENDERER'S OUTPUT for four cases — what the readers (the reboot path, the
+ * tests/persona_cells/persona.<case>.json ARE THIS RENDERER'S OUTPUT for five cases (the fifth, builds: W1462 FV2) — what the readers (the reboot path, the
  * assistant, the agent, the host tools, the report test, the pages) test against: persona.json as doc_write writes it, over a
  * library of SYNTHETIC models (tests/persona_cells/persona_fixtures.py SYNTHETIC_CODES: no value of a real line or unit).
  * The test renders each case and compares it with the committed file byte for byte; OMCID_PERSONA_FIXTURES=write (re)writes the
@@ -2452,7 +2524,16 @@ static const char FIXLIB[] =
 	"'fixed_answers': [{'class': 65300, 'action': 'get', 'result': 0}], "
 	"'success_classes': {'v': [65301, 65302], 'evidence': 'provisional'}}, "
 	"{'name': 'synth_tbl', 'label': 'Synthetic ONT', 'oem': 'Synthetic Networks', 'evidence': 'model', "
-	"'oem_tables': {'id': 'synth_missing', 'sha256': '0000000000000000000000000000000000000000000000000000000000000000'}}"
+	"'oem_tables': {'id': 'synth_missing', 'sha256': '0000000000000000000000000000000000000000000000000000000000000000'}}, "
+	/* (W1462 FV2: a device with two builds — the identity's base and its variant: the case `builds` carries persona.base.build) */
+	"{'name': 'synth_ont', 'label': 'Synthetic ONT, two builds', 'oem': 'Synthetic Networks', 'evidence': 'model', "
+	"'match': [{'vendor_id': 'SYNA', 'equipment_id_prefix': 'SYN-ONT'}], "
+	"'builds': [{'build': 'SYNSW-3.0', 'name': 'synth_ont'}, {'build': 'SYNSW-3.1', 'name': 'synth_ont_b'}], "
+	"'module_mib': 'data_1g_8q_us1280_ds512.ini', 'uni_type': 'pptp', "
+	"'cells': {'256.1': {'text': 'SYNA'}, '257.1': {'text': 'SYN-ONT-300'}, '7.0.1': {'text': 'SYNSW-3.0'}}}, "
+	"{'name': 'synth_ont_b', 'label': 'Synthetic ONT, two builds, build 3.1', 'oem': 'Synthetic Networks', 'evidence': 'model', "
+	"'build_of': 'synth_ont', 'build': 'SYNSW-3.1', 'module_mib': 'data_1g_8q_us1280_ds512.ini', 'uni_type': 'pptp', "
+	"'cells': {'256.1': {'text': 'SYNA'}, '257.1': {'text': 'SYN-ONT-300'}, '7.0.1': {'text': 'SYNSW-3.1'}}}"
 	"], 'families': ["
 	"{'name': 'synth_fam', 'label': 'Synthetic family', 'maker': 'SYNB', 'software': 'Synthetic software family', "
 	"'maker_codes': ['SYNB'], 'answers': {'v': 'strict', 'evidence': 'maker'}, "
@@ -2493,6 +2574,8 @@ static void t_persona_cells_fixtures(void)
 	static const struct tkv sn_u[] = { { "nSerial", "SYNU00000001" }, END };
 	static const struct tkv no_model[] = { { "gpon.onu.persona", "synth_tbl" }, END };   /* (its table does not load) */
 	static const struct tkv model[] = { ID("SYNA", "SYN-SFU-100"), { "gpon.onu.uni_type", "pptp" }, END };
+	/* (W1462 FV2: the identity names a device with builds and the owner's software version its variant — base.build in force) */
+	static const struct tkv builds[] = { ID("SYNA", "SYN-ONT-300"), { "gpon.onu.omcid_version", "SYNSW-3.1" }, END };
 	static const struct tkv custom[] = {
 		ID("SYNU", "SYN\\x20ONT\\x20200"), { "gpon.onu.omcc_version", "160" }, { "gpon.onu.mib_file", "own_text.ini" },
 		{ "gpon.onu.ont_version", "SYN-VERSION-TOO-LONG" },   /* (refused: 20 bytes for a 14-byte field — never quoted) */
@@ -2520,7 +2603,8 @@ static void t_persona_cells_fixtures(void)
 				     "dyn_pwr_later=on ani_g_test_any_select=on card_identity=all iop_mask=4294967295 dying_gasp=off" },
 		{ FIX_SEC ".fact", "+model.success_classes -model.fixed_answers +family.known_classes -family.omcc" }, END };
 	static const struct { const char *name; const struct tkv *uci, *env; } CASE[] = {
-		{ "no_model", no_model, sn_b }, { "model", model, sn_b }, { "custom", custom, sn_u }, { "fullest", fullest, sn_b } };
+		{ "no_model", no_model, sn_b }, { "model", model, sn_b }, { "custom", custom, sn_u }, { "fullest", fullest, sn_b },
+		{ "builds", builds, sn_b } };
 	const char *mode = getenv("OMCID_PERSONA_FIXTURES");
 	bool write = mode && str_eq(mode, "write"), ok = true, had = omcid_profile_get() != NULL;
 	static struct omcid_profile was;
@@ -2662,8 +2746,8 @@ static void t_persona_cells_fixtures(void)
 	omcid_persona_record_reset();
 	omcid_persona_clock_set(NULL);
 	omcid_test_lib_sweep();
-	expect(ok, "persona cells fixtures: tests/persona_cells/persona.<case>.json are THIS renderer's output for their four cases "
-	       "(no_model, model, custom, fullest), byte for byte");
+	expect(ok, "persona cells fixtures: tests/persona_cells/persona.<case>.json are THIS renderer's output for their five cases "
+	       "(no_model, model, custom, fullest, builds), byte for byte");
 }
 OMCID_UTEST(t_persona_cells_fixtures);
 
@@ -3510,6 +3594,15 @@ static const struct { const char *what; u32 bound; u32 (*eff)(void); const char 
 	{ "doc", 32u, NULL, "fidelity_asks' (W1446 FL): the shipped library's asks table — a profile document carries none" },
 	{ "a command", 200u, NULL, "fidelity_asks' (W1446 FL): the shipped library's asks table — a profile document carries none" },
 	{ "fidelity: ua", 17u, NULL, "a device's `fidelity` (W1446 FL): the shipped library's entry — a profile document carries none (refused)" },
+	/* (W1462 FV2: a device's builds and a build variant's values over its base's text — the shipped library's alone) */
+	{ "build_of", 40u, NULL, "a build variant's entry (W1462 FV2): the shipped library's — a profile document carries none (refused)" },
+	{ "build", OMCID_BUILD_MAX, NULL, "a build variant's entry (W1462 FV2): the shipped library's — a profile document carries "
+	  "none (refused)" },
+	{ "builds: build", OMCID_BUILD_MAX, NULL, "a device's builds (W1462 FV2): the shipped library's — a profile document carries "
+	  "none (refused)" },
+	{ "builds: name", 40u, NULL, "a device's builds (W1462 FV2): the shipped library's — a profile document carries none (refused)" },
+	{ "written", 254u, NULL, "a build variant's mib_values (W1462 FV2): laid over its shipped base's text — a profile document carries "
+	  "its template inline, laid already, and no mib_values (refused)" },
 };
 static void t_persona_docs_size_installed(void)
 {

@@ -870,8 +870,13 @@ def g_state_services(s, C):
                          "delivery": {k: dl.get(k) for k in ("choice", "by", "olt_vid")} if isinstance(dl, dict) else None,
                          "vlans": [{"router": json.loads(k[0]), "olt": json.loads(k[1]),
                                     "dir": "both" if len(ds) == 2 else ds.copy().pop()} for k, ds in pairs],
-                         "gems": [{"gem": g["id"], "alloc_id": (g.get("tcont") or {}).get("alloc_id"), "dir": g["direction"]}
+                         # W1457 UC: each GEM port's upload limit as the OLT sent it and as programmed (null: no descriptor)
+                         "gems": [{"gem": g["id"], "alloc_id": (g.get("tcont") or {}).get("alloc_id"), "dir": g["direction"],
+                                   "up_limit": (g.get("rate_up") or {}).get("pir"), "up_limit_kbps": (g.get("rate_up") or {}).get("pir_kbps")}
                                   for g in v.get("gem_ports") or []]})
+        C(rc == 0 and j["services"].get("td_unit", "absent") == sm.get("td_unit"),
+          "state: services.td_unit = the map's (the unit the OLT's limits are read in, who chose it; W1457 UC)",
+          json.dumps(j["services"].get("td_unit", "absent"))[:300])
         C(rc == 0 and rows == want and j["services"]["document"] == "current" and j["services"]["cut"] is False,
           "state: services.list = one row per service of %s's map (VLAN pairs, GEM ports + Alloc-IDs, purpose, delivered, why, "
           "reason, delivery)" % who, json.dumps(rows)[:800] + " | want " + json.dumps(want)[:400])
@@ -7233,6 +7238,8 @@ def g_modelreport(a, C):
         rc, out, err, j = s.ag("model_report", "--json")
         C(rc == 0 and j and j["ready"]["ok"] is False and "an hour" in j["ready"]["why"] and j["line"]["o5_s"] == 1200 and
           j["line"]["hours_o5"] == 0, "model_report: 20 min in O5 -> not ready, why: the hour", json.dumps((j or {}).get("ready")))
+        C(j and j.get("report") == "not_proven", "model_report: not ready -> report not_proven, never model_works (W1462 AO)",
+          json.dumps((j or {}).get("report")))
         model_put(s, delivered="no", fidelity=False)
         rc, out, err, j = s.ag("model_report", "--json")
         C(rc == 0 and j and j["ready"]["ok"] is False and "no internet service" in j["ready"]["why"] and j["fidelity"] is None and
