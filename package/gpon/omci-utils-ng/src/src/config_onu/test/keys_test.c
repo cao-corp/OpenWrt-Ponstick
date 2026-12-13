@@ -231,6 +231,17 @@ static void registry(void)
 		snprintf(t, sizeof t, "R bit iop_mask 0x%02x: helps / tech are texts (one part each)", b->bit);
 		check(text_ok(b->helps) && text_ok(b->tech) && !(b->helps && strchr(b->helps, '\f')) && !(b->tech && strchr(b->tech, '\f')), t);
 	}
+	check(gk_check("gpon.onu.omci_psk", "auto", NULL, NULL, why, sizeof why) == GK_OK &&
+	      gk_check("gpon.onu.omci_psk", "00112233445566778899aabbccddeeff", NULL, NULL, why, sizeof why) == GK_OK &&
+	      (gk_row("gpon.onu.omci_psk")->flags & GK_SECRET),
+	      "R omci_psk accepts auto / 128-bit hex and is a credential");
+	{
+		char long_psk[65];
+		memset(long_psk, 'a', 64);
+		long_psk[64] = 0;
+		check(gk_check("gpon.onu.omci_psk", long_psk, NULL, NULL, why, sizeof why) == GK_REFUSED,
+		      "R omci_psk refuses more than 63 bytes");
+	}
 	check(gk_check("gpon.onu.no_such_option", "1", NULL, NULL, why, sizeof why) == GK_UNKNOWN && strstr(why, "not an option this module knows"),
 	      "R an unknown option is UNKNOWN, said");
 	check(gk_check("gpon.ploam.ploam_timeout_1", "", NULL, NULL, why, sizeof why) == GK_OK, "R empty = the default: accepted");

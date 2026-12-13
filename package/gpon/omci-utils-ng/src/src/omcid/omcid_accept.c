@@ -104,10 +104,11 @@ static bool is_probe(u8 a)
 
 /*@ THE EXCEPTIONS (omcid_persona.h): the MIB itself (ONU data: the data sync, MIB reset), the software images (TASKS #485: the
  * download capture and its pretence stay as they are), the module's identity (ONU-G, ONU2-G: what it presents follows the
- * configured identity, omcid_ident) */
+ * configured identity, omcid_ident), and Enhanced security control (ME 332, G.988 §9.13.11: challenge-response state machine
+ * requiring an attr-5/6/9 AVC; faking Set success stalls OLTs and Get of unstored attr 12 returns an empty mask 0x0000). */
 static bool excepted(u16 cls)
 {
-	return cls == 2 || cls == 7 || cls == 256 || cls == 257;
+	return cls == 2 || cls == 7 || cls == 256 || cls == 257 || cls == 332;
 }
 bool omcid_accept_excepted(u16 cls) { return excepted(cls); }
 

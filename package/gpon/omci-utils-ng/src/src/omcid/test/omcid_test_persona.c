@@ -2629,8 +2629,11 @@ static void t_persona_shown(void)
 			{ "g010g_r", 138, 0x0100 },             /* CIG: 138 attribute 8 R */
 			{ "g010g_d", 138, 0x0300 }, { "g010g_d", 158, 0x4000 }, { "g010g_d", 290, 0x4000 },   /* Nokia: 138 7-8, 158 2, 290 2, */
 			{ "g010g_d", 441, 0x0280 },             /* 441 7 / 9 (omcid's capability: write-only actions) */
+			{ "g010g_d", 332, 0x8200 },             /* 332 1 / 7 (supported when omci_psk is enabled) */
 			{ "mstc_gpt2742gx4x5v6", 138, 0x0300 }, /* MitraStar: 138 7-8 */
+			{ "mstc_gpt2742gx4x5v6", 332, 0x8200 },
 			{ "sercomm_fg1000r", 138, 0x0300 },     /* Sercomm: 138 7-8 */
+			{ "sercomm_fg1000r", 332, 0x8200 },
 		};
 		static const char *const DEV[] = { "g010g_r", "g010g_d", "mstc_gpt2742gx4x5v6", "sercomm_fg1000r" };
 		u32 seen = 0, extra = 0;
@@ -2650,7 +2653,7 @@ static void t_persona_shown(void)
 					SAY("  persona shown: %s class %u rd_on 0x%04x not listed\n", DEV[d], lc->cls.class_id, lc->rd_on);
 			}
 		}
-		snprintf(t, sizeof t, "persona shown: the rd_on bits the four table devices load are exactly the seven listed (seen %u, "
+		snprintf(t, sizeof t, "persona shown: the rd_on bits the four table devices load are exactly the ten listed (seen %u, "
 			 "unlisted %u)", seen, extra);
 		expect(seen == ARRAY_LEN(RD) && !extra, t);
 	}

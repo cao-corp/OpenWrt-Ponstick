@@ -422,15 +422,15 @@ struct omci_rsp {
                                    * nodes past these grow in omcid_pool.h chunks under the memory floor (omcid_mib.c pool_alloc,
                                    * OMCID-FIX(mib nodes under the memory floor)). Index n >= OMCID_MIB_POOL is a grown node. */
 #define OMCID_MIB_ALARM_WORDS 5u  /* the alarm record's room in each MIB node: 40 B (omcid_alarm.c asserts it fits) */
-#define OMCID_MODULE_CLASSES_MAX 128u   /* the MODULE's own classes — every handler group's (its persona-gated
-                                   * capabilities included) and stock2's model's, by number: 100 (2026-11), omcid_test_rows.c
+#define OMCID_MODULE_CLASSES_MAX 129u   /* the MODULE's own classes — every handler group's (its persona-gated
+                                   * capabilities included) and stock2's model's, by number: 101 (2026-12), omcid_test_rows.c
                                    * t_mib_classes_bound counts the union and holds it to this */ /*@ W1334 part M33 (D3) */
-#define OMCID_MIB_CLASSES  672u   /* registered classes: A MODEL CAN NEVER COST THE MODULE A CLASS — a model's classes
+#define OMCID_MIB_CLASSES  673u   /* registered classes: A MODEL CAN NEVER COST THE MODULE A CLASS — a model's classes
                                    * of its own (one table document's entries, OMCID_LIB_TABLE_CLASSES_MAX, and the model's own,
                                    * OMCID_LIB_CLASSES_MAX: every one may be a number omcid lacks, and they register FIRST) beside the
-                                   * module's own (OMCID_MODULE_CLASSES_MAX): 512 + 32 + 128, asserted in omcid_mib.c. A class is
+                                   * module's own (OMCID_MODULE_CLASSES_MAX): 512 + 32 + 129, asserted in omcid_mib.c. A class is
                                    * looked up by binary search over the classes REGISTERED (mib_class_lookup), so the room costs no
-                                   * request time; it costs struct mib 12 bytes a slot on the unit (416 slots: 4,992 bytes, once) */ /*@ W1334 part M33, D3 */
+                                   * request time; it costs struct mib 12 bytes a slot on the unit (417 slots: 5,004 bytes, once) */ /*@ W1334 part M33, D3 */
 
 struct me {
 	u16 class_id;

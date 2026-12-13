@@ -34,6 +34,7 @@
  * force and then dropped — under ASan no freed memory is read and the rows are gone. */
 #include "omcid_test.h"
 #include "omcid_config.h"
+#include "omcid_sec.h"
 #include "omcid_persona.h"
 #include "omcid_library.h"
 #include "omcid_profile.h"
@@ -7274,7 +7275,7 @@ static void t_persona_classes_bound(void)
 		for (u32 i = 0; i < nown; i++)
 			if (!mib_class_lookup(m, own[i]) && omcid_class_nlayouts(own[i])) {
 				const struct me_class *k = omci_me_class_find(own[i]);
-				if (!(k && k->persona_gated)) {   /* (a capability registers where a persona states it) */
+				if (!(k && (k->persona_gated || k->class_id == OMCID_ME_ENHANCED_SEC_CTRL))) {   /* config/persona-gated classes */
 					all = false;
 					SAY("  persona classes bound: class %u of the module's not registered\n", (unsigned)own[i]);
 				}

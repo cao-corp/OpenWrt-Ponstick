@@ -11,6 +11,7 @@
 #include "omcid_library.h" /* the persona library the tests run with */ /*@ W1091 */
 #include "omcid_profile.h" /* the tests' profile in force */ /*@ W1189 */
 #include "omcid_config.h"
+#include "omcid_sec.h"
 #include "base/base.h"
 #include "../../../tests/fmt4_shorthand.h"   /* the tests' device shorthand laid out as format 4 */ /*@ W1372 */
 #include <string.h>
@@ -1176,8 +1177,8 @@ static void t_registry(void)
 	for (u32 g = 0; g < omcid_group_count(); g++)
 		for (u32 i = 0; i < omcid_group_at(g)->nclasses; i++) {
 			const struct me_class *k = omcid_group_at(g)->classes[i];
-			/* a persona capability registers only while the persona in force states it — none here */ /*@ W1303 */
-			expect(mib_class_lookup(&m, k->class_id) == (k->persona_gated ? NULL : k),
+			/* ME 332 is gated by omci_psk; persona capabilities register only when stated — neither is active here. */
+			expect(mib_class_lookup(&m, k->class_id) == ((k->persona_gated || k->class_id == OMCID_ME_ENHANCED_SEC_CTRL) ? NULL : k),
 			       "registry: a group's class is the one the MIB registered (a persona capability: none, no persona)");
 		}
 	for (u32 i = 1; i < m.nclass; i++)

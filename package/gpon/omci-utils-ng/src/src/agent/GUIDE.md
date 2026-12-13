@@ -10,10 +10,10 @@ exit 1655 exit codes and the reply envelope
 profile 21036 the module's identity to the OLT (the profile): base, family, changes, whose value, row grammar, fields
 reset 4270 identity settings an upgrade or restore reset or kept: names, where each is set now
 targets 4466 what get reads and try writes (TARGET grammar)
-safety 23973 the trial: what reverts it, verdicts, doors, attempt limit, privacy
-keys 10765 every option of the module's registry: effect of a change, owner, format
-keys.meaning 19353 what each option of the registry means (and its default)
-keys.guide 45251 when to change an option, what to read after, what a wrong value costs; every bit of a bit option
+safety 24016 the trial: what reverts it, verdicts, doors, attempt limit, privacy
+keys 11360 every option of the module's registry: effect of a change, owner, format
+keys.meaning 21028 what each option of the registry means (and its default)
+keys.guide 45487 when to change an option, what to read after, what a wrong value costs; every bit of a bit option
 keys.rescue 7231 the last-resort settings: the ladder step, the two sentences, the findings that propose each
 docs 10267 every status document: what it holds, source, writer, cadence (fields: doc.NAME)
 events 4095 omng agent events: every kind and its fields
@@ -644,7 +644,7 @@ revert.refused_credentials a trial that changes a credential (the serial, the PL
 ask.accepted the module has already re-registered with the operator several times today: each time cuts the connection for a moment, and a line that keeps doing it can look faulty to the operator
 ask.refused the operator has already refused this module more than once today, and some operators block a line after three refused attempts until a technician unblocks it
 ask.cooldown the operator has not finished with the last re-registration yet, and coming back before it has can make it hold the line for several more minutes
-credentials (value never in history / agent.json; shown (hidden); a change counts as an attempt, but env:goi_config / env:sfp_a2_info's — no registration reads them at once): env:goi_config env:nPassword env:nSerial env:omci_loid env:omci_lpwd env:sfp_a2_info uci:gpon.onu.nSerial uci:gpon.onu.omci_loid uci:gpon.onu.omci_lpwd uci:gpon.onu.ploam_password
+credentials (value never in history / agent.json; shown (hidden); a change counts as an attempt, but env:goi_config / env:sfp_a2_info's — no registration reads them at once): env:goi_config env:nPassword env:nSerial env:omci_loid env:omci_lpwd env:sfp_a2_info uci:gpon.onu.nSerial uci:gpon.onu.omci_loid uci:gpon.onu.omci_lpwd uci:gpon.onu.omci_psk uci:gpon.onu.ploam_password uci:gpon.onu.pon_mac
 trial.one one experiment at a time: another try while one is open = rc 6 experiment-open (use --join EID); the module's own trial (the Connection assistant's, a profile import) takes no --join from the API: rc 6 refused
 trial.order changes applied in order; a failure undoes this call's changes (reverse) and says which one
 trial.changed_since a value someone changed after the trial wrote it is kept at the revert (outcome partly, kept[]), unless revert --force
@@ -708,11 +708,19 @@ uci:gpon.@profile.policy reregister omcid - ppolicy olt
 uci:gpon.@profile.fact reregister omcid - row:fact<=16 olt
 uci:gpon.onu.omci_loid reregister omcid DSL safe<=24 olt
 uci:gpon.onu.omci_lpwd reregister omcid DSL safe<=12 olt
+uci:gpon.onu.omci_psk reregister omcid DS text<=63 olt
 uci:gpon.onu.omci_log_level live omcid DL u:0-4 module
 uci:gpon.onu.omci_log_to_console live omcid DL e:0|1 module
 uci:gpon.onu.failsafe_delay next_boot boot DL u:0-3600 module
 uci:gpon.onu.omci_record live omcid DL e:0|1|no|yes|off|on|false|true|disabled|enabled module
 uci:gpon.onu.mgmt_vlan live config_onu DL mgmt olt also=config_onu creates the network interface mgmt (device @host, a DHCP client, firewall zone wan); clearing the option removes it
+uci:gpon.onu.mgmt_mac live omcid DL mac olt
+uci:gpon.onu.pon_mac live netifd DL mac olt
+uci:gpon.onu.lct_vlan live netifd DL mgmt router
+uci:gpon.onu.lct_vlan_mode live netifd DL e:extra|replace router
+uci:gpon.onu.lct_vlan_proto live netifd DL e:dhcp|static router
+uci:gpon.onu.lct_vlan_ipaddr live netifd DL ipv4 router
+uci:gpon.onu.lct_vlan_gateway live netifd DL ipv4 router
 uci:sfp_eeprom.default.allow_host_boot_env live sfp_i2c DL e:0|1 router
 uci:sfp_eeprom.default.a0_vendor_name live sfp_i2c DL a0 router
 uci:sfp_eeprom.default.a0_vendor_oui live sfp_i2c DL a0 router
@@ -732,6 +740,9 @@ uci:network.lct.ifname live config_onu - text<=64 router
 uci:gpon.onu.uvlan live omcid DL uvlan router
 uci:gpon.onu.tvlan live omcid DL tvlan router
 uci:gpon.onu.mc_vlan live omcid DL mcvlan router
+uci:gpon.onu.mcast_vlan live omcid DL mcast router
+uci:gpon.onu.igmp_version live omcid DL e:1|2|3 router
+uci:gpon.onu.nto1_vlan live omcid DL e:auto|1|0 router
 uci:gpon.onu.vlandebug live config_onu L e:0|1 module
 uci:gpon.onu.disable_rx_los_status live config_onu L e:1 router
 uci:gpon.onu.ignore_rx_loss live config_onu L e:0|1 olt
@@ -851,11 +862,19 @@ uci:gpon.@profile.policy The answer policy and the settings that replace the mod
 uci:gpon.@profile.fact Evidence switches, one per item: +LAYER.KIND applies what the model or the family holds of a fact kind or a cell, not yet confirmed; -LAYER.KIND sets it aside; LAYER model or family, each pair at most once
 uci:gpon.onu.omci_loid The LOID (logical ONU id) for an OLT that authenticates by LOID: up to 24 letters, digits or . _ @ : + = % , / ^ -
 uci:gpon.onu.omci_lpwd The LOID password: up to 12 letters, digits or . _ @ : + = % , / ^ -
+uci:gpon.onu.omci_psk The G.988 ME 332 pre-shared key: auto, printable ASCII, or 32 hexadecimal digits; empty disables enhanced security control
 uci:gpon.onu.omci_log_level omcid's log level: 0 everything, 1 details, 2 warnings and errors, 3 errors only (the default), 4 off default=3
 uci:gpon.onu.omci_log_to_console 1 = omcid's log also goes to the serial console default=0
 uci:gpon.onu.failsafe_delay Seconds the boot waits before it starts omcid the first time (a recovery window) default=0
 uci:gpon.onu.omci_record Keep the recent OMCI messages in memory (on by default); 0, no, off, false or disabled = off default=1
 uci:gpon.onu.mgmt_vlan The management VLAN the module terminates itself (1-4094, an interface with a DHCP client); empty = none
+uci:gpon.onu.mgmt_mac MAC address for the module's management interface (pon_mgmt / TR-069, six hex pairs); empty = follows a cloned LCT MAC or derived from the module's base MAC
+uci:gpon.onu.pon_mac MAC address for the PRX300 PON interface pon0 (six hex pairs, for MAC-authenticated OLTs); empty = uses the module's U-Boot ethaddr
+uci:gpon.onu.lct_vlan Local management (LCT) VLAN ID on the router-side SFP+ port (1-4094); empty = untagged only
+uci:gpon.onu.lct_vlan_mode How LCT VLAN is attached: extra = add a separate lct_vlan interface and keep untagged lan; replace = switch br-lan port to lct.<vid> (tagged only)
+uci:gpon.onu.lct_vlan_proto Addressing protocol for the additional lct_vlan interface: dhcp (default) or static
+uci:gpon.onu.lct_vlan_ipaddr Static IPv4 address (with optional /prefix, e.g. 192.168.100.2/24) for the additional lct_vlan interface
+uci:gpon.onu.lct_vlan_gateway Optional IPv4 gateway address for the additional static lct_vlan interface
 uci:sfp_eeprom.default.allow_host_boot_env 1 = the router may change the module's boot settings through the EEPROM default=0
 uci:sfp_eeprom.default.a0_vendor_name The SFP vendor name the router reads (EEPROM A0h, up to 16 printable characters, not starting with a space); empty = keep the module's
 uci:sfp_eeprom.default.a0_vendor_oui The vendor's IEEE company id the router reads (three hex bytes, e.g. 00:E0:4C); empty = keep the module's
@@ -875,6 +894,9 @@ uci:network.lct.ifname The older name of network.lct.device (a configuration fro
 uci:gpon.onu.uvlan The VLAN the router's untagged frames are sent on to the operator (0-4094), or u (they pass untagged): the service on that VLAN reaches the router untagged, the owner's choice; empty = as the OLT set up the router's port (the module never picks one)
 uci:gpon.onu.tvlan VLAN translation pairs router:operator, comma separated, e.g. 2:41,3:43,4:u,5:44@5,x:46 (VLAN 0-4094, operator side also u, @0-8 a priority; at most 16 pairs); a pair R:V is the owner's choice for the service on operator VLAN V: the router gets it on VLAN R (V:V = tagged as the operator sends it); S.V:V = the router gets it double-tagged, inside outer VLAN S (1-4094); R:V.R = the router sends and gets VLAN R (1-4094) alone and the module carries it inside operator VLAN V, adding V towards the operator and removing it towards the router; x:V = the service on operator VLAN V is not delivered
 uci:gpon.onu.mc_vlan How the router gets the TV (multicast): u = untagged, 0-4094 = on that VLAN (its channel requests go back to the OLT as it expects them), x = not delivered (the router's channel requests are not passed on); empty = as the OLT set it up
+uci:gpon.onu.mcast_vlan The VLAN the router gets the operator's multicast (TV) on: A[@P] = every multicast VLAN as VLAN A (optional 802.1p priority P 0-7), A[@P]:M = the same, and the operator's multicast VLAN M admitted (router side first, as tvlan; VLAN 1-4094, e.g. 43@5:40); empty = as the OLT set it up
+uci:gpon.onu.igmp_version IGMP version for multicast (1, 2 or 3); empty = follow the OLT
+uci:gpon.onu.nto1_vlan N:1 VLAN mode (shared-VLAN MAC learning): auto = enable when tvlan maps multiple router VLANs to one OLT VLAN; 1 = force on; 0 = off (1:1)
 uci:gpon.onu.vlandebug 1 = config_onu and the monitor log the commands they run default=0
 uci:gpon.onu.disable_rx_los_status 1 = the LAN link stays up whatever the fibre does (the shipped default); remove the option to report loss of signal to the router (never 0) shipped=1
 uci:gpon.onu.ignore_rx_loss 1 = the driver ignores short PLOAM receive losses default=0
@@ -986,6 +1008,7 @@ uci:gpon.onu.persona | the OLT refuses the module with the automatic choice (doc
 uci:gpon.onu.unit_cell | the OLT reads the cards (ME 5 / ME 6: a Get or the MIB upload) and then refuses the module, and the operator's ONT's card values are known | omcid's log: "The unit's own card values: K of N shown" after the re-registration; doc:olt_asked shows the OLT going on past the card reads | re-registration (an attempt); the values are this unit's own and never leave it in an exported profile
 uci:gpon.onu.omci_loid | the OLT refuses the LOID: doc:olt_requests logical_id_check (assistant id.loid) | doc:olt_requests logical_id_check reports success and services are set up (doc:service_map) | counts as an attempt; a wrong LOID keeps the services from being set up
 uci:gpon.onu.omci_lpwd | the OLT refuses the LOID and its password: doc:olt_requests logical_id_check (assistant id.loid) | doc:olt_requests logical_id_check reports success | counts as an attempt; a wrong password keeps the services from being set up
+uci:gpon.onu.omci_psk | the OLT writes ME 332 during registration | ME 332 attribute 9 reports authentication success and provisioning continues | counts as an attempt; a wrong PSK fails mutual authentication and can cause deactivation
 uci:gpon.onu.omci_log_level | omcid's own messages are needed to explain a fault (3, the default, logs errors only); the owner sets it on the LuCI PON Logger page, card OMCI log (Expert mode) | doc:omcid log.level; get file:/tmp/log/omcid_debug | 0-1 fill the log in RAM fast: set 3 again after the trouble-shooting
 uci:gpon.onu.omci_log_to_console | only with a serial console attached, to read omcid's log there; the owner sets it on the LuCI PON Logger page, card OMCI log (shown while the serial console is on) | doc:omcid log.target | 1 sends the log to the console and none to the file: set 0 or remove the option to undo
 uci:gpon.onu.failsafe_delay | a setting may make the OLT reject or disconnect the module, and a window to undo it at boot is wanted | get uci:gpon.onu.failsafe_delay; it applies from the next boot | the module stays off the operator's network for that long after every boot

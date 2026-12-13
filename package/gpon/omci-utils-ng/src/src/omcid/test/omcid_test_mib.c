@@ -11,6 +11,7 @@
  * Optional corpus: OMCID_STOCK2_MIBS=<stock2 etc/mibs dir> loads EVERY template (else reported SKIPPED, not passed).
  */
 #include "omcid_test.h"
+#include "omcid_sec.h"
 #include "omcid_equip.h"   /* the OMCC store, ANI-G (263) */
 #include "omcid_qos.h"     /* omcid_omcc_mask(ctx) */
 #include "omcid_uni.h"     /* struct lan_port_cfg_751 (the harness LAN fixture) */
@@ -318,6 +319,11 @@ static void t_fw_group_consistency(void)
 			const struct omcid_model_class *mc = omcid_model_find(c->class_id);
 			bool ok = mc != NULL;
 			u16 sbc = 0, sum = 0;
+			if (c->class_id == OMCID_ME_ENHANCED_SEC_CTRL) {
+				/* ME 332 is a later-G.988 class gated by omci_psk, absent from stock2's model. */
+				expect(!mc, "group class == model: ME 332 has no stock2 model record");
+				continue;
+			}
 			if (c->persona_gated) {
 				/* a persona capability is a class stock2 lacks — no model record by design (its layout is the OEM's) */ /*@ W1303 */
 				expect(!mc, "group class == model: a persona capability has no stock2 model record");

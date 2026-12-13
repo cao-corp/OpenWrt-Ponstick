@@ -338,7 +338,7 @@ const OWNER_KEYS = {
 };
 // W1283: the option table's credential rows (judge credential): a run masks their values, as found before or after its
 // command, in the command line it stores
-const CRED_KEYS = [ 'gpon.onu.nSerial', 'gpon.onu.omci_loid', 'gpon.onu.omci_lpwd', 'gpon.onu.ploam_password' ];
+const CRED_KEYS = [ 'gpon.onu.nSerial', 'gpon.onu.omci_loid', 'gpon.onu.omci_lpwd', 'gpon.onu.omci_psk', 'gpon.onu.ploam_password', 'gpon.onu.pon_mac' ];
 // </generated verbs>
 
 const A = {

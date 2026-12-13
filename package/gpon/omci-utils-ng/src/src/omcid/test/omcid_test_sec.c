@@ -10,6 +10,29 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void t_sec_aes128_fips197(void)
+{
+	static const u8 key[16] = {
+		0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,
+		0x08,0x09,0x0a,0x0b,0x0c,0x0d,0x0e,0x0f,
+	};
+	static const u8 plain[16] = {
+		0x00,0x11,0x22,0x33,0x44,0x55,0x66,0x77,
+		0x88,0x99,0xaa,0xbb,0xcc,0xdd,0xee,0xff,
+	};
+	static const u8 encrypted[16] = {
+		0x69,0xc4,0xe0,0xd8,0x6a,0x7b,0x04,0x30,
+		0xd8,0xcd,0xb7,0x80,0x70,0xb4,0xc5,0x5a,
+	};
+	u8 out[16];
+
+	omcid_aes128_encrypt(key, plain, out);
+	expect(memcmp(out, encrypted, 16) == 0, "FIPS 197 AES-128 encrypt");
+	omcid_aes128_decrypt(key, encrypted, out);
+	expect(memcmp(out, plain, 16) == 0, "FIPS 197 AES-128 decrypt (ECB block)");
+}
+OMCID_UTEST(t_sec_aes128_fips197);
+
 static void t_sec_aes_cmac_rfc4493(void)
 {
 	/* Official RFC 4493 Section 4 test vectors */
@@ -89,7 +112,6 @@ static enum omci_result send_req(struct omci_ctx *ctx, struct mib *mib, struct m
 
 static void t_sec_me332_handshake(void)
 {
-	static const u8 pi_const[8] = { 0x31, 0x41, 0x59, 0x26, 0x53, 0x58, 0x97, 0x93 };
 	static const u8 psk_raw[16] = {
 		0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,
 		0x31,0x30,0x30,0x30,0x31,0x32,0x33,0x34,
@@ -111,7 +133,6 @@ static void t_sec_me332_handshake(void)
 	struct me *me = mib_me_find(mib, OMCID_ME_ENHANCED_SEC_CTRL, 0);
 	expect(me != NULL, "ME 332 instance 0 auto-created");
 
-	struct me *onug = mib_me_find(mib, 256, 0);
 	g_avc_cnt = 0;
 	omcid_notify_hook_set(capture_notify);
 	omcid_notify_enable(true);
@@ -119,11 +140,22 @@ static void t_sec_me332_handshake(void)
 	u8 buf[32];
 	struct omci_rsp rsp;
 
-	/* Step 1: OLT Set Attr 1 (AES-CMAC-128 = 0x80) */
+	/* A trigger with no usable challenge fails; the next Attr 1 write resets its status. */
+	memset(buf, 0, sizeof buf);
+	set_be16(buf, 0x2000u);
+	buf[2] = 1u;
+	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 3, &rsp) == OMCI_MR_OK, "ME 332 Attr 3 early trigger");
+	expect(omcid_me_attr_get(&ctx, mib, me, 9u, buf, 1u) == 0 && buf[0] == 4u,
+	       "ME 332 unsupported challenge -> Attr 9 == 4 (failed)");
+	g_avc_cnt = 0;
+
+	/* Step 1: OLT Set Attr 1 (AES-CMAC-128 = 0x80), clearing Attr 3 */
 	memset(buf, 0, sizeof buf);
 	set_be16(buf, 0x8000u);
 	buf[2] = 0x80u;
 	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 18, &rsp) == OMCI_MR_OK, "ME 332 Set Attr 1");
+	expect(omcid_me_attr_get(&ctx, mib, me, 3u, buf, 1u) == 0 && buf[0] == 0u,
+	       "ME 332 Attr 1 write clears Attr 3");
 
 	/* OLT Set Attr 2 row 1 (16B challenge) */
 	u8 olt_chal[16];
@@ -142,17 +174,18 @@ static void t_sec_me332_handshake(void)
 	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 3, &rsp) == OMCI_MR_OK, "ME 332 Set Attr 3=1");
 	expect(g_avc_cnt == 3 && g_avc_masks[0] == 0x0800u && g_avc_masks[1] == 0x0400u && g_avc_masks[2] == 0x0080u,
 	       "ME 332 step 2 emits AVCs for Attr 5, 6, 9");
+	expect(omcid_me_attr_get(&ctx, mib, me, 9u, buf, 1u) == 0 && buf[0] == 0u,
+	       "ME 332 authentication in progress keeps Attr 9 == 0 (1 and 2 are reserved)");
+	expect(omcid_me_attr_get(&ctx, mib, me, 12u, buf, 2u) == 0 && get_be16(buf) == 128u,
+	       "ME 332 effective key length is 128 bits");
 
-	/* Verify Attr 6 via Get + Get Next */
+	/* Verify Attr 6 via Get + Get Next against an independently computed vector. */
+	static const u8 exp_onu_res[16] = {
+		0x7e,0xa9,0x26,0x8a,0x9c,0x6c,0x40,0xff,
+		0xa5,0xaf,0xf1,0x51,0xf4,0x9b,0xb3,0x07,
+	};
 	u8 onu_chal[16];
 	test_rng_fixed(onu_chal, 16);
-	u8 onu_res_in[1 + 16 + 16 + 8];
-	onu_res_in[0] = 1u;
-	memcpy(onu_res_in + 1, olt_chal, 16);
-	memcpy(onu_res_in + 17, onu_chal, 16);
-	memset(onu_res_in + 33, 0, 8);
-	u8 exp_onu_res[16];
-	omcid_aes_cmac128(psk_raw, onu_res_in, sizeof onu_res_in, exp_onu_res);
 
 	set_be16(buf, 0x0400u); /* Attr 6 */
 	expect(send_req(&ctx, mib, me, OMCI_ACT_GET, buf, 2, &rsp) == OMCI_MR_OK, "ME 332 Get Attr 6 size");
@@ -163,45 +196,80 @@ static void t_sec_me332_handshake(void)
 	expect(send_req(&ctx, mib, me, OMCI_ACT_GET_NEXT, buf, 4, &rsp) == OMCI_MR_OK, "ME 332 GetNext Attr 6");
 	expect(memcmp(rsp.content + 3, exp_onu_res, 16) == 0, "ME 332 ONU_result matches AES-CMAC-128");
 
-	/* Step 3: OLT computes OLT_result and sends Attr 7 + Attr 8 = 1 */
-	u8 actual_sn[8] = { 0 };
-	if (onug)
-		(void)omcid_me_attr_get(&ctx, mib, onug, 3u, actual_sn, 8u);
-	u8 olt_res_in[1 + 16 + 16 + 8];
-	olt_res_in[0] = 1u;
-	memcpy(olt_res_in + 1, onu_chal, 16);
-	memcpy(olt_res_in + 17, olt_chal, 16);
-	memcpy(olt_res_in + 33, actual_sn, 8);
-	u8 olt_res[16];
-	omcid_aes_cmac128(psk_raw, olt_res_in, sizeof olt_res_in, olt_res);
+	/* Step 3: an independently computed OLT_result; an Attr 7 write clears Attr 8. */
+	u8 olt_res[16] = {
+		0x55,0x1b,0x35,0x00,0x3c,0x6c,0x3a,0x6e,
+		0x91,0xce,0x6e,0x78,0xca,0xfe,0x9a,0xdf,
+	};
+	memset(buf, 0, sizeof buf);
+	set_be16(buf, 0x0100u);
+	buf[2] = 1u;
+	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 3, &rsp) == OMCI_MR_OK, "ME 332 Attr 8 early trigger");
+	g_avc_cnt = 0;
 
 	memset(buf, 0, sizeof buf);
 	set_be16(buf, 0x0200u); /* Attr 7 */
 	buf[2] = 1u;
 	memcpy(buf + 3, olt_res, 16);
 	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 19, &rsp) == OMCI_MR_OK, "ME 332 Set Attr 7");
+	expect(omcid_me_attr_get(&ctx, mib, me, 8u, buf, 1u) == 0 && buf[0] == 0u,
+	       "ME 332 Attr 7 write clears Attr 8");
 
-	g_avc_cnt = 0;
 	set_be16(buf, 0x0100u); /* Attr 8 = 1 */
 	buf[2] = 1u;
 	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 3, &rsp) == OMCI_MR_OK, "ME 332 Set Attr 8=1");
 	expect(g_avc_cnt == 1 && g_avc_masks[0] == 0x0080u, "ME 332 step 3 emits AVC for Attr 9");
 
 	/* Check Attr 9 == 3 (authenticated) and Attr 10 (MSK_name) */
-	u8 auth_st = 0, msk_name[16], msk[16], exp_msk[16], exp_msk_name[16];
+	u8 auth_st = 0, msk_name[16], msk[16];
 	expect(omcid_me_attr_get(&ctx, mib, me, 9u, &auth_st, 1u) == 0 && auth_st == 3u,
 	       "ME 332 Attr 9 == 3 (authenticated)");
 	expect(omcid_me_attr_get(&ctx, mib, me, 10u, msk_name, 16u) == 0, "ME 332 Get Attr 10");
 
-	u8 msk_in[16 + 16 + 8];
-	memcpy(msk_in, olt_chal, 16);
-	memcpy(msk_in + 16, onu_chal, 16);
-	omcid_aes_cmac128(psk_raw, msk_in, 32, exp_msk);
-	memcpy(msk_in + 32, pi_const, 8);
-	omcid_aes_cmac128(psk_raw, msk_in, 40, exp_msk_name);
-
+	static const u8 exp_msk[16] = {
+		0x19,0x22,0xc2,0x28,0x38,0x20,0xbc,0xa0,
+		0xc5,0x9c,0x33,0x51,0x73,0x2c,0x1c,0xc8,
+	};
+	static const u8 exp_msk_name[16] = {
+		0x11,0xe1,0xad,0x18,0xd6,0x24,0xec,0x08,
+		0xf7,0xe4,0xbe,0x94,0x51,0x0e,0x0b,0xa5,
+	};
 	expect(omcid_sec_msk_get(msk) && memcmp(msk, exp_msk, 16) == 0, "ME 332 derived MSK matches");
-	expect(memcmp(msk_name, exp_msk_name, 16) == 0, "ME 332 MSK_name matches");
+	expect(memcmp(msk_name, exp_msk_name, 16) == 0, "ME 332 MSK_name uses ONU_challenge | OLT_challenge | pi");
+
+	/* Broadcast key fragments are AES-ECB encrypted with the MSK on the OMCI wire. */
+	static const u8 plain_key[16] = {
+		0x00,0x11,0x22,0x33,0x44,0x55,0x66,0x77,
+		0x88,0x99,0xaa,0xbb,0xcc,0xdd,0xee,0xff,
+	};
+	static const u8 encrypted_key[16] = {
+		0xf6,0xb5,0x40,0xa5,0x1a,0xd7,0x2a,0x72,
+		0xc0,0xf7,0x39,0x15,0xdb,0x00,0xa8,0x6b,
+	};
+	memset(buf, 0, sizeof buf);
+	set_be16(buf, 0x0020u); /* Attr 11 */
+	buf[2] = 0u;            /* 16-byte fragment, set row */
+	buf[3] = 0x40u;         /* key index 1, fragment 0 */
+	memcpy(buf + 4, encrypted_key, 16);
+	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 20, &rsp) == OMCI_MR_OK, "ME 332 Set broadcast key row");
+	u8 plain_out[16];
+	expect(omcid_sec_broadcast_key_get(1u, 0u, plain_out) && memcmp(plain_out, plain_key, 16) == 0,
+	       "ME 332 broadcast key AES-ECB decryption");
+
+	set_be16(buf, 0x0020u);
+	expect(send_req(&ctx, mib, me, OMCI_ACT_GET, buf, 2, &rsp) == OMCI_MR_OK && get_be32(rsp.content + 3) == 18u,
+	       "ME 332 Get broadcast key table size");
+	set_be16(buf, 0x0020u);
+	set_be16(buf + 2, 0u);
+	expect(send_req(&ctx, mib, me, OMCI_ACT_GET_NEXT, buf, 4, &rsp) == OMCI_MR_OK &&
+	       rsp.content[3] == 0u && rsp.content[4] == 0x40u && memcmp(rsp.content + 5, encrypted_key, 16) == 0,
+	       "ME 332 broadcast key AES-ECB encryption and read-back control");
+
+	memset(buf + 2, 0, 18);
+	buf[2] = 1u;            /* clear the specified row */
+	buf[3] = 0x40u;
+	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 20, &rsp) == OMCI_MR_OK &&
+	       !omcid_sec_broadcast_key_get(1u, 0u, plain_out), "ME 332 clear broadcast key row");
 
 	/* Negative test: corrupt OLT_result -> Attr 9 == 4 (failed) */
 	olt_res[0] ^= 0xffu;

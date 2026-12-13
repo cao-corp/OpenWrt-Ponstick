@@ -616,6 +616,13 @@ const struct gpon_key GPON_KEYS[] = {
 	  .when = GK_T("the OLT refuses the LOID and its password: doc:olt_requests logical_id_check (assistant id.loid)"),
 	  .verify = GK_T("doc:olt_requests logical_id_check reports success"),
 	  .risk = GK_T("counts as an attempt; a wrong password keeps the services from being set up") },
+	{ .key = "gpon.onu.omci_psk", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
+	  .flags = GK_DECL | GK_SECRET, .judge = GKJ_CREDENTIAL, .kind = GKF_TEXT, .hi = 63u, .side = GKS_OLT,
+	  .meaning = GK_T("The G.988 ME 332 pre-shared key: auto, printable ASCII, or 32 hexadecimal digits; empty disables enhanced security control"),
+	  .detail = GK_T("Enables the G.988 enhanced security control three-step authentication. auto derives the 16-byte key from LOID, LOID password or serial number; a 32-digit hexadecimal value supplies the key directly. Leave empty unless the OLT requests ME 332."),
+	  .when = GK_T("the OLT writes ME 332 during registration"),
+	  .verify = GK_T("ME 332 attribute 9 reports authentication success and provisioning continues"),
+	  .risk = GK_T("counts as an attempt; a wrong PSK fails mutual authentication and can cause deactivation") },
 	/*@ (TASKS #672, W975: gpon.onu.iopmask, the VLAN recipes' switch — "VLAN Rules (Interoperability Mode)" on the page, NOT the
 	 *  old name of omci_iop_mask — is retired with the recipe executor; a RETIRED row of THE migration table since W1133) */
 	/*@ omcid applies these at once (#620: omcid_dbg_level_set = the pipe's `dls`, 0..4; the log target reopened) */
