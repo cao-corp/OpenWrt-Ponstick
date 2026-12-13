@@ -52,6 +52,7 @@
  * Phase 0's failsafe sleep and the `config_onu omcid_record` line stay in the init script (TASKS #619: until #620). */
 #include "omcid.h"
 #include "omcid_config.h"
+#include "omcid_sec.h"
 #include "../common/omng_draft.h"   /* the profile draft */ /*@ W1230 */
 #include "omcid_persona.h"          /* the persona the configured identity names */ /*@ TASKS #687 */
 #include "omcid_library.h"          /* the persona library in force */ /*@ W1091 */
@@ -912,6 +913,13 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	(void)uget(io, "gpon.onu.equipment_id", c->equipment_id, sizeof c->equipment_id);
 	(void)uget(io, "gpon.onu.ont_version", c->ont_version, sizeof c->ont_version);
 	(void)uget(io, "gpon.onu.omcc_version", omcc, sizeof omcc);
+	{
+		char psk[64] = "";
+		if (uget(io, "gpon.onu.omci_psk", psk, sizeof psk) && psk[0])
+			omcid_sec_psk_set(psk);
+		else
+			omcid_sec_psk_set(NULL);
+	}
 	/*@ W1462 AO2: the version learned on this line — the module's own options, judged by THE validator (a refused one is said,
 	 * never applied); the cell loop decides it against the owner and the model in force */
 	if (uget(io, "gpon.onu.omcc_learned", c->learn_v, sizeof c->learn_v) && c->learn_v[0]) {

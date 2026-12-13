@@ -28,7 +28,8 @@
 #include "omcid_alarm.h"   /* omcid_notify_format_reset: the ONE notification-format latch (ctx+4420) */
 #include "omcid_ubusapi.h" /*@ TASKS #632 N1.0: the generation pair (omcid_mib_built / omcid_mib_touch) and the ME origin */
 #include "omcid_pool.h"     /* the nodes and upload entries past the static parts */ /*@ W874 */
-#include "omcid_persona.h"  /* a persona's classes register first */ /*@ TASKS #687 */
+#include "omcid_persona.h"
+#include "omcid_sec.h"  /* a persona's classes register first */ /*@ TASKS #687 */
 #include "omcid_profile.h"  /* the upload plan in force (the model layer, its evidence slot) */ /*@ W1440 part S2 */
 #include "omcid_present.h"  /*@ W1440 S3: the presentation table, built with the MIB */
 #include "omcid_olt.h"      /* the modes fixed at each build */ /*@ W1344 */
@@ -973,9 +974,15 @@ static void mib_register_classes(struct mib *m)
 		lost += mib_register_class(m, pc) != 0;
 	for (u32 g = 0; g < omcid_group_count(); g++) {
 		const struct omcid_group *grp = omcid_group_at(g);
-		for (u32 i = 0; i < grp->nclasses; i++)
+		for (u32 i = 0; i < grp->nclasses; i++) {
+			if (grp->classes[i]->class_id == OMCID_ME_ENHANCED_SEC_CTRL) {
+				if (omcid_sec_enabled())
+					lost += mib_register_class(m, grp->classes[i]) != 0;
+				continue;
+			}
 			if (!grp->classes[i]->persona_gated || omcid_persona_states(grp->classes[i]->class_id))   /* a capability */ /*@ W1303 */
 				lost += mib_register_class(m, omcid_class_variant(grp->classes[i])) != 0;   /* ME 336's OMCC 0xA4 / 0xB4 layout */
+		}
 	}
 	for (u32 i = 0; i < omcid_model_nclasses; i++)
 		lost += mib_register_class(m, omcid_model_classes[i].fallback) != 0;
@@ -993,9 +1000,13 @@ static void mib_create_defaults(struct mib *m)
 {
 	for (u32 g = 0; g < omcid_group_count(); g++) {
 		const struct omcid_group *grp = omcid_group_at(g);
-		for (u32 i = 0; i < grp->ndefault; i++)
-			if (!omcid_class_is_capability(grp->default_ids[i]))
-				mib_me_create(m, grp->default_ids[i], 0, NULL);
+		for (u32 i = 0; i < grp->ndefault; i++) {
+			u16 id = grp->default_ids[i];
+			if (id == OMCID_ME_ENHANCED_SEC_CTRL && !omcid_sec_enabled())
+				continue;
+			if (!omcid_class_is_capability(id))
+				mib_me_create(m, id, 0, NULL);
+		}
 	}
 }
 
@@ -1009,7 +1020,8 @@ static void mib_create_capabilities(struct omci_ctx *ctx, struct mib *m)
 		for (u32 i = 0; i < grp->ndefault; i++) {
 			u16 id = grp->default_ids[i];
 			int err = 0;
-			if (omcid_class_is_capability(id) && mib_class_lookup(m, id) && !mib_me_find(m, id, 0))
+			if ((omcid_class_is_capability(id) || id == OMCID_ME_ENHANCED_SEC_CTRL) &&
+			    mib_class_lookup(m, id) && !mib_me_find(m, id, 0))
 				(void)mib_me_create_ex(ctx, m, id, 0, OMCID_MECREATE_ACTIVE, NULL, &err);
 		}
 	}
@@ -1074,6 +1086,11 @@ int mib_lct_create(struct omci_ctx *ctx, struct mib *m)
 	for (me = mib_me_next(m, 11, NULL); me; me = mib_me_next(m, 11, me))
 		if ((me->instance & 0xffu) == (u8)(i + 1))
 			inst = me->instance;
+	if (inst < 0) {
+		for (me = mib_me_next(m, 329, NULL); me; me = mib_me_next(m, 329, me))
+			if ((me->instance & 0xffu) == (u8)(i + 1))
+				inst = me->instance;
+	}
 	if (inst < 0)
 		return -1;
 	(void)mib_me_create_ex(ctx, m, 83, (u16)inst, OMCID_MECREATE_ACTIVE, NULL, &err);

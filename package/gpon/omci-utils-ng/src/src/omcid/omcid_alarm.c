@@ -78,6 +78,7 @@ static const struct alarm_class g_classes[] = {
 	{   321, 0x800a, 0x0000,  0,  0, 0 },  /* Ethernet frame PMHD DS */
 	{   322, 0x800a, 0x0000,  0,  0, 0 },  /* Ethernet frame PMHD US */
 	{   329, 0x8002, 0x4000,  0,  0, 1 },  /* Virtual Eth i/f point */
+	{   332, 0x8002, 0x0c80,  0,  0, 0 },  /* Enhanced security control (AVCs: attr 5, 6, 9) */
 	{   334, 0x8012, 0x0000,  0,  0, 0 },  /* Ethernet Extended PMHD */
 	{   341, 0x800a, 0x0000,  0,  0, 0 },  /* GEM port network CTP PMHD */
 	{   343, 0x800a, 0x0000,  0,  0, 0 },  /* Energy consumption PMHD */

@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/*
+ * omcid_sec.h — ITU-T G.988 §9.13.11 ME 332 (Enhanced security control).
+ *
+ * Standard 3-step symmetric mutual authentication using RFC 4493 AES-CMAC-128:
+ *   - OLT sends Attr 1 (crypto caps), Attr 2 (OLT random challenge table),
+ *     and Attr 3 = 1 (OLT challenge status).
+ *   - ONU selects AES-CMAC-128 (Attr 4 = 1), generates ONU random challenge
+ *     (Attr 5), computes ONU authentication result (Attr 6), sets Attr 9 = 2,
+ *     and emits AVCs.
+ *   - OLT sends Attr 7 (OLT authentication result table) and Attr 8 = 1.
+ *   - ONU verifies OLT authentication result, computes MSK and MSK name
+ *     (Attr 10), sets Attr 9 = 3 (authenticated) or 4 (failed), and emits AVC.
+ */
+#ifndef OMCID_SEC_H
+#define OMCID_SEC_H
+
+#include "base/base.h"
+
+#define OMCID_ME_ENHANCED_SEC_CTRL 332u
+
+/* RFC 4493 AES-128 & AES-CMAC-128 (pure C, no external crypto dependency) */
+void omcid_aes128_encrypt(const u8 key[16], const u8 in[16], u8 out[16]);
+void omcid_aes_cmac128(const u8 key[16], const u8 *msg, u32 len, u8 out[16]);
+
+/* Normalize an arbitrary PSK input to 16 bytes (left-pad 0x55 if <16, else last 16B) */
+void omcid_sec_fill_psk(const u8 *src, u32 len, u8 out[16]);
+
+/* Optional PSK/enable setting ("auto" = derive from LOID/LPWD/SN; ASCII or 32-char hex; NULL/"" disables) */
+void omcid_sec_psk_set(const char *psk_str);
+bool omcid_sec_enabled(void);
+
+/* Optional deterministic RNG hook for unit tests (NULL restores default /dev/urandom) */
+void omcid_sec_rng_set(void (*fn)(u8 *buf, u32 len));
+
+/* Inspect last derived 16-byte MSK (returns true if authenticated and MSK valid) */
+bool omcid_sec_msk_get(u8 out[16]);
+
+#endif /* OMCID_SEC_H */
