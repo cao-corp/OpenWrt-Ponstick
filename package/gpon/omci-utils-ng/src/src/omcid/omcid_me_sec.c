@@ -299,6 +299,7 @@ struct sec_state {
 	u8   olt_res_rows;
 	u8   bcast[SEC_BCAST_MAX][18];
 	u8   bcast_rows;
+	u8   psk_source;
 	u8   msk[16];
 	bool msk_valid;
 };
@@ -450,7 +451,8 @@ static bool sec_huawei_mode(struct omci_ctx *ctx, struct mib *mib)
 {
 	struct me *onug = mib ? mib_me_find(mib, 256u, 0u) : NULL;
 	u8 vendor[4] = { 0 };
-	return onug && omcid_me_attr_get(ctx, mib, onug, 1u, vendor, sizeof vendor) == 0 &&
+	return g_sec.olt_chal_rows == 3u && onug &&
+	       omcid_me_attr_get(ctx, mib, onug, 1u, vendor, sizeof vendor) == 0 &&
 	       memcmp(vendor, "HWTC", 4) == 0;
 }
 
@@ -481,7 +483,7 @@ static void sec_aes_key(struct omci_ctx *ctx, struct mib *mib, u8 out[16])
 	ui_md5_final(&md5, out);
 }
 
-static void sec_prepare_onu_challenge(struct omci_ctx *ctx, struct mib *mib)
+static u8 sec_prepare_onu_challenge(struct omci_ctx *ctx, struct mib *mib)
 {
 	u8 source = 4u;
 	if (!g_have_explicit_psk) {
@@ -518,29 +520,45 @@ static void sec_prepare_onu_challenge(struct omci_ctx *ctx, struct mib *mib)
 	sec_aes_key(ctx, mib, key);
 	for (u32 off = 0; off < SEC_ONU_CHAL_BYTES; off += SEC_ROW_BYTES)
 		omcid_aes128_encrypt(key, g_sec.onu_chal + off, g_sec.onu_chal + off);
+	return source;
 }
 
-static void resolve_psk(struct omci_ctx *ctx, struct mib *mib, u8 psk[16])
+static void resolve_psk(struct omci_ctx *ctx, struct mib *mib, u8 source, u8 psk[16])
 {
-	if (g_have_explicit_psk) {
+	if (source == 4u || g_have_explicit_psk) {
 		memcpy(psk, g_explicit_psk, 16);
 		return;
 	}
 	struct me *onug = mib ? mib_me_find(mib, 256u, 0u) : NULL;
 	if (onug) {
 		u8 loid[24] = { 0 };
-		read_onu_g_credential(onug, 10u, loid, sizeof loid);
-		u32 len = trim_right_len(loid, sizeof loid);
-		if (len > 0u) {
-			omcid_sec_fill_psk(loid, len, psk);
-			return;
-		}
 		u8 lpwd[12] = { 0 };
-		read_onu_g_credential(onug, 11u, lpwd, sizeof lpwd);
-		len = trim_right_len(lpwd, sizeof lpwd);
-		if (len > 0u) {
-			omcid_sec_fill_psk(lpwd, len, psk);
-			return;
+		u32 loid_len = 0, lpwd_len = 0;
+
+		if (source != 1u) {
+			read_onu_g_credential(onug, 10u, loid, sizeof loid);
+			loid_len = trim_right_len(loid, sizeof loid);
+			read_onu_g_credential(onug, 11u, lpwd, sizeof lpwd);
+			lpwd_len = trim_right_len(lpwd, sizeof lpwd);
+		}
+		if (source == 3u) {
+			if (lpwd_len > 0u) {
+				omcid_sec_fill_psk(lpwd, lpwd_len, psk);
+				return;
+			}
+			if (loid_len > 0u) {
+				omcid_sec_fill_psk(loid, loid_len, psk);
+				return;
+			}
+		} else if (source == 2u) {
+			if (loid_len > 0u) {
+				omcid_sec_fill_psk(loid, loid_len, psk);
+				return;
+			}
+			if (lpwd_len > 0u) {
+				omcid_sec_fill_psk(lpwd, lpwd_len, psk);
+				return;
+			}
 		}
 		u8 sn[8] = { 0 };
 		if (omcid_me_attr_get(ctx, mib, onug, 3u, sn, sizeof sn) == 0) {
@@ -656,18 +674,19 @@ static void sec_run_step2(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 		return;
 	}
 
-	u8 psk[16];
-	resolve_psk(ctx, mib, psk);
-
 	if (sec_huawei_mode(ctx, mib)) {
-		sec_prepare_onu_challenge(ctx, mib);
+		g_sec.psk_source = sec_prepare_onu_challenge(ctx, mib);
 	} else {
+		g_sec.psk_source = g_have_explicit_psk ? 4u : 2u;
 		if (g_rng_fn)
 			g_rng_fn(g_sec.onu_chal, SEC_ROW_BYTES);
 		else
 			default_rng(g_sec.onu_chal, SEC_ROW_BYTES);
 		g_sec.onu_chal_len = SEC_ROW_BYTES;
 	}
+
+	u8 psk[16];
+	resolve_psk(ctx, mib, g_sec.psk_source, psk);
 
 	/*
 	 * G.988 §9.13.11:
@@ -713,7 +732,7 @@ static void sec_run_step3(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 
 	u8 psk[16];
 	u8 sn[8];
-	resolve_psk(ctx, mib, psk);
+	resolve_psk(ctx, mib, g_sec.psk_source ? g_sec.psk_source : 2u, psk);
 	read_onu_sn(ctx, mib, sn);
 
 	/*
