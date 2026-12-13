@@ -40,8 +40,11 @@ define KernelPackage/gpon-optic-drv
   SUBMENU:=Network Devices
   TITLE:=Lantiq FALC ON GPON optic (laser) driver
   DEPENDS:=@TARGET_lantiq_falcon +kmod-ltq-ifxos
-  FILES:=$(PKG_BUILD_DIR)/src/mod_optic.ko
-  AUTOLOAD:=$(call AutoLoad,30,mod_optic)
+  # BUILT IN, NOT INSTALLED (the owner, 2026-12-06, TASKS #876; W1455 BI2): mod_optic is linked into the kernel from THIS
+  # package's src/ (kernel patch 931, target/linux/lantiq/gpon-builtin.sh; its globals gtc / status / sys1 renamed there, the
+  # .ko keeps them). The package still builds src/mod_optic.ko — the object every oracle gate reads (build_verify.sh's
+  # FRESHOPTIC) — but installs nothing: no FILES, no AUTOLOAD (the modules.d slot was 30: after ifxos and sfp_i2c, before
+  # onu; drivers/gpon/Makefile links it there).
 endef
 
 define KernelPackage/gpon-optic-drv/description

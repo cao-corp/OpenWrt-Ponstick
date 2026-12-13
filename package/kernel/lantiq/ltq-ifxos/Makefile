@@ -37,6 +37,12 @@ define KernelPackage/ltq-ifxos
   AUTOLOAD:=$(call AutoLoad,10,drv_ifxos)
 endef
 
+# Falcon builds drv_ifxos into vmlinux via CONFIG_FALCON_GPON_BUILTIN=y
+define KernelPackage/ltq-ifxos/lantiq/falcon
+  FILES:=
+  AUTOLOAD:=
+endef
+
 MAKE_FLAGS += \
 	$(KERNEL_MAKE_FLAGS)
 

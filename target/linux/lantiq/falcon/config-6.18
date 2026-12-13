@@ -49,6 +49,10 @@ CONFIG_MTD_SPLIT_EROFS_ROOT=y
 # CONFIG_MTD_SPLIT_SQUASHFS_ROOT is not set
 # CONFIG_SQUASHFS is not set
 # CONFIG_NET_SWITCHDEV is not set
+# Built-in Falcon GPON drivers (drv_ifxos, mod_sfp_i2c + sfp_i2c_tc.bin, mod_optic, mod_onu*)
+CONFIG_FALCON_GPON_BUILTIN=y
+CONFIG_EXTRA_FIRMWARE="sfp_i2c_tc.bin"
+CONFIG_EXTRA_FIRMWARE_DIR="drivers/gpon/sfp_i2c/firmware"
 CONFIG_GPIO_FALCON=y
 CONFIG_PINCTRL_FALCON=y
 CONFIG_SOC_FALCON=y
