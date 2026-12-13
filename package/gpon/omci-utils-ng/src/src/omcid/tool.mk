@@ -86,6 +86,7 @@ OMCID_PURE_SRC += src/config_onu/co_inflate.c
 # W1451 FWC: the OLT image stream's wire format and decoder (src/common/omng_oltimg.c) — ONE copy: omcid reads a sink's report frames
 # with it (omcid_swstream.c), `omng olt_image` reads the stream with it
 OMCID_PURE_SRC += src/common/omng_oltimg.c
+OMCID_PURE_SRC += src/uboot_inspect/ui_hash.c
 OMCID_TEST_SRC :=$(sort $(wildcard $(OMCID_DIR)/test/*.c))
 # W1441 LP (TASKS #868): the boot's LAN port 0 words (config_onu boot cb_pure.c cb_lanpcs_host) — t_uni_boot_lane proves omcid's
 # CFG_SET equals the record they leave; the test programs only, never the daemon's line

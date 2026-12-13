@@ -11,6 +11,12 @@
  *   - OLT sends Attr 7 (OLT authentication result table) and Attr 8 = 1.
  *   - ONU verifies OLT authentication result, computes MSK and MSK name
  *     (Attr 10), sets Attr 9 = 3 (authenticated) or 4 (failed), and emits AVC.
+ *
+ * With ONU-G vendor HWTC, the ONU challenge uses Huawei's private 48-byte form:
+ * a 15-byte header + 33 random bytes, AES-ECB encrypted with MD5("HWOLT" |
+ * uppercase_hex(ONU_serial) | 00*3). The encrypted challenge is also the input
+ * of the CMAC calculations. OLT challenge parsing selects explicit PSK (4),
+ * Huawei OLT / LOID-first (2), or the other fallback order (3).
  */
 #ifndef OMCID_SEC_H
 #define OMCID_SEC_H

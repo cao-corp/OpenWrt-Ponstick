@@ -6,6 +6,7 @@
 #include "omcid_test.h"
 #include "omcid_sec.h"
 #include "omcid_alarm.h"
+#include "omcid_equip.h"
 #include "omcid_table.h"
 #include <stdlib.h>
 #include <string.h>
@@ -122,6 +123,7 @@ static void t_sec_me332_handshake(void)
 
 	omcid_sec_psk_set("10001234");
 	omcid_sec_rng_set(test_rng_fixed);
+	omcid_ident_set(NULL);
 
 	struct mib *mib = calloc(1, sizeof *mib);
 	expect(mib != NULL, "ME 332 test: mib alloc");
@@ -132,6 +134,9 @@ static void t_sec_me332_handshake(void)
 
 	struct me *me = mib_me_find(mib, OMCID_ME_ENHANCED_SEC_CTRL, 0);
 	expect(me != NULL, "ME 332 instance 0 auto-created");
+	struct me *onug = mib_me_find(mib, 256u, 0u);
+	expect(onug != NULL, "ME 332 standard test: ONU-G exists");
+	memcpy(onug->data, "ZZZZ", 4);
 
 	g_avc_cnt = 0;
 	omcid_notify_hook_set(capture_notify);
@@ -289,7 +294,138 @@ static void t_sec_me332_handshake(void)
 	omcid_notify_hook_set(NULL);
 	omcid_sec_rng_set(NULL);
 	omcid_sec_psk_set(NULL);
+	omcid_ident_set(NULL);
 	mib_free(mib);
 	free(mib);
 }
 OMCID_UTEST(t_sec_me332_handshake);
+
+
+static void t_sec_huawei_private_handshake(void)
+{
+	static const u8 olt_chal[48] = {
+		0x98,0xaa,0xef,0xb9,0xb3,0xec,0x08,0x18,0x95,0xa7,0x2d,0x8c,0xa5,0x2f,0xa0,0x85,
+		0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x28,0x29,0x2a,0x2b,0x2c,0x2d,0x2e,0x2f,
+		0x30,0x31,0x32,0x33,0x34,0x35,0x36,0x37,0x38,0x39,0x3a,0x3b,0x3c,0x3d,0x3e,0x3f,
+	};
+	static const u8 onu_chal[48] = {
+		0xda,0xf8,0x78,0xbe,0x3e,0x7d,0x9c,0x1b,0x96,0xc4,0x71,0x71,0xf8,0x39,0x91,0x27,
+		0x26,0xb7,0xda,0x34,0x79,0x15,0xce,0x04,0x9b,0xa0,0xf3,0x3f,0x6a,0x6d,0xe8,0xbd,
+		0x88,0xce,0x88,0x7a,0x46,0x37,0x1e,0x70,0x2b,0x20,0xb2,0x59,0xeb,0x39,0x64,0x7a,
+	};
+	static const u8 onu_res[16] = {
+		0x26,0x5c,0xda,0x0a,0x2a,0xd3,0x52,0x16,0x55,0x87,0x50,0x14,0xda,0xb9,0x89,0x76,
+	};
+	static const u8 olt_res[16] = {
+		0x1e,0x71,0x5f,0x38,0x25,0xb5,0xed,0x33,0xd0,0xf8,0xed,0x41,0x9b,0xf1,0x9f,0x5f,
+	};
+	static const u8 exp_msk[16] = {
+		0x83,0xec,0x0d,0x8b,0xd9,0x4d,0xf2,0x08,0xac,0x3a,0xe7,0xb1,0x01,0xd2,0xdd,0x6b,
+	};
+	static const u8 exp_msk_name[16] = {
+		0x5c,0xd6,0xc8,0xd6,0x53,0x8d,0x54,0x66,0x54,0x56,0x19,0xf6,0x91,0x82,0xf7,0x8d,
+	};
+	static const u8 sn[8] = { 'H','W','T','C',0x3d,0x27,0x9a,0xa8 };
+	static const char loid[] = "1080011B99435EC0";
+	struct omcid_cfg cfg;
+	const char *const uci[] = {
+		"gpon.onu.vendor_id", "HWTC",
+		"gpon.onu.omci_loid", loid,
+		"gpon.onu.omci_psk", "auto",
+		NULL,
+	};
+	expect(omcid_test_cli_env_byname(&cfg, uci, NULL), "Huawei ME 332 test: UCI environment builds");
+	struct omci_ctx ctx = *omcid_test_cli_ctx();
+	struct mib *mib = omcid_test_cli_mib();
+	cfg.id.on = true;
+	cfg.id.vendor_src = OMCID_ID_CONFIG;
+	memcpy(cfg.id.vendor, "HWTC", 4);
+	cfg.id.cred_src[0] = OMCID_CRED_CONFIG;
+	snprintf(cfg.id.cred[0], sizeof cfg.id.cred[0], "%s", loid);
+	omcid_ident_set(&cfg.id);
+	omcid_test_cli_serial(sn);
+	(void)mib_me_delete(mib, 256u, 0u);
+	struct me *onug = mib_me_create(mib, 256u, 0u, NULL);
+	omcid_onu_g_logical_set(true);
+	omcid_ident_set(&cfg.id);
+	omcid_sec_rng_set(test_rng_fixed);
+	expect(onug != NULL, "Huawei ME 332 test: ONU-G exists");
+	expect(omcid_sec_enabled(), "Huawei ME 332 UCI omci_psk enabled");
+	expect(mib_class_lookup(mib, OMCID_ME_ENHANCED_SEC_CTRL) != NULL, "Huawei ME 332 class registered");
+	struct me *me = mib_me_find(mib, OMCID_ME_ENHANCED_SEC_CTRL, 0u);
+	expect(me != NULL, "Huawei ME 332 instance 0 auto-created");
+	{
+		u8 key_len[2] = { 0 };
+		expect(omcid_me_attr_get(&ctx, mib, me, 12u, key_len, sizeof key_len) == 0 && get_be16(key_len) == 128u,
+		       "Huawei ME 332 template init sets 128-bit key length");
+	}
+
+	g_avc_cnt = 0;
+	omcid_notify_hook_set(capture_notify);
+	omcid_notify_enable(true);
+	u8 buf[64];
+	struct omci_rsp rsp;
+
+	memset(buf, 0, sizeof buf);
+	set_be16(buf, 0x8000u);
+	buf[2] = 0x80u;
+	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 18, &rsp) == OMCI_MR_OK, "Huawei ME 332 Set Attr 1");
+	for (u32 row = 0; row < 3; row++) {
+		memset(buf, 0, sizeof buf);
+		set_be16(buf, 0x4000u);
+		buf[2] = (u8)(row + 1u);
+		memcpy(buf + 3, olt_chal + row * 16u, 16);
+		expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 19, &rsp) == OMCI_MR_OK,
+		       "Huawei ME 332 Set Attr 2 row");
+	}
+	memset(buf, 0, sizeof buf);
+	set_be16(buf, 0x2000u);
+	buf[2] = 1u;
+	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 3, &rsp) == OMCI_MR_OK, "Huawei ME 332 trigger step 2");
+	expect(g_avc_cnt == 3, "Huawei ME 332 step 2 emits three AVCs");
+
+	set_be16(buf, 0x0800u);
+	expect(send_req(&ctx, mib, me, OMCI_ACT_GET, buf, 2, &rsp) == OMCI_MR_OK &&
+	       get_be32(rsp.content + 3) == 48u, "Huawei ME 332 Attr 5 is 48 bytes");
+	set_be16(buf, 0x0800u);
+	set_be16(buf + 2, 0u);
+	expect(send_req(&ctx, mib, me, OMCI_ACT_GET_NEXT, buf, 4, &rsp) == OMCI_MR_OK &&
+	       memcmp(rsp.content + 3, onu_chal, 29) == 0, "Huawei ME 332 Attr 5 ciphertext block 0");
+	set_be16(buf, 0x0800u);
+	set_be16(buf + 2, 1u);
+	expect(send_req(&ctx, mib, me, OMCI_ACT_GET_NEXT, buf, 4, &rsp) == OMCI_MR_OK &&
+	       memcmp(rsp.content + 3, onu_chal + 29, 19) == 0, "Huawei ME 332 Attr 5 ciphertext block 1");
+
+	set_be16(buf, 0x0400u);
+	expect(send_req(&ctx, mib, me, OMCI_ACT_GET, buf, 2, &rsp) == OMCI_MR_OK &&
+	       get_be32(rsp.content + 3) == 16u, "Huawei ME 332 Attr 6 is 16 bytes");
+	set_be16(buf, 0x0400u);
+	set_be16(buf + 2, 0u);
+	expect(send_req(&ctx, mib, me, OMCI_ACT_GET_NEXT, buf, 4, &rsp) == OMCI_MR_OK &&
+	       memcmp(rsp.content + 3, onu_res, 16) == 0, "Huawei ME 332 Attr 6 uses encrypted ONU challenge");
+
+	memset(buf, 0, sizeof buf);
+	set_be16(buf, 0x0200u);
+	buf[2] = 1u;
+	memcpy(buf + 3, olt_res, 16);
+	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 19, &rsp) == OMCI_MR_OK, "Huawei ME 332 Set Attr 7");
+	g_avc_cnt = 0;
+	set_be16(buf, 0x0100u);
+	buf[2] = 1u;
+	expect(send_req(&ctx, mib, me, OMCI_ACT_SET, buf, 3, &rsp) == OMCI_MR_OK, "Huawei ME 332 trigger step 3");
+	expect(g_avc_cnt == 1, "Huawei ME 332 step 3 emits AVC");
+
+	u8 auth_st = 0, msk[16], msk_name[16];
+	expect(omcid_me_attr_get(&ctx, mib, me, 9u, &auth_st, 1u) == 0 && auth_st == 3u,
+	       "Huawei ME 332 authentication succeeds");
+	expect(omcid_sec_msk_get(msk) && memcmp(msk, exp_msk, 16) == 0, "Huawei ME 332 MSK matches");
+	expect(omcid_me_attr_get(&ctx, mib, me, 10u, msk_name, 16u) == 0 &&
+	       memcmp(msk_name, exp_msk_name, 16) == 0, "Huawei ME 332 MSK_name matches");
+
+	omcid_notify_hook_set(NULL);
+	omcid_sec_rng_set(NULL);
+	omcid_sec_psk_set(NULL);
+	omcid_ident_set(NULL);
+	omcid_test_cli_env_byname_end();
+}
+OMCID_UTEST(t_sec_huawei_private_handshake);

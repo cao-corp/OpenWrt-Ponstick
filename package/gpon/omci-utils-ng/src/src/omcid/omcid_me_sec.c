@@ -2,13 +2,16 @@
 /*
  * omcid_me_sec.c — ITU-T G.988 §9.13.11 ME 332 (Enhanced security control).
  *
- * Pure standard G.988 3-step symmetric mutual authentication (AES-CMAC-128).
+ * G.988 3-step symmetric mutual authentication (AES-CMAC-128), plus Huawei's
+ * private AES-ECB ONU challenge format and PSK source selection.
  * Self-registers via OMCID_GROUP(sec_group) with auto-created instance 0.
  */
 #include "omcid.h"
 #include "omcid_alarm.h"
+#include "omcid_equip.h"
 #include "omcid_sec.h"
 #include "omcid_table.h"
+#include "../uboot_inspect/ui.h"
 #include "base/base.h"
 #include <fcntl.h>
 #include <string.h>
@@ -248,6 +251,8 @@ void omcid_aes_cmac128(const u8 key[16], const u8 *msg, u32 len, u8 out[16])
 #define SEC_MAX_ROWS   8u
 #define SEC_ROW_BYTES  16u
 #define SEC_MAX_CHAL   (SEC_MAX_ROWS * SEC_ROW_BYTES) /* 128 B */
+#define SEC_ONU_CHAL_BYTES 48u
+#define SEC_ONU_HEADER_BYTES 15u
 #define SEC_BCAST_MAX  8u
 
 /* Data layout inside me->data (table attributes hold their 4-byte u32 byte-size or staging row) */
@@ -286,7 +291,7 @@ static const struct me_attr sec_attrs[] = {
 struct sec_state {
 	u8   olt_chal[SEC_MAX_CHAL];
 	u8   olt_chal_rows;
-	u8   onu_chal[SEC_ROW_BYTES];
+	u8   onu_chal[SEC_ONU_CHAL_BYTES];
 	u32  onu_chal_len;
 	u8   onu_res[SEC_ROW_BYTES];
 	u32  onu_res_len;
@@ -441,6 +446,80 @@ static void read_onu_sn(struct omci_ctx *ctx, struct mib *mib, u8 sn[8])
 	(void)omcid_me_attr_get(ctx, mib, onug, 3u, sn, 8u);
 }
 
+static bool sec_huawei_mode(struct omci_ctx *ctx, struct mib *mib)
+{
+	struct me *onug = mib ? mib_me_find(mib, 256u, 0u) : NULL;
+	u8 vendor[4] = { 0 };
+	return onug && omcid_me_attr_get(ctx, mib, onug, 1u, vendor, sizeof vendor) == 0 &&
+	       memcmp(vendor, "HWTC", 4) == 0;
+}
+
+static void read_onu_g_credential(struct me *onug, u8 attr, u8 *out, u32 len)
+{
+	u8 data[OMCID_ME_DATA_MAX];
+	memcpy(data, onug->data, sizeof data);
+	omcid_onu_g_logical_readout(onug, data);
+	memcpy(out, data + (attr == 10u ? 32u : 56u), len);
+}
+
+static void sec_aes_key(struct omci_ctx *ctx, struct mib *mib, u8 out[16])
+{
+	static const char hex[] = "0123456789ABCDEF";
+	static const u8 zero[3] = { 0 };
+	u8 sn[8], ascii[16];
+	struct ui_md5 md5;
+
+	read_onu_sn(ctx, mib, sn);
+	for (u32 i = 0; i < 8; i++) {
+		ascii[i * 2u] = (u8)hex[sn[i] >> 4];
+		ascii[i * 2u + 1u] = (u8)hex[sn[i] & 0x0fu];
+	}
+	ui_md5_init(&md5);
+	ui_md5_update(&md5, (const u8 *)"HWOLT", 5u);
+	ui_md5_update(&md5, ascii, sizeof ascii);
+	ui_md5_update(&md5, zero, sizeof zero);
+	ui_md5_final(&md5, out);
+}
+
+static void sec_prepare_onu_challenge(struct omci_ctx *ctx, struct mib *mib)
+{
+	u8 source = 4u;
+	if (!g_have_explicit_psk) {
+		u8 first[16], key[16];
+		memcpy(first, g_sec.olt_chal, sizeof first);
+		sec_aes_key(ctx, mib, key);
+		omcid_aes128_decrypt(key, first, first);
+		static const u8 swap_off[] = { 0u, 4u, 6u, 8u };
+		for (u32 i = 0; i < ARRAY_LEN(swap_off); i++) {
+			u8 off = swap_off[i];
+			u8 tmp = first[off];
+			first[off] = first[off + 1u];
+			first[off + 1u] = tmp;
+		}
+		source = first[4] == 0u && first[5] == 0x83u && first[6] == 0u && first[7] == 0u &&
+			 memcmp(first + 10, "HWTC", 4) == 0 ? 2u : 3u;
+	}
+
+	memset(g_sec.onu_chal, 0, SEC_ONU_HEADER_BYTES);
+	set_be16(g_sec.onu_chal, SEC_ONU_CHAL_BYTES);
+	g_sec.onu_chal[2] = 0x21u;
+	g_sec.onu_chal[3] = 0x0bu;
+	g_sec.onu_chal[4] = 1u;
+	g_sec.onu_chal[9] = 5u;
+	g_sec.onu_chal[10] = source;
+	memcpy(g_sec.onu_chal + 11, "HWTC", 4);
+	if (g_rng_fn)
+		g_rng_fn(g_sec.onu_chal + SEC_ONU_HEADER_BYTES, SEC_ONU_CHAL_BYTES - SEC_ONU_HEADER_BYTES);
+	else
+		default_rng(g_sec.onu_chal + SEC_ONU_HEADER_BYTES, SEC_ONU_CHAL_BYTES - SEC_ONU_HEADER_BYTES);
+	g_sec.onu_chal_len = SEC_ONU_CHAL_BYTES;
+
+	u8 key[16];
+	sec_aes_key(ctx, mib, key);
+	for (u32 off = 0; off < SEC_ONU_CHAL_BYTES; off += SEC_ROW_BYTES)
+		omcid_aes128_encrypt(key, g_sec.onu_chal + off, g_sec.onu_chal + off);
+}
+
 static void resolve_psk(struct omci_ctx *ctx, struct mib *mib, u8 psk[16])
 {
 	if (g_have_explicit_psk) {
@@ -450,20 +529,18 @@ static void resolve_psk(struct omci_ctx *ctx, struct mib *mib, u8 psk[16])
 	struct me *onug = mib ? mib_me_find(mib, 256u, 0u) : NULL;
 	if (onug) {
 		u8 loid[24] = { 0 };
-		if (omcid_me_attr_get(ctx, mib, onug, 10u, loid, sizeof loid) == 0) {
-			u32 len = trim_right_len(loid, sizeof loid);
-			if (len > 0u) {
-				omcid_sec_fill_psk(loid, len, psk);
-				return;
-			}
+		read_onu_g_credential(onug, 10u, loid, sizeof loid);
+		u32 len = trim_right_len(loid, sizeof loid);
+		if (len > 0u) {
+			omcid_sec_fill_psk(loid, len, psk);
+			return;
 		}
 		u8 lpwd[12] = { 0 };
-		if (omcid_me_attr_get(ctx, mib, onug, 11u, lpwd, sizeof lpwd) == 0) {
-			u32 len = trim_right_len(lpwd, sizeof lpwd);
-			if (len > 0u) {
-				omcid_sec_fill_psk(lpwd, len, psk);
-				return;
-			}
+		read_onu_g_credential(onug, 11u, lpwd, sizeof lpwd);
+		len = trim_right_len(lpwd, sizeof lpwd);
+		if (len > 0u) {
+			omcid_sec_fill_psk(lpwd, len, psk);
+			return;
 		}
 		u8 sn[8] = { 0 };
 		if (omcid_me_attr_get(ctx, mib, onug, 3u, sn, sizeof sn) == 0) {
@@ -496,6 +573,11 @@ static void sec_reset(struct omci_ctx *ctx)
 {
 	(void)ctx;
 	memset(&g_sec, 0, sizeof g_sec);
+}
+
+static enum omci_result sec_init_ex(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *init_data)
+{
+	return mib_me_init_patched(ctx, mib, me, init_data, sec_init);
 }
 
 static enum omci_result sec_tbl_copy(struct omci_ctx *ctx, struct mib *mib, struct me *me,
@@ -577,18 +659,22 @@ static void sec_run_step2(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 	u8 psk[16];
 	resolve_psk(ctx, mib, psk);
 
-	if (g_rng_fn)
-		g_rng_fn(g_sec.onu_chal, SEC_ROW_BYTES);
-	else
-		default_rng(g_sec.onu_chal, SEC_ROW_BYTES);
-	g_sec.onu_chal_len = SEC_ROW_BYTES;
+	if (sec_huawei_mode(ctx, mib)) {
+		sec_prepare_onu_challenge(ctx, mib);
+	} else {
+		if (g_rng_fn)
+			g_rng_fn(g_sec.onu_chal, SEC_ROW_BYTES);
+		else
+			default_rng(g_sec.onu_chal, SEC_ROW_BYTES);
+		g_sec.onu_chal_len = SEC_ROW_BYTES;
+	}
 
 	/*
 	 * G.988 §9.13.11:
 	 * ONU_result = AES-CMAC-128(PSK, ONU_selected_cap(1B) | OLT_challenge | ONU_challenge | 0x00*8)
 	 */
 	u32 olt_len = (u32)g_sec.olt_chal_rows * 16u;
-	u8 msg[1u + SEC_MAX_CHAL + SEC_ROW_BYTES + 8u];
+	u8 msg[1u + SEC_MAX_CHAL + SEC_ONU_CHAL_BYTES + 8u];
 	u32 pos = 0;
 	msg[pos++] = SEC_SEL_AES_CMAC_128;
 	memcpy(msg + pos, g_sec.olt_chal, olt_len);
@@ -635,7 +721,7 @@ static void sec_run_step3(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 	 * OLT_result = AES-CMAC-128(PSK, ONU_selected_cap(1B) | ONU_challenge | OLT_challenge | ONU_SN(8B))
 	 */
 	u32 olt_len = (u32)g_sec.olt_chal_rows * 16u;
-	u8 msg[1u + SEC_ROW_BYTES + SEC_MAX_CHAL + 8u];
+	u8 msg[1u + SEC_ONU_CHAL_BYTES + SEC_MAX_CHAL + 8u];
 	u32 pos = 0;
 	msg[pos++] = me->data[O_ONU_SEL_CAP];
 	memcpy(msg + pos, g_sec.onu_chal, g_sec.onu_chal_len);
@@ -653,7 +739,7 @@ static void sec_run_step3(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 		 * MSK      = AES-CMAC-128(PSK, OLT_challenge | ONU_challenge)
 		 * MSK_name = AES-CMAC-128(PSK, ONU_challenge | OLT_challenge | 0x3141592653589793)
 		 */
-		u8 msk_in[SEC_MAX_CHAL + SEC_ROW_BYTES];
+		u8 msk_in[SEC_MAX_CHAL + SEC_ONU_CHAL_BYTES];
 		u32 mpos = 0;
 		memcpy(msk_in + mpos, g_sec.olt_chal, olt_len);
 		mpos += olt_len;
@@ -662,7 +748,7 @@ static void sec_run_step3(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 		omcid_aes_cmac128(psk, msk_in, mpos, g_sec.msk);
 		g_sec.msk_valid = true;
 
-		u8 name_in[SEC_ROW_BYTES + SEC_MAX_CHAL + 8u];
+		u8 name_in[SEC_ONU_CHAL_BYTES + SEC_MAX_CHAL + 8u];
 		u32 npos = 0;
 		memcpy(name_in + npos, g_sec.onu_chal, g_sec.onu_chal_len);
 		npos += g_sec.onu_chal_len;
@@ -721,6 +807,9 @@ static int sec_update(struct omci_ctx *ctx, struct mib *mib, struct me *me,
 
 	/* Attr 11: Broadcast key table (18B row; low two control bits select the action) */
 	if (mask & BIT(11)) {
+		static const u8 empty_row[18];
+		if (memcmp(new_data + O_BCAST_ROW, empty_row, sizeof empty_row) == 0)
+			return 0;
 		u8 ctrl = new_data[O_BCAST_ROW];
 		u8 id = new_data[O_BCAST_ROW + 1u];
 		u8 act = (u8)(ctrl & 3u);
@@ -794,6 +883,7 @@ static const struct me_class me_sec_ctrl = {
 	.nattr         = (u8)ARRAY_LEN(sec_attrs),
 	.data_size     = DATA_SIZE,
 	.init          = sec_init,
+	.init_ex       = sec_init_ex,
 	.tbl           = &sec_tbl,
 	.actions       = {
 		[OMCI_ACT_GET]       = omci_tbl_get,

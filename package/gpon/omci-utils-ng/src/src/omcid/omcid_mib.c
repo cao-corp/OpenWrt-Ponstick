@@ -970,8 +970,12 @@ static void mib_register_classes(struct mib *m)
 	m->nclass = 0;
 	omcid_olt_build(m);         /* the live MIB, and the modes fixed on the kept OLT (before any class is picked) */ /*@ W1344 */
 	omcid_persona_mib_bind();   /* the base these classes come from stays live until the next build */ /*@ W1310 */
-	for (u32 i = 0; (pc = omcid_persona_class_at(i)) != NULL; i++)
+	for (u32 i = 0; (pc = omcid_persona_class_at(i)) != NULL; i++) {
+		/* An enabled ME 332 uses the real handler, never a persona's store-only stand-in. */
+		if (pc->class_id == OMCID_ME_ENHANCED_SEC_CTRL && omcid_sec_enabled())
+			continue;
 		lost += mib_register_class(m, pc) != 0;
+	}
 	for (u32 g = 0; g < omcid_group_count(); g++) {
 		const struct omcid_group *grp = omcid_group_at(g);
 		for (u32 i = 0; i < grp->nclasses; i++) {
