@@ -128,6 +128,7 @@ const ONU_MODE = {
 	"omci_lpwd": { "simple": "basic" },
 	"ploam_password_fmt": { "simple": "basic" },
 	"ploam_password": { "simple": "basic" },
+	"omci_psk": { "simple": "basic" },
 	"_ident_notice": { "simple": "ident" },
 	"persona": { "simple": "ident" },
 	"vendor_id": { "simple": "ident" },
@@ -520,6 +521,15 @@ return view.extend({
 		T(o, K('gpon.onu.ploam_password', 0) + '\n' +
 			gpon.applyText(caps, 'gpon.onu.ploam_password') + '\n' +
 			K('gpon.onu.ploam_password', 1));
+
+		o = s.taboption('basic', form.Value, 'omci_psk', _('OMCI Enhanced Security (ME 332 PSK)'),
+			_('Optional pre-shared key for ITU-T G.988 ME 332 mutual authentication. Leave empty to disable, select "auto" to derive from LOID / Password / SN, or enter a custom ASCII / 32-hex-digit PSK.'));
+		o.rmempty = true;
+		o.value('', _('Disabled'));
+		o.value('auto', _('Auto (LOID / Password / SN)'));
+		o.validate = gpon.vKey('gpon.onu.omci_psk');
+		T(o, (K('gpon.onu.omci_psk') || _('Enables G.988 ME 332 Enhanced Security Control when set to "auto" or a custom PSK (ASCII or 32 hex digits).')) + '\n' +
+			(restarts('gpon.onu.omci_psk') ? gpon.omcidRestartText() : gpon.applyText(caps, 'gpon.onu.omci_psk')));
 
 		/* ---------------------------------------------------------------- What the OLT sees (W1345: the r684 identity pages' design
 		 * §2; the backend contract W1334 §5.6). Top to bottom: the one-time notice of the identity settings an update reset

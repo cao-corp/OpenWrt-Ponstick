@@ -22911,3 +22911,19 @@ msgid ""
 "The router gets VLAN %d inside this outer VLAN; the module removes the outer "
 "tag before the operator."
 msgstr "路由器在此外层 VLAN 内接收 VLAN %d；模块在发往运营商之前去掉外层标签。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "OMCI Enhanced Security (ME 332 PSK)"
+msgstr "OMCI 增强安全认证 (ME 332 PSK)"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Optional pre-shared key for ITU-T G.988 ME 332 mutual authentication. Leave empty to disable, select \"auto\" to derive from LOID / Password / SN, or enter a custom ASCII / 32-hex-digit PSK."
+msgstr "ITU-T G.988 ME 332 双向安全认证预共享密钥（可选）。留空为关闭，选择“自动”按 LOID / 密码 / SN 派生，或手动输入自定义 ASCII / 32 位十六进制 PSK。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Auto (LOID / Password / SN)"
+msgstr "自动（按 LOID / 密码 / SN 派生）"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Enables G.988 ME 332 Enhanced Security Control when set to \"auto\" or a custom PSK (ASCII or 32 hex digits)."
+msgstr "设为 auto 或自定义 PSK（ASCII 或 32 位十六进制）时启用 G.988 ME 332 增强安全控制。"
