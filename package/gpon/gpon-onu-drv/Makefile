@@ -42,12 +42,11 @@ define KernelPackage/gpon-onu-drv
   # +gpon-stack-firmware (W911, TASKS #658 W904 F6): mod_onu's gpei loads lib/firmware/sfu/*.bin (the GPE + TSE images) — the
   # driver is the firmware's consumer, so the driver names it (until W911 the firmware package depended on the kmods instead)
   DEPENDS:=@TARGET_lantiq_falcon +kmod-ltq-ifxos +kmod-gpon-optic-drv +gpon-stack-firmware
-  # BUILT IN, NOT INSTALLED (the owner, 2026-12-06, TASKS #876; W1455 BI2): mod_onu, mod_onu_led_trigger and mod_onu_netdev
-  # are linked into the kernel from THIS package's src/ (kernel patch 931, target/linux/lantiq/gpon-builtin.sh). The package
-  # still builds src/mod_onu.ko, led-trigger/mod_onu_led_trigger.ko and netdev/mod_onu_netdev.ko — the objects every oracle
-  # gate reads (build_verify.sh's FRESHKO) — but installs none: no FILES, no AUTOLOAD (the modules.d entry
-  # 35-gpon-onu-drv loaded them in the order mod_onu, mod_onu_led_trigger, mod_onu_netdev; drivers/gpon/onu/Kbuild links
-  # them so). The empty package keeps the dependencies (the GPE firmware above, which mod_onu loads at run time).
+  FILES:= \
+	$(PKG_BUILD_DIR)/src/mod_onu.ko \
+	$(PKG_BUILD_DIR)/netdev/mod_onu_netdev.ko \
+	$(PKG_BUILD_DIR)/led-trigger/mod_onu_led_trigger.ko
+  AUTOLOAD:=$(call AutoLoad,35,mod_onu mod_onu_netdev mod_onu_led_trigger)
 endef
 
 define KernelPackage/gpon-onu-drv/description

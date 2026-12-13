@@ -46,11 +46,8 @@ define KernelPackage/gpon-sfp-i2c-drv
   SUBMENU:=Network Devices
   TITLE:=Lantiq FALC ON SFP EEPROM emulation (I2C slave)
   DEPENDS:=@TARGET_lantiq_falcon
-  # BUILT IN, NOT INSTALLED (the owner, 2026-12-06, TASKS #876; W1455 BI2): mod_sfp_i2c is linked into the kernel from THIS
-  # package's src/ and its engine sfp_i2c_tc.bin is built into the kernel too (CONFIG_EXTRA_FIRMWARE: the init requests it
-  # before the root is mounted) — kernel patch 931, target/linux/lantiq/gpon-builtin.sh, which runs engine/build_engine.sh
-  # itself. The package still builds mod_sfp_i2c.ko and sfp_i2c_tc.bin here — what the oracle gates and the engine checks
-  # read (build_verify.sh's FRESHSFP) — but installs neither: no FILES, no AUTOLOAD, no /lib/firmware file.
+  FILES:=$(PKG_BUILD_DIR)/mod_sfp_i2c.ko
+  AUTOLOAD:=$(call AutoLoad,20,mod_sfp_i2c)
   # ⭐ #FAITHFUL-DEVIATION(sfp_i2c tc engine) (W706, TASKS #535 blocker a): our EEPROM engine, built from src/engine/ and run
   # on thread context 2 — the module's only engine (#FAITHFUL-DEVIATION(sfp_i2c one engine), W915): if it cannot start, the
   # EEPROM is not emulated and the module says so (KERN_ERR); there is no second engine to fall back to.
@@ -108,6 +105,11 @@ define Build/Compile
 	+$(KERNEL_MAKE) M="$(PKG_BUILD_DIR)" CFLAGS_MODULE="-O2 -mno-dsp -include gpon_gpio.h" modules
 	# the engine: freestanding, linked at vpe1_load_addr (src/engine/build_engine.sh, src/engine/engine.ld)
 	$(PKG_BUILD_DIR)/engine/build_engine.sh "$(TARGET_CC_NOCACHE)" "$(TARGET_CROSS)objcopy" $(PKG_BUILD_DIR)
+endef
+
+define KernelPackage/gpon-sfp-i2c-drv/install
+	$(INSTALL_DIR) $(1)/lib/firmware
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/sfp_i2c_tc.bin $(1)/lib/firmware/sfp_i2c_tc.bin
 endef
 
 MAKE_FLAGS += \
